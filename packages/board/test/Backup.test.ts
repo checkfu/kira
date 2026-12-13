@@ -1,9 +1,83 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { LEFT_OUT, TABLES } from "../src/Backup.ts"
+import { backup, LEFT_OUT, restore, TABLES } from "../src/Backup.ts"
+import { makeBoard } from "../src/Board.ts"
+import { FIRST_PAGE } from "../src/Designs.ts"
+import { person } from "../src/Values.ts"
 import { migrate, rows } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { memory } from "./sqlite.ts"
+
+/** One row of each table a backup carries beyond a workspace's records, as the board writes them. */
+const ROWS: ReadonlyArray<readonly [string, Readonly<Record<string, string | number | null>>]> = [
+	["design_versions", { file: "f", mark: 3, canvas: "{}" }],
+	[
+		"connections",
+		{
+			id: "c1",
+			owner: "agent_1",
+			server: "https://tools.example/mcp",
+			brings_outside: 1,
+			own_account: null,
+			state: "on",
+			attempt: 2,
+			created_by: "ada@example.com",
+			created_at: 1,
+			updated_at: 2,
+		},
+	],
+	[
+		"connection_tools",
+		{
+			id: "t1",
+			connection: "c1",
+			name: "search",
+			description: "Finds things",
+			read_only: 1,
+			policy: "allow",
+			created_at: 1,
+			updated_at: 2,
+		},
+	],
+	[
+		"standing_approvals",
+		{
+			id: "s1",
+			bot: "agent_1",
+			connection: "c1",
+			tool: "search",
+			fixed: "{}",
+			uses: 5,
+			remaining: 4,
+			expires_at: 9,
+			state: "on",
+			granted_by: "ada@example.com",
+			created_at: 1,
+			updated_at: 2,
+		},
+	],
+	["standing_uses", { standing: "s1", at: 3, digest: "abc", summary: "query" }],
+	[
+		"code_changes",
+		{
+			id: "pr1",
+			repo: "acme/app",
+			number: 7,
+			title: "Fix it",
+			url: "https://code.example/acme/app/pull/7",
+			state: "open",
+			opened_at: 1,
+			at: 2,
+		},
+	],
+	[
+		"code_change_checks",
+		{ change: "pr1", name: "ci", sha: "abc", status: "completed", conclusion: "success", at: 3 },
+	],
+	["code_change_fixes", { change: "pr1", issue: "i1" }],
+]
+
+const ada = (at: number) => person("ada@example.com", at)
 
 describe("a backup", () => {
 	it("holds every table the workspace has, but the ones it says it leaves out", () => {
@@ -30,5 +104,83 @@ describe("a backup", () => {
 			kept.filter((table) => left.includes(table)),
 			[],
 		)
+	})
+
+	it("carries what people set up and what a host told of: each row comes back as it was", () => {
+		const sql = memory()
+		migrate(sql, MIGRATIONS)
+		for (const [table, row] of ROWS) {
+			const columns = Object.keys(row)
+			sql.run(
+				`INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
+				...Object.values(row),
+			)
+		}
+		const taken = backup(sql)
+		const copy = memory()
+		migrate(copy, MIGRATIONS)
+		restore(copy, taken)
+		for (const [table, row] of ROWS) {
+			const held = taken.tables[table] ?? []
+			assert.strictEqual(held.length, 1, table)
+			assert.deepInclude(held[0], row, table)
+			assert.deepStrictEqual(backup(copy).tables[table], held, table)
+		}
+	})
+
+	it("names every column of a connection's tables: a new one is looked at before it rides in a dump", () => {
+		const sql = memory()
+		migrate(sql, MIGRATIONS)
+		// none of these holds a key, a token or a secret: the credential is in the bot's vault on
+		// the host. A column added to one of these tables fails here until it is read and listed.
+		const LOOKED_AT = {
+			connections:
+				"id, owner, server, signed_in_by, brings_outside, own_account, tools_digest, attempt, checked, checking_since, state, why, archived, created_by, created_at, updated_at",
+			connection_tools:
+				"id, connection, name, description, read_only, policy, archived, created_at, updated_at",
+			standing_approvals:
+				"id, bot, connection, tool, fixed, uses, remaining, expires_at, state, granted_by, archived, created_at, updated_at",
+			standing_uses: "standing, at, digest, summary",
+		}
+		for (const [table, columns] of Object.entries(LOOKED_AT)) {
+			assert.strictEqual(
+				rows(
+					sql,
+					Schema.Struct({ name: Schema.String }),
+					"SELECT name FROM pragma_table_xinfo(?) WHERE hidden = 0",
+					table,
+				)
+					.map((column) => column.name)
+					.join(", "),
+				columns,
+				table,
+			)
+		}
+	})
+
+	it("keeps a design's versions, so an edit made before the backup is undone on the copy as on the original", () => {
+		const made = makeBoard(memory())
+		made.people.join("ada@example.com", "Ada", ada(1))
+		made.docs.create({ id: "f", kind: "design", title: "Home" }, ada(10), "create")
+		made.designs.paste(
+			"f",
+			{ page: FIRST_PAGE },
+			`<div style="width: 100px"><p>One</p></div>`,
+			ada(20),
+			"draw",
+		)
+		const copy = makeBoard(memory())
+		copy.restore(made.backup())
+		assert.include(copy.designs.html("f")[0]?.html ?? "", "One")
+		const last =
+			copy
+				.history("doc", "f")
+				.filter((line) => line.field === "canvas")
+				.at(-1)?.seq ?? 0
+		// the version the line goes back to is one the copy holds: without it, this is refused
+		copy.undo(last, ada(40), "undo")
+		made.undo(last, ada(40), "undo")
+		assert.deepStrictEqual(copy.designs.html("f"), made.designs.html("f"))
+		assert.notInclude(copy.designs.html("f")[0]?.html ?? "", "One")
 	})
 })
