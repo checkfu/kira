@@ -172,6 +172,31 @@ const ChatMessage = UiSchema.TaggedEnum({
 	GotLive: { url: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 })
 
+/**
+ * The browser the bot drives, above the chat: hidden, its link asked for, or shown by a link
+ * that lets whoever holds it use that browser. One of the three, and a link only when shown.
+ */
+const Browser = Schema.Union([
+	Schema.TaggedStruct("Hidden", {}),
+	Schema.TaggedStruct("Asking", {}),
+	Schema.TaggedStruct("Shown", { url: Schema.String }),
+])
+type Browser = typeof Browser.Type
+
+const HIDDEN: Browser = { _tag: "Hidden" }
+
+/** What the header's button for the browser says: it is disabled while the link is asked for. */
+const browserButton = (browser: Browser): string => {
+	switch (browser._tag) {
+		case "Hidden":
+			return "Watch the browser"
+		case "Asking":
+			return "Opening…"
+		case "Shown":
+			return "Hide the browser"
+	}
+}
+
 const sent = Command.match({
 	onSuccess: () => ChatMessage.Sent({ error: null }),
 	onFailure: (error: string) => ChatMessage.Sent({ error }),
@@ -191,9 +216,7 @@ export const BotChatPage = Html.component({
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
 		),
-		/** the browser the bot drives, shown above the chat: hidden, its link asked for, or shown */
-		browser: Schema.Literals(["hidden", "asking", "shown"]),
-		live: Schema.NullOr(Schema.String),
+		browser: Browser,
 	}),
 	message: ChatMessage,
 	queries: {
@@ -209,8 +232,7 @@ export const BotChatPage = Html.component({
 			error: null,
 			latest: "",
 			held: [],
-			browser: "hidden",
-			live: null,
+			browser: HIDDEN,
 		}),
 		subscriptions: ($) => {
 			const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
@@ -276,9 +298,9 @@ export const BotChatPage = Html.component({
 					),
 				Settled: ({ reason }) => $.evolve({ error: reason }),
 				ClickedWatch: () =>
-					$.model.browser === "asking"
+					$.model.browser._tag === "Asking"
 						? $.model
-						: $.evolve({ browser: "asking", error: null }).run(
+						: $.evolve({ browser: { _tag: "Asking" }, error: null }).run(
 								WatchBrowser.make({ id: $.props.id }).pipe(
 									Command.match({
 										onSuccess: ({ url }) => ChatMessage.GotLive({ url, error: null }),
@@ -286,11 +308,11 @@ export const BotChatPage = Html.component({
 									}),
 								),
 							),
-				ClickedHideBrowser: () => $.evolve({ browser: "hidden", live: null }),
+				ClickedHideBrowser: () => $.evolve({ browser: HIDDEN }),
 				GotLive: ({ url, error }) =>
 					url === null
-						? $.evolve({ browser: "hidden", live: null, error })
-						: $.evolve({ browser: "shown", live: url }),
+						? $.evolve({ browser: HIDDEN, error })
+						: $.evolve({ browser: { _tag: "Shown", url } }),
 			}),
 		head: ($) => {
 			const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
@@ -331,26 +353,20 @@ export const BotChatPage = Html.component({
 					h.h1.attrs(sx(styles.title)).children(chat.title),
 					h.span.attrs(sx(styles.grow)),
 					h.span.attrs(sx(styles.byline)).children(state),
-					(browsed || model.browser !== "hidden") &&
+					(browsed || model.browser._tag !== "Hidden") &&
 						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ disabled: model.browser === "asking" ? "" : undefined })
+							.attrs({ disabled: model.browser._tag === "Asking" ? "" : undefined })
 							.on(
 								"click",
-								model.browser === "shown"
+								model.browser._tag === "Shown"
 									? ChatMessage.ClickedHideBrowser()
 									: ChatMessage.ClickedWatch(),
 							)
-							.children(
-								model.browser === "shown"
-									? "Hide the browser"
-									: model.browser === "asking"
-										? "Opening…"
-										: "Watch the browser",
-							),
+							.children(browserButton(model.browser)),
 				),
-				model.live !== null &&
+				model.browser._tag === "Shown" &&
 					h.iframe.attrs({
-						src: model.live,
+						src: model.browser.url,
 						title: `The browser ${name} drives`,
 						allow: "clipboard-read; clipboard-write",
 						referrerpolicy: "no-referrer",
