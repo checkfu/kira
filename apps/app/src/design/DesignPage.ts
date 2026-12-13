@@ -431,6 +431,30 @@ const TOOL_KEYS = [
 ] as const
 
 /**
+ * The camera with a point of the page brought to the middle of the stage, at the same zoom,
+ * when the point is out of sight; as it is when the point shows already, or before the stage
+ * has said its size.
+ */
+export const centredOn = (
+	camera: Camera,
+	view: { readonly width: number; readonly height: number } | null,
+	point: { readonly x: number; readonly y: number },
+): Camera => {
+	if (view === null) {
+		return camera
+	}
+	const x = (point.x - camera.x) * camera.zoom
+	const y = (point.y - camera.y) * camera.zoom
+	return x >= 0 && x <= view.width && y >= 0 && y <= view.height
+		? camera
+		: {
+				...camera,
+				x: point.x - view.width / (2 * camera.zoom),
+				y: point.y - view.height / (2 * camera.zoom),
+			}
+}
+
+/**
  * The frames of these layers that place nothing by offsets yet, made to: each a SetStyle that
  * makes it the origin of the left and top of what is in it.
  */
@@ -1017,7 +1041,12 @@ const DesignPageMade = Html.component({
 			const layer = layers.find((each) => each.id === spot?.item && !each.deleted)
 			// its layer is gone: the page it was pinned on is shown, where its pin still is
 			if (layer === undefined && spot?.place !== undefined && $.model.comment !== id) {
-				return $.evolve({ comment: id, selected: null, page: spot.place.page })
+				return $.evolve({
+					comment: id,
+					selected: null,
+					page: spot.place.page,
+					camera: centredOn($.model.camera, $.model.view, spot.place),
+				})
 			}
 			return layer === undefined || $.model.comment === id
 				? $.evolve({ comment: null })
