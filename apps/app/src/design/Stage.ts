@@ -124,7 +124,11 @@ export const stageMessages = {
 	/** how large the stage is, and where everything drawn on it is, in the stage's own pixels */
 	Viewed: { width: Schema.Finite, height: Schema.Finite, all: Schema.NullOr(Box) },
 	/** the pointer moved over the stage, in the stage's own pixels; null when it left */
-	MovedPointer: { at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })) },
+	MovedPointer: {
+		at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+		/** the frame the pointer is over, if any: where a layer added by its tool goes */
+		over: Schema.optional(Schema.NullOr(Schema.String)),
+	},
 	/** a layer is being dragged over this place: where it would go is marked; null when nowhere */
 	DraggedOver: { mark: Schema.NullOr(Box) },
 	/**
@@ -1040,10 +1044,11 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				sized.observe(node)
 				// Where the pointer is, said at most every POINT_GAP: the last place always gets said.
 				let at: { readonly x: number; readonly y: number } | null = null
+				let over: string | null = null
 				let saying = 0
 				const say = () => {
 					saying = 0
-					offer(StageMessage.MovedPointer({ at }))
+					offer(StageMessage.MovedPointer({ at, over }))
 				}
 				// With alt held, the distances from the selected layer to the one under the pointer.
 				let gauged = "[]"
@@ -1095,6 +1100,11 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					const rect = node.getBoundingClientRect()
 					gauging(event)
 					at = { x: Math.round(event.clientX - rect.left), y: Math.round(event.clientY - rect.top) }
+					over =
+						document
+							.elementFromPoint(event.clientX, event.clientY)
+							?.closest("[data-plane] [data-kind='frame'][data-layer]")
+							?.getAttribute("data-layer") ?? null
 					if (saying === 0) {
 						saying = window.setTimeout(say, POINT_GAP)
 					}
@@ -1102,6 +1112,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				const onLeave = () => {
 					gauge([])
 					at = null
+					over = null
 					if (saying === 0) {
 						saying = window.setTimeout(say, POINT_GAP)
 					}

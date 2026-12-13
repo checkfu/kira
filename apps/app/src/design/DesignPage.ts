@@ -2,6 +2,8 @@ import {
 	anchors,
 	alsoOf,
 	holderFor,
+	homeFor,
+	AROUND,
 	centredOn,
 	designTrail,
 	linkTarget,
@@ -220,6 +222,10 @@ const DesignPageMade = Html.component({
 		points: Schema.Array(TabPoint),
 		/** where this page last said it points on the canvas, to say it again with a gesture */
 		aim: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+		/** the frame the pointer is over on the canvas, where a layer added by its tool goes */
+		over: Schema.optional(Schema.NullOr(Schema.String)),
+		/** how many layers this page has made in a frame of their own, to name each anew */
+		made: Schema.optional(Schema.Finite),
 		/** what this page is dragging on the canvas, and what the others are told of it */
 		drag: Drag,
 		/** the box being drawn on the empty canvas to pick frames, in the stage's pixels */
@@ -342,8 +348,35 @@ const DesignPageMade = Html.component({
 				return $.model
 			}
 			const { tops, inside } = arranged(layers, page.id)
-			// into the selected frame, or beside the selected layer; with none selected, onto the page
-			const frame = frameOf()
+			// into the frame picked, or the one under the pointer; on empty canvas, a frame of its own
+			const frame = homeFor(layers, selected, $.model.over ?? null)
+			if (frame === undefined && kind !== "frame") {
+				const start = STARTS[kind]
+				const made = ($.model.made ?? 0) + 1
+				const around = `around-${canvas?.seq ?? 0}-${made}`
+				const fresh = `${around}-${start.kind}`
+				return edit([
+					{
+						_tag: "AddLayer",
+						layer: around,
+						kind: "frame",
+						home: { page: page.id },
+						place: placeBetween(tops.at(-1)?.place ?? "", null),
+						name: `Frame ${tops.length + 1}`,
+						styles: AROUND,
+					},
+					{
+						_tag: "AddLayer",
+						layer: fresh,
+						kind: start.kind,
+						home: { parent: around },
+						place: placeBetween("", null),
+						...(start.name === "" ? {} : { name: start.name }),
+						content: start.content,
+						styles: start.styles,
+					},
+				]).evolve({ selected: fresh, made })
+			}
 			if (frame === undefined) {
 				// only a frame sits straight on a page
 				return added({
@@ -904,7 +937,7 @@ const DesignPageMade = Html.component({
 					points: (points) => points.filter((point) => people.includes(point.from)),
 				}),
 			// Said in the canvas's own measure, so it lands on the same spot whatever each one's view.
-			MovedPointer: ({ at }) => {
+			MovedPointer: ({ at, over }) => {
 				const { camera } = $.model
 				const aim =
 					at === null
@@ -913,7 +946,7 @@ const DesignPageMade = Html.component({
 								x: Math.round(at.x / camera.zoom + camera.x),
 								y: Math.round(at.y / camera.zoom + camera.y),
 							}
-				return $.evolve({ aim }).run(tell(saidOf($.model.drag), aim))
+				return $.evolve({ aim, over: over ?? null }).run(tell(saidOf($.model.drag), aim))
 			},
 			Pointed: () => $.model,
 			PointedBy: ({ from, tab, at }) => {
@@ -1167,10 +1200,9 @@ const DesignPageMade = Html.component({
 			Pinched: (pinch) => $.evolve({ camera: pinched($.model.camera, pinch) }),
 			ClickedZoom: ({ direction }) => zoom(direction),
 			// as the toolbar offers them: a frame on a page; a text, rectangle or ellipse in a frame
+			// a tool's letter adds its layer wherever there is a page: into a frame, or in one of its own
 			PressedTool: ({ kind }) =>
-				readFile($.queries)?.archived === true || (kind !== "frame" && selected === undefined)
-					? $.model
-					: addLayer(kind),
+				readFile($.queries)?.archived === true ? $.model : addLayer(kind),
 			PressedStageKey: (pressed) => {
 				// while a drawing's points are open their sheet answers the keys: Backspace there
 				// takes a point away, and must not take the layer with it
@@ -1901,9 +1933,9 @@ const DesignPageMade = Html.component({
 					!locked &&
 						h.div.attrs({ role: "toolbar", "aria-label": "Tools", ...sx(styles.tools) }).children(
 							page !== undefined && add("frame", "Add frame", "panel", "F"),
-							selected !== undefined && add("text", "Add text", "type", "T"),
-							selected !== undefined && add("box", "Add rectangle", "square", "R"),
-							selected !== undefined && add("ellipse", "Add ellipse", "circle", "O"),
+							page !== undefined && add("text", "Add text", "type", "T"),
+							page !== undefined && add("box", "Add rectangle", "square", "R"),
+							page !== undefined && add("ellipse", "Add ellipse", "circle", "O"),
 							page !== undefined &&
 								Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
 									.attrs({
