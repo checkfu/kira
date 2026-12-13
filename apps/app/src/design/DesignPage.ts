@@ -1879,78 +1879,88 @@ const DesignPageMade = Html.component({
 						.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
 						.on("click", DesignPageMessage.ClickedComments())
 						.children(commented.length > 0 ? `Comments ${commented.length}` : "Comments"),
-					// what is done to the selected layer: copied, put forward or back, saved as a picture
+					// what is done to the selected layer: copied, put forward or back, saved as a picture.
+					// Not on a phone: its bar has no room, and the two ran over the file's name
 					selected !== undefined &&
-						Menu(h, {
-							key: "layer-actions",
-							props: {
-								label: "Layer actions",
-								emphasis: "ghost",
-								size: "sm",
-								align: "end",
-								entries: [
-									...(locked
-										? []
-										: [
-												{
-													_tag: "Item" as const,
-													value: "duplicate",
-													label: "Duplicate",
-													shortcut: "mod+d",
-												},
-												{
-													_tag: "Item" as const,
-													value: "forward",
-													label: "Bring forward",
-													shortcut: "]",
-												},
-												{ _tag: "Item" as const, value: "back", label: "Send back", shortcut: "[" },
-												{ _tag: "Separator" as const },
-											]),
-									{ _tag: "Item" as const, value: "react", label: "Copy as React" },
-									{
-										_tag: "Item" as const,
-										value: "png",
-										label: "Save as PNG",
-										disabled: model.box === null,
+						h.span
+							.key("layer-tools")
+							.attrs(sx(styles.layerTools))
+							.children(
+								Menu(h, {
+									key: "layer-actions",
+									props: {
+										label: "Layer actions",
+										emphasis: "ghost",
+										size: "sm",
+										align: "end",
+										entries: [
+											...(locked
+												? []
+												: [
+														{
+															_tag: "Item" as const,
+															value: "duplicate",
+															label: "Duplicate",
+															shortcut: "mod+d",
+														},
+														{
+															_tag: "Item" as const,
+															value: "forward",
+															label: "Bring forward",
+															shortcut: "]",
+														},
+														{
+															_tag: "Item" as const,
+															value: "back",
+															label: "Send back",
+															shortcut: "[",
+														},
+														{ _tag: "Separator" as const },
+													]),
+											{ _tag: "Item" as const, value: "react", label: "Copy as React" },
+											{
+												_tag: "Item" as const,
+												value: "png",
+												label: "Save as PNG",
+												disabled: model.box === null,
+											},
+											{
+												_tag: "Item" as const,
+												value: "svg",
+												label: "Save as SVG",
+												disabled: model.box === null,
+											},
+											{
+												_tag: "Item" as const,
+												value: "html",
+												label: "Save as HTML",
+												disabled: model.box === null,
+											},
+										],
 									},
-									{
-										_tag: "Item" as const,
-										value: "svg",
-										label: "Save as SVG",
-										disabled: model.box === null,
+									onEmit: only({
+										RequestedPick: ({ value }) =>
+											value === "duplicate"
+												? DesignPageMessage.ClickedDuplicate()
+												: value === "react"
+													? DesignPageMessage.ClickedCopyReact()
+													: value === "forward" || value === "back"
+														? DesignPageMessage.ClickedOrder({
+																direction: value === "forward" ? 1 : -1,
+															})
+														: DesignPageMessage.ClickedExport({
+																as: value === "svg" || value === "html" ? value : "png",
+															}),
+									}),
+								}),
+								CopyButton(h, {
+									key: `copy:${selected.id}`,
+									props: {
+										value: layerHtml(engineCanvas(canvas), selected.id, true),
+										label: "Copy HTML",
 									},
-									{
-										_tag: "Item" as const,
-										value: "html",
-										label: "Save as HTML",
-										disabled: model.box === null,
-									},
-								],
-							},
-							onEmit: only({
-								RequestedPick: ({ value }) =>
-									value === "duplicate"
-										? DesignPageMessage.ClickedDuplicate()
-										: value === "react"
-											? DesignPageMessage.ClickedCopyReact()
-											: value === "forward" || value === "back"
-												? DesignPageMessage.ClickedOrder({
-														direction: value === "forward" ? 1 : -1,
-													})
-												: DesignPageMessage.ClickedExport({
-														as: value === "svg" || value === "html" ? value : "png",
-													}),
-							}),
-						}),
-					selected !== undefined &&
-						CopyButton(h, {
-							key: `copy:${selected.id}`,
-							props: {
-								value: layerHtml(engineCanvas(canvas), selected.id, true),
-								label: "Copy HTML",
-							},
-						}),
+								}),
+							),
 				],
 			},
 			h.div.attrs(sx(styles.root)).children(

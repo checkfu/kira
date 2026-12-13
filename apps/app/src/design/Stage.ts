@@ -436,6 +436,13 @@ const placedAt = (layer: Element | null | undefined): { x: number; y: number } |
 		: null
 }
 
+/**
+ * What a press on the empty canvas starts. A mouse or a pen sweeps a box to pick frames; a
+ * finger has no wheel and no Space key, so it moves the canvas.
+ */
+export const onNothing = (pointer: string): "pan" | "sweep" =>
+	pointer === "touch" ? "pan" : "sweep"
+
 /** The browser's own pinch would zoom the whole page. */
 const onGesture = (event: Event) => event.preventDefault()
 
@@ -585,7 +592,12 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					const layer = under.closest("[data-layer]:not([data-locked])")
 					const id = layer?.getAttribute("data-layer") ?? null
 					offer(StageMessage.PressedLayer({ layer: id, shift: event.shiftKey }))
-					// a press on nothing may become a box drawn around frames, to pick them all
+					// a press on nothing may become a box drawn around frames, to pick them all; a
+					// finger's moves the canvas instead, as a finger does everywhere else
+					if (id === null && onNothing(event.pointerType) === "pan") {
+						panning = { x: event.clientX, y: event.clientY }
+						return
+					}
 					sweep = id === null ? { x: event.clientX, y: event.clientY, far: false } : null
 					// a press on a layer may become a drag of it; words being typed are not dragged
 					if (id !== null && !event.shiftKey && under.closest("[contenteditable]") === null) {
