@@ -1373,7 +1373,8 @@ export const makeCodeSessions = (
 			if (session === undefined || session.machine === null || session.archived) {
 				throw refusal("NotFound")
 			}
-			machines.open(session.machine, actor)
+			// kept until its session is archived, whatever became of its machine: one since
+			// disconnected has no terminal to open, and what its sessions showed is still read
 			const [row] = rows(
 				sql,
 				Schema.Struct({ shown: Schema.NullOr(Schema.String) }),
