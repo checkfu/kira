@@ -193,6 +193,9 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 	let anchor: { readonly node: Element; readonly offset: number } | null = null
 	let lastStartHeight = -1
 	let unread = options.unread
+	// the view opens at the unread line once, when it is there: at the start, or when what the line
+	// sits in arrives after the view did, until the reader scrolls themselves
+	let opening = true
 
 	const follow = (next: boolean) => {
 		if (following === next) return
@@ -232,7 +235,10 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		} else {
 			// Growth alone leaves the previous scroll position in place. Only actual upward
 			// movement pauses following, even when a scroll and a resize arrive in one frame.
-			if (previousTop - top > bottomTolerance) follow(false)
+			if (previousTop - top > bottomTolerance) {
+				follow(false)
+				opening = false
+			}
 			if (following) viewport.scrollTop = bottom
 			previousTop = viewport.scrollTop
 		}
@@ -241,6 +247,20 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		if (viewport.scrollTop < startDistance && viewport.scrollHeight !== lastStartHeight && viewport.scrollHeight > viewport.clientHeight) {
 			lastStartHeight = viewport.scrollHeight
 			options.report(Message.ReachedTop())
+		}
+	}
+
+	// open at the unread line, a third of the way down, when it's further up than one screen
+	const openAtUnread = () => {
+		const start = unreadNode()
+		if (!opening || start === null || viewport.clientHeight === 0) return
+		opening = false
+		const offset = start.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop
+		if (viewport.scrollHeight - offset > viewport.clientHeight) {
+			viewport.scrollTop = Math.max(0, offset - viewport.clientHeight / 3)
+			previousTop = viewport.scrollTop
+			following = false
+			options.report(Message.FollowingChanged({ following: false }))
 		}
 	}
 
@@ -254,19 +274,10 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 			}
 		}
 		sync()
+		openAtUnread()
 	}
 
-	// open at the unread line, a third of the way down, when it's further up than one screen
-	const start = unreadNode()
-	if (start !== null) {
-		const offset = start.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop
-		if (viewport.scrollHeight - offset > viewport.clientHeight) {
-			viewport.scrollTop = Math.max(0, offset - viewport.clientHeight / 3)
-			previousTop = viewport.scrollTop
-			following = false
-			options.report(Message.FollowingChanged({ following: false }))
-		}
-	}
+	openAtUnread()
 
 	const dispose = watchScrollport(viewport, resized, sync)
 	sync()
@@ -275,6 +286,7 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		jump: (focus: boolean) => {
 			// the Jump button disappears once following, so focus moves to the region it scrolled; a send
 			// leaves focus in the composer
+			opening = false
 			jumpToBottom(viewport, focus)
 			sync()
 		},
@@ -291,11 +303,34 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		},
 		setUnread: (next: string | undefined) => {
 			unread = next
+			openAtUnread()
 			measureUnread()
 		},
 		dispose,
 	}
 }
+
+/** What a change in the view's asks means it should do. */
+interface Asks {
+	readonly jump: number
+	readonly toUnread: number
+	readonly latest?: string | undefined
+}
+
+/**
+ * Where a change in what the view is given sends it: back to the unread line when that was asked
+ * for; to the bottom when the reader asked for the newest ("asked", which also takes focus there)
+ * or sent something of their own ("sent": `latest` moved, from one send to the next or from none
+ * to the first); otherwise nowhere.
+ */
+export const movedBy = (previous: Asks, next: Asks): "unread" | "asked" | "sent" | null =>
+	next.toUnread !== previous.toUnread
+		? "unread"
+		: next.jump !== previous.jump
+			? "asked"
+			: next.latest !== previous.latest
+				? "sent"
+				: null
 
 const ObserveViewport = Mount.makeStream("ConversationViewport.Observe", {
 	args: { jump: Schema.Number, toUnread: Schema.Number, latest: Schema.optional(Schema.String), unread: Schema.optional(Schema.String) },
@@ -309,10 +344,9 @@ const ObserveViewport = Mount.makeStream("ConversationViewport.Observe", {
 		const previous = last
 		last = next
 		if (next.unread !== previous.unread) observer.setUnread(next.unread)
-		if (next.toUnread !== previous.toUnread) return observer.jumpToUnread()
-		// the reader asked for the newest, or sent something of their own: either way, go there
-		if (next.jump === previous.jump && next.latest === previous.latest) return
-		observer.jump(next.jump !== previous.jump)
+		const go = movedBy(previous, next)
+		if (go === "unread") return observer.jumpToUnread()
+		if (go !== null) observer.jump(go === "asked")
 	})).pipe(Effect.forkScoped)
 })))
 

@@ -86,6 +86,11 @@ export const ChannelListed = Schema.Struct({
 	lastAt: Schema.NullOr(Schema.Int),
 	/** The person muted it: it tells them only of a mention, and its count is not shown. */
 	muted: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/**
+	 * Where the person last looked: what came after is new to them, and the count above counts it.
+	 * When they joined, if they have not looked; null for someone the board does not know.
+	 */
+	seenAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type ChannelListed = typeof ChannelListed.Type
 
@@ -502,6 +507,9 @@ export const makeChannels = (sql: Sql, records: Records) => {
 							AND messages.created_at > COALESCE(
 								(SELECT at FROM read_marks WHERE person = ?1 AND subject_type = 'channel' AND subject = channels.id),
 								(SELECT joined_at FROM people WHERE email = ?1), -1)) AS unread,
+					COALESCE(
+						(SELECT at FROM read_marks WHERE person = ?1 AND subject_type = 'channel' AND subject = channels.id),
+						(SELECT joined_at FROM people WHERE email = ?1)) AS seenAt,
 					(SELECT MAX(messages.created_at) FROM messages
 						WHERE home_type = 'channel' AND home = channels.id AND messages.archived = 0) AS lastAt,
 					EXISTS (SELECT 1 FROM channel_mutes WHERE person = ?1 AND channel = channels.id) AS muted
