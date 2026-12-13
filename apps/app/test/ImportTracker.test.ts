@@ -40,7 +40,7 @@ describe("starting an import from GitHub", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheImport, {})
-			yield* page.click(HtmlLocator.role("radio", { name: "GitHub issues" }))
+			yield* page.click(HtmlLocator.role("radio", { name: "GitHub" }))
 			const start = HtmlLocator.role("button", { name: "Start" })
 			// nothing named yet: nothing to start
 			yield* page.expect(start).toHaveAttribute("disabled", "")
@@ -71,7 +71,7 @@ describe("starting an import from GitHub", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheImport, {})
-			yield* page.click(HtmlLocator.role("radio", { name: "A docs export (.zip)" }))
+			yield* page.click(HtmlLocator.role("radio", { name: "Docs (.zip)" }))
 			yield* page.expect(Locator.text("Pictures and other files in it stay behind")).toExist()
 			// no key to paste for this one
 			yield* page.expect(HtmlLocator.label("API key")).toBeAbsent()
@@ -98,7 +98,7 @@ describe("starting an import from GitHub", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheImport, {})
-			yield* page.click(HtmlLocator.role("radio", { name: "A chat export (.zip)" }))
+			yield* page.click(HtmlLocator.role("radio", { name: "Chat (.zip)" }))
 			yield* page
 				.expect(
 					Locator.text("Private channels and direct messages come in only if you turn them on."),
