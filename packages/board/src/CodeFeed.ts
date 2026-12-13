@@ -58,6 +58,17 @@ export const CodeFeedItem = Schema.Union([
 export type CodeFeedItem = typeof CodeFeedItem.Type
 
 /**
+ * The last line of a feed the host would not give: the host's status, or 0 when it gave none.
+ * Said, not hidden as a feed that simply ended, so whoever follows it knows to ask less often.
+ */
+export const CodeFeedBroke = Schema.TaggedStruct("Broke", { status: Schema.Int })
+export type CodeFeedBroke = typeof CodeFeedBroke.Type
+
+/** One line of a feed as the server sends it: an item of the run, or that the feed broke. */
+export const CodeFeedLine = Schema.Union([...CodeFeedItem.members, CodeFeedBroke])
+export type CodeFeedLine = typeof CodeFeedLine.Type
+
+/**
  * A path as the repository has it: the host clones it at its root (Projects'
  * cloneRoot), and a path under there is shown from the repository's top. Any
  * other is left whole.
