@@ -73,6 +73,8 @@ export const PERSON_ONLY = [
 	"MakeAutomationHook",
 	"PauseAutomations",
 	"RetryRun",
+	"StopRun",
+	"ReadRunSteps",
 	"RunDry",
 	"MakeBot",
 	"ChatWithBot",

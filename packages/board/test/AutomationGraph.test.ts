@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { runInNewContext } from "node:vm"
 import { assert, describe, it } from "vitest"
-import { graphOf } from "../src/AutomationGraph.ts"
+import { graphOf, OUTPUT_MOST, SECRET_SHOWN, shownOutput } from "../src/AutomationGraph.ts"
 import type { Definition } from "../src/Automations.ts"
 
 const definition = (
@@ -316,5 +316,29 @@ describe("a dry run's graph", () => {
 			ran(graph?.nodes["post"], { body: { api_key: "sk-123", name: "Ada" } }),
 		)
 		assert.strictEqual(sent.would_send.body, '{"key": "‹secret›", "who": "Ada"}')
+	})
+})
+
+describe("a step's output in a trace", () => {
+	it("hides what is named like a credential, at any depth, and keeps the rest", () => {
+		assert.deepStrictEqual(
+			shownOutput({
+				status: 200,
+				headers: { Authorization: "Bearer x", "content-type": "json" },
+				body: [{ api_key: "k", name: "Ada" }],
+			}),
+			{
+				status: 200,
+				headers: { Authorization: SECRET_SHOWN, "content-type": "json" },
+				body: [{ api_key: SECRET_SHOWN, name: "Ada" }],
+			},
+		)
+	})
+
+	it("is cut at the most a trace shows, saying so", () => {
+		const shown = shownOutput({ text: "a".repeat(OUTPUT_MOST * 2) })
+		assert.strictEqual(typeof shown, "string")
+		assert.strictEqual(String(shown).length, OUTPUT_MOST + 1)
+		assert.isTrue(String(shown).endsWith("…"))
 	})
 })

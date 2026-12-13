@@ -28,7 +28,8 @@ const TheSidebar = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	view: (h) => AutomationsSidebar(h, { key: "sidebar", props: { current: null, list: true } }),
+	view: (h) =>
+		AutomationsSidebar(h, { key: "sidebar", props: { current: null, list: true, runs: false } }),
 })
 
 describe("the automations sidebar", () => {

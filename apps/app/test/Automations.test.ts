@@ -216,6 +216,27 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("stops a run going, and shows a started run's steps or why they can't be read", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			made.automations.runNow("a1", person(BEA, 6), "k1")
+			made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+			made.automations.started("a1.1", "run_1", 7)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
+			// here nothing holds Checkfu to read: it says so, in words
+			yield* page.expect(Locator.text("Runs' steps can't be read here.")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Stop run 1" }))
+			yield* page.expect(Locator.text("Stopping run 1.")).toExist()
+			assert.strictEqual(board.automations.work().follow[0]?.stopBy, BEA)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("tries a draft before it is turned on, saying a try still spends model time", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

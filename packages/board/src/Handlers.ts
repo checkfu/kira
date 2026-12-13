@@ -1,4 +1,5 @@
 import { outwardOf } from "./Automations.ts"
+import type { TraceStep } from "./Automations.ts"
 import { Clock, Effect, Option } from "effect"
 import { Headers } from "effect/http"
 import { actorOf } from "./Bots.ts"
@@ -108,6 +109,12 @@ export const handlers = (
 	 * hosted sessions are refused in words.
 	 */
 	hosted = false,
+	/**
+	 * A Checkfu run's steps, each output already shown as a trace shows it. Whoever holds the board
+	 * reads Checkfu; unsaid, there is none to read.
+	 */
+	stepsOf: (checkfuRun: string) => Effect.Effect<ReadonlyArray<TraceStep>, Refused> = () =>
+		Effect.fail(refusal("Unavailable", "Runs' steps can't be read here.")),
 ) => {
 	/** A refusal in words where there is no host: never a session that nothing will run. */
 	const hosting = (headers: Headers.Headers) =>
@@ -595,6 +602,23 @@ export const handlers = (
 			change("AutomationRunRetry", headers, (actor) => ({
 				run: board.automations.retry(was, actor, key),
 			})),
+		AutomationRunsListed: (_, { headers }) =>
+			read("AutomationRunsListed", headers, () => board.automations.runsListed()),
+		AutomationRunTrace: ({ run: id }, { headers }) =>
+			Effect.flatMap(member(headers), (actor) =>
+				Effect.map(
+					Effect.flatMap(
+						run(() => board.automations.traced(id, actor)),
+						stepsOf,
+					),
+					(steps) => ({ steps }),
+				),
+			),
+		AutomationRunStop: ({ run, key }, { headers }) =>
+			change("AutomationRunStop", headers, (actor) => {
+				board.automations.stop(run, actor, key)
+				return {}
+			}),
 		AutomationRunNow: ({ id, key, dry, version }, { headers }) =>
 			change("AutomationRunNow", headers, (actor) =>
 				board.automations.runNow(id, actor, key, {

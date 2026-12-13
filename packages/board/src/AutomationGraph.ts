@@ -193,6 +193,32 @@ const askedOf = (step: Step, definition: Definition): string | undefined => {
 	return undefined
 }
 
+/** The most of one step's output a trace answers with, in characters of its JSON. */
+export const OUTPUT_MOST = 8192
+
+/** A value with anything named like a credential put out of sight. */
+const hidden = (value: Json): Json =>
+	isList(value)
+		? value.map(hidden)
+		: isRecord(value)
+			? Object.fromEntries(
+					Object.entries(value).map(([name, inside]) => [
+						name,
+						SECRET_HEADER.test(name) || SECRET_PATH.test(name) ? SECRET_SHOWN : hidden(inside),
+					]),
+				)
+			: value
+
+/**
+ * What a step gave back, as a trace shows it: a credential's value hidden by its name, as a dry run
+ * hides one, and at most OUTPUT_MOST characters, cut with "…".
+ */
+export const shownOutput = (output: Json): Json => {
+	const shown = hidden(output)
+	const text = JSON.stringify(shown)
+	return text.length > OUTPUT_MOST ? `${text.slice(0, OUTPUT_MOST)}…` : shown
+}
+
 const isRecord = (value: Json | undefined): value is Node =>
 	typeof value === "object" && value !== null && !isList(value)
 const isList = (value: Json | undefined): value is ReadonlyArray<Json> => Array.isArray(value)

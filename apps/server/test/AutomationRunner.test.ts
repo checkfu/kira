@@ -188,6 +188,21 @@ describe("running automations on Checkfu", () => {
 		}),
 	)
 
+	it.effect("stops a run a person asked to stop, for them, counting no error", () =>
+		Effect.gen(function* () {
+			const { board, runner, asked, runs } = setUp()
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* runner.pass
+			runs.set("cr_a1.1", { id: "cr_a1.1", status: "running", steps: [] })
+			board.automations.stop("a1.1", person(ADA, 11), "s1")
+			yield* runner.pass
+			assert.deepStrictEqual(asked.at(-1), "cancel cr_a1.1")
+			const run = board.automations.run("a1.1")
+			assert.deepStrictEqual([run?.state, run?.endedHow], ["ended", "stopped"])
+			assert.strictEqual(board.automations.get("a1")?.errorsInRow, 0)
+		}),
+	)
+
 	it.effect("fails a run Checkfu refuses outright", () =>
 		Effect.gen(function* () {
 			const { board, runner, refuse } = setUp()
