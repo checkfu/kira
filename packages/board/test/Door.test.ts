@@ -141,11 +141,63 @@ describe("the door", () => {
 				duplicateOf: null,
 				parent: null,
 				delegate: null,
+				labels: [],
 				archived: false,
 				updatedAt: "2027-01-15T08:00:00.000Z",
 				url: "https://app.example/issue/KIR-1",
 			},
 		})
+	})
+
+	it("sets an issue's labels by name, refuses one the workspace hasn't, and shows them by name", () => {
+		const { board, call, act } = door()
+		board.issues.file({ id: "i1", title: "Fix login" }, person(ADA, 1), "i1")
+		assert.deepStrictEqual(
+			refusedBy(() =>
+				act(
+					{ command: "IssueSetLabels", input: { issue: "KIR-1", labels: ["Bug"] }, key: "x" },
+					call,
+				),
+			),
+			{
+				tag: "NotFound",
+				message:
+					"There's no label named Bug: this workspace has none yet. Its people make them in the app.",
+			},
+		)
+		board.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(ADA, 2), "l1")
+		board.labels.create({ id: "l_ui", name: "Design" }, person(ADA, 2), "l2")
+		assert.deepStrictEqual(
+			refusedBy(() =>
+				act(
+					{ command: "IssueSetLabels", input: { issue: "KIR-1", labels: ["Ops"] }, key: "y" },
+					call,
+				),
+			),
+			{ tag: "NotFound", message: "There's no label named Ops. There are: Bug, Design." },
+		)
+		const answer = act(
+			{ command: "IssueSetLabels", input: { issue: "KIR-1", labels: ["design", "Bug"] }, key: "a" },
+			call,
+		)
+		assert.strictEqual(answer.done, "Labelled KIR-1")
+		assert.deepStrictEqual(board.issues.get("i1")?.labels, ["l_bug", "l_ui"])
+		// the summary names them; an archived one stays where it was, and still reads by name
+		board.labels.edit("l_bug", "archived", false, true, person(ADA, 3), "a1")
+		act(
+			{
+				command: "IssueSetLabels",
+				input: { issue: "KIR-1", labels: ["Bug"], was: ["Bug", "Design"] },
+				key: "b",
+			},
+			call,
+		)
+		assert.deepStrictEqual(board.issues.get("i1")?.labels, ["l_bug"])
+		const off = act(
+			{ command: "IssueSetLabels", input: { issue: "KIR-1", labels: [] }, key: "c" },
+			call,
+		)
+		assert.strictEqual(off.done, "Took the labels off KIR-1")
 	})
 
 	it("get lists an issue's files and what other apps show on it, never the bytes' key", () => {
@@ -488,7 +540,7 @@ describe("the door", () => {
 			mentions: 0,
 			memory: { id: memoryId(CLAUDE), base: board.docs.memory(CLAUDE)?.body ?? "", text: "" },
 		})
-		assert.strictEqual(describe().commands.length, 70)
+		assert.strictEqual(describe().commands.length, 71)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {

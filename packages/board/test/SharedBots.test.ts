@@ -233,6 +233,7 @@ const ROWS = {
 	IssueSetPriority: { input: () => ({ issue: "KIR-1", priority: "high" }), expect: "answered" },
 	IssueAssign: { input: () => ({ issue: "KIR-1", assignee: BEN }), expect: "answered" },
 	IssueDelegate: { input: () => ({ issue: "KIR-1", agent: MAX }), expect: "answered" },
+	IssueSetLabels: { input: () => ({ issue: "KIR-1", labels: [] }), expect: "answered" },
 	IssueArchive: { input: () => ({ issue: "KIR-2" }), expect: "answered" },
 	IssueRestore: { input: () => ({ issue: "KIR-2" }), expect: "answered" },
 	MessagePost: { input: () => ({ issue: "KIR-1", body: "From Ben's chat" }), expect: "answered" },

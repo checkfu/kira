@@ -4,6 +4,7 @@ import { AutomationGet, BotListed, CodeGet, CodeReviews, IssueGet, PauseShown } 
 import { Channel, ChannelListed } from "../src/Channels.ts"
 import { CodeSessionListed } from "../src/CodeSessions.ts"
 import { Import } from "../src/Imports.ts"
+import { Issue } from "../src/Issues.ts"
 import { Message } from "../src/Messages.ts"
 import { CanvasEdited, LayerTold } from "../src/Designs.ts"
 import { AutomationRun } from "../src/Automations.ts"
@@ -199,6 +200,12 @@ describe("an answer from the version before", () => {
 		const { seenAt } = ChannelListed.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ seenAt }))
 		assert.deepStrictEqual(read({}), { seenAt: null })
+	})
+
+	it("reads an issue from before labels as carrying none", () => {
+		const { labels } = Issue.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ labels }))
+		assert.deepStrictEqual(read({}), { labels: [] })
 	})
 
 	it("reads a run from before dry runs as not dry", () => {

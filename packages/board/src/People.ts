@@ -109,6 +109,7 @@ export const PERSON_ONLY = [
 	"Connection",
 	"Standing",
 	"DesignAgentEditsSeen",
+	"Label",
 ] as const
 export type PersonOnly = (typeof PERSON_ONLY)[number]
 

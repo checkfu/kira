@@ -16,6 +16,8 @@ import {
 	shapesFromDoor,
 } from "./WhiteboardDoor.ts"
 import type { Shape, WhiteboardChange } from "./Whiteboards.ts"
+import type { Issue } from "./Issues.ts"
+import { labelIdsText } from "./Labels.ts"
 import { refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
 import { dayOf as utcDayOf, undoLines } from "./Sessions.ts"
@@ -169,6 +171,31 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 		)
 		return listed.number
 	}
+	/**
+	 * Labels by name, as an issue's column holds them: each the workspace's live label of that name,
+	 * or one the issue already carries (archived since, it may stay). An unknown name is refused,
+	 * naming those there are.
+	 */
+	const labelsNamed = (names: ReadonlyArray<string>, current: Issue): string =>
+		labelIdsText(
+			names.map((name) => {
+				const live = board.labels.named(name)
+				const kept = current.labels
+					.map((id) => board.labels.get(id))
+					.find((label) => label?.name.toLowerCase() === name.trim().toLowerCase())
+				const found = live ?? kept
+				if (found === undefined) {
+					const there = board.labels.list().map((label) => label.name)
+					throw refusal(
+						"NotFound",
+						there.length === 0
+							? `There's no label named ${name}: this workspace has none yet. Its people make them in the app.`
+							: `There's no label named ${name}. There are: ${there.join(", ")}.`,
+					)
+				}
+				return found.id
+			}),
+		)
 	const editProject = (
 		name: string,
 		field:
@@ -306,6 +333,25 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					editIssue(given.issue, "delegate", botOrNone(given.agent, call), was, call, key),
 					given.agent === null ? "Took the agent off" : "Delegated",
 				)
+			}
+			case "IssueSetLabels": {
+				const given = decode(Acts.IssueSetLabels.input, input)
+				const listed = findIssue(given.issue)
+				const current = board.issues.get(listed.id)
+				if (current === undefined) {
+					throw refusal("NotFound", "That isn't here. Search lists what there is.")
+				}
+				const was =
+					given.was === undefined ? labelIdsText(current.labels) : labelsNamed(given.was, current)
+				board.issues.edit(
+					listed.id,
+					"labels",
+					was,
+					labelsNamed(given.labels, current),
+					call.actor,
+					key,
+				)
+				return issue(listed.number, given.labels.length === 0 ? "Took the labels off" : "Labelled")
 			}
 			case "IssueArchive": {
 				const given = decode(Acts.IssueArchive.input, input)

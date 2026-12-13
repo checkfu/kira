@@ -87,6 +87,11 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		parent: keyOfIssue(issue.parent),
 		// a disconnected agent's name, as it was
 		delegate: issue.delegate === null ? null : (board.bots.get(issue.delegate)?.client ?? null),
+		// an archived label still shows where it stays
+		labels: issue.labels.flatMap((id) => {
+			const name = board.labels.get(id)?.name
+			return name === undefined ? [] : [name]
+		}),
 		archived: issue.archived,
 		updatedAt: new Date(issue.updatedAt).toISOString(),
 		url: call.link(`/issue/${keyOf(issue.number)}`),
