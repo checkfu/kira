@@ -1,4 +1,5 @@
 import { Component, Head, Router, UiSchema, type View } from "effect/ui"
+import { FollowLink } from "./FollowLink.ts"
 import { hashTargets } from "./HashTarget.ts"
 import { BrowserHost, BrowserRouter, Html, HtmlHead } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -266,6 +267,7 @@ export const createApp = <
 		| Component.Shared.Any
 		| Layer.Success<ReturnType<typeof BrowserRouter.layer>>
 		| Layer.Success<typeof FetchHttpClient.layer>
+		| Layer.Success<typeof FollowLink.layer>
 		| Layer.Success<typeof session>
 	>
 
@@ -274,7 +276,10 @@ export const createApp = <
 		// the root's own type cannot carry the pages' needs through the sign-in gate, so they are
 		// named above from what `page` and `shell` return
 		const mounted = BrowserHost.mount(App, Router.props(routes), root) as Layer.Layer<never, never, any>
-		const platform = mounted.pipe(Layer.provide([BrowserRouter.layer({ routes }), FetchHttpClient.layer]))
+		const platform = mounted.pipe(
+			Layer.provide(FollowLink.layer),
+			Layer.provide([BrowserRouter.layer({ routes }), FetchHttpClient.layer]),
+		)
 		if (agent === undefined) return platform as Layer.Layer<never, never, Needs>
 		return platform.pipe(
 			Layer.provide(agentPageLayer(agent.tasks === undefined ? { allow: agent.allow } : { allow: agent.allow, tasks: agent.tasks })),
