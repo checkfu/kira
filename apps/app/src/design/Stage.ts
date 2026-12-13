@@ -14,6 +14,8 @@ import type { DragPoint } from "../ui/uicontext/components/canvas/Drag.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { linesOf, snapped } from "./Snap.ts"
+import { distances } from "./Measure.ts"
+import type { Measure } from "./Measure.ts"
 import type { Guide } from "./Snap.ts"
 
 // The canvas of a design file: its top frames side by side on a plane the camera moves over.
@@ -90,6 +92,8 @@ export const stageMessages = {
 		dy: Schema.Finite,
 		from: Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
 	},
+	/** the distances shown while alt is held over a layer, from the selected one */
+	Measuring: { lines: Schema.Array(Schema.Struct({ ...GuideLine.fields, label: Schema.String })) },
 	/** where a carried layer snapped, drawn as lines across its frame; none once let go */
 	Guided: { lines: Schema.Array(GuideLine) },
 	/** a drag on the empty canvas: the box it spans, in the stage's pixels; null once let go */
@@ -691,20 +695,69 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					saying = 0
 					offer(StageMessage.MovedPointer({ at }))
 				}
+				// With alt held, the distances from the selected layer to the one under the pointer.
+				let gauged = "[]"
+				const gauge = (lines: ReadonlyArray<Measure>) => {
+					const said = JSON.stringify(lines)
+					if (said !== gauged) {
+						gauged = said
+						offer(StageMessage.Measuring({ lines }))
+					}
+				}
+				const gauging = (event: PointerEvent) => {
+					const picked = node.getAttribute("data-selected")
+					const from =
+						picked === null
+							? null
+							: node.querySelector(`[data-plane] [data-layer="${CSS.escape(picked)}"]`)
+					const over = document
+						.elementFromPoint(event.clientX, event.clientY)
+						?.closest("[data-plane] [data-kind][data-layer]")
+					if (
+						!event.altKey ||
+						from === null ||
+						over === null ||
+						over === undefined ||
+						over === from
+					) {
+						return gauge([])
+					}
+					const stage = node.getBoundingClientRect()
+					const boxOf = (element: Element) => {
+						const rect = element.getBoundingClientRect()
+						return {
+							x: rect.left - stage.left,
+							y: rect.top - stage.top,
+							width: rect.width,
+							height: rect.height,
+						}
+					}
+					const zoom = Number(node.getAttribute("data-zoom") ?? "1") || 1
+					gauge(distances(boxOf(from), boxOf(over), zoom))
+				}
+				// alt let go: the distances go with it, the pointer moved or not
+				const onAltUp = (event: KeyboardEvent) => {
+					if (event.key === "Alt") {
+						gauge([])
+					}
+				}
 				const onMove = (event: PointerEvent) => {
 					const rect = node.getBoundingClientRect()
+					gauging(event)
 					at = { x: Math.round(event.clientX - rect.left), y: Math.round(event.clientY - rect.top) }
 					if (saying === 0) {
 						saying = window.setTimeout(say, POINT_GAP)
 					}
 				}
 				const onLeave = () => {
+					gauge([])
 					at = null
 					if (saying === 0) {
 						saying = window.setTimeout(say, POINT_GAP)
 					}
 				}
 				node.addEventListener("pointermove", onMove)
+				window.addEventListener("keyup", onAltUp)
 				node.addEventListener("pointerleave", onLeave)
 				node.addEventListener("load", soon, true)
 				node.addEventListener("wheel", onWheel, { passive: false })
@@ -727,6 +780,7 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					window.removeEventListener("pointerup", onUp)
 					window.removeEventListener("pointercancel", onUp)
 					node.removeEventListener("pointermove", onMove)
+					window.removeEventListener("keyup", onAltUp)
 					node.removeEventListener("pointerleave", onLeave)
 					node.removeEventListener("load", soon, true)
 					node.removeEventListener("wheel", onWheel)
@@ -827,6 +881,17 @@ const styles = stylex.create({
 		touchAction: "none",
 	},
 	penLines: { position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible" },
+	measures: {
+		position: "absolute",
+		inset: 0,
+		width: "100%",
+		height: "100%",
+		pointerEvents: "none",
+		overflow: "visible",
+		stroke: "#f43f5e",
+		strokeWidth: 1,
+	},
+	measureLabel: { fill: "#f43f5e", stroke: "none", fontSize: 11, fontWeight: 500 },
 	guides: {
 		position: "absolute",
 		inset: 0,
@@ -1040,6 +1105,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly marquee: Box | null
 		/** where the layer being carried snapped, in the stage's pixels */
 		readonly guides: ReadonlyArray<Guide>
+		/** the distances shown while alt is held over a layer, in the stage's pixels */
+		readonly measures: ReadonlyArray<Measure>
 		/** the path the pen is drawing; null when the pen is put away */
 		readonly pen: PenShown | null
 		readonly to: (message: StageMessage) => M
@@ -1127,6 +1194,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 			tabindex: "0",
 			"data-selected": selected ?? undefined,
 			"data-also": [...options.also].join(" ") || undefined,
+			"data-zoom": String(camera.zoom),
 			"data-html": options.html ?? undefined,
 			"data-talked": options.talked.map((each) => each.layer).join(" ") || undefined,
 			...sx(styles.stage),
@@ -1182,6 +1250,28 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 						h.div
 							.attrs({ "data-handle": "corner", ...sx(styles.handle, styles.corner) })
 							.onMount(DragCorner().pipe(Mount.map(options.to))),
+					),
+			options.measures.length > 0 &&
+				h.svg
+					.key("measures")
+					.attrs({ "aria-hidden": "true", ...sx(styles.measures) })
+					.children(
+						options.measures.flatMap((line, at) => [
+							h.line.key(`line${at}`).attrs({
+								x1: String(line.x1),
+								y1: String(line.y1),
+								x2: String(line.x2),
+								y2: String(line.y2),
+							}),
+							h.svgText
+								.key(`label${at}`)
+								.attrs({
+									x: String((line.x1 + line.x2) / 2 + (line.x1 === line.x2 ? 4 : 0)),
+									y: String((line.y1 + line.y2) / 2 - (line.y1 === line.y2 ? 4 : 0)),
+									...sx(styles.measureLabel),
+								})
+								.children(line.label),
+						]),
 					),
 			options.guides.length > 0 &&
 				h.svg
