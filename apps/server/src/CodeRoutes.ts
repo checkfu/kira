@@ -53,6 +53,11 @@ const MessageRequest = Schema.Struct({
 const SESSION_ROUTE =
 	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|interrupt|end|asks)$/u
 /** One thing a session's turn waits on: its id is the host's, as the host's events name it. */
+/** The host's code for a session whose turn waits on a yes, and what Kira says of it. */
+const AWAITING_ACTION = "session_awaiting_action"
+export const WAITS_ON_A_YES =
+	"It waits on a yes first: allow or deny what it asks, then send your message."
+
 const ASK_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/asks\/([0-9A-Za-z_-]{1,200})$/u
 const AnswerRequest = Schema.Struct({
 	allow: Schema.Boolean,
@@ -202,7 +207,16 @@ export const makeCodeRoutes = (
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(MessageRequest)),
 				() => new Answered({ status: 400, message: "Send some text" }),
 			)
-			yield* checkfu.message(run, body.text)
+			// SEEN: while its turn waits on a yes the host takes no message, and says so in a 409
+			yield* checkfu
+				.message(run, body.text)
+				.pipe(
+					Effect.mapError((failed) =>
+						failed.status === 409 && failed.message.includes(AWAITING_ACTION)
+							? new Answered({ status: 409, message: WAITS_ON_A_YES })
+							: failed,
+					),
+				)
 			return HttpServerResponse.empty({ status: 204 })
 		})
 	/**

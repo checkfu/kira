@@ -959,7 +959,7 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(HtmlLocator.role("region", { name: "Waiting for your yes" })).toExist()
-			yield* page.expect(Locator.text("The agent wants to use bash")).toExist()
+			yield* page.expect(Locator.text("The agent wants to run a command")).toExist()
 			yield* page.expect(Locator.text("rm -rf build")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Deny" })).toExist()
 			// one truth: the turn stopped to ask, the header says it needs its person, and the box
@@ -975,7 +975,7 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Allow" }))
 			// the card stays, and a second look at the page sends nothing more
-			yield* page.expect(Locator.text("The agent wants to use bash")).toExist()
+			yield* page.expect(Locator.text("The agent wants to run a command")).toExist()
 			assert.deepStrictEqual(answers, [{ ask: "sevt_1", allow: true, why: null }])
 		}).pipe(
 			Effect.scoped,
@@ -990,7 +990,7 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(HtmlLocator.role("region", { name: "Waiting for Ada's yes" })).toExist()
-			yield* page.expect(Locator.text("The agent wants to use bash")).toExist()
+			yield* page.expect(Locator.text("The agent wants to run a command")).toExist()
 			yield* page.expect(Locator.text("Only Ada: it's their session")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Deny" })).toBeAbsent()

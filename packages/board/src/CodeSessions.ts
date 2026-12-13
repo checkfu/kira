@@ -137,7 +137,7 @@ export type CodeStartFailed = typeof CodeStartFailed.Type
  * tool and the machine): the tool is not there, the folder is not there, or something else.
  */
 export const startFailedWords = (
-	why: CodeStartFailed | HostedStartFailed,
+	why: CodeStartFailed | HostedStartFailed | "unknown",
 	on: { readonly tool: string; readonly machine: string },
 ): string => {
 	const there =
@@ -151,6 +151,9 @@ export const startFailedWords = (
 		}
 		case "unreachable": {
 			return "The agents' host could not be reached. Try again in a moment."
+		}
+		case "unknown": {
+			return "The run didn't start. Try again, or start a new session."
 		}
 		case "asks": {
 			return "The agents' host can't stop to ask before commands or file changes. Start a new session that doesn't ask, or have the host updated."
@@ -187,6 +190,17 @@ export const EndedWhy = Schema.Literals([
 export type EndedWhy = typeof EndedWhy.Type
 
 /**
+ * Why a session did not start, as it is read: a reason added since the reader's version reads
+ * as "unknown", said in general words, so a new reason never leaves a page unable to read the
+ * session. Nothing stores "unknown".
+ */
+const StartFailedRead = Schema.Union([
+	CodeStartFailed,
+	HostedStartFailed,
+	Schema.Literal("unknown"),
+]).pipe(Schema.catchDecoding(() => Effect.succeedSome("unknown" as const)))
+
+/**
  * A session's life as answers have always carried it: one variant for everything on the host,
  * with a boolean and a nullable inside it, and two for the terminals sessions once had on a
  * person's machine. Kept as the shape on the wire so a page and a server of different ages
@@ -194,7 +208,7 @@ export type EndedWhy = typeof EndedWhy.Type
  */
 const WireLife = Schema.Union([
 	Schema.TaggedStruct("Starting", {}),
-	Schema.TaggedStruct("NotStarted", { why: Schema.Union([CodeStartFailed, HostedStartFailed]) }),
+	Schema.TaggedStruct("NotStarted", { why: StartFailedRead }),
 	Schema.TaggedStruct("Hosted", {
 		run: HostedRun,
 		ended: Schema.Boolean,
@@ -227,7 +241,7 @@ type WireLife = typeof WireLife.Type
  */
 const Life = Schema.Union([
 	Schema.TaggedStruct("Starting", {}),
-	Schema.TaggedStruct("NotStarted", { why: Schema.Union([CodeStartFailed, HostedStartFailed]) }),
+	Schema.TaggedStruct("NotStarted", { why: StartFailedRead }),
 	Schema.TaggedStruct("Started", { run: HostedRun }),
 	Schema.TaggedStruct("Working", { run: HostedRun }),
 	Schema.TaggedStruct("Waiting", { run: HostedRun }),

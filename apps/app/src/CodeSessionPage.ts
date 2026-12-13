@@ -946,7 +946,8 @@ export const CodeSessionPage = Html.component({
 											(card.life.why === "refused" ||
 												card.life.why === "unreachable" ||
 												card.life.why === "settings" ||
-												card.life.why === "asks") &&
+												card.life.why === "asks" ||
+												card.life.why === "unknown") &&
 											InlineNotice(h, {
 												tone: "danger",
 												// a try that failed again says it was tried: the same words alone
