@@ -8,6 +8,9 @@ import {
 	PROPERTIES,
 	fontsOf,
 	tokensOf,
+	textStylesOf,
+	TEXT_STYLE_PARTS,
+	TEXT_STYLE_PROPS,
 } from "./Canvas.ts"
 import { drawnCanvas } from "./Instances.ts"
 import type { Canvas, Kind, Layer, MayLoad } from "./Canvas.ts"
@@ -58,6 +61,8 @@ const write = (
 		// a component, and an instance with the component it is drawn as
 		(layer.component ? " data-component" : "") +
 		(layer.master === null ? "" : ` data-instance-of="${escapeAttr(layer.master)}"`) +
+		// a text's style by name; its type is in its style too, so the HTML stands alone
+		(layer.textStyle === null ? "" : ` data-text-style="${escapeAttr(layer.textStyle)}"`) +
 		// a hidden layer is written, and a page drawing it does not show it
 		(layer.hidden ? " hidden" : "") +
 		(style === "" ? "" : ` style="${escapeAttr(style)}"`) +
@@ -130,12 +135,29 @@ export const fontFaces = (canvas: Canvas): string =>
 		.join("\n")
 
 /**
+ * The file's text styles as rules on the texts that name them: what each one is, for whoever
+ * reads the page. A style's name is a token's (TOKEN_NAME) and its values were checked as
+ * styles, so neither needs escaping; the texts carry the same values inline.
+ */
+export const textStyleRules = (canvas: Canvas): string =>
+	textStylesOf(canvas)
+		.map(
+			(style) =>
+				`[data-text-style="${style.name}"] { ${TEXT_STYLE_PARTS.map(
+					(part) => `${TEXT_STYLE_PROPS[part]}: ${style[part]};`,
+				).join(" ")} }`,
+		)
+		.join("\n")
+
+/**
  * A page's frames, one after the other, as HTML, each defining the file's tokens; first the
- * rules that load the file's fonts, when it carries any.
+ * rules that load the file's fonts and say what its text styles are, when it has any.
  */
 export const pageHtml = (canvas: Canvas, page: string): string => {
 	const drawn = drawnCanvas(canvas)
-	const faces = fontFaces(canvas)
+	const faces = [fontFaces(canvas), textStyleRules(canvas)]
+		.filter((rules) => rules !== "")
+		.join("\n")
 	return [
 		...(faces === "" ? [] : [`<style>\n${faces}\n</style>`]),
 		...layersIn(drawn, { page }).map((layer) => written(drawn, layer, { tokens: true })),
@@ -612,6 +634,8 @@ export interface Drawn {
 	readonly content: string
 	readonly styles: ReadonlyMap<string, string>
 	readonly inside: ReadonlyArray<Drawn>
+	/** a text written with a text style (data-text-style): drawn where that style is, it uses it */
+	readonly textStyle?: string
 	/**
 	 * A frame written as an instance (data-instance-of): the component it was drawn as, and its
 	 * words for each of the component's texts, by the text's id. Drawn where that component is,
@@ -799,7 +823,17 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 		}
 		const text = element.attrs.get("data-kind") === "frame" ? undefined : onlyWords(element)
 		if (text !== undefined && text !== "") {
-			return [{ kind: "text", name, content: text.slice(0, CONTENT_LIMIT), styles, inside: [] }]
+			const textStyle = element.attrs.get("data-text-style") ?? ""
+			return [
+				{
+					kind: "text",
+					name,
+					content: text.slice(0, CONTENT_LIMIT),
+					styles,
+					inside: [],
+					...(textStyle === "" ? {} : { textStyle }),
+				},
+			]
 		}
 		const of = element.attrs.get("data-instance-of") ?? ""
 		const id = element.attrs.get("data-layer") ?? ""

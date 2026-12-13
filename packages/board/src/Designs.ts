@@ -1,6 +1,12 @@
 import { Effect, Schema } from "effect"
 import { placeBetween } from "./Body.ts"
-import { apply, layersIn, pagesOf as pagesIn } from "./Canvas.ts"
+import {
+	apply,
+	layersIn,
+	pagesOf as pagesIn,
+	TEXT_STYLE_PARTS,
+	TEXT_STYLE_PROPS,
+} from "./Canvas.ts"
 import type { Canvas, Home, Layer, Op } from "./Canvas.ts"
 import { fromHtml, pageHtml } from "./CanvasHtml.ts"
 import type { Drawn } from "./CanvasHtml.ts"
@@ -12,6 +18,7 @@ import {
 	keepVersion,
 	layersOf,
 	opened,
+	textStylesOf,
 	pagesOf,
 	tokensOf,
 	versionOf,
@@ -49,6 +56,17 @@ export const CanvasHome = Schema.Union([
 
 const strict = { strict: Schema.optional(Schema.Boolean) }
 
+const StyleValue = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
+
+/** What a text style sets: each of the five type longhands. */
+export const TextStyleValue = Schema.Struct({
+	fontFamily: StyleValue,
+	fontSize: StyleValue,
+	fontWeight: StyleValue,
+	lineHeight: StyleValue,
+	letterSpacing: StyleValue,
+})
+
 /** What each change says, without the id it is sent under. */
 const CHANGES = {
 	AddPage: { page: Part, name: Name, place: Place },
@@ -81,6 +99,7 @@ const CHANGES = {
 			"name",
 			"content",
 			"master",
+			"textStyle",
 			"deleted",
 			"hidden",
 			"locked",
@@ -110,6 +129,13 @@ const CHANGES = {
 		before: Schema.optional(Schema.NullOr(Schema.String)),
 		...strict,
 	},
+	SetTextStyle: {
+		style: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(40)),
+		/** null deletes the style */
+		value: Schema.NullOr(TextStyleValue),
+		before: Schema.optional(Schema.NullOr(TextStyleValue)),
+		...strict,
+	},
 } as const
 
 /** One change to one part of a canvas, before it has an id: what a screen decides. See Canvas.ts. */
@@ -122,6 +148,7 @@ export const CanvasChange = Schema.Union([
 	Schema.TaggedStruct("SetStyle", CHANGES.SetStyle),
 	Schema.TaggedStruct("SetToken", CHANGES.SetToken),
 	Schema.TaggedStruct("SetFont", CHANGES.SetFont),
+	Schema.TaggedStruct("SetTextStyle", CHANGES.SetTextStyle),
 ])
 
 /** A change as it is sent: under an id, so one sent again is applied once. */
@@ -134,6 +161,7 @@ export const CanvasOp = Schema.Union([
 	Schema.TaggedStruct("SetStyle", { id: Part, ...CHANGES.SetStyle }),
 	Schema.TaggedStruct("SetToken", { id: Part, ...CHANGES.SetToken }),
 	Schema.TaggedStruct("SetFont", { id: Part, ...CHANGES.SetFont }),
+	Schema.TaggedStruct("SetTextStyle", { id: Part, ...CHANGES.SetTextStyle }),
 ])
 
 export const CanvasOutcome = Schema.Literals([
@@ -175,6 +203,8 @@ export const LayerTold = Schema.Struct({
 	component: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	master: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	styles: Schema.Record(Schema.String, Schema.String),
+	// and before text styles
+	textStyle: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 
 /** A token of the file: a value its layers share by name. */
@@ -191,6 +221,13 @@ export const FontTold = Schema.Struct({
 	deleted: Schema.Boolean,
 })
 
+/** A text style of the file: the type its texts share by name. */
+export const TextStyleTold = Schema.Struct({
+	name: Schema.String,
+	...TextStyleValue.fields,
+	deleted: Schema.Boolean,
+})
+
 /** What an edit of a canvas answers: each op's outcome, and what the caller lacks. */
 export const CanvasEdited = Schema.Struct({
 	outcomes: Schema.Array(CanvasOutcome),
@@ -203,6 +240,8 @@ export const CanvasEdited = Schema.Struct({
 	tokens: Schema.Array(TokenTold),
 	/** and the fonts; a page newer than the server meets answers from before fonts (Api.ts) */
 	fonts: Schema.Array(FontTold).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	/** and the text styles, the same way */
+	textStyles: Schema.Array(TextStyleTold).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type CanvasEdited = typeof CanvasEdited.Type
 
@@ -235,6 +274,7 @@ export const mergeTold = (held: CanvasEdited, told: CanvasEdited): CanvasEdited 
 	layers: merged(held.layers, told.layers, (layer) => layer.id),
 	tokens: merged(held.tokens, told.tokens, (token) => token.name),
 	fonts: merged(held.fonts, told.fonts, (font) => font.family),
+	textStyles: merged(held.textStyles, told.textStyles, (style) => style.name),
 })
 
 /** The most ops one call carries: a pasted screen of layers fits, a whole file does not. */
@@ -426,6 +466,9 @@ export const makeDesigns = (
 		fonts: fontsOf(sql, file, since)
 			.filter((font) => since > 0 || font.deleted === 0)
 			.map(({ seq: _, deleted, ...font }) => ({ ...font, deleted: deleted === 1 })),
+		textStyles: textStylesOf(sql, file, since)
+			.filter((style) => since > 0 || style.deleted === 0)
+			.map(({ seq: _, deleted, ...style }) => ({ ...style, deleted: deleted === 1 })),
 	})
 
 	const designs = {
@@ -460,6 +503,30 @@ export const makeDesigns = (
 				docType(sql).mayChange?.({ id }, actor, "body")
 				const before = canvasOf(sql, id)
 				let canvas = before
+				// a text style rewrites every text using it: no more of them than one call may draw,
+				// and no text takes one already at that many, so every style stays one it can change
+				const users = (style: string) =>
+					[...before.layers.values()].filter((layer) => layer.textStyle === style && !layer.deleted)
+						.length
+				for (const op of ops) {
+					if (op._tag === "SetTextStyle" && op.value !== null && users(op.style) > CANVAS_OPS) {
+						throw refusal(
+							"BadInput",
+							`${users(op.style)} texts use ${op.style}: a style changes while ${CANVAS_OPS} at most use it.`,
+						)
+					}
+					if (
+						op._tag === "SetLayer" &&
+						op.slot === "textStyle" &&
+						op.value !== "" &&
+						users(op.value) >= CANVAS_OPS
+					) {
+						throw refusal(
+							"BadInput",
+							`${CANVAS_OPS} texts use ${op.value} already: that is the most.`,
+						)
+					}
+				}
 				// an image, in a layer or behind one, is a file attached to this design
 				const mayLoad = (address: string) => {
 					const file = STORED.exec(address)?.[1]
@@ -611,6 +678,24 @@ export const makeDesigns = (
 						content: layer.content,
 						styles: Object.fromEntries(layer.styles),
 					})
+					// a text drawn with a style this design has uses it again, while its type is that style's
+					const style =
+						layer.textStyle === undefined ? undefined : canvas.textStyles.get(layer.textStyle)
+					if (
+						style !== undefined &&
+						!style.deleted &&
+						TEXT_STYLE_PARTS.every(
+							(part) => layer.styles.get(TEXT_STYLE_PROPS[part]) === style[part],
+						)
+					) {
+						ops.push({
+							_tag: "SetLayer",
+							id: `text-style:${name}`,
+							layer: name,
+							slot: "textStyle",
+							value: style.name,
+						})
+					}
 					let last = ""
 					for (const each of layer.inside) {
 						last = placeBetween(last, null)

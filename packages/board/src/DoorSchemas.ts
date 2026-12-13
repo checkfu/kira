@@ -967,6 +967,12 @@ export const Acts = {
 						"Makes this frame, which must hold no layers, an instance of the component with this data-layer id; null makes it a plain frame again",
 				}),
 			),
+			textStyle: Schema.optional(
+				Schema.NullOr(Schema.String).annotate({
+					description:
+						"Makes this text use the design's text style of this name (its type becomes the style's, and follows it); null stops using one, keeping its type",
+				}),
+			),
 		}),
 	},
 	DesignMove: {
@@ -999,6 +1005,20 @@ export const Acts = {
 			value: Schema.optional(
 				Schema.String.annotate({ description: "A CSS value: a color, a size, a font" }),
 			),
+		}),
+	},
+	DesignSetTextStyle: {
+		does: "Set a text style of a design: named type its texts share, such as heading with Inter, 32px, 700, 1.2 and -0.01em. A text uses it with DesignChange's textStyle, and every text using it changes with it. A new style needs all five values; an existing one changes what is given. Give none to delete it: its texts keep their type. get with doc lists them in the page's style rules. Undone by Undo.",
+		input: Schema.Struct({
+			design: DocId,
+			style: Schema.String.annotate({
+				description: "Lower case words joined by hyphens: heading, body, caption",
+			}),
+			fontFamily: Schema.optional(Schema.String),
+			fontSize: Schema.optional(Schema.String),
+			fontWeight: Schema.optional(Schema.String),
+			lineHeight: Schema.optional(Schema.String),
+			letterSpacing: Schema.optional(Schema.String),
 		}),
 	},
 	DesignRemove: {
@@ -1161,6 +1181,7 @@ export const COMMANDS = [
 	"DesignAddPage",
 	"DesignRenamePage",
 	"DesignSetToken",
+	"DesignSetTextStyle",
 	"Undo",
 	"UndoSession",
 	"CodeStart",
