@@ -13,7 +13,9 @@ import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // Code's sidebar on a real board in memory. Nothing there runs on a clock of
-// its own: what the host says of a session reaches it on the workspace's pulse.
+// its own: what a machine says reaches it on the workspace's pulse.
+
+const STUDIO = `machine_${"a".repeat(32)}`
 
 /** The sidebar as the shell draws it: under the words and the clock, beside what listens for the pulse. */
 const Sidebar = Html.component({
@@ -42,21 +44,24 @@ const Sidebar = Html.component({
 })
 
 describe("Code's sidebar", () => {
-	it("shows how a session stands once the host has said so, with no clock of its own", async () => {
-		const { board, layer, pulse } = world((board) => {
-			board.code.host(
-				{ id: "s1", title: "Fix login", project: null, prompt: "Fix the login bug" },
-				person(BEA, 3),
-				"k1",
-				null,
-			)
-		})
+	it("shows how a session stands once its machine has said so, with no clock of its own", async () => {
+		const { board, layer, pulse } = world(
+			(board) => {
+				board.machines.connect({ id: STUDIO, name: "Studio" }, person(BEA, 2))
+				board.code.start(
+					{ id: "s1", title: "Fix login", machine: STUDIO, harness: "claude-code" },
+					person(BEA, 3),
+					"k1",
+				)
+			},
+			[STUDIO],
+		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Sidebar, {})
 			yield* page.expect(Locator.text("Fix login")).toExist()
 			yield* page.expect(Locator.text("Starting")).toExist()
-			// the host could not start it: said on the board, behind the page's back
-			board.code.fail("s1", "refused", person(BEA, 4), "f1")
+			// the machine could not start it: a reading, which writes no history and still moves the pulse
+			board.code.told("s1", "ended", person(BEA, 4), 4, "tool_missing")
 			// time alone shows nothing new
 			yield* TestClock.adjust("1 minute")
 			yield* page.expect(Locator.text("Starting")).toExist()
@@ -86,6 +91,7 @@ describe("Code's sidebar", () => {
 				// looked over: it waits in the closed group
 				board.code.edit("h2", "reviewed", false, true, person(BEA, 5), "r2")
 			},
+			[],
 			["sonnet"],
 		)
 		await Effect.gen(function* () {
@@ -131,6 +137,7 @@ describe("Code's sidebar", () => {
 				board.code.finished("h2", 4, "finished")
 				board.code.finished("h4", 4, "finished")
 			},
+			[],
 			["sonnet"],
 		)
 		await Effect.gen(function* () {

@@ -1,8 +1,12 @@
 import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import { fileURLToPath } from "node:url"
+import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
 import { makeRecords } from "../src/Records.ts"
+import { rows } from "../src/Sql.ts"
+import { person } from "../src/Values.ts"
 import { channelType } from "../src/Channels.ts"
 import { memory } from "./sqlite.ts"
 
@@ -120,5 +124,26 @@ describe("what keeps Kira's parts apart", () => {
 		const sql = memory()
 		const planted = { ...channelType(sql), visibleTo: () => true }
 		assert.throws(() => makeRecords(sql, [planted]), /never says who sees it/u)
+	})
+
+	it("what a machine says of itself is not history: a heartbeat a second for a minute writes no line", () => {
+		const sql = memory()
+		const board = makeBoard(sql)
+		const ADA = "ada@example.com"
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		const lines = () =>
+			rows(sql, Schema.Struct({ n: Schema.Finite }), "SELECT COUNT(*) AS n FROM changes")[0]?.n ?? 0
+		const machine = board.machines.connect(
+			{ id: `machine_${"a".repeat(32)}`, name: "Mini" },
+			person(ADA, 2),
+		)
+		const before = lines()
+		for (let second = 0; second < 60; second++) {
+			board.machines.seen(machine.id, 3000 + second * 1000)
+		}
+		assert.strictEqual(lines(), before)
+		// the count is not blind: a person's change is a line
+		board.issues.file({ id: "t", title: "Write the docs" }, person(ADA, 70_000), "k0")
+		assert.isAbove(lines(), before)
 	})
 })

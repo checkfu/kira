@@ -82,6 +82,7 @@ const hosted = (
 			}
 			more(board)
 		},
+		[],
 		["sonnet"],
 	)
 
@@ -333,6 +334,7 @@ describe("A hosted session's page", () => {
 					"s1",
 				)
 			},
+			[],
 			["sonnet"],
 		)
 		await Effect.gen(function* () {

@@ -151,6 +151,7 @@ const readsOf = (
 	return {
 		Me: [one("", api.Me(undefined, who))],
 		People: [one("", api.People(undefined, who))],
+		Machines: [one("", api.Machines(undefined, who))],
 		Bots: [one("", api.Bots(undefined, who))],
 		BotNames: [one("", api.BotNames(undefined, who))],
 		HostedBots: [one("", api.HostedBots(undefined, who))],
@@ -591,7 +592,7 @@ export const rehearse = (
 		const held = heldBy(sql)
 		const api = yield* RpcTest.makeClient(Api).pipe(
 			Effect.provide(
-				Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, true))),
+				Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
 			),
 		)
 		const plan: { readonly [name: string]: ReadonlyArray<Read> } = readsOf(

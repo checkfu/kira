@@ -349,7 +349,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const rpc = yield* RpcServer.toHttpEffect(Api, { disableFatalDefects: true }).pipe(
 					Effect.provide([
 						Api.toLayer(
-							handlers(board, names, nudge, checkfu !== undefined, (checkfuRun) =>
+							handlers(board, names, nudge, undefined, checkfu !== undefined, (checkfuRun) =>
 								checkfu === undefined
 									? Effect.fail(refusal("Unavailable", "This workspace has no Checkfu."))
 									: checkfu.automationRun(checkfuRun).pipe(

@@ -1422,7 +1422,18 @@ describe("backup", () => {
 		made.issues.file({ id: "a", title: "Fix the login page", project: "p1" }, ada(), "k2")
 		made.issues.edit("a", "status", "backlog", "todo", claude, "k3")
 		made.bots.connect(CLAUDE_ID, "Claude", ada())
-		made.code.host({ id: "s1", title: "Fix it", prompt: "Fix the login page" }, ada(), "k5")
+		made.machines.connect({ id: `machine_${"a".repeat(32)}`, name: "Studio" }, ada())
+		made.code.start(
+			{
+				id: "s1",
+				title: "Fix it",
+				prompt: "Fix the login page",
+				machine: `machine_${"a".repeat(32)}`,
+				harness: "claude-code",
+			},
+			ada(),
+			"k5",
+		)
 		const taken = backup(first)
 
 		const second = memory()

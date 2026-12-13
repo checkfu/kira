@@ -17,6 +17,17 @@ const ada = (at: number) => person(ADA, at)
 
 type State = CodeLife["_tag"]
 
+/** The row "s" rewritten as one on a machine with its terminal, as that machine's reports leave it. */
+const onMachine = (sql: Sql, state: "ended" | null) => {
+	// the machine it names is not connected here: the row is written as such a row is kept
+	sql.run("PRAGMA foreign_keys = OFF")
+	sql.run(
+		"UPDATE code_sessions SET machine = 'machine_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', terminal = 't1', state = ? WHERE id = 's'",
+		state,
+	)
+	sql.run("PRAGMA foreign_keys = ON")
+}
+
 /** A session brought to each state, by the board's own moves where it has them. */
 const REACH = {
 	Starting: () => undefined,
@@ -38,15 +49,11 @@ const REACH = {
 		code.attach("s", "run_1", ada(20), "reach:attach")
 		code.finished("s", 21, "finished")
 	},
-	// no move makes one: it is a row from when sessions ran in a terminal on a person's machine
-	Retired: (_, sql) => {
-		// the machine it names is long gone: the row is written as it was left
-		sql.run("PRAGMA foreign_keys = OFF")
-		sql.run(
-			"UPDATE code_sessions SET machine = 'machine_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', terminal = 't1' WHERE id = 's'",
-		)
-		sql.run("PRAGMA foreign_keys = ON")
-	},
+	// A session on the host never becomes one on a machine. These two are a machine's states,
+	// put on this row by hand so every hosted move is seen to leave them alone; how a machine's
+	// own session reaches and leaves them is the second table.
+	Terminal: (_, sql) => onMachine(sql, null),
+	Closed: (_, sql) => onMachine(sql, "ended"),
 } satisfies { readonly [Each in State]: (board: Board, sql: Sql) => void }
 
 /** The moves that may change a session's life, each made once on a session in some state. */
@@ -69,8 +76,15 @@ type Move = keyof typeof MOVES
  * method fails to compile at `EVERY_METHOD` until it is put in one of the two.
  */
 const MOVED_BY = ["attach", "fail", "retry", "stood", "finished", "say", "sayable"] as const
+/** The moves a machine makes on its own session: the second table's. */
+const MOVED_BY_A_MACHINE = ["placed", "told"] as const
 const NOT_MOVES = {
 	host: "makes a session: its first state, Starting, is where this table begins",
+	start:
+		"makes a session on a machine: its first state, Starting, is where the second table begins",
+	terminalOf: "a read: how to reach a session's terminal",
+	onMachine: "a read: a machine's sessions",
+	liveOnMachines: "a read: the sessions on machines that still stand",
 	seated: "a read: the session a bot already holds for a thread",
 	nextDeadline: "a read",
 	overdue: "a read",
@@ -88,7 +102,10 @@ const NOT_MOVES = {
 	issueBrief: "a read: what a session started from an issue is told of it",
 	list: "a read",
 } as const
-type Unplaced = Exclude<keyof Board["code"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>
+type Unplaced = Exclude<
+	keyof Board["code"],
+	(typeof MOVED_BY)[number] | (typeof MOVED_BY_A_MACHINE)[number] | keyof typeof NOT_MOVES
+>
 const EVERY_METHOD: [Unplaced] extends [never] ? true : Unplaced = true
 
 const isState = (name: string): name is State => name in REACH
@@ -125,7 +142,7 @@ const after = (state: State, move: Move): string => {
  * - Only a session whose run is going (Started, Working, Waiting, Idle) stands some way, and is
  *   said something to. Any of them ends.
  * - Ended is the end: said again it stays ended, and nothing else moves it.
- * - Retired takes nothing.
+ * - Terminal and Closed are a machine's: no move of the host's touches them.
  */
 const TABLE = {
 	Starting: {
@@ -212,7 +229,19 @@ const TABLE = {
 		say: "refused: BadInput",
 		sayable: "refused: BadInput",
 	},
-	Retired: {
+	Terminal: {
+		attach: "refused: BadInput",
+		"attach the same run": "refused: BadInput",
+		fail: "refused: BadInput",
+		retry: "refused: BadInput",
+		"stood working": "refused: BadInput",
+		"stood waiting": "refused: BadInput",
+		"stood idle": "refused: BadInput",
+		finished: "refused: BadInput",
+		say: "refused: BadInput",
+		sayable: "refused: BadInput",
+	},
+	Closed: {
 		attach: "refused: BadInput",
 		"attach the same run": "refused: BadInput",
 		fail: "refused: BadInput",
@@ -236,5 +265,129 @@ describe("a session's life", () => {
 			]),
 		)
 		assert.deepStrictEqual(found, TABLE)
+	})
+})
+
+// A session on a person's own machine: the same table for the moves its machine makes.
+
+const MINI = { id: `machine_${"a".repeat(32)}`, name: "Studio Mac mini" } as const
+type MachineState = "Starting" | "NotStarted" | "Terminal" | "Closed"
+
+const MACHINE_REACH = {
+	Starting: () => undefined,
+	NotStarted: ({ code }) => void code.told("m", "ended", ada(20), 20, "tool_missing"),
+	Terminal: ({ code }) => void code.placed("m", "t1", ada(20), "reach:placed"),
+	Closed: ({ code }) => {
+		code.placed("m", "t1", ada(20), "reach:placed")
+		code.told("m", "ended", ada(21), 21)
+	},
+} satisfies { readonly [Each in MachineState]: (board: Board) => void }
+
+const MACHINE_MOVES = {
+	placed: ({ code }) => void code.placed("m", "t2", ada(30), "move"),
+	"placed the same terminal": ({ code }) => void code.placed("m", "t1", ada(30), "move"),
+	"told working": ({ code }) => void code.told("m", "working", ada(30), 30),
+	"told waiting": ({ code }) => void code.told("m", "waiting", ada(30), 30),
+	"told idle": ({ code }) => void code.told("m", "idle", ada(30), 30),
+	"told ended": ({ code }) => void code.told("m", "ended", ada(30), 30),
+	// the host's moves, on a session that is not the host's
+	attach: ({ code }) => void code.attach("m", "run_1", ada(30), "move"),
+	finished: ({ code }) => void code.finished("m", 30, "finished"),
+} satisfies { readonly [name: string]: (board: Board) => void }
+type MachineMove = keyof typeof MACHINE_MOVES
+
+const isMachineState = (name: string): name is MachineState => name in MACHINE_REACH
+const isMachineMove = (name: string): name is MachineMove => name in MACHINE_MOVES
+
+const afterOnMachine = (state: MachineState, move: MachineMove): string => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", ada(1))
+	board.machines.connect(MINI, ada(2))
+	board.code.start(
+		{ id: "m", title: "Fix it", machine: MINI.id, harness: "claude-code" },
+		ada(10),
+		"start",
+	)
+	MACHINE_REACH[state](board)
+	assert.strictEqual(board.code.get("m")?.life._tag, state, `reaching ${state}`)
+	try {
+		MACHINE_MOVES[move](board)
+	} catch (error) {
+		if (isRefused(error)) {
+			return `refused: ${error.tag}`
+		}
+		throw error
+	}
+	return board.code.get("m")?.life._tag ?? "gone"
+}
+
+/**
+ * - A machine gives a session one terminal, once: again with the same it answers as it is,
+ *   with another, IdTaken. One it said it could not start gets none.
+ * - Before its terminal, the one thing a machine can say is that it could not start it.
+ * - In its terminal it stands as its machine says, until the machine says it ended: Closed is
+ *   the end, and stays.
+ * - The host's moves are refused: it has no run there.
+ */
+const MACHINE_TABLE = {
+	Starting: {
+		placed: "Terminal",
+		"placed the same terminal": "Terminal",
+		"told working": "refused: BadInput",
+		"told waiting": "refused: BadInput",
+		"told idle": "refused: BadInput",
+		"told ended": "NotStarted",
+		attach: "refused: BadInput",
+		finished: "refused: BadInput",
+	},
+	NotStarted: {
+		placed: "refused: BadInput",
+		"placed the same terminal": "refused: BadInput",
+		"told working": "refused: BadInput",
+		"told waiting": "refused: BadInput",
+		"told idle": "refused: BadInput",
+		"told ended": "NotStarted",
+		attach: "refused: BadInput",
+		finished: "refused: BadInput",
+	},
+	Terminal: {
+		placed: "refused: IdTaken",
+		"placed the same terminal": "Terminal",
+		"told working": "Terminal",
+		"told waiting": "Terminal",
+		"told idle": "Terminal",
+		"told ended": "Closed",
+		attach: "refused: BadInput",
+		finished: "refused: BadInput",
+	},
+	Closed: {
+		placed: "refused: IdTaken",
+		"placed the same terminal": "Closed",
+		"told working": "Closed",
+		"told waiting": "Closed",
+		"told idle": "Closed",
+		"told ended": "Closed",
+		attach: "refused: BadInput",
+		finished: "refused: BadInput",
+	},
+} satisfies {
+	readonly [S in MachineState]: { readonly [M in MachineMove]: State | `refused: ${string}` }
+}
+
+describe("a session's life on a machine", () => {
+	it("moves as the table says: every state, every move its machine makes", () => {
+		const found = Object.fromEntries(
+			Object.keys(MACHINE_REACH)
+				.filter(isMachineState)
+				.map((state) => [
+					state,
+					Object.fromEntries(
+						Object.keys(MACHINE_MOVES)
+							.filter(isMachineMove)
+							.map((move) => [move, afterOnMachine(state, move)]),
+					),
+				]),
+		)
+		assert.deepStrictEqual(found, MACHINE_TABLE)
 	})
 })
