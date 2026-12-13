@@ -1,7 +1,7 @@
-import { Command, Router, UiSchema } from "effect/ui"
+import { Command, Component, Mount, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { GetMe } from "./Kira.ts"
 import { AppRoute } from "./routes.ts"
@@ -261,24 +261,29 @@ export const Settings = Html.component({
 					.children(FrameIcon(h, "settings", 16)),
 			children: [
 				h.div.attrs(sx(styles.layout)).children(
-					h.nav.attrs({ "aria-label": "Settings", ...sx(styles.nav) }).children(
-						groups.flatMap((group, index) => [
-							h.h3.attrs(sx(styles.group, index === 0 && styles.firstGroup)).children(group.label),
-							...group.items.map((item) =>
-								h.button
-									.attrs({
-										type: "button",
-										"aria-current": item.id === model.section ? "page" : undefined,
-										...sx(styles.item, item.id === model.section && styles.itemCurrent),
-									})
-									.on("click", SettingsMessage.Picked({ section: item.id }))
-									.children(
-										h.span.attrs(sx(styles.itemIcon)).children(FrameIcon(h, item.icon, 15)),
-										item.label,
-									),
-							),
-						]),
-					),
+					h.nav
+						.attrs({ "aria-label": "Settings", ...sx(styles.nav) })
+						.onMount(InView({ section: model.section }))
+						.children(
+							groups.flatMap((group, index) => [
+								h.h3
+									.attrs(sx(styles.group, index === 0 && styles.firstGroup))
+									.children(group.label),
+								...group.items.map((item) =>
+									h.button
+										.attrs({
+											type: "button",
+											"aria-current": item.id === model.section ? "page" : undefined,
+											...sx(styles.item, item.id === model.section && styles.itemCurrent),
+										})
+										.on("click", SettingsMessage.Picked({ section: item.id }))
+										.children(
+											h.span.attrs(sx(styles.itemIcon)).children(FrameIcon(h, item.icon, 15)),
+											item.label,
+										),
+								),
+							]),
+						),
 					h.div.attrs(sx(styles.content)).children(
 						h.div
 							.attrs(sx(styles.column))
@@ -304,3 +309,25 @@ export const Settings = Html.component({
 		)
 	},
 })
+
+/**
+ * The section someone is on is in sight. On a phone the sections are one row that scrolls
+ * sideways, and the one opened may be off its edge.
+ */
+export const InView = Mount.make(
+	"Settings.InView",
+	{ args: { section: Schema.String } },
+	(node: HTMLElement, _args, changes) => {
+		const show = () => {
+			// a page drawn where nothing scrolls (a test's) has no such method
+			node
+				.querySelector("[aria-current=page]")
+				?.scrollIntoView?.({ block: "nearest", inline: "center" })
+		}
+		show()
+		// after the section named is drawn as the current one
+		return Stream.runForEach(changes, () => Effect.sync(() => queueMicrotask(show))).pipe(
+			Effect.as(Component.noop),
+		)
+	},
+)

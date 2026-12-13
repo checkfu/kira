@@ -279,10 +279,10 @@ export const ImportTracker = Html.component({
 						size: "sm",
 						value: model.source,
 						options: [
-							{ value: "tracker", label: "Another tracker" },
-							{ value: "github", label: "GitHub issues" },
-							{ value: "workspace", label: "A docs export (.zip)" },
-							{ value: "chat", label: "A chat export (.zip)" },
+							{ value: "tracker", label: "A tracker" },
+							{ value: "github", label: "GitHub" },
+							{ value: "workspace", label: "Docs (.zip)" },
+							{ value: "chat", label: "Chat (.zip)" },
 						],
 						onChange: (value) =>
 							ImportTrackerMessage.ChoseSource({
