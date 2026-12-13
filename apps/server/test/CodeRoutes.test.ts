@@ -113,6 +113,39 @@ describe("Code's routes", () => {
 		}),
 	)
 
+	// a chat with a bot lives in the sessions' table too: it is its person's, never one of Code's
+	it.effect("find no session for a chat with a bot, for its person or anyone else", () =>
+		Effect.gen(function* () {
+			const { board, ask } = setUp()
+			const bot = `agent_${"b".repeat(32)}`
+			const chat = `chat_${"c".repeat(32)}`
+			board.hosted.make(
+				{ id: bot, name: "Max", emoji: "🦊", instructions: "Keep my week tidy." },
+				person(ADA, 2),
+				"https://kira-door-x.example.workers.dev",
+			)
+			board.hosted.startChat({ id: chat, bot, text: "Plan my week" }, person(ADA, 3))
+			board.hosted.attach(chat, "cf_chat", 4)
+			assert.deepStrictEqual(
+				[
+					yield* ask(BEN, "GET", `/api/code/sessions/${chat}/feed`),
+					yield* ask(ADA, "GET", `/api/code/sessions/${chat}/feed`),
+					yield* ask(BEN, "POST", `/api/code/sessions/${chat}/messages`, { text: "hi" }),
+					yield* ask(ADA, "POST", `/api/code/sessions/${chat}/messages`, { text: "hi" }),
+					yield* ask(ADA, "POST", `/api/code/sessions/${chat}/end`),
+				],
+				// no route of Code's takes a chat's id at all
+				[0, 0, 0, 0, 0],
+			)
+			// and the sessions Code reads leave it out, should one ever be asked for by its id
+			assert.isUndefined(board.code.get(chat))
+			assert.deepStrictEqual(
+				board.code.list(null, {}, { take: 10 }).entries.map((each) => each.id),
+				[SESSION],
+			)
+		}),
+	)
+
 	it.effect(
 		"end a run for its owner alone, once it has one; asked again it answers the same, and lists then say it ended",
 		() =>
