@@ -66,7 +66,7 @@ describe("a bot's watches", () => {
 		// what it finds is for its person: it posts where everyone reads only if the watch says to
 		assert.match(
 			waiting?.first ?? "",
-			/\n\nYour answer here goes to your person's inbox: report to them there\. Post in a channel, or reply to the message, only if what you are asked above says to\.$/u,
+			/\n\nWhat you say when you finish is what your person reads in their inbox: answer here, in words, with no tool\. Do not post in a channel or reply to the message unless what you are asked above says to\.$/u,
 		)
 		assert.include(
 			waiting?.first,
