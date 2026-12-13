@@ -1,0 +1,212 @@
+// The pen: a path drawn point by point over the canvas. A press puts a point down, a drag from it
+// pulls its handles out into a curve, and Enter, Escape or a press on the first point ends the path.
+// The path is kept in the canvas's own pixels while it is drawn, so panning or zooming between
+// points moves nothing, and ends as a drawing in the frame its first point was put in: an svg,
+// placed by offsets where it was drawn.
+import { Effect, Queue, Schema, Stream } from "effect"
+import { Mount } from "effect/ui"
+
+/** A point of a path, and how far its outgoing handle reaches; the incoming one mirrors it. */
+export const PenPoint = Schema.Struct({
+	x: Schema.Finite,
+	y: Schema.Finite,
+	hx: Schema.Finite,
+	hy: Schema.Finite,
+})
+export type PenPoint = typeof PenPoint.Type
+
+/** Where a frame's inside starts on the stage, as the pen reads it from under the first point. */
+const PenFrame = Schema.Struct({
+	id: Schema.String,
+	left: Schema.Finite,
+	top: Schema.Finite,
+	/** its border's left and top widths, in the frame's own pixels */
+	borderLeft: Schema.Finite,
+	borderTop: Schema.Finite,
+})
+
+/** What the pen tells the page, in the stage's own pixels. */
+export const penMessages = {
+	/** a press; with the frame under it, unlocked, for the path's first point */
+	PenPressed: { x: Schema.Finite, y: Schema.Finite, frame: Schema.NullOr(PenFrame) },
+	/** the pointer moved with the button held: the last point's handle reaches here */
+	PenDragged: { x: Schema.Finite, y: Schema.Finite },
+	PenReleased: {},
+	/** the pointer moved with the button up; null when it left the stage */
+	PenHovered: { at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })) },
+	/** Enter, Escape or Backspace, pressed while drawing */
+	PenKey: { key: Schema.String },
+} as const
+
+/** How near the first point a press closes the path, in the stage's pixels. */
+export const CLOSE_REACH = 8
+
+/** How wide a drawn path's line is, in the canvas's pixels. */
+export const STROKE_WIDTH = 2
+
+const STROKE = "#18181b"
+
+/** A number for a path: two decimals at most, and no "-0". */
+const n = (value: number) => {
+	const rounded = Math.round(value * 100) / 100
+	return String(rounded === 0 ? 0 : rounded)
+}
+
+const flat = (point: PenPoint) => point.hx === 0 && point.hy === 0
+
+const segment = (from: PenPoint, to: PenPoint) =>
+	flat(from) && flat(to)
+		? `L${n(to.x)} ${n(to.y)}`
+		: `C${n(from.x + from.hx)} ${n(from.y + from.hy)} ${n(to.x - to.hx)} ${n(to.y - to.hy)} ${n(to.x)} ${n(to.y)}`
+
+/** A path's d attribute: straight between points without handles, curved through those with. */
+export const pathOf = (points: ReadonlyArray<PenPoint>, closed: boolean): string => {
+	const [first] = points
+	if (first === undefined) {
+		return ""
+	}
+	const steps = points.slice(1).map((point, index) => segment(points[index] ?? first, point))
+	const last = points.at(-1) ?? first
+	const back = closed && points.length > 2 ? [segment(last, first), "Z"] : []
+	return [`M${n(first.x)} ${n(first.y)}`, ...steps, ...back].join(" ")
+}
+
+const escapeAttr = (text: string) =>
+	text.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;")
+
+/**
+ * A path as the HTML a paste draws: a drawing placed by offsets from `origin`, the top left of its
+ * frame's inside, sized to hold its points and handles with room for its line.
+ */
+export const drawingOf = (
+	points: ReadonlyArray<PenPoint>,
+	closed: boolean,
+	origin: { readonly x: number; readonly y: number },
+): string => {
+	// a curve stays inside its points and their handles
+	const reach = points.flatMap((point) => [
+		{ x: point.x, y: point.y },
+		{ x: point.x + point.hx, y: point.y + point.hy },
+		{ x: point.x - point.hx, y: point.y - point.hy },
+	])
+	const pad = STROKE_WIDTH
+	const minX = Math.min(...reach.map((each) => each.x)) - pad
+	const minY = Math.min(...reach.map((each) => each.y)) - pad
+	const width = Math.max(1, Math.ceil(Math.max(...reach.map((each) => each.x)) + pad - minX))
+	const height = Math.max(1, Math.ceil(Math.max(...reach.map((each) => each.y)) + pad - minY))
+	const local = points.map((point) => ({ ...point, x: point.x - minX, y: point.y - minY }))
+	const left = Math.round(minX - origin.x)
+	const top = Math.round(minY - origin.y)
+	const svg =
+		`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" fill="none" ` +
+		`stroke="${STROKE}" stroke-width="${STROKE_WIDTH}" stroke-linecap="round" stroke-linejoin="round">` +
+		`<path d="${escapeAttr(pathOf(local, closed))}"/></svg>`
+	return (
+		`<div data-kind="vector" data-name="Path" style="position: absolute; left: ${left}px; top: ${top}px; ` +
+		`width: ${width}px; height: ${height}px">${svg}</div>`
+	)
+}
+
+type PenMessage =
+	| {
+			readonly _tag: "PenPressed"
+			readonly x: number
+			readonly y: number
+			readonly frame: typeof PenFrame.Type | null
+	  }
+	| { readonly _tag: "PenDragged"; readonly x: number; readonly y: number }
+	| { readonly _tag: "PenReleased" }
+	| { readonly _tag: "PenHovered"; readonly at: { readonly x: number; readonly y: number } | null }
+	| { readonly _tag: "PenKey"; readonly key: string }
+
+const frameUnder = (x: number, y: number, stage: DOMRect) => {
+	// the outermost frame there, not a rectangle drawn in it
+	const frame = document
+		.elementsFromPoint(x, y)
+		.findLast((each) =>
+			each.matches('[data-plane] [data-kind="frame"][data-layer]:not([data-locked])'),
+		)
+	const id = frame?.getAttribute("data-layer")
+	if (frame === undefined || id === null || id === undefined) {
+		return null
+	}
+	const rect = frame.getBoundingClientRect()
+	const style = getComputedStyle(frame)
+	return {
+		id,
+		left: rect.left - stage.left,
+		top: rect.top - stage.top,
+		borderLeft: Number.parseFloat(style.borderLeftWidth) || 0,
+		borderTop: Number.parseFloat(style.borderTopWidth) || 0,
+	}
+}
+
+/** Where a pointer is on the stage the sheet lies on, in the stage's pixels. */
+const onStage = (sheet: Element, event: PointerEvent) => {
+	const stage = (sheet.parentElement ?? sheet).getBoundingClientRect()
+	return { x: event.clientX - stage.left, y: event.clientY - stage.top, stage }
+}
+
+/**
+ * Follows the pointer over the pen's sheet, which lies on the stage: presses, drags and moves, in
+ * the stage's pixels, and the keys that end or step back a path. The sheet takes focus, and keeps
+ * its keys from the canvas, whose Backspace would delete the selected layer.
+ */
+export const PenTrack = Mount.makeStream("DesignPen.Track", {}, (node: HTMLElement) =>
+	Stream.callback<PenMessage>((queue) => {
+		const offer = (message: PenMessage) => Queue.offerUnsafe(queue, message)
+		let held = false
+		const onDown = (event: PointerEvent) => {
+			if (event.button !== 0) {
+				return
+			}
+			event.preventDefault()
+			node.setPointerCapture(event.pointerId)
+			held = true
+			const { x, y, stage } = onStage(node, event)
+			offer({ _tag: "PenPressed", x, y, frame: frameUnder(event.clientX, event.clientY, stage) })
+		}
+		const onMove = (event: PointerEvent) => {
+			const { x, y } = onStage(node, event)
+			offer(held ? { _tag: "PenDragged", x, y } : { _tag: "PenHovered", at: { x, y } })
+		}
+		const onUp = () => {
+			if (held) {
+				held = false
+				offer({ _tag: "PenReleased" })
+			}
+		}
+		const onLeave = () => {
+			if (!held) {
+				offer({ _tag: "PenHovered", at: null })
+			}
+		}
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === "Enter" || event.key === "Escape" || event.key === "Backspace") {
+				event.preventDefault()
+				event.stopPropagation()
+				offer({ _tag: "PenKey", key: event.key })
+			}
+		}
+		return Effect.acquireRelease(
+			Effect.sync(() => {
+				node.addEventListener("pointerdown", onDown)
+				node.addEventListener("pointermove", onMove)
+				node.addEventListener("pointerup", onUp)
+				node.addEventListener("pointercancel", onUp)
+				node.addEventListener("pointerleave", onLeave)
+				node.addEventListener("keydown", onKey)
+				node.focus()
+			}),
+			() =>
+				Effect.sync(() => {
+					node.removeEventListener("pointerdown", onDown)
+					node.removeEventListener("pointermove", onMove)
+					node.removeEventListener("pointerup", onUp)
+					node.removeEventListener("pointercancel", onUp)
+					node.removeEventListener("pointerleave", onLeave)
+					node.removeEventListener("keydown", onKey)
+				}),
+		)
+	}),
+)

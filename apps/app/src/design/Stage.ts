@@ -6,6 +6,7 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { text } from "../text.stylex.ts"
 import { CarryFonts } from "./Fonts.ts"
+import { penMessages, PenTrack } from "./Pen.ts"
 import { panBy, wheelZoom } from "../ui/uicontext/components/canvas/Camera.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
 import { dragMount } from "../ui/uicontext/components/canvas/Drag.ts"
@@ -96,7 +97,23 @@ export const stageMessages = {
 	OpenedText: { layer: Schema.String },
 	/** typing in place ended: the words as they were left, or null when it was given up */
 	ClosedText: { layer: Schema.String, content: Schema.NullOr(Schema.String) },
+	...penMessages,
 } as const
+
+/** A path being drawn with the pen, in the stage's own pixels: what the pen's sheet shows. */
+export interface PenShown {
+	readonly path: string
+	readonly points: ReadonlyArray<{ readonly x: number; readonly y: number }>
+	/** the handles of the point being pulled out, end to end */
+	readonly handle: {
+		readonly x1: number
+		readonly y1: number
+		readonly x2: number
+		readonly y2: number
+	} | null
+	/** a press now would close the path on its first point */
+	readonly closing: boolean
+}
 
 const StageMessage = UiSchema.TaggedEnum(stageMessages)
 type Edge = typeof Edge.Type
@@ -649,6 +666,15 @@ const styles = stylex.create({
 		boxShadow: "0 1px 3px rgb(0 0 0 / 0.35)",
 	},
 	// where a dragged layer would go: a line between layers, or a frame's whole box
+	// the pen's sheet: over the whole canvas, taking every press while a path is drawn
+	pen: {
+		position: "absolute",
+		inset: 0,
+		cursor: "crosshair",
+		outline: "none",
+		touchAction: "none",
+	},
+	penLines: { position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible" },
 	drop: {
 		position: "absolute",
 		pointerEvents: "none",
@@ -734,6 +760,9 @@ const styles = stylex.create({
 	},
 	labelPicked: { color: color.accent },
 	// drawn at the same weight on screen whatever the zoom
+	// a picture is as large as its styles say, as in a page of its own: the app's own rule that
+	// keeps pictures inside what holds them is not the design's
+	picture: { maxWidth: "none" },
 	picked: {
 		outlineStyle: "solid",
 		outlineColor: color.accent,
@@ -836,6 +865,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly fonts: ReadonlyArray<{ readonly family: string; readonly file: string }>
 		/** where those layers were last measured to be */
 		readonly pins: ReadonlyArray<{ readonly layer: string; readonly x: number; readonly y: number }>
+		/** the path the pen is drawing; null when the pen is put away */
+		readonly pen: PenShown | null
 		readonly to: (message: StageMessage) => M
 	},
 	...overlay: C
@@ -891,7 +922,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 								src: layer.content,
 								alt: layer.name,
 								draggable: "false",
-								...sx(layer.id === selected && styles.picked),
+								...sx(styles.picture, layer.id === selected && styles.picked),
 							})
 							.style(styled(layer))
 					: element.attrs({ role: "img", "aria-label": layer.name }).style(styled(layer)).children()
@@ -908,7 +939,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 								src: drawingSrc(layer.content),
 								alt: layer.name,
 								draggable: "false",
-								...sx(layer.id === selected && styles.picked),
+								...sx(styles.picture, layer.id === selected && styles.picked),
 							})
 							.style(styled(layer))
 					: element.attrs({ role: "img", "aria-label": layer.name }).style(styled(layer)).children()
@@ -1016,6 +1047,37 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							.children(pointer.name),
 					),
 			),
+			options.pen !== null &&
+				h.div
+					.key("pen")
+					.attrs({ role: "application", "aria-label": "Pen", tabindex: "0", ...sx(styles.pen) })
+					.onMount(PenTrack().pipe(Mount.map(options.to)))
+					.children(penLines(h, options.pen)),
 			...overlay,
 		)
+}
+
+/** The path so far, its points, and the handles being pulled out. */
+const penLines = <M>(h: Html.H<M>, pen: PenShown) => {
+	const accent = String(color.accent)
+	return h.svg.attrs({ "aria-hidden": "true", ...sx(styles.penLines) }).children(
+		h.path.attrs({ d: pen.path, fill: "none", stroke: accent, "stroke-width": "1.5" }),
+		pen.handle !== null &&
+			h.path.attrs({
+				d: `M${pen.handle.x1} ${pen.handle.y1}L${pen.handle.x2} ${pen.handle.y2}`,
+				stroke: accent,
+				"stroke-width": "1",
+			}),
+		...pen.points.map((point, index) =>
+			h.rect.attrs({
+				x: String(point.x - 3.5),
+				y: String(point.y - 3.5),
+				width: "7",
+				height: "7",
+				fill: index === 0 && pen.closing ? accent : "#ffffff",
+				stroke: accent,
+				"stroke-width": "1.5",
+			}),
+		),
+	)
 }

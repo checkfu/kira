@@ -717,6 +717,13 @@ const onlyWords = (element: Element): string | undefined => {
 	return text.split("\n").map(trimmed).join("\n")
 }
 
+/** The one svg an element holds, with nothing but space beside it; none otherwise. */
+const onlyDrawing = (element: Element): Element | undefined => {
+	const held = element.children.filter((each) => each._tag === "Element" || each.text.trim() !== "")
+	const [only] = held
+	return held.length === 1 && only?._tag === "Element" && only.tag === "svg" ? only : undefined
+}
+
 /** Words that sit straight in a frame, as a text of their own; none when they are only space. */
 const loose = (text: string): ReadonlyArray<Drawn> => {
 	const content = trimmed(collapse(text))
@@ -762,6 +769,13 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 			return element.raw.length > CONTENT_LIMIT
 				? []
 				: [{ kind: "vector", name, content: element.raw, styles, inside: [] }]
+		}
+		// a drawing as the canvas writes one: its look on a div, its markup the svg in it
+		const drawing = element.attrs.get("data-kind") === "vector" ? onlyDrawing(element) : undefined
+		if (drawing !== undefined) {
+			return drawing.raw.length > CONTENT_LIMIT
+				? []
+				: [{ kind: "vector", name, content: drawing.raw, styles, inside: [] }]
 		}
 		if (element.tag === "img") {
 			for (const side of ["width", "height"]) {
