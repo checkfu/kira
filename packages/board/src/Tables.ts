@@ -1669,4 +1669,26 @@ CREATE TRIGGER docs_removed_shapes AFTER DELETE ON docs BEGIN
 	DELETE FROM whiteboard_steps WHERE doc = old.id;
 END;
 `,
+	`
+-- What a search finds in a doc beyond its title and its text: a whiteboard's are the words on
+-- its shapes (Whiteboards.ts). The index of a doc's words holds all three
+ALTER TABLE docs ADD COLUMN words TEXT NOT NULL DEFAULT '';
+DROP TRIGGER doc_words_added;
+CREATE TRIGGER doc_words_added AFTER INSERT ON docs BEGIN
+	INSERT INTO doc_words (rowid, words) VALUES (new.rowid, new.title || ' ' || new.text || ' ' || new.words);
+END;
+DROP TRIGGER doc_words_changed;
+CREATE TRIGGER doc_words_changed AFTER UPDATE OF title, text, words ON docs BEGIN
+	INSERT OR REPLACE INTO doc_words (rowid, words) VALUES (new.rowid, new.title || ' ' || new.text || ' ' || new.words);
+END;
+-- the whiteboards drawn before this are found by their words too
+UPDATE docs SET words = substr(coalesce((
+	SELECT group_concat(said, ' ') FROM (
+		SELECT trim(json_extract(shape, '$.text')) AS said FROM whiteboard_shapes
+		WHERE doc = docs.id AND instr(shape, '"text"') > 0 AND json_type(shape, '$.text') = 'text'
+			AND trim(json_extract(shape, '$.text')) <> ''
+		ORDER BY parent, place
+	)
+), ''), 1, 100000) WHERE kind = 'whiteboard';
+`,
 ]

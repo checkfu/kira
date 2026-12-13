@@ -9,7 +9,8 @@ import type { Sql } from "./Sql.ts"
  * the backup, the way to move a workspace, and how one made by an older
  * version of Kira is brought in.
  *
- * Search words are not in it: the database rebuilds them as rows go in.
+ * The index a search reads is not in it: the database rebuilds it as rows go in, from each
+ * doc's title, text and words.
  */
 const TABLES = [
 	"settings",
@@ -45,6 +46,8 @@ const TABLES = [
 	"design_fonts",
 	"design_text_styles",
 	"design_heads",
+	"whiteboard_shapes",
+	"whiteboard_steps",
 	"data_tables",
 	"data_rows",
 	"error_groups",
