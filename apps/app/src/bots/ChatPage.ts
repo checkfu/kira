@@ -454,6 +454,7 @@ export const BotChatPage = Html.component({
 										.attrs({
 											href: botFileHref(chat.id, file.id),
 											download: file.name,
+											"aria-label": `Download ${file.name}, ${sizeWord(file.size)}`,
 											...sx(styles.file),
 										})
 										.children(

@@ -68,7 +68,7 @@ describe("the files a chat's bot made", () => {
 					s.loaded("chat", chat)
 						.loaded("bots", bots)
 						.loaded("files", [{ id: "file_1", name: "report.csv", size: 2048 }])
-						.expect(HtmlLocator.role("link", { name: "report.csv 2 KB" }))
+						.expect(HtmlLocator.role("link", { name: "Download report.csv, 2 KB" }))
 						.toHaveAttribute("href", `/api/bots/chats/${CHAT}/files/file_1`)
 				}),
 			),
