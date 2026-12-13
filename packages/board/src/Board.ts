@@ -3,7 +3,7 @@ import { makeBridge } from "./Bridge.ts"
 import { connectionType, makeConnections, toolType } from "./Connections.ts"
 import { Schema } from "effect"
 import { makeBotMentions } from "./BotMentions.ts"
-import { makeBots } from "./Bots.ts"
+import { makeBots, mayActNow } from "./Bots.ts"
 import { makeBotTasks } from "./BotTasks.ts"
 import { makeHostedBots } from "./HostedBots.ts"
 import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
@@ -192,7 +192,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const approvals = makeApprovals(sql)
 	const automations = makeAutomations(sql, records, approvals, notices, (id) => {
 		const bot = bots.get(id)
-		return bot !== undefined && bot.connected && !bot.paused && bot.mayWrite
+		return mayActNow(bot) && bot?.mayWrite === true
 	})
 	hearing.automations = automations
 	const errors = makeErrors(

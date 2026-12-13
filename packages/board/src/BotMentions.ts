@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { BotId } from "./Bots.ts"
+import { BotId, MAY_ACT_NOW } from "./Bots.ts"
 import { namesAPerson } from "./Notices.ts"
 import type { Line } from "./Notices.ts"
 import { refusal } from "./Refused.ts"
@@ -76,7 +76,7 @@ export const makeBotMentions = (sql: Sql) => {
 	 * it), and at most WAKES_AN_HOUR times an hour in one channel, so a busy channel can't flood it.
 	 */
 	const mayWake = (bot: string, channel: string, at: number): boolean =>
-		any(sql, "SELECT 1 FROM bots WHERE id = ? AND connected = 1 AND paused = 0", bot) &&
+		any(sql, `SELECT 1 FROM bots WHERE id = ? AND ${MAY_ACT_NOW()}`, bot) &&
 		(rows(
 			sql,
 			Schema.Struct({ count: Schema.Int }),
