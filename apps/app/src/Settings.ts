@@ -75,6 +75,8 @@ export const SettingsMessage = UiSchema.TaggedEnum({
 	Picked: { section: Section },
 	/** the account at the rail's foot: Settings, open at Profile */
 	ClickedAccount: {},
+	/** its address came while it was already there: a link to /settings, as a phone's More has */
+	Addressed: { at: Schema.String },
 	Noop: {},
 })
 type SettingsMessage = typeof SettingsMessage.Type
@@ -86,7 +88,8 @@ const styles = stylex.create({
 	// its parts sit in the rail as its own items do
 	foot: { display: "contents" },
 	railButton: {
-		display: "grid",
+		// on a phone's bottom bar these are in More's sheet, which links to Settings by its address
+		display: { default: "grid", "@container shell (max-width: 639px)": "none" },
 		placeItems: "center",
 		width: 32,
 		height: 32,
@@ -200,6 +203,11 @@ export const Settings = Html.component({
 		open: $.props.at !== null,
 		section: Option.getOrElse(decodeSection($.props.at), () => "appearance" as const),
 	}),
+	// opened by an address that came after it was drawn, as a link does: open there as well
+	onPropsChange: (props, previous) =>
+		props.at !== null && props.at !== previous.at
+			? SettingsMessage.Addressed({ at: props.at })
+			: undefined,
 	update: ($, message) =>
 		SettingsMessage.match(message, {
 			ChangedOpen: ({ open }) => {
@@ -223,6 +231,11 @@ export const Settings = Html.component({
 						)
 			},
 			ClickedAccount: () => $.evolve({ open: true, section: "profile" }),
+			Addressed: ({ at }) =>
+				$.evolve({
+					open: true,
+					section: Option.getOrElse(decodeSection(at), () => "appearance" as const),
+				}),
 			Noop: () => $.model,
 		}),
 	view: (h, model) => {
