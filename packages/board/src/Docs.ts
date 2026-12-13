@@ -37,6 +37,14 @@ export const DEPTH = 5
  */
 export const SITTING = 10 * 60_000
 
+/**
+ * What a sitting's ten minutes count from. A person's sitting from its first save, so writing on
+ * begins another line and a revert never takes back more. A bot's from its last save: its turns
+ * already end its lines, and its day is read by the time of its latest change (Sessions), which a
+ * line dated from its beginning would hide.
+ */
+const sittingFrom = (actor: Actor): "last" | "began" => (actor.kind === "agent" ? "last" : "began")
+
 /** Where a doc sits when not at the top: "issue:<id>" or "doc:<id>". */
 export const DocHome = Schema.String.check(
 	Schema.isPattern(/^(?:issue|doc):.+$/u),
@@ -645,7 +653,17 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 				const fresh = edited.head.closed === 1 || edited.head.ops > SITTING_OPS
 				const replaced = fresh
 					? null
-					: records.amend("doc", id, "body", doc.body, digest, actor, key, SITTING, "began")
+					: records.amend(
+							"doc",
+							id,
+							"body",
+							doc.body,
+							digest,
+							actor,
+							key,
+							SITTING,
+							sittingFrom(actor),
+						)
 				if (fresh) {
 					records.edit("doc", id, "body", doc.body, digest, actor, key)
 				}
@@ -791,7 +809,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 						actor,
 						key,
 						SITTING,
-						"began",
+						sittingFrom(actor),
 					)
 					// the text between two saves of a sitting is kept only while a line still names it
 					if (replaced !== null && !named(id, doc.body)) {

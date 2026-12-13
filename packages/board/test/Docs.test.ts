@@ -197,6 +197,19 @@ describe("docs", () => {
 		assert.strictEqual(docs.get("d")?.text, written)
 	})
 
+	it("a bot's sitting runs from its last save, and its line says when it last wrote", () => {
+		const made = board()
+		const { docs } = made
+		// a bot writes the text of a doc its session made
+		const start = docs.create({ id: "d", title: "Spec", text: "" }, claude(5 * MINUTE), key())
+		const one = docs.save("d", start.body, "One.\n", claude(10 * MINUTE), key())
+		const two = docs.save("d", one.body, "One.\n\nTwo.\n", claude(17 * MINUTE), key())
+		docs.save("d", two.body, "One.\n\nTwo.\n\nThree.\n", claude(21 * MINUTE), key())
+		assert.strictEqual(bodyLines(made, "d").length, 1)
+		// its day is read by its latest change: a line dated from the start would hide later writing
+		assert.strictEqual(bodyLines(made, "d")[0]?.at, 21 * MINUTE)
+	})
+
 	it("a revert of one person's edit never takes another's lines written in the same minutes", () => {
 		const made = board()
 		const { docs } = made
