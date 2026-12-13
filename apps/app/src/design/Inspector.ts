@@ -40,6 +40,20 @@ export const FONTS = [
 /** The ways a layer may be sized along an axis, as the segments offer them. */
 const SIZINGS = ["fixed", "hug", "fill"] as const
 
+/** Equal tracks, as a count writes them: none narrower than its content's own minimum is let grow. */
+const EQUAL_TRACKS = /^repeat\(\s*(\d+)\s*,\s*(?:minmax\(\s*0\s*,\s*1fr\s*\)|1fr)\s*\)$/u
+
+/** A grid's tracks as the field shows them: a count when they are that many equal ones. */
+export const tracksShown = (value: string): string => EQUAL_TRACKS.exec(value.trim())?.[1] ?? value
+
+/** What the field writes: a count is that many equal tracks; anything else is CSS as typed. */
+export const tracksWritten = (typed: string): string => {
+	const value = typed.trim()
+	return /^\d+$/u.test(value) && Number(value) > 0
+		? `repeat(${Number(value)}, minmax(0, 1fr))`
+		: value
+}
+
 const styles = stylex.create({
 	root: {
 		width: 248,
@@ -328,6 +342,20 @@ export const Inspector = <M>(
 					spellcheck: "false",
 				})
 				.on("change", ({ value }) => to.styled(props, value.trim())),
+		)
+	// a grid's columns or rows: a count of equal ones, or any tracks as CSS writes them
+	const tracks = (label: string, prop: string) =>
+		h.label.attrs(sx(styles.field, styles.wide)).children(
+			label,
+			Input(h, { style: styles.control })
+				.key(`${layer.id}:${prop}:${shared(layer, [prop])}`)
+				.attrs({
+					value: tracksShown(shared(layer, [prop])),
+					placeholder: "3, or 200px 1fr",
+					disabled: locked ? "" : undefined,
+					spellcheck: "false",
+				})
+				.on("change", ({ value }) => to.styled([prop], tracksWritten(value))),
 		)
 	// a color: its value as written, a swatch of it, and under them its picker when open
 	const tint = (label: string, props: ReadonlyArray<string>) => {
@@ -894,8 +922,8 @@ export const Inspector = <M>(
 				flex && field("Gap", ["row-gap", "column-gap"]),
 				flex && choice("Wrap", "flex-wrap", ["nowrap", "wrap"]),
 				// a grid: its columns and rows as tracks, such as repeat(3, 1fr) or 200px 1fr
-				grid && field("Columns", ["grid-template-columns"], true),
-				grid && field("Rows", ["grid-template-rows"], true),
+				grid && tracks("Columns", "grid-template-columns"),
+				grid && tracks("Rows", "grid-template-rows"),
 				grid && field("Gap", ["row-gap", "column-gap"]),
 				grid && choice("Flow", "grid-auto-flow", ["row", "column", "row dense", "column dense"]),
 				grid && choice("Align", "align-items", ["stretch", "start", "center", "end"]),

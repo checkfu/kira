@@ -248,7 +248,7 @@ describe("a design file's page", () => {
 		})
 	})
 
-	it("lays a frame out as a grid, and spans a layer in it", async () => {
+	it("lays a frame out as a grid of so many columns, and spans a layer in it", async () => {
 		const { board, layer } = seeded()
 		const styles = (id: string) => read(board).find((each) => each.id === id)?.styles ?? {}
 		await Effect.gen(function* () {
@@ -256,14 +256,19 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.expect(HtmlLocator.label("Columns")).toHaveCount(0)
 			yield* page.change(HtmlLocator.label("Display"), "grid")
-			yield* page.change(HtmlLocator.label("Columns"), "repeat(3, 1fr)")
+			// a count is that many equal columns, shown back as the count
+			yield* page.change(HtmlLocator.label("Columns"), "3")
+			yield* page.expect(HtmlLocator.label("Columns")).toHaveValue("3")
+			// other tracks are CSS as typed
+			yield* page.change(HtmlLocator.label("Rows"), "auto 1fr")
 			yield* page.change(HtmlLocator.label("Flow"), "row dense")
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 			yield* page.change(HtmlLocator.label("Column span"), "span 2")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepInclude(styles("card"), {
 			display: "grid",
-			"grid-template-columns": "repeat(3, 1fr)",
+			"grid-template-columns": "repeat(3, minmax(0, 1fr))",
+			"grid-template-rows": "auto 1fr",
 			"grid-auto-flow": "row dense",
 		})
 		assert.strictEqual(styles("title")["grid-column-end"], "span 2")
