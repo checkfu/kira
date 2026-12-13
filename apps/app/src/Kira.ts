@@ -240,6 +240,9 @@ export {
 	SetToolPolicy,
 	ReconnectTool,
 	DisconnectTool,
+	StandingsOf,
+	GrantStanding,
+	RevokeStanding,
 	ConnectionsData,
 } from "./kira/Connections.ts"
 export {

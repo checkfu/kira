@@ -1,7 +1,8 @@
 import { Api } from "@kira/board/Api"
 import { OutwardPolicy } from "@kira/board/Outward"
+import { Fixed } from "@kira/board/Standing"
 import { Id } from "@kira/board/Values"
-import { pipe, Effect, Schema } from "effect"
+import { pipe, Clock, Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
 import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
 
@@ -106,6 +107,72 @@ export class DisconnectTool extends Command.Service<DisconnectTool>()("kira/Disc
 	)
 }
 
+/** A connection's standing approvals, active first. */
+export class StandingsOf extends UiRpc.QueryService<StandingsOf>()("kira/Standings", {
+	group: Api,
+	client: KiraClient,
+	tag: "StandingList",
+	staleTime: "30 seconds",
+}) {}
+
+/** Lets a bot use one tool without asking, within the fields fixed, for so many uses and days. */
+export class GrantStanding extends Command.Service<GrantStanding>()("kira/GrantStanding", {
+	args: {
+		connection: Id,
+		bot: Schema.String,
+		tool: Schema.String,
+		fixed: Fixed,
+		uses: Schema.Int,
+		days: Schema.Int,
+	},
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ connection }) => [StandingsOf.entry({ connection })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed, newId) =>
+				({ connection, bot, tool, fixed, uses, days }) =>
+					Effect.asVoid(
+						Effect.flatMap(Effect.zip(newId("standing"), Clock.currentTimeMillis), ([id, now]) =>
+							UiRpc.wrap(
+								keyed((key) =>
+									client.StandingGrant({
+										standing: {
+											id,
+											bot,
+											connection,
+											tool,
+											fixed,
+											uses,
+											expiresAt: now + days * 86_400_000,
+										},
+										key,
+									}),
+								),
+							),
+						),
+					),
+		),
+	)
+}
+
+/** Takes a standing approval back. */
+export class RevokeStanding extends Command.Service<RevokeStanding>()("kira/RevokeStanding", {
+	args: { connection: Id, id: Id },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ connection }) => [StandingsOf.entry({ connection })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id }) =>
+					Effect.asVoid(UiRpc.wrap(keyed((key) => client.StandingRevoke({ id, key })))),
+		),
+	)
+}
+
 /** Everything connections need, read and changed. */
 export const ConnectionsData = pipe(
 	refreshed(ConnectionsOf),
@@ -114,4 +181,7 @@ export const ConnectionsData = pipe(
 	and(held(SetToolPolicy)),
 	and(held(ReconnectTool)),
 	and(held(DisconnectTool)),
+	and(refreshed(StandingsOf)),
+	and(held(GrantStanding)),
+	and(held(RevokeStanding)),
 )
