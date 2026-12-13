@@ -1,5 +1,5 @@
 import type { BotChat } from "@kira/board/HostedBots"
-import { BOT_INSTRUCTIONS_MOST } from "@kira/board/HostedBots"
+import { BOT_INSTRUCTIONS_MOST, chatLifeOf, chatWord } from "@kira/board/HostedBots"
 import { ago } from "../Dates.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
@@ -76,17 +76,8 @@ const styles = stylex.create({
 	composer: { marginBlockStart: 8 },
 })
 
-/** How a chat stands, in a word. */
-const chatState = (chat: BotChat) =>
-	chat.failure !== null
-		? "didn't start"
-		: chat.run === null
-			? "starting"
-			: chat.standing === "working"
-				? "working"
-				: chat.standing === "waiting"
-					? "waiting for you"
-					: "done"
+/** How a chat stands, in a word: as the server last saw it. */
+const chatState = (chat: BotChat) => chatWord(chatLifeOf(chat))
 
 /** One bot of the caller's, by id. */
 export const BotHome = Html.component({
