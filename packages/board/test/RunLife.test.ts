@@ -197,6 +197,9 @@ const after = (state: State, move: Move): string => {
  * - Only a run that failed is run again, and that makes another run: this one stays as it ended.
  * - Turning its automation off, or the host refusing it, ends its queued runs (a turn off at the
  *   next tidy) and leaves one that is going to finish. Pausing all automations ends nothing here.
+ * - A queued run of an automation that is off stays Queued until that tidy, and cannot start in
+ *   between: the runner is handed only the queued runs of automations that are on (see the test
+ *   below). The same holds while all automations are paused.
  */
 const TABLE = {
 	Queued: {
@@ -281,6 +284,9 @@ const TABLE = {
 	},
 } satisfies { readonly [S in State]: { readonly [M in Move]: string } }
 
+/** The runs the runner is handed to start now. */
+const starts = (board: Board) => board.automations.work().start.map((each) => each.run.id)
+
 describe("a run's life", () => {
 	it("moves as the table says: every state, every move", () => {
 		assert.isTrue(EVERY_METHOD)
@@ -291,6 +297,23 @@ describe("a run's life", () => {
 			]),
 		)
 		assert.deepStrictEqual(found, TABLE)
+	})
+
+	it("is not handed to the runner to start while its automation is off, or all are paused", () => {
+		const board = withRun()
+		assert.deepStrictEqual(starts(board), [RUN])
+		// turned off, before any tidy: still queued, and not offered
+		board.automations.turnOff("a1", ada(30), "off")
+		assert.deepStrictEqual([board.automations.life(RUN)?._tag, starts(board)], ["Queued", []])
+		// the tidy ends it
+		board.automations.tidy(31)
+		assert.deepStrictEqual([stateOf(board), starts(board)], ["Ended: stopped", []])
+		// paused, a queued run waits too, and starts once they go on
+		const paused = withRun()
+		paused.automations.pause(true, ada(30), "pause")
+		assert.deepStrictEqual([paused.automations.life(RUN)?._tag, starts(paused)], ["Queued", []])
+		paused.automations.pause(false, ada(31), "resume")
+		assert.deepStrictEqual(starts(paused), [RUN])
 	})
 
 	it("ends whole, however it ends: a how and a time with the state, never one without the others", () => {
