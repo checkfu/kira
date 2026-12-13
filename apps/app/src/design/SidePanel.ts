@@ -29,6 +29,20 @@ const FocusName = Mount.make("DesignPage.FocusName", {}, (node: HTMLInputElement
 
 const ICON_OF = { frame: "panel", text: "type", image: "image", vector: "pencil" } as const
 
+/**
+ * A layer's icon in the list. A rectangle and an ellipse are frames, but bare ones: nothing in
+ * them and no layout. They carry a shape's icon, round when every corner is rounded all the way.
+ */
+export const iconOf = (
+	layer: Pick<Layer, "kind" | "styles">,
+	holds: boolean,
+): "panel" | "type" | "image" | "pencil" | "square" | "circle" =>
+	layer.kind !== "frame" || holds || (layer.styles["display"] ?? "") !== ""
+		? ICON_OF[layer.kind]
+		: layer.styles["border-top-left-radius"] === "50%"
+			? "circle"
+			: "square"
+
 /** How many versions the side lists: the newest. */
 const SHOWN_VERSIONS = 12
 
@@ -198,7 +212,7 @@ export const SidePanel = <M, R = never>(
 									layer.component
 										? "component"
 										: layer.master === null
-											? ICON_OF[layer.kind]
+											? iconOf(layer, inside(layer.id).length > 0)
 											: "instance",
 								),
 								h.span.attrs(sx(side.name)).children(labelOf(layer)),

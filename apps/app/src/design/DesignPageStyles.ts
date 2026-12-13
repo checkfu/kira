@@ -27,6 +27,23 @@ export const styles = stylex.create({
 		borderInlineStartStyle: "solid",
 		borderInlineStartColor: color.line,
 	},
+	// what the tool in hand does, at the foot of the canvas, clear of the zoom
+	hint: {
+		position: "absolute",
+		insetBlockEnd: 12,
+		insetInlineStart: 12,
+		margin: 0,
+		paddingBlock: 6,
+		paddingInline: 10,
+		borderRadius: 8,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: color.panel,
+		fontSize: text.base,
+		color: color.muted,
+		pointerEvents: "none",
+	},
 	notice: { position: "absolute", insetBlockStart: 12, insetInlineStart: 12, insetInlineEnd: 12 },
 	empty: {
 		position: "absolute",

@@ -1783,4 +1783,45 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Badge by Cy" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	// What a stranger cannot guess: said on the screen where it happens.
+	it("says how a layer is placed freely when one carried in a stacking frame goes nowhere", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const hint = Locator.text("This frame stacks its layers")
+			// let go over another layer: it moves, and nothing is said
+			yield* page.mounted(Track, { _tag: "LetGo", layer: "title", over: "card", where: "before" })
+			yield* page.expect(hint).toBeAbsent()
+			// let go over nothing: it stays, and the page says why
+			yield* page.mounted(Track, { _tag: "LetGo", layer: "title", over: null, where: "inside" })
+			yield* page.expect(hint).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says what the pen's keys do while the pen is up", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const start = Locator.text("Click in a frame to start a path.")
+			yield* page.expect(start).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Pen" }))
+			yield* page.expect(start).toExist()
+			const frame = { id: "card", left: 0, top: 0, borderLeft: 0, borderTop: 0 }
+			yield* page.mounted(PenTrack, { _tag: "PenPressed", x: 10, y: 10, frame })
+			yield* page.expect(Locator.text("Enter keeps the path")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Pen" }))
+			yield* page.expect(Locator.text("Enter keeps the path")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("shows a text's words in its field, and what a nameless layer goes by", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Hello there")
+			yield* page.expect(HtmlLocator.label("Name")).toHaveAttribute("placeholder", "Hello there")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })

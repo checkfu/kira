@@ -186,6 +186,32 @@ export const widened = (
 }
 
 /**
+ * Whether a layer carried on the canvas and let go is where it was: let go over nothing, over
+ * itself, or over the empty part of the frame it is already the last stacked layer of. A frame that stacks its
+ * layers keeps their order, so a carry like that moves nothing.
+ */
+export const stays = (
+	layers: ReadonlyArray<Layer>,
+	id: string,
+	over: string | null,
+	where: Where,
+): boolean => {
+	const layer = layers.find((each) => each.id === id)
+	if (layer === undefined || over === null || over === id) {
+		return true
+	}
+	if (over !== layer.parent || where !== "inside") {
+		return false
+	}
+	// the last of those the frame lays out: one placed by its offsets is not in the stack
+	const { inside } = arranged(layers, layer.page ?? undefined)
+	const stacked = inside(over).filter(
+		(each) => each.styles["position"] !== "absolute" && each.styles["position"] !== "fixed",
+	)
+	return stacked.at(-1)?.id === id
+}
+
+/**
  * Where a layer let go over another goes: its new home and place, or nothing when it cannot go
  * there (onto itself or into what is in it). Only a frame stands on a page by itself, so
  * anything else dropped beside a top frame goes inside it.
