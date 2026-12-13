@@ -72,8 +72,17 @@ import { CLOSE_REACH, drawingOf, PenPoint, penShown } from "./Pen.ts"
 import { aligned, ALIGNMENTS, spread, SPREADS } from "./Align.ts"
 import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { pathIn, pointsShown, reshaped } from "./PathEdit.ts"
-import { TURN_REACH, turned, turnOf } from "./Turn.ts"
-import { arranged, Box, FIRST_VIEW, GuideLine, scrolled, Stage, stageMessages } from "./Stage.ts"
+import { along, TURN_REACH, turned, turnOf } from "./Turn.ts"
+import {
+	arranged,
+	Box,
+	FIRST_VIEW,
+	GuideLine,
+	Lie,
+	scrolled,
+	Stage,
+	stageMessages,
+} from "./Stage.ts"
 import type { Layer } from "./Stage.ts"
 import {
 	byPlace,
@@ -606,6 +615,8 @@ const DesignPageMade = Html.component({
 		),
 		/** where the selected layer is drawn on the stage, as the stage measured it */
 		box: Schema.NullOr(Box),
+		/** how it lies in that box: its own size before any turn, and its turn in all */
+		lie: Schema.NullOr(Lie),
 		/** what the selected layer is drawn with, for the properties the inspector shows */
 		computed: Schema.Record(Schema.String, Schema.String),
 		/** where the layers picked beside the selected one are drawn, in the stage's pixels */
@@ -727,6 +738,7 @@ const DesignPageMade = Html.component({
 		picking: null,
 		tint: null,
 		box: null,
+		lie: null,
 		computed: {},
 		alsoBoxes: [],
 		sizing: null,
@@ -1269,7 +1281,7 @@ const DesignPageMade = Html.component({
 							sizing: null,
 						})
 			},
-			Measured: ({ box }) => $.evolve({ box }),
+			Measured: ({ box, lie }) => $.evolve({ box, lie }),
 			Computed: ({ values }) => $.evolve({ computed: { ...values } }),
 			MeasuredAlso: ({ boxes }) => $.evolve({ alsoBoxes: [...boxes] }),
 			Aligned: ({ how }) => {
@@ -1349,11 +1361,13 @@ const DesignPageMade = Html.component({
 					.evolve({ turning: null, gesture: null })
 					.run(...untold())
 			},
-			DraggedHandle: ({ edge, phase, dx, dy }) => {
-				const box = $.model.box
+			DraggedHandle: ({ edge, phase, dx: across, dy: down }) => {
+				const box = $.model.lie
 				if (selected === undefined || box === null) {
 					return $.model
 				}
+				// sized along its own sides, however it or its frames are turned
+				const { dx, dy } = along(box, across, down)
 				const zoom = $.model.camera.zoom
 				const began = $.model.sizing?.layer === selected.id ? $.model.sizing : null
 				const from =
@@ -1441,22 +1455,24 @@ const DesignPageMade = Html.component({
 				const editing = $.model.pathPoints
 				const layer = layers.find((each) => each.id === editing?.layer)
 				const read = layer === undefined ? undefined : pathIn(layer.content)
-				const box = $.model.box
+				const lie = $.model.lie
 				if (
 					editing === null ||
 					editing.held === null ||
 					read === undefined ||
-					box === null ||
-					box.width === 0 ||
-					box.height === 0
+					lie === null ||
+					lie.width === 0 ||
+					lie.height === 0
 				) {
 					return $.model
 				}
 				const { index, from } = editing.held
+				// along the drawing's own sides, however it or its frames are turned
+				const by = along(lie, dx, dy)
 				const point = {
 					...from,
-					x: from.x + (dx * read.box.width) / box.width,
-					y: from.y + (dy * read.box.height) / box.height,
+					x: from.x + (by.dx * read.box.width) / lie.width,
+					y: from.y + (by.dy * read.box.height) / lie.height,
 				}
 				return $.evolve({
 					pathPoints: {
@@ -2572,11 +2588,11 @@ const DesignPageMade = Html.component({
 							texts: textsOf(layers, selected?.master ?? ""),
 							computed: model.computed,
 							drawn:
-								model.box === null
+								model.lie === null
 									? null
 									: {
-											width: model.box.width / model.camera.zoom,
-											height: model.box.height / model.camera.zoom,
+											width: model.lie.width / model.camera.zoom,
+											height: model.lie.height / model.camera.zoom,
 										},
 							to: {
 								tokenSet: (name, value) => DesignPageMessage.SetToken({ name, value }),
