@@ -210,6 +210,45 @@ describe("the code host's webhook", () => {
 		}),
 	)
 
+	// The door turns a heavy delivery away by the length it says. The workspace does not take
+	// that length's word: it weighs the bytes as they come.
+	it.effect("refuses a body past the most that says it is small", () =>
+		Effect.gen(function* () {
+			const { send, status } = setUp()
+			const heavy = `${delivery()}${" ".repeat(HOOK_BODY_MOST)}`
+			const answer = yield* send(heavy, {
+				"x-github-event": "pull_request",
+				"x-github-delivery": "d1",
+				"x-hub-signature-256": signed(heavy),
+				"content-length": "10",
+			})
+			assert.strictEqual(answer.status, 413)
+			assert.strictEqual(status(), "todo")
+		}),
+	)
+
+	// The door hands on anything that carries a signature header. With no secret set there is
+	// nothing to check one against, so nothing is taken: never an unsigned delivery accepted.
+	it.effect("with no secret takes nothing: unsigned, or signed with anything", () =>
+		Effect.gen(function* () {
+			for (const secret of [null, "", "   "]) {
+				const { send, status } = setUp(secret)
+				const body = delivery()
+				const event = { "x-github-event": "pull_request", "x-github-delivery": "d1" }
+				assert.strictEqual((yield* send(body, event)).status, 404)
+				assert.strictEqual(
+					(yield* send(body, { ...event, "x-hub-signature-256": "sha256=00" })).status,
+					404,
+				)
+				assert.strictEqual(
+					(yield* send(body, { ...event, "x-hub-signature-256": signed(body) })).status,
+					404,
+				)
+				assert.strictEqual(status(), "todo")
+			}
+		}),
+	)
+
 	it.effect("takes only POST", () =>
 		Effect.gen(function* () {
 			const { send } = setUp()
