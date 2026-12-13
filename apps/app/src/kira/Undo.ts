@@ -8,7 +8,7 @@ import { Command, UiRpc } from "effect/ui"
 import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
 import { IssueCounts, IssueGet, ProjectGet, Issues, Projects } from "./Issues.ts"
 import { CodeGet, CodeSessions } from "./Code.ts"
-import { Canvas, CanvasVersions } from "./Designs.ts"
+import { Canvas, CanvasAgentEdits, CanvasVersions } from "./Designs.ts"
 import { DocEditsOf, DocGet } from "./Docs.ts"
 import { ImportsOf } from "./Imports.ts"
 
@@ -54,6 +54,7 @@ export class UndoChange extends Command.Service<UndoChange>()("kira/UndoChange",
 		DocEditsOf,
 		Canvas,
 		CanvasVersions,
+		CanvasAgentEdits,
 	],
 }) {
 	static readonly layer = this.toLayer(

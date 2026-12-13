@@ -91,6 +91,8 @@ export {
 	AddPage,
 	Canvas,
 	CanvasVersions,
+	CanvasAgentEdits,
+	SeeAgentEdits,
 	EditCanvas,
 	GroupLayers,
 	DesignsData,
