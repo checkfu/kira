@@ -21,6 +21,7 @@ const issue = {
 	project: null,
 	parent: null,
 	original: null,
+	labels: [],
 	archived: false,
 	createdAt: 1,
 	updatedAt: 1,

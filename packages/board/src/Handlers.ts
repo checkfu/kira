@@ -625,6 +625,12 @@ export const handlers = (
 			change("ChannelEdit", headers, (actor) =>
 				board.channels.edit(id, field, was, to, actor, key),
 			),
+		Labels: ({ archived }, { headers }) =>
+			read("Labels", headers, () => board.labels.list(archived === true)),
+		LabelCreate: ({ label, key }, { headers }) =>
+			change("LabelCreate", headers, (actor) => board.labels.create(label, actor, key)),
+		LabelEdit: ({ id, field, was, to, key }, { headers }) =>
+			change("LabelEdit", headers, (actor) => board.labels.edit(id, field, was, to, actor, key)),
 		ChannelPurge: ({ id, key }, { headers }) =>
 			change("ChannelPurge", headers, (actor) => board.channels.purge(id, actor, key)),
 		ChannelMute: ({ id, on }, { headers }) =>

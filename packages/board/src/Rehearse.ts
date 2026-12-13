@@ -303,6 +303,7 @@ const readsOf = (
 			one("as the list opens", api.Channels({}, who)),
 		],
 		ProjectThreads: [one("", api.ProjectThreads(undefined, who))],
+		Labels: [one("archived too", api.Labels({ archived: true }, who))],
 		ChannelGet: each(
 			held.channels,
 			(id) => `channels ${id}`,

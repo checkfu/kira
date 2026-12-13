@@ -1,3 +1,4 @@
+import { labelType, makeLabels } from "./Labels.ts"
 import { makeStanding, standingType } from "./Standing.ts"
 import { makeBridge } from "./Bridge.ts"
 import { connectionType, makeConnections, toolType } from "./Connections.ts"
@@ -173,6 +174,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			contactType,
 			attachmentType(sql),
 			channelType(sql),
+			labelType(sql),
 			connectionType(sql),
 			toolType(sql),
 			standingType(),
@@ -230,6 +232,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const code = makeCodeSessions(sql, records, machines, said)
 	const messages = makeMessages(sql, records)
 	const channels = makeChannels(sql, records)
+	const labels = makeLabels(sql, records)
 	const updates = makeUpdates(sql, records)
 	const links = makeLinks(sql, records)
 	const stars = makeStars(sql)
@@ -714,6 +717,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		},
 		messages,
 		channels,
+		labels,
 		updates,
 		links,
 		stars,

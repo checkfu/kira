@@ -1821,4 +1821,18 @@ WHEN new.state != 'active' BEGIN
 	WHERE person = old.email OR bot IN (SELECT id FROM bots WHERE owner = old.email);
 END;
 `,
+	// labels: the workspace's list of them, and the ids each issue carries (sorted JSON, so the same
+	// set is the same text). Two live labels never share a name, whatever its case.
+	`
+CREATE TABLE labels (
+	id TEXT PRIMARY KEY,
+	name TEXT NOT NULL,
+	color TEXT NOT NULL DEFAULT 'gray',
+	archived INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+) STRICT;
+CREATE UNIQUE INDEX labels_name ON labels (lower(name)) WHERE archived = 0;
+ALTER TABLE issues ADD COLUMN labels TEXT NOT NULL DEFAULT '[]';
+`,
 ]

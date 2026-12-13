@@ -1,3 +1,4 @@
+import { Label, LabelField, NewLabel } from "./Labels.ts"
 import { NewStanding, Standing } from "./Standing.ts"
 import { Connection, NewConnection } from "./Connections.ts"
 import { OutwardPolicy } from "./Outward.ts"
@@ -1053,6 +1054,33 @@ export class ChannelCreate extends Rpc.make("ChannelCreate", {
 	error: Refused,
 }) {}
 
+/** The workspace's labels by name; archived ones too when asked. */
+export class Labels extends Rpc.make("Labels", {
+	payload: { archived: Schema.optional(Schema.Boolean) },
+	success: Schema.Array(Label),
+	error: Refused,
+}) {}
+
+/** Makes a label. A person's alone: a bot puts labels on issues, it makes none. */
+export class LabelCreate extends Rpc.make("LabelCreate", {
+	payload: { label: NewLabel, key: Key },
+	success: Label,
+	error: Refused,
+}) {}
+
+/** Renames or recolours a label, or archives or restores it. A person's alone. */
+export class LabelEdit extends Rpc.make("LabelEdit", {
+	payload: {
+		id: Id,
+		field: LabelField,
+		was: Schema.Union([Schema.String, Schema.Boolean]),
+		to: Schema.Union([Schema.String, Schema.Boolean]),
+		key: Key,
+	},
+	success: Label,
+	error: Refused,
+}) {}
+
 /** Renames or describes a channel, or archives or restores it. A person's alone. */
 export class ChannelEdit extends Rpc.make("ChannelEdit", {
 	payload: { id: Id, field: ChannelField, was: Value, to: Value, key: Key },
@@ -1884,6 +1912,9 @@ export const Api = RpcGroup.make(
 	ChannelCreate,
 	DirectStart,
 	ChannelEdit,
+	Labels,
+	LabelCreate,
+	LabelEdit,
 	Connections,
 	ConnectionGet,
 	ConnectionStart,
