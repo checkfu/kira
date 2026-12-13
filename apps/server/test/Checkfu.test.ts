@@ -276,6 +276,21 @@ describe("a host that does not answer", () => {
 		}),
 	)
 
+	it.effect("sends a message under the name it is given, and a person's own with none", () =>
+		Effect.gen(function* () {
+			const keys: Array<string | undefined> = []
+			const checkfu = yield* client(
+				slow((_path, request) => {
+					keys.push(request.headers["idempotency-key"])
+					return Effect.succeed(Response.json({}))
+				}),
+			)
+			yield* checkfu.message("sesn_1", "Go on", [], "kira-say-say_1")
+			yield* checkfu.message("sesn_1", "Go on")
+			assert.deepStrictEqual(keys, ["kira-say-say_1", undefined])
+		}),
+	)
+
 	it.effect("leaves a call that answers in time as it was", () =>
 		Effect.gen(function* () {
 			const checkfu = yield* client(

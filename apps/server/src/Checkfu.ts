@@ -7,6 +7,7 @@ import * as Config from "effect/Config"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as Sse from "effect/encoding/Sse"
+import { identity } from "effect/Function"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
@@ -795,9 +796,15 @@ export const makeCheckfu = (
 				return { events, more: page !== null }
 			})
 
-		const post = (session: string, events: ReadonlyArray<unknown>) =>
+		/**
+		 * Sends events to a session. With `once`, the host takes them once however often they are
+		 * sent under it: a send that ran out of time may have landed, and what is sent again by
+		 * itself (not by a person pressing send) must not reach the agent twice.
+		 */
+		const post = (session: string, events: ReadonlyArray<unknown>, once?: string) =>
 			send(
 				HttpClientRequest.post(`/v1/sessions/${session}/events`).pipe(
+					once === undefined ? identity : HttpClientRequest.setHeader("idempotency-key", once),
 					HttpClientRequest.bodyJsonUnsafe({ events }),
 				),
 			).pipe(Effect.asVoid)
@@ -1171,8 +1178,13 @@ export const makeCheckfu = (
 			vaults,
 			latest,
 			calls,
-			message: (session: string, text: string, pictures: ReadonlyArray<Picture> = []) =>
-				post(session, [userMessage(text, pictures)]),
+			message: (
+				session: string,
+				text: string,
+				pictures: ReadonlyArray<Picture> = [],
+				/** A name for this one message, when it may be sent again by itself: see `post`. */
+				once?: string,
+			) => post(session, [userMessage(text, pictures)], once),
 			interrupt: (session: string) => post(session, [{ type: "user.interrupt" }]),
 			/**
 			 * A link to watch and use the browser a session's agent drives, for a while. A bearer

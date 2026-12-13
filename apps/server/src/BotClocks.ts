@@ -123,7 +123,14 @@ export const makeBotClocks = (
 					// told in its chat, then the chat waits for the bot's answer for its person's inbox
 					const tell = (how: { readonly failure: string } | { readonly said: string | null }) =>
 						checkfu
-							.message(follow.chatRun, codeStoppedText(follow, how))
+							// under the follow's name: told again after a tell that ran out of time, the
+							// host takes it once
+							.message(
+								follow.chatRun,
+								codeStoppedText(follow, how),
+								[],
+								`kira-code-stopped-${follow.code}`,
+							)
 							.pipe(
 								Effect.andThen(Effect.sync(() => board.tasks.codeHeard(follow.code, true, now))),
 							)
