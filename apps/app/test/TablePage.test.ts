@@ -105,6 +105,17 @@ describe("a table's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("pastes rows from a spreadsheet, saying how many and into which fields", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Paste rows" }))
+			yield* page.type(HtmlLocator.label("Rows"), "Name\tSize\nDraw\t2\nShip\t4")
+			yield* page.expect(Locator.text("2 rows into Name, Size.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("adds a row, adds a field of a kind, and retires and restores a field", async () => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {

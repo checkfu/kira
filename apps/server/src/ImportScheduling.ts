@@ -9,6 +9,8 @@ import type { JobStore, SourceFor } from "./ImportJob.ts"
 import { chatSource } from "./ChatExport.ts"
 import { CHAT, makeImportRoutes, WORKSPACE } from "./ImportRoutes.ts"
 import { workspaceSource } from "./WorkspaceExport.ts"
+import { makeRowsImport } from "./RowsImport.ts"
+import { TABLE_ROWS } from "@kira/board/Imports"
 import type { UploadUnread } from "./WorkspaceExport.ts"
 import { githubApi } from "./GitHubApi.ts"
 import { trackerApi } from "./TrackerApi.ts"
@@ -60,6 +62,14 @@ export const makeImportScheduling = (
 							? Option.fromNullishOr(chat(key))
 							: Option.none()
 		const job = makeImportJob(board, store, sourceFor)
+		// rows for a table, from the person's own upload: a batch a wake
+		const rows = makeRowsImport(board, store, held)
+		const stepOf = (id: string, at: number) =>
+			board.imports.get(id)?.source === TABLE_ROWS
+				? Effect.tap(rows.step(id, at), (next) =>
+						next._tag === "Idle" ? job.forget(id) : Effect.void,
+					)
+				: job.step(id, at)
 		const made: StepHolder = {}
 		const again = (id: string, after: number, at: number) =>
 			made.step === undefined
@@ -71,7 +81,7 @@ export const makeImportScheduling = (
 		made.step = yield* Alchemy.makeCallback("import-step", (payload: { id: string }) =>
 			Effect.gen(function* () {
 				const at = yield* Clock.currentTimeMillis
-				const next = yield* job.step(payload.id, at)
+				const next = yield* stepOf(payload.id, at)
 				yield* tell
 				if (next._tag !== "Idle") {
 					yield* again(payload.id, next._tag === "Now" ? 0 : next.ms, at)
@@ -91,13 +101,18 @@ export const makeImportScheduling = (
 				again(id, 0, at).pipe(Effect.provideContext(runtime)),
 			)
 		/** The start of an import: its first step now, and its end a day on if nobody confirms. */
-		const imports = makeImportRoutes(board, job, sourceFor, (id) =>
-			Effect.andThen(
-				nudge(id),
-				expiry
-					.schedule(id, { after: `${CONFIRM_WITHIN + 1000} millis`, payload: { id } })
-					.pipe(Effect.ignore, Effect.provideContext(runtime)),
-			),
+		const imports = makeImportRoutes(
+			board,
+			job,
+			sourceFor,
+			(id) =>
+				Effect.andThen(
+					nudge(id),
+					expiry
+						.schedule(id, { after: `${CONFIRM_WITHIN + 1000} millis`, payload: { id } })
+						.pipe(Effect.ignore, Effect.provideContext(runtime)),
+				),
+			rows,
 		)
 		return { imports, nudge }
 	})

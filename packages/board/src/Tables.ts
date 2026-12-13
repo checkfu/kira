@@ -1434,4 +1434,8 @@ UPDATE hosted_bots SET behind = 1 WHERE agent IS NOT NULL;
 -- reading every table.
 CREATE INDEX IF NOT EXISTS data_rows_assignee ON data_rows (assignee, archived);
 `,
+	`
+-- What an import brings rows into: a table, for rows from a person's upload; null otherwise.
+ALTER TABLE imports ADD COLUMN target TEXT;
+`,
 ]

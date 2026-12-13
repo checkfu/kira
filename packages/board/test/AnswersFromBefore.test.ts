@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { AutomationGet, BotListed, CodeGet, CodeReviews, IssueGet, PauseShown } from "../src/Api.ts"
 import { ChannelListed } from "../src/Channels.ts"
+import { Import } from "../src/Imports.ts"
 import { CanvasEdited, LayerTold } from "../src/Designs.ts"
 import { AutomationRun } from "../src/Automations.ts"
 import { Inbox, InboxNotice } from "../src/Notices.ts"
@@ -119,5 +120,11 @@ describe("an answer from the version before", () => {
 		const { queueMatching } = AutomationGet.successSchema.fields
 		const read = Schema.decodeSync(Schema.Struct({ queueMatching }))
 		assert.deepStrictEqual(read({}), { queueMatching: null })
+	})
+
+	it("reads an import from before rows could be brought in as having no table", () => {
+		const { target } = Import.fields
+		const read = Schema.decodeSync(Schema.Struct({ target }))
+		assert.deepStrictEqual(read({}), { target: null })
 	})
 })

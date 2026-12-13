@@ -1,3 +1,4 @@
+import { Cells } from "@kira/board/DataTables"
 import { Api } from "@kira/board/Api"
 import { PeopleMatches } from "@kira/board/Imports"
 import { Id } from "@kira/board/Values"
@@ -116,6 +117,46 @@ export class StartExportImport extends Command.Service<StartExportImport>()(
 	)
 }
 
+/**
+ * Brings rows into a table: they go up as the person's own upload, a JSON list of cells, and an
+ * import writes them a thousand at a time. The workspace checks every row first and refuses the
+ * whole lot naming the first bad one. Answers with its words when it refuses.
+ */
+export class StartRowsImport extends Command.Service<StartRowsImport>()("kira/StartRowsImport", {
+	args: { table: Schema.String, rows: Schema.Array(Cells) },
+	success: Settled,
+	invalidates: () => [ImportsOf],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const random = yield* SecureRandom.SecureRandom
+			const http = yield* HttpClient.HttpClient
+			const upload = yield* makeUpload
+			return ({ table, rows }) =>
+				Effect.gen(function* () {
+					const bytes = new TextEncoder().encode(JSON.stringify(rows))
+					const key = yield* upload("rows.json", "application/json", bytes.buffer)
+					const id = (yield* random.uuidV4()).replaceAll("-", "")
+					const answer = yield* http.execute(
+						HttpClientRequest.post("/api/imports/start").pipe(
+							HttpClientRequest.bodyJsonUnsafe({ id, source: "table-rows", key, target: table }),
+						),
+					)
+					if (answer.status < 300) {
+						return { error: null }
+					}
+					const words = yield* Effect.orElseSucceed(answer.text, () => "")
+					return {
+						error: words.length > 0 && words.length < 300 ? words : "Those rows couldn't go in.",
+					}
+				}).pipe(
+					Effect.catchTag("Refused", (refused) => Effect.succeed({ error: refused.message })),
+					Effect.orElseSucceed(() => ({ error: "Couldn't reach the workspace. Try again." })),
+				)
+		}),
+	)
+}
+
 /** Says who is who and which private parts come too: then the import runs. */
 export class ConfirmImport extends Command.Service<ConfirmImport>()("kira/ConfirmImport", {
 	args: { id: Id, people: PeopleMatches, ticked: Schema.Array(Schema.String) },
@@ -154,6 +195,7 @@ export const ImportsData = pipe(
 	refreshed(ImportsOf),
 	// the rest: commands
 	and(held(RefreshImports)),
+	and(held(StartRowsImport)),
 	and(held(StartImport)),
 	and(held(StartExportImport)),
 	and(held(ConfirmImport)),

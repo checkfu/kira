@@ -142,7 +142,11 @@ export const UndoGroup = Schema.Union([
 	}),
 	Schema.Struct({ undo: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)) }),
 	/** everything one import brought in that still stands */
-	Schema.Struct({ import: Id }),
+	/** or one batch of the rows it brought into a table */
+	Schema.Struct({
+		import: Id,
+		batch: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+	}),
 ])
 export type UndoGroup = typeof UndoGroup.Type
 
