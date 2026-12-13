@@ -16,7 +16,11 @@ import {
 	dropOld,
 	dropUnnamed,
 	fontsOf,
+	hasVersion,
 	keepVersion,
+	VERSION_BYTES,
+	versionBytes,
+	versionText,
 	layersOf,
 	opened,
 	textStylesOf,
@@ -624,8 +628,22 @@ export const makeDesigns = (
 				// is one line. Setting the field shows the version: that writes the rows.
 				// a mark is never used twice: above every edit count and every mark so far
 				const mark = Math.max(head.seq, file.canvas) + 1
-				keepVersion(sql, id, file.canvas, before)
-				keepVersion(sql, id, mark, canvas)
+				// A version is the canvas whole, in one row, and a row has a most. A file at it
+				// takes only what does not make it bigger, so it can still be worked in and
+				// never becomes one that no edit can be saved to.
+				const text = versionText(canvas)
+				const bytes = versionBytes(text)
+				if (bytes > VERSION_BYTES && bytes > versionBytes(versionText(before))) {
+					throw refusal(
+						"BadInput",
+						"This design is as big as one file can be. Start another design for what comes next.",
+					)
+				}
+				// the version shown is kept already unless this is the file's first edit
+				if (!hasVersion(sql, id, file.canvas)) {
+					keepVersion(sql, id, file.canvas, before)
+				}
+				keepVersion(sql, id, mark, canvas, text)
 				records.amend(
 					"doc",
 					id,
