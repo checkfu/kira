@@ -3,7 +3,8 @@ import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AsyncResult } from "effect/reactivity"
-import { GetMe, InboxOf, prefixShown } from "./Kira.ts"
+import { Channels, GetMe, InboxOf, People, peopleOf, prefixShown } from "./Kira.ts"
+import { channelTitle } from "./Chat.ts"
 import { ProjectPage } from "./ProjectPage.ts"
 import { DocPage } from "./DocPage.ts"
 import { ErrorPage } from "./ErrorPage.ts"
@@ -82,6 +83,9 @@ export const InboxSubject = Html.component({
 	queries: {
 		inbox: { query: InboxOf, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
+		// a direct conversation is named by who else is in it, never by its stored title
+		channels: { query: Channels, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
 	},
 }).make({
 	init: () => ({}),
@@ -101,7 +105,19 @@ export const InboxSubject = Html.component({
 	subscriptions: () => [pageKeys([{ key: "Escape", message: InboxSubjectMessage.PressedClose() }])],
 	view: (h) => {
 		const inbox = Option.getOrUndefined(AsyncResult.value(h.queries.inbox))
-		const notice = inbox?.entries.find((entry) => String(entry.id) === h.props.notice)
+		const found = inbox?.entries.find((entry) => String(entry.id) === h.props.notice)
+		const notice =
+			found?.subjectType === "channel"
+				? {
+						...found,
+						title: channelTitle(
+							{ id: found.subject, title: found.title },
+							Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
+							Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null,
+							peopleOf(h.queries.people),
+						),
+					}
+				: found
 		const prefix = prefixShown(h.queries.me)
 		const page =
 			notice === undefined

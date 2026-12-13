@@ -6,6 +6,9 @@ import { SecureRandom } from "effect/crypto"
 import { Command, UiRpc } from "effect/ui"
 import { Channels, InboxOf, KiraClient, ProjectChannels, ThreadsMine } from "./Kira.ts"
 import { Failure } from "./kira/Client.ts"
+import type { Person } from "./Issue.ts"
+import { nameOf } from "./kira/Selectors.ts"
+import { formatList } from "./ui/uicontext/components/domain/Format.ts"
 
 // Chat's own commands. A channel is a name and a topic; what is said in it is a Thread whose
 // home is the channel, read and posted with the same parts an issue's thread uses.
@@ -28,6 +31,30 @@ export class CreateChannel extends Command.Service<CreateChannel>()("kira/Create
 					// a name is written without its "#"
 					const name = title.trim().replace(/^#\s*/u, "")
 					return yield* client.ChannelCreate({ channel: { id, title: name }, key })
+				}).pipe(UiRpc.wrap)
+		}),
+	)
+}
+
+/**
+ * Starts a direct conversation with these people, or opens the one the reader has with just them:
+ * one for each set of people.
+ */
+export class StartDirect extends Command.Service<StartDirect>()("kira/StartDirect", {
+	args: { with: Schema.Array(Schema.String) },
+	success: Channel,
+	error: Failure,
+	invalidates: () => [Channels],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.gen(function* () {
+			const client = yield* KiraClient
+			const random = yield* SecureRandom.SecureRandom
+			return (args: { readonly with: ReadonlyArray<string> }) =>
+				Effect.gen(function* () {
+					const id = `channel_${(yield* random.uuidV4()).replaceAll("-", "")}`
+					const key = yield* random.uuidV4()
+					return yield* client.DirectStart({ direct: { id, with: args.with }, key })
 				}).pipe(UiRpc.wrap)
 		}),
 	)
@@ -110,3 +137,56 @@ export class SeeReplies extends Command.Service<SeeReplies>()("kira/SeeReplies",
 
 /** A channel's name as it is shown. */
 export const channelName = (title: string) => `# ${title}`
+
+/**
+ * The others in a direct conversation, by name, as every screen calls it: "Sam", "Sam and Ada".
+ * One whose others have all left is the reader's alone.
+ */
+export const directName = (
+	members: ReadonlyArray<string>,
+	me: string | null,
+	people: ReadonlyArray<Person>,
+): string => {
+	const others = members.filter((member) => member !== me)
+	return others.length === 0
+		? "Just you"
+		: formatList(others.map((member) => nameOf(people, member)))
+}
+
+/**
+ * What a channel is called on every screen: "# general", or a direct conversation's others by
+ * name. Its stored title is never shown for a direct one: that is only its id.
+ */
+export const channelLabel = (
+	channel: Pick<Channel, "title" | "direct" | "members">,
+	me: string | null,
+	people: ReadonlyArray<Person>,
+): string => (channel.direct ? directName(channel.members, me, people) : channelName(channel.title))
+
+/**
+ * A channel's title, by its id and stored title, where a screen shows it bare: a direct
+ * conversation's others by name, found among the channels the reader has; any other, its title.
+ */
+export const channelTitle = (
+	home: { readonly id: string; readonly title: string },
+	channels: ReadonlyArray<Pick<Channel, "id" | "direct" | "members">>,
+	me: string | null,
+	people: ReadonlyArray<Person>,
+): string => {
+	const channel = channels.find((each) => each.id === home.id)
+	return channel?.direct === true ? directName(channel.members, me, people) : home.title
+}
+
+/**
+ * Where a message was said, by its home's id and stored title: a direct conversation named by its
+ * others, found among the channels the reader has; any other channel by its name.
+ */
+export const homeLabel = (
+	home: { readonly id: string; readonly title: string },
+	channels: ReadonlyArray<Pick<Channel, "id" | "title" | "direct" | "members">>,
+	me: string | null,
+	people: ReadonlyArray<Person>,
+): string => {
+	const channel = channels.find((each) => each.id === home.id)
+	return channel === undefined ? channelName(home.title) : channelLabel(channel, me, people)
+}

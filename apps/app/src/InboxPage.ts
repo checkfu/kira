@@ -12,6 +12,7 @@ import {
 	actorsOf,
 	Bots,
 	BotNames,
+	Channels,
 	CONTACTS_A_READ,
 	Contacts,
 	GetMe,
@@ -25,6 +26,7 @@ import {
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { NotLoaded } from "./NotLoaded.ts"
+import { channelTitle } from "./Chat.ts"
 import { ApprovalCards } from "./ApprovalCards.ts"
 import { atMessage, automationHref, codeSessionHref, inboxHref, noticeHref } from "./routes.ts"
 import type { InboxShows } from "./routes.ts"
@@ -150,6 +152,8 @@ export const InboxPage = Html.component({
 		named: { query: BotNames, args: () => ({}) },
 		// the people outside the team, by name: who wrote what an import brought in
 		contacts: { query: Contacts, args: () => ({ take: CONTACTS_A_READ }) },
+		// a direct conversation is named by who else is in it, never by its stored title
+		channels: { query: Channels, args: () => ({}) },
 	},
 }).make({
 	init: () => ({}),
@@ -184,6 +188,15 @@ export const InboxPage = Html.component({
 		const failed = AsyncResult.isFailure(h.queries.inbox) && inbox === undefined
 		const prefix = prefixShown(h.queries.me)
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
+		const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null
+		const titled = (notice: InboxNotice): InboxNotice =>
+			notice.subjectType === "channel"
+				? {
+						...notice,
+						title: channelTitle({ id: notice.subject, title: notice.title }, channels, me, actors),
+					}
+				: notice
 		return Page(
 			h,
 			{
@@ -220,7 +233,7 @@ export const InboxPage = Html.component({
 									key: "inbox",
 									props: {
 										label: "Inbox",
-										items: shown.map((notice) => rowOf(notice, prefix, actors, shows)),
+										items: shown.map((notice) => rowOf(titled(notice), prefix, actors, shows)),
 										current: h.props.open,
 										// the shell's shared time; before its first reading the list goes without
 										...(now === null ? {} : { now: new Date(now).toISOString() }),
