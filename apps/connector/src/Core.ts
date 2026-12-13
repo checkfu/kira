@@ -92,6 +92,8 @@ const Message = Schema.fromJsonString(
 const decodeMessage = Schema.decodeUnknownOption(Message)
 
 const Listed = Schema.Struct({ terminals: Schema.Array(Terminal) })
+/** A terminal's screen and history, as the core reads it out. */
+const Read = Schema.Struct({ text: Schema.String })
 const Attachment = Schema.Struct({ channel: Schema.Finite, terminal: Terminal })
 const Subscription = Schema.Struct({
 	channel: Schema.Finite,
@@ -339,6 +341,16 @@ export const connectCore = (command: readonly [string, ...Array<string>] = ["hc"
 				/** Bring it back in place if the machine restarts under it. */
 				readonly keep?: boolean
 			}) => Effect.flatMap(call("terminal.run", { ...input }), shaped(Terminal, "terminal.run")),
+
+			/**
+			 * A terminal's screen and the lines of history above it, as text: what `hc read`
+			 * prints. A terminal that has ended can be read until it is removed.
+			 */
+			read: (terminal: string, lines: number) =>
+				Effect.map(
+					Effect.flatMap(call("terminal.read", { terminal, lines }), shaped(Read, "terminal.read")),
+					(read) => read.text,
+				),
 
 			/** End a terminal's program. */
 			kill: (terminal: string) => Effect.asVoid(call("terminal.kill", { terminal })),

@@ -6,6 +6,7 @@ import {
 	SessionPlace,
 	SessionState,
 	SessionWork,
+	SHOWN_MOST,
 	StartFailed,
 	TerminalAddress,
 } from "@kira/board/MachineWords"
@@ -20,7 +21,15 @@ import {
  */
 
 /** The board's words, for whoever speaks to Kira through this declaration. */
-export { MachineTool, SessionPlace, SessionState, SessionWork, StartFailed, TerminalAddress }
+export {
+	MachineTool,
+	SessionPlace,
+	SessionState,
+	SessionWork,
+	SHOWN_MOST,
+	StartFailed,
+	TerminalAddress,
+}
 
 /** A project as a machine is told of it: its id and its name, nothing else. */
 export const MachineProject = Schema.Struct({ id: Schema.String, title: Schema.String })
@@ -143,6 +152,18 @@ export class MachineCalls extends HttpApiGroup.make("machine")
 		HttpApiEndpoint.post("worked", "/worked", {
 			payload: Schema.Struct({ session: Schema.String, work: SessionWork }),
 			success: Schema.Struct({ files: Schema.Int }),
+			error: MachineRefused,
+		}),
+		/**
+		 * What a session's terminal showed: the end of its screen and history, as text, at most
+		 * SHOWN_MOST bytes. Kept in the workspace's bucket so its page can show it once the
+		 * terminal is gone; the latest replaces the one before. A call of its own for the reason
+		 * `housed` is: a machine built before it sends nothing, and a Kira built before it
+		 * answers 404.
+		 */
+		HttpApiEndpoint.post("shown", "/shown", {
+			payload: Schema.Struct({ session: Schema.String, text: Schema.String }),
+			success: Schema.Struct({ size: Schema.Int }),
 			error: MachineRefused,
 		}),
 	)

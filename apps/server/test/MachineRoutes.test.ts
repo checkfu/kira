@@ -8,7 +8,10 @@ import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Schema from "effect/Schema"
+import * as Stream from "effect/Stream"
 import { DatabaseSync } from "node:sqlite"
+import { SHOWN_MOST } from "@kira/board/CodeSessions"
+import * as Option from "effect/Option"
 import { makeMachineRoutes } from "../src/MachineRoutes.ts"
 
 const ADA = "ada@example.com"
@@ -27,12 +30,44 @@ const memory = (): Sql => {
 	}
 }
 
+/** A bucket held in memory: what is kept under each key, and whether it answers at all. */
+const bucketOf = () => {
+	const kept = new Map<string, string>()
+	const state = { down: false }
+	const reached = <A>(work: () => A): Effect.Effect<A, string> =>
+		Effect.suspend(() => (state.down ? Effect.fail("the bucket is down") : Effect.sync(work)))
+	return {
+		kept,
+		state,
+		bucket: {
+			put: (key: string, text: string) => reached(() => void kept.set(key, text)),
+			get: (key: string) =>
+				reached(() => {
+					const text = kept.get(key)
+					return text === undefined ? null : { body: Stream.make(new TextEncoder().encode(text)) }
+				}),
+			delete: (keys: Array<string>) =>
+				reached(() => {
+					for (const key of keys) {
+						kept.delete(key)
+					}
+				}),
+		},
+	}
+}
+
 const setUp = () => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.people.invite(BEN, person(ADA, 1))
 	board.people.join(BEN, "Ben", person(BEN, 1))
-	return { board, gate: makeMachineRoutes(board) }
+	const { bucket, kept, state } = bucketOf()
+	return {
+		board,
+		gate: makeMachineRoutes<string, never, never>(board, bucket),
+		kept,
+		bucket: state,
+	}
 }
 
 describe("the gates in front of a machine", () => {
@@ -288,6 +323,134 @@ describe("a connector built before the calls were declared", () => {
 			}),
 	)
 
+	it.effect(
+		"keeps what a session's terminal showed in the bucket, and on the board only how much",
+		() =>
+			Effect.gen(function* () {
+				const { board, gate, kept, bucket } = setUp()
+				const send = yield* sending(gate)
+				yield* send("GET", "/machine/sessions")
+				board.code.start(
+					{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
+					person(ADA, 6),
+					"k1",
+				)
+				// a connector built before this never sends, and nothing is kept
+				assert.strictEqual(board.code.shown("s1"), null)
+				const first = "$ bun test\n12 pass\n"
+				assert.deepStrictEqual(
+					yield* send("POST", "/machine/shown", { session: "s1", text: first }),
+					{ status: 200, text: JSON.stringify({ size: first.length }) },
+				)
+				assert.deepStrictEqual([...kept], [["terminals/s1", first]])
+				assert.strictEqual(board.code.shown("s1")?.size, first.length)
+				// the board never holds the text: not on the session, not in a backup
+				assert.isFalse(JSON.stringify(board.backup()).includes("12 pass"))
+				// a later reading replaces it; its size is its bytes, not its letters
+				const later = `${first}é done\n`
+				assert.strictEqual(
+					(yield* send("POST", "/machine/shown", { session: "s1", text: later })).text,
+					JSON.stringify({ size: later.length + 1 }),
+				)
+				assert.deepStrictEqual([...kept], [["terminals/s1", later]])
+				// what a machine reads of its sessions is as it was
+				assert.deepStrictEqual(
+					Object.keys(JSON.parse((yield* send("GET", "/machine/sessions")).text).sessions[0]),
+					["id", "title", "harness", "terminal", "state", "prompt", "project"],
+				)
+				// more than is kept of one is not taken, nor nothing, and what was kept stays
+				assert.strictEqual(
+					(yield* send("POST", "/machine/shown", {
+						session: "s1",
+						text: "x".repeat(SHOWN_MOST + 1),
+					})).status,
+					400,
+				)
+				assert.strictEqual(
+					(yield* send("POST", "/machine/shown", { session: "s1", text: "" })).status,
+					400,
+				)
+				assert.deepStrictEqual([...kept], [["terminals/s1", later]])
+				// nor another machine's session
+				assert.strictEqual(
+					(yield* send("POST", "/machine/shown", { session: "none", text: first })).status,
+					403,
+				)
+				// a call this Kira does not know is a 404: what a machine built after it reads to stop asking
+				assert.strictEqual((yield* send("POST", "/machine/later", { session: "s1" })).status, 404)
+				// a bucket that cannot be reached is a fault to try again after, and the board is not told
+				bucket.down = true
+				const before = board.code.shown("s1")
+				assert.isAtLeast(
+					(yield* send("POST", "/machine/shown", { session: "s1", text: "newer\n" })).status,
+					500,
+				)
+				assert.deepStrictEqual(board.code.shown("s1"), before)
+			}),
+	)
+
+	it.effect(
+		"gives what a terminal showed to whoever may watch it, and deletes it when its session is archived",
+		() =>
+			Effect.gen(function* () {
+				const { board, gate, kept, bucket } = setUp()
+				const send = yield* sending(gate)
+				yield* send("GET", "/machine/sessions")
+				board.code.start(
+					{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
+					person(ADA, 6),
+					"k1",
+				)
+				const read = (path: string, as: string) =>
+					Option.getOrThrow(gate.shown(path, "GET")).pipe(
+						Effect.provideService(
+							HttpServerRequest.HttpServerRequest,
+							HttpServerRequest.fromWeb(
+								new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: as } }),
+							),
+						),
+						Effect.flatMap((response) => {
+							const web = HttpServerResponse.toWeb(response)
+							return Effect.promise(async () => ({
+								status: web.status,
+								kind: web.headers.get("content-type"),
+								text: await web.text(),
+							}))
+						}),
+					)
+				const path = "/api/code/sessions/s1/shown"
+				// not a route of this kind: left to the others
+				assert.isTrue(Option.isNone(gate.shown("/api/code/sessions/s1/terminal", "GET")))
+				assert.isTrue(Option.isNone(gate.shown(path, "POST")))
+				// nothing kept yet
+				assert.strictEqual((yield* read(path, ADA)).status, 404)
+				const text = "$ bun test\n\u001b[32m12 pass\u001b[0m\n"
+				yield* send("POST", "/machine/shown", { session: "s1", text })
+				// its owner, and anyone else in the workspace: as with the terminal while it was live
+				assert.deepStrictEqual(yield* read(path, ADA), {
+					status: 200,
+					kind: "text/plain; charset=utf-8",
+					text,
+				})
+				assert.strictEqual((yield* read(path, BEN)).text, text)
+				// nobody outside it, and no session that is not there
+				assert.strictEqual((yield* read(path, "eve@example.com")).status, 403)
+				assert.strictEqual((yield* read("/api/code/sessions/none/shown", ADA)).status, 404)
+				// archived: nobody reads it, and its bytes go at the next sweep
+				board.code.edit("s1", "archived", false, true, person(ADA, 9), "k9")
+				assert.strictEqual((yield* read(path, ADA)).status, 404)
+				bucket.down = true
+				yield* gate.sweepShown
+				// a delete that failed leaves it for the next sweep
+				assert.deepStrictEqual(board.code.shownGone(), [{ id: "s1", key: "terminals/s1" }])
+				bucket.down = false
+				yield* gate.sweepShown
+				assert.deepStrictEqual([...kept], [])
+				assert.deepStrictEqual(board.code.shownGone(), [])
+				assert.strictEqual(board.code.shown("s1"), null)
+			}),
+	)
+
 	it.effect("says why a session could not start", () =>
 		Effect.gen(function* () {
 			const { board, gate } = setUp()
@@ -362,7 +525,7 @@ describe("a connector built before the calls were declared", () => {
 })
 
 /** Sends what the door passes on for a machine: the method, path and JSON body; answers the status and the body. */
-const sending = (gate: ReturnType<typeof makeMachineRoutes>) =>
+const sending = (gate: ReturnType<typeof makeMachineRoutes<string, never, never>>) =>
 	Effect.map(
 		gate.calls,
 		(calls) =>

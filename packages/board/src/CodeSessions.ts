@@ -1,8 +1,10 @@
 import {
 	MachineTool,
 	SessionPlace,
+	SessionShown,
 	SessionState,
 	SessionWork,
+	SHOWN_MOST,
 	StartFailed,
 	TerminalAddress,
 } from "./MachineWords.ts"
@@ -655,6 +657,16 @@ const placeIn = (kept: string | null): SessionPlace | null =>
 
 const readWork = Schema.decodeUnknownOption(Schema.fromJsonString(SessionWork))
 const writeWork = Schema.encodeSync(Schema.fromJsonString(SessionWork))
+const readShown = Schema.decodeUnknownOption(Schema.fromJsonString(SessionShown))
+const writeShown = Schema.encodeSync(Schema.fromJsonString(SessionShown))
+
+export { SHOWN_MOST }
+
+/**
+ * Where in the workspace's bucket what a session's terminal showed is kept: one key a
+ * session, so a later reading replaces the one before. It never leaves the server.
+ */
+export const shownKey = (id: string) => `terminals/${id}`
 
 const sessionOf = <R extends typeof ListedRow.Type>({
 	terminal,
@@ -1302,6 +1314,99 @@ export const makeCodeSessions = (
 				sql.run("UPDATE code_sessions SET work = ? WHERE id = ? AND bot IS NULL", kept, id)
 			}
 			return work
+		},
+
+		/**
+		 * Its machine sent what its terminal showed: the board says under which key the bytes
+		 * are kept, and keeps how many and when. Never the text. A reading, as `worked` is: the
+		 * latest replaces the one before. Nothing more is kept of a session put away.
+		 */
+		showed: (id: string, size: number, at: number, actor: Actor) => {
+			const session = existing(id)
+			ownedBy(session.owner, actor)
+			if (session.archived) {
+				throw refusal("NotFound")
+			}
+			// a session on the host has no terminal: its feed is what it showed
+			if (session.machine === null || !Number.isInteger(size) || size < 1 || size > SHOWN_MOST) {
+				throw refusal("BadInput")
+			}
+			const [row] = rows(
+				sql,
+				Schema.Struct({ shown: Schema.NullOr(Schema.String) }),
+				"SELECT shown FROM code_sessions WHERE id = ? AND bot IS NULL",
+				id,
+			)
+			const before =
+				row === undefined || row.shown === null ? null : Option.getOrNull(readShown(row.shown))
+			// pages hear of it when there is something where there was nothing, or more of it
+			if (before?.size !== size) {
+				records.beat()
+			}
+			sql.run(
+				"UPDATE code_sessions SET shown = ? WHERE id = ? AND bot IS NULL",
+				writeShown({ size, at }),
+				id,
+			)
+			return { key: shownKey(id), size, at }
+		},
+
+		/** What is kept of what a session's terminal showed; null when nothing is, and on the host. */
+		shown: (id: string): SessionShown | null => {
+			const [row] = rows(
+				sql,
+				Schema.Struct({ shown: Schema.NullOr(Schema.String) }),
+				"SELECT shown FROM code_sessions WHERE id = ? AND bot IS NULL",
+				id,
+			)
+			return row === undefined || row.shown === null ? null : Option.getOrNull(readShown(row.shown))
+		},
+
+		/**
+		 * Where to read what a session's terminal showed, for whoever may watch its terminal:
+		 * anyone in the workspace, never an agent, and nobody once the session is put away or
+		 * its machine was revoked. The same gate as `terminalOf`.
+		 */
+		shownOf: (id: string, actor: Actor) => {
+			personOnly("Machine", actor)
+			const session = read(id)
+			if (session === undefined || session.machine === null || session.archived) {
+				throw refusal("NotFound")
+			}
+			machines.open(session.machine, actor)
+			const [row] = rows(
+				sql,
+				Schema.Struct({ shown: Schema.NullOr(Schema.String) }),
+				"SELECT shown FROM code_sessions WHERE id = ? AND bot IS NULL",
+				id,
+			)
+			const kept =
+				row === undefined || row.shown === null ? null : Option.getOrNull(readShown(row.shown))
+			if (kept === null) {
+				throw refusal("NotFound", "Nothing this session's terminal showed was kept.")
+			}
+			return { key: shownKey(id), size: kept.size }
+		},
+
+		/**
+		 * The sessions put away that still have bytes in the bucket: what a terminal showed is
+		 * kept until its session is archived. The server deletes the bytes, then says so.
+		 */
+		shownGone: (): ReadonlyArray<{ readonly id: string; readonly key: string }> =>
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				"SELECT id FROM code_sessions WHERE archived = 1 AND shown IS NOT NULL AND bot IS NULL ORDER BY id",
+			).map(({ id }) => ({ id, key: shownKey(id) })),
+
+		/** Their bytes are deleted: the board forgets it kept any. */
+		shownSwept: (ids: ReadonlyArray<string>): void => {
+			for (const id of ids) {
+				sql.run(
+					"UPDATE code_sessions SET shown = NULL WHERE id = ? AND archived = 1 AND bot IS NULL",
+					id,
+				)
+			}
 		},
 
 		/** What a session on a machine changed, as its machine last said; null before it has, and on the host. */

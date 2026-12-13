@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
-import { terminalIn } from "../src/CodeSessions.ts"
+import { SHOWN_MOST, terminalIn } from "../src/CodeSessions.ts"
 import { migrate } from "../src/Sql.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { isRefused } from "../src/Refused.ts"
@@ -173,6 +173,7 @@ describe("code sessions", () => {
 					named_at: null,
 					place: null,
 					work: null,
+					shown: null,
 				}),
 			),
 		)
@@ -568,6 +569,61 @@ describe("code sessions", () => {
 			// only its owner's machine speaks of it
 			refused("NotYours", () => code.worked("m1", first, bob))
 			refused("NotFound", () => code.worked("none", first, ada()))
+		})
+
+		it("keeps how much of what a session's terminal showed is kept, and where, never the text", () => {
+			const { code } = withMachines()
+			code.start(ON_MINI, ada(), "k1")
+			assert.strictEqual(code.shown("m1"), null)
+			// nothing kept yet is nothing to read
+			refused("NotFound", () => code.shownOf("m1", ada()))
+			// where its bytes go is the board's to say: one key a session, so a later reading replaces
+			assert.deepStrictEqual(code.showed("m1", 1200, 50, ada()), {
+				key: "terminals/m1",
+				size: 1200,
+				at: 50,
+			})
+			assert.deepStrictEqual(code.shown("m1"), { size: 1200, at: 50 })
+			code.placed("m1", "t7", ada(), "k2")
+			code.told("m1", "ended", ada(), 9)
+			code.showed("m1", 3400, 90, ada())
+			assert.deepStrictEqual(code.shown("m1"), { size: 3400, at: 90 })
+			// a session, alone or in a list, does not carry it
+			assert.strictEqual("shown" in (code.get("m1") ?? {}), false)
+			assert.strictEqual("shown" in (code.list(ADA, {}, { take: 1 }).entries[0] ?? {}), false)
+			// whoever may watch a session's terminal may read what it showed: anyone in the workspace
+			assert.deepStrictEqual(code.shownOf("m1", ada()), { key: "terminals/m1", size: 3400 })
+			assert.deepStrictEqual(code.shownOf("m1", bob), { key: "terminals/m1", size: 3400 })
+			// never more than is kept of one, and never nothing
+			refused("BadInput", () => code.showed("m1", SHOWN_MOST + 1, 95, ada()))
+			refused("BadInput", () => code.showed("m1", 0, 95, ada()))
+			// only its owner's machine speaks of it
+			refused("NotYours", () => code.showed("m1", 10, 95, bob))
+			refused("NotFound", () => code.showed("none", 10, 95, ada()))
+			// a session on the host has no terminal to keep
+			code.host({ id: "h1", title: "Fix login", prompt: "Fix it", model: "sonnet" }, ada(), "k5")
+			refused("BadInput", () => code.showed("h1", 10, 95, ada()))
+			refused("NotFound", () => code.shownOf("h1", ada()))
+		})
+
+		it("lets go of what a terminal showed when its session is archived, once its bytes are gone", () => {
+			const { code } = withMachines()
+			code.start(ON_MINI, ada(), "k1")
+			code.showed("m1", 1200, 50, ada())
+			assert.deepStrictEqual(code.shownGone(), [])
+			code.edit("m1", "archived", false, true, ada(), "k2")
+			// put away: nobody reads it, and nothing more is kept of it
+			refused("NotFound", () => code.shownOf("m1", ada()))
+			refused("NotFound", () => code.showed("m1", 1300, 60, ada()))
+			// its bytes are the bucket's to delete; the board forgets them only once told they are gone
+			assert.deepStrictEqual(code.shownGone(), [{ id: "m1", key: "terminals/m1" }])
+			assert.deepStrictEqual(code.shown("m1"), { size: 1200, at: 50 })
+			code.shownSwept(["m1"])
+			assert.deepStrictEqual(code.shownGone(), [])
+			assert.strictEqual(code.shown("m1"), null)
+			// brought back, it says nothing was kept
+			code.edit("m1", "archived", true, false, ada(), "k3")
+			refused("NotFound", () => code.shownOf("m1", ada()))
 		})
 
 		it("keeps how a session stands as its machine says, and ended stays ended", () => {

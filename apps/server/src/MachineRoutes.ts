@@ -1,5 +1,5 @@
 import type { Board } from "@kira/board/Board"
-import { HOSTED_HARNESS, stateIn, terminalIn } from "@kira/board/CodeSessions"
+import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
 import { isRefused, refusal } from "@kira/board/Refused"
@@ -26,7 +26,10 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { answerFor } from "./Answered.ts"
+import type * as Stream from "effect/Stream"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { Answered, answerFor, askBoard } from "./Answered.ts"
+import { answeringFault, recovering } from "./Recover.ts"
 
 /**
  * What a person's machine, and the gates in front of it, ask of the board.
@@ -48,14 +51,20 @@ import { answerFor } from "./Answered.ts"
  *                            and with "ended" before a terminal, why it could not start
  *   POST /machine/housed     { session, place }: where on the machine it works
  *   POST /machine/worked     { session, work }: the files its work changed there, and line counts
+ *   POST /machine/shown      { session, text }: the end of what its terminal showed, as text
  *
  * A machine is connected in Kira the first time its sign-in is used: the
  * door names it, its owner and what it called itself, and the board makes
  * its row then. A sign-in that is never used leaves nothing behind.
  *
+ * And one route for a page, answered here because the same gate guards it:
+ *
+ *   GET /api/code/sessions/:id/shown   what its terminal showed, to whoever may watch it
+ *
  * A machine acts as nobody but its owner, and only to say where a session's
- * terminal is and how it stands. It reads no issue, message or file, and nothing of a terminal
- * passes through here. Of projects it learns an id and a name: the ones its sessions are filed
+ * terminal is and how it stands. It reads no issue, message or file. Of a terminal, only the
+ * end of what it showed passes through here, into the workspace's bucket: the board keeps how
+ * much, never the text, and nothing of it is logged. It is kept until its session is archived. Of projects it learns an id and a name: the ones its sessions are filed
  * under, and one its person names to it, so it can keep a folder of its own for each.
  */
 
@@ -109,7 +118,18 @@ const asked = <A>(work: () => A) =>
 		}
 	})
 
-export const makeMachineRoutes = (board: Board) => {
+/** What the routes need of the bucket: to keep a text under a key, read it back, and delete it. */
+export interface ShownBucket<E, R, BodyE> {
+	readonly put: (key: string, text: string) => Effect.Effect<unknown, E, R>
+	readonly get: (
+		key: string,
+	) => Effect.Effect<{ readonly body: Stream.Stream<Uint8Array, BodyE> } | null, E, R>
+	readonly delete: (keys: Array<string>) => Effect.Effect<unknown, E, R>
+}
+const SHOWN_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/shown$/u
+const utf8 = new TextEncoder()
+
+export const makeMachineRoutes = <E, R, BodyE>(board: Board, bucket: ShownBucket<E, R, BodyE>) => {
 	/**
 	 * The machine, if this is still the one its sign-in was for. Connects it
 	 * the first time: only for a member, and never again once revoked.
@@ -223,10 +243,97 @@ export const makeMachineRoutes = (board: Board) => {
 						return { files: board.code.worked(session, work, person(owner, at)).files.length }
 					}),
 				),
+			shown: ({ payload: { session, text } }) =>
+				Effect.flatMap(CallingMachine, ({ machine, owner, at }) =>
+					Effect.gen(function* () {
+						const size = utf8.encode(text).byteLength
+						// asked before a byte is kept: its own machine's session, still there, and no more than is kept of one
+						yield* asked(() => {
+							own(session, machine)
+							if (size < 1 || size > SHOWN_MOST || board.code.get(session)?.archived === true) {
+								throw refusal(size < 1 || size > SHOWN_MOST ? "BadInput" : "NotFound")
+							}
+						})
+						// the bytes first: the board says something is kept only once it is. A bucket
+						// that cannot be reached is a fault, and the machine sends again
+						yield* bucket
+							.put(shownKey(session), text)
+							.pipe(Effect.catch(() => Effect.die("What a terminal showed could not be kept")))
+						return yield* asked(() => ({
+							size: board.code.showed(session, size, at, person(owner, at)).size,
+						}))
+					}),
+				),
 		}),
 	)
 
+	/** What a session's terminal showed, to whoever may watch it: the text, as it was sent. */
+	const read = (id: string) =>
+		Effect.gen(function* () {
+			const request = yield* HttpServerRequest
+			const email = yield* Effect.mapError(
+				Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
+				() => new Answered({ status: 401, message: "Signed out" }),
+			)
+			const at = yield* Clock.currentTimeMillis
+			const { key } = yield* askBoard(() =>
+				board.code.shownOf(id, board.bots.admit(email, null, "screen", at)),
+			)
+			const object = yield* Effect.mapError(
+				bucket.get(key),
+				() => new Answered({ status: 502, message: "What its terminal showed couldn't be read." }),
+			)
+			if (object === null) {
+				return yield* new Answered({ status: 404, message: "What its terminal showed is gone." })
+			}
+			return HttpServerResponse.stream(object.body, {
+				contentType: "text/plain; charset=utf-8",
+				headers: {
+					// text a program wrote, never a page of ours: no sniffing, no script, never kept by a cache
+					"x-content-type-options": "nosniff",
+					"content-security-policy": "default-src 'none'; sandbox",
+					"cache-control": "private, no-store",
+				},
+			})
+		})
+
 	return {
+		/** Answers the route for what a terminal showed, or None when the path is not it. */
+		shown: (path: string, method: string) => {
+			const [, id] = SHOWN_ROUTE.exec(path) ?? []
+			return Option.map(
+				Option.fromUndefinedOr(id === undefined || method !== "GET" ? undefined : read(id)),
+				(found) =>
+					found.pipe(
+						Effect.catchTag("Answered", (refused) =>
+							Effect.succeed(
+								HttpServerResponse.jsonUnsafe(
+									{ error: refused.message },
+									{ status: refused.status },
+								),
+							),
+						),
+						answeringFault(`code: GET ${path} failed`, "Kira couldn't read that."),
+					),
+			)
+		},
+		/**
+		 * Deletes what the terminals of archived sessions showed. Runs behind a change; the
+		 * board forgets only what was deleted, so a delete that failed is tried at the next.
+		 */
+		sweepShown: Effect.gen(function* () {
+			const gone = board.code.shownGone()
+			if (gone.length > 0) {
+				yield* bucket.delete(gone.map((each) => each.key))
+				board.code.shownSwept(gone.map((each) => each.id))
+			}
+		}).pipe(
+			recovering(
+				"code: what archived sessions' terminals showed could not be deleted",
+				undefined,
+				"Warn",
+			),
+		),
 		/** Where a session's terminal is, for a member, and whether they may type there. */
 		reach: (session: string, email: string, at: number) =>
 			gated(() => board.code.terminalOf(session, board.bots.admit(email, null, "screen", at))),

@@ -11,6 +11,7 @@ import * as Semaphore from "effect/Semaphore"
 import * as Stream from "effect/Stream"
 import type { Core, CoreError, Terminal } from "./Core.ts"
 import type { Places } from "./Places.ts"
+import { SHOWN_LINES, shownEnd } from "./Shown.ts"
 
 /**
  * The bridge: what the connector does between Kira and herdr-core.
@@ -60,6 +61,8 @@ export interface Kira {
 	readonly housed: (session: string, place: SessionPlace) => Effect.Effect<void, KiraError>
 	/** What a session's work changed in its worktree. A Kira built before it could be said answers 404. */
 	readonly worked: (session: string, work: SessionWork) => Effect.Effect<void, KiraError>
+	/** The end of what a session's terminal showed, as text. A Kira built before it could be sent answers 404. */
+	readonly shown: (session: string, text: string) => Effect.Effect<void, KiraError>
 }
 
 /** What the `folder` command asks of Kira: the live projects with a name, each by its id. */
@@ -97,6 +100,10 @@ export const stateOf = (terminal: Terminal | undefined): SessionState => {
 const READ_EVERY = "20 seconds"
 /** How often a going session's worktree is read for what changed in it. */
 const WORK_EVERY = 30_000
+/** How often a going session's terminal is read for what it showed, so a machine that goes down leaves most of it. */
+const SHOWN_EVERY = 120_000
+/** Enough of a text to tell it from the one before, without holding it: its length and its end. */
+const markOf = (shown: string) => `${shown.length}:${shown.slice(-200)}`
 /** How long changes are let settle before the standing is read. */
 const SETTLE = "1 second"
 
@@ -128,6 +135,8 @@ export interface BridgeOptions {
 	readonly folderOf?: (project: string) => Effect.Effect<string | undefined>
 	/** Gives each session a worktree of its own where its folder is a repository. Left out, each works in its folder. */
 	readonly places?: Places
+	/** How often a going session's terminal is read for what it showed, in milliseconds. Left out, every two minutes. */
+	readonly shownEvery?: number
 	readonly log?: (line: string) => Effect.Effect<void>
 }
 
@@ -188,6 +197,55 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							? (places?.worked(session, work) ?? Effect.void)
 							: Effect.void
 					},
+				}),
+			)
+
+		/**
+		 * Whether Kira takes what a terminal showed. One built before it could be sent answers
+		 * 404, and is not asked again while this program runs.
+		 */
+		let takesShown: "yes" | "no" = "yes"
+		const shownEvery = options.shownEvery ?? SHOWN_EVERY
+		/** When each going session's terminal was last read and what it showed was taken, or was nothing new. */
+		const shownReadAt = new Map<string, number>()
+		/** What each session's terminal showed when Kira last took it. Only its length and its end: enough to tell a change. */
+		const shownTaken = new Map<string, string>()
+		/** The sessions seen to end here whose terminal is still to be read as it was left, each with its terminal. */
+		const shownOwed = new Map<string, string>()
+		/**
+		 * Reads a session's terminal and sends the end of what it showed, when that is not what
+		 * Kira last took. Answers whether it is done with: taken, nothing new, nothing there,
+		 * or never to be taken. One Kira could not be reached for is not done, and is read
+		 * again at the next reading.
+		 */
+		const tellShown = (session: string, terminal: string) =>
+			core.read(terminal, SHOWN_LINES).pipe(
+				Effect.map((read) => shownEnd(read)),
+				// a terminal that cannot be read (removed, say) has nothing more to give
+				Effect.orElseSucceed(() => ""),
+				Effect.flatMap((shown) => {
+					if (shown === "" || shownTaken.get(session) === markOf(shown)) {
+						return Effect.succeed(true)
+					}
+					return kira.shown(session, shown).pipe(
+						Effect.matchEffect({
+							onSuccess: () =>
+								Effect.sync(() => {
+									shownTaken.set(session, markOf(shown))
+									return true
+								}),
+							onFailure: (error) => {
+								if (error.status === 404) {
+									takesShown = "no"
+								}
+								// what Kira will never take as it is (the session is gone or put away, the
+								// text refused) is not sent again; when it could not be reached it is
+								return Effect.succeed(
+									error.status === 404 || error.status === 400 || error.status === 403,
+								)
+							},
+						}),
+					)
 				}),
 			)
 
@@ -322,8 +380,38 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							continue
 						}
 						const state = stateOf(terminal)
+						// seen to end here: its terminal is read once more, as it was left
+						const address = terminal?.address ?? session.terminal
+						if (state === "ended" && address !== null) {
+							shownOwed.set(session.id, address)
+						}
 						if (state !== session.state) {
 							yield* kira.told(session.id, state)
+						}
+					}
+					// what each one's terminal showed: read now and then while it goes, and once more
+					// as it was left when it ended, though by then it is gone from the live ones
+					if (takesShown === "yes") {
+						const now = yield* Clock.currentTimeMillis
+						for (const terminal of terminals) {
+							const id = terminal.labels?.[SESSION_LABEL]
+							if (
+								takesShown === "yes" &&
+								id !== undefined &&
+								stateOf(terminal) !== "ended" &&
+								sessions.some((each) => each.id === id) &&
+								now - (shownReadAt.get(id) ?? -shownEvery) >= shownEvery &&
+								(yield* tellShown(id, terminal.address))
+							) {
+								shownReadAt.set(id, now)
+							}
+						}
+						for (const [id, terminal] of shownOwed) {
+							if (takesShown === "yes" && (yield* tellShown(id, terminal))) {
+								shownOwed.delete(id)
+								shownReadAt.delete(id)
+								shownTaken.delete(id)
+							}
 						}
 					}
 				}),

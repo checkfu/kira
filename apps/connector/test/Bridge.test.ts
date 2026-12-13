@@ -37,6 +37,7 @@ const fresh = () => `code_test_${process.pid}_${++made}`
 interface Asked {
 	housed: number
 	worked: number
+	shown: number
 	refuses: number | null
 }
 
@@ -55,6 +56,8 @@ const setUp = (
 	folders?: Record<string, string>,
 	/** Gives each session a worktree of its own; left out, each works in its folder. */
 	places?: Places,
+	/** How often a going terminal is read for what it showed; left out, as often as the bridge does. */
+	shownEvery?: number,
 ) =>
 	Effect.gen(function* () {
 		const core = yield* connectCore()
@@ -71,7 +74,9 @@ const setUp = (
 		const whys = new Map<string, string>()
 		/** Where each session was last said to work. */
 		const housed = new Map<string, SessionPlace>()
-		const asked: Asked = { housed: 0, worked: 0, refuses: null }
+		const asked: Asked = { housed: 0, worked: 0, shown: 0, refuses: null }
+		/** What each session's terminal was last said to have shown. */
+		const shown = new Map<string, string>()
 		/** What each session's work was last said to have changed. */
 		const worked = new Map<string, SessionWork>()
 		const bridge = yield* makeBridge(
@@ -115,6 +120,19 @@ const setUp = (
 						worked.set(id, work)
 						return Effect.void
 					}),
+				shown: (id, said) =>
+					Effect.suspend(() => {
+						asked.shown += 1
+						if (asked.refuses !== null) {
+							return Effect.fail({
+								_tag: "KiraError" as const,
+								message: `Kira answered ${asked.refuses}`,
+								status: asked.refuses,
+							})
+						}
+						shown.set(id, said)
+						return Effect.void
+					}),
 				placed: (id, terminal) =>
 					Effect.sync(() => {
 						const at = sessions.findIndex((each) => each.id === id)
@@ -132,6 +150,7 @@ const setUp = (
 					? {}
 					: { folderOf: (project: string) => Effect.succeed(folders[project]) }),
 				...(places === undefined ? {} : { places }),
+				...(shownEvery === undefined ? {} : { shownEvery }),
 			},
 		)
 		const toMachine = yield* Queue.unbounded<string | Uint8Array>()
@@ -194,7 +213,7 @@ const setUp = (
 				}),
 			),
 		)
-		return { core, bridge, sessions, say, keys, until, whys, logged, housed, asked, worked }
+		return { core, bridge, sessions, say, keys, until, whys, logged, housed, asked, worked, shown }
 	})
 
 /** A repository with one commit, and the worktrees this machine makes kept beside it. */
@@ -452,6 +471,103 @@ describe.skipIf(!installed)("the bridge", () => {
 				yield* bridge.reconcile
 				expect(asked.housed).toBe(refused)
 				expect(housed.size).toBe(0)
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live(
+		"sends what a session's terminal showed while it goes, and once more as it was left when it ended",
+		() =>
+			Effect.gen(function* () {
+				const id = fresh()
+				// read at every reading here, so the test need not wait out the minutes between two
+				const { core, bridge, sessions, say, keys, until, shown, asked } = yield* setUp(
+					[id],
+					["sh"],
+					tmpdir(),
+					undefined,
+					undefined,
+					0,
+				)
+				yield* bridge.reconcile
+				const terminal = sessions[0]?.terminal ?? ""
+				yield* Effect.addFinalizer(() => Effect.ignore(core.remove(terminal)))
+				yield* say({ _tag: "open", view: 1, terminal, steer: true, cols: 80, rows: 24 })
+				yield* until(1, (state) => state.sized)
+				yield* keys(1, "echo first-$((40+2))\r")
+				yield* until(1, (state) => state.shown.includes("first-42"))
+				// while it goes: read at a reading, and what has not changed is not sent again
+				yield* bridge.reconcile
+				expect(shown.get(id)).toContain("first-42")
+				const once = asked.shown
+				yield* bridge.reconcile
+				expect(asked.shown).toBe(once)
+				yield* keys(1, "echo last-$((1+1))\r")
+				yield* until(1, (state) => state.shown.includes("last-2"))
+				// its terminal ends: what it showed at the last is sent, though the terminal is gone from the live ones
+				yield* core.kill(terminal)
+				yield* bridge.reconcile.pipe(
+					Effect.repeat({
+						until: () => sessions.every((each) => each.state === "ended"),
+						schedule: Schedule.spaced("100 millis"),
+					}),
+					Effect.timeout("10 seconds"),
+				)
+				yield* bridge.reconcile
+				expect(shown.get(id)).toContain("first-42")
+				expect(shown.get(id)).toContain("last-2")
+				// sent once as it was left: nothing more is read of a terminal that is over
+				const left = asked.shown
+				yield* bridge.reconcile
+				yield* bridge.reconcile
+				expect(asked.shown).toBe(left)
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live(
+		"sends what a terminal showed again to a Kira it could not reach, and never again to one built before it",
+		() =>
+			Effect.gen(function* () {
+				const id = fresh()
+				const { core, bridge, sessions, say, keys, until, shown, asked } = yield* setUp(
+					[id],
+					["sh"],
+					tmpdir(),
+					undefined,
+					undefined,
+					0,
+				)
+				asked.refuses = 503
+				yield* bridge.reconcile
+				const terminal = sessions[0]?.terminal ?? ""
+				yield* Effect.addFinalizer(() => Effect.ignore(core.remove(terminal)))
+				yield* say({ _tag: "open", view: 1, terminal, steer: true, cols: 80, rows: 24 })
+				yield* until(1, (state) => state.sized)
+				yield* keys(1, "echo kept-$((40+2))\r")
+				yield* until(1, (state) => state.shown.includes("kept-42"))
+				yield* bridge.reconcile
+				const unreached = asked.shown
+				expect(unreached).toBeGreaterThanOrEqual(1)
+				// not taken, so it is sent again at the next reading, and after it ended too
+				yield* bridge.reconcile
+				expect(asked.shown).toBe(unreached + 1)
+				yield* core.kill(terminal)
+				yield* bridge.reconcile.pipe(
+					Effect.repeat({
+						until: () => sessions.every((each) => each.state === "ended"),
+						schedule: Schedule.spaced("100 millis"),
+					}),
+					Effect.timeout("10 seconds"),
+				)
+				const ended = asked.shown
+				yield* bridge.reconcile
+				expect(asked.shown).toBeGreaterThan(ended)
+				asked.refuses = 404
+				yield* bridge.reconcile
+				const refused = asked.shown
+				yield* bridge.reconcile
+				yield* bridge.reconcile
+				expect(asked.shown).toBe(refused)
+				expect(shown.size).toBe(0)
 			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 

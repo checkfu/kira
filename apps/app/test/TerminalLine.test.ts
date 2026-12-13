@@ -2,6 +2,7 @@ import type { ToPage } from "@kira/wire/Machine"
 import { MAX_KEYS } from "@kira/wire/Machine"
 import { assert, describe, it } from "vitest"
 import {
+	keptToDraw,
 	closed,
 	fitsToPage,
 	heard,
@@ -21,6 +22,11 @@ const lineFor = (steer: boolean) =>
 	heard(UNHEARD, say({ _tag: "state", online: true, steer })).state
 
 describe("a page's line to a terminal", () => {
+	it("draws what was kept of a terminal with lines ended as a terminal ends them", () => {
+		assert.strictEqual(keptToDraw("one\ntwo\r\nthree"), "one\r\ntwo\r\nthree")
+		assert.strictEqual(keptToDraw(""), "")
+	})
+
 	it("sends nothing typed before Kira has said who may type", () => {
 		assert.deepStrictEqual(keysToSend(UNHEARD, typed("ls\r")), [])
 	})
