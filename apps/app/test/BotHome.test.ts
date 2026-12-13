@@ -136,7 +136,8 @@ describe("a chat started with files", () => {
 		scene((s) => {
 			s.childEmit(Composer, composer, {
 				_tag: "Attached",
-				files: [{ id: "f1", name: "report.pdf", type: "application/pdf", size: 4 }],
+				names: ["report.pdf"],
+				files: [{ id: "f1", name: "report.pdf", type: "application/pdf", size: 4, preview: null }],
 				added: [{ id: "f1", file }],
 			})
 				.childEmit(Composer, composer, {
@@ -144,11 +145,16 @@ describe("a chat started with files", () => {
 					text: "Sum this up",
 					mode: null,
 					queued: false,
-					files: [{ id: "f1", name: "report.pdf", type: "application/pdf", size: 4 }],
+					files: [
+						{ id: "f1", name: "report.pdf", type: "application/pdf", size: 4, preview: null },
+					],
 				})
 				.expectExact(
 					HoldForNewChat.make({ text: "Sum this up", files: [file] }).pipe(
-						Command.match({ onSuccess: () => "held", onFailure: () => "failed" }),
+						Command.match({
+							onSuccess: (_: { readonly id: string; readonly text: string }) => "held",
+							onFailure: (_: string) => "failed",
+						}),
 					),
 				)
 				.resolve(HoldForNewChat, {
