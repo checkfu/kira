@@ -347,7 +347,7 @@ describe("a whiteboard", () => {
 		const start = made.whiteboards.read("w").shapes
 		// made
 		made.whiteboards.change("w", [create(shape("d"))], ada(21), "make")
-		assert.deepStrictEqual(made.undo(lastStep(made), ada(22), "u1"), {
+		assert.deepStrictEqual(withoutLine(made.undo(lastStep(made), ada(22), "u1")), {
 			type: "doc",
 			record: "w",
 			putBack: 1,
@@ -381,7 +381,7 @@ describe("a whiteboard", () => {
 		// removed: a frame comes back where it was, with what was inside it
 		made.whiteboards.change("w", [{ _tag: "Remove", ids: ["frame", "c"] }], ada(27), "remove")
 		assert.deepStrictEqual(ids(made), ["b"])
-		assert.deepStrictEqual(made.undo(lastStep(made), ada(28), "u4"), {
+		assert.deepStrictEqual(withoutLine(made.undo(lastStep(made), ada(28), "u4")), {
 			type: "doc",
 			record: "w",
 			putBack: 3,
@@ -427,7 +427,7 @@ describe("a whiteboard", () => {
 			ada(22),
 			"later",
 		)
-		assert.deepStrictEqual(made.undo(both, ada(23), "u1"), {
+		assert.deepStrictEqual(withoutLine(made.undo(both, ada(23), "u1")), {
 			type: "doc",
 			record: "w",
 			putBack: 1,
@@ -565,3 +565,9 @@ describe("a whiteboard", () => {
 		assert.deepStrictEqual(ids(made), ["a"])
 	})
 })
+
+// an undo's line is pinned in Designs.test.ts: here, what it put back
+const withoutLine = <A extends { readonly line?: number }>(undone: A): Omit<A, "line"> => {
+	const { line: _line, ...rest } = undone
+	return rest
+}

@@ -300,8 +300,10 @@ describe("the server's answers", () => {
 				(yield* Effect.flip(api.BackupRestore({ backup: taken }, ADA))).tag,
 				"IdTaken",
 			)
-			const undone = yield* api.Undo({ seq: 2, key: "k8" }, ADA)
+			const { line, ...undone } = yield* api.Undo({ seq: 2, key: "k8" }, ADA)
 			assert.deepStrictEqual(undone, { type: "issue", record: "a" })
+			// it names the line it wrote: undoing that one is the redo
+			assert.isAbove(line ?? 0, 2)
 		}),
 	)
 
