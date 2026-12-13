@@ -178,9 +178,9 @@ export const REACH = {
 	// what a bot does when a message says something: its person's to set, on a screen
 	BotWatches: "read",
 	BotTemplates: "read",
-	BotWatchAdd: { person: "ChatWithBot" },
+	BotWatchAdd: { act: ["WatchAdd"] },
 	BotWatchPause: { person: "ChatWithBot" },
-	BotWatchRemove: { person: "ChatWithBot" },
+	BotWatchRemove: { act: ["WatchRemove"] },
 	IssueImport: { person: "ImportIssue" },
 	ContactMirror: { person: "ImportIssue" },
 	MessageImport: { person: "ImportIssue" },

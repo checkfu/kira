@@ -559,6 +559,10 @@ export const makeDoor = (board: Board, hosted = false) => {
 					? {}
 					: {
 							tasks: board.tasks.of(call.actor.by, person).map(taskLine),
+							// and what it starts on when someone says something
+							watches: board.watches
+								.of(call.actor.by, person)
+								.map(({ id, prompt, phrase, paused }) => ({ id, prompt, phrase, paused })),
 							// where its person's clock is, once Kira knows: the zone to set tasks in
 							timezone: board.hosted.zoneOf(person),
 						}),

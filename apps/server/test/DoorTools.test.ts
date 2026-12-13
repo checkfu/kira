@@ -162,6 +162,31 @@ describe("the door's tools", () => {
 				assert.include(said, '"timezone":"Europe/Lisbon"')
 				assert.include(said, '"id":"task_00000001"')
 				assert.include(said, '"cron":"0 9 * * 1-5"')
+				// and what it starts on when someone says something
+				board.watches.add(
+					{ id: `watch_${"1".repeat(26)}`, bot: AGENT, prompt: "Look into it.", phrase: "outage" },
+					person(ADA, 5),
+				)
+				const asked = (tool: "whoami" | "describe", given: { readonly command?: string }) =>
+					tools.handle(tool, given).pipe(
+						Effect.flatMap(Stream.runCollect),
+						Effect.provideService(
+							HttpServerRequest.HttpServerRequest,
+							HttpServerRequest.fromWeb(
+								new Request("http://kira/mcp", {
+									headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: AGENT },
+								}),
+							),
+						),
+						Effect.map((answered) => JSON.stringify([...answered].at(-1)?.encodedResult)),
+					)
+				assert.include(yield* asked("whoami", {}), '"phrase":"outage"')
+				// describe names one command when asked for it, in any case, and all of them otherwise
+				const one = yield* asked("describe", { command: "watchadd" })
+				assert.include(one, '"name":"WatchAdd"')
+				assert.notInclude(one, '"name":"IssueFile"')
+				assert.include(yield* asked("describe", {}), '"name":"IssueFile"')
+				assert.include(yield* asked("describe", { command: "NoSuchCommand" }), '"name":"IssueFile"')
 			}),
 	)
 

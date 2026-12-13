@@ -1,6 +1,8 @@
 import { assert, describe, it } from "vitest"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
+import { makeDoor } from "../src/Door.ts"
+import type { DoorCall } from "../src/DoorSchemas.ts"
 import { WATCH_AN_HOUR, WATCH_APART, watchChatId } from "../src/BotWatches.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
@@ -10,6 +12,7 @@ import { memory } from "./sqlite.ts"
 const ADA = "ada@example.com"
 const BOB = "bob@example.com"
 const MAX = `agent_${"a".repeat(32)}`
+const OTHER = `agent_${"b".repeat(32)}`
 const WATCH = `watch_${"1".repeat(32)}`
 const T0 = Date.UTC(2026, 11, 14, 8, 0)
 
@@ -119,10 +122,32 @@ describe("a bot's watches", () => {
 		assert.isNull(b.watches.due(T0 + 7))
 	})
 
-	it("is its person's to set, pause and remove, on a screen", () => {
+	it("is set and stopped by the bot itself at the door, for its person, and whoami lists it", () => {
+		const { b } = board()
+		const door = makeDoor(b)
+		let ids = 0
+		const call: DoorCall = {
+			actor: actorOf(ADA, MAX, "mcp", T0),
+			link: (path) => path,
+			newId: (type) => `${type}_01door${"0".repeat(8)}${(ids += 1)}`,
+		}
+		const added = door.act(
+			{ command: "WatchAdd", input: { phrase: "invoice overdue", prompt: "Chase it." } },
+			call,
+		)
+		const [watch] = b.watches.of(MAX, ADA)
+		assert.include(added.done, `Set the watch ${watch?.id ?? "none"}`)
+		assert.deepStrictEqual(door.whoami(call).watches, [
+			{ id: watch?.id, prompt: "Chase it.", phrase: "invoice overdue", paused: false },
+		])
+		door.act({ command: "WatchRemove", input: { watch: watch?.id } }, call)
+		assert.deepStrictEqual(b.watches.of(MAX, ADA), [])
+	})
+
+	it("is its person's to set, pause and remove, or the bot's own for them: no one else's", () => {
 		const { b } = board()
 		refused("NotYours", () => b.watches.add(OUTAGE, person(BOB, T0)))
-		refused("PeopleOnly", () => b.watches.add(OUTAGE, actorOf(ADA, MAX, "mcp", T0)))
+		refused("PeopleOnly", () => b.watches.add(OUTAGE, actorOf(ADA, OTHER, "mcp", T0)))
 		refused("BadInput", () => b.watches.add({ ...OUTAGE, phrase: "a" }, person(ADA, T0)))
 		b.watches.add(OUTAGE, person(ADA, T0))
 		assert.deepStrictEqual(b.watches.of(MAX, BOB), [])

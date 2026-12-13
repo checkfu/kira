@@ -1305,6 +1305,24 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				board.tasks.remove(given.task, call.actor)
 				return { done: `Stopped the task ${given.task}` }
 			}
+			case "WatchAdd": {
+				const given = decode(Acts.WatchAdd.input, input)
+				const watch = board.watches.add(
+					{
+						id: call.newId("watch"),
+						bot: call.actor.by,
+						prompt: given.prompt,
+						phrase: given.phrase,
+					},
+					call.actor,
+				)
+				return { done: `Set the watch ${watch.id}: when a message says "${watch.phrase}"` }
+			}
+			case "WatchRemove": {
+				const given = decode(Acts.WatchRemove.input, input)
+				board.watches.remove(given.watch, call.actor)
+				return { done: `Stopped the watch ${given.watch}` }
+			}
 			case "AutomationCreate": {
 				const given = decode(Acts.AutomationCreate.input, input)
 				const made = board.automations.create(
