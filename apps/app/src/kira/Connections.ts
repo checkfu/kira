@@ -19,7 +19,13 @@ export class ConnectionsOf extends UiRpc.QueryService<ConnectionsOf>()("kira/Con
 
 /** Gives one of the person's own agents a server, to be checked. Answers the new connection's id. */
 export class StartConnection extends Command.Service<StartConnection>()("kira/StartConnection", {
-	args: { owner: Schema.String, server: Schema.String, bringsOutside: Schema.Boolean },
+	args: {
+		owner: Schema.String,
+		server: Schema.String,
+		bringsOutside: Schema.Boolean,
+		/** the person's own address, when it is their own account */
+		ownAccount: Schema.NullOr(Schema.String),
+	},
 	success: Id,
 	error: Failure,
 	invalidates: () => [ConnectionsOf],
@@ -27,11 +33,14 @@ export class StartConnection extends Command.Service<StartConnection>()("kira/St
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed, newId) =>
-				({ owner, server, bringsOutside }) =>
+				({ owner, server, bringsOutside, ownAccount }) =>
 					Effect.tap(newId("connection"), (id) =>
 						UiRpc.wrap(
 							keyed((key) =>
-								client.ConnectionStart({ connection: { id, owner, server, bringsOutside }, key }),
+								client.ConnectionStart({
+									connection: { id, owner, server, bringsOutside, ownAccount },
+									key,
+								}),
 							),
 						),
 					),

@@ -122,4 +122,21 @@ describe("the connections screen", () => {
 			yield* page.expect(Locator.text("Revoked")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("connects a person's own account, saying what that means, and marks it theirs", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.type(HtmlLocator.label("Server address"), "https://mail.example.com/mcp")
+			yield* page.click(HtmlLocator.role("switch", { name: "This is my own account" }))
+			yield* page
+				.expect(Locator.text("Only your own sessions with this bot", { exact: false }))
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
+			yield* page.expect(Locator.text(`${BEA}'s own account`, { exact: false })).toExist()
+			assert.strictEqual(board.connections.list()[0]?.ownAccount, BEA)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
