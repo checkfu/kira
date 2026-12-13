@@ -71,6 +71,8 @@ export const AppRoute = Route.union(
 		Automation: Route.make("/automation/:id", { params: { id: Schema.String } }),
 		Designs: Route.make("/designs"),
 		Design: Route.make("/design/:id", { params: { id: Schema.String } }),
+		Whiteboards: Route.make("/whiteboards"),
+		Whiteboard: Route.make("/whiteboard/:id", { params: { id: Schema.String } }),
 		Code: Route.make("/code"),
 		CodeInProject: Route.make("/code/project/:project", { params: { project: Schema.String } }),
 		/** Code's start, with a message's words to begin from. */
@@ -168,6 +170,11 @@ export const tableHref = (id: string) => AppRoute.print(AppRoute.Table({ params:
 export const designsHref = () => AppRoute.print(AppRoute.Designs())
 
 export const designHref = (id: string) => AppRoute.print(AppRoute.Design({ params: { id } }))
+
+export const whiteboardsHref = () => AppRoute.print(AppRoute.Whiteboards())
+
+export const whiteboardHref = (id: string) =>
+	AppRoute.print(AppRoute.Whiteboard({ params: { id } }))
 
 export const codeHref = () => AppRoute.print(AppRoute.Code())
 

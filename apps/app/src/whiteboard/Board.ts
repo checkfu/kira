@@ -43,7 +43,7 @@ import {
 import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import type { ArrangeAction } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import { BoardToolbar } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
-import { changesBetween } from "./Sync.ts"
+import { changesBetween, forBoard } from "./Sync.ts"
 
 // A whiteboard's canvas with its bars: the tools along the top, the look of what is picked or
 // about to be drawn down the left, undo and redo at the foot. It keeps the scene while it is
@@ -127,7 +127,7 @@ const BoardMessage = UiSchema.TaggedEnum({
 
 export const BoardEvents = UiSchema.TaggedEnum({
 	/** one step of this person's, as the changes that make it on the board */
-	Changed: { changes: Schema.Array(Schema.Unknown) },
+	Changed: { changes: Schema.Array(Schema.Json) },
 })
 
 const styles = stylex.create({
@@ -195,7 +195,9 @@ export const Board = Html.component({
 		const stepped = (canvas: CanvasState, more: Partial<typeof m> = {}) => {
 			const changes = changesBetween(m.canvas.shapes, canvas.shapes)
 			const next = $.evolve({ ...more, canvas })
-			return changes.length === 0 ? next : next.emit(BoardEvents.Changed({ changes: [...changes] }))
+			return changes.length === 0
+				? next
+				: next.emit(BoardEvents.Changed({ changes: [...forBoard(changes)] }))
 		}
 		const prefix = `${$.props.prefix}-${m.canvas.made}`
 		return BoardMessage.match(message, {

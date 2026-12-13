@@ -2,6 +2,7 @@
 // step (a drag, a command, an undo) with a whole new scene, so the page sends the board the
 // difference: shapes gone, shapes new, fields set or dropped, and each parent whose children are
 // in a new order. Applied to the first scene on the board, they give the second.
+import type { Schema } from "effect"
 import type { CanvasChange, Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 
 /** Anything a shape's field holds, as it goes to the board. */
@@ -122,3 +123,21 @@ export const changesBetween = (
 		...reordered,
 	]
 }
+
+/** A value as JSON carries it: a field holding undefined is not there. */
+export const carried = (value: Json | undefined): Schema.Json =>
+	value === undefined
+		? null
+		: Array.isArray(value)
+			? value.map(carried)
+			: typeof value === "object" && value !== null
+				? Object.fromEntries(
+						Object.entries(value).flatMap(([key, each]) =>
+							each === undefined ? [] : [[key, carried(each)] as const],
+						),
+					)
+				: value
+
+/** The changes as they go to the board. */
+export const forBoard = (changes: ReadonlyArray<BoardChange>): ReadonlyArray<Schema.Json> =>
+	changes.map(carried)

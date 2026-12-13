@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
-import { changesBetween } from "../src/whiteboard/Sync.ts"
+import { carried, changesBetween } from "../src/whiteboard/Sync.ts"
 
 const rect = (id: string, more: Partial<Shape> = {}): Shape => ({
 	id,
@@ -72,6 +72,12 @@ describe("what changed between two scenes", () => {
 		assert.deepStrictEqual(changesBetween([before], [after]), [
 			{ _tag: "Remove", ids: ["a"] },
 			{ _tag: "Create", shapes: [after] },
+		])
+	})
+
+	it("carries a change as JSON would: without the fields that hold nothing", () => {
+		assert.deepStrictEqual(carried([{ a: 1, b: undefined, c: [{ d: undefined, e: null }] }]), [
+			{ a: 1, c: [{ e: null }] },
 		])
 	})
 })
