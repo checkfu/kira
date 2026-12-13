@@ -42,6 +42,7 @@ import {
 	setIssueLabels,
 	actorsOf,
 	Bots,
+	ALL_LABELS,
 	LabelsOf,
 	nextLabelColor,
 	BotNames,
@@ -210,7 +211,7 @@ export const IssuePage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
-		labels: { query: LabelsOf, args: () => ({}) },
+		labels: { query: LabelsOf, args: () => ALL_LABELS },
 		// every member's bots, by name: someone else's bot is named like your own
 		named: { query: BotNames, args: () => ({}) },
 		// the people outside the team, by name: who wrote what an import brought in

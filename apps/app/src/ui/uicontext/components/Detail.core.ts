@@ -115,7 +115,7 @@ export const choiceItems = (
 		...(!many && field.kind !== "rating" && field.required !== true && !isEmpty(value)
 			? [{ value: none, label: field.empty ?? `No ${field.label.toLowerCase()}` }]
 			: []),
-		...choicesOf(field).map((o) => ({
+		...choicesOf(field, typeof value === "string" ? [value] : list.filter((each) => typeof each === "string")).map((o) => ({
 			value: o.value,
 			label: o.label,
 			checked:
