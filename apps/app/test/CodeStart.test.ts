@@ -1,4 +1,5 @@
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { Command } from "effect/ui"
 import { Effect } from "effect"
 import { describe, it } from "vitest"
@@ -90,15 +91,21 @@ describe("starting a session", () => {
 		})
 	})
 
-	it("offers no way to start with none of the person's machines online: it says how to connect one", () => {
+	it("offers no way to start before the agents' host is connected, and no machine to connect", () => {
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 				.loaded("machines", [machine(LAPTOP, "Ada's laptop", "ada@example.com")])
 				.loaded("projects", [])
-				// no host is set up here: a session runs on a machine
+				// no host is set up here: the home's Getting started says how, not a machine to connect
 				.loadFailed("models", "No host is set up.")
 				.expect(HtmlLocator.role("status"))
-				.toHaveText(/A session runs on a computer of your own/u)
+				.toHaveText(/Sessions start once the agents' host is connected/u)
+				.expect(HtmlLocator.role("region", { name: "Connect a machine" }))
+				.toBeAbsent()
+				.expect(Locator.text("herdr"))
+				.toBeAbsent()
+				.expect(Locator.text("connector"))
+				.toBeAbsent()
 				.expectNone()
 		})
 	})
