@@ -94,7 +94,8 @@ const heldBy = (sql: Sql) => ({
 		Schema.Struct({ homeType: Schema.String, home: Schema.String }),
 		"SELECT DISTINCT home_type AS homeType, home FROM messages",
 	),
-	sessions: idsOf(sql, "code_sessions"),
+	// a row with a bot is a chat with it, read as a chat below: not a coding session
+	sessions: idsOf(sql, "code_sessions", "id", "WHERE bot IS NULL"),
 	bots: idsOf(sql, "bots"),
 	hosted: idsOf(sql, "hosted_bots", "bot"),
 	chats: rows(

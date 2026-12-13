@@ -637,6 +637,46 @@ export const makeNotices = (sql: Sql) => {
 		}
 	}
 
+	/** What a bot tells its person on its own: one notice per bot, a cause each time, its words the excerpt. */
+	const toldByBot = (
+		notice: {
+			readonly person: string
+			readonly bot: string
+			readonly sourceType: "bot_chat" | "bot_task"
+			readonly source: string
+			readonly said: string
+			readonly key: string
+		},
+		at: number,
+	) =>
+		sql.atomically(() => {
+			if (any(sql, "SELECT 1 FROM notice_causes WHERE key = ?", notice.key)) {
+				return
+			}
+			sql.run(
+				`INSERT INTO notices (person, subject_type, subject, state)
+				SELECT email, 'bot', ?, 'unread' FROM people WHERE email = ? AND state = 'active'
+				ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread'`,
+				notice.bot,
+				notice.person,
+			)
+			sql.run(
+				`INSERT INTO notice_causes (notice, seq, reason, source_type, source, live, why, at, key)
+				SELECT notices.id,
+					MAX(COALESCE((SELECT MAX(seq) FROM changes), 0),
+						COALESCE((SELECT MAX(seq) + 1 FROM notice_causes WHERE notice = notices.id), 0)),
+					'bot_said', ?, ?, 1, ?, ?, ?
+				FROM notices WHERE person = ? AND subject_type = 'bot' AND subject = ?`,
+				notice.sourceType,
+				notice.source,
+				notice.said,
+				at,
+				notice.key,
+				notice.person,
+				notice.bot,
+			)
+		})
+
 	return {
 		tell,
 
@@ -709,13 +749,16 @@ export const makeNotices = (sql: Sql) => {
 					MIN(${rankSql}) AS reason, COUNT(*) AS count,
 					-- what an automation told them is by Automations, when it told them, in its own words
 					-- and what a bot said on its own is by the bot
-					CASE last.source_type WHEN 'automation' THEN '${AUTOMATIONS_BY}' WHEN 'bot_chat' THEN n.subject ELSE COALESCE(latest.on_behalf, latest.by) END AS by,
-					CASE WHEN last.source_type IN ('automation', 'bot_chat') THEN NULL WHEN latest.kind = 'agent' THEN latest.by END AS via,
+					CASE WHEN last.source_type = 'automation' THEN '${AUTOMATIONS_BY}' WHEN last.source_type IN ('bot_chat', 'bot_task') THEN n.subject ELSE COALESCE(latest.on_behalf, latest.by) END AS by,
+					CASE WHEN last.source_type IN ('automation', 'bot_chat', 'bot_task') THEN NULL WHEN latest.kind = 'agent' THEN latest.by END AS via,
 					COALESCE(last.at, latest.at) AS at,
 					substr(COALESCE(messages.body, updates.description, suggestions.summary, last.why), 1, ${EXCERPT}) AS excerpt,
 					-- only a message cause joins a message: a status change or an update names none
 					messages.id AS message,
-					CASE n.subject_type WHEN 'automation' THEN '/automation/' || n.subject WHEN 'bot' THEN '/bots/chats/' || last.source END AS path
+					CASE n.subject_type WHEN 'automation' THEN '/automation/' || n.subject WHEN 'bot' THEN
+						-- what it said in a chat opens the chat; what became of a task opens the bot, where its tasks are
+						CASE last.source_type WHEN 'bot_task' THEN '/bots/yours/' || n.subject ELSE '/bots/chats/' || last.source END
+					END AS path
 				FROM notices AS n
 				JOIN notice_causes AS c ON c.notice = n.id AND c.live = 1
 				LEFT JOIN issues ON n.subject_type = 'issue' AND issues.id = n.subject
@@ -831,33 +874,23 @@ export const makeNotices = (sql: Sql) => {
 				readonly key: string
 			},
 			at: number,
-		) =>
-			sql.atomically(() => {
-				if (any(sql, "SELECT 1 FROM notice_causes WHERE key = ?", notice.key)) {
-					return
-				}
-				sql.run(
-					`INSERT INTO notices (person, subject_type, subject, state)
-					SELECT email, 'bot', ?, 'unread' FROM people WHERE email = ? AND state = 'active'
-					ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread'`,
-					notice.bot,
-					notice.person,
-				)
-				sql.run(
-					`INSERT INTO notice_causes (notice, seq, reason, source_type, source, live, why, at, key)
-					SELECT notices.id,
-						MAX(COALESCE((SELECT MAX(seq) FROM changes), 0),
-							COALESCE((SELECT MAX(seq) + 1 FROM notice_causes WHERE notice = notices.id), 0)),
-						'bot_said', 'bot_chat', ?, 1, ?, ?, ?
-					FROM notices WHERE person = ? AND subject_type = 'bot' AND subject = ?`,
-					notice.chat,
-					notice.said,
-					at,
-					notice.key,
-					notice.person,
-					notice.bot,
-				)
-			}),
+		) => toldByBot({ ...notice, sourceType: "bot_chat", source: notice.chat }, at),
+
+		/**
+		 * A bot's person is told what became of one of its tasks, when nobody did it: the task
+		 * stopped by itself. The same notice as what the bot says on its own, a cause per time;
+		 * it opens the bot, where its tasks are. The key makes it once.
+		 */
+		fromBotTask: (
+			notice: {
+				readonly person: string
+				readonly bot: string
+				readonly task: string
+				readonly said: string
+				readonly key: string
+			},
+			at: number,
+		) => toldByBot({ ...notice, sourceType: "bot_task", source: notice.task }, at),
 
 		/** Marks what an automation told this person read, unread or done; only theirs. */
 		markFromAutomation: (id: number, state: NoticeState, actor: Actor) => {
