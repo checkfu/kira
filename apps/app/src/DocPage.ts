@@ -7,13 +7,16 @@ import {
 	DocGet,
 	RereadDoc,
 	People,
-	peopleOf,
 	Projects,
 	projectsOf,
 	readFailed,
 	refusedAs,
 	GetMe,
 	prefixShown,
+	actorName,
+	actorsOf,
+	BotNames,
+	Bots,
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { Presence } from "./PulseLine.ts"
@@ -52,6 +55,8 @@ export const DocPage = Html.component({
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
+		named: { query: BotNames, args: () => ({}) },
 	},
 }).make({
 	init: () => ({}),
@@ -111,9 +116,13 @@ export const DocPage = Html.component({
 					edits: doc.edits,
 					archived: doc.archived || doc.hidden,
 					restorable: doc.archived,
-					by:
-						peopleOf(h.queries.people).find((p) => p.email === doc.createdBy)?.name ??
-						doc.createdBy,
+					// who made it, as its edit lines say who changed it: "Ada via Rex" for a bot's
+					by: actorName(
+						actorsOf(h.queries.people, h.queries.bots, h.queries.named),
+						Option.getOrUndefined(AsyncResult.value(h.queries.detail))?.history.find(
+							(line) => line.field === "created",
+						) ?? { by: doc.createdBy },
+					),
 					project: project?.title ?? null,
 					projectHref: project === undefined ? null : projectHref(project.id),
 					projectId: doc.home === null ? doc.project : null,
