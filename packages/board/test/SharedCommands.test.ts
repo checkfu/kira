@@ -151,6 +151,11 @@ const REACH = {
 	BotChatGet: "read",
 	BotChatStart: { person: "ChatWithBot" },
 	BotChatRetry: { person: "ChatWithBot" },
+	// what a bot does on its own: its person sets it on a screen, the bot itself at the door
+	BotTasks: "read",
+	BotTaskAdd: { act: ["TaskAdd"] },
+	BotTaskEdit: { act: ["TaskChange"] },
+	BotTaskRemove: { act: ["TaskRemove"] },
 	IssueImport: { person: "ImportIssue" },
 	ContactMirror: { person: "ImportIssue" },
 	MessageImport: { person: "ImportIssue" },

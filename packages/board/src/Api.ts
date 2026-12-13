@@ -1,3 +1,4 @@
+import { BotTask, BotTaskChanges, NewBotTask, TaskId } from "./BotTasks.ts"
 import { Effect, Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Bot, BotChoice, BotId, BotName } from "./Bots.ts"
@@ -252,6 +253,33 @@ export class BotChatStart extends Rpc.make("BotChatStart", {
 /** Asks for a chat's run again, after the host wouldn't start it. */
 export class BotChatRetry extends Rpc.make("BotChatRetry", {
 	payload: { id: ChatId },
+	error: Refused,
+}) {}
+
+/** What one of the caller's bots does on its own, on a schedule, soonest first. */
+export class BotTasks extends Rpc.make("BotTasks", {
+	payload: { bot: BotId },
+	success: Schema.Array(BotTask),
+	error: Refused,
+}) {}
+
+/** Sets one of the caller's bots a task. */
+export class BotTaskAdd extends Rpc.make("BotTaskAdd", {
+	payload: { task: NewBotTask },
+	success: BotTask,
+	error: Refused,
+}) {}
+
+/** Changes a task's words or schedule, or pauses it. */
+export class BotTaskEdit extends Rpc.make("BotTaskEdit", {
+	payload: { id: TaskId, edit: BotTaskChanges },
+	success: BotTask,
+	error: Refused,
+}) {}
+
+/** Takes a task away; the chats it started stay. */
+export class BotTaskRemove extends Rpc.make("BotTaskRemove", {
+	payload: { id: TaskId },
 	error: Refused,
 }) {}
 
@@ -1574,6 +1602,10 @@ export const Api = RpcGroup.make(
 	BotChatGet,
 	BotChatStart,
 	BotChatRetry,
+	BotTasks,
+	BotTaskAdd,
+	BotTaskEdit,
+	BotTaskRemove,
 	Pulse,
 	IssueList,
 	IssueCounts,

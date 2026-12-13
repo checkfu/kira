@@ -432,7 +432,7 @@ describe("the door", () => {
 			mentions: 0,
 			memory: { id: memoryId(CLAUDE), base: board.docs.memory(CLAUDE)?.body ?? "", text: "" },
 		})
-		assert.strictEqual(describe().commands.length, 59)
+		assert.strictEqual(describe().commands.length, 62)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {

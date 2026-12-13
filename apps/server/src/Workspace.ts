@@ -45,6 +45,7 @@ import { AUTOMATION_HOOK_PATH, makeAutomationHook } from "./AutomationHook.ts"
 import { refusal } from "@kira/board/Refused"
 import { makeAutomationRunner, traceOf } from "./AutomationRunner.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
+import { makeBotClocks } from "./BotClocks.ts"
 import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
@@ -318,7 +319,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						set: (at) => Effect.promise(() => storage.setAlarm(at)),
 						clear: Effect.promise(() => storage.deleteAlarm()),
 					},
-					[errorsClock, schedulesClock, queuesClock, runsClock],
+					[
+						errorsClock,
+						schedulesClock,
+						queuesClock,
+						runsClock,
+						...makeBotClocks(board, checkfu, settle),
+					],
 				)
 				/** After a change: pages and machines hear of it, and the alarm moves for a schedule turned on. */
 				const settled = Effect.andThen(settle, scheduler.wake)

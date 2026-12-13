@@ -1,0 +1,206 @@
+import { assert, describe, it } from "vitest"
+import { actorOf } from "../src/Bots.ts"
+import { makeBoard } from "../src/Board.ts"
+import { makeDoor } from "../src/Door.ts"
+import type { DoorCall } from "../src/DoorSchemas.ts"
+import { nextOf, taskChatId } from "../src/BotTasks.ts"
+import { isRefused } from "../src/Refused.ts"
+import type { RefusalTag } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+const ADA = "ada@example.com"
+const BOB = "bob@example.com"
+const MAX = `agent_${"a".repeat(32)}`
+const OTHER = `agent_${"b".repeat(32)}`
+const TASK = `task_${"1".repeat(32)}`
+const DOOR = "https://kira-door-x.example.workers.dev"
+/** 2026-12-14, a Monday, 08:00 UTC. */
+const MONDAY_8 = Date.UTC(2026, 11, 14, 8, 0)
+const HOUR = 3_600_000
+const DAY = 24 * HOUR
+
+const refused = (tag: RefusalTag, work: () => void) => {
+	try {
+		work()
+	} catch (error) {
+		assert.strictEqual(isRefused(error) ? error.tag : String(error), tag)
+		return
+	}
+	assert.fail(`expected ${tag}`)
+}
+
+/** Ada with her bot Max, made on the host; Bob beside her. */
+const board = () => {
+	const made = makeBoard(memory())
+	made.people.join(ADA, "Ada", person(ADA, 1))
+	made.people.invite(BOB, person(ADA, 1))
+	made.people.join(BOB, "Bob", person(BOB, 1))
+	made.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(ADA, 2), DOOR)
+	made.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 3)
+	return made
+}
+const MORNINGS = {
+	id: TASK,
+	bot: MAX,
+	prompt: "What's due today?",
+	cron: "0 9 * * 1-5",
+	timezone: "UTC",
+}
+
+describe("a bot's tasks", () => {
+	it("is set by its person, or by the bot itself for its person, and no one else", () => {
+		const b = board()
+		const task = b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
+		assert.strictEqual(task.nextAt, MONDAY_8 + HOUR)
+		// the same again: the same task
+		assert.strictEqual(b.tasks.add(MORNINGS, person(ADA, MONDAY_8 + 5)).createdAt, MONDAY_8)
+		refused("NotYours", () =>
+			b.tasks.add({ ...MORNINGS, id: `task_${"2".repeat(32)}` }, person(BOB, MONDAY_8)),
+		)
+		// a bot setting another bot's task is refused, as is acting for someone else
+		refused("PeopleOnly", () =>
+			b.tasks.add(
+				{ ...MORNINGS, id: `task_${"3".repeat(32)}` },
+				actorOf(ADA, OTHER, "mcp", MONDAY_8),
+			),
+		)
+		const itself = b.tasks.add(
+			{ ...MORNINGS, id: `task_${"4".repeat(32)}`, cron: "30 17 * * 5" },
+			actorOf(ADA, MAX, "mcp", MONDAY_8),
+		)
+		assert.strictEqual(itself.person, ADA)
+		assert.deepStrictEqual(
+			b.tasks.of(MAX, ADA).map((each) => each.id),
+			[TASK, itself.id],
+		)
+	})
+
+	it("refuses a schedule that isn't one, never comes round, or comes too often", () => {
+		refused("BadInput", () => nextOf("every morning", "UTC", MONDAY_8))
+		refused("BadInput", () => nextOf("0 9 * * *", "Mars/Olympus", MONDAY_8))
+		refused("BadInput", () => nextOf("*/5 * * * *", "UTC", MONDAY_8))
+		assert.strictEqual(
+			nextOf("0 9 * * *", "America/New_York", MONDAY_8),
+			Date.UTC(2026, 11, 14, 14),
+		)
+	})
+
+	it("starts a chat when its time comes, once, and moves on to its next time", () => {
+		const b = board()
+		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
+		assert.strictEqual(b.tasks.nextDue(), MONDAY_8 + HOUR)
+		assert.deepStrictEqual(b.tasks.due(MONDAY_8 + HOUR - 1), [])
+		const [chat] = b.tasks.due(MONDAY_8 + HOUR + 10)
+		assert.strictEqual(chat, taskChatId(TASK, MONDAY_8 + HOUR))
+		assert.deepStrictEqual(b.tasks.due(MONDAY_8 + HOUR + 20), [])
+		const started = b.hosted.chat(chat ?? "")
+		assert.deepStrictEqual([started?.title, started?.person], ["What's due today?", ADA])
+		// the next weekday at nine
+		assert.strictEqual(b.tasks.get(TASK)?.nextAt, MONDAY_8 + 25 * HOUR)
+		assert.deepStrictEqual(b.tasks.get(TASK)?.lastChat, chat)
+		// the chat waits for its run like any other
+		assert.deepStrictEqual(
+			b.hosted.unstarted(5).map((each) => each.first),
+			["What's due today?"],
+		)
+	})
+
+	it("skips a time while its bot is paused, and runs nothing while it is paused itself", () => {
+		const b = board()
+		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
+		b.bots.set(MAX, "paused", true, person(ADA, MONDAY_8))
+		assert.deepStrictEqual(b.tasks.due(MONDAY_8 + HOUR), [])
+		assert.strictEqual(b.tasks.get(TASK)?.runs, 0)
+		assert.strictEqual(b.tasks.get(TASK)?.nextAt, MONDAY_8 + 25 * HOUR)
+		const paused = b.tasks.edit(TASK, { paused: true }, person(ADA, MONDAY_8 + 2 * HOUR))
+		assert.strictEqual(paused.nextAt, null)
+		assert.strictEqual(b.tasks.nextDue(), null)
+	})
+
+	it("tells its person what the bot said, once, until they mark it done", () => {
+		const b = board()
+		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
+		const [chat = ""] = b.tasks.due(MONDAY_8 + HOUR)
+		assert.deepStrictEqual(b.tasks.unheard(), [])
+		b.hosted.attach(chat, "sesn_1", MONDAY_8 + HOUR + 5)
+		assert.deepStrictEqual(
+			b.tasks.unheard().map((each) => each.run),
+			["sesn_1"],
+		)
+		const before = b.pulse()
+		b.tasks.told(chat, "Two things are due: KIR-4 and KIR-9.", MONDAY_8 + HOUR + 60)
+		b.tasks.told(chat, "again", MONDAY_8 + HOUR + 70)
+		assert.isAbove(b.pulse(), before)
+		assert.deepStrictEqual(b.tasks.unheard(), [])
+		const bots = (who: string) =>
+			b.notices.inbox(who).entries.filter((entry) => entry.subjectType === "bot")
+		const [notice] = bots(ADA)
+		assert.deepStrictEqual(
+			[
+				notice?.title,
+				notice?.reason,
+				notice?.by,
+				notice?.excerpt,
+				notice?.path,
+				notice?.state,
+				notice?.count,
+			],
+			[
+				"Max",
+				"bot_said",
+				MAX,
+				"Two things are due: KIR-4 and KIR-9.",
+				`/bots/chats/${chat}`,
+				"unread",
+				1,
+			],
+		)
+		assert.deepStrictEqual(bots(BOB), [])
+		assert.throws(() => b.notices.mark(notice?.id ?? 0, "done", person(BOB, 1)))
+		b.notices.mark(notice?.id ?? 0, "done", person(ADA, 1))
+		assert.deepStrictEqual(bots(ADA), [])
+		// the next time it answers, the same line comes back, counting both
+		const [next = ""] = b.tasks.due(MONDAY_8 + HOUR + DAY)
+		b.hosted.attach(next, "sesn_2", MONDAY_8 + HOUR + DAY + 5)
+		b.tasks.told(next, "", MONDAY_8 + HOUR + DAY + 60)
+		const [again] = bots(ADA)
+		assert.deepStrictEqual(
+			[again?.excerpt, again?.path, again?.state, again?.count],
+			["It finished without saying anything.", `/bots/chats/${next}`, "unread", 2],
+		)
+		// a removed bot's lines go from the inbox
+		b.bots.disconnect(MAX, person(ADA, 2))
+		assert.deepStrictEqual(bots(ADA), [])
+	})
+})
+
+describe("a bot setting its own tasks at the door", () => {
+	it("sets, changes and stops a task for its person, and whoami lists them", () => {
+		const b = board()
+		const door = makeDoor(b)
+		let ids = 0
+		const call: DoorCall = {
+			actor: actorOf(ADA, MAX, "mcp", MONDAY_8),
+			link: (path) => path,
+			newId: (type) => `${type}_01door${(ids += 1)}`,
+		}
+		const added = door.act(
+			{
+				command: "TaskAdd",
+				input: { prompt: "Check KIR-1", cron: "0 9 * * 1-5", timezone: "UTC" },
+			},
+			call,
+		)
+		const [task] = b.tasks.of(MAX, ADA)
+		assert.include(added.done, `Set the task ${task?.id ?? "none"}`)
+		assert.deepStrictEqual(
+			door.whoami(call).tasks?.map((each) => each.id),
+			[task?.id],
+		)
+		door.act({ command: "TaskChange", input: { task: task?.id, paused: true } }, call)
+		assert.isTrue(b.tasks.get(task?.id ?? "")?.paused)
+		door.act({ command: "TaskRemove", input: { task: task?.id } }, call)
+		assert.deepStrictEqual(b.tasks.of(MAX, ADA), [])
+	})
+})
