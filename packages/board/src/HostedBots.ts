@@ -228,6 +228,14 @@ const HeldFileInput = Schema.Struct({
 })
 
 /** A chat waiting for its run, with what starting one needs. */
+/** A chat whose bot is at work as far as Kira knows, with the run to ask the host about. */
+export interface ChatAtWork {
+	readonly chat: string
+	readonly run: string
+	/** when its row last moved */
+	readonly movedAt: number
+}
+
 export interface UnstartedChat {
 	readonly chat: BotChat
 	/** what its person gave it before it started, to place in its session */
@@ -795,6 +803,22 @@ export const makeHostedBots = (
 			)
 			beat()
 		},
+		/**
+		 * Chats left at work that nothing else looks after, oldest first: their run began, they
+		 * last moved at or before `before`, and Kira did not wake them (one it woke is asked after
+		 * until its person is told). A chat's open page keeps its standing as it follows the run;
+		 * with the page closed, only asking the host can say its turn is over.
+		 */
+		atWork: (before: number, take = 20): ReadonlyArray<ChatAtWork> =>
+			rows(
+				sql,
+				Schema.Struct({ chat: Schema.String, run: Schema.String, movedAt: Schema.Int }),
+				`SELECT id AS chat, checkfu AS run, updated_at AS movedAt FROM code_sessions
+				WHERE bot IS NOT NULL AND standing = 'working' AND checkfu IS NOT NULL AND woken_at IS NULL
+				AND updated_at <= ? ORDER BY updated_at, id LIMIT ?`,
+				before,
+				take,
+			),
 		/** Its person said something more: the chat moves to the top. */
 		touched: (id: string, at: number) => {
 			sql.run("UPDATE code_sessions SET updated_at = ? WHERE id = ? AND bot IS NOT NULL", at, id)
