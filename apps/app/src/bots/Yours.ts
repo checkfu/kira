@@ -1,4 +1,5 @@
 import type { HostedBot } from "@kira/board/HostedBots"
+import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { BOT_INSTRUCTIONS_MOST } from "@kira/board/HostedBots"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -82,6 +83,7 @@ const styles = stylex.create({
 /** A person's bots, and a form to make another. */
 export const Yours = Html.component({
 	name: "BotsYours",
+	reads: { locale: localeSource },
 	model: Schema.Struct({
 		name: Schema.String,
 		mark: Schema.String,

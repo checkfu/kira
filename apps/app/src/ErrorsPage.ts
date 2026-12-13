@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import type { ErrorListed, ErrorState } from "@kira/board/Errors"
 import { REFUSALS } from "@kira/board/Refused"
 import { Schema } from "effect"
@@ -80,7 +81,7 @@ const itemOf = (group: ErrorListed, now: number | null): Item => ({
 /** The error groups, by state. */
 export const ErrorsPage = Html.component({
 	name: "ErrorsPage",
-	reads: { now: nowSource },
+	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({}),
 	model: Schema.Struct({
 		state: Schema.Literals(["open", "resolved", "ignored"]),
