@@ -84,4 +84,42 @@ describe("the connections screen", () => {
 			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("lets a bot use a tool set to ask without asking, within the fields fixed, and takes it back", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.connections.start(
+				{ id: "c1", owner: BOT, server: "https://chat.example.com/mcp" },
+				person(BEA, 3),
+				"k-c1",
+			)
+			made.connections.checked(
+				"c1",
+				{
+					attempt: 1,
+					ok: true,
+					tools: [{ name: "send", description: "Sends a message.", readOnly: false }],
+				},
+				4,
+			)
+			made.connections.confirm(
+				"c1",
+				made.connections.get("c1")?.foundDigest ?? "",
+				["send"],
+				person(BEA, 5),
+				"k-ok",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.type(HtmlLocator.label("Only when"), "channel = #ops")
+			yield* page.click(HtmlLocator.role("button", { name: "Always allow this" }))
+			yield* page.expect(Locator.text("send where channel = #ops")).toExist()
+			yield* page.expect(Locator.text("10 of 10 uses left", { exact: false })).toExist()
+			const [standing] = board.standing.list("c1")
+			assert.deepStrictEqual([standing?.fixed, standing?.state], [{ channel: "#ops" }, "active"])
+			yield* page.click(HtmlLocator.role("button", { name: "Revoke send where channel = #ops" }))
+			yield* page.expect(Locator.text("Revoked")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
