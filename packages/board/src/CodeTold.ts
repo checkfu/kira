@@ -74,6 +74,7 @@ export const standOf = (life: CodeLife, endedWhy: EndedWhy | null): Stand => {
  * - `needs_you`: its agent waits on its person.
  * - `finished`, `failed`, `timed_out`, `at_budget`, `refused`: it ended, and why.
  * - `closed`: its terminal on a machine closed while its agent was at work.
+ * - `closed_waiting`: its terminal on a machine closed while its agent waited on its person.
  * - `not_started`: it could not get its run, or its terminal.
  */
 export const TOLDS = [
@@ -85,9 +86,19 @@ export const TOLDS = [
 	"at_budget",
 	"refused",
 	"closed",
+	"closed_waiting",
 	"not_started",
 ] as const
 export type Told = (typeof TOLDS)[number]
+
+/**
+ * A change that tells nothing new, but makes what its person was told before untrue: one that
+ * said it waits on them, when it no longer does. What they were told is read in the same write.
+ */
+export const SETTLED = "settled"
+
+/** What its person hears of a change: something told, what they were told settled, or nothing. */
+export type Heard = Told | typeof SETTLED | null
 
 /** Whose doing a change was: the host's or a machine's word, or the session's own person on its page. */
 export type Doer = "host" | "owner"
@@ -97,7 +108,7 @@ const going = (was: Stand): boolean =>
 	was === "started" || was === "opened" || was === "working" || was === "waiting" || was === "idle"
 
 /** What each way of standing tells, given how the session stood before and whose doing it was. */
-type Rules = Readonly<Record<Stand, (was: Stand, by: Doer) => Told | null>>
+type Rules = Readonly<Record<Stand, (was: Stand, by: Doer) => Heard>>
 
 /**
  * For each way a session can come to stand, what its person is told given how it stood before;
@@ -111,27 +122,38 @@ type Rules = Readonly<Record<Stand, (was: Stand, by: Doer) => Told | null>>
  *   it goes from waiting to rest.
  * - A bare terminal coming to its prompt (`opened` to `idle`) did no work: nothing to read.
  * - Whatever ends a session that was going, other than its person, is told, and why.
+ * - What they were told never says what is no longer so. One told it needs them is told the
+ *   end when it ends while it waits; when the wait is over by their own hand (they answered,
+ *   stopped it or ended it) or one at rest is ended by them, what they were told is settled.
+ *   What says it came to rest claims nothing of now, so it stays true when that rest runs out.
  */
 const RULES: Rules = {
 	starting: () => null,
 	not_started: (was) => (was === "starting" ? "not_started" : null),
 	started: () => null,
 	opened: () => null,
-	working: () => null,
+	working: (was) => (was === "waiting" ? SETTLED : null),
 	waiting: (was) => (going(was) && was !== "waiting" ? "needs_you" : null),
-	idle: (was, by) => (by === "host" && (was === "started" || was === "working") ? "ready" : null),
+	idle: (was, by) =>
+		by === "host"
+			? was === "started" || was === "working"
+				? "ready"
+				: null
+			: was === "waiting"
+				? SETTLED
+				: null,
 	finished: (was) =>
 		was === "started" || was === "working" || was === "waiting" ? "finished" : null,
 	failed: (was) => (going(was) ? "failed" : null),
-	stopped: () => null,
+	stopped: (was) => (was === "waiting" || was === "idle" ? SETTLED : null),
 	at_budget: (was) => (going(was) ? "at_budget" : null),
 	timed_out: (was) => (going(was) ? "timed_out" : null),
 	refused: (was) => (going(was) ? "refused" : null),
-	closed: (was) => (was === "working" ? "closed" : null),
+	closed: (was) => (was === "working" ? "closed" : was === "waiting" ? "closed_waiting" : null),
 }
 
-/** What a session's person is told when it goes from standing one way to another; null for nothing. */
-export const toldOf = (was: Stand, now: Stand, by: Doer = "host"): Told | null =>
+/** What a session's person hears when it goes from standing one way to another; null for nothing. */
+export const toldOf = (was: Stand, now: Stand, by: Doer = "host"): Heard =>
 	was === now ? null : RULES[now](was, by)
 
 /** A sentence for each thing a person is told. */
@@ -139,7 +161,7 @@ export type ToldWords = Readonly<Record<Told, string>>
 
 /** What is said, in the words Code's list says how a session stands. */
 export const TOLD_WORDS: ToldWords = {
-	ready: "Ready for you: it stopped working and waits for what you say next.",
+	ready: "Ready for you: it came to rest, with something to read.",
 	needs_you: "Needs you: it waits on your answer.",
 	finished: "Finished.",
 	failed: "Failed: it stopped running on the host before it finished.",
@@ -147,5 +169,6 @@ export const TOLD_WORDS: ToldWords = {
 	at_budget: "Out of budget.",
 	refused: "Refused.",
 	closed: "Ended: its terminal closed while it was working.",
+	closed_waiting: "Ended: its terminal closed while it waited on you.",
 	not_started: "Didn't start.",
 }
