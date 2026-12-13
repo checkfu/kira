@@ -63,7 +63,7 @@ const setUp = (
 	const asked: Array<string> = []
 	const told: Array<{ run: string; text: string }> = []
 	const stopped: Array<string> = []
-	const [tasks, heard, code, named, said] = makeBotClocks(
+	const [tasks, heard, code, named, said, rest] = makeBotClocks(
 		board,
 		{
 			latest: (run: string) => {
@@ -85,11 +85,24 @@ const setUp = (
 		heard === undefined ||
 		code === undefined ||
 		named === undefined ||
-		said === undefined
+		said === undefined ||
+		rest === undefined
 	) {
 		throw new Error("no clocks")
 	}
-	return { board, tasks, heard, code, named, said, asked, told, stopped, starts: () => starts }
+	return {
+		board,
+		tasks,
+		heard,
+		code,
+		named,
+		said,
+		rest,
+		asked,
+		told,
+		stopped,
+		starts: () => starts,
+	}
 }
 
 /** Max, trusted to start coding sessions, starts one from Ada's chat with him. */
@@ -437,4 +450,63 @@ describe("the clocks of bots that live in Kira", () => {
 			}),
 		)
 	})
+
+	// A chat its person started is brought to rest by their open page, as it follows the run. With
+	// the page closed mid-turn nothing saw the turn end, and its row said "working" for ever.
+	it.effect("brings a chat left at work to rest once the host says its turn is over", () =>
+		Effect.gen(function* () {
+			let turn: Turn = { turn: "working", said: null }
+			const { board, rest, asked } = setUp(() => Effect.succeed(turn))
+			const standing = () => board.hosted.chats(MAX, ADA)[0]?.standing
+			assert.strictEqual(yield* rest.nextDue(NINE), null)
+			board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
+			board.hosted.attach("chat_00000009", "sess_9", NINE)
+			assert.isNotNull(yield* rest.nextDue(NINE))
+			// it moved a moment ago: its person's page may be following it, so the host is not asked
+			yield* rest.tend(NINE + 1000)
+			assert.deepStrictEqual(asked, [])
+			// still at work on the host: it stays at work, and is asked after again
+			yield* rest.tend(NINE + 2 * ASK_EVERY)
+			assert.deepStrictEqual(asked, ["sess_9"])
+			assert.strictEqual(standing(), "working")
+			assert.strictEqual(yield* rest.nextDue(NINE + 2 * ASK_EVERY), NINE + 3 * ASK_EVERY)
+			// the turn ended with nobody watching: the row comes to rest, and the clock with it
+			turn = { turn: "ready", said: "Done." }
+			yield* rest.tend(NINE + 3 * ASK_EVERY)
+			assert.strictEqual(standing(), "idle")
+			assert.strictEqual(yield* rest.nextDue(NINE + 3 * ASK_EVERY), null)
+		}),
+	)
+
+	it.effect("says a chat left at work waits on its person when its turn stopped to ask", () =>
+		Effect.gen(function* () {
+			const { board, rest, stopped } = setUp(() =>
+				Effect.succeed({ turn: "ready", said: null, asks: true }),
+			)
+			board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
+			board.hosted.attach("chat_00000009", "sess_9", NINE)
+			yield* rest.tend(NINE + 2 * ASK_EVERY)
+			assert.strictEqual(board.hosted.chats(MAX, ADA)[0]?.standing, "waiting")
+			// its person's own chat: theirs to answer or stop, never stopped for them
+			assert.deepStrictEqual(stopped, [])
+		}),
+	)
+
+	it.effect(
+		"brings to rest a chat whose run the host no longer has, and leaves one it cannot ask",
+		() =>
+			Effect.gen(function* () {
+				let status = 503
+				const { board, rest } = setUp(() =>
+					Effect.fail(new CheckfuError({ status, message: "no" })),
+				)
+				board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
+				board.hosted.attach("chat_00000009", "sess_9", NINE)
+				yield* rest.tend(NINE + 2 * ASK_EVERY)
+				assert.strictEqual(board.hosted.chats(MAX, ADA)[0]?.standing, "working")
+				status = 404
+				yield* rest.tend(NINE + 3 * ASK_EVERY)
+				assert.strictEqual(board.hosted.chats(MAX, ADA)[0]?.standing, "idle")
+			}),
+	)
 })

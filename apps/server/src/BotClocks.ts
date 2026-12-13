@@ -140,6 +140,57 @@ export const makeBotClocks = (
 				),
 			{ discard: true, concurrency: 4 },
 		).pipe(Effect.andThen(started))
+	// A chat its person started is brought to rest by their open page, as it follows the run. With
+	// the page closed mid-turn nothing sees the turn end, and its row would say "working" for
+	// ever. So a chat left at work is asked after on the host until its turn is over. One that
+	// moved a moment ago is left alone: an open page is keeping it.
+	let restAt = 0
+	const rest: Clock = {
+		name: "bot chats at work",
+		nextDue: () =>
+			Effect.sync(() =>
+				board.hosted.atWork(Number.MAX_SAFE_INTEGER, 1).length > 0 ? restAt + ASK_EVERY : null,
+			),
+		tend: (now) =>
+			Effect.suspend(() => {
+				restAt = now
+				return Effect.forEach(
+					board.hosted.atWork(now - ASK_EVERY),
+					(chat) =>
+						checkfu.latest(chat.run).pipe(
+							Effect.tap((turn) =>
+								Effect.sync(() => {
+									if (turn.turn === "working") {
+										return
+									}
+									// when the host says the turn stopped, so the list keeps its order; never
+									// before the row last moved
+									const at =
+										turn.at !== undefined && Number.isFinite(turn.at)
+											? Math.max(turn.at, chat.movedAt)
+											: chat.movedAt
+									// stopped to ask for a yes in its person's own chat: theirs to answer
+									board.hosted.stood(
+										chat.chat,
+										turn.turn === "ready" && turn.asks ? "waiting" : "idle",
+										at,
+									)
+								}),
+							),
+							// a run the host no longer has is at work on nothing; a host that cannot be
+							// reached is asked again
+							Effect.catch((error) =>
+								Effect.sync(() => {
+									if (isGone(error)) {
+										board.hosted.stood(chat.chat, "idle", chat.movedAt)
+									}
+								}),
+							),
+						),
+					{ discard: true, concurrency: 4 },
+				)
+			}),
+	}
 	const code: Clock = {
 		name: "bots' coding sessions",
 		nextDue: () => Effect.sync(() => (board.tasks.following() ? codeAt + CODE_EVERY : null)),
@@ -240,5 +291,5 @@ export const makeBotClocks = (
 		tend: (now) =>
 			Effect.suspend(() => (board.watches.wake(now).length > 0 ? started : Effect.void)),
 	}
-	return [tasks, heard, code, named, said]
+	return [tasks, heard, code, named, said, rest]
 }

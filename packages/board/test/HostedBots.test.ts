@@ -222,6 +222,24 @@ describe("bots that live in Kira", () => {
 		assert.deepStrictEqual(b.code.unstarted(5), [])
 	})
 
+	it("lists the chats left at work that nothing else looks after, oldest first", () => {
+		const b = board()
+		b.hosted.make(NEW, person(ADA, 2), DOOR)
+		madeOnHost(b)
+		b.hosted.startChat({ id: "chat_00000005", bot: MAX, text: "Hi" }, person(ADA, 10))
+		// no run yet: nothing on the host to ask after
+		assert.deepStrictEqual(b.hosted.atWork(100), [])
+		b.hosted.attach("chat_00000005", "sess_5", 20)
+		assert.deepStrictEqual(b.hosted.atWork(100), [
+			{ chat: "chat_00000005", run: "sess_5", movedAt: 20 },
+		])
+		// one that moved since then is someone's open page at work: left to it
+		assert.deepStrictEqual(b.hosted.atWork(19), [])
+		// at rest, it is no longer listed
+		b.hosted.stood("chat_00000005", "idle", 30)
+		assert.deepStrictEqual(b.hosted.atWork(100), [])
+	})
+
 	it("keeps a refused chat until its person asks again", () => {
 		const b = board()
 		b.hosted.make(NEW, person(ADA, 2), DOOR)
