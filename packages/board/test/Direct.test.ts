@@ -24,6 +24,8 @@ const BOB = "bob@example.com"
 const CY = "cy@example.com"
 const SECRET = "zebraplan"
 const AGENT_OF_CY = `agent_${"d".repeat(32)}`
+/** A bot hosted in Kira, made by Bob: the workspace's, so it reads as itself even acting for Bob. */
+const MAX = `agent_${"a".repeat(32)}`
 const DIGEST = "a".repeat(64)
 
 /** What the conversation is known by: none of it may reach Cy. */
@@ -41,6 +43,8 @@ const world = () => {
 		board.people.join(email, name, person(email, 2))
 	}
 	board.bots.connect(AGENT_OF_CY, "Helper", person(CY, 3))
+	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BOB, 3), null)
+	board.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 3)
 	board.channels.create({ id: "general", title: "general" }, person(ADA, 4), "c0")
 	board.channels.start({ id: "dm1", with: [BOB] }, person(ADA, 5), "d0")
 	board.messages.post(
@@ -66,6 +70,7 @@ const world = () => {
 const AS_CY = { headers: { [ACTOR_HEADER]: CY } }
 const AS_CYS_AGENT = { headers: { [ACTOR_HEADER]: CY, [AGENT_HEADER]: AGENT_OF_CY } }
 const AS_BOB = { headers: { [ACTOR_HEADER]: BOB } }
+const AS_MAX_FOR_BOB = { headers: { [ACTOR_HEADER]: BOB, [AGENT_HEADER]: MAX } }
 type As = { readonly headers: Readonly<Record<string, string>> }
 
 const clientOf = (board: Board) =>
@@ -361,16 +366,16 @@ describe("direct conversations", () => {
 			continue
 		}
 		it.effect(
-			`${rpc}: nothing of one reaches someone not in it, nor an agent acting for them`,
+			`${rpc}: nothing of one reaches someone not in it, an agent acting for them, or a hosted bot`,
 			() =>
 				Effect.gen(function* () {
-					for (const as of [AS_CY, AS_CYS_AGENT]) {
+					for (const as of [AS_CY, AS_CYS_AGENT, AS_MAX_FOR_BOB]) {
 						const { board } = world()
 						const before = board.pulse()
 						const api = yield* clientOf(board)
 						const got = yield* Effect.result(row.ask(api, as, board))
 						const answer = got._tag === "Success" ? got.success : got.failure
-						assert.deepStrictEqual(tells(answer), [], `${rpc} as ${as.headers[ACTOR_HEADER]}`)
+						assert.deepStrictEqual(tells(answer), [], `${rpc} as ${JSON.stringify(as.headers)}`)
 						// and it changed nothing of it
 						const said = board.messages.thread("channel", "dm1")
 						assert.deepStrictEqual(
@@ -468,6 +473,72 @@ describe("direct conversations", () => {
 		assert.deepStrictEqual(board.channels.get("dm1")?.members, [ADA, BOB])
 		assert.lengthOf(board.messages.thread("channel", "dm1"), 2)
 		assert.isTrue(board.channels.mayRead("dm1", ADA))
+	})
+
+	it("a reaction, a read mark and a mute write no line of history: none is a record", () => {
+		const { board } = world()
+		const lines = board.changesSince(undefined, 1000, BOB).length
+		board.emoji.set("said2", "🎉", true, person(ADA, 50))
+		board.notices.seen("channel", "dm1", person(BOB, 52))
+		board.channels.mute("dm1", true, person(ADA, 53))
+		assert.strictEqual(board.changesSince(undefined, 1000, BOB).length, lines)
+		// and what is a record of one is held back by it, line by line (HISTORY_IN_A_DIRECT)
+		const types = (reader: string) => [
+			...new Set(board.changesSince(undefined, 1000, reader).map((line) => line.type)),
+		]
+		assert.includeMembers(types(BOB), ["channel", "message", "file"])
+		assert.deepStrictEqual(
+			types(CY).filter((type) => ["message", "file"].includes(type)),
+			[],
+		)
+		assert.notInclude(
+			board.changesSince(undefined, 1000, CY).map((line) => line.record),
+			"dm1",
+		)
+	})
+
+	it("no automation hears what is said in one: a message trigger fires for a channel, not for it", () => {
+		const { board } = world()
+		board.automations.create({ id: "a1", title: "On every message" }, person(BOB, 60), "a1")
+		const saved = board.automations.saveDraft(
+			"a1",
+			0,
+			{
+				trigger: { kind: "event", on: "message" },
+				start: "think",
+				steps: { think: { kind: "agent", prompt: "Read it.", next: null } },
+				bot: MAX,
+				budget: 200,
+			},
+			person(BOB, 61),
+			"d1",
+		)
+		board.automations.turnOn("a1", 1, saved.digest, {}, person(BOB, 62), "on")
+		board.messages.post(
+			{ id: "said3", homeType: "channel", home: "dm1", body: `${SECRET} again` },
+			person(BOB, 63),
+			"m3",
+		)
+		assert.deepStrictEqual(board.automations.runs("a1"), [])
+		board.messages.post(
+			{ id: "open1", homeType: "channel", home: "general", body: "hello" },
+			person(BOB, 64),
+			"m4",
+		)
+		assert.deepStrictEqual(
+			board.automations.runs("a1").map((run) => run.cause),
+			[{ kind: "event", type: "message", record: "open1", field: "created" }],
+		)
+	})
+
+	it("a hosted bot reads as itself, a person's own agent as the person", () => {
+		const { board } = world()
+		const at = 70
+		assert.strictEqual(board.readerOf({ by: MAX, kind: "agent", for: BOB, door: "mcp", at }), MAX)
+		assert.strictEqual(
+			board.readerOf({ by: AGENT_OF_CY, kind: "agent", for: CY, door: "mcp", at }),
+			CY,
+		)
 	})
 
 	it("the one rule is the SQL every read uses", () => {

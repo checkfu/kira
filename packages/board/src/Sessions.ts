@@ -223,7 +223,9 @@ export const makeUndoGroups = (sql: Sql, records: Records) => {
 		if ("import" in group && !any(sql, "SELECT 1 FROM imports WHERE id = ?", group.import)) {
 			throw refusal("NotFound", "There is no such import.")
 		}
-		return records.standingIn(group).filter((line) => mayReadChange(sql, line.seq, readerOf(actor)))
+		return records
+			.standingIn(group)
+			.filter((line) => mayReadChange(sql, line.seq, readerOf(sql, actor)))
 	}
 	const run = (group: UndoGroup, actor: Actor, key: string) =>
 		undoLines(records, standing(group, actor), actor, key)

@@ -291,7 +291,7 @@ export const makeFiles = (sql: Sql, records: Records) => {
 						sql,
 						`SELECT 1 FROM messages WHERE id = ? AND ${readable.message()}`,
 						row.home,
-						readerOf(actor),
+						readerOf(sql, actor),
 					))
 			) {
 				throw refusal("NotFound")

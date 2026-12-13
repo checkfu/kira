@@ -527,7 +527,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const found = board.changesSince(
 				given.after,
 				take + 1,
-				call.actor.for ?? call.actor.by,
+				board.readerOf(call.actor),
 				given.mine === true ? { by: call.actor.by, from, until: from + 86_400_000 } : undefined,
 			)
 			const shownLines = given.after === undefined ? found.slice(-take) : found.slice(0, take)
@@ -638,7 +638,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				given.project === undefined &&
 				given.assignee === undefined &&
 				given.delegate === undefined
-			const messages = onlyWords ? messagesWith(words, call.actor.for ?? call.actor.by) : []
+			const messages = onlyWords ? messagesWith(words, board.readerOf(call.actor)) : []
 			const docs =
 				onlyWords && words !== ""
 					? board.docs.found(words, given.archived === true).slice(0, DOCS_FOUND)

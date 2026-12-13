@@ -104,6 +104,60 @@ const Row = Schema.Struct({
 })
 
 /**
+ * Every type of record that has history, and whether a line of it can be of a direct
+ * conversation: `never`, or held back by what it is of. `RecordType.name` is a key of this table,
+ * so a new type of record does not compile without a row here. Reactions, follows, read marks,
+ * mutes and notices are no records: they write no line of history (and each is read through the
+ * rule where it is read).
+ */
+export const HISTORY_IN_A_DIRECT = {
+	issue: "never",
+	project: "never",
+	// a session can't start from a direct conversation (CodeStart)
+	code_session: "never",
+	message: "held back by its channel",
+	suggestion: "never",
+	update: "never",
+	// links join issues and projects only (LinkEndType)
+	link: "never",
+	file: "held back by its message",
+	contact: "never",
+	// attachments hang on issues and projects only (AttachmentHome)
+	attachment: "never",
+	channel: "held back by itself",
+	connection: "never",
+	tool: "never",
+	standing: "never",
+	doc: "never",
+	view: "never",
+	table: "never",
+	row: "never",
+	error: "never",
+	deploy: "never",
+	dashboard: "never",
+	automation: "never",
+	// no trigger fires on a direct conversation's message (Automations.heard)
+	automation_run: "never",
+} as const satisfies Record<
+	string,
+	"never" | "held back by itself" | "held back by its channel" | "held back by its message"
+>
+export type RecordTypeName = keyof typeof HISTORY_IN_A_DIRECT
+type Holding = Exclude<(typeof HISTORY_IN_A_DIRECT)[RecordTypeName], "never">
+const HELD_TYPES = Object.entries(HISTORY_IN_A_DIRECT).flatMap(([type, holding]) =>
+	holding === "never" ? [] : [{ type, holding }],
+)
+
+/** For each way a line is held back, the channel it is of, as SQL over the line under `alias`. */
+const HOME_OF = {
+	"held back by itself": (alias: string) => `${alias}.record`,
+	"held back by its channel": (alias: string) =>
+		`(SELECT home FROM messages WHERE id = ${alias}.record AND home_type = 'channel')`,
+	"held back by its message": (alias: string) =>
+		`(SELECT said.home FROM files JOIN messages AS said ON said.id = files.home WHERE files.id = ${alias}.record AND files.home_type = 'message' AND said.home_type = 'channel')`,
+} satisfies { readonly [Way in Holding]: (alias: string) => string }
+
+/**
  * The one rule for who reads a channel and what is said in it: anyone in the workspace, unless it
  * is a direct conversation; then only its members. Written once, as SQL, for each place a read
  * names a channel. Each takes the reader's address as one bind: \`?\`, or the numbered one a query
@@ -121,7 +175,7 @@ export const readable = {
 	 * files said in it are held back from anyone not in it.
 	 */
 	change: (alias = "changes", reader = "?") =>
-		`(${alias}.type NOT IN ('channel', 'message', 'file') OR NOT EXISTS (SELECT 1 FROM channels AS held WHERE held.direct IS NOT NULL AND held.id = CASE ${alias}.type WHEN 'channel' THEN ${alias}.record WHEN 'message' THEN (SELECT home FROM messages WHERE id = ${alias}.record AND home_type = 'channel') ELSE (SELECT said.home FROM files JOIN messages AS said ON said.id = files.home WHERE files.id = ${alias}.record AND files.home_type = 'message' AND said.home_type = 'channel') END AND NOT EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = held.id AND member.person = ${reader})))`,
+		`(${alias}.type NOT IN (${HELD_TYPES.map(({ type }) => `'${type}'`).join(", ")}) OR NOT EXISTS (SELECT 1 FROM channels AS held WHERE held.direct IS NOT NULL AND held.id = CASE ${alias}.type ${HELD_TYPES.map(({ type, holding }) => `WHEN '${type}' THEN ${HOME_OF[holding](alias)}`).join(" ")} END AND NOT EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = held.id AND member.person = ${reader})))`,
 	/** A thread's home: a home type and an id, as two binds ahead of the reader. */
 	home: () =>
 		`(?1 <> 'channel' OR NOT EXISTS (SELECT 1 FROM channels AS held WHERE held.id = ?2 AND held.direct IS NOT NULL) OR EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = ?2 AND member.person = ?3))`,
@@ -135,8 +189,15 @@ export const mayReadHome = (sql: Sql, homeType: string, home: string, reader: st
 export const mayReadChange = (sql: Sql, seq: number, reader: string): boolean =>
 	any(sql, `SELECT 1 FROM changes WHERE seq = ? AND ${readable.change()}`, seq, reader)
 
-/** The reader of a call: the person, or the person a bot or agent acts for. */
-export const readerOf = (actor: Actor): string => actor.for ?? actor.by
+/**
+ * The reader of a call, as the rule asks it: the person, or the person their own agent acts for.
+ * A bot hosted in Kira is the workspace's (its chats, tasks, watches and automation runs show to
+ * others), so it reads as itself, and no bot is in a direct conversation.
+ */
+export const readerOf = (sql: Sql, actor: Actor): string =>
+	actor.kind === "agent" && any(sql, "SELECT 1 FROM hosted_bots WHERE bot = ?", actor.by)
+		? actor.by
+		: (actor.for ?? actor.by)
 
 /** The most people one direct conversation holds, its starter among them. */
 export const DIRECT_MOST = 9
@@ -393,7 +454,7 @@ export const makeChannels = (sql: Sql, records: Records) => {
 					if (channel.direct) {
 						// named by its members, about nothing but them, heard by no bot: a member may
 						// only put it away or bring it back
-						readableBy(id, readerOf(actor))
+						readableBy(id, readerOf(sql, actor))
 						if (field !== "archived") {
 							throw refusal(
 								"BadInput",
@@ -418,7 +479,7 @@ export const makeChannels = (sql: Sql, records: Records) => {
 			records.once(key, () => {
 				// a direct conversation is put away, never erased: its history names it as one, and
 				// with it gone its lines would be anybody's to read
-				if (readableBy(id, readerOf(actor)).direct) {
+				if (readableBy(id, readerOf(sql, actor)).direct) {
 					throw refusal("BadInput", "A direct conversation can be archived, not erased.")
 				}
 				records.purge("channel", id, actor, key)

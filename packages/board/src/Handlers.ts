@@ -5,7 +5,6 @@ import type { TraceStep } from "./Automations.ts"
 import { Clock, Effect, Option } from "effect"
 import { Headers } from "effect/http"
 import { actorOf } from "./Bots.ts"
-import { readerOf } from "./Channels.ts"
 import { Api } from "./Api.ts"
 import type { Board } from "./Board.ts"
 import { makeDoor } from "./Door.ts"
@@ -181,7 +180,7 @@ export const handlers = (
 	 * members, not even there. The one rule, `board.mayReadHome`.
 	 */
 	const inReach = (homeType: string, home: string, actor: Actor): void => {
-		if (!board.mayReadHome(homeType, home, readerOf(actor))) {
+		if (!board.mayReadHome(homeType, home, board.readerOf(actor))) {
 			throw refusal("NotFound")
 		}
 	}
@@ -495,7 +494,7 @@ export const handlers = (
 					history: board.history("code_session", id),
 					work: board.code.work(id),
 					asked: door.asked(session.askedIn),
-					discussed: board.messages.naming(id, 20, readerOf(actor)),
+					discussed: board.messages.naming(id, 20, board.readerOf(actor)),
 					issue:
 						worksOn === undefined
 							? null
@@ -547,7 +546,7 @@ export const handlers = (
 			change("CodeEdit", headers, (actor) => board.code.edit(id, field, was, to, actor, key)),
 
 		Search: ({ text, take }, { headers }) =>
-			read("Search", headers, (actor) => board.search(text, take, readerOf(actor))),
+			read("Search", headers, (actor) => board.search(text, take, board.readerOf(actor))),
 		Refusals: ({ take }, { headers }) => read("Refusals", headers, () => board.refusals.list(take)),
 		BotSet: ({ id, choice, to }, { headers }) =>
 			change("BotSet", headers, (actor) => board.bots.set(id, choice, to, actor)),
@@ -568,13 +567,13 @@ export const handlers = (
 			change("SessionReview", headers, (actor) => board.sessions.review(bot, day, on, actor)),
 		Channels: ({ archived }, { headers }) =>
 			read("Channels", headers, (actor) =>
-				board.channels.list(actor.for ?? actor.by, archived === true),
+				board.channels.list(board.readerOf(actor), archived === true),
 			),
 		ProjectThreads: (_, { headers }) =>
 			read("ProjectThreads", headers, () => board.messages.projectThreads()),
 		ChannelGet: ({ id }, { headers }) =>
 			read("ChannelGet", headers, (actor) => ({
-				channel: board.channels.readableBy(id, readerOf(actor)),
+				channel: board.channels.readableBy(id, board.readerOf(actor)),
 				history: board.history("channel", id),
 			})),
 		DirectStart: ({ direct, key }, { headers }) =>
@@ -630,7 +629,7 @@ export const handlers = (
 		ChannelMute: ({ id, on }, { headers }) =>
 			change("ChannelMute", headers, (actor) => board.channels.mute(id, on, actor)),
 		ThreadsMine: (_, { headers }) =>
-			read("ThreadsMine", headers, (actor) => board.channels.threads(actor.for ?? actor.by)),
+			read("ThreadsMine", headers, (actor) => board.channels.threads(board.readerOf(actor))),
 		ThreadReplySeen: ({ top }, { headers }) =>
 			change("ThreadReplySeen", headers, (actor) => {
 				inReach("message", top, actor)
@@ -841,7 +840,9 @@ export const handlers = (
 		NotificationsSet: ({ browser }, { headers }) =>
 			change("NotificationsSet", headers, (actor) => board.notices.setSettings({ browser }, actor)),
 		InboxRead: (_, { headers }) =>
-			read("InboxRead", headers, (actor) => board.notices.inbox(actor.for ?? actor.by)),
+			read("InboxRead", headers, (actor) =>
+				board.notices.inbox(actor.for ?? actor.by, board.readerOf(actor)),
+			),
 		AutomationNoticeMark: ({ id, state }, { headers }) =>
 			change("AutomationNoticeMark", headers, (actor) =>
 				board.notices.markFromAutomation(id, state, actor),

@@ -808,7 +808,7 @@ export const makeNotices = (sql: Sql) => {
 		 * One person's inbox: their notices that still have a cause standing,
 		 * on an issue or project that isn't archived, newest first; done ones aren't in it.
 		 */
-		inbox: (person: string): Inbox => {
+		inbox: (person: string, reader = person): Inbox => {
 			const entries = rows(
 				sql,
 				InboxRow,
@@ -849,12 +849,13 @@ export const makeNotices = (sql: Sql) => {
 				LEFT JOIN suggestions ON last.source_type = 'suggestion' AND suggestions.id = last.source
 				WHERE n.person = ?1 AND n.state != 'done'
 					-- a direct conversation's notices only while the person may read it
-					AND (channels.id IS NULL OR ${readable.channel("channels", "?1")})
+					AND (channels.id IS NULL OR ${readable.channel("channels", "?2")})
 					AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, error_groups.archived, automations.archived, told_sessions.archived, 1 - subject_bots.connected) = 0
 				GROUP BY n.id
 				ORDER BY last.seq DESC
 				LIMIT ${INBOX_TAKE}`,
 				person,
+				reader,
 			).map((row) => ({ ...row, kind: "notice" as const, reason: RANK[row.reason] ?? "reply" }))
 			const unread = entries.filter((entry) => entry.state === "unread")
 			return {

@@ -322,7 +322,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			}
 			const line = records.line(seq)
 			// a line the caller may not read is not there to undo
-			if (line !== undefined && !mayReadChange(sql, seq, readerOf(actor))) {
+			if (line !== undefined && !mayReadChange(sql, seq, readerOf(sql, actor))) {
 				throw refusal("NotFound")
 			}
 			if (
@@ -769,6 +769,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		 * ("KIR-12", "12") finds that issue only; each kind gives at most `take`.
 		 */
 		mayReadHome: readsHome,
+		/** Who a call reads as, by the rule in Channels.ts. */
+		readerOf: (actor: Actor) => readerOf(sql, actor),
 
 		search: (text: string, take: number, reader: string) => {
 			const words = text.trim()

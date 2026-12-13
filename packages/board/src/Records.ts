@@ -1,3 +1,4 @@
+import type { RecordTypeName } from "./Channels.ts"
 import { Schema } from "effect"
 import { batchKeys, importKeys } from "./Imports.ts"
 import { refusal } from "./Refused.ts"
@@ -17,8 +18,8 @@ import type { Line } from "./Notices.ts"
  * one column per field, named as the field.
  */
 export interface RecordType {
-	/** The type's name in `changes`: "issue". */
-	readonly name: string
+	/** The type's name in `changes`: "issue". Each has a row in HISTORY_IN_A_DIRECT. */
+	readonly name: RecordTypeName
 	readonly table: string
 	/** The fields a caller may change, each with what it accepts. */
 	readonly fields: { readonly [field: string]: Schema.Codec<Value> }
