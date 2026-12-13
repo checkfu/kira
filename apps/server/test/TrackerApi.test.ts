@@ -1,5 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
+import { TestClock } from "effect/testing"
 import { afterEach, vi } from "vitest"
 import { trackerApi } from "../src/TrackerApi.ts"
 
@@ -102,6 +104,20 @@ describe("the tracker's API", () => {
 			vi.stubGlobal("fetch", () => Promise.resolve(new Response(`bad key ${KEY}`, { status: 401 })))
 			const failed = yield* Effect.flip(trackerApi(ENDPOINT)(KEY)?.teams ?? Effect.never)
 			assert.strictEqual(failed.why, "The source answered 401.")
+		}),
+	)
+
+	it.effect("fails a read the source never answers once its time is up, as one to try again", () =>
+		Effect.gen(function* () {
+			vi.stubGlobal("fetch", () => new Promise<Response>(() => {}))
+			const source = trackerApi(ENDPOINT)(KEY)
+			const reading = yield* Effect.forkChild(Effect.flip(source?.teams ?? Effect.die("no source")))
+			yield* TestClock.adjust("46 seconds")
+			const failed = yield* Fiber.join(reading)
+			assert.deepStrictEqual(
+				[failed.why, failed.refused === true],
+				["The source didn't answer in time.", false],
+			)
 		}),
 	)
 })
