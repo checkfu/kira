@@ -1909,6 +1909,15 @@ describe("a design file's page", () => {
 					Locator.inside(HtmlLocator.role("region", { name: "Size" }), HtmlLocator.label("Width")),
 				)
 				.toHaveValue("40px")
+			// turned by its handle and given up: the same
+			for (const phase of ["start", "move"] as const) {
+				yield* page.mounted(Track, { _tag: "Turned", phase, dx: 40, dy: 40, shift: false })
+			}
+			assert.include(gesture(), "rotate")
+			yield* page.mounted(Track, { _tag: "GaveUp" })
+			yield* TestHost.settle
+			assert.notInclude(gesture(), "rotate")
+			assert.isUndefined(badge()?.["rotate"])
 			// the same carry let go is kept: the giving up, not the carry, is what kept nothing
 			for (const phase of ["start", "move", "end"] as const) {
 				yield* page.mounted(Track, {
