@@ -62,11 +62,27 @@ const write = (
 	}
 }
 
-/** A page's layers as an outline, `depth` frames deep: at least the frames on the page. */
-export const outlineOf = (canvas: Canvas, page: string, depth = OUTLINE_DEPTH): string => {
+/** How many lines an outline of one page runs to; past them it says how many were left out. */
+export const OUTLINE_LINES = 200
+
+/**
+ * A page's layers as an outline, `depth` frames deep: at least the frames on the page. At most
+ * `most` lines; a longer one ends by saying how many lines it left out.
+ */
+export const outlineOf = (
+	canvas: Canvas,
+	page: string,
+	depth = OUTLINE_DEPTH,
+	most = OUTLINE_LINES,
+): string => {
 	const lines: Array<string> = []
 	for (const layer of layersIn(canvas, { page })) {
 		write(canvas, layer, 0, Math.max(1, depth), lines)
 	}
-	return lines.join("\n")
+	const more = lines.length - most
+	return (
+		more > 0
+			? [...lines.slice(0, most), `… and ${more} more ${more === 1 ? "line" : "lines"}`]
+			: lines
+	).join("\n")
 }

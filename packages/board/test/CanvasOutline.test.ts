@@ -81,5 +81,10 @@ describe("a page as an outline", () => {
 		)
 		assert.strictEqual(outlineOf(DRAWN, "page-2"), "frame Elsewhere #other")
 		assert.strictEqual(outlineOf(DRAWN, "nowhere"), "")
+		// a long outline stops, and says how many lines it left out
+		assert.strictEqual(
+			outlineOf(DRAWN, FIRST_PAGE, 4, 2),
+			["frame Card #card (component)", "  frame #head", "… and 4 more lines"].join("\n"),
+		)
 	})
 })
