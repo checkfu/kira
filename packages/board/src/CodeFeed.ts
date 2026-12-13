@@ -25,6 +25,15 @@ export const CodeChange = Schema.Struct({
 })
 export type CodeChange = typeof CodeChange.Type
 
+/**
+ * Where a tool call stands with the yes its session's person gives, on the events that say so:
+ * the call that stopped to ask (`asked`), the person's answer (`allowed` or `denied`, a denial's
+ * reason in the event's text), and the result of a call that was denied (`denied`). A call that
+ * ran without asking, and everything from a host that does not say, carries none.
+ */
+export const CodeGate = Schema.Literals(["asked", "allowed", "denied"])
+export type CodeGate = typeof CodeGate.Type
+
 /** One thing that happened in a session. */
 export const CodeEvent = Schema.Struct({
 	/** its place in the session, counting from 1; the feed resumes after the last one seen */
@@ -47,8 +56,63 @@ export const CodeEvent = Schema.Struct({
 	tokens: Schema.Int,
 	/** for an edit or a write: what it did to its file */
 	change: Schema.optional(Schema.NullOr(CodeChange)),
+	/** for a call that asked, the answer it got, and a denied call's result: where the yes stands */
+	gate: Schema.optional(Schema.NullOr(CodeGate)),
 })
 export type CodeEvent = typeof CodeEvent.Type
+
+/**
+ * How a tool call went, from everything the session's events say of it. One that stopped to ask
+ * and has no answer yet has not run (`Waiting`); one its person denied never ran (`Denied`, with
+ * the reason they gave, or none). Neither is a failure, and neither changed anything.
+ */
+export type CallState =
+	| { readonly _tag: "Waiting" }
+	| { readonly _tag: "Denied"; readonly why: string }
+	| { readonly _tag: "Running" }
+	| { readonly _tag: "Failed"; readonly result: CodeEvent }
+	| { readonly _tag: "Succeeded"; readonly result: CodeEvent }
+
+const isResult = (event: CodeEvent) => event.type.endsWith("tool_result")
+const isAnswer = (event: CodeEvent) => event.type === "user.tool_confirmation"
+
+/**
+ * Reads how each tool call of a session went: give it the session's events, then ask it of a
+ * call. A result or an answer names its call by `toolId`; a call is known by its `toolId`, or by
+ * its own id where the host gave none.
+ */
+export const callStates = (events: ReadonlyArray<CodeEvent>) => {
+	const results = new Map<string, CodeEvent>()
+	const answers = new Map<string, CodeEvent>()
+	for (const event of events) {
+		if (event.toolId === null) {
+			continue
+		}
+		if (isResult(event)) {
+			results.set(event.toolId, event)
+		} else if (isAnswer(event)) {
+			answers.set(event.toolId, event)
+		}
+	}
+	const about = (from: ReadonlyMap<string, CodeEvent>, call: CodeEvent) =>
+		(call.toolId === null ? undefined : from.get(call.toolId)) ??
+		(call.id === "" ? undefined : from.get(call.id))
+	return (call: CodeEvent): CallState => {
+		const result = about(results, call)
+		const answer = about(answers, call)
+		if (result?.gate === "denied" || (result === undefined && answer?.gate === "denied")) {
+			return { _tag: "Denied", why: answer?.text ?? "" }
+		}
+		if (result !== undefined) {
+			return result.isError ? { _tag: "Failed", result } : { _tag: "Succeeded", result }
+		}
+		return call.gate === "asked" && answer === undefined ? { _tag: "Waiting" } : { _tag: "Running" }
+	}
+}
+
+/** Whether a call that went so left its file as it was: it failed, was denied, or still waits on a yes. */
+export const changedNothing = (state: CallState) =>
+	state._tag === "Failed" || state._tag === "Denied" || state._tag === "Waiting"
 
 export const CodeFeedItem = Schema.Union([
 	Schema.TaggedStruct("Event", { event: CodeEvent }),
@@ -85,26 +149,17 @@ export const CHANGED_PATHS_TEXT_MOST = 200_000
 
 /**
  * The files a session's events changed, in the order first changed, each with
- * how many edits or writes made it so. A call whose result was an error
- * changed nothing, and is left out.
+ * how many edits or writes made it so. A call that failed, was denied, or
+ * still waits on a yes changed nothing, and is left out.
  */
 export const changedFiles = (events: ReadonlyArray<CodeEvent>, root?: string) => {
-	const failed = new Set(
-		events
-			.filter((event) => event.type.endsWith("tool_result") && event.isError)
-			.flatMap((event) => (event.toolId === null ? [] : [event.toolId])),
-	)
+	const stateOf = callStates(events)
 	const counts = new Map<string, number>()
 	let more = false
 	let size = 0
 	for (const event of events) {
 		const change = event.change
-		if (
-			change === undefined ||
-			change === null ||
-			(event.toolId !== null && failed.has(event.toolId)) ||
-			(event.id !== "" && failed.has(event.id))
-		) {
+		if (change === undefined || change === null || changedNothing(stateOf(event))) {
 			continue
 		}
 		// a path is text an agent wrote: cut as any feed text is, and the whole kept within bounds
