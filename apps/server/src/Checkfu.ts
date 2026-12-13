@@ -2,7 +2,7 @@ import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
 import type { CodeAsks } from "@kira/board/CodeSessions"
 import { digestOf } from "@kira/board/HookSecret"
 import { CHANGE_TEXT_MOST, CodeEvent, CodeFeedBroke, CodeFeedItem } from "@kira/board/CodeFeed"
-import type { CodeChange } from "@kira/board/CodeFeed"
+import type { CodeChange, CodeGate } from "@kira/board/CodeFeed"
 import type { Graph } from "@kira/board/AutomationGraph"
 import * as Cause from "effect/Cause"
 import * as Config from "effect/Config"
@@ -163,6 +163,9 @@ export interface HostAsk {
 	readonly input: string
 }
 
+/** The most of a no's reason the feed carries. */
+export const DENY_REASON_SHOWN = 2000
+
 /** The most of a tool call's input an ask shows. */
 export const ASK_INPUT_SHOWN = 2000
 
@@ -177,7 +180,8 @@ export const askInput = (input: unknown): string => {
 	return text.length > ASK_INPUT_SHOWN ? `${text.slice(0, ASK_INPUT_SHOWN - 1)}…` : text
 }
 
-const StoredEvent = Schema.Struct({
+/** One event of a session as the host stores it: what Kira reads of it. */
+export const StoredEvent = Schema.Struct({
 	id: Schema.String,
 	seq: Schema.Int,
 	type: Schema.String,
@@ -189,6 +193,14 @@ const StoredEvent = Schema.Struct({
 	tool_use_id: Schema.optional(Schema.String),
 	mcp_tool_use_id: Schema.optional(Schema.String),
 	is_error: Schema.optional(Schema.NullOr(Schema.Boolean)),
+	/** on a tool call: "ask" when it stopped for its person's yes before running */
+	evaluated_permission: Schema.optional(Schema.NullOr(Schema.String)),
+	/** on a tool result: set ("blocked") when the call never ran because its person said no */
+	rejected: Schema.optional(Schema.NullOr(Schema.String)),
+	/** on a person's answer to an ask: "allow" or "deny" */
+	result: Schema.optional(Schema.NullOr(Schema.String)),
+	/** on a person's no: the reason they gave */
+	deny_message: Schema.optional(Schema.NullOr(Schema.String)),
 	error: Schema.optional(
 		Schema.NullOr(
 			Schema.Struct({
@@ -354,8 +366,29 @@ const withPictures = (text: string, pictures: number) =>
 		? text
 		: `${text}${text === "" ? "" : "\n\n"}(${pictures === 1 ? "a picture" : `${pictures} pictures`})`
 
-const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
+/**
+ * Where a tool call stands with its person's yes, on the events that say so: a call the host
+ * stopped to ask about, the person's answer, and the result of a call they denied. A call that
+ * ran unasked, and every event of a host that does not say, has none.
+ */
+const gateOf = (event: typeof StoredEvent.Type, isCall: boolean): CodeGate | null => {
+	if (isCall) {
+		return event.evaluated_permission === "ask" ? "asked" : null
+	}
+	if (event.type === "user.tool_confirmation") {
+		return event.result === "allow" ? "allowed" : event.result === "deny" ? "denied" : null
+	}
+	return event.type.endsWith("tool_result") &&
+		event.rejected !== undefined &&
+		event.rejected !== null
+		? "denied"
+		: null
+}
+
+/** A host's event as Kira's feed carries it. */
+export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 	const isCall = event.type === "agent.tool_use" || event.type === "agent.mcp_tool_use"
+	const gate = gateOf(event, isCall)
 	return CodeEvent.make({
 		seq: event.seq,
 		id: event.id,
@@ -367,11 +400,15 @@ const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 				? (event.error?.message ?? event.error?.type ?? "Something went wrong.")
 				: event.type === "session.status_idle"
 					? (event.stop_reason?.type ?? "")
-					: textOf(event.content),
+					: event.type === "user.tool_confirmation"
+						? // a no's reason, as its person wrote it; a yes says nothing
+							(event.deny_message ?? "").slice(0, DENY_REASON_SHOWN)
+						: textOf(event.content),
 		tool: event.name ?? null,
 		toolId: event.tool_use_id ?? event.mcp_tool_use_id ?? null,
 		// an edit or a write: what it did, for the session's changes
 		...(isCall ? { change: changeOf(event.input) } : {}),
+		...(gate === null ? {} : { gate }),
 		kind: event.tool_kind ?? null,
 		isError: event.is_error === true,
 		tokens:

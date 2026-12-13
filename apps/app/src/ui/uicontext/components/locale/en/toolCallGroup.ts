@@ -1,7 +1,11 @@
 export const toolCallGroupLabels = {
+	"toolCallGroup.askedCount": "Asked about {count}",
 	"toolCallGroup.calledCount": "Called {count}",
 	"toolCallGroup.createdCount": "Created {count}",
 	"toolCallGroup.deletedCount": "Deleted {count}",
+	"toolCallGroup.denied": "Denied",
+	"toolCallGroup.deniedCount": "Denied {count}",
+	"toolCallGroup.notRun": "Not run",
 	"toolCallGroup.editedCount": "Edited {count}",
 	"toolCallGroup.failed": "Failed",
 	"toolCallGroup.fetchedCount": "Fetched {count}",

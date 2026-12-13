@@ -30,6 +30,21 @@ export const words: Record<ToolCallKind, readonly [past: string, present: string
 	other: ["Called", "Calling", "tool", "tools"],
 }
 
+// each kind's plain verb, for a call that has not run: "Wants to run", "Denied: run"
+const verbs: Record<ToolCallKind, string> = {
+	read: "read",
+	search: "search",
+	list: "list",
+	edit: "edit",
+	create: "create",
+	delete: "delete",
+	run: "run",
+	fetch: "fetch",
+	browse: "open",
+	think: "think",
+	other: "call",
+}
+
 const order: ReadonlyArray<ToolCallKind> = ["read", "search", "list", "fetch", "browse", "edit", "create", "delete", "run", "think", "other"]
 
 /** A call that hasn't finished. */
@@ -48,10 +63,20 @@ const summaries = {
 	other: ["toolCallGroup.calledCount", "tool"],
 } as const
 
-/** "Read 4 files, edited 2 files, ran 3 commands": the calls in one sentence, by kind; in the reader's language when given `h`. */
+/**
+ * A call that ran, or is running: it did, or does, what its kind says. One that waits on a yes, was
+ * refused, was skipped, or is only queued has done nothing, and is never counted as done.
+ */
+export const ran = (status: RunStatus) => status === "running" || status === "succeeded" || status === "failed" || status === "stopped"
+
+/**
+ * "Read 4 files, edited 2 files, ran 3 commands": the calls that ran in one sentence, by kind; in the
+ * reader's language when given `h`. Calls a person refused, and ones asked about that never ran,
+ * are said as that, after: "denied 1 tool call", "asked about 1 tool call".
+ */
 export const toolCallSummary = (calls: ReadonlyArray<ToolCall>, locale?: string, from: object = {}) => {
-	const parts = order.flatMap((kind) => {
-		const n = calls.filter((c) => c.kind === kind).length
+	const did = order.flatMap((kind) => {
+		const n = calls.filter((c) => c.kind === kind && ran(c.status)).length
 		if (n === 0) return []
 		if (kind === "search" || kind === "think") {
 			const [once, times] = kind === "search" ? (["toolCallGroup.searchedOnce", "toolCallGroup.searchedTimes"] as const) : (["toolCallGroup.thoughtOnce", "toolCallGroup.thoughtTimes"] as const)
@@ -60,11 +85,32 @@ export const toolCallSummary = (calls: ReadonlyArray<ToolCall>, locale?: string,
 		const [key, noun] = summaries[kind]
 		return [t(from, key, { count: countLabel(from, n, noun, locale) })]
 	})
+	const refused = calls.filter((c) => c.status === "refused").length
+	const unasked = calls.filter((c) => c.status === "skipped" || c.status === "waiting").length
+	const parts = [
+		...did,
+		...(refused === 0 ? [] : [t(from, "toolCallGroup.deniedCount", { count: countLabel(from, refused, "toolCall", locale) })]),
+		...(unasked === 0 ? [] : [t(from, "toolCallGroup.askedCount", { count: countLabel(from, unasked, "toolCall", locale) })]),
+	]
 	return parts.map((p, i) => (i === 0 ? p : p.charAt(0).toLowerCase() + p.slice(1))).join(", ")
 }
 
-/** What a call did, or is doing while it runs. */
-export const callWords = (call: ToolCall) => call.label ?? (call.status === "running" || call.status === "queued" ? words[call.kind][1] : words[call.kind][0])
+/**
+ * What a call did, or is doing while it runs. One that has not run says so instead: what it wants
+ * to do while it waits on a yes, that it was denied, or that it only asked.
+ */
+export const callWords = (call: ToolCall) => {
+	switch (call.status) {
+		case "waiting":
+			return `Wants to ${verbs[call.kind]}`
+		case "refused":
+			return `Denied: ${verbs[call.kind]}`
+		case "skipped":
+			return `Asked to ${verbs[call.kind]}`
+		default:
+			return call.label ?? (call.status === "running" || call.status === "queued" ? words[call.kind][1] : words[call.kind][0])
+	}
+}
 
 export const ToolCallGroupProps = /* @__PURE__ */ Schema.Struct({
 	/** names the group for agents */

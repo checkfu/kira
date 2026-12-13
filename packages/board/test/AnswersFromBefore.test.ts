@@ -14,6 +14,7 @@ import { PullRequest } from "../src/PullRequests.ts"
 import { WhiteboardRead } from "../src/Whiteboards.ts"
 import { DocInFull } from "../src/DoorSchemas.ts"
 import { Doc } from "../src/Docs.ts"
+import { callStates, CodeEvent } from "../src/CodeFeed.ts"
 
 // For a while after a deploy, a page on the new version still meets a Durable Object running
 // the one before: a field an answer gained reads as its default when that answer lacks it.
@@ -297,5 +298,23 @@ describe("an answer from the version before", () => {
 		const { shapes, moreShapes } = DocInFull.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ shapes, moreShapes }))
 		assert.deepStrictEqual(read({}), {})
+	})
+
+	it("reads a feed's event from before it said where a call's yes stands as not saying", () => {
+		const event = Schema.decodeSync(CodeEvent)({
+			seq: 1,
+			id: "e1",
+			type: "agent.tool_use",
+			at: "",
+			text: "ls",
+			tool: "bash",
+			toolId: null,
+			kind: "execute",
+			isError: false,
+			tokens: 0,
+		})
+		assert.isUndefined(event.gate)
+		// and so its call reads as one that runs, as it always did
+		assert.strictEqual(callStates([event])(event)._tag, "Running")
 	})
 })

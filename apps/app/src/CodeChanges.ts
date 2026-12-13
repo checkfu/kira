@@ -1,4 +1,4 @@
-import { pathIn } from "@kira/board/CodeFeed"
+import { callStates, changedNothing, pathIn } from "@kira/board/CodeFeed"
 import type { CodeEvent } from "@kira/board/CodeFeed"
 import type { ChangedFile } from "./ui/uicontext/components/Diff.ts"
 
@@ -52,31 +52,21 @@ const onlyPlace = (text: string, part: string): number | undefined => {
 
 /**
  * The files a session's events changed, in the order first changed. A call
- * whose result was an error changed nothing, and is left out.
+ * that failed, was denied, or still waits on a yes changed nothing, and is left out.
  */
 export const changesOf = (
 	events: ReadonlyArray<CodeEvent>,
 	/** where the repository is cloned on the host, as /workspace/<name>; paths under it are shown from its top */
 	root?: string,
 ): SessionChanges => {
-	const failed = new Set(
-		events
-			.filter((event) => event.type.endsWith("tool_result") && event.isError)
-			.flatMap((event) => (event.toolId === null ? [] : [event.toolId])),
-	)
+	const stateOf = callStates(events)
 	const files = new Map<string, FileState>()
 	let more = false
 	let cut = false
 	let size = 0
 	for (const event of events) {
 		const change = event.change
-		if (change === undefined || change === null) {
-			continue
-		}
-		if (
-			(event.toolId !== null && failed.has(event.toolId)) ||
-			(event.id !== "" && failed.has(event.id))
-		) {
+		if (change === undefined || change === null || changedNothing(stateOf(event))) {
 			continue
 		}
 		const added = change.edits.reduce(

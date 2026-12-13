@@ -1,0 +1,159 @@
+import { assert, describe, it } from "vitest"
+import * as Schema from "effect/Schema"
+import { callStates, changedFiles } from "@kira/board/CodeFeed"
+import { codeEventOf, StoredEvent } from "../src/Checkfu.ts"
+
+// A tool call that has to ask, as the agents' host says it: the call, the turn resting on a yes,
+// the person's answer, and what came of it. These are the host's own events from a real session
+// (ids and values cut), read as Kira's feed carries them, so a call that only asked or was denied
+// is never read as one that ran.
+
+const read = (events: ReadonlyArray<object>) =>
+	events.map((event, index) =>
+		codeEventOf(Schema.decodeUnknownSync(StoredEvent)({ seq: index + 1, ...event })),
+	)
+
+const WRITE = {
+	type: "agent.mcp_tool_use",
+	id: "sevt_w",
+	tool_use_id: "sevt_w",
+	mcp_server_name: "builtin",
+	name: "write",
+	input: { path: "/workspace/notes.txt", content: "hello\n" },
+	evaluated_permission: "ask",
+}
+const RESTS = {
+	type: "session.status_idle",
+	id: "sevt_i1",
+	stop_reason: { type: "requires_action", event_ids: ["sevt_w"] },
+}
+const RUNNING = { type: "session.status_running", id: "sevt_r" }
+const ENDS = { type: "session.status_idle", id: "sevt_i2", stop_reason: { type: "end_turn" } }
+
+const ASKED = [WRITE, RESTS]
+const ALLOWED = [
+	...ASKED,
+	{ type: "user.tool_confirmation", id: "sevt_c", tool_use_id: "sevt_w", result: "allow" },
+	RUNNING,
+	{
+		type: "agent.mcp_tool_result",
+		id: "sevt_o",
+		tool_use_id: "sevt_w",
+		mcp_tool_use_id: "sevt_w",
+		content: [{ type: "text", text: "wrote 6 bytes" }],
+		is_error: false,
+	},
+	ENDS,
+]
+const DENIED = [
+	...ASKED,
+	{
+		type: "user.tool_confirmation",
+		id: "sevt_c",
+		tool_use_id: "sevt_w",
+		result: "deny",
+		deny_message: "No files today.",
+	},
+	RUNNING,
+	{
+		type: "agent.mcp_tool_result",
+		id: "sevt_o",
+		tool_use_id: "sevt_w",
+		mcp_tool_use_id: "sevt_w",
+		content: [{ type: "text", text: "<harness>\n[error] Tool call blocked: …" }],
+		is_error: true,
+		rejected: "blocked",
+	},
+	ENDS,
+]
+/** a host from before asks, or a call that needs no yes: no word of permission anywhere */
+const UNASKED = [
+	{
+		type: "agent.tool_use",
+		id: "sevt_w",
+		name: "write",
+		input: { path: "/workspace/notes.txt", content: "hello\n" },
+	},
+	{
+		type: "agent.tool_result",
+		id: "sevt_o",
+		tool_use_id: "sevt_w",
+		content: [{ type: "text", text: "ok" }],
+		is_error: false,
+	},
+	ENDS,
+]
+
+describe("a tool call that asks, as the feed carries it", () => {
+	const rows: ReadonlyArray<{
+		readonly name: string
+		readonly events: ReadonlyArray<object>
+		readonly state: string
+		readonly files: number
+	}> = [
+		{
+			name: "asked, no answer yet: it waits, and changed nothing",
+			events: ASKED,
+			state: "Waiting",
+			files: 0,
+		},
+		{ name: "allowed and answered: it ran", events: ALLOWED, state: "Succeeded", files: 1 },
+		{
+			name: "allowed, its result not in yet: it runs",
+			events: ALLOWED.slice(0, 4),
+			state: "Running",
+			files: 1,
+		},
+		{
+			name: "denied: not a failure, and nothing changed",
+			events: DENIED,
+			state: "Denied",
+			files: 0,
+		},
+		{
+			name: "denied, the host's result not in yet: already denied",
+			events: DENIED.slice(0, 4),
+			state: "Denied",
+			files: 0,
+		},
+		{ name: "a call that never asked: as before", events: UNASKED, state: "Succeeded", files: 1 },
+		{
+			name: "a call that never asked, still going: as before",
+			events: UNASKED.slice(0, 1),
+			state: "Running",
+			files: 1,
+		},
+	]
+	for (const row of rows) {
+		it(row.name, () => {
+			const events = read(row.events)
+			const call = events[0]
+			assert.isDefined(call)
+			assert.strictEqual(callStates(events)(call)._tag, row.state)
+			assert.strictEqual(changedFiles(events).files.length, row.files)
+		})
+	}
+
+	it("carries a no's reason on the answer, and says which events speak of the yes", () => {
+		const events = read(DENIED)
+		assert.deepStrictEqual(
+			events.map((event) => event.gate ?? null),
+			["asked", null, "denied", null, "denied", null],
+		)
+		assert.strictEqual(events[2]?.text, "No files today.")
+		assert.deepStrictEqual(callStates(events)(events[0]!), {
+			_tag: "Denied",
+			why: "No files today.",
+		})
+		assert.deepStrictEqual(
+			read(ALLOWED).map((event) => event.gate ?? null),
+			["asked", null, "allowed", null, null, null],
+		)
+	})
+
+	it("says nothing of a yes for a host that says nothing of one", () => {
+		for (const event of read(UNASKED)) {
+			assert.isFalse("gate" in event)
+		}
+	})
+})

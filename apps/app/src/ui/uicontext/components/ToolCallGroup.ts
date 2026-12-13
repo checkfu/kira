@@ -158,6 +158,8 @@ export const ToolCallGroup = /* @__PURE__ */ Html.component(ToolCallGroupLogic).
 		const props = h.props
 		const open = isOpen(model, props)
 		const current = props.calls.find((c) => c.status === "running") ?? props.calls.find((c) => live(c.status))
+		// nothing runs, and one waits on a yes: the header says what it wants, with no spinner
+		const waiting = current === undefined ? props.calls.find((c) => c.status === "waiting") : undefined
 		const failed = props.calls.filter((c) => c.status === "failed").length
 		const listId = h.id("calls")
 		return h.div.attrs(sx(styles.root)).children(
@@ -166,7 +168,11 @@ export const ToolCallGroup = /* @__PURE__ */ Html.component(ToolCallGroupLogic).
 				.children(
 					current !== undefined ? Spinner(h, "Running") : Icon(h, "m6 4 4 4-4 4", styles.chevron, open && styles.chevronOpen),
 					h.span.attrs(sx(styles.summary)).children(
-						current !== undefined ? `${callWords(current)} ${shortTarget(current)}` : toolCallSummary(props.calls, localeOf(h, props.locale), h),
+						current !== undefined
+							? `${callWords(current)} ${shortTarget(current)}`
+							: waiting !== undefined
+								? `${callWords(waiting)} ${shortTarget(waiting)}`
+								: toolCallSummary(props.calls, localeOf(h, props.locale), h),
 					),
 					failed > 0 && h.span.attrs(sx(styles.count, styles.failed)).children(t(h, "toolCallGroup.formatnumberFailed", { formatNumber: formatNumber(failed, localeOf(h, props.locale)) })),
 					current !== undefined && props.calls.length > 1 && h.span.attrs(sx(styles.count)).children(t(h, "toolCallGroup.formatnumberCalls", { formatNumber: formatNumber(props.calls.length, localeOf(h, props.locale)) })),
@@ -181,10 +187,10 @@ export const ToolCallGroup = /* @__PURE__ */ Html.component(ToolCallGroupLogic).
 							call.target !== "" && h.code.attrs({ title: call.target, ...sx(styles.target) }).children(shortTarget(call)),
 							hasStat && DiffStat(h, { additions: call.additions ?? 0, deletions: call.deletions ?? 0, hideZero: true, ...given("locale", localeOf(h, props.locale)) }),
 							h.span.attrs(sx(styles.meta)).children(
-								call.status === "failed" ? t(h, "toolCallGroup.failed") : (call.status === "waiting" ? t(h, "toolCallGroup.waitingForYou") : (call.status === "queued" ? t(h, "toolCallGroup.next") : (call.status === "stopped" ? t(h, "toolCallGroup.stopped") : (call.duration !== undefined ? formatElapsed(call.duration) : "")))),
+								call.status === "failed" ? t(h, "toolCallGroup.failed") : call.status === "refused" ? t(h, "toolCallGroup.denied") : call.status === "skipped" ? t(h, "toolCallGroup.notRun") : (call.status === "waiting" ? t(h, "toolCallGroup.waitingForYou") : (call.status === "queued" ? t(h, "toolCallGroup.next") : (call.status === "stopped" ? t(h, "toolCallGroup.stopped") : (call.duration !== undefined ? formatElapsed(call.duration) : "")))),
 							),
 						),
-						call.status === "failed" && call.output !== undefined && h.pre.attrs(sx(styles.output)).children(call.output),
+						(call.status === "failed" || call.status === "refused") && call.output !== undefined && h.pre.attrs(sx(styles.output)).children(call.output),
 					)
 				}),
 			),
