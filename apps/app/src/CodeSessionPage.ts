@@ -62,7 +62,8 @@ import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, DiffStat, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
-import { endedSentence, lifeWords } from "./CodeRows.ts"
+import { endedSentence, standingOf, wordsOf, worksIn } from "./CodeRows.ts"
+import type { Standing } from "./CodeRows.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // One Code session, wherever it runs, in one frame: its title and how it stands above, what
@@ -155,39 +156,42 @@ const lostWords = (feed: Feed): string | null => {
 }
 
 /**
- * How the session stands, in the byline's words. `busy` is the feed's word that its agent is at
- * work, or that it is starting; `unread` is before any of its turns are read, when how the
- * server last heard it stood is all there is to go on.
+ * How the session stands, in the byline's words: the list's own (CodeRows.ts), with what this
+ * page knows and the list does not. `theirs`: it is someone else's. `busy` is the feed's word
+ * that its agent is at work; `unread` is before any of its turns are read, when how the server
+ * last heard it stood is all there is to go on. Once its turns are read and its agent is not at
+ * work, it rests, whatever the server last heard.
  */
-const stateWord = (
-	life: CodeLife,
-	why: Parameters<typeof lifeWords>[1],
+export const stateWord = (
+	session: Pick<SessionRecord, "life" | "endedWhy"> & { readonly waitsForSlot: boolean },
+	theirs: boolean,
 	busy: boolean,
 	unread: boolean,
 ): string => {
-	switch (life._tag) {
+	const standing = standingOf(session, theirs)
+	const rests: Standing = theirs ? "at_rest" : "ready_for_you"
+	switch (session.life._tag) {
+		// over, or not begun: nothing the feed says changes it
 		case "Ended":
-		case "Closed": {
-			return "ended"
-		}
-		// a start is work under way
+		case "Closed":
 		case "Starting": {
-			return "working"
+			return wordsOf(standing)
+		}
+		// a start being tried again is work under way
+		case "NotStarted": {
+			return wordsOf(busy ? "working" : standing)
 		}
 		// on a machine there is no feed: how its agent stands is what its machine last said
 		case "Terminal": {
-			return busy ? "working" : (lifeWords(life, why) ?? "ready for you")
-		}
-		case "NotStarted": {
-			return busy ? "working" : "didn't start"
+			return wordsOf(busy ? "working" : standing)
 		}
 		case "Started": {
-			return busy ? "working" : "ready for you"
+			return wordsOf(busy ? "working" : rests)
 		}
 		case "Working":
 		case "Waiting":
 		case "Idle": {
-			return busy ? "working" : unread ? (lifeWords(life, why) ?? "ready for you") : "ready for you"
+			return wordsOf(busy ? "working" : unread ? standing : rests)
 		}
 	}
 }
@@ -321,6 +325,9 @@ const styles = stylex.create({
 		backgroundColor: color.raised,
 		textDecoration: "none",
 	},
+	// the one chip that may be long (a repository and a branch): it gives way before the title does
+	where: { flexShrink: 1, minWidth: 0, maxWidth: { default: 280, [NARROW_SHELL]: "100%" } },
+	whereWords: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	grow: { flexGrow: 1 },
 	byline: { flexShrink: 0, fontSize: font.meta, color: color.muted, whiteSpace: "nowrap" },
 	person: { color: color.fg, fontWeight: 500 },
@@ -669,7 +676,16 @@ export const CodeSessionPage = Html.component({
 				card === undefined ? "" : card.owner === me?.email ? me.name : card.owner.split("@")[0]
 			const ended = card?.life._tag === "Ended" || card?.life._tag === "Closed"
 			const state =
-				card === undefined ? "" : stateWord(card.life, card.endedWhy, working, turns.length === 0)
+				card === undefined
+					? ""
+					: stateWord(
+							{ life: card.life, endedWhy: card.endedWhy, waitsForSlot: queued },
+							card.owner !== me?.email,
+							working,
+							turns.length === 0,
+						)
+			// where its work goes: the repository and its own branch, on the host
+			const where = card === undefined ? null : worksIn(card, project?.repo)
 			// what its agent changed, folded from the feed: only once there is something
 			const changes = changesOf(model.events, root)
 			const total = sumChanges(changes.files.map((file) => changeCount(file.before, file.after)))
@@ -683,6 +699,20 @@ export const CodeSessionPage = Html.component({
 						h.a
 							.attrs({ href: projectHref(project.id), ...sx(styles.chip) })
 							.children(FrameIcon(h, "target", 12), project.title),
+					where !== null &&
+						h.a
+							.attrs({
+								href: where.href,
+								target: "_blank",
+								rel: "noopener noreferrer",
+								"aria-label": `Works in ${where.repo}, on its own branch ${where.branch}, on GitHub`,
+								title: `${where.repo}, branch ${where.branch}`,
+								...sx(styles.chip, styles.where),
+							})
+							.children(
+								FrameIcon(h, "branch", 12),
+								h.span.attrs(sx(styles.whereWords)).children(`${where.repo} · ${where.branch}`),
+							),
 					worksOn !== null &&
 						h.a
 							.attrs({

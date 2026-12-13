@@ -68,6 +68,85 @@ describe("Code's sidebar", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	it("says how each session stands in its row's own words: no two read alike", async () => {
+		const { layer } = world(
+			(board) => {
+				const bea = person(BEA, 2)
+				for (const id of ["h1", "h2", "h3", "h4", "h5", "h6", "h7"]) {
+					board.code.host(
+						{ id, title: `Session ${id}`, project: null, prompt: id },
+						bea,
+						`k${id}`,
+						null,
+					)
+				}
+				// h1..h3 fill her runs: at work, waiting on her, at rest
+				for (const id of ["h1", "h2", "h3", "h5", "h6"]) {
+					board.code.attach(id, `run_${id}`, bea, `a${id}`)
+				}
+				board.code.stood("h1", "working", 3)
+				board.code.stood("h2", "waiting", 3)
+				board.code.stood("h3", "idle", 3)
+				// h4 could not start; h5 finished and h6 failed, neither looked over; h7 waits for a run to end
+				board.code.fail("h4", "unreachable", bea, "f4")
+				board.code.finished("h5", 4, "finished")
+				board.code.finished("h6", 4, "failed")
+			},
+			["sonnet"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Sidebar, {})
+			for (const name of [
+				/Session h1, Working/u,
+				/Session h2, Needs you/u,
+				/Session h3, Ready for you/u,
+				/Session h4, Didn't start/u,
+				/Session h5, Finished, unread/u,
+				/Session h6, Failed, unread/u,
+				/Session h7, Queued/u,
+			]) {
+				yield* page.expect(HtmlLocator.role("link", { name })).toExist()
+			}
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	it("says a finished session's open pull request, which is what is left to do about it", async () => {
+		const { layer } = world(
+			(board) => {
+				const bea = person(BEA, 2)
+				board.projects.create({ id: "p1", title: "Web" }, bea, "p1")
+				board.projects.edit("p1", "repo", null, "https://github.com/acme/web", bea, "p1r")
+				board.code.host(
+					{ id: "h1", title: "Fix login", project: "p1", prompt: "Fix it" },
+					bea,
+					"k1",
+					null,
+				)
+				board.code.attach("h1", "run_1", bea, "a1")
+				board.code.finished("h1", 4, "finished")
+				board.pullRequests.seen(
+					{
+						repo: "acme/web",
+						number: 7,
+						title: "Fix login",
+						url: "https://github.com/acme/web/pull/7",
+						state: "open",
+						body: "",
+						branch: "kira/h1",
+					},
+					100,
+				)
+			},
+			["sonnet"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Sidebar, {})
+			yield* page
+				.expect(HtmlLocator.role("link", { name: /Fix login, Pull request open, unread/u }))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	it("keeps your sessions that are over in an Ended group, closed until opened", async () => {
 		const { layer } = world(
 			(board) => {
@@ -92,7 +171,7 @@ describe("Code's sidebar", () => {
 			const page = yield* HtmlPlay.make(Sidebar, {})
 			yield* page.expect(Locator.text("Live one")).toExist()
 			// one not looked over yet is in its own open group above, marked unread
-			const unseen = HtmlLocator.role("button", { name: /To look over/u })
+			const unseen = HtmlLocator.role("button", { name: /Unread/u })
 			yield* page.expect(unseen).toHaveAttribute("aria-expanded", "true")
 			yield* page.expect(Locator.text("Unseen one")).toExist()
 			const ended = HtmlLocator.role("button", { name: /Ended/u })
