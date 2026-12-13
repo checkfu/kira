@@ -136,6 +136,31 @@ const homeIcon = <M>(h: Html.H<M>) =>
 			h.path.attr("d", "M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"),
 		)
 
+/** The pages where the issues' keys work: their lists, an issue, the projects. */
+const ISSUE_PAGES: ReadonlySet<string> = new Set([
+	"Issues",
+	"View",
+	"MyIssues",
+	"Triage",
+	"Issue",
+	"IssueByKey",
+	"OldIssue",
+	"OldIssueByKey",
+	"Projects",
+	"Project",
+	"ProjectIssues",
+])
+
+/** Which keys ? lists on a page: an open canvas's, the issues', or what works anywhere. */
+const sheetOf = (tag: (typeof AppRoute.Type)["_tag"]) =>
+	tag === "Whiteboard"
+		? "whiteboard"
+		: tag === "Design"
+			? "design"
+			: ISSUE_PAGES.has(tag)
+				? "issues"
+				: tag
+
 /** The section every page is in. A new route is given one here, or this doesn't compile. */
 const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Issues: "home",
@@ -636,18 +661,8 @@ export const app = createApp({
 									),
 									h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),
 									Search(h, { key: "search" }),
-									// an open whiteboard or design shows the canvas's own keys
-									KeysSheet(h, {
-										key: "keys",
-										props: {
-											page:
-												route._tag === "Whiteboard"
-													? "whiteboard"
-													: route._tag === "Design"
-														? "design"
-														: section,
-										},
-									}),
+									// ? lists the keys the open page takes
+									KeysSheet(h, { key: "keys", props: { page: sheetOf(route._tag) } }),
 									// a phone's bar: the sections it has no room for, Settings and the account
 									RailMore(h, { key: "more", props: { current: section } }),
 									LiveIssues(h, { key: "live-issues" }),

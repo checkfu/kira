@@ -33,7 +33,7 @@ describe("?, from any page", () => {
 	it("shows the keys: anywhere, in a list, on an issue", async () => {
 		const { layer } = world()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Stage, { page: "home" })
+			const page = yield* HtmlPlay.make(Stage, { page: "issues" })
 			yield* page.expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" })).toBeAbsent()
 			yield* page.press("?")
 			yield* TestHost.settle
@@ -75,6 +75,21 @@ describe("?, from any page", () => {
 
 // each part of the sheet is a list named by its heading
 const part = (name: string) => Locator.attr("aria-label", name)
+
+describe("?, on a page with no keys of its own", () => {
+	it("shows what works anywhere, and no issue keys", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, { page: "Doc" })
+			yield* page.press("?")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Search, and go to what you find")).toExist()
+			yield* page.expect(part("In an issue list")).toBeAbsent()
+			yield* page.expect(part("On an issue")).toBeAbsent()
+			yield* page.expect(Locator.text("Open the issue")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
 
 describe("?, on an open design", () => {
 	it("shows the design's keys in parts, read from the table the canvas acts on", async () => {

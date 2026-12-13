@@ -45,7 +45,7 @@ type Parts = ReadonlyArray<{
 const ON_A_CANVAS = (): ReadonlyArray<KeymapEntry> =>
 	ANYWHERE.filter((entry) => !entry.keys.includes("c") && !entry.keys.includes("mod+z"))
 
-/** The sheets of the pages that have keys of their own, by page; any other page shows the issues' keys. */
+/** The sheets of the pages that have keys of their own, by page; any other page shows Anywhere alone. */
 const SHEETS = {
 	whiteboard: () => [
 		{ heading: "Anywhere", entries: ON_A_CANVAS().filter((entry) => !entry.keys.includes("?")) },
@@ -54,15 +54,19 @@ const SHEETS = {
 		{ heading: "The board", entries: WHITEBOARD_VIEW },
 	],
 	design: () => [{ heading: "Anywhere", entries: ON_A_CANVAS() }, ...DESIGN_PARTS],
-} satisfies Readonly<Record<string, () => Parts>>
-
-/** The sheet's parts, for the page that is open: an open whiteboard or design, or any other. */
-export const keysFor = (page: string): Parts =>
-	(page === "whiteboard" || page === "design" ? SHEETS[page]() : undefined) ?? [
+	issues: () => [
 		{ heading: "Anywhere", entries: ANYWHERE },
 		{ heading: "In an issue list", entries: IN_A_LIST },
 		{ heading: "On an issue", entries: ON_AN_ISSUE },
-	]
+	],
+} satisfies Readonly<Record<string, () => Parts>>
+
+/** A page the sheet has parts for. */
+const hasSheet = (page: string): page is keyof typeof SHEETS => Object.hasOwn(SHEETS, page)
+
+/** The sheet's parts, for the page that is open: one with keys of its own, or any other. */
+export const keysFor = (page: string): Parts =>
+	hasSheet(page) ? SHEETS[page]() : [{ heading: "Anywhere", entries: ANYWHERE }]
 
 /** What works in an issue list. */
 export const IN_A_LIST: ReadonlyArray<KeymapEntry> = collectionKeymap(
@@ -104,7 +108,7 @@ export const KeysSheet = Html.component({
 	name: "KeysSheet",
 	model: Schema.Struct({ open: Schema.Boolean }),
 	message: KeysSheetMessage,
-	/** the page that is open: "whiteboard" or "design" for an open canvas, which shows its own keys */
+	/** the page that is open, as the sheet's table names it: "issues", "whiteboard", "design", … */
 	props: Schema.Struct({ page: Schema.String }),
 }).make({
 	init: () => ({ open: false }),
