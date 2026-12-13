@@ -266,6 +266,9 @@ const ROWS = {
 	CodeHost: { none: "sessions" },
 	CodeRetry: { none: "sessions" },
 	ChannelCreate: { none: "makes a channel with a name" },
+	Labels: { none: "the workspace's labels: never a conversation's" },
+	LabelCreate: { none: "makes a label with a name and a colour" },
+	LabelEdit: { none: "renames, recolours or archives a label" },
 	DirectStart: {
 		// Cy starting one with Bob opens their own, not Ada and Bob's
 		ask: (api, as) => api.DirectStart({ direct: { id: "dm2", with: [BOB] }, key: "d2" }, as),

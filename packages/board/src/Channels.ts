@@ -143,6 +143,8 @@ export const HISTORY_IN_A_DIRECT = {
 	automation: "never",
 	// no trigger fires on a direct conversation's message (Automations.heard)
 	automation_run: "never",
+	// the workspace's labels: issues carry them, never a conversation
+	label: "never",
 } as const satisfies Record<
 	string,
 	"never" | "held back by itself" | "held back by its channel" | "held back by its message"

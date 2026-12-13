@@ -111,6 +111,9 @@ export const IssueSummary = Schema.Struct({
 	delegate: Schema.NullOr(Schema.String).annotate({
 		description: "The name of the agent doing the issue for its assignee, or null",
 	}),
+	labels: Schema.Array(Schema.String).annotate({
+		description: "The names of the labels it carries, by name",
+	}),
 	archived: Schema.Boolean,
 	updatedAt: Schema.String,
 	url: Schema.String.annotate({ description: "Where a person opens the issue in the app" }),
@@ -687,6 +690,14 @@ export const Acts = {
 		does: 'Have an agent do an issue while its assignee stays responsible: "me" (this agent), an agent\'s id, or its name among connected agents; null to stop. An issue nobody is assigned goes to the person the agent acts for.',
 		input: Schema.Struct({ issue: Key, agent: DelegateName, was: Schema.optional(DelegateName) }),
 	},
+	IssueSetLabels: {
+		does: "Set the labels an issue carries, by name: the whole list, so [] takes them all off. Only labels the workspace has go on; its people make them in the app. `was` is the list you saw; left out, the current one.",
+		input: Schema.Struct({
+			issue: Key,
+			labels: Schema.Array(Schema.String),
+			was: Schema.optional(Schema.Array(Schema.String)),
+		}),
+	},
 	IssueArchive: {
 		does: "Put an issue away. Its number is never reused. Undone by IssueRestore.",
 		input: Schema.Struct({ issue: Key }),
@@ -1257,6 +1268,7 @@ export const COMMANDS = [
 	"IssueSetPriority",
 	"IssueAssign",
 	"IssueDelegate",
+	"IssueSetLabels",
 	"IssueArchive",
 	"IssueRestore",
 	"IssueSetProject",

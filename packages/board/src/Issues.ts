@@ -1,5 +1,6 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { BotId } from "./Bots.ts"
+import { labelIdsOf, LabelIds, LABELS_ON_AN_ISSUE } from "./Labels.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -57,6 +58,7 @@ export const IssueField = Schema.Literals([
 	"original",
 	"parent",
 	"delegate",
+	"labels",
 	"archived",
 ])
 
@@ -64,6 +66,8 @@ export const Issue = Schema.Struct({
 	id: Id,
 	number: Schema.Int,
 	...IssueFields,
+	/** The ids of the labels it carries, sorted; none on a page that meets a board from before them. */
+	labels: Schema.Array(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -100,6 +104,8 @@ export const IssueFilter = Schema.Struct({
 	parent: Schema.optional(Schema.NullOr(Id)),
 	/** Only issues holding words an untrusted bot wrote (true), or only those holding none (false). */
 	outside: Schema.optional(Schema.Boolean),
+	/** Only issues carrying any of these labels, by id. */
+	labels: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(LABELS_ON_AN_ISSUE))),
 	/** Archived issues too. */
 	archived: Schema.optional(Schema.Boolean),
 	/** Words of the title, or a key like KIR-12. */
@@ -137,10 +143,15 @@ export type ImportedIssue = typeof ImportedIssue.Type
 
 const ListedRow = Schema.Struct({
 	...IssueListed.mapFields(({ subIssues: _all, subIssuesDone: _done, ...fields }) => fields).fields,
+	labels: Schema.fromJsonString(Schema.Array(Id)),
 	archived: Flag,
 })
 const Progress = Schema.Struct({ parent: Schema.String, total: Schema.Int, done: Schema.Int })
-const Row = Schema.Struct({ ...Issue.fields, archived: Flag })
+const Row = Schema.Struct({
+	...Issue.fields,
+	labels: Schema.fromJsonString(Schema.Array(Id)),
+	archived: Flag,
+})
 const Ranked = Schema.Struct({
 	...ListedRow.fields,
 	statusRank: Schema.Int,
@@ -226,7 +237,7 @@ const cursorAt = (
 	return old
 }
 const LISTED =
-	"issues.id, number, issues.title, issues.status, issues.priority, assignee, project, original, parent, delegate, issues.archived, issues.created_at AS createdAt, issues.updated_at AS updatedAt"
+	"issues.id, number, issues.title, issues.status, issues.priority, assignee, project, original, parent, delegate, issues.labels, issues.archived, issues.created_at AS createdAt, issues.updated_at AS updatedAt"
 
 /** A key typed as text: "KIR-12", "kir12", "-12" or "12". Any prefix reads, so old links work. */
 /** The issue number a search names outright: "KIR-12" or "12". */
@@ -317,6 +328,12 @@ const whereOf = (filter: IssueFilter, prefix: string) => {
 			where.push(`${field} = ?`)
 			binds.push(value)
 		}
+	}
+	if (filter.labels !== undefined && filter.labels.length > 0) {
+		where.push(
+			"EXISTS (SELECT 1 FROM json_each(issues.labels) WHERE value IN (SELECT value FROM json_each(?)))",
+		)
+		binds.push(JSON.stringify(filter.labels))
 	}
 	if (filter.outside !== undefined) {
 		// the same test as Records.outsideAmong: a field whose latest change came from outside
@@ -431,7 +448,7 @@ export const DUPLICATE_NEEDS_ORIGINAL =
 export const issueType = (sql: Sql): RecordType => ({
 	name: "issue",
 	table: "issues",
-	fields: IssueFields,
+	fields: { ...IssueFields, labels: LabelIds },
 	check: (field, value) => {
 		// a duplicate always names its original: the status comes with marking one, never alone
 		if (field === "status" && value === "duplicate") {
@@ -465,6 +482,18 @@ export const issueType = (sql: Sql): RecordType => ({
 	},
 	checkChange: (issue, field, to) => {
 		const id = String(issue["id"])
+		// a label put on is one the workspace has, live; one archived since may stay where it was
+		if (field === "labels" && typeof to === "string") {
+			const had = labelIdsOf(String(issue["labels"] ?? "[]"))
+			const added = labelIdsOf(to).filter((label) => !had.includes(label))
+			if (
+				added.some(
+					(label) => !any(sql, "SELECT 1 FROM labels WHERE id = ? AND archived = 0", label),
+				)
+			) {
+				throw refusal("NotFound", "There's no label like that to put on it.")
+			}
+		}
 		if (field === "status" && issue["original"] !== null) {
 			throw refusal("IsDuplicate")
 		}
@@ -595,7 +624,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, number, title, description, status, priority, assignee, project, original, parent, delegate, archived, created_at AS createdAt, updated_at AS updatedAt FROM issues WHERE id = ?",
+			"SELECT id, number, title, description, status, priority, assignee, project, original, parent, delegate, labels, archived, created_at AS createdAt, updated_at AS updatedAt FROM issues WHERE id = ?",
 			id,
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
