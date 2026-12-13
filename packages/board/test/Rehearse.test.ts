@@ -1,0 +1,69 @@
+import { assert, describe, it } from "@effect/vitest"
+import { Effect } from "effect"
+import { makeBoard } from "../src/Board.ts"
+import { rehearse } from "../src/Rehearse.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+const ADA = "ada@example.com"
+const ada = (at: number) => person(ADA, at)
+
+/** A small made-up workspace, and its raw database. */
+const workspace = () => {
+	const sql = memory()
+	const made = makeBoard(sql)
+	made.people.join(ADA, "Ada", ada(1))
+	made.projects.create({ id: "p", title: "Launch" }, ada(2), "p")
+	made.issues.file({ id: "a", title: "Write the plan", project: "p" }, ada(3), "a")
+	made.issues.file({ id: "b", title: "Ship it" }, ada(4), "b")
+	made.issues.edit("b", "archived", false, true, ada(5), "b2")
+	made.messages.post({ id: "m", homeType: "issue", home: "a", body: "On it" }, ada(6), "m")
+	made.docs.create({ id: "d", title: "Notes", text: "Hello" }, ada(7), "d")
+	made.docs.create({ id: "f", kind: "design", title: "Home" }, ada(8), "f")
+	made.docs.create({ id: "w", kind: "whiteboard", title: "Flow" }, ada(9), "w")
+	made.whiteboards.change(
+		"w",
+		[{ _tag: "Create", shapes: [{ id: "s", kind: "rect", x: 0, y: 0, w: 10, h: 10 }] }],
+		ada(10),
+		"w1",
+	)
+	return { sql, made }
+}
+
+describe("a deploy rehearsed against a backup", () => {
+	it.effect("reads everything a made-up workspace holds, and finds nothing wrong", () =>
+		Effect.gen(function* () {
+			const { made } = workspace()
+			const { reads, findings } = yield* rehearse(memory(), made.backup(), 100)
+			assert.deepStrictEqual(findings, [])
+			// each record was read by itself, beside the lists
+			assert.isAbove(reads, 60)
+		}),
+	)
+
+	it.effect("names the read, the table and the id of a row this code cannot read", () =>
+		Effect.gen(function* () {
+			const { sql, made } = workspace()
+			// a status no code knows: as a row written by code that is gone would be
+			sql.run("UPDATE issues SET status = 'someday' WHERE id = 'a'")
+			const { findings } = yield* rehearse(memory(), made.backup(), 100)
+			const said = findings.map((finding) => `${finding.read}: ${finding.of}`)
+			assert.include(said, "IssueGet: issues a (number 1)")
+			assert.include(said, "door get: issues a (number 1)")
+			// why names the field, and never what the row holds
+			assert.isFalse(findings.some((finding) => finding.why.includes("someday")))
+			// the row that reads is not blamed for the one that doesn't
+			assert.notInclude(said, "IssueGet: issues b (number 2)")
+			assert.isTrue(
+				findings.some((finding) => finding.read === "IssueGet" && finding.why.includes("status")),
+			)
+		}),
+	)
+
+	it.effect("says so when the backup holds no one to read as", () =>
+		Effect.gen(function* () {
+			const { findings } = yield* rehearse(memory(), makeBoard(memory()).backup(), 100)
+			assert.deepStrictEqual(findings, [{ read: "restore", of: "people", why: "no one is in it" }])
+		}),
+	)
+})
