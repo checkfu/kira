@@ -33,6 +33,8 @@ import type { InboxShows } from "./routes.ts"
 import type { Actor } from "./Issue.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Inbox } from "./ui/uicontext/components/Inbox.ts"
+import { parseInline, plainText } from "./ui/uicontext/components/Blocks.ts"
+import { typedMentions } from "./Mentions.ts"
 import type { InboxItem } from "./ui/uicontext/components/Inbox.core.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ListPageKeys } from "./ui/uicontext/components/CollectionFocus.ts"
@@ -79,6 +81,15 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 }
 
 /** A notice as an inbox row: its subject, what happened, and a link to it. */
+/**
+ * What a message said, as its thread shows it, on one line: a mention by the person's name, a link
+ * by its words, no formatting marks. An excerpt cut mid-way keeps what it can't read as written.
+ */
+export const saidIn = (stored: string, people: ReadonlyArray<Actor>) =>
+	plainText(parseInline(typedMentions(stored, people)))
+		.replaceAll(/\s+/gu, " ")
+		.trim()
+
 const rowOf = (
 	notice: InboxNotice,
 	prefix: string,
@@ -101,7 +112,7 @@ const rowOf = (
 			? { summary: `${notice.excerpt}${notice.count > 1 ? ` · ${notice.count} new` : ""}` }
 			: {
 					summary: whatHappened({ ...notice, via }, nameOf(actors, notice.by)),
-					...(notice.excerpt === null ? {} : { detail: notice.excerpt }),
+					...(notice.excerpt === null ? {} : { detail: saidIn(notice.excerpt, actors) }),
 				}),
 		...(issue ? { prefix: `${prefix}-${notice.number}` } : {}),
 		// it opens beside the inbox, at the message behind it; the panel links to its own page. A kind
