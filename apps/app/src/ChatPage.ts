@@ -100,6 +100,12 @@ const styles = stylex.create({
 	},
 })
 
+/** The outside system a mirrored channel comes from, as its bridge names it ('<system>:<its id there>'). */
+export const mirroredFrom = (bridged: string): string => {
+	const system = bridged.split(":")[0] ?? ""
+	return system === "" ? "outside" : system.charAt(0).toUpperCase() + system.slice(1)
+}
+
 /** How often an open channel says it has been seen, while something in it is new. */
 const SEEN_EVERY = "3 seconds"
 
@@ -343,32 +349,43 @@ export const ChatPage = Html.component({
 										),
 									),
 							),
-							// the bot that hears every top-level message a person posts here naming nobody
-							h.div.attrs(sx(styles.about)).children(
-								h.label
-									.attrs({ for: "channel-listener", ...sx(styles.topic) })
-									.children("Listener"),
-								Select(h, { size: "sm", style: styles.fit })
-									.attrs({ id: "channel-listener", disabled: channel.archived ? "" : undefined })
-									.on("change", ({ value }) => ChatPageMessage.PickedListener({ listener: value }))
-									.children(
-										h.option
-											.key("none")
-											.attrs({ value: "", selected: channel.listener === null ? "" : undefined })
-											.children("Nobody"),
-										bots.map((bot) =>
+							// the bot that hears every top-level message a person posts here naming nobody: none
+							// in a mirrored channel, where only its bridge posts them
+							channel.bridged === null &&
+								h.div.attrs(sx(styles.about)).children(
+									h.label
+										.attrs({ for: "channel-listener", ...sx(styles.topic) })
+										.children("Listener"),
+									Select(h, { size: "sm", style: styles.fit })
+										.attrs({ id: "channel-listener", disabled: channel.archived ? "" : undefined })
+										.on("change", ({ value }) =>
+											ChatPageMessage.PickedListener({ listener: value }),
+										)
+										.children(
 											h.option
-												.key(bot.id)
-												.attrs({
-													value: bot.id,
-													selected: bot.id === channel.listener ? "" : undefined,
-												})
-												.children(`${bot.client} (${nameOf(people, bot.owner)})`),
+												.key("none")
+												.attrs({ value: "", selected: channel.listener === null ? "" : undefined })
+												.children("Nobody"),
+											bots.map((bot) =>
+												h.option
+													.key(bot.id)
+													.attrs({
+														value: bot.id,
+														selected: bot.id === channel.listener ? "" : undefined,
+													})
+													.children(`${bot.client} (${nameOf(people, bot.owner)})`),
+											),
 										),
-									),
-							),
+								),
 						),
-					channel.listener !== null &&
+					channel.bridged !== null &&
+						h.p
+							.attrs(sx(styles.note))
+							.children(
+								`Mirrored from ${mirroredFrom(channel.bridged)}: new messages come from there. Reply in a thread to join in.`,
+							),
+					channel.bridged === null &&
+						channel.listener !== null &&
 						h.p
 							.attrs(sx(styles.note))
 							.children(
@@ -382,7 +399,12 @@ export const ChatPage = Html.component({
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 					ThreadPanel(h, {
 						key: `channel:${channel.id}`,
-						props: { homeType: "channel", home: channel.id, archived: channel.archived },
+						props: {
+							homeType: "channel",
+							home: channel.id,
+							archived: channel.archived,
+							repliesOnly: channel.bridged !== null,
+						},
 					}),
 				),
 			)

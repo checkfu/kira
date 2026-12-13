@@ -129,6 +129,8 @@ export const ThreadPanel = Html.component({
 		homeType: HomeType,
 		home: Schema.String,
 		archived: Schema.Boolean,
+		/** a thread only replies go into: a channel mirrored from outside, where its bridge starts every thread */
+		repliesOnly: Schema.optional(Schema.Boolean),
 		/** in a doc: the words chosen in the text, which the next new comment will be about */
 		spot: Schema.optional(Schema.NullOr(Spot)),
 		/** in a doc: the comments whose quoted words are no longer in the text */
@@ -498,6 +500,7 @@ export const ThreadPanel = Html.component({
 								.children("Cancel"),
 						),
 				!h.props.archived &&
+					(h.props.repliesOnly !== true || replyingTo !== undefined) &&
 					Composer(h, {
 						key: `thread:${h.props.home}`,
 						props: {
