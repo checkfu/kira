@@ -33,7 +33,7 @@ import { placeBetween } from "@kira/board/Body"
 import { ownerOf } from "@kira/board/Instances"
 import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
-import { actionOf, ALIGN_KEYS, textKeyOf, textStyled } from "./Keys.ts"
+import { actionOf, ALIGN_KEYS, heardOnRow, textKeyOf, textStyled } from "./Keys.ts"
 import type { CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Subscription } from "effect/ui"
 import { layerReact } from "@kira/board/CanvasReact"
@@ -2173,9 +2173,9 @@ const DesignPageMade = Html.component({
 						pressed: (pressed) =>
 							pressed.mod && !pressed.alt && pressed.key.toLowerCase() === "d"
 								? DesignPageMessage.PressedDuplicate()
-								: actionOf(pressed) === undefined
-									? undefined
-									: DesignPageMessage.PressedStageKey(pressed),
+								: heardOnRow(pressed)
+									? DesignPageMessage.PressedStageKey(pressed)
+									: undefined,
 					},
 				}),
 				Stage(

@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { actionOf, DESIGN_KEYS, TEXT_KEYS, textStyled } from "../src/design/Keys.ts"
+import { actionOf, DESIGN_KEYS, heardOnRow, TEXT_KEYS, textStyled } from "../src/design/Keys.ts"
 import type { Pressed } from "../src/design/Keys.ts"
 
 // The keys ⌘/ lists on a design: each once, each written as the frame's list reads them.
@@ -34,6 +34,21 @@ describe("a design's keys", () => {
 				/^(?:(?:mod|shift|alt)\+)*(?:[a-z0-9]|f2|[=\-[\].,]|backspace|escape|enter|left|right|up|down)$/u,
 			)
 		}
+	})
+
+	it("leaves the tools' letters to the page on a layer's row, and answers the canvas's keys there", () => {
+		for (const [key, code] of [
+			["f", "KeyF"],
+			["t", "KeyT"],
+			["r", "KeyR"],
+			["o", "KeyO"],
+		] as const) {
+			assert.isFalse(heardOnRow(press(key, code)), key)
+		}
+		assert.isTrue(heardOnRow(press("Backspace", "Backspace")))
+		assert.isTrue(heardOnRow(press("A", "KeyA", { shift: true })))
+		assert.isTrue(heardOnRow(press("5", "Digit5")))
+		assert.isFalse(heardOnRow(press("q", "KeyQ")))
 	})
 
 	it("sets text styles by their keys, from what the layer keeps and what it is drawn with", () => {
