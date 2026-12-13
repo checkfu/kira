@@ -44,7 +44,7 @@ export const fonts = [
 ] as const
 
 export const boardStyle: DrawStyle = {
-	stroke: "#1E1E1E", fill: null, strokeWidth: 2, dash: "solid", fontSize: 20, sticky: "#FFEC99", route: "curved",
+	stroke: "#1E1E1E", fill: null, strokeWidth: 2, dash: "solid", fontSize: 20, sticky: "#FFEC99", route: "straight",
 	fillStyle: "hachure", opacity: 1, font: sketchFonts.hand, startHead: "none", endHead: "arrow",
 }
 
