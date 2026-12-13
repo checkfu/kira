@@ -28,6 +28,7 @@ import {
 	settledAs,
 } from "../Kira.ts"
 import { DOC_BLOCKS } from "../DocBlocks.ts"
+import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { Caret, drawnCarets, pointed, present } from "./Carets.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
@@ -258,6 +259,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	ClearedWords: {},
 	/** a comment's words in the text, or its quote in the list, was pressed */
 	OpenedComment: { id: Schema.String },
+	/** a card, a doc named in the text, or a link Mod+clicked: followed as a link would be */
+	Followed: { href: Schema.String },
 	/** words in a block someone else changed too: the reader's go in place of the other's */
 	KeptMine: {},
 	/** or the other's are drawn, and the reader's are shown to copy until dismissed */
@@ -686,6 +689,7 @@ export const DocBody = Html.component({
 			},
 			DismissedMine: () => $.evolve({ letGo: null }),
 			OpenedComment: ({ id }) => $.evolve({ comment: (open) => (open === id ? null : id) }),
+			Followed: ({ href }) => $.run(FollowLink.make({ href }).pipe(Command.asNoop)),
 			// moving to another page waits for the save: the move is run again once the text is kept
 			Leaving: ({ attempt }) => save(attempt),
 			// the text as it is here now, with the docs inside it read and added by the command
@@ -930,6 +934,9 @@ export const DocBody = Html.component({
 				: undefined
 		// the other docs a line may name, from the list the sidebar already holds
 		const projects = projectsOf(h.queries.projects)
+		const listed = h.queries.docs._tag === "Success" ? h.queries.docs.value : []
+		// each doc's title now: a doc named in the text is drawn by it, after a rename too
+		const titles = new Map(listed.map((doc) => [doc.id, doc.title === "" ? "Untitled" : doc.title]))
 		const docCards =
 			h.queries.docs._tag === "Success"
 				? new Map(
@@ -1060,17 +1067,30 @@ export const DocBody = Html.component({
 							pictures,
 						),
 						people,
+						titles,
 					),
-					// @ names a member: the text keeps their address, and the board tells them
+					// @ names a member: the text keeps their address, and the board tells them. @ and [[
+					// name another doc: the text keeps a link to it
 					mentions: !props.archived,
-					mentionOptions: people
-						.filter((person) => person.state === "active")
-						.map((person) => ({
-							kind: "person",
-							id: person.email,
-							label: person.name,
-							detail: person.email,
-						})),
+					mentionOptions: [
+						...people
+							.filter((person) => person.state === "active")
+							.map((person) => ({
+								kind: "person",
+								id: person.email,
+								label: person.name,
+								detail: person.email,
+							})),
+						...listed
+							.filter((doc) => doc.kind === "doc" && !doc.archived && doc.id !== props.id)
+							.map((doc) => ({
+								kind: "page",
+								id: doc.id,
+								label: titles.get(doc.id) ?? "Untitled",
+								href: docHref(doc.id),
+								detail: "Doc",
+							})),
+					],
 					// nothing is typed until the items are here: a block must belong to one
 					readOnly: props.archived || model.held === null,
 					emptyPlaceholder: "Write something, or press / for blocks",
@@ -1135,6 +1155,12 @@ export const DocBody = Html.component({
 					RequestedAction: ({ action, range }) =>
 						action === "comment" ? DocBodyMessage.ChoseWords({ range }) : undefined,
 					RequestedOpenComment: ({ comment }) => DocBodyMessage.OpenedComment({ id: comment }),
+					RequestedOpenLink: ({ href }) => DocBodyMessage.Followed({ href }),
+					// a person named has no page to open; a doc named does
+					RequestedOpenMention: ({ mention }) =>
+						mention.href === undefined
+							? undefined
+							: DocBodyMessage.Followed({ href: mention.href }),
 				}),
 			}),
 			// a doc is a page: its comments are there once it has some, or when asked for
