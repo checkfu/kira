@@ -22,6 +22,9 @@ const titleOfPrompt = (prompt: string): string => {
 }
 
 /** The door's commands: what `act` runs, one case a command. */
+/** A count of shapes, in words. */
+const shapesCounted = (count: number) => `${count} ${count === 1 ? "shape" : "shapes"}`
+
 export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 	const {
 		keyOf,
@@ -748,8 +751,8 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 								throw refusal(
 									"NotAllowedHere",
 									each === shape
-										? `The shape ${shape} is a ${String(kind)}: that kind is a person's to take off the whiteboard, since it could not be brought back.`
-										: `The shape ${shape} holds ${each}, a ${String(kind)}: that kind is a person's to take off the whiteboard, since it could not be brought back.`,
+										? `The shape ${shape} is a ${String(kind)}: that kind is a person's to take off the whiteboard.`
+										: `The shape ${shape} holds ${each}, a ${String(kind)}: that kind is a person's to take off the whiteboard.`,
 								)
 							}
 						}
@@ -1386,9 +1389,19 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				}
 				const undone = board.undo(given.change, call.actor, key)
 				const done =
-					undone.left === undefined || undone.left === 0
-						? `Undid change ${given.change}`
-						: `Undid change ${given.change} where it still stood; ${undone.left} changed since ${undone.left === 1 ? "was" : "were"} left`
+					undone.putBack !== undefined
+						? // a whiteboard's step: always said how much of it went back
+							`Undid change ${given.change}: ${shapesCounted(undone.putBack)} put back${
+								(undone.left ?? 0) === 0
+									? ""
+									: `; ${shapesCounted(undone.left ?? 0)} changed since ${undone.left === 1 ? "was" : "were"} left`
+							}`
+						: undone.left === undefined || undone.left === 0
+							? `Undid change ${given.change}`
+							: `Undid change ${given.change} where it still stood; ${undone.left} changed since ${undone.left === 1 ? "was" : "were"} left`
+				if (undone.type === "doc") {
+					return { done, doc: undone.record }
+				}
 				if (undone.type === "project") {
 					return { done, project: undone.record }
 				}
