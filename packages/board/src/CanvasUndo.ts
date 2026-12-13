@@ -151,6 +151,17 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 				before: after.master ?? "",
 			})
 		}
+		if (before.link !== after.link) {
+			sets.push({
+				id: id("layer"),
+				_tag: "SetLayer",
+				layer: after.id,
+				slot: "link",
+				value: before.link ?? "",
+				strict: true,
+				before: after.link ?? "",
+			})
+		}
 		if (before.textStyle !== after.textStyle) {
 			named.push({
 				id: id("layer"),
