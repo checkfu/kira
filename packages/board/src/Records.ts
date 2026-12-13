@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { importKeys } from "./Imports.ts"
+import { batchKeys, importKeys } from "./Imports.ts"
 import { refusal } from "./Refused.ts"
 import { rows, stored, Value } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -562,7 +562,7 @@ export const makeRecords = (
 						readonly until: number
 				  }
 				| { readonly undo: string }
-				| { readonly import: string },
+				| { readonly import: string; readonly batch?: number | undefined },
 		): ReadonlyArray<Change> =>
 			"import" in group
 				? rows(
@@ -573,7 +573,9 @@ export const makeRecords = (
 						 WHERE key >= ?1 AND key < ?2 AND undoes IS NULL AND field != 'purged'
 						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
 						 ORDER BY seq DESC LIMIT 1000`,
-						...importKeys(group.import),
+						...(group.batch === undefined
+							? importKeys(group.import)
+							: batchKeys(group.import, group.batch)),
 					)
 				: "undo" in group
 					? rows(

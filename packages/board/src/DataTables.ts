@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import type { Records, RecordType, Row as StoredRow } from "./Records.ts"
-import { refusal } from "./Refused.ts"
+import { batchKeys } from "./Imports.ts"
+import { isRefused, refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Id, Title } from "./Values.ts"
@@ -26,6 +27,9 @@ export const CELL_TEXT = 10_000
 export const CELLS_A_WRITE = 50
 /** The most characters a row's cells take together, as stored. */
 export const CELLS_A_ROW = 200_000
+/** The most rows an import writes in one go. */
+export const ROWS_A_BATCH = 1000
+
 /** The most choices a field offers. */
 export const CHOICES_A_FIELD = 100
 
@@ -542,7 +546,7 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 			}),
 		)
 
-	return {
+	const made = {
 		get: readTable,
 		row: readRow,
 
@@ -859,6 +863,80 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 				next: found.length > take && last !== undefined ? `${last.createdAt}:${last.id}` : null,
 			}
 		},
+
+		/**
+		 * Checks rows bound for a table before any is written: each must be cells its fields take,
+		 * and all of them must fit. Refused whole, with the first bad row named, counted from 1.
+		 */
+		checkRows: (tableId: string, list: ReadonlyArray<unknown>): ReadonlyArray<Cells> => {
+			const home = readTable(tableId)
+			if (home === undefined) {
+				throw refusal("NotFound", "There's no such table.")
+			}
+			if (home.archived) {
+				throw refusal("Archived")
+			}
+			if (list.length === 0) {
+				throw refusal("BadInput", "There are no rows in it.")
+			}
+			const held =
+				rows(
+					sql,
+					Schema.Struct({ count: Schema.Int }),
+					"SELECT COUNT(*) AS count FROM data_rows WHERE table_id = ?",
+					tableId,
+				)[0]?.count ?? 0
+			if (held + list.length > ROWS_A_TABLE) {
+				throw refusal(
+					"BadInput",
+					`A table has at most ${ROWS_A_TABLE.toLocaleString("en")} rows: this one has room for ${Math.max(ROWS_A_TABLE - held, 0).toLocaleString("en")} more.`,
+				)
+			}
+			return list.map((cells, at) => {
+				const row = `Row ${(at + 1).toLocaleString("en")}`
+				if (!Schema.is(Cells)(cells)) {
+					throw refusal("BadInput", `${row} isn't a row of cells.`)
+				}
+				try {
+					checkCells(sql, home.fields, {}, cells)
+				} catch (error) {
+					throw isRefused(error) ? refusal("BadInput", `${row}: ${error.message}`) : error
+				}
+				if (cellsText(cells).length > CELLS_A_ROW) {
+					throw refusal("BadInput", `${row} holds too much.`)
+				}
+				return cells
+			})
+		},
+
+		/**
+		 * One batch of an import's rows, in one go: each row's id and key come from the import and
+		 * its place, so a batch written again adds nothing twice. The batch's changes share the key
+		 * range `import:<id>:batch:<n>:`, one group to undo; the import's whole range takes it all.
+		 */
+		// The import job's alone: it checked every row at the start, and checks each again here.
+		addBatch: (
+			importId: string,
+			tableId: string,
+			batch: number,
+			list: ReadonlyArray<Cells>,
+			actor: Actor,
+		): number =>
+			sql.atomically(() => {
+				let added = 0
+				list.forEach((cells, at) => {
+					const place = batch * ROWS_A_BATCH + at + 1
+					const id = `${importId}-r${place}`
+					const fresh = readRow(id) === undefined
+					made.addRow(
+						{ id, table: tableId, cells },
+						actor,
+						`${batchKeys(importId, batch)[0]}${place}`,
+					)
+					added += fresh ? 1 : 0
+				})
+				return added
+			}),
 	}
+	return made
 }
-export type DataTables = ReturnType<typeof makeDataTables>

@@ -15,6 +15,7 @@ import { DatabaseSync } from "node:sqlite"
 import { CONFIRM_WITHIN, keyName, makeImportJob, SourceError } from "../src/ImportJob.ts"
 import type { JobStore, Next, SourcePage, TrackerSource } from "../src/ImportJob.ts"
 import { makeImportRoutes } from "../src/ImportRoutes.ts"
+import { makeRowsImport } from "../src/RowsImport.ts"
 import { chatSource } from "../src/ChatExport.ts"
 import { githubApi } from "../src/GitHubApi.ts"
 import { workspaceSource } from "../src/WorkspaceExport.ts"
@@ -179,10 +180,21 @@ const setUp = (more: Record<string, (key: string) => TrackerSource | undefined> 
 		name === "tracker" ? Option.some(source) : Option.fromNullishOr(more[name]?.(key))
 	const job = makeImportJob(board, store, sourceFor)
 	const nudged: Array<string> = []
-	const route = makeImportRoutes(board, job, sourceFor, (id) =>
-		Effect.sync(() => {
-			nudged.push(id)
-		}),
+	// rows for a table: uploads by where they are kept
+	const uploads = new Map<string, Uint8Array>()
+	const rowsJob = makeRowsImport(board, store, {
+		blobOf: (file) => board.imports.heldBlob(file),
+		read: (blob) => Effect.succeed(uploads.get(blob) ?? null),
+	})
+	const route = makeImportRoutes(
+		board,
+		job,
+		sourceFor,
+		(id) =>
+			Effect.sync(() => {
+				nudged.push(id)
+			}),
+		rowsJob,
 	)
 	const start = (headers: Record<string, string>, body: string) =>
 		Effect.map(
@@ -212,7 +224,7 @@ const setUp = (more: Record<string, (key: string) => TrackerSource | undefined> 
 			}
 			return asked
 		})
-	return { sql, board, kept, script, start, run, nudged, job }
+	return { sql, board, kept, script, start, run, nudged, job, uploads, store, rowsJob }
 }
 
 const BODY = JSON.stringify({ id: "i1", source: "tracker", key: KEY })
@@ -735,6 +747,103 @@ describe("a GitHub import with a token", () => {
 			assert.isFalse(everything(sql).includes(TOKEN))
 			assert.isFalse(JSON.stringify(failed).includes(TOKEN))
 			assert.isFalse(lines.some((line) => line.includes(TOKEN)))
+		}),
+	)
+})
+
+/** Table t1, and an upload of rows as JSON, held by the file's id. */
+const withRows = (list: ReadonlyArray<unknown>) => {
+	const made = setUp()
+	const { board, uploads } = made
+	board.tables.create({ id: "t1", title: "Leads" }, person(ADA, 1), "k-t1")
+	board.tables.addField("t1", { id: "f_name", name: "Name", kind: "text" }, person(ADA, 2), "k-f1")
+	board.tables.addField(
+		"t1",
+		{ id: "f_size", name: "Size", kind: "number" },
+		person(ADA, 3),
+		"k-f2",
+	)
+	const bytes = new TextEncoder().encode(JSON.stringify(list))
+	board.files.begin(
+		{
+			id: "f1",
+			name: "rows.json",
+			kind: "application/json",
+			size: bytes.length,
+			digest: "0".repeat(64),
+		},
+		"blob-f1",
+		person(ADA, 4),
+	)
+	uploads.set("blob-f1", bytes)
+	return made
+}
+const body = JSON.stringify({ id: "i1", source: "table-rows", key: "f1", target: "t1" })
+const many = (count: number) =>
+	Array.from({ length: count }, (_, at) => ({ f_name: `Lead ${at + 1}`, f_size: at }))
+
+describe("rows for a table, from the person's own upload", () => {
+	it.effect(
+		"checks every row at the start, then writes a batch a wake, going on after a restart",
+		() =>
+			Effect.gen(function* () {
+				const { board, start, store, uploads } = withRows(many(2500))
+				assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, body), 200)
+				assert.deepStrictEqual(
+					[
+						board.imports.get("i1")?.state,
+						board.imports.get("i1")?.total,
+						board.imports.get("i1")?.target,
+					],
+					["running", 2500, "t1"],
+				)
+				const first = makeRowsImport(board, store, {
+					blobOf: (file) => board.imports.heldBlob(file),
+					read: (blob) => Effect.succeed(uploads.get(blob) ?? null),
+				})
+				assert.strictEqual((yield* first.step("i1", 100))._tag, "Now")
+				assert.strictEqual(board.imports.get("i1")?.done, 1000)
+				// the object restarts: a new job reads where the import stands from the board
+				const again = makeRowsImport(board, store, {
+					blobOf: (file) => board.imports.heldBlob(file),
+					read: (blob) => Effect.succeed(uploads.get(blob) ?? null),
+				})
+				assert.strictEqual((yield* again.step("i1", 101))._tag, "Now")
+				assert.strictEqual((yield* again.step("i1", 102))._tag, "Idle")
+				assert.deepStrictEqual(
+					[
+						board.imports.get("i1")?.state,
+						board.imports.get("i1")?.done,
+						board.imports.get("i1")?.counts,
+					],
+					["done", 2500, { rows: 2500 }],
+				)
+				assert.strictEqual(board.tables.get("t1")?.rows, 2500)
+				assert.strictEqual(board.tables.row("i1-r1001")?.cells["f_name"], "Lead 1001")
+				// one batch undoes as one group
+				board.undoGroups.run({ import: "i1", batch: 1 }, person(ADA, 200), "k-undo")
+				assert.strictEqual(board.tables.get("t1")?.rows, 1500)
+			}),
+	)
+
+	it.effect("refuses a file with a bad row whole, naming it, and writes nothing", () =>
+		Effect.gen(function* () {
+			const list = many(50).map((row, at) => (at === 36 ? { ...row, f_size: "lots" } : row))
+			const { board, start, kept } = withRows(list)
+			assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, body), 400)
+			const ended = board.imports.get("i1")
+			assert.strictEqual(ended?.state, "failed")
+			assert.match(ended?.why ?? "", /^Row 37: /u)
+			assert.strictEqual(board.tables.get("t1")?.rows, 0)
+			assert.isUndefined(kept.get(keyName("i1")))
+		}),
+	)
+
+	it.effect("goes only into a table that is there", () =>
+		Effect.gen(function* () {
+			const { start } = withRows(many(1))
+			const gone = JSON.stringify({ id: "i2", source: "table-rows", key: "f1", target: "nope" })
+			assert.strictEqual(yield* start({ [ACTOR_HEADER]: ADA }, gone), 404)
 		}),
 	)
 })

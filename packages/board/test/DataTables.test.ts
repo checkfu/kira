@@ -419,3 +419,49 @@ describe("a person's open rows", () => {
 		)
 	})
 })
+
+describe("rows brought in from an upload", () => {
+	it("are checked whole before any is written, the first bad row named", () => {
+		const { tables } = tasks()
+		refused(
+			"BadInput",
+			() => tables.checkRows("t1", [{ f_name: "Fine" }, { f_size: "three" }, { f_size: "four" }]),
+			"Row 2:",
+		)
+		refused(
+			"BadInput",
+			() => tables.checkRows("t1", [{ f_name: "Fine" }, "not a row"]),
+			"Row 2 isn't",
+		)
+		refused("BadInput", () => tables.checkRows("t1", []))
+		refused("NotFound", () => tables.checkRows("nope", [{}]))
+		assert.strictEqual(tables.checkRows("t1", [{ f_name: "A" }, { f_size: 2 }]).length, 2)
+	})
+
+	it("are written a batch at a time, a batch written again adds nothing, and a batch undoes as one", () => {
+		const { tables, imports, undoGroups } = tasks()
+		imports.start("i1", "table-rows", person(ADA, 50), undefined, "t1")
+		const batch = [{ f_name: "One" }, { f_name: "Two" }]
+		assert.strictEqual(tables.addBatch("i1", "t1", 0, batch, person(ADA, 51)), 2)
+		assert.strictEqual(tables.addBatch("i1", "t1", 0, batch, person(ADA, 52)), 0)
+		assert.strictEqual(tables.addBatch("i1", "t1", 1, [{ f_name: "Three" }], person(ADA, 53)), 1)
+		assert.strictEqual(tables.row("i1-r1001")?.cells["f_name"], "Three")
+		assert.strictEqual(tables.rows("t1", { take: 10 }).rows.length, 4)
+		undoGroups.run({ import: "i1", batch: 0 }, person(ADA, 60), "k-undo-b0")
+		assert.deepStrictEqual(
+			tables.rows("t1", { take: 10 }).rows.map((row) => row.id),
+			["r1", "i1-r1001"],
+		)
+	})
+
+	it("go only into a table, named at the start", () => {
+		const { imports } = tasks()
+		refused("BadInput", () => imports.start("i2", "table-rows", person(ADA, 50)))
+		refused("BadInput", () => imports.start("i3", "tracker", person(ADA, 50), undefined, "t1"))
+		refused("NotFound", () => imports.start("i4", "table-rows", person(ADA, 50), undefined, "gone"))
+		assert.strictEqual(
+			imports.start("i5", "table-rows", person(ADA, 50), undefined, "t1").target,
+			"t1",
+		)
+	})
+})

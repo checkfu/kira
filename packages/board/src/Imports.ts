@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { UPLOAD_LASTS } from "./Files.ts"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -15,6 +15,9 @@ import type { Actor } from "./Values.ts"
 
 /** Where an import comes from: lower-case letters, digits and dashes. */
 export const ImportSource = Schema.String.check(Schema.isPattern(/^[a-z0-9-]{1,40}$/u))
+
+/** Rows for one of the workspace's tables, from the person's own upload. */
+export const TABLE_ROWS = "table-rows"
 
 export const ImportState = Schema.Literals(["uploaded", "running", "done", "failed", "stopped"])
 export type ImportState = typeof ImportState.Type
@@ -61,6 +64,8 @@ export const Import = Schema.Struct({
 	counts: ImportCounts,
 	/** Why it failed, in plain words. */
 	why: Schema.NullOr(Schema.String),
+	/** What it brings rows into: a table, for rows; null for an import from another tool. */
+	target: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	startedAt: Schema.Int,
 	endedAt: Schema.NullOr(Schema.Int),
 })
@@ -74,10 +79,14 @@ const Row = Schema.Struct({
 	counts: Schema.fromJsonString(ImportCounts),
 })
 const COLUMNS =
-	"id, source, by, state, done, total, offered, people, ticked, counts, why, started_at AS startedAt, ended_at AS endedAt"
+	"id, source, by, state, done, total, offered, people, ticked, counts, why, target, started_at AS startedAt, ended_at AS endedAt"
 
 /** The first and the first-after keys of an import's changes: a range the unique key index reads. */
 export const importKeys = (id: string) => [`import:${id}:`, `import:${id};`] as const
+
+/** The same for one batch of an import's rows: the group that undoes that batch alone. */
+export const batchKeys = (id: string, batch: number) =>
+	[`import:${id}:batch:${batch}:`, `import:${id}:batch:${batch};`] as const
 
 /** Which states each state may move to. */
 const NEXT: ReadonlyMap<ImportState, ReadonlyArray<ImportState>> = new Map([
@@ -138,7 +147,7 @@ export const makeImports = (sql: Sql) => {
 		 * file names the person's own upload, not yet attached, from the last hour: the import holds
 		 * it while it runs.
 		 */
-		start: (id: string, source: string, actor: Actor, file?: string): Import => {
+		start: (id: string, source: string, actor: Actor, file?: string, target?: string): Import => {
 			personOnly("Import", actor)
 			if (!Schema.is(Id)(id) || !Schema.is(ImportSource)(source)) {
 				throw refusal("BadInput")
@@ -149,6 +158,16 @@ export const makeImports = (sql: Sql) => {
 					throw refusal("IdTaken")
 				}
 				return before
+			}
+			// rows go into a table, named at the start; nothing else names one
+			if ((source === TABLE_ROWS) !== (target !== undefined)) {
+				throw refusal("BadInput", "Rows go into a table, and only rows do.")
+			}
+			if (
+				target !== undefined &&
+				!any(sql, "SELECT 1 FROM data_tables WHERE id = ? AND archived = 0", target)
+			) {
+				throw refusal("NotFound", "There's no such table.")
 			}
 			if (
 				file !== undefined &&
@@ -163,12 +182,13 @@ export const makeImports = (sql: Sql) => {
 				throw refusal("NotFound", "That upload is gone, or not yours. Upload it again.")
 			}
 			sql.run(
-				"INSERT INTO imports (id, source, by, state, started_at, file) VALUES (?, ?, ?, 'uploaded', ?, ?)",
+				"INSERT INTO imports (id, source, by, state, started_at, file, target) VALUES (?, ?, ?, 'uploaded', ?, ?, ?)",
 				id,
 				source,
 				actor.by,
 				actor.at,
 				file ?? null,
+				target ?? null,
 			)
 			return existing(id)
 		},

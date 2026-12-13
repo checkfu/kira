@@ -16,6 +16,7 @@ import {
 	RowsOf,
 	SetCells,
 	RereadRows,
+	StartRowsImport,
 	TableOf,
 } from "./Kira.ts"
 import { isMember } from "./Members.ts"
@@ -29,7 +30,8 @@ import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { DataGrid } from "./ui/uicontext/components/DataGrid.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
-import { Input, Select } from "./ui/uicontext/components/FormControls.ts"
+import { pastedRows } from "./PastedRows.ts"
+import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -152,6 +154,11 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	MovedCard: { item: Schema.String, field: Schema.String, to: Schema.String },
 	Went: {},
 	AskedMore: {},
+	OpenedPaste: {},
+	TypedPaste: { value: Schema.String },
+	ClosedPaste: {},
+	SubmittedPaste: {},
+	PasteStarted: { count: Schema.Int, error: Schema.NullOr(Schema.String) },
 })
 
 const styles = stylex.create({
@@ -272,6 +279,11 @@ export const TablePage = Html.component({
 		focus: Schema.NullOr(Schema.String),
 		form: Schema.NullOr(FieldForm),
 		error: Schema.NullOr(Schema.String),
+		/** rows being pasted, as written; null when the paste dialog is shut */
+		paste: Schema.NullOr(Schema.String),
+		pasting: Schema.Boolean,
+		/** what the last paste started */
+		pasteNote: Schema.NullOr(Schema.String),
 	}),
 	message: TablePageMessage,
 	queries: {
@@ -280,7 +292,16 @@ export const TablePage = Html.component({
 		people: { query: People, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ view: null, outcomes: [], focus: null, form: null, error: null }),
+	init: () => ({
+		view: null,
+		outcomes: [],
+		focus: null,
+		form: null,
+		error: null,
+		paste: null,
+		pasting: false,
+		pasteNote: null,
+	}),
 	update: ($, message) => {
 		const table: DataTable | undefined = Option.getOrUndefined(AsyncResult.value($.queries.table))
 		const settle = (request: string, outcome: Outcome) => [
@@ -455,6 +476,32 @@ export const TablePage = Html.component({
 							}).pipe(fieldDone),
 						)
 			},
+			OpenedPaste: () => $.evolve({ paste: "", pasteNote: null }),
+			TypedPaste: ({ value }) => $.evolve({ paste: value }),
+			ClosedPaste: () => $.evolve({ paste: null }),
+			SubmittedPaste: () => {
+				const rows =
+					table === undefined || $.model.paste === null
+						? []
+						: pastedRows($.model.paste, table.fields).rows
+				return rows.length === 0 || $.model.pasting
+					? $.model
+					: $.evolve({ pasting: true, pasteNote: null }).run(
+							StartRowsImport.make({ table: $.props.id, rows }).pipe(
+								Command.map(({ error }) =>
+									TablePageMessage.PasteStarted({ count: rows.length, error }),
+								),
+							),
+						)
+			},
+			PasteStarted: ({ count, error }) =>
+				error === null
+					? $.evolve({
+							paste: null,
+							pasting: false,
+							pasteNote: `Bringing in ${count.toLocaleString("en")} ${count === 1 ? "row" : "rows"}: they show here a thousand at a time.`,
+						})
+					: $.evolve({ pasting: false, error }),
 			AskedMore: () =>
 				Option.getOrUndefined(AsyncResult.value($.queries.rows))?.more._tag === "Available"
 					? $.set($.model).loadMore("rows")
@@ -491,6 +538,10 @@ export const TablePage = Html.component({
 		const rows = loaded?.items ?? []
 		const form = model.form
 		const retired = table.fields.filter((field) => field.retired)
+		const pasted =
+			model.paste === null || model.paste.trim() === ""
+				? null
+				: pastedRows(model.paste, table.fields)
 		// a table with a status field may be drawn as a board, a column for each of its choices
 		const status = live.find((field) => field.kind === "status")
 		const person = live.find((field) => field.kind === "person")
@@ -563,23 +614,59 @@ export const TablePage = Html.component({
 								}),
 							}),
 						),
-				(loaded?.more._tag === "Available" || retired.length > 0) &&
-					h.div.attrs(sx(styles.foot)).children(
-						loaded?.more._tag === "Available" &&
-							Button(h, { size: "sm" })
-								.on("click", TablePageMessage.AskedMore())
-								.children("Show more rows"),
-						retired.length > 0 && h.span.attrs(sx(styles.retired)).children("Retired:"),
-						retired.map((field) =>
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.key(field.id)
-								.attrs({ "aria-label": `Restore ${field.name}` })
-								.on("click", TablePageMessage.Restored({ field: field.id }))
-								.children(`${field.name}, restore`),
-						),
+				model.pasteNote !== null && InlineNotice(h, { tone: "info", text: model.pasteNote }),
+				h.div.attrs(sx(styles.foot)).children(
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", TablePageMessage.OpenedPaste())
+						.children("Paste rows"),
+					loaded?.more._tag === "Available" &&
+						Button(h, { size: "sm" })
+							.on("click", TablePageMessage.AskedMore())
+							.children("Show more rows"),
+					retired.length > 0 && h.span.attrs(sx(styles.retired)).children("Retired:"),
+					retired.map((field) =>
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.key(field.id)
+							.attrs({ "aria-label": `Restore ${field.name}` })
+							.on("click", TablePageMessage.Restored({ field: field.id }))
+							.children(`${field.name}, restore`),
 					),
+				),
 			),
 			Dialog(h, {
+				key: "paste",
+				open: model.paste !== null,
+				onOpenChange: () => TablePageMessage.ClosedPaste(),
+				title: "Paste rows",
+				children: h.div.attrs(sx(styles.form)).children(
+					h.p
+						.attrs(sx(record.muted))
+						.children(
+							"Copy rows from a spreadsheet and paste them here. A first line with the fields' names says which column is which; without one, the columns go in the fields' order.",
+						),
+					Textarea(h)
+						.attrs({ "aria-label": "Rows", rows: "10", value: model.paste ?? "" })
+						.on("input", ({ value }) => TablePageMessage.TypedPaste({ value })),
+					pasted !== null &&
+						h.p
+							.attrs(sx(record.muted))
+							.children(
+								`${pasted.rows.length.toLocaleString("en")} ${pasted.rows.length === 1 ? "row" : "rows"} into ${pasted.columns.map((field) => field.name).join(", ") || "no fields"}${pasted.unknown.length === 0 ? "" : `; left out: ${pasted.unknown.join(", ")}`}.`,
+							),
+				),
+				footer: [
+					Button(h, {}).on("click", TablePageMessage.ClosedPaste()).children("Cancel"),
+					Button(h)
+						.attrs({
+							disabled:
+								pasted === null || pasted.rows.length === 0 || model.pasting ? "" : undefined,
+						})
+						.on("click", TablePageMessage.SubmittedPaste())
+						.children("Bring them in"),
+				],
+			}),
+			Dialog(h, {
+				key: "field",
 				open: form !== null,
 				onOpenChange: () => TablePageMessage.ClosedField(),
 				title: form?.field === null ? "Add a field" : "Rename field",
