@@ -155,9 +155,17 @@ export const opsFor = (
 	const ops: Array<Op> = []
 	const has = new Map(held.items.map((item) => [item.id, item]))
 	const before = new Map(held.items.map((item, index) => [item.id, held.items[index - 1]?.id]))
-	const set = (item: string, slot: Op["slot"], was: string, to: string) => {
+	const set = (item: string, slot: Op["slot"], was: string, to: string, strict = false) => {
 		if (was !== to) {
-			ops.push({ id: makeId(), item, action: "set", slot, before: was, after: to })
+			ops.push({
+				id: makeId(),
+				item,
+				action: "set",
+				slot,
+				before: was,
+				after: to,
+				...(strict ? { strict: true } : {}),
+			})
 		}
 	}
 	let place = ""
@@ -195,7 +203,9 @@ export const opsFor = (
 			set(item.id, "place", had.place, moved)
 			place = moved
 		}
-		set(item.id, "content", had.content, item.content)
+		// strict: words someone else changed since this page read them are not written over.
+		// The board answers Changed, and the page asks its reader (see `clashes`).
+		set(item.id, "content", had.content, item.content, true)
 		set(item.id, "gap", had.gap, gap)
 	})
 	const kept = new Set(want.map((item) => item.id))
@@ -253,6 +263,107 @@ export const tookOf = (
 		}),
 	)
 	return Object.fromEntries(Object.entries(sent.words).filter(([item]) => !left.has(item)))
+}
+
+/** The reader's blocks of each item, by the item's id. */
+const blocksByOwner = (blocks: ReadonlyArray<Block>, owners: Owners) => {
+	const mine = new Map<string, Array<Block>>()
+	for (const block of blocks) {
+		const owner = owners[block.id]
+		if (owner !== undefined) {
+			mine.set(owner, [...(mine.get(owner) ?? []), block])
+		}
+	}
+	return mine
+}
+
+/** An item two people changed: the words the board has for it now, which are someone else's. */
+export const Clashes = Schema.Record(Schema.String, Schema.String)
+export type Clashes = typeof Clashes.Type
+
+/**
+ * The items the reader and someone else both changed, each with the other's words. An item
+ * clashes when the reader's blocks no longer say what the page last agreed with the board
+ * (`agreed`), the board's words are no longer those either, and the two do not say the same.
+ * Sending the reader's would replace the other's whole, and drawing the board's would take the
+ * reader's off their own page: neither is done until the reader chooses. An item that clashed
+ * before (`before`) still does while the reader's words differ from the board's.
+ */
+export const clashes = (
+	blocks: ReadonlyArray<Block>,
+	owners: Owners,
+	agreed: ReadonlyMap<string, string>,
+	now: Held,
+	before: Clashes = {},
+): Clashes => {
+	const mine = blocksByOwner(blocks, owners)
+	const found: Record<string, string> = {}
+	for (const item of now.items) {
+		const local = mine.get(item.id)
+		if (local === undefined) {
+			continue
+		}
+		const typed = contentOf(local)
+		const theirs = asEdited(item.content)
+		if (typed === theirs) {
+			continue
+		}
+		const was = agreed.get(item.id)
+		const fresh = was !== undefined && typed !== asEdited(was) && theirs !== asEdited(was)
+		if (fresh || before[item.id] !== undefined) {
+			found[item.id] = item.content
+		}
+	}
+	return found
+}
+
+/** The reader's words for the items that clash, as the editor would write them: shown, to copy, when they take the other's. */
+export const wordsOf = (
+	blocks: ReadonlyArray<Block>,
+	owners: Owners,
+	items: ReadonlyArray<string>,
+): string => {
+	const mine = blocksByOwner(blocks, owners)
+	return items
+		.flatMap((item) => {
+			const local = mine.get(item)
+			return local === undefined ? [] : [contentOf(local)]
+		})
+		.join("\n\n")
+}
+
+/** The page with the board's words drawn for the items named, in place of the reader's. */
+export const withTheirs = (
+	blocks: ReadonlyArray<Block>,
+	owners: Owners,
+	now: Held,
+	items: ReadonlyArray<string>,
+): Page => {
+	const theirs = new Map(
+		now.items.filter((item) => items.includes(item.id)).map((item) => [item.id, item]),
+	)
+	const drawnFor = new Set<string>()
+	const next: Array<Block> = []
+	const nextOwners: Record<string, string> = {}
+	for (const block of blocks) {
+		const owner = owners[block.id]
+		const item = owner === undefined ? undefined : theirs.get(owner)
+		if (item === undefined) {
+			next.push(block)
+			if (owner !== undefined) {
+				nextOwners[block.id] = owner
+			}
+			continue
+		}
+		if (!drawnFor.has(item.id)) {
+			drawnFor.add(item.id)
+			for (const drawnBlock of blocksOfItem(item)) {
+				next.push(drawnBlock)
+				nextOwners[drawnBlock.id] = item.id
+			}
+		}
+	}
+	return { blocks: next, owners: nextOwners }
 }
 
 /**

@@ -78,6 +78,8 @@ const typing = (
 				title: null,
 				spot: null,
 				comment: null,
+				clash: {},
+				letGo: null,
 				commenting: false,
 				stored: [],
 				card: null,
