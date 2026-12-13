@@ -4,9 +4,10 @@ import { Command } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { Refused } from "@kira/board/Refused"
-import { describe, it } from "vitest"
-import { Tasks } from "../src/bots/Tasks.ts"
-import { RunBotTask } from "../src/Kira.ts"
+import { assert, describe, it } from "vitest"
+import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
+import { nextWords, Tasks } from "../src/bots/Tasks.ts"
+import { RemoveBotTask, RunBotTask } from "../src/Kira.ts"
 
 // What a bot does on its own, on its page: each task can be run now, and shows the times it ran.
 
@@ -39,6 +40,7 @@ describe("a bot's tasks on its page", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
 					s.loaded("tasks", [task(0)])
+						.expectMount(DialogFrame({}))
 						.expect(history)
 						.toBeAbsent()
 						.click(run)
@@ -57,10 +59,56 @@ describe("a bot's tasks on its page", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
 					s.loaded("tasks", [task(2)])
+						.expectMount(DialogFrame({}))
 						.expect(history)
 						.toHaveAttribute("aria-expanded", "false")
 				}),
 			),
 		)
+	})
+
+	it("asks before removing one: a cancel leaves it, a yes removes it for good", () => {
+		const remove = HtmlLocator.role("button", { name: "Remove the task: What is due?" })
+		const question = HtmlLocator.role("dialog", { name: "Remove this task?" })
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+					s.loaded("tasks", [task(0)])
+						.expectMount(DialogFrame({}))
+						.click(remove)
+						.expect(question)
+						.toExist()
+						.expect(
+							Locator.text(
+								'It stops for good: "What is due?" won\'t run again. The chats it started stay.',
+							),
+						)
+						.toExist()
+						.click(HtmlLocator.role("button", { name: "Cancel" }))
+						.expect(question)
+						.toBeAbsent()
+						.click(remove)
+						.click(HtmlLocator.role("button", { name: "Remove task" }))
+						.expectExact(RemoveBotTask.make({ id: TASK }).pipe(asked))
+						.resolve(RemoveBotTask, undefined)
+				}),
+			),
+		)
+	})
+})
+
+describe("when a task next runs", () => {
+	// Mon 14 Dec 2026, 13:00 UTC: 8 AM in New York, 5 AM in Los Angeles
+	const at = Date.UTC(2026, 11, 14, 13, 0)
+
+	it("is said in the task's own zone, naming it", () => {
+		const words = nextWords(at, "America/New_York")
+		assert.include(words, "08:00")
+		assert.include(words, "EST")
+		assert.include(nextWords(at, "America/Los_Angeles"), "05:00")
+	})
+
+	it("falls back to the reader's zone, named, for a zone it doesn't know", () => {
+		assert.match(nextWords(at, "Not/AZone"), /\d{2}:\d{2}/u)
 	})
 })
