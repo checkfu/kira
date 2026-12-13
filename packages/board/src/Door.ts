@@ -11,7 +11,7 @@ import { NO_HOST, pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
 import { vaultsOf } from "./Projects.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
 import { dayOf as utcDayOf } from "./Sessions.ts"
-import { OPEN } from "./Issues.ts"
+import { namedIssue, OPEN } from "./Issues.ts"
 import type { Status } from "./Issues.ts"
 import type { Actor } from "./Values.ts"
 import type {
@@ -589,25 +589,37 @@ export const makeDoor = (board: Board, hosted = false) => {
 			call: DoorCall,
 		) => {
 			const words = (given.text ?? "").trim()
+			const filter = {
+				...(given.status === undefined
+					? {}
+					: { statuses: given.status === "open" ? OPEN : [given.status] }),
+				...(given.project === undefined
+					? {}
+					: { project: given.project === "none" ? null : findProject(given.project).id }),
+				...(given.assignee === undefined
+					? {}
+					: { assignee: given.assignee === "none" ? null : personNamed(given.assignee, call) }),
+				...(given.delegate === undefined
+					? {}
+					: { delegate: given.delegate === "none" ? null : botNamed(given.delegate, call) }),
+				...(given.archived === true ? { archived: true } : {}),
+			}
+			// the issue a number or this workspace's key names leads the first page, read by itself: a
+			// page of what holds the words may not reach it; it takes one of the page's places, and
+			// later pages leave it out
+			const named = namedIssue(board.issues, words, filter, board.settings.prefix())
+			const take = given.limit ?? 50
 			const page = board.issues.list(
+				{ ...filter, ...(words === "" ? {} : { text: words }) },
 				{
-					...(given.status === undefined
-						? {}
-						: { statuses: given.status === "open" ? OPEN : [given.status] }),
-					...(given.project === undefined
-						? {}
-						: { project: given.project === "none" ? null : findProject(given.project).id }),
-					...(given.assignee === undefined
-						? {}
-						: { assignee: given.assignee === "none" ? null : personNamed(given.assignee, call) }),
-					...(given.delegate === undefined
-						? {}
-						: { delegate: given.delegate === "none" ? null : botNamed(given.delegate, call) }),
-					...(given.archived === true ? { archived: true } : {}),
-					...(words === "" ? {} : { text: words }),
+					take: named !== undefined && given.after === undefined && take > 1 ? take - 1 : take,
+					...(given.after === undefined ? {} : { after: given.after }),
 				},
-				{ take: given.limit ?? 50, ...(given.after === undefined ? {} : { after: given.after }) },
 			)
+			const entries = [
+				...(named === undefined || given.after !== undefined ? [] : [named]),
+				...page.entries.filter((issue) => issue.id !== named?.id),
+			]
 			// Projects come with a first page that asks only for words: a filter by
 			// status, project or assignee is a question about issues.
 			const onlyWords =
@@ -615,15 +627,14 @@ export const makeDoor = (board: Board, hosted = false) => {
 				given.status === undefined &&
 				given.project === undefined &&
 				given.assignee === undefined &&
-				given.delegate === undefined &&
-				!/^(?:[A-Za-z]+-)?\d+$/u.test(words)
+				given.delegate === undefined
 			const messages = onlyWords ? messagesWith(words) : []
 			const docs =
 				onlyWords && words !== ""
 					? board.docs.found(words, given.archived === true).slice(0, DOCS_FOUND)
 					: []
 			const answer = {
-				issues: page.entries.map((issue) => summaryOf(issue, call)),
+				issues: entries.map((issue) => summaryOf(issue, call)),
 				more: page.cursor !== null,
 				cursor: page.cursor,
 				projects: onlyWords
@@ -646,7 +657,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				})),
 			}
 			// a list shows titles and the found messages' words: only those can hand over outside text
-			const outsideIssue = page.entries.find((issue) => shownOutside("issue", issue.id, "title"))
+			const outsideIssue = entries.find((issue) => shownOutside("issue", issue.id, "title"))
 			const outsideMessage = messages.find((message) => shownOutside("message", message.id, "body"))
 			const outsideDoc = docs.find((doc) => shownOutside("doc", doc.id, "title"))
 			return handing(
