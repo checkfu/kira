@@ -2,7 +2,7 @@ import { Schema } from "effect"
 import { BotId } from "./Bots.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBots } from "./HostedBots.ts"
-import { emailOf, personOnly } from "./People.ts"
+import { emailOf } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -15,7 +15,8 @@ import type { Actor } from "./Values.ts"
  * channel, a chat starts with the watch's words and the messages that matched, as if its person
  * had said them; once the bot has answered, its person hears of it in their inbox.
  *
- * Its person sets one on a screen. Only what people write counts: a bot's own messages, or
+ * Its person sets one on a screen, or asks the bot to, which sets it at the door: only the bot
+ * the watch is for, and only for its own person. Only what people write counts: a bot's own messages, or
  * another bot's, start nothing, so a watch can't feed itself.
  */
 
@@ -113,15 +114,16 @@ export const makeBotWatches = (
 ) => {
 	const watch = (id: string) => rows(sql, WatchRow, `${WATCH_SELECT} WHERE id = ?`, id)[0]
 
-	/** The watch's bot, if the caller is its person on a screen. */
+	/** The watch's bot's person, if the caller is that person, or the bot itself acting for them. */
 	const own = (bot: string, actor: Actor): string => {
-		personOnly("ChatWithBot", actor)
 		const found = hosted.get(bot)
 		if (found === undefined) {
 			throw refusal("NotFound")
 		}
-		if (emailOf(actor.by) !== found.owner) {
-			throw refusal("NotYours")
+		const itself = actor.kind === "agent" && actor.by === bot && actor.for === found.owner
+		const its = actor.kind === "person" && emailOf(actor.by) === found.owner
+		if (!itself && !its) {
+			throw refusal(actor.kind === "agent" ? "PeopleOnly" : "NotYours")
 		}
 		return found.owner
 	}
