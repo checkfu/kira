@@ -160,7 +160,10 @@ const styles = stylex.create({
 	choice: { gap: space.sm, flexGrow: { default: 0, [narrow]: 1 }, minBlockSize: { default: null, "@media (pointer: coarse)": density.control } },
 	// a keycap inside a button: quieter than the label, and gone where there's no keyboard
 	cap: { opacity: 0.75, display: { default: "inline-flex", "@media (hover: none)": "none" } },
-	capListed: { display: { default: "none", [stylex.when.ancestor(":focus-within")]: { default: "inline-flex", "@media (hover: none)": "none" } } },
+	// hidden, not gone, until the card has focus: a press that moves focus into the card must not
+	// move its buttons. SEEN: a Deny pressed after typing a reason grew under the pointer, and the
+	// press let go over Allow, so neither took it
+	capListed: { visibility: { default: "hidden", [stylex.when.ancestor(":focus-within")]: "visible" } },
 })
 
 const AlertIcon = <M>(h: Html.H<M>) =>
