@@ -8,8 +8,9 @@ import { text } from "../text.stylex.ts"
 import { CarryFonts } from "./Fonts.ts"
 import { penMessages, PenTrack } from "./Pen.ts"
 import type { PenShown } from "./Pen.ts"
-import { panBy, wheelZoom } from "../ui/uicontext/components/canvas/Camera.ts"
+import { panBy, wheelZoom, zoomAt } from "../ui/uicontext/components/canvas/Camera.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
+import { pinchBetween } from "../ui/uicontext/components/canvas/Viewport.core.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { dragMount } from "../ui/uicontext/components/canvas/Drag.ts"
@@ -88,6 +89,17 @@ export const stageMessages = {
 		dx: Schema.Finite,
 		dy: Schema.Finite,
 		zoom: Schema.Boolean,
+	},
+	/**
+	 * two fingers moved on the stage: how much further apart they are, about their middle at
+	 * (x, y), and how far that middle moved. The stage's pixels.
+	 */
+	Pinched: {
+		x: Schema.Finite,
+		y: Schema.Finite,
+		scale: Schema.Finite,
+		dx: Schema.Finite,
+		dy: Schema.Finite,
 	},
 	PressedStageKey: {
 		key: Schema.String,
@@ -392,6 +404,18 @@ const DragTurn = dragMount(
 type StageMessage = typeof StageMessage.Type
 
 /** The camera after the wheel moved: a pan, or a zoom about the pointer. */
+/** The camera after two fingers pinched: zoomed about their middle, and moved as it moved. */
+export const pinched = (
+	camera: Camera,
+	pinch: {
+		readonly x: number
+		readonly y: number
+		readonly scale: number
+		readonly dx: number
+		readonly dy: number
+	},
+): Camera => panBy(zoomAt(camera, pinch, camera.zoom * pinch.scale), pinch.dx, pinch.dy)
+
 export const scrolled = (
 	camera: Camera,
 	wheel: {
@@ -569,7 +593,31 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					spaced = event.type === "keydown"
 					node.style.cursor = spaced ? "grab" : ""
 				}
+				// Two fingers on a touch screen pinch and move the canvas. Each finger's place is kept
+				// from its press; the second one down gives up whatever the first had begun.
+				const fingers = new Map<number, { x: number; y: number }>()
+				const placeOf = (event: PointerEvent) => {
+					const rect = node.getBoundingClientRect()
+					return { x: event.clientX - rect.left, y: event.clientY - rect.top }
+				}
+				const pair = (): readonly [{ x: number; y: number }, { x: number; y: number }] | null => {
+					const [first, second] = [...fingers.values()]
+					return first === undefined || second === undefined ? null : [first, second]
+				}
+				const onLift = (event: PointerEvent) => {
+					fingers.delete(event.pointerId)
+				}
 				const onDown = (event: PointerEvent) => {
+					if (event.pointerType === "touch") {
+						fingers.set(event.pointerId, placeOf(event))
+						if (fingers.size >= 2) {
+							event.preventDefault()
+							if (fingers.size === 2) {
+								onTaken()
+							}
+							return
+						}
+					}
 					if (event.button === 1 || (event.button === 0 && spaced)) {
 						event.preventDefault()
 						panning = { x: event.clientX, y: event.clientY }
@@ -737,6 +785,17 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					return { over, where, mark }
 				}
 				const onDrag = (event: PointerEvent) => {
+					if (fingers.size >= 2) {
+						const was = pair()
+						if (fingers.has(event.pointerId)) {
+							fingers.set(event.pointerId, placeOf(event))
+						}
+						const now = pair()
+						if (was !== null && now !== null) {
+							offer(StageMessage.Pinched(pinchBetween(was, now)))
+						}
+						return
+					}
 					if (panning !== null) {
 						// carried as the wheel would scroll it, folded into one move a frame
 						wheel.zoom = false
@@ -856,6 +915,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				window.addEventListener("pointermove", onDrag)
 				window.addEventListener("pointerup", onUp)
 				window.addEventListener("pointercancel", onTaken)
+				window.addEventListener("pointerup", onLift)
+				window.addEventListener("pointercancel", onLift)
 				window.addEventListener("keydown", onEscape, true)
 				// Where the selected layer is: read again whenever the plane is drawn again, the
 				// stage changes size or a picture arrives, and said only when it moved.
@@ -1067,6 +1128,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					window.removeEventListener("pointermove", onDrag)
 					window.removeEventListener("pointerup", onUp)
 					window.removeEventListener("pointercancel", onTaken)
+					window.removeEventListener("pointerup", onLift)
+					window.removeEventListener("pointercancel", onLift)
 					window.removeEventListener("keydown", onEscape, true)
 					node.removeEventListener("pointermove", onMove)
 					window.removeEventListener("keyup", onAltUp)
