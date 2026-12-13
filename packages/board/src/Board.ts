@@ -317,6 +317,31 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		readonly left?: number
 		/** a whiteboard's: how many shapes went back to how they were */
 		readonly putBack?: number
+		/** the line the undo wrote under its key, if one: undoing it puts the change back again */
+		readonly line?: number
+	} => sql.atomically(() => withLine(putBack(seq, actor, key), key))
+	/** An undo's answer with the line it wrote under its key, sent again or not, when it wrote one. */
+	const withLine = <A extends object>(
+		done: A,
+		key: string,
+	): A | (A & { readonly line: number }) => {
+		const [written] = rows(
+			sql,
+			Schema.Struct({ seq: Schema.Int }),
+			"SELECT seq FROM changes WHERE key = ?",
+			key,
+		)
+		return written === undefined ? done : { ...done, line: written.seq }
+	}
+	const putBack = (
+		seq: number,
+		actor: Actor,
+		key: string,
+	): {
+		readonly type: string
+		readonly record: string
+		readonly left?: number
+		readonly putBack?: number
 	} =>
 		sql.atomically(() => {
 			const before = records.ran(key)
@@ -953,12 +978,12 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		 * Pressed again, it walks further back. If that change can't be put
 		 * back, the refusal names it, so they can look at it.
 		 */
-		undoLast: (actor: Actor, since: number, key: string) => {
+		undoLast: (actor: Actor, since: number, key: string): ReturnType<typeof undo> => {
 			personOnly("UndoLast", actor)
 			return sql.atomically(() => {
 				const before = records.ran(key)
 				if (before !== undefined) {
-					return before
+					return withLine(before, key)
 				}
 				const line = records.lastOwn(actor.by, since)
 				if (line === undefined) {

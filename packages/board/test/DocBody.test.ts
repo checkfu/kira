@@ -425,7 +425,12 @@ describe("undoing a line of a doc that has moved on", () => {
 			"s2",
 		)
 		const undone = made.undo(bots, ada(90 * 60_000), "undo")
-		assert.deepStrictEqual(undone, { type: "doc", record: "d", left: 1 })
+		assert.deepStrictEqual(undone, {
+			type: "doc",
+			record: "d",
+			left: 1,
+			line: lines(made).at(-1)?.seq ?? -1,
+		})
 		assert.strictEqual(
 			made.docs.get("d")?.text,
 			"One.\n\nTwo.\n\nThree, reworded twice.\n\nFour.\n",
@@ -446,7 +451,11 @@ describe("undoing a line of a doc that has moved on", () => {
 			"s1",
 		)
 		const undone = made.undo(lines(made).at(-1)?.seq ?? 0, ada(2000), "undo")
-		assert.deepStrictEqual(undone, { type: "doc", record: "d" })
+		assert.deepStrictEqual(undone, {
+			type: "doc",
+			record: "d",
+			line: lines(made).at(-1)?.seq ?? -1,
+		})
 		assert.strictEqual(made.docs.get("d")?.text, three)
 	})
 

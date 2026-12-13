@@ -1,6 +1,14 @@
 import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
-import { AutomationGet, BotListed, CodeGet, CodeReviews, IssueGet, PauseShown } from "../src/Api.ts"
+import {
+	AutomationGet,
+	BotListed,
+	CodeGet,
+	CodeReviews,
+	IssueGet,
+	PauseShown,
+	Undone,
+} from "../src/Api.ts"
 import { Channel, ChannelListed } from "../src/Channels.ts"
 import { CodeSessionListed, startFailedWords } from "../src/CodeSessions.ts"
 import { Import } from "../src/Imports.ts"
@@ -142,6 +150,11 @@ describe("an answer from the version before", () => {
 			shown: true,
 			undid: false,
 		})
+	})
+
+	it("reads an undo from before it named its line as naming none: nothing to redo", () => {
+		const read = Schema.decodeUnknownSync(Undone)
+		assert.deepStrictEqual(read({ type: "doc", record: "f" }), { type: "doc", record: "f" })
 	})
 
 	it("reads a canvas from before fonts", () => {

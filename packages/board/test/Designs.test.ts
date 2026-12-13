@@ -369,6 +369,30 @@ describe("a design file", () => {
 		assert.deepStrictEqual(shown(), ["card", "title"])
 	})
 
+	it("names the line an undo wrote, sent again or not, so a page can redo it by that line", () => {
+		const made = board()
+		made.designs.edit("f", 0, [frame], ada(20))
+		made.designs.edit("f", 0, [title], ada(21))
+		const shown = () =>
+			made.designs
+				.edit("f", 0, [], ada(99))
+				.layers.map((layer) => layer.id)
+				.toSorted()
+		const undone = made.undoLast(ada(30), 0, "undo-1")
+		assert.deepStrictEqual(shown(), ["card"])
+		const line = made.history("doc", "f").at(-1)
+		assert.isDefined(undone.line)
+		assert.strictEqual(undone.line, line?.seq)
+		assert.strictEqual(line?.field, "canvas")
+		// sent again, the same answer: one line, named
+		assert.strictEqual(made.undoLast(ada(31), 0, "undo-1").line, undone.line)
+		// undoing that line is the redo, and it too names its line
+		const redone = made.undo(undone.line ?? 0, ada(32), "redo-1")
+		assert.deepStrictEqual(shown(), ["card", "title"])
+		assert.isDefined(redone.line)
+		assert.notStrictEqual(redone.line, undone.line)
+	})
+
 	it("shares values by name: tokens told, changed, gone, undone and backed up", () => {
 		const made = board()
 		const tokens = (since = 0) =>
