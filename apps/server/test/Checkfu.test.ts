@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
 import * as HttpClient from "effect/http/HttpClient"
 import type * as HttpClientRequest from "effect/http/HttpClientRequest"
+import * as Schema from "effect/Schema"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Layer from "effect/Layer"
 import * as Redacted from "effect/Redacted"
@@ -189,6 +190,17 @@ const slow = (
 const client = (layer: Layer.Layer<HttpClient.HttpClient>) =>
 	makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, layer)
 
+const Token = Schema.Struct({ token: Schema.String })
+const Authed = Schema.Struct({ auth: Token })
+/** The key a request makes or updates a credential with; empty when it carries none. */
+const tokenOf = (request: HttpClientRequest.HttpClientRequest): string => {
+	if (request.body._tag !== "Uint8Array") {
+		return ""
+	}
+	const sent: unknown = JSON.parse(new TextDecoder().decode(request.body.body))
+	return Schema.is(Token)(sent) ? sent.token : Schema.is(Authed)(sent) ? sent.auth.token : ""
+}
+
 /** One stored event, as the host's stream carries it. */
 const good = (n: number) =>
 	`data: ${JSON.stringify({ id: `e${n}`, seq: n, type: "session.status_running" })}\n\n`
@@ -289,6 +301,70 @@ describe("a host that does not answer", () => {
 			yield* checkfu.message("sesn_1", "Go on")
 			assert.deepStrictEqual(keys, ["kira-say-say_1", undefined])
 		}),
+	)
+
+	it.effect(
+		"makes a bot again after a failure past its credential: the one held takes the new key",
+		() =>
+			Effect.gen(function* () {
+				// a host that holds what it is sent, refuses a second credential for one address as the
+				// real one does, and fails the first try at the agent
+				const held: Array<{ id: string; display_name: string; token: string }> = []
+				const seen: Array<string> = []
+				let agentFails = true
+				const checkfu = yield* client(
+					slow((path, request) => {
+						seen.push(`${request.method} ${path}`)
+						if (request.method === "GET") {
+							return Effect.succeed(
+								Response.json({
+									data: path === "/v1/vaults/vlt_1/credentials" ? held : [],
+									next_page: null,
+								}),
+							)
+						}
+						if (path === "/v1/vaults") {
+							return Effect.succeed(Response.json({ id: "vlt_1" }))
+						}
+						if (path === "/v1/vaults/vlt_1/credentials") {
+							if (held.length > 0) {
+								return Effect.succeed(
+									Response.json({ error: { message: "taken" } }, { status: 409 }),
+								)
+							}
+							held.push({ id: "cred_1", display_name: "Kira door", token: tokenOf(request) })
+							return Effect.succeed(Response.json({ id: "cred_1" }))
+						}
+						if (path === "/v1/vaults/vlt_1/credentials/cred_1") {
+							for (const credential of held) {
+								credential.token = tokenOf(request)
+							}
+							return Effect.succeed(Response.json({ id: "cred_1" }))
+						}
+						if (path === "/v1/agents" && agentFails) {
+							return Effect.succeed(Response.json({ error: { message: "no" } }, { status: 500 }))
+						}
+						return Effect.succeed(Response.json({ id: "agent_1" }))
+					}),
+				)
+				const bot = {
+					kiraId: "bot_1",
+					name: "Max",
+					instructions: "Tidy.",
+					model: "anthropic/model-1",
+					person: "Ada",
+				}
+				const first = yield* Effect.result(checkfu.makeBot(bot, "https://kira.test", "kbt_first"))
+				assert.strictEqual(first._tag, "Failure", seen.join("\n"))
+				agentFails = false
+				// its person tries again, with a fresh key: made, and the host holds that key, once
+				const made = yield* checkfu.makeBot(bot, "https://kira.test", "kbt_second")
+				assert.deepStrictEqual(made, { agent: "agent_1", vault: "vlt_1" })
+				assert.deepStrictEqual(
+					held.map((credential) => credential.token),
+					["kbt_second"],
+				)
+			}),
 	)
 
 	it.effect("leaves a call that answers in time as it was", () =>
