@@ -63,6 +63,7 @@ const start = (loaded: Detail) =>
 			.loaded("people", [])
 			.loaded("bots", [])
 			.loaded("named", [])
+			.loaded("contacts", [])
 			.loaded("thread", [])
 			// on the page from the start, closed: the two pickers' menus
 			.expectMount(searchOf(false), EnterAddsChoice({}))

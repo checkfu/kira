@@ -76,6 +76,8 @@ import {
 	readFailed,
 	Bots,
 	BotNames,
+	CONTACTS_A_READ,
+	Contacts,
 	People,
 	ProjectChannels,
 	ProjectGet,
@@ -271,6 +273,8 @@ export const ProjectPage = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		// every member's bots, by name: someone else's bot is named like your own
 		named: { query: BotNames, args: () => ({}) },
+		// the people outside the team, by name: who wrote what an import brought in
+		contacts: { query: Contacts, args: () => ({ take: CONTACTS_A_READ }) },
 	},
 })
 	.make({
@@ -385,7 +389,7 @@ export const ProjectPage = Html.component({
 							loaded,
 							model,
 							peopleOf(h.queries.people),
-							actorsOf(h.queries.people, h.queries.bots, h.queries.named),
+							actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts),
 							activityOf(h.queries.detail),
 							linksOf(h.queries.detail),
 							prefixShown(h.queries.me),

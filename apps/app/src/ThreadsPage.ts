@@ -6,7 +6,16 @@ import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { channelName } from "./Chat.ts"
 import { ago } from "./Dates.ts"
-import { actorsOf, BotNames, Bots, nameOf, People, ThreadsMine } from "./Kira.ts"
+import {
+	actorsOf,
+	BotNames,
+	Bots,
+	CONTACTS_A_READ,
+	Contacts,
+	nameOf,
+	People,
+	ThreadsMine,
+} from "./Kira.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { channelAtHref, chatHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
@@ -80,6 +89,8 @@ export const ThreadsPage = Html.component({
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
+		// the people outside the team, by name: who wrote what an import brought in
+		contacts: { query: Contacts, args: () => ({ take: CONTACTS_A_READ }) },
 	},
 }).make({
 	init: () => ({}),
@@ -88,7 +99,7 @@ export const ThreadsPage = Html.component({
 	view: (h) => {
 		const loaded = AsyncResult.isSuccess(h.queries.threads)
 		const threads = Option.getOrElse(AsyncResult.value(h.queries.threads), () => [])
-		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
+		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
 		const now = nowOf(h)
 		return Page(
 			h,

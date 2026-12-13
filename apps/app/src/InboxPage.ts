@@ -12,6 +12,8 @@ import {
 	actorsOf,
 	Bots,
 	BotNames,
+	CONTACTS_A_READ,
+	Contacts,
 	GetMe,
 	InboxOf,
 	MarkNotice,
@@ -137,6 +139,8 @@ export const InboxPage = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		// every member's bots, by name: someone else's bot is named like your own
 		named: { query: BotNames, args: () => ({}) },
+		// the people outside the team, by name: who wrote what an import brought in
+		contacts: { query: Contacts, args: () => ({ take: CONTACTS_A_READ }) },
 	},
 }).make({
 	init: () => ({}),
@@ -170,7 +174,7 @@ export const InboxPage = Html.component({
 		const { shows } = h.props
 		const failed = AsyncResult.isFailure(h.queries.inbox) && inbox === undefined
 		const prefix = prefixShown(h.queries.me)
-		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
+		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
 		return Page(
 			h,
 			{

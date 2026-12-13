@@ -15,6 +15,8 @@ import {
 	actorsOf,
 	Bots,
 	BotNames,
+	CONTACTS_A_READ,
+	Contacts,
 	EditMessage,
 	SetEmoji,
 	GetMe,
@@ -325,6 +327,8 @@ export const ThreadPanel = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		// everyone's bots, by name: a message can name someone else's
 		named: { query: BotNames, args: () => ({}) },
+		// the people outside the team, by name: who wrote what an import brought in
+		contacts: { query: Contacts, args: () => ({ take: CONTACTS_A_READ }) },
 		// the sessions started here: a reply may also tell its person's own
 		sessions: { query: TeamCodeSessions, args: () => ({}) },
 	},
@@ -528,7 +532,7 @@ export const ThreadPanel = Html.component({
 	view: (h, model) => {
 		const messages = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
-		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
+		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
 		const inDoc = h.props.homeType === "doc"
 		const firsts = messages.filter((m) => m.parent === null)
 		const settled = firsts.filter((m) => m.resolved && !m.archived).length
