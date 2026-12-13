@@ -45,6 +45,8 @@ export const HostedBotChanges = Schema.Struct({
 	emoji: Schema.optional(Mark),
 	instructions: Schema.optional(Instructions),
 	model: Schema.optional(Schema.NullOr(Model)),
+	/** Whether teammates may copy it as a template. */
+	offered: Schema.optional(Schema.Boolean),
 })
 export type HostedBotChanges = typeof HostedBotChanges.Type
 
@@ -69,8 +71,25 @@ export const HostedBot = Schema.Struct({
 	/** Whether it may change things, as its person chose: the door's rule, as for any bot. */
 	mayWrite: Schema.Boolean,
 	paused: Schema.Boolean,
+	/** Whether its person offers it to teammates as a template to copy. */
+	offered: Schema.Boolean,
 })
 export type HostedBot = typeof HostedBot.Type
+
+/**
+ * A teammate's bot offered as a template: what a copy starts with. Its name, what it was told
+ * and its model: nothing of its memory, its chats, or what it is connected to.
+ */
+export const BotTemplate = Schema.Struct({
+	id: BotId,
+	name: ClientName,
+	emoji: Mark,
+	instructions: Instructions,
+	model: Schema.NullOr(Model),
+	/** whose it is */
+	by: Email,
+})
+export type BotTemplate = typeof BotTemplate.Type
 
 /** What the server needs to make a bot on the host, or tell the host what changed. */
 export interface HostedBotWork {
@@ -244,10 +263,11 @@ const BotRow = Schema.Struct({
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
 	mayWrite: Flag,
+	offered: Flag,
 	paused: Flag,
 })
 const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
-	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused
+	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered
 	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
 
 /**
@@ -319,6 +339,7 @@ const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	createdAt: row.createdAt,
 	mayWrite: row.mayWrite === 1,
 	paused: row.paused === 1,
+	offered: row.offered === 1,
 })
 
 const ChatRow = Schema.Struct({
@@ -452,6 +473,9 @@ export const makeHostedBots = (
 					id,
 				)
 				sql.run("UPDATE bots SET client = ? WHERE id = ?", next.name, id)
+				if (edit.offered !== undefined) {
+					sql.run("UPDATE hosted_bots SET offered = ? WHERE bot = ?", edit.offered ? 1 : 0, id)
+				}
 				return get(id) ?? shownBot(before)
 			}),
 
@@ -474,6 +498,22 @@ export const makeHostedBots = (
 				`${BOT_SELECT} WHERE b.owner = ? AND b.connected = 1 ORDER BY h.created_at DESC, h.bot`,
 				emailOf(person),
 			).map(shownBot),
+
+		/** The bots teammates offer as templates, to anyone but their own person: newest first. */
+		templates: (person: string): ReadonlyArray<BotTemplate> =>
+			rows(
+				sql,
+				BotRow,
+				`${BOT_SELECT} WHERE h.offered = 1 AND b.owner <> ? AND b.connected = 1 ORDER BY h.created_at DESC, h.bot`,
+				emailOf(person),
+			).map((row) => ({
+				id: row.id,
+				name: row.name,
+				emoji: row.emoji,
+				instructions: row.instructions,
+				model: row.model,
+				by: row.owner,
+			})),
 
 		/** Bots the host has yet to make, or to hear about since they changed: the server's work. */
 		work: (): ReadonlyArray<HostedBotWork> =>

@@ -169,6 +169,29 @@ describe("bots that live in Kira", () => {
 		)
 	})
 
+	it("is offered to teammates as a template only when its person says so, and never to themselves", () => {
+		const b = board()
+		b.hosted.make(NEW, person(ADA, 2), DOOR)
+		assert.deepStrictEqual(b.hosted.templates(BOB), [])
+		refused("NotYours", () => b.hosted.edit(MAX, { offered: true }, person(BOB, 3)))
+		assert.isTrue(b.hosted.edit(MAX, { offered: true }, person(ADA, 3)).offered)
+		assert.deepStrictEqual(b.hosted.templates(BOB), [
+			{
+				id: MAX,
+				name: "Max",
+				emoji: "🦊",
+				instructions: "Keep my week tidy.",
+				model: null,
+				by: ADA,
+			},
+		])
+		assert.deepStrictEqual(b.hosted.templates(ADA), [])
+		// offering it is not a change the host needs to hear
+		assert.isFalse(b.hosted.get(MAX)?.behind ?? true)
+		b.hosted.edit(MAX, { offered: false }, person(ADA, 4))
+		assert.deepStrictEqual(b.hosted.templates(BOB), [])
+	})
+
 	it("keeps a chat among its bot's, never among the coding sessions", () => {
 		const b = board()
 		b.hosted.make(NEW, person(ADA, 2), DOOR)

@@ -1728,4 +1728,9 @@ CREATE TABLE bot_watches (
 ) STRICT;
 CREATE INDEX bot_watches_bot ON bot_watches (bot, person);
 `,
+	`
+-- A bot its person offers to teammates as a template: they may copy its name, instructions,
+-- tasks and watches into a bot of their own. Never its memory, chats or connections.
+ALTER TABLE hosted_bots ADD COLUMN offered INTEGER NOT NULL DEFAULT 0;
+`,
 ]

@@ -306,6 +306,8 @@ export {
 	AddBotTask,
 	EditBotTask,
 	RunBotTask,
+	BotTemplates,
+	CopyBotTemplate,
 	BotWatches,
 	AddBotWatch,
 	PauseBotWatch,

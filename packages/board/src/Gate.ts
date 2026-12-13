@@ -177,6 +177,7 @@ export const REACH = {
 	BotTaskRuns: "read",
 	// what a bot does when a message says something: its person's to set, on a screen
 	BotWatches: "read",
+	BotTemplates: "read",
 	BotWatchAdd: { person: "ChatWithBot" },
 	BotWatchPause: { person: "ChatWithBot" },
 	BotWatchRemove: { person: "ChatWithBot" },

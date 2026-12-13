@@ -21,6 +21,7 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { part } from "./parts.ts"
+import { Templates } from "./Templates.ts"
 
 // The bots that live in Kira that a person made: each one theirs alone, run on the agents' host,
 // with Kira's tools to act for them. Making one is a name, a mark and what it should do.
@@ -288,6 +289,8 @@ export const Yours = Html.component({
 						bots.length > 0
 						? [...yours, form]
 						: [form, ...yours]),
+				// what teammates offer to copy: nothing where there is no host to make a copy on
+				!hostless && Templates(h, { key: "templates", props: {} }),
 			),
 		)
 	},

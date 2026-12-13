@@ -62,6 +62,7 @@ const BotMessage = UiSchema.TaggedEnum({
 	ClickedSave: {},
 	CanceledEdit: {},
 	ClickedRetry: {},
+	ClickedOffer: { offered: Schema.Boolean },
 	ClickedRemove: {},
 	CanceledRemove: {},
 	ConfirmedRemove: {},
@@ -234,6 +235,12 @@ export const BotHome = Html.component({
 							}).pipe(settledAs((reason) => BotMessage.Settled({ reason }))),
 						)
 			},
+			ClickedOffer: ({ offered }) =>
+				asking(mode).run(
+					EditHostedBot.make({ id: $.props.id, edit: { offered } }).pipe(
+						settledAs((reason) => BotMessage.Settled({ reason })),
+					),
+				),
 			ClickedRetry: () =>
 				asking(mode).run(
 					RetryHostedBot.make({ id: $.props.id }).pipe(
@@ -426,6 +433,22 @@ export const BotHome = Html.component({
 											.children("Save"),
 									),
 							],
+				),
+				h.section.attrs({ "aria-label": "Template", ...sx(styles.section) }).children(
+					h.h2.attrs(sx(styles.sectionTitle)).children("As a template"),
+					h.p
+						.attrs(sx(part.hint))
+						.children(
+							bot.offered
+								? `Teammates can make a copy of ${bot.name}: its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`
+								: `Offer ${bot.name} to teammates as a template: a copy gets its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`,
+						),
+					h.div.attrs(sx(styles.actions)).children(
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ "aria-pressed": bot.offered ? "true" : "false" })
+							.on("click", BotMessage.ClickedOffer({ offered: !bot.offered }))
+							.children(bot.offered ? "Stop offering" : "Offer as a template"),
+					),
 				),
 				h.section.attrs({ "aria-label": "Memory", ...sx(styles.section) }).children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it remembers"),

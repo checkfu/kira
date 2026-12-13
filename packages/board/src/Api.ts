@@ -10,6 +10,7 @@ import { Approval, Asked } from "./Approvals.ts"
 import {
 	BotChat,
 	ChatId,
+	BotTemplate,
 	HostedBot,
 	HostedBotChanges,
 	NewBotChat,
@@ -208,6 +209,24 @@ export class BotDisconnect extends Rpc.make("BotDisconnect", {
 /** The caller's own bots that live in Kira, newest first. */
 export class HostedBots extends Rpc.make("HostedBots", {
 	success: Schema.Array(HostedBot),
+	error: Refused,
+}) {}
+
+/** A template with what it does on its own: what a copy is given. */
+export const BotTemplateWhole = Schema.Struct({
+	...BotTemplate.fields,
+	/** its person's name, to say whose it is */
+	byName: Schema.String,
+	tasks: Schema.Array(
+		Schema.Struct({ prompt: Schema.String, cron: Schema.String, timezone: Schema.String }),
+	),
+	watches: Schema.Array(Schema.Struct({ prompt: Schema.String, phrase: Schema.String })),
+})
+export type BotTemplateWhole = typeof BotTemplateWhole.Type
+
+/** The bots teammates offer as templates: each with what a copy of it starts with. */
+export class BotTemplates extends Rpc.make("BotTemplates", {
+	success: Schema.Array(BotTemplateWhole),
 	error: Refused,
 }) {}
 
@@ -1790,6 +1809,7 @@ export const Api = RpcGroup.make(
 	BotTaskRun,
 	BotTaskRuns,
 	BotTaskRemove,
+	BotTemplates,
 	BotWatches,
 	BotWatchAdd,
 	BotWatchPause,
