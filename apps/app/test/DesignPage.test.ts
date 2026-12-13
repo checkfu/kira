@@ -422,7 +422,7 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(inCard(), ["Hello there"])
 	})
 
-	it("adds a frame, a text and a rectangle by their letters", async () => {
+	it("adds a frame, a text, a rectangle and an ellipse by their letters", async () => {
 		const { board, layer } = seeded()
 		const canvas = HtmlLocator.role("application", { name: "Canvas" })
 		await Effect.gen(function* () {
@@ -433,6 +433,8 @@ describe("a design file's page", () => {
 			yield* page.keydown(canvas, "t", { code: "KeyT" })
 			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
 			yield* page.keydown(canvas, "r", { code: "KeyR" })
+			yield* page.keydown(canvas, "o", { code: "KeyO" })
+			yield* page.expect(HtmlLocator.role("button", { name: "Ellipse" })).toExist()
 			// with ⌘ the letter is the browser's
 			yield* page.keydown(canvas, "f", { code: "KeyF", meta: true })
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -443,6 +445,8 @@ describe("a design file's page", () => {
 			1,
 		)
 		assert.strictEqual(live.filter((each) => each.name === "Rectangle").length, 1)
+		const ellipse = live.find((each) => each.name === "Ellipse")
+		assert.strictEqual(ellipse?.styles["border-top-left-radius"], "50%")
 	})
 
 	it("moves the selected layer back among the layers beside it, and adds a page", async () => {

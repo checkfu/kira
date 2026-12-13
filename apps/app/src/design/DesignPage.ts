@@ -217,7 +217,7 @@ const styles = stylex.create({
 	zoomLabel: { minWidth: 48, textAlign: "center", fontVariantNumeric: "tabular-nums" },
 })
 
-const Kind = Schema.Literals(["frame", "text", "box"])
+const Kind = Schema.Literals(["frame", "text", "box", "ellipse"])
 
 /** What a person drags a layer to, for now: see `Gesture`. */
 const GestureSchema = Schema.Struct({
@@ -375,6 +375,23 @@ const STARTS = {
 			"flex-shrink": "0",
 			"box-sizing": "border-box",
 			"background-color": "#d4d4d8",
+		},
+	},
+	// a rectangle with every corner rounded all the way: an ellipse in whatever size it is given
+	ellipse: {
+		kind: "frame",
+		name: "Ellipse",
+		content: "",
+		styles: {
+			width: "120px",
+			height: "120px",
+			"flex-shrink": "0",
+			"box-sizing": "border-box",
+			"background-color": "#d4d4d8",
+			"border-top-left-radius": "50%",
+			"border-top-right-radius": "50%",
+			"border-bottom-right-radius": "50%",
+			"border-bottom-left-radius": "50%",
 		},
 	},
 } as const
@@ -1179,6 +1196,10 @@ export const DesignPage = Html.component({
 						return selected === undefined || readFile($.queries)?.archived === true
 							? $.model
 							: addLayer("box")
+					case "addEllipse":
+						return selected === undefined || readFile($.queries)?.archived === true
+							? $.model
+							: addLayer("ellipse")
 					case undefined:
 						return $.model
 				}
@@ -1633,6 +1654,7 @@ export const DesignPage = Html.component({
 					page !== undefined && !locked && add("frame", "Frame"),
 					selected !== undefined && !locked && add("text", "Text"),
 					selected !== undefined && !locked && add("box", "Rectangle"),
+					selected !== undefined && !locked && add("ellipse", "Ellipse"),
 					selected !== undefined &&
 						!locked &&
 						h.label
