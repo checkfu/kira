@@ -177,6 +177,31 @@ describe("the issue list", () => {
 	})
 })
 
+describe("the issue list's labels", () => {
+	it("shows each issue's labels, and is narrowed to a label from the filter, in its address", async () => {
+		const { layer } = world((board) => {
+			board.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(BEA, 1), "l1")
+			board.issues.file({ id: "issue_a", title: "Login breaks" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "issue_b", title: "New header" }, person(BEA, 2), "k2")
+			board.issues.edit("issue_a", "labels", "[]", '["l_bug"]', person(BEA, 3), "e1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("New header")).toExist()
+			yield* page.expect(Locator.text("Bug")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Labels" }))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
+			yield* page.press("Escape")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Login breaks")).toExist()
+			yield* page.expect(Locator.text("New header")).toBeAbsent()
+			const narrowed = yield* Router.currentRoute(AppRoute)
+			assert.deepStrictEqual([narrowed._tag, narrowed.search], ["Issues", { labels: "l_bug" }])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("the issue list, by keyboard", () => {
 	it("opens the focused issue on Enter, as its keymap says", async () => {
 		const { layer } = world((board) => {

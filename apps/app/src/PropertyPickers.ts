@@ -8,6 +8,8 @@ import {
 	digitPick,
 } from "./ui/uicontext/components/ChoicePicker.ts"
 import { choiceItems } from "./ui/uicontext/components/Detail.ts"
+import { newChoiceItem } from "./ui/uicontext/components/ChoicePicker.core.ts"
+import { Pill } from "./ui/uicontext/components/Property.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -68,6 +70,7 @@ export interface PickerRow<K extends string> {
 }
 
 const styles = stylex.create({
+	pills: { display: "flex", flexWrap: "wrap", gap: space.xs, minWidth: 0 },
 	chips: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" },
 	rows: { display: "flex", flexDirection: "column" },
 	button: {
@@ -147,7 +150,14 @@ export const PropertyPickers = <K extends string, M>(
 		: picking === undefined
 			? []
 			: picking.values !== undefined
-				? choiceItems(picking.field, [...picking.values], NONE)
+				? [
+						...choiceItems(picking.field, [...picking.values], NONE),
+						// a name no choice has, typed into a field that takes new ones: a row that makes it
+						...newChoiceItem(picking.field, state?.query ?? "").map((item) => ({
+							value: item.value,
+							label: `${item.create ?? ""} “${item.label}”`,
+						})),
+					]
 				: choiceItems(
 						picking.field,
 						picking.current === undefined
@@ -199,6 +209,11 @@ export const PropertyPickers = <K extends string, M>(
 					(value) => row.field.options?.find((o) => o.value === value)?.label ?? value,
 				)
 				const words = several.length > 0 ? several.join(", ") : (option?.label ?? row.empty)
+				// a field of several in colours (labels) shows each as its pill
+				const pills = (row.values ?? []).flatMap((value) => {
+					const each = row.field.options?.find((o) => o.value === value)
+					return each?.tone === undefined ? [] : [each]
+				})
 				const button = h.button.attrs({
 					type: "button",
 					"aria-haspopup": "menu",
@@ -206,11 +221,16 @@ export const PropertyPickers = <K extends string, M>(
 					id: state?.key === row.key ? triggerId : undefined,
 					...sx(styles.button, look === "chips" ? styles.chip : styles.row),
 				})
-				return (
+				const opened =
 					state?.key === row.key
 						? menu.trigger({ element: button })
 						: button.on("click", messages.opened(row.key))
-				).children(
+				if (pills.length > 0) {
+					return opened.children(
+						h.span.attrs(sx(styles.pills)).children(...pills.map((each) => Pill(h, each))),
+					)
+				}
+				return opened.children(
 					option?.glyph === undefined
 						? row.unset._tag === "Person"
 							? NoOne(h, row.empty)

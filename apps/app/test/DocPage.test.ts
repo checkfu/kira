@@ -637,6 +637,7 @@ const viewOf = (id: string, name: string, status: string): NewView => ({
 	tab: "all",
 	chosen: {
 		status: [status],
+		labels: [],
 		priority: [],
 		assignee: [],
 		delegate: [],

@@ -39,6 +39,7 @@ const NOTHING = {
 	archived: [],
 	parent: [],
 	outside: [],
+	labels: [],
 }
 const view = (id: string, part: Partial<NewView> = {}): NewView => ({
 	id,
@@ -66,6 +67,17 @@ describe("saved views", () => {
 		views.save(view("v1"), person(ADA, 10))
 		views.save(view("v1", { name: "Something else" }), person(ADA, 11))
 		assert.deepStrictEqual(views.of(ADA), [saved(view("v1"), 10)])
+	})
+
+	it("keeps the labels a list is narrowed to; one saved before labels reads with none", () => {
+		const sql = memory()
+		const made = makeBoard(sql)
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.views.save(view("v1", { chosen: { ...NOTHING, labels: ["l_bug"] } }), person(ADA, 10))
+		assert.deepStrictEqual(made.views.of(ADA)[0]?.chosen.labels, ["l_bug"])
+		const { labels: _, ...before } = { ...NOTHING, priority: ["urgent"] }
+		sql.run("UPDATE views SET chosen = ? WHERE id = 'v1'", JSON.stringify(before))
+		assert.deepStrictEqual(made.views.of(ADA)[0]?.chosen, { ...NOTHING, priority: ["urgent"] })
 	})
 
 	it("another member cannot read, rename or delete it: it answers as not there", () => {

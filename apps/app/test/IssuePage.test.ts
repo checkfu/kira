@@ -63,6 +63,7 @@ const start = (loaded: Detail) =>
 			.loaded("projects", [])
 			.loaded("people", [])
 			.loaded("bots", [])
+			.loaded("labels", [])
 			.loaded("named", [])
 			.loaded("contacts", [])
 			.loaded("thread", [])

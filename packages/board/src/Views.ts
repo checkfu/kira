@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { personOnly } from "./People.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -28,6 +28,8 @@ export const ViewChosen = Schema.Struct({
 	archived: Picks,
 	parent: Picks,
 	outside: Picks,
+	/** a view saved before labels has none */
+	labels: Picks.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 })
 export type ViewChosen = typeof ViewChosen.Type
 

@@ -7,6 +7,8 @@ import type { DetailedIssue, IssueChange } from "../Issue.ts"
 import type { DetailedProject, Project as ShownProject, ProjectChange } from "../Project.ts"
 import type { Failure } from "./Client.ts"
 import { EditIssue, EditProject } from "./Issues.ts"
+import { SetIssueLabels } from "./Labels.ts"
+import type { LabelColor } from "@kira/board/Labels"
 import { UndoChange, UndoLastChange } from "./Undo.ts"
 import { failureText } from "./Selectors.ts"
 
@@ -113,6 +115,24 @@ export const PROJECT_FIELDS = [
 	"vaults",
 	"lead",
 ] as const
+
+/**
+ * The labels an issue carries, from the list the screen showed to the one the person chose; with a
+ * name, a label of that name is made and put on with them.
+ */
+export const setIssueLabels = (
+	request: string,
+	shown: { readonly id: string; readonly number: number; readonly labels: ReadonlyArray<string> },
+	to: ReadonlyArray<string>,
+	make?: { readonly name: string; readonly color: LabelColor },
+) =>
+	SetIssueLabels.make({
+		id: shown.id,
+		number: shown.number,
+		was: shown.labels,
+		to,
+		...(make === undefined ? {} : { make }),
+	}).pipe(settled(request))
 
 /** One field of an issue, from what the screen showed to what the person chose. */
 export const editIssue = (
