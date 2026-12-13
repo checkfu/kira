@@ -754,3 +754,51 @@ describe("the server's answers", () => {
 		}),
 	)
 })
+
+const MAX = `agent_${"a".repeat(32)}`
+const ada = (at: number) => person("ada@example.com", at)
+const sessionsOn = (board: Board) => board.code.list(null, { issue: "i1" }, { take: 10 }).entries
+
+/** Ada, Claude, a project on a repository with an issue, and Ada's bot Max, made on the host. */
+const ready = () => {
+	const board = joined()
+	board.projects.create({ id: "p1", title: "Web" }, ada(3), "p1")
+	board.projects.edit("p1", "repo", null, "https://github.com/acme/web", ada(3), "p1r")
+	board.issues.file({ id: "i1", title: "Make login work", project: "p1" }, ada(4), "i1")
+	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, ada(5), null)
+	board.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 6)
+	return board
+}
+
+describe("delegating through the Api", () => {
+	it.effect(
+		"a person's delegation from the screen starts the session: it goes through the board's own edit",
+		() =>
+			Effect.gen(function* () {
+				const board = ready()
+				const api = yield* hostedClientOf(board)
+				const edited = yield* api.IssueEdit(
+					{ id: "i1", field: "delegate", was: null, to: MAX, key: "d1" },
+					ADA,
+				)
+				assert.deepStrictEqual([edited.delegate, edited.status], [MAX, "in_progress"])
+				assert.deepStrictEqual(
+					sessionsOn(board).map((each) => [each.owner, each.issue]),
+					[["ada@example.com", "i1"]],
+				)
+			}),
+	)
+
+	it.effect("a bot's delegation, for its person, names the bot and starts none", () =>
+		Effect.gen(function* () {
+			const board = ready()
+			const api = yield* hostedClientOf(board)
+			const edited = yield* api.IssueEdit(
+				{ id: "i1", field: "delegate", was: null, to: MAX, key: "d1" },
+				CLAUDE,
+			)
+			assert.strictEqual(edited.delegate, MAX)
+			assert.deepStrictEqual(sessionsOn(board), [])
+		}),
+	)
+})

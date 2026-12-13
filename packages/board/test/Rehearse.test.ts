@@ -42,6 +42,9 @@ const workspace = () => {
 	)
 	sql.run("UPDATE bot_tasks SET cron = '0 9 31 2 *' WHERE id = ?", TASK)
 	made.tasks.due(2 * 24 * 60 * 60 * 1000)
+	// an issue delegated to that bot where no session could start: its person's inbox holds a
+	// notice on the issue whose cause is a coding session's, not a line of history
+	made.issues.edit("a", "delegate", null, MAX, ada(16), "a-delegate")
 	return { sql, made }
 }
 
@@ -56,9 +59,18 @@ describe("a deploy rehearsed against a backup", () => {
 			// and the inbox that was read held the notice of a task that stopped by itself
 			const copy = makeBoard(memory())
 			copy.restore(made.backup())
+			// and of an issue's session that did not start, in its own words
 			assert.deepStrictEqual(
-				copy.notices.inbox(ADA).entries.map((entry) => [entry.subjectType, entry.path]),
-				[["bot", `/bots/yours/${MAX}`]],
+				copy.notices
+					.inbox(ADA)
+					.entries.map((entry) => `${entry.subjectType} ${entry.path} ${entry.reason}`)
+					.toSorted((a, b) => a.localeCompare(b)),
+				[`bot /bots/yours/${MAX} bot_said`, "issue null status"],
+			)
+			assert.isTrue(
+				copy.notices
+					.inbox(ADA)
+					.entries.some((entry) => (entry.excerpt ?? "").startsWith("No session started for Max")),
 			)
 			// each record was read by itself, beside the lists
 			assert.isAbove(reads, 60)
