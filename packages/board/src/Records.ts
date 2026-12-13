@@ -730,7 +730,7 @@ export const makeRecords = (
 				"SELECT COALESCE((SELECT MAX(seq) FROM changes), 0) + (SELECT count FROM beats) AS pulse",
 			)[0]?.pulse ?? 0,
 
-		/** Moves the pulse for a reading only: what a machine says. A change goes through records. */
+		/** Moves the pulse for a reading only: how a session's agent stands. A change goes through records. */
 		beat: (): void => sql.run("UPDATE beats SET count = count + 1"),
 	}
 }

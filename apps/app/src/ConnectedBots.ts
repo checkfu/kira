@@ -163,7 +163,7 @@ export const ConnectedBots = Html.component({
 										choice(bot, "paused", "Pause"),
 										choice(bot, "mayWrite", "Let it change things"),
 										choice(bot, "trusted", "Trust"),
-										// it starts your own coding tool on your machine: yours alone to allow
+										// it starts coding sessions for you, on the workspace's model keys: yours alone to allow
 										bot.owner === me &&
 											choice(bot, "mayStartCode", "Start coding sessions without asking"),
 									),

@@ -224,7 +224,6 @@ describe("an automation's page", () => {
 				made.hosted.made(HELPER, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
 				made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 5), "a1")
 			},
-			[],
 			["a-model"],
 		)
 		await Effect.gen(function* () {

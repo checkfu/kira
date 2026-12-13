@@ -63,25 +63,21 @@ const FromIssue = Html.component({
 })
 
 const withIssue = (models: ReadonlyArray<string>, sessions = 0) =>
-	world(
-		(board) => {
-			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "p1")
-			board.issues.file(
-				{ id: "i1", title: "Login fails", project: "p1", status: "todo" },
-				person(BEA, 3),
-				"i1",
+	world((board) => {
+		board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "p1")
+		board.issues.file(
+			{ id: "i1", title: "Login fails", project: "p1", status: "todo" },
+			person(BEA, 3),
+			"i1",
+		)
+		for (let n = 0; n < sessions; n += 1) {
+			board.code.host(
+				{ id: `code_${n}`, title: `Try ${n}`, prompt: "Go", issue: "i1" },
+				person(BEA, 4 + n),
+				`s${n}`,
 			)
-			for (let n = 0; n < sessions; n += 1) {
-				board.code.host(
-					{ id: `code_${n}`, title: `Try ${n}`, prompt: "Go", issue: "i1" },
-					person(BEA, 4 + n),
-					`s${n}`,
-				)
-			}
-		},
-		[],
-		models,
-	)
+		}
+	}, models)
 
 describe("an issue's coding sessions", () => {
 	it("lists the sessions that work on it, each a link, and offers another", async () => {
