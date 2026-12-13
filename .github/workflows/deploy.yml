@@ -11,7 +11,7 @@ name: deploy
 # (an import, a migration) waits until someone is there to take that step.
 #
 # Off until the repository has the variable KIRA_STAGE (the stage to deploy,
-# such as live_andrewlee) and the secrets CLOUDFLARE_API_TOKEN,
+# such as live_you) and the secrets CLOUDFLARE_API_TOKEN,
 # CLOUDFLARE_ACCOUNT_ID and KIRA_OWNER_EMAIL:
 # everything the server reads when it starts. One missing fails the deploy.
 # The secrets CHECKFU_URL and CHECKFU_API_KEY, when set, give it an agents host.
@@ -84,10 +84,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           KIRA_OWNER_EMAIL: ${{ secrets.KIRA_OWNER_EMAIL }}
-          KIRA_LOCATION_HINT: ${{ vars.KIRA_LOCATION_HINT }}
           TRACKER_API_URL: ${{ vars.TRACKER_API_URL }}
           KIRA_ALLOW: ${{ vars.KIRA_ALLOW }}
           # the agents' host, for Code's hosted sessions and bots that live in Kira; both
           # left out, Kira says they are not set up
           CHECKFU_URL: ${{ secrets.CHECKFU_URL }}
           CHECKFU_API_KEY: ${{ secrets.CHECKFU_API_KEY }}
+          # the code host's webhook secret; left out, nothing listens for pull requests
+          GITHUB_WEBHOOK_SECRET: ${{ secrets.GITHUB_WEBHOOK_SECRET }}

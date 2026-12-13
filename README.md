@@ -4,11 +4,12 @@ An open source issue tracker, with bots, that runs in your Cloudflare account.
 
 ## What you need
 
-- A Cloudflare account with Zero Trust turned on (the free plan is enough). Kira's sign-in is a Cloudflare Access application, which the deploy creates.
-- [Bun](https://bun.sh).
+- A Cloudflare account on the Workers Paid plan, with R2 turned on for it (Cloudflare asks you to subscribe to R2 before a bucket can be made). Kira uses a Tail Worker, which the free Workers plan does not have, and one R2 bucket for uploaded files. A deploy to an account without either fails at that resource.
+- Zero Trust turned on for that account (its free plan is enough). Kira's sign-in is a Cloudflare Access application, which the deploy creates.
+- [Bun](https://bun.sh) 1.4 or later, and [Node](https://nodejs.org) 24 (`.node-version` names the one Kira is checked with). Bun installs and tests; the deploy tool runs on Node.
 - For Code only: a coding tool you are already signed in to (Claude Code or Codex) on a computer of your own. Kira holds no keys for it. The rest of Kira runs without one.
 - For Code's hosted sessions and bots that live in Kira only: a [Checkfu](https://github.com/checkfu/checkfu) deployment of your own, with its address and an API key set as `CHECKFU_URL` and `CHECKFU_API_KEY`. Model keys stay in Checkfu. Without the two settings Kira runs as it does and says that hosted sessions and bots are not set up.
-- For pull requests to move issues only: a webhook on the project's repository and its secret set as `GITHUB_WEBHOOK_SECRET` (see `.env.example`). A pull request whose description says "Fixes KIR-12" moves that issue forward as it opens and merges, and its checks show beside it. Without the setting nothing listens for pull requests.
+- For pull requests to move issues only: a webhook on the project's repository and its secret set as `GITHUB_WEBHOOK_SECRET` (see `.env.example`). A pull request whose description says "Fixes KIR-12" moves that issue forward as it opens and merges, and its checks show beside it. Without the setting nothing listens for pull requests. Sign-in stands in front of the whole app, the webhook's address included, and the deploy makes no way past it: for GitHub to reach `/api/code/github` you add a bypass for that path to the sign-in application yourself, in Cloudflare Zero Trust. The secret is still what the webhook is checked by.
 
 What it costs: Cloudflare is roughly 10 to 30 dollars a month for a team of 3 with 30 bots. Model calls, when you use Code or bots, are most of the cost and are billed by whoever provides the model.
 
@@ -43,7 +44,9 @@ gh workflow run deploy -f ref=<branch> -f rehearsal=try1 # a separate stage, reh
 
 A rehearsal is a second, empty board with its own workers, database and bucket: for trying a build, or a restore, without touching the board people use. Remove it with `bun run destroy --stage rehearsal_try1` when done.
 
-It checks the commit, then deploys it, one deploy at a time. It needs the repository variable `KIRA_STAGE` (the stage, such as `live_you`) and the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `KIRA_OWNER_EMAIL`: what `.env` holds for a local run. The server reads them when it starts, so a deploy without one fails.
+It checks the commit, then deploys it, one deploy at a time. It needs the repository variable `KIRA_STAGE` (the stage, such as `live_you`) and the secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `KIRA_OWNER_EMAIL`. A deploy without one fails. (A deploy from your own computer needs only `KIRA_OWNER_EMAIL` in `.env`: it signs in to Cloudflare through your browser, where the workflow uses the token.)
+
+What is optional in `.env` is optional here too, under the same names: `KIRA_ALLOW` and `TRACKER_API_URL` as repository variables; `CHECKFU_URL`, `CHECKFU_API_KEY` and `GITHUB_WEBHOOK_SECRET` as secrets. One left out is read as not set.
 
 The `CLOUDFLARE_API_TOKEN` needs to edit everything the deploy makes: Workers Scripts, Workers KV Storage, D1, Workers R2 Storage, and Access: Apps and Policies; and to read Access: Organizations. A token short of one fails the deploy at that resource.
 
