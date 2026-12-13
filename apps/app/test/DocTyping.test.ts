@@ -9,6 +9,7 @@ import { Case, Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DocBody } from "../src/doc/Body.ts"
 import { drawn } from "../src/doc/Items.ts"
+import { DIRTY as UNSENT } from "../src/doc/Sync.ts"
 import type { Held } from "../src/doc/Items.ts"
 import { DocPage } from "../src/DocPage.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
@@ -67,10 +68,8 @@ const typing = (
 				owners: page.owners,
 				agreed: Object.fromEntries(held.items.map((item) => [item.id, item.content])),
 				known,
-				reading: false,
 				met: false,
-				dirty: true,
-				saving: false,
+				sync: UNSENT,
 				tick: 1,
 				leaving: null,
 				error: null,
