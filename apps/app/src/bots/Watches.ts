@@ -1,0 +1,190 @@
+import type { BotWatch } from "@kira/board/BotWatches"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { AddBotWatch, BotWatches, PauseBotWatch, RemoveBotWatch, settledAs } from "../Kira.ts"
+import { botChatHref } from "../routes.ts"
+import { text } from "../text.stylex.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
+import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { part } from "./parts.ts"
+
+// What a bot does when someone says something: each time a person's message in a channel says
+// the phrase, a new chat starts with the watch's words and what was said, and its person hears
+// the answer in their inbox.
+
+const WatchesMessage = UiSchema.TaggedEnum({
+	TypedPrompt: { value: Schema.String },
+	TypedPhrase: { value: Schema.String },
+	ClickedAdd: {},
+	ClickedPause: { id: Schema.String, paused: Schema.Boolean },
+	ClickedRemove: { id: Schema.String },
+	Settled: { reason: Schema.NullOr(Schema.String) },
+	Added: { reason: Schema.NullOr(Schema.String) },
+})
+
+const styles = stylex.create({
+	list: { display: "flex", flexDirection: "column", gap: 8, margin: 0, padding: 0 },
+	watch: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		gap: 12,
+		paddingBlock: 10,
+		paddingInline: 12,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: 8,
+		listStyle: "none",
+	},
+	words: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		minWidth: 0,
+		flexGrow: 1,
+		flexBasis: 0,
+	},
+	prompt: {
+		fontSize: text.base,
+		color: color.fg,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
+	buttons: { display: "flex", alignItems: "center", flexShrink: 0 },
+	form: { display: "flex", flexDirection: "column", gap: 8, marginBlockStart: 12 },
+	actions: { display: "flex", justifyContent: "flex-end" },
+})
+
+/** One bot's watches, and a form to set another. */
+export const Watches = Html.component({
+	name: "BotWatches",
+	props: Schema.Struct({ bot: Schema.String, name: Schema.String }),
+	model: Schema.Struct({
+		prompt: Schema.String,
+		phrase: Schema.String,
+		adding: Schema.Boolean,
+		error: Schema.NullOr(Schema.String),
+	}),
+	message: WatchesMessage,
+	queries: { watches: { query: BotWatches, args: ({ props }) => ({ bot: props.bot }) } },
+}).make({
+	init: () => ({ prompt: "", phrase: "", adding: false, error: null }),
+	update: ($, message) => {
+		const settled = settledAs((reason) => WatchesMessage.Settled({ reason }))
+		return WatchesMessage.match(message, {
+			TypedPrompt: ({ value }) => $.evolve({ prompt: value }),
+			TypedPhrase: ({ value }) => $.evolve({ phrase: value }),
+			ClickedAdd: () =>
+				$.model.adding || $.model.prompt.trim() === "" || $.model.phrase.trim().length < 2
+					? $.model
+					: $.evolve({ adding: true, error: null }).run(
+							AddBotWatch.make({
+								bot: $.props.bot,
+								prompt: $.model.prompt.trim(),
+								phrase: $.model.phrase.trim(),
+							}).pipe(settledAs((reason) => WatchesMessage.Added({ reason }))),
+						),
+			Added: ({ reason }) =>
+				reason === null
+					? $.evolve({ adding: false, prompt: "", phrase: "" })
+					: $.evolve({ adding: false, error: reason }),
+			ClickedPause: ({ id, paused }) =>
+				$.evolve({ error: null }).run(PauseBotWatch.make({ id, paused }).pipe(settled)),
+			ClickedRemove: ({ id }) =>
+				$.evolve({ error: null }).run(RemoveBotWatch.make({ id }).pipe(settled)),
+			Settled: ({ reason }) => $.evolve({ error: reason }),
+		})
+	},
+	view: (h, model) => {
+		const watches: ReadonlyArray<BotWatch> = Option.getOrElse(
+			AsyncResult.value(h.queries.watches),
+			() => [],
+		)
+		const ready = model.prompt.trim() !== "" && model.phrase.trim().length >= 2
+		return h.div.children(
+			watches.length === 0
+				? h.p
+						.attrs(sx(part.hint))
+						.children(
+							`Nothing yet. Have ${h.props.name} start on something when a message in a channel says a word or phrase, such as "outage" or "invoice overdue".`,
+						)
+				: h.ul.attrs(sx(styles.list)).children(
+						watches.map((watch) =>
+							h.li
+								.key(watch.id)
+								.attrs(sx(styles.watch))
+								.children(
+									h.div
+										.attrs(sx(styles.words))
+										.children(
+											h.span.attrs(sx(styles.prompt)).children(watch.prompt),
+											h.span
+												.attrs(sx(part.hint))
+												.children(
+													`When a message says "${watch.phrase}"`,
+													watch.paused ? " · paused" : "",
+													watch.runs > 0
+														? ` · ran ${watch.runs} ${watch.runs === 1 ? "time" : "times"}`
+														: "",
+												),
+										),
+									h.div.attrs(sx(styles.buttons)).children(
+										watch.lastChat !== null &&
+											h.a
+												.attrs({ href: botChatHref(watch.lastChat), ...sx(part.hint) })
+												.children("Last answer"),
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.on(
+												"click",
+												WatchesMessage.ClickedPause({ id: watch.id, paused: !watch.paused }),
+											)
+											.children(watch.paused ? "Resume" : "Pause"),
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.attrs({ "aria-label": `Remove the watch for "${watch.phrase}"` })
+											.on("click", WatchesMessage.ClickedRemove({ id: watch.id }))
+											.children("Remove"),
+									),
+								),
+						),
+					),
+			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			h.form
+				.attrs({ "aria-label": "Set a watch", ...sx(styles.form) })
+				.on("submit", WatchesMessage.ClickedAdd())
+				.children(
+					FormField(
+						h,
+						{ id: `watch-phrase-${h.props.bot}`, label: "When a message says" },
+						(attrs) =>
+							Input(h, { size: "sm" })
+								.attrs({ ...attrs, maxLength: "80", placeholder: "outage" })
+								.value(model.phrase)
+								.on("input", ({ value }) => WatchesMessage.TypedPhrase({ value })),
+					),
+					FormField(h, { id: `watch-prompt-${h.props.bot}`, label: "What to do" }, (attrs) =>
+						Textarea(h, { size: "sm" })
+							.attrs({
+								...attrs,
+								rows: "2",
+								placeholder: "Look into what was reported and tell me what you find.",
+							})
+							.value(model.prompt)
+							.on("input", ({ value }) => WatchesMessage.TypedPrompt({ value })),
+					),
+					h.div.attrs(sx(styles.actions)).children(
+						Button(h, { size: "sm" })
+							.attrs({ type: "submit", disabled: !ready || model.adding ? "" : undefined })
+							.children(model.adding ? "Setting…" : "Set watch"),
+					),
+				),
+		)
+	},
+})

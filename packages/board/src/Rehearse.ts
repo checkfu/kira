@@ -175,6 +175,11 @@ const readsOf = (
 			(bot) => `hosted_bots ${bot}`,
 			(bot) => api.BotTasks({ bot }, who),
 		),
+		BotWatches: each(
+			held.hosted,
+			(bot) => `hosted_bots ${bot}`,
+			(bot) => api.BotWatches({ bot }, who),
+		),
 		BotTaskRuns: each(
 			held.tasks.filter((task) => task.person === me),
 			(task) => `bot_tasks ${task.id}`,
