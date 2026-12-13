@@ -417,6 +417,19 @@ export const minimapFrame = (all: Box): Box => {
 	return { x: all.x - pad, y: all.y - pad, w: all.w + pad * 2, h: all.h + pad * 2 }
 }
 
+/**
+ * What two fingers did between two moments, as `PinchedViewport` takes it: how much further apart
+ * they are (`scale`), where their middle is now, and how far it moved. Screen pixels.
+ */
+export const pinchBetween = (was: readonly [Point, Point], now: readonly [Point, Point]) => {
+	const apart = (pair: readonly [Point, Point]) => Math.hypot(pair[1].x - pair[0].x, pair[1].y - pair[0].y)
+	const middle = (pair: readonly [Point, Point]) => ({ x: (pair[0].x + pair[1].x) / 2, y: (pair[0].y + pair[1].y) / 2 })
+	const from = middle(was)
+	const to = middle(now)
+	// fingers that start on the same spot have no distance to scale by
+	return { x: to.x, y: to.y, scale: apart(was) < 1 ? 1 : apart(now) / apart(was), dx: to.x - from.x, dy: to.y - from.y }
+}
+
 export const SNAP_PX = 5
 export const DRAG_PX = 3
 /** how near the first node, in screen pixels, a press closes the pen's path */
