@@ -114,6 +114,82 @@ export const BotChat = Schema.Struct({
 })
 export type BotChat = typeof BotChat.Type
 
+/**
+ * Where a chat is, each state its own variant, read off its three columns here and nowhere else:
+ * it waits for its run; the host could not start it, and why in its words; or it has its run and
+ * its bot is at work, waits for its person, or rests (it finished a turn, or nothing has said yet).
+ */
+export type ChatLife =
+	| { readonly _tag: "Starting" }
+	| { readonly _tag: "NotStarted"; readonly why: string }
+	| { readonly _tag: "Working"; readonly run: string }
+	| { readonly _tag: "Waiting"; readonly run: string }
+	| { readonly _tag: "Resting"; readonly run: string }
+
+export const chatLifeOf = (chat: Pick<BotChat, "run" | "failure" | "standing">): ChatLife => {
+	if (chat.failure !== null) {
+		return { _tag: "NotStarted", why: chat.failure }
+	}
+	if (chat.run === null) {
+		return { _tag: "Starting" }
+	}
+	switch (chat.standing) {
+		case "working": {
+			return { _tag: "Working", run: chat.run }
+		}
+		case "waiting": {
+			return { _tag: "Waiting", run: chat.run }
+		}
+		case "idle":
+		case null: {
+			return { _tag: "Resting", run: chat.run }
+		}
+	}
+}
+
+/**
+ * A chat as its open page sees it. The page follows the run's feed, which says at once whether
+ * the bot is at work; the stored standing is what the server last saw, and may be behind.
+ */
+export const chatLifeSeen = (life: ChatLife, atWork: boolean): ChatLife => {
+	switch (life._tag) {
+		case "Starting":
+		case "NotStarted": {
+			return life
+		}
+		case "Working":
+		case "Waiting":
+		case "Resting": {
+			return atWork
+				? { _tag: "Working", run: life.run }
+				: life._tag === "Working"
+					? { _tag: "Resting", run: life.run }
+					: life
+		}
+	}
+}
+
+/** A chat's life in a word or two, wherever it is said. */
+export const chatWord = (life: ChatLife): string => {
+	switch (life._tag) {
+		case "Starting": {
+			return "starting"
+		}
+		case "NotStarted": {
+			return "didn't start"
+		}
+		case "Working": {
+			return "working"
+		}
+		case "Waiting": {
+			return "waiting for you"
+		}
+		case "Resting": {
+			return "ready for you"
+		}
+	}
+}
+
 /** A chat waiting for its run, with what starting one needs. */
 export interface UnstartedChat {
 	readonly chat: BotChat

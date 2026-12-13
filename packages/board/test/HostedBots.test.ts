@@ -1,7 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
-import { titleOf } from "../src/HostedBots.ts"
+import { chatLifeOf, chatLifeSeen, chatWord, titleOf } from "../src/HostedBots.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
@@ -159,5 +159,64 @@ describe("bots that live in Kira", () => {
 		const long = `${"word ".repeat(30)}end`
 		assert.isTrue(titleOf(long).endsWith("…"))
 		assert.isAtMost(titleOf(long).length, 81)
+	})
+})
+
+/** A chat with its run, in one of the states a run can be in. */
+const of = (tag: "Working" | "Waiting" | "Resting") => ({ _tag: tag, run: "r1" }) as const
+
+describe("a chat's life", () => {
+	/** What a chat's three columns hold, the state they are, and its word. */
+	const STATES = [
+		[{ run: null, failure: null, standing: null }, { _tag: "Starting" }, "starting"],
+		[
+			{ run: null, failure: "The host said no." },
+			{ _tag: "NotStarted", why: "The host said no." },
+			"didn't start",
+		],
+		[{ run: "r1", failure: null, standing: null }, { _tag: "Resting", run: "r1" }, "ready for you"],
+		[
+			{ run: "r1", failure: null, standing: "idle" },
+			{ _tag: "Resting", run: "r1" },
+			"ready for you",
+		],
+		[{ run: "r1", failure: null, standing: "working" }, { _tag: "Working", run: "r1" }, "working"],
+		[
+			{ run: "r1", failure: null, standing: "waiting" },
+			{ _tag: "Waiting", run: "r1" },
+			"waiting for you",
+		],
+	] as const
+
+	it("is one state at a time, read off its columns in one place, each with its word", () => {
+		for (const [columns, life, word] of STATES) {
+			const read = chatLifeOf({ standing: null, ...columns })
+			assert.deepStrictEqual(read, life)
+			assert.strictEqual(chatWord(read), word)
+		}
+	})
+
+	it("a failed start is said even when a run is named: it did not start", () => {
+		assert.deepStrictEqual(chatLifeOf({ run: "r1", failure: "Lost.", standing: "working" }), {
+			_tag: "NotStarted",
+			why: "Lost.",
+		})
+	})
+
+	it("on its open page, the feed says whether the bot is at work; nothing else changes", () => {
+		// at work in the feed: working, whatever the server last saw
+		for (const tag of ["Working", "Waiting", "Resting"] as const) {
+			assert.deepStrictEqual(chatLifeSeen(of(tag), true), of("Working"))
+		}
+		// at rest in the feed: a stored "working" is behind, a wait for its person still stands
+		assert.deepStrictEqual(chatLifeSeen(of("Working"), false), of("Resting"))
+		assert.deepStrictEqual(chatLifeSeen(of("Waiting"), false), of("Waiting"))
+		assert.deepStrictEqual(chatLifeSeen(of("Resting"), false), of("Resting"))
+		// with no run there is no feed to say anything
+		assert.deepStrictEqual(chatLifeSeen({ _tag: "Starting" }, true), { _tag: "Starting" })
+		assert.deepStrictEqual(chatLifeSeen({ _tag: "NotStarted", why: "No." }, true), {
+			_tag: "NotStarted",
+			why: "No.",
+		})
 	})
 })
