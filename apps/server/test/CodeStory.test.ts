@@ -110,7 +110,8 @@ describe("a coding session asked for in a channel", () => {
 				const thread = yield* api.Thread({ homeType: "channel", home: "c1" }, asBea)
 				assert.deepStrictEqual(thread.find((message) => message.id === "m1")?.sessions, [id])
 
-				// the agent stops to ask its person something: the session stands waiting, and goes on
+				// the agent stops to ask for a yes nobody can give: its turn is stopped on the host, its
+				// run is not ended, and the session rests for its person to tell it another way
 				host.moves(run?.run ?? "", {
 					turn: "ready",
 					said: "Which login page?",
@@ -118,8 +119,8 @@ describe("a coding session asked for in a channel", () => {
 					at: START + 50 * MINUTE,
 				})
 				yield* clock.tend(START + HOUR + MINUTE)
-				assert.strictEqual((yield* life)._tag, "Waiting")
-				assert.deepStrictEqual(host.ended, [])
+				assert.strictEqual((yield* life)._tag, "Idle")
+				assert.deepStrictEqual([host.interrupted, host.ended], [[run?.run ?? ""], []])
 
 				// the run ends on the host: the session is finished, and the host is not asked to end it
 				host.moves(run?.run ?? "", { turn: "ended", said: "Fixed.", asks: false })

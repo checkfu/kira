@@ -21,7 +21,7 @@ export const DEADLINES_A_RING = 20
  */
 export const makeCodeDeadlines = (
 	board: Board,
-	checkfu: Pick<Checkfu, "latest" | "end"> | undefined,
+	checkfu: Pick<Checkfu, "latest" | "wanted" | "interrupt" | "end"> | undefined,
 	told: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {
 	if (checkfu === undefined) {

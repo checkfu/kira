@@ -396,6 +396,18 @@ const botTools = [
 		],
 	},
 ]
+/**
+ * What a coding session's agent may not use, of the host's own tools: the rest stay as the host
+ * gives them (it names one to turn it off, and leaves the others at their defaults). The host's
+ * tool for messaging outside channels waits for a yes before each send, and nothing in Kira gives
+ * one: a call to it left the turn resting on that yes until its deadline, a day on.
+ */
+const codeTools = [
+	{
+		type: "agent_toolset",
+		configs: [{ name: "send_channel_message", enabled: false }],
+	},
+]
 /** Where on the door a bot that lives in Kira calls, with its key. */
 export const BOT_DOOR_PATH = "/bot/mcp"
 
@@ -630,21 +642,25 @@ export const makeCheckfu = (
 				const credential = (yield* all("/v1/provider_credentials", Credential)).find(
 					(c) => c.provider === provider && !c.revoked_at,
 				)
-				const created = yield* json(
-					Created,
-					HttpClientRequest.post("/v1/agents").pipe(
-						HttpClientRequest.bodyJsonUnsafe({
-							name: `Kira Code (${provider})`,
-							harness: HOSTED_HARNESS,
-							model:
-								credential === undefined
-									? { id: model }
-									: { id: model, provider_credential_id: credential.id },
-							system: SYSTEM,
-							metadata: { kira: "code", kira_harness: HOSTED_HARNESS, kira_provider: provider },
-						}),
-					),
-				)
+				const make = (tools: typeof codeTools | undefined) =>
+					json(
+						Created,
+						HttpClientRequest.post("/v1/agents").pipe(
+							HttpClientRequest.bodyJsonUnsafe({
+								name: `Kira Code (${provider})`,
+								harness: HOSTED_HARNESS,
+								model:
+									credential === undefined
+										? { id: model }
+										: { id: model, provider_credential_id: credential.id },
+								system: SYSTEM,
+								...(tools === undefined ? {} : { tools }),
+								metadata: { kira: "code", kira_harness: HOSTED_HARNESS, kira_provider: provider },
+							}),
+						),
+					)
+				// an older host that cannot read tools named so makes it as before, with its defaults
+				const created = yield* orWhenUnread(make(codeTools), () => make(undefined))
 				agents.set(key, created.id)
 				return created.id
 			})
