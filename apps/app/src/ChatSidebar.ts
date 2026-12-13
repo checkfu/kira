@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "./Asked.ts"
 import { Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
@@ -170,8 +171,8 @@ export const ChatSidebar = Html.component({
 		/** whether the row that makes a channel is open as a field */
 		adding: Schema.Boolean,
 		name: Schema.String,
-		busy: Schema.Boolean,
-		error: Schema.NullOr(Schema.String),
+		/** making the channel: on its way, or why it was not made */
+		asked: Asked,
 		/** the words a message is looked for by; while there are any, what was found shows in place of the channels */
 		query: Schema.String,
 	}),
@@ -193,18 +194,18 @@ export const ChatSidebar = Html.component({
 	},
 })
 	.make({
-		init: () => ({ adding: false, name: "", busy: false, error: null, query: "" }),
+		init: () => ({ adding: false, name: "", asked: IDLE, query: "" }),
 		update: ($, message) =>
 			ChatSidebarMessage.match(message, {
-				ClickedNew: () => $.evolve({ adding: true, error: null }),
+				ClickedNew: () => $.evolve({ adding: true, asked: withoutFailure }),
 				// Escape puts the row back
 				PressedKey: ({ key }) =>
-					key === "Escape" ? $.evolve({ adding: false, name: "", error: null }) : $.model,
-				TypedName: ({ name }) => $.evolve({ name, error: null }),
+					key === "Escape" ? $.evolve({ adding: false, name: "", asked: withoutFailure }) : $.model,
+				TypedName: ({ name }) => $.evolve({ name, asked: withoutFailure }),
 				SubmittedName: () =>
-					$.model.busy || $.model.name.trim() === ""
+					isBusy($.model.asked) || $.model.name.trim() === ""
 						? $.model
-						: $.evolve({ busy: true, error: null }).run(
+						: $.evolve({ asked: BUSY }).run(
 								CreateChannel.make({ title: $.model.name }).pipe(
 									Command.match({
 										onSuccess: (channel) =>
@@ -217,8 +218,8 @@ export const ChatSidebar = Html.component({
 				// a new channel opens at once
 				Created: ({ id, error }) =>
 					id === null
-						? $.evolve({ busy: false, error })
-						: $.evolve({ adding: false, busy: false, name: "", error: null }).run(
+						? $.evolve({ asked: ended(error) })
+						: $.evolve({ adding: false, asked: IDLE, name: "" }).run(
 								Router.push(AppRoute, AppRoute.Channel({ params: { id } })).pipe(
 									Command.as(ChatSidebarMessage.Navigated()),
 								),
@@ -227,6 +228,7 @@ export const ChatSidebar = Html.component({
 				TypedQuery: ({ query }) => $.evolve({ query }),
 			}),
 		view: (h, model) => {
+			const failed = failureOf(model.asked)
 			const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
 			const projects = liveProjectsOf(h.queries.projects)
 			const talked = Option.getOrElse(AsyncResult.value(h.queries.talked), () => [])
@@ -283,7 +285,7 @@ export const ChatSidebar = Html.component({
 										autocomplete: "off",
 										autofocus: "",
 										maxlength: "80",
-										readonly: model.busy ? "" : undefined,
+										readonly: isBusy(model.asked) ? "" : undefined,
 									})
 									.value(model.name)
 									.on("input", ({ value }) => ChatSidebarMessage.TypedName({ name: value }))
@@ -320,8 +322,7 @@ export const ChatSidebar = Html.component({
 							),
 					),
 				),
-				model.error !== null &&
-					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+				failed !== null && h.p.attrs({ role: "alert", ...sx(styles.error) }).children(failed),
 				// a project's own talk is its thread, on its page: only the ones with talk in them,
 				// latest first; the rest are a click away, on the projects page
 				talked.length > 0 &&
