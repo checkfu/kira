@@ -6,8 +6,9 @@ import { AsyncResult } from "effect/reactivity"
 import { isOver } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { codeSessionsOf } from "./Code.ts"
-import { DISPLAY, rowOf } from "./CodeRows.ts"
+import { DISPLAY, pullsBySession, rowOf } from "./CodeRows.ts"
 import {
+	CodeReviews,
 	EditCode,
 	failureText,
 	GetMe,
@@ -40,7 +41,7 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 
 // Code's sidebar: a New session link, then your sessions: the ones in no project first, then by project.
-// Each row says where its run stands: starting, didn't start, or ready for you.
+// Each row says how its session stands, by its own mark and words (CodeRows.ts).
 
 const OTHERS = ":others"
 /** The group of everyone else's sessions. */
@@ -96,6 +97,8 @@ export const CodeSidebar = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		// the names of the machines sessions run on, for their rows
 		machines: { query: Machines, args: () => ({}) },
+		// the open pull requests, for the rows of the sessions whose branches they are from
+		reviews: { query: CodeReviews, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ collapsed: [], error: null, display: { ...DISPLAY, whose: "everyone" } }),
@@ -157,19 +160,26 @@ export const CodeSidebar = Html.component({
 			mine(s) ? undefined : (people.find((each) => each.email === s.owner)?.name ?? s.owner)
 		const projects = liveProjectsOf(h.queries.projects)
 		const now = nowOf(h)
+		const pulls = pullsBySession(
+			Option.getOrElse(
+				Option.map(AsyncResult.value(h.queries.reviews), (answer) => answer.open),
+				() => [],
+			),
+		)
+		/** A session as its row; `theirs` names whose it is when it is not the reader's. */
+		const row = (s: CodeSessionListed, theirs?: string) =>
+			rowOf(s, now, theirs, machines, pulls.get(s.id))
 		const groups: Array<WorkspaceGroup> = projects
 			.map((project) => ({
 				id: project.id,
 				name: project.title,
-				workspaces: sessions
-					.filter((s) => s.project === project.id)
-					.map((s) => rowOf(s, now, undefined, machines)),
+				workspaces: sessions.filter((s) => s.project === project.id).map((s) => row(s)),
 				collapsed: model.collapsed.includes(project.id),
 			}))
 			.filter((group) => group.workspaces.length > 0)
 		const loose = sessions
 			.filter((s) => s.project === null || !projects.some((p) => p.id === s.project))
-			.map((s) => rowOf(s, now, undefined, machines))
+			.map((s) => row(s))
 		if (loose.length > 0) {
 			groups.unshift({
 				id: OTHERS,
@@ -185,7 +195,7 @@ export const CodeSidebar = Html.component({
 				id: TEAM,
 				name: "Team",
 				// whose it is, where a row of your own says what runs it
-				workspaces: others.map((s) => rowOf(s, now, whose(s), machines)),
+				workspaces: others.map((s) => row(s, whose(s))),
 				collapsed: model.collapsed.includes(TEAM),
 				readOnly: true,
 			})
@@ -197,8 +207,8 @@ export const CodeSidebar = Html.component({
 		if (unseen.length > 0) {
 			groups.push({
 				id: UNSEEN,
-				name: "To look over",
-				workspaces: unseen.map((s) => rowOf(s, now, undefined, machines)),
+				name: "Unread",
+				workspaces: unseen.map((s) => row(s)),
 				collapsed: model.collapsed.includes(UNSEEN),
 				readOnly: true,
 			})
@@ -208,7 +218,7 @@ export const CodeSidebar = Html.component({
 				id: ENDED,
 				name: "Ended",
 				// someone else's says whose it is, as in Team
-				workspaces: seen.map((s) => rowOf(s, now, whose(s), machines)),
+				workspaces: seen.map((s) => row(s, whose(s))),
 				// closed until opened: what is over stays out of the way
 				collapsed: !model.collapsed.includes(ENDED),
 				readOnly: true,

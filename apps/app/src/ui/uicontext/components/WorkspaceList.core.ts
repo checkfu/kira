@@ -55,6 +55,29 @@ export const statusWords: Record<WorkspaceStatus, string> = {
 	merged: "Merged",
 	idle: "",
 	stopped: "Stopped",
+	queued: "Queued",
+	rested: "Ready for you",
+	done: "Finished",
+}
+
+/** How a row's mark and words are colored: plain, or one of the few things a color says. */
+export type StatusTone = "plain" | "needs" | "bad" | "good" | "done" | "news"
+
+/** Each status's tone: what waits on the person, what went wrong, what is theirs to read, what is good or over. */
+export const statusTone: Record<WorkspaceStatus, StatusTone> = {
+	setup: "plain",
+	running: "plain",
+	waiting: "needs",
+	checks: "plain",
+	failed: "bad",
+	conflicts: "needs",
+	ready: "good",
+	merged: "done",
+	idle: "plain",
+	stopped: "plain",
+	queued: "plain",
+	rested: "news",
+	done: "plain",
 }
 
 /** A status group's name: its words, or "Idle" for one with none. */
@@ -142,9 +165,9 @@ const WORKING: ReadonlySet<WorkspaceStatus> = new Set(["setup", "running", "chec
 export const isWorking = (status: WorkspaceStatus): boolean => WORKING.has(status)
 
 /** Status groups in the order a person deals with them: what waits on them first, finished last. */
-export const STATUS_ORDER: ReadonlyArray<WorkspaceStatus> = ["waiting", "failed", "conflicts", "ready", "checks", "running", "setup", "idle", "stopped", "merged"]
+export const STATUS_ORDER: ReadonlyArray<WorkspaceStatus> = ["waiting", "failed", "conflicts", "rested", "ready", "checks", "running", "setup", "queued", "idle", "done", "stopped", "merged"]
 
-const finished = (row: Pick<Arrangeable, "status" | "done">) => row.done === true || row.status === "merged" || row.status === "stopped"
+const finished = (row: Pick<Arrangeable, "status" | "done">) => row.done === true || row.status === "merged" || row.status === "stopped" || row.status === "done"
 
 /** Finished workspaces (done, merged or stopped) left untouched longer than `hours`: the ones to archive now. */
 export const dueToArchive = (rows: ReadonlyArray<Pick<Arrangeable, "id" | "status" | "done" | "activeAt">>, hours: number | null, now: string): ReadonlyArray<string> => {

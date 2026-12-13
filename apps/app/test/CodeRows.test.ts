@@ -1,67 +1,207 @@
-import type { CodeLife } from "@kira/board/CodeSessions"
+import type { CodeLife, EndedWhy } from "@kira/board/CodeSessions"
 import { assert, describe, it } from "vitest"
-import { endedSentence, endedWord, lifeWords, mayMove, readingOf, rowOf } from "../src/CodeRows.ts"
+import {
+	endedSentence,
+	endedWord,
+	lifeWords,
+	mayMove,
+	pullsBySession,
+	rowOf,
+	SHOWN,
+	shownAs,
+	STANDINGS,
+	standingOf,
+} from "../src/CodeRows.ts"
+import type { Standing } from "../src/CodeRows.ts"
+import { statusTone } from "../src/ui/uicontext/components/WorkspaceList.ts"
+import type { StatusTone, WorkspaceStatus } from "../src/ui/uicontext/components/WorkspaceList.ts"
 
 // How a session reads in a list, for each place it can be in its life.
 
-type Reading = ReturnType<typeof readingOf>
+/**
+ * Every way a list says a session stands, with its mark, its tone and its words. Keyed by the
+ * standing, so one added to the list does not compile here until it has all three.
+ */
+const MARKS: Readonly<Record<Standing, readonly [WorkspaceStatus, StatusTone, string]>> = {
+	queued: ["queued", "plain", "Queued"],
+	starting: ["setup", "plain", "Starting"],
+	not_started: ["failed", "bad", "Didn't start"],
+	working: ["running", "plain", "Working"],
+	needs_you: ["waiting", "needs", "Needs you"],
+	waits_on_them: ["idle", "plain", "Waiting on its person"],
+	ready_for_you: ["rested", "news", "Ready for you"],
+	at_rest: ["idle", "plain", "Idle"],
+	terminal_open: ["idle", "plain", "Terminal open"],
+	finished: ["done", "plain", "Finished"],
+	failed: ["failed", "bad", "Failed"],
+	timed_out: ["failed", "bad", "Timed out"],
+	at_budget: ["failed", "bad", "Out of budget"],
+	refused: ["failed", "bad", "Refused"],
+	stopped: ["stopped", "plain", "Stopped"],
+	ended: ["stopped", "plain", "Ended"],
+	pull_request: ["ready", "good", "Pull request open"],
+	checks_passed: ["ready", "good", "Checks passed"],
+	checks_running: ["checks", "plain", "Checks running"],
+	checks_failed: ["failed", "bad", "Checks failed"],
+}
 
 /**
- * Every state, with how a row and a chip say it and whether it may still move. Keyed by the
- * state's name, so a state added to the board does not compile here until it has all three.
+ * Every state of a session's life, with how it stands in the reader's own list and in someone
+ * else's, how a chip says it and whether it may still move. Keyed by the state's name, so a
+ * state added to the board does not compile here until it has all four.
  */
 const STATES = {
-	Starting: [{ _tag: "Starting" }, { status: "setup", activity: "Starting" }, "starting", true],
+	Starting: [{ _tag: "Starting" }, "starting", "starting", "starting", true],
 	NotStarted: [
 		{ _tag: "NotStarted", why: "refused" },
-		{ status: "stopped", activity: "Didn't start" },
+		"not_started",
+		"not_started",
 		"didn't start",
 		false,
 	],
-	// it has its run, and nothing has said yet how its agent stands
-	Started: [{ _tag: "Started", run: "r1" }, { status: "idle" }, null, true],
+	// it has its run, and nothing has said yet how its agent stands: a run just started works
+	Started: [{ _tag: "Started", run: "r1" }, "working", "working", null, true],
 	// how its agent stood when the server last saw
-	Working: [{ _tag: "Working", run: "r1" }, { status: "running" }, "working", true],
-	Waiting: [{ _tag: "Waiting", run: "r1" }, { status: "waiting" }, "needs its person", true],
-	Idle: [{ _tag: "Idle", run: "r1" }, { status: "idle" }, "idle", true],
-	Ended: [{ _tag: "Ended", run: "r1" }, { status: "stopped", activity: "Ended" }, "ended", false],
+	Working: [{ _tag: "Working", run: "r1" }, "working", "working", "working", true],
+	Waiting: [{ _tag: "Waiting", run: "r1" }, "needs_you", "waits_on_them", "needs its person", true],
+	Idle: [{ _tag: "Idle", run: "r1" }, "ready_for_you", "at_rest", "idle", true],
+	Ended: [{ _tag: "Ended", run: "r1" }, "ended", "ended", "ended", false],
 	// on a machine: the same marks and words as on the host
 	Terminal: [
 		{ _tag: "Terminal", terminal: "t7", standing: "waiting" },
-		{ status: "waiting" },
+		"needs_you",
+		"waits_on_them",
 		"needs its person",
 		true,
 	],
-	Closed: [
-		{ _tag: "Closed", terminal: "t7" },
-		{ status: "stopped", activity: "Ended" },
-		"ended",
-		false,
-	],
+	Closed: [{ _tag: "Closed", terminal: "t7" }, "ended", "ended", "ended", false],
 } as const satisfies {
 	readonly [Tag in CodeLife["_tag"]]: readonly [
 		Extract<CodeLife, { readonly _tag: Tag }>,
-		Reading,
+		Standing,
+		Standing,
 		string | null,
 		boolean,
 	]
 }
 
+const stands = (life: CodeLife, endedWhy: EndedWhy | null = null) => ({ life, endedWhy })
+/** How a standing looks: its mark and its tone. */
+const looks = (standing: Standing) =>
+	`${SHOWN[standing].status}/${statusTone[SHOWN[standing].status]}`
+/** How a session on a machine stands, by what its machine last said. */
+const terminal = (standing: "working" | "waiting" | "idle" | null) =>
+	standingOf(stands({ _tag: "Terminal", terminal: "t7", standing }))
+/** An open pull request whose checks stand this way. */
+const checks = (state: "passing" | "failing" | "running") => ({ checks: { state, runs: [] } })
+/** An open pull request as Reviews lists it, from this session's branch. */
+const listed = (session: string | null, state: "passing" | "failing") => ({
+	pullRequest: { session, checks: { state, runs: [] } },
+})
+
 describe("how a session reads", () => {
-	it("says each state one way, in a row and in a chip, and whether it may still move", () => {
-		for (const [name, [life, reading, words, moves]] of Object.entries(STATES)) {
+	it("gives every standing its own mark, tone and words", () => {
+		assert.deepStrictEqual(Object.keys(MARKS), [...STANDINGS])
+		for (const standing of STANDINGS) {
+			const { status, activity } = shownAs(standing)
+			assert.deepStrictEqual([status, statusTone[status], activity], [...MARKS[standing]], standing)
+		}
+		// no two standings a person must tell apart share a mark and a tone: what is going, what
+		// needs them, what is theirs to read, what finished, what went wrong, what was stopped,
+		// what is queued, and a pull request each look their own way
+		const apart = [
+			"queued",
+			"working",
+			"needs_you",
+			"ready_for_you",
+			"finished",
+			"failed",
+			"stopped",
+			"pull_request",
+		] as const
+		assert.strictEqual(new Set(apart.map(looks)).size, apart.length)
+	})
+
+	it("says each state of a life one way: in your list, in someone else's, in a chip", () => {
+		for (const [name, [life, mine, theirs, words, moves]] of Object.entries(STATES)) {
 			assert.strictEqual(life._tag, name)
-			assert.deepStrictEqual(readingOf(life), reading)
+			assert.strictEqual(standingOf(stands(life)), mine, name)
+			assert.strictEqual(standingOf(stands(life), true), theirs, name)
 			assert.strictEqual(lifeWords(life), words)
 			assert.strictEqual(mayMove(life), moves)
 		}
 	})
 
+	it("says how a machine's agent stands as it says the host's, and an open terminal before any word", () => {
+		assert.deepStrictEqual(
+			[terminal(null), terminal("working"), terminal("waiting"), terminal("idle")],
+			["terminal_open", "working", "needs_you", "ready_for_you"],
+		)
+	})
+
+	it("says why a session ended, each its own way", () => {
+		const over = { _tag: "Ended", run: "r1" } as const
+		assert.deepStrictEqual(
+			(["finished", "failed", "stopped", "at_budget", "timed_out", "refused", null] as const).map(
+				(why) => standingOf(stands(over, why)),
+			),
+			["finished", "failed", "stopped", "at_budget", "timed_out", "refused", "ended"],
+		)
+	})
+
 	it("someone else's session that waits, waits on them: nothing there needs the reader", () => {
-		assert.deepStrictEqual(readingOf({ _tag: "Waiting", run: "r1" }, "Ada"), {
-			status: "idle",
-			activity: "Waiting on Ada",
-		})
+		assert.deepStrictEqual(
+			shownAs(standingOf(stands({ _tag: "Waiting", run: "r1" }), true), "Ada"),
+			{
+				status: "idle",
+				activity: "Waiting on Ada",
+			},
+		)
+	})
+
+	it("says how its open pull request stands once it rests or is over, never over work, a question or a failure", () => {
+		const open = { checks: null }
+		const idle = stands({ _tag: "Idle", run: "r1" })
+		assert.deepStrictEqual(
+			[
+				standingOf(idle, false, open),
+				standingOf(idle, false, checks("passing")),
+				standingOf(idle, false, checks("running")),
+				standingOf(idle, false, checks("failing")),
+				standingOf(stands({ _tag: "Ended", run: "r1" }, "finished"), false, open),
+				standingOf(stands({ _tag: "Ended", run: "r1" }, "stopped"), true, open),
+				standingOf(stands({ _tag: "Closed", terminal: "t7" }), false, open),
+			],
+			[
+				"pull_request",
+				"checks_passed",
+				"checks_running",
+				"checks_failed",
+				"pull_request",
+				"pull_request",
+				"pull_request",
+			],
+		)
+		assert.deepStrictEqual(
+			[
+				standingOf(stands({ _tag: "Working", run: "r1" }), false, open),
+				standingOf(stands({ _tag: "Waiting", run: "r1" }), false, open),
+				standingOf(stands({ _tag: "Starting" }), false, open),
+				standingOf(stands({ _tag: "Ended", run: "r1" }, "failed"), false, open),
+				standingOf(stands({ _tag: "Ended", run: "r1" }, "timed_out"), false, open),
+			],
+			["working", "needs_you", "starting", "failed", "timed_out"],
+		)
+	})
+
+	it("finds each session's open pull request, the newest when its branch has two", () => {
+		const pulls = pullsBySession([
+			listed("code_1", "failing"),
+			listed(null, "passing"),
+			listed("code_1", "passing"),
+		])
+		assert.deepStrictEqual([...pulls.keys()], ["code_1"])
+		assert.strictEqual(pulls.get("code_1")?.checks?.state, "failing")
 	})
 
 	it("a row of the reader's own names its tool or model; one of someone else's names them", () => {
@@ -136,7 +276,8 @@ describe("how a session reads", () => {
 				rowOf({ ...session, waitsForSlot: true }, 0).status,
 				rowOf({ ...session, waitsForSlot: true }, 0).activity,
 			],
-			["setup", "Queued"],
+			// its own mark: a spinner would say something is happening, and nothing is yet
+			["queued", "Queued"],
 		)
 	})
 })
@@ -175,7 +316,7 @@ describe("a session to look over", () => {
 describe("an ended session", () => {
 	it("says why it ended, in its row, its chip and on its page; one from before says only that it ended", () => {
 		const over = { _tag: "Ended", run: "r1" } as const
-		assert.deepStrictEqual(readingOf(over, undefined, "stopped"), {
+		assert.deepStrictEqual(shownAs(standingOf({ life: over, endedWhy: "stopped" })), {
 			status: "stopped",
 			activity: "Stopped",
 		})
@@ -187,7 +328,7 @@ describe("an ended session", () => {
 			),
 			[
 				["Finished", "This session finished."],
-				["Failed", "This session failed: its run went away on the host."],
+				["Failed", "This session failed: it stopped running on the host before it finished."],
 				["Stopped", "This session was stopped."],
 				["Out of budget", "This session ran out of budget."],
 				["Timed out", "This session ran out of time."],

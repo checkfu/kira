@@ -17,7 +17,7 @@ import { Spoken } from "./Spoken.ts"
 import { iconStroke } from "./IconStroke.ts"
 import { labels, localeSource } from "./Locale.ts"
 import { workspaceListLabels } from "./locale/en/workspaceList.ts"
-import { actionsOf, type DisplaySection, displayEntries as entriesOf, displayPicked as pickedOf, foldWorking, statusWords, type WorkspaceAction, type WorkspaceDisplay, WorkspaceGroup, WorkspaceListEvents, WorkspaceListProps, WorkspaceRow, WorkspaceStatus, type WorkspaceFact } from "./WorkspaceList.core.ts"
+import { actionsOf, type DisplaySection, displayEntries as entriesOf, displayPicked as pickedOf, foldWorking, statusTone, statusWords, type StatusTone, type WorkspaceAction, type WorkspaceDisplay, WorkspaceGroup, WorkspaceListEvents, WorkspaceListProps, WorkspaceRow, WorkspaceStatus, type WorkspaceFact } from "./WorkspaceList.core.ts"
 import { countLabel } from "./locale/labels.ts"
 
 const { t } = labels(workspaceListLabels)
@@ -33,7 +33,7 @@ const { t } = labels(workspaceListLabels)
 //   WorkspaceList(h, { props: { label: "Workspaces", groups, current: "ws-4" },
 //     onEmit: { RequestedOpen: ..., RequestedArchive: ..., RequestedNew: ..., RequestedToggleGroup: ... } })
 
-export { statusWords, WorkspaceGroup, WorkspaceListEvents, WorkspaceListProps, WorkspaceRow, WorkspaceStatus }
+export { statusTone, statusWords, type StatusTone, WorkspaceGroup, WorkspaceListEvents, WorkspaceListProps, WorkspaceRow, WorkspaceStatus }
 export { arrangeWorkspaces, defaultWorkspaceDisplay, DISPLAY_SECTIONS, type DisplaySection, displayEntries, displayPicked, dueToArchive, foldWorking, isWorking, statusGroupName, WorkspaceAction, WorkspaceDisplay } from "./WorkspaceList.core.ts"
 
 const WorkspaceListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
@@ -190,6 +190,8 @@ const styles = stylex.create({
 	bad: { color: color.danger, fontWeight: weight.medium },
 	good: { color: color.success, fontWeight: weight.medium },
 	done: { color: color.done },
+	// what is the person's to read: the unread dot's color
+	news: { color: color.info, fontWeight: weight.medium },
 	unread: { flexShrink: 0, inlineSize: 7, blockSize: 7, borderRadius: corner.pill, backgroundColor: color.info },
 	// done and archive take the age's place on hover or keyboard focus
 	actions: {
@@ -261,6 +263,9 @@ const paths = {
 	merged: "M5 3v10M11 13V9A4 4 0 0 0 7 5H5M5 3a1.5 1.5 0 1 0 0 .01M5 13a1.5 1.5 0 1 0 0 .01M11 13a1.5 1.5 0 1 0 0 .01",
 	conflicts: "M3.5 3.5 8 8m0 0 4.5 4.5M8 8l4.5-4.5M8 8l-4.5 4.5",
 	stopped: "M5 5h6v6H5z",
+	queued: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM8 5v3l2 1.5",
+	rested: "M2.5 3.5h11v7.5H7.5L4.5 13.5V11h-2z",
+	done: "M8 2.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11zM5.5 8.2l1.7 1.7 3.3-3.6",
 	chevron: "m4 6 4 4 4-4",
 	plus: "M8 3v10M3 8h10",
 	archive: "M2.5 3.5h11v3h-11zM3.5 6.5v6h9v-6M6.5 9h3",
@@ -284,18 +289,21 @@ export const WorkspaceGlyph = <M>(h: Html.H<M>, status: WorkspaceStatus) => {
 		case "merged": return Glyph(h, paths.merged, styles.done)
 		case "stopped": return Glyph(h, paths.stopped)
 		case "idle": return Glyph(h, paths.branch)
+		case "queued": return Glyph(h, paths.queued)
+		case "rested": return Glyph(h, paths.rested, styles.news)
+		case "done": return Glyph(h, paths.done)
 	}
 }
 
-const toneOf = (status: WorkspaceStatus) =>
-	status === "waiting" || status === "conflicts" ? styles.needs : status === "failed" ? styles.bad : status === "ready" ? styles.good : status === "merged" ? styles.done : null
+const TONES: Record<StatusTone, Style | null> = { plain: null, needs: styles.needs, bad: styles.bad, good: styles.good, done: styles.done, news: styles.news }
+const toneOf = (status: WorkspaceStatus) => TONES[statusTone[status]]
 
 /** "Dark mode for settings, needs you, unread, 297 lines added, 2 removed": what a row says aloud. */
 const spoken = (row: WorkspaceRow) => [
 	row.title,
 	row.owner ?? null,
-	statusWords[row.status] === "" ? null : statusWords[row.status].toLowerCase(),
-	row.activity ?? null,
+	// what the row shows beside its mark: its own words when it has them, else the status's
+	row.activity ?? (statusWords[row.status] === "" ? null : statusWords[row.status].toLowerCase()),
 	row.unread === true ? "unread" : null,
 	row.additions !== undefined || row.deletions !== undefined ? diffStatText(row.additions ?? 0, row.deletions ?? 0) : null,
 	// "now" stands by itself: it is not an age that is "ago"
