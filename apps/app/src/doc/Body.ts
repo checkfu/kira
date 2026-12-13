@@ -528,9 +528,13 @@ export const DocBody = Html.component({
 						),
 			Told: ({ told: answer, reason, sent }) => {
 				if (answer === null) {
-					// not written: the text stays here, to be sent again with the next change
+					// not written: the text stays here, to be sent again
+					const sync = moved($.model.sync, { _tag: "Failed" })
 					return $.evolve({
-						sync: (sync) => moved(sync, { _tag: "Failed" }),
+						sync,
+						// what it carried, and what was typed while it was on its way, is unsent: the
+						// wait for a save starts over here, so it goes again with no keystroke needed
+						tick: (tick) => (unsent(sync) ? tick + 1 : tick),
 						leaving: null,
 						// a read that failed is not asked again for the same text
 						known: (known) => [...known, $.props.body],

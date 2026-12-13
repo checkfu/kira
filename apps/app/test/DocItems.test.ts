@@ -245,7 +245,46 @@ describe("the editor after others' edits", () => {
 		const owners = ownersOf(wanted(typing, page.owners, held))
 		const after = redrawn(typing, owners, agreed, merged(held, told(body, 2)))
 		assert.strictEqual(new Set(after.blocks.map((block) => block.id)).size, after.blocks.length)
-		assert.strictEqual(toMarkdown(after.blocks), "# One.\n\nOne.")
+		// and the paragraph it was is not drawn beside it
+		assert.strictEqual(toMarkdown(after.blocks), "# One.")
+	})
+
+	it("an item the reader took out stays out while the board has the words they saw", () => {
+		const body = boardOf("One.\n\nTwo.\n\nThree.\n")
+		const held = heldOf(body)
+		const page = drawn(held.items)
+		const agreed = new Map(held.items.map((item) => [item.id, item.content]))
+		const typing = page.blocks.filter((_, index) => index !== 1)
+		// read again with the reader's change unsent: the board still has all three
+		const after = redrawn(typing, page.owners, agreed, merged(held, told(body, 2)))
+		assert.strictEqual(toMarkdown(after.blocks), "One.\n\nThree.")
+		// the next save still says it is gone
+		const ops = opsFor(held, wanted(after.blocks, after.owners, held), ids("op"))
+		assert.deepStrictEqual(
+			ops.map((op) => [op.item, op.slot, op.after]),
+			[[held.items[1]?.id, "deleted", "1"]],
+		)
+	})
+
+	it("an item the reader took out is drawn again when someone changed its words since", () => {
+		const body = boardOf("One.\n\nTwo.\n")
+		const held = heldOf(body)
+		const page = drawn(held.items)
+		const agreed = new Map(held.items.map((item) => [item.id, item.content]))
+		const typing = page.blocks.filter((_, index) => index !== 1)
+		const theirs = applyAll(body, itemsFrom(body, "One.\n\nTwo, theirs.\n", ids("t"))).body
+		const after = redrawn(typing, page.owners, agreed, merged(held, told(theirs, 2)))
+		assert.strictEqual(toMarkdown(after.blocks), "One.\n\nTwo, theirs.")
+	})
+
+	it("an item someone else added is drawn: the page never agreed on it", () => {
+		const body = boardOf("One.\n")
+		const held = heldOf(body)
+		const page = drawn(held.items)
+		const agreed = new Map(held.items.map((item) => [item.id, item.content]))
+		const theirs = applyAll(body, itemsFrom(body, "One.\n\nTwo, theirs.\n", ids("t"))).body
+		const after = redrawn(page.blocks, page.owners, agreed, merged(held, told(theirs, 2)))
+		assert.strictEqual(toMarkdown(after.blocks), "One.\n\nTwo, theirs.")
 	})
 
 	it("after a save the blocks belong to the items sent", () => {
