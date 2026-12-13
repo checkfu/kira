@@ -441,6 +441,19 @@ describe("undoing a line of a doc that has moved on", () => {
 		assert.lengthOf(lines(made), 3)
 	})
 
+	// a doc's undo goes by its blocks, not by a canvas's parts: a block someone took away since
+	// is not brought back by an undo of a change to it
+	it("refuses an undo of a change to a block someone deleted since, and does not bring it back", () => {
+		const { made } = board(three)
+		const body = () => made.docs.get("d")?.body ?? ""
+		made.docs.save("d", body(), "One, reworded.\n\nTwo.\n\nThree.\n", ada(20 * 60_000), "s1")
+		const mine = lines(made).at(-1)?.seq ?? 0
+		// much later, someone deletes that block
+		made.docs.save("d", body(), "Two.\n\nThree.\n", ada(60 * 60_000), "s2")
+		assert.throws(() => made.undo(mine, ada(90 * 60_000), "undo"), /Someone changed this since/u)
+		assert.strictEqual(made.docs.get("d")?.text, "Two.\n\nThree.\n")
+	})
+
 	it("is exact, with nothing left, when the doc has not moved on", () => {
 		const { made } = board(three)
 		made.docs.save(

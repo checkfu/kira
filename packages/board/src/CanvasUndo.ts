@@ -271,8 +271,34 @@ export const undoneOver = (
 			layer = layer.parent === null ? undefined : current.layers.get(layer.parent)
 		}
 	}
-	for (const op of undoOps(was, now, stem)) {
+	const ops = undoOps(was, now, stem)
+	// what someone has taken away since, itself or a frame it is in, and this undo does not bring
+	// back: an op on it would change nothing anyone sees, so it is left, and said to be
+	const comingBack = new Set(
+		ops.flatMap((op) =>
+			op._tag === "SetLayer" && op.slot === "deleted" && op.value === "" ? [op.layer] : [],
+		),
+	)
+	const away = (id: string) => {
+		let layer = current.layers.get(id)
+		while (layer !== undefined) {
+			if (
+				layer.deleted &&
+				now.layers.get(layer.id)?.deleted === false &&
+				!comingBack.has(layer.id)
+			) {
+				return true
+			}
+			layer = layer.parent === null ? undefined : current.layers.get(layer.parent)
+		}
+		return false
+	}
+	for (const op of ops) {
 		if (op._tag === "SetLayer" && op.slot === "deleted" && op.value === "1" && kept.has(op.layer)) {
+			leftAlone += 1
+			continue
+		}
+		if ("layer" in op && away(op.layer)) {
 			leftAlone += 1
 			continue
 		}
