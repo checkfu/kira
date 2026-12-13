@@ -171,6 +171,7 @@ describe("code sessions", () => {
 					thread: null,
 					reviewed: 0,
 					named_at: null,
+					place: null,
 				}),
 			),
 		)
@@ -501,6 +502,33 @@ describe("code sessions", () => {
 			refused("NotFound", () => code.terminalOf("m1", ada()))
 			refused("NotFound", () => code.terminalOf("m1", bob))
 			refused("NotFound", () => code.start({ ...ON_MINI, id: "m2" }, ada(), "k3"))
+		})
+
+		it("keeps where on its machine a session works, as the machine says", () => {
+			const { code } = withMachines()
+			code.start(ON_MINI, ada(), "k1")
+			// nothing is known before the machine says
+			assert.strictEqual(code.get("m1")?.place, null)
+			const worktree = {
+				_tag: "Worktree",
+				path: "/Users/ada/.config/kira/worktrees/repo-m1",
+				branch: "kira/m1",
+				base: "0123456789abcdef0123456789abcdef01234567",
+			} as const
+			assert.deepStrictEqual(code.housed("m1", worktree, ada()).place, worktree)
+			// in the list too, and unchanged by what else the machine says
+			code.placed("m1", "t7", ada(), "k2")
+			code.told("m1", "ended", ada(), 9)
+			assert.deepStrictEqual(code.get("m1")?.place, worktree)
+			// said after it ended: only then is it known whether anything was left
+			const cleared = { _tag: "Cleared", branch: "kira/m1" } as const
+			assert.deepStrictEqual(code.housed("m1", cleared, ada()).place, cleared)
+			const folder = { _tag: "Folder", path: "/Users/ada/notes" } as const
+			code.start({ ...ON_MINI, id: "m2" }, ada(), "k3")
+			assert.deepStrictEqual(code.housed("m2", folder, ada()).place, folder)
+			// only its owner's machine speaks of it, and never of one on the host
+			refused("NotYours", () => code.housed("m1", folder, bob))
+			refused("NotFound", () => code.housed("none", folder, ada()))
 		})
 
 		it("keeps how a session stands as its machine says, and ended stays ended", () => {

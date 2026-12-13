@@ -3,8 +3,9 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
+import { assert, describe, it } from "vitest"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
+import { placeWords } from "../src/SessionTerminal.ts"
 import { NowProvider } from "../src/Now.ts"
 import { machineHref } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -116,6 +117,88 @@ describe("A session on a machine, on the session page", () => {
 				.expect(Locator.text("Only ada types in this terminal. You are watching."))
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(theirs.layer), Effect.runPromise)
+	})
+
+	it("says where its work is kept once it is over, and that an untouched worktree was removed", async () => {
+		const kept = onStudio(BEA, (board) => {
+			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+			board.code.housed(
+				"code_one",
+				{
+					_tag: "Worktree",
+					path: "/Users/bea/.config/kira/worktrees/shop-code_one",
+					branch: "kira/code_one",
+					base: "0123456789abcdef0123456789abcdef01234567",
+				},
+				person(BEA, 3),
+			)
+			board.code.told("code_one", "ended", person(BEA, 4), 4)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(
+					Locator.text(
+						"Its work is kept on Studio, on branch kira/code_one, in /Users/bea/.config/kira/worktrees/shop-code_one",
+					),
+				)
+				.toExist()
+			yield* page
+				.expect(Locator.text("Its work is kept on its machine, on branch kira/code_one."))
+				.toExist()
+			yield* page
+				.expect(Locator.text("What it changed is in its folder on its machine."))
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(kept.layer), Effect.runPromise)
+		const cleared = onStudio(BEA, (board) => {
+			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+			board.code.told("code_one", "ended", person(BEA, 4), 4)
+			board.code.housed("code_one", { _tag: "Cleared", branch: "kira/code_one" }, person(BEA, 5))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(
+					Locator.text(
+						"It changed nothing, so its worktree and its branch kira/code_one were removed from Studio.",
+					),
+				)
+				.toExist()
+			yield* page.expect(Locator.text("having changed nothing.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(cleared.layer), Effect.runPromise)
+	})
+
+	it("says where it works for each place its machine may say, going and over", () => {
+		const worktree = {
+			_tag: "Worktree",
+			path: "/w/shop-s",
+			branch: "kira/s",
+			base: "0123456789abcdef",
+		} as const
+		const rows = [
+			[null, false, null],
+			[null, true, null],
+			[
+				{ _tag: "Folder", path: "/notes" },
+				false,
+				"It works in /notes on Studio, beside anything else at work in that folder.",
+			],
+			[
+				{ _tag: "Folder", path: "/notes" },
+				true,
+				"It worked in /notes on Studio. What it changed is there.",
+			],
+			[worktree, false, "It works on branch kira/s, in a worktree of its own on Studio: /w/shop-s"],
+			[worktree, true, "Its work is kept on Studio, on branch kira/s, in /w/shop-s"],
+			[
+				{ _tag: "Cleared", branch: "kira/s" },
+				true,
+				"It changed nothing, so its worktree and its branch kira/s were removed from Studio.",
+			],
+		] as const
+		for (const [place, over, words] of rows) {
+			assert.strictEqual(placeWords(place, "Studio", over), words)
+		}
 	})
 
 	it("once its terminal is over, reads ended and offers a new session, as one on the host does", async () => {

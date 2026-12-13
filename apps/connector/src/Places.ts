@@ -1,0 +1,263 @@
+import type { SessionPlace } from "@kira/wire/MachineApi"
+import * as Effect from "effect/Effect"
+import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
+import { execFile } from "node:child_process"
+import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
+import { basename, dirname, join, resolve } from "node:path"
+import { keptPath } from "./SignIn.ts"
+
+/**
+ * Where each session works on this machine.
+ *
+ * A session started in a folder that is a git repository gets a worktree of
+ * its own, on a branch of its own that begins where the folder's HEAD is. Two
+ * sessions then never write over each other, and neither writes in the
+ * person's own checkout. A folder that is no repository is worked in as it
+ * is, and the session says so.
+ *
+ * The worktrees are kept beside this machine's sign-in, never inside the
+ * repository's working tree, where each would show as an untracked folder,
+ * and never inside its git directory, which is git's own. What this program
+ * made is found there by the session's id alone, whatever Kira remembers.
+ *
+ * When a session ends, a worktree it left as it found it (nothing changed,
+ * nothing untracked, no commit) is removed with its branch. Anything else is
+ * kept where it is: this program never removes work, never touches the
+ * branch the person has checked out, and never pushes.
+ */
+
+/** What git answered: its exit code, and what it printed. A git that could not run answers -1. */
+export interface GitAnswer {
+	readonly code: number
+	readonly out: string
+}
+export type Git = (cwd: string, args: ReadonlyArray<string>) => Effect.Effect<GitAnswer>
+
+/** git on this machine, as the person: never asking at a prompt, and given half a minute. */
+export const git: Git = (cwd, args) =>
+	Effect.callback<GitAnswer>((resume) => {
+		execFile(
+			"git",
+			["-C", cwd, ...args],
+			{
+				timeout: 30_000,
+				maxBuffer: 4 * 1024 * 1024,
+				env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+			},
+			(error, stdout) => {
+				const code = error === null ? 0 : typeof error.code === "number" ? error.code : -1
+				resume(Effect.succeed({ code, out: stdout }))
+			},
+		)
+	})
+
+/**
+ * A worktree this program made, as it keeps it:
+ *
+ * - `open`: its session may still be working in it.
+ * - `kept`: its session ended and left work in it. It stays.
+ * - `cleared`: its session ended having left nothing, and it was removed.
+ *
+ * `said` is the place Kira last took for the session, so one it has not heard is said again.
+ */
+const Record = Schema.Struct({
+	state: Schema.Literals(["open", "kept", "cleared"]),
+	/** the repository's own working tree */
+	top: Schema.String,
+	path: Schema.String,
+	/** where in the worktree the session's terminal starts: the folder's place in the repository */
+	cwd: Schema.String,
+	branch: Schema.String,
+	base: Schema.String,
+	said: Schema.NullOr(Schema.String),
+})
+type Record = typeof Record.Type
+const readRecord = Schema.decodeUnknownOption(Schema.fromJsonString(Record))
+
+/** The branch a session works on: its own, named for it. */
+export const branchOf = (session: string) => `kira/${session}`
+
+/** Only an id that is plainly a name becomes a folder's and a branch's. */
+const NAMEABLE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$/u
+
+/** Where this machine keeps the worktrees it makes: `worktrees`, beside the sign-in. */
+export const worktreesPath = () => join(dirname(keptPath()), "worktrees")
+
+const placeOf = (record: Record): SessionPlace =>
+	record.state === "cleared"
+		? { _tag: "Cleared", branch: record.branch }
+		: { _tag: "Worktree", path: record.cwd, branch: record.branch, base: record.base }
+
+const attempt = <A>(work: () => Promise<A>) =>
+	Effect.option(Effect.tryPromise({ try: work, catch: () => "failed" as const }))
+
+const recordPath = (session: string) => join(worktreesPath(), `${session}.json`)
+const read = (session: string) =>
+	Effect.map(
+		attempt(() => readFile(recordPath(session), "utf8")),
+		(stored) => Option.getOrUndefined(Option.flatMap(stored, readRecord)),
+	)
+const write = (session: string, record: Record) =>
+	Effect.asVoid(
+		attempt(async () => {
+			await mkdir(worktreesPath(), { recursive: true, mode: 0o700 })
+			await writeFile(recordPath(session), `${JSON.stringify(record, null, "\t")}\n`)
+		}),
+	)
+const forget = (session: string) =>
+	Effect.asVoid(attempt(() => rm(recordPath(session), { force: true })))
+const isThere = (path: string) =>
+	Effect.map(
+		attempt(() => stat(path)),
+		Option.isSome,
+	)
+const line = (answer: GitAnswer) => answer.out.trim()
+
+export const makePlaces = (run: Git = git) => {
+	return {
+		/**
+		 * The place for a session about to start in `folder`, and the folder its terminal
+		 * starts in. A worktree made for it before (the start is being tried again) is used
+		 * again. Anything that keeps a worktree from being made leaves it in the folder.
+		 */
+		house: (
+			session: string,
+			folder: string,
+		): Effect.Effect<{ readonly place: SessionPlace; readonly cwd: string }> =>
+			Effect.gen(function* () {
+				const inFolder = { place: { _tag: "Folder", path: folder } as const, cwd: folder }
+				if (!NAMEABLE.test(session)) {
+					return inFolder
+				}
+				const before = yield* read(session)
+				if (before !== undefined && before.state === "open" && (yield* isThere(before.cwd))) {
+					return { place: placeOf(before), cwd: before.cwd }
+				}
+				const top = yield* run(folder, ["rev-parse", "--show-toplevel"])
+				const base = yield* run(folder, ["rev-parse", "--verify", "HEAD^{commit}"])
+				const prefix = yield* run(folder, ["rev-parse", "--show-prefix"])
+				// no repository, or one with no commit yet: there is nothing to branch from
+				if (top.code !== 0 || base.code !== 0 || prefix.code !== 0 || line(top) === "") {
+					return inFolder
+				}
+				const path = join(worktreesPath(), `${basename(line(top))}-${session}`)
+				const branch = branchOf(session)
+				yield* attempt(() => mkdir(worktreesPath(), { recursive: true, mode: 0o700 }))
+				const added = yield* run(line(top), ["worktree", "add", "-b", branch, path, line(base)])
+				if (added.code !== 0) {
+					return inFolder
+				}
+				const record: Record = {
+					state: "open",
+					top: line(top),
+					path,
+					cwd: resolve(path, line(prefix)),
+					branch,
+					base: line(base),
+					said: null,
+				}
+				yield* write(session, record)
+				return { place: placeOf(record), cwd: record.cwd }
+			}),
+
+		/** The sessions whose worktrees may still be worked in. */
+		open: Effect.gen(function* () {
+			const names = Option.getOrElse(
+				yield* attempt(() => readdir(worktreesPath())),
+				(): Array<string> => [],
+			)
+			const open: Array<string> = []
+			for (const name of names) {
+				if (!name.endsWith(".json")) {
+					continue
+				}
+				const session = name.slice(0, -".json".length)
+				if ((yield* read(session))?.state === "open") {
+					open.push(session)
+				}
+			}
+			return open
+		}),
+
+		/**
+		 * A session's terminal is over: its worktree is removed with its branch if it was left
+		 * as it was found, and kept otherwise. Answers nothing for a session with no worktree.
+		 */
+		settle: (session: string): Effect.Effect<SessionPlace | undefined> =>
+			Effect.gen(function* () {
+				const record = yield* read(session)
+				if (record === undefined) {
+					return undefined
+				}
+				if (record.state !== "open") {
+					return placeOf(record)
+				}
+				const settled = (state: "kept" | "cleared") =>
+					Effect.as(write(session, { ...record, state }), placeOf({ ...record, state }))
+				if (!(yield* isThere(record.path))) {
+					// its person removed it themselves: the branch is theirs to keep or drop
+					return yield* settled("cleared")
+				}
+				const status = yield* run(record.path, ["status", "--porcelain"])
+				const head = yield* run(record.path, ["rev-parse", "HEAD"])
+				const on = yield* run(record.path, ["symbolic-ref", "--short", "-q", "HEAD"])
+				const tip = yield* run(record.top, ["rev-parse", "--verify", `refs/heads/${record.branch}`])
+				const untouched =
+					status.code === 0 &&
+					line(status) === "" &&
+					head.code === 0 &&
+					line(head) === record.base &&
+					on.code === 0 &&
+					line(on) === record.branch &&
+					tip.code === 0 &&
+					line(tip) === record.base
+				if (!untouched) {
+					return yield* settled("kept")
+				}
+				// without --force git itself refuses a worktree that holds anything changed or untracked
+				const removed = yield* run(record.top, ["worktree", "remove", record.path])
+				if (removed.code !== 0) {
+					return yield* settled("kept")
+				}
+				// the branch still points where it began: dropping it drops no commit
+				yield* run(record.top, ["branch", "-D", record.branch])
+				return yield* settled("cleared")
+			}),
+
+		/** The places Kira has not taken yet, each with its session. */
+		unsaid: Effect.gen(function* () {
+			const names = Option.getOrElse(
+				yield* attempt(() => readdir(worktreesPath())),
+				(): Array<string> => [],
+			)
+			const unsaid: Array<{ readonly session: string; readonly place: SessionPlace }> = []
+			for (const name of names) {
+				if (!name.endsWith(".json")) {
+					continue
+				}
+				const session = name.slice(0, -".json".length)
+				const record = yield* read(session)
+				if (record !== undefined && record.said !== JSON.stringify(placeOf(record))) {
+					unsaid.push({ session, place: placeOf(record) })
+				}
+			}
+			return unsaid
+		}),
+
+		/** Kira took a session's place, or will never take it: it is not said again. */
+		said: (session: string, place: SessionPlace) =>
+			Effect.gen(function* () {
+				const record = yield* read(session)
+				if (record === undefined) {
+					return
+				}
+				// nothing is left of a cleared one once Kira knows
+				yield* record.state === "cleared"
+					? forget(session)
+					: write(session, { ...record, said: JSON.stringify(place) })
+			}),
+	}
+}
+
+export type Places = ReturnType<typeof makePlaces>

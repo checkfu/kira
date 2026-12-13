@@ -1,7 +1,13 @@
 import * as Context from "effect/Context"
 import * as Schema from "effect/Schema"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from "effect/http-api"
-import { MachineTool, SessionState, StartFailed, TerminalAddress } from "@kira/board/MachineWords"
+import {
+	MachineTool,
+	SessionPlace,
+	SessionState,
+	StartFailed,
+	TerminalAddress,
+} from "@kira/board/MachineWords"
 
 /**
  * What a person's machine asks Kira, declared once: the server answers from
@@ -13,7 +19,7 @@ import { MachineTool, SessionState, StartFailed, TerminalAddress } from "@kira/b
  */
 
 /** The board's words, for whoever speaks to Kira through this declaration. */
-export { MachineTool, SessionState, StartFailed, TerminalAddress }
+export { MachineTool, SessionPlace, SessionState, StartFailed, TerminalAddress }
 
 /** A project as a machine is told of it: its id and its name, nothing else. */
 export const MachineProject = Schema.Struct({ id: Schema.String, title: Schema.String })
@@ -116,6 +122,16 @@ export class MachineCalls extends HttpApiGroup.make("machine")
 				why: Schema.optional(StartFailed),
 			}),
 			success: Schema.Struct({ state: Schema.NullOr(SessionState) }),
+			error: MachineRefused,
+		}),
+		/**
+		 * Where on the machine a session works: the folder, a worktree and branch of its own,
+		 * or that its empty worktree was removed. A call of its own, so a machine built before
+		 * it says nothing, and a Kira built before it answers 404 to one that does.
+		 */
+		HttpApiEndpoint.post("housed", "/housed", {
+			payload: Schema.Struct({ session: Schema.String, place: SessionPlace }),
+			success: Schema.Struct({ place: Schema.NullOr(SessionPlace) }),
 			error: MachineRefused,
 		}),
 	)
