@@ -79,14 +79,17 @@ const isMove = (name: string): name is Move => name in MOVES
 const STATES = Object.keys(REACH).filter(isState)
 const MOVE_NAMES = Object.keys(MOVES).filter(isMove)
 
-/** A chat's state, and its run when the state does not say it has one. */
+/** A chat's state; and, said beside it, a run or a standing its state does not account for. */
 const stateOf = (board: Board): string => {
 	const chat = board.hosted.chat(CHAT)
 	if (chat === undefined) {
 		return "gone"
 	}
 	const life = chatLifeOf(chat)
-	return chat.run !== null && !("run" in life) ? `${life._tag}, holding a run` : life._tag
+	if ("run" in life) {
+		return life._tag
+	}
+	return `${life._tag}${chat.run === null ? "" : ", holding a run"}${chat.standing === null ? "" : ", holding a standing"}`
 }
 
 /** What a move did: the state the chat is in after, or the refusal's tag. */
@@ -110,16 +113,17 @@ const after = (state: State, move: Move): string => {
 }
 
 /**
- * Where each move takes a chat from each state: the state after, or the refusal. No move on a
- * chat refuses: one that does not apply changes nothing.
+ * Where each move takes a chat from each state: the state after, or the refusal.
  *
- * - A run is attached once, to a chat that waits for one: it is then at work. Attached again,
- *   nothing changes.
+ * No move on a chat refuses, and that is meant: attach, failChat and retryChat are made by the
+ * server's tending, which may repeat itself, so one that no longer applies does nothing.
+ *
+ * - A run is attached once, to a chat that waits for one or whose start failed: it is then at
+ *   work, and an older failure is gone. Attached again, nothing changes.
  * - A chat whose start failed is tried again by its person, and waits for a run as a new one.
- * - Only a chat with its run stands some way that shows: on one without, the standing is kept
- *   but its state does not change.
- * - A run attached to a chat whose start failed is kept, but the chat still reads as not
- *   started until its person tries again ("holding a run").
+ * - Only a chat with its run stands some way: on one without, nothing is written.
+ * - No move leaves a chat with both a run and a failure. A row that held both from before
+ *   reads as not started (`chatLifeOf`), until its person tries again.
  */
 const TABLE = {
 	Starting: {
@@ -133,7 +137,7 @@ const TABLE = {
 		"startChat again": "Starting",
 	},
 	NotStarted: {
-		attach: "NotStarted, holding a run",
+		attach: "Working",
 		failChat: "NotStarted",
 		retryChat: "Starting",
 		"stood working": "NotStarted",
@@ -172,11 +176,7 @@ const TABLE = {
 		touched: "Resting",
 		"startChat again": "Resting",
 	},
-} satisfies {
-	readonly [S in State]: {
-		readonly [M in Move]: State | `${State}, holding a run` | `refused: ${string}`
-	}
-}
+} satisfies { readonly [S in State]: { readonly [M in Move]: State | `refused: ${string}` } }
 
 describe("a chat's life", () => {
 	it("moves as the table says: every state, every move", () => {

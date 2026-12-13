@@ -569,10 +569,13 @@ export const makeHostedBots = (
 				model,
 			})),
 
-		/** Its run started on the host: one run, never another. */
+		/**
+		 * Its run started on the host: one run, never another. A run outranks an older "wouldn't
+		 * start", so the failure goes: no move leaves a chat with both.
+		 */
 		attach: (id: string, run: string, at: number) => {
 			sql.run(
-				"UPDATE code_sessions SET checkfu = ?, standing = 'working', updated_at = ? WHERE id = ? AND bot IS NOT NULL AND checkfu IS NULL",
+				"UPDATE code_sessions SET checkfu = ?, failure = NULL, standing = 'working', updated_at = ? WHERE id = ? AND bot IS NOT NULL AND checkfu IS NULL",
 				run,
 				at,
 				id,
@@ -601,10 +604,13 @@ export const makeHostedBots = (
 				id,
 			)
 		},
-		/** How its bot stands, as the feed last said: rows show it without opening the chat. */
+		/**
+		 * How its bot stands, as the feed last said: rows show it without opening the chat. Only of
+		 * a chat that has its run: a standing with no run means nothing.
+		 */
 		stood: (id: string, standing: ChatStanding, at: number) => {
 			sql.run(
-				"UPDATE code_sessions SET standing = ?, updated_at = ? WHERE id = ? AND bot IS NOT NULL AND standing IS NOT ?",
+				"UPDATE code_sessions SET standing = ?, updated_at = ? WHERE id = ? AND bot IS NOT NULL AND checkfu IS NOT NULL AND standing IS NOT ?",
 				standing,
 				at,
 				id,
