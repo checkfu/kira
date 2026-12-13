@@ -48,4 +48,6 @@ export const viewportLabels = {
 	"viewport.zoomOut": "Zoom out",
 	"viewport.zoomToFit": "Zoom to fit",
 	"viewport.zoomToSelection": "Zoom to selection",
+	"viewport.showGrid": "Show grid",
+	"viewport.hideGrid": "Hide grid",
 } as const

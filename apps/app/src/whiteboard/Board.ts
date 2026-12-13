@@ -1,5 +1,5 @@
 import { Effect, Queue, Schema, Stream } from "effect"
-import { Mount } from "effect/ui"
+import { Command, Mount } from "effect/ui"
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import { fileSrc } from "../doc/Pictures.ts"
 import * as stylex from "@stylexjs/stylex"
@@ -93,6 +93,39 @@ const NARROW = "@media (max-width: 639px)"
 const PHONE_WIDTH = 640
 
 /** Says whether the board is as narrow as a phone, as it resizes. */
+// A board is a plain sheet unless its person asked for the grid: the choice is theirs, kept by this
+// browser for every board, and a browser that refuses storage just shows the plain sheet
+const GRID_KEY = "whiteboard-grid"
+
+/** Reads whether this person keeps the grid on. */
+export const ReadGrid = Mount.make("Board.ReadGrid", {}, () =>
+	Effect.sync(() => {
+		try {
+			return localStorage.getItem(GRID_KEY) === "shown"
+		} catch {
+			return false
+		}
+	}),
+)
+
+/** Keeps the grid choice for this person's next boards. */
+export const KeepGrid = Command.make(
+	"whiteboard/KeepGrid",
+	{ args: { shown: Schema.Boolean } },
+	({ shown }) =>
+		Effect.sync(() => {
+			try {
+				if (shown) {
+					localStorage.setItem(GRID_KEY, "shown")
+				} else {
+					localStorage.removeItem(GRID_KEY)
+				}
+			} catch {
+				// private browsing: the choice holds on this page
+			}
+		}),
+)
+
 export const MeasureWidth = Mount.makeStream("Board.MeasureWidth", {}, (node: HTMLElement) =>
 	Stream.callback<boolean>((queue) =>
 		Effect.acquireRelease(
@@ -210,6 +243,8 @@ export const Board = Html.component({
 		toolLocked: Schema.Boolean,
 		/** the board is as narrow as a phone: its bar keeps the everyday tools */
 		narrow: Schema.optional(Schema.Boolean),
+		/** the grid is drawn under the board: this person chose it */
+		grid: Schema.optional(Schema.Boolean),
 		clipboard: CanvasClipboard,
 		/** the board's count this scene was last taken from */
 		mark: Schema.Finite,
@@ -321,6 +356,10 @@ export const Board = Html.component({
 						}),
 			RequestedCanvas: ({ event }) => {
 				switch (event._tag) {
+					case "RequestedGrid":
+						return $.evolve({ grid: event.shown }).run(
+							KeepGrid.make({ shown: event.shown }).pipe(Command.asNoop),
+						)
 					case "RequestedSelect":
 						return $.evolve({ canvas: { ...m.canvas, selection: [...event.ids] } }).emit(
 							BoardEvents.Selected({ ids: [...event.ids] }),
@@ -433,6 +472,7 @@ export const Board = Html.component({
 			},
 			ToggledToolLock: () => $.evolve({ toolLocked: !m.toolLocked }),
 			MeasuredWidth: ({ narrow }) => $.evolve({ narrow }),
+			ReadGrid: ({ shown }) => $.evolve({ grid: shown }),
 			PickedStyle: ({ pick, group }) => {
 				const result = applyPick(m.style, m.canvas.shapes, m.canvas.selection, pick)
 				return result.changes.length === 0 || $.props.locked
@@ -496,32 +536,38 @@ export const Board = Html.component({
 			.attrs({ "data-canvas-keys": "", ...sx(styles.root) })
 			.onMount(MeasureWidth())
 			.children(
-				h.div.attrs(sx(styles.canvas)).children(
-					CanvasViewport(h, {
-						key: "canvas",
-						props: {
-							label: h.props.label,
-							shapes: m.canvas.shapes,
-							selection: m.canvas.selection,
-							tool,
-							can: locked ? [] : ["edit"],
-							peers: h.props.peers,
-							pins: h.props.pins,
-							reveal: h.props.shown,
-							uploads: true,
-							image: forCanvas(m.picture),
-							reportPointer: true,
-							drawStyle: m.style,
-							sketch: true,
-							background: "dots",
-							minimap: false,
-							// the bars float over the board: fitting keeps clear of them
-							insets: { top: 64, bottom: 60, left: 12, right: 12 },
-							idPrefix: h.props.prefix,
-						},
-						onEmit: (event) => BoardMessage.RequestedCanvas({ event }),
-					}),
-				),
+				h.div
+					.attrs(sx(styles.canvas))
+					.onMount(ReadGrid().pipe(Mount.map((shown) => BoardMessage.ReadGrid({ shown }))))
+					.children(
+						CanvasViewport(h, {
+							key: "canvas",
+							props: {
+								label: h.props.label,
+								shapes: m.canvas.shapes,
+								selection: m.canvas.selection,
+								tool,
+								can: locked ? [] : ["edit"],
+								peers: h.props.peers,
+								pins: h.props.pins,
+								reveal: h.props.shown,
+								uploads: true,
+								image: forCanvas(m.picture),
+								reportPointer: true,
+								drawStyle: m.style,
+								sketch: true,
+								background: m.grid === true ? "dots" : "plain",
+								gridChoice: true,
+								// on a phone the zoom sits in the row the undo pair is in, just above the tools
+								narrowZoom: { above: 80 },
+								minimap: false,
+								// the bars float over the board: fitting keeps clear of them
+								insets: { top: 64, bottom: 60, left: 12, right: 12 },
+								idPrefix: h.props.prefix,
+							},
+							onEmit: (event) => BoardMessage.RequestedCanvas({ event }),
+						}),
+					),
 				!locked &&
 					m.canvas.shapes.length === 0 &&
 					h.div.attrs(sx(styles.empty)).children(

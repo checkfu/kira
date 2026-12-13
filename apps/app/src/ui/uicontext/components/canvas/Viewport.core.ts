@@ -136,6 +136,13 @@ export const CanvasViewportProps = /* @__PURE__ */ Schema.Struct({
 	/** the style new shapes take; design defaults when absent */
 	drawStyle: Schema.optional(DrawStyle),
 	background: Schema.optional(Schema.Literals(["dots", "plain"])),
+	/**
+	 * Where the zoom goes on a narrow canvas: at the top (the default), or at the start just above
+	 * a bar of tools at the bottom, `above` pixels up, so nothing floats over the drawing's top
+	 */
+	narrowZoom: Schema.optional(Schema.Struct({ above: Schema.Number })),
+	/** offer the grid as a choice, in the zoom menu and by Mod+': the app keeps what is chosen */
+	gridChoice: Schema.optional(Schema.Boolean),
 	/** snap to edges, centres and equal gaps while moving and resizing; on by default */
 	snap: Schema.optional(Schema.Boolean),
 	/** rulers along the top and left; drag from one to add a guide */
@@ -349,6 +356,8 @@ export const CanvasViewportEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RequestedTool: { tool: CanvasTool },
 	RequestedUndo: {},
 	RequestedRedo: {},
+	/** with `gridChoice`: the grid shown or taken away, from the zoom menu or Mod+' */
+	RequestedGrid: { shown: Schema.Boolean },
 	/** Mod+C: keep these shapes to paste; the app holds the clipboard (`copyShapes` in Editor.ts) */
 	RequestedCopy: { ids: Schema.Array(Schema.String) },
 	/** Mod+X: copy these shapes, then delete them */
@@ -1189,6 +1198,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				case "shift+2": { const c = fit("selection"); return c === null ? none : moved(c) }
 				case "mod+=": case "mod++": case "mod+shift+=": case "mod+shift++": return moved(zoomCenter(stepZoom(m.camera.zoom, 1)))
 				case "mod+-": return moved(zoomCenter(stepZoom(m.camera.zoom, -1)))
+				case "mod+'": return props.gridChoice === true ? { model: m, events: [CanvasViewportEvents.RequestedGrid({ shown: props.background === "plain" })] } : none
 				case "mod+z": return { model: m, events: edit ? [CanvasViewportEvents.RequestedUndo()] : [] }
 				case "mod+shift+z": case "mod+y": return { model: m, events: edit ? [CanvasViewportEvents.RequestedRedo()] : [] }
 				case "mod+c": return ids.length === 0 ? none : { model: m, events: [CanvasViewportEvents.RequestedCopy({ ids })] }
@@ -1285,6 +1295,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		case "ClickedZoomOut":
 			return moved(zoomCenter(stepZoom(m.camera.zoom, -1)))
 		case "PickedZoom": {
+			if (message.value === "grid") return props.gridChoice === true ? { model: m, events: [CanvasViewportEvents.RequestedGrid({ shown: props.background === "plain" })] } : none
 			if (message.value === "in") return moved(zoomCenter(stepZoom(m.camera.zoom, 1)))
 			if (message.value === "out") return moved(zoomCenter(stepZoom(m.camera.zoom, -1)))
 			if (message.value === "fit" || message.value === "selection") {
