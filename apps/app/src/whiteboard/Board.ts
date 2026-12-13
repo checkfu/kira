@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import { fileSrc } from "../doc/Pictures.ts"
 import * as stylex from "@stylexjs/stylex"
+import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import {
 	answerCanvas,
 	CanvasClipboard,
@@ -107,6 +108,18 @@ const styles = stylex.create({
 		overflow: "auto",
 	},
 	steps: { position: "absolute", insetBlockEnd: 12, insetInlineStart: 12 },
+	// what to do on a board with nothing on it: in its middle, and never in the pointer's way
+	empty: {
+		position: "absolute",
+		insetBlockStart: "50%",
+		insetInlineStart: "50%",
+		transform: "translate(-50%, -50%)",
+		margin: 0,
+		maxWidth: "min(26rem, calc(100% - 48px))",
+		textAlign: "center",
+		color: color.muted,
+		pointerEvents: "none",
+	},
 	// beside the tools; on a narrow screen the tools take the top, so it sits at the bottom
 	picture: {
 		position: "absolute",
@@ -436,6 +449,13 @@ export const Board = Html.component({
 					onEmit: (event) => BoardMessage.RequestedCanvas({ event }),
 				}),
 			),
+			!locked &&
+				m.canvas.shapes.length === 0 &&
+				h.p
+					.attrs(sx(styles.empty))
+					.children(
+						"Nothing on this board yet. Pick a tool above, then drag on the board to draw.",
+					),
 			!locked &&
 				BoardToolbar(h, {
 					tool,

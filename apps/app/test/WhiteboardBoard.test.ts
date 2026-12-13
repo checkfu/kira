@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { Board } from "../src/whiteboard/Board.ts"
 import { world } from "./world.ts"
@@ -11,7 +12,7 @@ const TheBoard = Html.component({
 	name: "TheBoard",
 	model: Schema.Struct({}),
 	message: Schema.Never,
-	props: Schema.Struct({ locked: Schema.Boolean }),
+	props: Schema.Struct({ locked: Schema.Boolean, bare: Schema.Boolean }),
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
@@ -22,7 +23,9 @@ const TheBoard = Html.component({
 				props: {
 					id: "w",
 					label: "Roadmap sketch",
-					shapes: [{ id: "a", kind: "rect", name: "Rectangle", x: 0, y: 0, w: 80, h: 40 }],
+					shapes: h.props.bare
+						? []
+						: [{ id: "a", kind: "rect", name: "Rectangle", x: 0, y: 0, w: 80, h: 40 }],
 					mark: 1,
 					sending: false,
 					peers: [],
@@ -41,7 +44,7 @@ describe("a whiteboard's canvas", () => {
 	it("offers its tools, picks one, and shows the look of what it will draw", async () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheBoard, { locked: false })
+			const page = yield* HtmlPlay.make(TheBoard, { locked: false, bare: false })
 			yield* page.expect(HtmlLocator.role("toolbar", { name: "Tools" })).toExist()
 			yield* page.expect(tool(/^Select/u)).toHaveAttribute("aria-pressed", "true")
 			// nothing done yet: no step to take back
@@ -66,9 +69,23 @@ describe("a whiteboard's canvas", () => {
 	it("offers nothing to change it with when it is locked", async () => {
 		const { layer } = world(() => {})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(TheBoard, { locked: true })
+			const page = yield* HtmlPlay.make(TheBoard, { locked: true, bare: false })
 			yield* page.expect(HtmlLocator.role("toolbar", { name: "Tools" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Undo" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says what to do while there is nothing on it, to those who can draw", async () => {
+		const { layer } = world(() => {})
+		const hint = Locator.text("Nothing on this board yet")
+		await Effect.gen(function* () {
+			const bare = yield* HtmlPlay.make(TheBoard, { locked: false, bare: true })
+			yield* bare.expect(hint).toExist()
+			// with something on it, or locked, there is nothing to say
+			const drawn = yield* HtmlPlay.make(TheBoard, { locked: false, bare: false })
+			yield* drawn.expect(hint).toBeAbsent()
+			const locked = yield* HtmlPlay.make(TheBoard, { locked: true, bare: true })
+			yield* locked.expect(hint).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
