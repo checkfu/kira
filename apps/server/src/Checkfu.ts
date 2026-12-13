@@ -25,6 +25,16 @@ import * as Stream from "effect/Stream"
  * reads Checkfu's.
  */
 
+/**
+ * When the host says something happened, as a turn's `at`: its time in milliseconds, or nothing
+ * at all when the host gave none or gave one that is not a time. Never a number that is not a
+ * time: a run's deadline is counted from this, and a count from nothing would end the run.
+ */
+export const atOf = (stamp: string | undefined): { readonly at?: number } => {
+	const at = stamp === undefined ? Number.NaN : Date.parse(stamp)
+	return Number.isFinite(at) ? { at } : {}
+}
+
 export class CheckfuError extends Data.TaggedError("CheckfuError")<{
 	readonly status: number
 	readonly message: string
@@ -752,7 +762,7 @@ export const makeCheckfu = (
 						asks:
 							status?.type === "session.status_idle" &&
 							status.stop_reason?.type === "requires_action",
-						...(status?.created_at === undefined ? {} : { at: Date.parse(status.created_at) }),
+						...atOf(status?.created_at),
 					}
 				},
 			)

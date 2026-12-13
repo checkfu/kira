@@ -4,7 +4,8 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { memory } from "../../../packages/board/test/sqlite.ts"
-import { CheckfuError } from "../src/Checkfu.ts"
+import * as Logger from "effect/Logger"
+import { atOf, CheckfuError } from "../src/Checkfu.ts"
 import type { HostTurn } from "../src/Checkfu.ts"
 import { makeCodeDeadlines } from "../src/CodeDeadlines.ts"
 
@@ -13,7 +14,11 @@ const HOUR = 60 * 60 * 1000
 const START = 1_800_000_000_000
 
 /** A board with one run on the host, attached at START, and a host that answers as told. */
-const setUp = (answer: (run: string) => Effect.Effect<HostTurn, CheckfuError>) => {
+const setUp = (
+	answer: (run: string) => Effect.Effect<HostTurn, CheckfuError>,
+	/** What the host answers when asked to end a run: it ends it, unless a test says otherwise. */
+	ending: (run: string) => Effect.Effect<void, CheckfuError> = () => Effect.void,
+) => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.code.host({ id: "code_a", title: "Go", prompt: "Build it" }, person(ADA, START), "k1")
@@ -24,7 +29,11 @@ const setUp = (answer: (run: string) => Effect.Effect<HostTurn, CheckfuError>) =
 		board,
 		{
 			latest: answer,
-			end: (run) => Effect.sync(() => void ended.push(run)),
+			end: (run) =>
+				Effect.andThen(
+					ending(run),
+					Effect.sync(() => void ended.push(run)),
+				),
 		},
 		Effect.sync(() => void told++),
 	)
@@ -35,7 +44,65 @@ const setUp = (answer: (run: string) => Effect.Effect<HostTurn, CheckfuError>) =
 	return { board, clock, ended, session, told: () => told }
 }
 
+/** Runs `work` and answers what it logged, as text. */
+const logsOf = (work: Effect.Effect<unknown>) => {
+	const logged: Array<string> = []
+	return Effect.as(
+		work.pipe(
+			Effect.provide(
+				Logger.layer([Logger.make(({ message }) => void logged.push(JSON.stringify(message)))]),
+			),
+		),
+		logged,
+	)
+}
+
 describe("deadlines on the host", () => {
+	it.effect("say so when the host will not end a run past its deadline, and keep trying", () =>
+		Effect.gen(function* () {
+			let tries = 0
+			const { clock, ended, session } = setUp(
+				() => Effect.succeed({ turn: "working", said: null, asks: false, at: START }),
+				() => {
+					tries += 1
+					return Effect.fail(new CheckfuError({ status: 500, message: "it broke" }))
+				},
+			)
+			const logged = yield* logsOf(clock.tend(START + HOUR + 1))
+			// not ended, still due, and a line names the session
+			assert.deepStrictEqual([ended, session()?.life._tag, tries], [[], "Working", 1])
+			assert.isAtMost((yield* clock.nextDue(START + HOUR + 1)) ?? Infinity, START + HOUR + 1)
+			assert.isTrue(
+				logged.some((line) => line.includes("code_a") && line.includes("would not end it")),
+				logged.join("\n"),
+			)
+			// the next ring tries again
+			yield* clock.tend(START + HOUR + 60_001)
+			assert.strictEqual(tries, 2)
+		}),
+	)
+
+	it.effect("say so when the host cannot be asked how a run stands", () =>
+		Effect.gen(function* () {
+			const { clock, ended, session } = setUp(() =>
+				Effect.fail(new CheckfuError({ status: 503, message: "down" })),
+			)
+			const logged = yield* logsOf(clock.tend(START + HOUR + 1))
+			assert.deepStrictEqual([ended, session()?.life._tag], [[], "Started"])
+			assert.isTrue(
+				logged.some((line) => line.includes("code_a") && line.includes("could not be read")),
+				logged.join("\n"),
+			)
+		}),
+	)
+
+	it("reads the host's time as a time, or as nothing", () => {
+		assert.deepStrictEqual(atOf("2026-12-13T09:00:00.000Z"), { at: Date.UTC(2026, 11, 13, 9) })
+		assert.deepStrictEqual(atOf(undefined), {})
+		assert.deepStrictEqual(atOf(""), {})
+		assert.deepStrictEqual(atOf("not a time"), {})
+	})
+
 	it.effect(
 		"are due an hour after a run last moved, a day while it waits, and none once it ended",
 		() =>
