@@ -19,6 +19,8 @@ export const StreamLine = Schema.Struct({
 	id: Schema.String,
 	at: Schema.Int,
 	by: Schema.String,
+	/** the person a bot did it for, where it says: a shared bot acts for whoever chats with it */
+	for: Schema.optional(Schema.String),
 	said: Schema.String,
 	glyph: Schema.optional(Glyph),
 	/** a bot that isn't trusted wrote it */
@@ -113,6 +115,8 @@ export const streamLine = <M>(
 ) => {
 	const { line, actors, press } = options
 	const via = viaOf(actors, line.by)
+	// a bot's line names the person it acted for, who is not always the bot's own person
+	const who = nameOf(actors, via !== undefined && line.for !== undefined ? line.for : line.by)
 	return (options.element === "div" ? h.div : h.li)
 		.key(`line:${line.id}`)
 		.attrs(sx(styles.line, options.element === "div" && styles.close, stylex.defaultMarker()))
@@ -126,7 +130,7 @@ export const streamLine = <M>(
 						: GlyphView(h, line.glyph, 14),
 				),
 			h.span.attrs(sx(styles.words)).children(
-				h.span.attrs(sx(styles.actor)).children(nameOf(actors, line.by)),
+				h.span.attrs(sx(styles.actor)).children(who),
 				via !== undefined && h.span.attrs(sx(styles.via)).children(` via ${via}`),
 				` ${line.said} `,
 				h.span.attrs(sx(styles.when)).children(
