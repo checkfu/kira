@@ -7,7 +7,7 @@ import { Import } from "../src/Imports.ts"
 import { Issue } from "../src/Issues.ts"
 import { ViewChosen } from "../src/Views.ts"
 import { Message } from "../src/Messages.ts"
-import { CanvasEdited, LayerTold } from "../src/Designs.ts"
+import { CanvasEdited, CanvasVersion, LayerTold } from "../src/Designs.ts"
 import { AutomationRun } from "../src/Automations.ts"
 import { Inbox, InboxNotice } from "../src/Notices.ts"
 import { PullRequest } from "../src/PullRequests.ts"
@@ -113,6 +113,17 @@ describe("an answer from the version before", () => {
 		const { textStyle } = LayerTold.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ textStyles, textStyle }))
 		assert.deepStrictEqual(read({}), { textStyles: [], textStyle: null })
+	})
+
+	it("reads a canvas's version from before it said an Undo put it back as not put back so", () => {
+		const read = Schema.decodeUnknownSync(CanvasVersion)
+		assert.deepStrictEqual(read({ mark: 3, by: "person_a", at: 1, shown: true }), {
+			mark: 3,
+			by: "person_a",
+			at: 1,
+			shown: true,
+			undid: false,
+		})
 	})
 
 	it("reads a canvas from before fonts", () => {
