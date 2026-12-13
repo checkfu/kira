@@ -103,12 +103,40 @@ const Amendable = Schema.Struct({
 	settled: Schema.Int,
 })
 
+/**
+ * What a record type may say of itself. Never who may see its records: every member reads every
+ * record, and what is a person's own (their notices, their views) lives outside history. A type
+ * that says more is refused when the board is made (Boundaries.test.ts plants one).
+ */
+export const RECORD_TYPE_SAYS: ReadonlySet<string> = new Set([
+	"name",
+	"table",
+	"fields",
+	"check",
+	"checkChange",
+	"follow",
+	"undoOver",
+	"facts",
+	"mayChange",
+	"belongingTo",
+	"hasChildren",
+	"parts",
+] satisfies ReadonlyArray<keyof RecordType>)
+
 export const makeRecords = (
 	sql: Sql,
 	types: ReadonlyArray<RecordType>,
 	/** Hears every line of history as it is written, in its transaction: who it concerns hears of it. */
 	tell: (line: Line) => void = () => undefined,
 ) => {
+	for (const type of types) {
+		const more = Object.keys(type).filter((key) => !RECORD_TYPE_SAYS.has(key))
+		if (more.length > 0) {
+			throw new Error(
+				`The ${type.name} type says ${more.join(", ")}: a type never says who sees it.`,
+			)
+		}
+	}
 	const typeOf = (name: string): RecordType => {
 		const type = types.find((candidate) => candidate.name === name)
 		if (type === undefined) {

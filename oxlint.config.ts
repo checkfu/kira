@@ -59,5 +59,31 @@ export default defineConfig({
 			files: ["packages/board/src/**"],
 			rules: { "no-restricted-imports": ["error", { patterns: boardStandsAlone }] },
 		},
+		{
+			// an app imports the core and the shared contract, never another app (Boundaries.test.ts)
+			files: ["apps/*/src/**"],
+			rules: {
+				"no-restricted-imports": [
+					"error",
+					{
+						patterns: [
+							{
+								group: [
+									"@kira/app",
+									"@kira/app/**",
+									"@kira/server",
+									"@kira/server/**",
+									"@kira/door",
+									"@kira/door/**",
+									"@kira/connector",
+									"@kira/connector/**",
+								],
+								message: "An app imports the board and wire, never another app.",
+							},
+						],
+					},
+				],
+			},
+		},
 	],
 })
