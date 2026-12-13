@@ -16,6 +16,7 @@ import { TablesData } from "./kira/Tables.ts"
 import { ErrorsData } from "./kira/Errors.ts"
 import { DashboardsData } from "./kira/Dashboards.ts"
 import { AutomationsData } from "./kira/Automations.ts"
+import { HostedBotsData } from "./kira/HostedBots.ts"
 
 /**
  * The screens' data: every read and change goes to the workspace's board
@@ -259,6 +260,19 @@ export {
 	AutomationsData,
 } from "./kira/Automations.ts"
 
+export {
+	HostedBots,
+	BotChats,
+	BotChatGet,
+	MakeHostedBot,
+	EditHostedBot,
+	RemoveHostedBot,
+	RetryHostedBot,
+	StartBotChat,
+	RetryBotChat,
+	HostedBotsData,
+} from "./kira/HostedBots.ts"
+
 const everything = pipe(
 	WorkspaceData,
 	and(IssuesData),
@@ -274,6 +288,7 @@ const everything = pipe(
 	and(ErrorsData),
 	and(DashboardsData),
 	and(AutomationsData),
+	and(HostedBotsData),
 )
 
 /**

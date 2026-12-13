@@ -1,0 +1,49 @@
+import { Command } from "effect/ui"
+import { Context, Effect, Layer, Schema } from "effect"
+import type { Stream } from "effect"
+import { HttpClient, HttpClientRequest } from "effect/http"
+import { call, feedAt } from "../CodeRun.ts"
+import type { CodeFeedNews } from "../CodeRun.ts"
+import { BotChatGet, BotChats } from "../Kira.ts"
+
+// A chat with a bot that lives in Kira, as its page follows it: what the bot says and does,
+// streamed from the server, and what its person sends it. The same shape as a coding session's.
+
+/** Follows a chat: stored events first, then live ones. */
+export class ChatFeed extends Context.Service<
+	ChatFeed,
+	{ readonly follow: (id: string) => Stream.Stream<CodeFeedNews> }
+>()("kira/ChatFeed") {
+	static readonly layer = Layer.effect(
+		ChatFeed,
+		Effect.map(Effect.service(HttpClient.HttpClient), (client) => ({
+			follow: (id: string) => feedAt(client, `/api/bots/chats/${id}/feed`),
+		})),
+	)
+}
+
+/** Sends a message to a chat's bot, or (with no text) stops its turn. */
+export class SendToBot extends Command.Service<SendToBot>()("kira/SendToBot", {
+	args: { id: Schema.String, text: Schema.NullOr(Schema.String) },
+	success: Schema.Void,
+	/** the server's words for why not */
+	error: Schema.String,
+	invalidates: ({ id }) => [BotChats, BotChatGet.entry({ id })],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, text }) =>
+					call(
+						http,
+						text === null
+							? HttpClientRequest.post(`/api/bots/chats/${id}/interrupt`)
+							: HttpClientRequest.post(`/api/bots/chats/${id}/messages`).pipe(
+									HttpClientRequest.bodyJsonUnsafe({ text }),
+								),
+						Schema.Unknown,
+					).pipe(Effect.asVoid),
+		),
+	)
+}

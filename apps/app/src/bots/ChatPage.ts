@@ -1,0 +1,379 @@
+import { CodeEvent } from "@kira/board/CodeFeed"
+import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Effect, Option, Schema, Stream } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { isWorking, turnsOf } from "../CodeRun.ts"
+import type { Turn } from "../CodeRun.ts"
+import { BotChatGet, HostedBots, readFailed, refusedAs, RetryBotChat, settledAs } from "../Kira.ts"
+import { NotLoaded } from "../NotLoaded.ts"
+import { botsYoursHref, hostedBotHref } from "../routes.ts"
+import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
+import { Composer } from "../ui/uicontext/components/Composer.ts"
+import { ConversationViewport } from "../ui/uicontext/components/ConversationViewport.ts"
+import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { Prose } from "../ui/uicontext/components/Prose.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { ToolCallGroup } from "../ui/uicontext/components/ToolCallGroup.ts"
+import type { ToolCall } from "../ui/uicontext/components/ToolCallGroup.ts"
+import { TurnFooter } from "../ui/uicontext/components/TurnFooter.ts"
+import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { ChatFeed, SendToBot } from "./Chat.ts"
+
+// A chat with one of a person's bots: what they said, and what the bot said and did in Kira,
+// live, with a composer under it. Its run is on the agents' host, started by the server.
+
+const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
+
+const styles = stylex.create({
+	unread: { flex: 1, display: "grid", placeItems: "center", padding: space.xl },
+	chat: {
+		display: "grid",
+		gridTemplateRows: "auto minmax(0, 1fr) auto",
+		gridTemplateColumns: "minmax(0, 1fr)",
+		height: "100%",
+		minHeight: 0,
+	},
+	header: {
+		display: "flex",
+		alignItems: "center",
+		columnGap: space.md,
+		height: 44,
+		paddingInline: space.xl,
+		borderBlockEndWidth: 1,
+		borderBlockEndStyle: "solid",
+		borderBlockEndColor: color.line,
+		minWidth: 0,
+	},
+	back: {
+		display: "inline-flex",
+		alignItems: "center",
+		gap: space.xs,
+		flexShrink: 0,
+		fontSize: font.sm,
+		color: color.muted,
+		textDecoration: { default: "none", ":hover": "underline" },
+	},
+	title: {
+		margin: 0,
+		fontSize: font.sm,
+		fontWeight: 500,
+		color: color.fg,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		minWidth: 0,
+	},
+	grow: { flexGrow: 1 },
+	byline: { flexShrink: 0, fontSize: font.meta, color: color.muted, whiteSpace: "nowrap" },
+	viewport: { minHeight: 0, display: "flex", flexDirection: "column" },
+	transcript: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xxl,
+		maxInlineSize: 760,
+		marginInline: "auto",
+		inlineSize: "100%",
+		paddingInline: space.xl,
+		paddingBlock: space.xxl,
+		boxSizing: "border-box",
+	},
+	turn: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
+	prompt: {
+		alignSelf: "flex-end",
+		maxInlineSize: "min(85%, 560px)",
+		paddingInline: space.lg,
+		paddingBlock: space.md,
+		borderRadius: corner.card,
+		backgroundColor: color.raised,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		fontSize: font.base,
+		lineHeight: 1.5,
+		color: color.fg,
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+	},
+	text: { fontSize: font.base, lineHeight: 1.6, color: color.fg, minWidth: 0 },
+	dock: {
+		maxInlineSize: 760,
+		marginInline: "auto",
+		inlineSize: "100%",
+		paddingInline: space.xl,
+		paddingBlockEnd: space.lg,
+		boxSizing: "border-box",
+	},
+	note: { margin: 0, fontSize: font.sm, color: color.muted },
+	error: { margin: 0, fontSize: font.sm, color: color.danger },
+	starting: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.sm,
+		margin: 0,
+		fontSize: font.sm,
+		color: color.muted,
+	},
+	spinner: {
+		inlineSize: "0.9em",
+		blockSize: "0.9em",
+		borderRadius: "50%",
+		borderWidth: 1.5,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderTopColor: color.muted,
+		animationName: spin,
+		animationDuration: "800ms",
+		animationTimingFunction: "linear",
+		animationIterationCount: "infinite",
+	},
+})
+
+/** Kira's own tools, by what they did rather than their wire name. */
+const KIRA_TOOL = /^mcp__kira__/u
+const named = (call: ToolCall): ToolCall =>
+	call.label !== undefined && KIRA_TOOL.test(call.label.replace(/^Called /u, ""))
+		? {
+				...call,
+				label: `Kira: ${call.label.replace(/^Called mcp__kira__/u, "").replaceAll("_", " ")}`,
+			}
+		: call
+
+const ChatMessage = UiSchema.TaggedEnum({
+	GotEvent: { event: CodeEvent },
+	GotPreview: { id: Schema.String, text: Schema.String },
+	LostFeed: { reason: Schema.String },
+	SentMessage: { text: Schema.String },
+	RequestedStop: {},
+	Sent: { error: Schema.NullOr(Schema.String) },
+	ClickedRetry: {},
+	Settled: { reason: Schema.NullOr(Schema.String) },
+})
+
+const sent = Command.match({
+	onSuccess: () => ChatMessage.Sent({ error: null }),
+	onFailure: (error: string) => ChatMessage.Sent({ error }),
+})
+
+/** One chat with a bot, by id. */
+export const BotChatPage = Html.component({
+	name: "BotChat",
+	props: Schema.Struct({ id: Schema.String }),
+	model: Schema.Struct({
+		events: Schema.Array(CodeEvent),
+		preview: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
+		lost: Schema.NullOr(Schema.String),
+		error: Schema.NullOr(Schema.String),
+		latest: Schema.String,
+	}),
+	message: ChatMessage,
+	queries: {
+		chat: { query: BotChatGet, args: ({ props }) => ({ id: props.id }) },
+		bots: { query: HostedBots, args: () => ({}) },
+	},
+})
+	.make({
+		init: () => ({ events: [], preview: null, lost: null, error: null, latest: "" }),
+		subscriptions: ($) => {
+			const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
+			// a chat whose run hasn't started has nothing to follow: it is read again until it has
+			const follow = chat === undefined || chat.run === null ? null : chat.id
+			return [
+				Subscription.make("bot-chat-feed", follow, (id) =>
+					id === null
+						? Stream.empty
+						: Stream.unwrap(
+								Effect.map(Effect.service(ChatFeed), (feed) =>
+									feed.follow(id).pipe(
+										Stream.map((item) =>
+											item._tag === "Event"
+												? ChatMessage.GotEvent({ event: item.event })
+												: item._tag === "Preview"
+													? ChatMessage.GotPreview({ id: item.id, text: item.text })
+													: ChatMessage.LostFeed({
+															reason: "Lost the connection to this chat. Reload to try again.",
+														}),
+										),
+									),
+								),
+							),
+				),
+			]
+		},
+		update: ($, message) =>
+			ChatMessage.match(message, {
+				GotEvent: ({ event }) =>
+					$.model.events.some((e) => e.seq === event.seq)
+						? $.model
+						: $.evolve({
+								events: (events) => [...events, event],
+								preview: (preview) => (preview?.id === event.id ? null : preview),
+								lost: null,
+							}),
+				GotPreview: ({ id, text }) => $.evolve({ preview: { id, text } }),
+				LostFeed: ({ reason }) => $.evolve({ lost: reason }),
+				SentMessage: ({ text }) =>
+					$.evolve({ error: null, latest: (sends) => String(Number(sends || "0") + 1) }).run(
+						SendToBot.make({ id: $.props.id, text }).pipe(sent),
+					),
+				RequestedStop: () =>
+					$.evolve({ error: null }).run(SendToBot.make({ id: $.props.id, text: null }).pipe(sent)),
+				Sent: ({ error }) => $.evolve({ error }),
+				ClickedRetry: () =>
+					$.evolve({ error: null }).run(
+						RetryBotChat.make({ id: $.props.id }).pipe(
+							settledAs((reason) => ChatMessage.Settled({ reason })),
+						),
+					),
+				Settled: ({ reason }) => $.evolve({ error: reason }),
+			}),
+		head: ($) => {
+			const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
+			return [Head.title(chat === undefined ? "Chat" : chat.title)]
+		},
+		view: (h, model) => {
+			const chat = Option.getOrUndefined(AsyncResult.value(h.queries.chat))
+			if (chat === undefined) {
+				return h.div.attrs(sx(styles.unread)).children(
+					readFailed(h.queries.chat)
+						? refusedAs(h.queries.chat, "NotFound")
+							? EmptyState(h, {
+									title: "There's no such chat",
+									hint: "Its address may be wrong, or it's someone else's.",
+									actions: ButtonLink(h, botsYoursHref(), { size: "sm" }).children("Your bots"),
+								})
+							: NotLoaded(h, { key: "not-loaded", props: { what: "this chat", page: true } })
+						: h.p.attrs(sx(styles.note)).children("Loading…"),
+				)
+			}
+			const bot = Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).find(
+				(each) => each.id === chat.bot,
+			)
+			const name = bot?.name ?? "Your bot"
+			const turns = turnsOf(model.events, model.preview)
+			const starting = chat.run === null && chat.failure === null
+			const working = isWorking(turns) || starting
+			const state =
+				chat.failure !== null
+					? "didn't start"
+					: starting
+						? "starting"
+						: working
+							? "working"
+							: "ready for you"
+			return h.div.attrs(sx(styles.chat)).children(
+				h.header
+					.attrs(sx(styles.header))
+					.children(
+						h.a
+							.attrs({ href: hostedBotHref(chat.bot), ...sx(styles.back) })
+							.children(`${bot?.emoji ?? ""} ${name}`.trim()),
+						h.h1.attrs(sx(styles.title)).children(chat.title),
+						h.span.attrs(sx(styles.grow)),
+						h.span.attrs(sx(styles.byline)).children(state),
+					),
+				h.div.attrs(sx(styles.viewport)).children(
+					ConversationViewport(h, {
+						key: h.props.id,
+						props: {
+							label: `Chat with ${name}`,
+							...(model.latest === "" ? {} : { latest: model.latest }),
+						},
+						slots: {
+							content: h.div.attrs(sx(styles.transcript)).children(
+								chat.failure !== null &&
+									InlineNotice(h, {
+										tone: "danger",
+										text: chat.failure,
+										action: Button(h, { size: "sm" })
+											.on("click", ChatMessage.ClickedRetry())
+											.children("Try again"),
+									}),
+								turns.length === 0 &&
+									chat.failure === null &&
+									model.lost === null &&
+									h.p
+										.attrs({ role: "status", ...sx(styles.starting) })
+										.children(
+											h.span.attrs(sx(styles.spinner)),
+											starting
+												? bot?.state === "making"
+													? `${name} is being made…`
+													: `Starting ${name}…`
+												: "Reading the chat…",
+										),
+								turns.map((turn, index) => turnView(h, chat.id, turn, index === turns.length - 1)),
+								model.lost !== null && h.p.attrs(sx(styles.error)).children(model.lost),
+							),
+						},
+					}),
+				),
+				h.div.attrs(sx(styles.dock)).children(
+					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
+					Composer(h, {
+						key: h.props.id,
+						props: {
+							label: `Message ${name}`,
+							agentId: `bot-chat-composer:${h.props.id}`,
+							placeholder: starting
+								? `${name} is starting…`
+								: working
+									? "Queue another message…"
+									: `Reply to ${name}…`,
+							busy: working,
+							running: working && !starting,
+							disabledReason:
+								chat.run === null
+									? `Wait for ${name} to start.`
+									: bot?.paused === true
+										? `${name} is paused.`
+										: null,
+							hints: false,
+						},
+						onEmit: (event) =>
+							event._tag === "Sent"
+								? ChatMessage.SentMessage({ text: event.text })
+								: event._tag === "RequestedStop"
+									? ChatMessage.RequestedStop()
+									: undefined,
+					}),
+				),
+			)
+		},
+	})
+	.pipe(Component.provide(ChatFeed.layer))
+
+const turnView = <M>(h: Html.H<M>, chat: string, turn: Turn, last: boolean) => {
+	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
+	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
+	return h.article
+		.key(turn.id)
+		.attrs({ "aria-label": `Turn: ${turn.prompt.split("\n")[0] ?? ""}`, ...sx(styles.turn) })
+		.children(
+			h.div.attrs(sx(styles.prompt)).children(turn.prompt),
+			turn.items.map((item) =>
+				item._tag === "Text"
+					? h.div.key(item.id).attrs(sx(styles.text)).children(Prose(h, item.body))
+					: ToolCallGroup(h, {
+							key: `${turn.id}:${item.id}`,
+							props: {
+								id: `${chat}:${turn.id}:${item.id}`,
+								calls: item.calls.map(named),
+								agentId: `bot-calls:${chat}:${turn.id}:${item.id}`,
+							},
+						}),
+			),
+			(turn.state !== "running" || last) &&
+				TurnFooter(h, {
+					key: `${chat}:${turn.id}`,
+					elapsed: Math.max(0, Number.isNaN(elapsed) ? 0 : elapsed),
+					at: turn.endedAt ?? undefined,
+					state: turn.state,
+					model: "",
+					...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
+					copy: answer?._tag === "Text" ? answer.body : undefined,
+				}),
+		)
+}

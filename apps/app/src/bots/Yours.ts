@@ -1,0 +1,265 @@
+import type { HostedBot } from "@kira/board/HostedBots"
+import { BOT_INSTRUCTIONS_MOST } from "@kira/board/HostedBots"
+import { Command, Head, Router, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { CodeModels } from "../CodeRun.ts"
+import { failureText, HostedBots, MakeHostedBot, readFailed } from "../Kira.ts"
+import type { Failure } from "../kira/Client.ts"
+import { NotLoaded } from "../NotLoaded.ts"
+import { AppRoute, hostedBotHref } from "../routes.ts"
+import { text } from "../text.stylex.ts"
+import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
+import { FormField, Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { part } from "./parts.ts"
+
+// The bots that live in Kira that a person made: each one theirs alone, run on the agents' host,
+// with Kira's tools to act for them. Making one is a name, a mark and what it should do.
+
+/** What a person sees of how their bot stands. */
+export const standingOf = (bot: HostedBot) =>
+	bot.state === "failed"
+		? "Couldn't be made"
+		: bot.state === "making"
+			? "Being made…"
+			: bot.paused
+				? "Paused"
+				: bot.behind
+					? "Updating…"
+					: "Ready"
+
+/** Marks to start from; any emoji will do. */
+const MARKS = ["🦊", "🐙", "🦉", "🐝", "🤖", "🌱", "⚡️", "🧭"]
+
+const YoursMessage = UiSchema.TaggedEnum({
+	TypedName: { value: Schema.String },
+	PickedMark: { value: Schema.String },
+	TypedInstructions: { value: Schema.String },
+	PickedModel: { value: Schema.String },
+	ClickedMake: {},
+	Made: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
+	Navigated: {},
+})
+
+const styles = stylex.create({
+	form: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 12,
+		padding: 16,
+		marginBlockEnd: 24,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: 8,
+		backgroundColor: color.panel,
+	},
+	formTitle: { margin: 0, fontSize: text.base, fontWeight: 600, color: color.fg },
+	marks: { display: "flex", flexWrap: "wrap", gap: 6 },
+	mark: {
+		inlineSize: 32,
+		blockSize: 32,
+		borderRadius: 8,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: { default: color.line, ":hover": color.muted },
+		backgroundColor: "transparent",
+		fontSize: 18,
+		cursor: "pointer",
+	},
+	markPicked: { borderColor: color.fg, backgroundColor: color.raised },
+	actions: { display: "flex", justifyContent: "flex-end", gap: 8 },
+	avatar: { fontSize: 22, inlineSize: 32, textAlign: "center", flexShrink: 0 },
+	sectionTitle: { margin: 0, marginBlockEnd: 8, fontSize: text.base, fontWeight: 600 },
+})
+
+/** A person's bots, and a form to make another. */
+export const Yours = Html.component({
+	name: "BotsYours",
+	model: Schema.Struct({
+		name: Schema.String,
+		mark: Schema.String,
+		instructions: Schema.String,
+		/** "" is the host's first */
+		model: Schema.String,
+		making: Schema.Boolean,
+		error: Schema.NullOr(Schema.String),
+	}),
+	message: YoursMessage,
+	queries: {
+		bots: { query: HostedBots, args: () => ({}) },
+		models: { query: CodeModels, args: () => ({}) },
+	},
+}).make({
+	init: () => ({
+		name: "",
+		mark: MARKS[0] ?? "🤖",
+		instructions: "",
+		model: "",
+		making: false,
+		error: null,
+	}),
+	head: () => [Head.title("Your bots")],
+	update: ($, message) =>
+		YoursMessage.match(message, {
+			TypedName: ({ value }) => $.evolve({ name: value }),
+			PickedMark: ({ value }) => $.evolve({ mark: value }),
+			TypedInstructions: ({ value }) => $.evolve({ instructions: value }),
+			PickedModel: ({ value }) => $.evolve({ model: value }),
+			ClickedMake: () =>
+				$.model.making || $.model.name.trim() === ""
+					? $.model
+					: $.evolve({ making: true, error: null }).run(
+							MakeHostedBot.make({
+								name: $.model.name.trim(),
+								emoji: $.model.mark,
+								instructions: $.model.instructions.trim(),
+								model: $.model.model === "" ? null : $.model.model,
+							}).pipe(
+								Command.match({
+									onSuccess: (bot: HostedBot) => YoursMessage.Made({ id: bot.id, error: null }),
+									onFailure: (failure: typeof Failure.Type) =>
+										YoursMessage.Made({ id: null, error: failureText(failure) }),
+								}),
+							),
+						),
+			Made: ({ id, error }) =>
+				id === null
+					? $.evolve({ making: false, error })
+					: $.evolve({ making: false, name: "", instructions: "" }).run(
+							Router.push(AppRoute, AppRoute.HostedBot({ params: { id } })).pipe(
+								Command.as(YoursMessage.Navigated()),
+							),
+						),
+			Navigated: () => $.model,
+		}),
+	view: (h, model) => {
+		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
+		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
+		const form = h.form
+			.attrs({ "aria-label": "Make a bot", ...sx(styles.form) })
+			.on("submit", YoursMessage.ClickedMake())
+			.children(
+				h.h2.attrs(sx(styles.formTitle)).children("Make a bot"),
+				FormField(h, { id: "bot-name", label: "Name", required: true }, (attrs) =>
+					Input(h, { size: "sm" })
+						.attrs({ ...attrs, maxLength: "60", placeholder: "Max" })
+						.value(model.name)
+						.on("input", ({ value }) => YoursMessage.TypedName({ value })),
+				),
+				h.div.attrs({ role: "radiogroup", "aria-label": "Mark", ...sx(styles.marks) }).children(
+					MARKS.map((mark) =>
+						h.button
+							.key(mark)
+							.attrs({
+								type: "button",
+								role: "radio",
+								"aria-checked": mark === model.mark ? "true" : "false",
+								"aria-label": mark,
+								...sx(styles.mark, mark === model.mark && styles.markPicked),
+							})
+							.on("click", YoursMessage.PickedMark({ value: mark }))
+							.children(mark),
+					),
+				),
+				FormField(
+					h,
+					{
+						id: "bot-instructions",
+						label: "What it should do",
+						hint: "How it should help you, what to watch, how to sound. It acts in Kira as you, and you can change this later.",
+					},
+					(attrs) =>
+						Textarea(h, { size: "sm" })
+							.attrs({
+								...attrs,
+								rows: "5",
+								maxLength: String(BOT_INSTRUCTIONS_MOST),
+								placeholder:
+									"Every morning, tell me what's due this week and what's stuck. Keep my issues tidy: close duplicates, ask before anything big.",
+							})
+							.value(model.instructions)
+							.on("input", ({ value }) => YoursMessage.TypedInstructions({ value })),
+				),
+				models.length > 0 &&
+					FormField(h, { id: "bot-model", label: "Model" }, (attrs) =>
+						Select(h, { size: "sm" })
+							.attrs(attrs)
+							.on("change", ({ value }) => YoursMessage.PickedModel({ value }))
+							.children(
+								h.option
+									.key("first")
+									.attrs({ value: "", selected: model.model === "" ? "" : undefined })
+									.children(`The host's first (${models[0] ?? ""})`),
+								models.map((id) =>
+									h.option
+										.key(id)
+										.attrs({ value: id, selected: model.model === id ? "" : undefined })
+										.children(id),
+								),
+							),
+					),
+				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+				h.div.attrs(sx(styles.actions)).children(
+					Button(h, { size: "sm" })
+						.attrs({
+							type: "submit",
+							disabled: model.making || model.name.trim() === "" ? "" : undefined,
+						})
+						.children(model.making ? "Making…" : "Make bot"),
+				),
+			)
+		return Page(
+			h,
+			{ trail: [{ label: "Your bots" }] },
+			PageColumn(
+				h,
+				{ style: part.body },
+				h.p
+					.attrs(sx(part.lede))
+					.children(
+						"Bots that live in Kira: each is yours, runs on Kira's agents host, and works in Kira as you. Chat with one, give it standing instructions, and see everything it changed under Sessions.",
+					),
+				form,
+				h.h2.attrs(sx(styles.sectionTitle)).children("Your bots"),
+				bots.length === 0 && readFailed(h.queries.bots)
+					? NotLoaded(h, { key: "not-loaded", props: { what: "your bots" } })
+					: bots.length === 0
+						? h.p.attrs(sx(part.empty)).children("You haven't made a bot yet.")
+						: h.ul
+								.attrs(sx(part.list))
+								.children(
+									bots.map((bot) =>
+										h.li
+											.key(bot.id)
+											.children(
+												h.a
+													.attrs({ href: hostedBotHref(bot.id), ...sx(part.row) })
+													.children(
+														h.span
+															.attrs({ "aria-hidden": "true", ...sx(styles.avatar) })
+															.children(bot.emoji),
+														h.span
+															.attrs(sx(part.rowText))
+															.children(
+																h.span.attrs(sx(part.label)).children(bot.name),
+																h.span
+																	.attrs(sx(part.hint))
+																	.children(
+																		`${standingOf(bot)}${bot.instructions === "" ? "" : ` · ${bot.instructions.split("\n")[0]?.slice(0, 90) ?? ""}`}`,
+																	),
+															),
+													),
+											),
+									),
+								),
+			),
+		)
+	},
+})

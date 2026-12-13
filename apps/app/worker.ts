@@ -1,5 +1,5 @@
 import { AccessKey, AccessKeys, personIn } from "@kira/board/AccessToken"
-import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { ACTOR_HEADER, DOOR_URL_HEADER } from "@kira/board/Handlers"
 import { AUTOMATION_HOOK_PATH } from "@kira/board/HookSecret"
 import {
 	dropClaims,
@@ -132,6 +132,11 @@ const answer = async (request: Request, env: Env, ctx: { readonly access?: Acces
 	}
 	const forwarded = new Request(request)
 	dropClaims(forwarded.headers)
+	// where the door is, for a bot made here to be given: this worker's word, never a caller's
+	const door = doorOf(request)
+	if (door !== null) {
+		forwarded.headers.set(DOOR_URL_HEADER, door)
+	}
 	const email = await emailOf(request, env, ctx)
 	if (email !== undefined) {
 		forwarded.headers.set(ACTOR_HEADER, email.toLowerCase())
