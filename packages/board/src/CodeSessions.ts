@@ -341,6 +341,11 @@ export const deadlineOf = (standing: CodeStanding | null, since: number) => {
 	return { due: since + rule.after, why: rule.why }
 }
 
+/** How many runs one person may have going on the host at once: more wait for one to end. */
+export const HOSTED_SLOTS = 3
+/** How many waiting sessions past `take` one look reads, to find ones whose person has a free slot. */
+const WAITING_LOOKED_AT = 200
+
 /** A run on the host that has not ended, whose deadline the clock checks with the host. */
 const RUNS_ON_THE_HOST = `bot IS NULL AND machine IS NULL AND checkfu IS NOT NULL AND state IS NOT 'ended'`
 /** When such a run is due, in SQL: since its row last moved, by how it stands. */
@@ -450,6 +455,14 @@ export const makeCodeSessions = (
 		}
 		return session
 	}
+	/** How many of a person's runs are going on the host: ended or not yet started ones are not. */
+	const slotsTaken = (owner: string): number =>
+		rows(
+			sql,
+			Schema.Struct({ taken: Schema.Int }),
+			`SELECT COUNT(*) AS taken FROM code_sessions WHERE owner = ? AND ${RUNS_ON_THE_HOST}`,
+			owner,
+		)[0]?.taken ?? 0
 	/**
 	 * The session holding a seat now: not archived, not ended, not refused its start. A seat holds
 	 * one session at a time (OneSessionPerSeat): asked again there, the bot reaches that one.
@@ -767,15 +780,27 @@ export const makeCodeSessions = (
 		 * failed start, the oldest first. Whoever holds the board asks the host
 		 * for each one's run; one whose start failed waits for `retry` instead.
 		 */
-		unstarted: (take: number): ReadonlyArray<CodeSession> =>
-			rows(
+		unstarted: (take: number): ReadonlyArray<CodeSession> => {
+			// a person has HOSTED_SLOTS runs going at most: theirs past that wait, oldest first, for one to end
+			const free = new Map<string, number>()
+			const freeOf = (owner: string) => free.get(owner) ?? HOSTED_SLOTS - slotsTaken(owner)
+			const waiting = rows(
 				sql,
 				Row,
 				`SELECT ${COLUMNS}, prompt FROM code_sessions
 				WHERE bot IS NULL AND machine IS NULL AND checkfu IS NULL AND failure IS NULL AND archived = 0 AND prompt IS NOT NULL
 				ORDER BY created_at, id LIMIT ?`,
-				take,
-			).flatMap(sessionOf),
+				take + WAITING_LOOKED_AT,
+			).filter((row) => {
+				const left = freeOf(row.owner)
+				free.set(row.owner, left - 1)
+				return left > 0
+			})
+			return waiting.slice(0, take).flatMap(sessionOf)
+		},
+
+		/** How many of a person's runs are going on the host now: of HOSTED_SLOTS. */
+		slotsTaken: (owner: string): number => slotsTaken(owner),
 
 		/**
 		 * Something said to a hosted session's agent after it started, by its

@@ -1,5 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
-import { SAY_WAITS } from "@kira/board/CodeSessions"
+import { HOSTED_SLOTS, SAY_WAITS } from "@kira/board/CodeSessions"
 import { answering, makeDoor } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/Door"
 import { Result } from "effect"
@@ -24,9 +24,16 @@ const setUp = (
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", ada)
 	for (let n = 0; n < count; n++) {
+		// Ada's first few, then others': each person has HOSTED_SLOTS runs at most, and this is
+		// about how many tending asks for at once
+		const owner = n < HOSTED_SLOTS ? ADA : `p${n}@example.com`
+		if (owner !== ADA) {
+			board.people.invite(owner, ada)
+			board.people.join(owner, `P${n}`, person(owner, 1))
+		}
 		board.code.host(
 			{ id: `s${n}`, title: "Go", prompt: "Build it", model: "m" },
-			person(ADA, 2 + n),
+			person(owner, 2 + n),
 			`k${n}`,
 		)
 	}

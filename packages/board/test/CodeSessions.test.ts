@@ -281,6 +281,48 @@ describe("code sessions", () => {
 			assert.isFalse(code.get("h1")?.reviewed)
 		})
 
+		it("runs three of a person's at a time: the next waits, oldest first, for one to end", () => {
+			const { code } = board()
+			const host = (id: string, who: string, at: number) =>
+				code.host({ id, title: id, prompt: "Go" }, person(who, at), `k${id}`)
+			for (const [n, id] of ["a1", "a2", "a3"].entries()) {
+				host(id, ADA, n + 1)
+				code.attach(id, `run_${id}`, ada(n + 1), `r${id}`)
+			}
+			host("a4", ADA, 4)
+			host("a5", ADA, 5)
+			host("b1", BOB, 6)
+			assert.strictEqual(code.slotsTaken(ADA), 3)
+			// Ada's wait; Bob's own slots are free
+			assert.deepStrictEqual(
+				code.unstarted(10).map((each) => each.id),
+				["b1"],
+			)
+			// one of Ada's ends: her oldest waiting one takes its slot, and only that one
+			code.finished("a2", 7, "stopped")
+			assert.deepStrictEqual(
+				code.unstarted(10).map((each) => each.id),
+				["a4", "b1"],
+			)
+		})
+
+		it("starts exactly one in a pass for a person with two going and three waiting", () => {
+			const { code } = board()
+			const host = (id: string, at: number) =>
+				code.host({ id, title: id, prompt: "Go" }, person(ADA, at), `k${id}`)
+			host("a1", 1)
+			code.attach("a1", "run_a1", ada(1), "ra1")
+			host("a2", 2)
+			code.attach("a2", "run_a2", ada(2), "ra2")
+			host("a3", 3)
+			host("a4", 4)
+			host("a5", 5)
+			assert.deepStrictEqual(
+				code.unstarted(10).map((each) => each.id),
+				["a3"],
+			)
+		})
+
 		it("is said to have ended once the host says so, and stays so; only one with a run", () => {
 			const { code } = board()
 			code.host(HOSTED, ada(1), "k1")

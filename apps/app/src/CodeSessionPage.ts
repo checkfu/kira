@@ -1,5 +1,5 @@
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
-import { branchOf } from "@kira/board/CodeSessions"
+import { branchOf, HOSTED_SLOTS } from "@kira/board/CodeSessions"
 import { cloneRoot, repoName } from "@kira/board/Projects"
 import type { CodeSession as SessionRecord } from "@kira/board/CodeSessions"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
@@ -449,7 +449,10 @@ export const CodeSessionPage = Html.component({
 			// its agent has started, by what the server heard: an empty transcript is still being read
 			const heard = card?.life._tag === "Hosted" && (card.life.ended || card.life.standing !== null)
 			// a start the server lost (it restarted mid-way) never reports: after a while, offer to try again
+			// its person has all their runs going: it starts once one of them ends, not stuck
+			const queued = detail?.waitsForSlot === true
 			const stalled =
+				!queued &&
 				!model.retrying &&
 				run === "starting" &&
 				card !== undefined &&
@@ -581,12 +584,20 @@ export const CodeSessionPage = Html.component({
 									h.p
 										.attrs({
 											role: "status",
-											"aria-label": heard ? "Reading the session" : "Starting the agent",
+											"aria-label": queued
+												? "Waiting for a slot"
+												: heard
+													? "Reading the session"
+													: "Starting the agent",
 											...sx(styles.starting),
 										})
 										.children(
 											h.span.attrs(sx(styles.spinner)),
-											heard ? "Reading the session…" : "Starting the agent…",
+											queued
+												? `Waiting for one of your ${HOSTED_SLOTS} running sessions to end…`
+												: heard
+													? "Reading the session…"
+													: "Starting the agent…",
 										),
 								turns.length === 0 &&
 									run === "failed" &&
