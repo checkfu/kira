@@ -123,6 +123,8 @@ export const REACH = {
 	},
 	DesignPaste: { act: ["DesignDraw"] },
 	DesignVersions: "read",
+	DesignAgentEdits: "read",
+	DesignAgentEditsSeen: { person: "DesignAgentEditsSeen" },
 	DesignRestore: {
 		notYet:
 			"an agent takes its own edits back with Undo; choosing an older version is a person's for now",

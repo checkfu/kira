@@ -94,6 +94,7 @@ import {
 	CanvasHome,
 	CanvasOp,
 	CanvasPasted,
+	AgentEdit,
 	CanvasVersion,
 	HTML_LIMIT,
 } from "./Designs.ts"
@@ -548,6 +549,23 @@ export class DesignPaste extends Rpc.make("DesignPaste", {
 		key: Key,
 	},
 	success: CanvasPasted,
+	error: Refused,
+}) {}
+
+/** The edits bots made to a design's canvas that the caller hasn't marked seen, newest first. */
+export class DesignAgentEdits extends Rpc.make("DesignAgentEdits", {
+	payload: { id: Id },
+	success: Schema.Array(AgentEdit),
+	error: Refused,
+}) {}
+
+/**
+ * The caller has looked over a design's bot edits up to `at`, the newest they were shown.
+ * Personal state: no history, and it never moves back.
+ */
+export class DesignAgentEditsSeen extends Rpc.make("DesignAgentEditsSeen", {
+	payload: { id: Id, at: Schema.Int },
+	success: Schema.Void,
 	error: Refused,
 }) {}
 
@@ -1731,6 +1749,8 @@ export const Api = RpcGroup.make(
 	DesignEdit,
 	DesignPaste,
 	DesignVersions,
+	DesignAgentEdits,
+	DesignAgentEditsSeen,
 	DesignRestore,
 	DocPurge,
 	IssuePurge,

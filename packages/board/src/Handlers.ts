@@ -396,6 +396,14 @@ export const handlers = (
 			change("DesignPaste", headers, (actor) => board.designs.paste(id, home, html, actor, key)),
 		DesignVersions: ({ id }, { headers }) =>
 			read("DesignVersions", headers, () => board.designs.history(id)),
+		DesignAgentEdits: ({ id }, { headers }) =>
+			read("DesignAgentEdits", headers, (actor) =>
+				board.designs.agentEdits(id, actor.for ?? actor.by),
+			),
+		DesignAgentEditsSeen: ({ id, at }, { headers }) =>
+			change("DesignAgentEditsSeen", headers, (actor) =>
+				board.designs.agentEditsSeen(id, at, actor),
+			),
 		DesignRestore: ({ id, mark, key }, { headers }) =>
 			change("DesignRestore", headers, (actor) => board.designs.restore(id, mark, actor, key)),
 		DocPurge: ({ id, key }, { headers }) =>
