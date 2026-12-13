@@ -9,7 +9,7 @@ An open source issue tracker, with bots, that runs in your Cloudflare account.
 - [Bun](https://bun.sh) 1.4 or later, and [Node](https://nodejs.org) 24 (`.node-version` names the one Kira is checked with). Bun installs and tests; the deploy tool runs on Node.
 - For Code only: a coding tool you are already signed in to (Claude Code or Codex) on a computer of your own. Kira holds no keys for it. The rest of Kira runs without one.
 - For Code's hosted sessions and bots that live in Kira only: a [Checkfu](https://github.com/checkfu/checkfu) deployment of your own, with its address and an API key set as `CHECKFU_URL` and `CHECKFU_API_KEY`. Model keys stay in Checkfu. Without the two settings Kira runs as it does and says that hosted sessions and bots are not set up.
-- For pull requests to move issues only: a webhook on the project's repository and its secret set as `GITHUB_WEBHOOK_SECRET` (see `.env.example`). A pull request whose description says "Fixes KIR-12" moves that issue forward as it opens and merges, and its checks show beside it. Without the setting nothing listens for pull requests. Sign-in stands in front of the whole app, the webhook's address included, and the deploy makes no way past it: for GitHub to reach `/api/code/github` you add a bypass for that path to the sign-in application yourself, in Cloudflare Zero Trust. The secret is still what the webhook is checked by.
+- For pull requests to move issues only: a webhook on the project's repository and its secret set as `GITHUB_WEBHOOK_SECRET` (see `.env.example`). A pull request whose description says "Fixes KIR-12" moves that issue forward as it opens and merges, and its checks show beside it. Without the setting nothing listens for pull requests. It also needs the step under "Webhooks from outside", below.
 
 What it costs: Cloudflare is roughly 10 to 30 dollars a month for a team of 3 with 30 bots. Model calls, when you use Code or bots, are most of the cost and are billed by whoever provides the model.
 
@@ -56,13 +56,25 @@ Before starting it, read what has merged since the last deploy. A change that sa
 
 Sign-in lets only `KIRA_OWNER_EMAIL` through. To let others reach the board, set `KIRA_ALLOW` (in `.env`, or as a repository variable for the workflow) to their addresses or `@domain`s, separated by commas, and deploy. That only opens sign-in: each person still joins by an invitation from Settings → Members, which lasts 7 days. Removing someone there ends their access, disconnects their bots and unassigns their work.
 
+### Webhooks from outside
+
+**Without this step pull requests will not move issues and an automation's webhook will not arrive.** Sign-in stands in front of the whole app, and a caller that is not a person (GitHub, or whatever calls an automation's webhook address) is turned away by it before Kira hears anything. The deploy makes no way past sign-in; you add it, once, in Cloudflare Zero Trust:
+
+1. Access → Applications → Add an application → Self-hosted.
+2. Give it the app's own address, with one of these paths. Make one application for each path you use:
+   - `/api/code/github` for pull requests from GitHub
+   - `/api/hooks/automation/*` for automations' webhook addresses
+3. Give it one policy whose action is Bypass, including Everyone.
+
+Nothing else is opened: the rest of the app stays behind sign-in. These two addresses name no person and are checked by their own secret: GitHub's deliveries by the signature made with `GITHUB_WEBHOOK_SECRET`, an automation's by the secret in its address, which Kira shows once when you make it.
+
 ### Upgrade
 
 Deploy a newer commit the same way you deployed the first. The workspace's tables bring themselves up to date when the new code first runs; nothing is done by hand. Download a backup first (see below).
 
 ## Connect a bot
 
-Kira has an MCP server, the door. Settings → MCP server shows its URL and the command to copy (in local dev, use the `door` URL that `bun run dev` prints, under `/mcp`). To add it to Claude Code:
+Kira has an MCP server, the door. Settings → MCP server shows its URL and the command to copy (in local dev, use the `door` URL that `bun run dev` prints, under `/mcp`). For now the screen can show the door's URL only on the `workers.dev` address the deploy prints; on a domain of your own, use the `door` URL the deploy printed. To add it to Claude Code:
 
 ```sh
 claude mcp add --transport http kira <door URL>/mcp
