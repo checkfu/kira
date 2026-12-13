@@ -23,7 +23,8 @@ import type { Failure } from "./kira/Client.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { channelHref, chatHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
+import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -45,17 +46,16 @@ const styles = stylex.create({
 	conversation: { flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 	// room for the open thread beside the conversation
 	wide: { maxWidth: 1240 },
-	// the channel's settings: one quiet row of small fields above what was said, wrapping when narrow
-	settings: {
+	// the channel's details: what it is for, then each setting under its name
+	details: {
 		display: "flex",
-		flexWrap: "wrap",
-		alignItems: "center",
-		columnGap: space.xl,
-		rowGap: space.sm,
+		flexDirection: "column",
+		gap: space.md,
+		padding: space.md,
+		inlineSize: "min(92vw, 300px)",
 	},
-	about: { display: "flex", alignItems: "center", gap: space.sm, minInlineSize: 0 },
-	// a setting's select is as wide as what it says, never the whole column
-	fit: { inlineSize: "auto", maxInlineSize: "16rem" },
+	settings: { display: "flex", flexDirection: "column", gap: space.md },
+	about: { display: "flex", flexDirection: "column", gap: space.xs, minInlineSize: 0 },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
 	list: { display: "flex", flexDirection: "column", gap: 2 },
@@ -121,6 +121,8 @@ const ChatPageMessage = UiSchema.TaggedEnum({
 	/** the bot that hears what people say here to nobody in particular; "" for none */
 	PickedListener: { listener: Schema.String },
 	Edited: { error: Schema.NullOr(Schema.String) },
+	/** the browser opened or closed the channel's details */
+	ToggledDetails: { open: Schema.Boolean },
 })
 
 export const ChatPage = Html.component({
@@ -130,7 +132,7 @@ export const ChatPage = Html.component({
 		/** from the address: a message of the thread opened beside the channel */
 		thread: Schema.optional(Schema.NullOr(Schema.String)),
 	}),
-	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
+	model: Schema.Struct({ error: Schema.NullOr(Schema.String), details: Schema.Boolean }),
 	message: ChatPageMessage,
 	// its labels in the reader's language, and the shell's shared time for "5m ago"
 	reads: { locale: localeSource, now: nowSource },
@@ -144,7 +146,7 @@ export const ChatPage = Html.component({
 	},
 })
 	.make({
-		init: () => ({ error: null }),
+		init: () => ({ error: null, details: false }),
 		subscriptions: () => [
 			Subscription.make("seen", "channel", () =>
 				Stream.tick(SEEN_EVERY).pipe(Stream.map(() => ChatPageMessage.Watched())),
@@ -243,6 +245,7 @@ export const ChatPage = Html.component({
 								),
 							),
 				Edited: ({ error }) => $.evolve({ error }),
+				ToggledDetails: ({ open }) => $.evolve({ details: open }),
 			})
 		},
 		head: () => [Head.title("Chat")],
@@ -317,6 +320,104 @@ export const ChatPage = Html.component({
 				{
 					trail: [{ label: "Chat", href: chatHref() }, { label: channelName(channel.title) }],
 					actions: [
+						// what the channel is for and its settings, a press away: the page is for what was said
+						PopoverTrigger(h, {
+							target: "channel-details",
+							style: buttonStyle({ size: "sm", emphasis: "ghost" }),
+						}).children("Details"),
+						Popover(h, {
+							id: "channel-details",
+							open: model.details,
+							onToggle: (open) => ChatPageMessage.ToggledDetails({ open }),
+							placement: "bottom-end",
+							label: "Channel details",
+							style: styles.details,
+							children: [
+								channel.description !== "" &&
+									h.p.attrs(sx(styles.topic)).children(channel.description),
+								h.div
+									.attrs({
+										role: "group",
+										"aria-label": "Channel settings",
+										...sx(styles.settings),
+									})
+									.children(
+										// the project it is about: it shows on that project's page
+										h.div.attrs(sx(styles.about)).children(
+											h.label
+												.attrs({ for: "channel-project", ...sx(styles.topic) })
+												.children("About"),
+											Select(h, { size: "sm" })
+												.attrs({
+													id: "channel-project",
+													disabled: channel.archived ? "" : undefined,
+												})
+												.on("change", ({ value }) =>
+													ChatPageMessage.PickedProject({ project: value }),
+												)
+												.children(
+													h.option
+														.key("none")
+														.attrs({
+															value: "",
+															selected: channel.project === null ? "" : undefined,
+														})
+														.children("No project"),
+													projects.map((project) =>
+														h.option
+															.key(project.id)
+															.attrs({
+																value: project.id,
+																selected: project.id === channel.project ? "" : undefined,
+															})
+															.children(project.title),
+													),
+												),
+										),
+										// the bot that hears every top-level message a person posts here naming nobody: none
+										// in a mirrored channel, where only its bridge posts them
+										channel.bridged === null &&
+											h.div.attrs(sx(styles.about)).children(
+												h.label
+													.attrs({ for: "channel-listener", ...sx(styles.topic) })
+													.children("Listener"),
+												Select(h, { size: "sm" })
+													.attrs({
+														id: "channel-listener",
+														disabled: channel.archived ? "" : undefined,
+													})
+													.on("change", ({ value }) =>
+														ChatPageMessage.PickedListener({ listener: value }),
+													)
+													.children(
+														h.option
+															.key("none")
+															.attrs({
+																value: "",
+																selected: channel.listener === null ? "" : undefined,
+															})
+															.children("Nobody"),
+														bots.map((bot) =>
+															h.option
+																.key(bot.id)
+																.attrs({
+																	value: bot.id,
+																	selected: bot.id === channel.listener ? "" : undefined,
+																})
+																.children(`${bot.client} (${nameOf(people, bot.owner)})`),
+														),
+													),
+											),
+									),
+								channel.bridged === null &&
+									channel.listener !== null &&
+									h.p
+										.attrs(sx(styles.note))
+										.children(
+											"It hears every message someone starts here without naming anyone, and may answer in its thread.",
+										),
+							],
+						}),
 						// muted, it tells you only of a mention
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ "aria-pressed": channel.muted ? "true" : "false" })
@@ -331,73 +432,11 @@ export const ChatPage = Html.component({
 				PageColumn(
 					h,
 					{ width: "reading", fills: true, style: [styles.column, styles.wide] },
-					channel.description !== "" && h.p.attrs(sx(styles.topic)).children(channel.description),
-					h.div
-						.attrs({ role: "group", "aria-label": "Channel settings", ...sx(styles.settings) })
-						.children(
-							// the project it is about: it shows on that project's page
-							h.div.attrs(sx(styles.about)).children(
-								h.label.attrs({ for: "channel-project", ...sx(styles.topic) }).children("About"),
-								Select(h, { size: "sm", style: styles.fit })
-									.attrs({ id: "channel-project", disabled: channel.archived ? "" : undefined })
-									.on("change", ({ value }) => ChatPageMessage.PickedProject({ project: value }))
-									.children(
-										h.option
-											.key("none")
-											.attrs({ value: "", selected: channel.project === null ? "" : undefined })
-											.children("No project"),
-										projects.map((project) =>
-											h.option
-												.key(project.id)
-												.attrs({
-													value: project.id,
-													selected: project.id === channel.project ? "" : undefined,
-												})
-												.children(project.title),
-										),
-									),
-							),
-							// the bot that hears every top-level message a person posts here naming nobody: none
-							// in a mirrored channel, where only its bridge posts them
-							channel.bridged === null &&
-								h.div.attrs(sx(styles.about)).children(
-									h.label
-										.attrs({ for: "channel-listener", ...sx(styles.topic) })
-										.children("Listener"),
-									Select(h, { size: "sm", style: styles.fit })
-										.attrs({ id: "channel-listener", disabled: channel.archived ? "" : undefined })
-										.on("change", ({ value }) =>
-											ChatPageMessage.PickedListener({ listener: value }),
-										)
-										.children(
-											h.option
-												.key("none")
-												.attrs({ value: "", selected: channel.listener === null ? "" : undefined })
-												.children("Nobody"),
-											bots.map((bot) =>
-												h.option
-													.key(bot.id)
-													.attrs({
-														value: bot.id,
-														selected: bot.id === channel.listener ? "" : undefined,
-													})
-													.children(`${bot.client} (${nameOf(people, bot.owner)})`),
-											),
-										),
-								),
-						),
 					channel.bridged !== null &&
 						h.p
 							.attrs(sx(styles.note))
 							.children(
 								`Mirrored from ${mirroredFrom(channel.bridged)}: new messages come from there. Reply in a thread to join in.`,
-							),
-					channel.bridged === null &&
-						channel.listener !== null &&
-						h.p
-							.attrs(sx(styles.note))
-							.children(
-								"It hears every message someone starts here without naming anyone, and may answer in its thread.",
 							),
 					channel.archived &&
 						h.p
