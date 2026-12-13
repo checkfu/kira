@@ -598,7 +598,12 @@ export const ThreadPanel = Html.component({
 				key:
 					where === "reply" ? `reply:${h.props.home}:${replyingTo?.id}` : `thread:${h.props.home}`,
 				props: {
-					label: replying ? "Write a reply" : "Write in the thread",
+					// named for what it writes to: a channel's own box is not "the thread"
+					label: replying
+						? "Write a reply"
+						: h.props.homeType === "channel"
+							? "Message the channel"
+							: "Write in the thread",
 					// Reply goes straight to the field: on a phone, no second tap to start typing. So does
 					// a channel nobody has written in: the only thing to do there is say the first thing
 					autoFocus:
