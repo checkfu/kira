@@ -1,8 +1,9 @@
 import type { BotName } from "@kira/board/Bots"
 import type { File as StoredFile } from "@kira/board/Files"
 import * as stylex from "@stylexjs/stylex"
-import { Option } from "effect"
+import { Effect, Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { Component, Mount } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { CodeChip, SessionPullChip, withCodeChips } from "../CodeChips.ts"
 import { ago } from "../Dates.ts"
@@ -217,6 +218,17 @@ const clockOf = (at: number) =>
 		.map((part) => part.value)
 		.join("")
 
+/** The edit box takes focus as it opens, with the caret after the words. */
+const FocusEdit = /* @__PURE__ */ Mount.make(
+	"MessageView.FocusEdit",
+	{ args: {} },
+	(node: HTMLTextAreaElement) =>
+		Effect.sync(() => {
+			node.focus({ preventScroll: true })
+			node.setSelectionRange(node.value.length, node.value.length)
+		}).pipe(Effect.as(Component.noop)),
+)
+
 export const messageView = (
 	h: Html.H<ThreadMessage>,
 	message: Message,
@@ -289,8 +301,23 @@ export const messageView = (
 								.children(
 									h.textarea
 										.attrs({ "aria-label": "Message", ...sx(styles.edit) })
+										// opened by Edit or by ↑ in the box below: the words are ready to change
+										.onMount(FocusEdit())
 										.value(editing.body)
-										.on("input", ({ value }) => ThreadMessage.TypedEdit({ body: value })),
+										.on("input", ({ value }) => ThreadMessage.TypedEdit({ body: value }))
+										// Enter saves, as sending does in the box below; Shift+Enter starts a new line; Escape leaves it as it was
+										.on(
+											"keydown",
+											({ key, shift, composing }) =>
+												composing
+													? undefined
+													: key === "Enter" && !shift
+														? ThreadMessage.SavedEdit({ id: message.id, was: message.body })
+														: key === "Escape"
+															? ThreadMessage.CanceledEdit()
+															: undefined,
+											{ preventDefault: true },
+										),
 									h.div
 										.attrs(sx(styles.actions))
 										.children(
