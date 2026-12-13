@@ -8,7 +8,16 @@ import {
 } from "@kira/board/Body"
 import type { Body } from "@kira/board/Body"
 import { assert, describe, it } from "vitest"
-import { drawn, merged, opsFor, ownersOf, redrawn, wanted } from "../src/doc/Items.ts"
+import {
+	drawn,
+	merged,
+	opsFor,
+	ownersOf,
+	redrawn,
+	sentOf,
+	tookOf,
+	wanted,
+} from "../src/doc/Items.ts"
 import type { Held, Told } from "../src/doc/Items.ts"
 import { fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
@@ -197,9 +206,93 @@ describe("the editor after others' edits", () => {
 		assert.strictEqual(toMarkdown(after.blocks), "One.\n\nJust typed.")
 	})
 
+	it("words the reader typed in an item the board no longer shows stay, as a block of no item", () => {
+		const body = boardOf("One.\n\nTwo.\n")
+		const held = heldOf(body)
+		const page = drawn(held.items)
+		const agreed = new Map(held.items.map((item) => [item.id, item.content]))
+		const typing = page.blocks.map((block, index) =>
+			index === 1 ? retyped(block, "Two, mine.") : block,
+		)
+		const theirs = applyAll(body, itemsFrom(body, "One.\n", ids("t"))).body
+		const after = redrawn(typing, page.owners, agreed, merged(held, told(theirs, 2)))
+		assert.strictEqual(toMarkdown(after.blocks), "One.\n\nTwo, mine.")
+		// it belongs to no item now: the next save sends it as new
+		assert.deepStrictEqual(Object.keys(after.owners), [page.blocks[0]?.id])
+	})
+
+	it("an item the reader added that the board never took stays", () => {
+		const body = boardOf("One.\n")
+		const held = heldOf(body)
+		const page = drawn(held.items)
+		const agreed = new Map(held.items.map((item) => [item.id, item.content]))
+		const typing = [...page.blocks, paragraph("mine", "Just typed.")]
+		// sent, so the block has its item; the board answered that it took nothing
+		const owners = ownersOf(wanted(typing, page.owners, held))
+		const theirs = applyAll(body, itemsFrom(body, "One, theirs.\n", ids("t"))).body
+		const after = redrawn(typing, owners, agreed, merged(held, told(theirs, 2)))
+		assert.strictEqual(toMarkdown(after.blocks), "One, theirs.\n\nJust typed.")
+	})
+
+	it("a kept block never shares its id with a block an item draws", () => {
+		const body = boardOf("One.\n")
+		const held = heldOf(body)
+		const page = drawn(held.items)
+		const agreed = new Map(held.items.map((item) => [item.id, item.content]))
+		// the reader made the paragraph a heading: sent as a new item, which the board did not take
+		const first = page.blocks[0]
+		const typing: ReadonlyArray<Block> = first === undefined ? [] : [{ ...first, type: "heading1" }]
+		const owners = ownersOf(wanted(typing, page.owners, held))
+		const after = redrawn(typing, owners, agreed, merged(held, told(body, 2)))
+		assert.strictEqual(new Set(after.blocks.map((block) => block.id)).size, after.blocks.length)
+		assert.strictEqual(toMarkdown(after.blocks), "# One.\n\nOne.")
+	})
+
 	it("after a save the blocks belong to the items sent", () => {
 		const body = boardOf("One.\n")
 		const { want } = saved(body, (blocks) => [...blocks, paragraph("new", "Two.")])
 		assert.deepStrictEqual(Object.values(ownersOf(want)), [shown(body)[0]?.id, "new"])
+	})
+})
+
+describe("what a save carried, against what the board answered", () => {
+	const body = boardOf("One.\n\nTwo.\n")
+	const held = heldOf(body)
+	const page = drawn(held.items)
+	const want = wanted(
+		[...page.blocks.map((block) => retyped(block, "Mine.")), paragraph("new", "Three.")],
+		page.owners,
+		held,
+	)
+	const ops = opsFor(held, want, ids("op"))
+	const one = held.items[0]?.id ?? ""
+	const two = held.items[1]?.id ?? ""
+
+	it("carries each op's item in order, and the words of every item whose ops all went", () => {
+		const sent = sentOf(ops, want, 200)
+		assert.deepStrictEqual(sent.ops, [one, two, "new", "new"])
+		assert.deepStrictEqual(sent.words, {
+			[one]: "Mine.",
+			[two]: "Mine.",
+			new: "Three.",
+		})
+		// an item with an op past the call's size is not said whole by this call
+		assert.deepStrictEqual(sentOf(ops, want, 3).words, {
+			[one]: "Mine.",
+			[two]: "Mine.",
+		})
+	})
+
+	it("the board took an item only when it took every op for it", () => {
+		const sent = sentOf(ops, want, 200)
+		assert.deepStrictEqual(tookOf(sent, ["applied", "applied", "applied", "applied"]), sent.words)
+		assert.deepStrictEqual(tookOf(sent, ["nothing", "applied", "applied", "nothing"]), sent.words)
+		// words that met newer ones, or were refused, are not agreed
+		assert.deepStrictEqual(tookOf(sent, ["Changed", "applied", "applied", "Refused"]), {
+			[two]: "Mine.",
+		})
+		assert.deepStrictEqual(tookOf(sent, ["Changed", "Changed", "Changed", "Changed"]), {})
+		// an answer shorter than what was sent took nothing of the rest
+		assert.deepStrictEqual(tookOf(sent, ["applied"]), { [one]: "Mine." })
 	})
 })

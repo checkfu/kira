@@ -65,7 +65,18 @@ import { Suggestions } from "./Suggestions.ts"
 import { Details } from "./Details.ts"
 import { fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pictures.ts"
 import { namedMentions, readMentions, writtenMentions } from "./Mentions.ts"
-import { drawn, Held, merged, opsFor, ownersOf, redrawn, wanted } from "./Items.ts"
+import {
+	drawn,
+	Held,
+	merged,
+	opsFor,
+	ownersOf,
+	redrawn,
+	Sent,
+	sentOf,
+	tookOf,
+	wanted,
+} from "./Items.ts"
 import { CLEAN, moved, onItsWay, savedWords, Sync, unsent, writing } from "./Sync.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Editor } from "../ui/uicontext/components/Editor.ts"
@@ -109,7 +120,12 @@ const DocBodyMessage = UiSchema.TaggedEnum({
 	/** what the page lacks should be read: it has no items yet, or the board's text moved on */
 	ReadDue: {},
 	/** the board answered an edit or a read; null with why it could not */
-	Told: { told: Schema.NullOr(BodyEdited), reason: Schema.NullOr(Schema.String) },
+	/** the board answered a save or a read; `sent` is what a save carried, null for a read */
+	Told: {
+		told: Schema.NullOr(BodyEdited),
+		reason: Schema.NullOr(Schema.String),
+		sent: Schema.NullOr(Sent),
+	},
 	/** an earlier version's text was saved as the doc's: the items follow */
 	BroughtBack: { body: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	TypedTitle: { title: Schema.String },
@@ -315,11 +331,15 @@ export const DocBody = Html.component({
 	},
 	update: ($, message) => {
 		const settled = settledAs((reason) => DocBodyMessage.Settled({ reason }))
-		const told = Command.match({
-			onSuccess: (answer: BodyEdited) => DocBodyMessage.Told({ told: answer, reason: null }),
-			onFailure: (failure: Parameters<typeof failureText>[0]) =>
-				DocBodyMessage.Told({ told: null, reason: failureText(failure) }),
-		})
+		const toldOf = (sent: Sent | null) =>
+			Command.match({
+				onSuccess: (answer: BodyEdited) =>
+					DocBodyMessage.Told({ told: answer, reason: null, sent }),
+				onFailure: (failure: Parameters<typeof failureText>[0]) =>
+					DocBodyMessage.Told({ told: null, reason: failureText(failure), sent }),
+			})
+		/** the answer to a read: it carried nothing */
+		const told = toldOf(null)
 		/**
 		 * Sends what the reader changed, as ops on the items their blocks belong to; `leaving` is a
 		 * move to another page that waits on it. Blocks nobody touched send nothing, so another
@@ -348,14 +368,14 @@ export const DocBody = Html.component({
 				error: null,
 				leaving,
 				owners,
-				// what the board will have once these land: what a block must still say to be untouched
-				agreed: Object.fromEntries(want.map((item) => [item.id, item.content])),
 			}).run(
 				EditDocBody.make({
 					id: $.props.id,
 					since: held.seq,
 					ops: ops.slice(0, OPS_A_CALL),
-				}).pipe(told),
+					// what it carries goes with it: a block is agreed with the board only once the
+					// board answers that it took it
+				}).pipe(toldOf(sentOf(ops, want, OPS_A_CALL))),
 			)
 		}
 		return DocBodyMessage.match(message, {
@@ -472,7 +492,7 @@ export const DocBody = Html.component({
 								ops: [],
 							}).pipe(told),
 						),
-			Told: ({ told: answer, reason }) => {
+			Told: ({ told: answer, reason, sent }) => {
 				if (answer === null) {
 					// not written: the text stays here, to be sent again with the next change
 					return $.evolve({
@@ -488,7 +508,20 @@ export const DocBody = Html.component({
 				const page =
 					$.model.held === null
 						? drawn(now.items)
-						: redrawn($.model.blocks, $.model.owners, new Map(Object.entries($.model.agreed)), now)
+						: redrawn(
+								$.model.blocks,
+								$.model.owners,
+								// the words the board took are agreed now: a block that still says them is
+								// untouched. Words it did not take (they met newer ones) are still the
+								// reader's alone, and stay on the page to go again.
+								new Map(
+									Object.entries({
+										...$.model.agreed,
+										...(sent === null ? {} : tookOf(sent, answer.outcomes)),
+									}),
+								),
+								now,
+							)
 				// an op of a sitting that ended: the board said the whole body, and what the reader
 				// typed is still in their blocks, to go again against it
 				const met = answer.outcomes.includes("Changed")
