@@ -609,10 +609,12 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			const code: CodeInFull = {
 				id: session.id,
 				title: session.title,
-				// how its agent stood when the host was last heard; null before its run started
+				// how its agent stood when the host, or its machine, was last heard; null before it started
 				state: stateIn(session.life),
-				// sessions run on Kira's host: none has a machine to name
-				machine: null,
+				machine:
+					board.machines
+						.of(session.owner, { revoked: true })
+						.find((machine) => machine.id === session.machine)?.name ?? null,
 				tool: session.harness,
 				startedBy: via === undefined ? person : `${person} via ${via}`,
 				askedIn: askedInOf(session.askedIn, call),

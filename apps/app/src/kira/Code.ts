@@ -39,6 +39,15 @@ export class CodeReviews extends UiRpc.QueryService<CodeReviews>()("kira/CodeRev
 	staleTime: "1 minute",
 }) {}
 
+/** Every machine people connected to run Code sessions on: everyone sees them all. */
+export class Machines extends UiRpc.QueryService<Machines>()("kira/Machines", {
+	group: Api,
+	client: KiraClient,
+	tag: "Machines",
+	// a line that closed is not pushed (only its machine's object knows): this is how soon a page learns
+	staleTime: "15 seconds",
+}) {}
+
 /** The caller's coding sessions, archived ones too, newest first. */
 export class CodeSessions extends Query.Service<CodeSessions>()("kira/CodeSessions", {
 	success: Schema.Array(CodeSessionListed),
@@ -99,10 +108,11 @@ export class EditCode extends Command.Service<EditCode>()("kira/EditCode", {
 	)
 }
 
-/** This file's services: coding sessions and what is read of them. */
+/** This file's services, coding sessions and the machines they run on. */
 export const CodeData = pipe(
 	// read again by a refresh
 	refreshed(CodeGet),
+	and(refreshed(Machines)),
 	and(refreshed(CodeSessions)),
 	and(refreshed(TeamCodeSessions)),
 	and(refreshed(CodeListed)),

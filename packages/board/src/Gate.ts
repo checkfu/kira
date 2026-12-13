@@ -61,6 +61,7 @@ export const REACH = {
 	SessionChanges: "read",
 	Approvals: "read",
 	ApprovalsPast: "read",
+	Machines: "read",
 	Channels: "read",
 	ProjectThreads: "read",
 	MessageGet: "read",
@@ -196,6 +197,10 @@ export const REACH = {
 	PersonWithdraw: { person: "ManagePeople" },
 	PersonRemove: { person: "ManagePeople" },
 	ApprovalAnswer: { person: "AnswerApproval" },
+	MachineRename: { person: "Machine" },
+	MachineRevoke: { person: "Machine" },
+	CodeStart: { act: ["CodeStart"] },
+	CodeTerminal: { person: "Machine" },
 	// a screen starts a session for its person; a bot asks the door, which may hold it for a yes
 	CodeHost: { act: ["CodeStart"] },
 	CodeRetry: { notYet: "trying a failed start again is its owner's, on the session's page" },

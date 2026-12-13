@@ -46,6 +46,8 @@ export const world = (
 	} = { environments: [], vaults: [] },
 	/** The public door's address, where the app knows it. */
 	door: string | null = null,
+	/** The machines whose line is up. The board does not know: a line is held outside it, so a test says. */
+	up: ReadonlyArray<string> = [],
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
@@ -103,6 +105,7 @@ export const world = (
 						board,
 						PLAIN_HEADERS,
 						undefined,
+						(machines) => Effect.succeed(new Set(machines.filter((id) => up.includes(id)))),
 						// with a host, a session waits for a run that nothing here starts: it stays starting
 						models.length > 0,
 					),

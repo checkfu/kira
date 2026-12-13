@@ -2,10 +2,10 @@ import { existsSync, readFileSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { assert, describe, it } from "vitest"
 
-// Only the server hosts the workspace's object. A Worker that binds it makes Cloudflare give it
-// a namespace of its own, a second empty store beside the real one, so every other Worker
-// reaches it through the server. This reads each Worker's code, everything it imports for its
-// values, and finds it in no Worker but the server.
+// Only the server hosts the workspace and the machines' objects. A Worker that binds one makes
+// Cloudflare give it a namespace of its own, a second empty store beside the real one, so every
+// other Worker reaches them through the server. This reads each Worker's code, everything it
+// imports for its values, and finds neither in any Worker but the server.
 
 const ROOT = resolve(import.meta.dirname, "../../..")
 
@@ -17,12 +17,13 @@ const WORKERS: ReadonlyArray<readonly [string, boolean]> = [
 	["apps/app/worker.ts", false],
 ]
 
-const HOSTED = ["apps/server/src/Workspace.ts"]
+const HOSTED = ["apps/server/src/Workspace.ts", "apps/server/src/Machine.ts"]
 
 /** A package's own modules, as they are imported from elsewhere. */
 const PACKAGES: ReadonlyArray<readonly [string, string]> = [
 	["@kira/server/", "apps/server/src/"],
 	["@kira/board/", "packages/board/src/"],
+	["@kira/wire/", "packages/wire/src/"],
 ]
 
 const IMPORTS = /^(?:import|export)\s+(?!type\b)[^;]*?from\s+"([^"]+)"/gmu
@@ -78,7 +79,7 @@ describe("the Workers", () => {
 		}
 	})
 
-	it("leave the workspace's object to the server", () => {
+	it("leave the workspace and the machines' objects to the server", () => {
 		for (const [entry, server] of WORKERS) {
 			const runs = reached(entry)
 			for (const hosted of HOSTED) {

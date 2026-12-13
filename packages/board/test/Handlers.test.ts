@@ -33,7 +33,9 @@ const joined = () => {
 /** The same, on a workspace with an agents' host: there a session can start. */
 const hostedClientOf = (board: Board) =>
 	Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
-		Effect.provide(Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, true)))),
+		Effect.provide(
+			Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
+		),
 	)
 
 const clientOf = (board: Board) =>
@@ -409,6 +411,68 @@ describe("the server's answers", () => {
 		}),
 	)
 
+	it.effect("a person starts a session on a machine of their own", () =>
+		Effect.gen(function* () {
+			const board = joined()
+			const api = yield* clientOf(board)
+			const machine = `machine_${"a".repeat(32)}`
+			board.machines.connect({ id: machine, name: "Studio" }, person("ada@example.com", 4))
+			const session = { id: "s1", title: "Fix login", machine, harness: "claude-code" } as const
+			const started = yield* api.CodeStart({ session, key: "k1" }, ADA)
+			assert.deepStrictEqual(
+				[started.owner, started.machine, started.life],
+				["ada@example.com", machine, { _tag: "Starting" }],
+			)
+			// until its machine starts its terminal there is none to reach
+			assert.strictEqual(yield* refusedTag(api.CodeTerminal({ id: "s1" }, ADA)), "Unavailable")
+		}),
+	)
+
+	it.effect(
+		"machines are listed with whether each line is up, as whoever holds the board says",
+		() =>
+			Effect.gen(function* () {
+				const board = joined()
+				const up = `machine_${"a".repeat(32)}`
+				const down = `machine_${"b".repeat(32)}`
+				const gone = `machine_${"c".repeat(32)}`
+				for (const [id, name] of [
+					[up, "Studio"],
+					[down, "Laptop"],
+					[gone, "Old"],
+				] as const) {
+					board.machines.connect({ id, name }, person("ada@example.com", 4))
+				}
+				// a revoked machine is not listed, so its line is never asked after
+				board.machines.revoke(gone, person("ada@example.com", 5))
+				const asked: Array<ReadonlyArray<string>> = []
+				const api = yield* Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
+					Effect.provide(
+						Api.toLayer(
+							Effect.sync(() =>
+								handlers(board, PLAIN_HEADERS, undefined, (ids) => {
+									asked.push(ids)
+									return Effect.succeed(new Set([up]))
+								}),
+							),
+						),
+					),
+				)
+				const listed = yield* api.Machines(undefined, ADA)
+				assert.deepStrictEqual(
+					listed.map((each) => [each.name, each.online]),
+					[
+						["Studio", true],
+						["Laptop", false],
+					],
+				)
+				assert.deepStrictEqual(asked, [[up, down]])
+				// with nobody to say, none is up
+				const plain = yield* clientOf(board)
+				assert.ok((yield* plain.Machines(undefined, ADA)).every((each) => !each.online))
+			}),
+	)
+
 	it.effect(
 		"a person suggests changes to a doc, takes one hunk, turns one down, and withdraws the rest",
 		() =>
@@ -498,6 +562,7 @@ describe("the server's answers", () => {
 				ChangeBot: refusedTag(api.BotSet({ id: AGENT, choice: "trusted", to: true }, CLAUDE)),
 				ManagePeople: refusedTag(api.PersonInvite({ email: "new@example.com" }, CLAUDE)),
 				Notifications: refusedTag(api.NotificationsSet({ browser: false }, CLAUDE)),
+				Machine: refusedTag(api.Machines(undefined, CLAUDE)),
 				Channel: refusedTag(
 					api.ChannelCreate({ channel: { id: "ch", title: "general" }, key: "ch" }, CLAUDE),
 				),
@@ -641,7 +706,9 @@ describe("the server's answers", () => {
 				const ada = person("ada@example.com", 4)
 				const api = yield* Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
 					Effect.provide(
-						Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, true))),
+						Api.toLayer(
+							Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true)),
+						),
 					),
 				)
 				board.channels.create({ id: "c1", title: "general" }, ada, "c1")

@@ -1,0 +1,24 @@
+{
+	"name": "@kira/connector",
+	"private": true,
+	"type": "module",
+	"sideEffects": false,
+	"exports": {
+		"./*": "./src/*.ts"
+	},
+	"scripts": {
+		"test": "vitest run"
+	},
+	"dependencies": {
+		"@effect/platform-node": "catalog:",
+		"@kira/wire": "workspace:*",
+		"effect": "catalog:"
+	},
+	"devDependencies": {
+		"@effect/vitest": "catalog:",
+		"@kira/board": "workspace:*",
+		"@kira/server": "workspace:*",
+		"@types/node": "26.6.6",
+		"vitest": "catalog:"
+	}
+}

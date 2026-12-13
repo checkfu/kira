@@ -13,10 +13,18 @@ import {
 	GetMe,
 	liveProjectsOf,
 	People,
+	Machines,
 	Projects,
 	TeamCodeSessions,
 } from "./Kira.ts"
-import { AppRoute, codeHref, codeReviewsHref, deploysHref, errorsHref } from "./routes.ts"
+import {
+	AppRoute,
+	codeHref,
+	codeMachinesHref,
+	codeReviewsHref,
+	deploysHref,
+	errorsHref,
+} from "./routes.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { text } from "./text.stylex.ts"
@@ -66,6 +74,7 @@ export const CodeSidebar = Html.component({
 	props: Schema.Struct({
 		current: Schema.NullOr(Schema.String),
 		home: Schema.Boolean,
+		machines: Schema.Boolean,
 		/** on Reviews */
 		reviews: Schema.optional(Schema.Boolean),
 		/** on the errors, or one of them */
@@ -85,6 +94,8 @@ export const CodeSidebar = Html.component({
 		people: { query: People, args: () => ({}) },
 		sessions: { query: TeamCodeSessions, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
+		// the names of the machines sessions run on, for their rows
+		machines: { query: Machines, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ collapsed: [], error: null, display: { ...DISPLAY, whose: "everyone" } }),
@@ -130,6 +141,7 @@ export const CodeSidebar = Html.component({
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
 		const everyones = codeSessionsOf(h.queries.sessions).filter((s) => !s.archived)
+		const machines = Option.getOrElse(AsyncResult.value(h.queries.machines), () => [])
 		// yours that are live, by project; then everyone else's live ones, to watch; then those that are
 		// over: yours, or everyone's when the Display menu asks for everyone's
 		const everyone = model.display.whose !== "mine"
@@ -149,13 +161,15 @@ export const CodeSidebar = Html.component({
 			.map((project) => ({
 				id: project.id,
 				name: project.title,
-				workspaces: sessions.filter((s) => s.project === project.id).map((s) => rowOf(s, now)),
+				workspaces: sessions
+					.filter((s) => s.project === project.id)
+					.map((s) => rowOf(s, now, undefined, machines)),
 				collapsed: model.collapsed.includes(project.id),
 			}))
 			.filter((group) => group.workspaces.length > 0)
 		const loose = sessions
 			.filter((s) => s.project === null || !projects.some((p) => p.id === s.project))
-			.map((s) => rowOf(s, now))
+			.map((s) => rowOf(s, now, undefined, machines))
 		if (loose.length > 0) {
 			groups.unshift({
 				id: OTHERS,
@@ -171,7 +185,7 @@ export const CodeSidebar = Html.component({
 				id: TEAM,
 				name: "Team",
 				// whose it is, where a row of your own says what runs it
-				workspaces: others.map((s) => rowOf(s, now, whose(s))),
+				workspaces: others.map((s) => rowOf(s, now, whose(s), machines)),
 				collapsed: model.collapsed.includes(TEAM),
 				readOnly: true,
 			})
@@ -184,7 +198,7 @@ export const CodeSidebar = Html.component({
 			groups.push({
 				id: UNSEEN,
 				name: "To look over",
-				workspaces: unseen.map((s) => rowOf(s, now)),
+				workspaces: unseen.map((s) => rowOf(s, now, undefined, machines)),
 				collapsed: model.collapsed.includes(UNSEEN),
 				readOnly: true,
 			})
@@ -194,7 +208,7 @@ export const CodeSidebar = Html.component({
 				id: ENDED,
 				name: "Ended",
 				// someone else's says whose it is, as in Team
-				workspaces: seen.map((s) => rowOf(s, now, whose(s))),
+				workspaces: seen.map((s) => rowOf(s, now, whose(s), machines)),
 				// closed until opened: what is over stays out of the way
 				collapsed: !model.collapsed.includes(ENDED),
 				readOnly: true,
@@ -223,6 +237,12 @@ export const CodeSidebar = Html.component({
 				current: h.props.reviews === true,
 				icon: "branch",
 				label: "Reviews",
+			}),
+			sidebarLink(h, {
+				href: codeMachinesHref(),
+				current: h.props.machines,
+				icon: "terminal",
+				label: "Machines",
 			}),
 			sidebarLink(h, {
 				href: errorsHref(),

@@ -490,10 +490,10 @@ export const CodeInFull = Schema.Struct({
 	title: Schema.String,
 	state: Schema.NullOr(CodeState).annotate({
 		description:
-			"How its agent last stood: working, waiting (on its person), idle or ended; null before its run started",
+			"How its agent last stood: working, waiting (on its person), idle or ended; null before its run, or on a machine its terminal, started",
 	}),
 	machine: Schema.NullOr(Schema.String).annotate({
-		description: "Always null: sessions run on Kira's host, not on a machine",
+		description: "The name of the machine it runs on, one of its person's own; null on Kira's host",
 	}),
 	tool: Schema.String,
 	startedBy: Schema.String.annotate({
@@ -1108,17 +1108,18 @@ export const Acts = {
 		}),
 	},
 	CodeStart: {
-		does: `Start a coding session for the person you act for, on Kira's host: an agent there with a copy of the project's repository, asked your prompt first, on the workspace's model keys. What you ask is sent to the host, and with a project its description and issue titles. It waits for that person's yes in Kira (Approvals) unless they turned on "may start coding sessions without asking" for you; when it waits, tell them to look there, and don't send it again. get with code reads how the session stands, and CodeSay says more to it. It is refused in words where the workspace has no host. At most ${CODE_STARTS} a day run without a yes.`,
+		does: `Start a coding session for the person you act for, on Kira's host: an agent there with a copy of the project's repository, asked your prompt first, on the workspace's model keys. What you ask is sent to the host, and with a project its description and issue titles. It waits for that person's yes in Kira (Approvals) unless they turned on "may start coding sessions without asking" for you; when it waits, tell them to look there, and don't send it again. get with code reads how the session stands, and CodeSay says more to it. It is refused in words where the workspace has no host. With a machine's coding tool as the harness it runs on a machine of that person's own instead: their tool, in a terminal there, asked your prompt first; only their machines, and you cannot type in the terminal or read it afterwards. At most ${CODE_STARTS} a day run without a yes.`,
 		input: Schema.Struct({
 			prompt: CodePrompt.annotate({ description: "What its coding tool is asked first" }),
 			harness: Schema.optional(
 				CodeHarness.annotate({
-					description: `Leave out. Sessions run on Kira's host, on harness ${HOSTED_HARNESS}; any other is refused.`,
+					description: `Leave out for a session on Kira's host (harness ${HOSTED_HARNESS}). For one on the person's machine, the coding tool to start there.`,
 				}),
 			),
 			model: Schema.optional(
 				CodeModel.annotate({
-					description: "The model, as the host names it. Left out, the host's first.",
+					description:
+						"On Kira's host only: the model, as the host names it. Left out, the host's first.",
 				}),
 			),
 			title: Schema.optional(
@@ -1127,13 +1128,13 @@ export const Acts = {
 			machine: Schema.optional(
 				Schema.String.annotate({
 					description:
-						"Leave out. Sessions no longer run on a person's machine; one that names a machine is refused.",
+						"Only with a machine's coding tool as the harness: the machine's name. Left out, the person's only machine.",
 				}),
 			),
 			project: Schema.optional(ProjectName),
 			issue: Schema.optional(
 				Key.annotate({
-					description: `The issue it works on, such as KIR-12. It is told the issue and the latest of its thread, works in the issue's project, and the issue moves on to in progress if it had not started.`,
+					description: `On Kira's host only: the issue it works on, such as KIR-12. It is told the issue and the latest of its thread, works in the issue's project, and the issue moves on to in progress if it had not started.`,
 				}),
 			),
 			askedIn: Schema.optional(
@@ -1145,7 +1146,7 @@ export const Acts = {
 		}),
 	},
 	CodeSay: {
-		does: `Say something more to a coding session on Kira's host that the person you act for started, after its run has started: a follow-up, an answer to what its agent asked, a correction. Only your person's sessions; not one still starting, not one that ended. It waits for that person's yes in Kira, as CodeStart does, unless they let you start sessions without asking; it counts in the same ${CODE_STARTS} a day. What you say is sent to the host and not kept in Kira. get with code then reads its turn and its agent's latest reply.`,
+		does: `Say something more to a coding session on Kira's host that the person you act for started, after its run has started: a follow-up, an answer to what its agent asked, a correction. Only your person's sessions; not one on a machine, not one still starting, not one that ended. It waits for that person's yes in Kira, as CodeStart does, unless they let you start sessions without asking; it counts in the same ${CODE_STARTS} a day. What you say is sent to the host and not kept in Kira. get with code then reads its turn and its agent's latest reply.`,
 		input: Schema.Struct({
 			code: Schema.String.annotate({ description: "The session's id, from its address" }),
 			text: CodePrompt.annotate({ description: "What to say to its agent" }),

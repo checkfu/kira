@@ -11,6 +11,7 @@ import { makePullRequests } from "./PullRequests.ts"
 import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
 import type { CodeSession, EndedWhy, NewHostedSession } from "./CodeSessions.ts"
 import { linkType, makeLinks } from "./Links.ts"
+import { makeMachines } from "./Machines.ts"
 import { makeApprovals } from "./Approvals.ts"
 import { attachmentType, makeAttachments } from "./Attachments.ts"
 import { contactType, makeContacts } from "./Contacts.ts"
@@ -200,7 +201,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	)
 	const whiteboards = makeWhiteboards(sql, records, docs)
 	const suggestions = makeSuggestions(sql, docs, records)
-	const code = makeCodeSessions(sql, records)
+	const machines = makeMachines(sql)
+	const code = makeCodeSessions(sql, records, machines, said)
 	const messages = makeMessages(sql, records)
 	const channels = makeChannels(sql, records)
 	const updates = makeUpdates(sql, records)
@@ -584,6 +586,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		ask: (question: Question, now: number) => ask(sql, question, now),
 		botMentions,
 		emoji,
+		machines,
 		refusals,
 		files,
 		contacts,
@@ -713,7 +716,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 
 		/**
 		 * Removes a member, and what follows from it, together: their bots
-		 * are disconnected (and the questions those left open withdrawn), the
+		 * are disconnected (and the questions those left open withdrawn), their
+		 * machines are revoked, the
 		 * issues assigned to them are unassigned and lose those bots as
 		 * delegates, and the projects they lead have no lead. Each is a change
 		 * in history by whoever removed them, so each can be put back.
@@ -734,6 +738,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 					actor.at,
 					gone,
 				)
+				// a machine is a shell on their computer: none stays connected
+				machines.revokeAllOf(gone, actor.at)
 				// an invitation stands on its inviter's word: theirs go with them
 				sql.run(
 					`UPDATE people SET state = 'removed', removed_at = ?, invited_by = NULL, invited_at = NULL
