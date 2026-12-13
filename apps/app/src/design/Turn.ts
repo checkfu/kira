@@ -68,3 +68,21 @@ export const onStage = (
 	const back = along({ turn: -lie.turn }, x, y)
 	return { x: middle.x + back.dx, y: middle.y + back.dy }
 }
+
+/**
+ * Where a layer's handles go: its own frame, about the middle of the box that holds it, to be
+ * turned as the layer is. With nothing known of how it lies, the box itself, upright.
+ */
+export const framed = (
+	box: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+	lie: Lie | null,
+) =>
+	lie === null
+		? { ...box, turn: 0 }
+		: {
+				x: box.x + box.width / 2 - lie.width / 2,
+				y: box.y + box.height / 2 - lie.height / 2,
+				width: lie.width,
+				height: lie.height,
+				turn: lie.turn,
+			}

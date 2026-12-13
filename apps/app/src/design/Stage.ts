@@ -1279,7 +1279,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		/** the layers the others have selected, each with that person's color */
 		readonly theirs: ReadonlyMap<string, string>
 		/** where the selected layer is, when it can be resized: its handles are drawn there */
-		readonly handles: Box | null
+		readonly handles: (Box & { readonly turn: number }) | null
 		/** the layers with open comments: how many, the first one, and what the layer is called */
 		readonly talked: ReadonlyArray<{
 			readonly layer: string
@@ -1423,7 +1423,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							),
 					),
 				),
-			// the selected layer's handles, over where it is drawn: its right edge, its foot, its corner
+			// the selected layer's handles, over where it is drawn and turned as it is: its right
+			// edge, its foot, its corner, and above it the one that turns it
 			options.handles !== null &&
 				h.div
 					.key("handles")
@@ -1433,6 +1434,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 						top: `${options.handles.y}px`,
 						width: `${options.handles.width}px`,
 						height: `${options.handles.height}px`,
+						rotate: `${options.handles.turn}deg`,
 					})
 					.children(
 						h.div
