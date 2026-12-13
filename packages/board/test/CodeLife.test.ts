@@ -90,6 +90,8 @@ const NOT_MOVES = {
 	overdue: "a read",
 	heard: "moves only when a run was last heard of, never its state",
 	housed: "where on its machine it works, as the machine says: never its life",
+	worked: "what its work changed, as the machine says: never its life",
+	work: "a read: what its machine last said it changed",
 	unstarted: "a read",
 	live: "a read: the sessions whose run is going",
 	waitsForSlot: "a read",

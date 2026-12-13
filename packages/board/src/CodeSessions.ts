@@ -2,6 +2,7 @@ import {
 	MachineTool,
 	SessionPlace,
 	SessionState,
+	SessionWork,
 	StartFailed,
 	TerminalAddress,
 } from "./MachineWords.ts"
@@ -652,6 +653,9 @@ const writePlace = Schema.encodeSync(Schema.fromJsonString(SessionPlace))
 const placeIn = (kept: string | null): SessionPlace | null =>
 	kept === null ? null : Option.getOrNull(readPlace(kept))
 
+const readWork = Schema.decodeUnknownOption(Schema.fromJsonString(SessionWork))
+const writeWork = Schema.encodeSync(Schema.fromJsonString(SessionWork))
+
 const sessionOf = <R extends typeof ListedRow.Type>({
 	terminal,
 	state,
@@ -1272,6 +1276,43 @@ export const makeCodeSessions = (
 				sql.run("UPDATE code_sessions SET place = ? WHERE id = ?", kept, id)
 			}
 			return existing(id)
+		},
+
+		/**
+		 * Its machine says what its work changed in its worktree: files and line counts, never
+		 * what a file holds. A reading, as `housed` is: the latest is kept, no history. Kept
+		 * apart from the session itself, so a list of sessions never carries two hundred files.
+		 */
+		worked: (id: string, work: SessionWork, actor: Actor): SessionWork => {
+			const session = existing(id)
+			ownedBy(session.owner, actor)
+			// a session on the host has no machine to say what it changed: its feed does
+			if (session.machine === null || !Schema.is(SessionWork)(work)) {
+				throw refusal("BadInput")
+			}
+			const kept = writeWork(work)
+			const [row] = rows(
+				sql,
+				Schema.Struct({ work: Schema.NullOr(Schema.String) }),
+				"SELECT work FROM code_sessions WHERE id = ? AND bot IS NULL",
+				id,
+			)
+			if (row?.work !== kept) {
+				records.beat()
+				sql.run("UPDATE code_sessions SET work = ? WHERE id = ? AND bot IS NULL", kept, id)
+			}
+			return work
+		},
+
+		/** What a session on a machine changed, as its machine last said; null before it has, and on the host. */
+		work: (id: string): SessionWork | null => {
+			const [row] = rows(
+				sql,
+				Schema.Struct({ work: Schema.NullOr(Schema.String) }),
+				"SELECT work FROM code_sessions WHERE id = ? AND bot IS NULL",
+				id,
+			)
+			return row === undefined || row.work === null ? null : Option.getOrNull(readWork(row.work))
 		},
 
 		/**

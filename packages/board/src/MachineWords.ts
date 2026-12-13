@@ -56,3 +56,37 @@ export const SessionPlace = Schema.Union([
 	Schema.TaggedStruct("Cleared", { branch: PlaceBranch }),
 ])
 export type SessionPlace = typeof SessionPlace.Type
+
+/** The most files a machine says a session changed; past it, it says how many it left out. */
+export const WORK_FILES_MOST = 200
+
+const WorkPath = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024))
+const WorkCount = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100_000_000 }))
+
+/**
+ * One file a session's work touched, against where its branch began:
+ *
+ * - `kind`: it is new, its text changed, it is gone, or it has a new name (`from` is the old).
+ * - `lines`: how many lines were added and removed; null where lines were not counted: a
+ *   binary file, one too large to read, or one whose name says it holds a secret.
+ *
+ * Names and counts only: nothing a file holds is ever sent.
+ */
+export const WorkFile = Schema.Struct({
+	path: WorkPath,
+	kind: Schema.Literals(["added", "changed", "removed", "renamed"]),
+	from: Schema.optional(WorkPath),
+	lines: Schema.NullOr(Schema.Struct({ added: WorkCount, removed: WorkCount })),
+})
+export type WorkFile = typeof WorkFile.Type
+
+/**
+ * What a session's work changed in its worktree, as its machine last read it: its files
+ * against where its branch began, committed or not, and the new ones git does not ignore.
+ * `more` is how many files past WORK_FILES_MOST were left out.
+ */
+export const SessionWork = Schema.Struct({
+	files: Schema.Array(WorkFile).check(Schema.isMaxLength(WORK_FILES_MOST)),
+	more: WorkCount,
+})
+export type SessionWork = typeof SessionWork.Type

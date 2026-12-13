@@ -245,6 +245,49 @@ describe("a connector built before the calls were declared", () => {
 		}),
 	)
 
+	it.effect(
+		"takes what a session's work changed, and gives it with the session, never in what a machine reads",
+		() =>
+			Effect.gen(function* () {
+				const { board, gate } = setUp()
+				const send = yield* sending(gate)
+				yield* send("GET", "/machine/sessions")
+				board.code.start(
+					{ id: "s1", title: "Fix login", machine: MINI, harness: "codex" },
+					person(ADA, 6),
+					"k1",
+				)
+				// a connector built before this never says, and nothing is known
+				assert.strictEqual(board.code.work("s1"), null)
+				const work = {
+					files: [{ path: "src/login.ts", kind: "changed", lines: { added: 3, removed: 1 } }],
+					more: 0,
+				} as const
+				assert.deepStrictEqual(yield* send("POST", "/machine/worked", { session: "s1", work }), {
+					status: 200,
+					text: JSON.stringify({ files: 1 }),
+				})
+				assert.deepStrictEqual(board.code.work("s1"), work)
+				assert.deepStrictEqual(
+					Object.keys(JSON.parse((yield* send("GET", "/machine/sessions")).text).sessions[0]),
+					["id", "title", "harness", "terminal", "state", "prompt", "project"],
+				)
+				// what a file holds is no part of it, and is not taken
+				assert.strictEqual(
+					(yield* send("POST", "/machine/worked", {
+						session: "s1",
+						work: { files: [{ path: "a", kind: "edited", lines: null }], more: 0 },
+					})).status,
+					400,
+				)
+				// nor is another machine's session
+				assert.strictEqual(
+					(yield* send("POST", "/machine/worked", { session: "none", work })).status,
+					403,
+				)
+			}),
+	)
+
 	it.effect("says why a session could not start", () =>
 		Effect.gen(function* () {
 			const { board, gate } = setUp()

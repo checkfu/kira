@@ -98,6 +98,8 @@ export const kiraOf = (
 			Effect.asVoid(asking((calls) => calls.placed({ payload: { session, terminal } }))),
 		housed: (session, place) =>
 			Effect.asVoid(asking((calls) => calls.housed({ payload: { session, place } }))),
+		worked: (session, work) =>
+			Effect.asVoid(asking((calls) => calls.worked({ payload: { session, work } }))),
 	}
 }
 

@@ -58,6 +58,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
 import { changesOf } from "./CodeChanges.ts"
+import { WorkFiles, workCount, workNote, workShown, workTotal } from "./CodeWork.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
@@ -324,7 +325,15 @@ const styles = stylex.create({
 	grow: { flexGrow: 1 },
 	byline: { flexShrink: 0, fontSize: font.meta, color: color.muted, whiteSpace: "nowrap" },
 	person: { color: color.fg, fontWeight: 500 },
-	viewport: { minHeight: 0, display: "flex", flexDirection: "column" },
+	// the middle and the dock keep their rows by name: left to find a free cell, they would be
+	// pushed below the changes on a phone, where the changes lie over them in the one column
+	viewport: {
+		gridColumn: "1",
+		gridRow: "2",
+		minHeight: 0,
+		display: "flex",
+		flexDirection: "column",
+	},
 	transcript: {
 		display: "flex",
 		flexDirection: "column",
@@ -356,6 +365,8 @@ const styles = stylex.create({
 	},
 	text: { fontSize: font.base, lineHeight: 1.6, color: color.fg, minWidth: 0 },
 	dock: {
+		gridColumn: "1",
+		gridRow: "3",
 		maxInlineSize: 760,
 		marginInline: "auto",
 		inlineSize: "100%",
@@ -672,8 +683,16 @@ export const CodeSessionPage = Html.component({
 				card === undefined ? "" : stateWord(card.life, card.endedWhy, working, turns.length === 0)
 			// what its agent changed, folded from the feed: only once there is something
 			const changes = changesOf(model.events, root)
-			const total = sumChanges(changes.files.map((file) => changeCount(file.before, file.after)))
-			const changesOpen = model.changesOpen && changes.files.length > 0
+			// on a machine there is no feed: its machine reads its worktree and says what changed
+			const work = onMachine
+				? workShown(card.place, detail?.work ?? null)
+				: ({ _tag: "none" } as const)
+			const total =
+				work._tag === "files"
+					? workTotal(work.work)
+					: sumChanges(changes.files.map((file) => changeCount(file.before, file.after)))
+			const changed = work._tag === "files" ? workCount(work.work) : changes.files.length
+			const changesOpen = model.changesOpen && (changed > 0 || work._tag === "unread")
 			return h.div.attrs(sx(styles.session, changesOpen && styles.withChanges)).children(
 				// in front of its person, what it tells them is read as it comes
 				CodeSessionSeen(h, { key: "seen", props: { id: h.props.id } }),
@@ -739,13 +758,14 @@ export const CodeSessionPage = Html.component({
 					card !== undefined &&
 						card.machine !== null &&
 						RunsOnMachine(h, { key: "where", props: { machine: card.machine } }),
-					changes.files.length > 0 &&
+					(changed > 0 || work._tag === "unread") &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ "aria-pressed": changesOpen ? "true" : "false" })
 							.on("click", CodeSessionMessage.ToggledChanges())
 							.children(
-								`Changes, ${changes.files.length} ${changes.files.length === 1 ? "file" : "files"}`,
-								DiffStat(h, total),
+								work._tag === "unread"
+									? "Changes"
+									: [`Changes, ${changed} ${changed === 1 ? "file" : "files"}`, DiffStat(h, total)],
 							),
 					// its owner ends a run on the host for good; a machine's session ends on its machine
 					card !== undefined &&
@@ -874,6 +894,15 @@ export const CodeSessionPage = Html.component({
 							}),
 				),
 				changesOpen &&
+					work._tag !== "none" &&
+					h.aside
+						.attrs({ "aria-label": "Changes", ...sx(styles.changes) })
+						.children(
+							h.p.attrs(sx(styles.note)).children(workNote(work)),
+							work._tag === "files" && WorkFiles(h, work.work),
+						),
+				changesOpen &&
+					work._tag === "none" &&
 					h.aside.attrs({ "aria-label": "Changes", ...sx(styles.changes) }).children(
 						h.p
 							.attrs(sx(styles.note))

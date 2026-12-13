@@ -1744,4 +1744,10 @@ ALTER TABLE automation_runs ADD COLUMN why TEXT;
 -- and for one whose machine has not said.
 ALTER TABLE code_sessions ADD COLUMN place TEXT;
 `,
+	`
+-- What a session on a machine changed in its worktree, as the machine last read it: its files
+-- against where its branch began, names and line counts only (SessionWork in MachineWords.ts,
+-- as JSON). NULL on the host, in a folder that is no repository, and before the machine said.
+ALTER TABLE code_sessions ADD COLUMN work TEXT;
+`,
 ]

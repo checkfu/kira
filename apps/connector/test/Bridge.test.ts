@@ -16,7 +16,7 @@ import type { MachineSession } from "../src/Bridge.ts"
 import { connectCore } from "../src/Core.ts"
 import { makePlaces } from "../src/Places.ts"
 import type { Places } from "../src/Places.ts"
-import type { SessionPlace } from "@kira/wire/MachineApi"
+import type { SessionPlace, SessionWork } from "@kira/wire/MachineApi"
 
 /** These run against herdr-core itself, so they need it on this machine. */
 const installed = (() => {
@@ -36,6 +36,7 @@ const fresh = () => `code_test_${process.pid}_${++made}`
 /** How often a place was said, and the status Kira refuses one with, if it does. */
 interface Asked {
 	housed: number
+	worked: number
 	refuses: number | null
 }
 
@@ -70,7 +71,9 @@ const setUp = (
 		const whys = new Map<string, string>()
 		/** Where each session was last said to work. */
 		const housed = new Map<string, SessionPlace>()
-		const asked: Asked = { housed: 0, refuses: null }
+		const asked: Asked = { housed: 0, worked: 0, refuses: null }
+		/** What each session's work was last said to have changed. */
+		const worked = new Map<string, SessionWork>()
 		const bridge = yield* makeBridge(
 			core,
 			{
@@ -97,6 +100,19 @@ const setUp = (
 							})
 						}
 						housed.set(id, place)
+						return Effect.void
+					}),
+				worked: (id, work) =>
+					Effect.suspend(() => {
+						asked.worked += 1
+						if (asked.refuses !== null) {
+							return Effect.fail({
+								_tag: "KiraError" as const,
+								message: `Kira answered ${asked.refuses}`,
+								status: asked.refuses,
+							})
+						}
+						worked.set(id, work)
 						return Effect.void
 					}),
 				placed: (id, terminal) =>
@@ -178,7 +194,7 @@ const setUp = (
 				}),
 			),
 		)
-		return { core, bridge, sessions, say, keys, until, whys, logged, housed, asked }
+		return { core, bridge, sessions, say, keys, until, whys, logged, housed, asked, worked }
 	})
 
 /** A repository with one commit, and the worktrees this machine makes kept beside it. */
@@ -342,6 +358,77 @@ describe.skipIf(!installed)("the bridge", () => {
 				true,
 			)
 		}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live(
+		"says what a session's work changed while it goes, and as it was left when it ended",
+		() =>
+			Effect.gen(function* () {
+				const { repo, places } = repository()
+				const id = fresh()
+				const { core, bridge, sessions, housed, worked } = yield* setUp(
+					[id],
+					["sh"],
+					repo,
+					undefined,
+					places,
+				)
+				yield* bridge.reconcile
+				expect(worked.get(id)).toEqual({ files: [], more: 0 })
+				const place = housed.get(id)
+				const path = place?._tag === "Worktree" ? place.path : repo
+				writeFileSync(join(path, "made.txt"), "work\n")
+				yield* core.kill(sessions[0]?.terminal ?? "")
+				yield* bridge.reconcile.pipe(
+					Effect.repeat({
+						until: () => sessions.every((each) => each.state === "ended"),
+						schedule: Schedule.spaced("100 millis"),
+					}),
+					Effect.timeout("10 seconds"),
+				)
+				yield* bridge.reconcile
+				expect(worked.get(id)).toEqual({
+					files: [{ path: "made.txt", kind: "added", lines: { added: 1, removed: 0 } }],
+					more: 0,
+				})
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+	)
+
+	it.live(
+		"says a session's work again to a Kira it could not reach, and never again to one built before it",
+		() =>
+			Effect.gen(function* () {
+				const { repo, places } = repository()
+				const id = fresh()
+				const { core, bridge, sessions, asked, worked } = yield* setUp(
+					[id],
+					["sh"],
+					repo,
+					undefined,
+					places,
+				)
+				asked.refuses = 503
+				yield* bridge.reconcile
+				const unreached = asked.worked
+				expect(unreached).toBe(1)
+				// ended, so it is due at every reading: said again while Kira cannot be reached
+				yield* core.kill(sessions[0]?.terminal ?? "")
+				yield* bridge.reconcile.pipe(
+					Effect.repeat({
+						until: () => sessions.every((each) => each.state === "ended"),
+						schedule: Schedule.spaced("100 millis"),
+					}),
+					Effect.timeout("10 seconds"),
+				)
+				expect(asked.worked).toBeGreaterThan(unreached)
+				asked.refuses = 404
+				yield* bridge.reconcile
+				const refused = asked.worked
+				yield* bridge.reconcile
+				yield* bridge.reconcile
+				expect(asked.worked).toBe(refused)
+				expect(worked.size).toBe(0)
+			}).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 	)
 
 	it.live(

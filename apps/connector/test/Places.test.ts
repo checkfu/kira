@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { branchOf, makePlaces, worktreesPath } from "../src/Places.ts"
+import { branchOf, filesOf, holdsSecret, makePlaces, worktreesPath } from "../src/Places.ts"
 
 // Against git itself, in folders made for each test: what is pinned here is what git then holds.
 
@@ -172,6 +172,122 @@ describe("what Kira has not taken", () => {
 			}
 			expect(yield* places.unsaid).toEqual([])
 			expect(existsSync(join(worktreesPath(), "code_a.json"))).toBe(false)
+		}),
+	)
+
+	it.effect(
+		"reads what a session's work changed: names and line counts against where it began",
+		() =>
+			Effect.gen(function* () {
+				const { repo } = scratch()
+				writeFileSync(join(repo, "app", "old.txt"), "a\nb\nc\nd\ne\nf\ng\nh\n")
+				writeFileSync(join(repo, "gone.txt"), "x\n")
+				sh(repo, "add", ".")
+				sh(repo, "commit", "-q", "-m", "second")
+				const places = makePlaces()
+				const { cwd } = yield* places.house("code_a", repo)
+				// nothing yet
+				expect(yield* places.work("code_a")).toEqual({ files: [], more: 0 })
+				// committed, staged, unstaged and new alike: all are its work
+				writeFileSync(join(cwd, "app", "a.txt"), "one\ntwo\n")
+				sh(cwd, "commit", "-q", "-am", "its own commit")
+				sh(cwd, "mv", "app/old.txt", "app/new.txt")
+				sh(cwd, "rm", "-q", "gone.txt")
+				writeFileSync(join(cwd, "fresh.txt"), "1\n2\n3")
+				writeFileSync(join(cwd, "pic.bin"), Buffer.from([1, 0, 2]))
+				writeFileSync(join(cwd, ".env.local"), "KEY=1\nOTHER=2\n")
+				mkdirSync(join(cwd, "ignored"))
+				writeFileSync(join(cwd, "ignored", "build.txt"), "out\n")
+				const work = yield* places.work("code_a")
+				expect(work?.more).toBe(0)
+				expect([...(work?.files ?? [])].sort((a, b) => a.path.localeCompare(b.path))).toEqual([
+					// a file whose name says it holds a secret: named, never opened, no counts
+					{ path: ".env.local", kind: "added", lines: null },
+					{ path: "app/a.txt", kind: "changed", lines: { added: 1, removed: 0 } },
+					{
+						path: "app/new.txt",
+						kind: "renamed",
+						from: "app/old.txt",
+						lines: { added: 0, removed: 0 },
+					},
+					{ path: "fresh.txt", kind: "added", lines: { added: 3, removed: 0 } },
+					{ path: "gone.txt", kind: "removed", lines: { added: 0, removed: 1 } },
+					{ path: "pic.bin", kind: "added", lines: null },
+				])
+				// what git ignores is no part of it
+				expect(work?.files.some((file) => file.path.startsWith("ignored"))).toBe(false)
+			}),
+	)
+
+	it("knows a secret by its name, wherever it is", () => {
+		for (const path of [
+			".env",
+			".env.production",
+			"app/.env.local",
+			"certs/site.pem",
+			"a/b/tls.key",
+			"id_rsa",
+			"home/id_ed25519.pub",
+			"keys/store.p12",
+		]) {
+			expect(holdsSecret(path), path).toBe(true)
+		}
+		for (const path of ["environment.ts", "app/env.ts", "keys.md", "pem.txt", "src/key.ts"]) {
+			expect(holdsSecret(path), path).toBe(false)
+		}
+		// a tracked one that changed is named, with no counts
+		expect(filesOf("2\t1\t.env\0", "M\0.env\0")).toEqual([
+			{ path: ".env", kind: "changed", lines: null },
+		])
+	})
+
+	it.effect("says no more files than a reading holds, and counts the rest", () =>
+		Effect.gen(function* () {
+			const { repo } = scratch()
+			const places = makePlaces()
+			const { cwd } = yield* places.house("code_a", repo)
+			for (let at = 0; at < 205; at += 1) {
+				writeFileSync(join(cwd, `f${at}.txt`), "x\n")
+			}
+			const work = yield* places.work("code_a")
+			expect(work?.files.length).toBe(200)
+			expect(work?.more).toBe(5)
+		}),
+	)
+
+	it.effect("says a session's work when it changes, and once more as it was left", () =>
+		Effect.gen(function* () {
+			const { repo } = scratch()
+			const places = makePlaces()
+			const { cwd } = yield* places.house("code_a", repo)
+			yield* places.house("code_b", repo)
+			// nothing said yet of either, so both are to say, though nothing changed
+			const first = yield* places.unworked()
+			expect(first.map((each) => each.session).sort()).toEqual(["code_a", "code_b"])
+			for (const { session, work } of first) {
+				yield* places.worked(session, work)
+			}
+			expect(yield* places.unworked()).toEqual([])
+			writeFileSync(join(cwd, "made.txt"), "work\n")
+			const changed = yield* places.unworked()
+			expect(changed).toEqual([
+				{
+					session: "code_a",
+					work: {
+						files: [{ path: "made.txt", kind: "added", lines: { added: 1, removed: 0 } }],
+						more: 0,
+					},
+				},
+			])
+			// only the ones asked for are read
+			expect(yield* places.unworked((session) => session === "code_b")).toEqual([])
+			yield* places.worked("code_a", changed[0]?.work ?? { files: [], more: 0 })
+			// ended: the kept one is read once more and then left alone, whatever happens in it
+			yield* places.settle("code_a")
+			yield* places.settle("code_b")
+			expect(yield* places.unworked()).toEqual([])
+			writeFileSync(join(cwd, "later.txt"), "by hand\n")
+			expect(yield* places.unworked()).toEqual([])
 		}),
 	)
 })

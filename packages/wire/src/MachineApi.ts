@@ -5,6 +5,7 @@ import {
 	MachineTool,
 	SessionPlace,
 	SessionState,
+	SessionWork,
 	StartFailed,
 	TerminalAddress,
 } from "@kira/board/MachineWords"
@@ -19,7 +20,7 @@ import {
  */
 
 /** The board's words, for whoever speaks to Kira through this declaration. */
-export { MachineTool, SessionPlace, SessionState, StartFailed, TerminalAddress }
+export { MachineTool, SessionPlace, SessionState, SessionWork, StartFailed, TerminalAddress }
 
 /** A project as a machine is told of it: its id and its name, nothing else. */
 export const MachineProject = Schema.Struct({ id: Schema.String, title: Schema.String })
@@ -132,6 +133,16 @@ export class MachineCalls extends HttpApiGroup.make("machine")
 		HttpApiEndpoint.post("housed", "/housed", {
 			payload: Schema.Struct({ session: Schema.String, place: SessionPlace }),
 			success: Schema.Struct({ place: Schema.NullOr(SessionPlace) }),
+			error: MachineRefused,
+		}),
+		/**
+		 * What a session's work changed in its worktree: its files against where its branch
+		 * began, names and line counts only. A call of its own for the reason `housed` is: a
+		 * machine built before it says nothing, and a Kira built before it answers 404.
+		 */
+		HttpApiEndpoint.post("worked", "/worked", {
+			payload: Schema.Struct({ session: Schema.String, work: SessionWork }),
+			success: Schema.Struct({ files: Schema.Int }),
 			error: MachineRefused,
 		}),
 	)
