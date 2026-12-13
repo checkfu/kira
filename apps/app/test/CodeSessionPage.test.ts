@@ -842,6 +842,90 @@ describe("what its person is doing with a session", () => {
 		})
 	})
 
+	it("says so when a try that was taken fails too, and offers another", () => {
+		// the session as the board holds it after each move, read as the page reads it
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.code.host(
+			{ id: "code_one", title: "Fix the login bug", prompt: "Fix the login bug", model: "sonnet" },
+			person(BEA, 2),
+			"s1",
+		)
+		const now = () => {
+			const session = board.code.get("code_one")
+			if (session === undefined) {
+				throw new Error("The session was not made.")
+			}
+			return {
+				session,
+				history: [],
+				asked: null,
+				discussed: [],
+				issue: null,
+				pullRequests: [],
+				waitsForSlot: false,
+				outside: [],
+			}
+		}
+		driven(failed, (s) => {
+			s.expect(again).toExist().click(again).resolve(RetryCode, undefined)
+			// taken: the board cleared the failure, and the page reads it as a start
+			board.code.fail("code_one", "refused", person(BEA, 3), "f1")
+			board.code.retry("code_one", person(BEA, 4), "r1")
+			s.loaded("detail", now()).expect(startingNote).toExist().expect(again).toBeAbsent()
+			// the host would not start it this time either: the failure is on the page again
+			board.code.fail("code_one", "unreachable", person(BEA, 5), "f2")
+			s.loaded("detail", now())
+				.expect(startingNote)
+				.toBeAbsent()
+				.expect(Locator.text(", didn't start"))
+				.toExist()
+				.expect(again)
+				.toExist()
+				// and that try can be tried again: a start once more
+				.click(again)
+				.expectExact(RetryCode.make({ id: "code_one" }).pipe(ended))
+				.expect(startingNote)
+				.toExist()
+				.resolve(RetryCode, undefined)
+		})
+	})
+
+	it("goes on showing a start when the failure is read again before the retry lands", () => {
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.code.host(
+			{ id: "code_one", title: "Fix the login bug", prompt: "Fix the login bug", model: "sonnet" },
+			person(BEA, 2),
+			"s1",
+		)
+		failed(board)
+		const session = board.code.get("code_one")
+		if (session === undefined) {
+			throw new Error("The session was not made.")
+		}
+		driven(failed, (s) => {
+			// the same failure, read once more while the retry is on its way: still a start
+			s.click(again)
+				.expectExact(RetryCode.make({ id: "code_one" }).pipe(ended))
+				.loaded("detail", {
+					session,
+					history: [],
+					asked: null,
+					discussed: [],
+					issue: null,
+					pullRequests: [],
+					waitsForSlot: false,
+					outside: [],
+				})
+				.expect(startingNote)
+				.toExist()
+				.expect(again)
+				.toBeAbsent()
+				.resolve(RetryCode, undefined)
+		})
+	})
+
 	it("says its feed is lost in place of the wait, and stops once the feed speaks again", () => {
 		driven(running, (s) => {
 			s.expect(Locator.text(LOST))

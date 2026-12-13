@@ -93,14 +93,27 @@ const startOf = (
  */
 const Action = Schema.Union([
 	Schema.TaggedStruct("Idle", {}),
-	/** a retry is on its way; the failure stays off the page until a run attaches */
-	Schema.TaggedStruct("Retrying", {}),
+	/**
+	 * A retry of a failed start is on its way: the failure stays off the page until a run
+	 * attaches, or until the start fails again. `from` is when the session last moved as its
+	 * person asked, which is how the failure being retried is told from a new one.
+	 */
+	Schema.TaggedStruct("Retrying", { from: Schema.Int }),
 	/** asking its owner whether to end it */
 	Schema.TaggedStruct("ConfirmingEnd", {}),
 ])
 type Action = typeof Action.Type
 
 const IDLE: Action = { _tag: "Idle" }
+
+/**
+ * Whether a retry asked for here is still under way, by the session as it is read now. Taken, a
+ * retry clears the failure, so the session reads as starting. A failure the session moved to
+ * since the retry was asked is a new one: that try is over, and the page says it failed.
+ */
+const retryUnderWay = (action: Action, session: SessionRecord): boolean =>
+	action._tag === "Retrying" &&
+	(session.life._tag !== "NotStarted" || session.updatedAt === action.from)
 
 /** The feed the page follows: live, or lost with why. */
 const Feed = Schema.Union([
@@ -449,7 +462,14 @@ export const CodeSessionPage = Html.component({
 					$.evolve({ error: null }).run(SendCode.make({ id: $.props.id, text: null }).pipe(sent)),
 				CodeSent: ({ error }) => $.evolve({ error }),
 				ClickedRetry: () =>
-					$.evolve({ error: null, action: { _tag: "Retrying" } }).run(
+					$.evolve({
+						error: null,
+						action: {
+							_tag: "Retrying",
+							from:
+								Option.getOrUndefined(AsyncResult.value($.queries.detail))?.session.updatedAt ?? 0,
+						},
+					}).run(
 						RetryCode.make({ id: $.props.id }).pipe(
 							Command.match({
 								onSuccess: () => CodeSessionMessage.CodeRetried({ error: null }),
@@ -553,7 +573,7 @@ export const CodeSessionPage = Html.component({
 				].map((bot) => [bot.id, bot.client]),
 			)
 			const run =
-				card === undefined ? "running" : startOf(card.life, model.action._tag === "Retrying")
+				card === undefined ? "running" : startOf(card.life, retryUnderWay(model.action, card))
 			const lost = lostWords(model.feed)
 			const now = nowOf(h)
 			const starting = run === "starting" || run === "retrying"
