@@ -231,6 +231,10 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 				event.preventDefault()
 				offer(StageMessage.PressedDuplicate())
 			} else if (
+				// an arrow moves the selected layer, not the page around the canvas
+				(event.key.startsWith("Arrow") &&
+					node.hasAttribute("data-selected") &&
+					!(isElement(event.target) && event.target.closest("[contenteditable]") !== null)) ||
 				(mod && ["=", "+", "-", "0"].includes(event.key)) ||
 				(event.shiftKey && (event.code === "Digit1" || event.code === "Digit2"))
 			) {

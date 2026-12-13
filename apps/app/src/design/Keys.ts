@@ -32,6 +32,10 @@ export type DesignAction =
 	| "addText"
 	| "addBox"
 	| "addEllipse"
+	| "nudgeLeft"
+	| "nudgeRight"
+	| "nudgeUp"
+	| "nudgeDown"
 
 /** The modifiers exactly: those named held, the rest not. */
 const held =
@@ -122,6 +126,23 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		action: "addEllipse",
 		matches: (pressed) => plain(pressed) && pressed.code === "KeyO",
 	},
+	{ keys: "p", label: "Draw a path with the pen" },
+	...(
+		[
+			["left", "nudgeLeft"],
+			["right", "nudgeRight"],
+			["up", "nudgeUp"],
+			["down", "nudgeDown"],
+		] as const
+	).map(([way, action]) => ({
+		keys: way,
+		label: `Move the selected layer ${way} a pixel, or ten with shift, when it is placed by offsets`,
+		action,
+		matches: (pressed: Pressed) =>
+			!pressed.mod &&
+			!pressed.alt &&
+			pressed.key === `Arrow${way[0]?.toUpperCase()}${way.slice(1)}`,
+	})),
 	{
 		keys: "]",
 		label: "Move the selected layer forward among the layers beside it",
