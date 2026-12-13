@@ -43,3 +43,66 @@ export const withUnit = (prop: string, value: string): string => {
 	}
 	return !LENGTHS.has(prop) || Number(value) === 0 ? value : `${value}px`
 }
+
+// A field over each side of a box (its paddings, its corners, its borders' widths) or over a gap's
+// row and column reads and writes as CSS's own shorthand: "8 16" is 8 above and below and 16 at
+// the sides; the sides are shown the same way, in the fewest words that write them.
+
+/** The words of a value, a parenthesised part (rgb(0 0 0)) kept whole. */
+const words = (value: string): ReadonlyArray<string> => {
+	const found: Array<string> = []
+	let depth = 0
+	let word = ""
+	for (const char of value.trim()) {
+		depth += char === "(" ? 1 : char === ")" ? -1 : 0
+		if (depth === 0 && /\s/u.test(char)) {
+			if (word !== "") {
+				found.push(word)
+			}
+			word = ""
+		} else {
+			word += char
+		}
+	}
+	return word === "" ? found : [...found, word]
+}
+
+/** Which of the words typed each side takes, by how many there are (one to four): CSS's order. */
+const FOUR_FROM: ReadonlyArray<ReadonlyArray<number>> = [
+	[0, 0, 0, 0],
+	[0, 1, 0, 1],
+	[0, 1, 2, 1],
+	[0, 1, 2, 3],
+]
+
+/** What each property of a field takes from what was typed into it. */
+export const sidesOf = (props: ReadonlyArray<string>, value: string): ReadonlyArray<string> => {
+	const typed = words(value)
+	const from =
+		props.length === 4
+			? FOUR_FROM[typed.length - 1]
+			: props.length === 2 && typed.length <= 2
+				? [0, typed.length - 1]
+				: undefined
+	return from === undefined || typed.length === 0
+		? props.map(() => value.trim())
+		: props.map((_, index) => typed[from[index] ?? 0] ?? "")
+}
+
+/** The sides' values as the fewest words that write them; "" when a side is not set. */
+export const gathered = (sides: ReadonlyArray<string>): string => {
+	if (sides.some((side) => side === "")) {
+		return ""
+	}
+	const [top = "", right = top, bottom = top, left = right] = sides
+	if (sides.length === 2) {
+		return top === right ? top : `${top} ${right}`
+	}
+	return top === right && top === bottom && top === left
+		? top
+		: top === bottom && right === left
+			? `${top} ${right}`
+			: right === left
+				? `${top} ${right} ${bottom}`
+				: `${top} ${right} ${bottom} ${left}`
+}
