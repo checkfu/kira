@@ -254,6 +254,22 @@ describe("channels", () => {
 		assert.strictEqual(made.notices.unreadIn(BOB, "channel", "c1"), 0)
 	})
 
+	it("says where each person last looked: when they joined until they look, then when they did", () => {
+		const made = board()
+		const joined = made.channels.list(BOB)[0]?.seenAt
+		assert.isNumber(joined)
+		made.messages.post({ id: "m1", homeType: "channel", home: "c1", body: "One" }, ada(11), "k1")
+		assert.strictEqual(made.channels.list(BOB)[0]?.seenAt, joined)
+		made.notices.seen("channel", "c1", bob(13))
+		assert.strictEqual(made.channels.list(BOB)[0]?.seenAt, 13)
+		// what came after it is what the count counts
+		made.messages.post({ id: "m2", homeType: "channel", home: "c1", body: "Two" }, ada(14), "k2")
+		assert.deepStrictEqual(
+			[made.channels.list(BOB)[0]?.seenAt, made.channels.list(BOB)[0]?.unread],
+			[13, 1],
+		)
+	})
+
 	// An emoji is outside history: no change line says it happened. The pages on its thread
 	// are told all the same, or the other person sees it only when something else is written.
 	it("an emoji put on a message, or taken off, moves the pulse and nudges its thread", () => {

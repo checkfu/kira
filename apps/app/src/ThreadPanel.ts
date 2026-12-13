@@ -144,6 +144,9 @@ const styles = stylex.create({
 	},
 	dayRule: { flexGrow: 1, blockSize: 1, backgroundColor: color.line },
 	dayName: { flexShrink: 0 },
+	// the line over what is new to the reader: the day line's shape, in the colour that calls
+	newLine: { color: color.danger },
+	newRule: { backgroundColor: color.danger },
 	chatDock: {
 		display: "flex",
 		flexDirection: "column",
@@ -296,6 +299,11 @@ export const ThreadPanel = Html.component({
 		repliesOnly: Schema.optional(Schema.Boolean),
 		/** a direct conversation: who else is in it, by name, whom the composer writes to */
 		to: Schema.optional(Schema.String),
+		/**
+		 * a channel's: where the reader had last looked when they opened it. A line marks the first
+		 * message someone else wrote after it, the view opens there, and a pill leads back to it.
+		 */
+		since: Schema.optional(Schema.NullOr(Schema.Int)),
 		/** in a doc: the words chosen in the text, which the next new comment will be about */
 		spot: Schema.optional(Schema.NullOr(Spot)),
 		/** in a doc: the comments whose quoted words are no longer in the text */
@@ -331,6 +339,8 @@ export const ThreadPanel = Html.component({
 		picking: Schema.NullOr(Schema.String),
 		/** in a doc: settled threads are shown too */
 		resolvedShown: Schema.Boolean,
+		/** how many messages the reader has sent here this visit: each one, the view follows */
+		sends: Schema.Int,
 	}),
 	message: ThreadMessage,
 	events: ThreadEvents,
@@ -358,6 +368,7 @@ export const ThreadPanel = Html.component({
 		held: [],
 		picking: null,
 		resolvedShown: false,
+		sends: 0,
 	}),
 	subscriptions: ($) => {
 		const home = $.props.home
@@ -442,6 +453,7 @@ export const ThreadPanel = Html.component({
 					// in a channel the open thread stays open beside it; elsewhere the reply is done
 					replyTo: $.props.homeType === "channel" ? $.model.replyTo : null,
 					held: [],
+					sends: (sends) => sends + 1,
 				}).emit(ThreadEvents.Posted())
 				return telling === null
 					? posted
@@ -602,8 +614,6 @@ export const ThreadPanel = Html.component({
 						me?.email,
 					)
 		const live = messages.filter((m) => !m.archived).length
-		// the reader's own newest: when they send, the conversation follows to the bottom again
-		const mine = messages.findLast((m) => m.author === me?.email)?.id
 		const lines = h.props.lines ?? []
 		const chat = h.props.homeType === "channel"
 		const heading =
@@ -810,6 +820,13 @@ export const ThreadPanel = Html.component({
 					h.span.attrs(sx(styles.replyAt)).children(`Last reply ${ago(last.createdAt, shown.now)}`),
 				)
 		}
+		// what is new to the reader since they last looked: what others wrote after it
+		const since = h.props.since ?? null
+		const fresh =
+			since === null
+				? []
+				: top.filter((m) => m.createdAt > since && m.author !== me?.email && !m.archived)
+		const firstNew = fresh[0]?.id
 		// a channel reads as a conversation: a line where each day begins, and a person's messages
 		// in a row, close together, read as one under their name
 		const said = top.flatMap((first, index) => {
@@ -840,7 +857,29 @@ export const ThreadPanel = Html.component({
 							h.span.attrs(sx(styles.dayName)).children(dayHeading(first.createdAt, shown.now)),
 							h.span.attrs(sx(styles.dayRule)),
 						),
-				messageView(h, first, shown, false, !h.props.archived, undefined, follows),
+				first.id === firstNew &&
+					h.div
+						.key("unread-line")
+						.attrs({
+							id: UNREAD_LINE,
+							role: "separator",
+							"aria-label": "New messages",
+							...sx(styles.day, styles.newLine),
+						})
+						.children(
+							h.span.attrs(sx(styles.dayRule, styles.newRule)),
+							h.span.attrs(sx(styles.dayName)).children("New"),
+							h.span.attrs(sx(styles.dayRule, styles.newRule)),
+						),
+				messageView(
+					h,
+					first,
+					shown,
+					false,
+					!h.props.archived,
+					undefined,
+					follows && first.id !== firstNew,
+				),
 				threadRow(first),
 			]
 		})
@@ -882,7 +921,14 @@ export const ThreadPanel = Html.component({
 									props: {
 										label: "Messages in the channel",
 										bottom: true,
-										...(mine === undefined ? {} : { latest: mine }),
+										// each message the reader sends: the view follows it down; loading is not one
+										...(model.sends === 0 ? {} : { latest: String(model.sends) }),
+										...(firstNew === undefined
+											? {}
+											: {
+													unread: UNREAD_LINE,
+													unreadLabel: `${fresh.length} new ${fresh.length === 1 ? "message" : "messages"}`,
+												}),
 									},
 									slots: {
 										content: h.div.attrs(sx(styles.chatList)).children(
@@ -914,5 +960,8 @@ export const ThreadPanel = Html.component({
 					.children(heading, ...stream, ...dock)
 	},
 })
+
+/** The element id of the line over what is new to the reader in a channel. */
+const UNREAD_LINE = "unread-line"
 
 /** Who a message here can name: the members, then every member's connected bots. */

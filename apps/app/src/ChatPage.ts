@@ -227,7 +227,15 @@ export const ChatPage = Html.component({
 		/** from the address: a message of the thread opened beside the channel */
 		thread: Schema.optional(Schema.NullOr(Schema.String)),
 	}),
-	model: Schema.Struct({ error: Schema.NullOr(Schema.String), details: Schema.Boolean }),
+	model: Schema.Struct({
+		error: Schema.NullOr(Schema.String),
+		details: Schema.Boolean,
+		/**
+		 * where the reader had last looked in this channel when they opened it, kept while they stay:
+		 * marking it seen moves the board's mark, and the line over what was new stays put
+		 */
+		since: Schema.NullOr(Schema.Struct({ channel: Schema.String, at: Schema.NullOr(Schema.Int) })),
+	}),
 	message: ChatPageMessage,
 	// its labels in the reader's language, and the shell's shared time for "5m ago"
 	reads: { locale: localeSource, now: nowSource },
@@ -243,7 +251,7 @@ export const ChatPage = Html.component({
 	},
 })
 	.make({
-		init: () => ({ error: null, details: false }),
+		init: () => ({ error: null, details: false, since: null }),
 		subscriptions: () => [
 			Subscription.make("seen", "channel", () =>
 				Stream.tick(SEEN_EVERY).pipe(Stream.map(() => ChatPageMessage.Watched())),
@@ -275,7 +283,12 @@ export const ChatPage = Html.component({
 								]
 							: replies
 					const [first, ...rest] = seen
-					return first === undefined ? $.model : $.set($.model).run(first, ...rest)
+					// where they had looked, kept before the mark moves: once a visit
+					const kept =
+						$.model.since?.channel === channel.id
+							? $.model
+							: { ...$.model, since: { channel: channel.id, at: channel.seenAt } }
+					return first === undefined ? kept : $.set(kept).run(first, ...rest)
 				},
 				Seen: () => $.model,
 				ClickedArchive: ({ archived }) =>
@@ -594,6 +607,8 @@ export const ChatPage = Html.component({
 								archived: channel.archived,
 								repliesOnly: channel.bridged !== null,
 								...(channel.direct ? { to: directName(channel.members, me, people) } : {}),
+								// the board's mark until this visit keeps its own
+								since: model.since?.channel === channel.id ? model.since.at : channel.seenAt,
 								// only where the address holds it: elsewhere the panel keeps it
 								...(h.props.thread === undefined ? {} : { thread: h.props.thread }),
 							},
