@@ -44,7 +44,14 @@ const Environment = Schema.Struct({
 	id: Schema.String,
 	name: Schema.String,
 	archived_at: Schema.optional(Schema.NullOr(Schema.String)),
+	config: Schema.optional(
+		Schema.Struct({
+			browser: Schema.optional(Schema.NullOr(Schema.Struct({ type: Schema.String }))),
+		}),
+	),
 })
+
+const LiveView = Schema.Struct({ url: Schema.String, expires_at: Schema.String })
 
 const Credential = Schema.Struct({
 	id: Schema.String,
@@ -323,6 +330,30 @@ const ENVIRONMENT = "kira-code"
 const BOT_ENVIRONMENT = "kira-bots"
 /** What the host calls the door, for a bot that lives in Kira: its tools are mcp__kira__… */
 const DOOR_SERVER = "kira"
+
+/**
+ * What a bot that lives in Kira may use: Kira through its door, every call allowed (the door
+ * decides what a bot may do), and the web, to search it and read its pages.
+ */
+const botTools = [
+	{
+		type: "mcp_toolset",
+		mcp_server_name: DOOR_SERVER,
+		default_config: { permission_policy: { type: "always_allow" } },
+	},
+	// a browser it drives itself; its person watches, or takes over, through the chat's live view
+	{
+		type: "browser_toolset",
+		configs: [{ name: "request_browser_handoff", enabled: false }],
+	},
+	{
+		type: "agent_toolset",
+		configs: [
+			{ name: "web_search", enabled: true, permission_policy: { type: "always_allow" } },
+			{ name: "web_fetch", enabled: true, permission_policy: { type: "always_allow" } },
+		],
+	},
+]
 /** Where on the door a bot that lives in Kira calls, with its key. */
 export const BOT_DOOR_PATH = "/bot/mcp"
 
@@ -341,7 +372,7 @@ export interface BotOnHost {
  * What a bot that lives in Kira is told before its person's instructions: where it is, who it acts
  * for, and how it reaches the board. Its person's words come after, and lead.
  */
-export const botSystem = (bot: BotOnHost) =>
+export const botSystem = (bot: BotOnHost, doorOnly = false) =>
 	[
 		`You are ${bot.name}, a personal bot for ${bot.person}. You live in Kira, the team's issue tracker.`,
 		`You act for ${bot.person}: what you change in Kira is recorded as you, on their behalf, and can be undone.`,
@@ -351,11 +382,36 @@ export const botSystem = (bot: BotOnHost) =>
 		"When they want something done regularly or later (a reminder, a daily summary), set yourself a task with TaskAdd, not an automation: each time it comes round a new chat with you starts, and they hear your answer in their inbox.",
 		"Keep what you should remember between chats in your memory doc (whoami gives it).",
 		"For work on code, start a coding session on Kira's host for them (CodeStart with harness pi), follow it with get (code), and steer it with CodeSay. Kira tells you in this chat when one you started stops: then tell them what came of it.",
+		...(doorOnly
+			? []
+			: [
+					"You can search the web and read pages (web_search, web_fetch): use them for what Kira doesn't hold, and say where what you found came from.",
+					"For a page that needs clicking, typing or signing in, use your browser: your person can watch it from the chat, and take over to sign in.",
+				]),
 		"Be brief and plain. Say what you did, with the numbers of the issues you touched.",
 		...(bot.instructions.trim() === ""
 			? []
 			: ["", `${bot.person}'s instructions for you:`, bot.instructions.trim()]),
 	].join("\n")
+
+/** The door's tools alone: what a host that has no browser or web tools yet still takes. */
+const doorTools = botTools.slice(0, 1)
+
+/** Asks again another way when the host refused a request as one it can't read. */
+const orWhenUnread = <A, B>(
+	ask: Effect.Effect<A, CheckfuError>,
+	otherwise: () => Effect.Effect<B, CheckfuError>,
+): Effect.Effect<A | B, CheckfuError> =>
+	ask.pipe(Effect.catchIf((error) => error.status === 400, otherwise))
+
+/**
+ * Asks the host with all a bot's tools, and with the door's alone when it can't read that: an
+ * older host knows no browser or web tools. A bot made so has them the next time its person
+ * changes it, once the host does.
+ */
+const withTools = <A>(
+	ask: (tools: typeof botTools, doorOnly: boolean) => Effect.Effect<A, CheckfuError>,
+) => orWhenUnread(ask(botTools, false), () => ask(doorTools, true))
 
 /** A failed answer, with what Checkfu said about it. */
 const failed = (response: HttpClientResponse.HttpClientResponse) =>
@@ -751,6 +807,17 @@ export const makeCheckfu = (
 				),
 			)
 
+		const makeBotEnvironment = (config: {
+			readonly type: "cloud"
+			readonly browser?: { readonly type: "cloud" }
+		}) =>
+			json(
+				Created,
+				HttpClientRequest.post("/v1/environments").pipe(
+					HttpClientRequest.bodyJsonUnsafe({ name: BOT_ENVIRONMENT, config }),
+				),
+			)
+
 		let botEnvironment: string | undefined
 		const botEnvironmentId = Effect.gen(function* () {
 			if (botEnvironment !== undefined) {
@@ -759,13 +826,23 @@ export const makeCheckfu = (
 			const existing = (yield* all("/v1/environments", Environment)).find(
 				(e) => e.name === BOT_ENVIRONMENT && !e.archived_at,
 			)
+			// bots' chats have a browser on the host; networking stays the host's default (the open web)
+			const config = { type: "cloud", browser: { type: "cloud" } } as const
+			// a host with no browsers yet can't read the setting: the bots' chats run without one
+			if (existing !== undefined && (existing.config?.browser ?? null) === null) {
+				yield* orWhenUnread(
+					send(
+						HttpClientRequest.post(`/v1/environments/${existing.id}`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({ config }),
+						),
+					),
+					() => Effect.void,
+				)
+			}
 			const id =
 				existing?.id ??
-				(yield* json(
-					Created,
-					HttpClientRequest.post("/v1/environments").pipe(
-						HttpClientRequest.bodyJsonUnsafe({ name: BOT_ENVIRONMENT }),
-					),
+				(yield* orWhenUnread(makeBotEnvironment(config), () =>
+					makeBotEnvironment({ type: "cloud" }),
 				)).id
 			botEnvironment = id
 			return id
@@ -824,25 +901,24 @@ export const makeCheckfu = (
 						}),
 					),
 				)
-				const agent = yield* json(
-					Created,
-					HttpClientRequest.post("/v1/agents").pipe(
-						HttpClientRequest.setHeader("idempotency-key", `kira-bot-agent-${bot.kiraId}`),
-						HttpClientRequest.bodyJsonUnsafe({
-							name: bot.name.slice(0, 200),
-							harness: HOSTED_HARNESS,
-							model,
-							system: botSystem(bot),
-							metadata: { kira: "bot", kira_bot: bot.kiraId },
-							mcp_servers: [{ type: "url", name: DOOR_SERVER, url }],
-							tools: [
-								{
-									type: "mcp_toolset",
-									mcp_server_name: DOOR_SERVER,
-									default_config: { permission_policy: { type: "always_allow" } },
-								},
-							],
-						}),
+				const agent = yield* withTools((tools, doorOnly) =>
+					json(
+						Created,
+						HttpClientRequest.post("/v1/agents").pipe(
+							HttpClientRequest.setHeader(
+								"idempotency-key",
+								`kira-bot-agent-${bot.kiraId}${doorOnly ? "-door" : ""}`,
+							),
+							HttpClientRequest.bodyJsonUnsafe({
+								name: bot.name.slice(0, 200),
+								harness: HOSTED_HARNESS,
+								model,
+								system: botSystem(bot, doorOnly),
+								metadata: { kira: "bot", kira_bot: bot.kiraId },
+								mcp_servers: [{ type: "url", name: DOOR_SERVER, url }],
+								tools,
+							}),
+						),
 					),
 				)
 				return { agent: agent.id, vault: vault.id }
@@ -851,13 +927,17 @@ export const makeCheckfu = (
 		/** Tells the host a bot's new name, instructions or model: a new version of its agent. */
 		const updateBot = (agent: string, bot: BotOnHost) =>
 			Effect.gen(function* () {
-				yield* send(
-					HttpClientRequest.post(`/v1/agents/${agent}`).pipe(
-						HttpClientRequest.bodyJsonUnsafe({
-							name: bot.name.slice(0, 200),
-							model: yield* modelOf(bot.model),
-							system: botSystem(bot),
-						}),
+				const model = yield* modelOf(bot.model)
+				yield* withTools((tools, doorOnly) =>
+					send(
+						HttpClientRequest.post(`/v1/agents/${agent}`).pipe(
+							HttpClientRequest.bodyJsonUnsafe({
+								name: bot.name.slice(0, 200),
+								model,
+								system: botSystem(bot, doorOnly),
+								tools,
+							}),
+						),
 					),
 				)
 			})
@@ -1040,6 +1120,14 @@ export const makeCheckfu = (
 			message: (session: string, text: string, pictures: ReadonlyArray<Picture> = []) =>
 				post(session, [userMessage(text, pictures)]),
 			interrupt: (session: string) => post(session, [{ type: "user.interrupt" }]),
+			/**
+			 * A link to watch and use the browser a session's agent drives, for a while. A bearer
+			 * credential: shown only to the chat's person, never kept, never given to the agent.
+			 */
+			liveView: (session: string) =>
+				json(LiveView, HttpClientRequest.post(`/v1/sessions/${session}/browser/live_view`)).pipe(
+					Effect.map((view) => ({ url: view.url, expiresAt: view.expires_at })),
+				),
 			/**
 			 * Ends a session's run for good: the host stops any turn and discards
 			 * its workspace and machine. Its events stay readable.

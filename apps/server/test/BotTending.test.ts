@@ -33,11 +33,29 @@ const AgentBody = Schema.Struct({
 		Schema.Struct({ type: Schema.String, name: Schema.String, url: Schema.String }),
 	),
 	tools: Schema.Array(
-		Schema.Struct({
-			type: Schema.String,
-			mcp_server_name: Schema.String,
-			default_config: Schema.Struct({ permission_policy: Schema.Struct({ type: Schema.String }) }),
-		}),
+		Schema.Union([
+			Schema.Struct({
+				type: Schema.Literal("mcp_toolset"),
+				mcp_server_name: Schema.String,
+				default_config: Schema.Struct({
+					permission_policy: Schema.Struct({ type: Schema.String }),
+				}),
+			}),
+			Schema.Struct({
+				type: Schema.Literal("browser_toolset"),
+				configs: Schema.Array(Schema.Struct({ name: Schema.String, enabled: Schema.Boolean })),
+			}),
+			Schema.Struct({
+				type: Schema.Literal("agent_toolset"),
+				configs: Schema.Array(
+					Schema.Struct({
+						name: Schema.String,
+						enabled: Schema.Boolean,
+						permission_policy: Schema.Struct({ type: Schema.String }),
+					}),
+				),
+			}),
+		]),
 	),
 })
 
@@ -239,16 +257,81 @@ describe("a bot on the host", () => {
 					model: { id: "claude-cheap" },
 					system: botSystem(bot),
 					mcp_servers: [{ type: "url", name: "kira", url }],
-					// Kira asks its person before each change it should: the host lets each call through
+					// Kira asks its person before each change it should: the host lets each call through.
+					// And it may drive a browser (its person watches it in the chat), search the web and read pages.
 					tools: [
 						{
 							type: "mcp_toolset",
 							mcp_server_name: "kira",
 							default_config: { permission_policy: { type: "always_allow" } },
 						},
+						{
+							type: "browser_toolset",
+							configs: [{ name: "request_browser_handoff", enabled: false }],
+						},
+						{
+							type: "agent_toolset",
+							configs: [
+								{ name: "web_search", enabled: true, permission_policy: { type: "always_allow" } },
+								{ name: "web_fetch", enabled: true, permission_policy: { type: "always_allow" } },
+							],
+						},
 					],
 				})
 			}),
+	)
+
+	it.effect("has the door's tools alone on a host that knows no browser or web tools", () =>
+		Effect.gen(function* () {
+			const agents: Array<string> = []
+			const layer = Layer.succeed(
+				HttpClient.HttpClient,
+				HttpClient.make((request) =>
+					Effect.sync(() => {
+						const path = new URL(request.url).pathname
+						const answer = (body: unknown, status = 200) =>
+							HttpClientResponse.fromWeb(request, Response.json(body, { status }))
+						if (request.method !== "POST") {
+							return answer(
+								path === "/v1/models" ? { data: [{ id: "claude-cheap" }], next_page: null } : PAGE,
+							)
+						}
+						const body =
+							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
+						if (path.startsWith("/v1/agents")) {
+							agents.push(body)
+						}
+						// an older host: it can't read a request that names a browser
+						return body.includes("browser")
+							? answer({ error: { message: "Expected a toolset it knows" } }, 400)
+							: answer({ id: path === "/v1/vaults" ? "vlt_1" : "made_1" })
+					}),
+				),
+			)
+			const checkfu = yield* makeCheckfu(
+				{ url: "http://host.test", key: Redacted.make("k") },
+				layer,
+			)
+			const bot = { kiraId: MAX, name: "Max", instructions: "", model: null, person: "Ada" }
+			const made = yield* checkfu.makeBot(bot, DOOR, "kbt_secret")
+			assert.deepStrictEqual(made, { agent: "made_1", vault: "vlt_1" })
+			yield* checkfu.updateBot("made_1", bot)
+			// asked with everything first each time, then with the door's alone
+			assert.strictEqual(agents.length, 4)
+			for (const sent of [agents[1], agents[3]]) {
+				const agent = yield* Schema.decodeUnknownEffect(
+					Schema.fromJsonString(
+						Schema.Struct({
+							system: Schema.String,
+							tools: Schema.Array(Schema.Struct({ type: Schema.String })),
+						}),
+					),
+				)(sent)
+				assert.deepStrictEqual(agent.tools, [{ type: "mcp_toolset" }])
+				assert.strictEqual(agent.system, botSystem(bot, true))
+				assert.notInclude(agent.system, "browser")
+			}
+		}),
 	)
 
 	it("is told who it acts for, then its person's instructions, last", () => {
