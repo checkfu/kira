@@ -34,12 +34,17 @@ export interface RecordType {
 	/**
 	 * A field whose change can still be undone once it has moved on: `over` answers the value
 	 * that puts back what one line changed while keeping what came after it (a design's canvas,
-	 * part by part), or undefined when none of it can be put back. Without it, such an undo is
-	 * refused as Changed.
+	 * part by part) and how many parts it left as they are, or undefined when none of it can be
+	 * put back. Without it, such an undo is refused as Changed.
 	 */
 	readonly undoOver?: {
 		readonly field: string
-		readonly over: (record: Row, was: Value, now: Value, key: string) => Value | undefined
+		readonly over: (
+			record: Row,
+			was: Value,
+			now: Value,
+			key: string,
+		) => { readonly to: Value; readonly left: number } | undefined
 	}
 	/** Columns only the server sets, through `set`: facts it learned, such as a run's id. */
 	readonly facts?: ReadonlyArray<string>
@@ -307,6 +312,19 @@ export const makeRecords = (
 			last === undefined || last.was === null
 				? undefined
 				: Schema.decodeOption(Schema.fromJsonString(Value))(last.was)
+		// A bot's turn is one line: one its person starts after (a message, a new chat, a task or
+		// watch that wakes it) begins another, so an undo takes back that turn and no other. A
+		// turn moves its chat's updated_at; an agent with no chat here keeps the window alone.
+		const turn =
+			actor.kind === "agent" && actor.for !== null
+				? (rows(
+						sql,
+						Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
+						"SELECT MAX(updated_at) AS at FROM code_sessions WHERE bot = ? AND owner = ?",
+						actor.by,
+						actor.for,
+					)[0]?.at ?? null)
+				: null
 		if (
 			last === undefined ||
 			began === undefined ||
@@ -317,7 +335,8 @@ export const makeRecords = (
 			last.door !== actor.door ||
 			last.outside !== (actor.outside === true ? 1 : 0) ||
 			actor.at < last.at ||
-			actor.at - last.at > window
+			actor.at - last.at > window ||
+			(turn !== null && last.at < turn)
 		) {
 			// a new run: the keys of the last one need answering no longer
 			sql.run(
@@ -370,12 +389,13 @@ export const makeRecords = (
 		seq: number,
 		actor: Actor,
 		key: string,
-	): { readonly type: string; readonly record: string } =>
+	): { readonly type: string; readonly record: string; readonly left?: number } =>
 		sql.atomically(() => {
 			const before = ranBefore(key)
 			if (before !== undefined) {
 				return before
 			}
+			let left = 0
 			const [line] = rows(sql, ChangeRow, `SELECT ${CHANGE} WHERE seq = ?`, seq)
 			if (line === undefined) {
 				throw refusal("NotFound")
@@ -411,14 +431,18 @@ export const makeRecords = (
 					if (over === undefined) {
 						throw refusal("Changed")
 					}
-					change(type, line.record, line.field, current, over, actor, key, seq)
+					change(type, line.record, line.field, current, over.to, actor, key, seq)
+					left = over.left
 				} else {
 					change(type, line.record, line.field, line.now, line.was, actor, key, seq)
 				}
 			} else {
 				throw refusal("CannotUndo")
 			}
-			return { type: line.type, record: line.record }
+			// what was left as it is, because someone changed it since, is said: never taken quietly
+			return left > 0
+				? { type: line.type, record: line.record, left }
+				: { type: line.type, record: line.record }
 		})
 
 	return {

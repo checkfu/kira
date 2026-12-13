@@ -769,6 +769,105 @@ describe("a design file", () => {
 			)
 		})
 
+		// Seen on a real chat: a bot made a design in one turn and changed it in the next, a minute
+		// on; the two folded into one line, and its Undo emptied the design. A bot's calls in one turn
+		// are one line; a turn its person starts after begins another.
+		describe("a bot that lives in Kira, turn by turn", () => {
+			const MAX = `agent_${"a".repeat(32)}`
+			const CHAT = "chat_0123456789ab"
+			const max = (at: number): Actor => actorOf(ADA, MAX, "mcp", at)
+			const chatting = () => {
+				const made = board()
+				made.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, ada(11), null)
+				made.hosted.startChat({ id: CHAT, bot: MAX, text: "Make a home screen" }, ada(25))
+				return made
+			}
+
+			it("keeps a turn's calls one line, and the next turn's a line of its own", () => {
+				const made = chatting()
+				made.designs.change("f", [frame], max(30), "k-1")
+				made.designs.change("f", [title], max(31), "k-2")
+				assert.strictEqual(made.designs.agentEdits("f", ADA).length, 1)
+				// its person says something more: a new turn
+				made.hosted.touched(CHAT, 60)
+				made.designs.change("f", [style("o3", "color", "blue")], max(70), "k-3")
+				const edits = made.designs.agentEdits("f", ADA)
+				assert.deepStrictEqual(
+					edits.map((edit) => [edit.at, edit.what]),
+					[
+						[70, "A frame recoloured"],
+						[31, "A frame and a text added"],
+					],
+				)
+			})
+
+			it("undoes the newest turn alone: what an earlier turn made stays", () => {
+				const made = chatting()
+				made.designs.change("f", [frame, title], max(30), "k-1")
+				made.hosted.touched(CHAT, 60)
+				made.designs.change("f", [style("o3", "color", "blue")], max(70), "k-2")
+				const [newest] = made.designs.agentEdits("f", ADA)
+				made.undo(newest?.seq ?? 0, ada(80), "k-undo")
+				const layers = made.designs.edit("f", 0, [], ada(81)).layers
+				assert.deepStrictEqual(
+					layers
+						.filter((one) => !one.deleted)
+						.map((one) => one.id)
+						.sort(),
+					["card", "title"],
+				)
+			})
+
+			it("undoes a turn under a person's later change part by part: their work stays, and it says what it left", () => {
+				const made = chatting()
+				const side: Op = {
+					id: "o5",
+					_tag: "AddLayer",
+					layer: "side",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "i",
+				}
+				made.designs.change("f", [frame, title, side], max(30), "k-1")
+				// its person restyles the text the bot made
+				const restyle: Op = {
+					id: "o9",
+					_tag: "SetStyle",
+					layer: "title",
+					prop: "color",
+					value: "blue",
+				}
+				made.designs.change("f", [restyle], ada(40), "k-mine")
+				const [edit] = made.designs.agentEdits("f", ADA)
+				const undone = made.undo(edit?.seq ?? 0, ada(50), "k-undo")
+				const layers = made.designs.edit("f", 0, [], ada(51)).layers.filter((one) => !one.deleted)
+				// the text a person changed since stays, and so does the frame it sits in; the other goes
+				assert.deepStrictEqual(layers.map((one) => one.id).sort(), ["card", "title"])
+				assert.strictEqual(layers.find((one) => one.id === "title")?.styles["color"], "blue")
+				assert.isAbove(undone.left ?? 0, 0)
+			})
+
+			it("refuses to undo a turn a person's later change covers whole, and keeps their work", () => {
+				const made = chatting()
+				made.designs.change("f", [frame, title], max(30), "k-1")
+				const restyle: Op = {
+					id: "o9",
+					_tag: "SetStyle",
+					layer: "title",
+					prop: "color",
+					value: "blue",
+				}
+				made.designs.change("f", [restyle], ada(40), "k-mine")
+				const [edit] = made.designs.agentEdits("f", ADA)
+				assert.strictEqual(
+					refusedAs(() => made.undo(edit?.seq ?? 0, ada(50), "k-undo")),
+					"Changed",
+				)
+				const layers = made.designs.edit("f", 0, [], ada(51)).layers.filter((one) => !one.deleted)
+				assert.deepStrictEqual(layers.map((one) => one.id).sort(), ["card", "title"])
+			})
+		})
+
 		it("undoes one like any line of history, and says so", () => {
 			const made = board()
 			made.designs.change("f", [frame], ada(20), "k-mine")
