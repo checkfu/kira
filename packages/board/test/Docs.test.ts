@@ -119,7 +119,7 @@ describe("docs", () => {
 		assert.strictEqual(docs.get("d")?.text, "Intro.")
 	})
 
-	it("one person's saves within ten minutes are one sitting: one line, and undo puts back what was before it", () => {
+	it("one person's saves within ten minutes of the first are one sitting: one line, and undo puts back what was before it", () => {
 		const made = board()
 		const { docs } = made
 		const start = docs.create({ id: "d", title: "Notes", text: "Before." }, ada(), key())
@@ -131,7 +131,7 @@ describe("docs", () => {
 			docs.save("d", start.body, "Draft one.", ada(16 * MINUTE), firstKey).text,
 			"Draft two.",
 		)
-		const three = docs.save("d", two.body, "Draft three.", ada(24 * MINUTE), key())
+		const three = docs.save("d", two.body, "Draft three.", ada(19 * MINUTE), key())
 		assert.strictEqual(bodyLines(made, "d").length, 1)
 		assert.deepStrictEqual(
 			[bodyLines(made, "d")[0]?.was, bodyLines(made, "d")[0]?.now],
@@ -168,6 +168,57 @@ describe("docs", () => {
 		docs.save("e", changed.body, "Same.", ada(52 * MINUTE), key())
 		assert.strictEqual(bodyLines(made, "e").length, 0)
 		assert.strictEqual(docs.get("e")?.text, "Same.")
+	})
+
+	// SEEN: seven minutes of writing, one line more, and a revert of the latest edit emptied the doc
+	it("a sitting closes ten minutes after it began, so writing on is a new line and a revert takes back only that", () => {
+		const made = board()
+		const { docs } = made
+		const start = docs.create({ id: "d", title: "Spec", text: "" }, ada(), key())
+		let body = start.body
+		let text = ""
+		// a line a minute for seven minutes: one sitting
+		for (let minute = 0; minute <= 7; minute += 1) {
+			text = `${text}Line ${minute}.\n\n`
+			body = docs.save("d", body, text, ada((10 + minute) * MINUTE), key()).body
+		}
+		assert.strictEqual(bodyLines(made, "d").length, 1)
+		const written = text
+		// four minutes on, eleven after it began: a line of its own, though the last save was recent
+		text = `${text}One more.\n\n`
+		docs.save("d", body, text, ada(21 * MINUTE), key())
+		assert.strictEqual(bodyLines(made, "d").length, 2)
+		// the first line says when the sitting began
+		assert.strictEqual(bodyLines(made, "d")[0]?.at, 10 * MINUTE)
+		// the doc says it changed now
+		assert.strictEqual(docs.get("d")?.updatedAt, 21 * MINUTE)
+		// a revert of the latest takes back the one line more, never the whole doc
+		made.undo(bodyLines(made, "d").at(-1)?.seq ?? 0, ada(22 * MINUTE), key())
+		assert.strictEqual(docs.get("d")?.text, written)
+	})
+
+	it("a revert of one person's edit never takes another's lines written in the same minutes", () => {
+		const made = board()
+		const { docs } = made
+		const start = docs.create({ id: "d", title: "Spec", text: "Intro.\n\n" }, ada(), key())
+		const adas = docs.save("d", start.body, "Intro.\n\nAda's goal.\n\n", ada(10 * MINUTE), key())
+		const bens = docs.save(
+			"d",
+			adas.body,
+			"Intro.\n\nAda's goal.\n\nBen's note.\n\n",
+			ben(11 * MINUTE),
+			key(),
+		)
+		docs.save(
+			"d",
+			bens.body,
+			"Intro.\n\nAda's goal.\n\nBen's note.\n\nAda's second.\n\n",
+			ada(12 * MINUTE),
+			key(),
+		)
+		assert.strictEqual(bodyLines(made, "d").length, 3)
+		made.undo(bodyLines(made, "d").at(-1)?.seq ?? 0, ada(13 * MINUTE), key())
+		assert.strictEqual(docs.get("d")?.text, "Intro.\n\nAda's goal.\n\nBen's note.\n\n")
 	})
 
 	it("sits at the top, on an issue or under a doc, five levels at most and never under itself", () => {

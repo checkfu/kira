@@ -31,7 +31,10 @@ import type { Actor } from "./Values.ts"
 export const BODY_LIMIT = 512 * 1024
 /** How deep docs nest: a doc at the top is level 1. */
 export const DEPTH = 5
-/** Saves by one person this close together are one sitting: one line of history, one version. */
+/**
+ * How long a sitting lasts from its first save: one person's saves in it are one line of history
+ * and one version. Writing on past it begins another, so a revert never takes back more than this.
+ */
 export const SITTING = 10 * 60_000
 
 /** Where a doc sits when not at the top: "issue:<id>" or "doc:<id>". */
@@ -642,7 +645,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 				const fresh = edited.head.closed === 1 || edited.head.ops > SITTING_OPS
 				const replaced = fresh
 					? null
-					: records.amend("doc", id, "body", doc.body, digest, actor, key, SITTING)
+					: records.amend("doc", id, "body", doc.body, digest, actor, key, SITTING, "began")
 				if (fresh) {
 					records.edit("doc", id, "body", doc.body, digest, actor, key)
 				}
@@ -741,7 +744,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 		 * Saves the body whole. `was` is the digest of the text the writer
 		 * loaded: if someone else saved since, it is refused as Changed and
 		 * nothing is overwritten. A person's saves within ten minutes of
-		 * their last are one sitting: one line of history from the text
+		 * the first are one sitting: one line of history from the text
 		 * before the sitting to the text now, so undo puts back the sitting.
 		 * A version brought back (`back`) is a line of its own, never folded:
 		 * the text it replaced is kept and can be undone to.
@@ -779,7 +782,17 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 						return id
 					}
 					// one sitting is one line: Records folds this save into the writer's own latest
-					const replaced = records.amend("doc", id, "body", doc.body, digest, actor, key, SITTING)
+					const replaced = records.amend(
+						"doc",
+						id,
+						"body",
+						doc.body,
+						digest,
+						actor,
+						key,
+						SITTING,
+						"began",
+					)
 					// the text between two saves of a sitting is kept only while a line still names it
 					if (replaced !== null && !named(id, doc.body)) {
 						sql.run("DELETE FROM doc_versions WHERE doc = ? AND digest = ?", id, doc.body)

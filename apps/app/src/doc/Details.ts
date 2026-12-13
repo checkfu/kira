@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import type { TextEdit } from "@kira/board/Docs"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -23,7 +23,7 @@ import { NONE, PropertyPickers } from "../PropertyPickers.ts"
 import { record } from "../RecordPage.ts"
 import { text } from "../text.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
-import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
+import { ConfirmDialog, Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
@@ -121,6 +121,26 @@ const noteOf = (edit: TextEdit, edits: ReadonlyArray<TextEdit>): string | null =
 	return edit.undone ? "Reverted since" : null
 }
 
+/** A revert taking back more blocks than this asks first; a smaller one is one press. */
+export const FEW_BLOCKS = 3
+/** How long "Put back" is offered after a revert: as long as a toast stays. */
+export const PUT_BACK_FOR = 5000
+/** What the side says after a revert that put everything back */
+const REVERTED = "Reverted."
+
+/** The length of the text a digest names: a digest ends in it ("…-12"). */
+const lengthOf = (digest: string): number => Number(digest.slice(digest.lastIndexOf("-") + 1))
+
+/**
+ * Whether reverting an edit asks first: it takes back more than a few blocks, or it began on an
+ * empty doc, so taking it back leaves the doc with nothing in it.
+ */
+export const revertAsks = (edit: TextEdit): boolean =>
+	(edit.added ?? 0) > FEW_BLOCKS ||
+	((edit.added ?? 0) > 0 && (edit.was === null || lengthOf(edit.was) <= 1))
+
+const blocksText = (count: number) => `${count} ${count === 1 ? "block" : "blocks"}`
+
 /** The blocks an edit added and took out, as "+2 −1"; nothing where a text isn't kept. */
 const countsText = (edit: TextEdit): string =>
 	edit.added === null || edit.removed === null ? "" : `+${edit.added} −${edit.removed}`
@@ -137,7 +157,7 @@ const shortWhenOf = (at: number) =>
 const whenOf = (at: number) =>
 	new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
 
-const DetailsMessage = UiSchema.TaggedEnum({
+export const DetailsMessage = UiSchema.TaggedEnum({
 	OpenedPicker: {},
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
@@ -157,10 +177,26 @@ const DetailsMessage = UiSchema.TaggedEnum({
 	ChoseCompare: { mode: Schema.Literals(["edit", "now"]) },
 	ClosedCompare: {},
 	ClickedRevert: { seq: Schema.Int },
-	Reverted: { left: Schema.NullOr(Schema.Int) },
+	/** the revert asked about is wanted after all, or not */
+	ConfirmedRevert: {},
+	CanceledRevert: {},
+	Reverted: { seq: Schema.Int, left: Schema.NullOr(Schema.Int) },
+	/** "Put back" was pressed: the revert just made is undone */
+	ClickedPutBack: {},
+	PutBack: { done: Schema.Boolean },
+	/** the time to put a revert back is over */
+	PutBackDue: { seq: Schema.Int },
 	ReadVersion: { text: Schema.NullOr(Schema.String) },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 })
+
+/** "Put back" goes, as long after a revert as a toast stays. */
+export const PutBackDue = Command.make(
+	"DocDetails.PutBackDue",
+	{ args: { seq: Schema.Int } },
+	({ seq }) =>
+		Effect.sleep(`${PUT_BACK_FOR} millis`).pipe(Effect.as(DetailsMessage.PutBackDue({ seq }))),
+)
 
 /** What the page hears: the text of an earlier version, to put into the editor. */
 export const DetailsEvents = UiSchema.TaggedEnum({ PickedVersion: { text: Schema.String } })
@@ -247,6 +283,10 @@ export const Details = Html.component({
 				after: Side,
 			}),
 		),
+		/** the edit whose revert waits on a yes: it would take back a lot, or leave the doc empty */
+		asking: Schema.NullOr(Schema.Int),
+		/** the edit just reverted, while its revert can be put back with one press */
+		putBack: Schema.NullOr(Schema.Int),
 	}),
 	message: DetailsMessage,
 	events: DetailsEvents,
@@ -258,9 +298,18 @@ export const Details = Html.component({
 		named: { query: BotNames, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ picker: null, flash: QUIET, compare: null }),
-	update: ($, message) =>
-		DetailsMessage.match(message, {
+	init: () => ({ picker: null, flash: QUIET, compare: null, asking: null, putBack: null }),
+	update: ($, message) => {
+		const revert = (seq: number) =>
+			$.evolve({ flash: QUIET, compare: null, asking: null, putBack: null }).run(
+				UndoChange.make({ seq }).pipe(
+					Command.match({
+						onSuccess: (undone) => DetailsMessage.Reverted({ seq, left: undone.left ?? 0 }),
+						onFailure: () => DetailsMessage.Reverted({ seq, left: null }),
+					}),
+				),
+			)
+		return DetailsMessage.match(message, {
 			OpenedPicker: () => $.evolve({ picker: { key: "project" as const, query: "" } }),
 			ClosedPicker: () => $.evolve({ picker: null }),
 			TypedQuery: ({ query }) =>
@@ -346,41 +395,77 @@ export const Details = Html.component({
 			ChoseCompare: ({ mode }) =>
 				$.model.compare === null ? $.model : $.evolve({ compare: { ...$.model.compare, mode } }),
 			// a revert is the undo of the edit's line: its blocks nobody changed since are put back
-			ClickedRevert: ({ seq }) =>
-				$.evolve({ flash: QUIET, compare: null }).run(
-					UndoChange.make({ seq }).pipe(
-						Command.match({
-							onSuccess: (undone) => DetailsMessage.Reverted({ left: undone.left ?? 0 }),
-							onFailure: () => DetailsMessage.Reverted({ left: null }),
-						}),
-					),
-				),
-			Reverted: ({ left }) =>
+			// a revert that takes back a lot, or leaves the doc empty, asks first
+			ClickedRevert: ({ seq }) => {
+				const edit = AsyncResult.getOrElse($.queries.edits, () => []).find(
+					(each) => each.seq === seq,
+				)
+				return edit !== undefined && revertAsks(edit)
+					? $.evolve({ asking: seq, compare: null })
+					: revert(seq)
+			},
+			ConfirmedRevert: () => ($.model.asking === null ? $.model : revert($.model.asking)),
+			CanceledRevert: () => $.evolve({ asking: null }),
+			Reverted: ({ seq, left }) =>
 				left === null
 					? $.evolve({
+							putBack: null,
 							flash: failed(
 								"That edit couldn't be reverted: nothing it did still stands, or its text isn't kept.",
 							),
 						})
-					: left === 0
-						? // all of it came back: nothing to say
-							$.evolve({ flash: (flash) => (flash._tag === "Said" ? QUIET : flash) })
-						: $.evolve({
-								flash: {
-									_tag: "Said" as const,
-									text: `Reverted. ${left} ${left === 1 ? "block" : "blocks"} changed since ${left === 1 ? "was" : "were"} left as ${left === 1 ? "it is" : "they are"}.`,
-								},
-							}),
+					: $.evolve({
+							putBack: seq,
+							flash: {
+								_tag: "Said" as const,
+								text:
+									left === 0
+										? REVERTED
+										: `Reverted. ${blocksText(left)} changed since ${left === 1 ? "was" : "were"} left as ${left === 1 ? "it is" : "they are"}.`,
+							},
+						}).run(PutBackDue.make({ seq })),
+			// the revert is a line of its own: undoing it puts the edit back
+			ClickedPutBack: () => {
+				const line = AsyncResult.getOrElse($.queries.edits, () => []).find(
+					(each) => each.undoes === $.model.putBack && !each.undone,
+				)
+				return line === undefined
+					? $.evolve({ putBack: null, flash: failed("That revert couldn't be put back.") })
+					: $.evolve({ putBack: null, flash: QUIET }).run(
+							UndoChange.make({ seq: line.seq }).pipe(
+								Command.match({
+									onSuccess: () => DetailsMessage.PutBack({ done: true }),
+									onFailure: () => DetailsMessage.PutBack({ done: false }),
+								}),
+							),
+						)
+			},
+			PutBack: ({ done }) =>
+				done
+					? $.model
+					: $.evolve({
+							flash: failed("That revert couldn't be put back: the text has changed since."),
+						}),
+			PutBackDue: ({ seq }) =>
+				$.model.putBack !== seq
+					? $.model
+					: $.evolve({
+							putBack: null,
+							// a plain "Reverted." goes with its button; what was left as it is stays said
+							flash: (flash) => (flash._tag === "Said" && flash.text === REVERTED ? QUIET : flash),
+						}),
 			ClosedCompare: () => $.evolve({ compare: null }),
 			Settled: ({ reason }) =>
 				$.evolve({ flash: reason === null ? withoutFailure : failed(reason) }),
-		}),
+		})
+	},
 	view: (h, model) => {
 		const props = h.props
 		const projects = projectsOf(h.queries.projects)
 		const edits = AsyncResult.getOrElse(h.queries.edits, () => [])
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const whoOf = (edit: TextEdit) => actorName(actors, edit)
+		const asked = edits.find((edit) => edit.seq === model.asking)
 		/** One line of the side: a link to what it names, or the words for none. */
 		const detail = (
 			label: string,
@@ -581,14 +666,36 @@ export const Details = Html.component({
 						),
 			],
 		})
-		return h.div
-			.attrs(sx(styles.root))
-			.children(
-				...side,
-				model.flash._tag === "Failed" &&
-					InlineNotice(h, { tone: "danger", text: model.flash.text }),
-				model.flash._tag === "Said" && InlineNotice(h, { tone: "info", text: model.flash.text }),
-				comparison,
-			)
+		return h.div.attrs(sx(styles.root)).children(
+			...side,
+			model.flash._tag === "Failed" && InlineNotice(h, { tone: "danger", text: model.flash.text }),
+			model.flash._tag === "Said" &&
+				InlineNotice(h, {
+					tone: "info",
+					text: model.flash.text,
+					...(model.putBack === null
+						? {}
+						: {
+								action: Button(h, { size: "sm", emphasis: "ghost" })
+									.on("click", DetailsMessage.ClickedPutBack())
+									.children("Put back"),
+							}),
+				}),
+			comparison,
+			// in the page only while it asks: the compare dialog stays the side's one dialog otherwise
+			asked !== undefined &&
+				ConfirmDialog(h, {
+					key: "revert",
+					open: true,
+					title: `Take back ${blocksText(asked.added ?? 0)} by ${whoOf(asked)} from ${shortWhenOf(asked.at)}?`,
+					description:
+						asked.was === null || lengthOf(asked.was) <= 1
+							? "The doc is left empty. You can put it back afterwards."
+							: "Blocks changed since stay as they are. You can put it back afterwards.",
+					confirmLabel: "Revert",
+					onCancel: DetailsMessage.CanceledRevert(),
+					onConfirm: DetailsMessage.ConfirmedRevert(),
+				}),
+		)
 	},
 })

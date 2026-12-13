@@ -3,7 +3,7 @@ import { Locator } from "effect/ui/testing"
 import { Effect } from "effect"
 import { Command } from "effect/ui"
 import { describe, it } from "vitest"
-import { Details, DetailsEvents } from "../src/doc/Details.ts"
+import { Details, DetailsEvents, DetailsMessage, PutBackDue } from "../src/doc/Details.ts"
 import type { TextEdit } from "@kira/board/Docs"
 import { Refused } from "@kira/board/Refused"
 import { ReadDocVersion, UndoChange } from "../src/Kira.ts"
@@ -77,6 +77,38 @@ const scene = (
 		),
 	)
 
+/** The frame the revert's question opens in, around its portal: the side's other dialog has one too. */
+const revertFrame = Locator.make("the revert question's frame", (root) =>
+	Locator.elements(root).filter((node) =>
+		(node.children ?? []).some((child) =>
+			(child.attrs?.["data-dialog-portal"] ?? "").includes("revert"),
+		),
+	),
+)
+
+/** The digest of a doc with nothing in it: digests end in the text's length. */
+const digestOfNothing = "0000000000000000-0"
+
+const withEdits = (
+	edits: ReadonlyArray<TextEdit>,
+	work: (s: Effect.Success<ReturnType<typeof HtmlScene.make<typeof Details>>>) => void,
+) =>
+	Effect.runSync(
+		Effect.scoped(
+			Effect.map(HtmlScene.make(Details, { ...doc, top: false }), (s) =>
+				work(
+					s
+						.loaded("projects", [])
+						.loaded("edits", edits)
+						.loaded("people", [member("ada@example.com", "Ada"), member("ben@example.com", "Ben")])
+						.loaded("bots", [])
+						.loaded("named", [])
+						.expectMount(DialogFrame({})),
+				),
+			),
+		),
+	)
+
 describe("a doc's details", () => {
 	it("lets a doc at the top name its project", () => {
 		scene(doc, (s) => {
@@ -136,8 +168,90 @@ describe("a doc's details", () => {
 			s.click(HtmlLocator.role("button", { name: /Revert the edit by Ben/u }))
 				.expectExact(UndoChange.make({ seq: 1 }).pipe(asked))
 				.resolve(UndoChange, { type: "doc", record: "doc_a", left: 1 })
+				.expectExact(PutBackDue.make({ seq: 1 }))
 				.expect(Locator.text("Reverted. 1 block changed since was left as it is."))
 				.toExist()
+				// once Put back is gone, what was left as it is is still said
+				.resolve(PutBackDue, DetailsMessage.PutBackDue({ seq: 1 }))
+				.expect(Locator.text("Reverted. 1 block changed since was left as it is."))
+				.toExist()
+		})
+	})
+
+	// SEEN: a revert of the one edit listed took the whole doc back to empty, with no word first
+	it("asks before a revert that takes back many blocks, and Cancel leaves the doc as it is", () => {
+		const big = [edit({ seq: 5, at: 5, was: "abc-40", now: "def-400", added: 10, removed: 0 })]
+		withEdits(big, (s) => {
+			s.click(HtmlLocator.role("button", { name: /Revert the edit by Ben/u }))
+				.expectMount(revertFrame, DialogFrame({}))
+				.expect(HtmlLocator.role("dialog", { name: /^Take back 10 blocks by Ben from /u }))
+				.toExist()
+				.expect(
+					Locator.text("Blocks changed since stay as they are. You can put it back afterwards."),
+				)
+				.toExist()
+				.click(HtmlLocator.role("button", { name: "Cancel" }))
+				.expect(HtmlLocator.role("dialog", { name: /^Take back/u }))
+				.toBeAbsent()
+				// asked again and confirmed: the revert is made, and can be put back for a while
+				.click(HtmlLocator.role("button", { name: /Revert the edit by Ben/u }))
+				.expectMount(revertFrame, DialogFrame({}))
+				.click(HtmlLocator.role("button", { name: "Revert" }))
+				.expectExact(UndoChange.make({ seq: 5 }).pipe(asked))
+				.resolve(UndoChange, { type: "doc", record: "doc_a", left: 0 })
+				.expectExact(PutBackDue.make({ seq: 5 }))
+				.keepPending(PutBackDue)
+				.expect(Locator.text("Reverted."))
+				.toExist()
+				// the revert is a line of its own: Put back undoes it
+				.loaded("edits", [
+					edit({ seq: 6, at: 6, by: "ada@example.com", undoes: 5, was: "def-400", now: "abc-40" }),
+					edit({
+						seq: 5,
+						at: 5,
+						was: "abc-40",
+						now: "def-400",
+						added: 10,
+						removed: 0,
+						undone: true,
+					}),
+				])
+				.click(HtmlLocator.role("button", { name: "Put back" }))
+				.expectHas(UndoChange.make({ seq: 6 }).pipe(asked))
+				.resolve(UndoChange, { type: "doc", record: "doc_a" })
+				.expect(HtmlLocator.role("button", { name: "Put back" }))
+				.toBeAbsent()
+				// its time running out after changes nothing
+				.resolve(PutBackDue, DetailsMessage.PutBackDue({ seq: 5 }))
+		})
+	})
+
+	it("asks before a revert that would leave the doc empty, and says so", () => {
+		const first = [
+			edit({ seq: 2, at: 2, was: digestOfNothing, now: "abc-12", added: 2, removed: 0 }),
+		]
+		withEdits(first, (s) => {
+			s.click(HtmlLocator.role("button", { name: /Revert the edit by Ben/u }))
+				.expectMount(revertFrame, DialogFrame({}))
+				.expect(Locator.text("The doc is left empty. You can put it back afterwards."))
+				.toExist()
+				.click(HtmlLocator.role("button", { name: "Cancel" }))
+		})
+	})
+
+	it("takes Put back away once its time is over", () => {
+		scene({ ...doc, top: false }, (s) => {
+			s.click(HtmlLocator.role("button", { name: /Revert the edit by Ben/u }))
+				.expectExact(UndoChange.make({ seq: 1 }).pipe(asked))
+				.resolve(UndoChange, { type: "doc", record: "doc_a", left: 0 })
+				.expectExact(PutBackDue.make({ seq: 1 }))
+				.expect(HtmlLocator.role("button", { name: "Put back" }))
+				.toExist()
+				.resolve(PutBackDue, DetailsMessage.PutBackDue({ seq: 1 }))
+				.expect(HtmlLocator.role("button", { name: "Put back" }))
+				.toBeAbsent()
+				.expect(Locator.text("Reverted."))
+				.toBeAbsent()
 		})
 	})
 
@@ -193,11 +307,13 @@ describe("a doc's details", () => {
 			s.click(HtmlLocator.role("button", { name: /Revert the edit by Ben/u }))
 				.expectExact(UndoChange.make({ seq: 1 }).pipe(asked))
 				.resolve(UndoChange, { type: "doc", record: "doc_a", left: 1 })
+				.expectExact(PutBackDue.make({ seq: 1 }))
+				.keepPending(PutBackDue)
 				.expect(Locator.text("Reverted. 1 block changed since was left as it is."))
 				.toExist()
 				// comparing an edit whose text cannot be read: the failure is what is said now
 				.click(HtmlLocator.role("button", { name: /· Ada$/u }))
-				.expectExact(ReadDocVersion.make({ id: "doc_a", digest: "now" }).pipe(asked))
+				.expectHas(ReadDocVersion.make({ id: "doc_a", digest: "now" }).pipe(asked))
 				.fail(ReadDocVersion, new Refused({ tag: "NotFound", message: "Gone." }))
 				.expect(Locator.text("That version couldn't be read. Try again in a moment."))
 				.toExist()
@@ -205,12 +321,13 @@ describe("a doc's details", () => {
 				.toBeAbsent()
 				// and the next ask takes the failure down
 				.click(HtmlLocator.role("button", { name: /· Ben$/u }))
-				.expectExact(ReadDocVersion.make({ id: "doc_a", digest: "then" }).pipe(asked))
+				.expectHas(ReadDocVersion.make({ id: "doc_a", digest: "then" }).pipe(asked))
 				.expect(Locator.text("That version couldn't be read. Try again in a moment."))
 				.toBeAbsent()
 				.resolve(ReadDocVersion, "One.\n\nTwo, as it was.\n\nThree.\n")
-				.expectExact(ReadDocVersion.make({ id: "doc_a", digest: "first" }).pipe(asked))
+				.expectHas(ReadDocVersion.make({ id: "doc_a", digest: "first" }).pipe(asked))
 				.resolve(ReadDocVersion, "One.\n\nTwo.\n\nThree.\n")
+				.resolve(PutBackDue, DetailsMessage.PutBackDue({ seq: 1 }))
 		})
 	})
 })
