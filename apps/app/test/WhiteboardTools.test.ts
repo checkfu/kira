@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { canvasState } from "../src/ui/uicontext/components/canvas/Editor.ts"
-import { withTool } from "../src/whiteboard/Tools.ts"
+import { undoTitle, withTool } from "../src/whiteboard/Tools.ts"
 
 // What picking a tool does to a whiteboard's canvas.
 
@@ -40,5 +40,15 @@ describe("picking a whiteboard tool", () => {
 		const next = withTool(picked, "arrow")
 		assert.strictEqual(next.shapes, picked.shapes)
 		assert.strictEqual(next.history, picked.history)
+	})
+})
+
+describe("the Undo button's own words", () => {
+	it("say why it is dead once someone else's change let this person's steps go", () => {
+		assert.strictEqual(undoTitle(false, false), "Undo")
+		assert.strictEqual(undoTitle(false, true), "Undo")
+		assert.include(undoTitle(true, false), "someone else changed the board")
+		// a step of their own since: it is just Undo again
+		assert.strictEqual(undoTitle(true, true), "Undo")
 	})
 })

@@ -16,3 +16,13 @@ export const withTool = (canvas: CanvasState, tool: CanvasTool): CanvasState => 
 	tool,
 	selection: KEEPS.has(tool) ? canvas.selection : [],
 })
+
+/**
+ * What the Undo button says of itself. A person's steps are let go when someone else changes
+ * the board (going back to a whole earlier scene would take the other's work away); a button
+ * gone dead for that says so, until there is a step of theirs to take back again.
+ */
+export const undoTitle = (letGo: boolean, can: boolean): string =>
+	letGo && !can
+		? "Undo: someone else changed the board, so there is no step of yours to take back"
+		: "Undo"
