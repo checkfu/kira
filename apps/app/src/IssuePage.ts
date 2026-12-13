@@ -13,6 +13,8 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { Kbd } from "./ui/uicontext/components/Kbd.ts"
 import { quiet } from "./QuietRow.ts"
 import { record, recordActions, recordButton, RecordLayout } from "./RecordPage.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -77,6 +79,13 @@ import { FollowButton } from "./Follow.ts"
 import { IssueRemoval } from "./issue/Removal.ts"
 import { SubIssues } from "./issue/SubIssues.ts"
 
+/** What an issue in Triage can become, each with its key, in the order its bar offers them. */
+const TRIAGE_MOVES = [
+	{ key: "1", move: "accept", label: "Accept", does: "Into the backlog" },
+	{ key: "2", move: "decline", label: "Decline", does: "Canceled" },
+	{ key: "3", move: "duplicate", label: "Mark duplicate", does: "Of another issue" },
+] as const
+
 /**
  * Back to where the issue was opened from: the list, the inbox, a doc. Opened straight from its
  * address, with nothing before it here, it goes to the issue list.
@@ -86,6 +95,8 @@ const leaveIssue = BackOr.make({ href: AppRoute.print(AppRoute.Issues()) })
 export const IssuePageMessage = UiSchema.TaggedEnum({
 	/** Escape, with nothing open and nothing being typed: back to where the issue was opened from */
 	PressedEscape: {},
+	/** a move out of Triage: into the backlog, declined (canceled), or a duplicate of another issue */
+	Triaged: { move: Schema.Literals(["accept", "decline", "duplicate"]) },
 	Left: {},
 	TypedTitle: { id: Schema.String, title: Schema.String },
 	ChangedTitle: { id: Schema.String, title: Schema.String },
@@ -111,6 +122,33 @@ type IssuePageMessage = typeof IssuePageMessage.Type
 /** A page too narrow for its properties beside it. */
 
 const styles = stylex.create({
+	// an issue in Triage: what it can become, on one line above its title
+	triage: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		gap: 8,
+		paddingBlock: 8,
+		paddingInline: 12,
+		marginBlockEnd: 12,
+		borderRadius: 8,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: color.raised,
+	},
+	// on a narrow screen it heads its own line and the moves share the next
+	triageSays: {
+		flexBasis: { default: "auto", "@media (max-width: 520px)": "100%" },
+		marginInlineEnd: "auto",
+		fontSize: text.base,
+		color: color.muted,
+	},
+	triageMove: { gap: 6 },
+	// a touch screen has no keys to press
+	triageKey: {
+		display: { default: "inline-flex", "@media (hover: none) and (pointer: coarse)": "none" },
+	},
 	description: { fontSize: text.body, lineHeight: 1.6, minHeight: 120 },
 
 	link: { color: color.fg, textDecoration: { default: "none", ":hover": "underline" } },
@@ -205,6 +243,11 @@ export const IssuePage = Html.component({
 						message: IssuePageMessage.OpenedPicker({ key: field }),
 					})),
 					{ key: "Escape", message: IssuePageMessage.PressedEscape() },
+					// out of Triage, as its bar offers them; on an issue not in Triage they do nothing
+					...TRIAGE_MOVES.map(({ key, move }) => ({
+						key,
+						message: IssuePageMessage.Triaged({ move }),
+					})),
 				]),
 		],
 		update: ($, message) => {
@@ -230,6 +273,15 @@ export const IssuePage = Html.component({
 					return { ...t, [id]: rest }
 				}
 			return IssuePageMessage.match(message, {
+				Triaged: ({ move }) => {
+					const shown = Option.getOrUndefined(issueOf($.queries.detail))
+					if (shown === undefined || shown.status !== "triage") {
+						return $.model
+					}
+					return move === "duplicate"
+						? $.evolve({ picker: openPicker("original") })
+						: save(shown.id, { status: move === "accept" ? "backlog" : "canceled" })
+				},
 				PressedEscape: () => $.run(leaveIssue.pipe(Command.as(IssuePageMessage.Left()))),
 				Left: () => $.model,
 				TypedTitle: ({ id, title }) => typed(id, { title }),
@@ -467,6 +519,22 @@ const issueView = (
 				h.p
 					.attrs(sx(record.archived))
 					.children("Duplicate of ", refLink(h, prefix, links.original)),
+			issue.status === "triage" &&
+				h.div
+					.key("triage")
+					.attrs({ role: "group", "aria-label": "Triage", ...sx(styles.triage) })
+					.children(
+						h.span.attrs(sx(styles.triageSays)).children("In Triage"),
+						...TRIAGE_MOVES.map(({ key, move, label }) =>
+							Button(h, { size: "sm", emphasis: "outline", style: styles.triageMove })
+								.key(move)
+								.on("click", IssuePageMessage.Triaged({ move }))
+								.children(
+									label,
+									h.span.attrs(sx(styles.triageKey)).children(Kbd(h, key, { size: "sm" })),
+								),
+						),
+					),
 			h.textarea
 				.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
 				.value(model.typing[issue.id]?.title ?? issue.title)

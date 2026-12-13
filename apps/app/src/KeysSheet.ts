@@ -42,6 +42,9 @@ export const ON_AN_ISSUE: ReadonlyArray<KeymapEntry> = [
 		does: `Change its ${FIELD_NAMES[field]}`,
 	})),
 	{ keys: ["escape"], does: "Back to where you opened it from" },
+	{ keys: ["1"], does: "In Triage: accept it into the backlog" },
+	{ keys: ["2"], does: "In Triage: decline it" },
+	{ keys: ["3"], does: "In Triage: mark it a duplicate" },
 ]
 
 const styles = stylex.create({
