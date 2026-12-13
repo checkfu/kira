@@ -74,3 +74,26 @@ export const filedOn = (at: number, now = new Date()) => {
 /** A moment's day in full: "Mar 31, 2027". */
 export const fullDay = (at: number) =>
 	new Date(at).toLocaleDateString(undefined, { dateStyle: "medium" })
+
+/** Whether two moments fall on one day, here. */
+export const sameDay = (a: number, b: number) =>
+	new Date(a).toDateString() === new Date(b).toDateString()
+
+/** Where a day begins in a conversation: "Today", "Yesterday", "Monday, December 7", with the year when it isn't this one. */
+export const dayHeading = (at: number, now: number | null) => {
+	if (now !== null && sameDay(at, now)) {
+		return "Today"
+	}
+	if (now !== null && sameDay(at, now - DAY)) {
+		return "Yesterday"
+	}
+	const date = new Date(at)
+	return date.toLocaleDateString(undefined, {
+		weekday: "long",
+		month: "long",
+		day: "numeric",
+		...(now !== null && date.getFullYear() === new Date(now).getFullYear()
+			? {}
+			: { year: "numeric" }),
+	})
+}

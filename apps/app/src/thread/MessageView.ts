@@ -33,6 +33,25 @@ const styles = stylex.create({
 	// the toolbar floats over its top edge where a pointer can hover
 	message: { position: "relative", display: "flex", gap: 8, alignItems: "flex-start" },
 	reply: { marginInlineStart: 24 },
+	// a message that follows its author's last one sits close under it
+	follows: { marginBlockStart: -8 },
+	edited: { order: 1, fontSize: 12 },
+	gutter: {
+		flexShrink: 0,
+		inlineSize: 20,
+		paddingBlockStart: 3,
+		display: "flex",
+		justifyContent: "flex-end",
+		whiteSpace: "nowrap",
+		fontSize: 10,
+		fontVariantNumeric: "tabular-nums",
+		color: color.muted,
+		opacity: {
+			default: 0,
+			[stylex.when.ancestor(":hover")]: 1,
+			[stylex.when.ancestor(":focus-within")]: 1,
+		},
+	},
 	content: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flexGrow: 1 },
 	meta: { display: "flex", gap: 8, alignItems: "baseline" },
 	author: { fontWeight: 500 },
@@ -185,6 +204,19 @@ const filesView = (h: Html.H<ThreadMessage>, files: ReadonlyArray<StoredFile>) =
 	)
 }
 
+/** A moment's time of day as short as the locale writes it: "10:42", with no "AM". */
+const clockOf = (at: number) =>
+	new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" })
+		.formatToParts(at)
+		.filter(
+			(part) =>
+				part.type === "hour" ||
+				part.type === "minute" ||
+				(part.type === "literal" && part.value.trim() !== ""),
+		)
+		.map((part) => part.value)
+		.join("")
+
 export const messageView = (
 	h: Html.H<ThreadMessage>,
 	message: Message,
@@ -193,6 +225,8 @@ export const messageView = (
 	canReply: boolean,
 	/** on a doc's comment thread: whether it is settled; undefined where a thread is never settled */
 	resolved?: boolean,
+	/** said by the same person just after their last message: it reads as one with it, without its own head */
+	follows = false,
 ) => {
 	const mine = me !== undefined && message.by === me
 	const author = nameOf(actors, message.author)
@@ -207,24 +241,39 @@ export const messageView = (
 			// a link to a thread lands on it
 			id: messageAnchor(message.id),
 			"aria-label": `${author}'s message`,
-			...sx(stylex.defaultMarker(), styles.message, isReply && styles.reply),
+			...sx(
+				stylex.defaultMarker(),
+				styles.message,
+				isReply && styles.reply,
+				follows && styles.follows,
+			),
 		})
 		.children(
-			Avatar(h, { id: message.author, name: author }, 20),
+			follows
+				? // the time it was said, where the avatar would be, while the pointer or focus is on it
+					h.time
+						.attrs({ dateTime: new Date(message.createdAt).toISOString(), ...sx(styles.gutter) })
+						.children(clockOf(message.createdAt))
+				: Avatar(h, { id: message.author, name: author }, 20),
 			h.div.attrs(sx(styles.content)).children(
-				h.div
-					.attrs(sx(styles.meta))
-					.children(
-						h.span
-							.attrs(sx(styles.author))
-							.children(via === null ? author : `${author} via ${via}`),
-						h.span
-							.attrs(sx(styles.muted))
-							.children(
-								`${ago(message.createdAt, now)}${message.editedAt !== null && !message.archived ? " · edited" : ""}`,
-							),
-						message.outside === true && OutsideMark(h),
-					),
+				!follows &&
+					h.div
+						.attrs(sx(styles.meta))
+						.children(
+							h.span
+								.attrs(sx(styles.author))
+								.children(via === null ? author : `${author} via ${via}`),
+							h.span
+								.attrs(sx(styles.muted))
+								.children(
+									`${ago(message.createdAt, now)}${message.editedAt !== null && !message.archived ? " · edited" : ""}`,
+								),
+							message.outside === true && OutsideMark(h),
+						),
+				follows &&
+					message.editedAt !== null &&
+					!message.archived &&
+					h.span.attrs(sx(styles.muted, styles.edited)).children("edited"),
 				message.archived
 					? h.p.attrs(sx(styles.body, styles.muted)).children("This message was retracted.")
 					: editing?.id === message.id

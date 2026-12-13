@@ -35,7 +35,7 @@ import { STEER, STEER_MODES, steerableOf } from "./thread/Steer.ts"
 import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
-import { ago } from "./Dates.ts"
+import { ago, dayHeading, sameDay } from "./Dates.ts"
 import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { accepted, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
@@ -132,6 +132,18 @@ const styles = stylex.create({
 	},
 	chatViewport: { flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 	chatList: { display: "flex", flexDirection: "column", gap: 12, paddingBlock: 12 },
+	// where a day begins in a channel
+	day: {
+		display: "flex",
+		alignItems: "center",
+		gap: 12,
+		marginBlock: 4,
+		fontSize: 12,
+		fontWeight: 500,
+		color: color.muted,
+	},
+	dayRule: { flexGrow: 1, blockSize: 1, backgroundColor: color.line },
+	dayName: { flexShrink: 0 },
 	chatDock: {
 		display: "flex",
 		flexDirection: "column",
@@ -182,6 +194,9 @@ interface Dated<A> {
 	readonly at: number
 	readonly view: () => ReadonlyArray<A>
 }
+/** How soon after a person's last message their next one reads as part of it. */
+const FOLLOWS_WITHIN = 5 * 60_000
+
 const byTime = <A, B>(
 	said: ReadonlyArray<Dated<A>>,
 	lines: ReadonlyArray<Dated<B>>,
@@ -773,10 +788,40 @@ export const ThreadPanel = Html.component({
 					h.span.attrs(sx(styles.replyAt)).children(`Last reply ${ago(last.createdAt, shown.now)}`),
 				)
 		}
-		const said = top.flatMap((first) => [
-			messageView(h, first, shown, false, !h.props.archived),
-			threadRow(first),
-		])
+		// a channel reads as a conversation: a line where each day begins, and a person's messages
+		// in a row, close together, read as one under their name
+		const said = top.flatMap((first, index) => {
+			const before = top[index - 1]
+			const newDay = before === undefined || !sameDay(before.createdAt, first.createdAt)
+			const follows =
+				before !== undefined &&
+				!newDay &&
+				before.author === first.author &&
+				before.by === first.by &&
+				first.createdAt - before.createdAt < FOLLOWS_WITHIN &&
+				!before.archived &&
+				!first.archived &&
+				before.outside !== true &&
+				first.outside !== true &&
+				repliesTo(before.id).length === 0
+			return [
+				newDay &&
+					h.div
+						.key(`day:${first.id}`)
+						.attrs({
+							role: "separator",
+							"aria-label": dayHeading(first.createdAt, shown.now),
+							...sx(styles.day),
+						})
+						.children(
+							h.span.attrs(sx(styles.dayRule)),
+							h.span.attrs(sx(styles.dayName)).children(dayHeading(first.createdAt, shown.now)),
+							h.span.attrs(sx(styles.dayRule)),
+						),
+				messageView(h, first, shown, false, !h.props.archived, undefined, follows),
+				threadRow(first),
+			]
+		})
 		const replyCount = replyingTo === undefined ? 0 : repliesTo(replyingTo.id).length
 		// the open thread, beside the channel: its first message, its replies, and a reply composer
 		const pane =
