@@ -738,6 +738,23 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			case "WhiteboardRemove": {
 				const given = decode(Acts.WhiteboardRemove.input, input)
 				const whiteboard = findWhiteboard(given.whiteboard)
+				// what a person drew does not come back once taken off, so an agent takes off only
+				// the plain shapes it can draw again; the same call sent again is the step it was
+				if (board.records.ran(key) === undefined) {
+					for (const shape of given.shapes) {
+						for (const each of board.whiteboards.inside(whiteboard.id, shape)) {
+							const kind = board.whiteboards.shape(whiteboard.id, each)?.["kind"]
+							if (!isDoorKind(kind)) {
+								throw refusal(
+									"NotAllowedHere",
+									each === shape
+										? `The shape ${shape} is a ${String(kind)}: that kind is a person's to take off the whiteboard, since it could not be brought back.`
+										: `The shape ${shape} holds ${each}, a ${String(kind)}: that kind is a person's to take off the whiteboard, since it could not be brought back.`,
+								)
+							}
+						}
+					}
+				}
 				board.whiteboards.change(
 					whiteboard.id,
 					[{ _tag: "Remove", ids: given.shapes }],

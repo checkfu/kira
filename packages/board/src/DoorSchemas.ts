@@ -1067,7 +1067,7 @@ export const Acts = {
 		}),
 	},
 	WhiteboardDraw: {
-		does: `Draw shapes on a whiteboard, on top of what is there, in the order given: rect, ellipse, diamond, text and sticky by x, y, w and h; line and arrow by from and to, each a point and, to attach that end, the id of a shape. text is the words in a text or a sticky note, or a label inside a shape; fill and stroke are CSS colors. With into, a shape goes inside that frame or group. Give a shape an id to name it in later calls: one already on the whiteboard is refused, and WhiteboardEdit changes a shape that is there. At most ${DRAW_SHAPES} shapes a call, ${SHAPE_BYTES / 1024} KB a shape and ${SHAPES} a whiteboard. All are drawn or none. The step shows in the whiteboard's history, but Undo does not take it back yet: remove what you drew with WhiteboardRemove.`,
+		does: `Draw shapes on a whiteboard, on top of what is there, in the order given: rect, ellipse, diamond, text and sticky by x, y, w and h; line and arrow by from and to, each a point and, to attach that end, the id of a shape. text is the words in a text or a sticky note, or a label inside a shape; fill and stroke are colors as #RRGGBB; left out, a shape is drawn as the whiteboard draws its own (dark ink, a yellow sticky note). With into, a shape goes inside that frame or group. Give a shape an id to name it in later calls: one already on the whiteboard is refused, and WhiteboardEdit changes a shape that is there. At most ${DRAW_SHAPES} shapes a call, ${SHAPE_BYTES / 1024} KB a shape and ${SHAPES} a whiteboard. All are drawn or none. The step shows in the whiteboard's history, but Undo does not take it back yet: remove what you drew with WhiteboardRemove.`,
 		input: Schema.Struct({
 			whiteboard: DocId,
 			shapes: Schema.Array(DoorShape).check(Schema.isMinLength(1), Schema.isMaxLength(DRAW_SHAPES)),
@@ -1082,7 +1082,7 @@ export const Acts = {
 		}),
 	},
 	WhiteboardRemove: {
-		does: "Take shapes off a whiteboard, each with everything inside it. One already gone is passed over. Undo does not bring them back yet: read them with get first if they may be wanted again.",
+		does: "Take shapes off a whiteboard, each with everything inside it. Only a rect, ellipse, diamond, text, sticky, line or arrow, and only when everything inside it is one too: pen strokes, pictures, frames and groups are a person's to take off, since Undo does not bring a shape back yet. One already gone is passed over. Read the shapes with get first if they may be wanted again.",
 		input: Schema.Struct({
 			whiteboard: DocId,
 			shapes: Schema.Array(Schema.String).check(

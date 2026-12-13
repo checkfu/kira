@@ -28,8 +28,8 @@ const REACH = 1_000_000
 
 const Place = Schema.Finite.check(Schema.isBetween({ minimum: -REACH, maximum: REACH }))
 const Size = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: REACH }))
-const Color = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64)).annotate({
-	description: 'A CSS color, such as "#1F6FEB"',
+const Color = Schema.String.check(Schema.isPattern(/^#[0-9a-fA-F]{6}$/u)).annotate({
+	description: 'A color as #RRGGBB, such as "#1F6FEB"',
 })
 const ShapeId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64))
 
@@ -87,7 +87,7 @@ const NAMES = new Map<string, string>([
 	["ellipse", "Ellipse"],
 	["diamond", "Diamond"],
 	["text", "Text"],
-	["sticky", "Sticky note"],
+	["sticky", "Sticky"],
 	["line", "Line"],
 	["arrow", "Arrow"],
 ])
@@ -119,7 +119,7 @@ const endOf = (end: {
 })
 
 /** A color as the one paint of a shape's fills or strokes. */
-const paint = (id: string, slot: string, color: string) => [{ id: `${id}-${slot}`, color }]
+const paint = (id: string, slot: "f" | "s", color: string) => [{ id: `${id}-${slot}`, color }]
 
 /**
  * The fields a set of an agent's values writes on a shape of this kind, as the screen keeps
@@ -162,11 +162,51 @@ const written = (id: string, kind: string, set: DoorShapeEdit, whole: boolean): 
 		...(set.w === undefined ? {} : { w: set.w }),
 		...(set.h === undefined ? {} : { h: set.h }),
 		...(set.text === undefined ? {} : { text: set.text }),
-		...(set.fill === undefined ? {} : { fills: paint(id, "fill", set.fill) }),
-		...(set.stroke === undefined ? {} : { strokes: paint(id, "stroke", set.stroke) }),
+		...(set.fill === undefined ? {} : { fills: paint(id, "f", set.fill) }),
+		...(set.stroke === undefined ? {} : { strokes: paint(id, "s", set.stroke) }),
 		...(set.from === undefined || set.to === undefined
 			? {}
 			: { from: endOf(set.from), to: endOf(set.to), ...boxOf(set.from, set.to) }),
+	}
+}
+
+/** The ink a shape is drawn in when none is given. */
+const INK = "#1E1E1E"
+
+/** A sticky note's paper when none is given. */
+const PAPER = "#FFEC99"
+
+/** The hand the whiteboard writes in. */
+const HAND =
+	'"Comic Neue", "Chalkboard SE", "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive'
+
+const font = (size: number, lineHeight: number) => ({
+	family: HAND,
+	size,
+	weight: 400,
+	lineHeight,
+	letterSpacing: 0,
+	align: "left",
+})
+
+/**
+ * What a new shape of a kind has before the agent's own values: what the screen gives one it
+ * draws itself, so a shape from the door looks like any other.
+ */
+const startsWith = (id: string, kind: DoorKind): Shape => {
+	switch (kind) {
+		case "rect":
+			return { fills: [], strokes: paint(id, "s", INK), strokeWidth: 2, dash: "solid", radius: 8 }
+		case "ellipse":
+		case "diamond":
+			return { fills: [], strokes: paint(id, "s", INK), strokeWidth: 2, dash: "solid" }
+		case "text":
+			return { text: "", fills: paint(id, "f", INK), font: font(20, 1.4) }
+		case "sticky":
+			return { text: "", fills: paint(id, "f", PAPER), font: font(18, 1.35) }
+		case "line":
+		case "arrow":
+			return { strokes: paint(id, "s", INK), strokeWidth: 2, dash: "solid" }
 	}
 }
 
@@ -178,6 +218,7 @@ export const shapeFromDoor = (id: string, drawn: DoorShape): Shape => {
 		kind,
 		parent: into ?? null,
 		name: NAMES.get(kind) ?? kind,
+		...startsWith(id, kind),
 		...written(id, kind, set, true),
 	}
 }

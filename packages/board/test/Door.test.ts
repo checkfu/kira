@@ -1458,13 +1458,13 @@ describe("the door", () => {
 			input: {
 				whiteboard: id,
 				shapes: [
-					{ id: "start", kind: "rect", x: 0, y: 0, w: 120, h: 60, text: "Start", fill: "#EEF" },
+					{ id: "start", kind: "rect", x: 0, y: 0, w: 120, h: 60, text: "Start", fill: "#EEEEFF" },
 					{ id: "note", kind: "sticky", x: 300, y: 0, w: 160, h: 160, text: "Ask Bea" },
 					{
 						kind: "arrow",
 						from: { x: 120, y: 30, shape: "start" },
 						to: { x: 300, y: 80, shape: "note" },
-						stroke: "#333",
+						stroke: "#333333",
 					},
 				],
 			},
@@ -1488,8 +1488,22 @@ describe("the door", () => {
 			w: 120,
 			h: 60,
 			text: "Start",
-			fills: [{ id: "start-fill", color: "#EEF" }],
+			fills: [{ id: "start-f", color: "#EEEEFF" }],
+			// what the screen gives a rectangle it draws itself
+			strokes: [{ id: "start-s", color: "#1E1E1E" }],
+			strokeWidth: 2,
+			dash: "solid",
+			radius: 8,
 		})
+		// a sticky note has its paper and its hand, an arrow its ink
+		assert.deepStrictEqual(
+			[shapes[1]?.["name"], shapes[1]?.["fills"]],
+			["Sticky", [{ id: "note-f", color: "#FFEC99" }]],
+		)
+		assert.deepInclude(shapes[1]?.["font"], { size: 18, lineHeight: 1.35, align: "left" })
+		assert.deepStrictEqual(shapes[2]?.["strokes"], [
+			{ id: `${String(shapes[2]?.["id"])}-s`, color: "#333333" },
+		])
 		const arrow = shapes[2] ?? {}
 		// a line's box follows its ends
 		assert.deepStrictEqual(
@@ -1506,11 +1520,11 @@ describe("the door", () => {
 
 		const edit = (shape: string, set: DoorShapeEdit, key: string) =>
 			act({ command: "WhiteboardEdit", input: { whiteboard: id, shape, set }, key }, call)
-		edit("start", { x: 10, fill: "#FED", name: "Begin" }, "e")
+		edit("start", { x: 10, fill: "#FFEEDD", name: "Begin" }, "e")
 		const start = get({ doc: id }, call).doc?.shapes?.[0] ?? {}
 		assert.deepStrictEqual(
 			[start["x"], start["y"], start["name"], start["text"], start["fills"]],
-			[10, 0, "Begin", "Start", [{ id: "start-fill", color: "#FED" }]],
+			[10, 0, "Begin", "Start", [{ id: "start-f", color: "#FFEEDD" }]],
 		)
 		// a shape is placed by its box, a line by its ends
 		assert.strictEqual(refusedBy(() => edit(String(arrow["id"]), { x: 5 }, "e2"))?.tag, "BadInput")
@@ -1548,6 +1562,30 @@ describe("the door", () => {
 		const theirs = refusedBy(() => edit("ink", { x: 5 }, "e6"))
 		assert.strictEqual(theirs?.tag, "NotAllowedHere")
 		assert.include(theirs?.message ?? "", "is a draw")
+
+		// nor may an agent take off what could not come back: a person's ink, or a shape holding some
+		const remove = (shapes: ReadonlyArray<string>, key: string) =>
+			act({ command: "WhiteboardRemove", input: { whiteboard: id, shapes }, key }, call)
+		const inked = refusedBy(() => remove(["start", "ink"], "r1"))
+		assert.strictEqual(inked?.tag, "NotAllowedHere")
+		assert.include(inked?.message ?? "", "The shape ink is a draw")
+		board.whiteboards.change(
+			id,
+			[{ _tag: "Reparent", ids: ["ink"], parent: "start", before: null }],
+			person(ADA, 31),
+			"nest",
+		)
+		const holding = refusedBy(() => remove(["start"], "r2"))
+		assert.strictEqual(holding?.tag, "NotAllowedHere")
+		assert.include(holding?.message ?? "", "The shape start holds ink, a draw")
+		assert.strictEqual(refusedBy(() => remove(["group"], "r3"))?.tag, "NotAllowedHere")
+		assert.strictEqual(get({ doc: id }, call).doc?.shapes?.length, 5)
+		board.whiteboards.change(
+			id,
+			[{ _tag: "Reparent", ids: ["ink"], parent: null, before: null }],
+			person(ADA, 32),
+			"unnest",
+		)
 
 		// into a group, then under another on the board
 		act(

@@ -277,6 +277,22 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 			return { shapes: under(TOP), mark: found.canvas }
 		},
 
+		/** The ids of a shape and of everything inside it, however deep; none when it is not there. */
+		inside: (id: string, shape: string): ReadonlyArray<string> => {
+			file(id)
+			const under = new Map<string, Array<string>>()
+			const here = new Set<string>()
+			for (const row of placed(id)) {
+				here.add(row.id)
+				under.set(row.parent ?? TOP, [...(under.get(row.parent ?? TOP) ?? []), row.id])
+			}
+			const all = (each: string): ReadonlyArray<string> => [
+				each,
+				...(under.get(each) ?? []).flatMap(all),
+			]
+			return here.has(shape) ? all(shape) : []
+		},
+
 		/** One shape of a whiteboard as it is kept, if it is there. */
 		shape: (id: string, shape: string): Shape | undefined => {
 			file(id)
