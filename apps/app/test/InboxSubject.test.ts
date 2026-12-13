@@ -85,10 +85,10 @@ describe("what an inbox row opens", () => {
 			const page = yield* HtmlPlay.make(stage(String(notice?.id)), {})
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Open general" }))
-				.toHaveAttribute("href", "/chat/c1#message-m1")
+				.toHaveAttribute("href", "/chat/c1?thread=m1#message-m1")
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Open on its own" }))
-				.toHaveAttribute("href", "/chat/c1#message-m1")
+				.toHaveAttribute("href", "/chat/c1?thread=m1#message-m1")
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })

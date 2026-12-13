@@ -314,7 +314,10 @@ export const app = createApp({
 			case "Threads":
 				return ThreadsPage(h, { key: "threads", props: {} })
 			case "Channel":
-				return ChatPage(h, { key: `chat:${route.params.id}`, props: { id: route.params.id } })
+				return ChatPage(h, {
+					key: `chat:${route.params.id}`,
+					props: { id: route.params.id, thread: route.search.thread ?? null },
+				})
 			case "Automations":
 				return AutomationsPage(h, { key: "automations", props: {} })
 			case "AutomationRuns":

@@ -8,7 +8,7 @@ import { channelName } from "./Chat.ts"
 import { ago } from "./Dates.ts"
 import { actorsOf, BotNames, Bots, nameOf, People, ThreadsMine } from "./Kira.ts"
 import { nowOf, nowSource } from "./Now.ts"
-import { channelHref, chatHref, messageAnchor } from "./routes.ts"
+import { channelAtHref, chatHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -113,7 +113,7 @@ export const ThreadsPage = Html.component({
 									.children(
 										h.a
 											.attrs({
-												href: `${channelHref(thread.channel)}#${messageAnchor(thread.top)}`,
+												href: channelAtHref(thread.channel, thread.top),
 												...sx(styles.row),
 											})
 											.children(

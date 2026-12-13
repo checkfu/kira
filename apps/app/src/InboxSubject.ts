@@ -10,6 +10,7 @@ import { ErrorPage } from "./ErrorPage.ts"
 import {
 	AppRoute,
 	atMessage,
+	channelAtHref,
 	channelHref,
 	docHref,
 	errorHref,
@@ -119,8 +120,13 @@ export const InboxSubject = Html.component({
 										? projectHref(notice.subject)
 										: (notice.path ?? undefined)
 		// on its own page too, it opens at the message behind it
+		// (in a channel, with the message's thread beside it)
 		const href =
-			page === undefined || notice === undefined ? undefined : `${page}${atMessage(notice.message)}`
+			page === undefined || notice === undefined
+				? undefined
+				: notice.subjectType === "channel" && notice.message !== null
+					? channelAtHref(notice.subject, notice.message)
+					: `${page}${atMessage(notice.message)}`
 		return h.div.attrs(sx(styles.panel)).children(
 			h.div.attrs(sx(styles.head)).children(
 				h.span

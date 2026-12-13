@@ -20,7 +20,14 @@ import {
 import { NotLoaded } from "./NotLoaded.ts"
 import { excerpt } from "./Search.ts"
 import type { Failure } from "./kira/Client.ts"
-import { AppRoute, channelHref, messageAnchor, projectHref, threadsHref } from "./routes.ts"
+import {
+	AppRoute,
+	channelAtHref,
+	channelHref,
+	messageAnchor,
+	projectHref,
+	threadsHref,
+} from "./routes.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -99,7 +106,7 @@ const FOUND = 20
 const chatPlace = (message: MessageFound) =>
 	message.homeType === "channel"
 		? {
-				href: `${channelHref(message.home)}#${messageAnchor(message.id)}`,
+				href: channelAtHref(message.home, message.id),
 				where: `# ${message.homeTitle}`,
 			}
 		: message.homeType === "project"
