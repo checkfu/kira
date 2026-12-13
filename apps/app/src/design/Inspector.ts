@@ -159,6 +159,8 @@ const TEXT_STYLE_WORDS = {
 export interface InspectorTo<M> {
 	readonly named: (name: string) => M
 	readonly wrote: (content: string) => M
+	/** the words for a text as they are typed, before they are written */
+	readonly typed: (content: string) => M
 	/** the properties take the value; "" clears them */
 	readonly styled: (props: ReadonlyArray<string>, value: string) => M
 	/** the selected layer takes each property's value, in one edit; "" clears one */
@@ -241,6 +243,8 @@ export const Inspector = <M>(
 	options: {
 		readonly layer: Layer | undefined
 		readonly locked: boolean
+		/** the words being typed for a text, kept by the page until they are written */
+		readonly typing: { readonly layer: string; readonly words: string } | null
 		/** the color property whose picker is open */
 		readonly picking: string | null
 		/** the page shown: its name is changed here while no layer is selected */
@@ -1049,8 +1053,10 @@ export const Inspector = <M>(
 					Textarea(h, { style: styles.control })
 						.key(`${layer.id}:content:${layer.content}`)
 						.attrs({ rows: "3", disabled: locked ? "" : undefined })
-						// a text area shows its value, not its value attribute
-						.value(layer.content)
+						// what is being typed, kept by the page: a text area shows its value, and every
+						// drawing of the page puts it back, so the value follows the typing
+						.value(options.typing?.layer === layer.id ? options.typing.words : layer.content)
+						.on("input", ({ value }) => to.typed(value))
 						.on("change", ({ value }) => to.wrote(value)),
 				),
 		),

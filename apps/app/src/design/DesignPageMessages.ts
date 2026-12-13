@@ -105,6 +105,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedOrder: { direction: Schema.Literals([1, -1]) },
 	Named: { name: Schema.String },
 	Wrote: { content: Schema.String },
+	/** the inspector's words for a text, as they are typed */
+	Typed: { content: Schema.String },
 	Styled: { props: Schema.Array(Schema.String), value: Schema.String },
 	Restyled: { styles: Schema.Array(Schema.Tuple([Schema.String, Schema.String])) },
 	ToggledComponent: {},
