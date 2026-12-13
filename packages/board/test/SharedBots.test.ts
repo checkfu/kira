@@ -1,4 +1,4 @@
-import { Result } from "effect"
+import { Result, Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
@@ -11,6 +11,8 @@ import type { RefusalTag } from "../src/Refused.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
+import { rows } from "../src/Sql.ts"
+import type { Sql } from "../src/Sql.ts"
 import { memory } from "./sqlite.ts"
 
 /**
@@ -22,6 +24,7 @@ import { memory } from "./sqlite.ts"
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
+const CY = "cy@example.com"
 const MAX = `agent_${"a".repeat(32)}`
 const CHAT = "chat_0123456789ab"
 const DAY = 1_800_000_000_000
@@ -29,8 +32,8 @@ const ada = (at: number): Actor => person(ADA, at)
 const ben = (at: number): Actor => person(BEN, at)
 
 /** Ada's bot Max, made on the host and shared; Ben has a chat with it and a key of his own. */
-const sharing = (keyed = true) => {
-	const board = makeBoard(memory())
+const sharing = (keyed = true, sql: Sql = memory()) => {
+	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.people.invite(BEN, ada(1))
 	board.people.join(BEN, "Ben", person(BEN, 1))
@@ -105,6 +108,68 @@ describe("a shared bot's keys", () => {
 			"NotFound",
 		)
 		assert.deepStrictEqual(board.hosted.chatsOf(BEN), [])
+	})
+
+	it("lets no one chat with it who isn't a member yet, invited or not", () => {
+		const board = sharing()
+		board.people.invite(CY, ada(6))
+		assert.strictEqual(
+			refusedAs(() =>
+				board.hosted.startChat({ id: "chat_0123456789ad", bot: MAX, text: "Hi" }, person(CY, 7)),
+			),
+			"NotYours",
+		)
+		assert.deepStrictEqual(board.hosted.keysWanted(10), [])
+	})
+
+	it("gives a teammate back a new key at their next chat, never the old one", () => {
+		const board = sharing()
+		board.removePerson(BEN, ada(10), "gone")
+		board.people.invite(BEN, ada(11))
+		board.people.join(BEN, "Ben", ben(12))
+		// back, but no key until they chat again, and the old one opens nothing
+		assert.strictEqual(board.hosted.byKey("digest_ben"), undefined)
+		assert.isFalse(board.bots.signedIn(BEN, MAX))
+		assert.deepStrictEqual(board.hosted.keysWanted(13), [])
+		board.hosted.startChat({ id: "chat_0123456789ae", bot: MAX, text: "Back" }, ben(13))
+		assert.deepStrictEqual(board.hosted.keysWanted(14), [{ bot: MAX, person: BEN }])
+		board.hosted.keyMade(MAX, BEN, { vault: "vlt_ben_2", keyDigest: "digest_ben_2" })
+		assert.deepStrictEqual(board.hosted.byKey("digest_ben_2"), { bot: MAX, person: BEN })
+		assert.strictEqual(board.hosted.byKey("digest_ben"), undefined)
+	})
+
+	it("is shared no longer once its person leaves: it answers no teammate, on any key", () => {
+		const sql = memory()
+		const board = sharing(true, sql)
+		board.removePerson(ADA, ben(10), "gone")
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({ shared: Schema.Int }),
+				"SELECT shared FROM hosted_bots WHERE bot = ?",
+				MAX,
+			),
+			[{ shared: 0 }],
+		)
+		assert.strictEqual(
+			refusedAs(() =>
+				board.hosted.startChat({ id: "chat_0123456789af", bot: MAX, text: "Hi" }, ben(11)),
+			),
+			// disconnected with its person: there is no bot to chat with
+			"NotFound",
+		)
+		assert.deepStrictEqual(board.hosted.keysWanted(12), [])
+		assert.deepStrictEqual(board.hosted.chatsOf(BEN), [])
+	})
+
+	it("keeps its trust its person's to set: a teammate can't raise it", () => {
+		const board = sharing()
+		board.bots.set(MAX, "trusted", false, ada(9))
+		assert.strictEqual(
+			refusedAs(() => board.bots.set(MAX, "trusted", true, ben(10))),
+			"NotYours",
+		)
+		assert.isFalse(board.bots.get(MAX)?.trusted)
 	})
 
 	// each drops the key at the board in the same write, and the door refuses it at once; the
@@ -394,6 +459,7 @@ describe("a shared bot at the door, in a teammate's chat", () => {
 			forAda: made.forAda,
 		}
 		const start = DAY + 1000
+		const trustedBefore = board.bots.get(MAX)?.trusted
 		const lastBefore = board.changesSince(0, 10_000, ADA).at(-1)?.seq ?? 0
 		const approvalsBefore = new Set(board.approvals.list(0, 100).map((one) => one.id))
 		const outcomes: Record<string, string> = {}
@@ -421,6 +487,8 @@ describe("a shared bot at the door, in a teammate's chat", () => {
 		const asked = board.approvals.list(0, 100).filter((one) => !approvalsBefore.has(one.id))
 		assert.isAbove(asked.length, 0)
 		assert.deepStrictEqual([...new Set(asked.map((one) => one.for))], [BEN])
+		// no command of a teammate's turn changes the bot's trust, which its person set
+		assert.strictEqual(board.bots.get(MAX)?.trusted, trustedBefore)
 		// and Ada's records the bot made for her still stand: undoing the teammate's session took none
 		assert.isTrue(board.standingBy(MAX, 0, start).some((line) => line.for === ADA))
 	})

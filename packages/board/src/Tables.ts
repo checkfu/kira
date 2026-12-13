@@ -1790,9 +1790,11 @@ CREATE TABLE hosted_bot_keys (
 	failure TEXT,
 	created_at INTEGER NOT NULL,
 	PRIMARY KEY (bot, person)
-);
+) STRICT;
+-- key_digest's UNIQUE is the door's look-up by key (byKey); this one is a person leaving's
+CREATE INDEX hosted_bot_keys_person ON hosted_bot_keys (person);
 -- the host's vault of a key that went: the server drops it there, then the row
-CREATE TABLE hosted_vaults_gone (vault TEXT PRIMARY KEY);
+CREATE TABLE hosted_vaults_gone (vault TEXT PRIMARY KEY) STRICT;
 CREATE TRIGGER hosted_bot_keys_gone BEFORE DELETE ON hosted_bot_keys
 WHEN old.vault IS NOT NULL BEGIN
 	INSERT OR IGNORE INTO hosted_vaults_gone (vault) VALUES (old.vault);
@@ -1809,8 +1811,12 @@ CREATE TRIGGER hosted_bot_keys_bot_disconnected AFTER UPDATE OF connected ON bot
 WHEN new.connected = 0 BEGIN
 	DELETE FROM hosted_bot_keys WHERE bot = old.id;
 END;
+-- a person who leaves takes their keys, and their bots are shared no longer: a bot whose person
+-- is gone answers no one. Back again, they share it again by choice, and teammates get new keys
 CREATE TRIGGER hosted_bot_keys_person_left AFTER UPDATE OF state ON people
 WHEN new.state != 'active' BEGIN
+	UPDATE hosted_bots SET shared = 0
+	WHERE shared = 1 AND bot IN (SELECT id FROM bots WHERE owner = old.email);
 	DELETE FROM hosted_bot_keys
 	WHERE person = old.email OR bot IN (SELECT id FROM bots WHERE owner = old.email);
 END;
