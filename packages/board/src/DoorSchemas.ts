@@ -1,4 +1,4 @@
-import { Result, Schema } from "effect"
+import { Result, Schema, SchemaAST } from "effect"
 import { Health } from "./Updates.ts"
 import { Definition, Problem } from "./Automations.ts"
 import { CHANGED_PATHS_MOST } from "./CodeFeed.ts"
@@ -1389,15 +1389,63 @@ export interface DoorCall {
 	) => string
 }
 
+/** A command's fields as a refusal names them: each one, and whether it may be left out. */
+export const fieldsOf = (
+	schema: Schema.Top,
+): ReadonlyArray<{ readonly name: string; readonly optional: boolean }> =>
+	SchemaAST.isObjects(schema.ast)
+		? schema.ast.propertySignatures.map((field) => ({
+				name: String(field.name),
+				optional: SchemaAST.isOptional(field.type),
+			}))
+		: []
+
+/** Names joined as a sentence says them: "a", "a and b", "a, b and c". */
+const listed = (names: ReadonlyArray<string>) =>
+	names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
+
+/** Each command by its input schema, to name it in a refusal. */
+let commandOf: ReadonlyMap<Schema.Top, string> | undefined
+
+/**
+ * Reads a command's input, or refuses it in words that name its fields: a field it does not take
+ * (a misnamed one), one it needs that is missing, and every field it takes, so an agent's next
+ * call is right without asking describe.
+ */
 export const decode = <S extends Schema.Codec<unknown, unknown>>(
 	schema: S,
 	input: unknown,
 ): S["Type"] => {
+	const fields = fieldsOf(schema)
+	const given = typeof input === "object" && input !== null ? Object.keys(input) : []
+	// a key no field has is refused even where the schema would let it by (one with no fields)
+	const unknown = SchemaAST.isObjects(schema.ast)
+		? given.filter((key) => !fields.some((field) => field.name === key))
+		: []
 	const result = Schema.decodeUnknownResult(schema)(input, { onExcessProperty: "error" })
-	if (Result.isFailure(result)) {
-		throw refusal("BadInput", `${result.failure.message}\n(describe lists what each command takes)`)
+	if (Result.isSuccess(result) && unknown.length === 0) {
+		return result.success
 	}
-	return result.success
+	commandOf ??= new Map(Object.entries(Acts).map(([name, act]) => [act.input, name]))
+	const command = commandOf.get(schema) ?? "This command"
+	const missing = fields.filter((field) => !field.optional && !given.includes(field.name))
+	const said =
+		unknown.length > 0
+			? `${command} takes no ${listed(unknown.map((key) => `"${key}"`))}.`
+			: missing.length > 0
+				? `${command} is missing ${listed(missing.map((field) => field.name))}.`
+				: Result.isFailure(result)
+					? result.failure.message
+					: ""
+	const needs = fields.filter((field) => !field.optional).map((field) => field.name)
+	const may = fields.filter((field) => field.optional).map((field) => field.name)
+	const takes =
+		fields.length === 0
+			? "It takes nothing: send an empty input."
+			: needs.length === 0
+				? `It may take ${listed(may)}.`
+				: `It needs ${listed(needs)}${may.length === 0 ? "" : `, and may take ${listed(may)}`}.`
+	throw refusal("BadInput", `${said}\n${takes}`)
 }
 
 /** Where a record shows, for an answer: an issue by its number, or a project by its id. */

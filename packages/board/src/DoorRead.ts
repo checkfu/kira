@@ -48,6 +48,10 @@ const pullRequestLine = ({ number, title, url, state, checks }: PullRequest): Pu
 
 const ISSUES_IN_A_PROJECT = 100
 const UPDATES_SHOWN = 5
+/** What get reads by, each field with what it names: said whenever a call names none of them. */
+export const GET_TAKES =
+	"key (an issue's key, such as KIR-12), project (a project's name), channel (a channel's name), doc (a doc's id), code (a coding session's id), automation (an automation's id), mentions: true (the messages that name you) or reviews: true (the pull requests waiting on a review)"
+
 export const projectSummaryOf = (project: ProjectListed, call: DoorCall): ProjectSummary => ({
 	name: project.title,
 	status: project.status,
@@ -647,7 +651,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		}
 		throw refusal(
 			"BadInput",
-			"Give an issue's key, a project's name, a channel's name, a doc's id, or a coding session's id, or ask for your mentions or the reviews.",
+			`get takes ${GET_TAKES}: give one.`,
 		)
 	}
 	return {

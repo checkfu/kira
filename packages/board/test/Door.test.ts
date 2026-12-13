@@ -1,7 +1,7 @@
 import { Result } from "effect"
 import type { DoorShapeEdit } from "../src/WhiteboardDoor.ts"
 import { assert, describe, it } from "vitest"
-import { Acts } from "../src/DoorSchemas.ts"
+import { Acts, COMMANDS, fieldsOf } from "../src/DoorSchemas.ts"
 import { makeBoard } from "../src/Board.ts"
 import { NO_HOST, SENT_TO_HOST } from "../src/CodeSessions.ts"
 import { memoryId } from "../src/Docs.ts"
@@ -10,6 +10,7 @@ import type { DoorCall } from "../src/Door.ts"
 import { person } from "../src/Values.ts"
 import { RefusalTag, refusal } from "../src/Refused.ts"
 import { memory } from "./sqlite.ts"
+import { GET_TAKES } from "../src/DoorRead.ts"
 
 const ADA = "ada@example.com"
 const CLAUDE = `agent_${"c".repeat(32)}`
@@ -3299,5 +3300,58 @@ describe("saying something more to a hosted session", () => {
 		assert.strictEqual(get({ code: "code_s" }, call).code?.state, "waiting")
 		board.code.finished("code_s", call.actor.at, "finished")
 		assert.strictEqual(get({ code: "code_s" }, call).code?.state, "ended")
+	})
+})
+
+describe("a call with a field misnamed or missing", () => {
+	it("every command's refusal names the field it does not take, and every field it takes", () => {
+		const { act, call } = door()
+		for (const command of COMMANDS) {
+			const fields = fieldsOf(Acts[command].input)
+			const refused = refusedBy(() =>
+				act({ command, input: { misnamed: "x" }, key: command }, call),
+			)
+			assert.strictEqual(refused?.tag, "BadInput", command)
+			assert.include(refused?.message, `${command} takes no "misnamed".`)
+			for (const field of fields) {
+				assert.include(refused?.message, field.name, `${command} names ${field.name}`)
+			}
+		}
+	})
+
+	it("a command missing what it needs is told which, and what it takes", () => {
+		const { act, call } = door()
+		assert.deepStrictEqual(
+			refusedBy(() => act({ command: "IssueRename", input: { title: "x" }, key: "r" }, call)),
+			{
+				tag: "BadInput",
+				message: "IssueRename is missing issue.\nIt needs issue and title, and may take was.",
+			},
+		)
+		assert.strictEqual(
+			refusedBy(() =>
+				act({ command: "IssueRename", input: { id: "KIR-1", title: "x" }, key: "r2" }, call),
+			)?.message.split("\n")[0],
+			'IssueRename takes no "id".',
+		)
+	})
+
+	it("get with none of its fields names each, with what it reads", () => {
+		const { get, call } = door()
+		const refused = refusedBy(() => get({}, call))
+		assert.strictEqual(refused?.tag, "BadInput")
+		assert.strictEqual(refused?.message, `get takes ${GET_TAKES}: give one.`)
+		for (const field of [
+			"key",
+			"project",
+			"channel",
+			"doc",
+			"code",
+			"automation",
+			"mentions",
+			"reviews",
+		]) {
+			assert.include(GET_TAKES, field)
+		}
 	})
 })
