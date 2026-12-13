@@ -167,6 +167,8 @@ describe("code sessions", () => {
 					told: 0,
 					woken_at: null,
 					ended_why: null,
+					asked_by: null,
+					thread: null,
 				}),
 			),
 		)
