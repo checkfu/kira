@@ -1,4 +1,6 @@
 import { makeBoard } from "@kira/board/Board"
+import type { Board } from "@kira/board/Board"
+import { runIn } from "@kira/board/CodeSessions"
 import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
@@ -38,6 +40,8 @@ const checkfuAnswering = (
 		readonly vaults?: ReadonlyArray<string> | undefined
 	}
 	const asked: Array<Asked> = []
+	/** The runs Kira asked the host to end. */
+	const ended: Array<string> = []
 	const start = (options: Asked) => {
 		const answer = answers[asked.length]
 		asked.push(options)
@@ -47,8 +51,10 @@ const checkfuAnswering = (
 	}
 	return {
 		asked,
+		ended,
 		checkfu: {
 			start,
+			end: (run: string) => Effect.sync(() => void ended.push(run)),
 			models: () => Effect.succeed(["first"]),
 			environments: () => Effect.succeed(has.environments.map((id) => ({ id, name: id }))),
 			vaults: () => Effect.succeed(has.vaults.map((id) => ({ id, name: id }))),
@@ -69,6 +75,11 @@ const started = () => {
 	return { board, session }
 }
 
+/** A board's write that cannot be done: a fault of Kira's own. */
+const threw = () => {
+	throw new TypeError("the disk is full")
+}
+
 describe("starting a run", () => {
 	it.effect(
 		"runs a session that names no model on the host's first, and fails in words when it lists none",
@@ -81,6 +92,7 @@ describe("starting a run", () => {
 					models: () => Effect.succeed([...listed]),
 					environments: () => Effect.succeed([]),
 					vaults: () => Effect.succeed([]),
+					end: () => Effect.void,
 					start: (options: { readonly model: string }) => {
 						models.push(options.model)
 						return Effect.succeed("cf_1")
@@ -95,6 +107,51 @@ describe("starting a run", () => {
 					_tag: "Working",
 					run: "cf_1",
 				})
+			}),
+	)
+
+	it.effect("ends on the host a run it could not keep, and says the start failed", () =>
+		Effect.gen(function* () {
+			const { board, session } = started()
+			const { checkfu, ended } = checkfuAnswering(["cf_1"])
+			// the host starts the run; the board cannot write that it did
+			const broken: Board = {
+				...board,
+				code: {
+					...board.code,
+					attach: threw,
+				},
+			}
+			assert.isTrue(yield* startRun(broken, checkfu, session, ada))
+			// not left going with nothing here knowing of it
+			assert.deepStrictEqual(ended, ["cf_1"])
+			// and its person sees a start that failed, to try again
+			assert.deepStrictEqual(board.code.get("s1")?.life, { _tag: "NotStarted", why: "unreachable" })
+		}),
+	)
+
+	it.effect("ends the run of a session archived while its start was in flight", () =>
+		Effect.gen(function* () {
+			const { board, session } = started()
+			const { checkfu, ended } = checkfuAnswering(["cf_1"])
+			board.code.edit("s1", "archived", false, true, ada, "gone")
+			// the start was asked for before it was archived: `session` is as it was then
+			yield* startRun(board, checkfu, { ...session, archived: false }, ada)
+			assert.deepStrictEqual(ended, ["cf_1"])
+			const after = board.code.get("s1")
+			assert.isTrue(after !== undefined && runIn(after.life) === null)
+		}),
+	)
+
+	it.effect(
+		"says so when it could write nothing at all, so the session is not asked for again at once",
+		() =>
+			Effect.gen(function* () {
+				const { board, session } = started()
+				const { checkfu, ended } = checkfuAnswering(["cf_1"])
+				const broken: Board = { ...board, code: { ...board.code, attach: threw, fail: threw } }
+				assert.isFalse(yield* startRun(broken, checkfu, session, ada))
+				assert.deepStrictEqual(ended, ["cf_1"])
 			}),
 	)
 
