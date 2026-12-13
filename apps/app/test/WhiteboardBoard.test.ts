@@ -24,6 +24,7 @@ const TheBoard = Html.component({
 					shapes: [{ id: "a", kind: "rect", name: "Rectangle", x: 0, y: 0, w: 80, h: 40 }],
 					mark: 1,
 					sending: false,
+					peers: [],
 					locked: h.props.locked,
 					prefix: "t",
 				},

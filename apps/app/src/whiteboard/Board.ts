@@ -25,6 +25,7 @@ import {
 } from "../ui/uicontext/components/canvas/Scene.ts"
 import type { CanvasCommand } from "../ui/uicontext/components/canvas/Scene.ts"
 import {
+	CanvasPeer,
 	CanvasTool,
 	CanvasViewport,
 	CanvasViewportEvents,
@@ -129,6 +130,8 @@ const BoardMessage = UiSchema.TaggedEnum({
 })
 
 export const BoardEvents = UiSchema.TaggedEnum({
+	/** where this person points on the board, in its own measure; null off it */
+	Pointed: { at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })) },
 	/** one step of this person's, as the changes that make it on the board */
 	Changed: { changes: Schema.Array(Schema.Json) },
 })
@@ -163,6 +166,8 @@ export const Board = Html.component({
 		mark: Schema.Finite,
 		/** changes of this person's are on their way: the board's scene waits for them */
 		sending: Schema.Boolean,
+		/** the others here, each where they point */
+		peers: Schema.Array(CanvasPeer),
 		/** it can be looked at and not changed */
 		locked: Schema.Boolean,
 		/** what the ids of shapes made here start with: this person's, on this page */
@@ -241,6 +246,10 @@ export const Board = Html.component({
 						return m.toolLocked && event.tool === "select" && m.canvas.tool !== "select"
 							? m
 							: $.evolve({ canvas: { ...m.canvas, tool: event.tool } })
+					case "MovedPointer":
+						return $.set(m).emit(BoardEvents.Pointed({ at: { x: event.x, y: event.y } }))
+					case "LeftPointer":
+						return $.set(m).emit(BoardEvents.Pointed({ at: null }))
 					case "RequestedCopy":
 						return $.evolve({ clipboard: copyShapes(m.canvas.shapes, event.ids) })
 					case "RequestedCut":
@@ -334,6 +343,8 @@ export const Board = Html.component({
 						selection: m.canvas.selection,
 						tool,
 						can: locked ? [] : ["edit"],
+						peers: h.props.peers,
+						reportPointer: true,
 						drawStyle: m.style,
 						sketch: true,
 						background: "dots",
