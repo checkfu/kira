@@ -1,0 +1,103 @@
+import { person } from "@kira/board/Values"
+import { Effect, Layer, Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { describe, it } from "vitest"
+import { DescriptionOn } from "../src/DescriptionOn.ts"
+import { only } from "../src/ui/uicontext/components/Emit.ts"
+import { filePickerLayer } from "../src/ui/uicontext/components/FilePicker.core.ts"
+import { BEA, world } from "./world.ts"
+
+// A record's description is read, or edited: these follow it from one to the other and back,
+// on a page that keeps what it is told to write as the record's page does.
+
+const StageMessage = UiSchema.TaggedEnum({ Changed: { description: Schema.String } })
+
+/** A description over a text the stage keeps, with how many times it was told to write. */
+const stage = (text: string) =>
+	Html.component({
+		name: "Stage",
+		model: Schema.Struct({ text: Schema.String, writes: Schema.Int }),
+		message: StageMessage,
+	}).make({
+		init: () => ({ text, writes: 0 }),
+		update: ($, message) =>
+			StageMessage.match(message, {
+				Changed: ({ description }) => $.evolve({ text: description, writes: $.model.writes + 1 }),
+			}),
+		view: (h, model) =>
+			h.div.children(
+				h.output.attrs({ "aria-label": "Writes" }).children(String(model.writes)),
+				DescriptionOn(h, {
+					key: "description",
+					props: { homeType: "issue", home: "i1", text: model.text },
+					onEmit: only({
+						Changed: ({ description }) => StageMessage.Changed({ description }),
+					}),
+				}),
+			),
+	})
+
+const made = () =>
+	world((board) => {
+		board.issues.file({ id: "i1", title: "Fix login" }, person(BEA, 2), "i1")
+	})
+
+const field = Locator.tag("textarea").pipe(Locator.and(Locator.attr("aria-label", "Description")))
+const read = Locator.attr("title", "Edit description")
+const writes = HtmlLocator.label("Writes")
+
+/** The world's services, and a file picker with nothing to pick from, as a browser has. */
+const services = () => Layer.merge(made().layer, filePickerLayer({}))
+
+describe("a description", () => {
+	it("is read until it is pressed, then edited; left untouched, it writes nothing", () =>
+		Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("Old words"), {})
+			yield* page.expect(read).toExist()
+			yield* page.expect(field).toBeAbsent()
+			// pressed: the same words, in a field that has the focus
+			yield* page.click(read)
+			yield* TestHost.settle
+			yield* page.expect(field).toHaveValue("Old words")
+			yield* page.expect(read).toBeAbsent()
+			// left with nothing typed: read again, and nothing is written
+			yield* page.blur(field)
+			yield* page.expect(read).toExist()
+			yield* page.expect(field).toBeAbsent()
+			yield* page.expect(writes).toHaveText("0")
+		}).pipe(Effect.scoped, Effect.provide(services()), Effect.runPromise))
+
+	it("writes what was typed when its field is left, once, and is read again", () =>
+		Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("Old words"), {})
+			yield* page.click(read)
+			yield* TestHost.settle
+			yield* page.type(field, "New words")
+			yield* page.expect(writes).toHaveText("0")
+			yield* page.blur(field)
+			yield* page.expect(writes).toHaveText("1")
+			yield* page.expect(read).toHaveText(/New words/u)
+			// edited again and typed back to what is kept: nothing more is written
+			yield* page.click(read)
+			yield* TestHost.settle
+			yield* page.type(field, "Other")
+			yield* page.type(field, "New words")
+			yield* page.blur(field)
+			yield* page.expect(writes).toHaveText("1")
+		}).pipe(Effect.scoped, Effect.provide(services()), Effect.runPromise))
+
+	it("with nothing written yet, shows its field at once, and typing there edits it", () =>
+		Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(""), {})
+			yield* page.expect(field).toExist()
+			yield* page.expect(read).toBeAbsent()
+			yield* page.focus(field)
+			yield* page.type(field, "First words")
+			yield* page.blur(field)
+			yield* page.expect(writes).toHaveText("1")
+			yield* page.expect(read).toHaveText(/First words/u)
+		}).pipe(Effect.scoped, Effect.provide(services()), Effect.runPromise))
+})
