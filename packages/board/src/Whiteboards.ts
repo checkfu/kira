@@ -69,22 +69,29 @@ const Row = Schema.Struct({
 	shape: Schema.String,
 })
 
+/** Where a shape sits, without what it is: all a step reads of the shapes it leaves alone. */
+const Placed = Row.mapFields(({ shape: _, ...fields }) => fields)
+
 const parseShape = Schema.decodeUnknownSync(Schema.fromJsonString(Shape))
 const bytes = new TextEncoder()
 
 /** The board itself, as the key of what sits straight on it. */
 const TOP = ""
 
-/** A whiteboard's shapes while a step is worked out: each by id, and each parent's in order. */
+/**
+ * A whiteboard's shapes while a step is worked out: where each sits, and what the ones the
+ * step touches are. A shape the step leaves alone is never read: a board of long pen strokes
+ * costs a step no more than the strokes it changes.
+ */
 interface Held {
-	readonly shapes: Map<string, Shape>
+	/** the parent of every shape here (null: the board itself) */
+	readonly parents: Map<string, string | null>
 	/** ids inside each parent (TOP: the board itself), bottom to top */
 	readonly inside: Map<string, Array<string>>
-}
-
-const parentOf = (shape: Shape): string | null => {
-	const parent = shape["parent"]
-	return typeof parent === "string" ? parent : null
+	/** the shapes this step made or changed, as they are to be written */
+	readonly written: Map<string, Shape>
+	/** a shape as it is kept, read when a step first needs it */
+	readonly kept: (id: string) => Shape
 }
 
 const within = (held: Held, parent: string | null): Array<string> => {
@@ -103,6 +110,9 @@ const withInside = (held: Held, id: string): ReadonlyArray<string> => [
 	id,
 	...(held.inside.get(id) ?? []).flatMap((each) => withInside(held, each)),
 ]
+
+/** A shape as the step has it so far. */
+const shapeOf = (held: Held, id: string): Shape => held.written.get(id) ?? held.kept(id)
 
 /** Whether a name is one an id or a kind may be. */
 const named = (value: unknown): value is string =>
@@ -135,24 +145,24 @@ const apply = (held: Held, change: WhiteboardChange): void => {
 				if (parent !== null && typeof parent !== "string") {
 					throw refusal("BadInput", `The shape ${id} names its parent by id, or null.`)
 				}
-				if (held.shapes.has(id)) {
+				if (held.parents.has(id)) {
 					throw refusal("IdTaken", `There is a shape ${id} on this whiteboard already.`)
 				}
-				if (parent !== null && !held.shapes.has(parent)) {
+				if (parent !== null && !held.parents.has(parent)) {
 					throw refusal("NotFound", `The shape ${id} goes inside ${parent}, which is not here.`)
 				}
-				if (held.shapes.size >= SHAPES) {
+				if (held.parents.size >= SHAPES) {
 					throw refusal("TooMany", `A whiteboard holds at most ${SHAPES} shapes.`)
 				}
-				held.shapes.set(id, { ...shape, parent })
+				held.parents.set(id, parent)
+				held.written.set(id, { ...shape, parent })
 				within(held, parent).push(id)
 			}
 			return
 		}
 		case "Patch": {
 			for (const { id, patch } of change.patches) {
-				const shape = held.shapes.get(id)
-				if (shape === undefined) {
+				if (!held.parents.has(id)) {
 					throw refusal("NotFound", `There is no shape ${id} on this whiteboard.`)
 				}
 				if ("id" in patch || "kind" in patch || "parent" in patch) {
@@ -162,23 +172,26 @@ const apply = (held: Held, change: WhiteboardChange): void => {
 					)
 				}
 				// a field given as null is taken off the shape; the rest of the shape stays as it is
-				const next = Object.fromEntries([
-					...Object.entries(shape).filter(([field]) => !(field in patch)),
-					...Object.entries(patch).filter(([, value]) => value !== null),
-				])
-				held.shapes.set(id, next)
+				held.written.set(
+					id,
+					Object.fromEntries([
+						...Object.entries(shapeOf(held, id)).filter(([field]) => !(field in patch)),
+						...Object.entries(patch).filter(([, value]) => value !== null),
+					]),
+				)
 			}
 			return
 		}
 		case "Remove": {
 			// one already gone is left out: someone else may have removed it first
 			for (const id of change.ids) {
-				const shape = held.shapes.get(id)
-				if (shape !== undefined) {
-					const home = within(held, parentOf(shape))
+				const parent = held.parents.get(id)
+				if (parent !== undefined) {
+					const home = within(held, parent)
 					home.splice(home.indexOf(id), 1)
 					for (const each of withInside(held, id)) {
-						held.shapes.delete(each)
+						held.parents.delete(each)
+						held.written.delete(each)
 						held.inside.delete(each)
 					}
 				}
@@ -186,18 +199,18 @@ const apply = (held: Held, change: WhiteboardChange): void => {
 			return
 		}
 		case "Reparent": {
-			if (change.parent !== null && !held.shapes.has(change.parent)) {
+			if (change.parent !== null && !held.parents.has(change.parent)) {
 				throw refusal("NotFound", `There is no shape ${change.parent} to move into.`)
 			}
 			for (const id of change.ids) {
-				const shape = held.shapes.get(id)
-				if (shape === undefined) {
+				const parent = held.parents.get(id)
+				if (parent === undefined) {
 					throw refusal("NotFound", `There is no shape ${id} on this whiteboard.`)
 				}
 				if (change.parent !== null && withInside(held, id).includes(change.parent)) {
 					throw refusal("BadInput", `The shape ${id} cannot go inside itself.`)
 				}
-				const from = within(held, parentOf(shape))
+				const from = within(held, parent)
 				from.splice(from.indexOf(id), 1)
 				const into = within(held, change.parent)
 				const at = change.before === null ? -1 : into.indexOf(change.before)
@@ -205,7 +218,11 @@ const apply = (held: Held, change: WhiteboardChange): void => {
 					throw refusal("NotFound", `There is no shape ${change.before} there to go under.`)
 				}
 				into.splice(at < 0 ? into.length : at, 0, id)
-				held.shapes.set(id, { ...shape, parent: change.parent })
+				held.parents.set(id, change.parent)
+				// the shape says where it is too
+				if (parent !== change.parent) {
+					held.written.set(id, { ...shapeOf(held, id), parent: change.parent })
+				}
 			}
 		}
 	}
@@ -222,34 +239,34 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 		}
 		return found
 	}
-	const stored = (id: string) =>
+	const placed = (id: string) =>
 		rows(
 			sql,
-			Row,
-			"SELECT id, parent, place, shape FROM whiteboard_shapes WHERE doc = ? ORDER BY place",
+			Placed,
+			"SELECT id, parent, place FROM whiteboard_shapes WHERE doc = ? ORDER BY place",
 			id,
 		)
-	const holding = (id: string): Held => {
-		const held: Held = { shapes: new Map(), inside: new Map() }
-		for (const row of stored(id)) {
-			held.shapes.set(row.id, parseShape(row.shape))
-			within(held, row.parent).push(row.id)
-		}
-		return held
-	}
 	const whiteboards = {
 		/** A whiteboard's shapes in paint order, and the count of its steps. */
 		read: (id: string): WhiteboardRead => {
 			const found = file(id)
-			const held = holding(id)
-			const order = within(held, null).flatMap((each) => withInside(held, each))
-			return {
-				shapes: order.flatMap((each): ReadonlyArray<Shape> => {
-					const shape = held.shapes.get(each)
-					return shape === undefined ? [] : [shape]
-				}),
-				mark: found.canvas,
+			const shapes = new Map<string, Shape>()
+			const inside = new Map<string, Array<string>>()
+			for (const row of rows(
+				sql,
+				Row,
+				"SELECT id, parent, place, shape FROM whiteboard_shapes WHERE doc = ? ORDER BY place",
+				id,
+			)) {
+				shapes.set(row.id, parseShape(row.shape))
+				inside.set(row.parent ?? TOP, [...(inside.get(row.parent ?? TOP) ?? []), row.id])
 			}
+			const under = (parent: string): ReadonlyArray<Shape> =>
+				(inside.get(parent) ?? []).flatMap((each): ReadonlyArray<Shape> => {
+					const shape = shapes.get(each)
+					return shape === undefined ? [] : [shape, ...under(each)]
+				})
+			return { shapes: under(TOP), mark: found.canvas }
 		},
 
 		/**
@@ -271,32 +288,41 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 					throw refusal("Archived")
 				}
 				docType(sql).mayChange?.({ id }, actor, "body")
-				const before = new Map(stored(id).map((row) => [row.id, row]))
-				const held = holding(id)
+				const before = new Map(placed(id).map((row) => [row.id, row]))
+				const held: Held = {
+					parents: new Map(),
+					inside: new Map(),
+					written: new Map(),
+					kept: (shape) =>
+						parseShape(
+							rows(
+								sql,
+								Schema.Struct({ shape: Schema.String }),
+								"SELECT shape FROM whiteboard_shapes WHERE doc = ? AND id = ?",
+								id,
+								shape,
+							)[0]?.shape ?? "{}",
+						),
+				}
+				for (const row of before.values()) {
+					held.parents.set(row.id, row.parent)
+					within(held, row.parent).push(row.id)
+				}
 				for (const change of changes) {
 					apply(held, change)
 				}
 				// only what differs is written: a step of many small patches touches few rows
 				for (const gone of before.keys()) {
-					if (!held.shapes.has(gone)) {
+					if (!held.parents.has(gone)) {
 						sql.run("DELETE FROM whiteboard_shapes WHERE doc = ? AND id = ?", id, gone)
 					}
 				}
 				for (const [parent, ids] of held.inside) {
+					const home = parent === TOP ? null : parent
 					ids.forEach((each, place) => {
-						const shape = held.shapes.get(each)
+						const shape = held.written.get(each)
 						const was = before.get(each)
-						if (shape === undefined) {
-							return
-						}
-						const written = fits(each, shape)
-						const home = parent === TOP ? null : parent
-						if (
-							was === undefined ||
-							was.shape !== written ||
-							was.place !== place ||
-							was.parent !== home
-						) {
+						if (shape !== undefined) {
 							sql.run(
 								`INSERT INTO whiteboard_shapes (doc, id, parent, place, shape) VALUES (?, ?, ?, ?, ?)
 								ON CONFLICT (doc, id) DO UPDATE SET parent = excluded.parent, place = excluded.place, shape = excluded.shape`,
@@ -304,7 +330,15 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 								each,
 								home,
 								place,
-								written,
+								fits(each, shape),
+							)
+						} else if (was !== undefined && (was.place !== place || was.parent !== home)) {
+							sql.run(
+								"UPDATE whiteboard_shapes SET parent = ?, place = ? WHERE doc = ? AND id = ?",
+								home,
+								place,
+								id,
+								each,
 							)
 						}
 					})
