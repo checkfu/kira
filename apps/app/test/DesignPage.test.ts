@@ -12,7 +12,7 @@ import { familyOf } from "../src/design/Fonts.ts"
 import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
 import { linkAt, presented } from "../src/design/Present.ts"
 import { computedOf } from "../src/design/Computed.ts"
-import { earlierShown, holderFor } from "../src/design/DesignPageRead.ts"
+import { earlierShown, framedOnView, holderFor, widthFitted } from "../src/design/DesignPageRead.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
 import { drawingSrc, Track } from "../src/design/Stage.ts"
@@ -1679,6 +1679,43 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(centredOn(camera, view, { x: 100, y: 100 }), camera)
 		// before the stage has said its size, the view stays
 		assert.deepStrictEqual(centredOn(camera, null, { x: 5000, y: 5000 }), camera)
+	})
+
+	it("brings a design wider than a phone's page in to its width, its top where it starts", () => {
+		const first = { x: -64, y: -56, zoom: 1 }
+		// a 390 frame drawn at 64, 56 on a 390 page: in to 358 wide, centred, 16 from the top
+		const fitted = widthFitted(first, { x: 64, y: 56, width: 390 }, 390)
+		assert.closeTo(fitted.zoom, 358 / 390, 1e-9)
+		assert.closeTo((0 - fitted.x) * fitted.zoom, 16, 1e-9)
+		assert.closeTo((0 - fitted.y) * fitted.zoom, 56, 1e-9)
+		// what fits already keeps the view: 100%, never zoomed up to fill the page
+		assert.deepStrictEqual(widthFitted(first, { x: 64, y: 56, width: 300 }, 1280), first)
+		assert.isAtMost(widthFitted(first, { x: -20, y: 56, width: 100 }, 1280).zoom, 1)
+	})
+
+	it("frames a design once, when first measured, and never a view the person moved", () => {
+		const first = { x: -64, y: -56, zoom: 1 }
+		const wide = { x: 64, y: 56, width: 1440 }
+		// first measured: brought in to the page
+		const opened = framedOnView(first, false, wide, 1280, first)
+		assert.isTrue(opened.framed)
+		assert.isBelow(opened.camera.zoom, 1)
+		// measured again after the person zoomed or panned: theirs
+		const theirs = { x: 10, y: 20, zoom: 1.5 }
+		assert.deepStrictEqual(framedOnView(theirs, true, wide, 1280, first), {
+			camera: theirs,
+			framed: true,
+		})
+		// zoomed before the first measure came: theirs too
+		assert.deepStrictEqual(framedOnView(theirs, false, wide, 1280, first), {
+			camera: theirs,
+			framed: true,
+		})
+		// nothing measured yet: wait
+		assert.deepStrictEqual(framedOnView(first, false, null, 1280, first), {
+			camera: first,
+			framed: false,
+		})
 	})
 
 	it("names in its header what the file is in: its project, then what it sits under, then the file", () => {

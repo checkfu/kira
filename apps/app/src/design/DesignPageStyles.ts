@@ -36,11 +36,14 @@ export const styles = stylex.create({
 		borderInlineStartStyle: "solid",
 		borderInlineStartColor: color.line,
 	},
-	// what the tool in hand does, at the foot of the canvas, clear of the zoom
+	// what the tool in hand does, at the foot of the canvas, clear of the zoom: beside it while
+	// there is room, and on a phone above it, as wide as the canvas
 	hint: {
 		position: "absolute",
-		insetBlockEnd: 12,
+		insetBlockEnd: { default: 12, [NARROW]: 72 },
 		insetInlineStart: 12,
+		insetInlineEnd: { default: "auto", [NARROW]: 12 },
+		maxWidth: { default: "calc(100% - 248px)", [NARROW]: "none" },
 		margin: 0,
 		paddingBlock: 6,
 		paddingInline: 10,
