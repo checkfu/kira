@@ -555,6 +555,24 @@ describe("a doc's page", () => {
 		)
 	})
 
+	it("stars the doc from its bar, for the reader alone, and takes the star off again", async () => {
+		const { board, layer } = world((board) => {
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Star" }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(
+				board.stars.of(BEA).map((star) => [star.type, star.id, star.title]),
+				[["doc", "doc_a", "Plan"]],
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "Unstar" }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(board.stars.of(BEA), [])
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("shows who else has the doc open, by name, and never the reader themself", async () => {
 		const ADA = "ada@example.com"
 		const { layer, here } = world((board) => {
