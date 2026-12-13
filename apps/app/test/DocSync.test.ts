@@ -7,7 +7,14 @@ import { Router } from "effect/ui"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Case, Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { DOC_CLASH, DOC_LET_GO, DocBody, DocBodyMessage, NOT_KEPT } from "../src/doc/Body.ts"
+import {
+	CHOOSE_FIRST,
+	DOC_CLASH,
+	DOC_LET_GO,
+	DocBody,
+	DocBodyMessage,
+	NOT_KEPT,
+} from "../src/doc/Body.ts"
 import { drawn } from "../src/doc/Items.ts"
 import type { Held } from "../src/doc/Items.ts"
 import {
@@ -388,6 +395,7 @@ const typing = (
 				leaving: null,
 				error: null,
 				title: null,
+				titleSent: null,
 				spot: null,
 				comment: null,
 				clash: {},
@@ -413,6 +421,36 @@ const seeded = () =>
 	world((board) => {
 		board.docs.create({ id: "d", title: "Plan", text: "One.\n\nTwo.\n" }, person(BEA, 2), "k1")
 	})
+
+describe("a doc's title", () => {
+	it("is saved when typing in it stops, with the reader still in the field", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One."))
+			const title = HtmlLocator.label("Title")
+			yield* page.type(title, "Plan, renamed")
+			// not yet: the reader may still be typing
+			yield* TestClock.adjust("1 second")
+			yield* TestHost.settle
+			assert.strictEqual(board.docs.get("d")?.title, "Plan")
+			yield* TestClock.adjust("1 second")
+			yield* TestHost.settle
+			assert.strictEqual(board.docs.get("d")?.title, "Plan, renamed")
+			yield* page.expect(title).toHaveValue("Plan, renamed")
+			// and typing on is saved against the title just sent, not refused as changed
+			yield* page.type(title, "Plan, renamed twice")
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(board.docs.get("d")?.title, "Plan, renamed twice")
+			yield* page.expect(HtmlLocator.role("alert")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+})
 
 describe("leaving a doc with words not yet saved", () => {
 	it("waits for the save, then goes where the reader was going", async () => {
@@ -542,6 +580,38 @@ describe("typing while someone else saves the whole text", () => {
 			Effect.runPromise,
 		)
 		assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo.\n\nThree.\n")
+	})
+
+	it("a move away while the choice waits stays, says why, and goes once the reader has chosen", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		otherWrote(board, "One, by another.\n\nTwo.\n")
+		const went = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(DOC_CLASH)).toExist()
+			const router = yield* Router.Router
+			const from = router.location().url
+			yield* router.navigate("/docs")
+			yield* TestHost.settle
+			// still here, with the words, and told what the page waits on
+			assert.strictEqual(router.location().url, from)
+			yield* page.expect(Locator.text(CHOOSE_FIRST)).toExist()
+			yield* page.expect(Locator.text("One, typed.")).toExist()
+			assert.strictEqual(board.docs.get("d")?.text, "One, by another.\n\nTwo.\n")
+			yield* page.click(button("Keep mine"))
+			yield* page.expect(Locator.text(CHOOSE_FIRST)).toBeAbsent()
+			yield* router.navigate("/docs")
+			yield* TestHost.settle
+			return router.location().url
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+		assert.strictEqual(went, "/docs")
+		assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo.\n")
 	})
 
 	it("taking theirs draws their words, and the reader's stay in sight to copy until dismissed", async () => {
