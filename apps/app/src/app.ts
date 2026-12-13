@@ -82,7 +82,12 @@ const styles = stylex.create({
 		flexDirection: { default: "column", [NARROW_SHELL]: "row" },
 		alignItems: "center",
 		justifyContent: { default: "flex-start", [NARROW_SHELL]: "space-around" },
-		gap: 6,
+		// along the bottom of a phone every section and the account share its width; past that it
+		// scrolls rather than pushing the last of them off the screen
+		gap: { default: 6, [NARROW_SHELL]: 0 },
+		minInlineSize: 0,
+		overflowX: { default: null, [NARROW_SHELL]: "auto" },
+		scrollbarWidth: "none",
 		paddingBlock: { default: "14px 12px", [NARROW_SHELL]: 6 },
 		borderInlineEndWidth: { default: 1, [NARROW_SHELL]: 0 },
 		borderBlockStartWidth: { default: 0, [NARROW_SHELL]: 1 },
@@ -103,6 +108,7 @@ const styles = stylex.create({
 		cursor: "pointer",
 		// the inbox's dot sits on its corner
 		position: "relative",
+		flexShrink: 0,
 	},
 	railCurrent: { backgroundColor: color.hover, color: color.fg },
 	// what follows sits at the rail's foot: Search, Settings and the account

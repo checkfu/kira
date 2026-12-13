@@ -155,19 +155,22 @@ export const Yours = Html.component({
 						.value(model.name)
 						.on("input", ({ value }) => YoursMessage.TypedName({ value })),
 				),
-				h.div.attrs({ role: "radiogroup", "aria-label": "Mark", ...sx(styles.marks) }).children(
-					MARKS.map((mark) =>
-						h.button
-							.key(mark)
-							.attrs({
-								type: "button",
-								role: "radio",
-								"aria-checked": mark === model.mark ? "true" : "false",
-								"aria-label": mark,
-								...sx(styles.mark, mark === model.mark && styles.markPicked),
-							})
-							.on("click", YoursMessage.PickedMark({ value: mark }))
-							.children(mark),
+				// what it looks like in lists and chat: one of a few marks, named as a group
+				FormField(h, { id: "bot-mark", label: "Looks like", group: true }, (attrs) =>
+					h.div.attrs({ ...attrs, role: "radiogroup", ...sx(styles.marks) }).children(
+						MARKS.map((mark) =>
+							h.button
+								.key(mark)
+								.attrs({
+									type: "button",
+									role: "radio",
+									"aria-checked": mark === model.mark ? "true" : "false",
+									"aria-label": mark,
+									...sx(styles.mark, mark === model.mark && styles.markPicked),
+								})
+								.on("click", YoursMessage.PickedMark({ value: mark }))
+								.children(mark),
+						),
 					),
 				),
 				FormField(
@@ -175,7 +178,9 @@ export const Yours = Html.component({
 					{
 						id: "bot-instructions",
 						label: "What it should do",
-						hint: "How it should help you, what to watch, how to sound. It acts in Kira as you, and you can change this later.",
+						// a sentence, so under the field: a hint is a short note at the end of the label's line
+						description:
+							"How it should help you, what to watch, how to sound. It acts in Kira as you, and you can change this later.",
 					},
 					(attrs) =>
 						Textarea(h, { size: "sm" })
