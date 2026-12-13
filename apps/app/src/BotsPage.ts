@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Head } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Changes, ChangesShown, ImportShown, SessionShown } from "./bots/Changes.ts"
@@ -27,6 +28,7 @@ export type BotsShows = typeof BotsShows.Type
 
 export const BotsPage = Html.component({
 	name: "BotsPage",
+	reads: { locale: localeSource },
 	props: Schema.Struct({ shows: BotsShows }),
 	model: Schema.Struct({}),
 	message: Schema.Never,

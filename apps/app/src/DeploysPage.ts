@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import type { Deploy } from "@kira/board/Deploys"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -61,7 +62,7 @@ const itemOf = (deploy: Deploy, now: number | null): Item => ({
 /** The deploys, newest first. */
 export const DeploysPage = Html.component({
 	name: "DeploysPage",
-	reads: { now: nowSource },
+	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({}),
 	model: Schema.Struct({}),
 	message: Schema.Never,
