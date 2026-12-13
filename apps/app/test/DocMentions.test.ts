@@ -59,3 +59,41 @@ describe("a person named in a doc's text", () => {
 		assert.strictEqual(asEdited("Ask @ada@example.com."), "Ask @ada@example.com.")
 	})
 })
+
+describe("another doc named in a doc's text", () => {
+	const ID = `doc_${"a".repeat(32)}`
+	const said = `See [@Launch plan](/doc/${ID}) first.`
+
+	it("is kept as a link to it, read back as that doc, and written back the same", () => {
+		const blocks = readMentions(fromMarkdown(said))
+		const named = blocks[0]?.content.find((inline) => inline.mention !== undefined)
+		assert.deepStrictEqual(named?.mention, {
+			kind: "page",
+			id: ID,
+			label: "Launch plan",
+			href: `/doc/${ID}`,
+		})
+		assert.strictEqual(toMarkdown(writtenMentions(blocks)).trim(), said)
+	})
+
+	it("is drawn with the title the doc has now, and written with it", () => {
+		const renamed = namedMentions(readMentions(fromMarkdown(said)), [], new Map([[ID, "Plan B"]]))
+		assert.strictEqual(
+			renamed[0]?.content.map((inline) => inline.text).join(""),
+			"See Plan B first.",
+		)
+		assert.strictEqual(
+			toMarkdown(writtenMentions(renamed)).trim(),
+			`See [@Plan B](/doc/${ID}) first.`,
+		)
+	})
+
+	it("alone on its line stays a name in the text, not a card", () => {
+		const alone = readMentions(fromMarkdown(`[@Launch plan](/doc/${ID})`))
+		assert.strictEqual(alone[0]?.content[0]?.mention?.kind, "page")
+		assert.strictEqual(alone[0]?.content[0]?.href, undefined)
+		// a plain link to a doc, with no @, is left as a link: a line of one is the doc's card
+		const card = readMentions(fromMarkdown(`[Launch plan](/doc/${ID})`))
+		assert.strictEqual(card[0]?.content[0]?.mention, undefined)
+	})
+})
