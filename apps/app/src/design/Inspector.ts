@@ -89,6 +89,12 @@ const styles = stylex.create({
 		cursor: "pointer",
 	},
 	shade: (backgroundColor: string) => ({ backgroundColor }),
+	// a picture fill's swatch: the picture itself, covering it
+	picture: (address: string) => ({
+		backgroundImage: `url("${address}")`,
+		backgroundSize: "cover",
+		backgroundPosition: "center",
+	}),
 	// a field stacks its parts; a font's row puts its remove button beside its name
 	fontRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
 	// a carried font's name, written in that font
@@ -150,7 +156,16 @@ export interface InspectorTo<M> {
 	}) => M
 	/** the design stops carrying a font */
 	readonly fontRemoved: (family: string) => M
+	/** a picture was picked to fill the selected layer */
+	readonly fillPicked: (file: {
+		readonly name: string
+		readonly type: string
+		readonly uri: string
+	}) => M
 }
+
+/** A picture fill: one stored file of the design, as the board lets a style name it. */
+const FILL_IMAGE = /^url\("(\/api\/files\/[\w-]{1,80})"\)$/u
 
 /** The screens a frame on the page is commonly sized as. */
 export const SCREENS = [
@@ -560,6 +575,77 @@ export const Inspector = <M>(
 					.children("Add shadow"),
 		)
 	}
+	// a picture filling the layer: one of the design's files, sized to cover or fit it
+	const imageFill = () => {
+		const now = shared(layer, ["background-image"])
+		const shown = FILL_IMAGE.exec(now)?.[1]
+		if (shown === undefined) {
+			return (
+				now === "" &&
+				!locked &&
+				h.div.attrs(sx(styles.field, styles.wide)).children(
+					h.label
+						.attrs(sx(...buttonStyle({ size: "sm", emphasis: "ghost" }), styles.picker))
+						.children(
+							h.input
+								.key("fill")
+								.attrs({
+									type: "file",
+									accept: "image/*",
+									"aria-label": "Add image fill",
+									...sx(visuallyHidden),
+								})
+								.value("")
+								.on("change", ({ files }) => {
+									const [file] = files
+									return file === undefined
+										? undefined
+										: to.fillPicked({
+												name: file.name,
+												type: file.type,
+												uri: URL.createObjectURL(file),
+											})
+								}),
+							"Add image fill",
+						),
+				)
+			)
+		}
+		return h.div.attrs(sx(styles.field, styles.wide)).children(
+			h.span.children("Image fill"),
+			h.div.attrs(sx(styles.tinted)).children(
+				h.span.attrs(sx(styles.swatch, styles.picture(shown))),
+				Select(h, { style: styles.control })
+					.key(`${layer.id}:background-size:${shared(layer, ["background-size"])}`)
+					.attrs({ "aria-label": "Image fit", disabled: locked ? "" : undefined })
+					.on("change", ({ value }) => to.styled(["background-size"], value))
+					.children(
+						["cover", "contain", "auto"].map((value) =>
+							h.option
+								.key(value)
+								.attrs({
+									value,
+									selected: shared(layer, ["background-size"]) === value ? "" : undefined,
+								})
+								.children(value),
+						),
+					),
+				!locked &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.attrs({ "aria-label": "Remove image fill" })
+						.on(
+							"click",
+							to.restyled([
+								["background-image", ""],
+								["background-size", ""],
+								["background-position", ""],
+								["background-repeat", ""],
+							]),
+						)
+						.children("×"),
+			),
+		)
+	}
 	// how the layer is sized along an axis: fixed, as its content, or as its frame allows
 	const sizing = (axis: "width" | "height") =>
 		h.div.attrs(sx(styles.field, styles.wide)).children(
@@ -822,6 +908,7 @@ export const Inspector = <M>(
 			layer.kind !== "text" && tint("Background", ["background-color"]),
 			layer.kind === "text" && tint("Color", ["color"]),
 			layer.kind !== "text" && gradient(),
+			layer.kind === "frame" && imageFill(),
 			layer.kind !== "text" && field("Gradient or image", ["background-image"], true),
 			layer.kind === "image" &&
 				choice("Fit", "object-fit", ["cover", "contain", "fill", "none", "scale-down"]),

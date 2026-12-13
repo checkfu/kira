@@ -1,11 +1,14 @@
 import { isFamily } from "./Fonts.ts"
 
-/** A stored file's address in a layer's HTML: the only pictures a design draws. */
+/** A stored file's address in a layer's HTML: an image's, or a fill's in its style. */
 const STORED_SRC = /src="(\/api\/files\/[\w-]{1,80})"/gu
+const STORED_URL = /url\((?:&quot;|")(\/api\/files\/[\w-]{1,80})(?:&quot;|")\)/gu
 
-/** The stored pictures a layer's HTML draws, each once. */
+/** The stored pictures a layer's HTML draws, each once: as images, or as fills. */
 export const storedIn = (html: string): ReadonlyArray<string> => [
-	...new Set([...html.matchAll(STORED_SRC)].map((found) => found[1] ?? "")),
+	...new Set(
+		[...html.matchAll(STORED_SRC), ...html.matchAll(STORED_URL)].map((found) => found[1] ?? ""),
+	),
 ]
 
 /** A font the design carries, as the picture is given it: its family, and its bytes as data. */
@@ -31,6 +34,8 @@ export const pictureOf = (
 	const height = Math.max(1, Math.round(size.height))
 	const body = html
 		.replaceAll(STORED_SRC, (_, src: string) => `src="${held.get(src) ?? ""}"`)
+		// a fill's picture, in a style attribute, is written with &quot; around it
+		.replaceAll(STORED_URL, (_, src: string) => `url(&quot;${held.get(src) ?? ""}&quot;)`)
 		.replaceAll(/<img([^>]*)>/gu, "<img$1/>")
 	return (
 		`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
