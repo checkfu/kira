@@ -6,7 +6,15 @@ import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
 
 /** What a thread or a notice hangs on. */
-export const SubjectType = Schema.Literals(["issue", "project", "channel", "doc", "row", "error"])
+export const SubjectType = Schema.Literals([
+	"issue",
+	"project",
+	"channel",
+	"doc",
+	"row",
+	"error",
+	"automation",
+])
 export type SubjectType = typeof SubjectType.Type
 
 /**
@@ -17,6 +25,9 @@ export const NoticeReason = Schema.Literals([
 	"mention",
 	"assigned",
 	"regressed",
+	// an automation turned itself off, or let triggers go: it says why in words
+	"automation_off",
+	"triggers_dropped",
 	"lead",
 	"update",
 	"status",
@@ -128,6 +139,8 @@ interface Hears {
 	readonly reason: NoticeReason
 }
 
+/** Who an automation's notices are by: the board's automations, named as a system. */
+const AUTOMATIONS_BY = "automations"
 const RANK = NoticeReason.literals
 const rankSql = `CASE c.reason ${RANK.map((reason, rank) => `WHEN '${reason}' THEN ${rank}`).join(" ")} END`
 const MENTION = /@([^\s@]+@[^\s@]+\.[^\s@,;:!?)\]]+)/gu
@@ -688,12 +701,16 @@ export const makeNotices = (sql: Sql) => {
 				sql,
 				InboxRow,
 				`SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject,
-					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, error_groups.title) AS title, issues.number AS number, n.state,
+					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, error_groups.title, automations.title) AS title, issues.number AS number, n.state,
 					MIN(${rankSql}) AS reason, COUNT(*) AS count,
-					COALESCE(latest.on_behalf, latest.by) AS by, CASE latest.kind WHEN 'agent' THEN latest.by END AS via, latest.at,
-					substr(COALESCE(messages.body, updates.description, suggestions.summary), 1, ${EXCERPT}) AS excerpt,
+					-- what an automation told them is by Automations, when it told them, in its own words
+					CASE WHEN last.source_type = 'automation' THEN '${AUTOMATIONS_BY}' ELSE COALESCE(latest.on_behalf, latest.by) END AS by,
+					CASE WHEN last.source_type = 'automation' THEN NULL WHEN latest.kind = 'agent' THEN latest.by END AS via,
+					COALESCE(last.at, latest.at) AS at,
+					substr(COALESCE(messages.body, updates.description, suggestions.summary, last.why), 1, ${EXCERPT}) AS excerpt,
 					-- only a message cause joins a message: a status change or an update names none
-					messages.id AS message, NULL AS path
+					messages.id AS message,
+					CASE n.subject_type WHEN 'automation' THEN '/automation/' || n.subject END AS path
 				FROM notices AS n
 				JOIN notice_causes AS c ON c.notice = n.id AND c.live = 1
 				LEFT JOIN issues ON n.subject_type = 'issue' AND issues.id = n.subject
@@ -703,36 +720,26 @@ export const makeNotices = (sql: Sql) => {
 				LEFT JOIN data_rows ON n.subject_type = 'row' AND data_rows.id = n.subject
 				LEFT JOIN data_tables AS row_tables ON row_tables.id = data_rows.table_id
 				LEFT JOIN error_groups ON n.subject_type = 'error' AND error_groups.id = n.subject
+				LEFT JOIN automations ON n.subject_type = 'automation' AND automations.id = n.subject
 				JOIN notice_causes AS last ON last.notice = n.id AND last.seq = (SELECT MAX(seq) FROM notice_causes WHERE notice = n.id AND live = 1)
-				JOIN changes AS latest ON latest.seq = last.seq
+				LEFT JOIN changes AS latest ON latest.seq = last.seq
 				LEFT JOIN messages ON last.source_type = 'message' AND messages.id = last.source
 				LEFT JOIN updates ON last.source_type = 'update' AND updates.id = last.source
 				LEFT JOIN suggestions ON last.source_type = 'suggestion' AND suggestions.id = last.source
 				WHERE n.person = ? AND n.state != 'done'
-					AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, error_groups.archived) = 0
+					AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, error_groups.archived, automations.archived) = 0
 				GROUP BY n.id
-				ORDER BY latest.seq DESC
+				ORDER BY last.seq DESC
 				LIMIT ${INBOX_TAKE}`,
 				person,
 			).map((row) => ({ ...row, kind: "notice" as const, reason: RANK[row.reason] ?? "reply" }))
-			const automations = rows(
-				sql,
-				AutomationNotice,
-				`SELECT n.id, n.automation, COALESCE(automations.title, n.automation) AS title, n.reason, n.why,
-					n.state, n.at
-				FROM automation_notices AS n
-				LEFT JOIN automations ON automations.id = n.automation
-				WHERE n.person = ? AND n.state != 'done'
-				ORDER BY n.at DESC, n.id DESC
-				LIMIT ${INBOX_TAKE}`,
-				person,
-			)
 			const unread = entries.filter((entry) => entry.state === "unread")
 			return {
 				entries,
-				automations,
+				// what automations tell is among the entries now; a page from before reads none here
+				automations: [],
 				unread: {
-					all: unread.length + automations.filter((each) => each.state === "unread").length,
+					all: unread.length,
 					mention: unread.filter((entry) => entry.reason === "mention").length,
 					assigned: unread.filter((entry) => entry.reason === "assigned").length,
 				},
@@ -773,16 +780,36 @@ export const makeNotices = (sql: Sql) => {
 			},
 			at: number,
 		) =>
-			sql.run(
-				`INSERT OR IGNORE INTO automation_notices (person, automation, reason, why, key, at)
-				VALUES (?, ?, ?, ?, ?, ?)`,
-				notice.person,
-				notice.automation,
-				notice.reason,
-				notice.why,
-				notice.key,
-				at,
-			),
+			sql.atomically(() => {
+				if (any(sql, "SELECT 1 FROM notice_causes WHERE key = ?", notice.key)) {
+					return
+				}
+				// only members hear; a done notice comes back unread
+				sql.run(
+					`INSERT INTO notices (person, subject_type, subject, state)
+					SELECT email, 'automation', ?, 'unread' FROM people WHERE email = ? AND state = 'active'
+					ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread'`,
+					notice.automation,
+					notice.person,
+				)
+				// it sits in the workspace's history where it was told, after the newest change, and after
+				// what the automation told them before: a notice's causes each have their own place
+				sql.run(
+					`INSERT INTO notice_causes (notice, seq, reason, source_type, source, live, why, at, key)
+					SELECT notices.id,
+						MAX(COALESCE((SELECT MAX(seq) FROM changes), 0),
+							COALESCE((SELECT MAX(seq) + 1 FROM notice_causes WHERE notice = notices.id), 0)),
+						?, 'automation', ?, 1, ?, ?, ?
+					FROM notices WHERE person = ? AND subject_type = 'automation' AND subject = ?`,
+					notice.reason,
+					notice.automation,
+					notice.why,
+					at,
+					notice.key,
+					notice.person,
+					notice.automation,
+				)
+			}),
 
 		/** Marks what an automation told this person read, unread or done; only theirs. */
 		markFromAutomation: (id: number, state: NoticeState, actor: Actor) => {
@@ -806,6 +833,12 @@ export const makeNotices = (sql: Sql) => {
 			// a channel is not followed whole: its threads are, by posting in them
 			if (type === "channel") {
 				throw refusal("BadInput", "A channel's threads are followed by replying in them.")
+			}
+			if (type === "automation") {
+				throw refusal(
+					"BadInput",
+					"An automation tells the person who turned it on; it isn't followed.",
+				)
 			}
 			const table = type === "issue" ? "issues" : type === "doc" ? "docs" : "projects"
 			if (!any(sql, `SELECT 1 FROM ${table} WHERE id = ?`, id)) {

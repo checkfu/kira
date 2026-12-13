@@ -67,6 +67,7 @@ const MERGED: ReadonlyArray<string> = [
 	"aada9b663408aee9",
 	"6dfe5003fa2191e2",
 	"e6ee5a54066bc24c",
+	"057ff6c24a5db16e",
 ]
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
@@ -111,7 +112,9 @@ describe("migrations", () => {
 	it("and on one that ran that entry with them in it", () => {
 		const sql = memory()
 		const queue = MIGRATIONS.findIndex((entry) => entry.includes("ADD COLUMN queue_due"))
-		const last = MIGRATIONS.at(-1) ?? ""
+		const last =
+			MIGRATIONS.find((entry) => entry.includes("CREATE TABLE IF NOT EXISTS hosted_bots")) ?? ""
+		assert.isNotEmpty(last)
 		// the entry as #504 left it: the dry runs' statements, then the bots' tables
 		const withBots = MIGRATIONS.slice(0, queue).map((entry, step) =>
 			step === queue - 1 ? entry + last : entry,
