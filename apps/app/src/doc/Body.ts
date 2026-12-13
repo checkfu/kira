@@ -568,7 +568,13 @@ export const DocBody = Html.component({
 						),
 			BroughtBack: ({ body, reason }) =>
 				body === null
-					? $.evolve({ sync: (sync) => moved(sync, { _tag: "RestoreFailed" }), error: reason })
+					? // not brought back: the page says why, and a move that waited on it is let go, as
+						// with a save that fails. Kept, it would take the reader away at some later save.
+						$.evolve({
+							sync: (sync) => moved(sync, { _tag: "RestoreFailed" }),
+							leaving: null,
+							error: reason,
+						})
 					: $.evolve({ sync: (sync) => moved(sync, { _tag: "Restored" }) }).run(
 							EditDocBody.make({
 								id: $.props.id,
