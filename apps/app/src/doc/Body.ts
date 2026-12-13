@@ -92,7 +92,13 @@ import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 // is overwritten, and the page offers their text.
 
 /** How long after the last keystroke the text is saved. */
-const SAVE_AFTER = "1500 millis"
+const SAVE_AFTER = 1500
+
+/** Said once when the board will not take what was typed, with the board's own reason before it. */
+export const NOT_KEPT = "What you typed here is not saved: copy it before you leave."
+
+/** The longest wait between two tries of a save that keeps failing. */
+const SAVE_AFTER_MOST = 60_000
 
 /** The name a doc is made with, before anyone gives it one. */
 export const UNNAMED = "Untitled"
@@ -172,6 +178,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 		told: Schema.NullOr(BodyEdited),
 		reason: Schema.NullOr(Schema.String),
 		sent: Schema.NullOr(Sent),
+		/** the board answered that it will not take this, whenever it is sent: not sent again by itself */
+		never: Schema.Boolean,
 	},
 	/** an earlier version's text was saved as the doc's: the items follow */
 	BroughtBack: { body: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
@@ -264,6 +272,10 @@ export const DocBody = Html.component({
 		sync: Sync,
 		/** counts changes to the text: the wait before a save starts over at each */
 		tick: Schema.Int,
+		/** how long the save waits, in milliseconds: longer after each try that did not get through */
+		wait: Schema.Int,
+		/** the board will not take what is here: nothing is sent again until the reader types */
+		stopped: Schema.Boolean,
 		/** a move to another page that waits for the text to be saved: run again once it is, let go if the save fails */
 		leaving: Schema.NullOr(Router.Attempt),
 		error: Schema.NullOr(Schema.String),
@@ -322,6 +334,8 @@ export const DocBody = Html.component({
 		met: false,
 		sync: CLEAN,
 		tick: 0,
+		wait: SAVE_AFTER,
+		stopped: false,
 		leaving: null,
 		error: null,
 		title: null,
@@ -359,9 +373,11 @@ export const DocBody = Html.component({
 					Stream.succeed(DocBodyMessage.ReadDue()),
 				),
 			// one wait, started over at each change to the text: the save goes when typing stops
+			// (not while the board refuses it for good: that waits for the reader)
 			typed &&
-				Subscription.make("doc-save", $.model.tick, () =>
-					Stream.fromEffect(Effect.sleep(SAVE_AFTER)).pipe(
+				!$.model.stopped &&
+				Subscription.make("doc-save", `${$.model.tick}:${$.model.wait}`, () =>
+					Stream.fromEffect(Effect.sleep(`${$.model.wait} millis`)).pipe(
 						Stream.map(() => DocBodyMessage.SaveDue()),
 					),
 				),
@@ -381,9 +397,15 @@ export const DocBody = Html.component({
 		const toldOf = (sent: Sent | null) =>
 			Command.match({
 				onSuccess: (answer: BodyEdited) =>
-					DocBodyMessage.Told({ told: answer, reason: null, sent }),
+					DocBodyMessage.Told({ told: answer, reason: null, sent, never: false }),
 				onFailure: (failure: Parameters<typeof failureText>[0]) =>
-					DocBodyMessage.Told({ told: null, reason: failureText(failure), sent }),
+					DocBodyMessage.Told({
+						told: null,
+						reason: failureText(failure),
+						sent,
+						// a line that is down, or a board that could not answer just now, may yet take it
+						never: failure._tag === "Refused" && failure.tag !== "Unavailable",
+					}),
 			})
 		/** the answer to a read: it carried nothing */
 		const told = toldOf(null)
@@ -432,6 +454,8 @@ export const DocBody = Html.component({
 				$.evolve({
 					blocks: withoutCards(withoutLinks(blocks, $.model.blocks)),
 					sync: (sync) => moved(sync, { _tag: "Typed" }),
+					wait: SAVE_AFTER,
+					stopped: false,
 					tick: (tick) => tick + 1,
 				}),
 			Here: ({ people }) => $.evolve({ here: people, carets: (carets) => present(carets, people) }),
@@ -499,6 +523,8 @@ export const DocBody = Html.component({
 							blocks: (blocks) => storedImage(blocks, block, fileSrc(file)),
 							stored: (stored) => [...stored, file],
 							sync: (sync) => moved(sync, { _tag: "Typed" }),
+							wait: SAVE_AFTER,
+							stopped: false,
 							tick: (tick) => tick + 1,
 						}),
 			SaveDue: () => save(),
@@ -539,7 +565,7 @@ export const DocBody = Html.component({
 								ops: [],
 							}).pipe(told),
 						),
-			Told: ({ told: answer, reason, sent }) => {
+			Told: ({ told: answer, reason, sent, never }) => {
 				if (answer === null) {
 					// not written: the text stays here, to be sent again
 					const sync = moved($.model.sync, { _tag: "Failed" })
@@ -548,10 +574,15 @@ export const DocBody = Html.component({
 						// what it carried, and what was typed while it was on its way, is unsent: the
 						// wait for a save starts over here, so it goes again with no keystroke needed
 						tick: (tick) => (unsent(sync) ? tick + 1 : tick),
+						// each try that did not get through waits twice as long as the last, so a page
+						// left open does not ask the board every second and a half for as long as it is
+						wait: (wait) => Math.min(wait * 2, SAVE_AFTER_MOST),
+						// and one the board will never take is not sent again until the reader types
+						stopped: never && unsent(sync),
 						leaving: null,
 						// a read that failed is not asked again for the same text
 						known: (known) => [...known, $.props.body],
-						error: reason,
+						error: never && unsent(sync) && reason !== null ? `${reason} ${NOT_KEPT}` : reason,
 					})
 				}
 				const now = merged($.model.held ?? { seq: 0, items: [] }, answer)
@@ -586,6 +617,8 @@ export const DocBody = Html.component({
 					agreed: Object.fromEntries(now.items.map((item) => [item.id, item.content])),
 					known: (known) => [...known, answer.doc.body, $.props.body],
 					met: (before) => before || met,
+					wait: SAVE_AFTER,
+					stopped: false,
 					// words still unsent once it is answered (they met newer ones, were typed while it
 					// was on its way, or were more than one call carries) go by themselves: the wait
 					// for a save starts over here, with no keystroke needed

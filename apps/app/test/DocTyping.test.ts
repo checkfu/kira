@@ -71,6 +71,8 @@ const typing = (
 				met: false,
 				sync: UNSENT,
 				tick: 1,
+				wait: 1500,
+				stopped: false,
 				leaving: null,
 				error: null,
 				title: null,

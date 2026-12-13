@@ -7,7 +7,7 @@ import { Router } from "effect/ui"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { Case, Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { DocBody, DocBodyMessage } from "../src/doc/Body.ts"
+import { DocBody, DocBodyMessage, NOT_KEPT } from "../src/doc/Body.ts"
 import { drawn } from "../src/doc/Items.ts"
 import type { Held } from "../src/doc/Items.ts"
 import { DIRTY as UNSENT, moved, onItsWay, savedWords, unsent, writing } from "../src/doc/Sync.ts"
@@ -326,6 +326,8 @@ const typing = (
 				met: false,
 				sync: UNSENT,
 				tick: 1,
+				wait: 1500,
+				stopped: false,
 				leaving: null,
 				error: null,
 				title: null,
@@ -686,6 +688,74 @@ describe("a save that did not get through", () => {
 			Effect.runPromise,
 		)
 		assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo, typed.\n")
+	})
+})
+
+describe("a save the board will not take", () => {
+	it("is asked once and not again, however long the page stays open, and says so", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		const asked = { saves: 0 }
+		const never = EditDocBody.toLayer(
+			Effect.succeed(({ ops }) =>
+				Effect.suspend(() => {
+					asked.saves += ops.length === 0 ? 0 : 1
+					return Effect.fail(refusal("Archived", "This doc is archived."))
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(asked.saves, 1)
+			yield* page.expect(Locator.text(`This doc is archived. ${NOT_KEPT}`)).toExist()
+			// an hour with the page open: the board is not asked again
+			yield* TestClock.adjust("1 hour")
+			yield* TestHost.settle
+			assert.strictEqual(asked.saves, 1)
+			// the reader types again: that is sent, once
+			const blocks = page.root.model()?.blocks ?? []
+			page.root.send(
+				DocBodyMessage.ChangedBlocks({
+					blocks: blocks.map((block, at) => (at === 1 ? retyped(block, "Two, typed.") : block)),
+				}),
+			)
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(asked.saves, 2)
+			yield* TestClock.adjust("1 hour")
+			yield* TestHost.settle
+			assert.strictEqual(asked.saves, 2)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer(), never]),
+			Effect.runPromise,
+		)
+	})
+
+	it("a line that stays down is tried less and less often, not every second and a half", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		const { line, layer: lineDown } = down(board)
+		await Effect.gen(function* () {
+			yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(line.asked, 1)
+			// ten minutes down: at a try every second and a half that would be four hundred
+			for (let minute = 0; minute < 10; minute += 1) {
+				yield* TestClock.adjust("1 minute")
+				yield* TestHost.settle
+			}
+			assert.isAbove(line.asked, 5)
+			assert.isBelow(line.asked, 20)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer(), lineDown]),
+			Effect.runPromise,
+		)
 	})
 })
 
