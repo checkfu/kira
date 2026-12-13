@@ -5,7 +5,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { TablePage } from "../src/TablePage.ts"
+import { OVERTAKEN, TablePage } from "../src/TablePage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -83,6 +83,25 @@ describe("a table's page", () => {
 				[line?.was, line?.now, line?.by],
 				['{"f_size":3}', '{"f_size":5}', BEA],
 			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says when someone else's write to the cell landed first, and shows theirs", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(HtmlLocator.role("gridcell", { name: /^3$/u })).toExist()
+			// someone else writes the size while this page still shows 3
+			board.tables.setCells("r1", { f_size: 3 }, { f_size: 8 }, person(BEA, 30), "k-other")
+			yield* page.click(HtmlLocator.role("gridcell", { name: /^3$/u }))
+			yield* page.press("Enter")
+			const editor = HtmlLocator.role("textbox", { name: /Size/u })
+			yield* page.type(editor, "5")
+			yield* page.submit(editor)
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 8)
+			yield* page.expect(Locator.text(OVERTAKEN)).toExist()
+			yield* page.expect(HtmlLocator.role("gridcell", { name: /^8$/u })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
