@@ -7,6 +7,7 @@ import { checkTokenValue, TEXT_STYLE_PARTS, TOKEN_NAME } from "./Canvas.ts"
 import type { Op as CanvasOp } from "./Canvas.ts"
 import { readStyles } from "./CanvasHtml.ts"
 import { stemOf, TextStyleValue } from "./Designs.ts"
+import { isDoorKind, patchFromDoor, shapeFromDoor } from "./WhiteboardDoor.ts"
 import { refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
 import { dayOf as utcDayOf, undoLines } from "./Sessions.ts"
@@ -44,6 +45,19 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			throw refusal(
 				"NotAllowedHere",
 				"That is a doc of text, not a design: write it with DocWrite.",
+			)
+		}
+		return doc
+	}
+	/** A whiteboard, named by its id; a doc of text or a design is not one. */
+	const findWhiteboard = (id: string) => {
+		const doc = findDoc(id)
+		if (doc.kind !== "whiteboard") {
+			throw refusal(
+				"NotAllowedHere",
+				doc.kind === "design"
+					? "That is a design, not a whiteboard: draw on it with DesignDraw."
+					: "That is a doc of text, not a whiteboard: write it with DocWrite.",
 			)
 		}
 		return doc
@@ -639,6 +653,139 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					key,
 				)
 				return { done: `Started the design ${given.title}`, doc: created.id }
+			}
+			case "WhiteboardCreate": {
+				const given = decode(Acts.WhiteboardCreate.input, input)
+				const places = [given.project, given.issue, given.under].filter(
+					(place) => place !== undefined,
+				)
+				if (places.length > 1) {
+					throw refusal(
+						"BadInput",
+						"A whiteboard goes in a project, on an issue or under a doc: name one.",
+					)
+				}
+				const created = board.docs.create(
+					{
+						id: call.newId("doc"),
+						kind: "whiteboard",
+						title: given.title,
+						home: homeOfDoc(given),
+						project: given.project === undefined ? null : findProject(given.project).id,
+					},
+					call.actor,
+					key,
+				)
+				return { done: `Started the whiteboard ${given.title}`, doc: created.id }
+			}
+			case "WhiteboardDraw": {
+				const given = decode(Acts.WhiteboardDraw.input, input)
+				const whiteboard = findWhiteboard(given.whiteboard)
+				const stem = stemOf(key)
+				const shapes = given.shapes.map((shape, index) =>
+					shapeFromDoor(shape.id ?? `${stem}${index}`, shape),
+				)
+				// a shape that is there is changed by WhiteboardEdit, never drawn over; the same
+				// call sent again is the step it already was
+				if (board.records.ran(key) === undefined) {
+					for (const shape of given.shapes) {
+						if (
+							shape.id !== undefined &&
+							board.whiteboards.shape(whiteboard.id, shape.id) !== undefined
+						) {
+							throw refusal(
+								"BadInput",
+								`There is a shape ${shape.id} on ${whiteboard.title} already: change it with WhiteboardEdit, or draw this one under another id.`,
+							)
+						}
+					}
+				}
+				board.whiteboards.change(whiteboard.id, [{ _tag: "Create", shapes }], call.actor, key)
+				return {
+					done: `Drew ${shapes.length} ${shapes.length === 1 ? "shape" : "shapes"} on ${whiteboard.title}: ${shapes.map((shape) => String(shape["id"])).join(", ")}`,
+					doc: whiteboard.id,
+				}
+			}
+			case "WhiteboardEdit": {
+				const given = decode(Acts.WhiteboardEdit.input, input)
+				const whiteboard = findWhiteboard(given.whiteboard)
+				const shape = board.whiteboards.shape(whiteboard.id, given.shape)
+				if (shape === undefined) {
+					throw refusal("NotFound", `There is no shape ${given.shape} on ${whiteboard.title}.`)
+				}
+				const kind = shape["kind"]
+				if (typeof kind !== "string" || !isDoorKind(kind)) {
+					throw refusal(
+						"NotAllowedHere",
+						`The shape ${given.shape} is a ${String(kind)}: that kind is a person's to change on the whiteboard itself.`,
+					)
+				}
+				const patch = patchFromDoor(given.shape, kind, given.set)
+				if (Object.keys(patch).length === 0) {
+					throw refusal("BadInput", "Name at least one field to set.")
+				}
+				board.whiteboards.change(
+					whiteboard.id,
+					[{ _tag: "Patch", patches: [{ id: given.shape, patch }] }],
+					call.actor,
+					key,
+				)
+				return {
+					done: `Changed the shape ${given.shape} of ${whiteboard.title}`,
+					doc: whiteboard.id,
+				}
+			}
+			case "WhiteboardRemove": {
+				const given = decode(Acts.WhiteboardRemove.input, input)
+				const whiteboard = findWhiteboard(given.whiteboard)
+				// what a person drew does not come back once taken off, so an agent takes off only
+				// the plain shapes it can draw again; the same call sent again is the step it was
+				if (board.records.ran(key) === undefined) {
+					for (const shape of given.shapes) {
+						for (const each of board.whiteboards.inside(whiteboard.id, shape)) {
+							const kind = board.whiteboards.shape(whiteboard.id, each)?.["kind"]
+							if (!isDoorKind(kind)) {
+								throw refusal(
+									"NotAllowedHere",
+									each === shape
+										? `The shape ${shape} is a ${String(kind)}: that kind is a person's to take off the whiteboard, since it could not be brought back.`
+										: `The shape ${shape} holds ${each}, a ${String(kind)}: that kind is a person's to take off the whiteboard, since it could not be brought back.`,
+								)
+							}
+						}
+					}
+				}
+				board.whiteboards.change(
+					whiteboard.id,
+					[{ _tag: "Remove", ids: given.shapes }],
+					call.actor,
+					key,
+				)
+				return {
+					done: `Took ${given.shapes.join(", ")} off ${whiteboard.title}`,
+					doc: whiteboard.id,
+				}
+			}
+			case "WhiteboardMove": {
+				const given = decode(Acts.WhiteboardMove.input, input)
+				const whiteboard = findWhiteboard(given.whiteboard)
+				board.whiteboards.change(
+					whiteboard.id,
+					[
+						{
+							_tag: "Reparent",
+							ids: given.shapes,
+							parent: given.into ?? null,
+							before: given.before ?? null,
+						},
+					],
+					call.actor,
+					key,
+				)
+				return {
+					done: `Moved ${given.shapes.join(", ")} on ${whiteboard.title}`,
+					doc: whiteboard.id,
+				}
 			}
 			case "DesignDraw": {
 				const given = decode(Acts.DesignDraw.input, input)
