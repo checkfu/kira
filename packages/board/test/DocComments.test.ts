@@ -1,4 +1,5 @@
 import { assert, describe, it } from "vitest"
+import { WHITEBOARD_PAGE } from "../src/Messages.ts"
 import { makeBoard } from "../src/Board.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
@@ -355,6 +356,58 @@ describe("comments on a doc", () => {
 			},
 		})
 		assert.deepStrictEqual(older.messages.thread("doc", "d")[0]?.spot, SPOT)
+	})
+
+	it("on a whiteboard are pinned to a point on its one board, and stay once the shape is gone", () => {
+		const made = board()
+		made.docs.create({ id: "w", kind: "whiteboard", title: "Flow" }, ada(), key())
+		made.whiteboards.change(
+			"w",
+			[{ _tag: "Create", shapes: [{ id: "note", kind: "sticky", parent: null, text: "Ask Bea" }] }],
+			ada(1000),
+			key(),
+		)
+		const place = { page: WHITEBOARD_PAGE, x: 310, y: -42.5 }
+		const spot = { quote: "Ask Bea", at: 0, item: "note", place }
+		const pinned = made.messages.post(
+			{ id: "w1", homeType: "doc", home: "w", body: "Who asks?", spot },
+			ada(2000),
+			key(),
+		)
+		assert.deepStrictEqual(pinned.spot, spot)
+		// a whiteboard has no pages to name, and a point is within reach
+		const at = (id: string, given: { page: string; x: number; y: number }) =>
+			tagOf(() =>
+				made.messages.post(
+					{ id, homeType: "doc", home: "w", body: "Here", spot: { ...spot, place: given } },
+					ada(3000),
+					key(),
+				),
+			)
+		assert.strictEqual(at("w2", { page: "page-1", x: 0, y: 0 }), "BadInput")
+		assert.notStrictEqual(at("w3", { page: WHITEBOARD_PAGE, x: 2_000_000, y: 0 }), "ran")
+		// a doc of words still has nowhere to pin to, whichever page is named
+		for (const page of [WHITEBOARD_PAGE, "page-1"]) {
+			assert.strictEqual(
+				tagOf(() =>
+					made.messages.post(
+						{
+							id: `d${page}`,
+							homeType: "doc",
+							home: "d",
+							body: "Here",
+							spot: { ...SPOT, place: { page, x: 0, y: 0 } },
+						},
+						ada(3500),
+						key(),
+					),
+				),
+				"BadInput",
+			)
+		}
+		// the pin keeps its place, and its quote, once the shape is taken off
+		made.whiteboards.change("w", [{ _tag: "Remove", ids: ["note"] }], ada(4000), key())
+		assert.deepStrictEqual(made.messages.thread("doc", "w")[0]?.spot, spot)
 	})
 
 	it("on a design are pinned to a place: its page and a point on it, kept with the comment", () => {
