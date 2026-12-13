@@ -7,8 +7,10 @@ import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import { TABLE_ROWS } from "@kira/board/Imports"
 import { answerFor } from "./Answered.ts"
 import type { ImportJob, SourceFor } from "./ImportJob.ts"
+import type { RowsImport } from "./RowsImport.ts"
 
 /**
  * Starting an import: the one way the source's key comes in.
@@ -29,6 +31,8 @@ const Start = Schema.Struct({
 	id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,64}$/u)),
 	source: Schema.String,
 	key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1000)),
+	/** the table rows go into: only for rows */
+	target: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))),
 })
 
 /** The source read from an upload: a document workspace's export. */
@@ -36,7 +40,7 @@ export const WORKSPACE = "workspace"
 /** The source read from an upload: a chat workspace's export. */
 export const CHAT = "chat"
 /** The sources whose key names the person's own upload, which the import holds. */
-const FROM_UPLOAD: ReadonlySet<string> = new Set([WORKSPACE, CHAT])
+const FROM_UPLOAD: ReadonlySet<string> = new Set([WORKSPACE, CHAT, TABLE_ROWS])
 
 const say = (status: number, message: string) => HttpServerResponse.text(message, { status })
 
@@ -46,6 +50,8 @@ export const makeImportRoutes = (
 	sourceFor: SourceFor,
 	/** After a start: the job has work. */
 	started: (id: string) => Effect.Effect<void>,
+	/** Rows for a table: checked whole at the start, before the job writes any. */
+	rows: RowsImport,
 ) =>
 	Effect.gen(function* () {
 		const request = yield* HttpServerRequest
@@ -82,7 +88,7 @@ export const makeImportRoutes = (
 		if (body === undefined) {
 			return say(400, "A start needs an id, a source and a key.")
 		}
-		if (Option.isNone(sourceFor(body.source, body.key))) {
+		if (body.source !== TABLE_ROWS && Option.isNone(sourceFor(body.source, body.key))) {
 			return say(400, "This workspace can't read from that source.")
 		}
 		if (yield* job.holdsKey(body.id)) {
@@ -96,6 +102,7 @@ export const makeImportRoutes = (
 					body.source,
 					admitted,
 					FROM_UPLOAD.has(body.source) ? body.key : undefined,
+					body.target,
 				)
 			} catch (error) {
 				return answerFor(error).status
@@ -103,13 +110,30 @@ export const makeImportRoutes = (
 		})()
 		if (typeof outcome === "number") {
 			return outcome === 404 && FROM_UPLOAD.has(body.source)
-				? say(404, "That upload is gone, or not yours. Upload it again.")
+				? say(
+						404,
+						body.source === TABLE_ROWS
+							? "That table is gone, or the upload is gone or not yours."
+							: "That upload is gone, or not yours. Upload it again.",
+					)
 				: say(outcome, "That import can't start.")
 		}
 		if (outcome.state !== "uploaded") {
 			return say(409, "That import has already started.")
 		}
 		yield* job.begin(body.id, body.key)
+		if (body.source === TABLE_ROWS) {
+			// every row is checked before any is written: a bad file is refused whole, its first bad row named
+			const checked = yield* rows.check(body.id)
+			if (checked.why !== null) {
+				board.imports.finish(body.id, { why: checked.why }, at)
+				yield* job.forget(body.id)
+				return say(400, checked.why)
+			}
+			// rows ask nobody's say: starting it was the person's
+			board.imports.confirm(body.id, {}, [], admitted)
+			board.imports.progress(body.id, 0, checked.total)
+		}
 		yield* started(body.id)
-		return HttpServerResponse.jsonUnsafe(outcome)
+		return HttpServerResponse.jsonUnsafe(board.imports.get(body.id) ?? outcome)
 	})
