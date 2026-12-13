@@ -1,3 +1,4 @@
+import { admitCommand } from "./Gate.ts"
 import { STEP_HELD } from "./Automations.ts"
 import { Result, Schema } from "effect"
 import { botsIn } from "./BotMentions.ts"
@@ -165,14 +166,6 @@ export const makeDoor = (board: Board, hosted = false) => {
 	 */
 	const hold = (command: Command, input: unknown, call: DoorCall, key: string): void => {
 		const { actor } = call
-		// a read-only agent reads everything and may post; it changes nothing else
-		if (
-			actor.kind === "agent" &&
-			command !== "MessagePost" &&
-			board.bots.get(actor.by)?.mayWrite === false
-		) {
-			throw refusal("ReadOnlyAgent")
-		}
 		if (actor.kind !== "agent" || actor.for === null) {
 			return
 		}
@@ -814,6 +807,13 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const result: Done =
 				ran === undefined
 					? noting(given.command, call, () => {
+							// the gate (Gate.ts): checks 2, 3 and 6, then what waits for a person's yes
+							admitCommand(
+								given.command,
+								call.actor,
+								given.input,
+								(bot) => board.bots.get(bot)?.mayWrite,
+							)
 							hold(given.command, given.input, call, key)
 							return run(given.command, given.input, call, key)
 						})
