@@ -1,12 +1,26 @@
 import * as stylex from "@stylexjs/stylex"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
-import type { Automation } from "@kira/board/Automations"
+import type { Automation, AutomationGlance } from "@kira/board/Automations"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { LIST_ROW } from "./Density.ts"
-import { AutomationsOf, CreateAutomation, failureText, NOT_LOADED, readFailed } from "./Kira.ts"
+import { ago, ahead } from "./Dates.ts"
+import {
+	actorsOf,
+	AutomationGlancesOf,
+	AutomationsOf,
+	BotNames,
+	Bots,
+	CreateAutomation,
+	failureText,
+	actorName,
+	NOT_LOADED,
+	People,
+	readFailed,
+} from "./Kira.ts"
+import { nowOf, nowSource } from "./Now.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { AppRoute, automationHref } from "./routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
@@ -25,20 +39,78 @@ const styles = stylex.create({
 
 const FIELDS: ReadonlyArray<Property> = [
 	{ key: "state", label: "State", kind: "text", readOnly: "Whether it is on, and which version" },
+	{ key: "bot", label: "Bot", kind: "text", readOnly: "The bot its runs work as" },
+	{ key: "last", label: "Last run", kind: "text", readOnly: "How its newest run ended" },
+	{
+		key: "next",
+		label: "Next run",
+		kind: "text",
+		readOnly: "When its schedule or queue runs next",
+	},
+	{
+		key: "spent",
+		label: "Spent today",
+		kind: "text",
+		readOnly: "What today's runs spent, since midnight UTC",
+	},
 	{ key: "draft", label: "Draft", kind: "text", readOnly: "Its newest version" },
 ]
 
-/** On or off, in words: which version runs, or that none does. */
-export const stateOf = (automation: Automation): string =>
-	automation.on && automation.live !== null ? `On · version ${automation.live}` : "Off"
+/** How a run ended, in a word. */
+const ENDED = new Map([
+	["done", "Done"],
+	["failed", "Failed"],
+	["stopped", "Stopped"],
+	["over_budget", "Over budget"],
+])
 
-const itemOf = (automation: Automation): Item => ({
+/** On, failing or off, in words: which version runs, or that none does. */
+export const stateOf = (automation: Automation): string =>
+	automation.on && automation.live !== null
+		? automation.errorsInRow > 0
+			? `Failing · ${automation.errorsInRow} in a row`
+			: `On · version ${automation.live}`
+		: "Off"
+
+const failing = (automation: Automation) => automation.on && automation.errorsInRow > 0
+
+/** Failing ones first, then the rest as the board lists them: newest first. */
+const failingFirst = (automations: ReadonlyArray<Automation>) => [
+	...automations.filter(failing),
+	...automations.filter((automation) => !failing(automation)),
+]
+
+/** What the list's columns say of one automation beyond its own fields. */
+const glanceValues = (
+	glance: AutomationGlance | undefined,
+	bot: (id: string) => string,
+	now: number | null,
+) => {
+	const ran = glance?.lastRun ?? null
+	const next = glance?.nextRunAt ?? null
+	const by = glance?.bot ?? null
+	return {
+		bot: by === null ? "" : bot(by),
+		last:
+			ran === null
+				? "Not run yet"
+				: `${ENDED.get(ran.endedHow) ?? ran.endedHow} · ${ago(ran.at, now)}`,
+		next: next === null ? "" : ahead(next, now),
+		spent:
+			glance === undefined || glance.spentToday === 0
+				? ""
+				: `$${(glance.spentToday / 100).toFixed(2)}`,
+	}
+}
+
+const itemOf = (automation: Automation, values: Readonly<Record<string, string>>): Item => ({
 	id: automation.id,
 	title: automation.title,
 	note: automation.description,
 	href: automationHref(automation.id),
 	values: {
 		state: stateOf(automation),
+		...values,
 		draft:
 			automation.latest === 0
 				? "No draft yet"
@@ -57,11 +129,17 @@ const AutomationsMessage = UiSchema.TaggedEnum({
 /** The automations, newest first. */
 export const AutomationsPage = Html.component({
 	name: "AutomationsPage",
-	reads: { locale: localeSource },
+	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({}),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: AutomationsMessage,
-	queries: { automations: { query: AutomationsOf, args: () => ({}) } },
+	queries: {
+		automations: { query: AutomationsOf, args: () => ({}) },
+		glances: { query: AutomationGlancesOf, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
+		named: { query: BotNames, args: () => ({}) },
+	},
 }).make({
 	init: () => ({ error: null }),
 	update: ($, message) =>
@@ -89,6 +167,12 @@ export const AutomationsPage = Html.component({
 	head: () => [Head.title("Automations")],
 	view: (h, model) => {
 		const failed = readFailed(h.queries.automations)
+		const glances = new Map(
+			AsyncResult.getOrElse(h.queries.glances, () => []).map((glance) => [glance.id, glance]),
+		)
+		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
+		const now = nowOf(h)
+		const botName = (id: string) => actorName(actors, { by: id, kind: "agent" })
 		return Page(
 			h,
 			{
@@ -105,10 +189,20 @@ export const AutomationsPage = Html.component({
 						rowHeight: LIST_ROW,
 						label: "Automations",
 						heads: "Automation",
-						records: AsyncResult.getOrElse(h.queries.automations, () => []).map(itemOf),
+						records: failingFirst(AsyncResult.getOrElse(h.queries.automations, () => [])).map(
+							(automation) =>
+								itemOf(automation, glanceValues(glances.get(automation.id), botName, now)),
+						),
 						loading: AsyncResult.isInitial(h.queries.automations),
 						fields: FIELDS,
-						columns: [{ key: "state" }, { key: "draft" }],
+						columns: [
+							{ key: "state" },
+							{ key: "bot" },
+							{ key: "last" },
+							{ key: "next" },
+							{ key: "spent" },
+							{ key: "draft" },
+						],
 						barFields: false,
 						noPeekButton: true,
 						selectable: false,

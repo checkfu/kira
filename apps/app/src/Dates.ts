@@ -9,6 +9,21 @@ import type { IsoDate } from "./ui/uicontext/components/dates/DateMath.ts"
 export const HOUR = 3_600_000
 export const DAY = 24 * HOUR
 
+/** How soon a moment comes, shortly: "in 5m", "in 3h", "in 2d"; "now" once it has come. */
+export const ahead = (at: number, now: number | null) => {
+	if (now === null) {
+		return ""
+	}
+	const minutes = Math.ceil((at - now) / 60_000)
+	return minutes <= 0
+		? "now"
+		: minutes < 60
+			? `in ${minutes}m`
+			: minutes < 60 * 24
+				? `in ${Math.round(minutes / 60)}h`
+				: `in ${Math.round(minutes / (60 * 24))}d`
+}
+
 /**
  * How long ago a moment was, shortly: "just now", "5m ago", "3d ago". `now` is the shell's
  * shared time (`nowOf(h)`); before its first reading it is null and this says nothing.
