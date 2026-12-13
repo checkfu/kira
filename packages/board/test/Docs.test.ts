@@ -434,4 +434,28 @@ describe("a doc's edits", () => {
 		docs.save("d", now, "One.\n\nTwo.\n", ada(80 * MINUTE), key(), true)
 		assert.strictEqual(docs.edits("d")[0]?.restores, start.createdAt)
 	})
+
+	it("count up through a revert, though its text is back to one a page had", () => {
+		const made = board()
+		const { docs } = made
+		const start = docs.create({ id: "d", title: "Plan", text: "One.\n" }, ada(), key())
+		// a page opens it: what it holds is the body's count
+		const opened = docs.blocks("d").length
+		assert.isAbove(opened, 0)
+		const before = docs.get("d")
+		const bots = docs.save(
+			"d",
+			start.body,
+			"One.\n\n- a\n- b\n- c\n",
+			{ ...ada(20 * MINUTE), by: "ben@example.com" },
+			key(),
+		)
+		assert.isAbove(bots.edits, before?.edits ?? 0)
+		const [line] = docs.edits("d")
+		made.undo(line?.seq ?? 0, ada(30 * MINUTE), key())
+		const reverted = docs.get("d")
+		// the same text, and the same digest, as before the edit: only the count says it moved on
+		assert.deepStrictEqual([reverted?.text, reverted?.body], [before?.text, before?.body])
+		assert.isAbove(reverted?.edits ?? 0, bots.edits)
+	})
 })
