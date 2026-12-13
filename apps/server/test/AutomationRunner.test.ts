@@ -207,6 +207,47 @@ describe("running automations on Checkfu", () => {
 			}),
 	)
 
+	// A twin sent before its bot had an agent on the host, or before steps ran as their bot, ran as
+	// Kira's own coding agent. The agent a twin runs as is part of what was sent: once the bot has
+	// one, the twin and its dry twin are sent again; an outside bot's are not.
+	it.effect("sends a twin again once its bot has its own agent on the host, and a try's too", () =>
+		Effect.gen(function* () {
+			const { board, runner, asked, runs } = setUp()
+			const MAX = `agent_${"d".repeat(32)}`
+			board.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(ADA, 20),
+				"https://door",
+			)
+			board.automations.create({ id: "a3", title: "Daily list" }, person(ADA, 22), "a3")
+			const saved = board.automations.saveDraft(
+				"a3",
+				0,
+				{ ...morning, bot: MAX },
+				person(ADA, 23),
+				"d3",
+			)
+			board.automations.turnOn("a3", 1, saved.digest, {}, person(ADA, 24), "on3")
+			board.automations.runNow("a3", person(ADA, 25), "k3", { dry: true })
+			yield* runner.pass
+			assert.includeMembers(asked, ["twin a3 new", "twin a3-dry new"])
+			runs.set("cr_a3.1", { id: "cr_a3.1", status: "succeeded", steps: [] })
+			yield* runner.pass
+			board.hosted.made(MAX, { agent: "agent_host_max", vault: "vlt_max", keyDigest: "d1" }, 30)
+			board.automations.runNow("a3", person(ADA, 31), "k4", { dry: true })
+			asked.length = 0
+			yield* runner.pass
+			assert.includeMembers(asked, [
+				"twin a3 aut_1 as agent_host_max vlt_max",
+				"twin a3-dry aut_1 as agent_host_max vlt_max",
+			])
+			assert.isFalse(asked.some((line) => line.startsWith("twin a1 ")))
+			asked.length = 0
+			yield* runner.pass
+			assert.isFalse(asked.some((line) => line.startsWith("twin ")))
+		}),
+	)
+
 	it.effect("sends it, starts its run keyed by the run's id, and mirrors it to its end", () =>
 		Effect.gen(function* () {
 			const { board, runner, asked, runs } = setUp()

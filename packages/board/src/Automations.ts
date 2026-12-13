@@ -483,7 +483,17 @@ const RUN = `SELECT id, automation, number, version, cause, trigger_key AS trigg
  * What Checkfu holds of an automation, as one value: the live version's digest and the policies it
  * was turned on with, since a yes asked for is part of the workflow.
  */
-const SENT = "(automations.live_digest || '|' || automations.policies)"
+/**
+ * The agent on Checkfu a version's agent steps run as, as part of what was sent: "|" and its bot's
+ * own agent once a bot that lives in Kira has one there; nothing for a bot that connects from
+ * outside, whose steps run as Kira's own agent. A twin sent before its bot had one is sent again.
+ */
+const runsAs = (definition: string) =>
+	`COALESCE('|' || (SELECT agent FROM hosted_bots WHERE bot = json_extract(${definition}, '$.bot')
+		AND agent IS NOT NULL AND vault IS NOT NULL), '')`
+const SENT = `(automations.live_digest || '|' || automations.policies || ${runsAs(
+	"(SELECT live.definition FROM automation_versions AS live WHERE live.automation = automations.id AND live.number = automations.live)",
+)})`
 
 /** The pause as Workspace settings shows it. */
 export interface Pause {
@@ -1934,7 +1944,8 @@ export const makeAutomations = (
 					checkfuId: Schema.NullOr(Schema.String),
 					definition: Schema.fromJsonString(Definition),
 				}),
-				`SELECT automations.id, run.id AS run, automations.title, version.digest || '${DRY}' AS digest,
+				`SELECT automations.id, run.id AS run, automations.title,
+					version.digest || ${runsAs("version.definition")} || '${DRY}' AS digest,
 					automations.dry_checkfu_id AS checkfuId, version.definition
 				FROM automation_runs AS run
 				JOIN automations ON automations.id = run.automation
@@ -1944,7 +1955,7 @@ export const makeAutomations = (
 					AND automations.archived = 0
 					AND run.number = (SELECT MIN(number) FROM automation_runs
 						WHERE automation = run.automation AND state = 'queued')
-					AND automations.dry_sent IS NOT version.digest || '${DRY}'`,
+					AND automations.dry_sent IS NOT version.digest || ${runsAs("version.definition")} || '${DRY}'`,
 			).map(({ definition, ...twin }) => ({
 				...twin,
 				bot: definition.bot,
@@ -1970,8 +1981,9 @@ export const makeAutomations = (
 					AND ((run.dry = 0 AND automations.turned_on = 1 AND automations.checkfu_id IS NOT NULL
 							AND automations.checkfu_digest = ${SENT} AND run.version = automations.live)
 						OR (run.dry = 1 AND automations.archived = 0 AND automations.dry_checkfu_id IS NOT NULL
-							AND automations.dry_sent = (SELECT digest FROM automation_versions
-								WHERE automation = run.automation AND number = run.version) || '${DRY}'))
+							AND automations.dry_sent = (SELECT tried.digest || ${runsAs("tried.definition")}
+								FROM automation_versions AS tried
+								WHERE tried.automation = run.automation AND tried.number = run.version) || '${DRY}'))
 					AND run.number = (SELECT MIN(number) FROM automation_runs
 						WHERE automation = run.automation AND state = 'queued')
 				ORDER BY run.created_at, run.id`,
