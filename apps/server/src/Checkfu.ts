@@ -812,6 +812,24 @@ export const makeCheckfu = (
 			)
 
 		/**
+		 * The tool a session's agent last called, by name: what a turn that stopped to ask for a
+		 * yes wanted the yes for. None when it called nothing the host names.
+		 */
+		const wanted = (session: string) =>
+			Effect.map(
+				json(
+					Page(StoredEvent),
+					HttpClientRequest.get(`/v1/sessions/${session}/events`).pipe(
+						HttpClientRequest.setUrlParam("order", "desc"),
+						HttpClientRequest.setUrlParam("limit", "5"),
+						HttpClientRequest.appendUrlParam("types[]", "agent.tool_use"),
+						HttpClientRequest.appendUrlParam("types[]", "agent.mcp_tool_use"),
+					),
+				),
+				({ data }): string | null => data.find((event) => event.name !== undefined)?.name ?? null,
+			)
+
+		/**
 		 * A session's tool calls and their results, oldest first, as Kira's feed
 		 * events: what its changes are read from. At most CHANGE_EVENTS_READ, a
 		 * page of 100 at a time; `more` says the session had others after them.
@@ -1249,6 +1267,7 @@ export const makeCheckfu = (
 				once?: string,
 			) => post(session, [userMessage(text, pictures)], once),
 			interrupt: (session: string) => post(session, [{ type: "user.interrupt" }]),
+			wanted,
 			/**
 			 * The files a session's agent left for its person, as last recorded: what it saved under
 			 * its outputs by the end of a turn.

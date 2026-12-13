@@ -161,7 +161,7 @@ describe("a bot's tasks", () => {
 		assert.deepStrictEqual(b.tasks.history(TASK, person(ADA, MONDAY_8)), [])
 		const [first = ""] = b.tasks.due(MONDAY_8 + HOUR)
 		b.hosted.attach(first, "sesn_1", MONDAY_8 + HOUR + 5)
-		b.tasks.told(first, "Nothing is due.", MONDAY_8 + HOUR + 60)
+		b.tasks.told(first, { _tag: "Said", text: "Nothing is due." }, MONDAY_8 + HOUR + 60)
 		const second = b.tasks.runNow(TASK, person(ADA, MONDAY_8 + 2 * HOUR)).lastChat ?? ""
 		assert.deepStrictEqual(b.tasks.history(TASK, person(ADA, MONDAY_8 + 3 * HOUR)), [
 			{ chat: second, at: MONDAY_8 + 2 * HOUR, state: "waiting" },
@@ -181,8 +181,12 @@ describe("a bot's tasks", () => {
 			["sesn_1"],
 		)
 		const before = b.pulse()
-		b.tasks.told(chat, "Two things are due: KIR-4 and KIR-9.", MONDAY_8 + HOUR + 60)
-		b.tasks.told(chat, "again", MONDAY_8 + HOUR + 70)
+		b.tasks.told(
+			chat,
+			{ _tag: "Said", text: "Two things are due: KIR-4 and KIR-9." },
+			MONDAY_8 + HOUR + 60,
+		)
+		b.tasks.told(chat, { _tag: "Said", text: "again" }, MONDAY_8 + HOUR + 70)
 		assert.isAbove(b.pulse(), before)
 		assert.deepStrictEqual(b.tasks.unheard(), [])
 		const bots = (who: string) =>
@@ -215,7 +219,7 @@ describe("a bot's tasks", () => {
 		// the next time it answers, the same line comes back, counting both
 		const [next = ""] = b.tasks.due(MONDAY_8 + HOUR + DAY)
 		b.hosted.attach(next, "sesn_2", MONDAY_8 + HOUR + DAY + 5)
-		b.tasks.told(next, "", MONDAY_8 + HOUR + DAY + 60)
+		b.tasks.told(next, { _tag: "Silent" }, MONDAY_8 + HOUR + DAY + 60)
 		const [again] = bots(ADA)
 		assert.deepStrictEqual(
 			[again?.excerpt, again?.path, again?.state, again?.count],
@@ -224,6 +228,36 @@ describe("a bot's tasks", () => {
 		// a removed bot's lines go from the inbox
 		b.bots.disconnect(MAX, person(ADA, 2))
 		assert.deepStrictEqual(bots(ADA), [])
+	})
+
+	it("tells its person the bot stopped to ask for a yes, never that it finished", () => {
+		const b = board()
+		const excerpts = () =>
+			b.notices
+				.inbox(ADA)
+				.entries.filter((entry) => entry.subjectType === "bot")
+				.map((entry) => entry.excerpt)
+		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
+		const [chat = ""] = b.tasks.due(MONDAY_8 + HOUR)
+		b.hosted.attach(chat, "sesn_1", MONDAY_8 + HOUR + 5)
+		b.tasks.told(chat, { _tag: "Asked", what: "send_channel_message" }, MONDAY_8 + HOUR + 60)
+		assert.deepStrictEqual(excerpts(), [
+			"Stopped before it finished: it asked for a yes nobody here can give (to use send_channel_message). Open the chat to tell it another way.",
+		])
+		// at rest, no longer waited on, and its run says it was not answered
+		assert.strictEqual(b.hosted.chat(chat)?.standing, "idle")
+		assert.isFalse(b.tasks.listening())
+		assert.deepStrictEqual(
+			b.tasks.history(TASK, person(ADA, MONDAY_8 + HOUR + 70)).map((run) => run.state),
+			["stopped"],
+		)
+		// with nothing said about what it wanted, the line says less and no more
+		const [next = ""] = b.tasks.due(MONDAY_8 + HOUR + DAY)
+		b.hosted.attach(next, "sesn_2", MONDAY_8 + HOUR + DAY + 5)
+		b.tasks.told(next, { _tag: "Asked", what: null }, MONDAY_8 + HOUR + DAY + 60)
+		assert.deepStrictEqual(excerpts(), [
+			"Stopped before it finished: it asked for a yes nobody here can give. Open the chat to tell it another way.",
+		])
 	})
 })
 
@@ -254,7 +288,7 @@ describe("a bot named in Kira's chat", () => {
 		// so nothing goes to its person's inbox
 		assert.isTrue(b.tasks.listening())
 		b.hosted.attach(chat ?? "", "sesn_named", MONDAY_8 + 5)
-		b.tasks.told(chat ?? "", "Answered in the thread.", MONDAY_8 + 50)
+		b.tasks.told(chat ?? "", { _tag: "Said", text: "Answered in the thread." }, MONDAY_8 + 50)
 		assert.strictEqual(b.hosted.chat(chat ?? "")?.standing, "idle")
 		assert.isFalse(b.tasks.listening())
 		assert.deepStrictEqual(
@@ -382,7 +416,11 @@ describe("a bot following a coding session it started", () => {
 		assert.deepStrictEqual(b.tasks.unheard(), [
 			{ chat: "chat_00000001", run: "sesn_chat", startedAt: MONDAY_8 + HOUR },
 		])
-		b.tasks.told("chat_00000001", "Fixed: the session opened a pull request.", MONDAY_8 + HOUR + 60)
+		b.tasks.told(
+			"chat_00000001",
+			{ _tag: "Said", text: "Fixed: the session opened a pull request." },
+			MONDAY_8 + HOUR + 60,
+		)
 		assert.deepStrictEqual(b.tasks.unheard(), [])
 		assert.deepStrictEqual(
 			b.notices

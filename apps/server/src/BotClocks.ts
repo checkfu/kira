@@ -1,4 +1,5 @@
 import type { Board } from "@kira/board/Board"
+import type { Heard } from "@kira/board/BotTasks"
 import * as Effect from "effect/Effect"
 import type { Checkfu, CheckfuError } from "./Checkfu.ts"
 import { isGone } from "./CodeRuns.ts"
@@ -42,9 +43,13 @@ export const codeStoppedText = (
  * that messages name. `started` runs after chats were started: the server starts their runs
  * as it does any chat's. With no host, there is nothing to start or ask after.
  */
+/** What a bot's finished turn said, as the board hears it: its words, or that it said none. */
+const heardOf = (said: string | null): Heard =>
+	said === null || said.trim() === "" ? { _tag: "Silent" } : { _tag: "Said", text: said }
+
 export const makeBotClocks = (
 	board: Board,
-	checkfu: Pick<Checkfu, "latest" | "message"> | undefined,
+	checkfu: Pick<Checkfu, "latest" | "message" | "wanted" | "interrupt"> | undefined,
 	started: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {
 	if (checkfu === undefined) {
@@ -78,27 +83,41 @@ export const makeBotClocks = (
 			(chat) =>
 				checkfu.latest(chat.run).pipe(
 					Effect.tap((turn) =>
-						Effect.sync(() => {
-							// a turn that stopped before the bot was woken is not its answer; without the
-							// host's time, idle before it said anything may be its run not begun yet
-							const early =
-								turn.at === undefined
-									? turn.turn === "ready" &&
-										turn.said === null &&
-										now - chat.startedAt < ASK_EVERY * 4
-									: turn.at <= chat.startedAt
-							if (turn.turn !== "working" && !early) {
-								board.tasks.told(chat.chat, turn.said, now)
-							} else if (now - chat.startedAt > GIVE_UP_AFTER) {
-								board.tasks.told(chat.chat, null, now)
-							}
-						}),
+						// At rest on a yes: the host waits for someone to allow a tool. Nobody is in a
+						// chat Kira started to give one, so the turn would wait for ever. It is stopped on
+						// the host, and its person told it stopped to ask: never that it finished.
+						turn.turn === "ready" && turn.asks
+							? Effect.gen(function* () {
+									// what it wanted the yes for, if the host can say: the telling does not wait on it
+									const what = yield* Effect.option(checkfu.wanted(chat.run))
+									yield* checkfu.interrupt(chat.run)
+									board.tasks.told(
+										chat.chat,
+										{ _tag: "Asked", what: what._tag === "Some" ? what.value : null },
+										now,
+									)
+								})
+							: Effect.sync(() => {
+									// a turn that stopped before the bot was woken is not its answer; without the
+									// host's time, idle before it said anything may be its run not begun yet
+									const early =
+										turn.at === undefined
+											? turn.turn === "ready" &&
+												turn.said === null &&
+												now - chat.startedAt < ASK_EVERY * 4
+											: turn.at <= chat.startedAt
+									if (turn.turn !== "working" && !early) {
+										board.tasks.told(chat.chat, heardOf(turn.said), now)
+									} else if (now - chat.startedAt > GIVE_UP_AFTER) {
+										board.tasks.told(chat.chat, { _tag: "Silent" }, now)
+									}
+								}),
 					),
 					// a host that can't be reached is asked again next time, until it has waited too long
 					Effect.catch(() =>
 						Effect.sync(() => {
 							if (now - chat.startedAt > GIVE_UP_AFTER) {
-								board.tasks.told(chat.chat, null, now)
+								board.tasks.told(chat.chat, { _tag: "Silent" }, now)
 							}
 						}),
 					),
