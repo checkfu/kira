@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import type { Dashboard } from "@kira/board/Dashboards"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -45,6 +46,7 @@ const DashboardsMessage = UiSchema.TaggedEnum({
 /** The dashboards, newest first. */
 export const DashboardsPage = Html.component({
 	name: "DashboardsPage",
+	reads: { locale: localeSource },
 	props: Schema.Struct({}),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: DashboardsMessage,

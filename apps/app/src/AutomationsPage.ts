@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import type { Automation } from "@kira/board/Automations"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -56,6 +57,7 @@ const AutomationsMessage = UiSchema.TaggedEnum({
 /** The automations, newest first. */
 export const AutomationsPage = Html.component({
 	name: "AutomationsPage",
+	reads: { locale: localeSource },
 	props: Schema.Struct({}),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: AutomationsMessage,

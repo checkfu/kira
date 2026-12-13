@@ -1,4 +1,5 @@
 import type { RefusalNoted } from "@kira/board/Refusals"
+import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Option, Schema } from "effect"
 import { Head } from "effect/ui"
@@ -15,7 +16,7 @@ import { loading, part } from "./parts.ts"
 export const Refused = Html.component({
 	name: "BotRefusals",
 	// the shell's clock: this screen says how long ago things were
-	reads: { now: nowSource },
+	reads: { locale: localeSource, now: nowSource },
 	model: Schema.Struct({}),
 	message: Schema.Never,
 	queries: {

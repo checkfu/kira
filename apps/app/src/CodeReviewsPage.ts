@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import type { Review } from "@kira/board/PullRequests"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -49,6 +50,7 @@ export const byRepository = (reviews: ReadonlyArray<Review>) => {
 
 export const CodeReviewsPage = Html.component({
 	name: "CodeReviewsPage",
+	reads: { locale: localeSource },
 	props: Schema.Struct({}),
 	model: Schema.Struct({}),
 	message: Schema.Never,
