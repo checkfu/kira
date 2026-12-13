@@ -172,7 +172,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		after: number | undefined,
 	) => ({
 		lines,
-		position: lines.at(-1)?.change ?? after ?? board.changesSince(undefined, 1)[0]?.seq ?? 0,
+		position: lines.at(-1)?.change ?? after ?? board.changesSince(undefined, 1, "")[0]?.seq ?? 0,
 		more,
 	})
 	/**
@@ -527,6 +527,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			const found = board.changesSince(
 				given.after,
 				take + 1,
+				call.actor.for ?? call.actor.by,
 				given.mine === true ? { by: call.actor.by, from, until: from + 86_400_000 } : undefined,
 			)
 			const shownLines = given.after === undefined ? found.slice(-take) : found.slice(0, take)
@@ -637,7 +638,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 				given.project === undefined &&
 				given.assignee === undefined &&
 				given.delegate === undefined
-			const messages = onlyWords ? messagesWith(words) : []
+			const messages = onlyWords ? messagesWith(words, call.actor.for ?? call.actor.by) : []
 			const docs =
 				onlyWords && words !== ""
 					? board.docs.found(words, given.archived === true).slice(0, DOCS_FOUND)

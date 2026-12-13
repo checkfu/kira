@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { BotId } from "./Bots.ts"
 import { personOnly } from "./People.ts"
+import { mayReadChange, readerOf } from "./Channels.ts"
 import type { Records } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { any, rows, tryOut } from "./Sql.ts"
@@ -217,14 +218,15 @@ const linesWithHomes = (
 }
 
 export const makeUndoGroups = (sql: Sql, records: Records) => {
-	const standing = (group: UndoGroup) => {
+	/** The group's standing lines the caller may read: a direct conversation's are its members' alone. */
+	const standing = (group: UndoGroup, actor: Actor) => {
 		if ("import" in group && !any(sql, "SELECT 1 FROM imports WHERE id = ?", group.import)) {
 			throw refusal("NotFound", "There is no such import.")
 		}
-		return records.standingIn(group)
+		return records.standingIn(group).filter((line) => mayReadChange(sql, line.seq, readerOf(actor)))
 	}
 	const run = (group: UndoGroup, actor: Actor, key: string) =>
-		undoLines(records, standing(group), actor, key)
+		undoLines(records, standing(group, actor), actor, key)
 	return {
 		run: (group: UndoGroup, actor: Actor, key: string): UndoRun => {
 			personOnly("UndoGroup", actor)
@@ -240,7 +242,7 @@ export const makeUndoGroups = (sql: Sql, records: Records) => {
 		 */
 		changes: (group: UndoGroup, actor: Actor): ReadonlyArray<SessionLine> => {
 			personOnly("UndoGroup", actor)
-			return linesWithHomes(sql, standing(group).toReversed(), () => true)
+			return linesWithHomes(sql, standing(group, actor).toReversed(), () => true)
 		},
 	}
 }

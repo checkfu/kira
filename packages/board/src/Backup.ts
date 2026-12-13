@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { readable } from "./Channels.ts"
 import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -26,6 +27,7 @@ export const TABLES = [
 	"code_sessions",
 	"channels",
 	"channel_mutes",
+	"channel_members",
 	"messages",
 	"links",
 	"updates",
@@ -136,20 +138,55 @@ const columnsOf = (sql: Sql, table: string) =>
 		(column) => column.name,
 	)
 
-export const backup = (sql: Sql): Backup =>
+/** Direct conversations ?1 is not in. */
+const HIDDEN_CHANNELS =
+	"(SELECT id FROM channels WHERE direct IS NOT NULL AND id NOT IN (SELECT channel FROM channel_members WHERE person = ?1))"
+/** What was said in them. */
+const HIDDEN_MESSAGES = `(SELECT id FROM messages WHERE home_type = 'channel' AND home IN ${HIDDEN_CHANNELS})`
+
+/**
+ * What a person's own backup leaves out: the direct conversations they are not in, and every
+ * row that is of one (what was said there, its files, emoji, follows, marks, notices and lines
+ * of history). The whole workspace is the deployer's dump, and the database's.
+ */
+const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
+	channels: `id NOT IN ${HIDDEN_CHANNELS}`,
+	channel_members: `channel NOT IN ${HIDDEN_CHANNELS}`,
+	channel_mutes: `channel NOT IN ${HIDDEN_CHANNELS}`,
+	messages: `id NOT IN ${HIDDEN_MESSAGES}`,
+	files: `NOT (home_type = 'message' AND home IN ${HIDDEN_MESSAGES})`,
+	emoji: `message NOT IN ${HIDDEN_MESSAGES}`,
+	links: `NOT (source_type = 'message' AND source IN ${HIDDEN_MESSAGES}) AND NOT (target_type = 'message' AND target IN ${HIDDEN_MESSAGES})`,
+	stars: `NOT (record_type = 'channel' AND record IN ${HIDDEN_CHANNELS})`,
+	follows: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (subject_type = 'message' AND subject IN ${HIDDEN_MESSAGES})`,
+	read_marks: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS})`,
+	notices: `NOT (subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS})`,
+	notice_causes: `notice NOT IN (SELECT id FROM notices WHERE subject_type = 'channel' AND subject IN ${HIDDEN_CHANNELS}) AND NOT (source_type = 'message' AND source IN ${HIDDEN_MESSAGES})`,
+	changes: readable.change("changes", "?1"),
+}
+
+/**
+ * Everything the workspace holds; for a person, what they may read of it (see HELD_BACK). The
+ * deployer's dump takes it with no person: all of it.
+ */
+export const backup = (sql: Sql, reader?: string): Backup =>
 	sql.atomically(() => ({
 		version: 1,
 		tables: Object.fromEntries(
-			TABLES.map((table) => [
-				table,
-				rows(
-					sql,
-					Row,
-					`SELECT ${columnsOf(sql, table)
-						.map((column) => `"${column}"`)
-						.join(", ")} FROM ${table}`,
-				),
-			]),
+			TABLES.map((table) => {
+				const held = reader === undefined ? undefined : HELD_BACK[table]
+				return [
+					table,
+					rows(
+						sql,
+						Row,
+						`SELECT ${columnsOf(sql, table)
+							.map((column) => `"${column}"`)
+							.join(", ")} FROM ${table}${held === undefined ? "" : ` WHERE ${held}`}`,
+						...(held === undefined ? [] : [reader ?? ""]),
+					),
+				]
+			}),
 		),
 	}))
 

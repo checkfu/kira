@@ -685,9 +685,14 @@ export const makeRecords = (
 			after: number | undefined,
 			take: number,
 			of?: { readonly by: string; readonly from: number; readonly until: number },
+			/** Lines the reader may not see, held back: a clause over \`changes\` with its binds. */
+			held?: { readonly where: string; readonly binds: ReadonlyArray<string> },
 		): ReadonlyArray<Change> => {
-			const where = of === undefined ? "" : "AND by = ? AND at >= ? AND at < ?"
-			const scope = of === undefined ? [] : [of.by, of.from, of.until]
+			const where = `${of === undefined ? "" : "AND by = ? AND at >= ? AND at < ?"} ${held === undefined ? "" : `AND ${held.where}`}`
+			const scope = [
+				...(of === undefined ? [] : [of.by, of.from, of.until]),
+				...(held?.binds ?? []),
+			]
 			return after === undefined
 				? rows(
 						sql,

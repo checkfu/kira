@@ -540,12 +540,12 @@ describe("searching everything", () => {
 		docs.create({ id: "screen", kind: "design", title: "Rollout screen" }, ada(35), "k6")
 		docs.edit("away", "archived", false, true, ada(31), "k4")
 		messages.post({ id: "m", homeType: "doc", home: "old", body: "Which canary?" }, ada(40), "k5")
-		const found = (text: string) => search(text, 10).docs.map((doc) => doc.id)
+		const found = (text: string) => search(text, 10, ADA).docs.map((doc) => doc.id)
 		// a design file is found by its title, among the docs
 		assert.deepStrictEqual(found("rollout"), ["screen", "new", "old"])
 		assert.deepStrictEqual(found("canary"), ["new", "old"])
 		assert.deepStrictEqual(found("plan"), ["old"])
-		assert.deepStrictEqual(search("rollout", 1).docs.length, 1)
+		assert.deepStrictEqual(search("rollout", 1, ADA).docs.length, 1)
 		// a number names an issue, and no words name nothing
 		assert.deepStrictEqual([found("KIR-1"), found("  ")], [[], []])
 		// a word with letters and digits that is not this workspace's key is a word: a build, a
@@ -558,13 +558,13 @@ describe("searching everything", () => {
 		)
 		assert.deepStrictEqual([found("Q3"), found("T88887"), found("v2")], [["q3"], ["q3"], ["q3"]])
 		assert.deepStrictEqual(
-			search("T88887", 10).messages.map((message) => message.id),
+			search("T88887", 10, ADA).messages.map((message) => message.id),
 			["m3"],
 		)
 		// a number is words too: the doc that holds them is found
 		assert.deepStrictEqual(found("88887"), ["q3"])
 		// a comment on a doc says where it was made
-		assert.include(search("which", 10).messages[0], {
+		assert.include(search("which", 10, ADA).messages[0], {
 			homeType: "doc",
 			home: "old",
 			homeTitle: "Rollout plan",
@@ -588,7 +588,7 @@ describe("searching everything", () => {
 			"k5",
 		)
 		const ids = (text: string) => {
-			const found = search(text, 10)
+			const found = search(text, 10, ADA)
 			return {
 				issues: found.issues.map((issue) => issue.id),
 				projects: found.projects.map((project) => project.id),
@@ -603,9 +603,9 @@ describe("searching everything", () => {
 		assert.deepStrictEqual(ids("KIR-1"), { issues: ["t"], projects: [], messages: [] })
 		assert.deepStrictEqual(ids("launch").projects, ["p"])
 		assert.deepStrictEqual(ids("safari").messages, ["n", "m"])
-		const [found] = search("tuesday", 10).messages
+		const [found] = search("tuesday", 10, ADA).messages
 		assert.include(found, { homeTitle: "Launch Site", homeNumber: null })
-		assert.include(search("too", 10).messages[0], { homeTitle: "Fix login", homeNumber: 1 })
+		assert.include(search("too", 10, ADA).messages[0], { homeTitle: "Fix login", homeNumber: 1 })
 		// edited words are found, and the old ones no longer
 		messages.edit("m", "body", "Saw it on Safari too", "Seen in Firefox", ada(), "k6")
 		assert.deepStrictEqual(ids("safari").messages, ["n"])
@@ -633,7 +633,7 @@ describe("searching everything", () => {
 			"k5",
 		)
 		const ids = (text: string) => {
-			const found = search(text, 10)
+			const found = search(text, 10, ADA)
 			return {
 				issues: found.issues.map((issue) => issue.id),
 				messages: found.messages.map((message) => message.id),
@@ -652,7 +652,7 @@ describe("searching everything", () => {
 		for (const at of [5, 6, 7]) {
 			issues.file({ id: `n${at}`, title: `Note 1.${at}` }, ada(), `kn${at}`)
 		}
-		const page = search("1", 2).issues.map((issue) => issue.id)
+		const page = search("1", 2, ADA).issues.map((issue) => issue.id)
 		assert.deepStrictEqual([page.length, page[0]], [2, "a"])
 	})
 

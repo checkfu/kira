@@ -1750,4 +1750,20 @@ ALTER TABLE code_sessions ADD COLUMN place TEXT;
 -- as JSON). NULL on the host, in a folder that is no repository, and before the machine said.
 ALTER TABLE code_sessions ADD COLUMN work TEXT;
 `,
+	`
+-- A direct conversation: a channel only its members read (Channels.ts, readable). Its members are
+-- people, fixed when it starts; \`direct\` is their addresses, sorted and joined by commas, so the
+-- same people starting one again open the one they have. NULL for every other channel.
+ALTER TABLE channels ADD COLUMN direct TEXT;
+CREATE UNIQUE INDEX channels_direct ON channels (direct) WHERE direct IS NOT NULL;
+CREATE TABLE channel_members (
+	channel TEXT NOT NULL,
+	person TEXT NOT NULL,
+	PRIMARY KEY (channel, person)
+) STRICT;
+CREATE INDEX channel_members_person ON channel_members (person);
+CREATE TRIGGER channel_members_purged AFTER DELETE ON channels BEGIN
+	DELETE FROM channel_members WHERE channel = old.id;
+END;
+`,
 ]

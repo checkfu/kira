@@ -3,6 +3,7 @@ import { Effect, Schema } from "effect"
 import type { RecordType, Records, Row } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { containing } from "./Issues.ts"
+import { mayReadHome, readable } from "./Channels.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Id } from "./Values.ts"
@@ -315,6 +316,11 @@ export const makeMessages = (sql: Sql, records: Records) => {
 					) {
 						throw refusal("NotFound", `There is no ${message.homeType} like that to post in.`)
 					}
+					// a direct conversation is its members' alone: a bot is never one, and to anyone else
+					// it is not there
+					if (!mayReadHome(sql, message.homeType, message.home, actor.by)) {
+						throw refusal("NotFound", `There is no ${message.homeType} like that to post in.`)
+					}
 					const parent = message.parent ?? null
 					const spot = message.spot ?? null
 					if (spot !== null && (message.homeType !== "doc" || parent !== null)) {
@@ -435,7 +441,11 @@ export const makeMessages = (sql: Sql, records: Records) => {
 				return { message: existing(message.id), added: false }
 			}
 			return sql.atomically(() => {
-				if (!any(sql, `SELECT 1 FROM ${TABLES[message.homeType]} WHERE id = ?`, message.home)) {
+				// what is brought in is the workspace's to read: never into a direct conversation
+				if (
+					!any(sql, `SELECT 1 FROM ${TABLES[message.homeType]} WHERE id = ?`, message.home) ||
+					!mayReadHome(sql, message.homeType, message.home, "")
+				) {
 					throw refusal("NotFound", `There is no ${message.homeType} like that to import into.`)
 				}
 				const parent = message.parent ?? null
@@ -492,6 +502,11 @@ export const makeMessages = (sql: Sql, records: Records) => {
 		): Message =>
 			existing(
 				records.once(key, () => {
+					const message = existing(id)
+					// a message in a direct conversation is changed only by a member, and never by a bot
+					if (!mayReadHome(sql, message.homeType, message.home, actor.by)) {
+						throw refusal("NotFound", "That message is gone.")
+					}
 					records.edit("message", id, field, was, to, actor, key)
 					return id
 				}),
@@ -501,7 +516,7 @@ export const makeMessages = (sql: Sql, records: Records) => {
 		 * Messages with these words, newest first: not retracted ones, nor ones
 		 * on an archived issue or project. No words, no messages.
 		 */
-		find: (text: string, take: number): ReadonlyArray<MessageFound> => {
+		find: (text: string, take: number, reader: string): ReadonlyArray<MessageFound> => {
 			const found = containing(text, "message_words", "messages.body", "messages.rowid")
 			if (found.where.length === 0) {
 				return []
@@ -511,8 +526,10 @@ export const makeMessages = (sql: Sql, records: Records) => {
 				FoundRow,
 				`${FOUND}
 					AND ${found.where.join(" AND ")}
+					AND ${readable.message()}
 				ORDER BY messages.created_at DESC, messages.id DESC LIMIT ?`,
 				...found.binds,
+				reader,
 				take,
 			).map(shaped)
 		},
@@ -521,7 +538,7 @@ export const makeMessages = (sql: Sql, records: Records) => {
 		 * The messages that name a Code session by its address, newest first:
 		 * where it was talked about. Only ones that stand, in a home that stands.
 		 */
-		naming: (session: string, take: number): ReadonlyArray<MessageFound> => {
+		naming: (session: string, take: number, reader: string): ReadonlyArray<MessageFound> => {
 			const address = `/code/${session}`
 			// the address whole: not the start of a longer one, nor the end of another path
 			const whole = (body: string) => {
@@ -542,8 +559,10 @@ export const makeMessages = (sql: Sql, records: Records) => {
 				FoundRow,
 				`${FOUND}
 					AND instr(messages.body, ?) > 0
+					AND ${readable.message()}
 				ORDER BY messages.created_at DESC, messages.id DESC LIMIT ?`,
 				address,
+				reader,
 				take * 5,
 			)
 				.filter((row) => whole(row.body))

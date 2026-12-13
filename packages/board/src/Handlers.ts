@@ -5,6 +5,7 @@ import type { TraceStep } from "./Automations.ts"
 import { Clock, Effect, Option } from "effect"
 import { Headers } from "effect/http"
 import { actorOf } from "./Bots.ts"
+import { readerOf } from "./Channels.ts"
 import { Api } from "./Api.ts"
 import type { Board } from "./Board.ts"
 import { makeDoor } from "./Door.ts"
@@ -174,6 +175,15 @@ export const handlers = (
 			throw refusal("NotFound", "That message is gone.")
 		}
 		return message
+	}
+	/**
+	 * A home the caller may read, or NotFound: a direct conversation is nothing to anyone but its
+	 * members, not even there. The one rule, `board.mayReadHome`.
+	 */
+	const inReach = (homeType: string, home: string, actor: Actor): void => {
+		if (!board.mayReadHome(homeType, home, readerOf(actor))) {
+			throw refusal("NotFound")
+		}
 	}
 	const read = <A>(name: Rpc, headers: Headers.Headers, work: (actor: Actor) => A) =>
 		Effect.flatMap(gate(name, headers), (actor) => unavailable(name)(run(() => work(actor))))
@@ -460,7 +470,8 @@ export const handlers = (
 		BackupTake: (_, { headers }) =>
 			read("BackupTake", headers, (actor) => {
 				personOnly("TakeBackup", actor)
-				return board.backup()
+				// a person's own copy: the direct conversations they are not in are left out
+				return board.backup(actor.by)
 			}),
 		// Whoever the gate lets in may fill an empty workspace: there is no member yet to ask.
 		BackupRestore: ({ backup }, { headers }) =>
@@ -476,7 +487,7 @@ export const handlers = (
 				}),
 			),
 		CodeGet: ({ id }, { headers }) =>
-			read("CodeGet", headers, () => {
+			read("CodeGet", headers, (actor) => {
 				const session = found(board.code.get(id))
 				const worksOn = session.issue === null ? undefined : board.issues.get(session.issue)
 				return {
@@ -484,7 +495,7 @@ export const handlers = (
 					history: board.history("code_session", id),
 					work: board.code.work(id),
 					asked: door.asked(session.askedIn),
-					discussed: board.messages.naming(id, 20),
+					discussed: board.messages.naming(id, 20, readerOf(actor)),
 					issue:
 						worksOn === undefined
 							? null
@@ -503,7 +514,15 @@ export const handlers = (
 			change("CodeStart", headers, (actor) => {
 				// started from a message: one that still stands, as the board has it, not as the caller says
 				if (askedIn !== undefined) {
-					standingMessage(askedIn)
+					inReach("message", askedIn, actor)
+					const asked = standingMessage(askedIn)
+					// a session is the workspace's to see: one started from a direct conversation would show it
+					if (board.channels.get(asked.home)?.direct === true) {
+						throw refusal(
+							"BadInput",
+							"A session can't start from a direct conversation: start it from a channel or an issue.",
+						)
+					}
 				}
 				return board.code.start(session, actor, key, askedIn ?? null)
 			}),
@@ -528,7 +547,7 @@ export const handlers = (
 			change("CodeEdit", headers, (actor) => board.code.edit(id, field, was, to, actor, key)),
 
 		Search: ({ text, take }, { headers }) =>
-			read("Search", headers, () => board.search(text, take)),
+			read("Search", headers, (actor) => board.search(text, take, readerOf(actor))),
 		Refusals: ({ take }, { headers }) => read("Refusals", headers, () => board.refusals.list(take)),
 		BotSet: ({ id, choice, to }, { headers }) =>
 			change("BotSet", headers, (actor) => board.bots.set(id, choice, to, actor)),
@@ -554,10 +573,12 @@ export const handlers = (
 		ProjectThreads: (_, { headers }) =>
 			read("ProjectThreads", headers, () => board.messages.projectThreads()),
 		ChannelGet: ({ id }, { headers }) =>
-			read("ChannelGet", headers, () => ({
-				channel: found(board.channels.get(id)),
+			read("ChannelGet", headers, (actor) => ({
+				channel: board.channels.readableBy(id, readerOf(actor)),
 				history: board.history("channel", id),
 			})),
+		DirectStart: ({ direct, key }, { headers }) =>
+			change("DirectStart", headers, (actor) => board.channels.start(direct, actor, key)),
 		ChannelCreate: ({ channel, key }, { headers }) =>
 			change("ChannelCreate", headers, (actor) => board.channels.create(channel, actor, key)),
 		Connections: ({ owner }, { headers }) =>
@@ -611,7 +632,10 @@ export const handlers = (
 		ThreadsMine: (_, { headers }) =>
 			read("ThreadsMine", headers, (actor) => board.channels.threads(actor.for ?? actor.by)),
 		ThreadReplySeen: ({ top }, { headers }) =>
-			change("ThreadReplySeen", headers, (actor) => board.channels.threadSeen(top, actor)),
+			change("ThreadReplySeen", headers, (actor) => {
+				inReach("message", top, actor)
+				return board.channels.threadSeen(top, actor)
+			}),
 		ProjectChannels: ({ project }, { headers }) =>
 			read("ProjectChannels", headers, () => board.channels.of(project)),
 		Stars: (_, { headers }) =>
@@ -825,19 +849,29 @@ export const handlers = (
 		NoticeMark: ({ id, state }, { headers }) =>
 			change("NoticeMark", headers, (actor) => board.notices.mark(id, state, actor)),
 		Following: ({ type, id }, { headers }) =>
-			read("Following", headers, (actor) =>
-				board.notices.following(actor.for ?? actor.by, type, id),
-			),
+			read("Following", headers, (actor) => {
+				inReach(type, id, actor)
+				return board.notices.following(actor.for ?? actor.by, type, id)
+			}),
 		ThreadSeen: ({ type, id }, { headers }) =>
-			change("ThreadSeen", headers, (actor) => board.notices.seen(type, id, actor)),
+			change("ThreadSeen", headers, (actor) => {
+				inReach(type, id, actor)
+				return board.notices.seen(type, id, actor)
+			}),
 		FollowSet: ({ type, id, on }, { headers }) =>
-			change("FollowSet", headers, (actor) => board.notices.follow(type, id, on, actor)),
+			change("FollowSet", headers, (actor) => {
+				inReach(type, id, actor)
+				return board.notices.follow(type, id, on, actor)
+			}),
 		LinkSet: ({ link, key }, { headers }) =>
 			change("LinkSet", headers, (actor) => board.links.link(link, actor, key)),
 		Unlink: ({ link, key }, { headers }) =>
 			change("Unlink", headers, (actor) => board.links.unlink(link, actor, key)),
 		Attachments: ({ homeType, home }, { headers }) =>
-			read("Attachments", headers, () => board.attachments.of(homeType, home)),
+			read("Attachments", headers, (actor) => {
+				inReach(homeType, home, actor)
+				return board.attachments.of(homeType, home)
+			}),
 		AttachmentAttach: ({ attachment, key }, { headers }) =>
 			change("AttachmentAttach", headers, (actor) =>
 				board.attachments.attach(attachment, actor, key),
@@ -852,11 +886,23 @@ export const handlers = (
 		ContactPurge: ({ id, key }, { headers }) =>
 			change("ContactPurge", headers, (actor) => board.contacts.purge(id, actor, key)),
 		Files: ({ homeType, home }, { headers }) =>
-			read("Files", headers, () => board.files.of(homeType, home)),
+			read("Files", headers, (actor) => {
+				inReach(homeType, home, actor)
+				return board.files.of(homeType, home)
+			}),
 		FileAttach: ({ id, homeType, home, key }, { headers }) =>
-			change("FileAttach", headers, (actor) => board.files.attach(id, homeType, home, actor, key)),
+			change("FileAttach", headers, (actor) => {
+				inReach(homeType, home, actor)
+				return board.files.attach(id, homeType, home, actor, key)
+			}),
 		FileEdit: ({ id, was, to, key }, { headers }) =>
-			change("FileEdit", headers, (actor) => board.files.edit(id, was, to, actor, key)),
+			change("FileEdit", headers, (actor) => {
+				const file = board.files.get(id)
+				if (file !== undefined && file.homeType !== null && file.home !== null) {
+					inReach(file.homeType, file.home, actor)
+				}
+				return board.files.edit(id, was, to, actor, key)
+			}),
 		Updates: ({ project }, { headers }) =>
 			read("Updates", headers, () => board.updates.of(project)),
 		UpdatePost: ({ update, key }, { headers }) =>
@@ -864,7 +910,8 @@ export const handlers = (
 		UpdateEdit: ({ id, field, was, to, key }, { headers }) =>
 			change("UpdateEdit", headers, (actor) => board.updates.edit(id, field, was, to, actor, key)),
 		Thread: ({ homeType, home }, { headers }) =>
-			read("Thread", headers, () => {
+			read("Thread", headers, (actor) => {
+				inReach(homeType, home, actor)
 				const thread = board.messages.thread(homeType, home)
 				const outside = board.outsideAmong(
 					"message",
@@ -884,8 +931,11 @@ export const handlers = (
 				}))
 			}),
 		MessageGet: ({ id }, { headers }) =>
-			read("MessageGet", headers, () => ({
-				message: standingMessage(id),
+			read("MessageGet", headers, (actor) => ({
+				message: (() => {
+					inReach("message", id, actor)
+					return standingMessage(id)
+				})(),
 				asked: door.asked(id),
 			})),
 		UpdateImport: ({ update, key }, { headers }) =>
@@ -899,7 +949,10 @@ export const handlers = (
 				return board.messages.import(message, { ...actor, door: "import" }, key)
 			}),
 		EmojiSet: ({ message, emoji, on }, { headers }) =>
-			change("EmojiSet", headers, (actor) => board.emoji.set(message, emoji, on, actor)),
+			change("EmojiSet", headers, (actor) => {
+				inReach("message", message, actor)
+				return board.emoji.set(message, emoji, on, actor)
+			}),
 		MessagePost: ({ message, key }, { headers }) =>
 			change("MessagePost", headers, (actor) => board.postMessage(message, actor, key)),
 		MessageEdit: ({ id, field, was, to, key }, { headers }) =>
