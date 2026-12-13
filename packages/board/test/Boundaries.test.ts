@@ -14,10 +14,10 @@ import { memory } from "./sqlite.ts"
 // `wire` is the one contract the apps share. An app imports the core and the contract and never
 // another app, by name or by path; the board imports nothing of Kira's. Each rule is shown to
 // catch a planted violation, so a checker that quietly passes everything fails here. Only what
-// ships is held to it: a test may drive two parts together, as the connector's drives the server.
+// ships is held to it: a test may drive two parts together.
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url))
-const APPS = ["app", "server", "door", "connector"] as const
+const APPS = ["app", "server", "door"] as const
 
 /** Where a source file lives: an app by name, or a package. */
 type Home = { readonly kind: "app" | "package"; readonly name: string }
@@ -29,7 +29,6 @@ const MAY_IMPORT = new Map<string, ReadonlyArray<string>>([
 	["app:app", ["board", "wire"]],
 	["app:server", ["board", "wire"]],
 	["app:door", ["board", "wire"]],
-	["app:connector", ["wire"]],
 ])
 
 /** The Kira parts a file's imports reach, by package name or by a path that leaves its home. */
@@ -121,17 +120,6 @@ describe("what keeps Kira's parts apart", () => {
 				},
 			),
 			["app"],
-		)
-		assert.deepStrictEqual(
-			breaches(
-				`import { x } from "@kira/board/Values"`,
-				join(ROOT, "apps/connector/src/Planted.ts"),
-				{
-					kind: "app",
-					name: "connector",
-				},
-			),
-			["board"],
 		)
 	})
 
