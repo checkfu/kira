@@ -180,6 +180,7 @@ const ROWS = {
 	BotDisconnect: { none: "bots" },
 	BotSet: { none: "bots" },
 	HostedBots: { none: "bots" },
+	HostedBotsShared: { none: "bots" },
 	HostedBotMake: { none: "bots" },
 	HostedBotEdit: { none: "bots" },
 	HostedBotRemove: { none: "bots" },

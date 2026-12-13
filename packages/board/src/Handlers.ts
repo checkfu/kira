@@ -247,6 +247,8 @@ export const handlers = (
 		Pulse: (_, { headers }) => read("Pulse", headers, () => board.pulse()),
 		HostedBots: (_, { headers }) =>
 			read("HostedBots", headers, (actor) => board.hosted.of(actor.for ?? actor.by)),
+		HostedBotsShared: (_, { headers }) =>
+			read("HostedBotsShared", headers, (actor) => board.hosted.sharedWith(actor.for ?? actor.by)),
 		// a bot is refused as a bot first; a person, where there is no host to make it on
 		HostedBotMake: ({ bot }, { headers }) =>
 			change("HostedBotMake", headers, (actor) => {
