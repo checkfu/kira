@@ -5,13 +5,15 @@ import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { CreateChannel } from "./Chat.ts"
+import { CreateChannel, directName, homeLabel, StartDirect } from "./Chat.ts"
 import type { MessageFound } from "@kira/board/Messages"
+import type { ChannelListed } from "@kira/board/Channels"
 import type { Found } from "@kira/board/Api"
 import {
 	Channels,
 	Everything,
 	failureText,
+	GetMe,
 	liveProjectsOf,
 	People,
 	peopleOf,
@@ -35,16 +37,25 @@ import {
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Chat's sidebar: the channels by name, each with how much is new to the reader, a field to make
-// one, and the projects, whose own talk is their thread.
+// one; the reader's direct conversations, named by who else is in them, and a field to start one;
+// and the projects, whose own talk is their thread.
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2, minHeight: 0, overflow: "auto" },
 	// a channel's "#", where another row has its icon
-	mark: { inlineSize: 15, flexShrink: 0, textAlign: "center", color: color.faint },
+	mark: {
+		display: "flex",
+		justifyContent: "center",
+		inlineSize: 15,
+		flexShrink: 0,
+		textAlign: "center",
+		color: color.faint,
+	},
 	unread: { color: color.fg, fontWeight: weight.semibold },
 	muted: { color: color.faint },
 	// a count after a link's name sits at the row's end
@@ -99,19 +110,34 @@ const styles = stylex.create({
 	},
 	hitWhere: { fontSize: font.meta, color: color.muted },
 	error: { margin: 0, paddingInline: space.sm, fontSize: font.meta, color: color.danger },
+	// the people a new direct conversation may be with, under the field naming them
+	pick: { display: "flex", flexDirection: "column", gap: 2 },
+	pickRow: {
+		inlineSize: "100%",
+		textAlign: "start",
+		borderWidth: 0,
+		font: "inherit",
+		cursor: "pointer",
+	},
 })
+
+/** The most people the field that starts a direct conversation offers at once. */
+const PICKED_MOST = 8
 
 /** How many letters before a message is looked for: fewer finds nearly everything. */
 const FIND_FROM = 2
 /** How many messages a search shows. */
 const FOUND = 20
 
-/** Where a message found was said, if it is chat: a channel or a project's thread, opened at the message. */
-const chatPlace = (message: MessageFound) =>
+/**
+ * Where a message found was said, if it is chat: a channel, a direct conversation (named by who
+ * else is in it) or a project's thread, opened at the message.
+ */
+const chatPlace = (message: MessageFound, named: (home: { id: string; title: string }) => string) =>
 	message.homeType === "channel"
 		? {
 				href: channelAtHref(message.home, message.id),
-				where: `# ${message.homeTitle}`,
+				where: named({ id: message.home, title: message.homeTitle }),
 			}
 		: message.homeType === "project"
 			? {
@@ -126,6 +152,7 @@ const foundView = <M>(
 	found: AsyncResult.AsyncResult<Found, unknown>,
 	query: string,
 	people: ReadonlyArray<Person>,
+	named: (home: { id: string; title: string }) => string,
 ) => {
 	if (readFailed(found)) {
 		return NotLoaded(h, { key: "not-loaded", props: { what: "the messages" } })
@@ -135,7 +162,7 @@ const foundView = <M>(
 	}
 	const hits =
 		Option.getOrElse(AsyncResult.value(found), () => undefined)?.messages.flatMap((message) => {
-			const place = chatPlace(message)
+			const place = chatPlace(message, named)
 			return place === undefined ? [] : [{ message, ...place }]
 		}) ?? []
 	return hits.length === 0
@@ -162,7 +189,136 @@ const ChatSidebarMessage = UiSchema.TaggedEnum({
 	Navigated: {},
 	/** words typed to find a message by */
 	TypedQuery: { query: Schema.String },
+	/** the row that starts a direct conversation, opened as a field */
+	ClickedWrite: {},
+	TypedWho: { who: Schema.String },
+	PressedWhoKey: { key: Schema.String },
+	PickedPerson: { email: Schema.String },
+	Started: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 })
+
+/**
+ * The reader's direct conversations, latest talk first, each named by who else is in it with
+ * their avatar; and the row that starts one, opened as a field that finds a person by name.
+ */
+const directGroup = <M>(
+	h: Html.H<M | typeof ChatSidebarMessage.Type>,
+	given: {
+		readonly directs: ReadonlyArray<ChannelListed>
+		readonly me: string | null
+		readonly people: ReadonlyArray<Person>
+		readonly current: string | null
+		readonly writing: boolean
+		readonly who: string
+		readonly busy: boolean
+		readonly failed: string | null
+	},
+) => {
+	const { me, people } = given
+	const latest = [...given.directs].sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))
+	const typed = given.who.trim().toLowerCase()
+	const offered = people
+		.filter(
+			(person) =>
+				person.email !== me &&
+				(person.state ?? "active") === "active" &&
+				(typed === "" ||
+					person.name.toLowerCase().includes(typed) ||
+					person.email.toLowerCase().includes(typed)),
+		)
+		.slice(0, PICKED_MOST)
+	return h.nav.attrs({ "aria-label": "Direct messages", ...sx(sidebar.group) }).children(
+		h.h3.attrs(sx(sidebar.groupName)).children("Direct messages"),
+		latest.map((direct) => {
+			const name = directName(direct.members, me, people)
+			const others = direct.members.filter((member) => member !== me)
+			const current = given.current === direct.id
+			return h.a
+				.key(direct.id)
+				.attrs({
+					href: channelHref(direct.id),
+					"aria-current": current ? "page" : undefined,
+					...sx(
+						sidebar.link,
+						current && sidebar.current,
+						direct.unread > 0 && !direct.muted && styles.unread,
+						direct.muted && styles.muted,
+					),
+				})
+				.children(
+					h.span
+						.attrs({ "aria-hidden": "true", ...sx(styles.mark) })
+						.children(Avatar(h, { id: others[0] ?? me ?? direct.id, name }, 16)),
+					h.span.attrs(sx(styles.name)).children(name),
+					!direct.muted &&
+						direct.unread > 0 &&
+						h.span
+							.attrs({ "aria-label": `${direct.unread} new`, ...sx(styles.count) })
+							.children(String(direct.unread)),
+				)
+		}),
+		given.writing && [
+			h.div
+				.key("write")
+				.attrs(sx(styles.form))
+				.children(
+					Input(h)
+						.attrs({
+							type: "search",
+							name: "direct-who",
+							"aria-label": "Who to write to",
+							placeholder: "Find a person…",
+							autocomplete: "off",
+							autofocus: "",
+							maxlength: "80",
+							readonly: given.busy ? "" : undefined,
+						})
+						.value(given.who)
+						.on("input", ({ value }) => ChatSidebarMessage.TypedWho({ who: value }))
+						.on("keydown", ({ key }) =>
+							key === "Enter" && offered[0] !== undefined
+								? ChatSidebarMessage.PickedPerson({ email: offered[0].email })
+								: ChatSidebarMessage.PressedWhoKey({ key }),
+						),
+				),
+			// the people offered line up with the conversations above them
+			h.div
+				.key("people")
+				.attrs({ role: "group", "aria-label": "People", ...sx(styles.pick) })
+				.children(
+					offered.length === 0
+						? h.p.attrs({ role: "status", ...sx(styles.note) }).children("Nobody by that name")
+						: offered.map((person) =>
+								h.button
+									.key(person.email)
+									.attrs({
+										type: "button",
+										disabled: given.busy ? "" : undefined,
+										...sx(sidebar.link, styles.pickRow),
+									})
+									.on("click", ChatSidebarMessage.PickedPerson({ email: person.email }))
+									.children(
+										h.span
+											.attrs({ "aria-hidden": "true", ...sx(styles.mark) })
+											.children(Avatar(h, { id: person.email, name: person.name }, 16)),
+										h.span.attrs(sx(styles.name)).children(person.name),
+									),
+							),
+				),
+			given.failed !== null &&
+				h.p
+					.key("failed")
+					.attrs({ role: "alert", ...sx(styles.error) })
+					.children(given.failed),
+		],
+		!given.writing &&
+			h.button
+				.key("write")
+				.attrs({ type: "button", ...sx(sidebar.link) })
+				.on("click", ChatSidebarMessage.ClickedWrite())
+				.children(FrameIcon(h, "plus"), "New message"),
+	)
+}
 
 export const ChatSidebar = Html.component({
 	name: "ChatSidebar",
@@ -179,6 +335,10 @@ export const ChatSidebar = Html.component({
 		asked: Asked,
 		/** the words a message is looked for by; while there are any, what was found shows in place of the channels */
 		query: Schema.String,
+		/** whether the row that starts a direct conversation is open as a field */
+		writing: Schema.Boolean,
+		/** the words the people it may be with are found by */
+		who: Schema.String,
 	}),
 	message: ChatSidebarMessage,
 	queries: {
@@ -195,12 +355,13 @@ export const ChatSidebar = Html.component({
 			debounce: "150 millis",
 		},
 		threads: { query: ThreadsMine, args: () => ({}) },
-		// who a message found mentions, by name
+		// who a message found mentions, by name; who a direct conversation is with
 		people: { query: People, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 	},
 })
 	.make({
-		init: () => ({ adding: false, name: "", asked: IDLE, query: "" }),
+		init: () => ({ adding: false, name: "", asked: IDLE, query: "", writing: false, who: "" }),
 		update: ($, message) =>
 			ChatSidebarMessage.match(message, {
 				ClickedNew: () => $.evolve({ adding: true, asked: withoutFailure }),
@@ -232,10 +393,40 @@ export const ChatSidebar = Html.component({
 							),
 				Navigated: () => $.model,
 				TypedQuery: ({ query }) => $.evolve({ query }),
+				ClickedWrite: () => $.evolve({ writing: true, adding: false, asked: withoutFailure }),
+				TypedWho: ({ who }) => $.evolve({ who, asked: withoutFailure }),
+				PressedWhoKey: ({ key }) =>
+					key === "Escape" ? $.evolve({ writing: false, who: "", asked: withoutFailure }) : $.model,
+				PickedPerson: ({ email }) =>
+					isBusy($.model.asked)
+						? $.model
+						: $.evolve({ asked: BUSY }).run(
+								StartDirect.make({ with: [email] }).pipe(
+									Command.match({
+										onSuccess: (channel) =>
+											ChatSidebarMessage.Started({ id: channel.id, error: null }),
+										onFailure: (failure: typeof Failure.Type) =>
+											ChatSidebarMessage.Started({ id: null, error: failureText(failure) }),
+									}),
+								),
+							),
+				// the conversation opens at once, a new one or the one there was
+				Started: ({ id, error }) =>
+					id === null
+						? $.evolve({ asked: ended(error) })
+						: $.evolve({ writing: false, asked: IDLE, who: "" }).run(
+								Router.push(AppRoute, AppRoute.Channel({ params: { id } })).pipe(
+									Command.as(ChatSidebarMessage.Navigated()),
+								),
+							),
 			}),
 		view: (h, model) => {
 			const failed = failureOf(model.asked)
-			const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
+			const every = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
+			const channels = every.filter((channel) => !channel.direct)
+			const people = peopleOf(h.queries.people)
+			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null
+			const named = (home: { id: string; title: string }) => homeLabel(home, every, me, people)
 			const projects = liveProjectsOf(h.queries.projects)
 			const talked = Option.getOrElse(AsyncResult.value(h.queries.talked), () => [])
 			// threads with replies new to the person; a muted channel's wait until they look
@@ -264,7 +455,7 @@ export const ChatSidebar = Html.component({
 					.children(
 						sidebarHeading(h, "Chat"),
 						search,
-						foundView(h, h.queries.found, model.query, peopleOf(h.queries.people)),
+						foundView(h, h.queries.found, model.query, people, named),
 					)
 			}
 			return h.div.attrs(sx(styles.root)).children(
@@ -332,7 +523,19 @@ export const ChatSidebar = Html.component({
 							),
 					),
 				),
-				failed !== null && h.p.attrs({ role: "alert", ...sx(styles.error) }).children(failed),
+				failed !== null &&
+					!model.writing &&
+					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(failed),
+				directGroup(h, {
+					directs: every.filter((channel) => channel.direct),
+					me,
+					people,
+					current: h.props.current,
+					writing: model.writing,
+					who: model.who,
+					busy: isBusy(model.asked),
+					failed: model.writing ? failed : null,
+				}),
 				// a project's own talk is its thread, on its page: only the ones with talk in them,
 				// latest first; the rest are a click away, on the projects page
 				talked.length > 0 &&
@@ -357,4 +560,10 @@ export const ChatSidebar = Html.component({
 			)
 		},
 	})
-	.pipe(Component.provide(CreateChannel.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))))
+	.pipe(
+		Component.provide(
+			Layer.mergeAll(CreateChannel.layer, StartDirect.layer).pipe(
+				Layer.provide(SecureRandom.layerWebCrypto),
+			),
+		),
+	)

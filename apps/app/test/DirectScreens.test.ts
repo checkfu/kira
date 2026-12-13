@@ -1,0 +1,220 @@
+import { person } from "@kira/board/Values"
+import { Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
+import { Router } from "effect/ui"
+import type { View } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { ChatPage } from "../src/ChatPage.ts"
+import { ChatSidebar } from "../src/ChatSidebar.ts"
+import { InboxPage } from "../src/InboxPage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { AppRoute } from "../src/routes.ts"
+import { ThreadsPage } from "../src/ThreadsPage.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { withOutside } from "./outside.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// Direct conversations on Bea's screens, on a real board in memory: each named by who else is in
+// it, never by its stored title (only its id); started from the sidebar; and one Bea is not in is
+// nowhere on them.
+
+const SAM = "sam@example.com"
+const CY = "cy@example.com"
+/** Bea and Sam's conversation, and Sam and Cy's, which Bea is not in. */
+const OURS = `channel_${"a".repeat(32)}`
+const THEIRS = `channel_${"b".repeat(32)}`
+
+const seeded = () =>
+	world((board) => {
+		board.people.invite(SAM, person(BEA, 1))
+		board.people.invite(CY, person(BEA, 1))
+		board.people.join(SAM, "Sam", person(SAM, 1))
+		board.people.join(CY, "Cy", person(CY, 1))
+		board.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
+		board.channels.start({ id: OURS, with: [BEA] }, person(SAM, 3), "d1")
+		board.channels.start({ id: THEIRS, with: [CY] }, person(SAM, 3), "d2")
+		board.messages.post(
+			{ id: "m1", homeType: "channel", home: OURS, body: "Lunch at noon?" },
+			person(SAM, 4),
+			"m1",
+		)
+		board.messages.post(
+			{ id: "m2", homeType: "channel", home: THEIRS, body: "Bea must not read this" },
+			person(SAM, 4),
+			"m2",
+		)
+	})
+
+/** A screen in the providers the shell gives it. */
+const staged = <R>(
+	name: string,
+	screen: (h: Html.H<typeof StageMessage.Type>) => View.Content<typeof StageMessage.Type, R>,
+) =>
+	Html.component({
+		name,
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					NowProvider(h, {
+						key: "now",
+						view: () => ToastProvider(h, { props: {}, view: () => screen(h) }),
+					}),
+			}),
+	})
+
+const directs = HtmlLocator.role("navigation", { name: "Direct messages" })
+const channels = HtmlLocator.role("navigation", { name: "Channels" })
+
+describe("direct conversations in Chat's sidebar", () => {
+	it("are named by who else is in them, apart from the channels; one Bea is not in is not there", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
+			yield* page
+				.expect(Locator.inside(directs, HtmlLocator.role("link", { name: /^Sam/u })))
+				.toHaveAttribute("href", `/chat/${OURS}`)
+			yield* page.expect(Locator.inside(directs, HtmlLocator.role("link"))).toHaveCount(1)
+			yield* page.expect(Locator.inside(channels, HtmlLocator.role("link"))).toHaveCount(1)
+			yield* page
+				.expect(Locator.inside(channels, HtmlLocator.role("link", { name: /general/u })))
+				.toExist()
+			// a stored title is only an id: never shown
+			yield* page.expect(Locator.text(OURS)).toBeAbsent()
+			yield* page.expect(Locator.text("Cy")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("New message finds a person by name and opens the conversation with them, the one there is or a new one", async () => {
+		const { layer, board } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
+			yield* page.click(HtmlLocator.role("button", { name: "New message" }))
+			const who = HtmlLocator.role("searchbox", { name: "Who to write to" })
+			yield* page.expect(who).toExist()
+			// everyone else is offered, never Bea herself
+			const offered = HtmlLocator.role("group", { name: "People" })
+			yield* page.expect(Locator.inside(offered, HtmlLocator.role("button"))).toHaveCount(2)
+			yield* page.type(who, "sa")
+			yield* page.expect(Locator.inside(offered, HtmlLocator.role("button"))).toHaveCount(1)
+			yield* page.click(HtmlLocator.role("button", { name: "Sam" }))
+			yield* TestHost.settle
+			const opened = yield* Router.currentRoute(AppRoute)
+			assert.strictEqual(opened._tag, "Channel")
+			assert.deepStrictEqual(opened._tag === "Channel" ? opened.params.id : null, OURS)
+			// a new one with Cy, Bea's own
+			yield* page.click(HtmlLocator.role("button", { name: "New message" }))
+			yield* page.type(who, "cy")
+			yield* page.keydown(who, "Enter")
+			yield* TestHost.settle
+			const started = yield* Router.currentRoute(AppRoute)
+			const id = started._tag === "Channel" ? started.params.id : ""
+			assert.notStrictEqual(id, THEIRS)
+			assert.deepStrictEqual(
+				board.channels
+					.list(BEA)
+					.find((each) => each.id === id)
+					?.members.toSorted(),
+				[BEA, CY].toSorted(),
+			)
+			yield* page
+				.expect(Locator.inside(directs, HtmlLocator.role("link", { name: /^Cy/u })))
+				.toHaveAttribute("href", `/chat/${id}`)
+			// Escape puts the row back
+			yield* page.click(HtmlLocator.role("button", { name: "New message" }))
+			yield* page.keydown(who, "Escape")
+			yield* page.expect(who).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("a direct conversation's page", () => {
+	it("is named by who else is in it, lists its people, and writes to them", async () => {
+		const { layer } = seeded()
+		const TheDirect = staged("TheDirect", (h) => ChatPage(h, { key: "page", props: { id: OURS } }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDirect, {})
+			yield* page.expect(Locator.text("Lunch at noon?")).toExist()
+			yield* page.expect(Locator.text("Sam")).toExist()
+			yield* page.expect(Locator.text(OURS)).toBeAbsent()
+			yield* page.expect(HtmlLocator.placeholder("Message Sam…")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
+			const people = HtmlLocator.role("list", { name: "People in it" })
+			yield* page.expect(Locator.inside(people, HtmlLocator.role("listitem"))).toHaveCount(2)
+			yield* page.expect(Locator.inside(people, Locator.text("Bea (you)"))).toExist()
+			yield* page.expect(Locator.text("Only the people in it can read it.")).toExist()
+			// no topic, project or listener: a direct conversation is its people's
+			yield* page.expect(HtmlLocator.label("About")).toBeAbsent()
+			yield* page.expect(HtmlLocator.label("Listener")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("one Bea is not in is not found: its words are nowhere on her page", async () => {
+		const { layer } = seeded()
+		const Theirs = staged("Theirs", (h) => ChatPage(h, { key: "page", props: { id: THEIRS } }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Theirs, {})
+			yield* page.expect(Locator.text("No channel like that")).toExist()
+			yield* page.expect(Locator.text("Bea must not read this")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("Chat's own list, as a phone shows it, has Bea's under Direct messages by name", async () => {
+		const { layer } = seeded()
+		const TheChat = staged("TheChat", (h) => ChatPage(h, { key: "page", props: { id: null } }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChat, {})
+			yield* page
+				.expect(Locator.inside(directs, HtmlLocator.role("link", { name: /Sam/u })))
+				.toHaveAttribute("href", `/chat/${OURS}`)
+			yield* page.expect(Locator.inside(directs, HtmlLocator.role("link"))).toHaveCount(1)
+			yield* page.expect(Locator.inside(channels, HtmlLocator.role("link"))).toHaveCount(1)
+			yield* page.expect(Locator.text(OURS)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
+
+describe("a direct conversation elsewhere", () => {
+	it("Bea's inbox says who wrote to her, and names the conversation by them", async () => {
+		const { layer } = seeded()
+		const TheInbox = staged("TheInbox", (h) =>
+			InboxPage(h, { key: "page", props: { shows: "all", open: null } }),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, {})
+			yield* page.expect(Locator.text("Sam wrote to you")).toExist()
+			yield* page.expect(Locator.text(OURS)).toBeAbsent()
+			yield* page.expect(Locator.text("must not read")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+
+	it("Bea's threads name a direct conversation's thread by who else is in it", async () => {
+		const { layer, board } = seeded()
+		board.messages.post(
+			{ id: "r1", homeType: "channel", home: OURS, body: "Yes", parent: "m1" },
+			person(BEA, 5),
+			"r1",
+		)
+		const TheThreads = staged("TheThreads", (h) => ThreadsPage(h, { key: "page", props: {} }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheThreads, {})
+			yield* page.expect(HtmlLocator.role("link", { name: /Lunch at noon\?/u })).toExist()
+			yield* page.expect(Locator.text("Sam")).toExist()
+			yield* page.expect(Locator.text(OURS)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})

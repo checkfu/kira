@@ -5,10 +5,12 @@ import { typedMentions } from "./Mentions.ts"
 import { AsyncResult } from "effect/reactivity"
 import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { channelName } from "./Chat.ts"
+import { homeLabel } from "./Chat.ts"
 import { ago } from "./Dates.ts"
 import {
 	actorsOf,
+	Channels,
+	GetMe,
 	BotNames,
 	Bots,
 	CONTACTS_A_READ,
@@ -89,6 +91,9 @@ export const ThreadsPage = Html.component({
 	queries: {
 		threads: { query: ThreadsMine, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		// a thread's channel by name; a direct conversation's, by who else is in it
+		channels: { query: Channels, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
 		// the people outside the team, by name: who wrote what an import brought in
@@ -131,18 +136,21 @@ export const ThreadsPage = Html.component({
 												...sx(styles.row),
 											})
 											.children(
-												h.span
-													.attrs(sx(styles.head))
-													.children(
-														h.span
-															.attrs(sx(styles.channel))
-															.children(channelName(thread.channelTitle)),
-														h.span
-															.attrs(sx(styles.when))
-															.children(
-																`${nameOf(actors, thread.author)} · ${ago(thread.lastAt, now)}`,
-															),
+												h.span.attrs(sx(styles.head)).children(
+													h.span.attrs(sx(styles.channel)).children(
+														homeLabel(
+															{ id: thread.channel, title: thread.channelTitle },
+															Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
+															Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null,
+															people,
+														),
 													),
+													h.span
+														.attrs(sx(styles.when))
+														.children(
+															`${nameOf(actors, thread.author)} · ${ago(thread.lastAt, now)}`,
+														),
+												),
 												h.span
 													.attrs(sx(styles.body, fresh > 0 && styles.unread))
 													.children(typedMentions(thread.body, people)),

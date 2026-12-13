@@ -7,11 +7,19 @@ import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { channelName, EditChannel, MuteChannel, SeeReplies, SeeThread } from "./Chat.ts"
+import {
+	channelLabel,
+	directName,
+	EditChannel,
+	MuteChannel,
+	SeeReplies,
+	SeeThread,
+} from "./Chat.ts"
 import {
 	BotNames,
 	Channels,
 	failureText,
+	GetMe,
 	liveProjectsOf,
 	nameOf,
 	People,
@@ -26,6 +34,9 @@ import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
+import { Avatar } from "./ui/uicontext/components/Glyph.ts"
+import type { ChannelListed as Channel } from "@kira/board/Channels"
+import type { Person } from "./Issue.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -77,7 +88,33 @@ const styles = stylex.create({
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
-	mark: { inlineSize: 15, flexShrink: 0, textAlign: "center", color: color.faint },
+	mark: {
+		display: "flex",
+		justifyContent: "center",
+		inlineSize: 15,
+		flexShrink: 0,
+		textAlign: "center",
+		color: color.faint,
+	},
+	// a heading over a group of rows in Chat's own list
+	listName: {
+		margin: 0,
+		paddingInline: space.sm,
+		paddingBlock: space.xs,
+		fontSize: font.meta,
+		fontWeight: weight.medium,
+		color: color.muted,
+	},
+	// who is in a direct conversation, each with their avatar
+	member: { display: "flex", alignItems: "center", gap: space.sm, fontSize: font.sm },
+	members: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xs,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+	},
 	// a long name gives way last, after the description, so the time and count stay on the row
 	rowName: {
 		minWidth: 0,
@@ -114,6 +151,59 @@ export const mirroredFrom = (bridged: string): string => {
 	return system === "" ? "outside" : system.charAt(0).toUpperCase() + system.slice(1)
 }
 
+/**
+ * A direct conversation's actions: who is in it, behind Details, said to be theirs alone; then
+ * mute and archive. It has no topic, project or listener: a direct conversation is its people's.
+ */
+const directActions = <M>(
+	h: Html.H<M>,
+	given: {
+		readonly channel: Pick<Channel, "members" | "muted" | "archived">
+		readonly me: string | null
+		readonly people: ReadonlyArray<Person>
+		readonly open: boolean
+		readonly onToggle: (open: boolean) => M
+		readonly mute: M
+		readonly archive: M
+	},
+) => [
+	PopoverTrigger(h, {
+		target: "channel-details",
+		style: buttonStyle({ size: "sm", emphasis: "ghost" }),
+	}).children("Details"),
+	Popover(h, {
+		id: "channel-details",
+		open: given.open,
+		onToggle: given.onToggle,
+		placement: "bottom-end",
+		label: "Conversation details",
+		style: styles.details,
+		children: [
+			h.p.attrs(sx(styles.note)).children("Only the people in it can read it."),
+			h.ul.attrs({ "aria-label": "People in it", ...sx(styles.members) }).children(
+				given.channel.members.map((member) => {
+					const name = nameOf(given.people, member)
+					return h.li
+						.key(member)
+						.attrs(sx(styles.member))
+						.children(
+							Avatar(h, { id: member, name }, 18),
+							member === given.me ? `${name} (you)` : name,
+						)
+				}),
+			),
+		],
+	}),
+	// muted, it tells you only of a mention
+	Button(h, { size: "sm", emphasis: "ghost" })
+		.attrs({ "aria-pressed": given.channel.muted ? "true" : "false" })
+		.on("click", given.mute)
+		.children(given.channel.muted ? "Unmute" : "Mute"),
+	Button(h, { size: "sm", emphasis: "ghost" })
+		.on("click", given.archive)
+		.children(given.channel.archived ? "Restore" : "Archive"),
+]
+
 /** How often an open channel says it has been seen, while something in it is new. */
 const SEEN_EVERY = "3 seconds"
 
@@ -148,6 +238,8 @@ export const ChatPage = Html.component({
 		// the bots connected now: any of them may listen
 		bots: { query: BotNames, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		// a direct conversation is named by who else is in it
+		me: { query: GetMe, args: () => ({}) },
 	},
 })
 	.make({
@@ -262,7 +354,44 @@ export const ChatPage = Html.component({
 			const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 			const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])
 			const live = channels.filter((each) => !each.archived)
+			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null
 			const now = nowOf(h)
+			/** A row of Chat's own list: a channel by its "#" and name, a direct one by who else is in it. */
+			const row = (each: (typeof live)[number]) =>
+				h.a
+					.key(each.id)
+					.attrs({ href: channelHref(each.id), ...sx(styles.row) })
+					.children(
+						each.direct
+							? h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children(
+									Avatar(
+										h,
+										{
+											id: each.members.find((member) => member !== me) ?? each.id,
+											name: directName(each.members, me, people),
+										},
+										16,
+									),
+								)
+							: h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children("#"),
+						h.span
+							.attrs(sx(styles.rowName))
+							.children(each.direct ? directName(each.members, me, people) : each.title),
+						h.span.attrs(sx(styles.rowTopic)).children(each.description),
+						// when it was last talked in, as the sidebar cannot say
+						each.lastAt !== null && h.span.attrs(sx(styles.when)).children(ago(each.lastAt, now)),
+						// a muted channel shows no count, as in the sidebar: it waits until you look
+						each.muted
+							? h.span.attrs(sx(styles.when)).children("Muted")
+							: each.unread > 0 &&
+									h.span
+										.attrs({ "aria-label": `${each.unread} new`, ...sx(styles.count) })
+										.children(String(each.unread)),
+					)
+			const named = live.filter((each) => !each.direct)
+			const directs = live
+				.filter((each) => each.direct)
+				.sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))
 			if (h.props.id === null && live.length > 0) {
 				// Chat's own page lists the channels: at phone width there is no sidebar beside it
 				return Page(
@@ -274,28 +403,18 @@ export const ChatPage = Html.component({
 						h.p
 							.attrs(sx(styles.note))
 							.children("Everyone in this workspace, people and bots, can read every channel."),
-						h.nav.attrs({ "aria-label": "Channels", ...sx(styles.list) }).children(
-							live.map((each) =>
-								h.a
-									.key(each.id)
-									.attrs({ href: channelHref(each.id), ...sx(styles.row) })
-									.children(
-										h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children("#"),
-										h.span.attrs(sx(styles.rowName)).children(each.title),
-										h.span.attrs(sx(styles.rowTopic)).children(each.description),
-										// when it was last talked in, as the sidebar cannot say
-										each.lastAt !== null &&
-											h.span.attrs(sx(styles.when)).children(ago(each.lastAt, now)),
-										// a muted channel shows no count, as in the sidebar: it waits until you look
-										each.muted
-											? h.span.attrs(sx(styles.when)).children("Muted")
-											: each.unread > 0 &&
-													h.span
-														.attrs({ "aria-label": `${each.unread} new`, ...sx(styles.count) })
-														.children(String(each.unread)),
-									),
-							),
-						),
+						named.length > 0 &&
+							h.nav
+								.attrs({ "aria-label": "Channels", ...sx(styles.list) })
+								.children(named.map(row)),
+						// the reader's direct conversations, under their own heading: only their people read them
+						directs.length > 0 &&
+							h.nav
+								.attrs({ "aria-label": "Direct messages", ...sx(styles.list) })
+								.children(
+									h.h2.attrs(sx(styles.listName)).children("Direct messages"),
+									directs.map(row),
+								),
 					),
 				)
 			}
@@ -323,115 +442,128 @@ export const ChatPage = Html.component({
 			return Page(
 				h,
 				{
-					trail: [{ label: "Chat", href: chatHref() }, { label: channelName(channel.title) }],
-					actions: [
-						// what the channel is for and its settings, a press away: the page is for what was said
-						PopoverTrigger(h, {
-							target: "channel-details",
-							style: buttonStyle({ size: "sm", emphasis: "ghost" }),
-						}).children("Details"),
-						Popover(h, {
-							id: "channel-details",
-							open: model.details,
-							onToggle: (open) => ChatPageMessage.ToggledDetails({ open }),
-							placement: "bottom-end",
-							label: "Channel details",
-							style: styles.details,
-							children: [
-								channel.description !== "" &&
-									h.p.attrs(sx(styles.topic)).children(channel.description),
-								h.div
-									.attrs({
-										role: "group",
-										"aria-label": "Channel settings",
-										...sx(styles.settings),
-									})
-									.children(
-										// the project it is about: it shows on that project's page
-										h.div.attrs(sx(styles.about)).children(
-											h.label
-												.attrs({ for: "channel-project", ...sx(styles.topic) })
-												.children("About"),
-											Select(h, { size: "sm" })
-												.attrs({
-													id: "channel-project",
-													disabled: channel.archived ? "" : undefined,
-												})
-												.on("change", ({ value }) =>
-													ChatPageMessage.PickedProject({ project: value }),
-												)
-												.children(
-													h.option
-														.key("none")
+					trail: [
+						{ label: "Chat", href: chatHref() },
+						{ label: channelLabel(channel, me, people) },
+					],
+					actions: channel.direct
+						? directActions(h, {
+								channel,
+								me,
+								people,
+								open: model.details,
+								onToggle: (open) => ChatPageMessage.ToggledDetails({ open }),
+								mute: ChatPageMessage.ClickedMute({ on: !channel.muted }),
+								archive: ChatPageMessage.ClickedArchive({ archived: !channel.archived }),
+							})
+						: [
+								// what the channel is for and its settings, a press away: the page is for what was said
+								PopoverTrigger(h, {
+									target: "channel-details",
+									style: buttonStyle({ size: "sm", emphasis: "ghost" }),
+								}).children("Details"),
+								Popover(h, {
+									id: "channel-details",
+									open: model.details,
+									onToggle: (open) => ChatPageMessage.ToggledDetails({ open }),
+									placement: "bottom-end",
+									label: "Channel details",
+									style: styles.details,
+									children: [
+										channel.description !== "" &&
+											h.p.attrs(sx(styles.topic)).children(channel.description),
+										h.div
+											.attrs({
+												role: "group",
+												"aria-label": "Channel settings",
+												...sx(styles.settings),
+											})
+											.children(
+												// the project it is about: it shows on that project's page
+												h.div.attrs(sx(styles.about)).children(
+													h.label
+														.attrs({ for: "channel-project", ...sx(styles.topic) })
+														.children("About"),
+													Select(h, { size: "sm" })
 														.attrs({
-															value: "",
-															selected: channel.project === null ? "" : undefined,
+															id: "channel-project",
+															disabled: channel.archived ? "" : undefined,
 														})
-														.children("No project"),
-													projects.map((project) =>
-														h.option
-															.key(project.id)
-															.attrs({
-																value: project.id,
-																selected: project.id === channel.project ? "" : undefined,
-															})
-															.children(project.title),
-													),
-												),
-										),
-										// the bot that hears every top-level message a person posts here naming nobody: none
-										// in a mirrored channel, where only its bridge posts them
-										channel.bridged === null &&
-											h.div.attrs(sx(styles.about)).children(
-												h.label
-													.attrs({ for: "channel-listener", ...sx(styles.topic) })
-													.children("Listener"),
-												Select(h, { size: "sm" })
-													.attrs({
-														id: "channel-listener",
-														disabled: channel.archived ? "" : undefined,
-													})
-													.on("change", ({ value }) =>
-														ChatPageMessage.PickedListener({ listener: value }),
-													)
-													.children(
-														h.option
-															.key("none")
-															.attrs({
-																value: "",
-																selected: channel.listener === null ? "" : undefined,
-															})
-															.children("Nobody"),
-														bots.map((bot) =>
+														.on("change", ({ value }) =>
+															ChatPageMessage.PickedProject({ project: value }),
+														)
+														.children(
 															h.option
-																.key(bot.id)
+																.key("none")
 																.attrs({
-																	value: bot.id,
-																	selected: bot.id === channel.listener ? "" : undefined,
+																	value: "",
+																	selected: channel.project === null ? "" : undefined,
 																})
-																.children(`${bot.client} (${nameOf(people, bot.owner)})`),
+																.children("No project"),
+															projects.map((project) =>
+																h.option
+																	.key(project.id)
+																	.attrs({
+																		value: project.id,
+																		selected: project.id === channel.project ? "" : undefined,
+																	})
+																	.children(project.title),
+															),
 														),
+												),
+												// the bot that hears every top-level message a person posts here naming nobody: none
+												// in a mirrored channel, where only its bridge posts them
+												channel.bridged === null &&
+													h.div.attrs(sx(styles.about)).children(
+														h.label
+															.attrs({ for: "channel-listener", ...sx(styles.topic) })
+															.children("Listener"),
+														Select(h, { size: "sm" })
+															.attrs({
+																id: "channel-listener",
+																disabled: channel.archived ? "" : undefined,
+															})
+															.on("change", ({ value }) =>
+																ChatPageMessage.PickedListener({ listener: value }),
+															)
+															.children(
+																h.option
+																	.key("none")
+																	.attrs({
+																		value: "",
+																		selected: channel.listener === null ? "" : undefined,
+																	})
+																	.children("Nobody"),
+																bots.map((bot) =>
+																	h.option
+																		.key(bot.id)
+																		.attrs({
+																			value: bot.id,
+																			selected: bot.id === channel.listener ? "" : undefined,
+																		})
+																		.children(`${bot.client} (${nameOf(people, bot.owner)})`),
+																),
+															),
 													),
 											),
-									),
-								channel.bridged === null &&
-									channel.listener !== null &&
-									h.p
-										.attrs(sx(styles.note))
-										.children(
-											"It hears every message someone starts here without naming anyone, and may answer in its thread.",
-										),
+										channel.bridged === null &&
+											channel.listener !== null &&
+											h.p
+												.attrs(sx(styles.note))
+												.children(
+													"It hears every message someone starts here without naming anyone, and may answer in its thread.",
+												),
+									],
+								}),
+								// muted, it tells you only of a mention
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ "aria-pressed": channel.muted ? "true" : "false" })
+									.on("click", ChatPageMessage.ClickedMute({ on: !channel.muted }))
+									.children(channel.muted ? "Unmute" : "Mute"),
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.on("click", ChatPageMessage.ClickedArchive({ archived: !channel.archived }))
+									.children(channel.archived ? "Restore" : "Archive"),
 							],
-						}),
-						// muted, it tells you only of a mention
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ "aria-pressed": channel.muted ? "true" : "false" })
-							.on("click", ChatPageMessage.ClickedMute({ on: !channel.muted }))
-							.children(channel.muted ? "Unmute" : "Mute"),
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.on("click", ChatPageMessage.ClickedArchive({ archived: !channel.archived }))
-							.children(channel.archived ? "Restore" : "Archive"),
-					],
 				},
 				// the conversation takes the height that is left, and scrolls itself above its composer
 				PageColumn(
@@ -446,7 +578,11 @@ export const ChatPage = Html.component({
 					channel.archived &&
 						h.p
 							.attrs(sx(styles.note))
-							.children("This channel is archived. Restore it to post in it again."),
+							.children(
+								channel.direct
+									? "This conversation is archived. Restore it to write in it again."
+									: "This channel is archived. Restore it to post in it again.",
+							),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 					h.div.attrs(sx(styles.conversation)).children(
@@ -457,6 +593,7 @@ export const ChatPage = Html.component({
 								home: channel.id,
 								archived: channel.archived,
 								repliesOnly: channel.bridged !== null,
+								...(channel.direct ? { to: directName(channel.members, me, people) } : {}),
 								// only where the address holds it: elsewhere the panel keeps it
 								...(h.props.thread === undefined ? {} : { thread: h.props.thread }),
 							},
