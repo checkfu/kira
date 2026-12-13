@@ -19,7 +19,7 @@ import { standingAfter } from "./CodeRuns.ts"
  * What a chat with a bot that lives in Kira asks of its run on the host:
  *
  *   GET  /api/bots/chats/:id/feed        the chat's feed (server-sent events), after ?after=
- *   POST /api/bots/chats/:id/messages    { text }
+ *   POST /api/bots/chats/:id/messages    { text, pictures? }: pictures as { mediaType, data } in base64
  *   POST /api/bots/chats/:id/interrupt   stops the bot's turn
  *
  * A chat is its person's alone: anyone else's is not found. Starting one is a command on the
@@ -31,8 +31,23 @@ type Checkfu = Pick<
 	"follow" | "message" | "interrupt"
 >
 
+/** The most pictures one message takes, and all their bytes together in base64: what the host takes. */
+export const PICTURES_MOST = 8
+export const PICTURE_BYTES_MOST = 1_400_000
+
 const MessageRequest = Schema.Struct({
-	text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(BOT_MESSAGE_MOST)),
+	text: Schema.String.check(Schema.isMaxLength(BOT_MESSAGE_MOST)),
+	pictures: Schema.optional(
+		Schema.Array(
+			Schema.Struct({
+				mediaType: Schema.Literals(["image/png", "image/jpeg", "image/gif", "image/webp"]),
+				data: Schema.String.check(
+					Schema.isMinLength(1),
+					Schema.isPattern(/^[A-Za-z0-9+/]+={0,2}$/u),
+				),
+			}),
+		).check(Schema.isMaxLength(PICTURES_MOST)),
+	),
 })
 const CHAT_ROUTE = /^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/(feed|messages|interrupt)$/u
 
@@ -115,9 +130,24 @@ export const makeBotRoutes = (
 			const request = yield* HttpServerRequest
 			const body = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(MessageRequest)),
-				() => new Answered({ status: 400, message: "Send some text" }),
+				() =>
+					new Answered({
+						status: 400,
+						message: "Send some text, or pictures (PNG, JPEG, GIF or WebP).",
+					}),
 			)
-			yield* checkfu.message(run, body.text)
+			const pictures = body.pictures ?? []
+			const text = body.text.trim()
+			if (text === "" && pictures.length === 0) {
+				return yield* new Answered({ status: 400, message: "Send some text, or a picture." })
+			}
+			if (pictures.reduce((sum, picture) => sum + picture.data.length, 0) > PICTURE_BYTES_MOST) {
+				return yield* new Answered({
+					status: 413,
+					message: "Those pictures are too big together: send fewer, or smaller ones.",
+				})
+			}
+			yield* checkfu.message(run, text, pictures)
 			const at = yield* Clock.currentTimeMillis
 			yield* askBoard(() => {
 				board.hosted.touched(id, at)

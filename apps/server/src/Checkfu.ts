@@ -261,7 +261,16 @@ const textOf = (content: (typeof StoredEvent.Type)["content"]) =>
 		? ""
 		: typeof content === "string"
 			? content
-			: content.map((block) => (block.type === "text" ? (block.text ?? "") : "")).join("")
+			: withPictures(
+					content.map((block) => (block.type === "text" ? (block.text ?? "") : "")).join(""),
+					content.filter((block) => block.type === "image").length,
+				)
+
+/** A message's words, then how many pictures came with it: what a transcript can show of them. */
+const withPictures = (text: string, pictures: number) =>
+	pictures === 0
+		? text
+		: `${text}${text === "" ? "" : "\n\n"}(${pictures === 1 ? "a picture" : `${pictures} pictures`})`
 
 const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 	const isCall = event.type === "agent.tool_use" || event.type === "agent.mcp_tool_use"
@@ -366,9 +375,21 @@ export interface HostTurn {
 	readonly asks: boolean
 }
 
-const userMessage = (text: string) => ({
+/** A picture sent with a message: its kind and its bytes, in base64. */
+export interface Picture {
+	readonly mediaType: "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+	readonly data: string
+}
+
+const userMessage = (text: string, pictures: ReadonlyArray<Picture> = []) => ({
 	type: "user.message",
-	content: [{ type: "text", text }],
+	content: [
+		...(text === "" ? [] : [{ type: "text", text }]),
+		...pictures.map((picture) => ({
+			type: "image",
+			source: { type: "base64", media_type: picture.mediaType, data: picture.data },
+		})),
+	],
 })
 
 /**
@@ -1013,7 +1034,8 @@ export const makeCheckfu = (
 			vaults,
 			latest,
 			calls,
-			message: (session: string, text: string) => post(session, [userMessage(text)]),
+			message: (session: string, text: string, pictures: ReadonlyArray<Picture> = []) =>
+				post(session, [userMessage(text, pictures)]),
 			interrupt: (session: string) => post(session, [{ type: "user.interrupt" }]),
 			/**
 			 * Ends a session's run for good: the host stops any turn and discards

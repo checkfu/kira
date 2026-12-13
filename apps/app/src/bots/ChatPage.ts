@@ -145,7 +145,13 @@ const ChatMessage = UiSchema.TaggedEnum({
 	GotEvent: { event: CodeEvent },
 	GotPreview: { id: Schema.String, text: Schema.String },
 	LostFeed: { reason: Schema.String },
-	SentMessage: { text: Schema.String },
+	SentMessage: { text: Schema.String, files: Schema.Array(Schema.String) },
+	Attached: {
+		ids: Schema.Array(Schema.String),
+		added: Schema.Array(
+			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
+		),
+	},
 	RequestedStop: {},
 	Sent: { error: Schema.NullOr(Schema.String) },
 	ClickedRetry: {},
@@ -167,6 +173,10 @@ export const BotChatPage = Html.component({
 		lost: Schema.NullOr(Schema.String),
 		error: Schema.NullOr(Schema.String),
 		latest: Schema.String,
+		/** the pictures picked in the composer, by its ids for them, until the message goes */
+		held: Schema.Array(
+			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
+		),
 	}),
 	message: ChatMessage,
 	queries: {
@@ -175,7 +185,7 @@ export const BotChatPage = Html.component({
 	},
 })
 	.make({
-		init: () => ({ events: [], preview: null, lost: null, error: null, latest: "" }),
+		init: () => ({ events: [], preview: null, lost: null, error: null, latest: "", held: [] }),
 		subscriptions: ($) => {
 			const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
 			// a chat whose run hasn't started has nothing to follow: it is read again until it has
@@ -214,10 +224,20 @@ export const BotChatPage = Html.component({
 							}),
 				GotPreview: ({ id, text }) => $.evolve({ preview: { id, text } }),
 				LostFeed: ({ reason }) => $.evolve({ lost: reason }),
-				SentMessage: ({ text }) =>
-					$.evolve({ error: null, latest: (sends) => String(Number(sends || "0") + 1) }).run(
-						SendToBot.make({ id: $.props.id, text }).pipe(sent),
-					),
+				SentMessage: ({ text, files }) => {
+					const pictures = files.flatMap(
+						(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
+					)
+					return text.trim() === "" && pictures.length === 0
+						? $.model
+						: $.evolve({
+								error: null,
+								latest: (sends) => String(Number(sends || "0") + 1),
+								held: [],
+							}).run(SendToBot.make({ id: $.props.id, text, files: pictures }).pipe(sent))
+				},
+				Attached: ({ ids, added }) =>
+					$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
 				RequestedStop: () =>
 					$.evolve({ error: null }).run(SendToBot.make({ id: $.props.id, text: null }).pipe(sent)),
 				Sent: ({ error }) => $.evolve({ error }),
@@ -331,13 +351,23 @@ export const BotChatPage = Html.component({
 										? `${name} is paused.`
 										: null,
 							hints: false,
+							// pictures picked, pasted or dropped anywhere on the page go with the next message
+							attachments: true,
 						},
 						onEmit: (event) =>
 							event._tag === "Sent"
-								? ChatMessage.SentMessage({ text: event.text })
-								: event._tag === "RequestedStop"
-									? ChatMessage.RequestedStop()
-									: undefined,
+								? ChatMessage.SentMessage({
+										text: event.text,
+										files: (event.files ?? []).map((file) => file.id),
+									})
+								: event._tag === "Attached"
+									? ChatMessage.Attached({
+											ids: (event.files ?? []).map((file) => file.id),
+											added: event.added ?? [],
+										})
+									: event._tag === "RequestedStop"
+										? ChatMessage.RequestedStop()
+										: undefined,
 					}),
 				),
 			)
