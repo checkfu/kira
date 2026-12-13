@@ -656,6 +656,8 @@ export const DesignPage = Html.component({
 		aim: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
 		/** what this page last told the others it is dragging a layer to; null when nothing */
 		gesture: Schema.NullOr(GestureSchema),
+		/** the box being drawn on the empty canvas to pick frames, in the stage's pixels */
+		marquee: Schema.NullOr(Box),
 		/** the path the pen is drawing, in the canvas's pixels; null when the pen is put away */
 		pen: Schema.NullOr(
 			Schema.Struct({
@@ -724,6 +726,7 @@ export const DesignPage = Html.component({
 		aim: null,
 		gesture: null,
 		pen: null,
+		marquee: null,
 		camera: FIRST_VIEW,
 		error: null,
 	}),
@@ -1175,6 +1178,20 @@ export const DesignPage = Html.component({
 			PickedLayer: ({ layer, shift }) => pick(layer, shift),
 			// a press on a part drawn inside an instance picks the instance
 			PressedLayer: ({ layer, shift }) => pick(layer === null ? null : ownerOf(layer), shift),
+			Marquee: ({ box }) => $.evolve({ marquee: box }),
+			// the frames swept: the first selected, the rest picked beside it
+			Marqueed: ({ layers: swept }) => {
+				const [first, ...rest] = swept
+				return first === undefined
+					? $.model
+					: $.evolve({
+							selected: first,
+							also: { with: first, layers: rest },
+							picking: null,
+							tint: null,
+							sizing: null,
+						})
+			},
 			Measured: ({ box }) => $.evolve({ box }),
 			// someone who left takes their pointers with them
 			Here: ({ people }) =>
@@ -2154,6 +2171,7 @@ export const DesignPage = Html.component({
 						tokens: tokensOf(canvas),
 						fonts: fontsOf(canvas),
 						pen: model.pen === null ? null : penShown(model.pen, model.camera),
+						marquee: model.marquee,
 						to: (message) => message,
 					},
 					model.error !== null &&

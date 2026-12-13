@@ -78,6 +78,10 @@ export const stageMessages = {
 		dy: Schema.Finite,
 		from: Schema.Struct({ x: Schema.Finite, y: Schema.Finite }),
 	},
+	/** a drag on the empty canvas: the box it spans, in the stage's pixels; null once let go */
+	Marquee: { box: Schema.NullOr(Box) },
+	/** the drag on the empty canvas was let go: the frames on the page it touched, in their order */
+	Marqueed: { layers: Schema.Array(Schema.String) },
 	/** a dragged layer was let go: before or after the layer it is over, or inside that frame */
 	DroppedLayer: { layer: Schema.String, over: Schema.String, where: Where },
 	/** the selected layer was cut: its HTML is on the clipboard, and it goes */
@@ -311,6 +315,8 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					const layer = under.closest("[data-layer]:not([data-locked])")
 					const id = layer?.getAttribute("data-layer") ?? null
 					offer(StageMessage.PressedLayer({ layer: id, shift: event.shiftKey }))
+					// a press on nothing may become a box drawn around frames, to pick them all
+					sweep = id === null ? { x: event.clientX, y: event.clientY, far: false } : null
 					// a press on a layer may become a drag of it; words being typed are not dragged
 					if (id !== null && !event.shiftKey && under.closest("[contenteditable]") === null) {
 						press = {
@@ -351,6 +357,35 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 								}),
 							)
 				let marked = ""
+				let sweep: { x: number; y: number; far: boolean } | null = null
+				const swept = (event: PointerEvent, held: { x: number; y: number }) => {
+					const stage = node.getBoundingClientRect()
+					const left = Math.min(held.x, event.clientX)
+					const top = Math.min(held.y, event.clientY)
+					const right = Math.max(held.x, event.clientX)
+					const bottom = Math.max(held.y, event.clientY)
+					const layers = [
+						...node.querySelectorAll(
+							"[data-plane] > * > [data-kind][data-layer]:not([data-locked])",
+						),
+					]
+						.filter((frame) => {
+							const rect = frame.getBoundingClientRect()
+							return (
+								rect.left < right && rect.right > left && rect.top < bottom && rect.bottom > top
+							)
+						})
+						.flatMap((frame) => frame.getAttribute("data-layer") ?? [])
+					return {
+						box: {
+							x: Math.round(left - stage.left),
+							y: Math.round(top - stage.top),
+							width: Math.round(right - left),
+							height: Math.round(bottom - top),
+						},
+						layers,
+					}
+				}
 				const aim = (event: PointerEvent) => {
 					const hit = document
 						.elementFromPoint(event.clientX, event.clientY)
@@ -403,6 +438,17 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 						}
 						return
 					}
+					if (sweep !== null) {
+						if (
+							!sweep.far &&
+							Math.hypot(event.clientX - sweep.x, event.clientY - sweep.y) < DRAG_START
+						) {
+							return
+						}
+						sweep.far = true
+						offer(StageMessage.Marquee({ box: swept(event, sweep).box }))
+						return
+					}
 					if (press === null) {
 						return
 					}
@@ -430,6 +476,13 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					if (panning !== null) {
 						panning = null
 						node.style.cursor = spaced ? "grab" : ""
+						return
+					}
+					const sweeping = sweep
+					sweep = null
+					if (sweeping?.far === true) {
+						offer(StageMessage.Marquee({ box: null }))
+						offer(StageMessage.Marqueed({ layers: swept(event, sweeping).layers }))
 						return
 					}
 					const was = press
@@ -679,6 +732,15 @@ const styles = stylex.create({
 		touchAction: "none",
 	},
 	penLines: { position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible" },
+	marquee: {
+		position: "absolute",
+		pointerEvents: "none",
+		backgroundColor: "color-mix(in srgb, var(--stage_sweep) 12%, transparent)",
+		outlineStyle: "solid",
+		outlineWidth: 1,
+		outlineColor: color.accent,
+		"--stage_sweep": color.accent,
+	},
 	drop: {
 		position: "absolute",
 		pointerEvents: "none",
@@ -869,6 +931,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly fonts: ReadonlyArray<{ readonly family: string; readonly file: string }>
 		/** where those layers were last measured to be */
 		readonly pins: ReadonlyArray<{ readonly layer: string; readonly x: number; readonly y: number }>
+		/** the box being drawn around frames to pick them; null when none is */
+		readonly marquee: Box | null
 		/** the path the pen is drawing; null when the pen is put away */
 		readonly pen: PenShown | null
 		readonly to: (message: StageMessage) => M
@@ -1011,6 +1075,16 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 							.attrs({ "data-handle": "corner", ...sx(styles.handle, styles.corner) })
 							.onMount(DragCorner().pipe(Mount.map(options.to))),
 					),
+			options.marquee !== null &&
+				h.div
+					.key("marquee")
+					.attrs(sx(styles.marquee))
+					.style({
+						left: `${options.marquee.x}px`,
+						top: `${options.marquee.y}px`,
+						width: `${options.marquee.width}px`,
+						height: `${options.marquee.height}px`,
+					}),
 			options.drop !== null &&
 				h.div
 					.key("drop")
