@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { aligned } from "../src/design/Align.ts"
+import { aligned, spread } from "../src/design/Align.ts"
 
 const placed = (
 	id: string,
@@ -52,5 +52,32 @@ describe("lining layers up", () => {
 			{ _tag: "SetStyle", layer: "a", prop: "left", value: "0px" },
 		])
 		assert.deepStrictEqual(aligned([a], "left", 1), [])
+	})
+})
+
+describe("spreading layers out", () => {
+	it("leaves the same gap between each two, the outermost staying put", () => {
+		// 0..10, 14..24, 90..100: 70 of gap between three, 35 each
+		const layers = [
+			placed("c", 90, 0, 10, 10),
+			placed("a", 0, 0, 10, 10),
+			placed("b", 14, 0, 10, 10),
+		]
+		assert.deepStrictEqual(spread(layers, "across", 1), [
+			{ _tag: "SetStyle", layer: "b", prop: "left", value: "45px" },
+		])
+		assert.deepStrictEqual(spread(layers.slice(0, 2), "across", 1), [])
+	})
+
+	it("spreads down the column, in the canvas's pixels", () => {
+		const layers = [
+			placed("a", 0, 0, 10, 10, 0, 0),
+			placed("b", 0, 12, 10, 10, 0, 24),
+			placed("c", 0, 40, 10, 10, 0, 80),
+		]
+		// at half size the middle one goes from 12 to 20 on the stage: 16 more in the canvas
+		assert.deepStrictEqual(spread(layers, "down", 0.5), [
+			{ _tag: "SetStyle", layer: "b", prop: "top", value: "40px" },
+		])
 	})
 })
