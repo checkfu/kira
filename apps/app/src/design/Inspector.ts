@@ -11,6 +11,7 @@ import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { FIRST_GRADIENT, readGradient, recolored, writeGradient } from "./Gradient.ts"
+import { FIRST_SHADOW, readShadows, reshaped, writeShadows } from "./Shadow.ts"
 import { sizedAs, sizingOf, tokenIn } from "./Layers.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
 import { FONT_FILES, fontStack } from "./Fonts.ts"
@@ -61,6 +62,7 @@ const styles = stylex.create({
 	},
 	heading: { margin: 0, fontSize: text.base, fontWeight: 500, color: color.fg },
 	grid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 },
+	quad: { display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 4 },
 	field: {
 		display: "flex",
 		flexDirection: "column",
@@ -451,6 +453,113 @@ export const Inspector = <M>(
 					.children("Remove gradient"),
 		)
 	}
+	// the layer's shadows, each its offset, blur, spread and color; one not read is CSS to write
+	const shadows = () => {
+		const props = ["box-shadow"]
+		const now = shared(layer, props)
+		const read = readShadows(now)
+		if (read === undefined) {
+			return field("Shadow", props, true)
+		}
+		return h.div.attrs(sx(styles.field, styles.wide)).children(
+			read.length > 0 && h.span.children("Shadow"),
+			...read.map((shadow, index) => {
+				const key = `box-shadow:${index}`
+				const open = options.picking === key && !locked
+				const named = `Shadow ${index + 1}`
+				const length = (label: string, part: "x" | "y" | "blur" | "spread") =>
+					h.label.attrs(sx(styles.field)).children(
+						label,
+						Input(h, { style: styles.control })
+							.key(`${layer.id}:${key}:${part}:${shadow[part]}`)
+							.attrs({
+								"aria-label": `${named} ${label.toLowerCase()}`,
+								value: `${shadow[part]}`,
+								inputmode: "decimal",
+								disabled: locked ? "" : undefined,
+							})
+							.on("change", ({ value }) => {
+								const typed = Number.parseFloat(value)
+								return to.styled(
+									props,
+									Number.isFinite(typed) && (part !== "blur" || typed >= 0)
+										? writeShadows(reshaped(read, index, { [part]: typed }))
+										: now,
+								)
+							}),
+					)
+				return h.div
+					.key(key)
+					.attrs(sx(styles.field))
+					.children(
+						h.div
+							.attrs(sx(styles.quad))
+							.children(
+								length("X", "x"),
+								length("Y", "y"),
+								length("Blur", "blur"),
+								length("Spread", "spread"),
+							),
+						h.div.attrs(sx(styles.tinted)).children(
+							h.button
+								.attrs({
+									type: "button",
+									"aria-label": `Pick ${named.toLowerCase()} color`,
+									"aria-expanded": open ? "true" : "false",
+									disabled: locked ? "" : undefined,
+									...sx(styles.swatch, styles.shade(shadow.color)),
+								})
+								.on("click", to.picking(open ? null : key)),
+							Input(h, { style: styles.control })
+								.key(`${layer.id}:${key}:color:${shadow.color}`)
+								.attrs({
+									"aria-label": `${named} color`,
+									value: shadow.color,
+									disabled: locked ? "" : undefined,
+									spellcheck: "false",
+								})
+								.on("change", ({ value }) =>
+									to.styled(props, writeShadows(reshaped(read, index, { color: value.trim() }))),
+								),
+							!locked &&
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ "aria-label": `Remove ${named.toLowerCase()}` })
+									.on("click", to.styled(props, writeShadows(read.filter((_, at) => at !== index))))
+									.children("×"),
+						),
+						open &&
+							ColorPicker(h, {
+								key: `pick:${layer.id}:${key}`,
+								props: {
+									value: /^#[0-9a-f]{6}([0-9a-f]{2})?$/iu.test(shadow.color)
+										? shadow.color
+										: "#000000",
+									token: tokenIn(shadow.color) ?? null,
+									swatches: options.colors.map((each) => ({ color: each, name: each })),
+									tokens: options.tokens.map((each) => ({ color: each.value, name: each.name })),
+								},
+								onEmit: only({
+									RequestedColor: ({ color: picked, live }) =>
+										to.tinted(
+											props,
+											writeShadows(reshaped(read, index, { color: picked.toLowerCase() })),
+											live,
+										),
+									RequestedToken: ({ token }) =>
+										to.styled(
+											props,
+											writeShadows(reshaped(read, index, { color: `var(--${token})` })),
+										),
+								}),
+							}),
+					)
+			}),
+			!locked &&
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.on("click", to.styled(props, writeShadows([...read, FIRST_SHADOW])))
+					.children("Add shadow"),
+		)
+	}
 	// how the layer is sized along an axis: fixed, as its content, or as its frame allows
 	const sizing = (axis: "width" | "height") =>
 		h.div.attrs(sx(styles.field, styles.wide)).children(
@@ -714,7 +823,7 @@ export const Inspector = <M>(
 		),
 		group(
 			"Effects",
-			field("Shadow", ["box-shadow"], true),
+			shadows(),
 			field("Filter", ["filter"], true),
 			choice("Blend", "mix-blend-mode", [
 				"normal",
