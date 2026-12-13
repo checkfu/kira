@@ -6,13 +6,14 @@ import { Router } from "effect/ui"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { Case, Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { DocBody } from "../src/doc/Body.ts"
+import { DocBody, DocBodyMessage } from "../src/doc/Body.ts"
 import { drawn } from "../src/doc/Items.ts"
 import type { Held } from "../src/doc/Items.ts"
 import { DIRTY as UNSENT, moved, onItsWay, savedWords, unsent, writing } from "../src/doc/Sync.ts"
 import type { Sync, SyncMove } from "../src/doc/Sync.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
 import { withOutside } from "./outside.ts"
+import { EditDocBody } from "../src/Kira.ts"
 import { BEA, world } from "./world.ts"
 
 // Where a doc's text stands against the board, one state at a time: first as a table of every
@@ -507,6 +508,109 @@ describe("typing while someone else saves the whole text", () => {
 		assert.strictEqual(
 			board.docs.get("d")?.text,
 			"One, by a bot.\n\nTwo.\n\nAdded by the reader.\n",
+		)
+	})
+})
+
+/**
+ * The board as a slow line would have it: a save's answer comes three seconds after it is
+ * sent, on the test's clock. `asked` counts the saves that carried ops.
+ */
+const slowly = (board: Board) => {
+	const asked = { saves: 0 }
+	const layer = EditDocBody.toLayer(
+		Effect.succeed(({ id, since, ops }) =>
+			Effect.sleep("3 seconds").pipe(
+				Effect.andThen(
+					Effect.sync(() => {
+						asked.saves += ops.length === 0 ? 0 : 1
+						return board.docs.editBody(id, since, ops, person(BEA, 60), `slow:${asked.saves}`)
+					}),
+				),
+			),
+		),
+	)
+	return { asked, layer }
+}
+
+describe("words still unsent when a save is answered", () => {
+	it("typed while a slow save was on its way, they go by themselves", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		const slow = slowly(board)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
+			// typing stopped: the save goes, and its answer is three seconds away
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Saving…")).toExist()
+			// more is typed while it is on its way, as the editor would say it
+			const blocks = page.root.model()?.blocks ?? []
+			page.root.send(
+				DocBodyMessage.ChangedBlocks({
+					blocks: blocks.map((block, at) => (at === 1 ? retyped(block, "Two, typed.") : block)),
+				}),
+			)
+			yield* TestHost.settle
+			// the wait for typing to stop runs out while the first save is still on its way
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Saving…")).toExist()
+			// the first save is answered: what it carried is on the board, the rest is still here
+			yield* TestClock.adjust("1 second")
+			yield* TestHost.settle
+			assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo.\n")
+			yield* page.expect(Locator.text("Not saved yet")).toExist()
+			// nothing more is typed, pressed or hidden: the rest goes once the wait is over again
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Saving…")).toExist()
+			yield* TestClock.adjust("4 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+			yield* page.expect(Locator.text("Saving…")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer(), slow.layer]),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo, typed.\n")
+		assert.strictEqual(slow.asked.saves, 2)
+	})
+
+	it("more than one call carries, the rest goes by itself", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		// 120 new blocks are 240 ops: one call carries 200
+		const added = Array.from({ length: 120 }, (_, at): Block => ({
+			id: `n${at}`,
+			type: "paragraph",
+			content: [{ text: `Line ${at}.` }],
+		}))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One.", added))
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			// the first call landed, the rest is still only here, and every line is still on the page
+			assert.include(board.docs.get("d")?.text ?? "", "Line 99.")
+			assert.notInclude(board.docs.get("d")?.text ?? "", "Line 100.")
+			assert.deepStrictEqual(
+				(page.root.model()?.blocks ?? []).slice(2).map((block) => block.id),
+				added.map((block) => block.id),
+			)
+			yield* page.expect(Locator.text("Not saved yet")).toExist()
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+		const text = board.docs.get("d")?.text ?? ""
+		assert.strictEqual(
+			text,
+			`One.\n\nTwo.\n\n${added.map((_, at) => `Line ${at}.`).join("\n\n")}\n`,
 		)
 	})
 })

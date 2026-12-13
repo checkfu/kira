@@ -111,7 +111,7 @@ const styles = stylex.create({
 	saved: { margin: 0, fontSize: text.base, color: color.muted, minHeight: "1.4em" },
 })
 
-const DocBodyMessage = UiSchema.TaggedEnum({
+export const DocBodyMessage = UiSchema.TaggedEnum({
 	ChangedBlocks: { blocks: Schema.Array(Block) },
 	SaveDue: {},
 	LeftEditor: {},
@@ -535,12 +535,15 @@ export const DocBody = Html.component({
 					agreed: Object.fromEntries(now.items.map((item) => [item.id, item.content])),
 					known: (known) => [...known, answer.doc.body, $.props.body],
 					met: (before) => before || met,
-					tick: (tick) => (met ? tick + 1 : tick),
+					// words still unsent once it is answered (they met newer ones, were typed while it
+					// was on its way, or were more than one call carries) go by themselves: the wait
+					// for a save starts over here, with no keystroke needed
+					tick: (tick) => (unsent(sync) ? tick + 1 : tick),
 					error: refused
 						? "Some of what you typed could not be saved. Copy it, then reload the page."
 						: $.model.error,
 				})
-				// typed while the save was on its way: the wait for that text is already running
+				// words still unsent: the wait for them has just started over, and a move waits on
 				if (unsent(sync) || $.model.leaving === null) {
 					return next
 				}
