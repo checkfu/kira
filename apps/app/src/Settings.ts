@@ -261,25 +261,29 @@ export const Settings = Html.component({
 					.children(FrameIcon(h, "settings", 16)),
 			children: [
 				h.div.attrs(sx(styles.layout)).children(
-					h.nav.attrs({ "aria-label": "Settings", ...sx(styles.nav) }).children(
-						groups.flatMap((group, index) => [
-							h.h3.attrs(sx(styles.group, index === 0 && styles.firstGroup)).children(group.label),
-							...group.items.map((item) =>
-								h.button
-									.attrs({
-										type: "button",
-										"aria-current": item.id === model.section ? "page" : undefined,
-										...sx(styles.item, item.id === model.section && styles.itemCurrent),
-									})
-									.onMount(InView({ current: item.id === model.section }))
-									.on("click", SettingsMessage.Picked({ section: item.id }))
-									.children(
-										h.span.attrs(sx(styles.itemIcon)).children(FrameIcon(h, item.icon, 15)),
-										item.label,
-									),
-							),
-						]),
-					),
+					h.nav
+						.attrs({ "aria-label": "Settings", ...sx(styles.nav) })
+						.onMount(InView({ section: model.section }))
+						.children(
+							groups.flatMap((group, index) => [
+								h.h3
+									.attrs(sx(styles.group, index === 0 && styles.firstGroup))
+									.children(group.label),
+								...group.items.map((item) =>
+									h.button
+										.attrs({
+											type: "button",
+											"aria-current": item.id === model.section ? "page" : undefined,
+											...sx(styles.item, item.id === model.section && styles.itemCurrent),
+										})
+										.on("click", SettingsMessage.Picked({ section: item.id }))
+										.children(
+											h.span.attrs(sx(styles.itemIcon)).children(FrameIcon(h, item.icon, 15)),
+											item.label,
+										),
+								),
+							]),
+						),
 					h.div.attrs(sx(styles.content)).children(
 						h.div
 							.attrs(sx(styles.column))
@@ -310,17 +314,19 @@ export const Settings = Html.component({
  * The section someone is on is in sight. On a phone the sections are one row that scrolls
  * sideways, and the one opened may be off its edge.
  */
-const InView = Mount.make(
+export const InView = Mount.make(
 	"Settings.InView",
-	{ args: { current: Schema.Boolean } },
-	(node: HTMLElement, args, changes) => {
-		const show = (current: boolean) => {
-			if (current) {
-				node.scrollIntoView({ block: "nearest", inline: "center" })
-			}
+	{ args: { section: Schema.String } },
+	(node: HTMLElement, _args, changes) => {
+		const show = () => {
+			// a page drawn where nothing scrolls (a test's) has no such method
+			node
+				.querySelector("[aria-current=page]")
+				?.scrollIntoView?.({ block: "nearest", inline: "center" })
 		}
-		show(args.current)
-		return Stream.runForEach(changes, ({ current }) => Effect.sync(() => show(current))).pipe(
+		show()
+		// after the section named is drawn as the current one
+		return Stream.runForEach(changes, () => Effect.sync(() => queueMicrotask(show))).pipe(
 			Effect.as(Component.noop),
 		)
 	},

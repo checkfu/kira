@@ -5,7 +5,7 @@ import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { RailMore } from "../src/RailMore.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
-import { Settings } from "../src/Settings.ts"
+import { Settings, InView } from "../src/Settings.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { StageMessage, world } from "./world.ts"
@@ -69,6 +69,7 @@ describe("Settings opened by an address that comes after it is drawn", () => {
 				Effect.map(HtmlScene.make(Settings, { at: null }), (s) => {
 					s.loaded("me", { email: "bea@example.com", name: "Bea", prefix: "KIR" })
 						.expectMount(DialogFrame({}))
+						.expectMount(InView({ section: "appearance" }))
 						.expect(HtmlLocator.role("navigation", { name: "Settings" }))
 						.toBeAbsent()
 						.props({ at: "members" })
