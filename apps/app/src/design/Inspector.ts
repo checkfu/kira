@@ -960,11 +960,14 @@ export const Inspector = <M>(
 				),
 				field("Font size", ["font-size"]),
 				choice("Weight", "font-weight", ["300", "400", "500", "600", "700", "800"]),
+				choice("Slant", "font-style", ["normal", "italic"]),
 				field("Line height", ["line-height"]),
 				field("Spacing", ["letter-spacing"]),
 				choice("Align", "text-align", ["left", "center", "right", "justify"], true),
 				choice("Case", "text-transform", ["none", "uppercase", "lowercase", "capitalize"]),
 				choice("Line", "text-decoration-line", ["none", "underline", "line-through"]),
+				// how its lines break: balanced for a heading, pretty for a paragraph, or not at all
+				choice("Wrap", "text-wrap", ["wrap", "balance", "pretty", "nowrap"]),
 			),
 	)
 }
