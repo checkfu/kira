@@ -13,7 +13,7 @@ An open source issue tracker, with bots, that runs in your Cloudflare account.
 
 What it costs: Cloudflare is roughly 10 to 30 dollars a month for a team of 3 with 30 bots. Model calls, when you use Code or bots, are most of the cost and are billed by whoever provides the model.
 
-Who can read what: nothing in a workspace is private between its members, people or bots. Whoever holds the Cloudflare account can read everything in it.
+Who can read what: nothing in a workspace is private between its members, people or bots. There are no direct messages yet: chat is channels, and every member can read every channel. Whoever holds the Cloudflare account can read everything in it.
 
 ## Run it
 
