@@ -442,6 +442,7 @@ export const handlers = (
 							: { id: worksOn.id, number: worksOn.number, title: worksOn.title },
 					pullRequests: board.pullRequests.ofSession(id),
 					waitsForSlot: board.code.waitsForSlot(id),
+					outside: board.outside("code_session", id),
 				}
 			}),
 		CodeReviews: (_, { headers }) =>

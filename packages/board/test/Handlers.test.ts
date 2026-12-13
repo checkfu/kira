@@ -362,11 +362,13 @@ describe("the server's answers", () => {
 				{ id: "s1", field: "title", was: "Fix login", to: "Sign-in", key: "k2" },
 				ADA,
 			)
-			const { history } = yield* api.CodeGet({ id: "s1" }, ADA)
+			const { history, outside } = yield* api.CodeGet({ id: "s1" }, ADA)
 			assert.deepStrictEqual(
 				history.map((line) => line.field),
 				["created", "title"],
 			)
+			// asked for by an agent whose sign-in its person does not trust: it is marked outside
+			assert.deepStrictEqual(outside, ["created"])
 			// everyone may read a session; the list is the caller's own unless they ask for everyone's
 			assert.strictEqual((yield* api.CodeGet({ id: "s1" }, BOB)).session.owner, "ada@example.com")
 			assert.deepStrictEqual(
@@ -380,6 +382,9 @@ describe("the server's answers", () => {
 				(yield* api.CodeList({ filter: {}, take: 10 }, ADA)).entries.map((each) => each.title),
 				["Sign-in"],
 			)
+			// one its person asked for themselves carries no mark
+			board.code.host({ id: "s9", title: "Mine", prompt: "Go" }, person("ada@example.com", 5), "k9")
+			assert.deepStrictEqual((yield* api.CodeGet({ id: "s9" }, ADA)).outside, [])
 		}),
 	)
 

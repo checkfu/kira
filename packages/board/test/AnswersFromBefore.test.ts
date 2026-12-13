@@ -20,10 +20,17 @@ describe("an answer from the version before", () => {
 		assert.deepStrictEqual(read({}), { pullRequests: [] })
 	})
 
-	it("reads a session without its issue, pull requests, or whether it waits for a slot", () => {
-		const { issue, pullRequests, waitsForSlot } = CodeGet.successSchema.fields
-		const read = Schema.decodeUnknownSync(Schema.Struct({ issue, pullRequests, waitsForSlot }))
-		assert.deepStrictEqual(read({}), { issue: null, pullRequests: [], waitsForSlot: false })
+	it("reads a session without its issue, pull requests, whether it waits for a slot, or its outside mark", () => {
+		const { issue, pullRequests, waitsForSlot, outside } = CodeGet.successSchema.fields
+		const read = Schema.decodeUnknownSync(
+			Schema.Struct({ issue, pullRequests, waitsForSlot, outside }),
+		)
+		assert.deepStrictEqual(read({}), {
+			issue: null,
+			pullRequests: [],
+			waitsForSlot: false,
+			outside: [],
+		})
 	})
 
 	it("reads a session from before it said why it ended, or whether it was looked over", () => {

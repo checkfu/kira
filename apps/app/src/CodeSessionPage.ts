@@ -9,6 +9,7 @@ import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { CodeEvent } from "@kira/board/CodeFeed"
 import { modelLabel } from "./Code.ts"
+import { OutsideMark, SESSION_OUTSIDE_TITLE } from "./Outside.ts"
 import {
 	CodeFeed,
 	failureWords,
@@ -520,6 +521,10 @@ export const CodeSessionPage = Html.component({
 								...sx(styles.chip),
 							})
 							.children(FrameIcon(h, "branch", 12), `#${pull.number} ${pullStanding(pull)}`),
+					// it was told words from outside: what it did is read with that in mind
+					detail !== undefined &&
+						detail.outside.length > 0 &&
+						OutsideMark(h, SESSION_OUTSIDE_TITLE),
 					h.span.attrs(sx(styles.grow)),
 					card !== undefined &&
 						h.span.attrs(sx(styles.byline)).children(
