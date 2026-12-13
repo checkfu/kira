@@ -382,10 +382,22 @@ describe("an automation's page", () => {
 			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
 			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
 			made.automations.runNow("a1", person(BEA, 6), "k1")
-			made.automations.ended("a1.1", "failed", 0, 7)
+			made.automations.ended(
+				"a1.1",
+				"failed",
+				0,
+				7,
+				undefined,
+				undefined,
+				"summarize: The model refused.",
+			)
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
+			// a failed run says why, as the host said it
+			yield* page
+				.expect(HtmlLocator.role("listitem", { name: /Run 1 failed/u }))
+				.toHaveText(/summarize: The model refused\./u)
 			yield* page.click(HtmlLocator.role("button", { name: "Retry run 1" }))
 			yield* page.expect(Locator.text("Queued run 2, from the step that failed.")).toExist()
 			yield* page.expect(Locator.text("Retry of #1", { exact: false })).toExist()

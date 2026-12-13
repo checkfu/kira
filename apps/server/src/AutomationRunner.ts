@@ -46,6 +46,21 @@ export const endedHowOf = (status: string): EndedHow | undefined => {
 	}
 }
 
+/** Why a run the host ended failed, in its words: the run's own error, else its last failed step's. */
+export const whyOf = (run: CheckfuRun): string | undefined => {
+	const step = run.steps.findLast((each) => each.error !== undefined)
+	return (
+		run.error?.message ??
+		(step?.error === undefined ? undefined : `${step.node}: ${step.error.message}`)
+	)
+}
+
+/** A graph the host cannot run, in a sentence: what is wrong, step by step. */
+const problemsWords = (
+	problems: ReadonlyArray<{ readonly step: string | null; readonly why: string }>,
+) =>
+	`It can't run: ${problems.map((each) => (each.step === null || each.step === "" ? each.why : `${each.step}: ${each.why}`)).join("; ")}`
+
 /** What a webhook delivered: its JSON as a value, or text that is not JSON as it came. */
 const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 const bodyOf = (delivered: string): Schema.Json =>
@@ -151,7 +166,15 @@ export const makeAutomationRunner = (
 		}
 		for (const each of board.automations.work().drySend) {
 			if ("problems" in each.translated) {
-				board.automations.ended(each.run, "failed", 0, now())
+				board.automations.ended(
+					each.run,
+					"failed",
+					0,
+					now(),
+					undefined,
+					undefined,
+					problemsWords(each.translated.problems),
+				)
 				continue
 			}
 			const sent = yield* Effect.result(
@@ -167,7 +190,15 @@ export const makeAutomationRunner = (
 			if (sent._tag === "Success") {
 				board.automations.drySent(each.id, sent.success, each.digest)
 			} else if (refused(sent.failure)) {
-				board.automations.ended(each.run, "failed", 0, now())
+				board.automations.ended(
+					each.run,
+					"failed",
+					0,
+					now(),
+					undefined,
+					undefined,
+					`The host refused it: ${sent.failure.message}`,
+				)
 			} else {
 				yield* Effect.logWarning(
 					`automations: ${each.id}'s dry twin could not be sent: ${sent.failure.message}`,
@@ -195,7 +226,15 @@ export const makeAutomationRunner = (
 				board.automations.started(run.id, queued.success, now())
 			} else if (refused(queued.failure)) {
 				// it never started: counted as a failure, so a run that can never start turns it off
-				board.automations.ended(run.id, "failed", 0, now())
+				board.automations.ended(
+					run.id,
+					"failed",
+					0,
+					now(),
+					undefined,
+					undefined,
+					`The host would not start it: ${queued.failure.message}`,
+				)
 			} else {
 				yield* Effect.logWarning(
 					`automations: ${run.id} could not start: ${queued.failure.message}`,
@@ -245,14 +284,30 @@ export const makeAutomationRunner = (
 				// the host no longer has it: it will never be read, so it ends here as failed. Left
 				// running, its automation would start no other run, ever
 				if (isGone(read.failure)) {
-					board.automations.ended(going.run, "failed", 0, now())
+					board.automations.ended(
+						going.run,
+						"failed",
+						0,
+						now(),
+						undefined,
+						undefined,
+						"The host no longer has this run.",
+					)
 				}
 				continue
 			}
 			const spent = spentOf(read.success)
 			const how = endedHowOf(read.success.status)
 			if (how !== undefined) {
-				board.automations.ended(going.run, how, spent, now(), undefined, dryResult(read.success))
+				board.automations.ended(
+					going.run,
+					how,
+					spent,
+					now(),
+					undefined,
+					dryResult(read.success),
+					whyOf(read.success),
+				)
 			} else if (spent > going.budget) {
 				if (yield* cancel(going)) {
 					board.automations.ended(going.run, "over_budget", spent, now())

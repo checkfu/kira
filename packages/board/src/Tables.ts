@@ -1733,4 +1733,9 @@ CREATE INDEX bot_watches_bot ON bot_watches (bot, person);
 -- tasks and watches into a bot of their own. Never its memory, chats or connections.
 ALTER TABLE hosted_bots ADD COLUMN offered INTEGER NOT NULL DEFAULT 0;
 `,
+	`
+-- Why a run that failed failed, in words: what the host said, or why it never reached the host.
+-- A person reads it on the run's row. Null for a run that did not fail, or failed before this.
+ALTER TABLE automation_runs ADD COLUMN why TEXT;
+`,
 ]
