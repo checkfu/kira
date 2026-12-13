@@ -25,7 +25,7 @@ import { runIn } from "@kira/board/CodeSessions"
 import type { DoorCall } from "@kira/board/Door"
 import type { HostReading } from "@kira/board/DoorSchemas"
 import type { Checkfu } from "./Checkfu.ts"
-import { stand } from "./CodeRuns.ts"
+import { stand, standingOf } from "./CodeRuns.ts"
 import { isRefused, refusal } from "@kira/board/Refused"
 import type { Board } from "@kira/board/Board"
 import { APP_URL_HEADER, logUnreadable } from "@kira/board/Handlers"
@@ -402,12 +402,7 @@ export const doorHandlers = (
 			if (read.value.turn === "ended") {
 				ended(session.id, now)
 			} else {
-				stand(
-					board,
-					session.id,
-					read.value.turn === "working" ? "working" : read.value.asks ? "waiting" : "idle",
-					now,
-				)
+				stand(board, session.id, standingOf(read.value), now)
 			}
 			return reading
 		})

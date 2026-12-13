@@ -1,0 +1,196 @@
+import { makeBoard } from "@kira/board/Board"
+import { DEADLINES, HOSTED_SLOTS } from "@kira/board/CodeSessions"
+import { person } from "@kira/board/Values"
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { makeCodeDeadlines } from "../src/CodeDeadlines.ts"
+import {
+	LOOK_AT_REST_EVERY,
+	LOOK_AT_WORK_EVERY,
+	makeCodeStandings,
+	STANDINGS_A_RING,
+} from "../src/CodeStandings.ts"
+import { scriptedHost } from "./host.ts"
+
+const ADA = "ada@example.com"
+const MINUTE = 60_000
+const START = 1_800_000_000_000
+
+/** A board with `count` sessions placed on a scripted host at START, and the clock: no page open. */
+const setUp = (count = 1) => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	const host = scriptedHost()
+	const runs = Effect.runSync(
+		Effect.forEach(
+			Array.from({ length: count }, (_, n) => n),
+			(n) => {
+				// each person has HOSTED_SLOTS runs at most: the first few are Ada's, the rest others'
+				const owner = n < HOSTED_SLOTS ? ADA : `p${n}@example.com`
+				if (owner !== ADA) {
+					board.people.invite(owner, person(ADA, 2))
+					board.people.join(owner, `P${n}`, person(owner, 3))
+				}
+				const id = `code_${n}`
+				board.code.host({ id, title: "Go", prompt: "Build it" }, person(owner, START), `k${n}`)
+				return Effect.map(
+					host.start({ kiraId: id, attempt: id, model: "m", title: "Go", text: "Build it" }),
+					(run) => {
+						board.code.attach(id, run, person(owner, START), `a${n}`)
+						return run
+					},
+				)
+			},
+		),
+	)
+	let told = 0
+	const telling = Effect.sync(() => void told++)
+	const clockOf = () => {
+		const [clock] = makeCodeStandings(board, host, telling)
+		if (clock === undefined) {
+			throw new Error("no clock")
+		}
+		return clock
+	}
+	const lifeOf = (n = 0) => board.code.get(`code_${n}`)?.life._tag
+	return { board, host, runs, clock: clockOf(), clockOf, lifeOf, telling, told: () => told }
+}
+
+describe("how a live session stands, with no page open", () => {
+	it.effect("is kept from the host: asked a minute on, and the list says what the host says", () =>
+		Effect.gen(function* () {
+			const { clock, host, runs, lifeOf, told } = setUp()
+			const [run = ""] = runs
+			assert.strictEqual(lifeOf(), "Started")
+			// due a minute after its row last moved, and not before
+			assert.strictEqual(yield* clock.nextDue(START), START + LOOK_AT_WORK_EVERY)
+			yield* clock.tend(START + 30_000)
+			assert.deepStrictEqual(host.looked, [])
+			// its agent stopped to ask its person something
+			host.moves(run, { turn: "ready", said: "Which page?", asks: true, at: START + 40_000 })
+			yield* clock.tend(START + MINUTE)
+			assert.deepStrictEqual([lifeOf(), host.looked, told()], ["Waiting", [run], 1])
+			// waiting, it is asked about every five minutes, not every one
+			assert.strictEqual(yield* clock.nextDue(START + MINUTE), START + MINUTE + LOOK_AT_REST_EVERY)
+		}),
+	)
+
+	it.effect("stops for a session that is over: ended on the host, or gone from it", () =>
+		Effect.gen(function* () {
+			const { clock, host, runs, lifeOf, board } = setUp(2)
+			const [first = "", second = ""] = runs
+			host.moves(first, { turn: "ended", said: "Done.", asks: false })
+			host.forgets(second)
+			yield* clock.tend(START + MINUTE)
+			assert.deepStrictEqual([lifeOf(0), lifeOf(1)], ["Ended", "Ended"])
+			assert.deepStrictEqual(
+				[board.code.get("code_0")?.endedWhy, board.code.get("code_1")?.endedWhy],
+				["finished", "failed"],
+			)
+			// nothing is live: the clock wants nothing, and tending asks the host nothing more
+			assert.strictEqual(yield* clock.nextDue(START + MINUTE), null)
+			const asked = host.looked.length
+			yield* clock.tend(START + 10 * MINUTE)
+			assert.strictEqual(host.looked.length, asked)
+			// and it never asked the host to end anything
+			assert.deepStrictEqual(host.ended, [])
+		}),
+	)
+
+	it.effect(
+		"does not push a run's deadline: asked about for an hour, it is still due at the hour",
+		() =>
+			Effect.gen(function* () {
+				const { board, clock, host, runs, lifeOf, telling } = setUp()
+				const [run = ""] = runs
+				const due = START + DEADLINES.working.after
+				assert.strictEqual(board.code.nextDeadline(), due)
+				// at work since it started, by the host's own time: asked about every minute for 59
+				host.moves(run, { turn: "working", said: null, asks: false, at: START })
+				for (let minute = 1; minute < 60; minute += 1) {
+					yield* clock.tend(START + minute * MINUTE)
+					assert.strictEqual(board.code.nextDeadline(), due, `after ${minute} minutes`)
+				}
+				assert.deepStrictEqual([lifeOf(), host.looked.length], ["Working", 59])
+				// the deadline clock ends it at the hour, as if nobody had asked
+				const [deadlines] = makeCodeDeadlines(board, host, telling)
+				yield* deadlines?.tend(due + 1) ?? Effect.void
+				assert.deepStrictEqual(
+					[lifeOf(), board.code.get("code_0")?.endedWhy, host.ended],
+					["Ended", "timed_out", [run]],
+				)
+			}),
+	)
+
+	it.effect("counts from when the host says the run last moved, when that is later", () =>
+		Effect.gen(function* () {
+			const { board, clock, host, runs } = setUp()
+			const [run = ""] = runs
+			// a turn that began 40 minutes in: its hour counts from there, not from the asking
+			host.moves(run, { turn: "working", said: null, asks: false, at: START + 40 * MINUTE })
+			yield* clock.tend(START + 45 * MINUTE)
+			assert.strictEqual(board.code.nextDeadline(), START + 40 * MINUTE + DEADLINES.working.after)
+		}),
+	)
+
+	it.effect("asks once in its interval, and not about a session whose row just moved", () =>
+		Effect.gen(function* () {
+			const { board, clock, host, runs } = setUp()
+			const [run = ""] = runs
+			yield* clock.tend(START + MINUTE)
+			yield* clock.tend(START + MINUTE + 1)
+			yield* clock.tend(START + MINUTE + 30_000)
+			assert.deepStrictEqual(host.looked, [run])
+			yield* clock.tend(START + 2 * MINUTE)
+			assert.strictEqual(host.looked.length, 2)
+			// a page saw it change: it is not asked about again for a minute from then
+			board.code.stood("code_0", "idle", START + 2 * MINUTE + 50_000)
+			yield* clock.tend(START + 3 * MINUTE)
+			assert.strictEqual(host.looked.length, 2)
+			assert.strictEqual(
+				yield* clock.nextDue(START + 3 * MINUTE),
+				START + 2 * MINUTE + 50_000 + LOOK_AT_REST_EVERY,
+			)
+		}),
+	)
+
+	it.effect("writes nothing while the host is down, and is still due", () =>
+		Effect.gen(function* () {
+			const { board, clock, host, lifeOf, told } = setUp()
+			const before = board.code.get("code_0")
+			host.goes("down")
+			yield* clock.tend(START + MINUTE)
+			assert.deepStrictEqual(board.code.get("code_0"), before)
+			assert.deepStrictEqual([lifeOf(), told()], ["Started", 0])
+			assert.isAtMost((yield* clock.nextDue(START + MINUTE)) ?? Infinity, START + MINUTE)
+			// back up: asked on the next ring
+			host.goes("up")
+			yield* clock.tend(START + MINUTE + 1)
+			assert.strictEqual(lifeOf(), "Working")
+		}),
+	)
+
+	it.effect(
+		"asks about twenty a ring at most, the longest unmoved first, from nothing remembered",
+		() =>
+			Effect.gen(function* () {
+				const { clockOf, host, runs } = setUp(STANDINGS_A_RING + 5)
+				// a clock made anew remembers nothing, as after a restart: every live session is due
+				const clock = clockOf()
+				yield* clock.tend(START + MINUTE)
+				assert.strictEqual(host.looked.length, STANDINGS_A_RING)
+				// the rest are still due, and are asked about on the next ring; none twice
+				assert.isAtMost((yield* clock.nextDue(START + MINUTE)) ?? Infinity, START + MINUTE)
+				yield* clock.tend(START + MINUTE + 1)
+				assert.deepStrictEqual(host.looked.toSorted(), runs.toSorted())
+			}),
+	)
+
+	it.effect("is no clock at all where no host is set up", () =>
+		Effect.sync(() => {
+			const { board, telling } = setUp()
+			assert.deepStrictEqual(makeCodeStandings(board, undefined, telling), [])
+		}),
+	)
+})

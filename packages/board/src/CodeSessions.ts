@@ -849,6 +849,19 @@ export const makeCodeSessions = (sql: Sql, records: Records) => {
 		unstarted: (take: number): ReadonlyArray<CodeSession> =>
 			allot().ready.slice(0, take).flatMap(sessionOf),
 
+		/**
+		 * The sessions whose run is going on the host, the longest unmoved first: what whoever
+		 * holds the board asks the host about, to keep how each stands.
+		 */
+		live: (take: number): ReadonlyArray<CodeSession> =>
+			rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS}, prompt FROM code_sessions
+				WHERE ${RUNS_ON_THE_HOST} ORDER BY updated_at, id LIMIT ?`,
+				take,
+			).flatMap(sessionOf),
+
 		/** Whether a session waits to start because its person already has all their runs going. */
 		waitsForSlot: (id: string): boolean => allot().queued.has(id),
 

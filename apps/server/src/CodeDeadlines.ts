@@ -1,22 +1,14 @@
 import type { Board } from "@kira/board/Board"
 import { deadlineOf, runIn } from "@kira/board/CodeSessions"
-import type { CodeSession, CodeStanding } from "@kira/board/CodeSessions"
+import type { CodeSession } from "@kira/board/CodeSessions"
 import * as Effect from "effect/Effect"
 import { CheckfuError } from "./Checkfu.ts"
-import type { Checkfu, HostTurn } from "./Checkfu.ts"
-import { stand } from "./CodeRuns.ts"
+import type { Checkfu } from "./Checkfu.ts"
+import { isGone, look } from "./CodeRuns.ts"
 import type { Clock } from "./Scheduler.ts"
 
 /** How many runs one ring asks the host about. */
 export const DEADLINES_A_RING = 20
-
-/** How a run stands, as the host's latest turn says it. */
-const standingOf = (turn: HostTurn): CodeStanding =>
-	turn.turn === "working" ? "working" : turn.asks ? "waiting" : "idle"
-
-/** The host no longer has the run, or it is already closed. */
-const isGone = (error: unknown) =>
-	error instanceof CheckfuError && (error.status === 404 || error.status === 410)
 
 /**
  * The clock that ends runs on the host past their deadline (DEADLINES on the board): nobody's
@@ -35,24 +27,19 @@ export const makeCodeDeadlines = (
 		return []
 	}
 	const check = (session: CodeSession, run: string, now: number): Effect.Effect<boolean> =>
-		checkfu.latest(run).pipe(
-			Effect.flatMap((turn) => {
-				if (turn.turn === "ended") {
-					return Effect.sync(() => {
-						board.code.finished(session.id, now, "finished")
-						return true
-					})
+		look(board, checkfu, session, run, now).pipe(
+			Effect.flatMap((looked) => {
+				if (looked._tag === "Down") {
+					// a host that is down: the scheduler rings again for a clock still due
+					return Effect.succeed(false)
 				}
-				const standing = standingOf(turn)
-				const since = turn.at ?? session.updatedAt
-				const { due, why } = deadlineOf(standing, since)
+				if (looked._tag !== "Stands") {
+					return Effect.succeed(true)
+				}
+				const { due, why } = deadlineOf(looked.standing, looked.since)
 				if (due > now) {
 					// it moved since the board last heard: its deadline counts from then
-					return Effect.sync(() => {
-						stand(board, session.id, standing, Math.max(since, session.updatedAt))
-						board.code.heard(session.id, since)
-						return true
-					})
+					return Effect.succeed(true)
 				}
 				return checkfu.end(run).pipe(
 					Effect.catchIf(
@@ -65,17 +52,10 @@ export const makeCodeDeadlines = (
 							return true
 						}),
 					),
+					// the host could not be asked to end it: tried again when the clock next rings
+					Effect.orElseSucceed(() => false),
 				)
 			}),
-			Effect.catch((error) =>
-				isGone(error)
-					? Effect.sync(() => {
-							board.code.finished(session.id, now, "failed")
-							return true
-						})
-					: // a host that is down: the scheduler rings again for a clock still due
-						Effect.succeed(false),
-			),
 		)
 	const deadlines: Clock = {
 		name: "code deadlines",

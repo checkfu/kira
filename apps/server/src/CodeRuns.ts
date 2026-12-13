@@ -7,7 +7,7 @@ import type { Actor } from "@kira/board/Values"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import { CheckfuError } from "./Checkfu.ts"
-import type { makeCheckfu } from "./Checkfu.ts"
+import type { HostTurn, makeCheckfu } from "./Checkfu.ts"
 
 /**
  * How a hosted session's agent stands, as the server just saw it on the host:
@@ -23,6 +23,61 @@ export const stand = (board: Board, id: string, standing: CodeStanding, at: numb
 		}
 	}
 }
+
+/** How a run stands, as the host's latest turn says it: at work, waiting on its person, or at rest. */
+export const standingOf = (turn: HostTurn): CodeStanding =>
+	turn.turn === "working" ? "working" : turn.asks ? "waiting" : "idle"
+
+/** The host no longer has the run, or it is already closed. */
+export const isGone = (error: unknown) =>
+	error instanceof CheckfuError && (error.status === 404 || error.status === 410)
+
+/**
+ * What a look at a run on the host found, already kept on the board: it ended there, the host no
+ * longer has it, it stands some way since some time, or the host could not be asked.
+ */
+export type Looked =
+	| { readonly _tag: "Ended" }
+	| { readonly _tag: "Gone" }
+	| { readonly _tag: "Stands"; readonly standing: CodeStanding; readonly since: number }
+	| { readonly _tag: "Down" }
+
+/**
+ * Asks the host how a session's run stands, and keeps the answer: ended there, it is finished;
+ * gone from there, it failed; else how its agent stands. The time kept is the host's own, of
+ * when the run last started or stopped a turn, never the time of asking: a run's deadline counts
+ * from when its row last moved, and being asked about is not moving. A host that cannot be asked
+ * changes nothing.
+ */
+export const look = (
+	board: Board,
+	checkfu: { readonly latest: (run: string) => Effect.Effect<HostTurn, CheckfuError> },
+	session: CodeSession,
+	run: string,
+	now: number,
+): Effect.Effect<Looked> =>
+	checkfu.latest(run).pipe(
+		Effect.map((turn): Looked => {
+			if (turn.turn === "ended") {
+				board.code.finished(session.id, now, "finished")
+				return { _tag: "Ended" }
+			}
+			const standing = standingOf(turn)
+			const since = turn.at ?? session.updatedAt
+			stand(board, session.id, standing, Math.max(since, session.updatedAt))
+			board.code.heard(session.id, since)
+			return { _tag: "Stands", standing, since }
+		}),
+		Effect.catch((error) =>
+			Effect.sync((): Looked => {
+				if (!isGone(error)) {
+					return { _tag: "Down" }
+				}
+				board.code.finished(session.id, now, "failed")
+				return { _tag: "Gone" }
+			}),
+		),
+	)
 
 /** How an agent stands after one of its session's events, if the event says. */
 export const standingAfter = (event: {

@@ -76,6 +76,7 @@ const NOT_MOVES = {
 	overdue: "a read",
 	heard: "moves only when a run was last heard of, never its state",
 	unstarted: "a read",
+	live: "a read: the sessions whose run is going",
 	waitsForSlot: "a read",
 	slotsTaken: "a read",
 	unsaid: "a read",
