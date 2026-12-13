@@ -1,5 +1,6 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -9,6 +10,7 @@ import { assert, describe, it } from "vitest"
 import { CodeAfter, CodeFromMessage, CodeHome } from "../src/CodeHomePage.ts"
 import { carriedFrom } from "../src/CodeCarryOn.ts"
 import { codeMachinesHref, codeSessionHref } from "../src/routes.ts"
+import { CodeModels } from "../src/CodeRun.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -302,6 +304,43 @@ describe("Code's home", () => {
 			yield* page.expect(recent).toHaveText(/Split the billing moduleWorking/u)
 			yield* page.expect(waiting).toHaveText(/^(?!.*Split the billing module)/su)
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+	})
+
+	it("lists nothing under the start field until the field draws, so a row a person is about to press never moves down", async () => {
+		const { layer } = world(
+			(board) => {
+				board.code.host(
+					{ id: "code_a", title: "Pick a queue library", prompt: "Go" },
+					person(BEA, 2),
+					"ka",
+				)
+				board.code.attach("code_a", "run_a", person(BEA, 2), "aa")
+				board.code.stood("code_a", "waiting", 3)
+			},
+			["sonnet"],
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Home, {})
+			const field = HtmlLocator.role("textbox", { name: "Start a session" })
+			const waiting = HtmlLocator.role("navigation", { name: "Sessions waiting on you" })
+			// the headline is up and the sessions are read: the field is not, and neither is the list
+			yield* page.expect(Locator.text("What should we build?")).toExist()
+			yield* page.expect(field).toBeAbsent()
+			yield* page.expect(waiting).toBeAbsent()
+			yield* TestClock.adjust("2 seconds")
+			yield* page.expect(field).toExist()
+			yield* page.expect(waiting).toHaveText(/Pick a queue libraryNeeds you/u)
+		}).pipe(
+			Effect.scoped,
+			// the host's models answer late, as the last thing the start field reads
+			Effect.provide([
+				layer,
+				door,
+				CodeModels.toLayer(Effect.succeed(() => Effect.as(Effect.sleep("1 second"), ["sonnet"]))),
+				TestClock.layer(),
+			]),
+			Effect.runPromise,
+		)
 	})
 
 	it("before any session, says what it takes, each step ticking itself, then gives way", async () => {
