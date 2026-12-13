@@ -6,6 +6,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AutomationPage } from "../src/AutomationPage.ts"
+import { hookAddress } from "../src/kira/Automations.ts"
 import { AutomationsPage, RUNS_WAIT } from "../src/AutomationsPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -97,6 +98,21 @@ describe("automations on a workspace with no agents' host", () => {
 			yield* page.expect(Locator.text("No automations yet")).toExist()
 			yield* page.expect(Locator.text(RUNS_WAIT)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("a webhook's address", () => {
+	it("is on the public door where the app knows it, and on the app's own address where it does not", () => {
+		const path = "/api/hooks/automation/a1/secret"
+		// no sign-in stands in front of the door: an outside service can reach it
+		assert.strictEqual(
+			hookAddress("https://kira-door-x.example.workers.dev/", "https://kira-app-x.example", path),
+			`https://kira-door-x.example.workers.dev${path}`,
+		)
+		assert.strictEqual(
+			hookAddress(null, "https://kira.example", path),
+			`https://kira.example${path}`,
+		)
 	})
 })
 
@@ -474,18 +490,23 @@ describe("an automation's page", () => {
 	})
 
 	it("makes a webhook address and shows it once", async () => {
-		const { board, layer } = world((made) => {
-			made.bots.connect(BOT, "Claude", person(BEA, 2))
-			made.automations.create({ id: "a1", title: "Triage" }, person(BEA, 3), "a1")
-			const saved = made.automations.saveDraft(
-				"a1",
-				0,
-				{ ...morning, trigger: { kind: "webhook" } },
-				person(BEA, 4),
-				"d1",
-			)
-			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
-		})
+		const { board, layer } = world(
+			(made) => {
+				made.bots.connect(BOT, "Claude", person(BEA, 2))
+				made.automations.create({ id: "a1", title: "Triage" }, person(BEA, 3), "a1")
+				const saved = made.automations.saveDraft(
+					"a1",
+					0,
+					{ ...morning, trigger: { kind: "webhook" } },
+					person(BEA, 4),
+					"d1",
+				)
+				made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			},
+			[],
+			undefined,
+			"https://kira-door-test.example.workers.dev",
+		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.expect(HtmlLocator.role("heading", { name: "Webhook" })).toExist()

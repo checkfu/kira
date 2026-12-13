@@ -287,13 +287,26 @@ export class AutomationRunStepsOf extends UiRpc.QueryService<AutomationRunStepsO
 ) {}
 
 /**
+ * A webhook's whole address: on the public door where the app knows where that is, since an
+ * outside service cannot pass the sign-in in front of the app; on the app's own address where
+ * it does not.
+ */
+export const hookAddress = (door: string | null, app: string, path: string): string =>
+	`${(door ?? app).replace(/\/+$/u, "")}${path}`
+
+/**
  * A new webhook address for an automation: the whole address, answered only this once; null when
  * the same try was sent before and nothing new was made.
  */
 export class MakeAutomationHook extends Command.Service<MakeAutomationHook>()(
 	"kira/MakeAutomationHook",
 	{
-		args: { id: Id },
+		/**
+		 * `door`: the public door's address, where the app knows it. A webhook is delivered there,
+		 * since sign-in stands in front of the app. Null, the app's own address is given: it takes
+		 * the same path, for whoever has opened a way past sign-in themselves.
+		 */
+		args: { id: Id, door: Schema.NullOr(Schema.String) },
 		success: Schema.NullOr(Schema.String),
 		error: Failure,
 		invalidates: ({ id }) => [AutomationOf.entry({ id })],
@@ -302,11 +315,11 @@ export class MakeAutomationHook extends Command.Service<MakeAutomationHook>()(
 	static readonly layer = this.toLayer(
 		withClient(
 			(client, keyed) =>
-				({ id }) =>
+				({ id, door }) =>
 					UiRpc.wrap(
 						keyed((key) =>
 							Effect.map(client.AutomationHookMake({ id, key }), ({ path }) =>
-								path === null ? null : `${globalThis.location?.origin ?? ""}${path}`,
+								path === null ? null : hookAddress(door, globalThis.location?.origin ?? "", path),
 							),
 						),
 					),

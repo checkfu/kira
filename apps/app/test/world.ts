@@ -14,6 +14,7 @@ import { KiraClient } from "../src/kira/Client.ts"
 import { KiraData } from "../src/Kira.ts"
 import { PointAt, Presence, Pulses } from "../src/PulseLine.ts"
 import { CodeCommands, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
+import { GetDoor } from "../src/settings/Door.ts"
 import type { HostThing } from "../src/CodeRun.ts"
 import type { Pointed } from "../src/PulseLine.ts"
 import { AppRoute } from "../src/routes.ts"
@@ -43,6 +44,8 @@ export const world = (
 		readonly environments: ReadonlyArray<HostThing>
 		readonly vaults: ReadonlyArray<HostThing>
 	} = { environments: [], vaults: [] },
+	/** The public door's address, where the app knows it. */
+	door: string | null = null,
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
@@ -112,6 +115,8 @@ export const world = (
 		Layer.provideMerge(pulses),
 		Layer.provideMerge(PointAt.layer.pipe(Layer.provide(presence))),
 		Layer.provideMerge(presence),
+		// where the door is: a deployment's own address, which a test has none of unless it says
+		Layer.provideMerge(GetDoor.toLayer(Effect.succeed(() => Effect.succeed({ url: door })))),
 		Layer.provideMerge(
 			CodeModels.toLayer(
 				Effect.succeed(() =>
