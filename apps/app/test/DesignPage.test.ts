@@ -248,6 +248,27 @@ describe("a design file's page", () => {
 		})
 	})
 
+	it("lays a frame out as a grid, and spans a layer in it", async () => {
+		const { board, layer } = seeded()
+		const styles = (id: string) => read(board).find((each) => each.id === id)?.styles ?? {}
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.expect(HtmlLocator.label("Columns")).toHaveCount(0)
+			yield* page.change(HtmlLocator.label("Display"), "grid")
+			yield* page.change(HtmlLocator.label("Columns"), "repeat(3, 1fr)")
+			yield* page.change(HtmlLocator.label("Flow"), "row dense")
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.change(HtmlLocator.label("Column span"), "span 2")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepInclude(styles("card"), {
+			display: "grid",
+			"grid-template-columns": "repeat(3, 1fr)",
+			"grid-auto-flow": "row dense",
+		})
+		assert.strictEqual(styles("title")["grid-column-end"], "span 2")
+	})
+
 	it("gives a frame a gradient, and changes a stop's color", async () => {
 		const { board, layer } = seeded()
 		const card = () => read(board).find((each) => each.id === "card")
