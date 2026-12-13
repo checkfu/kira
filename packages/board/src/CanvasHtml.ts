@@ -3,6 +3,7 @@ import {
 	CONTENT_LIMIT,
 	DRAWN_APART,
 	layersIn,
+	linkedFrame,
 	loadsNothing,
 	NAME_LIMIT,
 	PROPERTIES,
@@ -63,6 +64,10 @@ const write = (
 		(layer.master === null ? "" : ` data-instance-of="${escapeAttr(layer.master)}"`) +
 		// a text's style by name; its type is in its style too, so the HTML stands alone
 		(layer.textStyle === null ? "" : ` data-text-style="${escapeAttr(layer.textStyle)}"`) +
+		// where a click on it goes when presented, while that is a frame on a page
+		(linkedFrame(canvas, layer) === undefined
+			? ""
+			: ` data-link="${escapeAttr(layer.link ?? "")}"`) +
 		// a hidden layer is written, and a page drawing it does not show it
 		(layer.hidden ? " hidden" : "") +
 		(style === "" ? "" : ` style="${escapeAttr(style)}"`) +
@@ -636,6 +641,8 @@ export interface Drawn {
 	readonly inside: ReadonlyArray<Drawn>
 	/** a text written with a text style (data-text-style): drawn where that style is, it uses it */
 	readonly textStyle?: string
+	/** the frame a click on it went to (data-link): drawn where that frame is, it links there again */
+	readonly link?: string
 	/**
 	 * A frame written as an instance (data-instance-of): the component it was drawn as, and its
 	 * words for each of the component's texts, by the text's id. Drawn where that component is,
@@ -849,8 +856,15 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 		]
 	}
 	const draw = (node: Node): ReadonlyArray<Drawn> =>
-		node._tag === "Words" ? loose(node.text) : layer(node)
+		node._tag === "Words" ? loose(node.text) : linked(node, layer(node))
 	return { layers: nodes.flatMap(draw), left }
+}
+
+/** An element's link (data-link) kept on the one layer it became; the board says whether it goes anywhere. */
+const linked = (element: Element, drawn: ReadonlyArray<Drawn>): ReadonlyArray<Drawn> => {
+	const link = element.attrs.get("data-link") ?? ""
+	const [only] = drawn
+	return link === "" || only === undefined || drawn.length !== 1 ? drawn : [{ ...only, link }]
 }
 
 /** Whether a property is one the canvas keeps: for a caller checking a name before it asks. */

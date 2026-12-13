@@ -1616,4 +1616,9 @@ CREATE TRIGGER docs_removed_canvas AFTER DELETE ON docs BEGIN
 	DELETE FROM design_versions WHERE file = old.id;
 END;
 `,
+	`
+-- Where a click on a layer goes when its design is presented (Canvas.ts): a frame straight on
+-- a page, by id, or nothing
+ALTER TABLE design_layers ADD COLUMN link TEXT;
+`,
 ]

@@ -973,6 +973,12 @@ export const Acts = {
 						"Makes this text use the design's text style of this name (its type becomes the style's, and follows it); null stops using one, keeping its type",
 				}),
 			),
+			linkTo: Schema.optional(
+				Schema.NullOr(Schema.String).annotate({
+					description:
+						"When the design is presented, a click on this layer shows the frame with this data-layer id, which must sit straight on a page; null takes the link off",
+				}),
+			),
 		}),
 	},
 	DesignMove: {

@@ -18,6 +18,7 @@ const layer = (id: string, parent: string | null, fields: Partial<Layer> = {}): 
 	component: false,
 	master: null,
 	textStyle: null,
+	link: null,
 	styles: {},
 	...fields,
 })

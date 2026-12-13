@@ -18,6 +18,7 @@ const card: Layer = {
 	component: false,
 	master: null,
 	textStyle: null,
+	link: null,
 	styles: { width: "100px", color: "red" },
 }
 
