@@ -29,7 +29,20 @@ const LENGTHS = new Set([
 	"border-top-right-radius",
 	"border-bottom-right-radius",
 	"border-bottom-left-radius",
+	"border-width",
+	"border-top-width",
+	"border-right-width",
+	"border-bottom-width",
+	"border-left-width",
+	"outline-width",
+	"outline-offset",
 ])
+
+/**
+ * Above this a line height typed alone is pixels: no one means a line 24 times its letters' size,
+ * and a designer typing 24 means a 24 pixel line; 1.5 stays a multiple of the letters.
+ */
+const LINE_MULTIPLE = 4
 
 const NUMBER = /^-?(?:\d+\.?\d*|\.\d+)$/u
 
@@ -40,6 +53,9 @@ export const withUnit = (prop: string, value: string): string => {
 	}
 	if (prop === "rotate") {
 		return `${value}deg`
+	}
+	if (prop === "line-height") {
+		return Number(value) > LINE_MULTIPLE ? `${value}px` : value
 	}
 	return !LENGTHS.has(prop) || Number(value) === 0 ? value : `${value}px`
 }

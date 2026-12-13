@@ -15,10 +15,18 @@ describe("a number typed alone in a style field", () => {
 			["letter-spacing", "-0.5", "-0.5px"],
 			["left", ".5", ".5px"],
 			["top", "0", "0"],
+			["border-top-width", "1", "1px"],
+			["outline-width", "2", "2px"],
 		]
 		for (const [prop, typed, kept] of rows) {
 			assert.strictEqual(withUnit(prop, typed), kept, prop)
 		}
+	})
+
+	it("is pixels for a line height too tall to be a multiple of its letters", () => {
+		assert.strictEqual(withUnit("line-height", "24"), "24px")
+		assert.strictEqual(withUnit("line-height", "1.5"), "1.5")
+		assert.strictEqual(withUnit("line-height", "4"), "4")
 	})
 
 	it("is degrees for a turn", () => {
