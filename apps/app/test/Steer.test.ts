@@ -14,7 +14,7 @@ const session = (id: string, over: Partial<CodeSessionListed> = {}): CodeSession
 	harness: "pi",
 	machine: null,
 	model: null,
-	life: { _tag: "Hosted", run: "run", ended: false, standing: "working" },
+	life: { _tag: "Working", run: "run" },
 	askedIn: "m1",
 	issue: null,
 	endedWhy: null,
@@ -38,7 +38,7 @@ describe("a reply that can steer", () => {
 
 	it("tells none that ended, was archived, runs on a machine, or is someone else's", () => {
 		const ended = session("code_a", {
-			life: { _tag: "Hosted", run: "run", ended: true, standing: null },
+			life: { _tag: "Ended", run: "run" },
 		})
 		const archived = session("code_b", { archived: true })
 		const theirs = session("code_c", { owner: "ada@example.com" })

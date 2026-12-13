@@ -44,22 +44,16 @@ describe("a session's rules", () => {
 		assert.strictEqual(asked.life._tag, "Starting")
 		const started = code.attach("s", "run_s", ada(3), "a")
 		// running, before the host first says how it stands
-		assert.deepStrictEqual(started.life, {
-			_tag: "Hosted",
-			run: "run_s",
-			standing: null,
-			ended: false,
-		})
-		for (const standing of ["waiting", "working", "idle"] as const) {
-			assert.deepStrictEqual(code.stood("s", standing, 4).life, {
-				_tag: "Hosted",
-				run: "run_s",
-				standing,
-				ended: false,
-			})
+		assert.deepStrictEqual(started.life, { _tag: "Started", run: "run_s" })
+		for (const [standing, state] of [
+			["waiting", "Waiting"],
+			["working", "Working"],
+			["idle", "Idle"],
+		] as const) {
+			assert.deepStrictEqual(code.stood("s", standing, 4).life, { _tag: state, run: "run_s" })
 		}
 		const ended = code.finished("s", 5, "finished")
-		assert.isTrue(ended.life._tag === "Hosted" && ended.life.ended)
+		assert.deepStrictEqual(ended.life, { _tag: "Ended", run: "run_s" })
 		// no state is skipped into: a session that never started cannot be said to have ended
 		code.host({ id: "t", title: "t", prompt: "Go" }, ada(6), "ht")
 		refused("BadInput", () => code.finished("t", 7, "finished"))

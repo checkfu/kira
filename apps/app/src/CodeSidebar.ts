@@ -3,9 +3,10 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { isOver } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { codeSessionsOf } from "./Code.ts"
-import { DISPLAY, isOver, rowOf } from "./CodeRows.ts"
+import { DISPLAY, rowOf } from "./CodeRows.ts"
 import {
 	EditCode,
 	failureText,

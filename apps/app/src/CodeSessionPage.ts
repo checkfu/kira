@@ -1,7 +1,7 @@
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
-import { branchOf, HOSTED_SLOTS } from "@kira/board/CodeSessions"
+import { branchOf, HOSTED_SLOTS, isLive, standingIn } from "@kira/board/CodeSessions"
 import { cloneRoot, repoName } from "@kira/board/Projects"
-import type { CodeSession as SessionRecord } from "@kira/board/CodeSessions"
+import type { CodeLife, CodeSession as SessionRecord } from "@kira/board/CodeSessions"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -60,6 +60,26 @@ import { color, corner, font, space } from "./ui/uicontext/components/tokens.sty
 
 // One Code session run on the agents' host: each message you sent and what the agent did with it,
 // live, with a composer under it.
+
+/** Where a session's start stands, as the page reads it: it has its run, it could not get one, or it waits for one. */
+const startOf = (life: CodeLife): "running" | "failed" | "starting" => {
+	switch (life._tag) {
+		case "Started":
+		case "Working":
+		case "Waiting":
+		case "Idle":
+		case "Ended": {
+			return "running"
+		}
+		case "NotStarted": {
+			return "failed"
+		}
+		case "Starting":
+		case "Retired": {
+			return "starting"
+		}
+	}
+}
 
 /** How long a start may take before the screen offers to try again. */
 const STALLED_AFTER = 45_000
@@ -454,16 +474,12 @@ export const CodeSessionPage = Html.component({
 					...Option.getOrElse(AsyncResult.value(h.queries.bots), () => []),
 				].map((bot) => [bot.id, bot.client]),
 			)
-			const run =
-				card === undefined || card.life._tag === "Hosted"
-					? "running"
-					: card.life._tag === "NotStarted"
-						? "failed"
-						: "starting"
+			const run = card === undefined ? "running" : startOf(card.life)
 			const now = nowOf(h)
 			const starting = run === "starting" || (run === "failed" && model.retrying)
 			// its agent has started, by what the server heard: an empty transcript is still being read
-			const heard = card?.life._tag === "Hosted" && (card.life.ended || card.life.standing !== null)
+			const heard =
+				card !== undefined && (card.life._tag === "Ended" || standingIn(card.life) !== null)
 			// a start the server lost (it restarted mid-way) never reports: after a while, offer to try again
 			// its person has all their runs going: it starts once one of them ends, not stuck
 			const queued = detail?.waitsForSlot === true
@@ -480,7 +496,7 @@ export const CodeSessionPage = Html.component({
 			// the person first, then "via" and the agent, muted (AgentActionsShowTheirPerson)
 			const person =
 				card === undefined ? "" : card.owner === me?.email ? me.name : card.owner.split("@")[0]
-			const ended = card?.life._tag === "Hosted" && card.life.ended
+			const ended = card?.life._tag === "Ended"
 			const state = ended
 				? "ended"
 				: working
@@ -488,7 +504,7 @@ export const CodeSessionPage = Html.component({
 					: run === "failed"
 						? "didn't start"
 						: // before its turns are read, how the server last heard it stood
-							turns.length === 0 && card?.life._tag === "Hosted" && card.life.standing !== null
+							turns.length === 0 && card !== undefined && standingIn(card.life) !== null
 							? (lifeWords(card.life, card.endedWhy) ?? "ready for you")
 							: "ready for you"
 			// what its agent changed, folded from the feed: only once there is something
@@ -560,8 +576,7 @@ export const CodeSessionPage = Html.component({
 					card !== undefined &&
 						card.owner === me?.email &&
 						!card.archived &&
-						card.life._tag === "Hosted" &&
-						!card.life.ended &&
+						isLive(card.life) &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.on("click", CodeSessionMessage.ClickedEnd())
 							.children("End session"),

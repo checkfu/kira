@@ -177,7 +177,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	)
 	const whiteboards = makeWhiteboards(sql, records, docs)
 	const suggestions = makeSuggestions(sql, docs, records)
-	const code = makeCodeSessions(sql, records, said)
+	const code = makeCodeSessions(sql, records)
 	const messages = makeMessages(sql, records)
 	const channels = makeChannels(sql, records)
 	const updates = makeUpdates(sql, records)

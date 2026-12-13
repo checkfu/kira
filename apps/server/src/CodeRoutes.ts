@@ -1,4 +1,5 @@
 import type { Board } from "@kira/board/Board"
+import { runIn } from "@kira/board/CodeSessions"
 import type { CodeSession, EndedWhy } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
@@ -48,10 +49,12 @@ type Answer = Effect.Effect<
 >
 
 /** Its run, once one is attached: messages and stops wait for it. */
-const runOf = (session: CodeSession) =>
-	session.life._tag === "Hosted"
-		? Effect.succeed(session.life.run)
-		: Effect.fail(new Answered({ status: 409, message: "The session is still starting" }))
+const runOf = (session: CodeSession) => {
+	const run = runIn(session.life)
+	return run === null
+		? Effect.fail(new Answered({ status: 409, message: "The session is still starting" }))
+		: Effect.succeed(run)
+}
 
 /** The host's event that a run is over for good. */
 const TERMINATED = "session.status_terminated"
@@ -154,14 +157,15 @@ export const makeCodeRoutes = (
 	const feed = (id: string): Answer =>
 		Effect.gen(function* () {
 			const session = yield* shown(id)
-			if (session.life._tag !== "Hosted") {
+			const run = runIn(session.life)
+			if (run === null) {
 				// Nothing to follow yet: the screen asks again shortly.
 				return HttpServerResponse.stream(Stream.empty, { contentType: "text/event-stream" })
 			}
 			const request = yield* HttpServerRequest
 			const after = Number(new URL(request.url, "http://kira").searchParams.get("after") ?? "0")
 			return HttpServerResponse.stream(
-				kept(id, checkfu.follow(session.life.run, Number.isSafeInteger(after) ? after : 0)).pipe(
+				kept(id, checkfu.follow(run, Number.isSafeInteger(after) ? after : 0)).pipe(
 					Stream.map(sseOf),
 					Stream.encodeText,
 					// A stream that breaks ends the response; the screen reconnects after the last event.
@@ -204,7 +208,7 @@ export const makeCodeRoutes = (
 					message: "A session on a machine ends on its machine.",
 				})
 			}
-			if (session.life._tag === "Hosted" && session.life.ended) {
+			if (session.life._tag === "Ended") {
 				return HttpServerResponse.empty({ status: 204 })
 			}
 			yield* checkfu.end(yield* runOf(session)).pipe(

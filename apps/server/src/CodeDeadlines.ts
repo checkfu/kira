@@ -1,5 +1,5 @@
 import type { Board } from "@kira/board/Board"
-import { deadlineOf } from "@kira/board/CodeSessions"
+import { deadlineOf, runIn } from "@kira/board/CodeSessions"
 import type { CodeSession, CodeStanding } from "@kira/board/CodeSessions"
 import * as Effect from "effect/Effect"
 import { CheckfuError } from "./Checkfu.ts"
@@ -83,10 +83,10 @@ export const makeCodeDeadlines = (
 		tend: (now) =>
 			Effect.forEach(
 				board.code.overdue(now, DEADLINES_A_RING),
-				(session) =>
-					session.life._tag === "Hosted"
-						? check(session, session.life.run, now)
-						: Effect.succeed(false),
+				(session) => {
+					const run = runIn(session.life)
+					return run === null ? Effect.succeed(false) : check(session, run, now)
+				},
 				{ concurrency: 4 },
 			).pipe(Effect.flatMap((changed) => (changed.some(Boolean) ? told : Effect.void))),
 	}

@@ -132,7 +132,7 @@ describe("code sessions", () => {
 		const kept = code.get("mine")
 		assert.deepStrictEqual(
 			[kept?.machine, kept?.life, kept?.askedIn, kept?.prompt, kept?.createdAt],
-			[MINI.id, { _tag: "Running", terminal: "t7", standing: "idle" }, "m1", "Fix it", 5],
+			[MINI.id, { _tag: "Retired", terminal: "t7" }, "m1", "Fix it", 5],
 		)
 		// the runner's columns came back later, empty: what the hosted session held is gone
 		const [row] = backup().tables["code_sessions"] ?? []
@@ -233,11 +233,7 @@ describe("code sessions", () => {
 		const copy = makeBoard(memory())
 		copy.restore(older)
 		assert.deepStrictEqual(copy.code.get(NEW.id), made.code.get(NEW.id))
-		assert.deepStrictEqual(copy.code.get(NEW.id)?.life, {
-			_tag: "Running",
-			terminal: "t7",
-			standing: null,
-		})
+		assert.deepStrictEqual(copy.code.get(NEW.id)?.life, { _tag: "Retired", terminal: "t7" })
 	})
 
 	describe("on the host", () => {
@@ -259,12 +255,10 @@ describe("code sessions", () => {
 			const { code } = board()
 			code.host(HOSTED, ada(1), "k1")
 			assert.deepStrictEqual(code.attach("h1", "run_1", ada(2), "k2").life, {
-				_tag: "Hosted",
+				_tag: "Started",
 				run: "run_1",
-				ended: false,
-				standing: null,
 			})
-			assert.deepStrictEqual(code.attach("h1", "run_1", ada(3), "k3").life._tag, "Hosted")
+			assert.deepStrictEqual(code.attach("h1", "run_1", ada(3), "k3").life._tag, "Started")
 			refused("IdTaken", () => code.attach("h1", "run_2", ada(4), "k4"))
 			refused("IdTaken", () => code.fail("h1", "refused", ada(5), "k5"))
 		})
@@ -284,7 +278,7 @@ describe("code sessions", () => {
 			refused("NotYours", () => code.retry("h1", bob, "r1"))
 			assert.deepStrictEqual(code.retry("h1", ada(3), "r2").life, { _tag: "Starting" })
 			assert.deepStrictEqual(waiting(), ["h1"])
-			assert.deepStrictEqual(code.attach("h1", "run_1", ada(4), "k4").life._tag, "Hosted")
+			assert.deepStrictEqual(code.attach("h1", "run_1", ada(4), "k4").life._tag, "Started")
 			assert.deepStrictEqual(waiting(), [])
 			refused("IdTaken", () => code.retry("h1", ada(5), "r3"))
 			// an archived session, and one on a machine, wait for no run
@@ -401,21 +395,19 @@ describe("code sessions", () => {
 			refused("NotFound", () => code.finished("nope", 2, "finished"))
 			code.attach("h1", "run_1", ada(3), "k3")
 			assert.deepStrictEqual(code.finished("h1", 9, "finished").life, {
-				_tag: "Hosted",
+				_tag: "Ended",
 				run: "run_1",
-				ended: true,
-				standing: null,
 			})
 			assert.strictEqual(code.get("h1")?.endedWhy, "finished")
 			// said again it changes nothing, not even when it was said, nor why
 			const again = code.finished("h1", 20, "stopped")
 			assert.deepStrictEqual(
 				[again.life._tag, again.updatedAt, again.endedWhy],
-				["Hosted", 9, "finished"],
+				["Ended", 9, "finished"],
 			)
 			assert.deepStrictEqual(
 				code.list(ADA, {}, { take: 10 }).entries.find((each) => each.id === "h1")?.life,
-				{ _tag: "Hosted", run: "run_1", ended: true, standing: null },
+				{ _tag: "Ended", run: "run_1" },
 			)
 		})
 
@@ -431,26 +423,24 @@ describe("code sessions", () => {
 			const working = code.stood("h1", "working", 5)
 			assert.deepStrictEqual(
 				[working.life, working.updatedAt],
-				[{ _tag: "Hosted", run: "run_1", ended: false, standing: "working" }, 5],
+				[{ _tag: "Working", run: "run_1" }, 5],
 			)
 			// said again it changes nothing, not even when; a new standing is kept with its time
 			assert.strictEqual(code.stood("h1", "working", 7).updatedAt, 5)
 			const waiting = code.stood("h1", "waiting", 8)
 			assert.deepStrictEqual(
 				[waiting.life, waiting.updatedAt],
-				[{ _tag: "Hosted", run: "run_1", ended: false, standing: "waiting" }, 8],
+				[{ _tag: "Waiting", run: "run_1" }, 8],
 			)
 			assert.strictEqual(
 				code.list(ADA, {}, { take: 10 }).entries.find((each) => each.id === "h1")?.life._tag,
-				"Hosted",
+				"Waiting",
 			)
 			assert.ok(!history("code_session", "h1").some((line) => line.field === "state"))
 			// over, it stands no way, and nothing makes it stand again
 			assert.deepStrictEqual(code.finished("h1", 9, "finished").life, {
-				_tag: "Hosted",
+				_tag: "Ended",
 				run: "run_1",
-				ended: true,
-				standing: null,
 			})
 			refused("BadInput", () => code.stood("h1", "idle", 10))
 		})
@@ -469,11 +459,13 @@ describe("code sessions", () => {
 			assert.deepStrictEqual(
 				["waiting", "failed", "running", "bare", "over"].map((id) => code.get(id)?.life),
 				[
-					{ _tag: "Starting" },
+					// one a machine never placed: retired with no terminal
+					{ _tag: "Retired", terminal: null },
 					{ _tag: "NotStarted", why: "tool_missing" },
-					{ _tag: "Running", terminal: "t1", standing: "working" },
-					{ _tag: "Running", terminal: "t2", standing: null },
-					{ _tag: "Ended", terminal: "t3" },
+					// no machine holds a terminal any more: running or over, each is retired
+					{ _tag: "Retired", terminal: "t1" },
+					{ _tag: "Retired", terminal: "t2" },
+					{ _tag: "Retired", terminal: "t3" },
 				],
 			)
 			assert.deepStrictEqual(
@@ -485,21 +477,22 @@ describe("code sessions", () => {
 			refused("BadInput", () => code.retry("failed", ada(), "k2"))
 		})
 
-		it("leaves out a session whose columns hold no life, and says which", () => {
+		it("reads every row from then, even one whose columns nothing ever wrote: it is retired", () => {
 			const sql = memory()
 			const said: Array<string> = []
 			const { code, people } = makeBoard(sql, (line) => said.push(line))
 			people.join(ADA, "Ada", person(ADA, 1))
 			old(sql, "m1")
-			// what nothing ever wrote: at work, with no terminal to be at work in
+			// at work, with no terminal to be at work in
 			old(sql, "m2", { state: "working" })
 			assert.deepStrictEqual(
-				code.list(ADA, {}, { take: 10 }).entries.map((each) => each.id),
-				["m1"],
+				code.list(ADA, {}, { take: 10 }).entries.map((each) => [each.id, each.life]),
+				[
+					["m2", { _tag: "Retired", terminal: null }],
+					["m1", { _tag: "Retired", terminal: null }],
+				],
 			)
-			assert.strictEqual(code.get("m2"), undefined)
-			assert.ok(said.every((line) => line.includes("m2")))
-			assert.strictEqual(said.length, 2)
+			assert.deepStrictEqual(said, [])
 		})
 	})
 

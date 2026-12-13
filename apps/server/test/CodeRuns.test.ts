@@ -92,10 +92,8 @@ describe("starting a run", () => {
 				yield* startRun(board, host(["first", "second"]), board.code.retry("s1", ada, "r1"), ada)
 				assert.deepStrictEqual(models, ["first"])
 				assert.deepStrictEqual(board.code.get("s1")?.life, {
-					_tag: "Hosted",
+					_tag: "Working",
 					run: "cf_1",
-					ended: false,
-					standing: "working",
 				})
 			}),
 	)
@@ -106,10 +104,8 @@ describe("starting a run", () => {
 			const { asked, checkfu } = checkfuAnswering(["cf_1"])
 			yield* startRun(board, checkfu, session, ada)
 			assert.deepStrictEqual(board.code.get("s1")?.life, {
-				_tag: "Hosted",
+				_tag: "Working",
 				run: "cf_1",
-				ended: false,
-				standing: "working",
 			})
 			assert.strictEqual(asked[0]?.attempt, "s1")
 			assert.include(asked[0]?.text ?? "", "Ship it.")
@@ -214,10 +210,8 @@ describe("starting a run", () => {
 					["s1", "s1", "s1:1", "s1:2"],
 				)
 				assert.deepStrictEqual(board.code.get("s1")?.life, {
-					_tag: "Hosted",
+					_tag: "Working",
 					run: "cf_9",
-					ended: false,
-					standing: "working",
 				})
 				assert.strictEqual(attemptOf(board, "s1"), "s1:2")
 			}),

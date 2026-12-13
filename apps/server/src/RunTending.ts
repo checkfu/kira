@@ -1,5 +1,5 @@
 import type { Board } from "@kira/board/Board"
-import { SAY_WAITS } from "@kira/board/CodeSessions"
+import { liveRunIn, SAY_WAITS } from "@kira/board/CodeSessions"
 import type { Unsaid } from "@kira/board/CodeSessions"
 import { person } from "@kira/board/Values"
 import * as Clock from "effect/Clock"
@@ -50,16 +50,11 @@ export const makeRunTending = (
 	const send = (say: Unsaid, at: number): Effect.Effect<void> => {
 		const session = board.code.get(say.session)
 		const owner = person(session?.owner ?? "", at)
-		if (
-			at - say.at > SAY_WAITS ||
-			session === undefined ||
-			session.archived ||
-			session.life._tag !== "Hosted" ||
-			session.life.ended
-		) {
+		const run = session === undefined ? null : liveRunIn(session.life)
+		if (at - say.at > SAY_WAITS || session === undefined || session.archived || run === null) {
 			return Effect.sync(() => board.code.dropped(say.id, owner))
 		}
-		return checkfu.message(session.life.run, say.text).pipe(
+		return checkfu.message(run, say.text).pipe(
 			// taken: gone from the board, and its agent at work on it
 			Effect.andThen(
 				Effect.sync(() => {

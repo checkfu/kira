@@ -4,47 +4,47 @@ import { endedSentence, endedWord, lifeWords, mayMove, readingOf, rowOf } from "
 
 // How a session reads in a list, for each place it can be in its life.
 
-const RUNNING = { _tag: "Running", terminal: "t7" } as const
-const lives: ReadonlyArray<
-	readonly [CodeLife, ReturnType<typeof readingOf>, string | null, boolean]
-> = [
-	[{ _tag: "Starting" }, { status: "setup", activity: "Starting" }, "starting", true],
-	[
-		{ _tag: "NotStarted", why: "tool_missing" },
+type Reading = ReturnType<typeof readingOf>
+
+/**
+ * Every state, with how a row and a chip say it and whether it may still move. Keyed by the
+ * state's name, so a state added to the board does not compile here until it has all three.
+ */
+const STATES = {
+	Starting: [{ _tag: "Starting" }, { status: "setup", activity: "Starting" }, "starting", true],
+	NotStarted: [
+		{ _tag: "NotStarted", why: "refused" },
 		{ status: "stopped", activity: "Didn't start" },
 		"didn't start",
 		false,
 	],
-	[{ ...RUNNING, standing: null }, { status: "idle" }, null, true],
-	[{ ...RUNNING, standing: "working" }, { status: "running" }, "working", true],
-	[{ ...RUNNING, standing: "waiting" }, { status: "waiting" }, "needs its person", true],
-	[{ ...RUNNING, standing: "idle" }, { status: "idle" }, "idle", true],
-	[{ _tag: "Ended", terminal: "t7" }, { status: "stopped", activity: "Ended" }, "ended", false],
-	// on the host, how its agent stood when the server last saw, as a machine's says it
-	[{ _tag: "Hosted", run: "r1", ended: false, standing: null }, { status: "idle" }, null, true],
-	[
-		{ _tag: "Hosted", run: "r1", ended: false, standing: "working" },
-		{ status: "running" },
-		"working",
-		true,
-	],
-	[
-		{ _tag: "Hosted", run: "r1", ended: false, standing: "waiting" },
-		{ status: "waiting" },
-		"needs its person",
-		true,
-	],
-	[
-		{ _tag: "Hosted", run: "r1", ended: true, standing: null },
+	// it has its run, and nothing has said yet how its agent stands
+	Started: [{ _tag: "Started", run: "r1" }, { status: "idle" }, null, true],
+	// how its agent stood when the server last saw
+	Working: [{ _tag: "Working", run: "r1" }, { status: "running" }, "working", true],
+	Waiting: [{ _tag: "Waiting", run: "r1" }, { status: "waiting" }, "needs its person", true],
+	Idle: [{ _tag: "Idle", run: "r1" }, { status: "idle" }, "idle", true],
+	Ended: [{ _tag: "Ended", run: "r1" }, { status: "stopped", activity: "Ended" }, "ended", false],
+	// from when sessions ran on a person's machine
+	Retired: [
+		{ _tag: "Retired", terminal: "t7" },
 		{ status: "stopped", activity: "Ended" },
 		"ended",
 		false,
 	],
-]
+} as const satisfies {
+	readonly [Tag in CodeLife["_tag"]]: readonly [
+		Extract<CodeLife, { readonly _tag: Tag }>,
+		Reading,
+		string | null,
+		boolean,
+	]
+}
 
 describe("how a session reads", () => {
-	it("says each place in its life one way, in a row and in a chip", () => {
-		for (const [life, reading, words, moves] of lives) {
+	it("says each state one way, in a row and in a chip, and whether it may still move", () => {
+		for (const [name, [life, reading, words, moves]] of Object.entries(STATES)) {
+			assert.strictEqual(life._tag, name)
 			assert.deepStrictEqual(readingOf(life), reading)
 			assert.strictEqual(lifeWords(life), words)
 			assert.strictEqual(mayMove(life), moves)
@@ -52,7 +52,7 @@ describe("how a session reads", () => {
 	})
 
 	it("someone else's session that waits, waits on them: nothing there needs the reader", () => {
-		assert.deepStrictEqual(readingOf({ ...RUNNING, standing: "waiting" }, "Ada"), {
+		assert.deepStrictEqual(readingOf({ _tag: "Waiting", run: "r1" }, "Ada"), {
 			status: "idle",
 			activity: "Waiting on Ada",
 		})
@@ -89,7 +89,7 @@ describe("how a session reads", () => {
 			harness: "pi",
 			model: "claude-sonnet-5-5",
 			machine: null,
-			life: { _tag: "Hosted", run: "r1", ended: false, standing: null },
+			life: { _tag: "Started", run: "r1" },
 		} as const
 		assert.strictEqual(rowOf(hosted, 120_000).branch, "Claude Sonnet 5.5")
 		assert.strictEqual(rowOf({ ...hosted, model: null }, 120_000).branch, "Pi")
@@ -149,21 +149,18 @@ describe("a session to look over", () => {
 		} as const
 		const over = {
 			...base,
-			life: { _tag: "Hosted", run: "r1", ended: true, standing: null },
+			life: { _tag: "Ended", run: "r1" },
 		} as const
 		assert.isTrue(rowOf(over, 0).unread)
 		assert.isUndefined(rowOf({ ...over, reviewed: true }, 0).unread)
 		assert.isUndefined(rowOf(over, 0, "Ada").unread)
-		assert.isUndefined(
-			rowOf({ ...base, life: { _tag: "Hosted", run: "r1", ended: false, standing: null } }, 0)
-				.unread,
-		)
+		assert.isUndefined(rowOf({ ...base, life: { _tag: "Started", run: "r1" } }, 0).unread)
 	})
 })
 
 describe("an ended session", () => {
 	it("says why it ended, in its row, its chip and on its page; one from before says only that it ended", () => {
-		const over = { _tag: "Hosted", run: "r1", ended: true, standing: null } as const
+		const over = { _tag: "Ended", run: "r1" } as const
 		assert.deepStrictEqual(readingOf(over, undefined, "stopped"), {
 			status: "stopped",
 			activity: "Stopped",

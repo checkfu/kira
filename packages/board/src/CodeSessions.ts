@@ -1,4 +1,4 @@
-import { Effect, Schema } from "effect"
+import { Effect, Schema, SchemaTransformation } from "effect"
 import type { HomeType } from "./Messages.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -121,20 +121,14 @@ export const EndedWhy = Schema.Literals([
 export type EndedWhy = typeof EndedWhy.Type
 
 /**
- * Where a session is in its life, decided here and nowhere else:
- * it has not been started yet; it could not be started, and why;
- * it has its terminal, and its agent stands some way there (null until the
- * machine first says); its terminal has ended; or it runs on the agents'
- * host, which keeps what happens in it.
+ * A session's life as answers have always carried it: one variant for everything on the host,
+ * with a boolean and a nullable inside it, and two for the terminals sessions once had on a
+ * person's machine. Kept as the shape on the wire so a page and a server of different ages
+ * read each other; nothing but `CodeLife` below reads it.
  */
-export const CodeLife = Schema.Union([
+const WireLife = Schema.Union([
 	Schema.TaggedStruct("Starting", {}),
 	Schema.TaggedStruct("NotStarted", { why: Schema.Union([CodeStartFailed, HostedStartFailed]) }),
-	/**
-	 * `ended`: the host said its run is over. `standing`: how its agent stood
-	 * when the server last saw, as the session's age says when; null before it
-	 * has seen. The host alone knows how it stands now.
-	 */
 	Schema.TaggedStruct("Hosted", {
 		run: HostedRun,
 		ended: Schema.Boolean,
@@ -146,24 +140,179 @@ export const CodeLife = Schema.Union([
 	}),
 	Schema.TaggedStruct("Ended", { terminal: TerminalAddress }),
 ])
-export type CodeLife = typeof CodeLife.Type
-
-/** A life in the one word a row keeps for it; null before any is kept. */
-export const stateIn = (life: CodeLife): CodeState | null =>
-	life._tag === "Starting"
-		? null
-		: life._tag === "Hosted"
-			? life.ended
-				? "ended"
-				: life.standing
-			: life._tag === "Running"
-				? life.standing
-				: "ended"
+type WireLife = typeof WireLife.Type
 
 /**
- * The life three columns hold: `terminal` and `state` as the machine's two
- * reports left them, `start_failed` beside a start that never got its terminal.
- * Nothing here writes any other combination; one that is found is no life.
+ * Where a session is in its life, each state its own variant, decided here and nowhere else:
+ *
+ * - `Starting`: it waits for its run on the agents' host.
+ * - `NotStarted`: the host could not start it, and why. Its owner may try again.
+ * - `Started`: it has its run; the server has not yet seen how its agent stands.
+ * - `Working`, `Waiting`, `Idle`: how its agent stood when the server last saw: at work,
+ *   waiting on its person, or at rest. The host alone knows how it stands now.
+ * - `Ended`: the host said its run is over. Why is the session's `endedWhy`.
+ * - `Retired`: it ran in a terminal on a person's machine, which Kira no longer reaches.
+ *   Nothing more happens to it.
+ */
+const Life = Schema.Union([
+	Schema.TaggedStruct("Starting", {}),
+	Schema.TaggedStruct("NotStarted", { why: Schema.Union([CodeStartFailed, HostedStartFailed]) }),
+	Schema.TaggedStruct("Started", { run: HostedRun }),
+	Schema.TaggedStruct("Working", { run: HostedRun }),
+	Schema.TaggedStruct("Waiting", { run: HostedRun }),
+	Schema.TaggedStruct("Idle", { run: HostedRun }),
+	Schema.TaggedStruct("Ended", { run: HostedRun }),
+	Schema.TaggedStruct("Retired", { terminal: Schema.NullOr(TerminalAddress) }),
+])
+type Life = typeof Life.Type
+
+/** A session with its run, by how its agent stands; `Started` before any standing is seen. */
+const placed = (run: string, standing: CodeStanding | null): Life => {
+	switch (standing) {
+		case null: {
+			return { _tag: "Started", run } as const
+		}
+		case "working": {
+			return { _tag: "Working", run } as const
+		}
+		case "waiting": {
+			return { _tag: "Waiting", run } as const
+		}
+		case "idle": {
+			return { _tag: "Idle", run } as const
+		}
+	}
+}
+
+const fromWire = (wire: WireLife): Life => {
+	switch (wire._tag) {
+		case "Starting":
+		case "NotStarted": {
+			return wire
+		}
+		case "Hosted": {
+			return wire.ended ? { _tag: "Ended", run: wire.run } : placed(wire.run, wire.standing)
+		}
+		// no machine holds a terminal any more: one that ran and one that ended read the same
+		case "Running":
+		case "Ended": {
+			return { _tag: "Retired", terminal: wire.terminal }
+		}
+	}
+}
+
+const toWire = (life: Life): WireLife => {
+	switch (life._tag) {
+		case "Starting":
+		case "NotStarted": {
+			return life
+		}
+		case "Started": {
+			return { _tag: "Hosted", run: life.run, ended: false, standing: null }
+		}
+		case "Working": {
+			return { _tag: "Hosted", run: life.run, ended: false, standing: "working" }
+		}
+		case "Waiting": {
+			return { _tag: "Hosted", run: life.run, ended: false, standing: "waiting" }
+		}
+		case "Idle": {
+			return { _tag: "Hosted", run: life.run, ended: false, standing: "idle" }
+		}
+		case "Ended": {
+			return { _tag: "Hosted", run: life.run, ended: true, standing: null }
+		}
+		// the wire has no word for a machine's session that never had a terminal but "it didn't start"
+		case "Retired": {
+			return life.terminal === null
+				? { _tag: "NotStarted", why: "other" }
+				: { _tag: "Ended", terminal: life.terminal }
+		}
+	}
+}
+
+export const CodeLife = WireLife.pipe(
+	Schema.decodeTo(Life, SchemaTransformation.transform({ decode: fromWire, encode: toWire })),
+)
+export type CodeLife = Life
+
+/** The run of a session that has one, whether or not it is over; null for one that has none. */
+export const runIn = (life: CodeLife): string | null => ("run" in life ? life.run : null)
+
+/** How a session's agent stood when the server last saw; null when it has no run going or none was seen. */
+export const standingIn = (life: CodeLife): CodeStanding | null => {
+	switch (life._tag) {
+		case "Working": {
+			return "working"
+		}
+		case "Waiting": {
+			return "waiting"
+		}
+		case "Idle": {
+			return "idle"
+		}
+		case "Starting":
+		case "NotStarted":
+		case "Started":
+		case "Ended":
+		case "Retired": {
+			return null
+		}
+	}
+}
+
+/** Whether its run is going on the host: started, and not over. */
+export const isLive = (life: CodeLife): boolean => {
+	switch (life._tag) {
+		case "Started":
+		case "Working":
+		case "Waiting":
+		case "Idle": {
+			return true
+		}
+		case "Starting":
+		case "NotStarted":
+		case "Ended":
+		case "Retired": {
+			return false
+		}
+	}
+}
+
+/** Its run while that run is going on the host; null before it has one and once it is over. */
+export const liveRunIn = (life: CodeLife): string | null => (isLive(life) ? runIn(life) : null)
+
+/** Whether nothing more will happen in it: its run is over, or it ran where Kira no longer reaches. */
+export const isOver = (life: CodeLife): boolean => life._tag === "Ended" || life._tag === "Retired"
+
+/** A life in the one word a row keeps for it; null before any is kept. */
+export const stateIn = (life: CodeLife): CodeState | null => {
+	switch (life._tag) {
+		case "Starting":
+		case "Started": {
+			return null
+		}
+		case "Working": {
+			return "working"
+		}
+		case "Waiting": {
+			return "waiting"
+		}
+		case "Idle": {
+			return "idle"
+		}
+		case "NotStarted":
+		case "Ended":
+		case "Retired": {
+			return "ended"
+		}
+	}
+}
+
+/**
+ * The life a row's columns hold. One on the host: `checkfu` is its run, `state` how it stands
+ * or that it ended, `failure` why it never got a run. One with `machine` set is from when
+ * sessions ran on a person's machine: retired, unless that machine said it could not start it.
  */
 const lifeOf = (stored: {
 	readonly machine: string | null
@@ -172,29 +321,20 @@ const lifeOf = (stored: {
 	readonly startFailed: CodeStartFailed | null
 	readonly checkfu: string | null
 	readonly failure: HostedStartFailed | null
-}): CodeLife | undefined => {
-	if (stored.machine === null) {
-		return stored.checkfu !== null
-			? {
-					_tag: "Hosted",
-					run: stored.checkfu,
-					ended: stored.state === "ended",
-					standing: stored.state === null || stored.state === "ended" ? null : stored.state,
-				}
-			: stored.failure !== null
-				? { _tag: "NotStarted", why: stored.failure }
-				: { _tag: "Starting" }
+}): CodeLife => {
+	if (stored.machine !== null) {
+		return stored.terminal === null && stored.state === "ended"
+			? { _tag: "NotStarted", why: stored.startFailed ?? "other" }
+			: { _tag: "Retired", terminal: stored.terminal }
 	}
-	if (stored.terminal === null) {
-		return stored.state === null
+	if (stored.checkfu === null) {
+		return stored.failure === null
 			? { _tag: "Starting" }
-			: stored.state === "ended"
-				? { _tag: "NotStarted", why: stored.startFailed ?? "other" }
-				: undefined
+			: { _tag: "NotStarted", why: stored.failure }
 	}
 	return stored.state === "ended"
-		? { _tag: "Ended", terminal: stored.terminal }
-		: { _tag: "Running", terminal: stored.terminal, standing: stored.state }
+		? { _tag: "Ended", run: stored.checkfu }
+		: placed(stored.checkfu, stored.state)
 }
 
 /**
@@ -390,28 +530,20 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 	},
 })
 
-export const makeCodeSessions = (
-	sql: Sql,
-	records: Records,
-	said: (line: string) => void = () => {},
-) => {
+/** A row as a session: every row has a life. */
+const sessionOf = <R extends typeof ListedRow.Type>({
+	terminal,
+	state,
+	startFailed,
+	checkfu,
+	failure,
+	...row
+}: R) => {
+	const life = lifeOf({ machine: row.machine, terminal, state, startFailed, checkfu, failure })
+	return [{ ...row, life, archived: row.archived === 1, reviewed: row.reviewed === 1 }]
+}
+export const makeCodeSessions = (sql: Sql, records: Records) => {
 	const type = codeSessionType(sql)
-	/** A row as a session; none, and a line said of it by its id, when its columns hold no life. */
-	const sessionOf = <R extends typeof ListedRow.Type>({
-		terminal,
-		state,
-		startFailed,
-		checkfu,
-		failure,
-		...row
-	}: R) => {
-		const life = lifeOf({ machine: row.machine, terminal, state, startFailed, checkfu, failure })
-		if (life === undefined) {
-			said(`code session ${row.id} was left out: it has no terminal, yet its state is "${state}"`)
-			return []
-		}
-		return [{ ...row, life, archived: row.archived === 1, reviewed: row.reviewed === 1 }]
-	}
 	const read = (id: string): CodeSession | undefined => {
 		const [row] = rows(
 			sql,
@@ -507,10 +639,10 @@ export const makeCodeSessions = (
 				"This session ran on a person's machine: nothing more is said to it.",
 			)
 		}
-		if (found.life._tag !== "Hosted") {
+		if (runIn(found.life) === null) {
 			throw refusal("BadInput", "This session has no run yet. Say it once it has started.")
 		}
-		if (found.life.ended) {
+		if (found.life._tag === "Ended") {
 			throw refusal("BadInput", "This session has ended.")
 		}
 	}
@@ -532,8 +664,9 @@ export const makeCodeSessions = (
 				if (session.machine !== null) {
 					throw refusal("BadInput")
 				}
-				if (session.life._tag === "Hosted") {
-					if (field === "checkfu" && session.life.run === to) {
+				const run = runIn(session.life)
+				if (run !== null) {
+					if (field === "checkfu" && run === to) {
 						return id
 					}
 					throw refusal("IdTaken", "This session's run has already started.")
@@ -632,13 +765,13 @@ export const makeCodeSessions = (
 		 */
 		finished: (id: string, at: number, why: EndedWhy): CodeSession => {
 			const session = existing(id)
-			if (session.life._tag !== "Hosted") {
+			if (runIn(session.life) === null) {
 				throw refusal(
 					"BadInput",
 					"Only a session with a run on the host can be said to have ended.",
 				)
 			}
-			if (!session.life.ended) {
+			if (session.life._tag !== "Ended") {
 				records.beat()
 				// why it ended is said this once: ended, it stays ended for the reason it first gave
 				sql.run(
@@ -695,13 +828,13 @@ export const makeCodeSessions = (
 
 		stood: (id: string, standing: CodeStanding, at: number): CodeSession => {
 			const session = existing(id)
-			if (session.life._tag !== "Hosted" || session.life.ended) {
+			if (!isLive(session.life)) {
 				throw refusal(
 					"BadInput",
 					"Only a session with a run on the host that has not ended stands some way.",
 				)
 			}
-			if (session.life.standing !== standing) {
+			if (standingIn(session.life) !== standing) {
 				records.beat()
 				sql.run("UPDATE code_sessions SET state = ?, updated_at = ? WHERE id = ?", standing, at, id)
 			}
@@ -801,7 +934,7 @@ export const makeCodeSessions = (
 			if (session.machine !== null) {
 				throw refusal("BadInput", "This session ran on a machine: nothing starts it again.")
 			}
-			if (session.life._tag === "Hosted") {
+			if (runIn(session.life) !== null) {
 				throw refusal("IdTaken", "This session's run has already started.")
 			}
 			if (session.life._tag !== "NotStarted" || session.prompt === null) {
