@@ -69,6 +69,7 @@ import { CLOSE_REACH, drawingOf, pathOf, PenPoint } from "./Pen.ts"
 import { aligned, ALIGNMENTS, spread, SPREADS } from "./Align.ts"
 import { viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { pathIn, reshaped } from "./PathEdit.ts"
+import { TURN_REACH, turned, turnOf } from "./Turn.ts"
 import { arranged, Box, FIRST_VIEW, GuideLine, scrolled, Stage, stageMessages } from "./Stage.ts"
 import type { Layer, PenShown, PointsShown } from "./Stage.ts"
 import {
@@ -728,6 +729,8 @@ export const DesignPage = Html.component({
 		guides: Schema.Array(GuideLine),
 		/** the layers carried along with the one dragged, as they are drawn until let go */
 		carried: Schema.Array(GestureSchema),
+		/** the selected layer being turned by its handle: its turn when pressed, and how far above its middle */
+		turning: Schema.NullOr(Schema.Struct({ from: Schema.Finite, reach: Schema.Finite })),
 		/** the distances shown while alt is held over a layer, in the stage's pixels */
 		measures: Schema.Array(Schema.Struct({ ...GuideLine.fields, label: Schema.String })),
 		/** the drawing whose points are being moved, in its own units; null when none is */
@@ -815,6 +818,7 @@ export const DesignPage = Html.component({
 		pathPoints: null,
 		guides: [],
 		carried: [],
+		turning: null,
 		measures: [],
 		camera: FIRST_VIEW,
 		error: null,
@@ -1370,6 +1374,32 @@ export const DesignPage = Html.component({
 						...(Option.isSome(read) ? [{ from, tab, ...read.value }] : []),
 					],
 				})
+			},
+			// turned about its middle: the handle starts TURN_REACH above where it is drawn
+			Turned: ({ phase, dx, dy, shift }) => {
+				const box = $.model.box
+				if (selected === undefined || box === null || selected.locked) {
+					return $.model
+				}
+				const began = phase === "start" || $.model.turning === null ? null : $.model.turning
+				const turning = began ?? {
+					from: turnOf(selected.styles.rotate),
+					reach: box.height / 2 + TURN_REACH,
+				}
+				const degrees = turned(turning.from, turning.reach, dx, dy, shift)
+				if (phase !== "end") {
+					const gesture = { layer: selected.id, styles: { rotate: `${degrees}deg` } }
+					return $.evolve({ turning, gesture }).run(tell(gesture, $.model.aim))
+				}
+				const value = degrees === 0 ? null : `${degrees}deg`
+				const moved = Math.abs(dx) >= 1 || Math.abs(dy) >= 1
+				return (
+					!moved || value === (selected.styles.rotate ?? null)
+						? $.evolve({})
+						: edit([{ _tag: "SetStyle", layer: selected.id, prop: "rotate", value }])
+				)
+					.evolve({ turning: null, gesture: null })
+					.run(...untold())
 			},
 			DraggedHandle: ({ edge, phase, dx, dy }) => {
 				const box = $.model.box
