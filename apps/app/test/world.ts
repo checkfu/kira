@@ -1,5 +1,5 @@
 import { Api } from "@kira/board/Api"
-import { FollowLink } from "../src/ui/uicontext/components/app/FollowLink.ts"
+import { BackOr, FollowLink } from "../src/ui/uicontext/components/app/FollowLink.ts"
 import { makeBoard } from "@kira/board/Board"
 import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
@@ -158,6 +158,7 @@ export const world = (
 		Layer.provideMerge(TestHost.layer()),
 		// a record drawn as a link opens by following it, as in the browser
 		Layer.provideMerge(FollowLink.layer),
+		Layer.provideMerge(BackOr.layer),
 		Layer.provideMerge(Router.memory({ routes: AppRoute, url: "/" })),
 		Layer.provideMerge(
 			Layer.succeed(RpcClient.CurrentHeaders, Headers.fromInput({ [ACTOR_HEADER]: BEA })),

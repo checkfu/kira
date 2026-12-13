@@ -7,7 +7,7 @@ import { IssuePullRequests } from "./IssuePullRequests.ts"
 import type { PullRequest } from "@kira/board/PullRequests"
 import { MentionedIn } from "./MentionedIn.ts"
 import { REFUSALS } from "@kira/board/Refused"
-import { Component, Head, UiSchema } from "effect/ui"
+import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -16,6 +16,7 @@ import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { quiet } from "./QuietRow.ts"
 import { record, recordActions, recordButton, RecordLayout } from "./RecordPage.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { BackOr } from "./ui/uicontext/components/app/FollowLink.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { listFields, originalField, parentField, ISSUE_KEYS } from "./fields.ts"
 import { CopyText } from "./Clipboard.ts"
@@ -76,7 +77,16 @@ import { FollowButton } from "./Follow.ts"
 import { IssueRemoval } from "./issue/Removal.ts"
 import { SubIssues } from "./issue/SubIssues.ts"
 
+/**
+ * Back to where the issue was opened from: the list, the inbox, a doc. Opened straight from its
+ * address, with nothing before it here, it goes to the issue list.
+ */
+const leaveIssue = BackOr.make({ href: AppRoute.print(AppRoute.Issues()) })
+
 export const IssuePageMessage = UiSchema.TaggedEnum({
+	/** Escape, with nothing open and nothing being typed: back to where the issue was opened from */
+	PressedEscape: {},
+	Left: {},
 	TypedTitle: { id: Schema.String, title: Schema.String },
 	ChangedTitle: { id: Schema.String, title: Schema.String },
 	ChangedDescription: { id: Schema.String, description: Schema.String },
@@ -189,12 +199,13 @@ export const IssuePage = Html.component({
 		// the issue's field keys, as in the list; not while a picker is open
 		subscriptions: ($) => [
 			$.model.picker === null &&
-				pageKeys(
-					ISSUE_KEYS.map(({ key, field }) => ({
+				pageKeys([
+					...ISSUE_KEYS.map(({ key, field }) => ({
 						key,
 						message: IssuePageMessage.OpenedPicker({ key: field }),
 					})),
-				),
+					{ key: "Escape", message: IssuePageMessage.PressedEscape() },
+				]),
 		],
 		update: ($, message) => {
 			const save = (_id: string, change: IssueChange) => {
@@ -219,6 +230,8 @@ export const IssuePage = Html.component({
 					return { ...t, [id]: rest }
 				}
 			return IssuePageMessage.match(message, {
+				PressedEscape: () => $.run(leaveIssue.pipe(Command.as(IssuePageMessage.Left()))),
+				Left: () => $.model,
 				TypedTitle: ({ id, title }) => typed(id, { title }),
 				ChangedTitle: ({ id, title }) => {
 					const line = title.replaceAll(/\s+/gu, " ").trim()
