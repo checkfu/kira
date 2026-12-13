@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema"
 import { assert, describe, it } from "vitest"
 import door from "../src/Door.worker.ts"
 import { readWaiting, writeWaiting } from "../src/Waiting.ts"
+import { CONNECT_PATH, ConnectRequest } from "@kira/board/Connect"
 
 // An app signs in through the door from start to end (it registers, its person allows it, it
 // trades the code for tokens) and calls Kira. Once Kira says the app was disconnected, its next
@@ -89,9 +90,13 @@ const setUp = () => {
 	const env = {
 		OAUTH_KV: new MemoryStore(),
 		KIRA: {
+			// Kira reads the door's connect request with the one shape both sides share: a door that
+			// names a field its own way is refused here, as the server would refuse it
 			fetch: async (request: Request) =>
-				new URL(request.url).pathname === "/door/connect"
-					? new Response(null, { status: 204 })
+				new URL(request.url).pathname === CONNECT_PATH
+					? new Response(null, {
+							status: Schema.is(ConnectRequest)(await request.json()) ? 204 : 403,
+						})
 					: answer(),
 		},
 		APP_URL: APP,
