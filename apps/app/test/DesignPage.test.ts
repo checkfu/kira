@@ -1162,7 +1162,8 @@ describe("a design file's page", () => {
 	})
 
 	// ⌘Z takes back the person's own change, ⌘⇧Z puts it back, and ⌘Z takes the redo back again
-	it("undoes and redoes the page's own changes by its keys, a toast saying each", async () => {
+	// the canvas shows a step that put back all it took: no toast says it again
+	it("undoes and redoes the page's own changes by its keys, quietly", async () => {
 		const { board, layer } = seeded()
 		const shown = () =>
 			read(board)
@@ -1175,11 +1176,13 @@ describe("a design file's page", () => {
 			yield* page.expect(layerRow("Hello there")).toBeAbsent()
 			yield* page.press("z", { code: "KeyZ", meta: true })
 			yield* page.expect(layerRow("Hello there")).toExist()
-			yield* page.expect(Locator.text("Undone")).toExist()
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Undone")).toBeAbsent()
 			assert.include(shown(), "Hello there")
 			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
 			yield* page.expect(layerRow("Hello there")).toBeAbsent()
-			yield* page.expect(Locator.text("Redone")).toExist()
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Redone")).toBeAbsent()
 			assert.notInclude(shown(), "Hello there")
 			// the redo is taken back by its line, not walked past
 			yield* page.press("z", { code: "KeyZ", meta: true })
@@ -1224,6 +1227,7 @@ describe("a design file's page", () => {
 			board.docs.edit("d", "title", "Launch plan", "Launch notes", person(BEA, now), "k-title")
 			yield* page.press("z", { code: "KeyZ", meta: true })
 			yield* page.expect(Locator.text("Undone")).toExist()
+			yield* page.expect(Locator.text("It was a change outside this design.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.docs.get("d")?.title, "Launch plan")
 	})

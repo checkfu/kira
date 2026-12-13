@@ -1,4 +1,6 @@
+import { Option } from "effect"
 import { assert, describe, it } from "vitest"
+import { stepToast } from "../src/design/DesignPage.ts"
 import {
 	afterStep,
 	cleared,
@@ -68,5 +70,36 @@ describe("a design's undo and redo lines", () => {
 		] as const) {
 			assert.strictEqual(workspaceUndoOn(route), on, route)
 		}
+	})
+})
+
+const words = (toast: ReturnType<typeof stepToast>) =>
+	Option.map(toast, (each) => `${each.title}: ${"description" in each ? each.description : ""}`)
+
+describe("what an undo or a redo on a design says", () => {
+	it("says nothing when it put back all it took on this design", () => {
+		assert.isTrue(Option.isNone(stepToast("f", { by: "undo", reason: null, record: "f" })))
+		assert.isTrue(Option.isNone(stepToast("f", { by: "redo", reason: null, left: 0, record: "f" })))
+	})
+
+	it("says why when it was refused", () => {
+		assert.deepStrictEqual(
+			words(stepToast("f", { by: "redo", reason: "Nothing was taken back." })),
+			Option.some("Couldn't redo: Nothing was taken back."),
+		)
+	})
+
+	it("says what it left as others made it, in parts", () => {
+		assert.deepStrictEqual(
+			words(stepToast("f", { by: "undo", reason: null, left: 2, record: "f" })),
+			Option.some("Undone: 2 parts were changed since, and were left as they are."),
+		)
+	})
+
+	it("says so when ⌘Z reached a change outside this design", () => {
+		assert.deepStrictEqual(
+			words(stepToast("f", { by: "undo", reason: null, record: "d" })),
+			Option.some("Undone: It was a change outside this design."),
+		)
 	})
 })
