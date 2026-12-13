@@ -207,6 +207,7 @@ const REACH = {
 	DashboardCreate: { person: "Dashboard" },
 	DashboardEdit: { person: "Dashboard" },
 	AutomationList: "read",
+	AutomationGlances: "read",
 	AutomationGet: "read",
 	AutomationsPaused: "read",
 	AutomationCreate: { act: ["AutomationCreate"] },

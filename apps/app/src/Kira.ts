@@ -247,6 +247,7 @@ export {
 export {
 	AutomationsOf,
 	AutomationOf,
+	AutomationGlancesOf,
 	CreateAutomation,
 	EditAutomation,
 	SaveAutomationDraft,

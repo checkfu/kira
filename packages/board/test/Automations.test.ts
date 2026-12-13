@@ -940,3 +940,36 @@ describe("a queue", () => {
 		)
 	})
 })
+
+describe("an automation at a glance", () => {
+	it("says its bot, how it last ran, when its schedule runs next, and what today's runs spent", () => {
+		const made = on()
+		const DAY = 86_400_000
+		// a run yesterday and one today: only today's counts toward today
+		const yesterday = 20 * DAY - 1000
+		const today = 20 * DAY + 3_600_000
+		manual(made, "k1", yesterday)
+		manual(made, "k2", today)
+		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+		made.automations.started("a1.1", "run_1", yesterday + 10)
+		made.automations.ended("a1.1", "done", 30, yesterday + 20)
+		made.automations.started("a1.2", "run_2", today + 10)
+		made.automations.ended("a1.2", "failed", 7, today + 20)
+		const [glance] = made.automations.glances(today + 60_000)
+		assert.strictEqual(glance?.bot, BOT)
+		assert.deepStrictEqual(glance?.lastRun, { number: 2, endedHow: "failed", at: today + 20 })
+		assert.strictEqual(glance?.spentToday, 7)
+		// weekdays at nine in London: the slot after now
+		const next = glance?.nextRunAt ?? 0
+		assert.ok(next > today + 60_000 && next - today < 4 * DAY)
+		assert.strictEqual(new Date(next).getUTCMinutes(), 0)
+	})
+
+	it("plans nothing for one that is off, and has no last run before one ends", () => {
+		const made = board()
+		made.automations.saveDraft("a1", 0, morning, ada(11), "d1")
+		assert.deepStrictEqual(made.automations.glances(100), [
+			{ id: "a1", bot: BOT, lastRun: null, nextRunAt: null, spentToday: 0 },
+		])
+	})
+})

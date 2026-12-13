@@ -26,6 +26,12 @@ export class AutomationsOf extends UiRpc.QueryService<AutomationsOf>()("kira/Aut
 	staleTime: "1 minute",
 }) {}
 
+/** Each automation at a glance: its bot, last run, next run and what it spent today. */
+export class AutomationGlancesOf extends UiRpc.QueryService<AutomationGlancesOf>()(
+	"kira/AutomationGlances",
+	{ group: Api, client: KiraClient, tag: "AutomationGlances", staleTime: "30 seconds" },
+) {}
+
 /** Whether automations are paused in Workspace settings. */
 export class AutomationsPausedOf extends UiRpc.QueryService<AutomationsPausedOf>()(
 	"kira/AutomationsPaused",
@@ -37,7 +43,7 @@ export class PauseAutomations extends Command.Service<PauseAutomations>()("kira/
 	args: { paused: Schema.Boolean },
 	success: Schema.Struct({ paused: Schema.Boolean }),
 	error: Failure,
-	invalidates: () => [AutomationsPausedOf, AutomationsOf],
+	invalidates: () => [AutomationsPausedOf, AutomationsOf, AutomationGlancesOf],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -81,7 +87,7 @@ export class EditAutomation extends Command.Service<EditAutomation>()("kira/Edit
 	args: { id: Id, field: AutomationField, was: Value, to: Value },
 	success: Automation,
 	error: Failure,
-	invalidates: ({ id }) => [AutomationsOf, AutomationOf.entry({ id })],
+	invalidates: ({ id }) => [AutomationsOf, AutomationGlancesOf, AutomationOf.entry({ id })],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -99,7 +105,7 @@ export class SaveAutomationDraft extends Command.Service<SaveAutomationDraft>()(
 		args: { id: Id, was: Schema.Int, definition: Definition },
 		success: DraftSaved,
 		error: Failure,
-		invalidates: ({ id }) => [AutomationsOf, AutomationOf.entry({ id })],
+		invalidates: ({ id }) => [AutomationsOf, AutomationGlancesOf, AutomationOf.entry({ id })],
 	},
 ) {
 	static readonly layer = this.toLayer(
@@ -123,7 +129,7 @@ export class TurnOnAutomation extends Command.Service<TurnOnAutomation>()("kira/
 	},
 	success: Automation,
 	error: Failure,
-	invalidates: ({ id }) => [AutomationsOf, AutomationOf.entry({ id })],
+	invalidates: ({ id }) => [AutomationsOf, AutomationGlancesOf, AutomationOf.entry({ id })],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -152,7 +158,7 @@ export class TurnOffAutomation extends Command.Service<TurnOffAutomation>()(
 		args: { id: Id },
 		success: Automation,
 		error: Failure,
-		invalidates: ({ id }) => [AutomationsOf, AutomationOf.entry({ id })],
+		invalidates: ({ id }) => [AutomationsOf, AutomationGlancesOf, AutomationOf.entry({ id })],
 	},
 ) {
 	static readonly layer = this.toLayer(
@@ -170,7 +176,7 @@ export class RunAutomationNow extends Command.Service<RunAutomationNow>()("kira/
 	args: { id: Id, dry: Schema.optional(Schema.Boolean), version: Schema.optional(Schema.Int) },
 	success: Admitted,
 	error: Failure,
-	invalidates: ({ id }) => [AutomationsOf, AutomationOf.entry({ id })],
+	invalidates: ({ id }) => [AutomationsOf, AutomationGlancesOf, AutomationOf.entry({ id })],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -197,7 +203,7 @@ export class RetryAutomationRun extends Command.Service<RetryAutomationRun>()(
 		args: { id: Id, was: Schema.String },
 		success: Schema.Struct({ run: Schema.String }),
 		error: Failure,
-		invalidates: ({ id }) => [AutomationsOf, AutomationOf.entry({ id })],
+		invalidates: ({ id }) => [AutomationsOf, AutomationGlancesOf, AutomationOf.entry({ id })],
 	},
 ) {
 	static readonly layer = this.toLayer(
@@ -240,6 +246,7 @@ export class MakeAutomationHook extends Command.Service<MakeAutomationHook>()(
 /** Everything automations need, read and changed. */
 export const AutomationsData = pipe(
 	refreshed(AutomationsOf),
+	and(refreshed(AutomationGlancesOf)),
 	and(refreshed(AutomationOf)),
 	and(refreshed(AutomationsPausedOf)),
 	and(held(CreateAutomation)),
