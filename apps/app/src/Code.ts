@@ -3,7 +3,7 @@ import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { MachineHarness } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
-import { MachineId } from "@kira/board/Machines"
+import { MachineId, MachineName } from "@kira/board/Machines"
 import { SecureRandom } from "effect/crypto"
 import { CodeSessions, KiraClient, Machines, TeamCodeSessions, Thread } from "./Kira.ts"
 import { Failure } from "./kira/Client.ts"
@@ -91,6 +91,23 @@ export class RevokeMachine extends Command.Service<RevokeMachine>()("kira/Revoke
 			(client) =>
 				({ id }) =>
 					UiRpc.wrap(Effect.asVoid(client.MachineRevoke({ id }))),
+		),
+	)
+}
+
+/** Give one of your machines another name: what its sessions say they run on. */
+export class RenameMachine extends Command.Service<RenameMachine>()("kira/RenameMachine", {
+	args: { id: MachineId, name: MachineName },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: () => [Machines],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			KiraClient,
+			(client) =>
+				({ id, name }) =>
+					UiRpc.wrap(Effect.asVoid(client.MachineRename({ id, name }))),
 		),
 	)
 }

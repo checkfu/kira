@@ -3,7 +3,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { ageOf, harnessLabel, RevokeMachine } from "./Code.ts"
+import { ageOf, harnessLabel, RenameMachine, RevokeMachine } from "./Code.ts"
 import {
 	failureText,
 	GetMe,
@@ -17,12 +17,15 @@ import type { Failure } from "./kira/Client.ts"
 import { codeSessionHref } from "./routes.ts"
 import { ConnectMachine } from "./CodeConnect.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// The machines people connected to run Code sessions on. Everyone sees every machine, whether it
-// is reachable, and the sessions on it; each has an address to link. Only its owner disconnects one.
+// The machines people connected to run Code sessions on: a person's computer, or any machine or
+// container that runs the connector, all the same thing here. Everyone sees every machine,
+// whether it is reachable, and the sessions on it; each has an address to link. Only its owner
+// renames or disconnects one.
 
 const styles = stylex.create({
 	page: {
@@ -74,6 +77,7 @@ const styles = stylex.create({
 		textDecoration: "none",
 	},
 	meta: { fontSize: font.meta, color: color.muted },
+	naming: { display: "flex", alignItems: "center", gap: space.xs, minWidth: 0 },
 	grow: { flexGrow: 1 },
 	dot: {
 		inlineSize: 8,
@@ -123,12 +127,21 @@ const styles = stylex.create({
 const MachinesMessage = UiSchema.TaggedEnum({
 	ClickedDisconnect: { id: Schema.String },
 	Disconnected: { error: Schema.NullOr(Schema.String) },
+	ClickedRename: { id: Schema.String, name: Schema.String },
+	TypedName: { name: Schema.String },
+	CanceledRename: {},
+	SubmittedName: {},
+	Renamed: { error: Schema.NullOr(Schema.String) },
 })
 
 export const CodeMachinesPage = Html.component({
 	name: "CodeMachinesPage",
 	props: Schema.Struct({}),
-	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
+	model: Schema.Struct({
+		error: Schema.NullOr(Schema.String),
+		/** the machine being renamed, and the name as typed so far */
+		naming: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
+	}),
 	message: MachinesMessage,
 	reads: { now: nowSource },
 	queries: {
@@ -140,7 +153,7 @@ export const CodeMachinesPage = Html.component({
 	},
 })
 	.make({
-		init: () => ({ error: null }),
+		init: () => ({ error: null, naming: null }),
 		update: ($, message) =>
 			MachinesMessage.match(message, {
 				ClickedDisconnect: ({ id }) =>
@@ -154,6 +167,28 @@ export const CodeMachinesPage = Html.component({
 						),
 					),
 				Disconnected: ({ error }) => $.evolve({ error }),
+				ClickedRename: ({ id, name }) => $.evolve({ error: null, naming: { id, name } }),
+				TypedName: ({ name }) =>
+					$.evolve({ naming: (naming) => (naming === null ? null : { ...naming, name }) }),
+				CanceledRename: () => $.evolve({ naming: null }),
+				SubmittedName: () => {
+					const naming = $.model.naming
+					const name = naming?.name.trim() ?? ""
+					// nothing typed is no name: the field stays for another
+					if (naming === null || name === "") {
+						return $.model
+					}
+					return $.evolve({ naming: null, error: null }).run(
+						RenameMachine.make({ id: naming.id, name }).pipe(
+							Command.match({
+								onSuccess: () => MachinesMessage.Renamed({ error: null }),
+								onFailure: (failure: typeof Failure.Type) =>
+									MachinesMessage.Renamed({ error: failureText(failure) }),
+							}),
+						),
+					)
+				},
+				Renamed: ({ error }) => $.evolve({ error }),
 			}),
 		head: () => [Head.title("Machines")],
 		view: (h, model) => {
@@ -179,7 +214,7 @@ export const CodeMachinesPage = Html.component({
 						h.p
 							.attrs(sx(styles.note))
 							.children(
-								"No machine is connected yet. Connect your laptop or a machine in the cloud to run Code sessions there, on the coding tools you are already signed in to.",
+								"No machine is connected yet. Connect this computer, or any machine or container that runs the connector, to run Code sessions there on the coding tools signed in on it.",
 							),
 					machines.map((machine) => {
 						const up = machine.online
@@ -195,13 +230,44 @@ export const CodeMachinesPage = Html.component({
 										"aria-label": up ? "Online" : "Offline",
 										...sx(styles.dot, up && styles.dotLive),
 									}),
-									h.a.attrs({ href: `#${machine.id}`, ...sx(styles.name) }).children(machine.name),
+									model.naming?.id === machine.id
+										? h.form
+												.attrs(sx(styles.naming))
+												.on("submit", () => MachinesMessage.SubmittedName())
+												.children(
+													Input(h, { size: "sm" })
+														.attrs({
+															type: "text",
+															name: "machine-name",
+															"aria-label": `Name of ${machine.name}`,
+															autocomplete: "off",
+															autofocus: "",
+															maxlength: "80",
+														})
+														.value(model.naming.name)
+														.on("input", ({ value }) => MachinesMessage.TypedName({ name: value })),
+													Button(h, { size: "sm", type: "submit" }).children("Save"),
+													Button(h, { size: "sm", emphasis: "ghost" })
+														.on("click", MachinesMessage.CanceledRename())
+														.children("Cancel"),
+												)
+										: h.a
+												.attrs({ href: `#${machine.id}`, ...sx(styles.name) })
+												.children(machine.name),
 									h.span
 										.attrs(sx(styles.meta))
 										.children(
 											`${owner?.name ?? machine.owner} · ${up ? "online" : machine.lastSeenAt === null ? "never seen" : now === null ? "offline" : `seen ${ageOf(machine.lastSeenAt, now)} ago`}`,
 										),
 									h.span.attrs(sx(styles.grow)),
+									machine.owner === me?.email &&
+										model.naming?.id !== machine.id &&
+										Button(h, { size: "sm", emphasis: "ghost" })
+											.on(
+												"click",
+												MachinesMessage.ClickedRename({ id: machine.id, name: machine.name }),
+											)
+											.children("Rename"),
 									machine.owner === me?.email &&
 										Button(h, { size: "sm" })
 											.on("click", MachinesMessage.ClickedDisconnect({ id: machine.id }))
@@ -240,4 +306,4 @@ export const CodeMachinesPage = Html.component({
 			)
 		},
 	})
-	.pipe(Component.provide(RevokeMachine.layer))
+	.pipe(Component.provide(RevokeMachine.layer), Component.provide(RenameMachine.layer))

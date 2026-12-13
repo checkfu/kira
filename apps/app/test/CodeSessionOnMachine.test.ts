@@ -53,61 +53,47 @@ const onStudio = (owner: string, then: (board: Board) => void = () => undefined)
 		then(board)
 	})
 
-const play = (
-	layer: ReturnType<typeof world>["layer"],
-	work: (page: HtmlPlay.HtmlPlay) => Effect.Effect<void, unknown, never>,
-) =>
-	Effect.gen(function* () {
-		const page = yield* HtmlPlay.make(Page, {})
-		yield* work(page)
-	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-
 describe("A session on a machine, on the session page", () => {
 	it("has the page's own header: its title, how it stands in the page's words, its tool and where it runs", async () => {
 		const { layer } = onStudio(BEA)
-		await play(layer, (page) =>
-			Effect.gen(function* () {
-				yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
-				// a start is work under way, as on the host
-				yield* page.expect(Locator.text(", working")).toExist()
-				yield* page.expect(Locator.text("Codex")).toExist()
-				yield* page
-					.expect(HtmlLocator.role("link", { name: "Runs on Studio, offline" }))
-					.toHaveAttribute("href", machineHref(STUDIO))
-			}),
-		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
+			// a start is work under way, as on the host
+			yield* page.expect(Locator.text(", working")).toExist()
+			yield* page.expect(Locator.text("Codex")).toExist()
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Runs on Studio, offline" }))
+				.toHaveAttribute("href", machineHref(STUDIO))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("says it starts when its machine is back, and offers no box to type in and no end: it is typed in and ended on its machine", async () => {
 		const { layer } = onStudio(BEA)
-		await play(layer, (page) =>
-			Effect.gen(function* () {
-				yield* page
-					.expect(Locator.text("Studio is offline. This session starts when it is back"))
-					.toExist()
-				yield* page.expect(HtmlLocator.role("textbox")).toBeAbsent()
-				yield* page.expect(HtmlLocator.role("button", { name: "End session" })).toBeAbsent()
-				yield* page.expect(HtmlLocator.role("button", { name: "Try again" })).toBeAbsent()
-			}),
-		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(Locator.text("Studio is offline. This session starts when it is back"))
+				.toExist()
+			yield* page.expect(HtmlLocator.role("textbox")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "End session" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Try again" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("says why its machine could not start it, as a failed start is said on the host", async () => {
 		const { layer } = onStudio(BEA, (board) => {
 			board.code.told("code_one", "ended", person(BEA, 3), 3, "tool_missing")
 		})
-		await play(layer, (page) =>
-			Effect.gen(function* () {
-				yield* page.expect(Locator.text(", didn't start")).toExist()
-				yield* page
-					.expect(
-						Locator.text(
-							"Codex is not installed on Studio, or the connector there cannot find it.",
-						),
-					)
-					.toExist()
-			}),
-		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text(", didn't start")).toExist()
+			yield* page
+				.expect(
+					Locator.text("Codex is not installed on Studio, or the connector there cannot find it."),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("in its terminal, says whose it is to type in: its person's, and a watcher's to watch", async () => {
@@ -115,23 +101,21 @@ describe("A session on a machine, on the session page", () => {
 			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
 			board.code.told("code_one", "waiting", person(BEA, 4), 4)
 		})
-		await play(mine.layer, (page) =>
-			Effect.gen(function* () {
-				// the same words a waiting session on the host has
-				yield* page.expect(Locator.text(", needs its person")).toExist()
-				yield* page.expect(Locator.text("Type in the terminal to steer it.")).toExist()
-			}),
-		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			// the same words a waiting session on the host has
+			yield* page.expect(Locator.text(", needs its person")).toExist()
+			yield* page.expect(Locator.text("Type in the terminal to steer it.")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(mine.layer), Effect.runPromise)
 		const theirs = onStudio(ADA, (board) => {
 			board.code.placed("code_one", "t1", person(ADA, 3), "p1")
 		})
-		await play(theirs.layer, (page) =>
-			Effect.gen(function* () {
-				yield* page
-					.expect(Locator.text("Only ada types in this terminal. You are watching."))
-					.toExist()
-			}),
-		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(Locator.text("Only ada types in this terminal. You are watching."))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(theirs.layer), Effect.runPromise)
 	})
 
 	it("once its terminal is over, reads ended and offers a new session, as one on the host does", async () => {
@@ -139,13 +123,12 @@ describe("A session on a machine, on the session page", () => {
 			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
 			board.code.told("code_one", "ended", person(BEA, 4), 4)
 		})
-		await play(layer, (page) =>
-			Effect.gen(function* () {
-				yield* page.expect(Locator.text(", ended")).toExist()
-				yield* page.expect(HtmlLocator.role("status", { name: "Ended" })).toExist()
-				yield* page.expect(HtmlLocator.role("link", { name: "Start a new session" })).toExist()
-				yield* page.expect(HtmlLocator.role("button", { name: "Mark reviewed" })).toExist()
-			}),
-		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text(", ended")).toExist()
+			yield* page.expect(HtmlLocator.role("status", { name: "Ended" })).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: "Start a new session" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Mark reviewed" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

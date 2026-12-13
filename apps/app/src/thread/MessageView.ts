@@ -316,7 +316,7 @@ export const messageView = (
 										ThreadMessage.ClickedResolve({ id: message.id, resolved: !resolved }),
 									)
 									.children(resolved ? "Reopen" : "Resolve"),
-							// a message's words as a Code session's first: it starts on the reader's own machine
+							// a message's words as a Code session's first
 							!message.archived &&
 								message.body.trim() !== "" &&
 								ButtonLink(h, codeFromMessageHref(message.id), ghost).children("Start a session"),

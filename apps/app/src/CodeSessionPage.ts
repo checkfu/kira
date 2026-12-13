@@ -30,18 +30,17 @@ import {
 	failureText,
 	GetMe,
 	liveProjectsOf,
-	Machines,
 	Projects,
 	readFailed,
 	refusedAs,
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import type { Failure } from "./kira/Client.ts"
-import { codeFromIssueHref, codeHref, issueHref, machineHref, projectHref } from "./routes.ts"
+import { codeFromIssueHref, codeHref, issueHref, projectHref } from "./routes.ts"
 import { issueKey } from "./Issue.ts"
 import { prefixShown } from "./kira/Selectors.ts"
 import { harnessLabel } from "./Code.ts"
-import { SessionTerminal } from "./SessionTerminal.ts"
+import { RunsOnMachine, SessionTerminal } from "./SessionTerminal.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
@@ -365,14 +364,6 @@ const styles = stylex.create({
 		animationIterationCount: "infinite",
 	},
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
-	whereDot: {
-		inlineSize: 7,
-		blockSize: 7,
-		borderRadius: "50%",
-		flexShrink: 0,
-		backgroundColor: color.muted,
-	},
-	whereUp: { backgroundColor: color.success },
 })
 
 const CodeSessionMessage = UiSchema.TaggedEnum({
@@ -426,8 +417,6 @@ export const CodeSessionPage = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
-		// where one on a machine runs: the machine's name, and whether its line is up
-		machines: { query: Machines, args: () => ({}) },
 	},
 })
 	.make({
@@ -566,13 +555,7 @@ export const CodeSessionPage = Html.component({
 				)
 			}
 			// on a person's machine: the same page, with its terminal where the conversation is
-			const machine =
-				card === undefined || card.machine === null
-					? undefined
-					: (Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
-							(each) => each.id === card.machine,
-						) ?? { id: card.machine, name: "Its machine", online: false })
-			const onMachine = machine !== undefined
+			const onMachine = card !== undefined && card.machine !== null
 			const project =
 				card?.project === null || card === undefined
 					? undefined
@@ -681,25 +664,14 @@ export const CodeSessionPage = Html.component({
 					label !== "" && h.span.attrs(sx(styles.chip)).children(FrameIcon(h, "bot", 12), label),
 					// on a machine: the tool its person runs there, where the host's model is said
 					card !== undefined &&
-						machine !== undefined &&
+						onMachine &&
 						h.span
 							.attrs(sx(styles.chip))
 							.children(FrameIcon(h, "bot", 12), harnessLabel(card.harness)),
-					// where it runs, when that is a machine: its name, and whether its line is up
-					machine !== undefined &&
-						h.a
-							.attrs({
-								href: machineHref(machine.id),
-								"aria-label": `Runs on ${machine.name}, ${machine.online ? "online" : "offline"}`,
-								...sx(styles.chip),
-							})
-							.children(
-								h.span.attrs({
-									"aria-hidden": "true",
-									...sx(styles.whereDot, machine.online && styles.whereUp),
-								}),
-								machine.name,
-							),
+					// and where it runs: the machine's name, and whether its line is up
+					card !== undefined &&
+						card.machine !== null &&
+						RunsOnMachine(h, { key: "where", props: { machine: card.machine } }),
 					changes.files.length > 0 &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ "aria-pressed": changesOpen ? "true" : "false" })

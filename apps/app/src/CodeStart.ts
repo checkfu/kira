@@ -10,6 +10,8 @@ import { harnessLabel, HARNESSES, modelLabel, StartCode } from "./Code.ts"
 import { CodeModels, HostCode } from "./CodeRun.ts"
 import { failureText, GetMe, liveProjectsOf, Machines, Projects } from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
+import { codeMachinesHref } from "./routes.ts"
+import { ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { AgentPicker } from "./ui/uicontext/components/AgentPicker.ts"
@@ -22,7 +24,8 @@ import { font, color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Starting a session: what to ask, in which project, and where it runs: on the agents' host,
 // on a model the workspace's keys can run, or on a machine of your own with a coding tool signed
-// in there. With no host set up and no machine online, this says how to connect one.
+// in there. With no host set up and no machine online, this says what to do: connect a machine,
+// or set up the host.
 
 /** The "Runs on" choice that is no machine. */
 const HOST = "host"
@@ -37,6 +40,7 @@ const machineOf = (mine: ReadonlyArray<Mine>, picked: string | null) =>
 const styles = stylex.create({
 	tools: { display: "inline-flex", alignItems: "center", gap: space.xs, minWidth: 0 },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
+	nowhere: { display: "flex", flexDirection: "column", gap: space.md, alignItems: "flex-start" },
 	shared: { marginBlockStart: space.sm, paddingInline: space.sm, fontSize: font.meta },
 	from: { marginBlockEnd: space.sm, paddingInline: space.sm },
 	fromLink: { color: "inherit", textDecorationLine: "underline", textUnderlineOffset: 2 },
@@ -67,45 +71,47 @@ const pickers = <M>(
 	},
 ) =>
 	h.span.attrs(sx(styles.tools)).children(
-		Menu(h, {
-			key: "where",
-			props: {
-				label: options.machine?.name ?? "Kira's host",
-				title: "Runs on",
-				emphasis: "ghost",
-				size: "sm",
-				entries: [
-					{
-						_tag: "Radio",
-						group: "where",
-						label: "Runs on",
-						value: options.machine?.id ?? HOST,
-						options: [
-							...(options.models.length === 0
-								? []
-								: [
-										{
-											value: HOST,
-											label: "Kira's host",
-											description: "In the cloud, on the workspace's model keys",
-										},
-									]),
-							...options.machines.map((machine) => ({
-								value: machine.id,
-								label: machine.name,
-								description: machine.online
-									? "Your machine, on the coding tools signed in there"
-									: "Your machine · offline",
-								...(machine.online ? {} : { disabled: true }),
-							})),
-						],
-					},
-				],
-			},
-			onEmit: only({
-				RequestedPickRadio: ({ value }) => options.pickedMachine(value),
+		// where it runs is a choice only for a person with a machine of their own
+		options.machines.length > 0 &&
+			Menu(h, {
+				key: "where",
+				props: {
+					label: options.machine?.name ?? "Agents' host",
+					title: "Runs on",
+					emphasis: "ghost",
+					size: "sm",
+					entries: [
+						{
+							_tag: "Radio",
+							group: "where",
+							label: "Runs on",
+							value: options.machine?.id ?? HOST,
+							options: [
+								...(options.models.length === 0
+									? []
+									: [
+											{
+												value: HOST,
+												label: "Agents' host",
+												description: "In the cloud, on the workspace's models",
+											},
+										]),
+								...options.machines.map((machine) => ({
+									value: machine.id,
+									label: machine.name,
+									description: machine.online
+										? "Your machine, on the coding tools signed in there"
+										: "Your machine · offline",
+									...(machine.online ? {} : { disabled: true }),
+								})),
+							],
+						},
+					],
+				},
+				onEmit: only({
+					RequestedPickRadio: ({ value }) => options.pickedMachine(value),
+				}),
 			}),
-		}),
 		EnvironmentPicker(h, {
 			key: "project",
 			allowNone: true,
@@ -336,16 +342,33 @@ export const StartSession = Html.component({
 			) {
 				return h.div
 			}
-			// sessions run on the agents' host: until it is connected there is nothing to start
+			// nowhere to run one: say what a person can do about it, the nearest thing first
 			if (machine === undefined) {
-				return (
-					h.p
-						.attrs({ role: "status", ...sx(styles.note) })
-						// said whole here: the first-run checklist it once pointed at shows only before a first session
-						.children(
-							"Sessions start once the agents' host is connected: whoever runs this workspace sets where it is and the key to it.",
-						)
-				)
+				return h.div
+					.attrs({ role: "status", ...sx(styles.nowhere) })
+					.children(
+						mine.length > 0
+							? h.p
+									.attrs(sx(styles.note))
+									.children(
+										`${mine.length === 1 ? `${mine[0]?.name ?? "Your machine"} is` : "Your machines are"} offline. Run the Kira connector there and a session can start on it.`,
+									)
+							: h.p
+									.attrs(sx(styles.note))
+									.children(
+										"Nothing here can run a session yet. Connect a machine of your own: your computer, or any machine or container that runs the Kira connector, with the coding tools signed in there.",
+									),
+						h.div.children(
+							ButtonLink(h, codeMachinesHref(), { size: "sm" }).children(
+								mine.length > 0 ? "Machines" : "Connect a machine",
+							),
+						),
+						h.p
+							.attrs(sx(styles.note))
+							.children(
+								"Or set up the agents' host for the whole workspace: whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again. The README says how.",
+							),
+					)
 			}
 			const from = h.props.from
 			return h.div.children(

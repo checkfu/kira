@@ -6,11 +6,12 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { harnessLabel } from "./Code.ts"
 import { CodeGet, Machines } from "./Kira.ts"
+import { machineHref } from "./routes.ts"
 import { LineState, TerminalView } from "./Terminal.ts"
 import { terminal } from "./terminal.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // The body of a Code session that runs on a machine: its terminal, as it is there, inside the
 // session page's own frame. Its owner types in it; everyone else in the workspace watches. What
@@ -87,6 +88,59 @@ const styles = stylex.create({
 		animationIterationCount: "infinite",
 	},
 	note: { margin: 0, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
+	// one quiet chip, as the page's other chips are
+	where: {
+		display: "inline-flex",
+		alignItems: "center",
+		gap: space.xs,
+		flexShrink: 0,
+		paddingInline: space.sm,
+		height: 22,
+		borderRadius: corner.tag,
+		fontSize: font.meta,
+		color: color.muted,
+		backgroundColor: color.raised,
+		textDecoration: "none",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	dot: {
+		inlineSize: 7,
+		blockSize: 7,
+		borderRadius: "50%",
+		flexShrink: 0,
+		backgroundColor: color.muted,
+	},
+	up: { backgroundColor: color.success },
+})
+
+/** Where a session on a machine runs, in its header: the machine's name, and whether it is up. */
+export const RunsOnMachine = Html.component({
+	name: "RunsOnMachine",
+	props: Schema.Struct({ machine: Schema.String }),
+	model: Schema.Struct({}),
+	message: Schema.Never,
+	queries: { machines: { query: Machines, args: () => ({}) } },
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => {
+		const machine = Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).find(
+			(each) => each.id === h.props.machine,
+		)
+		// a machine since disconnected is not listed: its sessions still say they ran on one
+		const name = machine?.name ?? "A machine"
+		const online = machine?.online === true
+		return h.a
+			.attrs({
+				href: machineHref(h.props.machine),
+				"aria-label": `Runs on ${name}, ${online ? "online" : "offline"}`,
+				...sx(styles.where),
+			})
+			.children(
+				h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot, online && styles.up) }),
+				name,
+			)
+	},
 })
 
 const SessionTerminalMessage = UiSchema.TaggedEnum({

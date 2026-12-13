@@ -126,20 +126,34 @@ const standingReading = (
 			: // idle at its prompt, or nothing has said yet
 				{ status: "idle" }
 
+/** The machines a row may name: each one's id and name, as the Machines read lists them. */
+export type Named = ReadonlyArray<{ readonly id: string; readonly name: string }>
+
+/** What runs a session and, on a machine, where: "Sonnet", or "Codex · Studio". */
+export const runsOn = (session: CodeSessionListed, machines: Named = []): string => {
+	const what = session.model === null ? harnessLabel(session.harness) : modelLabel(session.model)
+	if (session.machine === null) {
+		return what
+	}
+	// a machine since disconnected is not listed: its sessions still say they ran on one
+	return `${what} · ${machines.find((each) => each.id === session.machine)?.name ?? "a machine"}`
+}
+
 /**
- * A session as a row. One of the reader's own says which tool or model runs it; one of
- * someone else's (`whose`, their name) says whose it is there instead.
+ * A session as a row, the same row wherever it runs. One of the reader's own says which tool or
+ * model runs it, and the machine it is on when it is on one; one of someone else's (`whose`,
+ * their name) says whose it is there instead.
  */
 export const rowOf = (
 	session: CodeSessionListed,
 	now: number | null,
 	whose?: string,
+	machines: Named = [],
 ): WorkspaceRow => ({
 	id: session.id,
 	title: session.title || "Session",
-	// on the host the model says what runs it; on a machine, its coding tool
-	branch:
-		whose ?? (session.model === null ? harnessLabel(session.harness) : modelLabel(session.model)),
+	// on the host the model says what runs it; on a machine, its coding tool and the machine
+	branch: whose ?? runsOn(session, machines),
 	href: codeSessionHref(session.id),
 	...readingOf(session.life, whose, session.endedWhy),
 	// its person has all their runs going: it starts once one ends, not stuck starting

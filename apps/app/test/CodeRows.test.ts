@@ -86,7 +86,12 @@ describe("how a session reads", () => {
 		const mine = rowOf(session, 120_000)
 		assert.deepStrictEqual(
 			[mine.title, mine.branch, mine.href, mine.age],
-			["Session", "Codex", "/code/code_1", "2m"],
+			["Session", "Codex · a machine", "/code/code_1", "2m"],
+		)
+		// on a machine it names the machine too, once the machines are read
+		assert.strictEqual(
+			rowOf(session, null, undefined, [{ id: session.machine, name: "Studio" }]).branch,
+			"Codex · Studio",
 		)
 		assert.strictEqual(rowOf(session, null, "Ada").branch, "Ada")
 		// on the host it names the model that runs it, not the harness every such session shares

@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { AppRoute, projectHref } from "./routes.ts"
+import { AppRoute, codeMachinesHref, projectHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -48,6 +48,8 @@ const styles = stylex.create({
 export interface FirstRun {
 	/** the agents' host is set up: it lists models */
 	readonly host: boolean
+	/** a machine of the person's own is connected: sessions can run there, host or no host */
+	readonly machine: boolean
 	/** a project that has a repository, if any does */
 	readonly repoProject: { readonly id: string; readonly title: string } | undefined
 	/** the code host has told Kira of a pull request: its hook is set up */
@@ -94,36 +96,40 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 		.attrs({ "aria-labelledby": h.id("code-first-run"), ...sx(styles.list) })
 		.children(
 			h.h2.attrs({ id: h.id("code-first-run"), ...sx(styles.heading) }).children("Getting started"),
-			h.ol
-				.attrs(sx(styles.steps))
-				.children(
-					step(
-						"host",
-						run.host,
-						"Connect the agents' host",
-						"Sessions run on the agents' host, on the workspace's model keys. Whoever runs this workspace sets where the host is and the key to it.",
-					),
-					step(
-						"repo",
-						run.repoProject !== undefined,
-						run.repoProject === undefined
-							? "Give a project its repository (optional)"
-							: `Give a project its repository: ${run.repoProject.title} has one`,
-						"On a project's page, under Repository. Its sessions then work on a copy of it; without one they work with the project's description and issues. ",
-						{ href: where, label: run.picked === null ? "Open projects" : "Open the project" },
-					),
-					step(
-						"github",
-						run.github,
-						"Let GitHub tell Kira about pull requests (optional)",
-						`Whoever runs this workspace adds a webhook to the repository, for pull requests and check runs. A pull request that says "Fixes ${run.prefix}-12" then moves that issue along, and its checks show on the issue and in Reviews.`,
-					),
-					step(
-						"first",
-						false,
-						"Start your first session",
-						`Ask for something below. Try: "${FIRST_PROMPT}"`,
-					),
+			h.ol.attrs(sx(styles.steps)).children(
+				// somewhere to run a session: a machine of your own is the nearest, the host the other
+				step(
+					"where",
+					run.host || run.machine,
+					run.host
+						? "Connect the agents' host"
+						: run.machine
+							? "Connect a machine of your own"
+							: "Connect a machine of your own, or set up the agents' host",
+					"Sessions run on a machine you connect: your computer, or any machine or container that runs the Kira connector. Or on the agents' host, for the whole workspace: whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again; the README says how. ",
+					{ href: codeMachinesHref(), label: "Connect a machine" },
 				),
+				step(
+					"repo",
+					run.repoProject !== undefined,
+					run.repoProject === undefined
+						? "Give a project its repository (optional)"
+						: `Give a project its repository: ${run.repoProject.title} has one`,
+					"On a project's page, under Repository. Its sessions then work on a copy of it; without one they work with the project's description and issues. ",
+					{ href: where, label: run.picked === null ? "Open projects" : "Open the project" },
+				),
+				step(
+					"github",
+					run.github,
+					"Let GitHub tell Kira about pull requests (optional)",
+					`Whoever runs this workspace adds a webhook to the repository, for pull requests and check runs. A pull request that says "Fixes ${run.prefix}-12" then moves that issue along, and its checks show on the issue and in Reviews.`,
+				),
+				step(
+					"first",
+					false,
+					"Start your first session",
+					`Ask for something below. Try: "${FIRST_PROMPT}"`,
+				),
+			),
 		)
 }

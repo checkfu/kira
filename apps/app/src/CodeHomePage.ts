@@ -8,7 +8,15 @@ import { DISPLAY, rowOf } from "./CodeRows.ts"
 import { CodeFirstRun } from "./CodeFirstRun.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { StartFrom, StartIssue, StartSession } from "./CodeStart.ts"
-import { CodeReviews, CodeSessions, GetMe, GetMessage, liveProjectsOf, Projects } from "./Kira.ts"
+import {
+	CodeReviews,
+	CodeSessions,
+	GetMe,
+	GetMessage,
+	liveProjectsOf,
+	Machines,
+	Projects,
+} from "./Kira.ts"
 import { issueKey, numberOfKey } from "./Issue.ts"
 import { IssueGet } from "./kira/Issues.ts"
 import { prefixShown } from "./kira/Selectors.ts"
@@ -80,6 +88,8 @@ export const CodeHome = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
 		reviews: { query: CodeReviews, args: () => ({}) },
+		// a machine of the person's own is somewhere to run a session, host or no host
+		machines: { query: Machines, args: () => ({}) },
 	},
 }).make({
 	init: ($) => ({ project: $.props.project }),
@@ -111,7 +121,14 @@ export const CodeHome = Html.component({
 		const recent = mine
 			.filter((s) => !s.archived && (model.project === null || s.project === model.project))
 			.slice(0, RECENT)
-			.map((s) => rowOf(s, now))
+			.map((s) =>
+				rowOf(
+					s,
+					now,
+					undefined,
+					Option.getOrElse(AsyncResult.value(h.queries.machines), () => []),
+				),
+			)
 		return h.div.attrs(sx(styles.home)).children(
 			h.h1
 				.attrs(sx(styles.headline))
@@ -127,6 +144,10 @@ export const CodeHome = Html.component({
 					.children(
 						CodeFirstRun(h, {
 							host: Option.getOrElse(AsyncResult.value(h.queries.models), () => []).length > 0,
+							machine: Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).some(
+								(each) =>
+									each.owner === Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email,
+							),
 							repoProject,
 							prefix: prefixShown(h.queries.me),
 							github: Option.exists(
