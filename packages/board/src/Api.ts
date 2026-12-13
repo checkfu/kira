@@ -69,6 +69,7 @@ import {
 	NewTable,
 	RowField,
 	TableField_,
+	RowOpen,
 } from "./DataTables.ts"
 import { Channel, ChannelField, ChannelListed, NewChannel, ThreadMine } from "./Channels.ts"
 import { Inbox, NoticeState, NotifySettings, SubjectType } from "./Notices.ts"
@@ -1263,6 +1264,13 @@ export class DeployList extends Rpc.make("DeployList", {
 	error: Refused,
 }) {}
 
+/** The caller's open rows: assigned to them, their status to do or doing. */
+export class RowsOpen extends Rpc.make("RowsOpen", {
+	payload: {},
+	success: Schema.Array(RowOpen),
+	error: Refused,
+}) {}
+
 /** The tables at the top of the workspace, or of one project, newest first. */
 export class TableList extends Rpc.make("TableList", {
 	payload: { project: Schema.optional(Id) },
@@ -1705,6 +1713,7 @@ export const Api = RpcGroup.make(
 	AutomationRunsListed,
 	QuestionAsk,
 	TableList,
+	RowsOpen,
 	TableGet,
 	TableCreate,
 	TableEdit,
