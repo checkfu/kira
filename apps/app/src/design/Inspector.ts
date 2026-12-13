@@ -47,6 +47,8 @@ const styles = stylex.create({
 		display: "flex",
 		flexDirection: "column",
 		overflow: "auto",
+		// what it hides off to the side, such as a picker's file input, scrolls and clips with it
+		position: "relative",
 		borderInlineStartWidth: 1,
 		borderInlineStartStyle: "solid",
 		borderInlineStartColor: color.line,
