@@ -430,6 +430,22 @@ const tokensOf = (canvas: CanvasEdited | undefined) =>
 		.filter((token) => !token.deleted)
 		.toSorted((one, other) => (one.name < other.name ? -1 : 1))
 
+/**
+ * Stores a picked file as one of the design's files, then tells which file it became, or
+ * why it could not be stored.
+ */
+const storedAs = <A>(
+	design: string,
+	file: { readonly name: string; readonly type: string; readonly uri: string },
+	told: (file: string | null, reason: string | null) => A,
+) =>
+	AttachFiles.make({ homeType: "doc", home: design, files: [file] }).pipe(
+		Command.match({
+			onSuccess: (stored) => told(stored[0]?.id ?? null, null),
+			onFailure: (failure) => told(null, failureText(failure)),
+		}),
+	)
+
 /** What a refused change says. */
 const REFUSED = new Map([
 	["BadImage", "That file isn't attached to this design."],
@@ -972,25 +988,8 @@ export const DesignPage = Html.component({
 			PickedImage: ({ name, type, uri }) =>
 				type.startsWith("image/")
 					? $.evolve({ error: null }).run(
-							AttachFiles.make({
-								homeType: "doc",
-								home: $.props.id,
-								files: [{ name, type, uri }],
-							}).pipe(
-								Command.match({
-									onSuccess: (stored) =>
-										DesignPageMessage.StoredImage({
-											name,
-											file: stored[0]?.id ?? null,
-											reason: null,
-										}),
-									onFailure: (failure) =>
-										DesignPageMessage.StoredImage({
-											name,
-											file: null,
-											reason: failureText(failure),
-										}),
-								}),
+							storedAs($.props.id, { name, type, uri }, (file, reason) =>
+								DesignPageMessage.StoredImage({ name, file, reason }),
 							),
 						)
 					: $.evolve({ error: "Only a picture can be put on a canvas." }),
@@ -1380,25 +1379,8 @@ export const DesignPage = Html.component({
 				return kind === undefined
 					? $.evolve({ error: "A font is a .woff2, .woff, .ttf or .otf file." })
 					: $.evolve({ error: null }).run(
-							AttachFiles.make({
-								homeType: "doc",
-								home: $.props.id,
-								files: [{ name, type: kind, uri }],
-							}).pipe(
-								Command.match({
-									onSuccess: (stored) =>
-										DesignPageMessage.StoredFont({
-											family: familyOf(name),
-											file: stored[0]?.id ?? null,
-											reason: null,
-										}),
-									onFailure: (failure) =>
-										DesignPageMessage.StoredFont({
-											family: familyOf(name),
-											file: null,
-											reason: failureText(failure),
-										}),
-								}),
+							storedAs($.props.id, { name, type: kind, uri }, (file, reason) =>
+								DesignPageMessage.StoredFont({ family: familyOf(name), file, reason }),
 							),
 						)
 			},
@@ -1414,25 +1396,8 @@ export const DesignPage = Html.component({
 				const layer = selected.id
 				return type.startsWith("image/")
 					? $.evolve({ error: null }).run(
-							AttachFiles.make({
-								homeType: "doc",
-								home: $.props.id,
-								files: [{ name, type, uri }],
-							}).pipe(
-								Command.match({
-									onSuccess: (stored) =>
-										DesignPageMessage.StoredFill({
-											layer,
-											file: stored[0]?.id ?? null,
-											reason: null,
-										}),
-									onFailure: (failure) =>
-										DesignPageMessage.StoredFill({
-											layer,
-											file: null,
-											reason: failureText(failure),
-										}),
-								}),
+							storedAs($.props.id, { name, type, uri }, (file, reason) =>
+								DesignPageMessage.StoredFill({ layer, file, reason }),
 							),
 						)
 					: $.evolve({ error: "Only a picture can fill a layer." })
