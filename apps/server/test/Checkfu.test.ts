@@ -228,11 +228,11 @@ describe("a host that does not answer", () => {
 					`data: ${JSON.stringify({ id: `e${n}`, seq: n, type: "session.status_running" })}\n\n`,
 				)
 			// one event at once, the next two minutes on: far past the limit for an answer
-			const held: { controller?: ReadableStreamDefaultController<Uint8Array> } = {}
+			const held = new Set<ReadableStreamDefaultController<Uint8Array>>()
 			const body = new ReadableStream<Uint8Array>({
 				start: (controller) => {
 					controller.enqueue(line(1))
-					held.controller = controller
+					held.add(controller)
 				},
 			})
 			const checkfu = yield* client(
@@ -245,8 +245,10 @@ describe("a host that does not answer", () => {
 			)
 			yield* TestClock.adjust("2 minutes")
 			assert.isUndefined(reading.pollUnsafe())
-			held.controller?.enqueue(line(2))
-			held.controller?.close()
+			for (const controller of held) {
+				controller.enqueue(line(2))
+				controller.close()
+			}
 			const result = yield* Fiber.join(reading)
 			assert.strictEqual(result._tag, "Success")
 		}),
