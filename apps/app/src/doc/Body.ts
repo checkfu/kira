@@ -81,7 +81,7 @@ import {
 	wordsOf,
 	wanted,
 } from "./Items.ts"
-import { CLEAN, moved, onItsWay, savedWords, Sync, unsent, writing } from "./Sync.ts"
+import { CLEAN, holdsReader, moved, onItsWay, savedWords, Sync, unsent } from "./Sync.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Editor } from "../ui/uicontext/components/Editor.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -192,6 +192,20 @@ const styles = stylex.create({
 	},
 	choices: { display: "flex", gap: 8 },
 })
+
+/**
+ * The browser's own "leave this page?" for as long as it is subscribed to. It says nothing to
+ * the page: it only stands between a reload, or a closed tab, and words not yet kept.
+ */
+const askToStay = (event: BeforeUnloadEvent) => {
+	event.preventDefault()
+}
+const leavePrompt: Stream.Stream<never> = Stream.callback<never>(() =>
+	Effect.acquireRelease(
+		Effect.sync(() => globalThis.addEventListener?.("beforeunload", askToStay)),
+		() => Effect.sync(() => globalThis.removeEventListener?.("beforeunload", askToStay)),
+	).pipe(Effect.andThen(Effect.never)),
+)
 
 export const DocBodyMessage = UiSchema.TaggedEnum({
 	ChangedBlocks: { blocks: Schema.Array(Block) },
@@ -445,8 +459,10 @@ export const DocBody = Html.component({
 				),
 			// a move to another page waits until the text is kept
 			// (words that wait on a choice hold it too: leaving is the one way they can still go)
-			(typed || writing(sync)) &&
+			holdsReader(sync) &&
 				Router.blocked(`doc:${$.props.id}`, (attempt) => DocBodyMessage.Leaving({ attempt })),
+			// and a reload or a closed tab is asked about by the browser, only while it would lose words
+			holdsReader(sync) && Subscription.make("doc-leave-prompt", "", () => leavePrompt),
 		]
 	},
 	update: ($, message) => {

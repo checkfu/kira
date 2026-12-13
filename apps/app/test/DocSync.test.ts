@@ -20,6 +20,7 @@ import type { Held } from "../src/doc/Items.ts"
 import {
 	MET,
 	DIRTY as UNSENT,
+	holdsReader,
 	moved,
 	onItsWay,
 	savedWords,
@@ -324,6 +325,23 @@ describe("where a doc's text stands against the board", () => {
 		assert.deepStrictEqual(answered, DIRTY)
 		assert.strictEqual(savedWords(answered), "Not saved yet")
 		assert.deepStrictEqual(moved(answered, MOVES["SaveSent, all of it"]), saving(false))
+	})
+
+	it("holds the reader, by a waiting move and the browser's leave prompt, exactly while leaving would lose words", () => {
+		const HOLDS: Record<StateName, boolean> = {
+			Clean: false,
+			Dirty: true,
+			"Saving, nothing typed since": true,
+			"Saving, typed since": true,
+			"Reading, nothing unsent": false,
+			"Reading, words unsent": true,
+			"Restoring, nothing unsent": true,
+			"Restoring, words unsent": true,
+			Met: true,
+		}
+		for (const state of STATE_NAMES) {
+			assert.strictEqual(holdsReader(STATES[state]), HOLDS[state], state)
+		}
 	})
 
 	it("says under the text what a person needs to know, and holds a move away while it matters", () => {
