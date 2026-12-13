@@ -15,6 +15,7 @@ import {
 	refusedAs,
 	RowsOf,
 	SetCells,
+	RereadRows,
 	TableOf,
 } from "./Kira.ts"
 import { isMember } from "./Members.ts"
@@ -62,6 +63,10 @@ const STATUS_CHOICES: ReadonlyArray<Choice> = [
 	{ name: "In progress", group: "doing" },
 	{ name: "Done", group: "done" },
 ]
+
+/** What a cell says when someone else's write to it landed first. */
+export const OVERTAKEN =
+	"Someone changed this cell just now. It shows theirs: write yours again to replace it."
 
 const Layout = Schema.Literals(["grid", "board"])
 
@@ -129,6 +134,7 @@ const TablePageMessage = UiSchema.TaggedEnum({
 		value: Schema.Unknown,
 	},
 	Settled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	Overtaken: { request: Schema.String },
 	AskedRow: { title: Schema.optional(Schema.String) },
 	MadeRow: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	AskedField: {},
@@ -312,11 +318,18 @@ export const TablePage = Html.component({
 						Command.match({
 							onSuccess: () => TablePageMessage.Settled({ request, reason: null }),
 							onFailure: (failure) =>
-								TablePageMessage.Settled({ request, reason: failureText(failure) }),
+								failure._tag === "Refused" && failure.tag === "Changed"
+									? TablePageMessage.Overtaken({ request })
+									: TablePageMessage.Settled({ request, reason: failureText(failure) }),
 						}),
 					),
 				)
 			},
+			// someone else's write to the cell landed first: show theirs, and say so
+			Overtaken: ({ request }) =>
+				$.evolve({
+					outcomes: settle(request, { _tag: "Refused", request, reason: OVERTAKEN }),
+				}).run(RereadRows.make({ table: $.props.id }).pipe(Command.as(TablePageMessage.Went()))),
 			Settled: ({ request, reason }) =>
 				$.evolve({
 					outcomes: settle(
