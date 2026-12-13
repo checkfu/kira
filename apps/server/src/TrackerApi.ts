@@ -5,7 +5,7 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Schema from "effect/Schema"
-import { SourceError } from "./ImportJob.ts"
+import { inTime, SourceError } from "./ImportJob.ts"
 import type { SourcePage, TrackerSource } from "./ImportJob.ts"
 
 // The one file that talks to the tracker an import reads from: a GraphQL API at the address
@@ -200,6 +200,7 @@ export const trackerApi =
 						? error
 						: new SourceError({ why: "The source couldn't be read." }),
 				),
+				inTime("The source"),
 			)
 
 		/** Every page of a connection, for the small lists read before the person's say. */
