@@ -666,13 +666,19 @@ export const Acts = {
 		input: Schema.Struct({ issue: Key }),
 	},
 	MessagePost: {
-		does: "Say something in an issue's or project's thread, in a channel, or as a comment on a doc: give the issue's key, the project's name, the channel's name or the doc's id. replyTo answers a message there, by its id; replies go one level deep. On a doc, quote names the words of the doc the comment is about, copied exactly from its text.",
+		does: "Say something in an issue's or project's thread, in a channel, or as a comment on a doc: give the issue's key, the project's name, the channel's name or the doc's id. replyTo answers a message there, by its id; replies go one level deep. On a doc, quote names the words of the doc the comment is about, copied exactly from its text. On a design, layer names the layer the comment is about, by its data-layer id.",
 		input: Schema.Struct({
 			issue: Schema.optional(Key),
 			project: Schema.optional(ProjectName),
 			channel: Schema.optional(ChannelName),
 			doc: Schema.optional(DocId),
 			quote: Schema.optional(Schema.String),
+			layer: Schema.optional(
+				Schema.String.annotate({
+					description:
+						"For a new comment on a design: the data-layer id of the layer it is about. The comment is pinned to that layer on the canvas",
+				}),
+			),
 			body: Schema.String,
 			replyTo: Schema.optional(Schema.String),
 		}),
