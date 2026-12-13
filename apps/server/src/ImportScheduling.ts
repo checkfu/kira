@@ -4,6 +4,7 @@ import type { RuntimeContext } from "alchemy/RuntimeContext"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
+import * as Schedule from "effect/Schedule"
 import { CONFIRM_WITHIN, makeImportJob } from "./ImportJob.ts"
 import type { JobStore, SourceFor } from "./ImportJob.ts"
 import { chatSource } from "./ChatExport.ts"
@@ -14,6 +15,38 @@ import { TABLE_ROWS } from "@kira/board/Imports"
 import type { UploadUnread } from "./WorkspaceExport.ts"
 import { githubApi } from "./GitHubApi.ts"
 import { trackerApi } from "./TrackerApi.ts"
+import { recovering } from "./Recover.ts"
+
+// An import moves only because each step schedules the next. A schedule that failed and was
+// dropped left the import "running" for good with nothing to move it, and no word of why. So
+// a schedule is tried a few times, and what happens when it still fails depends on where it is
+// asked from: see `orRedelivered` and `orSaid`.
+
+/** Tries a schedule again a few times, a little apart: storage that hiccups once is not a failure. */
+const insisting = <E, R>(schedule: Effect.Effect<void, E, R>) =>
+	schedule.pipe(Effect.retry({ schedule: Schedule.exponential("200 millis"), times: 3 }))
+
+/**
+ * For a schedule asked for inside a step: if it cannot be made, the step dies, saying why. A
+ * step that dies is delivered again (each step is idempotent), so the import is moved after
+ * all: by the redelivery, not by the schedule that failed.
+ */
+export const orRedelivered =
+	(what: string) =>
+	<E, R>(schedule: Effect.Effect<void, E, R>): Effect.Effect<void, never, R> =>
+		insisting(schedule).pipe(
+			Effect.tapError((error) => Effect.logError(what, error)),
+			Effect.orDie,
+		)
+
+/**
+ * For a schedule asked for from a screen's call: if it cannot be made it is said, and the call
+ * goes on. The person's next confirm or stop asks again.
+ */
+export const orSaid =
+	(what: string) =>
+	<E, R>(schedule: Effect.Effect<void, E, R>): Effect.Effect<void, never, R> =>
+		insisting(schedule).pipe(recovering(what, undefined))
 
 /** The import step's callback, once it is made: the callback schedules its own next step. */
 interface StepHolder {
@@ -74,9 +107,7 @@ export const makeImportScheduling = (
 		const again = (id: string, after: number, at: number) =>
 			made.step === undefined
 				? Effect.void
-				: made.step
-						.schedule(id, { after: `${after} millis`, payload: { id }, progress: at })
-						.pipe(Effect.ignore)
+				: made.step.schedule(id, { after: `${after} millis`, payload: { id }, progress: at })
 		// One step of an import per delivery, at least once; each step is idempotent.
 		made.step = yield* Alchemy.makeCallback("import-step", (payload: { id: string }) =>
 			Effect.gen(function* () {
@@ -84,7 +115,9 @@ export const makeImportScheduling = (
 				const next = yield* stepOf(payload.id, at)
 				yield* tell
 				if (next._tag !== "Idle") {
-					yield* again(payload.id, next._tag === "Now" ? 0 : next.ms, at)
+					yield* again(payload.id, next._tag === "Now" ? 0 : next.ms, at).pipe(
+						orRedelivered(`imports: the next step of ${payload.id} could not be scheduled`),
+					)
 				}
 			}),
 		)
@@ -98,7 +131,10 @@ export const makeImportScheduling = (
 		/** Something an import's job waits on happened: its next step, now. */
 		const nudge = (id: string) =>
 			Effect.flatMap(Clock.currentTimeMillis, (at) =>
-				again(id, 0, at).pipe(Effect.provideContext(runtime)),
+				again(id, 0, at).pipe(
+					orSaid(`imports: ${id} could not be nudged`),
+					Effect.provideContext(runtime),
+				),
 			)
 		/** The start of an import: its first step now, and its end a day on if nobody confirms. */
 		const imports = makeImportRoutes(
@@ -110,7 +146,10 @@ export const makeImportScheduling = (
 					nudge(id),
 					expiry
 						.schedule(id, { after: `${CONFIRM_WITHIN + 1000} millis`, payload: { id } })
-						.pipe(Effect.ignore, Effect.provideContext(runtime)),
+						.pipe(
+							orSaid(`imports: the end of ${id}, if nobody confirms it, could not be scheduled`),
+							Effect.provideContext(runtime),
+						),
 				),
 			rows,
 		)
