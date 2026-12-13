@@ -28,6 +28,7 @@ import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { loading, part } from "./parts.ts"
+import { StandingList } from "./StandingList.ts"
 
 // The outside servers a person gave their bots, and the tools on each. A server is checked before
 // anything is listed; its tools come in only once a person confirms them, reading each one's
@@ -363,6 +364,19 @@ export const Connections = Html.component({
 										),
 								),
 							),
+					// what may run without a yes: only on a working connection, for tools set to ask
+					connection.state === "working" && connection.tools.length > 0
+						? StandingList(h, {
+								key: `standing:${connection.id}`,
+								props: {
+									connection: connection.id,
+									bot: connection.owner,
+									tools: connection.tools
+										.filter((tool) => tool.policy === "ask" || tool.policy === "each")
+										.map((tool) => tool.name),
+								},
+							})
+						: h.div.attrs({ hidden: "" }),
 					connection.state === "disconnected"
 						? h.div.attrs({ hidden: "" })
 						: h.div.attrs(sx(styles.actions)).children(
