@@ -1,8 +1,8 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { startFailedWords } from "../src/CodeSessions.ts"
-import { standOf, STANDS, TOLD_WORDS, toldOf } from "../src/CodeTold.ts"
-import type { Doer, Stand, Told } from "../src/CodeTold.ts"
+import { SETTLED, standOf, STANDS, TOLD_WORDS, toldOf } from "../src/CodeTold.ts"
+import type { Doer, Heard, Stand } from "../src/CodeTold.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -40,19 +40,21 @@ const toldTo = (made: ReturnType<typeof board>, who = ADA) =>
 		.entries.filter((entry) => entry.subjectType === "code_session")
 		.map((entry) => [entry.subject, entry.excerpt, entry.count, entry.state])
 
-type Tells = Readonly<Record<Stand, Partial<Record<Stand, Told>>>>
+type Tells = Readonly<Record<Stand, Partial<Record<Stand, NonNullable<Heard>>>>>
 
 /**
  * Every way a session can come to stand, with each way it stood before that tells its person
- * and what it tells them, when the change was the host's or a machine's doing. Every pair not
- * here tells nobody.
+ * and what it tells them, when the change was the host's or a machine's doing. `SETTLED` is
+ * a pair that tells nothing new but makes what they were told before untrue, so that is read.
+ * Every pair not here tells nobody.
  */
 const TELLS: Tells = {
 	starting: {},
 	not_started: { starting: "not_started" },
 	started: {},
 	opened: {},
-	working: {},
+	// what it waited on came: it no longer needs them
+	working: { waiting: SETTLED },
 	waiting: { started: "needs_you", opened: "needs_you", working: "needs_you", idle: "needs_you" },
 	idle: { started: "ready", working: "ready" },
 	finished: { started: "finished", working: "finished", waiting: "finished" },
@@ -63,7 +65,8 @@ const TELLS: Tells = {
 		waiting: "failed",
 		idle: "failed",
 	},
-	stopped: {},
+	// its person ended it: what it said of resting or waiting is over with
+	stopped: { waiting: SETTLED, idle: SETTLED },
 	at_budget: {
 		started: "at_budget",
 		opened: "at_budget",
@@ -85,7 +88,7 @@ const TELLS: Tells = {
 		waiting: "refused",
 		idle: "refused",
 	},
-	closed: { working: "closed" },
+	closed: { working: "closed", waiting: "closed_waiting" },
 }
 
 /** What every pair tells, when the change was this one's doing. */
@@ -103,7 +106,15 @@ describe("when a session's person is told of it", () => {
 		assert.deepStrictEqual(
 			said("owner"),
 			STANDS.flatMap((now) =>
-				STANDS.map((was) => [was, now, now === "idle" ? null : (TELLS[now][was] ?? null)] as const),
+				STANDS.map(
+					(was) =>
+						[
+							was,
+							now,
+							// stopping one that waited on them: it no longer does
+							now === "idle" ? (was === "waiting" ? SETTLED : null) : (TELLS[now][was] ?? null),
+						] as const,
+				),
 			),
 		)
 	})
@@ -280,6 +291,46 @@ describe("a session tells its person", () => {
 		// its terminal closing at rest is theirs, or already told
 		made.code.told("m1", "ended", ada(10), 10)
 		assert.deepStrictEqual(toldTo(made), [["m1", TOLD_WORDS.ready, 2, "unread"]])
+	})
+
+	it("never says it waits on them once it does not", () => {
+		// on a machine its terminal closed while it waited: told that, not left saying it waits
+		const made = board()
+		made.code.start(ON_MINI, ada(3), "k1")
+		made.code.placed("m1", "t7", ada(4), "k2")
+		made.code.told("m1", "working", ada(5), 5)
+		made.code.told("m1", "waiting", ada(6), 6)
+		made.code.told("m1", "ended", ada(7), 7)
+		assert.strictEqual(
+			TOLD_WORDS.closed_waiting,
+			"Ended: its terminal closed while it waited on you.",
+		)
+		assert.deepStrictEqual(toldTo(made), [["m1", TOLD_WORDS.closed_waiting, 2, "unread"]])
+		// they answered it: it works again, and what said it needs them is read
+		const answered = hosted()
+		answered.code.stood("h1", "working", 100)
+		answered.code.stood("h1", "waiting", 200)
+		answered.code.stood("h1", "working", 300)
+		assert.deepStrictEqual(toldTo(answered), [["h1", TOLD_WORDS.needs_you, 1, "read"]])
+		// they stopped it on its page while it waited, or ended it: the same
+		const stopped = hosted()
+		stopped.code.stood("h1", "working", 100)
+		stopped.code.stood("h1", "waiting", 200)
+		stopped.code.stood("h1", "idle", 300, "owner")
+		assert.deepStrictEqual(toldTo(stopped), [["h1", TOLD_WORDS.needs_you, 1, "read"]])
+		const ended = hosted()
+		ended.code.stood("h1", "working", 100)
+		ended.code.stood("h1", "waiting", 200)
+		ended.code.finished("h1", 300, "stopped")
+		assert.deepStrictEqual(toldTo(ended), [["h1", TOLD_WORDS.needs_you, 1, "read"]])
+		// one that rested and was ended by its person: read too
+		const rested = hosted()
+		rested.code.stood("h1", "working", 100)
+		rested.code.stood("h1", "idle", 200)
+		rested.code.finished("h1", 300, "stopped")
+		assert.deepStrictEqual(toldTo(rested), [["h1", TOLD_WORDS.ready, 1, "read"]])
+		// what says it rested stays true when that rest runs out: it claims nothing of now
+		assert.strictEqual(TOLD_WORDS.ready, "Ready for you: it came to rest, with something to read.")
 	})
 
 	it("on a machine: when its terminal closes while it works, and when it could not start", () => {

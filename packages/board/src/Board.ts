@@ -25,7 +25,7 @@ import type {
 	HostedStartFailed,
 	NewHostedSession,
 } from "./CodeSessions.ts"
-import { standOf, TOLD_WORDS, toldOf } from "./CodeTold.ts"
+import { SETTLED, standOf, TOLD_WORDS, toldOf } from "./CodeTold.ts"
 import type { Doer, Told } from "./CodeTold.ts"
 import { linkType, makeLinks } from "./Links.ts"
 import { makeMachines } from "./Machines.ts"
@@ -511,6 +511,11 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			return
 		}
 		const told = toldOf(standOf(was.life, was.endedWhy), standOf(now.life, now.endedWhy), by)
+		if (told === SETTLED) {
+			// what they were told is no longer so: it is read, in the same write as the change
+			notices.codeLookedOver(now.owner, now.id)
+			return
+		}
 		if (told !== null) {
 			notices.fromCode(
 				{
