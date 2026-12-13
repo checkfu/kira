@@ -142,6 +142,12 @@ const held = (
 	styles: Readonly<Record<string, string>> = {},
 ) => ({ id, kind, parent, styles, deleted: false })
 
+/** A layer's row in the layers list, by the start of its name. */
+const layerRow = (name: string) =>
+	HtmlLocator.role("button", { name: new RegExp(`^${name}`) }).pipe(
+		Locator.inside(HtmlLocator.role("region", { name: "Layers" })),
+	)
+
 describe("a design file's page", () => {
 	it("lists design files apart from docs, and draws the file's layers", async () => {
 		const { layer } = seeded()
@@ -626,6 +632,36 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text("Select a layer to see and change its styles.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(inCard(), ["Hello there"])
+	})
+
+	it("answers the canvas's keys on a layer picked in the layers list", async () => {
+		const { board, layer } = seeded()
+		const live = () => read(board).filter((each) => !each.deleted)
+		const row = layerRow
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(row("Hello there"))
+			// the row keeps the focus, and the key is the canvas's: the layer goes
+			yield* page.keydown(row("Hello there"), "Backspace")
+			yield* page.expect(row("Hello there")).toBeAbsent()
+			yield* page.click(row("Card"))
+			// ⌘D copies it
+			yield* page.keydown(row("Card"), "d", { code: "KeyD", meta: true })
+			// a key the canvas has no use for is the row's own, as Tab moving on
+			yield* page.keydown(
+				row("Card").pipe(Locator.and(Locator.attr("aria-pressed", "true"))),
+				"Tab",
+				{
+					code: "Tab",
+				},
+			)
+			yield* page.expectIgnored()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.notInclude(
+			live().map((each) => each.content),
+			"Hello there",
+		)
+		assert.strictEqual(live().filter((each) => each.parent === null).length, 2)
 	})
 
 	it("adds a frame, a text, a rectangle and an ellipse by their letters, with focus anywhere but a field", async () => {
