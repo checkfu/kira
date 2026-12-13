@@ -21,6 +21,7 @@ import { standingAfter } from "./CodeRuns.ts"
  *   GET  /api/bots/chats/:id/feed        the chat's feed (server-sent events), after ?after=
  *   POST /api/bots/chats/:id/messages    { text, pictures? }: pictures as { mediaType, data } in base64
  *   POST /api/bots/chats/:id/interrupt   stops the bot's turn
+ *   POST /api/bots/chats/:id/live        a link to watch and use the browser the bot drives: { url, expiresAt }
  *
  * A chat is its person's alone: anyone else's is not found. Starting one is a command on the
  * board; its run is started by the server (see BotTending).
@@ -28,7 +29,7 @@ import { standingAfter } from "./CodeRuns.ts"
 
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
-	"follow" | "message" | "interrupt"
+	"follow" | "message" | "interrupt" | "liveView"
 >
 
 /** The most pictures one message takes, and all their bytes together in base64: what the host takes. */
@@ -49,7 +50,7 @@ const MessageRequest = Schema.Struct({
 		).check(Schema.isMaxLength(PICTURES_MOST)),
 	),
 })
-const CHAT_ROUTE = /^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/(feed|messages|interrupt)$/u
+const CHAT_ROUTE = /^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/(feed|messages|interrupt|live)$/u
 
 type Answer = Effect.Effect<
 	HttpServerResponse.HttpServerResponse,
@@ -163,6 +164,13 @@ export const makeBotRoutes = (
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
+	/** Its person only: the link lets whoever holds it use the browser, so it is never kept. */
+	const live = (id: string): Answer =>
+		Effect.gen(function* () {
+			const view = yield* checkfu.liveView(yield* Effect.flatMap(chatOf(id), runOf))
+			return HttpServerResponse.jsonUnsafe(view, { headers: { "cache-control": "no-store" } })
+		})
+
 	const route = (path: string, method: string): Answer | undefined => {
 		const [, id = "", action] = CHAT_ROUTE.exec(path) ?? []
 		if (action === "feed" && method === "GET") {
@@ -170,6 +178,9 @@ export const makeBotRoutes = (
 		}
 		if (action === "messages" && method === "POST") {
 			return message(id)
+		}
+		if (action === "live" && method === "POST") {
+			return live(id)
 		}
 		if (action === "interrupt" && method === "POST") {
 			return interrupt(id)
