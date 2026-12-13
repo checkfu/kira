@@ -1481,6 +1481,19 @@ const DesignPageMade = Html.component({
 							}
 						}),
 					),
+					// a border given a width or a color and no style is drawn: solid, as a stroke is
+					...(value === ""
+						? []
+						: picked.flatMap((id) => {
+								const styles = layers.find((each) => each.id === id)?.styles ?? {}
+								return props.flatMap((prop) => {
+									const side = /^border-(top|right|bottom|left)-(?:width|color)$/u.exec(prop)?.[1]
+									const style = `border-${side}-style`
+									return side === undefined || (styles[style] ?? "") !== ""
+										? []
+										: [{ _tag: "SetStyle" as const, layer: id, prop: style, value: "solid" }]
+								})
+							})),
 					// a layer placed by its offsets is placed in its frame, which is then their origin
 					...(props.includes("position") && value === "absolute" ? anchors(layers, picked) : []),
 				])
