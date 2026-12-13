@@ -11,6 +11,8 @@ import { panBy, wheelZoom } from "../ui/uicontext/components/canvas/Camera.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { dragMount } from "../ui/uicontext/components/canvas/Drag.ts"
+import type { DragPoint } from "../ui/uicontext/components/canvas/Drag.ts"
 import { edgesSnapped, linesOf, snapped } from "./Snap.ts"
 import { distances } from "./Measure.ts"
 import { pointMessages, PointTrack } from "./PathEdit.ts"
@@ -115,6 +117,13 @@ export const stageMessages = {
 		phase: Schema.Literals(["start", "move", "end"]),
 		dx: Schema.Finite,
 		dy: Schema.Finite,
+	},
+	/** the turning handle above the selected layer was dragged: how far, in the stage's pixels */
+	Turned: {
+		phase: Schema.Literals(["start", "move", "end"]),
+		dx: Schema.Finite,
+		dy: Schema.Finite,
+		shift: Schema.Boolean,
 	},
 	/** a text was pressed twice: its words are now typed in place */
 	OpenedText: { layer: Schema.String },
@@ -303,6 +312,9 @@ const resizeMount = (name: string, edge: Edge) =>
 const DragRight = resizeMount("DesignStage.DragRight", "right")
 const DragBottom = resizeMount("DesignStage.DragBottom", "bottom")
 const DragCorner = resizeMount("DesignStage.DragCorner", "corner")
+const DragTurn = dragMount("DesignStage.DragTurn", (point: DragPoint) =>
+	StageMessage.Turned({ phase: point.phase, dx: point.dx, dy: point.dy, shift: point.shift }),
+)
 type StageMessage = typeof StageMessage.Type
 
 /** The camera after the wheel moved: a pan, or a zoom about the pointer. */
@@ -1088,6 +1100,19 @@ const styles = stylex.create({
 	},
 	right: { top: 0, bottom: 8, right: -4, width: 8, cursor: "ew-resize" },
 	bottom: { left: 0, right: 8, bottom: -4, height: 8, cursor: "ns-resize" },
+	turn: {
+		left: "calc(50% - 5px)",
+		// TURN_REACH above the layer, less half its own size: StyleX reads only literals here
+		top: -25,
+		width: 10,
+		height: 10,
+		borderRadius: "50%",
+		cursor: "grab",
+		backgroundColor: color.panel,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.accent,
+	},
 	corner: {
 		right: -5,
 		bottom: -5,
@@ -1392,6 +1417,13 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 						h.div
 							.attrs({ "data-handle": "corner", ...sx(styles.handle, styles.corner) })
 							.onMount(DragCorner().pipe(Mount.map(options.to))),
+						h.div
+							.attrs({
+								"data-handle": "turn",
+								title: "Turn, or with shift by 15°",
+								...sx(styles.handle, styles.turn),
+							})
+							.onMount(DragTurn().pipe(Mount.map(options.to))),
 					),
 			options.measures.length > 0 &&
 				h.svg
