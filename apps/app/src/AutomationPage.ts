@@ -798,7 +798,10 @@ export const AutomationPage = Html.component({
 											runs.map((run) =>
 												h.li
 													.key(run.id)
-													.attrs(sx(styles.item))
+													.attrs({
+														"aria-label": `Run ${run.number} ${run.state === "ended" ? (run.endedHow ?? "ended") : run.state}`,
+														...sx(styles.item),
+													})
 													.children(
 														h.span.attrs(sx(styles.name)).children(`#${run.number}`),
 														h.span
@@ -809,6 +812,10 @@ export const AutomationPage = Html.component({
 															.children(
 																`${retryWords(run.triggerKey)}${causeWords(run.cause)} · ${ago(run.createdAt, now)} · for ${nameOf(actors, run.forPerson)}${run.spent > 0 ? ` · ${money(run.spent)} of ${money(run.budget)}` : ""}${run.outside ? " · outside" : ""}`,
 															),
+														// why it failed, as the host said it, or why it never reached the host
+														run.endedHow === "failed" &&
+															run.why !== null &&
+															h.span.attrs(sx(styles.problem)).children(run.why),
 														run.result !== null &&
 															run.result.length > 0 &&
 															h.span
