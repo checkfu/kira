@@ -6,8 +6,8 @@ import { Html } from "effect/ui/html"
 import { harnessLabel } from "./Code.ts"
 import { lifeWords } from "./CodeRows.ts"
 import { pullStanding } from "./IssuePullRequests.ts"
-import { CodeGet, Machines, TeamCodeSessions } from "./Kira.ts"
-import { codeSessionHref, machineHref } from "./routes.ts"
+import { CodeGet, TeamCodeSessions } from "./Kira.ts"
+import { codeSessionHref } from "./routes.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { color, font, weight } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -47,11 +47,9 @@ const styles = stylex.create({
 export type CodeRun =
 	| { readonly _tag: "Text"; readonly text: string }
 	| { readonly _tag: "Session"; readonly id: string; readonly text: string }
-	| { readonly _tag: "Machine"; readonly id: string; readonly text: string }
 
 // with or without the site before it, and never in the middle of a longer address
-const ADDRESS =
-	/(?<![\w/#-])(?:https?:\/\/[\w.:-]+)?\/code\/(?:(code_[0-9a-z_]{1,190})|machines#(machine_[0-9a-f]{32}))(?![\w-])/gu
+const ADDRESS = /(?<![\w/#-])(?:https?:\/\/[\w.:-]+)?\/code\/(code_[0-9a-z_]{1,190})(?![\w-])/gu
 
 /** The text split into plain runs and the Code addresses in it, in order. */
 export const codeRuns = (text: string): ReadonlyArray<CodeRun> => {
@@ -61,12 +59,8 @@ export const codeRuns = (text: string): ReadonlyArray<CodeRun> => {
 		if (match.index > at) {
 			runs.push({ _tag: "Text", text: text.slice(at, match.index) })
 		}
-		const [whole, session, machine] = match
-		runs.push(
-			session === undefined
-				? { _tag: "Machine", id: machine ?? "", text: whole }
-				: { _tag: "Session", id: session, text: whole },
-		)
+		const [whole, session] = match
+		runs.push({ _tag: "Session", id: session ?? "", text: whole })
 		at = match.index + whole.length
 	}
 	if (at < text.length) {
@@ -75,43 +69,26 @@ export const codeRuns = (text: string): ReadonlyArray<CodeRun> => {
 	return runs
 }
 
-/** One chip: a session, or a machine. It reads what the Code screens read, so it costs no call of its own. */
+/** One chip: a session. It reads what the Code screens read, so it costs no call of its own. */
 export const CodeChip = Html.component({
 	name: "CodeChip",
-	props: Schema.Struct({ kind: Schema.Literals(["Session", "Machine"]), id: Schema.String }),
+	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({}),
 	message: Schema.Never,
 	queries: {
 		sessions: { query: TeamCodeSessions, args: () => ({}) },
-		machines: { query: Machines, args: () => ({}) },
 	},
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) => {
-		const machines = Option.getOrElse(AsyncResult.value(h.queries.machines), () => [])
-		if (h.props.kind === "Machine") {
-			const machine = machines.find((each) => each.id === h.props.id)
-			const up = machine?.online === true
-			return h.a.attrs({ href: machineHref(h.props.id), ...sx(styles.chip) }).children(
-				h.span.attrs({
-					"aria-hidden": "true",
-					...sx(styles.dot, up ? styles.live : styles.quiet),
-				}),
-				h.span.attrs(sx(styles.name)).children(machine?.name ?? "A machine"),
-				h.span
-					.attrs(sx(styles.state))
-					.children(machine === undefined ? "not connected" : up ? "online" : "offline"),
-			)
-		}
 		const session = Option.getOrElse(AsyncResult.value(h.queries.sessions), () => []).find(
 			(each) => each.id === h.props.id,
 		)
 		const life = session?.life
-		// on a machine or on Kira's host: how its agent stands while it runs
+		// how its agent stands while it runs
 		const standing =
 			life?._tag === "Running" || (life?._tag === "Hosted" && !life.ended) ? life.standing : null
-		const where = machines.find((each) => each.id === session?.machine)?.name
 		return h.a.attrs({ href: codeSessionHref(h.props.id), ...sx(styles.chip) }).children(
 			h.span.attrs({
 				"aria-hidden": "true",
@@ -130,12 +107,7 @@ export const CodeChip = Html.component({
 				.children(
 					session === undefined
 						? ""
-						: [
-								lifeWords(session.life, session.endedWhy) ?? harnessLabel(session.harness),
-								where === undefined ? null : `on ${where}`,
-							]
-								.filter((word) => typeof word === "string" && word !== "")
-								.join(" "),
+						: (lifeWords(session.life, session.endedWhy) ?? harnessLabel(session.harness)),
 				),
 		)
 	},
@@ -189,5 +161,5 @@ export const withCodeChips = <M, P extends View.Input<M, unknown>>(
 	codeRuns(text).flatMap((run, index): ReadonlyArray<P | ReturnType<typeof CodeChip<M>>> =>
 		run._tag === "Text"
 			? plain(run.text)
-			: [CodeChip(h, { key: `${key}:${index}`, props: { kind: run._tag, id: run.id } })],
+			: [CodeChip(h, { key: `${key}:${index}`, props: { id: run.id } })],
 	)
