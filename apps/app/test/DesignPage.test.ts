@@ -6,7 +6,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { anchors, DesignPage } from "../src/design/DesignPage.ts"
+import { anchors, DesignPage, nudged } from "../src/design/DesignPage.ts"
 import { familyOf } from "../src/design/Fonts.ts"
 import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
 import { drawingSrc } from "../src/design/Stage.ts"
@@ -288,6 +288,46 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepInclude(styles("title"), { position: "absolute", left: "24px", top: "40px" })
 		assert.strictEqual(styles("card").position, "relative")
+	})
+
+	it("nudges what is placed by offsets, a pixel or ten, and leaves the rest", () => {
+		const layers = [
+			{ id: "a", locked: false, styles: { position: "absolute", left: "10px", top: "4px" } },
+			{ id: "b", locked: false, styles: {} },
+			{ id: "c", locked: true, styles: { position: "absolute", left: "0px", top: "0px" } },
+			{ id: "d", locked: false, styles: { position: "absolute", left: "50%" } },
+		]
+		assert.deepStrictEqual(nudged(layers, { x: -10, y: 0 }), [
+			{ _tag: "SetStyle", layer: "a", prop: "left", value: "0px" },
+		])
+		assert.deepStrictEqual(nudged(layers, { x: 0, y: 1 }), [
+			{ _tag: "SetStyle", layer: "a", prop: "top", value: "5px" },
+		])
+	})
+
+	it("moves the selected placed layer with the arrows", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{ id: "n1", _tag: "SetStyle", layer: "title", prop: "position", value: "absolute" },
+				{ id: "n2", _tag: "SetStyle", layer: "title", prop: "left", value: "20px" },
+				{ id: "n3", _tag: "SetStyle", layer: "title", prop: "top", value: "20px" },
+			],
+			person(BEA, 30),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			yield* page.keydown(canvas, "ArrowRight", { code: "ArrowRight" })
+			yield* page.keydown(canvas, "ArrowDown", { code: "ArrowDown", shift: true })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepInclude(read(board).find((each) => each.id === "title")?.styles ?? {}, {
+			left: "21px",
+			top: "30px",
+		})
 	})
 
 	it("makes a frame the origin of offsets only when it is not one already", () => {
