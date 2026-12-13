@@ -200,6 +200,34 @@ describe("the door", () => {
 		assert.strictEqual(off.done, "Took the labels off KIR-1")
 	})
 
+	it("files an issue with its labels by name, and refuses one the workspace hasn't, filing nothing", () => {
+		const { board, call, act } = door()
+		board.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(ADA, 2), "l1")
+		board.labels.create({ id: "l_ui", name: "Design" }, person(ADA, 2), "l2")
+		assert.deepStrictEqual(
+			refusedBy(() =>
+				act(
+					{ command: "IssueFile", input: { title: "Crash", labels: ["Bug", "Ops"] }, key: "x" },
+					call,
+				),
+			),
+			{ tag: "NotFound", message: "There's no label named Ops. There are: Bug, Design." },
+		)
+		assert.strictEqual(board.issues.list({}, { take: 5 }).entries.length, 0)
+		const answer = act(
+			{ command: "IssueFile", input: { title: "Crash", labels: ["design", "Bug"] }, key: "f" },
+			call,
+		)
+		assert.strictEqual(answer.done, "Filed KIR-1")
+		assert.deepStrictEqual(answer.issue?.labels, ["Bug", "Design"])
+		assert.deepStrictEqual(board.issues.byNumber(1)?.labels, ["l_bug", "l_ui"])
+		// left out, it files with none, as before
+		assert.deepStrictEqual(
+			act({ command: "IssueFile", input: { title: "Plain" }, key: "g" }, call).issue?.labels,
+			[],
+		)
+	})
+
 	it("get lists an issue's files and what other apps show on it, never the bytes' key", () => {
 		const { board, act, get, call } = door()
 		act({ command: "IssueFile", input: { title: "With things on it" }, key: "f" }, call)

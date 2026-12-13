@@ -176,26 +176,27 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 	 * or one the issue already carries (archived since, it may stay). An unknown name is refused,
 	 * naming those there are.
 	 */
+	/** The labels these names say, by id: live ones, or one the issue already carries. */
+	const labelIdsNamed = (names: ReadonlyArray<string>, current?: Issue): ReadonlyArray<string> =>
+		names.map((name) => {
+			const live = board.labels.named(name)
+			const kept = (current?.labels ?? [])
+				.map((id) => board.labels.get(id))
+				.find((label) => label?.name.toLowerCase() === name.trim().toLowerCase())
+			const found = live ?? kept
+			if (found === undefined) {
+				const there = board.labels.list().map((label) => label.name)
+				throw refusal(
+					"NotFound",
+					there.length === 0
+						? `There's no label named ${name}: this workspace has none yet. Its people make them in the app.`
+						: `There's no label named ${name}. There are: ${there.join(", ")}.`,
+				)
+			}
+			return found.id
+		})
 	const labelsNamed = (names: ReadonlyArray<string>, current: Issue): string =>
-		labelIdsText(
-			names.map((name) => {
-				const live = board.labels.named(name)
-				const kept = current.labels
-					.map((id) => board.labels.get(id))
-					.find((label) => label?.name.toLowerCase() === name.trim().toLowerCase())
-				const found = live ?? kept
-				if (found === undefined) {
-					const there = board.labels.list().map((label) => label.name)
-					throw refusal(
-						"NotFound",
-						there.length === 0
-							? `There's no label named ${name}: this workspace has none yet. Its people make them in the app.`
-							: `There's no label named ${name}. There are: ${there.join(", ")}.`,
-					)
-				}
-				return found.id
-			}),
-		)
+		labelIdsText(labelIdsNamed(names, current))
 	const editProject = (
 		name: string,
 		field:
@@ -287,6 +288,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						...(given.parent === undefined
 							? { project: projectOrNone(given.project) }
 							: { parent: findIssue(given.parent).id }),
+						...(given.labels === undefined ? {} : { labels: labelIdsNamed(given.labels) }),
 					},
 					call.actor,
 					key,

@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import { BotId } from "./Bots.ts"
-import { labelIdsOf, LabelIds, LABELS_ON_AN_ISSUE } from "./Labels.ts"
+import { labelIdsOf, labelIdsText, LabelIds, LABELS_ON_AN_ISSUE } from "./Labels.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -125,6 +125,8 @@ export const NewIssue = Schema.Struct({
 	project: Schema.optional(Schema.NullOr(Id)),
 	/** Files it as a sub-issue of this issue; it then shows that issue's top's project. */
 	parent: Schema.optional(Schema.NullOr(Id)),
+	/** The labels it carries from the start, by id: written with it, in the one change that files it. */
+	labels: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(LABELS_ON_AN_ISSUE))),
 })
 export type NewIssue = typeof NewIssue.Type
 
@@ -646,6 +648,8 @@ export const makeIssues = (sql: Sql, records: Records) => {
 			assignee: issue.assignee ?? null,
 			project: issue.project ?? null,
 			parent: issue.parent ?? null,
+			// only when it has some, so an issue filed without labels is written as before
+			...((issue.labels ?? []).length === 0 ? {} : { labels: labelIdsText(issue.labels ?? []) }),
 		}
 		if (!Schema.is(NewIssue)(issue)) {
 			throw refusal("BadInput")
@@ -663,12 +667,19 @@ export const makeIssues = (sql: Sql, records: Records) => {
 		type.check?.("status", fields.status)
 		type.check?.("project", fields.project)
 		type.check?.("assignee", fields.assignee)
+		if (
+			labelIdsOf(fields.labels ?? "[]").some(
+				(label) => !any(sql, "SELECT 1 FROM labels WHERE id = ? AND archived = 0", label),
+			)
+		) {
+			throw refusal("NotFound", "There's no label like that to put on it.")
+		}
 		if (read(issue.id) !== undefined) {
 			throw refusal("IdTaken")
 		}
 		sql.run(
-			`INSERT INTO issues (id, counter, number, title, description, status, priority, assignee, project, parent, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO issues (id, counter, number, title, description, status, priority, assignee, project, parent, labels, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			fields.id,
 			ISSUE_COUNTER,
 			number,
@@ -679,6 +690,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 			fields.assignee,
 			fields.project,
 			fields.parent,
+			fields.labels ?? "[]",
 			at,
 			at,
 		)
