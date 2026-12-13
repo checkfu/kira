@@ -87,7 +87,7 @@ const setUp = (
 	const updated: Array<[string, BotOnHost]> = []
 	const started: Array<Parameters<Checkfu["startChat"]>[0]> = []
 	const held: Array<Effect.Effect<void>> = []
-	const teammates: Array<{ bot: string; teammate: string; key: string }> = []
+	const teammates: Array<{ bot: string; life: string; key: string }> = []
 	const dropped: Array<string> = []
 	const checkfu = {
 		makeBot: (_bot: BotOnHost, _door: string, key: string) => {
@@ -102,14 +102,12 @@ const setUp = (
 			started.push(chat)
 			return Effect.succeed("sesn_1")
 		},
-		makeTeammateKey: (bot: { kiraId: string }, teammate: string, _door: string, key: string) => {
-			teammates.push({ bot: bot.kiraId, teammate, key })
-			return options.teammateKey?.() ?? Effect.succeed("vlt_ben")
+		makeTeammateKey: (bot: { kiraId: string }, life: string, _door: string, key: string) => {
+			teammates.push({ bot: bot.kiraId, life, key })
+			// as the host does: the same life, the same vault; a new life, a new vault
+			return options.teammateKey?.() ?? Effect.succeed(`vlt_${life}`)
 		},
-		dropVault: (vault: string) => {
-			dropped.push(vault)
-			return Effect.void
-		},
+		dropVault: (vault: string) => Effect.sync(() => void dropped.push(vault)),
 	}
 	const tend = makeBotTending(
 		options.given?.(board) ?? board,
@@ -281,16 +279,17 @@ describe("tending a bot its person shares", () => {
 			const [asked] = teammates
 			assert.strictEqual(asked?.bot, MAX)
 			assert.match(asked?.key ?? "", /^kbt_[0-9a-f]{64}$/u)
-			// the host is told a digest of the teammate, never their address
-			assert.strictEqual(asked?.teammate, (yield* digestOf(BEN)).slice(0, 16))
+			// the host is told the key row's life: nothing of the teammate's address, plain or digested
+			assert.match(asked?.life ?? "", /^key-\d+-\d+$/u)
 			assert.notInclude(JSON.stringify(teammates), BEN)
+			assert.notInclude(JSON.stringify(teammates), (yield* digestOf(BEN)).slice(0, 16))
 			assert.deepStrictEqual(board.hosted.byKey(yield* digestOf(asked?.key ?? "")), {
 				bot: MAX,
 				person: BEN,
 			})
 			assert.deepStrictEqual(
 				started.map((chat) => [chat.kiraId, chat.vault]),
-				[["chat_0123456789ab", "vlt_ben"]],
+				[["chat_0123456789ab", `vlt_${asked?.life}`]],
 			)
 			yield* tend
 			yield* land
@@ -328,21 +327,55 @@ describe("tending a bot its person shares", () => {
 					started.map((chat) => chat.vault),
 					["vlt_ben"],
 				)
+				// the same life asked again: the same vault on the host
+				assert.strictEqual(teammates[0]?.life, teammates[1]?.life)
 			}),
 	)
 
 	it.effect("deletes a teammate's vault on the host once their key goes", () =>
 		Effect.gen(function* () {
-			const { board, dropped, tend, land } = yield* sharedWithBen()
+			const { board, dropped, teammates, tend, land } = yield* sharedWithBen()
 			yield* tend
 			yield* land
 			board.hosted.edit(MAX, { shared: false }, person(ADA, 10))
 			yield* tend
 			yield* land
-			assert.deepStrictEqual(dropped, ["vlt_ben"])
+			assert.deepStrictEqual(dropped, [`vlt_${teammates[0]?.life}`])
 			assert.deepStrictEqual(board.hosted.vaultsGone(10), [])
 		}),
 	)
+
+	for (const order of ["the old vault dropped first", "the old vault dropped with the new key"]) {
+		it.effect(`gives a teammate back a new vault, never the one being dropped: ${order}`, () =>
+			Effect.gen(function* () {
+				const { board, teammates, dropped, started, tend, land } = yield* sharedWithBen()
+				yield* tend
+				yield* land
+				const old = `vlt_${teammates[0]?.life}`
+				board.removePerson(BEN, person(ADA, 10), "gone")
+				if (order === "the old vault dropped first") {
+					yield* tend
+					yield* land
+				}
+				board.people.invite(BEN, person(ADA, 11))
+				board.people.join(BEN, "Ben", person(BEN, 12))
+				board.hosted.startChat({ id: "chat_0123456789ac", bot: MAX, text: "Back" }, person(BEN, 13))
+				yield* tend
+				yield* land
+				const [, again] = teammates
+				assert.notStrictEqual(again?.life, teammates[0]?.life)
+				assert.deepStrictEqual(dropped, [old])
+				// the new key lives in the new vault, which nothing drops
+				assert.deepStrictEqual(board.hosted.byKey(yield* digestOf(again?.key ?? "")), {
+					bot: MAX,
+					person: BEN,
+				})
+				assert.strictEqual(started.at(-1)?.vault, `vlt_${again?.life}`)
+				assert.notStrictEqual(started.at(-1)?.vault, old)
+				assert.deepStrictEqual(board.hosted.vaultsGone(10), [])
+			}),
+		)
+	}
 })
 
 describe("a bot on the host", () => {

@@ -1100,18 +1100,20 @@ export const makeCheckfu = (
 		/**
 		 * A teammate's key to a bot its person shares, in a vault of its own: their chats start with
 		 * it, so in them the bot acts for the teammate. The host's agent is the bot's, unchanged.
-		 * `teammate` is the board's id for the key's row, never an address.
+		 * `life` names the board's key row for this life of it, and nothing of the teammate's
+		 * address: asked again for the same life, the host answers with the same vault; a new life,
+		 * a new one.
 		 */
 		const makeTeammateKey = (
 			bot: { readonly kiraId: string; readonly name: string },
-			teammate: string,
+			life: string,
 			door: string,
 			key: string,
 		) =>
 			doorVault({
-				idempotency: `kira-bot-teammate-vault-${bot.kiraId}-${teammate}`,
+				idempotency: `kira-bot-teammate-vault-${bot.kiraId}-${life}`,
 				name: `Kira bot: ${bot.name}, a teammate's key`,
-				metadata: { kira_bot: bot.kiraId, kira_teammate: teammate },
+				metadata: { kira_bot: bot.kiraId, kira_key: life },
 				url: `${door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
 				key,
 			})

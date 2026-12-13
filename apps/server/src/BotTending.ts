@@ -113,8 +113,9 @@ export const makeBotTending = (
 
 	/**
 	 * A teammate's key to a bot its person shares, made like the bot's own: a fresh key in a vault
-	 * of the teammate's on the host, its digest on the board. The host sees a digest of the
-	 * teammate's address, never the address.
+	 * of the teammate's on the host, its digest on the board. The host is told the key row's life,
+	 * which is nothing of the teammate's address: a key asked for again after the last one went is a
+	 * new vault, so dropping the old one never takes the new key with it.
 	 */
 	const makeKey = (wanted: KeyWanted): Effect.Effect<boolean> =>
 		Effect.gen(function* () {
@@ -125,9 +126,8 @@ export const makeBotTending = (
 			}
 			const key = `kbt_${(yield* newHookSecret).secret}`
 			const keyDigest = yield* digestOf(key)
-			const teammate = (yield* digestOf(wanted.person)).slice(0, 16)
 			const vault = yield* checkfu
-				.makeTeammateKey({ kiraId: wanted.bot, name: wanted.name }, teammate, wanted.door, key)
+				.makeTeammateKey({ kiraId: wanted.bot, name: wanted.name }, wanted.life, wanted.door, key)
 				.pipe(Effect.timeout(ASK_FOR))
 			board.hosted.keyMade(wanted.bot, wanted.person, { vault, keyDigest })
 		}).pipe(
@@ -145,7 +145,7 @@ export const makeBotTending = (
 
 	/** A vault whose key went with what it stood on: deleted on the host, then let go here. */
 	const dropVault = (vault: string): Effect.Effect<boolean> =>
-		checkfu.dropVault(vault).pipe(
+		Effect.suspend(() => checkfu.dropVault(vault)).pipe(
 			Effect.timeout(ASK_FOR),
 			Effect.andThen(Effect.sync(() => board.hosted.vaultDropped(vault))),
 			Effect.as(true),

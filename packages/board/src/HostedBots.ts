@@ -130,6 +130,11 @@ export type ChatStanding = typeof ChatStanding.Type
 export const KeyWanted = Schema.Struct({
 	bot: BotId,
 	person: Email,
+	/**
+	 * This key row's own life, as the host is told it: new each time a key is asked for again
+	 * after the last one went (its row and its time), and nothing of the person's address.
+	 */
+	life: Schema.String,
 	name: Schema.String,
 	door: Schema.NullOr(Schema.String),
 })
@@ -653,7 +658,8 @@ export const makeHostedBots = (
 			rows(
 				sql,
 				KeyWanted,
-				`SELECT k.bot, k.person, h.name, h.door FROM hosted_bot_keys k JOIN hosted_bots h ON h.bot = k.bot
+				`SELECT k.bot, k.person, 'key-' || k.rowid || '-' || k.created_at AS life, h.name, h.door
+				FROM hosted_bot_keys k JOIN hosted_bots h ON h.bot = k.bot
 				JOIN bots b ON b.id = k.bot
 				WHERE k.key_digest IS NULL AND k.failure IS NULL AND h.shared = 1 AND b.connected = 1
 					AND h.agent IS NOT NULL
