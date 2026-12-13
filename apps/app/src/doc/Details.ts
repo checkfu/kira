@@ -165,6 +165,50 @@ const DetailsMessage = UiSchema.TaggedEnum({
 /** What the page hears: the text of an earlier version, to put into the editor. */
 export const DetailsEvents = UiSchema.TaggedEnum({ PickedVersion: { text: Schema.String } })
 
+/**
+ * One side of a comparison: its text is being read, there is none (the doc's first line has
+ * nothing before it, which compares as empty), or it is read.
+ */
+const Side = Schema.Union([
+	Schema.TaggedStruct("Unread", {}),
+	Schema.TaggedStruct("None", {}),
+	Schema.TaggedStruct("Read", { text: Schema.String }),
+])
+type Side = typeof Side.Type
+
+const UNREAD: Side = { _tag: "Unread" }
+
+/** A side's text to compare; null until it is read. */
+const textOf = (side: Side): string | null => {
+	switch (side._tag) {
+		case "Unread": {
+			return null
+		}
+		case "None": {
+			return ""
+		}
+		case "Read": {
+			return side.text
+		}
+	}
+}
+
+/**
+ * What the side says under its lists, one thing at a time: nothing, why the last thing asked
+ * did not happen, or what a revert did. The next thing said takes its place.
+ */
+const Flash = Schema.Union([
+	Schema.TaggedStruct("Quiet", {}),
+	Schema.TaggedStruct("Failed", { text: Schema.String }),
+	Schema.TaggedStruct("Said", { text: Schema.String }),
+])
+type Flash = typeof Flash.Type
+
+const QUIET: Flash = { _tag: "Quiet" }
+const failed = (text: string): Flash => ({ _tag: "Failed", text })
+/** A new ask takes down the last failure; what a revert said stays until something else is said. */
+const withoutFailure = (flash: Flash): Flash => (flash._tag === "Failed" ? QUIET : flash)
+
 export const Details = Html.component({
 	name: "DocDetails",
 	reads: { locale: localeSource },
@@ -191,23 +235,18 @@ export const Details = Html.component({
 	model: Schema.Struct({
 		/** the project picker, while it is open: what was typed into it */
 		picker: Schema.NullOr(Schema.Struct({ key: Schema.Literal("project"), query: Schema.String })),
-		error: Schema.NullOr(Schema.String),
-		/**
-		 * The edit being compared: with the text before it, or its version with the text now. Each
-		 * text is null until it is read.
-		 */
+		flash: Flash,
+		/** The edit being compared: with the text before it, or its version with the text now. */
 		compare: Schema.NullOr(
 			Schema.Struct({
 				seq: Schema.Int,
 				mode: Schema.Literals(["edit", "now"]),
 				/** the version before it, by digest: null for none, as before a doc's first line */
 				was: Schema.NullOr(Schema.String),
-				before: Schema.NullOr(Schema.String),
-				after: Schema.NullOr(Schema.String),
+				before: Side,
+				after: Side,
 			}),
 		),
-		/** what a revert did, said once */
-		notice: Schema.NullOr(Schema.String),
 	}),
 	message: DetailsMessage,
 	events: DetailsEvents,
@@ -219,7 +258,7 @@ export const Details = Html.component({
 		named: { query: BotNames, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ picker: null, error: null, compare: null, notice: null }),
+	init: () => ({ picker: null, flash: QUIET, compare: null }),
 	update: ($, message) =>
 		DetailsMessage.match(message, {
 			OpenedPicker: () => $.evolve({ picker: { key: "project" as const, query: "" } }),
@@ -230,7 +269,7 @@ export const Details = Html.component({
 				const to = value === NONE ? null : value
 				return to === $.props.projectId
 					? $.evolve({ picker: null })
-					: $.evolve({ picker: null, error: null }).run(
+					: $.evolve({ picker: null, flash: withoutFailure }).run(
 							EditDoc.make({
 								id: $.props.id,
 								field: "project",
@@ -243,7 +282,7 @@ export const Details = Html.component({
 			ClickedVersion: ({ digest }) =>
 				$.props.held
 					? $.model
-					: $.evolve({ error: null, compare: null }).run(
+					: $.evolve({ flash: withoutFailure, compare: null }).run(
 							ReadDocVersion.make({ id: $.props.id, digest }).pipe(
 								Command.match({
 									onSuccess: (found) => DetailsMessage.ReadVersion({ text: found }),
@@ -253,7 +292,7 @@ export const Details = Html.component({
 						),
 			ReadVersion: ({ text: found }) =>
 				found === null
-					? $.evolve({ error: "That version couldn't be read. Try again in a moment." })
+					? $.evolve({ flash: failed("That version couldn't be read. Try again in a moment.") })
 					: $.emit(DetailsEvents.PickedVersion({ text: found })),
 			ClickedCompare: ({ seq, was, now }) => {
 				const read = (side: "before" | "after", digest: string) =>
@@ -264,19 +303,18 @@ export const Details = Html.component({
 						}),
 					)
 				const opened = $.evolve({
-					error: null,
-					notice: null,
-					// a text not kept reads as none: the edit's version is the doc's first, or long gone
+					flash: QUIET,
+					// with no version before it, the edit's is the doc's first, or long gone
 					compare: {
 						seq,
 						mode: "edit" as const,
 						was,
-						before: was === null ? "" : null,
-						after: null,
+						before: was === null ? { _tag: "None" as const } : UNREAD,
+						after: UNREAD,
 					},
 				})
 				return now === null
-					? $.evolve({ compare: null, error: "That version isn't kept any more." })
+					? $.evolve({ compare: null, flash: failed("That version isn't kept any more.") })
 					: opened.run(read("after", now))
 			},
 			ReadCompare: ({ seq, side, text: found }) => {
@@ -288,11 +326,13 @@ export const Details = Html.component({
 				if (found === null) {
 					return $.evolve({
 						compare: null,
-						error: "That version couldn't be read. Try again in a moment.",
+						flash: failed("That version couldn't be read. Try again in a moment."),
 					})
 				}
-				const next = $.evolve({ compare: { ...compare, [side]: found } })
-				return side === "after" && compare.before === null && compare.was !== null
+				const next = $.evolve({
+					compare: { ...compare, [side]: { _tag: "Read" as const, text: found } },
+				})
+				return side === "after" && compare.before._tag === "Unread" && compare.was !== null
 					? next.run(
 							ReadDocVersion.make({ id: $.props.id, digest: compare.was }).pipe(
 								Command.match({
@@ -307,7 +347,7 @@ export const Details = Html.component({
 				$.model.compare === null ? $.model : $.evolve({ compare: { ...$.model.compare, mode } }),
 			// a revert is the undo of the edit's line: its blocks nobody changed since are put back
 			ClickedRevert: ({ seq }) =>
-				$.evolve({ error: null, notice: null, compare: null }).run(
+				$.evolve({ flash: QUIET, compare: null }).run(
 					UndoChange.make({ seq }).pipe(
 						Command.match({
 							onSuccess: (undone) => DetailsMessage.Reverted({ left: undone.left ?? 0 }),
@@ -318,17 +358,22 @@ export const Details = Html.component({
 			Reverted: ({ left }) =>
 				left === null
 					? $.evolve({
-							error:
+							flash: failed(
 								"That edit couldn't be reverted: nothing it did still stands, or its text isn't kept.",
+							),
 						})
-					: $.evolve({
-							notice:
-								left === 0
-									? null
-									: `Reverted. ${left} ${left === 1 ? "block" : "blocks"} changed since ${left === 1 ? "was" : "were"} left as ${left === 1 ? "it is" : "they are"}.`,
-						}),
+					: left === 0
+						? // all of it came back: nothing to say
+							$.evolve({ flash: (flash) => (flash._tag === "Said" ? QUIET : flash) })
+						: $.evolve({
+								flash: {
+									_tag: "Said" as const,
+									text: `Reverted. ${left} ${left === 1 ? "block" : "blocks"} changed since ${left === 1 ? "was" : "were"} left as ${left === 1 ? "it is" : "they are"}.`,
+								},
+							}),
 			ClosedCompare: () => $.evolve({ compare: null }),
-			Settled: ({ reason }) => $.evolve({ error: reason }),
+			Settled: ({ reason }) =>
+				$.evolve({ flash: reason === null ? withoutFailure : failed(reason) }),
 		}),
 	view: (h, model) => {
 		const props = h.props
@@ -439,16 +484,16 @@ export const Details = Html.component({
 		// one edit, block by block: against the text before it, or its version against the text now
 		const compare = model.compare
 		const chosen = edits.find((edit) => edit.seq === compare?.seq)
+		const before = compare === null ? null : textOf(compare.before)
+		const after = compare === null ? null : textOf(compare.after)
 		const pair =
-			compare === null
+			compare === null || after === null
 				? null
 				: compare.mode === "edit"
-					? compare.before === null || compare.after === null
+					? before === null
 						? null
-						: { then: compare.before, now: compare.after }
-					: compare.after === null
-						? null
-						: { then: compare.after, now: props.text }
+						: { then: before, now: after }
+					: { then: after, now: props.text }
 		const runs = pair === null ? [] : compared(pair.then, pair.now)
 		const counts = countsOf(runs)
 		// what the dialog brings back: the text before the edit, or the edit's own version
@@ -540,8 +585,9 @@ export const Details = Html.component({
 			.attrs(sx(styles.root))
 			.children(
 				...side,
-				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
-				model.notice !== null && InlineNotice(h, { tone: "info", text: model.notice }),
+				model.flash._tag === "Failed" &&
+					InlineNotice(h, { tone: "danger", text: model.flash.text }),
+				model.flash._tag === "Said" && InlineNotice(h, { tone: "info", text: model.flash.text }),
 				comparison,
 			)
 	},
