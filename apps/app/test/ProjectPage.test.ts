@@ -46,7 +46,6 @@ const seeded = (models: ReadonlyArray<string>) =>
 		(board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
 		},
-		[],
 		models,
 		{
 			environments: [{ id: "env_node", name: "Node 24" }],

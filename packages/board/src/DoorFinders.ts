@@ -8,7 +8,7 @@ import { refusal } from "./Refused.ts"
 import type { IssueListed } from "./Issues.ts"
 import type { DoorCall } from "./DoorSchemas.ts"
 
-/** How the door finds what an agent names: an issue by its key, a project, a channel or a machine by its name, a person by "me", an email or a name. */
+/** How the door finds what an agent names: an issue by its key, a project or a channel by its name, a person by "me", an email or a name. */
 export const makeDoorFinders = (board: Board, hosted = false) => {
 	const keyOf = (number: number) => `${board.settings.prefix()}-${number}`
 	/** An issue's key from its id: how agents name issues. */
@@ -53,74 +53,28 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		return found
 	}
 	/**
-	 * Whether a start is for the agents' host: its harness says so. What does
-	 * not go together is refused in words, never guessed: a machine with the
-	 * host's harness, a model with a machine's tool, the host where there is none.
+	 * A start is for the agents' host, and nowhere else. One that names a machine, or a coding
+	 * tool that ran on one, is refused in words; so is any where this workspace has no host.
 	 */
 	const onHost = (given: {
-		readonly harness: string
+		readonly harness?: string | undefined
 		readonly machine?: string | undefined
-		readonly model?: string | undefined
-		readonly issue?: string | undefined
-	}): boolean => {
-		if (given.harness !== HOSTED_HARNESS) {
-			if (given.issue !== undefined) {
-				throw refusal(
-					"BadInput",
-					`An issue is for a session on Kira's host (harness ${HOSTED_HARNESS}). On a machine, say what to do in the prompt.`,
-				)
-			}
-			if (given.model !== undefined) {
-				throw refusal(
-					"BadInput",
-					`A model is for a session on Kira's host (harness ${HOSTED_HARNESS}). On a machine its coding tool picks its own: leave model out.`,
-				)
-			}
-			return false
-		}
+	}): void => {
 		if (given.machine !== undefined) {
 			throw refusal(
 				"BadInput",
-				`Harness ${HOSTED_HARNESS} runs on Kira's host, not on a machine. Leave machine out, or name the machine's coding tool as the harness.`,
+				"Coding sessions run on Kira's host now, not on a person's machine. Leave machine out.",
+			)
+		}
+		if (given.harness !== undefined && given.harness !== HOSTED_HARNESS) {
+			throw refusal(
+				"BadInput",
+				`Coding sessions run on Kira's host now, on harness ${HOSTED_HARNESS}. Leave harness out.`,
 			)
 		}
 		if (!hosted) {
 			throw refusal("Unavailable", NO_HOST)
 		}
-		return true
-	}
-	/** The standing machine of this person that a start names: by id, by name, or their only one. */
-	const machineFor = (owner: string, named: string | undefined) => {
-		const theirs = board.machines.of(owner)
-		const names = theirs.map((machine) => machine.name).join(", ")
-		if (theirs.length === 0) {
-			throw refusal(
-				"NotFound",
-				"The person you act for has no machine connected to Kira. They connect one in Code, under Machines.",
-			)
-		}
-		if (named === undefined) {
-			const [only] = theirs
-			if (only === undefined || theirs.length > 1) {
-				throw refusal("Ambiguous", `Name the machine. They have: ${names}.`)
-			}
-			return only
-		}
-		const wanted = named.trim().toLowerCase()
-		const found = theirs.filter(
-			(machine) => machine.id === named || machine.name.toLowerCase() === wanted,
-		)
-		const [only] = found
-		if (only === undefined) {
-			throw refusal(
-				"NotFound",
-				`That is not one of their machines; a session starts only on a machine of the person you act for. They have: ${names}.`,
-			)
-		}
-		if (found.length > 1) {
-			throw refusal("Ambiguous", `More than one of their machines is named ${named}.`)
-		}
-		return only
 	}
 	/** The person an agent names: "me", or a member's email or name, any case. */
 	const personNamed = (value: string, call: DoorCall): string => {
@@ -210,7 +164,6 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		findIssue,
 		findProject,
 		findChannel,
-		machineFor,
 		onHost,
 		personNamed,
 		botNamed,

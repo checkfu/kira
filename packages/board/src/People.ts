@@ -65,7 +65,6 @@ export const PERSON_ONLY = [
 	"ChangeBot",
 	"ManagePeople",
 	"Notifications",
-	"Machine",
 	"Channel",
 	"AcceptHunk",
 	"Dashboard",
