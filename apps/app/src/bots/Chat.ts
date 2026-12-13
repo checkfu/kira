@@ -5,6 +5,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { call, feedAt } from "../CodeRun.ts"
 import type { CodeFeedNews } from "../CodeRun.ts"
 import { BotChatGet, BotChats } from "../Kira.ts"
+import { picturesOf } from "./Pictures.ts"
 
 // A chat with a bot that lives in Kira, as its page follows it: what the bot says and does,
 // streamed from the server, and what its person sends it. The same shape as a coding session's.
@@ -22,9 +23,13 @@ export class ChatFeed extends Context.Service<
 	)
 }
 
-/** Sends a message to a chat's bot, or (with no text) stops its turn. */
+/** Sends a message to a chat's bot, with any pictures picked, or (with no text) stops its turn. */
 export class SendToBot extends Command.Service<SendToBot>()("kira/SendToBot", {
-	args: { id: Schema.String, text: Schema.NullOr(Schema.String) },
+	args: {
+		id: Schema.String,
+		text: Schema.NullOr(Schema.String),
+		files: Schema.optional(Schema.Array(Schema.instanceOf(globalThis.File))),
+	},
 	success: Schema.Void,
 	/** the server's words for why not */
 	error: Schema.String,
@@ -34,16 +39,22 @@ export class SendToBot extends Command.Service<SendToBot>()("kira/SendToBot", {
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, text }) =>
-					call(
-						http,
-						text === null
-							? HttpClientRequest.post(`/api/bots/chats/${id}/interrupt`)
-							: HttpClientRequest.post(`/api/bots/chats/${id}/messages`).pipe(
-									HttpClientRequest.bodyJsonUnsafe({ text }),
+				({ id, text, files = [] }) =>
+					text === null
+						? call(
+								http,
+								HttpClientRequest.post(`/api/bots/chats/${id}/interrupt`),
+								Schema.Unknown,
+							).pipe(Effect.asVoid)
+						: Effect.flatMap(picturesOf(files), (pictures) =>
+								call(
+									http,
+									HttpClientRequest.post(`/api/bots/chats/${id}/messages`).pipe(
+										HttpClientRequest.bodyJsonUnsafe({ text, pictures }),
+									),
+									Schema.Unknown,
 								),
-						Schema.Unknown,
-					).pipe(Effect.asVoid),
+							).pipe(Effect.asVoid),
 		),
 	)
 }
