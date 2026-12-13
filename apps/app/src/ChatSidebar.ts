@@ -13,11 +13,14 @@ import {
 	Everything,
 	failureText,
 	liveProjectsOf,
+	People,
+	peopleOf,
 	Projects,
 	ProjectThreads,
 	readFailed,
 	ThreadsMine,
 } from "./Kira.ts"
+import type { Person } from "./Issue.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { excerpt } from "./Search.ts"
 import type { Failure } from "./kira/Client.ts"
@@ -122,6 +125,7 @@ const foundView = <M>(
 	h: Html.H<M>,
 	found: AsyncResult.AsyncResult<Found, unknown>,
 	query: string,
+	people: ReadonlyArray<Person>,
 ) => {
 	if (readFailed(found)) {
 		return NotLoaded(h, { key: "not-loaded", props: { what: "the messages" } })
@@ -142,7 +146,7 @@ const foundView = <M>(
 						.key(message.id)
 						.attrs({ href, ...sx(styles.hit) })
 						.children(
-							h.span.attrs(sx(styles.hitWords)).children(excerpt(message.body, query)),
+							h.span.attrs(sx(styles.hitWords)).children(excerpt(message.body, query, people)),
 							h.span.attrs(sx(styles.hitWhere)).children(where),
 						),
 				),
@@ -191,6 +195,8 @@ export const ChatSidebar = Html.component({
 			debounce: "150 millis",
 		},
 		threads: { query: ThreadsMine, args: () => ({}) },
+		// who a message found mentions, by name
+		people: { query: People, args: () => ({}) },
 	},
 })
 	.make({
@@ -255,7 +261,11 @@ export const ChatSidebar = Html.component({
 			if (finding) {
 				return h.div
 					.attrs(sx(styles.root))
-					.children(sidebarHeading(h, "Chat"), search, foundView(h, h.queries.found, model.query))
+					.children(
+						sidebarHeading(h, "Chat"),
+						search,
+						foundView(h, h.queries.found, model.query, peopleOf(h.queries.people)),
+					)
 			}
 			return h.div.attrs(sx(styles.root)).children(
 				sidebarHeading(h, "Chat"),

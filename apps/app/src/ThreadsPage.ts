@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Option, Schema } from "effect"
+import { typedMentions } from "./Mentions.ts"
 import { AsyncResult } from "effect/reactivity"
 import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -14,6 +15,7 @@ import {
 	Contacts,
 	nameOf,
 	People,
+	peopleOf,
 	ThreadsMine,
 } from "./Kira.ts"
 import { nowOf, nowSource } from "./Now.ts"
@@ -100,6 +102,7 @@ export const ThreadsPage = Html.component({
 		const loaded = AsyncResult.isSuccess(h.queries.threads)
 		const threads = Option.getOrElse(AsyncResult.value(h.queries.threads), () => [])
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
+		const people = peopleOf(h.queries.people)
 		const now = nowOf(h)
 		return Page(
 			h,
@@ -142,7 +145,7 @@ export const ThreadsPage = Html.component({
 													),
 												h.span
 													.attrs(sx(styles.body, fresh > 0 && styles.unread))
-													.children(thread.body),
+													.children(typedMentions(thread.body, people)),
 												h.span
 													.attrs(sx(styles.foot))
 													.children(

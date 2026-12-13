@@ -11,9 +11,10 @@ import type { Glyph } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { issueFields } from "./fields.ts"
-import type { Issue } from "./Issue.ts"
+import type { Issue, Person } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
-import { Everything, GetMe, prefixShown, readFailed } from "./Kira.ts"
+import { Everything, GetMe, People, peopleOf, prefixShown, readFailed } from "./Kira.ts"
+import { typedMentions } from "./Mentions.ts"
 import { projectRing } from "./Project.ts"
 import { AppRoute, issueRoute } from "./routes.ts"
 import { text } from "./text.stylex.ts"
@@ -51,9 +52,16 @@ interface Hit {
 
 /**
  * A message's words around the first word asked for, so the result shows why
- * it was found: "…on Safari only, not…".
+ * it was found: "…on Safari only, not…". A member it mentions reads by name, as
+ * the thread shows them, not by the address the message stores.
  */
-export const excerpt = (body: string, query: string, around = 40): string => {
+export const excerpt = (
+	stored: string,
+	query: string,
+	people: ReadonlyArray<Person> = [],
+	around = 40,
+): string => {
+	const body = typedMentions(stored, people)
 	const words = query
 		.trim()
 		.toLowerCase()
@@ -74,6 +82,7 @@ const groupsOf = (
 	found: Found | undefined,
 	prefix: string,
 	query: string,
+	people: ReadonlyArray<Person>,
 ): ReadonlyArray<{ readonly name: string; readonly hits: ReadonlyArray<Hit> }> =>
 	found === undefined
 		? []
@@ -143,7 +152,7 @@ const groupsOf = (
 											: AppRoute.Project({ params: { id: message.home } }),
 						key: message.homeNumber === null ? "" : `${prefix}-${message.homeNumber}`,
 						glyph: undefined,
-						title: excerpt(message.body, query),
+						title: excerpt(message.body, query, people),
 						context: message.homeTitle,
 					})),
 				},
@@ -234,6 +243,8 @@ export const Search = Html.component({
 	message: SearchMessage,
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
+		// who a message found mentions, by name
+		people: { query: People, args: ({ model }) => (model.open ? {} : undefined) },
 		// Asked of the server as the person types, and only while the dialog is open.
 		found: {
 			query: Everything,
@@ -264,6 +275,7 @@ export const Search = Html.component({
 					Option.getOrUndefined(AsyncResult.value($.queries.found)),
 					prefixShown($.queries.me),
 					$.model.query,
+					peopleOf($.queries.people),
 				).flatMap((group) => group.hits)
 				if (first === undefined) {
 					return $.model
@@ -279,6 +291,7 @@ export const Search = Html.component({
 			Option.getOrUndefined(AsyncResult.value(h.queries.found)),
 			prefixShown(h.queries.me),
 			model.query,
+			peopleOf(h.queries.people),
 		)
 		const firstId = groups[0]?.hits[0]?.id
 		const hitView = (hit: Hit) =>
