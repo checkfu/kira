@@ -8,6 +8,7 @@ import { CANVAS_OPS, editWords, FIRST_PAGE, mergeTold, VERSIONS } from "../src/D
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
+import { VERSION_BYTES, versionBytes } from "../src/CanvasStore.ts"
 import { memory } from "./sqlite.ts"
 
 // A design file on a real board: a row of docs with a canvas for a body.
@@ -72,6 +73,17 @@ const link = (id: string, layer: string, value: string): Op => ({
 	layer,
 	slot: "link",
 	value,
+})
+
+/** A text of these words, put in the screen. */
+const bigText = (n: number, content: string): Op => ({
+	id: `big${n}`,
+	_tag: "AddLayer",
+	layer: `t${n}`,
+	kind: "text",
+	home: { parent: "screen" },
+	place: `p${n}`,
+	content,
 })
 
 const refusedAs = <A>(work: () => A): string => {
@@ -1119,5 +1131,61 @@ describe("a design file", () => {
 			assert.notInclude(html(), "data-link")
 			assert.strictEqual(layerOf(made, "title")?.link, "next")
 		})
+	})
+
+	// A version is the canvas whole in one row, and the storage refuses a row past its limit.
+	it("refuses what would make a design bigger than one file can be, and still takes the rest", () => {
+		const made = board()
+		made.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o0",
+					_tag: "AddLayer",
+					layer: "screen",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "i",
+					name: "Screen",
+				},
+			],
+			ada(20),
+		)
+		// five texts of 190,000 letters: under the most a version holds
+		const words = "a".repeat(190_000)
+		for (const n of [1, 2, 3, 4, 5]) {
+			assert.deepStrictEqual(made.designs.edit("f", 0, [bigText(n, words)], ada(20 + n)).outcomes, [
+				"applied",
+			])
+		}
+		// a sixth would pass it: refused whole, with words, and nothing of it kept
+		assert.strictEqual(
+			refusedAs(() => made.designs.edit("f", 0, [bigText(6, words)], ada(30))),
+			"BadInput",
+		)
+		assert.strictEqual(made.designs.edit("f", 0, [], ada(31)).layers.length, 6)
+		// the file is still worked in: a rename, a delete, a small layer
+		assert.deepStrictEqual(
+			made.designs.edit(
+				"f",
+				0,
+				[
+					{ id: "r1", _tag: "SetLayer", layer: "t1", slot: "name", value: "Intro" },
+					{ id: "r2", _tag: "SetLayer", layer: "t2", slot: "deleted", value: "1" },
+					bigText(7, "Short"),
+				],
+				ada(32),
+			).outcomes,
+			["applied", "applied", "applied"],
+		)
+	})
+
+	it("counts a version's bytes, not its letters", () => {
+		assert.strictEqual(versionBytes("abc"), 3)
+		// past a third of the most, the text is measured as the row would hold it
+		const wide = "\u00e9".repeat(400_000)
+		assert.strictEqual(versionBytes(wide), 800_000)
+		assert.isBelow(versionBytes(wide), VERSION_BYTES)
 	})
 })
