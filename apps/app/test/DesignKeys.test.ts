@@ -20,8 +20,17 @@ describe("a design's keys", () => {
 		assert.strictEqual(new Set(keys).size, keys.length)
 		for (const each of keys) {
 			// pressed together with "+", lower case, and never "++": the list splits on "+"
-			assert.match(each, /^(?:(?:mod|shift|alt)\+)*(?:[a-z0-9]|f2|[=\-[\]]|backspace|escape)$/u)
+			assert.match(
+				each,
+				/^(?:(?:mod|shift|alt)\+)*(?:[a-z0-9]|f2|[=\-[\]]|backspace|escape|left|right|up|down)$/u,
+			)
 		}
+	})
+
+	it("nudges with the arrows, with or without shift", () => {
+		assert.strictEqual(actionOf(press("ArrowLeft", "ArrowLeft")), "nudgeLeft")
+		assert.strictEqual(actionOf(press("ArrowDown", "ArrowDown", { shift: true })), "nudgeDown")
+		assert.isUndefined(actionOf(press("ArrowUp", "ArrowUp", { mod: true })))
 	})
 
 	it("asks for what the list says, and only with the modifiers it names", () => {

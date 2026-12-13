@@ -538,6 +538,37 @@ const penShown = (
 	}
 }
 
+/**
+ * The left and top of each layer placed by offsets, moved by so many pixels. A layer in its
+ * frame's flow, or one whose offset isn't in pixels, is left where it is.
+ */
+export const nudged = (
+	layers: ReadonlyArray<{
+		readonly id: string
+		readonly locked: boolean
+		readonly styles: Readonly<Record<string, string>>
+	}>,
+	by: { readonly x: number; readonly y: number },
+): ReadonlyArray<Change> =>
+	layers.flatMap((layer) => {
+		const placed = layer.styles.position === "absolute" || layer.styles.position === "fixed"
+		if (!placed || layer.locked) {
+			return []
+		}
+		return (
+			[
+				["left", by.x],
+				["top", by.y],
+			] as const
+		).flatMap(([prop, step]) => {
+			// one still at its place in the flow (no offset yet) has nothing to move from
+			const px = /^(-?\d+(?:\.\d+)?)px$/u.exec(layer.styles[prop] ?? "")
+			return step === 0 || px === null
+				? []
+				: [{ _tag: "SetStyle" as const, layer: layer.id, prop, value: `${Number(px[1]) + step}px` }]
+		})
+	})
+
 /** What a refused change says. */
 const REFUSED = new Map([
 	["BadImage", "That file isn't attached to this design."],
@@ -1310,6 +1341,32 @@ export const DesignPage = Html.component({
 						return removePicked()
 					case "deselect":
 						return $.evolve({ selected: null })
+					// what is placed by offsets is moved a pixel, or ten with shift
+					case "nudgeLeft":
+					case "nudgeRight":
+					case "nudgeUp":
+					case "nudgeDown": {
+						const step = pressed.shift ? 10 : 1
+						const action = actionOf(pressed)
+						const by =
+							action === "nudgeLeft"
+								? { x: -step, y: 0 }
+								: action === "nudgeRight"
+									? { x: step, y: 0 }
+									: action === "nudgeUp"
+										? { x: 0, y: -step }
+										: { x: 0, y: step }
+						const changes =
+							selected === undefined || readFile($.queries)?.archived === true
+								? []
+								: nudged(
+										layers.filter(
+											(each) => each.id === selected.id || alsoOf($.model).includes(each.id),
+										),
+										by,
+									)
+						return changes.length === 0 ? $.model : edit(changes)
+					}
 					case "zoomIn":
 						return zoom(1)
 					case "zoomOut":
