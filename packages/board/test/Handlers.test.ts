@@ -485,6 +485,7 @@ describe("the server's answers", () => {
 				Join: refusedTag(api.Join({ name: "Claude" }, CLAUDE)),
 				ConnectBot: thrown(() => board.bots.connect(`agent_${"d".repeat(32)}`, "Other", claude)),
 				Standing: refusedTag(api.StandingRevoke({ id: "none", key: "sr" }, CLAUDE)),
+				DesignAgentEditsSeen: refusedTag(api.DesignAgentEditsSeen({ id: "none", at: 1 }, CLAUDE)),
 				Connection: refusedTag(
 					api.ConnectionStart(
 						{

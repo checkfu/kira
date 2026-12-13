@@ -1,7 +1,8 @@
 import { assert, describe, it } from "vitest"
-import type { Op } from "../src/Canvas.ts"
+import type { Canvas, Layer, Op } from "../src/Canvas.ts"
 import { makeBoard } from "../src/Board.ts"
-import { FIRST_PAGE, mergeTold, VERSIONS } from "../src/Designs.ts"
+import { actorOf } from "../src/Bots.ts"
+import { editWords, FIRST_PAGE, mergeTold, VERSIONS } from "../src/Designs.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import type { Actor } from "../src/Values.ts"
@@ -18,6 +19,31 @@ const board = () => {
 	made.docs.create({ id: "f", kind: "design", title: "Home screen" }, ada(10), "create")
 	return made
 }
+
+/** A frame on the first page, as a kept version holds it, for reading what changed. */
+const layer = (id: string, name: string, extra: Partial<Layer> = {}): Layer => ({
+	id,
+	kind: "frame",
+	name,
+	content: "",
+	parent: null,
+	page: FIRST_PAGE,
+	place: "i",
+	deleted: false,
+	hidden: false,
+	locked: false,
+	component: false,
+	master: null,
+	styles: new Map(),
+	...extra,
+})
+const canvas = (layers: ReadonlyArray<Layer>): Canvas => ({
+	pages: new Map(),
+	layers: new Map(layers.map((one) => [one.id, one])),
+	tokens: new Map(),
+	fonts: new Map(),
+	seen: new Set(),
+})
 
 const refusedAs = <A>(work: () => A): string => {
 	try {
@@ -660,5 +686,79 @@ describe("a design file", () => {
 		made.designs.restore("f", first?.mark ?? 0, ada(23), "back")
 		const back = made.designs.edit("f", 0, [], ada(24)).layers.find((layer) => layer.id === "title")
 		assert.deepStrictEqual([back?.hidden, back?.locked], [false, false])
+	})
+
+	describe("what bots changed", () => {
+		const BOT = `agent_${"c".repeat(32)}`
+		const claude = (at: number): Actor => actorOf(ADA, BOT, "mcp", at)
+
+		it("lists a bot's edits, newest first, in words, until its person marks them seen", () => {
+			const made = board()
+			made.designs.change("f", [frame], ada(20), "k-mine")
+			made.designs.change("f", [title], claude(30), "k-bot1")
+			// a person's change between: the bot's next edit is a line of its own
+			made.designs.change("f", [style("o4", "width", "10px")], ada(35), "k-mine2")
+			made.designs.change("f", [style("o3", "color", "blue")], claude(40), "k-bot2")
+			const edits = made.designs.agentEdits("f", ADA)
+			assert.deepStrictEqual(
+				edits.map(({ bot, for: forPerson, at, what, undone }) => ({
+					bot,
+					forPerson,
+					at,
+					what,
+					undone,
+				})),
+				[
+					{ bot: BOT, forPerson: ADA, at: 40, what: "Changed frame", undone: false },
+					{ bot: BOT, forPerson: ADA, at: 30, what: "Added text", undone: false },
+				],
+			)
+			// seen up to the older one: the newer stays
+			made.designs.agentEditsSeen("f", 30, ada(50))
+			assert.deepStrictEqual(
+				made.designs.agentEdits("f", ADA).map((edit) => edit.at),
+				[40],
+			)
+			// a mark never moves back
+			made.designs.agentEditsSeen("f", 10, ada(51))
+			assert.strictEqual(made.designs.agentEdits("f", ADA).length, 1)
+			assert.strictEqual(
+				refusedAs(() => made.designs.agentEditsSeen("f", 99, claude(52))),
+				"PeopleOnly",
+			)
+		})
+
+		it("undoes one like any line of history, and says so", () => {
+			const made = board()
+			made.designs.change("f", [frame], ada(20), "k-mine")
+			made.designs.change("f", [title], claude(30), "k-bot")
+			const [edit] = made.designs.agentEdits("f", ADA)
+			made.undo(edit?.seq ?? 0, ada(40), "k-undo")
+			assert.deepStrictEqual(
+				made.designs.agentEdits("f", ADA).map((one) => one.undone),
+				[true],
+			)
+			assert.isFalse(
+				made.designs
+					.edit("f", 0, [], ada(41))
+					.layers.some((layer) => layer.id === "title" && !layer.deleted),
+			)
+		})
+
+		it("names what changed, a few at a time", () => {
+			const was = canvas([layer("a", "Hero"), layer("b", "Title"), layer("c", "Old")])
+			const now = canvas([
+				layer("a", "Hero", { place: "j" }),
+				layer("b", "Title"),
+				layer("c", "Old", { deleted: true }),
+				...["One", "Two", "Three", "Four"].map((name) => layer(name, name)),
+			])
+			assert.strictEqual(
+				editWords(was, now),
+				"Added One, Two, Three and 1 more · deleted Old · changed Hero",
+			)
+			assert.strictEqual(editWords(undefined, now), "An edit")
+			assert.strictEqual(editWords(was, was), "An edit")
+		})
 	})
 })
