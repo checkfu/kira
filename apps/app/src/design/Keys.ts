@@ -31,6 +31,7 @@ export type DesignAction =
 	| "addFrame"
 	| "addText"
 	| "addBox"
+	| "addEllipse"
 
 /** The modifiers exactly: those named held, the rest not. */
 const held =
@@ -114,6 +115,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		label: "Add a rectangle in the selected frame",
 		action: "addBox",
 		matches: (pressed) => plain(pressed) && pressed.code === "KeyR",
+	},
+	{
+		keys: "o",
+		label: "Add an ellipse in the selected frame",
+		action: "addEllipse",
+		matches: (pressed) => plain(pressed) && pressed.code === "KeyO",
 	},
 	{
 		keys: "]",
