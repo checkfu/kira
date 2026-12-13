@@ -27,6 +27,8 @@ import { answeringFault } from "./Recover.ts"
  *   POST /api/code/sessions/:id/messages   { text }
  *   POST /api/code/sessions/:id/interrupt
  *   POST /api/code/sessions/:id/end        ends its run on the host, for good
+ *   GET  /api/code/sessions/:id/asks       what its turn waits on a yes for → { asks, owner, answerable }
+ *   POST /api/code/sessions/:id/asks/:ask  { allow, why? }: its owner's answer to one
  *
  * A session is its owner's alone: anyone else's is not found. Starting a
  * session and starting it again are commands on the board (see CodeRuns).
@@ -34,14 +36,29 @@ import { answeringFault } from "./Recover.ts"
 
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
-	"models" | "environments" | "vaults" | "follow" | "message" | "interrupt" | "end"
+	| "models"
+	| "environments"
+	| "vaults"
+	| "follow"
+	| "message"
+	| "interrupt"
+	| "end"
+	| "asks"
+	| "confirm"
 >
 
 const MessageRequest = Schema.Struct({
 	text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(16_000)),
 })
 const SESSION_ROUTE =
-	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|interrupt|end)$/u
+	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|interrupt|end|asks)$/u
+/** One thing a session's turn waits on: its id is the host's, as the host's events name it. */
+const ASK_ROUTE = /^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/asks\/([0-9A-Za-z_-]{1,200})$/u
+const AnswerRequest = Schema.Struct({
+	allow: Schema.Boolean,
+	/** for a no: what the agent is told, in its person's words */
+	why: Schema.optional(Schema.String.check(Schema.isMaxLength(2000))),
+})
 
 type Answer = Effect.Effect<
 	HttpServerResponse.HttpServerResponse,
@@ -231,6 +248,53 @@ export const makeCodeRoutes = (
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
+	/**
+	 * What a session's turn waits on a yes for, as the host has it now: any member may read it, as
+	 * they read its feed; only its owner answers. Nothing while it has no run, or once it ended.
+	 */
+	const asks = (id: string): Answer =>
+		Effect.gen(function* () {
+			const actor = yield* caller
+			const session = board.code.get(id)
+			if (session === undefined) {
+				return yield* missing
+			}
+			const run = runIn(session.life)
+			const waiting = run === null || session.life._tag === "Ended" ? [] : yield* checkfu.asks(run)
+			return HttpServerResponse.jsonUnsafe({
+				asks: waiting,
+				owner: session.owner,
+				answerable: session.owner === actor.for,
+			})
+		})
+	/**
+	 * Its owner's answer to one thing its turn waits on: yes, and the tool runs; no, and the agent
+	 * is told, in their words when they gave any. Either way the turn goes on, and the board keeps
+	 * that it works again, as its owner's doing. One its turn no longer waits on is refused.
+	 */
+	const answer = (id: string, ask: string): Answer =>
+		Effect.gen(function* () {
+			const run = yield* Effect.flatMap(sessionOf(id), runOf)
+			const request = yield* HttpServerRequest
+			const body = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(AnswerRequest)),
+				() => new Answered({ status: 400, message: "Say allow or deny" }),
+			)
+			const waiting = yield* checkfu.asks(run)
+			if (!waiting.some((each) => each.id === ask)) {
+				return yield* new Answered({
+					status: 409,
+					message: "It no longer waits on that: it was answered, or its turn moved on.",
+				})
+			}
+			const why = body.why?.trim() ?? ""
+			yield* checkfu.confirm(run, ask, body.allow, why === "" ? null : why)
+			const at = yield* Clock.currentTimeMillis
+			yield* askBoard(() => stand(board, id, "working", at, "owner"))
+			yield* told
+			return HttpServerResponse.empty({ status: 204 })
+		})
+
 	const route = (path: string, method: string): Answer | undefined => {
 		if (path === "/api/code/models" && method === "GET") {
 			return models
@@ -253,6 +317,13 @@ export const makeCodeRoutes = (
 		}
 		if (action === "end" && method === "POST") {
 			return end(id)
+		}
+		if (action === "asks" && method === "GET") {
+			return asks(id)
+		}
+		const [, asked = "", ask] = ASK_ROUTE.exec(path) ?? []
+		if (ask !== undefined && method === "POST") {
+			return answer(asked, ask)
 		}
 		return undefined
 	}

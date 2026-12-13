@@ -15,10 +15,10 @@ export const STANDINGS_A_RING = 20
 /** The most live sessions read at once to find the next one due. */
 const LIVE_READ = 500
 
-// One that waits on a yes is looked at as often as one at work: a look is what stops it, and it
-// only still waits because the host would not take the stop the last time.
+// One that waits on a yes is looked at as often as one at rest: its person answers it on its page,
+// which moves its row, and a look only stops it once its time to be answered is up.
 const every = (life: CodeLife): number =>
-	life._tag === "Idle" ? LOOK_AT_REST_EVERY : LOOK_AT_WORK_EVERY
+	life._tag === "Idle" || life._tag === "Waiting" ? LOOK_AT_REST_EVERY : LOOK_AT_WORK_EVERY
 
 /**
  * The clock that keeps how each live session stands with nobody watching. A page that follows a
@@ -26,7 +26,8 @@ const every = (life: CodeLife): number =>
  * what it last heard until the run's deadline, an hour on. So each live run is asked about on the
  * host: every minute while its agent is at work, every five while it rests. One the host says
  * ended is finished, one it no longer has failed, and neither is asked about again. One whose turn
- * rests on a yes nobody can give is stopped there (see `look`), and rests. With no
+ * rests on a yes waits for its person, and unanswered in time is stopped there (see `look`), and
+ * rests. With no
  * live session the clock wants nothing, and the alarm is not set for it.
  *
  * When each was last asked about is kept here, in memory: it is when we asked, not a fact about

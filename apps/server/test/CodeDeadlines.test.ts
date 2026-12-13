@@ -1,5 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
-import { DEADLINES } from "@kira/board/CodeSessions"
+import { ASK_WAITS, DEADLINES } from "@kira/board/CodeSessions"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
@@ -155,10 +155,10 @@ describe("deadlines on the host", () => {
 	)
 
 	it.effect(
-		"stop a turn that rests on a yes nobody can give, and do not end its run: it rests an hour from then",
+		"stop a turn that rests on a yes nobody answered in its time, and do not end its run: it rests an hour from then",
 		() =>
 			Effect.gen(function* () {
-				const lately = START + HOUR - 60_000
+				const lately = START + HOUR - ASK_WAITS
 				const asking = setUp(() =>
 					Effect.succeed({ turn: "ready", said: "Which branch?", asks: true, at: lately }),
 				)
@@ -174,7 +174,7 @@ describe("deadlines on the host", () => {
 	)
 
 	it.effect(
-		"count from when the host says the run last moved, and leave one the host will not stop waiting a day",
+		"count from when the host says the run last moved, and leave one that waits for its person waiting a day",
 		() =>
 			Effect.gen(function* () {
 				const lately = START + HOUR - 60_000

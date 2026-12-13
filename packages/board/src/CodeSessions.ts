@@ -564,6 +564,12 @@ export const DEADLINES: Readonly<
 	idle: { after: HOUR, why: "finished" },
 }
 
+/**
+ * How long a hosted turn that stopped to ask for a yes waits for its person to allow or deny it,
+ * from when it stopped: it waits, and tells them it needs them. Unanswered by then, it is stopped.
+ */
+export const ASK_WAITS = HOUR
+
 /** The deadline of a run standing this way since `since`: when it is due, and why it would end. */
 export const deadlineOf = (standing: CodeStanding | null, since: number) => {
 	const rule = DEADLINES[standing ?? "working"]
