@@ -99,11 +99,11 @@ export const AppShellProps = /* @__PURE__ */ Schema.Struct({
 	/** start with the sidebar collapsed */
 	collapsed: Schema.optional(Schema.Boolean),
 	/**
-	 * The page is a workspace of its own, a canvas: the sidebar steps aside while it shows, so the
-	 * page has the width. Its button and ⌘B bring it back for a while; what the person keeps for
-	 * other pages, collapsed or not, does not change.
+	 * The page is a workspace of its own, a canvas, named by this: the sidebar steps aside while it
+	 * shows, so the page has the width. Its button and ⌘B bring it back for this page only; another
+	 * wide page starts with it aside again, and what the person keeps for other pages does not change.
 	 */
-	wide: Schema.optional(Schema.Boolean),
+	wide: Schema.optional(Schema.String),
 	/** keeps the widths and whether the sidebar is collapsed in this browser, under this key */
 	storageKey: Schema.optional(Schema.String),
 	/** the app's own shortcuts, listed under the frame's in the ⌘/ list */
@@ -149,8 +149,8 @@ const ShellModel = /* @__PURE__ */ Schema.Struct({
 	help: Schema.Boolean,
 	/** what this browser kept is read: until then the frame shows the page's widths (layoutScript's, or the defaults) */
 	heard: Schema.Boolean,
-	/** on a wide page, the sidebar was brought back */
-	summoned: Schema.optional(Schema.Boolean),
+	/** the wide page the sidebar was brought back on */
+	summoned: Schema.optional(Schema.NullOr(Schema.String)),
 })
 type ShellModel = typeof ShellModel.Type
 
@@ -906,7 +906,10 @@ export const shellKeys = (sidebar: boolean) => {
 const frameId = (props: AppShellProps) => `shell-frame-${(props.agentId ?? props.label ?? "shell").replaceAll(/\s+/gu, "-")}`
 
 /** Whether the sidebar is out of the way: a wide page's unless brought back, otherwise as kept. */
-const collapsedOf = (props: AppShellProps, model: ShellModel) => (props.wide === true ? model.summoned !== true : model.collapsed)
+const collapsedOf = (props: AppShellProps, model: ShellModel) =>
+	props.wide === undefined ? model.collapsed : model.summoned !== props.wide
+/** The sidebar brought back on the wide page, or put aside again. */
+const summon = (props: AppShellProps, model: ShellModel) => ({ summoned: model.summoned === props.wide ? null : (props.wide ?? null) })
 
 const toggledSidebar = ($: { readonly model: ShellModel; readonly props: AppShellProps }, collapsed: boolean) =>
 	saved($.props, { ...$.model, collapsed })
@@ -944,7 +947,7 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 		RequestedToggleSidebar: ($) => {
 			if ($.props.filled?.sidebar === false) return $.model
 			if ($.model.narrow) return $.evolve({ drawer: !$.model.drawer })
-			if ($.props.wide === true) return $.evolve({ summoned: $.model.summoned !== true })
+			if ($.props.wide !== undefined) return $.evolve(summon($.props, $.model))
 			const collapsed = !$.model.collapsed
 			return $.evolve({ collapsed }).emit(AppShellEvents.RequestedToggleSidebar({ collapsed })).run(...toggledSidebar($, collapsed))
 		},
@@ -952,7 +955,7 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 		ClickedSidebarToggle: ($, { place }) => {
 			if ($.model.narrow) return $.evolve({ drawer: !$.model.drawer })
 			const focusOther = HtmlCommand.focus(place === "rail" ? SidebarToggle : RailToggle, () => Component.noop)
-			if ($.props.wide === true) return $.evolve({ summoned: $.model.summoned !== true }).run(focusOther)
+			if ($.props.wide !== undefined) return $.evolve(summon($.props, $.model)).run(focusOther)
 			const collapsed = !$.model.collapsed
 			return $.evolve({ collapsed })
 				.emit(AppShellEvents.RequestedToggleSidebar({ collapsed }))
@@ -1008,7 +1011,7 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 			switch (shortcut) {
 				case "sidebar": {
 					if ($.model.narrow) return $.evolve({ drawer: !$.model.drawer })
-					if ($.props.wide === true) return $.evolve({ summoned: $.model.summoned !== true })
+					if ($.props.wide !== undefined) return $.evolve(summon($.props, $.model))
 					const collapsed = !$.model.collapsed
 					return $.evolve({ collapsed }).emit(AppShellEvents.RequestedToggleSidebar({ collapsed })).run(...toggledSidebar($, collapsed))
 				}

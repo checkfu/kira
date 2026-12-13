@@ -593,7 +593,9 @@ export const app = createApp({
 								sidebarToggle: false,
 								// a design or a whiteboard open: the canvas has the width, and the list steps
 								// aside until its button or ⌘B brings it back
-								wide: route._tag === "Design" || route._tag === "Whiteboard",
+								...((route._tag === "Design" || route._tag === "Whiteboard") && {
+									wide: route.params.id,
+								}),
 								// an inbox row opens beside the list; the panel draws its own way back
 								panelOpen: notice !== null,
 								panelLabel: "Notice",
