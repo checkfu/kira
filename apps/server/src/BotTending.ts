@@ -84,6 +84,7 @@ export const makeBotTending = (
 		instructions: work.bot.instructions,
 		model: work.bot.model,
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
+		again: work.bot.remadeAt,
 	})
 
 	const tendBot = (work: HostedBotWork): Effect.Effect<boolean> =>

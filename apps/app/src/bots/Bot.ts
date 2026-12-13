@@ -372,8 +372,9 @@ export const BotHome = Html.component({
 							.on("click", BotMessage.ClickedRetry())
 							.children("Try again"),
 					}),
-				// its host forgot it, and Kira made it there again: said for a week, to its person
+				// its host forgot it, and Kira made it there again: said for a week, to its person, once made
 				!teammate &&
+					bot.state === "ready" &&
 					bot.remadeAt !== null &&
 					(nowOf(h) ?? 0) - bot.remadeAt < REMADE_SAID_FOR &&
 					InlineNotice(h, { tone: "info", text: remadeWords(bot.remadeAt, nowOf(h)) }),

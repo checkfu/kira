@@ -515,6 +515,12 @@ export interface BotOnHost {
 	readonly model: string | null
 	/** Its person's name, as Kira knows it. */
 	readonly person: string
+	/**
+	 * When its host was found to have forgotten it, if ever: a making after that has keys of its
+	 * own, since a host emptied, not replaced, still holds the first making's keys, and refuses
+	 * them for what is now a different request.
+	 */
+	readonly again?: number | null
 }
 
 /**
@@ -1231,8 +1237,10 @@ export const makeCheckfu = (
 			Effect.gen(function* () {
 				const url = `${door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`
 				const model = yield* modelOf(bot.model)
+				// SEEN: made again on a host that kept the first keys, it was refused as a key reused
+				const again = bot.again === undefined || bot.again === null ? "" : `-again-${bot.again}`
 				const vault = yield* doorVault({
-					idempotency: `kira-bot-vault-${bot.kiraId}`,
+					idempotency: `kira-bot-vault-${bot.kiraId}${again}`,
 					name: `Kira bot: ${bot.name}`,
 					metadata: { kira_bot: bot.kiraId },
 					url,
@@ -1244,7 +1252,7 @@ export const makeCheckfu = (
 						HttpClientRequest.post("/v1/agents").pipe(
 							HttpClientRequest.setHeader(
 								"idempotency-key",
-								`kira-bot-agent-${bot.kiraId}${doorOnly ? "-door" : ""}`,
+								`kira-bot-agent-${bot.kiraId}${doorOnly ? "-door" : ""}${again}`,
 							),
 							HttpClientRequest.bodyJsonUnsafe({
 								name: bot.name.slice(0, 200),
