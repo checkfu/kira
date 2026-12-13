@@ -45,6 +45,8 @@ const OTHERS = ":others"
 const TEAM = ":team"
 /** The group of your sessions that are over. */
 const ENDED = ":ended"
+/** The group of your sessions that ended and you haven't looked over yet. */
+const UNSEEN = ":unseen"
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: space.sm, minHeight: 0, overflow: "auto" },
@@ -181,12 +183,25 @@ export const CodeSidebar = Html.component({
 				readOnly: true,
 			})
 		}
-		if (over.length > 0) {
+		// yours that ended and wait for a look are their own open group: under a closed Ended they
+		// read as rows of a group that is shut
+		const unseen = over.filter((s) => mine(s) && !s.reviewed)
+		const seen = over.filter((s) => !(mine(s) && !s.reviewed))
+		if (unseen.length > 0) {
+			groups.push({
+				id: UNSEEN,
+				name: "To look over",
+				workspaces: unseen.map((s) => rowOf(s, now)),
+				collapsed: model.collapsed.includes(UNSEEN),
+				readOnly: true,
+			})
+		}
+		if (seen.length > 0) {
 			groups.push({
 				id: ENDED,
 				name: "Ended",
 				// someone else's says whose it is, as in Team
-				workspaces: over.map((s) => rowOf(s, now, whose(s))),
+				workspaces: seen.map((s) => rowOf(s, now, whose(s))),
 				// closed until opened: what is over stays out of the way
 				collapsed: !model.collapsed.includes(ENDED),
 				readOnly: true,
