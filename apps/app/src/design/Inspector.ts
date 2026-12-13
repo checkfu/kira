@@ -1,4 +1,6 @@
 import type { View } from "effect/ui"
+import { TEXT_STYLE_PARTS } from "@kira/board/Canvas"
+import type { TextStyleValue } from "@kira/board/Canvas"
 import { wordsOf } from "@kira/board/Instances"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -136,6 +138,15 @@ export const shared = (layer: Layer, props: ReadonlyArray<string>): string => {
 	return props.every((prop) => (layer.styles[prop] ?? "") === first) ? first : ""
 }
 
+/** What each part of a text style is called beside its field. */
+const TEXT_STYLE_WORDS = {
+	fontFamily: "Font",
+	fontSize: "Size",
+	fontWeight: "Weight",
+	lineHeight: "Line height",
+	letterSpacing: "Spacing",
+} as const satisfies Record<keyof TextStyleValue, string>
+
 export interface InspectorTo<M> {
 	readonly named: (name: string) => M
 	readonly wrote: (content: string) => M
@@ -177,6 +188,14 @@ export interface InspectorTo<M> {
 	}) => M
 	/** the design stops carrying a font */
 	readonly fontRemoved: (family: string) => M
+	/** the selected text uses a text style, by name; "" none, keeping its type */
+	readonly textStyleUsed: (style: string) => M
+	/** a text style takes these values; null deletes it, its texts keeping their type */
+	readonly textStyleSet: (name: string, value: TextStyleValue | null) => M
+	/** a new text style is made, with plain type */
+	readonly textStyleAdded: () => M
+	/** a new text style is made of the selected text's type, and the text uses it */
+	readonly textStyleMade: () => M
 	/** the picked layers line up on the outermost of them */
 	readonly aligned: (how: Alignment | Spread) => M
 	/** a drawing's stroke width set: the drawing grows to hold it */
@@ -224,6 +243,8 @@ export const Inspector = <M>(
 		readonly tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>
 		/** the fonts the file carries, by family */
 		readonly fonts: ReadonlyArray<{ readonly family: string }>
+		/** the file's text styles, by name */
+		readonly textStyles: ReadonlyArray<TextStyleValue & { readonly name: string }>
 		/** the frame the selected layer is in, which decides what filling means */
 		readonly parent: Layer | undefined
 		/** the size the selected layer is drawn at now, in its own pixels; null before it is measured */
@@ -291,6 +312,51 @@ export const Inspector = <M>(
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.on("click", to.tokenAdded())
 						.children("New color token"),
+			),
+			h.section.attrs({ "aria-label": "Text styles", ...sx(styles.group) }).children(
+				h.h3.attrs(sx(styles.heading)).children("Text styles"),
+				options.textStyles.map((style) =>
+					h.div
+						.key(style.name)
+						.attrs(sx(styles.field, styles.wide))
+						.children(
+							h.div.attrs(sx(styles.actions)).children(
+								h.span.children(style.name),
+								!locked &&
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.attrs({ "aria-label": `Delete text style ${style.name}` })
+										.on("click", to.textStyleSet(style.name, null))
+										.children("×"),
+							),
+							h.div.attrs(sx(styles.grid)).children(
+								TEXT_STYLE_PARTS.map((part) =>
+									h.label
+										.key(part)
+										.attrs(sx(styles.field, part === "fontFamily" && styles.wide))
+										.children(
+											TEXT_STYLE_WORDS[part],
+											Input(h, { style: styles.control })
+												.key(`text-style:${style.name}:${part}:${style[part]}`)
+												.attrs({
+													"aria-label": `${style.name} ${TEXT_STYLE_WORDS[part].toLowerCase()}`,
+													value: style[part],
+													disabled: locked ? "" : undefined,
+													spellcheck: "false",
+												})
+												.on("change", ({ value }) =>
+													value.trim() === "" || value.trim() === style[part]
+														? to.textStyleSet(style.name, style)
+														: to.textStyleSet(style.name, { ...style, [part]: value.trim() }),
+												),
+										),
+								),
+							),
+						),
+				),
+				!locked &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", to.textStyleAdded())
+						.children("New text style"),
 			),
 			h.section.attrs({ "aria-label": "Fonts", ...sx(styles.group) }).children(
 				h.h3.attrs(sx(styles.heading)).children("Fonts"),
@@ -1101,6 +1167,30 @@ export const Inspector = <M>(
 		layer.kind === "text" &&
 			group(
 				"Type",
+				// a text style sets the five below together, and every text using it follows it
+				h.label.attrs(sx(styles.field, styles.wide)).children(
+					"Text style",
+					Select(h, { style: styles.control })
+						.key(`${layer.id}:text-style:${layer.textStyle ?? ""}`)
+						.attrs({ "aria-label": "Text style", disabled: locked ? "" : undefined })
+						.on("change", ({ value }) => to.textStyleUsed(value))
+						.children(
+							["", ...options.textStyles.map((style) => style.name)].map((name) =>
+								h.option
+									.key(name)
+									.attrs({
+										value: name,
+										selected: (layer.textStyle ?? "") === name ? "" : undefined,
+									})
+									.children(name === "" ? "None" : name),
+							),
+						),
+				),
+				layer.textStyle === null &&
+					!locked &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", to.textStyleMade())
+						.children("Make a text style"),
 				choice(
 					"Font",
 					"font-family",

@@ -3,6 +3,7 @@ import { ownerOf } from "@kira/board/Instances"
 import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
 import { actionOf } from "./Keys.ts"
+import { TextStyleValue } from "@kira/board/Designs"
 import type { CanvasChange, CanvasEdited, CanvasVersion } from "@kira/board/Designs"
 import type { Doc } from "@kira/board/Docs"
 import { Command, Component, Head, Mount, Subscription, UiSchema } from "effect/ui"
@@ -268,6 +269,10 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	PressedPresentKey: { key: Schema.String },
 	SetToken: { name: Schema.String, value: Schema.NullOr(Schema.String) },
 	AddedToken: {},
+	UsedTextStyle: { style: Schema.String },
+	SetTextStyle: { name: Schema.String, value: Schema.NullOr(TextStyleValue) },
+	AddedTextStyle: {},
+	MadeTextStyle: {},
 	/** the comments column was opened or closed */
 	ClickedComments: {},
 	/** a comment's layer was pressed in the comments: show and select it */
@@ -419,6 +424,30 @@ const ICON_OF = { frame: "panel", text: "type", image: "image", vector: "pencil"
 
 /** How many versions the side lists: the newest. */
 const SHOWN_VERSIONS = 12
+
+/** The file's text styles, by name, without the deleted. */
+const textStylesOf = (canvas: CanvasEdited | undefined) =>
+	(canvas?.textStyles ?? [])
+		.filter((style) => !style.deleted)
+		.toSorted((one, other) => (one.name < other.name ? -1 : 1))
+
+/** The type a new text style starts with: what a text shows with nothing set. */
+const PLAIN_TYPE: typeof TextStyleValue.Type = {
+	fontFamily: "system-ui, sans-serif",
+	fontSize: "16px",
+	fontWeight: "400",
+	lineHeight: "1.5",
+	letterSpacing: "0",
+}
+
+/** A text's type as a style: each part it sets, and the plain one for each it leaves alone. */
+const typeOf = (styles: Readonly<Record<string, string>>): typeof TextStyleValue.Type => ({
+	fontFamily: styles["font-family"] ?? PLAIN_TYPE.fontFamily,
+	fontSize: styles["font-size"] ?? PLAIN_TYPE.fontSize,
+	fontWeight: styles["font-weight"] ?? PLAIN_TYPE.fontWeight,
+	lineHeight: styles["line-height"] ?? PLAIN_TYPE.lineHeight,
+	letterSpacing: styles["letter-spacing"] ?? PLAIN_TYPE.letterSpacing,
+})
 
 /** The file's tokens, by name, without the deleted. */
 const tokensOf = (canvas: CanvasEdited | undefined) =>
@@ -1465,6 +1494,36 @@ export const DesignPage = Html.component({
 								value: "#3b82f6",
 							},
 						]),
+			UsedTextStyle: ({ style }) =>
+				selected === undefined || style === (selected.textStyle ?? "")
+					? $.model
+					: edit([{ _tag: "SetLayer", layer: selected.id, slot: "textStyle", value: style }]),
+			SetTextStyle: ({ name, value }) =>
+				readFile($.queries)?.archived === true
+					? $.model
+					: edit([{ _tag: "SetTextStyle", style: name, value }]),
+			// plain type, named after the styles there, to be changed in place
+			AddedTextStyle: () =>
+				readFile($.queries)?.archived === true
+					? $.model
+					: edit([
+							{
+								_tag: "SetTextStyle",
+								style: nextToken(textStylesOf(canvas), "text"),
+								value: PLAIN_TYPE,
+							},
+						]),
+			// the selected text's type becomes a style, and the text uses it
+			MadeTextStyle: () => {
+				if (selected === undefined || selected.kind !== "text") {
+					return $.model
+				}
+				const style = nextToken(textStylesOf(canvas), "text")
+				return edit([
+					{ _tag: "SetTextStyle", style, value: typeOf(selected.styles) },
+					{ _tag: "SetLayer", layer: selected.id, slot: "textStyle", value: style },
+				])
+			},
 			// the frames of the page shown, one at a time, from the selected one's or the first
 			ClickedPresent: () => {
 				const shown = shownPage()
@@ -2321,6 +2380,7 @@ export const DesignPage = Html.component({
 							colors: colorsIn(layers),
 							tokens: tokensOf(canvas),
 							fonts: fontsOf(canvas),
+							textStyles: textStylesOf(canvas),
 							parent:
 								selected?.parent === null || selected === undefined
 									? undefined
@@ -2337,6 +2397,10 @@ export const DesignPage = Html.component({
 							to: {
 								tokenSet: (name, value) => DesignPageMessage.SetToken({ name, value }),
 								tokenAdded: () => DesignPageMessage.AddedToken(),
+								textStyleUsed: (style) => DesignPageMessage.UsedTextStyle({ style }),
+								textStyleSet: (name, value) => DesignPageMessage.SetTextStyle({ name, value }),
+								textStyleAdded: () => DesignPageMessage.AddedTextStyle(),
+								textStyleMade: () => DesignPageMessage.MadeTextStyle(),
 								componentToggled: () => DesignPageMessage.ToggledComponent(),
 								instanceAdded: () => DesignPageMessage.AddedInstance(),
 								wentToComponent: () => DesignPageMessage.WentToComponent(),
