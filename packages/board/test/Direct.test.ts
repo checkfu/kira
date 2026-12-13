@@ -535,6 +535,57 @@ describe("direct conversations", () => {
 		)
 	})
 
+	// asked again once a trigger could name which change starts it and what the message says
+	it("no automation hears one whatever its trigger asks: a group's, an edit, a condition on its words", () => {
+		const WORDS = `${SECRET}, word for word`
+		const { board } = world()
+		board.automations.create(
+			{ id: "a1", title: "On any change to a message" },
+			person(BOB, 60),
+			"a1",
+		)
+		const saved = board.automations.saveDraft(
+			"a1",
+			0,
+			{
+				trigger: {
+					kind: "event",
+					on: "message",
+					when: { kind: "any" },
+					conditions: [{ field: "body", is: WORDS }],
+				},
+				start: "think",
+				steps: { think: { kind: "agent", prompt: "Read {{trigger.body.body}}.", next: null } },
+				bot: MAX,
+				budget: 200,
+			},
+			person(BOB, 61),
+			"d1",
+		)
+		board.automations.turnOn("a1", 1, saved.digest, {}, person(BOB, 62), "on")
+		// a group conversation: three people, held back like two
+		board.channels.start({ id: "dm2", with: [BOB, CY] }, person(ADA, 63), "g0")
+		board.messages.post(
+			{ id: "said3", homeType: "channel", home: "dm2", body: WORDS },
+			person(ADA, 64),
+			"m3",
+		)
+		// an edit of a direct conversation's message, to words the condition asks for
+		board.messages.edit("said2", "body", `${SECRET} yes`, WORDS, person(BOB, 65), "e1")
+		assert.deepStrictEqual(board.automations.runs("a1"), [])
+		assert.deepStrictEqual(board.automations.work().start, [])
+		// the same words said in the open start one
+		board.messages.post(
+			{ id: "open1", homeType: "channel", home: "general", body: WORDS },
+			person(BOB, 66),
+			"m4",
+		)
+		assert.deepStrictEqual(
+			board.automations.runs("a1").map((run) => run.cause),
+			[{ kind: "event", type: "message", record: "open1", field: "created" }],
+		)
+	})
+
 	it("a hosted bot reads as itself, a person's own agent as the person", () => {
 		const { board } = world()
 		const at = 70
