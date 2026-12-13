@@ -10,6 +10,8 @@ import { Input, Select, Textarea } from "../ui/uicontext/components/FormControls
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { lookOf, withLook } from "./Drawing.ts"
+import { ALIGNMENTS } from "./Align.ts"
+import type { Alignment } from "./Align.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { FIRST_GRADIENT, readGradient, recolored, writeGradient } from "./Gradient.ts"
 import { FIRST_SHADOW, readShadows, reshaped, writeShadows } from "./Shadow.ts"
@@ -80,6 +82,7 @@ const styles = stylex.create({
 	heading: { margin: 0, fontSize: text.base, fontWeight: 500, color: color.fg },
 	grid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 },
 	quad: { display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 4 },
+	triple: { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 4 },
 	field: {
 		display: "flex",
 		flexDirection: "column",
@@ -173,6 +176,8 @@ export interface InspectorTo<M> {
 	}) => M
 	/** the design stops carrying a font */
 	readonly fontRemoved: (family: string) => M
+	/** the picked layers line up on the outermost of them */
+	readonly aligned: (how: Alignment) => M
 	/** a picture was picked to fill the selected layer */
 	readonly fillPicked: (file: {
 		readonly name: string
@@ -223,6 +228,8 @@ export const Inspector = <M>(
 		/** for an instance, its component while it is there, and the texts it may give words */
 		readonly component: Layer | undefined
 		readonly texts: ReadonlyArray<Layer>
+		/** how many layers are picked, the selected one among them */
+		readonly picked: number
 		readonly to: InspectorTo<M>
 	},
 ) => {
@@ -856,6 +863,23 @@ export const Inspector = <M>(
 		)
 	}
 	return h.aside.attrs({ "aria-label": "Inspector", ...sx(styles.root) }).children(
+		// layers picked together line up: those placed by offsets move
+		options.picked > 1 &&
+			!locked &&
+			group(
+				"Align",
+				h.div.attrs(sx(styles.field, styles.wide)).children(
+					h.div.attrs(sx(styles.triple)).children(
+						ALIGNMENTS.map((how) =>
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.key(how)
+								.attrs({ "aria-label": `Align ${how}` })
+								.on("click", to.aligned(how))
+								.children(`${how[0]?.toUpperCase() ?? ""}${how.slice(1)}`),
+						),
+					),
+				),
+			),
 		group(
 			"Layer",
 			h.label.attrs(sx(styles.field, styles.wide)).children(
