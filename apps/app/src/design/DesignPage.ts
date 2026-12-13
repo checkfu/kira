@@ -32,7 +32,7 @@ import { placeBetween } from "@kira/board/Body"
 import { ownerOf } from "@kira/board/Instances"
 import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
-import { actionOf, ALIGN_KEYS } from "./Keys.ts"
+import { actionOf, ALIGN_KEYS, textKeyOf, textStyled } from "./Keys.ts"
 import type { CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Subscription } from "effect/ui"
 import { layerReact } from "@kira/board/CanvasReact"
@@ -1228,6 +1228,27 @@ const DesignPageMade = Html.component({
 							([letter]) => pressed.code === `Key${letter.toUpperCase()}`,
 						)?.[1]
 						return how === undefined ? $.model : alignTo(how)
+					}
+					case "textStyle": {
+						const text = textKeyOf(pressed)
+						return selected === undefined || text === undefined
+							? $.model
+							: edit(
+									[selected.id, ...alsoOf($.model)].flatMap((id) => {
+										const layer = layers.find((each) => each.id === id)
+										if (layer === undefined) {
+											return []
+										}
+										const value = textStyled(
+											text,
+											layer.styles[text.prop],
+											id === selected.id ? $.model.computed[text.prop] : undefined,
+										)
+										return value === undefined
+											? []
+											: [{ _tag: "SetStyle" as const, layer: id, prop: text.prop, value }]
+									}),
+								)
 					}
 					// a digit is the picked layers' opacity in tenths; 0 is all of it, no opacity kept
 					case "opacity": {

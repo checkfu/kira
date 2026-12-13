@@ -40,6 +40,7 @@ export type DesignAction =
 	| "nudgeDown"
 	| "align"
 	| "opacity"
+	| "textStyle"
 
 /** The modifiers exactly: those named held, the rest not. */
 const held =
@@ -58,6 +59,118 @@ export const ALIGN_KEYS = [
 	["h", "center", "Align centers, side to side"],
 	["v", "middle", "Align middles, top to bottom"],
 ] as const
+
+/**
+ * The text keys: each sets one of the picked layers' text styles. A toggle (italic, underline)
+ * goes back to its off word when the text has it already; a step makes the font a pixel bigger
+ * or smaller. Matched by the key's place, so a layout or Shift does not change them.
+ */
+export const TEXT_KEYS = [
+	{
+		keys: "mod+i",
+		code: "KeyI",
+		shift: false,
+		alt: false,
+		label: "Italic text, or upright again",
+		prop: "font-style",
+		on: "italic",
+		off: "normal",
+	},
+	{
+		keys: "mod+u",
+		code: "KeyU",
+		shift: false,
+		alt: false,
+		label: "Underline text, or not",
+		prop: "text-decoration-line",
+		on: "underline",
+		off: "none",
+	},
+	{
+		keys: "mod+alt+l",
+		code: "KeyL",
+		shift: false,
+		alt: true,
+		label: "Align text left",
+		prop: "text-align",
+		on: "left",
+	},
+	{
+		keys: "mod+alt+t",
+		code: "KeyT",
+		shift: false,
+		alt: true,
+		label: "Center text",
+		prop: "text-align",
+		on: "center",
+	},
+	{
+		keys: "mod+alt+r",
+		code: "KeyR",
+		shift: false,
+		alt: true,
+		label: "Align text right",
+		prop: "text-align",
+		on: "right",
+	},
+	{
+		keys: "mod+shift+.",
+		code: "Period",
+		shift: true,
+		alt: false,
+		label: "Make the text a pixel bigger",
+		prop: "font-size",
+		step: 1,
+	},
+	{
+		keys: "mod+shift+,",
+		code: "Comma",
+		shift: true,
+		alt: false,
+		label: "Make the text a pixel smaller",
+		prop: "font-size",
+		step: -1,
+	},
+] as const
+
+/** The text key pressed, if it is one. */
+export const textKeyOf = (pressed: Pressed) =>
+	TEXT_KEYS.find(
+		(each) =>
+			pressed.mod &&
+			pressed.shift === each.shift &&
+			pressed.alt === each.alt &&
+			pressed.code === each.code,
+	)
+
+const PIXELS = /^(-?[\d.]+)px$/u
+const DEFAULT_FONT_SIZE = 16
+
+/**
+ * What a text key sets a layer's style to, from what the layer keeps and what the browser
+ * draws it with: null takes the kept style away, undefined changes nothing.
+ */
+export const textStyled = (
+	text: (typeof TEXT_KEYS)[number],
+	stored: string | undefined,
+	computed: string | undefined,
+): string | null | undefined => {
+	if ("step" in text) {
+		const base = [stored, computed].flatMap((each) => {
+			const px = PIXELS.exec(each ?? "")?.[1]
+			return px === undefined ? [] : [Number(px)]
+		})[0]
+		return `${Math.max(1, Math.round(base ?? DEFAULT_FONT_SIZE) + text.step)}px`
+	}
+	const now = stored ?? computed
+	if ("off" in text) {
+		if (now !== text.on) {
+			return text.on
+		}
+		return stored === text.on ? null : text.off
+	}
+	return now === text.on && stored === text.on ? undefined : text.on
+}
 
 interface Binding {
 	/** as the shortcuts list spells them: "mod+alt+g" */
@@ -110,6 +223,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		action: "align" as const,
 		matches: (pressed: Pressed) =>
 			held(false, false, true)(pressed) && pressed.code === `Key${letter.toUpperCase()}`,
+	})),
+	...TEXT_KEYS.map(({ keys, label }) => ({
+		keys,
+		label,
+		action: "textStyle" as const,
+		matches: (pressed: Pressed) => textKeyOf(pressed)?.keys === keys,
 	})),
 	{
 		keys: "1",

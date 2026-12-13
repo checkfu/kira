@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { actionOf, DESIGN_KEYS } from "../src/design/Keys.ts"
+import { actionOf, DESIGN_KEYS, TEXT_KEYS, textStyled } from "../src/design/Keys.ts"
 import type { Pressed } from "../src/design/Keys.ts"
 
 // The keys ⌘/ lists on a design: each once, each written as the frame's list reads them.
@@ -14,6 +14,15 @@ const press = (key: string, code: string, held: Partial<Pressed> = {}): Pressed 
 	...held,
 })
 
+/** The text key spelled so. */
+const text = (keys: string) => {
+	const found = TEXT_KEYS.find((each) => each.keys === keys)
+	if (found === undefined) {
+		throw new Error(`no text key ${keys}`)
+	}
+	return found
+}
+
 describe("a design's keys", () => {
 	it("lists each key once, in the frame's spelling", () => {
 		const keys = DESIGN_KEYS.map((each) => each.keys)
@@ -22,7 +31,45 @@ describe("a design's keys", () => {
 			// pressed together with "+", lower case, and never "++": the list splits on "+"
 			assert.match(
 				each,
-				/^(?:(?:mod|shift|alt)\+)*(?:[a-z0-9]|f2|[=\-[\]]|backspace|escape|enter|left|right|up|down)$/u,
+				/^(?:(?:mod|shift|alt)\+)*(?:[a-z0-9]|f2|[=\-[\].,]|backspace|escape|enter|left|right|up|down)$/u,
+			)
+		}
+	})
+
+	it("sets text styles by their keys, from what the layer keeps and what it is drawn with", () => {
+		// matched by the key's place: Shift turns "." into ">", alt turns letters into others
+		assert.strictEqual(actionOf(press("i", "KeyI", { mod: true })), "textStyle")
+		assert.strictEqual(actionOf(press("u", "KeyU", { mod: true })), "textStyle")
+		assert.strictEqual(actionOf(press(">", "Period", { mod: true, shift: true })), "textStyle")
+		assert.strictEqual(actionOf(press("<", "Comma", { mod: true, shift: true })), "textStyle")
+		for (const code of ["KeyL", "KeyT", "KeyR"]) {
+			assert.strictEqual(actionOf(press("¬", code, { mod: true, alt: true })), "textStyle", code)
+		}
+		// what is kept, what is drawn, what the key sets: null takes the kept style away
+		const rows: ReadonlyArray<
+			readonly [string, string | undefined, string | undefined, string | null | undefined]
+		> = [
+			["mod+i", undefined, "normal", "italic"],
+			["mod+i", "italic", "italic", null],
+			// drawn italic by its frame, kept nothing: upright needs its own word
+			["mod+i", undefined, "italic", "normal"],
+			["mod+u", undefined, "none", "underline"],
+			["mod+u", "underline", "underline", null],
+			["mod+alt+t", undefined, "left", "center"],
+			["mod+alt+t", "center", "center", undefined],
+			["mod+alt+l", "center", "center", "left"],
+			// a pixel either way, from what is kept in pixels, else what is drawn, else 16
+			["mod+shift+.", "24px", "24px", "25px"],
+			["mod+shift+,", undefined, "20px", "19px"],
+			["mod+shift+.", "1.5rem", "24px", "25px"],
+			["mod+shift+.", undefined, undefined, "17px"],
+			["mod+shift+,", "1px", "1px", "1px"],
+		]
+		for (const [keys, stored, computed, set] of rows) {
+			assert.strictEqual(
+				textStyled(text(keys), stored, computed),
+				set,
+				`${keys} ${stored} ${computed}`,
 			)
 		}
 	})
