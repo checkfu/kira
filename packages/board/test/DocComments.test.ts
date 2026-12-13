@@ -356,4 +356,75 @@ describe("comments on a doc", () => {
 		})
 		assert.deepStrictEqual(older.messages.thread("doc", "d")[0]?.spot, SPOT)
 	})
+
+	it("on a design are pinned to a place: its page and a point on it, kept with the comment", () => {
+		const made = board()
+		made.docs.create({ id: "f", kind: "design", title: "Home" }, ada(), key())
+		const place = { page: "page-1", x: 120.5, y: -8 }
+		const pinned = made.messages.post(
+			{
+				id: "p1",
+				homeType: "doc",
+				home: "f",
+				body: "Bigger?",
+				spot: { ...SPOT, item: "title", place },
+			},
+			ada(2000),
+			key(),
+		)
+		assert.deepStrictEqual(pinned.spot, { ...SPOT, item: "title", place })
+		assert.deepStrictEqual(made.messages.thread("doc", "f")[0]?.spot, {
+			...SPOT,
+			item: "title",
+			place,
+		})
+		// a comment with no place reads as it always did
+		made.messages.post(
+			{ id: "p2", homeType: "doc", home: "f", body: "And this", spot: SPOT },
+			ben(3000),
+			key(),
+		)
+		assert.deepStrictEqual(made.messages.thread("doc", "f")[1]?.spot, SPOT)
+		// a doc of words has no pages to pin to
+		assert.strictEqual(
+			tagOf(() =>
+				made.messages.post(
+					{ id: "p3", homeType: "doc", home: "d", body: "Here", spot: { ...SPOT, place } },
+					ada(4000),
+					key(),
+				),
+			),
+			"BadInput",
+		)
+		// the page is one of the design's own, and the point within reach of it
+		const at = (given: { page: string; x: number; y: number }) =>
+			tagOf(() =>
+				made.messages.post(
+					{
+						id: `p${given.page}${given.x}`,
+						homeType: "doc",
+						home: "f",
+						body: "Here",
+						spot: { ...SPOT, place: given },
+					},
+					ada(5000),
+					key(),
+				),
+			)
+		assert.strictEqual(at({ page: "page-9", x: 0, y: 0 }), "NotFound")
+		assert.notStrictEqual(at({ page: "page-1", x: 2_000_000, y: 0 }), "ran")
+		// a board from before places reads its comments without one
+		const taken = made.backup()
+		const older = makeBoard(memory())
+		older.restore({
+			version: 1,
+			tables: {
+				...taken.tables,
+				messages: (taken.tables["messages"] ?? []).map(
+					({ spot_page: _page, spot_x: _x, spot_y: _y, ...row }) => row,
+				),
+			},
+		})
+		assert.deepStrictEqual(older.messages.thread("doc", "f")[0]?.spot, { ...SPOT, item: "title" })
+	})
 })
