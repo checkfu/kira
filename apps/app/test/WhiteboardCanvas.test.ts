@@ -1,0 +1,352 @@
+import { Schema } from "effect"
+import { assert, describe, it } from "vitest"
+
+// The whiteboard's canvas, worked as a person works it: a press, a drag, a key. The canvas says
+// what it wants done (a change, a selection, a tool) and the board's state answers, as on the
+// page. What is sent to the board after that has its own tests (WhiteboardSync, the contract).
+import { answerCanvas, canvasState } from "../src/ui/uicontext/components/canvas/Editor.ts"
+import type { CanvasState } from "../src/ui/uicontext/components/canvas/Editor.ts"
+import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
+import { CanvasTool, reduce } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
+import type {
+	CanvasViewportMessage,
+	CanvasViewportModel,
+	CanvasViewportProps,
+} from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
+
+const keys = { shift: false, alt: false, mod: false }
+
+/** A whiteboard's canvas and what it holds, worked by pointer and key as the page works it. */
+const board = (shapes: ReadonlyArray<Shape> = []) => {
+	let state: CanvasState = canvasState(shapes)
+	let model: CanvasViewportModel = {
+		camera: { x: 0, y: 0, zoom: 1 },
+		size: { w: 1000, h: 800 },
+		gesture: { _tag: "Idle" },
+		hover: null,
+		pointer: null,
+		space: false,
+		alt: false,
+		scope: null,
+		editing: null,
+		draft: "",
+		holdDraft: false,
+		revealed: null,
+		pendingReveal: null,
+		trail: [],
+		nonce: "t",
+		counter: 0,
+	}
+	const send = (message: CanvasViewportMessage) => {
+		const props: CanvasViewportProps = {
+			label: "Board",
+			shapes: state.shapes,
+			selection: state.selection,
+			tool: Schema.is(CanvasTool)(state.tool) ? state.tool : "select",
+			sketch: true,
+			idPrefix: "t",
+		}
+		const result = reduce(props, model, message)
+		model = result.model
+		for (const event of result.events) {
+			state = answerCanvas(state, event, "t")
+		}
+		return result.events.map((event) => event._tag)
+	}
+	const at = (target: string | null) =>
+		state.shapes.some((each) => each.id === target) ? target : null
+	return {
+		tool: (tool: string) => {
+			state = { ...state, tool }
+		},
+		drag: (
+			from: readonly [number, number],
+			to: readonly [number, number],
+			target: string | null = null,
+		) => [
+			...send({
+				_tag: "PressedPointer",
+				x: from[0],
+				y: from[1],
+				button: 0,
+				clicks: 1,
+				target: at(target),
+				handle: null,
+				label: false,
+				...keys,
+			}),
+			...send({
+				_tag: "MovedPointer",
+				x: (from[0] + to[0]) / 2,
+				y: (from[1] + to[1]) / 2,
+				target: at(target),
+				pressed: true,
+				...keys,
+			}),
+			...send({
+				_tag: "MovedPointer",
+				x: to[0],
+				y: to[1],
+				target: at(target),
+				pressed: true,
+				...keys,
+			}),
+			...send({ _tag: "ReleasedPointer", x: to[0], y: to[1], target: at(target), ...keys }),
+		],
+		/** a press on a handle of the selection, dragged */
+		pull: (handle: string, from: readonly [number, number], to: readonly [number, number]) => [
+			...send({
+				_tag: "PressedPointer",
+				x: from[0],
+				y: from[1],
+				button: 0,
+				clicks: 1,
+				target: null,
+				handle,
+				label: false,
+				...keys,
+			}),
+			...send({ _tag: "MovedPointer", x: to[0], y: to[1], target: null, pressed: true, ...keys }),
+			...send({ _tag: "ReleasedPointer", x: to[0], y: to[1], target: null, ...keys }),
+		],
+		press: (key: string) => send({ _tag: "PressedKey", key, repeat: false, ...keys }),
+		/** the board's scene arrives while this page is at work: someone else changed it */
+		told: (shapes: ReadonlyArray<Shape>) => {
+			state = { ...state, shapes }
+		},
+		undo: () => {
+			state = answerCanvas(state, { _tag: "RequestedUndo" }, "t")
+		},
+		redo: () => {
+			state = answerCanvas(state, { _tag: "RequestedRedo" }, "t")
+		},
+		send,
+		shapes: () => state.shapes,
+		state: () => state,
+		model: () => model,
+	}
+}
+
+const placed = (shape: Shape | undefined) =>
+	shape === undefined ? null : [shape.kind, shape.x, shape.y, shape.w, shape.h]
+
+const box: Shape = {
+	id: "a",
+	kind: "rect",
+	name: "Box",
+	parent: null,
+	x: 100,
+	y: 100,
+	w: 120,
+	h: 80,
+}
+
+describe("a whiteboard's canvas, drawn on", () => {
+	it("draws each tool's shape where it was dragged, and hands the pointer back", () => {
+		for (const [tool, kind] of [
+			["rect", "rect"],
+			["diamond", "diamond"],
+			["ellipse", "ellipse"],
+			["arrow", "arrow"],
+			["line", "line"],
+			["frame", "frame"],
+		] as const) {
+			const made = board()
+			made.tool(tool)
+			made.drag([100, 100], [220, 180])
+			assert.deepStrictEqual(placed(made.shapes()[0]), [kind, 100, 100, 120, 80], tool)
+			assert.strictEqual(made.shapes().length, 1, tool)
+			// the new shape is the selection, and the pointer is the tool again
+			assert.deepStrictEqual(made.state().selection, [made.shapes()[0]?.id ?? ""], tool)
+			assert.strictEqual(made.state().tool, "select", tool)
+		}
+	})
+
+	it("ends an arrow where the drag ended", () => {
+		const made = board()
+		made.tool("arrow")
+		made.drag([100, 100], [220, 180])
+		const [arrow] = made.shapes()
+		assert.deepStrictEqual(
+			[arrow?.from, arrow?.to],
+			[
+				{ x: 100, y: 100 },
+				{ x: 220, y: 180 },
+			],
+		)
+	})
+
+	it("keeps the pen in hand after a stroke, and the stroke's points", () => {
+		const made = board()
+		made.tool("pen")
+		made.drag([100, 100], [220, 180])
+		made.drag([300, 300], [340, 320])
+		assert.deepStrictEqual(
+			made.shapes().map((each) => each.kind),
+			["draw", "draw"],
+		)
+		assert.deepStrictEqual(made.shapes()[0]?.points, [
+			[0, 0],
+			[60, 40],
+			[120, 80],
+		])
+		assert.strictEqual(made.state().tool, "pen")
+	})
+
+	it("opens a note and a text for typing, and keeps the words typed", () => {
+		for (const tool of ["sticky", "text"] as const) {
+			const made = board()
+			made.tool(tool)
+			made.drag([100, 100], [220, 180])
+			assert.strictEqual(made.model().editing, made.shapes()[0]?.id, tool)
+			made.send({ _tag: "UpdatedDraft", text: "Ship it" })
+			made.send({ _tag: "FinishedDraft" })
+			assert.deepStrictEqual([made.shapes()[0]?.kind, made.shapes()[0]?.text], [tool, "Ship it"])
+			assert.strictEqual(made.model().editing, null, tool)
+		}
+	})
+})
+
+describe("a whiteboard's canvas, changed", () => {
+	it("moves a shape by a drag, takes the move back, and makes it again", () => {
+		const made = board([box])
+		made.drag([150, 130], [250, 230], "a")
+		assert.deepStrictEqual(placed(made.shapes()[0]), ["rect", 200, 200, 120, 80])
+		assert.deepStrictEqual(made.state().selection, ["a"])
+		made.undo()
+		assert.deepStrictEqual(placed(made.shapes()[0]), ["rect", 100, 100, 120, 80])
+		made.redo()
+		assert.deepStrictEqual(placed(made.shapes()[0]), ["rect", 200, 200, 120, 80])
+	})
+
+	it("resizes the selected shape by its corner", () => {
+		const made = board([box])
+		made.drag([150, 130], [150, 130], "a")
+		made.pull("se", [220, 180], [260, 220])
+		assert.deepStrictEqual(placed(made.shapes()[0]), ["rect", 100, 100, 160, 120])
+	})
+
+	it("rubs out the shape the eraser crosses, and only that one", () => {
+		const other: Shape = { ...box, id: "b", x: 500, y: 500 }
+		const made = board([box, other])
+		made.tool("eraser")
+		made.drag([150, 130], [152, 132], "a")
+		assert.deepStrictEqual(
+			made.shapes().map((each) => each.id),
+			["b"],
+		)
+		made.undo()
+		assert.strictEqual(made.shapes().length, 2)
+	})
+
+	it("deletes the selection by the key", () => {
+		const made = board([box])
+		made.drag([150, 130], [150, 130], "a")
+		made.press("Delete")
+		assert.deepStrictEqual(made.shapes(), [])
+	})
+
+	it("keeps nothing of a move the browser took the pointer from", () => {
+		const made = board([box])
+		made.send({
+			_tag: "PressedPointer",
+			x: 150,
+			y: 130,
+			button: 0,
+			clicks: 1,
+			target: "a",
+			handle: null,
+			label: false,
+			...keys,
+		})
+		made.send({ _tag: "MovedPointer", x: 250, y: 230, target: "a", pressed: true, ...keys })
+		made.send({ _tag: "CancelledPointer" })
+		assert.deepStrictEqual(placed(made.shapes()[0]), ["rect", 100, 100, 120, 80])
+		assert.strictEqual(made.model().gesture._tag, "Idle")
+	})
+})
+
+describe("a whiteboard's canvas, while someone else changes the board", () => {
+	const theirs: Shape = { ...box, id: "theirs", x: 600, y: 100 }
+
+	it("finishes the box being drawn, beside what they added", () => {
+		const made = board()
+		made.tool("rect")
+		made.send({
+			_tag: "PressedPointer",
+			x: 100,
+			y: 100,
+			button: 0,
+			clicks: 1,
+			target: null,
+			handle: null,
+			label: false,
+			...keys,
+		})
+		made.send({ _tag: "MovedPointer", x: 160, y: 140, target: null, pressed: true, ...keys })
+		made.told([theirs])
+		made.send({ _tag: "MovedPointer", x: 220, y: 180, target: null, pressed: true, ...keys })
+		made.send({ _tag: "ReleasedPointer", x: 220, y: 180, target: null, ...keys })
+		assert.deepStrictEqual(
+			made.shapes().map((each) => placed(each)),
+			[
+				["rect", 600, 100, 120, 80],
+				["rect", 100, 100, 120, 80],
+			],
+		)
+	})
+
+	it("keeps the words being typed in a note", () => {
+		const made = board()
+		made.tool("sticky")
+		made.drag([100, 100], [220, 180])
+		made.send({ _tag: "UpdatedDraft", text: "First half" })
+		made.told([...made.shapes(), theirs])
+		made.send({ _tag: "UpdatedDraft", text: "First half second half" })
+		made.send({ _tag: "FinishedDraft" })
+		assert.strictEqual(
+			made.shapes().find((each) => each.kind === "sticky")?.text,
+			"First half second half",
+		)
+		assert.strictEqual(made.shapes().length, 2)
+	})
+
+	it("moves its own shape from where it is, leaving theirs where they put it", () => {
+		const made = board([box, theirs])
+		made.send({
+			_tag: "PressedPointer",
+			x: 150,
+			y: 130,
+			button: 0,
+			clicks: 1,
+			target: "a",
+			handle: null,
+			label: false,
+			...keys,
+		})
+		made.send({ _tag: "MovedPointer", x: 200, y: 180, target: "a", pressed: true, ...keys })
+		made.told([box, { ...theirs, x: 700 }])
+		made.send({ _tag: "MovedPointer", x: 250, y: 230, target: "a", pressed: true, ...keys })
+		made.send({ _tag: "ReleasedPointer", x: 250, y: 230, target: "a", ...keys })
+		assert.deepStrictEqual(
+			made.shapes().map((each) => [each.id, each.x, each.y]),
+			[
+				["a", 200, 200],
+				["theirs", 700, 100],
+			],
+		)
+	})
+})
+
+describe("a whiteboard's canvas, looked around", () => {
+	it("zooms about two fingers pinched apart, and moves with a wheel", () => {
+		const made = board([box])
+		made.send({ _tag: "PinchedViewport", x: 500, y: 400, scale: 2, dx: 0, dy: 0 })
+		assert.strictEqual(made.model().camera.zoom, 2)
+		const before = made.model().camera
+		made.send({ _tag: "ScrolledWheel", x: 500, y: 400, dx: 40, dy: 30, zoom: false })
+		assert.notDeepEqual(made.model().camera, before)
+		// looking around changes nothing on the board
+		assert.deepStrictEqual(placed(made.shapes()[0]), ["rect", 100, 100, 120, 80])
+	})
+})
