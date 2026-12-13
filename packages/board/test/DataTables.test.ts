@@ -384,3 +384,38 @@ describe("a row's thread", () => {
 		assert.isUndefined(messages.get("m1"))
 	})
 })
+
+describe("a person's open rows", () => {
+	it("are their rows still to do or doing, doing first, and leave out done, others' and archived ones", () => {
+		const { tables } = tasks()
+		const add = (id: string, cells: Record<string, string>, at: number) =>
+			tables.addRow({ id, table: "t1", cells }, person(ADA, at), `k-${id}`)
+		add("r2", { f_name: "Draw the chart", f_state: "On it" }, 30)
+		add("r3", { f_name: "Book the room", f_state: "Not yet" }, 31)
+		add("r4", { f_name: "Ship it", f_state: "Shipped" }, 32)
+		add("r5", { f_name: "Bob's own", f_state: "On it" }, 33)
+		add("r6", { f_name: "Put away", f_state: "Not yet" }, 34)
+		for (const [id, who, at] of [
+			["r1", ADA, 40],
+			["r2", ADA, 41],
+			["r3", ADA, 42],
+			["r4", ADA, 43],
+			["r5", BOB, 44],
+			["r6", ADA, 45],
+		] as const) {
+			tables.editRow(id, "assignee", null, who, person(ADA, at), `k-as-${id}`)
+		}
+		tables.editRow("r6", "archived", false, true, person(ADA, 46), "k-arch-r6")
+		assert.deepStrictEqual(
+			tables.openFor(ADA).map((row) => [row.id, row.name, row.status, row.group, row.tableTitle]),
+			[
+				["r2", "Draw the chart", "On it", "doing", "Launch tasks"],
+				["r3", "Book the room", "Not yet", "todo", "Launch tasks"],
+			],
+		)
+		assert.deepStrictEqual(
+			tables.openFor(BOB).map((row) => row.id),
+			["r5"],
+		)
+	})
+})

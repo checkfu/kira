@@ -27,6 +27,7 @@ import {
 	picked,
 } from "./FilterBar.ts"
 import { BOARD_COLUMNS, IssueBoard } from "./IssueBoard.ts"
+import { OpenRows } from "./OpenRows.ts"
 import { changeOf, listFields, ISSUE_KEYS, toItem } from "./fields.ts"
 import type { Status as StatusType } from "./Issue.ts"
 import { Status, issueKey } from "./Issue.ts"
@@ -665,6 +666,10 @@ export const IssuesPage = Html.component({
 							}),
 						}),
 					),
+			// open work is one place: the rows assigned to the person follow their issues
+			h.props.list === "mine" && h.props.project === null
+				? OpenRows(h, { key: "open-rows", props: {} })
+				: null,
 			model.palette === null
 				? null
 				: ActionsPalette(

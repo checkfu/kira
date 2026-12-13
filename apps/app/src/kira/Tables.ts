@@ -20,6 +20,14 @@ export class TablesOf extends UiRpc.QueryService<TablesOf>()("kira/Tables", {
 	staleTime: "1 minute",
 }) {}
 
+/** The caller's open rows: assigned to them, their status to do or doing. */
+export class RowsOpenOf extends UiRpc.QueryService<RowsOpenOf>()("kira/RowsOpen", {
+	group: Api,
+	client: KiraClient,
+	tag: "RowsOpen",
+	staleTime: "30 seconds",
+}) {}
+
 /** One table, with its fields. */
 export class TableOf extends UiRpc.QueryService<TableOf>()("kira/Table", {
 	group: Api,
@@ -183,7 +191,7 @@ export class SetCells extends Command.Service<SetCells>()("kira/SetCells", {
 	args: { table: Id, id: Id, was: Cells, now: Cells },
 	success: Schema.Void,
 	error: Failure,
-	invalidates: ({ table, id }) => [RowsOf.entry({ table }), RowOf.entry({ id })],
+	invalidates: ({ table, id }) => [RowsOf.entry({ table }), RowOf.entry({ id }), RowsOpenOf],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -199,7 +207,7 @@ export class ArchiveRow extends Command.Service<ArchiveRow>()("kira/ArchiveRow",
 	args: { table: Id, id: Id, archived: Schema.Boolean },
 	success: Schema.Void,
 	error: Failure,
-	invalidates: ({ table }) => [RowsOf.entry({ table }), TableOf.entry({ id: table })],
+	invalidates: ({ table }) => [RowsOf.entry({ table }), TableOf.entry({ id: table }), RowsOpenOf],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -219,6 +227,7 @@ export class ArchiveRow extends Command.Service<ArchiveRow>()("kira/ArchiveRow",
 /** Everything tables need, read and changed. */
 export const TablesData = pipe(
 	refreshed(TablesOf),
+	and(refreshed(RowsOpenOf)),
 	and(refreshed(TableOf)),
 	and(refreshed(RowsOf)),
 	and(refreshed(RowOf)),

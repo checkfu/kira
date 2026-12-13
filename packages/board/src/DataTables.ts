@@ -155,6 +155,21 @@ export const DataRow = Schema.Struct({
 })
 export type DataRow = typeof DataRow.Type
 
+/** A row in someone's open work: assigned to them, its status still to do or doing. */
+export const RowOpen = Schema.Struct({
+	id: Id,
+	table: Id,
+	tableTitle: Schema.String,
+	/** its first text cell, the words a person knows it by; empty when it has none */
+	name: Schema.String,
+	status: Schema.String,
+	group: Schema.Literals(["todo", "doing"]),
+})
+export type RowOpen = typeof RowOpen.Type
+
+/** The most rows one person's open work lists. */
+export const ROWS_OPEN_SHOWN = 200
+
 export const NewTable = Schema.Struct({
 	id: Id,
 	title: Title,
@@ -761,6 +776,50 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					return id
 				}),
 			),
+
+		/**
+		 * A person's open rows: assigned to them, not archived, in a table not archived, whose first
+		 * status field's choice is in to do or doing. Doing first, then to do, each newest first.
+		 */
+		openFor: (person: string): ReadonlyArray<RowOpen> => {
+			const assigned = rows(
+				sql,
+				Schema.Struct({ ...RowRow.fields, tableTitle: Schema.String, fields: Schema.String }),
+				`SELECT r.id, r.table_id AS "table", r.cells, r.schema, r.assignee, r.archived,
+					r.created_by AS createdBy, r.created_at AS createdAt, r.updated_at AS updatedAt,
+					t.title AS tableTitle, t.fields
+				FROM data_rows AS r JOIN data_tables AS t ON t.id = r.table_id
+				WHERE r.assignee = ? AND r.archived = 0 AND t.archived = 0
+				ORDER BY r.updated_at DESC, r.id LIMIT 2000`,
+				person,
+			)
+			const open = assigned.flatMap((each) => {
+				const fields = fieldsOf(each.fields)
+				const status = fields.find((field) => field.kind === "status" && !field.retired)
+				const row = shownRow(each, fields)
+				const value = status === undefined ? undefined : row.cells[status.id]
+				const group = status?.choices.find((choice) => choice.name === value)?.group
+				if (typeof value !== "string" || (group !== "todo" && group !== "doing")) {
+					return []
+				}
+				const text = fields.find((field) => field.kind === "text" && !field.retired)
+				const name = text === undefined ? "" : row.cells[text.id]
+				return [
+					{
+						id: row.id,
+						table: row.table,
+						tableTitle: each.tableTitle,
+						name: typeof name === "string" ? name : "",
+						status: value,
+						group,
+					},
+				]
+			})
+			return [
+				...open.filter((row) => row.group === "doing"),
+				...open.filter((row) => row.group === "todo"),
+			].slice(0, ROWS_OPEN_SHOWN)
+		},
 
 		/**
 		 * A table's rows a page at a time, oldest first: after the last one a page held, as its
