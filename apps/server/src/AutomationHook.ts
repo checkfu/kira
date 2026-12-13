@@ -1,5 +1,10 @@
 import type { Board } from "@kira/board/Board"
-import { AUTOMATION_HOOK_PATH, digestOf, sameDigest } from "@kira/board/HookSecret"
+import {
+	AUTOMATION_HOOK_MOST,
+	AUTOMATION_HOOK_PATH,
+	digestOf,
+	sameDigest,
+} from "@kira/board/HookSecret"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import { answer, headerOf, notFound, readDelivery } from "./SignedDoor.ts"
@@ -17,8 +22,7 @@ import { answer, headerOf, notFound, readDelivery } from "./SignedDoor.ts"
  */
 export { AUTOMATION_HOOK_PATH }
 
-/** The most an automation's delivery may weigh. */
-export const AUTOMATION_HOOK_MOST = 256 * 1024
+export { AUTOMATION_HOOK_MOST }
 
 const SHAPE = /^([^/]{1,600})\/([0-9a-f]{64})$/u
 

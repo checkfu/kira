@@ -11,6 +11,7 @@ import {
 	BOT_KEY_HEADER,
 	SIGNED_OUT_HEADER,
 } from "@kira/board/Handlers"
+import { hookAtDoor } from "@kira/board/HookSecret"
 import { dropClaims } from "@kira/board/ScreensDoor"
 import {
 	CONSENT_PATH,
@@ -259,6 +260,21 @@ const botCall = async (request: Request, env: Env) => {
 	return env.KIRA.fetch(forwarded)
 }
 
+/**
+ * A webhook handed to the workspace: its bytes and its own headers as they came (its signature
+ * is over those bytes), and nothing that names a person, an agent, a bot or an address.
+ */
+const delivered = (request: Request, path: string, env: Env) => {
+	const forwarded = new Request(new URL(path, "https://kira.internal"), request)
+	forwarded.headers.delete(ACTOR_HEADER)
+	forwarded.headers.delete(AGENT_HEADER)
+	forwarded.headers.delete(BOT_KEY_HEADER)
+	forwarded.headers.delete(APP_URL_HEADER)
+	forwarded.headers.delete("authorization")
+	forwarded.headers.delete("cookie")
+	return env.KIRA.fetch(forwarded)
+}
+
 export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext) {
 		const url = new URL(request.url)
@@ -283,6 +299,21 @@ export default {
 				return await env.KIRA.fetch(
 					new Request("https://kira.internal/api/dump", { method: "POST" }),
 				)
+			}
+			// A webhook from outside: the code host's, or an automation's. Outside services cannot
+			// sign in, so they deliver here, where no sign-in stands in front. The door checks what
+			// it can without the workspace; the workspace proves each by its own secret.
+			const hook = hookAtDoor({
+				method: request.method,
+				path: url.pathname,
+				length: request.headers.get("content-length"),
+				signed: request.headers.has("x-hub-signature-256"),
+			})
+			if (hook._tag === "Refused") {
+				return new Response(hook.words, { status: hook.status })
+			}
+			if (hook._tag === "Pass") {
+				return await delivered(clean, url.pathname, env)
 			}
 			if (url.pathname === RETURN_PATH && request.method === "GET") {
 				return await answered(clean, env, auth)
