@@ -63,9 +63,10 @@ const styles = stylex.create({
 		transitionDuration: motion.fast,
 		transitionTimingFunction: motion.ease,
 	},
+	// the tool in hand: a tint of the accent with its icon in the accent, quiet beside the drawing
 	toolOn: {
-		backgroundColor: { default: color.accent, "@media (hover: hover) and (pointer: fine)": { default: color.accent, ":hover": color.accent } },
-		color: color.accentFg,
+		backgroundColor: `color-mix(in srgb, ${color.accent} 14%, ${color.panel})`,
+		color: color.accent,
 	},
 	// on a touch screen the flyout is a whole target beside its tool, not tucked under it
 	flyout: { marginInlineStart: { default: `calc(-1 * ${space.xs})`, "@media (pointer: coarse)": 0 }, width: { default: 16, "@media (pointer: coarse)": "auto" } },

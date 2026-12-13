@@ -21,9 +21,14 @@ export type ArrangeAction =
 	| "duplicate" | "delete" | "group" | "ungroup" | "lock" | "library"
 
 const styles = stylex.create({
-	panel: { width: 212, maxHeight: "100%", gap: space.sm },
-	row: { display: "grid", gap: space.xs },
+	panel: { width: 212, maxHeight: "100%", gap: space.lg },
+	row: { display: "grid", gap: space.sm },
+	// colors sit close, as one palette; choices stand apart, each a tile of its own
 	options: { display: "flex", flexWrap: "wrap", gap: space.xxs },
+	choices: { display: "flex", flexWrap: "wrap", gap: space.md },
+	// the thumb at either end stays inside the panel
+	slider: { paddingInline: space.md },
+	headed: { display: "flex", justifyContent: "space-between" },
 	swatch: {
 		display: "grid",
 		placeItems: "center",
@@ -47,8 +52,8 @@ const styles = stylex.create({
 	option: {
 		display: "grid",
 		placeItems: "center",
-		width: density.control,
-		height: density.control,
+		width: density.field,
+		height: density.field,
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: corner.control,
@@ -60,7 +65,8 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 		scale: { default: 1, ":active": motion.press },
 	},
-	optionOn: { backgroundColor: { default: color.selected, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.selected } }, color: color.accent, boxShadow: `inset 0 0 0 ${stroke.hairline} ${color.accent}` },
+	// the picked one is tinted with the accent, its icon in the accent: no ring
+	optionOn: { backgroundColor: `color-mix(in srgb, ${color.accent} 14%, ${color.panel})`, color: color.accent },
 	word: { width: "auto", paddingInline: space.sm },
 })
 
@@ -84,10 +90,10 @@ export interface StylePanelOptions<M> {
 export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) => {
 	const v = options.value
 	const r = options.rows
-	const row = <C extends View.Input<M, unknown>>(key: string, label: string, children: C) =>
+	const row = <C extends View.Input<M, unknown>>(key: string, label: string, children: C, palette = false) =>
 		h.div.key(key).attrs(sx(styles.row)).children(
 			h.p.attrs({ id: `wb-style-${key}`, ...sx(chrome.heading) }).children(label),
-			h.div.attrs({ role: "radiogroup", "aria-labelledby": `wb-style-${key}`, ...sx(styles.options) }).children(children),
+			h.div.attrs({ role: "radiogroup", "aria-labelledby": `wb-style-${key}`, ...sx(palette ? styles.options : styles.choices) }).children(children),
 		)
 	const swatch = (name: string, value: string | null, current: string | null, pick: StylePick) => {
 		const on = value === null ? current === null : same(value, current)
@@ -112,17 +118,17 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 	]
 	const n = options.selected
 	return h.div.attrs({ role: "group", "aria-label": "Style", "data-style-panel": "", ...sx(chrome.panel, styles.panel, options.style) }).children(
-		r.stroke && row("stroke", "Stroke", strokeColors.map((c) => swatch(c.name, c.color, v.stroke, { _tag: "stroke", color: c.color }))),
+		r.stroke && row("stroke", "Stroke", strokeColors.map((c) => swatch(c.name, c.color, v.stroke, { _tag: "stroke", color: c.color })), true),
 		r.background && row("background", "Background", [
 			swatch("Transparent", null, v.fill, { _tag: "background", color: null }),
 			...backgroundColors.map((c) => swatch(c.name, c.color, v.fill, { _tag: "background", color: c.color })),
-		]),
+		], true),
 		r.background && v.fill !== null && row("fill", "Fill", [
 			option("hachure", "Hachure", v.fillStyle === "hachure", { _tag: "fillStyle", fillStyle: "hachure" }, "hachure"),
 			option("cross", "Cross-hatch", v.fillStyle === "cross-hatch", { _tag: "fillStyle", fillStyle: "cross-hatch" }, "cross"),
 			option("solid", "Solid", (v.fillStyle ?? "solid") === "solid", { _tag: "fillStyle", fillStyle: "solid" }, "solid"),
 		]),
-		r.sticky && row("note", "Note color", stickyColors.map((c) => swatch(c.name, c.color, v.sticky, { _tag: "sticky", color: c.color }))),
+		r.sticky && row("note", "Note color", stickyColors.map((c) => swatch(c.name, c.color, v.sticky, { _tag: "sticky", color: c.color })), true),
 		r.strokeWidth && row("width", "Stroke width", strokeWidths.map((w) =>
 			option(`w${w.value}`, w.label, v.strokeWidth === w.value, { _tag: "strokeWidth", width: w.value }, { text: w.value === 2 ? "—" : w.value === 4 ? "━" : "▬" }))),
 		r.dash && row("dash", "Stroke style", [
@@ -153,26 +159,29 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 			option("center", "Center", v.align === "center", { _tag: "align", align: "center" }, "textCenter"),
 			option("right", "Right", v.align === "right", { _tag: "align", align: "right" }, "textRight"),
 		]),
-		r.any && h.div.key("opacity").attrs(sx(styles.row)).children(Slider(h, {
+		// named as every other row is; the slider keeps the name for a screen reader
+		r.any && h.div.key("opacity").attrs(sx(styles.row)).children(h.p.attrs({ "aria-hidden": "true", ...sx(chrome.heading, styles.headed) }).children(h.span.children("Opacity"), h.span.children(`${Math.round((v.opacity ?? 1) * 100)}%`)), h.div.attrs(sx(styles.slider)).children(Slider(h, {
 			key: "opacity",
 			label: "Opacity",
+			hideLabel: true,
+			showValue: false,
 			value: Math.round((v.opacity ?? 1) * 100),
 			min: 0,
 			max: 100,
 			step: 10,
 			format: (x) => `${x}%`,
 			onMove: (x) => options.onChange({ _tag: "opacity", opacity: x / 100 }, "opacity"),
-		})),
+		}))),
 		n > 0 && h.div.key("layers").attrs(sx(styles.row)).children(
 			h.p.attrs(sx(chrome.heading)).children("Layers"),
-			h.div.attrs({ role: "group", "aria-label": "Layers", ...sx(styles.options) }).children(
+			h.div.attrs({ role: "group", "aria-label": "Layers", ...sx(styles.choices) }).children(
 				action("back", "Send to back", "back"), action("backward", "Send backward", "backward"),
 				action("forward", "Bring forward", "forward"), action("front", "Bring to front", "front"),
 			),
 		),
 		n > 1 && h.div.key("align").attrs(sx(styles.row)).children(
 			h.p.attrs(sx(chrome.heading)).children("Align"),
-			h.div.attrs({ role: "group", "aria-label": "Align", ...sx(styles.options) }).children(
+			h.div.attrs({ role: "group", "aria-label": "Align", ...sx(styles.choices) }).children(
 				action("left", "Align left", "alignLeft"), action("hcenter", "Center horizontally", "alignCenterH"), action("right", "Align right", "alignRight"),
 				n > 2 && action("distribute-x", "Distribute horizontally", "distributeH"),
 				action("top", "Align top", "alignTop"), action("vcenter", "Center vertically", "alignCenterV"), action("bottom", "Align bottom", "alignBottom"),
@@ -181,7 +190,7 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 		),
 		n > 0 && h.div.key("actions").attrs(sx(styles.row)).children(
 			h.p.attrs(sx(chrome.heading)).children("Actions"),
-			h.div.attrs({ role: "group", "aria-label": "Actions", ...sx(styles.options) }).children(
+			h.div.attrs({ role: "group", "aria-label": "Actions", ...sx(styles.choices) }).children(
 				action("duplicate", "Duplicate", "duplicate"),
 				action("delete", "Delete", "trash"),
 				n > 1 && action("group", "Group", "group"),

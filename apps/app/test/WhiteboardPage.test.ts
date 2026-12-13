@@ -1,7 +1,7 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { ToastProvider } from "effect/ui/kit"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -28,9 +28,8 @@ const File = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () =>
+						Toaster(h, {
+							children: [
 								h.div.children(
 									DocsSidebar(h, {
 										key: "whiteboards",
@@ -38,6 +37,7 @@ const File = Html.component({
 									}),
 									WhiteboardPage(h, { key: "page", props: { id: "w" } }),
 								),
+							],
 						}),
 				}),
 		}),
@@ -100,6 +100,24 @@ describe("a whiteboard's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "File" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.docs.get("w")?.title, "Launch plan")
+	})
+
+	// on a phone the board keeps its top clear, so a picture of it is saved from File
+	it("offers a picture of the board in File, as its picture buttons do", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "File" }))
+			// with something drawn, both are there to pick (a browser draws the picture itself)
+			for (const name of ["Save as picture", "Copy as picture"]) {
+				yield* page
+					.expect(
+						HtmlLocator.role("menuitem", { name }).pipe(Locator.and(Locator.attr("aria-disabled"))),
+					)
+					.toBeAbsent()
+				yield* page.expect(HtmlLocator.role("menuitem", { name })).toExist()
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("keeps its name when the field is left empty or Escape is pressed", async () => {
