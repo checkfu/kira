@@ -12,11 +12,12 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 import { GetMe, prefixShown, SetStar, StarsOf, settledAs } from "./Kira.ts"
 import { projectStatusField } from "./ProjectPickers.ts"
-import { projectHref, issueHref } from "./routes.ts"
+import { docHref, projectHref, issueHref } from "./routes.ts"
 import { issueKey } from "./Issue.ts"
 import { statusField } from "./fields.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { NotLoaded } from "./NotLoaded.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 
 const starredOf = (stars: AsyncResult.AsyncResult<ReadonlyArray<Starred>, unknown>) =>
 	Option.getOrElse(AsyncResult.value(stars), (): ReadonlyArray<Starred> => [])
@@ -122,11 +123,18 @@ export const StarredLinks = Html.component({
 		const linkOf = (star: Starred) => {
 			const { number } = star
 			const href =
-				number === null ? projectHref(star.id) : issueHref(prefix, { number, title: star.title })
-			// a status mark from the record's own status field, a ring for either type
-			const glyph = (star.type === "project" ? projectStatusField : statusField).options?.find(
-				(option) => option.value === star.status,
-			)?.glyph
+				star.type === "doc"
+					? docHref(star.id)
+					: number === null
+						? projectHref(star.id)
+						: issueHref(prefix, { number, title: star.title })
+			// a status mark from the record's own status field, a ring for either type; a doc has none
+			const glyph =
+				star.type === "doc"
+					? undefined
+					: (star.type === "project" ? projectStatusField : statusField).options?.find(
+							(option) => option.value === star.status,
+						)?.glyph
 			const current = h.props.current === href
 			return h.a
 				.key(`${star.type}:${star.id}`)
@@ -137,8 +145,12 @@ export const StarredLinks = Html.component({
 					...sx(styles.link, current && styles.current),
 				})
 				.children(
-					glyph === undefined ? null : GlyphView(h, glyph, 14),
-					h.span.attrs(sx(styles.label)).children(star.title),
+					star.type === "doc"
+						? FrameIcon(h, "doc", 14)
+						: glyph === undefined
+							? null
+							: GlyphView(h, glyph, 14),
+					h.span.attrs(sx(styles.label)).children(star.title || "Untitled"),
 				)
 		}
 		const part = (name: string, these: ReadonlyArray<Starred>) =>
