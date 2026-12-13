@@ -126,6 +126,15 @@ export const CHATS_LISTED = 300
 export const ChatStanding = Schema.Literals(["working", "waiting", "idle"])
 export type ChatStanding = typeof ChatStanding.Type
 
+/** A teammate's key the server has to make on the host: whose, and the bot's name and door. */
+export const KeyWanted = Schema.Struct({
+	bot: BotId,
+	person: Email,
+	name: Schema.String,
+	door: Schema.NullOr(Schema.String),
+})
+export type KeyWanted = typeof KeyWanted.Type
+
 export const BotChat = Schema.Struct({
 	id: ChatId,
 	bot: BotId,
@@ -640,11 +649,11 @@ export const makeHostedBots = (
 		 * Teammates' door keys still to make on the host, oldest first: a key and a vault each, for a
 		 * shared bot the host has made. The server's work, as `work` is for bots.
 		 */
-		keysWanted: (take: number): ReadonlyArray<{ readonly bot: string; readonly person: string }> =>
+		keysWanted: (take: number): ReadonlyArray<KeyWanted> =>
 			rows(
 				sql,
-				Schema.Struct({ bot: BotId, person: Email }),
-				`SELECT k.bot, k.person FROM hosted_bot_keys k JOIN hosted_bots h ON h.bot = k.bot
+				KeyWanted,
+				`SELECT k.bot, k.person, h.name, h.door FROM hosted_bot_keys k JOIN hosted_bots h ON h.bot = k.bot
 				JOIN bots b ON b.id = k.bot
 				WHERE k.key_digest IS NULL AND k.failure IS NULL AND h.shared = 1 AND b.connected = 1
 					AND h.agent IS NOT NULL
@@ -665,14 +674,30 @@ export const makeHostedBots = (
 			beat()
 		},
 
-		/** The host would not make a teammate's key: their chats say why until it is tried again. */
-		keyFailed: (bot: string, person: string, why: string) => {
-			sql.run(
-				"UPDATE hosted_bot_keys SET failure = ? WHERE bot = ? AND person = ? AND key_digest IS NULL",
-				why,
-				bot,
-				emailOf(person),
-			)
+		/**
+		 * The host would not make a teammate's key: their waiting chats say why, and trying one
+		 * again (`retryChat`) asks for the key again.
+		 */
+		keyFailed: (bot: string, person: string, why: string, at: number) => {
+			sql.atomically(() => {
+				sql.run(
+					"UPDATE hosted_bot_keys SET failure = ? WHERE bot = ? AND person = ? AND key_digest IS NULL",
+					why.slice(0, 500),
+					bot,
+					emailOf(person),
+				)
+				// only a teammate's chats, that wait on this key: never its person's own
+				sql.run(
+					`UPDATE code_sessions SET failure = ?1, updated_at = ?2
+					WHERE bot = ?3 AND owner = ?4 AND checkfu IS NULL AND failure IS NULL AND archived = 0
+						AND EXISTS (SELECT 1 FROM hosted_bot_keys k
+							WHERE k.bot = ?3 AND k.person = ?4 AND k.key_digest IS NULL)`,
+					why.slice(0, 500),
+					at,
+					bot,
+					emailOf(person),
+				)
+			})
 			beat()
 		},
 
@@ -900,11 +925,19 @@ export const makeHostedBots = (
 			if (found === undefined || found.person !== emailOf(actor.by)) {
 				throw refusal("NotFound")
 			}
-			sql.run(
-				"UPDATE code_sessions SET failure = NULL, updated_at = ? WHERE id = ? AND bot IS NOT NULL",
-				actor.at,
-				id,
-			)
+			sql.atomically(() => {
+				sql.run(
+					"UPDATE code_sessions SET failure = NULL, updated_at = ? WHERE id = ? AND bot IS NOT NULL",
+					actor.at,
+					id,
+				)
+				// a teammate's chat that waited on their key asks for it again
+				sql.run(
+					"UPDATE hosted_bot_keys SET failure = NULL WHERE bot = ? AND person = ? AND key_digest IS NULL",
+					found.bot,
+					found.person,
+				)
+			})
 		},
 		/**
 		 * How its bot stands, as the feed last said: rows show it without opening the chat. Only of

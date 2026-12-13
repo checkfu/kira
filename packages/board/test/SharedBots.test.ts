@@ -47,6 +47,10 @@ const sharing = (keyed = true, sql: Sql = memory()) => {
 	return board
 }
 
+/** The keys the server is asked to make: whose, for which bot. */
+const wanted = (board: Board, take: number) =>
+	board.hosted.keysWanted(take).map(({ bot, person }) => ({ bot, person }))
+
 const refusedAs = (work: () => void): string => {
 	try {
 		work()
@@ -59,14 +63,14 @@ const refusedAs = (work: () => void): string => {
 describe("a shared bot's keys", () => {
 	it("asks for a teammate's key at their first chat, and a teammate's key opens the door for them alone", () => {
 		const board = sharing(false)
-		assert.deepStrictEqual(board.hosted.keysWanted(10), [{ bot: MAX, person: BEN }])
+		assert.deepStrictEqual(wanted(board, 10), [{ bot: MAX, person: BEN }])
 		// no key yet: their chat waits, and never starts on its person's
 		assert.deepStrictEqual(
 			board.hosted.unstarted(10).map((one) => one.chat.id),
 			[],
 		)
 		board.hosted.keyMade(MAX, BEN, { vault: "vlt_ben", keyDigest: "digest_ben" })
-		assert.deepStrictEqual(board.hosted.keysWanted(10), [])
+		assert.deepStrictEqual(wanted(board, 10), [])
 		assert.deepStrictEqual(board.hosted.byKey("digest_ben"), { bot: MAX, person: BEN })
 		assert.deepStrictEqual(board.hosted.byKey("digest_ada"), { bot: MAX, person: ADA })
 		assert.isTrue(board.bots.signedIn(BEN, MAX))
@@ -77,6 +81,16 @@ describe("a shared bot's keys", () => {
 			board.readerOf({ by: MAX, kind: "agent", for: BEN, door: "mcp", at: 6 }),
 			MAX,
 		)
+	})
+
+	it("says on a teammate's waiting chat why their key wasn't made, and asks again on a retry", () => {
+		const board = sharing(false)
+		board.hosted.keyFailed(MAX, BEN, "The host answered: no room", 6)
+		assert.strictEqual(board.hosted.chat(CHAT)?.failure, "The host answered: no room")
+		assert.deepStrictEqual(wanted(board, 10), [])
+		board.hosted.retryChat(CHAT, ben(7))
+		assert.strictEqual(board.hosted.chat(CHAT)?.failure, null)
+		assert.deepStrictEqual(wanted(board, 10), [{ bot: MAX, person: BEN }])
 	})
 
 	it("starts a teammate's chat on the host with their vault only, never its person's", () => {
@@ -119,7 +133,7 @@ describe("a shared bot's keys", () => {
 			),
 			"NotYours",
 		)
-		assert.deepStrictEqual(board.hosted.keysWanted(10), [])
+		assert.deepStrictEqual(wanted(board, 10), [])
 	})
 
 	it("gives a teammate back a new key at their next chat, never the old one", () => {
@@ -130,9 +144,9 @@ describe("a shared bot's keys", () => {
 		// back, but no key until they chat again, and the old one opens nothing
 		assert.strictEqual(board.hosted.byKey("digest_ben"), undefined)
 		assert.isFalse(board.bots.signedIn(BEN, MAX))
-		assert.deepStrictEqual(board.hosted.keysWanted(13), [])
+		assert.deepStrictEqual(wanted(board, 13), [])
 		board.hosted.startChat({ id: "chat_0123456789ae", bot: MAX, text: "Back" }, ben(13))
-		assert.deepStrictEqual(board.hosted.keysWanted(14), [{ bot: MAX, person: BEN }])
+		assert.deepStrictEqual(wanted(board, 14), [{ bot: MAX, person: BEN }])
 		board.hosted.keyMade(MAX, BEN, { vault: "vlt_ben_2", keyDigest: "digest_ben_2" })
 		assert.deepStrictEqual(board.hosted.byKey("digest_ben_2"), { bot: MAX, person: BEN })
 		assert.strictEqual(board.hosted.byKey("digest_ben"), undefined)
@@ -158,7 +172,7 @@ describe("a shared bot's keys", () => {
 			// disconnected with its person: there is no bot to chat with
 			"NotFound",
 		)
-		assert.deepStrictEqual(board.hosted.keysWanted(12), [])
+		assert.deepStrictEqual(wanted(board, 12), [])
 		assert.deepStrictEqual(board.hosted.chatsOf(BEN), [])
 	})
 

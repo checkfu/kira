@@ -1,6 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
-import type { HostedBotWork, UnstartedChat } from "@kira/board/HostedBots"
+import type { HostedBotWork, KeyWanted, UnstartedChat } from "@kira/board/HostedBots"
 import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
@@ -20,6 +20,10 @@ const failureOf = (error: { readonly _tag: string; readonly message?: string }) 
 		: error._tag === "TimeoutError"
 			? "The host didn't answer in time."
 			: "The host couldn't be reached."
+
+/** What a bot, or a teammate's key to one, says when Kira can't tell where its door is. */
+const NO_DOOR =
+	"Kira couldn't tell where its door is, so the bot has no way back in. Make it from the deployed app."
 
 /** What its person is told when the host's answer could not be kept: a fault of Kira's, not the host's. */
 export const UNKEPT = "Kira couldn't keep what the host answered. Try again."
@@ -57,7 +61,9 @@ const orRecorded =
  */
 export const makeBotTending = (
 	board: Board,
-	checkfu: Pick<Checkfu, "makeBot" | "updateBot" | "startChat"> | undefined,
+	checkfu:
+		| Pick<Checkfu, "makeBot" | "updateBot" | "startChat" | "makeTeammateKey" | "dropVault">
+		| undefined,
 	later: (work: Effect.Effect<void>) => void,
 	after: Effect.Effect<void> = Effect.void,
 ) => {
@@ -83,11 +89,7 @@ export const makeBotTending = (
 			}
 			if (work.door === null) {
 				const at = yield* Clock.currentTimeMillis
-				board.hosted.failed(
-					id,
-					"Kira couldn't tell where its door is, so the bot has no way back in. Make it from the deployed app.",
-					at,
-				)
+				board.hosted.failed(id, NO_DOOR, at)
 				return
 			}
 			// 32 random bytes, marked as a bot's key; the board keeps the digest of the key as sent
@@ -106,6 +108,50 @@ export const makeBotTending = (
 			),
 			orRecorded(`bots: tending ${work.bot.id} died`, (why, at) =>
 				board.hosted.failed(work.bot.id, why, at),
+			),
+		)
+
+	/**
+	 * A teammate's key to a bot its person shares, made like the bot's own: a fresh key in a vault
+	 * of the teammate's on the host, its digest on the board. The host sees a digest of the
+	 * teammate's address, never the address.
+	 */
+	const makeKey = (wanted: KeyWanted): Effect.Effect<boolean> =>
+		Effect.gen(function* () {
+			if (wanted.door === null) {
+				const at = yield* Clock.currentTimeMillis
+				board.hosted.keyFailed(wanted.bot, wanted.person, NO_DOOR, at)
+				return
+			}
+			const key = `kbt_${(yield* newHookSecret).secret}`
+			const keyDigest = yield* digestOf(key)
+			const teammate = (yield* digestOf(wanted.person)).slice(0, 16)
+			const vault = yield* checkfu
+				.makeTeammateKey({ kiraId: wanted.bot, name: wanted.name }, teammate, wanted.door, key)
+				.pipe(Effect.timeout(ASK_FOR))
+			board.hosted.keyMade(wanted.bot, wanted.person, { vault, keyDigest })
+		}).pipe(
+			Effect.catch((error) =>
+				Effect.flatMap(Clock.currentTimeMillis, (at) =>
+					Effect.sync(() =>
+						board.hosted.keyFailed(wanted.bot, wanted.person, failureOf(error), at),
+					),
+				),
+			),
+			orRecorded(`bots: a teammate's key to ${wanted.bot} died`, (why, at) =>
+				board.hosted.keyFailed(wanted.bot, wanted.person, why, at),
+			),
+		)
+
+	/** A vault whose key went with what it stood on: deleted on the host, then let go here. */
+	const dropVault = (vault: string): Effect.Effect<boolean> =>
+		checkfu.dropVault(vault).pipe(
+			Effect.timeout(ASK_FOR),
+			Effect.andThen(Effect.sync(() => board.hosted.vaultDropped(vault))),
+			Effect.as(true),
+			// the host down: the vault stays queued, and is asked about at the next change
+			Effect.catch((error) =>
+				Effect.as(Effect.logWarning(`bots: dropping a vault: ${failureOf(error)}`), false),
 			),
 		)
 
@@ -142,6 +188,12 @@ export const makeBotTending = (
 			...board.hosted
 				.unstarted(BOTS_A_TEND)
 				.map((waiting) => [`chat:${waiting.chat.id}`, startChat(waiting)] as const),
+			...board.hosted
+				.keysWanted(BOTS_A_TEND)
+				.map((wanted) => [`key:${wanted.bot}:${wanted.person}`, makeKey(wanted)] as const),
+			...board.hosted
+				.vaultsGone(BOTS_A_TEND)
+				.map((vault) => [`vault:${vault}`, dropVault(vault)] as const),
 		]
 			.filter(([key]) => !busy.has(key))
 			.slice(0, Math.max(0, BOTS_A_TEND - busy.size))

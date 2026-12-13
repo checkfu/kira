@@ -39,6 +39,8 @@ const MOVES = {
 	attach: ({ hosted }) => hosted.attach(CHAT, "run_2", 30),
 	failChat: ({ hosted }) => hosted.failChat(CHAT, "No again", 30),
 	retryChat: ({ hosted }) => hosted.retryChat(CHAT, ada(30)),
+	// named for the chat's own person, the bot's: they have no key to fail, so it is never theirs
+	keyFailed: ({ hosted }) => hosted.keyFailed(MAX, ADA, "No key", 30),
 	"stood working": ({ hosted }) => hosted.stood(CHAT, "working", 30),
 	"stood waiting": ({ hosted }) => hosted.stood(CHAT, "waiting", 30),
 	"stood idle": ({ hosted }) => hosted.stood(CHAT, "idle", 30),
@@ -52,7 +54,15 @@ type Move = keyof typeof MOVES
  * Every method the board's bots have moves a chat's life and is in the table, or is here for not
  * doing so. A new method fails to compile at `EVERY_METHOD` until it is put in one of the two.
  */
-const MOVED_BY = ["attach", "failChat", "retryChat", "stood", "touched", "startChat"] as const
+const MOVED_BY = [
+	"attach",
+	"failChat",
+	"retryChat",
+	"keyFailed",
+	"stood",
+	"touched",
+	"startChat",
+] as const
 const NOT_MOVES = {
 	get: "a read of a bot",
 	life: "a read: where a bot is",
@@ -79,7 +89,6 @@ const NOT_MOVES = {
 	sharedWith: "a read: the bots teammates share",
 	keysWanted: "a read: teammates' keys the server has to make",
 	keyMade: "a teammate's door key was made: their key's own life, not the bot's or a chat's",
-	keyFailed: "a teammate's key wasn't made: their key's own life, not the bot's or a chat's",
 	vaultsGone: "a read: host vaults of keys that went",
 	vaultDropped: "a chore done on the host",
 	teammate: "a read: whether a person is a teammate of a bot",
@@ -143,6 +152,7 @@ const TABLE = {
 		attach: "Working",
 		failChat: "NotStarted",
 		retryChat: "Starting",
+		keyFailed: "Starting",
 		"stood working": "Starting",
 		"stood waiting": "Starting",
 		"stood idle": "Starting",
@@ -153,6 +163,7 @@ const TABLE = {
 		attach: "Working",
 		failChat: "NotStarted",
 		retryChat: "Starting",
+		keyFailed: "NotStarted",
 		"stood working": "NotStarted",
 		"stood waiting": "NotStarted",
 		"stood idle": "NotStarted",
@@ -163,6 +174,7 @@ const TABLE = {
 		attach: "Working",
 		failChat: "Working",
 		retryChat: "Working",
+		keyFailed: "Working",
 		"stood working": "Working",
 		"stood waiting": "Waiting",
 		"stood idle": "Resting",
@@ -173,6 +185,7 @@ const TABLE = {
 		attach: "Waiting",
 		failChat: "Waiting",
 		retryChat: "Waiting",
+		keyFailed: "Waiting",
 		"stood working": "Working",
 		"stood waiting": "Waiting",
 		"stood idle": "Resting",
@@ -183,6 +196,7 @@ const TABLE = {
 		attach: "Resting",
 		failChat: "Resting",
 		retryChat: "Resting",
+		keyFailed: "Resting",
 		"stood working": "Working",
 		"stood waiting": "Waiting",
 		"stood idle": "Resting",
