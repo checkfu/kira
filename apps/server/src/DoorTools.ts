@@ -326,7 +326,7 @@ export const doorHandlers = (
 	/** The host said the run is over: kept as the feed keeps it. Already said, nothing changes. */
 	const ended = (id: string, at: number) => {
 		try {
-			board.code.finished(id, at)
+			board.code.finished(id, at, "finished")
 		} catch (error) {
 			if (!isRefused(error)) {
 				throw error

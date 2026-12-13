@@ -17,6 +17,7 @@ const session = (id: string, over: Partial<CodeSessionListed> = {}): CodeSession
 	life: { _tag: "Hosted", run: "run", ended: false, standing: "working" },
 	askedIn: "m1",
 	issue: null,
+	endedWhy: null,
 	archived: false,
 	createdAt: 1,
 	updatedAt: 1,

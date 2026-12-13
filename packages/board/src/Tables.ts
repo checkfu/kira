@@ -1559,4 +1559,9 @@ CREATE TABLE standing_uses (
 );
 CREATE INDEX standing_uses_of ON standing_uses (standing, at);
 `,
+	`
+-- Why a session ended, said once when it does: finished, failed, stopped, at_budget, timed_out
+-- or refused. Null before it ends, and for one that ended before this was kept.
+ALTER TABLE code_sessions ADD COLUMN ended_why TEXT;
+`,
 ]
