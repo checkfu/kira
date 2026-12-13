@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { DOC_BLOCKS } from "../src/DocBlocks.ts"
-import { fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
+import { blockShortcut, fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
 import type { BlockType } from "../src/ui/uicontext/components/Blocks.ts"
 
 // A doc's text is kept as markdown and edited as blocks. Whatever the editor may hold has to
@@ -56,5 +56,45 @@ describe("the blocks a doc may hold", () => {
 		assert.strictEqual(toMarkdown(fromMarkdown(written)), written)
 		// and a second save of what was loaded writes the very same text: no drift
 		assert.strictEqual(toMarkdown(fromMarkdown(toMarkdown(fromMarkdown(written)))), written)
+	})
+})
+
+describe("what typing makes in a doc", () => {
+	const allowed = new Set<BlockType>(DOC_BLOCKS)
+	/** The block a line typed at the start of an empty paragraph turns into, or null for none. */
+	const typed = (line: string) => {
+		const edit = blockShortcut(
+			[{ id: "b", type: "paragraph", content: [{ text: line }] }],
+			{ block: "b", offset: line.length },
+			() => "n",
+			allowed,
+		)
+		return edit === null ? null : (edit.blocks[0]?.type ?? null)
+	}
+
+	it("turns every shortcut into a block the doc can keep, or leaves the words as typed", () => {
+		for (const line of [
+			"# ",
+			"## ",
+			"- ",
+			"* ",
+			"1. ",
+			"[] ",
+			"[x] ",
+			"> ",
+			"|> ",
+			'" ',
+			"! ",
+			"```",
+			"---",
+		]) {
+			const type = typed(line)
+			assert.ok(type === null || allowed.has(type), `${JSON.stringify(line)} made ${type}`)
+		}
+	})
+
+	it("reads > as markdown does: a quote, which comes back as one", () => {
+		assert.strictEqual(typed("> "), "quote")
+		assert.strictEqual(typed("|> "), null)
 	})
 })

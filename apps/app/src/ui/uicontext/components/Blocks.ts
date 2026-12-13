@@ -1230,23 +1230,24 @@ export const hiddenBlocks = (blocks: ReadonlyArray<Block>): ReadonlySet<string> 
 // Markdown shortcuts, as you type
 // ---------------------------------------------------------------------------
 
-const prefixes: ReadonlyArray<readonly [string, BlockType, Partial<Block>?]> = [
-	["#", "heading1"],
-	["##", "heading2"],
-	["###", "heading3"],
-	["-", "bulleted"],
-	["*", "bulleted"],
-	["+", "bulleted"],
-	["1.", "numbered"],
-	["1)", "numbered"],
-	["[]", "todo", { checked: false }],
-	["[ ]", "todo", { checked: false }],
-	["[x]", "todo", { checked: true }],
-	// `>` folds (a toggle), `"` quotes
-	[">", "toggle"],
-	["|>", "toggle"],
-	['"', "quote"],
-	["!", "callout"],
+/** Each prefix, the blocks it makes in order of choice (the first the editor allows), and what it sets. */
+const prefixes: ReadonlyArray<readonly [string, ReadonlyArray<BlockType>, Partial<Block>?]> = [
+	["#", ["heading1"]],
+	["##", ["heading2"]],
+	["###", ["heading3"]],
+	["-", ["bulleted"]],
+	["*", ["bulleted"]],
+	["+", ["bulleted"]],
+	["1.", ["numbered"]],
+	["1)", ["numbered"]],
+	["[]", ["todo"], { checked: false }],
+	["[ ]", ["todo"], { checked: false }],
+	["[x]", ["todo"], { checked: true }],
+	// `>` folds (a toggle), or quotes where there are no toggles, as markdown reads it; `"` quotes
+	[">", ["toggle", "quote"]],
+	["|>", ["toggle"]],
+	['"', ["quote"]],
+	["!", ["callout"]],
 ]
 
 /**
@@ -1258,7 +1259,10 @@ export const blockShortcut = (
 	blocks: ReadonlyArray<Block>,
 	caret: Point,
 	makeId: MakeId = newBlockId,
+	/** the blocks the editor may hold (a doc kept as markdown holds fewer); a shortcut to another stays text */
+	allowed?: ReadonlySet<BlockType>,
 ): Edit | null => {
+	const may = (type: BlockType) => allowed === undefined || allowed.has(type)
 	const index = indexOf(blocks, caret.block)
 	const block = blocks[index]
 	if (block === undefined || block.type === "code" || !isTextBlock(block)) return null
@@ -1267,6 +1271,7 @@ export const blockShortcut = (
 	if (before === "```" || before === "---") {
 		// on a line of text, or at the start of a list item (an empty bullet becomes the code or the rule)
 		if (block.type !== "paragraph" && !isListLike(block.type)) return null
+		if (!may(before === "```" ? "code" : "divider")) return null
 		const rest = slice(block.content, caret.offset)
 		if (before === "```") {
 			const code = makeBlock(block.id, "code", rest, { indent: block.indent, column: block.column })
@@ -1281,8 +1286,9 @@ export const blockShortcut = (
 	if (!before.endsWith(" ")) return null
 	const marker = before.slice(0, -1)
 	const match = prefixes.find(([p]) => p === marker)
-	if (match === undefined) return null
-	const [, type, extra] = match
+	const type = match?.[1].find(may)
+	if (match === undefined || type === undefined) return null
+	const extra = match[2]
 	// only text turns into a block; a list item can become a different list or a heading
 	if (block.type !== "paragraph" && !(isListLike(block.type) && type !== block.type)) return null
 	const { checked: _c, collapsed: _t, toggle: _f, ...rest } = block

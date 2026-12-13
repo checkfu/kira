@@ -78,7 +78,7 @@ import {
 	withChildren,
 	chosenBlocks,
 	topmostOf,
-	type BlockType,
+	BlockType,
 	type Heading,
 	headingsOf,
 	columnRuns,
@@ -155,6 +155,8 @@ export const EditorArgs = /* @__PURE__ */ Schema.Struct({
 	trigger: Schema.NullOr(Trigger),
 	slash: Schema.Boolean,
 	mentions: Schema.Boolean,
+	/** the block types this editor may hold, where it holds fewer than all: a typed shortcut makes no other */
+	blockTypes: Schema.optional(Schema.Array(BlockType)),
 	/** a selection to put back, once per nonce (after a menu or toolbar edit); `slash` opens the block menu at it */
 	select: Schema.NullOr(Schema.Struct({ range: Range, nonce: Schema.Number, slash: Schema.optional(Schema.Boolean), cell: Schema.optional(Schema.Struct({ row: Schema.Number, column: Schema.Number })) })),
 	/** a range kept highlighted while focus is elsewhere */
@@ -2202,7 +2204,10 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		// Markdown shortcuts
 		const caret = selection !== null && isCollapsed(selection) ? selection.anchor : null
 		if (inputType === "insertText" && data !== null && caret !== null) {
-			const blockEdit = data === " " || data === "`" || data === "-" ? blockShortcut(doc, caret) : null
+			const blockEdit =
+				data === " " || data === "`" || data === "-"
+					? blockShortcut(doc, caret, undefined, args.blockTypes === undefined ? undefined : new Set(args.blockTypes))
+					: null
 			const inlineEdit = blockEdit === null && "*_~`$".includes(data) ? inlineShortcut(doc, caret) : null
 			const shortcut = blockEdit ?? inlineEdit
 			if (shortcut !== null) {
@@ -3095,7 +3100,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			if (sel !== null) rearrange(duplicateBlocks(doc, idsIn(doc, sel)).blocks, "duplicate")
 			return
 		}
-		const digit = event.altKey ? typeByDigit.get(event.code) : undefined
+		const keyed = event.altKey ? typeByDigit.get(event.code) : undefined
+		// a block this editor can't hold (a toggle in a doc kept as markdown) is no key's to make
+		const digit = keyed !== undefined && (args.blockTypes === undefined || args.blockTypes.includes(keyed)) ? keyed : undefined
 		if (digit !== undefined) {
 			event.preventDefault()
 			return turnInto(digit)
