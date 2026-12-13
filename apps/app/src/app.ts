@@ -22,7 +22,6 @@ import { AutomationPage } from "./AutomationPage.ts"
 import { AutomationsPage } from "./AutomationsPage.ts"
 import { ChatPage } from "./ChatPage.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
-import { CodeMachinesPage } from "./CodeMachinesPage.ts"
 import { CodeReviewsPage } from "./CodeReviewsPage.ts"
 import { ErrorPage } from "./ErrorPage.ts"
 import { ErrorsPage } from "./ErrorsPage.ts"
@@ -167,7 +166,6 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	CodeFromMessage: "code",
 	CodeFromIssue: "code",
 	CodeSession: "code",
-	CodeMachines: "code",
 	CodeReviews: "code",
 	Errors: "code",
 	Deploys: "code",
@@ -340,8 +338,6 @@ export const app = createApp({
 				return ErrorsPage(h, { key: "errors", props: {} })
 			case "Error":
 				return ErrorPage(h, { key: `error:${route.params.id}`, props: { id: route.params.id } })
-			case "CodeMachines":
-				return CodeMachinesPage(h, { key: "code-machines", props: {} })
 			case "CodeReviews":
 				return CodeReviewsPage(h, { key: "code-reviews", props: {} })
 			case "CodeSession":
@@ -427,7 +423,6 @@ export const app = createApp({
 									route._tag === "CodeInProject" ||
 									route._tag === "CodeFromMessage" ||
 									route._tag === "CodeFromIssue",
-								machines: route._tag === "CodeMachines",
 								reviews: route._tag === "CodeReviews",
 								errors: route._tag === "Errors" || route._tag === "Error",
 								deploys: route._tag === "Deploys",
