@@ -18,6 +18,30 @@ export type Change = typeof CanvasChange.Type
 /** A style set on a layer, or taken off it. */
 export type StyleChange = Extract<Change, { readonly _tag: "SetStyle" }>
 
+/** What of a layer says whether it holds others. */
+type Held = Pick<Layer, "id" | "kind" | "parent" | "styles" | "deleted">
+
+/**
+ * The frame a new layer goes in. A selected frame takes it when it is one that holds layers:
+ * it stands on a page by itself, lays out what is in it, or has something in it already. A
+ * shape is a frame too, but a bare one: what is added with it selected goes beside it, into
+ * the frame the shape is in, as it does beside a text.
+ */
+export const holderFor = (
+	layers: ReadonlyArray<Held>,
+	selected: Held | undefined,
+): string | undefined => {
+	if (selected === undefined) {
+		return undefined
+	}
+	const holds =
+		selected.kind === "frame" &&
+		(selected.parent === null ||
+			(selected.styles["display"] ?? "") !== "" ||
+			layers.some((each) => each.parent === selected.id && !each.deleted))
+	return holds ? selected.id : (selected.parent ?? undefined)
+}
+
 /** A new top frame: a phone's screen, laid out as a column, so what is put in it stacks. */
 export const SCREEN = {
 	width: "390px",

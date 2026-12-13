@@ -1,6 +1,7 @@
 import {
 	anchors,
 	alsoOf,
+	holderFor,
 	centredOn,
 	designTrail,
 	linkTarget,
@@ -428,12 +429,7 @@ const DesignPageMade = Html.component({
 			return edit([{ _tag: "MoveLayer", layer: selected.id, home, place }])
 		}
 		// the frame a new layer goes in: the selected frame, or the one the selected layer is in
-		const frameOf = () =>
-			selected === undefined
-				? undefined
-				: selected.kind === "frame"
-					? selected.id
-					: (selected.parent ?? undefined)
+		const frameOf = () => holderFor(layers, selected)
 		const added = (layer: Parameters<typeof AddLayer.make>[0]) =>
 			$.evolve({ error: null }).run(
 				AddLayer.make(layer).pipe(
