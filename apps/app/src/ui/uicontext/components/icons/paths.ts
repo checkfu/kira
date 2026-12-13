@@ -64,6 +64,8 @@ export const iconPaths = {
 	phone: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z",
 	video: "M15 10l5-3v10l-5-3M4 7h11v10H4z",
 	note: "M5 3h10l4 4v14H5zm4 7h6m-6 4h6m-6 4h3",
+	/** a box and a ring: shapes drawn on a board */
+	shapes: "M3 3h10v10H3zM21 16a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z",
 	stage: "M4 12h13m-5-6 6 6-6 6",
 	chart: "M4 20V10m6 10V4m6 16v-7m4 7H2",
 	upload: "M12 16V4m0 0-5 5m5-5 5 5M4 16v4h16v-4",

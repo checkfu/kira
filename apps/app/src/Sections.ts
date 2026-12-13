@@ -34,7 +34,7 @@ export const SECTIONS: ReadonlyArray<{
 	{ id: "inbox", label: "Inbox", href: inboxHref("all"), icon: "bell" },
 	{ id: "docs", label: "Docs", href: docsHref(), icon: "doc" },
 	{ id: "designs", label: "Designs", href: designsHref(), icon: "pencil" },
-	{ id: "whiteboards", label: "Whiteboards", href: whiteboardsHref(), icon: "note" },
+	{ id: "whiteboards", label: "Whiteboards", href: whiteboardsHref(), icon: "shapes" },
 	{ id: "chat", label: "Chat", href: chatHref(), icon: "chat" },
 	{ id: "code", label: "Code", href: codeHref(), icon: "terminal" },
 	{ id: "automations", label: "Automations", href: automationsHref(), icon: "flow" },
