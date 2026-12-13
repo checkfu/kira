@@ -1,0 +1,79 @@
+import { Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import { PenPoint } from "./Pen.ts"
+
+// What a design's canvas is being used for, as one state: looked at and arranged (Idle), a
+// text's words typed, a path drawn with the pen, a drawing's points moved, or its frames
+// presented. Only one at a time: what happens to the one left when another starts is decided
+// here, in `leaving`.
+
+/** The path the pen is drawing, in the canvas's pixels. */
+export const Pen = Schema.Struct({
+	points: Schema.Array(PenPoint),
+	/** the frame its first point was put in, and where that frame's inside starts */
+	frame: Schema.NullOr(Schema.Struct({ id: Schema.String, x: Schema.Finite, y: Schema.Finite })),
+	/** where the pointer is, with its button up; null off the stage */
+	at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+	held: Schema.Boolean,
+})
+export type Pen = typeof Pen.Type
+
+/** The drawing whose points are being moved, in its own units. */
+export const Points = Schema.Struct({
+	layer: Schema.String,
+	closed: Schema.Boolean,
+	points: Schema.Array(PenPoint),
+	/** the point being carried, and where it was when pressed */
+	held: Schema.NullOr(Schema.Struct({ index: Schema.Int, from: PenPoint })),
+	/** the point last pressed: the one a delete takes away */
+	current: Schema.NullOr(Schema.Int),
+})
+export type Points = typeof Points.Type
+
+export const Mode = UiSchema.TaggedEnum({
+	Idle: {},
+	/** the text whose words are being typed on the canvas */
+	Typing: { layer: Schema.String },
+	Drawing: { pen: Pen },
+	Editing: { points: Points },
+	/**
+	 * The frame of the page shown being presented, by its place among them, and the frames links
+	 * went to, the one shown last: Escape goes back one.
+	 */
+	Presenting: { at: Schema.Int, trail: Schema.Array(Schema.String) },
+})
+export type Mode = typeof Mode.Type
+
+/** A pen freshly taken up. */
+export const NEW_PEN: Pen = { points: [], frame: null, at: null, held: false }
+
+export const typingOf = (mode: Mode): string | null => (mode._tag === "Typing" ? mode.layer : null)
+export const penOf = (mode: Mode): Pen | null => (mode._tag === "Drawing" ? mode.pen : null)
+export const pointsOf = (mode: Mode): Points | null =>
+	mode._tag === "Editing" ? mode.points : null
+export const presentingOf = (mode: Mode) => (mode._tag === "Presenting" ? mode : null)
+
+/**
+ * What becomes of the mode being left when another starts, or when it is ended from outside:
+ * - a path the pen has two points of or more is kept as a drawing, as Enter keeps it;
+ * - everything else is let go. Typed words are kept by the text's own field when it loses the
+ *   pointer; a drawing's points are written each time one is let go; a presentation holds
+ *   nothing to keep.
+ */
+export const leaving = (mode: Mode): "keep-path" | "nothing" =>
+	mode._tag === "Drawing" && mode.pen.frame !== null && mode.pen.points.length >= 2
+		? "keep-path"
+		: "nothing"
+
+/** The mode once the typing of `layer` ends: Idle, unless something else has started since. */
+export const typed = (mode: Mode, layer: string): Mode =>
+	mode._tag === "Typing" && mode.layer === layer ? Mode.Idle() : mode
+
+/** The mode once the pen is put away: Idle, unless it was not the pen's. */
+export const penAway = (mode: Mode): Mode => (mode._tag === "Drawing" ? Mode.Idle() : mode)
+
+/** The mode once a drawing's points are closed: Idle, unless they were not open. */
+export const pointsClosed = (mode: Mode): Mode => (mode._tag === "Editing" ? Mode.Idle() : mode)
+
+/** The mode once the presentation ends: Idle, unless nothing was presented. */
+export const presented = (mode: Mode): Mode => (mode._tag === "Presenting" ? Mode.Idle() : mode)
