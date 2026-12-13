@@ -175,6 +175,7 @@ const readsOf = (
 			(bot) => `hosted_bots ${bot}`,
 			(bot) => api.BotTasks({ bot }, who),
 		),
+		BotTemplates: [one("", api.BotTemplates(undefined, who))],
 		BotWatches: each(
 			held.hosted,
 			(bot) => `hosted_bots ${bot}`,

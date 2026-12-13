@@ -129,6 +129,20 @@ describe("what a bot remembers", () => {
 	})
 })
 
+describe("a bot offered as a template", () => {
+	it("is offered when its person says so, and says what a copy gets and what it doesn't", () => {
+		scene((s) => {
+			s.expect(Locator.text("Offer Max to teammates as a template"))
+				.toExist()
+				.click(button("Offer as a template"))
+				.expectExact(EditHostedBot.make({ id: MAX, edit: { offered: true } }).pipe(asked))
+				.fail(EditHostedBot, new Refused({ tag: "Unavailable", message: "Not now." }))
+				.expect(Locator.text("Not now."))
+				.toExist()
+		})
+	})
+})
+
 describe("a chat started with files", () => {
 	it("sends them ahead of the chat, then starts it under their id, saying where they are", () => {
 		const file = new File(["%PDF"], "report.pdf", { type: "application/pdf" })

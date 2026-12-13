@@ -73,6 +73,7 @@ const NOT_MOVES = {
 	life: "a read: where a bot is",
 	own: "a check that a bot is the caller's",
 	of: "a read: a person's bots",
+	templates: "a read: the bots teammates offer to copy",
 	work: "a read: the bots the host is behind on",
 	byKey: "a read: whose key this is",
 	chat: "a read of a chat",
