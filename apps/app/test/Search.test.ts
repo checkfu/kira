@@ -48,4 +48,32 @@ describe("search", () => {
 				.toHaveAttribute("href", "/design/f")
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
+
+	it("shows a message's mention by the person's name, not their address", async () => {
+		const { layer } = world((board) => {
+			const bea = person(BEA, 2)
+			board.people.invite("ada@example.com", bea)
+			board.people.join("ada@example.com", "Ada", person("ada@example.com", 2))
+			board.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			board.messages.post(
+				{
+					id: "m1",
+					homeType: "channel",
+					home: "c1",
+					body: "@ada@example.com the rollout is green",
+				},
+				bea,
+				"m1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			yield* page.press("k", { meta: true })
+			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "rollout")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("link", { name: /@Ada the rollout is green/ })).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: /ada@example\.com/ })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
 })
