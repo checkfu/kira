@@ -391,12 +391,18 @@ const sharedToolKeys: Record<string, CanvasTool> = {
 	p: "pen", "shift+p": "highlighter", e: "eraser", c: "comment", k: "laser",
 }
 /** On a whiteboard the letters people know from drawing boards: A an arrow, D a diamond, N a note. */
-const toolKeys: Record<string, CanvasTool> = { ...sharedToolKeys, a: "arrow", d: "diamond", n: "sticky" }
+export const toolKeys: Readonly<Record<string, CanvasTool>> = { ...sharedToolKeys, a: "arrow", d: "diamond", n: "sticky" }
 /** On a design canvas A is a frame, P the vector pen and Shift+P the pencil; a whiteboard has no vector pen. */
 const designToolKeys: Record<string, CanvasTool> = { ...sharedToolKeys, a: "frame", p: "path", "shift+p": "pen" }
 const keysFor = (props: CanvasViewportProps) => (props.sketch === undefined ? designToolKeys : toolKeys)
 const editTools: ReadonlySet<CanvasTool> = new Set(["frame", "rect", "ellipse", "diamond", "image", "line", "arrow", "text", "sticky", "pen", "highlighter", "eraser", "path"])
-const alignKeys: Record<string, AlignEdge> = { "alt+a": "left", "alt+d": "right", "alt+h": "hcenter", "alt+w": "top", "alt+s": "bottom", "alt+v": "vcenter" }
+/** What the picked shapes' keys ask the app to do. */
+export const commandKeys: Readonly<Record<string, CanvasCommand>> = {
+	backspace: "delete", delete: "delete", "mod+d": "duplicate", "mod+g": "group", "mod+shift+g": "ungroup", "mod+alt+g": "frame",
+	"mod+]": "forward", "mod+[": "backward", "mod+alt+]": "front", "mod+alt+[": "back", "]": "front", "[": "back",
+	"mod+shift+h": "hide", "mod+shift+l": "lock", "shift+h": "flip-x", "shift+v": "flip-y",
+}
+export const alignKeys: Readonly<Record<string, AlignEdge>> = { "alt+a": "left", "alt+d": "right", "alt+h": "hcenter", "alt+w": "top", "alt+s": "bottom", "alt+v": "vcenter" }
 /** Tools that stay picked after use: drawing again shouldn't take a trip to the toolbar. */
 const stickyTools: ReadonlySet<CanvasTool> = new Set(["hand", "pen", "highlighter", "eraser", "comment", "laser"])
 
@@ -1227,12 +1233,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				if (reorder !== null) return { model: m, events: reorder.length === 0 ? [] : [change(reorder)] }
 				return { model: m, events: [change([moveChanges(props.shapes, ids, dx, dy)], "nudge")] }
 			}
-			const commands: Record<string, CanvasCommand> = {
-				backspace: "delete", delete: "delete", "mod+d": "duplicate", "mod+g": "group", "mod+shift+g": "ungroup", "mod+alt+g": "frame",
-				"mod+]": "forward", "mod+[": "backward", "mod+alt+]": "front", "mod+alt+[": "back", "]": "front", "[": "back",
-				"mod+shift+h": "hide", "mod+shift+l": "lock", "shift+h": "flip-x", "shift+v": "flip-y",
-			}
-			const command = commands[shortcut]
+			const command = commandKeys[shortcut]
 			if (command !== undefined) return ids.length === 0 ? none : { model: m, events: [CanvasViewportEvents.RequestedCommand({ command })] }
 			// Alt+A, D, H, W, S, V align the selection, or one layer in its frame; Alt+Shift+H, V space three or more evenly
 			const edge = alignKeys[shortcut]
