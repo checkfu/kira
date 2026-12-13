@@ -1,0 +1,121 @@
+import { makeBoard } from "@kira/board/Board"
+import { DEADLINES } from "@kira/board/CodeSessions"
+import { person } from "@kira/board/Values"
+import { assert, describe, it } from "@effect/vitest"
+import * as Effect from "effect/Effect"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { CheckfuError } from "../src/Checkfu.ts"
+import type { HostTurn } from "../src/Checkfu.ts"
+import { makeCodeDeadlines } from "../src/CodeDeadlines.ts"
+
+const ADA = "ada@example.com"
+const HOUR = 60 * 60 * 1000
+const START = 1_800_000_000_000
+
+/** A board with one run on the host, attached at START, and a host that answers as told. */
+const setUp = (answer: (run: string) => Effect.Effect<HostTurn, CheckfuError>) => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.code.host({ id: "code_a", title: "Go", prompt: "Build it" }, person(ADA, START), "k1")
+	board.code.attach("code_a", "cf_1", person(ADA, START), "k2")
+	const ended: Array<string> = []
+	let told = 0
+	const [clock] = makeCodeDeadlines(
+		board,
+		{
+			latest: answer,
+			end: (run) => Effect.sync(() => void ended.push(run)),
+		},
+		Effect.sync(() => void told++),
+	)
+	if (clock === undefined) {
+		throw new Error("no clock")
+	}
+	const session = () => board.code.get("code_a")
+	return { board, clock, ended, session, told: () => told }
+}
+
+describe("deadlines on the host", () => {
+	it.effect(
+		"are due an hour after a run last moved, a day while it waits, and none once it ended",
+		() =>
+			Effect.gen(function* () {
+				const { board, clock } = setUp(() => Effect.die("not asked"))
+				assert.strictEqual(yield* clock.nextDue(START), START + HOUR)
+				board.code.stood("code_a", "waiting", START + 5)
+				assert.strictEqual(yield* clock.nextDue(START), START + 5 + DEADLINES.waiting.after)
+				// nothing is overdue before its time
+				assert.deepStrictEqual(board.code.overdue(START + HOUR, 10), [])
+				board.code.finished("code_a", START + 6, "stopped")
+				assert.strictEqual(yield* clock.nextDue(START), null)
+			}),
+	)
+
+	it.effect("end a run at work past an hour on the host, as out of time", () =>
+		Effect.gen(function* () {
+			const { clock, ended, session, told } = setUp(() =>
+				Effect.succeed({ turn: "working", said: null, asks: false, at: START }),
+			)
+			yield* clock.tend(START + HOUR + 1)
+			assert.deepStrictEqual(ended, ["cf_1"])
+			assert.strictEqual(session()?.endedWhy, "timed_out")
+			assert.strictEqual(told(), 1)
+		}),
+	)
+
+	it.effect(
+		"end one idle past an hour as finished, and keep one the host already closed as finished",
+		() =>
+			Effect.gen(function* () {
+				const idle = setUp(() =>
+					Effect.succeed({ turn: "ready", said: "Done", asks: false, at: START }),
+				)
+				yield* idle.clock.tend(START + HOUR + 1)
+				assert.deepStrictEqual([idle.ended, idle.session()?.endedWhy], [["cf_1"], "finished"])
+				const closed = setUp(() => Effect.succeed({ turn: "ended", said: null, asks: false }))
+				yield* closed.clock.tend(START + HOUR + 1)
+				// nothing to end on the host: it is closed there already
+				assert.deepStrictEqual([closed.ended, closed.session()?.endedWhy], [[], "finished"])
+			}),
+	)
+
+	it.effect(
+		"count from when the host says the run last moved, and leave one waiting on its person a day",
+		() =>
+			Effect.gen(function* () {
+				const lately = START + HOUR - 60_000
+				const moved = setUp(() =>
+					Effect.succeed({ turn: "ready", said: "Which branch?", asks: true, at: lately }),
+				)
+				yield* moved.clock.tend(START + HOUR + 1)
+				assert.deepStrictEqual(moved.ended, [])
+				const life = moved.session()?.life
+				assert.deepStrictEqual(life?._tag === "Hosted" ? [life.ended, life.standing] : [], [
+					false,
+					"waiting",
+				])
+				// its deadline now counts from then, a day on for one that waits
+				assert.strictEqual(yield* moved.clock.nextDue(START), lately + DEADLINES.waiting.after)
+			}),
+	)
+
+	it.effect(
+		"keep a run the host no longer has as failed, and leave all as they are while the host is down",
+		() =>
+			Effect.gen(function* () {
+				const gone = setUp(() => Effect.fail(new CheckfuError({ status: 404, message: "gone" })))
+				yield* gone.clock.tend(START + HOUR + 1)
+				assert.strictEqual(gone.session()?.endedWhy, "failed")
+				const down = setUp(() => Effect.fail(new CheckfuError({ status: 503, message: "down" })))
+				yield* down.clock.tend(START + HOUR + 1)
+				const life = down.session()?.life
+				assert.deepStrictEqual(
+					[life?._tag === "Hosted" && life.ended, down.ended, down.told()],
+					[false, [], 0],
+				)
+				// a blip on the host never ends an owner's run: it is still due, so the clock looks again
+				assert.strictEqual(down.session()?.endedWhy, null)
+				assert.isAtMost((yield* down.clock.nextDue(START + HOUR + 1)) ?? Infinity, START + HOUR + 1)
+			}),
+	)
+})

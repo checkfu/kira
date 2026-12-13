@@ -317,6 +317,32 @@ export type Unsaid = typeof Unsaid.Type
 /** How long something said waits for the host before it is dropped: steering goes stale. */
 export const SAY_WAITS = 60 * 60 * 1000
 
+const HOUR = 60 * 60 * 1000
+
+/**
+ * How long a run on the host may stand one way before it is ended (ActiveHasADeadline): an hour
+ * at work, a day waiting on its person, an hour idle. At work or waiting it ran out of time;
+ * idle, it had finished. A run not seen to stand any way yet counts as at work.
+ */
+export const DEADLINES: Readonly<
+	Record<CodeStanding, { readonly after: number; readonly why: EndedWhy }>
+> = {
+	working: { after: HOUR, why: "timed_out" },
+	waiting: { after: 24 * HOUR, why: "timed_out" },
+	idle: { after: HOUR, why: "finished" },
+}
+
+/** The deadline of a run standing this way since `since`: when it is due, and why it would end. */
+export const deadlineOf = (standing: CodeStanding | null, since: number) => {
+	const rule = DEADLINES[standing ?? "working"]
+	return { due: since + rule.after, why: rule.why }
+}
+
+/** A run on the host that has not ended, whose deadline the clock checks with the host. */
+const RUNS_ON_THE_HOST = `bot IS NULL AND machine IS NULL AND checkfu IS NOT NULL AND state IS NOT 'ended'`
+/** When such a run is due, in SQL: since its row last moved, by how it stands. */
+const DUE_SQL = `updated_at + CASE state WHEN 'waiting' THEN ${DEADLINES.waiting.after} ELSE ${HOUR} END`
+
 /** Whom a change is for: the person, or the person an agent acts for. */
 const personOf = (actor: Actor): string => actor.for ?? actor.by
 
@@ -666,6 +692,42 @@ export const makeCodeSessions = (
 		 * line of history; said again it changes nothing. Only the server says
 		 * it, and only of a hosted session whose run has not ended.
 		 */
+		/**
+		 * The soonest a run on the host may be past its deadline, by when its row last moved; null
+		 * with none running. The host then says how its run truly stands (see `overdue`).
+		 */
+		nextDeadline: (): number | null =>
+			rows(
+				sql,
+				Schema.Struct({ due: Schema.NullOr(Schema.Int) }),
+				`SELECT MIN(${DUE_SQL}) AS due FROM code_sessions WHERE ${RUNS_ON_THE_HOST}`,
+			)[0]?.due ?? null,
+
+		/** Runs on the host whose deadline has come by `now`, as far as the board knows: the oldest first. */
+		overdue: (now: number, take: number): ReadonlyArray<CodeSession> =>
+			rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS}, prompt FROM code_sessions
+				WHERE ${RUNS_ON_THE_HOST} AND ${DUE_SQL} <= ?
+				ORDER BY updated_at, id LIMIT ?`,
+				now,
+				take,
+			).flatMap(sessionOf),
+
+		/**
+		 * The host said its run last moved at `at`: its deadline counts from then. A reading, as
+		 * `stood` is; never earlier than the row already says.
+		 */
+		heard: (id: string, at: number): void => {
+			sql.run(
+				`UPDATE code_sessions SET updated_at = ? WHERE id = ? AND ${RUNS_ON_THE_HOST} AND updated_at < ?`,
+				at,
+				id,
+				at,
+			)
+		},
+
 		stood: (id: string, standing: CodeStanding, at: number): CodeSession => {
 			const session = existing(id)
 			if (session.life._tag !== "Hosted" || session.life.ended) {

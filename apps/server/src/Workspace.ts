@@ -46,6 +46,7 @@ import { refusal } from "@kira/board/Refused"
 import { makeAutomationRunner, traceOf } from "./AutomationRunner.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { makeBotClocks } from "./BotClocks.ts"
+import { makeCodeDeadlines } from "./CodeDeadlines.ts"
 import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
@@ -325,6 +326,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						queuesClock,
 						runsClock,
 						...makeBotClocks(board, checkfu, settle),
+						...makeCodeDeadlines(board, checkfu, settle),
 					],
 				)
 				/** After a change: pages and machines hear of it, and the alarm moves for a schedule turned on. */
