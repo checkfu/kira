@@ -9,6 +9,7 @@ import { Appearance } from "./settings/Appearance.ts"
 import { Backup } from "./settings/Backup.ts"
 import { Import } from "./settings/Import.ts"
 import { Mcp } from "./settings/Mcp.ts"
+import { Labels } from "./settings/Labels.ts"
 import { Members } from "./settings/Members.ts"
 import { Notifications } from "./settings/Notifications.ts"
 import { Profile } from "./settings/Profile.ts"
@@ -32,6 +33,7 @@ const Section = Schema.Literals([
 	"notifications",
 	"workspace",
 	"members",
+	"labels",
 	"import",
 	"backup",
 	"mcp",
@@ -60,6 +62,7 @@ const groups: ReadonlyArray<{
 		items: [
 			{ id: "workspace", label: "General", icon: "building" },
 			{ id: "members", label: "Members", icon: "people" },
+			{ id: "labels", label: "Labels", icon: "tag" },
 			{ id: "import", label: "Import", icon: "upload" },
 			{ id: "backup", label: "Backup", icon: "archive" },
 		],
@@ -179,6 +182,8 @@ const sectionOf = (h: Html.H<SettingsMessage>, section: Section) => {
 			return Workspace(h, { key: "workspace" })
 		case "members":
 			return Members(h, { key: "members", onEmit: left })
+		case "labels":
+			return Labels(h, { key: "labels" })
 		case "import":
 			return Import(h)
 		case "backup":

@@ -81,6 +81,30 @@ describe("an issue's labels on its page", () => {
 		assert.deepStrictEqual([line?.field, line?.was, line?.now], ["labels", "[]", '["l_bug"]'])
 	})
 
+	it("a label archived since it was put on still shows by its name, and can be taken off", async () => {
+		const { layer, board } = world((board) => {
+			board.labels.create({ id: "l_old", name: "Old", color: "red" }, person(BEA, 1), "l1")
+			board.issues.file({ id: "issue_a", title: "Login breaks" }, person(BEA, 2), "k1")
+			board.issues.edit("issue_a", "labels", "[]", '["l_old"]', person(BEA, 3), "k2")
+			board.labels.edit("l_old", "archived", false, true, person(BEA, 4), "l2")
+		})
+		await Effect.gen(function* () {
+			const router = yield* Router.Router
+			yield* router.push(AppRoute.Issue({ params: { key: "KIR-1", slug: "login-breaks" } }))
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Labels: Old" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Labels: Old" }))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Old" }))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "Labels: Add label" })).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(layer, sampleFilePicker())),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(board.issues.get("issue_a")?.labels, [])
+	})
+
 	it("a name no label has is made, in one step, and put on", async () => {
 		const { layer, board } = seeded()
 		await Effect.gen(function* () {

@@ -323,7 +323,15 @@ export {
 	RemoveBotTask,
 	HostedBotsData,
 } from "./kira/HostedBots.ts"
-export { LabelsOf, SetIssueLabels, LabelsData, nextLabelColor } from "./kira/Labels.ts"
+export {
+	ALL_LABELS,
+	CreateLabel,
+	EditLabel,
+	LabelsOf,
+	SetIssueLabels,
+	LabelsData,
+	nextLabelColor,
+} from "./kira/Labels.ts"
 export type { Label } from "./kira/Labels.ts"
 
 const everything = pipe(

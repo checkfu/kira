@@ -354,14 +354,18 @@ export const inputType = (property: Property) => {
 	}
 }
 
-/** The choices a menu offers for a field: its options, or a rating's star counts. */
-export const choicesOf = (property: Property): ReadonlyArray<PropertyOption> =>
+/**
+ * The choices a menu offers for a field: its options, or a rating's star counts. One no longer
+ * offered (an archived label, a former member) is still listed while the record holds it (`held`),
+ * so it can be taken off.
+ */
+export const choicesOf = (property: Property, held: ReadonlyArray<string> = []): ReadonlyArray<PropertyOption> =>
 	property.kind === "rating"
 		? Array.from({ length: ratingMax(property) + 1 }, (_, n) => ({
 				value: String(n),
 				label: n === 0 ? "No rating" : `${"★".repeat(n)}${"☆".repeat(ratingMax(property) - n)}`,
 			}))
-		: (property.options ?? []).filter((option) => option.offered !== false)
+		: (property.options ?? []).filter((option) => option.offered !== false || held.includes(option.value))
 
 /** A menu's picked value as the field's value: a rating's number, or the choice itself. */
 export const choiceValue = (property: Property, choice: string): Value =>

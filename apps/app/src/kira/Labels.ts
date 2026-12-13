@@ -1,7 +1,6 @@
 import { Api } from "@kira/board/Api"
 import { Issue } from "@kira/board/Issues"
-import { LabelColor, LabelName, labelIdsText } from "@kira/board/Labels"
-import type { Label } from "@kira/board/Labels"
+import { Label, LabelColor, LabelField, LabelName, labelIdsText } from "@kira/board/Labels"
 import { Id } from "@kira/board/Values"
 import { Effect, pipe, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
@@ -11,7 +10,13 @@ import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.
 // Labels: the workspace's list, and the labels an issue carries. An issue's labels change as one
 // field, its whole list at a time, so an undo puts back the list it had.
 
-/** The workspace's labels by name, archived ones too: an issue still shows one archived since. */
+/**
+ * What every page asks `LabelsOf` for: the workspace's labels, archived ones too, so an issue still
+ * shows one archived since it was put on. A picker leaves the archived ones out itself.
+ */
+export const ALL_LABELS = { archived: true } as const
+
+/** The workspace's labels by name; with `ALL_LABELS`, archived ones too. */
 export class LabelsOf extends UiRpc.QueryService<LabelsOf>()("kira/Labels", {
 	group: Api,
 	client: KiraClient,
@@ -81,6 +86,56 @@ export class SetIssueLabels extends Command.Service<SetIssueLabels>()("kira/SetI
 	)
 }
 
+/** Makes a label in Settings, before any issue carries it. */
+export class CreateLabel extends Command.Service<CreateLabel>()("kira/CreateLabel", {
+	args: { name: LabelName, color: LabelColor },
+	success: Label,
+	error: Failure,
+	invalidates: () => [LabelsOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed, newId) =>
+				({ name, color }) =>
+					Effect.gen(function* () {
+						const id = yield* newId("label")
+						return yield* UiRpc.wrap(
+							keyed((key) => client.LabelCreate({ label: { id, name, color }, key })),
+						)
+					}),
+		),
+	)
+}
+
+/**
+ * Renames, recolours, archives or restores a label, against what the page shows it as: everywhere
+ * it is on an issue, the issue shows it as it is now.
+ */
+export class EditLabel extends Command.Service<EditLabel>()("kira/EditLabel", {
+	args: {
+		id: Id,
+		field: LabelField,
+		was: Schema.Union([Schema.String, Schema.Boolean]),
+		to: Schema.Union([Schema.String, Schema.Boolean]),
+	},
+	success: Label,
+	error: Failure,
+	optimistic: ({ id, field, to }) => [
+		LabelsOf.patch(ALL_LABELS, (labels) =>
+			labels.map((label) => (label.id === id ? { ...label, [field]: to } : label)),
+		),
+	],
+	invalidates: () => [LabelsOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, field, was, to }) =>
+					UiRpc.wrap(keyed((key) => client.LabelEdit({ id, field, was, to, key }))),
+		),
+	)
+}
+
 export type { Label }
 
 /**
@@ -98,4 +153,6 @@ export const LabelsData = pipe(
 	refreshed(LabelsOf),
 	// the rest: commands
 	and(held(SetIssueLabels)),
+	and(held(CreateLabel)),
+	and(held(EditLabel)),
 )
