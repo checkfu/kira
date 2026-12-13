@@ -52,6 +52,7 @@ import { GITHUB_HOOK_PATH, hookSecret, makeGitHubHook } from "./GitHubHook.ts"
 import { makeRunTending } from "./RunTending.ts"
 import { makeScheduler } from "./Scheduler.ts"
 import type { Clock as Timed } from "./Scheduler.ts"
+import { recovering } from "./Recover.ts"
 
 /** Where files' bytes are kept. It has no public address: only the workspace reads it. */
 export const Files = Cloudflare.R2.Bucket("Files")
@@ -240,7 +241,14 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					board,
 					checkfu,
 					(start) => {
-						state.raw.waitUntil(Effect.runPromiseWith(context)(start))
+						// work that dies behind an answer has nobody to tell: it is logged, at least
+						state.raw.waitUntil(
+							Effect.runPromiseWith(context)(
+								start.pipe(
+									recovering("workspace: starting a run behind an answer died", undefined),
+								),
+							),
+						)
 					},
 					tell,
 				)
@@ -249,7 +257,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					board,
 					checkfu,
 					(work) => {
-						state.raw.waitUntil(Effect.runPromiseWith(context)(work))
+						state.raw.waitUntil(
+							Effect.runPromiseWith(context)(
+								work.pipe(recovering("workspace: tending a bot behind an answer died", undefined)),
+							),
+						)
 					},
 					tell,
 				)
