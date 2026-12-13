@@ -5,12 +5,11 @@ import { Effect, Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Component, Mount } from "effect/ui"
 import type { Html } from "effect/ui/html"
-import { CodeChip, SessionPullChip, withCodeChips } from "../CodeChips.ts"
+import { CodeChip, SessionPullChip } from "../CodeChips.ts"
 import { ago } from "../Dates.ts"
 import type { Actor } from "../Issue.ts"
-import { withLinks } from "../KeyLinks.ts"
 import { nameOf, peopleOf } from "../Kira.ts"
-import { mentionedBotsOf, mentionRuns, typedMentions } from "../Mentions.ts"
+import { mentionedBotsOf, typedMentions } from "../Mentions.ts"
 import { OutsideMark } from "../Outside.ts"
 import { codeFromMessageHref, messageAnchor } from "../routes.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
@@ -20,6 +19,7 @@ import { ReactionPicker, Reactions } from "../ui/uicontext/components/Reactions.
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, elevation, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { ThreadMessage } from "./Messages.ts"
+import { Said } from "./Said.ts"
 import type { Message } from "./Messages.ts"
 
 // One message of a thread as it is drawn: who said it and when, its words with mentions, keys
@@ -325,20 +325,9 @@ export const messageView = (
 											Button(h, ghost).on("click", ThreadMessage.CanceledEdit()).children("Cancel"),
 										),
 								)
-						: h.p.attrs(sx(styles.body)).children(
-								...mentionRuns(message.body, people).map((run, at) =>
-									run._tag === "Mention"
-										? h.span
-												.attrs({ title: run.email, ...sx(styles.mention) })
-												.children(`@${run.name}`)
-										: h.span.children(
-												// a Code session's or machine's address draws as a chip with its state
-												...withCodeChips(h, run.text, `${message.id}:${at}`, (words) =>
-													withLinks(h, words, prefix),
-												),
-											),
-								),
-							),
+						: h.div
+								.attrs(sx(styles.body))
+								.children(Said(h, message.body, { people, key: message.id, prefix })),
 				!message.archived && filesView(h, message.files ?? []),
 				// what came of asking here: the Code sessions started from this message, as they stand now
 				!message.archived &&

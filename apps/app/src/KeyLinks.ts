@@ -1,3 +1,4 @@
+import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AppRoute } from "./routes.ts"
@@ -101,18 +102,37 @@ export const linkRuns = (text: string): ReadonlyArray<LinkRun> => {
 	return runs
 }
 
+/**
+ * Where a message's link may go: a page here (a path), or a page on the web. Anything else
+ * (`javascript:`, `data:`, `//elsewhere`, a mail address) is no link, and its words stay words.
+ */
+export const linkTo = (
+	address: string,
+): { readonly href: string; readonly outside: boolean } | undefined => {
+	const href = address.trim()
+	return /^https?:\/\/\S/iu.test(href)
+		? { href, outside: true }
+		: /^\/(?!\/)/u.test(href)
+			? { href, outside: false }
+			: undefined
+}
+
+/** A message's link: a page on the web opens beside the app, a page here in it. */
+export const messageLink = <M, R = never>(
+	h: Html.H<M>,
+	to: { readonly href: string; readonly outside: boolean },
+	...content: ReadonlyArray<View.Content<M, R> | string>
+) =>
+	h.a
+		.attrs({
+			href: to.href,
+			...(to.outside ? { target: "_blank", rel: "noopener noreferrer" } : {}),
+			...sx(styles.link),
+		})
+		.children(...content)
+
 /** The text, with each link and issue key in it a link. */
 export const withLinks = <M>(h: Html.H<M>, text: string, prefix: string) =>
 	linkRuns(text).flatMap((run) =>
-		run._tag === "Words"
-			? withKeyLinks(h, run.text, prefix)
-			: [
-					h.a
-						.attrs({
-							href: run.href,
-							...(run.outside ? { target: "_blank", rel: "noopener noreferrer" } : {}),
-							...sx(styles.link),
-						})
-						.children(run.text),
-				],
+		run._tag === "Words" ? withKeyLinks(h, run.text, prefix) : [messageLink(h, run, run.text)],
 	)
