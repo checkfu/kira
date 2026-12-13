@@ -72,6 +72,7 @@ describe("how a session reads", () => {
 			issue: null,
 			endedWhy: null,
 			reviewed: false,
+			waitsForSlot: false,
 			archived: false,
 			createdAt: 0,
 			updatedAt: 0,
@@ -93,6 +94,38 @@ describe("how a session reads", () => {
 		assert.strictEqual(rowOf(hosted, 120_000).branch, "Claude Sonnet 5.5")
 		assert.strictEqual(rowOf({ ...hosted, model: null }, 120_000).branch, "Pi")
 	})
+
+	it("says a session waiting for one of its person's runs to end is queued, not starting", () => {
+		const session = {
+			id: "code_1",
+			owner: "ada@example.com",
+			title: "Go",
+			project: null,
+			harness: "pi",
+			model: null,
+			machine: null,
+			life: { _tag: "Starting" },
+			askedIn: null,
+			issue: null,
+			endedWhy: null,
+			reviewed: false,
+			waitsForSlot: false,
+			archived: false,
+			createdAt: 0,
+			updatedAt: 0,
+		} as const
+		assert.deepStrictEqual(
+			[rowOf(session, 0).status, rowOf(session, 0).activity],
+			["setup", "Starting"],
+		)
+		assert.deepStrictEqual(
+			[
+				rowOf({ ...session, waitsForSlot: true }, 0).status,
+				rowOf({ ...session, waitsForSlot: true }, 0).activity,
+			],
+			["setup", "Queued"],
+		)
+	})
 })
 
 describe("a session to look over", () => {
@@ -109,6 +142,7 @@ describe("a session to look over", () => {
 			issue: null,
 			endedWhy: "finished",
 			reviewed: false,
+			waitsForSlot: false,
 			archived: false,
 			createdAt: 0,
 			updatedAt: 0,

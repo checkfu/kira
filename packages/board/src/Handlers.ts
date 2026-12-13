@@ -13,7 +13,7 @@ import { personOnly } from "./People.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { Refused } from "./Refused.ts"
 import type { Actor } from "./Values.ts"
-import { NO_HOST, HOSTED_SLOTS } from "./CodeSessions.ts"
+import { NO_HOST } from "./CodeSessions.ts"
 
 /**
  * The headers that say who is calling. Only the server may set them, and a
@@ -441,10 +441,7 @@ export const handlers = (
 							? null
 							: { id: worksOn.id, number: worksOn.number, title: worksOn.title },
 					pullRequests: board.pullRequests.ofSession(id),
-					waitsForSlot:
-						session.life._tag === "Starting" &&
-						session.machine === null &&
-						board.code.slotsTaken(session.owner) >= HOSTED_SLOTS,
+					waitsForSlot: board.code.waitsForSlot(id),
 				}
 			}),
 		CodeReviews: (_, { headers }) =>

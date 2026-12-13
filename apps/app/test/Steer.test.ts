@@ -19,6 +19,7 @@ const session = (id: string, over: Partial<CodeSessionListed> = {}): CodeSession
 	issue: null,
 	endedWhy: null,
 	reviewed: false,
+	waitsForSlot: false,
 	archived: false,
 	createdAt: 1,
 	updatedAt: 1,
