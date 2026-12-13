@@ -100,4 +100,50 @@ describe("C, from any page", () => {
 			],
 		)
 	})
+
+	it("files it with the labels picked, in the one change, and Create more keeps them", async () => {
+		const { layer, board } = world((made) => {
+			made.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(BEA, 1), "l1")
+			made.labels.create({ id: "l_ui", name: "Design" }, person(BEA, 1), "l2")
+			made.labels.create({ id: "l_old", name: "Old" }, person(BEA, 1), "l3")
+			made.labels.edit("l_old", "archived", false, true, person(BEA, 1), "l4")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(null), {})
+			yield* page.press("c")
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
+			// an archived label is offered nowhere
+			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Old" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
+			// the list stays open for the next
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Design" }))
+			yield* page
+				.expect(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
+				.toHaveAttribute("aria-checked", "true")
+			yield* page.click(HtmlLocator.role("switch", { name: "Create more" }))
+			yield* page.type(HtmlLocator.label("Issue title"), "Crash on save")
+			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+			yield* TestHost.settle
+			// open again for the next, its labels kept
+			yield* page.expect(HtmlLocator.label("Issue title")).toHaveValue("")
+			yield* page.expect(HtmlLocator.role("button", { name: /^Labels: Bug/ })).toExist()
+			yield* page.type(HtmlLocator.label("Issue title"), "Crash on open")
+			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			[1, 2].map((n) => [board.issues.byNumber(n)?.title, board.issues.byNumber(n)?.labels]),
+			[
+				["Crash on save", ["l_bug", "l_ui"]],
+				["Crash on open", ["l_bug", "l_ui"]],
+			],
+		)
+		// filed with them: one change, not a second for its labels
+		const first = board.issues.byNumber(1)?.id ?? ""
+		assert.deepStrictEqual(
+			board.history("issue", first).map((line) => line.field),
+			["created"],
+		)
+	})
 })

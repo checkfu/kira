@@ -99,6 +99,9 @@ const fileBug = (made: ReturnType<typeof board>) => {
 	made.issues.file({ id: "n1", title: "Crash" }, ada(20), "n1")
 	made.issues.edit("n1", "labels", "[]", '["l_bug"]', ada(21), "n1l")
 }
+/** Filed with its label, in the one change that makes it: as the New issue dialog and IssueFile can. */
+const fileBugAtOnce = (made: ReturnType<typeof board>) =>
+	made.issues.file({ id: "n3", title: "Crash", labels: ["l_bug"] }, ada(20), "n3")
 const filePlain = (made: ReturnType<typeof board>) =>
 	made.issues.file({ id: "n2", title: "Idea" }, ada(20), "n2")
 const labelBare = (made: ReturnType<typeof board>) =>
@@ -504,6 +507,24 @@ describe("automations", () => {
 					0,
 				],
 				[
+					"filed with the label in one change, made and has it: starts",
+					{ kind: "event", on: "issue", when: created, conditions: BUG },
+					fileBugAtOnce,
+					1,
+				],
+				[
+					"filed without the label, made and has it: doesn't",
+					{ kind: "event", on: "issue", when: created, conditions: BUG },
+					fileBug,
+					0,
+				],
+				[
+					"filed with the label in one change: being made isn't its labels changing",
+					{ kind: "event", on: "issue", when: labelsChanged, conditions: BUG },
+					fileBugAtOnce,
+					0,
+				],
+				[
 					"gets the label once filed: starts once",
 					{ kind: "event", on: "issue", when: labelsChanged, conditions: BUG },
 					fileBug,
@@ -692,7 +713,7 @@ describe("automations", () => {
 				)
 			})
 
-			it("says a new issue never has labels yet", () => {
+			it("takes a new issue with a label: one can be filed with it", () => {
 				const made = board()
 				made.labels.create({ id: "l_bug", name: "Bug", color: "red" }, ada(3), "l1")
 				const saved = made.automations.saveDraft(
@@ -702,12 +723,7 @@ describe("automations", () => {
 					ada(11),
 					"d1",
 				)
-				assert.deepStrictEqual(
-					saved.problems.map((problem) => problem.why),
-					[
-						"An issue gets its labels just after it is filed, in a change of their own, so a new one never has them yet: start it when its labels change instead.",
-					],
-				)
+				assert.deepStrictEqual(saved.problems, [])
 			})
 
 			it("says a label no one has made, a list asked as one value, and a value asked as a list", () => {

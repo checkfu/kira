@@ -1,19 +1,30 @@
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { issueKey } from "./Issue.ts"
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
 import {
+	ALL_LABELS,
 	failureText,
 	FileIssue,
 	GetMe,
+	LabelsOf,
 	liveProjectsOf,
 	People,
 	peopleOf,
 	prefixShown,
 	Projects,
 } from "./Kira.ts"
-import { afterFiled, closedDraft, DraftSchema, NewIssueDialog, pick, writing } from "./NewIssue.ts"
+import {
+	afterFiled,
+	closedDraft,
+	DraftSchema,
+	NewIssueDialog,
+	newIssueOf,
+	pick,
+	writing,
+} from "./NewIssue.ts"
 import type { Writing } from "./NewIssue.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -46,6 +57,11 @@ export const NewIssueKey = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
+		// read while the dialog is open: what it can be filed with
+		labels: {
+			query: LabelsOf,
+			args: ({ model }) => (model.draft._tag === "Closed" ? undefined : ALL_LABELS),
+		},
 	},
 }).make({
 	init: () => ({ draft: closedDraft }),
@@ -87,14 +103,7 @@ export const NewIssueKey = Html.component({
 				const { picker: _, error: __, ...form } = d
 				return $.evolve({ draft: { ...form, _tag: "Saving" } }).run(
 					FileIssue.make({
-						issue: {
-							title: d.title.trim(),
-							description: d.description,
-							status: d.status,
-							priority: d.priority,
-							assignee: d.assignee,
-							project: d.project,
-						},
+						issue: newIssueOf(d),
 					}).pipe(
 						Command.match({
 							onSuccess: (issue) =>
@@ -135,6 +144,7 @@ export const NewIssueKey = Html.component({
 					model.draft,
 					peopleOf(h.queries.people),
 					liveProjectsOf(h.queries.projects),
+					AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 					{
 						opened: (open) => NewIssueKeyMessage.ChangedOpen({ open }),
 						typedTitle: (title) => NewIssueKeyMessage.TypedTitle({ title }),

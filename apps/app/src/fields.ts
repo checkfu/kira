@@ -252,13 +252,14 @@ export const delegateField = (
  * still shows where it stays, and no picker offers it. A name typed into the picker that no label
  * has becomes a new one.
  */
-export const labelsField = (labels: ReadonlyArray<Label>): Property => ({
+/** The labels as a field; `makes` offers a name typed that no label has as a new label. */
+export const labelsField = (labels: ReadonlyArray<Label>, makes = true): Property => ({
 	key: "labels",
 	label: "Labels",
 	kind: "multiSelect",
 	empty: "No labels",
 	emptyAs: "blank",
-	create: "New label",
+	...(makes ? { create: "New label" } : {}),
 	options: labels.map((label) => ({
 		value: label.id,
 		label: label.name,
