@@ -1,0 +1,101 @@
+import type { WhiteboardChange } from "@kira/board/Whiteboards"
+import { assert, describe, it } from "vitest"
+import {
+	answered,
+	cleared,
+	holdsBack,
+	openComment,
+	pinned,
+	pressed,
+	Saving,
+	Side,
+	stepped,
+	toggled,
+} from "../src/whiteboard/PageState.ts"
+
+// The whiteboard page's two states, each move from each state.
+
+const a: ReadonlyArray<WhiteboardChange> = [{ _tag: "Remove", ids: ["a"] }]
+const b: ReadonlyArray<WhiteboardChange> = [{ _tag: "Remove", ids: ["b"] }]
+
+describe("saving a whiteboard's steps", () => {
+	it("sends a step at once when no call is out", () => {
+		assert.deepStrictEqual(stepped(Saving.Saved({ taken: 3 }), a), {
+			saving: Saving.Sending({ queued: [], taken: 3 }),
+			send: a,
+		})
+	})
+
+	it("queues a step behind the call that is out", () => {
+		assert.deepStrictEqual(stepped(Saving.Sending({ queued: a, taken: 3 }), b), {
+			saving: Saving.Sending({ queued: [...a, ...b], taken: 3 }),
+			send: null,
+		})
+	})
+
+	it("is saved once the call is taken and nothing queued", () => {
+		assert.deepStrictEqual(answered(Saving.Sending({ queued: [], taken: 3 }), 4), {
+			saving: Saving.Saved({ taken: 4 }),
+			send: null,
+		})
+	})
+
+	it("sends what queued once the call is taken", () => {
+		assert.deepStrictEqual(answered(Saving.Sending({ queued: b, taken: 3 }), 4), {
+			saving: Saving.Sending({ queued: [], taken: 4 }),
+			send: b,
+		})
+	})
+
+	it("lets go of what queued behind a refused call, and keeps the count", () => {
+		assert.deepStrictEqual(answered(Saving.Sending({ queued: b, taken: 3 }), null), {
+			saving: Saving.Saved({ taken: 3 }),
+			send: null,
+		})
+	})
+
+	it("does nothing with an answer when no call is out", () => {
+		const saved = Saving.Saved({ taken: 3 })
+		assert.deepStrictEqual(answered(saved, 9), { saving: saved, send: null })
+	})
+
+	it("holds the board's scene back while a call is out, or the read is older than the last step", () => {
+		assert.strictEqual(holdsBack(Saving.Sending({ queued: [], taken: 3 }), 9), true)
+		assert.strictEqual(holdsBack(Saving.Saved({ taken: 3 }), 2), true)
+		assert.strictEqual(holdsBack(Saving.Saved({ taken: 3 }), 3), false)
+	})
+})
+
+describe("what is beside a whiteboard's canvas", () => {
+	it("shows the comments with none open, and puts them away", () => {
+		assert.deepStrictEqual(toggled(Side.Canvas()), Side.Comments({ open: null }))
+		assert.deepStrictEqual(toggled(Side.Comments({ open: "c1" })), Side.Canvas())
+	})
+
+	it("opens a pin's comment, showing the comments if they were away", () => {
+		assert.deepStrictEqual(pinned("c1"), Side.Comments({ open: "c1" }))
+	})
+
+	it("opens a comment pressed in the comments, and closes the one that was open", () => {
+		assert.deepStrictEqual(
+			pressed(Side.Comments({ open: null }), "c1"),
+			Side.Comments({ open: "c1" }),
+		)
+		assert.deepStrictEqual(
+			pressed(Side.Comments({ open: "c1" }), "c2"),
+			Side.Comments({ open: "c2" }),
+		)
+		assert.deepStrictEqual(
+			pressed(Side.Comments({ open: "c1" }), "c1"),
+			Side.Comments({ open: null }),
+		)
+		assert.deepStrictEqual(pressed(Side.Canvas(), "c1"), Side.Canvas())
+	})
+
+	it("lets the open comment go, and says which is open", () => {
+		assert.deepStrictEqual(cleared(Side.Comments({ open: "c1" })), Side.Comments({ open: null }))
+		assert.deepStrictEqual(cleared(Side.Canvas()), Side.Canvas())
+		assert.strictEqual(openComment(Side.Comments({ open: "c1" })), "c1")
+		assert.strictEqual(openComment(Side.Canvas()), null)
+	})
+})
