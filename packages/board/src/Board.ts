@@ -529,6 +529,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 					const edited = issues.edit(id, field, was, to, actor, key)
 					if (field === "delegate" && typeof to === "string" && before !== to) {
 						delegated(edited, to, actor, key)
+						// as it is now: the session may have moved it on
+						return issues.get(id) ?? edited
 					}
 					return edited
 				}),
