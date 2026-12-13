@@ -2,8 +2,8 @@ import { Command, Query, UiRpc } from "effect/ui"
 import { Context, Data, Effect, Layer, Ref, Schema, Stream } from "effect"
 import * as Sse from "effect/encoding/Sse"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
-import type { CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
-import { CodeFeedLine, pathIn } from "@kira/board/CodeFeed"
+import type { CallState, CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
+import { callStates, CodeFeedLine, pathIn } from "@kira/board/CodeFeed"
 import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
 import { SecureRandom } from "effect/crypto"
 import { CodeStarted, titleOf } from "./Code.ts"
@@ -550,6 +550,33 @@ const askedWords = (tool: string | undefined, yes: YesFrom) => {
 		: `**It asked for a yes nobody here can give**${what}. Tell it another way.`
 }
 
+/**
+ * How a call went, as its row says it: one that waits on a yes has not run, and one its person
+ * denied never did, which is not a failure. A denial's reason, when they gave one, is under it.
+ */
+const callWent = (
+	went: CallState,
+	call: CodeEvent,
+): Pick<ToolCall, "status" | "duration" | "output"> => {
+	switch (went._tag) {
+		case "Waiting":
+			return { status: "waiting" }
+		case "Running":
+			return { status: "running" }
+		case "Denied":
+			return { status: "refused", ...(went.why === "" ? {} : { output: went.why }) }
+		case "Failed":
+		case "Succeeded": {
+			const text = went.result.text
+			return {
+				status: went._tag === "Failed" ? "failed" : "succeeded",
+				duration: Math.max(0, Date.parse(went.result.at) - Date.parse(call.at)),
+				output: text.length > 4000 ? `${text.slice(0, 3999)}…` : text,
+			}
+		}
+	}
+}
+
 /** How much earlier than the host's clock a line of history may be and still be its message's. */
 const SAID_SKEW = 5000
 
@@ -605,15 +632,7 @@ export const turnsOf = (
 	const asked = new Set<string>()
 	/** the tool each turn's agent called last, by the turn's id */
 	const called = new Map<string, string>()
-	const results = new Map<string, CodeEvent>()
-	for (const event of events) {
-		if (
-			(event.type === "agent.tool_result" || event.type === "agent.mcp_tool_result") &&
-			event.toolId !== null
-		) {
-			results.set(event.toolId, event)
-		}
-	}
+	const stateOf = callStates(events)
 	for (const event of events) {
 		if (event.type === "user.message") {
 			turns.push({
@@ -691,7 +710,7 @@ export const turnsOf = (
 				if (event.tool !== null) {
 					called.set(turn.id, event.tool)
 				}
-				const result = event.toolId === null ? undefined : results.get(event.toolId)
+				const went = stateOf(event)
 				const kind = kindOf(event.tool, event.kind)
 				// a file it read or wrote, from the repository's top; a command stays as it ran
 				const target = FILE_KINDS.has(kind) ? pathIn(event.text, root) : event.text
@@ -699,14 +718,13 @@ export const turnsOf = (
 					id: event.id,
 					kind,
 					target: target.length > 400 ? `${target.slice(0, 399)}…` : target,
-					status: result === undefined ? "running" : result.isError ? "failed" : "succeeded",
-					...(result === undefined
-						? {}
-						: {
-								duration: Math.max(0, Date.parse(result.at) - Date.parse(event.at)),
-								output: result.text.length > 4000 ? `${result.text.slice(0, 3999)}…` : result.text,
-							}),
-					...(kind === "other" && event.tool !== null ? { label: `Called ${event.tool}` } : {}),
+					...callWent(went, event),
+					...(kind === "other" &&
+					event.tool !== null &&
+					went._tag !== "Waiting" &&
+					went._tag !== "Denied"
+						? { label: `Called ${event.tool}` }
+						: {}),
 				}
 				const last = turn.items.at(-1)
 				if (last?._tag === "Tools") {
@@ -718,19 +736,25 @@ export const turnsOf = (
 			}
 		}
 	}
-	const last = turns.at(-1)
-	if (last !== undefined && last.state !== "running") {
-		// a call that never answered stopped with its turn
-		for (const item of last.items) {
+	for (const turn of turns) {
+		if (turn.state === "running") {
+			continue
+		}
+		// A call that never answered stopped with its turn. One that still waits on a yes waits
+		// only while its turn rests on it: once the turn is over, it was asked about and never ran.
+		for (const item of turn.items) {
 			if (item._tag === "Tools") {
 				for (const [i, call] of item.calls.entries()) {
-					if (call.status === "running") {
+					if (call.status === "running" && turn === turns.at(-1)) {
 						item.calls[i] = { ...call, status: "stopped" }
+					} else if (call.status === "waiting" && turn.state !== "asked") {
+						item.calls[i] = { ...call, status: "skipped" }
 					}
 				}
 			}
 		}
 	}
+	const last = turns.at(-1)
 	if (last !== undefined && preview !== null && preview.text !== "" && last.state === "running") {
 		last.items.push({ _tag: "Text", id: preview.id, body: preview.text })
 	}
