@@ -26,6 +26,7 @@ const KINDS = {
 		noneHint:
 			"Write a spec, a plan or notes. A doc can sit on its own, in a project or on an issue.",
 		pickHint: "Docs are in the sidebar. Open one there, or start a new one here.",
+		art: "docs",
 		route: (id: string) => AppRoute.Doc({ params: { id } }),
 	},
 	design: {
@@ -36,6 +37,7 @@ const KINDS = {
 		noneHint:
 			"Draw a screen on a canvas whose layers are real HTML and CSS. A design can sit on its own, in a project or on an issue.",
 		pickHint: "Designs are in the sidebar. Open one there, or start a new one here.",
+		art: "canvas",
 		route: (id: string) => AppRoute.Design({ params: { id } }),
 	},
 	whiteboard: {
@@ -46,6 +48,7 @@ const KINDS = {
 		noneHint:
 			"Sketch an idea by hand: shapes, arrows, notes and a pen. A whiteboard can sit on its own, in a project or on an issue.",
 		pickHint: "Whiteboards are in the sidebar. Open one there, or start a new one here.",
+		art: "board",
 		route: (id: string) => AppRoute.Whiteboard({ params: { id } }),
 	},
 } as const
@@ -102,7 +105,7 @@ export const DocsPage = Html.component({
 					EmptyState(h, {
 						title: none ? kind.none : kind.pick,
 						hint: none ? kind.noneHint : kind.pickHint,
-						art: "docs",
+						art: kind.art,
 						density: "comfortable",
 						placement: "page",
 						// with some already, too: on a phone the sidebar and its New button are put away

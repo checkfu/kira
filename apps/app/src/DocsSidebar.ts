@@ -49,7 +49,7 @@ const KINDS = {
 		heading: "Whiteboards",
 		create: "New whiteboard",
 		none: "No whiteboards yet.",
-		icon: "note",
+		icon: "shapes",
 		href: whiteboardHref,
 		route: (id: string) => AppRoute.Whiteboard({ params: { id } }),
 	},
