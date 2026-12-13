@@ -97,6 +97,8 @@ export const stageMessages = {
 	Measuring: { lines: Schema.Array(Schema.Struct({ ...GuideLine.fields, label: Schema.String })) },
 	/** where a carried layer snapped, drawn as lines across its frame; none once let go */
 	Guided: { lines: Schema.Array(GuideLine) },
+	/** a layer pressed and let go without moving: it alone is selected, not those picked with it */
+	TappedLayer: { layer: Schema.String },
 	/** a drag on the empty canvas: the box it spans, in the stage's pixels; null once let go */
 	Marquee: { box: Schema.NullOr(Box) },
 	/** the drag on the empty canvas was let go: the frames on the page it touched, in their order */
@@ -574,7 +576,12 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					}
 					const was = press
 					press = null
-					if (was === null || !was.far) {
+					if (was !== null && !was.far) {
+						// pressed and let go in place: that layer alone, if it was one of several
+						offer(StageMessage.TappedLayer({ layer: was.layer }))
+						return
+					}
+					if (was === null) {
 						return
 					}
 					if (was.from !== null) {
