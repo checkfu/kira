@@ -218,6 +218,33 @@ export const centredOn = (
 			}
 }
 
+/** Room left on each side when a design is brought in to a page's width, in the page's pixels. */
+const FIT_MARGIN = 16
+
+/**
+ * The camera that brings what is drawn (`all`, in the stage's pixels under `camera`) in to the
+ * page's width when it is wider: centred side to side, its top where it starts. As it is when it
+ * fits already.
+ */
+export const widthFitted = (
+	camera: Camera,
+	all: { readonly x: number; readonly y: number; readonly width: number },
+	width: number,
+): Camera => {
+	if (all.x >= 0 && all.x + all.width <= width) {
+		return camera
+	}
+	const left = all.x / camera.zoom + camera.x
+	const top = all.y / camera.zoom + camera.y
+	const wide = all.width / camera.zoom
+	const zoom = Math.min(camera.zoom, (width - 2 * FIT_MARGIN) / wide)
+	return {
+		x: left - (width - wide * zoom) / 2 / zoom,
+		y: top - Math.max(all.y, FIT_MARGIN) / zoom,
+		zoom,
+	}
+}
+
 /**
  * What the header says a design file is in, then the file: its project, then what it sits
  * under (a doc or an issue), each a link. A file in neither is under Designs, the list of them.

@@ -20,6 +20,7 @@ import {
 	TOOL_KEYS,
 	typeOf,
 	earlierShown,
+	widthFitted,
 } from "./DesignPageRead.ts"
 import type { Change } from "./DesignPageRead.ts"
 import { CanvasPoint, DesignPageMessage, TabPoint } from "./DesignPageMessages.ts"
@@ -207,6 +208,8 @@ const DesignPageMade = Html.component({
 		),
 		/** the layer whose row is open to rename it */
 		renaming: Schema.NullOr(Schema.String),
+		/** whether the view was framed to what is drawn, once, when it was first measured */
+		framed: Schema.optional(Schema.Boolean),
 		/** how large the stage is and where everything drawn is, as the stage measured it */
 		view: Schema.NullOr(
 			Schema.Struct({ width: Schema.Finite, height: Schema.Finite, all: Schema.NullOr(Box) }),
@@ -735,7 +738,22 @@ const DesignPageMade = Html.component({
 				),
 			Exported: ({ saved }) =>
 				saved ? $.model : $.evolve({ error: "That layer could not be saved." }),
-			Viewed: (view) => $.evolve({ view }),
+			Viewed: (view) => {
+				const { camera, framed } = $.model
+				const all = view.all
+				if (framed === true || all === null) {
+					return $.evolve({ view })
+				}
+				// the first time what is drawn is measured, on a page too narrow for it (a phone), it is
+				// brought in to the page's width, its top where it starts; a view moved already stays
+				const untouched =
+					camera.x === FIRST_VIEW.x && camera.y === FIRST_VIEW.y && camera.zoom === FIRST_VIEW.zoom
+				return $.evolve({
+					view,
+					framed: true,
+					...(untouched && { camera: widthFitted(camera, all, view.width) }),
+				})
+			},
 			Pinned: ({ pins }) => $.evolve({ pins: [...pins] }),
 			// The selected layer, or with none everything on the page, brought to fill the stage.
 			ClickedFit: () => fit(selected === undefined),
