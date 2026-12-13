@@ -805,6 +805,22 @@ describe("a design file's page", () => {
 		assert.strictEqual(live().filter((each) => each.parent === null).length, 2)
 	})
 
+	it("sets the picked layer's opacity by a digit, 0 for all of it", async () => {
+		const { board, layer } = seeded()
+		const opacity = () => read(board).find((each) => each.id === "title")?.styles["opacity"]
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		const seen: Array<string | undefined> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.keydown(canvas, "5", { code: "Digit5" })
+			seen.push(opacity())
+			yield* page.keydown(canvas, "0", { code: "Digit0" })
+			seen.push(opacity())
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(seen, ["0.5", undefined])
+	})
+
 	it("adds a frame, a text, a rectangle and an ellipse by their letters, with focus anywhere but a field", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

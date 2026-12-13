@@ -27,6 +27,19 @@ describe("a design's keys", () => {
 		}
 	})
 
+	it("stacks with shift+A, aligns with alt and a letter, and sets opacity by a digit", () => {
+		assert.strictEqual(actionOf(press("A", "KeyA", { shift: true })), "group")
+		// on a Mac, alt changes the letter: matched by where the key is
+		for (const code of ["KeyA", "KeyD", "KeyW", "KeyS", "KeyH", "KeyV"]) {
+			assert.strictEqual(actionOf(press("å", code, { alt: true })), "align", code)
+		}
+		assert.strictEqual(actionOf(press("5", "Digit5")), "opacity")
+		assert.strictEqual(actionOf(press("0", "Digit0")), "opacity")
+		// shift+1 is fitting, not an opacity
+		assert.strictEqual(actionOf(press("!", "Digit1", { shift: true })), "fitAll")
+		assert.isUndefined(actionOf(press("a", "KeyA")))
+	})
+
 	it("nudges with the arrows, with or without shift", () => {
 		assert.strictEqual(actionOf(press("ArrowLeft", "ArrowLeft")), "nudgeLeft")
 		assert.strictEqual(actionOf(press("ArrowDown", "ArrowDown", { shift: true })), "nudgeDown")
