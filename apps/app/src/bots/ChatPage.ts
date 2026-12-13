@@ -21,7 +21,7 @@ import { ToolCallGroup } from "../ui/uicontext/components/ToolCallGroup.ts"
 import type { ToolCall } from "../ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "../ui/uicontext/components/TurnFooter.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
-import { ChatFeed, SendToBot, WatchBrowser } from "./Chat.ts"
+import { BotChatFiles, botFileHref, ChatFeed, SendToBot, sizeWord, WatchBrowser } from "./Chat.ts"
 
 // A chat with one of a person's bots: what they said, and what the bot said and did in Kira,
 // live, with a composer under it. Its run is on the agents' host, started by the server.
@@ -118,6 +118,30 @@ const styles = stylex.create({
 		boxSizing: "border-box",
 	},
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
+	files: {
+		display: "flex",
+		flexWrap: "wrap",
+		gap: space.sm,
+		margin: 0,
+		marginBlockEnd: space.sm,
+		padding: 0,
+		listStyle: "none",
+	},
+	file: {
+		display: "inline-flex",
+		alignItems: "baseline",
+		gap: space.sm,
+		paddingBlock: space.xs,
+		paddingInline: space.sm,
+		borderRadius: corner.control,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		color: color.fg,
+		fontSize: font.sm,
+		textDecoration: "none",
+	},
+	fileName: { fontWeight: 500 },
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
 	starting: {
 		display: "flex",
@@ -222,6 +246,18 @@ export const BotChatPage = Html.component({
 	queries: {
 		chat: { query: BotChatGet, args: ({ props }) => ({ id: props.id }) },
 		bots: { query: HostedBots, args: () => ({}) },
+		// what the bot left for its person, read again after each turn that ended
+		files: {
+			query: BotChatFiles,
+			args: ({ props, model, queries }) =>
+				(Option.getOrUndefined(AsyncResult.value(queries.chat))?.run ?? null) === null
+					? undefined
+					: {
+							id: props.id,
+							turns: turnsOf(model.events, model.preview).filter((turn) => turn.endedAt !== null)
+								.length,
+						},
+		},
 	},
 })
 	.make({
@@ -345,6 +381,7 @@ export const BotChatPage = Html.component({
 			const starting = life._tag === "Starting"
 			const working = life._tag === "Working" || starting
 			const state = chatWord(life)
+			const made = Option.getOrElse(AsyncResult.value(h.queries.files), () => [])
 			return h.div.attrs(sx(styles.chat)).children(
 				h.header.attrs(sx(styles.header)).children(
 					h.a
@@ -409,6 +446,24 @@ export const BotChatPage = Html.component({
 					}),
 				),
 				h.div.attrs(sx(styles.dock)).children(
+					made.length > 0 &&
+						h.ul.attrs({ "aria-label": `Files ${name} made`, ...sx(styles.files) }).children(
+							made.map((file) =>
+								h.li.key(file.id).children(
+									h.a
+										.attrs({
+											href: botFileHref(chat.id, file.id),
+											download: file.name,
+											"aria-label": `Download ${file.name}, ${sizeWord(file.size)}`,
+											...sx(styles.file),
+										})
+										.children(
+											h.span.attrs(sx(styles.fileName)).children(file.name),
+											h.span.attrs(sx(styles.note)).children(sizeWord(file.size)),
+										),
+								),
+							),
+						),
 					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
 					Composer(h, {
 						key: h.props.id,

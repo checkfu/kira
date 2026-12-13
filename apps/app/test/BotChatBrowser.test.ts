@@ -55,9 +55,26 @@ const frame = Locator.tag("iframe")
 const page = () => {
 	const { chat, bots } = chatOf()
 	return Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
-		s.loaded("chat", chat).loaded("bots", bots),
+		s.loaded("chat", chat).loaded("bots", bots).loaded("files", []),
 	)
 }
+
+describe("the files a chat's bot made", () => {
+	it("show under the chat, each a link that downloads it", () => {
+		const { chat, bots } = chatOf()
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					s.loaded("chat", chat)
+						.loaded("bots", bots)
+						.loaded("files", [{ id: "file_1", name: "report.csv", size: 2048 }])
+						.expect(HtmlLocator.role("link", { name: "Download report.csv, 2 KB" }))
+						.toHaveAttribute("href", `/api/bots/chats/${CHAT}/files/file_1`)
+				}),
+			),
+		)
+	})
+})
 
 describe("the browser a chat's bot drives", () => {
 	it("is offered only once the bot has used it", () => {

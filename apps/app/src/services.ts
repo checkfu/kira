@@ -1,6 +1,6 @@
 import { Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
-import { SendToBot, WatchBrowser } from "./bots/Chat.ts"
+import { BotChatFiles, SendToBot, WatchBrowser } from "./bots/Chat.ts"
 import { CodeCommands, CodeHostSettings, CodeModels } from "./CodeRun.ts"
 import { KiraLayer } from "./Kira.ts"
 import { PointAt, Presence, Pulses } from "./PulseLine.ts"
@@ -30,4 +30,5 @@ export const Services = Layer.mergeAll(
 	// what a person says to their bot in a chat, passed on to its run
 	SendToBot.layer.pipe(Layer.provide(KiraLayer)),
 	WatchBrowser.layer.pipe(Layer.provide(KiraLayer)),
+	BotChatFiles.layer.pipe(Layer.provide(KiraLayer)),
 ).pipe(Layer.provideMerge(FetchHttpClient.layer))
