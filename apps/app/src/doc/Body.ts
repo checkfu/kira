@@ -7,6 +7,7 @@ import {
 	AttachFiles,
 	CreateDoc,
 	Docs,
+	RowCardsOf,
 	FilesOf,
 	EditDoc,
 	failureText,
@@ -45,7 +46,16 @@ import {
 } from "../ui/uicontext/components/Blocks.ts"
 import { Spot } from "@kira/board/Messages"
 import { byPlace, foundOf, spotOf } from "../DocComments.ts"
-import { cardActionOf, cardIssueOf, cardNumbers, withCards, withoutCards } from "../DocCards.ts"
+import {
+	cardActionOf,
+	cardIssueOf,
+	cardNumbers,
+	cardRowIds,
+	withCards,
+	withoutCards,
+} from "../DocCards.ts"
+import type { CardRow } from "../DocCards.ts"
+import { ROW_CARDS_A_READ } from "@kira/board/DataTables"
 import { DocView } from "../DocView.ts"
 import { DocTable } from "../DocTable.ts"
 import { viewsIn, withViews } from "../DocViews.ts"
@@ -222,6 +232,14 @@ export const DocBody = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		// the doc's files: a picture in the text is drawn only when it is one of them
 		files: { query: FilesOf, args: ({ props }) => ({ homeType: "doc" as const, home: props.id }) },
+		// the rows the text names as cards, the same way
+		rowCards: {
+			query: RowCardsOf,
+			args: ({ props, model }) => {
+				const ids = cardRowIds(model.blocks, props.site).toSorted()
+				return ids.length === 0 ? undefined : { ids: ids.slice(0, ROW_CARDS_A_READ) }
+			},
+		},
 		// the issues the text names as cards, all in one read; none named, nothing read
 		cards: {
 			query: Issues,
@@ -650,6 +668,18 @@ export const DocBody = Html.component({
 						}),
 					)
 				: undefined
+		const rowCards: ReadonlyMap<string, CardRow> | undefined =
+			h.queries.rowCards._tag === "Success"
+				? new Map(
+						h.queries.rowCards.value.map((row) => [
+							row.id,
+							{
+								title: row.name === "" ? `A row of ${row.tableTitle}` : row.name,
+								detail: row.status === null ? row.tableTitle : `${row.tableTitle} · ${row.status}`,
+							},
+						]),
+					)
+				: undefined
 		// each open comment that names words, with where those words are in the text now
 		const thread = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
 		const pictures = new Set([
@@ -708,7 +738,7 @@ export const DocBody = Html.component({
 								withCards(
 									model.blocks,
 									props.site,
-									{ issues: cards, docs: docCards },
+									{ issues: cards, docs: docCards, rows: rowCards },
 									(number) => `${prefix}-${number}`,
 									// an archived doc is read, not acted from
 									props.archived ? undefined : model.card,

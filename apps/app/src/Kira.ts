@@ -220,6 +220,7 @@ export {
 	RowsOf,
 	RowOf,
 	RowsOpenOf,
+	RowCardsOf,
 	CreateTable,
 	RenameTable,
 	AddField,

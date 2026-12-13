@@ -28,6 +28,14 @@ export class RowsOpenOf extends UiRpc.QueryService<RowsOpenOf>()("kira/RowsOpen"
 	staleTime: "30 seconds",
 }) {}
 
+/** Rows as their cards in a doc show them, by id. */
+export class RowCardsOf extends UiRpc.QueryService<RowCardsOf>()("kira/RowCards", {
+	group: Api,
+	client: KiraClient,
+	tag: "RowCards",
+	staleTime: "30 seconds",
+}) {}
+
 /** One table, with its fields. */
 export class TableOf extends UiRpc.QueryService<TableOf>()("kira/Table", {
 	group: Api,
@@ -236,6 +244,7 @@ export class ArchiveRow extends Command.Service<ArchiveRow>()("kira/ArchiveRow",
 export const TablesData = pipe(
 	refreshed(TablesOf),
 	and(refreshed(RowsOpenOf)),
+	and(refreshed(RowCardsOf)),
 	and(refreshed(TableOf)),
 	and(refreshed(RowsOf)),
 	and(refreshed(RowOf)),

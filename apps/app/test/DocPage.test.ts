@@ -273,6 +273,44 @@ describe("a doc's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 
+	it("draws a line that is only a row's link as the row's card, with its table and status", async () => {
+		const { layer } = world((board) => {
+			board.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "k-t1")
+			board.tables.addField(
+				"t1",
+				{ id: "f_name", name: "Name", kind: "text" },
+				person(BEA, 3),
+				"k-f1",
+			)
+			board.tables.addField(
+				"t1",
+				{
+					id: "f_state",
+					name: "State",
+					kind: "status",
+					choices: [{ name: "On it", group: "doing" }],
+				},
+				person(BEA, 4),
+				"k-f2",
+			)
+			board.tables.addRow(
+				{ id: "r1", table: "t1", cells: { f_name: "Write the post", f_state: "On it" } },
+				person(BEA, 5),
+				"k-r1",
+			)
+			board.docs.create(
+				{ id: "doc_a", title: "Plan", text: "Before.\n\n[the row](/row/r1)\n" },
+				person(BEA, 6),
+				"k1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			yield* page.expect(Locator.text("Launch tasks · On it")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("sets an issue's status from its card in the doc, and the card says the new one", async () => {
 		const { board, layer } = world((board) => {
 			board.issues.file({ id: "i1", title: "Fix the list" }, person(BEA, 2), "k0")
