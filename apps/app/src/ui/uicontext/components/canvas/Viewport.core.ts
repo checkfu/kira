@@ -264,6 +264,8 @@ export const CanvasViewportModel = /* @__PURE__ */ Schema.Struct({
 	draft: Schema.String,
 	/** a press on the text bar: the blur it causes keeps the text open */
 	holdDraft: Schema.Boolean,
+	/** how many letters reached the canvas, not the field, since the words opened: typed before the field took the caret */
+	lead: Schema.optional(Schema.Number),
 	/** the last `reveal` acted on, and one waiting for the first measure */
 	revealed: Schema.NullOr(Schema.String),
 	/** the last `show` acted on */
@@ -570,6 +572,12 @@ export type Result = { readonly model: CanvasViewportModel; readonly events: Rea
 const settleCamera = (model: CanvasViewportModel, camera: Camera): Result => ({ model: { ...model, camera, pendingReveal: null }, events: [CanvasViewportEvents.RequestedMoveCamera({ camera })] })
 
 export const reduce = (props: CanvasViewportProps, model: CanvasViewportModel, message: CanvasViewportMessage): Result => {
+	const result = step(props, model, message)
+	// words opened or closed: no letters typed ahead of their field yet
+	return result.model.editing === model.editing || result.model.lead === undefined ? result : { ...result, model: { ...result.model, lead: undefined } }
+}
+
+const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: CanvasViewportMessage): Result => {
 	const m = model
 	const none: Result = { model: m, events: [] }
 	const index = indexScene(props.shapes)
@@ -1123,7 +1131,15 @@ export const reduce = (props: CanvasViewportProps, model: CanvasViewportModel, m
 			const g = m.gesture
 			if (k === " ") return m.space ? none : { model: { ...m, space: true }, events: [] }
 			if (k === "Alt") return { model: { ...m, alt: true }, events: [] }
-			if (m.editing !== null) return none
+			// words just opened take the caret a moment later: a letter typed in that moment reaches the
+			// canvas, and is one of the words' first letters, never a tool key. On a busy page it may
+			// arrive after letters typed into the field once it had the caret, so it goes after the
+			// letters that came this way before it, not at the end
+			if (m.editing !== null) {
+				if ([...k].length !== 1 || message.mod || message.alt || message.repeat) return none
+				const at = m.lead ?? 0
+				return { model: { ...m, draft: m.draft.slice(0, at) + k + m.draft.slice(at), lead: at + k.length }, events: [] }
+			}
 			const ids = props.selection
 			const shortcut = `${message.mod ? "mod+" : ""}${message.alt ? "alt+" : ""}${message.shift ? "shift+" : ""}${k.toLowerCase()}`
 			if (g._tag === "Penning" && (k === "Escape" || k === "Enter")) return finishPath(g.nodes, false)
