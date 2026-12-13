@@ -9,6 +9,7 @@ import { CanvasEdited, LayerTold } from "../src/Designs.ts"
 import { AutomationRun } from "../src/Automations.ts"
 import { Inbox, InboxNotice } from "../src/Notices.ts"
 import { PullRequest } from "../src/PullRequests.ts"
+import { WhiteboardRead } from "../src/Whiteboards.ts"
 
 // For a while after a deploy, a page on the new version still meets a Durable Object running
 // the one before: a field an answer gained reads as its default when that answer lacks it.
@@ -170,5 +171,14 @@ describe("an answer from the version before", () => {
 			source: null,
 			placeholder: false,
 		})
+	})
+
+	it("reads a whiteboard from before it could say nothing had changed: its shapes, whole", () => {
+		const read = Schema.decodeUnknownSync(WhiteboardRead)
+		const before = { shapes: [{ id: "a", kind: "note", parent: null }], mark: 3 }
+		const answer = read(before)
+		assert.deepStrictEqual(answer, before)
+		// with no `same`, a page that named its count takes what it was sent
+		assert.isUndefined(answer.same)
 	})
 })
