@@ -216,7 +216,7 @@ describe("A session on a machine, on the session page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page
-				.expect(Locator.text("Only ada types in this terminal. You are watching."))
+				.expect(Locator.text("Only Ada types in this terminal. You are watching."))
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(theirs.layer), Effect.runPromise)
 	})

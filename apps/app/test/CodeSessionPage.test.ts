@@ -221,6 +221,7 @@ describe("A session that could not be read", () => {
 						.loaded("projects", [])
 						.loaded("bots", [])
 						.loaded("named", [])
+						.loaded("people", [])
 						.expect(Locator.text("Loading the session…"))
 						.toExist()
 					// the scene draws no child: the composer is looked for among the children it was given
@@ -241,6 +242,7 @@ describe("A session that could not be read", () => {
 						.loaded("projects", [])
 						.loaded("bots", [])
 						.loaded("named", [])
+						.loaded("people", [])
 						// in its place the page's own "couldn't load" (NotLoaded), never a wait on nothing
 						.expect(HtmlLocator.role("heading", { name: "Session" }))
 						.toHaveCount(1)
@@ -615,6 +617,7 @@ describe("A hosted session's page", () => {
 							.loaded("projects", [])
 							.loaded("bots", [])
 							.loaded("named", [])
+							.loaded("people", [])
 							.expectMount(DialogFrame({}))
 							.expect(mark)
 						void (shown ? page.toHaveText("from outside") : page.toBeAbsent())
@@ -657,6 +660,7 @@ describe("A hosted session's page", () => {
 						.loaded("projects", [])
 						.loaded("bots", [])
 						.loaded("named", [])
+						.loaded("people", [])
 						.expectMount(DialogFrame({}))
 						.click(HtmlLocator.role("button", { name: "End session" }))
 						.expect(dialog)
@@ -668,6 +672,53 @@ describe("A hosted session's page", () => {
 						.click(HtmlLocator.role("button", { name: "End for good" }))
 						.expectExact(EndCode.make({ id: "code_one" }).pipe(ended))
 						.resolve(EndCode, undefined)
+				}),
+			),
+		)
+	})
+
+	// SEEN: "ben" in its header and its box, beside "Ben" on its ask
+	it("names someone else's session's person as every screen does", () => {
+		const BEN = "ben@example.com"
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.people.invite(BEN, person(BEA, 2))
+		board.code.host(
+			{ id: "code_one", title: "Fix the login bug", prompt: "Fix the login bug", model: "sonnet" },
+			person(BEN, 3),
+			"s1",
+		)
+		const session = board.code.get("code_one")
+		if (session === undefined) {
+			throw new Error("The session was not made.")
+		}
+		const people = [
+			{ email: BEA, name: "Bea", state: "active", joinedAt: 1, invitedBy: null, invitedAt: null },
+			{ email: BEN, name: "Ben", state: "active", joinedAt: 2, invitedBy: BEA, invitedAt: 2 },
+		] as const
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) => {
+					s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+						.loaded("detail", {
+							session,
+							history: [],
+							asked: null,
+							discussed: [],
+							issue: null,
+							pullRequests: [],
+							work: null,
+							shown: null,
+							waitsForSlot: false,
+							outside: [],
+						})
+						.loaded("projects", [])
+						.loaded("bots", [])
+						.loaded("named", [])
+						.loaded("people", people)
+						.expectMount(DialogFrame({}))
+						.expect(HtmlLocator.role("banner"))
+						.toHaveText(/Ben, starting/u)
 				}),
 			),
 		)
@@ -722,6 +773,7 @@ describe("A hosted session's page", () => {
 						.loaded("projects", [])
 						.loaded("bots", [])
 						.loaded("named", [])
+						.loaded("people", [])
 						.expectMount(DialogFrame({}))
 						.expect(chip)
 						.toHaveAttribute("href", "https://github.com/acme/web/pull/7")
@@ -1319,6 +1371,7 @@ const read = (seed: (board: Board) => void = () => undefined) => {
 			.loaded("projects", [])
 			.loaded("bots", [])
 			.loaded("named", [])
+			.loaded("people", [])
 			.expectMount(DialogFrame({})),
 	)
 }
