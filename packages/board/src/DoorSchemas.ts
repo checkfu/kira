@@ -608,7 +608,7 @@ export const NEXT_STEP = new Map(
 		Archived: "Restore it first with IssueRestore or ProjectRestore.",
 		Changed: "Read it again with get.",
 		NeedsApproval:
-			"Don't send it again: it runs by itself once a person approves it in Kira's inbox, and is dropped if they say no or a day passes.",
+			"Don't send it again: it runs by itself once a person approves it in Kira, where the answer above said, and is dropped if they say no or a day passes.",
 		SignedOut: "Ask its person to connect the agent again.",
 		NotYourAccount: "Ask the person whose account it is.",
 	}),

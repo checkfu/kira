@@ -63,8 +63,8 @@ const settledText = (approval: HeldCommand) =>
  */
 export const answerWords = (approval: HeldCommand, yes: boolean, settled: string) =>
 	yes
-		? `I approved ${approval.command} (${approval.why}). ${settled} Carry on from there.`
-		: `I said no to ${approval.command} (${approval.why}): nothing ran. Go another way, or ask me what I'd rather.`
+		? `I approved ${approval.command}. ${settled} Carry on from there.`
+		: `I said no to ${approval.command}: nothing ran. Go another way, or ask me what I'd rather.`
 
 const ApprovalCardsMessage = UiSchema.TaggedEnum({
 	Picked: { id: Schema.String, yes: Schema.Boolean },
