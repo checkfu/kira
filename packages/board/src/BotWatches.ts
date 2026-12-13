@@ -105,6 +105,10 @@ const wordsOf = (
 						: message.body
 				}`,
 		),
+		// a watch fires on other people's words, in a channel they all read: what the bot finds is
+		// for its person, unless its person said otherwise when they set the watch
+		"",
+		"Your answer here goes to your person's inbox: report to them there. Post in a channel, or reply to the message, only if what you are asked above says to.",
 	].join("\n")
 
 export const makeBotWatches = (
