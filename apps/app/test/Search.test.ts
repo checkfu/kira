@@ -1,5 +1,6 @@
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
+import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -7,6 +8,7 @@ import { TestClock } from "effect/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { Search } from "../src/Search.ts"
+import { AppRoute } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -67,6 +69,45 @@ describe("search", () => {
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /^Launch plan\s*Design$/ }))
 				.toHaveAttribute("href", "/design/f")
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	// A key names one issue: Enter opens it, never another whose words hold its number, and never a
+	// hit left from what was typed before the search caught up.
+	it("opens the issue a key names on Enter, not a later one whose title holds the number", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "i1", title: "Fix the login" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "i2", title: "Ship the export" }, person(BEA, 3), "k2")
+			board.issues.file(
+				{ id: "i3", title: "Retry the 2 failed jobs from 1 run" },
+				person(BEA, 4),
+				"k3",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			const box = HtmlLocator.role("searchbox", { name: "Search" })
+			yield* page.press("k", { meta: true })
+			yield* page.type(box, "KIR-2")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			yield* page.submit(box)
+			yield* TestHost.settle
+			const first = yield* Router.currentRoute(AppRoute)
+			assert.deepStrictEqual(
+				first,
+				AppRoute.Issue({ params: { key: "KIR-2", slug: "ship-the-export" } }),
+			)
+			// typed and sent before the search reads it: the hits still are for KIR-2's words
+			yield* page.press("k", { meta: true })
+			yield* page.type(box, "KIR-2")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			yield* page.type(box, "KIR-1")
+			yield* page.submit(box)
+			yield* TestHost.settle
+			const second = yield* Router.currentRoute(AppRoute)
+			assert.deepStrictEqual(second, AppRoute.IssueByKey({ params: { key: "KIR-1" } }))
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 

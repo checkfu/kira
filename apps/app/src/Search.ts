@@ -3,6 +3,7 @@ import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import type { Found } from "@kira/board/Api"
+import { namesAnIssueHere, numberIn } from "@kira/board/Issues"
 import { AsyncResult } from "effect/reactivity"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
@@ -439,18 +440,32 @@ const SearchShown = Html.component({
 				if ($.model.step !== "commands") {
 					return $.model
 				}
-				const [first] = groupsOf(
+				const prefix = prefixShown($.queries.me)
+				const hits = groupsOf(
 					Option.getOrUndefined(AsyncResult.value($.queries.found)),
-					prefixShown($.queries.me),
+					prefix,
 					$.model.query,
 					peopleOf($.queries.people),
 					namedBy($.queries),
 				).flatMap((group) => group.hits)
-				if (first === undefined) {
+				// a key names one issue, read by its number: never another whose words hold the number,
+				// nor a hit left from what was typed before the search caught up
+				const number = numberIn($.model.query)
+				const key =
+					number === undefined || !namesAnIssueHere($.model.query, prefix)
+						? undefined
+						: issueKey(prefix, { number })
+				const [first] = hits
+				const route =
+					key === undefined
+						? first?.route
+						: (hits.find((hit) => hit.key === key)?.route ??
+							AppRoute.IssueByKey({ params: { key } }))
+				if (route === undefined) {
 					return $.model
 				}
 				return $.evolve({ open: false, query: "" }).run(
-					Router.push(AppRoute, first.route).pipe(Command.as(SearchMessage.Navigated())),
+					Router.push(AppRoute, route).pipe(Command.as(SearchMessage.Navigated())),
 				)
 			},
 			Navigated: () => $.model,
