@@ -74,7 +74,7 @@ Deploy a newer commit the same way you deployed the first. The workspace's table
 
 ## Connect a bot
 
-Kira has an MCP server, the door. Settings → MCP server shows its URL and the command to copy (in local dev, use the `door` URL that `bun run dev` prints, under `/mcp`). To add it to Claude Code:
+Kira has an MCP server, the door. Settings → MCP server shows its URL and the command to copy (in local dev, use the `door` URL that `bun run dev` prints, under `/mcp`). For now the screen can show the door's URL only on the `workers.dev` address the deploy prints; on a domain of your own, use the `door` URL the deploy printed. To add it to Claude Code:
 
 ```sh
 claude mcp add --transport http kira <door URL>/mcp
