@@ -2,6 +2,8 @@ import type { Board } from "@kira/board/Board"
 import { HOSTED_HARNESS, SHOWN_MOST, shownKey, stateIn, terminalIn } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import { NewMachine } from "@kira/board/Machines"
+import { holdsSecret, SECRET_HIDDEN } from "@kira/board/MachineWords"
+import type { FilePatch } from "@kira/board/MachineWords"
 import { isRefused, refusal } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { MACHINE_HEADER, MACHINE_NAME_HEADER } from "@kira/wire/Machine"
@@ -29,6 +31,7 @@ import * as Schema from "effect/Schema"
 import type * as Stream from "effect/Stream"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { Answered, answerFor, askBoard } from "./Answered.ts"
+import type { PatchAsked } from "./Machine.ts"
 import { answeringFault, recovering } from "./Recover.ts"
 
 /**
@@ -57,12 +60,17 @@ import { answeringFault, recovering } from "./Recover.ts"
  * door names it, its owner and what it called itself, and the board makes
  * its row then. A sign-in that is never used leaves nothing behind.
  *
- * And one route for a page, answered here because the same gate guards it:
+ * And two routes for a page, answered here because the same gate guards them:
  *
  *   GET /api/code/sessions/:id/shown   what its terminal showed, to whoever may watch it
+ *   GET /api/code/sessions/:id/patch?path=…   one file its work changed, read from its
+ *                                      machine now, for the person whose session and machine
+ *                                      it is, and nobody else
  *
  * A machine acts as nobody but its owner, and only to say where a session's
- * terminal is and how it stands. It reads no issue, message or file. Of a terminal, only the
+ * terminal is and how it stands. It reads no issue, message or file. A changed file its
+ * person asks to read is answered on its line and passed to that person's page: no byte of
+ * it is kept or logged. Of a terminal, only the
  * end of what it showed passes through here, into the workspace's bucket: the board keeps how
  * much, never the text, and nothing of it is logged. It is kept until its session is archived. Of projects it learns an id and a name: the ones its sessions are filed
  * under, and one its person names to it, so it can keep a folder of its own for each.
@@ -127,9 +135,45 @@ export interface ShownBucket<E, R, BodyE> {
 	readonly delete: (keys: Array<string>) => Effect.Effect<unknown, E, R>
 }
 const SHOWN_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/shown$/u
+const PATCH_ROUTE = /^\/api\/code\/sessions\/([0-9a-z_]{1,64})\/patch$/u
+
+/** Asks a machine's own object for one changed file of a session. */
+export type AskPatch = (machine: string, session: string, path: string) => Effect.Effect<PatchAsked>
+
+/** What a machine that never answers is taken for: one built before it could be asked. */
+export const PATCH_UNANSWERED =
+	"Its machine did not answer. Update the connector on that machine to read patches."
+/** What is said when the machine's line is not up. */
+export const PATCH_OFFLINE =
+	"Its machine is not connected right now. Run the Kira connector there, then open the file again."
+
+/** What a page is answered for a file: what the machine said, or why it said nothing. */
+export const patchAnswered = (asked: PatchAsked): FilePatch =>
+	asked._tag === "Answered"
+		? asked.patch
+		: { _tag: "Failed", why: asked._tag === "Offline" ? PATCH_OFFLINE : PATCH_UNANSWERED }
 const utf8 = new TextEncoder()
 
-export const makeMachineRoutes = <E, R, BodyE>(board: Board, bucket: ShownBucket<E, R, BodyE>) => {
+/** A page's route answered: a refusal as its sentence, a fault of ours as one too. */
+const answering = <R2>(
+	path: string,
+	found: Effect.Effect<HttpServerResponse.HttpServerResponse, Answered, R2>,
+) =>
+	found.pipe(
+		Effect.catchTag("Answered", (refused) =>
+			Effect.succeed(
+				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+			),
+		),
+		answeringFault(`code: GET ${path} failed`, "Kira couldn't read that."),
+	)
+
+export const makeMachineRoutes = <E, R, BodyE>(
+	board: Board,
+	bucket: ShownBucket<E, R, BodyE>,
+	/** how a machine is asked for a file; without it no machine is, and every one reads as not connected */
+	askPatch: AskPatch = () => Effect.succeed({ _tag: "Offline" }),
+) => {
 	/**
 	 * The machine, if this is still the one its sign-in was for. Connects it
 	 * the first time: only for a member, and never again once revoked.
@@ -297,7 +341,41 @@ export const makeMachineRoutes = <E, R, BodyE>(board: Board, bucket: ShownBucket
 			})
 		})
 
+	/**
+	 * One file a session's work changed, for the person whose session and machine it is: read
+	 * from the machine now and answered whole. Nothing is kept, and nothing of it is logged.
+	 */
+	const patch = (id: string) =>
+		Effect.gen(function* () {
+			const request = yield* HttpServerRequest
+			const email = yield* Effect.mapError(
+				Effect.fromOption(Headers.get(request.headers, ACTOR_HEADER)),
+				() => new Answered({ status: 401, message: "Signed out" }),
+			)
+			const path = new URL(request.url, "http://kira").searchParams.get("path") ?? ""
+			const at = yield* Clock.currentTimeMillis
+			const { machine, file } = yield* askBoard(() =>
+				board.code.patchOf(id, path, board.bots.admit(email, null, "screen", at)),
+			)
+			// a secret by its name is never asked for: the machine would not open it either
+			const answer: FilePatch =
+				holdsSecret(file.path) || (file.from !== undefined && holdsSecret(file.from))
+					? { _tag: "Hidden", why: SECRET_HIDDEN }
+					: patchAnswered(yield* askPatch(machine, id, file.path))
+			return HttpServerResponse.jsonUnsafe(answer, {
+				headers: { "cache-control": "private, no-store" },
+			})
+		})
+
 	return {
+		/** Answers the route for one changed file, or None when the path is not it. */
+		patch: (path: string, method: string) => {
+			const [, id] = PATCH_ROUTE.exec(path) ?? []
+			return Option.map(
+				Option.fromUndefinedOr(id === undefined || method !== "GET" ? undefined : patch(id)),
+				(found) => answering(path, found),
+			)
+		},
 		/** Answers the route for what a terminal showed, or None when the path is not it. */
 		shown: (path: string, method: string) => {
 			const [, id] = SHOWN_ROUTE.exec(path) ?? []

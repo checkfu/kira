@@ -52,7 +52,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
 import { changesOf } from "./CodeChanges.ts"
-import { WorkFiles, WorkLines, workCount, workNote, workShown, workTotal } from "./CodeWork.ts"
+import { WorkChanges, WorkLines, workCount, workNote, workShown, workTotal } from "./CodeWork.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { landingAsk, LandingLine, landingOf } from "./CodeLanding.ts"
 import { HostAsks } from "./HostAsks.ts"
@@ -1028,13 +1028,21 @@ export const CodeSessionPage = Html.component({
 				),
 				changesOpen &&
 					work._tag !== "none" &&
-					h.aside
-						.attrs({ "aria-label": "Changes", ...sx(styles.changes) })
-						.children(
-							LandingLine(h, landing, ask, "panel", { asked }),
-							h.p.attrs(sx(styles.note)).children(workNote(work)),
-							work._tag === "files" && WorkFiles(h, work.work),
-						),
+					h.aside.attrs({ "aria-label": "Changes", ...sx(styles.changes) }).children(
+						LandingLine(h, landing, ask, "panel", { asked }),
+						h.p
+							.attrs(sx(styles.note))
+							.children(workNote(work, card !== undefined && card.owner === me?.email)),
+						work._tag === "files" &&
+							WorkChanges(h, {
+								key: `work:${h.props.id}`,
+								props: {
+									session: h.props.id,
+									work: work.work,
+									mine: card !== undefined && card.owner === me?.email,
+								},
+							}),
+					),
 				changesOpen &&
 					work._tag === "none" &&
 					h.aside.attrs({ "aria-label": "Changes", ...sx(styles.changes) }).children(

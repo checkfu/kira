@@ -38,6 +38,7 @@ import { IMPORT_START_PATH } from "./ImportRoutes.ts"
 import { makeImportScheduling } from "./ImportScheduling.ts"
 import { UploadUnread } from "./WorkspaceExport.ts"
 import { Machine } from "./Machine.ts"
+import type { PatchAsked } from "./Machine.ts"
 import { makeMachineRoutes } from "./MachineRoutes.ts"
 import { freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
@@ -122,11 +123,20 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					get: (key) => bucket.get(key),
 					delete: (keys) => Effect.asVoid(bucket.delete(keys)),
 				})
-				const gate = makeMachineRoutes(board, {
-					put: (key, text) => bucket.put(key, text),
-					get: (key) => bucket.get(key),
-					delete: (keys) => bucket.delete(keys),
-				})
+				const gate = makeMachineRoutes(
+					board,
+					{
+						put: (key, text) => bucket.put(key, text),
+						get: (key) => bucket.get(key),
+						delete: (keys) => bucket.delete(keys),
+					},
+					// asked of the machine's own object; one that cannot be reached is not up
+					(machine, session, path) =>
+						machines
+							.getByName(machine)
+							.patch(session, path)
+							.pipe(Effect.orElseSucceed((): PatchAsked => ({ _tag: "Offline" }))),
+				)
 				const code =
 					checkfu === undefined
 						? undefined
@@ -540,6 +550,11 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						const shown = gate.shown(path, request.method)
 						if (Option.isSome(shown)) {
 							return yield* shown.value
+						}
+						// one file a session's work changed, read from its machine for its person
+						const patched = gate.patch(path, request.method)
+						if (Option.isSome(patched)) {
+							return yield* patched.value
 						}
 						const chatted = botChats?.(path, request.method)
 						if (chatted !== undefined && Option.isSome(chatted)) {
