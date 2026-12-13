@@ -98,6 +98,12 @@ export const AppShellProps = /* @__PURE__ */ Schema.Struct({
 	panelWidth: Schema.optional(Schema.Number),
 	/** start with the sidebar collapsed */
 	collapsed: Schema.optional(Schema.Boolean),
+	/**
+	 * The page is a workspace of its own, a canvas, named by this: the sidebar steps aside while it
+	 * shows, so the page has the width. Its button and ⌘B bring it back for this page only; another
+	 * wide page starts with it aside again, and what the person keeps for other pages does not change.
+	 */
+	wide: Schema.optional(Schema.String),
 	/** keeps the widths and whether the sidebar is collapsed in this browser, under this key */
 	storageKey: Schema.optional(Schema.String),
 	/** the app's own shortcuts, listed under the frame's in the ⌘/ list */
@@ -143,6 +149,8 @@ const ShellModel = /* @__PURE__ */ Schema.Struct({
 	help: Schema.Boolean,
 	/** what this browser kept is read: until then the frame shows the page's widths (layoutScript's, or the defaults) */
 	heard: Schema.Boolean,
+	/** the wide page the sidebar was brought back on */
+	summoned: Schema.optional(Schema.NullOr(Schema.String)),
 })
 type ShellModel = typeof ShellModel.Type
 
@@ -458,7 +466,7 @@ const ShellAgent = Agent.contract({
 				? model.drawer
 					? ("drawer open" as const)
 					: ("drawer closed" as const)
-				: model.collapsed
+				: collapsedOf(props, model)
 					? ("collapsed" as const)
 					: ("shown" as const),
 			sidebarWidth: model.sidebar,
@@ -897,6 +905,12 @@ export const shellKeys = (sidebar: boolean) => {
 
 const frameId = (props: AppShellProps) => `shell-frame-${(props.agentId ?? props.label ?? "shell").replaceAll(/\s+/gu, "-")}`
 
+/** Whether the sidebar is out of the way: a wide page's unless brought back, otherwise as kept. */
+const collapsedOf = (props: AppShellProps, model: ShellModel) =>
+	props.wide === undefined ? model.collapsed : model.summoned !== props.wide
+/** The sidebar brought back on the wide page, or put aside again. */
+const summon = (props: AppShellProps, model: ShellModel) => ({ summoned: model.summoned === props.wide ? null : (props.wide ?? null) })
+
 const toggledSidebar = ($: { readonly model: ShellModel; readonly props: AppShellProps }, collapsed: boolean) =>
 	saved($.props, { ...$.model, collapsed })
 
@@ -933,12 +947,15 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 		RequestedToggleSidebar: ($) => {
 			if ($.props.filled?.sidebar === false) return $.model
 			if ($.model.narrow) return $.evolve({ drawer: !$.model.drawer })
+			if ($.props.wide !== undefined) return $.evolve(summon($.props, $.model))
 			const collapsed = !$.model.collapsed
 			return $.evolve({ collapsed }).emit(AppShellEvents.RequestedToggleSidebar({ collapsed })).run(...toggledSidebar($, collapsed))
 		},
 		// the button pressed disappears with what it hid, so focus moves to the one that brings it back
 		ClickedSidebarToggle: ($, { place }) => {
 			if ($.model.narrow) return $.evolve({ drawer: !$.model.drawer })
+			const focusOther = HtmlCommand.focus(place === "rail" ? SidebarToggle : RailToggle, () => Component.noop)
+			if ($.props.wide !== undefined) return $.evolve(summon($.props, $.model)).run(focusOther)
 			const collapsed = !$.model.collapsed
 			return $.evolve({ collapsed })
 				.emit(AppShellEvents.RequestedToggleSidebar({ collapsed }))
@@ -994,6 +1011,7 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 			switch (shortcut) {
 				case "sidebar": {
 					if ($.model.narrow) return $.evolve({ drawer: !$.model.drawer })
+					if ($.props.wide !== undefined) return $.evolve(summon($.props, $.model))
 					const collapsed = !$.model.collapsed
 					return $.evolve({ collapsed }).emit(AppShellEvents.RequestedToggleSidebar({ collapsed })).run(...toggledSidebar($, collapsed))
 				}
@@ -1023,7 +1041,8 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 		const page = [h.slots.banner, h.div.attrs(sx(styles.mainBody)).children(h.slots.main)]
 		const label = props.label ?? "Sidebar"
 		const sidebarId = props.sidebarId ?? h.id("sidebar")
-		const shown = model.narrow ? model.drawer : !model.collapsed
+		const collapsed = collapsedOf(props, model)
+		const shown = model.narrow ? model.drawer : !collapsed
 		const toggleLabel = shown ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`
 		const resizer = (side: "sidebar" | "panel", value: number, name: string, controls: string) =>
 			h.div
@@ -1074,10 +1093,10 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 		// the collapsed sidebar's button goes on the rail when there is one; a phone's goes in the tab strip
 		const ownBar = props.headerToggle === true || filled.tabs
 		const toggleBarStyle = ownBar
-				? model.collapsed
+				? collapsed
 					? styles.toggleBarCollapsedNoBar
 					: styles.toggleBarNoBar
-				: model.collapsed && styles.toggleBarShown
+				: collapsed && styles.toggleBarShown
 		const shortcuts = [...shellShortcuts.map((s) => ({ keys: s.keys, label: t(h, s.label) })), ...(props.shortcuts ?? [])]
 		const help = Dialog(h, {
 			key: "shell-help",
@@ -1101,8 +1120,8 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 				// until someone sets a width, the theme's density says how wide the sidebar is
 				props.sidebarWidth === undefined && model.sidebar === THEMED_SIDEBAR ? themedSidebar : `${model.sidebar}px`,
 				`${model.panel}px`,
-				model.collapsed ? "none" : "flex",
-				model.collapsed ? "flex" : "none",
+				collapsed ? "none" : "flex",
+				collapsed ? "flex" : "none",
 			)) })
 			.on("keydown", hasSidebar ? () => undefined : HtmlKeyboard.shortcuts(shellKeys(false)), { preventDefault: true })
 			.onMount(MeasureFrame({}))
@@ -1115,7 +1134,7 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 							: h.div.attrs(sx(styles.toggleBar, toggleBarStyle)).children(toggle("rail"), barTitle),
 					filled.rail &&
 						h.div.attrs({ "data-shell-region": "rail", ...sx(styles.rail) }).children(
-							hasSidebar && h.div.attrs(sx(styles.railToggle, model.collapsed && styles.railToggleShown)).children(toggle("rail")),
+							hasSidebar && h.div.attrs(sx(styles.railToggle, collapsed && styles.railToggleShown)).children(toggle("rail")),
 							h.div.attrs(sx(styles.railBody)).children(h.slots.rail),
 						),
 					hasSidebar && h.aside
@@ -1123,7 +1142,7 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 							id: sidebarId,
 							"aria-label": label,
 							"data-shell-region": "sidebar",
-							...sx(styles.sidebar, model.collapsed && styles.sidebarCollapsed, stylex.defaultMarker()),
+							...sx(styles.sidebar, collapsed && styles.sidebarCollapsed, stylex.defaultMarker()),
 						})
 						.popover("auto", model.narrow && model.drawer)
 						.on("toggle", ({ open }) => ShellMessage.ToggledDrawer({ open }))
@@ -1137,7 +1156,7 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 							h.div.attrs(sx(styles.sidebarBody)).children(h.slots.sidebar),
 							// a phone has no room for the status bar under the page: it sits at the drawer's foot
 							statusInDrawer && statusRegion(styles.statusDrawer),
-							!model.collapsed && resizer("sidebar", model.sidebar, label.toLowerCase(), sidebarId),
+							!collapsed && resizer("sidebar", model.sidebar, label.toLowerCase(), sidebarId),
 						),
 					h.div.attrs(sx(styles.center, filled.status && styles.centerAboveStatus, !hasSidebar && styles.centerBare)).children(
 						filled.tabs &&
