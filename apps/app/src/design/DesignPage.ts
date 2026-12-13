@@ -149,7 +149,7 @@ import {
 const steppedBy = (
 	by: "undo" | "redo",
 	from: number | null,
-	{ reason, left, line }: typeof UndoSettled.Type,
+	{ reason, left, line, record }: typeof UndoSettled.Type,
 ) =>
 	DesignPageMessage.Stepped({
 		by,
@@ -157,7 +157,36 @@ const steppedBy = (
 		reason,
 		...(left === undefined ? {} : { left }),
 		...(line === undefined ? {} : { line }),
+		...(record === undefined ? {} : { record }),
 	})
+
+/**
+ * What a step says, if anything. One that put back all it took on this design says nothing: the
+ * canvas shows it. One refused, one that left parts as others made them, and an undo that reached
+ * a change outside this design say so.
+ */
+export const stepToast = (
+	design: string,
+	{
+		by,
+		reason,
+		left,
+		record,
+	}: {
+		readonly by: "undo" | "redo"
+		readonly reason: string | null
+		readonly left?: number | undefined
+		readonly record?: string | undefined
+	},
+) => {
+	const toast = (by === "undo" ? undoToast : redoToast)(reason, left, "part")
+	if (reason !== null || (left ?? 0) > 0) {
+		return Option.some(toast)
+	}
+	return record === undefined || record === design
+		? Option.none()
+		: Option.some({ ...toast, description: "It was a change outside this design." })
+}
 
 // A design file's page: its pages and layers at the left, the canvas, and the selected
 // layer's styles at the right. Every change is sent to the board as ops; the canvas shown is
@@ -1898,10 +1927,14 @@ const DesignPageMade = Html.component({
 						)
 					: $.set($.model).send(ToastProvider, showToast(NOTHING_TO_REDO))
 			},
-			Stepped: ({ by, from, reason, left, line }) =>
-				$.evolve({
+			Stepped: (stepped) => {
+				const { by, from, reason, line } = stepped
+				const next = $.evolve({
 					steps: (steps) => afterStep(steps, { by, from, done: reason === null, line }),
-				}).send(ToastProvider, showToast((by === "undo" ? undoToast : redoToast)(reason, left))),
+				})
+				const toast = stepToast($.props.id, stepped)
+				return Option.isSome(toast) ? next.send(ToastProvider, showToast(toast.value)) : next
+			},
 		})
 	},
 	head: ({ queries }) => [

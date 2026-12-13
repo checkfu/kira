@@ -30,12 +30,15 @@ export const UndoSettled = Schema.TaggedStruct("UndoSettled", {
 	left: Schema.optional(Schema.Int),
 	/** the line the undo wrote, when the board named it: undoing it is the redo */
 	line: Schema.optional(Schema.Int),
+	/** the record the undo put back */
+	record: Schema.optional(Schema.String),
 })
 
 const undone = Command.match({
-	onSuccess: ({ left, line }: typeof Undone.Type) =>
+	onSuccess: ({ left, line, record }: typeof Undone.Type) =>
 		UndoSettled.make({
 			reason: null,
+			record,
 			...(left === undefined ? {} : { left }),
 			...(line === undefined ? {} : { line }),
 		}),
@@ -49,26 +52,28 @@ export const undoChange = (seq: number) => UndoChange.make({ seq }).pipe(undone)
 export const undoLast = () => UndoLastChange.make({}).pipe(undone)
 
 /** What an undo of a doc's line left alone, in words; nothing when it put everything back. */
-export const leftWords = (left: number | undefined) => {
+export const leftWords = (left: number | undefined, part = "block") => {
 	if (left === undefined || left === 0) {
 		return null
 	}
 	return left === 1
-		? "1 block was changed since, and was left as it is."
-		: `${left} blocks were changed since, and were left as they are.`
+		? `1 ${part} was changed since, and was left as it is.`
+		: `${left} ${part}s were changed since, and were left as they are.`
 }
 
 /** The toast after an undo: done (and what it left alone), or the board's reason it couldn't be. */
-export const undoToast = (reason: string | null, left?: number) => ({
+export const undoToast = (reason: string | null, left?: number, part?: string) => ({
 	id: "undo",
 	title: reason === null ? "Undone" : "Couldn't undo",
-	...((reason ?? leftWords(left)) === null ? {} : { description: reason ?? leftWords(left) ?? "" }),
+	...((reason ?? leftWords(left, part)) === null
+		? {}
+		: { description: reason ?? leftWords(left, part) ?? "" }),
 	variant: reason === null ? ("success" as const) : ("danger" as const),
 })
 
 /** The toast after a redo, as after an undo: done (and what it left alone), or why it couldn't be. */
-export const redoToast = (reason: string | null, left?: number) => ({
-	...undoToast(reason, left),
+export const redoToast = (reason: string | null, left?: number, part?: string) => ({
+	...undoToast(reason, left, part),
 	title: reason === null ? "Redone" : "Couldn't redo",
 })
 
