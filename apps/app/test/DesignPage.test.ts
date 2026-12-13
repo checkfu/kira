@@ -443,6 +443,22 @@ describe("a design file's page", () => {
 		])
 	})
 
+	it("keeps the words being typed in the inspector while the page draws again", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.type(HtmlLocator.label("Text"), "Goodb")
+			// the page draws again while the words are half typed: they stay
+			yield* page.click(HtmlLocator.role("button", { name: "Zoom in" }))
+			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Goodb")
+			yield* page.type(HtmlLocator.label("Text"), "Goodbye")
+			yield* page.change(HtmlLocator.label("Text"), "Goodbye")
+			yield* page.expect(HtmlLocator.role("button", { name: "Goodbye" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Goodbye")
+	})
+
 	it("sets a text in italic and balances its lines", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

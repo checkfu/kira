@@ -195,6 +195,10 @@ const DesignPageMade = Html.component({
 		pins: Schema.Array(Schema.Struct({ layer: Schema.String, x: Schema.Finite, y: Schema.Finite })),
 		/** a layer's styles, copied to be put on others */
 		copiedStyles: Schema.NullOr(Schema.Record(Schema.String, Schema.String)),
+		/** the words being typed in the inspector for a text, kept until they are written */
+		typing: Schema.optional(
+			Schema.NullOr(Schema.Struct({ layer: Schema.String, words: Schema.String })),
+		),
 		/** the layer whose row is open to rename it */
 		renaming: Schema.NullOr(Schema.String),
 		/** how large the stage is and where everything drawn is, as the stage measured it */
@@ -1416,10 +1420,18 @@ const DesignPageMade = Html.component({
 				selected === undefined || name === selected.name
 					? $.model
 					: edit([{ _tag: "SetLayer", layer: selected.id, slot: "name", value: name }]),
+			Typed: ({ content }) =>
+				selected === undefined
+					? $.model
+					: $.evolve({ typing: { layer: selected.id, words: content } }),
 			Wrote: ({ content }) =>
 				selected === undefined || content === selected.content
-					? $.model
-					: edit([{ _tag: "SetLayer", layer: selected.id, slot: "content", value: content }]),
+					? $.evolve({ typing: null })
+					: edit([
+							{ _tag: "SetLayer", layer: selected.id, slot: "content", value: content },
+						]).evolve({
+							typing: null,
+						}),
 			// The drawing grows by half the stroke's change on every side, and its layer with it,
 			// so the stroke isn't cut off and the drawing stays the same size and in the same place.
 			Stroked: ({ width }) => {
@@ -2175,6 +2187,7 @@ const DesignPageMade = Html.component({
 							layer: drawnAll.find((each) => each.id === selected?.id) ?? selected,
 							locked,
 							picking: model.picking,
+							typing: model.typing ?? null,
 							page,
 							spare: pages.length > 1,
 							frames: selected === undefined ? [] : framesFor(selected, layers),
@@ -2224,6 +2237,7 @@ const DesignPageMade = Html.component({
 									DesignPageMessage.Tinted({ props: [...props], value, live }),
 								named: (name) => DesignPageMessage.Named({ name }),
 								wrote: (content) => DesignPageMessage.Wrote({ content }),
+								typed: (content) => DesignPageMessage.Typed({ content }),
 								styled: (props, value) => DesignPageMessage.Styled({ props: [...props], value }),
 								restyled: (styles) => DesignPageMessage.Restyled({ styles: [...styles] }),
 							},
