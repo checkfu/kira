@@ -182,6 +182,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	BotsRefused: "bots",
 	BotsChanges: "bots",
 	BotsConnected: "bots",
+	BotsConnections: "bots",
 	BotsImport: "bots",
 	BotsYours: "bots",
 	HostedBot: "bots",
@@ -374,6 +375,8 @@ export const app = createApp({
 				})
 			case "BotsConnected":
 				return BotsPage(h, { key: "bots", props: { shows: { _tag: "Connected" } } })
+			case "BotsConnections":
+				return BotsPage(h, { key: "bots", props: { shows: { _tag: "Connections" } } })
 			case "BotsImport":
 				return BotsPage(h, {
 					key: "bots",
@@ -498,6 +501,12 @@ export const app = createApp({
 							current: route._tag === "BotsConnected",
 							icon: "plug",
 							label: "Connected",
+						}),
+						sidebarLink(h, {
+							href: AppRoute.print(AppRoute.BotsConnections()),
+							current: route._tag === "BotsConnections",
+							icon: "link",
+							label: "Connections",
 						}),
 					]
 				case "inbox":
