@@ -7,11 +7,11 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AutomationPage } from "../src/AutomationPage.ts"
 import { hookAddress } from "../src/kira/Automations.ts"
-import { AutomationsPage, RUNS_WAIT } from "../src/AutomationsPage.ts"
+import { AutomationsPage, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
-import { BEA, StageMessage, world } from "./world.ts"
+import { BEA, StageMessage, UNREACHED, world } from "./world.ts"
 
 // Automations on a real board in memory: the list, and one automation's page, where a person
 // turns on the version shown with a policy for each step that reaches outside.
@@ -97,6 +97,27 @@ describe("automations on a workspace with no agents' host", () => {
 			const page = yield* HtmlPlay.make(TheList, {})
 			yield* page.expect(Locator.text("No automations yet")).toExist()
 			yield* page.expect(Locator.text(RUNS_WAIT)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("automations on a workspace whose agents' host does not answer", () => {
+	it("says on the list that the host could not be reached and runs will not start, not that none is set up", async () => {
+		const { layer } = world(() => {}, UNREACHED)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.expect(Locator.text(RUNS_UNREACHED)).toExist()
+			yield* page.expect(Locator.text(RUNS_WAIT)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says it on an automation's own page too", async () => {
+		const { layer } = world((made) => {
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+		}, UNREACHED)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.expect(Locator.text(RUNS_UNREACHED)).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

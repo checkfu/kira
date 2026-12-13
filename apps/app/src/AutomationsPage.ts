@@ -1,6 +1,7 @@
 import { NO_HOST } from "@kira/board/CodeSessions"
 import * as stylex from "@stylexjs/stylex"
 import { CodeModels } from "./CodeRun.ts"
+import { HOST_UNREACHED } from "./CodeStart.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import type { Automation, AutomationGlance } from "@kira/board/Automations"
 import { Schema } from "effect"
@@ -45,9 +46,22 @@ const styles = stylex.create({
  */
 export const RUNS_WAIT = `Runs will not start here yet. ${NO_HOST}`
 
-/** The host's models, read and none: this workspace has no host (one out of reach fails the read). */
-export const hostless = (models: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>) =>
-	AsyncResult.isSuccess(models) && models.value.length === 0
+/** What an automations screen says when a host is set up and its read failed: nothing starts a run until it answers. */
+export const RUNS_UNREACHED = `${HOST_UNREACHED}, so runs will not start until it can. Reload to try again.`
+
+/**
+ * What an automations screen says about the agents' host, if anything: none set up (the read
+ * answers no models), or one set up that did not answer (the read failed). A host that answers
+ * says nothing.
+ */
+export const hostNotice = (
+	models: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>,
+): string | null =>
+	AsyncResult.isFailure(models)
+		? RUNS_UNREACHED
+		: AsyncResult.isSuccess(models) && models.value.length === 0
+			? RUNS_WAIT
+			: null
 
 const FIELDS: ReadonlyArray<Property> = [
 	{ key: "state", label: "State", kind: "text", readOnly: "Whether it is on, and which version" },
@@ -195,7 +209,8 @@ export const AutomationsPage = Html.component({
 					.children("New automation"),
 			},
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
-			hostless(h.queries.models) && InlineNotice(h, { tone: "info", text: RUNS_WAIT }),
+			hostNotice(h.queries.models) !== null &&
+				InlineNotice(h, { tone: "info", text: hostNotice(h.queries.models) ?? "" }),
 			h.div.attrs(sx(styles.list)).children(
 				RecordList(h, {
 					props: {
