@@ -15,7 +15,7 @@ import { KiraClient } from "../src/kira/Client.ts"
 import { KiraData } from "../src/Kira.ts"
 import { PointAt, Presence, Pulses } from "../src/PulseLine.ts"
 import { HoldForNewChat } from "../src/bots/Chat.ts"
-import { CodeCommands, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
+import { CodeAsks, CodeCommands, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import type { HostThing } from "../src/CodeRun.ts"
 import type { TraceStep } from "@kira/board/Automations"
@@ -149,6 +149,13 @@ export const world = (
 						? Effect.fail("No host is set up.")
 						: Effect.succeed({ environments: host.environments, vaults: host.vaults }),
 				),
+			),
+		),
+		// what a hosted session's turn waits on a yes for: nothing, unless a test says (it gives
+		// its own CodeAsks after this layer, and the later one is the one read)
+		Layer.provideMerge(
+			CodeAsks.toLayer(
+				Effect.succeed(() => Effect.succeed({ asks: [], owner: BEA, answerable: false })),
 			),
 		),
 		// sending to a session, ending it, starting it again, as the app wires them

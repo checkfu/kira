@@ -55,6 +55,7 @@ import { changesOf } from "./CodeChanges.ts"
 import { WorkFiles, WorkLines, workCount, workNote, workShown, workTotal } from "./CodeWork.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { landingAsk, LandingLine, landingOf } from "./CodeLanding.ts"
+import { HostAsks } from "./HostAsks.ts"
 import { askedFirst, carriedFrom, carryOnOf } from "./CodeCarryOn.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
@@ -664,7 +665,8 @@ export const CodeSessionPage = Html.component({
 					: liveProjectsOf(h.queries.projects).find((p) => p.id === card.project)
 			const root =
 				project?.repo === null || project === undefined ? undefined : cloneRoot(project.repo)
-			const turns = turnsOf(model.events, model.preview, root).map((turn, index) =>
+			// on its page a turn's yes is its person's to give: the card under the conversation
+			const turns = turnsOf(model.events, model.preview, root, "its person").map((turn, index) =>
 				// the first turn is what it was asked: without what Kira told it of an earlier session
 				index === 0 ? { ...turn, prompt: askedFirst(turn.prompt) } : turn,
 			)
@@ -711,15 +713,26 @@ export const CodeSessionPage = Html.component({
 			const person =
 				card === undefined ? "" : card.owner === me?.email ? me.name : card.owner.split("@")[0]
 			const ended = card?.life._tag === "Ended" || card?.life._tag === "Closed"
+			// its turn rests on a yes, on the host: as its feed says, and before a turn of it is read,
+			// as the server last heard. A machine's agent asks in its terminal, and is answered there.
+			const asking =
+				card !== undefined &&
+				!onMachine &&
+				!ended &&
+				run === "running" &&
+				(turns.length === 0 ? standingIn(card.life) === "waiting" : turns.at(-1)?.state === "asked")
 			const state =
 				card === undefined
 					? ""
-					: stateWord(
-							{ life: card.life, endedWhy: card.endedWhy, waitsForSlot: queued },
-							card.owner !== me?.email,
-							working,
-							turns.length === 0,
-						)
+					: asking
+						? // the one thing to do is the card's: the header says whose it is to do
+							wordsOf(card.owner === me?.email ? "needs_you" : "waits_on_them")
+						: stateWord(
+								{ life: card.life, endedWhy: card.endedWhy, waitsForSlot: queued },
+								card.owner !== me?.email,
+								working,
+								turns.length === 0,
+							)
 			// where its work goes: the repository and its own branch, on the host
 			const where = card === undefined ? null : worksIn(card, project?.repo)
 			// what its agent changed, folded from the feed: only once there is something
@@ -756,6 +769,8 @@ export const CodeSessionPage = Html.component({
 						!card.archived &&
 						run === "running" &&
 						!working &&
+						// one that waits on a yes takes that first: the card is the thing to do
+						!asking &&
 						// one it was just asked, and has not answered: nothing to press twice
 						!(model.action._tag === "Asking" && model.action.heard === model.events.length),
 					id: h.props.id,
@@ -1068,6 +1083,9 @@ export const CodeSessionPage = Html.component({
 									? "Type in the terminal to steer it. It ends when its terminal does, on its machine."
 									: `Only ${person} types in this terminal. You are watching.`,
 							),
+					// what its turn waits on a yes for, where its person acts: allowed or denied here.
+					// It draws nothing once nothing waits.
+					asking && HostAsks(h, { key: `asks:${h.props.id}`, props: { session: h.props.id } }),
 					!ended &&
 						card !== undefined &&
 						!onMachine &&
@@ -1078,9 +1096,11 @@ export const CodeSessionPage = Html.component({
 								agentId: `code-composer:${h.props.id}`,
 								placeholder: starting
 									? "The agent is starting…"
-									: working
-										? "Queue another message…"
-										: "Tell the agent what to do next…",
+									: asking
+										? "Answer what it asks first…"
+										: working
+											? "Queue another message…"
+											: "Tell the agent what to do next…",
 								busy: working,
 								running: working,
 								disabledReason:
@@ -1088,12 +1108,15 @@ export const CodeSessionPage = Html.component({
 										? "This session is archived."
 										: card !== undefined && card.owner !== me?.email
 											? `Only ${person} can message this session.`
-											: run === "failed"
-												? // no agent is coming: the way on is above, or a new session
-													"This session didn't start. Try again above, or start a new session."
-												: run !== "running"
-													? "Wait for the agent to start."
-													: null,
+											: asking
+												? // one thing at a time: a Deny says why, which is how it is told another way
+													"Allow or deny what it asks, above. A Deny can say why."
+												: run === "failed"
+													? // no agent is coming: the way on is above, or a new session
+														"This session didn't start. Try again above, or start a new session."
+													: run !== "running"
+														? "Wait for the agent to start."
+														: null,
 								hints: false,
 							},
 							onEmit: (event) =>
@@ -1153,7 +1176,8 @@ const turnView = <M>(
 					key: `${session}:${turn.id}`,
 					elapsed: Math.max(0, Number.isNaN(elapsed) ? 0 : elapsed),
 					at: turn.endedAt ?? undefined,
-					state: turn.state,
+					// one that rests on a yes is not at work: it stopped, and its words say what for
+					state: turn.state === "asked" ? "stopped" : turn.state,
 					model,
 					...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
 					copy: answer?._tag === "Text" ? answer.body : undefined,
