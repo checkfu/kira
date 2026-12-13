@@ -1,5 +1,6 @@
 import { Api } from "@kira/board/Api"
 import { BotTask } from "@kira/board/BotTasks"
+import { BotWatch } from "@kira/board/BotWatches"
 import { BotChat, HostedBot } from "@kira/board/HostedBots"
 import { Effect, pipe, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
@@ -169,6 +170,50 @@ export class BotTaskRuns extends UiRpc.QueryService<BotTaskRuns>()("kira/BotTask
 	staleTime: "30 seconds",
 }) {}
 
+/** What one of the caller's bots does when a message in a channel says something. */
+export class BotWatches extends UiRpc.QueryService<BotWatches>()("kira/BotWatches", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotWatches",
+	staleTime: "30 seconds",
+}) {}
+
+/** Sets one of the caller's bots to start a chat when a message says a phrase: its id made here. */
+export class AddBotWatch extends Command.Service<AddBotWatch>()("kira/AddBotWatch", {
+	args: { bot: Schema.String, prompt: Schema.String, phrase: Schema.String },
+	success: BotWatch,
+	error: Failure,
+	invalidates: () => [BotWatches],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, _keyed, newId) =>
+				({ bot, prompt, phrase }) =>
+					UiRpc.wrap(
+						Effect.flatMap(newId("watch"), (id) =>
+							client.BotWatchAdd({ watch: { id, bot, prompt, phrase } }),
+						),
+					),
+		),
+	)
+}
+
+/** Pauses a watch, or turns it back on. */
+export class PauseBotWatch extends UiRpc.CommandService<PauseBotWatch>()("kira/PauseBotWatch", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotWatchPause",
+	invalidates: () => [BotWatches],
+}) {}
+
+/** Takes a watch away. */
+export class RemoveBotWatch extends UiRpc.CommandService<RemoveBotWatch>()("kira/RemoveBotWatch", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotWatchRemove",
+	invalidates: () => [BotWatches],
+}) {}
+
 /** Takes a task away. */
 export class RemoveBotTask extends UiRpc.CommandService<RemoveBotTask>()("kira/RemoveBotTask", {
 	group: Api,
@@ -192,6 +237,10 @@ export const HostedBotsData = pipe(
 	and(held(AddBotTask)),
 	and(held(EditBotTask)),
 	and(held(RunBotTask)),
+	and(refreshed(BotWatches)),
+	and(held(AddBotWatch)),
+	and(held(PauseBotWatch)),
+	and(held(RemoveBotWatch)),
 	and(refreshed(BotTaskRuns)),
 	and(held(RemoveBotTask)),
 )

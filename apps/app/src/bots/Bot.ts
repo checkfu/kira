@@ -34,6 +34,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { part } from "./parts.ts"
 import { Tasks } from "./Tasks.ts"
+import { Watches } from "./Watches.ts"
 import { HoldForNewChat } from "./Chat.ts"
 import { standingOf } from "./Yours.ts"
 
@@ -383,6 +384,12 @@ export const BotHome = Html.component({
 					.children(
 						h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
 						Tasks(h, { key: `tasks:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
+					),
+				h.section
+					.attrs({ "aria-label": "When someone says", ...sx(styles.section) })
+					.children(
+						h.h2.attrs(sx(styles.sectionTitle)).children("When someone says"),
+						Watches(h, { key: `watches:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
 					),
 				h.section.attrs({ "aria-label": "Instructions", ...sx(styles.section) }).children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it should do"),

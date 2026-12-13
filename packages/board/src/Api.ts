@@ -2,6 +2,7 @@ import { NewStanding, Standing } from "./Standing.ts"
 import { Connection, NewConnection } from "./Connections.ts"
 import { OutwardPolicy } from "./Outward.ts"
 import { BotTask, BotTaskChanges, NewBotTask, TaskId, TaskRun } from "./BotTasks.ts"
+import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
 import { Effect, Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Bot, BotChoice, BotId, BotName } from "./Bots.ts"
@@ -302,6 +303,33 @@ export class BotTaskRuns extends Rpc.make("BotTaskRuns", {
 /** Takes a task away; the chats it started stay. */
 export class BotTaskRemove extends Rpc.make("BotTaskRemove", {
 	payload: { id: TaskId },
+	error: Refused,
+}) {}
+
+/** What one of the caller's bots does when a message in a channel says something, oldest first. */
+export class BotWatches extends Rpc.make("BotWatches", {
+	payload: { bot: BotId },
+	success: Schema.Array(BotWatch),
+	error: Refused,
+}) {}
+
+/** Sets one of the caller's bots to start a chat when a message says a phrase. */
+export class BotWatchAdd extends Rpc.make("BotWatchAdd", {
+	payload: { watch: NewBotWatch },
+	success: BotWatch,
+	error: Refused,
+}) {}
+
+/** Pauses a watch, or turns it back on. */
+export class BotWatchPause extends Rpc.make("BotWatchPause", {
+	payload: { id: WatchId, paused: Schema.Boolean },
+	success: BotWatch,
+	error: Refused,
+}) {}
+
+/** Takes a watch away; the chats it started stay. */
+export class BotWatchRemove extends Rpc.make("BotWatchRemove", {
+	payload: { id: WatchId },
 	error: Refused,
 }) {}
 
@@ -1762,6 +1790,10 @@ export const Api = RpcGroup.make(
 	BotTaskRun,
 	BotTaskRuns,
 	BotTaskRemove,
+	BotWatches,
+	BotWatchAdd,
+	BotWatchPause,
+	BotWatchRemove,
 	Pulse,
 	IssueList,
 	IssueCounts,

@@ -287,6 +287,14 @@ export const handlers = (
 			}),
 		BotTaskRuns: ({ id }, { headers }) =>
 			read("BotTaskRuns", headers, (actor) => board.tasks.history(id, actor)),
+		BotWatches: ({ bot }, { headers }) =>
+			read("BotWatches", headers, (actor) => board.watches.of(bot, actor.for ?? actor.by)),
+		BotWatchAdd: ({ watch }, { headers }) =>
+			change("BotWatchAdd", headers, (actor) => board.watches.add(watch, actor)),
+		BotWatchPause: ({ id, paused }, { headers }) =>
+			change("BotWatchPause", headers, (actor) => board.watches.pause(id, paused, actor)),
+		BotWatchRemove: ({ id }, { headers }) =>
+			change("BotWatchRemove", headers, (actor) => board.watches.remove(id, actor)),
 		BotTaskRemove: ({ id }, { headers }) =>
 			change("BotTaskRemove", headers, (actor) => board.tasks.remove(id, actor)),
 		BotChatRetry: ({ id }, { headers }) =>

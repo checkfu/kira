@@ -5,6 +5,7 @@ import { Schema } from "effect"
 import { makeBotMentions } from "./BotMentions.ts"
 import { makeBots, mayActNow } from "./Bots.ts"
 import { makeBotTasks } from "./BotTasks.ts"
+import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostedBots } from "./HostedBots.ts"
 import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
 import { makePullRequests } from "./PullRequests.ts"
@@ -122,6 +123,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const hosted = makeHostedBots(sql, people, bots, () => records.beat())
 	const notices = makeNotices(sql)
 	const tasks = makeBotTasks(sql, hosted, notices, () => records.beat())
+	const watches = makeBotWatches(sql, hosted, () => records.beat())
 	// automations hear each line once they are made: none listens while the board is put together
 	const hearing: Hearing = {}
 	const botMentions = makeBotMentions(sql)
@@ -605,6 +607,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		bots,
 		hosted,
 		tasks,
+		watches,
 
 		/**
 		 * Joins as the workspace's first person and picks its issue prefix, as one

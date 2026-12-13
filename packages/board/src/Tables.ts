@@ -1709,4 +1709,23 @@ CREATE TABLE bot_chat_files (
 	PRIMARY KEY (chat, file)
 ) STRICT;
 `,
+	`
+-- What a bot that lives in Kira does when a person says something in a channel: a chat starts
+-- with its words when a message says its phrase. seen_at is the time of the newest message it
+-- has taken in: only later ones start it.
+CREATE TABLE bot_watches (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	prompt TEXT NOT NULL,
+	phrase TEXT NOT NULL,
+	paused INTEGER NOT NULL DEFAULT 0,
+	seen_at INTEGER NOT NULL,
+	last_chat TEXT,
+	runs INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX bot_watches_bot ON bot_watches (bot, person);
+`,
 ]
