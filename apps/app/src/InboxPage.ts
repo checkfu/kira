@@ -1,4 +1,5 @@
 import { nowOf, nowSource } from "./Now.ts"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { isNoticeReason, isSubjectType } from "@kira/board/Notices"
 import type { AutomationNotice, InboxNotice } from "@kira/board/Notices"
@@ -120,7 +121,7 @@ const InboxPageMessage = UiSchema.TaggedEnum({
 export const InboxPage = Html.component({
 	name: "InboxPage",
 	// the shell's clock: this screen says how long ago things were
-	reads: { now: nowSource },
+	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({
 		shows: Schema.Literals(["all", "mentions", "assigned", "approvals"]),
 		open: Schema.NullOr(Schema.String),

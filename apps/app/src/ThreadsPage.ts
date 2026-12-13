@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Head, UiSchema } from "effect/ui"
@@ -73,7 +74,7 @@ export const ThreadsPage = Html.component({
 	props: Schema.Struct({}),
 	model: Schema.Struct({}),
 	message: ThreadsMessage,
-	reads: { now: nowSource },
+	reads: { locale: localeSource, now: nowSource },
 	queries: {
 		threads: { query: ThreadsMine, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
