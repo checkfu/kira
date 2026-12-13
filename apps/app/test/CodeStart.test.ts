@@ -152,6 +152,50 @@ describe("starting a session", () => {
 		})
 	})
 
+	it("one that carries a session on says before a word is typed that the host could not be reached, or that there is none", () => {
+		const after = {
+			id: "code_one",
+			title: "Fix the login bug",
+			path: "/code/code_one",
+			asked: "Fix the login bug",
+			model: null,
+			preface: "",
+		}
+		const carrying = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
+			Effect.runSync(
+				Effect.scoped(
+					Effect.map(HtmlScene.make(StartSession, { project: null, from: null, after }), work),
+				),
+			)
+		// a machine of its person's own is online: one that carries on does not run there
+		carrying((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("projects", [])
+				.loadFailed("models", "The agent host answered 404")
+				.expect(HtmlLocator.role("status"))
+				.toHaveText(
+					"A session that carries one on runs on the agents' host, and it could not be reached. Reload to try again.",
+				)
+				.expect(HtmlLocator.role("textbox"))
+				.toBeAbsent()
+				.expectNone()
+		})
+		carrying((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.expect(HtmlLocator.role("status"))
+				.toHaveText(
+					"A session that carries one on runs on the agents' host, and none is set up here.",
+				)
+				.expect(HtmlLocator.role("textbox"))
+				.toBeAbsent()
+				.expectNone()
+		})
+	})
+
 	it("with no host and a machine that is offline, says to run the connector there", () => {
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })

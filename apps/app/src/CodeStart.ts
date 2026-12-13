@@ -41,7 +41,14 @@ const machineOf = (mine: ReadonlyArray<Mine>, picked: string | null) =>
 	mine.find((machine) => machine.online)
 
 const styles = stylex.create({
-	tools: { display: "inline-flex", alignItems: "center", gap: space.xs, minWidth: 0 },
+	// its pickers go to a second line where there is no room for them, as on a phone: never under Send
+	tools: {
+		display: "inline-flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		gap: space.xs,
+		minWidth: 0,
+	},
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	nowhere: { display: "flex", flexDirection: "column", gap: space.md, alignItems: "flex-start" },
 	shared: { marginBlockStart: space.sm, paddingInline: space.sm, fontSize: font.meta },
@@ -421,6 +428,18 @@ export const StartSession = Html.component({
 					)
 			}
 			const from = h.props.from
+			// one that must run on the host, where the host offers nothing to run it on: said before
+			// a word is typed, not after it is sent
+			if ((issue !== null || after !== null) && models.length === 0) {
+				const what = after === null ? "A session from an issue" : "A session that carries one on"
+				return h.p
+					.attrs({ role: "status", ...sx(styles.note) })
+					.children(
+						AsyncResult.isFailure(h.queries.models)
+							? `${what} runs on the agents' host, and it could not be reached. Reload to try again.`
+							: `${what} runs on the agents' host, and none is set up here.`,
+					)
+			}
 			return h.div.children(
 				// where its first words came from, with the way back
 				from !== null &&
