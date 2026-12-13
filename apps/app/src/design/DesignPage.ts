@@ -636,6 +636,8 @@ export const DesignPage = Html.component({
 		marquee: Schema.NullOr(Box),
 		/** where the layer being carried snapped, in the stage's pixels */
 		guides: Schema.Array(GuideLine),
+		/** the distances shown while alt is held over a layer, in the stage's pixels */
+		measures: Schema.Array(Schema.Struct({ ...GuideLine.fields, label: Schema.String })),
 		/** the path the pen is drawing, in the canvas's pixels; null when the pen is put away */
 		pen: Schema.NullOr(
 			Schema.Struct({
@@ -708,6 +710,7 @@ export const DesignPage = Html.component({
 		pen: null,
 		marquee: null,
 		guides: [],
+		measures: [],
 		camera: FIRST_VIEW,
 		error: null,
 	}),
@@ -1161,6 +1164,7 @@ export const DesignPage = Html.component({
 			PressedLayer: ({ layer, shift }) => pick(layer === null ? null : ownerOf(layer), shift),
 			Marquee: ({ box }) => $.evolve({ marquee: box }),
 			Guided: ({ lines }) => $.evolve({ guides: [...lines] }),
+			Measuring: ({ lines }) => $.evolve({ measures: [...lines] }),
 			// the frames swept: the first selected, the rest picked beside it
 			Marqueed: ({ layers: swept }) => {
 				const [first, ...rest] = swept
@@ -2232,6 +2236,7 @@ export const DesignPage = Html.component({
 						pen: model.pen === null ? null : penShown(model.pen, model.camera),
 						marquee: model.marquee,
 						guides: model.guides,
+						measures: model.measures,
 						to: (message) => message,
 					},
 					model.error !== null &&
