@@ -78,6 +78,8 @@ const heldBy = (sql: Sql) => ({
 	issues: rows(sql, Numbered, "SELECT id, number FROM issues"),
 	projects: idsOf(sql, "projects"),
 	docs: idsOf(sql, "docs", "id", "WHERE kind = 'doc'"),
+	// a bot's memory is a doc the lists leave out on purpose: it is read by itself, not looked for
+	memories: idsOf(sql, "docs", "id", "WHERE memory_of IS NOT NULL"),
 	designs: idsOf(sql, "docs", "id", "WHERE kind = 'design'"),
 	whiteboards: idsOf(sql, "docs", "id", "WHERE kind = 'whiteboard'"),
 	versions: rows(
@@ -228,7 +230,12 @@ const readsOf = (
 			),
 			holds: {
 				table: "docs",
-				ids: kind === "doc" ? held.docs : kind === "design" ? held.designs : held.whiteboards,
+				ids: (kind === "doc"
+					? held.docs
+					: kind === "design"
+						? held.designs
+						: held.whiteboards
+				).filter((id) => !held.memories.includes(id)),
 			},
 		})),
 		DocGet: each(
