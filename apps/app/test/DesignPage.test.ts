@@ -647,6 +647,40 @@ describe("a design file's page", () => {
 		assert.match(drawingSrc(markup), /^data:image\/svg\+xml;charset=utf-8,%3Csvg%20xmlns%3D/u)
 	})
 
+	it("sets a drawing's stroke, its width and its fill on its svg", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o9",
+					_tag: "AddLayer",
+					layer: "mark",
+					kind: "vector",
+					home: { parent: "card" },
+					place: "p",
+					name: "Path",
+					content:
+						'<svg viewBox="0 0 10 10" fill="none" stroke="#18181b"><path d="M0 0h10"/></svg>',
+				},
+			],
+			person(BEA, 12),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Path" }))
+			yield* page.expect(HtmlLocator.label("Stroke")).toHaveValue("#18181b")
+			yield* page.change(HtmlLocator.label("Stroke"), "#2563eb")
+			yield* page.change(HtmlLocator.label("Stroke width"), "4")
+			yield* page.change(HtmlLocator.label("Shape fill"), "#fde68a")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(
+			read(board).find((each) => each.id === "mark")?.content,
+			'<svg viewBox="0 0 10 10" stroke="#2563eb" stroke-width="4" fill="#fde68a"><path d="M0 0h10"/></svg>',
+		)
+	})
+
 	it("moves a layer into another frame, and renames the page with nothing selected", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
