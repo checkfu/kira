@@ -7,7 +7,13 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { DatabaseSync } from "node:sqlite"
-import { FOLLOW_EVERY, makeAutomationRunner, spentOf, traceOf } from "../src/AutomationRunner.ts"
+import {
+	FOLLOW_EVERY,
+	makeAutomationRunner,
+	runInput,
+	spentOf,
+	traceOf,
+} from "../src/AutomationRunner.ts"
 import { SECRET_SHOWN } from "@kira/board/AutomationGraph"
 import * as Schema from "effect/Schema"
 import { CheckfuError, CheckfuRun as CheckfuRunSchema } from "../src/Checkfu.ts"
@@ -700,5 +706,45 @@ describe("a host run's steps as a trace gives them", () => {
 			traceOf(run).map(({ step, output, tookMs, went }) => [step, output, tookMs, went]),
 			[["read", "ok", null, null]],
 		)
+	})
+})
+
+// SEEN: a run on a new bug read its title as {{trigger.body.title}}, and found nothing: what was
+// delivered sat one level down, under body
+describe("what a run is started with", () => {
+	const run = {
+		id: "a1.3",
+		automation: "a1",
+		cause: { kind: "webhook" },
+		forPerson: "ada@example.com",
+		outside: true,
+	}
+
+	it("gives what was delivered field by field, and whole as its body", () => {
+		// read as the host reads it: any JSON
+		const input: unknown = runInput(run, '{"title":"Crash","key":"KIR-7"}')
+		assert.deepStrictEqual(input, {
+			title: "Crash",
+			key: "KIR-7",
+			run: "a1.3",
+			automation: "a1",
+			cause: { kind: "webhook" },
+			for: "ada@example.com",
+			outside: true,
+			body: { title: "Crash", key: "KIR-7" },
+		})
+	})
+
+	it("never lets a delivery say it is another run, or came from inside", () => {
+		const input = runInput(run, '{"run":"other","outside":false,"for":"eve@example.com"}')
+		assert.strictEqual(input.run, "a1.3")
+		assert.strictEqual(input.outside, true)
+		assert.strictEqual(input.for, "ada@example.com")
+	})
+
+	it("keeps text or a list that isn't an object only as its body, and nothing with none", () => {
+		assert.deepStrictEqual(runInput(run, "plain words").body, "plain words")
+		assert.deepStrictEqual(runInput(run, "[1,2]").body, [1, 2])
+		assert.notProperty(runInput(run, null), "body")
 	})
 })

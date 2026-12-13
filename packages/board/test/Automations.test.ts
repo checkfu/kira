@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { APPROVAL_LASTS } from "../src/Approvals.ts"
-import { NO_APPS, TRIGGER_KEPT, WAITING_MOST } from "../src/Automations.ts"
+import { EVENT_TEXT_MOST, NO_APPS, TRIGGER_KEPT, WAITING_MOST } from "../src/Automations.ts"
 import type { Definition } from "../src/Automations.ts"
 import { actorOf } from "../src/Bots.ts"
 import { makeDoor } from "../src/Door.ts"
@@ -77,6 +77,42 @@ const chained = (before: ReadonlyArray<string>, key: string) => ({
 	before,
 })
 
+// an event trigger's table: what is done after it is on, and how many runs that starts
+type Trig = Extract<Definition["trigger"], { readonly kind: "event" }>
+/** How many runs an automation on this trigger starts from what is done after it is on. */
+const runsAfter = (trigger: Trig, act: (made: ReturnType<typeof board>) => void) => {
+	const made = board()
+	made.labels.create({ id: "l_bug", name: "Bug", color: "red" }, ada(3), "l1")
+	made.labels.create({ id: "l_design", name: "Design" }, ada(3), "l2")
+	made.issues.file({ id: "old", title: "Filed before" }, ada(4), "old")
+	made.issues.edit("old", "labels", "[]", '["l_bug"]', ada(4), "old-l")
+	made.issues.file({ id: "bare", title: "No labels" }, ada(4), "bare")
+	const saved = made.automations.saveDraft("a1", 0, { ...morning, trigger }, ada(11), "d1")
+	assert.deepStrictEqual(saved.problems, [])
+	made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
+	act(made)
+	return made.automations.runs("a1").length
+}
+const BUG = [{ field: "labels", has: "bug" }] as const
+/** Filed, then given its labels: two changes, as the app and the door make them. */
+const fileBug = (made: ReturnType<typeof board>) => {
+	made.issues.file({ id: "n1", title: "Crash" }, ada(20), "n1")
+	made.issues.edit("n1", "labels", "[]", '["l_bug"]', ada(21), "n1l")
+}
+const filePlain = (made: ReturnType<typeof board>) =>
+	made.issues.file({ id: "n2", title: "Idea" }, ada(20), "n2")
+const labelBare = (made: ReturnType<typeof board>) =>
+	made.issues.edit("bare", "labels", "[]", '["l_bug"]', ada(20), "e1")
+const addDesignToOld = (made: ReturnType<typeof board>) =>
+	made.issues.edit("old", "labels", '["l_bug"]', '["l_bug","l_design"]', ada(20), "e5")
+const retitleOld = (made: ReturnType<typeof board>) =>
+	made.issues.edit("old", "title", "Filed before", "Renamed", ada(20), "e2")
+const retitleBare = (made: ReturnType<typeof board>) =>
+	made.issues.edit("bare", "title", "No labels", "Renamed", ada(20), "e3")
+const created = { kind: "created" } as const
+const labelsChanged = { kind: "changed", field: "labels" } as const
+const changed = { kind: "changed" } as const
+
 describe("automations", () => {
 	it("starts with no draft, off, and a person or a bot may make one", () => {
 		const made = board()
@@ -149,7 +185,7 @@ describe("automations", () => {
 			[
 				[
 					null,
-					"Its trigger compares labels with one value, but an issue keeps a list there, so it never starts. A condition over a list can't be said yet.",
+					"Its trigger compares labels with one value, but an issue keeps a list there, so it never starts: ask whether it has the value.",
 				],
 				[
 					null,
@@ -447,6 +483,262 @@ describe("automations", () => {
 			// a change to it that leaves it urgent in the project is heard too, once per change
 			made.issues.edit("t2", "priority", "none", "urgent", ada(16), "e1")
 			assert.strictEqual(made.automations.runs("a1").length, 2)
+		})
+
+		// SEEN: "when an issue is filed" started a run on every later edit of every issue, and a
+		// label could not be asked for at all
+		describe("which change starts an event trigger's run, and what it holds after it", () => {
+			const TABLE: ReadonlyArray<
+				readonly [string, Trig, (made: ReturnType<typeof board>) => void, number]
+			> = [
+				[
+					"filed: one run for being made, none for its labels after",
+					{ kind: "event", on: "issue", when: created },
+					fileBug,
+					1,
+				],
+				[
+					"filed: an edit of one filed before doesn't",
+					{ kind: "event", on: "issue", when: created },
+					retitleOld,
+					0,
+				],
+				[
+					"gets the label once filed: starts once",
+					{ kind: "event", on: "issue", when: labelsChanged, conditions: BUG },
+					fileBug,
+					1,
+				],
+				[
+					"gets the label long after: starts",
+					{ kind: "event", on: "issue", when: labelsChanged, conditions: BUG },
+					labelBare,
+					1,
+				],
+				[
+					"filed without it: doesn't",
+					{ kind: "event", on: "issue", when: labelsChanged, conditions: BUG },
+					filePlain,
+					0,
+				],
+				[
+					"had it already, another label put on: doesn't",
+					{ kind: "event", on: "issue", when: labelsChanged, conditions: BUG },
+					addDesignToOld,
+					0,
+				],
+				[
+					"its labels changed: another field changing doesn't",
+					{ kind: "event", on: "issue", when: labelsChanged, conditions: BUG },
+					retitleOld,
+					0,
+				],
+				[
+					"any field changed, on one with the label: starts",
+					{ kind: "event", on: "issue", when: changed, conditions: BUG },
+					retitleOld,
+					1,
+				],
+				[
+					"any field changed, on one without it: doesn't",
+					{ kind: "event", on: "issue", when: changed, conditions: BUG },
+					retitleBare,
+					0,
+				],
+				[
+					"any field changed: being made isn't a change",
+					{ kind: "event", on: "issue", when: changed },
+					filePlain,
+					0,
+				],
+				[
+					"hasn't the label, when made: starts",
+					{
+						kind: "event",
+						on: "issue",
+						when: changed,
+						conditions: [{ field: "labels", hasNot: "Design" }],
+					},
+					labelBare,
+					1,
+				],
+				[
+					"hasn't the label, when it is put on: doesn't",
+					{
+						kind: "event",
+						on: "issue",
+						when: changed,
+						conditions: [{ field: "labels", hasNot: "Design" }],
+					},
+					addDesignToOld,
+					0,
+				],
+				[
+					"said as before (no when): every change starts one, made and each edit",
+					{ kind: "event", on: "issue", fields: { title: "Crash" } },
+					(made) => {
+						fileBug(made)
+						made.issues.edit("n1", "priority", "none", "high", ada(22), "e4")
+					},
+					3,
+				],
+				[
+					"a field is a value and a list has one, both after the change",
+					{
+						kind: "event",
+						on: "issue",
+						when: changed,
+						conditions: [{ field: "title", is: "Renamed" }, ...BUG],
+					},
+					(made) => {
+						retitleOld(made)
+						retitleBare(made)
+					},
+					1,
+				],
+			]
+			for (const [what, trigger, act, runs] of TABLE) {
+				it(what, () => {
+					assert.strictEqual(runsAfter(trigger, act), runs)
+				})
+			}
+
+			it("keeps a label named when saved as its id, so a rename leaves it working", () => {
+				const made = board()
+				made.labels.create({ id: "l_bug", name: "Bug", color: "red" }, ada(3), "l1")
+				const saved = made.automations.saveDraft(
+					"a1",
+					0,
+					{
+						...morning,
+						trigger: { kind: "event", on: "issue", when: labelsChanged, conditions: BUG },
+					},
+					ada(11),
+					"d1",
+				)
+				assert.deepStrictEqual(made.automations.version("a1", 1)?.definition.trigger, {
+					kind: "event",
+					on: "issue",
+					when: labelsChanged,
+					conditions: [{ field: "labels", has: "l_bug" }],
+				})
+				made.labels.edit("l_bug", "name", "Bug", "Defect", ada(12), "rename")
+				made.automations.turnOn("a1", 1, saved.digest, {}, ada(13), "on")
+				fileBug(made)
+				assert.strictEqual(made.automations.runs("a1").length, 1)
+			})
+
+			// SEEN: a run on a new bug had no title or key to reply to
+			it("gives the run the record as it is after the change, an issue's key and labels by name", () => {
+				const made = board()
+				made.labels.create({ id: "l_bug", name: "Bug", color: "red" }, ada(3), "l1")
+				const saved = made.automations.saveDraft(
+					"a1",
+					0,
+					{
+						...morning,
+						trigger: { kind: "event", on: "issue", when: labelsChanged, conditions: BUG },
+					},
+					ada(11),
+					"d1",
+				)
+				made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
+				made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+				made.issues.file({ id: "n1", title: "Crash", description: "x".repeat(5000) }, ada(20), "n1")
+				made.issues.edit("n1", "labels", "[]", '["l_bug"]', ada(21), "n1l")
+				const input = made.automations.work().start[0]?.input ?? "{}"
+				const body: unknown = JSON.parse(input)
+				assert.deepInclude(body, {
+					type: "issue",
+					change: "labels",
+					id: "n1",
+					title: "Crash",
+					key: "KIR-1",
+					labels: ["Bug"],
+				})
+				assert.strictEqual(
+					typeof body === "object" && body !== null && "description" in body
+						? String(body.description).length
+						: 0,
+					EVENT_TEXT_MOST + 1,
+				)
+			})
+
+			// SEEN: a reply posted as {"text":"…"}, the drafting step's whole output
+			it("keeps what an agent step gave back as its words, and anything else's whole", () => {
+				const made = board()
+				made.automations.saveDraft(
+					"a1",
+					0,
+					{
+						...morning,
+						steps: {
+							summarize: { kind: "agent", prompt: "Summarize.", next: "post" },
+							post: {
+								kind: "agent",
+								prompt: "Post {{ nodes.summarize.output }} and {{nodes.call.output}}.",
+								next: "call",
+							},
+							call: { kind: "web", method: "GET", url: "https://hooks.example.com/x", next: null },
+						},
+					},
+					ada(11),
+					"d1",
+				)
+				const post = made.automations.version("a1", 1)?.definition.steps["post"]
+				assert.strictEqual(
+					post?.kind === "agent" ? post.prompt : "",
+					"Post {{nodes.summarize.output.text}} and {{nodes.call.output}}.",
+				)
+			})
+
+			it("says a new issue never has labels yet", () => {
+				const made = board()
+				made.labels.create({ id: "l_bug", name: "Bug", color: "red" }, ada(3), "l1")
+				const saved = made.automations.saveDraft(
+					"a1",
+					0,
+					{ ...morning, trigger: { kind: "event", on: "issue", when: created, conditions: BUG } },
+					ada(11),
+					"d1",
+				)
+				assert.deepStrictEqual(
+					saved.problems.map((problem) => problem.why),
+					[
+						"An issue gets its labels just after it is filed, in a change of their own, so a new one never has them yet: start it when its labels change instead.",
+					],
+				)
+			})
+
+			it("says a label no one has made, a list asked as one value, and a value asked as a list", () => {
+				const made = board()
+				const saved = made.automations.saveDraft(
+					"a1",
+					0,
+					{
+						...morning,
+						trigger: {
+							kind: "event",
+							on: "issue",
+							when: { kind: "changed", field: "colour" },
+							conditions: [
+								{ field: "labels", has: "Nope" },
+								{ field: "title", has: "x" },
+							],
+						},
+					},
+					ada(11),
+					"d1",
+				)
+				assert.deepStrictEqual(
+					saved.problems.map((problem) => problem.why),
+					[
+						"It starts when colour changes, which isn't a field an issue has.",
+						'No label is called "Nope".',
+						"Its trigger asks whether title has a value, but an issue keeps one value there: ask whether it is the value.",
+					],
+				)
+			})
 		})
 
 		it("runs a schedule's latest slot once, never the ones missed or before it was on", () => {
