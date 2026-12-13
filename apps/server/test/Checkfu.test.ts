@@ -189,6 +189,10 @@ const slow = (
 const client = (layer: Layer.Layer<HttpClient.HttpClient>) =>
 	makeCheckfu({ url: "http://host.test", key: Redacted.make("k") }, layer)
 
+/** One stored event, as the host's stream carries it. */
+const good = (n: number) =>
+	`data: ${JSON.stringify({ id: `e${n}`, seq: n, type: "session.status_running" })}\n\n`
+
 describe("a host that does not answer", () => {
 	it.effect("fails the call as a host failure once its time is up, where it hung for ever", () =>
 		Effect.gen(function* () {
@@ -251,6 +255,24 @@ describe("a host that does not answer", () => {
 			}
 			const result = yield* Fiber.join(reading)
 			assert.strictEqual(result._tag, "Success")
+		}),
+	)
+
+	it.effect("leaves out an event it cannot read, and gives the ones after it", () =>
+		Effect.gen(function* () {
+			// between two good events: one with no seq of a kind Kira does not know, and one not JSON
+			const text = `${good(1)}data: ${JSON.stringify({ type: "something.new", what: 1 })}\n\ndata: {not json\n\n${good(4)}`
+			const checkfu = yield* client(
+				slow(() =>
+					Effect.succeed(new Response(text, { headers: { "content-type": "text/event-stream" } })),
+				),
+			)
+			const read = yield* Stream.runCollect(checkfu.follow("sesn_1", 0))
+			// the stream did not fail on them: the screen gets past, to the event after
+			assert.deepStrictEqual(
+				read.map((item) => (item._tag === "Event" ? item.event.seq : -1)),
+				[1, 4],
+			)
 		}),
 	)
 

@@ -1,4 +1,5 @@
 import { Effect } from "effect"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import type { Cause } from "effect"
 
 // Going on after something failed is often right: one clock failing must not stop the others,
@@ -21,3 +22,11 @@ export const recovering =
 				),
 			),
 		)
+
+/**
+ * For a route's last resort: a fault of ours answers 500 with `words` and nothing else. What
+ * went wrong is logged under `what`, where the operator reads. It is never sent to the browser:
+ * a cause can carry a query, a path or a stored value.
+ */
+export const answeringFault = (what: string, words: string) =>
+	recovering(what, HttpServerResponse.jsonUnsafe({ error: words }, { status: 500 }))

@@ -13,6 +13,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import type * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
+import * as Result from "effect/Result"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import * as Schedule from "effect/Schedule"
@@ -190,6 +191,7 @@ const PreviewDelta = Schema.Struct({
 })
 
 const StreamData = Schema.Union([PreviewStart, PreviewDelta, StoredEvent])
+const readStreamData = Schema.decodeUnknownOption(Schema.fromJsonString(StreamData))
 
 /** The fields of a tool call's input that say, in a line, what it did. */
 const ToolInput = Schema.Struct({
@@ -819,7 +821,23 @@ export const makeCheckfu = (
 							? Stream.empty
 							: response.stream.pipe(
 									Stream.decodeText,
-									Stream.pipeThroughChannel(Sse.decodeDataSchema(StreamData)),
+									Stream.pipeThroughChannel(Sse.decode()),
+									// One event Kira cannot read is left out, and said: failing the whole
+									// stream on it would end the feed there, and the screen, asking again
+									// from the event before it, would meet it again for ever.
+									Stream.filterMapEffect((event) =>
+										Option.match(readStreamData(event.data), {
+											onSome: (data) => Effect.succeed(Result.succeed({ data })),
+											onNone: () =>
+												Effect.as(
+													Effect.logWarning(
+														`host: an event of ${session} could not be read and was left out`,
+														{ id: event.id, kind: event.event },
+													),
+													Result.fail(undefined),
+												),
+										}),
+									),
 								),
 				),
 			).pipe(

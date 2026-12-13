@@ -9,6 +9,7 @@ import * as Option from "effect/Option"
 import type * as Stream from "effect/Stream"
 import { SecureRandom } from "effect/crypto"
 import { Answered, askBoard } from "./Answered.ts"
+import { answeringFault } from "./Recover.ts"
 
 /**
  * A file's bytes, which are not the board's to hold:
@@ -163,11 +164,7 @@ export const makeFileRoutes = <E, R, BodyE>(board: Board, bucket: FileBucket<E, 
 							HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
 						),
 					),
-					Effect.catchCause(() =>
-						Effect.succeed(
-							HttpServerResponse.jsonUnsafe({ error: "Files couldn't do that." }, { status: 500 }),
-						),
-					),
+					answeringFault(`files: ${method} ${path} failed`, "Files couldn't do that."),
 				),
 			)
 		},

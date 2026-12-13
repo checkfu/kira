@@ -14,6 +14,7 @@ import { Answered, askBoard } from "./Answered.ts"
 import { sseOf } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { standingAfter } from "./CodeRuns.ts"
+import { answeringFault } from "./Recover.ts"
 
 /**
  * What a chat with a bot that lives in Kira asks of its run on the host:
@@ -115,7 +116,11 @@ export const makeBotRoutes = (
 					Stream.map(sseOf),
 					Stream.encodeText,
 					// a stream that breaks ends the response; the screen reconnects after the last event
-					Stream.catchCause(() => Stream.empty),
+					Stream.catchCause((cause) =>
+						Stream.fromEffect(Effect.logWarning(`bots: the feed of ${id} broke`, cause)).pipe(
+							Stream.drain,
+						),
+					),
 				),
 				{
 					contentType: "text/event-stream",
@@ -205,14 +210,7 @@ export const makeBotRoutes = (
 							),
 						),
 				}),
-				Effect.catchCause((cause) =>
-					Effect.succeed(
-						HttpServerResponse.jsonUnsafe(
-							{ error: "The bot couldn't do that.", detail: String(cause).slice(0, 300) },
-							{ status: 500 },
-						),
-					),
-				),
+				answeringFault(`bots: ${method} ${path} failed`, "The bot couldn't do that."),
 			),
 		)
 }
