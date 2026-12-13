@@ -146,7 +146,7 @@ export const Members = Html.component({
 			...header(
 				h,
 				"Members",
-				"Everyone in this workspace. Only an invited address can join, within 7 days of its invitation.",
+				"Everyone in this workspace. Only an invited address can join, within 7 days of its invitation. Everyone who joins can do all a member can, inviting and removing people included.",
 			),
 			h.form
 				.attrs(sx(part.inviteForm))
@@ -178,7 +178,7 @@ export const Members = Html.component({
 								Button(h, { size: "sm", emphasis: "outline" })
 									.on("click", MembersMessage.ClickedWithdraw({ email: person.email }))
 									.children("Withdraw"),
-								`${person.email} · invited by ${inviterOf(person.invitedBy ?? null)}${person.invitedAt === null || person.invitedAt === undefined ? "" : ` ${ago(person.invitedAt, now)}`}`,
+								`Invited by ${inviterOf(person.invitedBy ?? null)}${person.invitedAt === null || person.invitedAt === undefined ? "" : ` ${ago(person.invitedAt, now)}`}`,
 							),
 						),
 					),

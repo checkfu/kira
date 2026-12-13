@@ -54,7 +54,7 @@ Before starting it, read what has merged since the last deploy. A change that sa
 
 ### More people
 
-Sign-in lets only `KIRA_OWNER_EMAIL` through. To let others reach the board, set `KIRA_ALLOW` (in `.env`, or as a repository variable for the workflow) to their addresses or `@domain`s, separated by commas, and deploy. That only opens sign-in: each person still joins by an invitation from Settings → Members, which lasts 7 days. Removing someone there ends their access, disconnects their bots and unassigns their work.
+Sign-in lets only `KIRA_OWNER_EMAIL` through. To let others reach the board, set `KIRA_ALLOW` (in `.env`, or as a repository variable for the workflow) to their addresses or `@domain`s, separated by commas, and deploy. That only opens sign-in: each person still joins by an invitation from Settings → Members, which lasts 7 days. Removing someone there ends their access, disconnects their bots and unassigns their work. Members are equals: everyone who joins can do all a member can, inviting and removing people included, so invite only people you would trust with the whole board.
 
 ### Webhooks from outside
 
@@ -98,6 +98,8 @@ It prints an address to open in a browser; you sign in and say yes, and the mach
 - Sessions start in the folder the connector was run from, or the one named with `--dir <folder>`. `--name <name>` names the machine.
 - `bun apps/connector/src/main.ts folder "<project name>" <folder>` keeps a folder on that machine for one project: its sessions start there.
 - `--claude-model <model>` and `--codex-model <model>` start that tool on that model, a cheaper one say. Left out, each tool picks its own.
+- A machine's session shows its terminal in Kira, and only you can type in it. A tool's own questions appear there and wait for you: Claude Code asks whether it trusts a folder the first time it runs in it. The session ends when its terminal does.
+- One computer holds one sign-in at a time (`~/.config/kira/machine.json`). Connecting it to another Kira replaces the first.
 - A container is connected the same way: run the same commands inside it, with the coding tools signed in there. Its browser is on another computer, so the sign-in ends on a page that will not open: paste that page's address back into the connector, as it asks.
 
 ## How it is built

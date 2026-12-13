@@ -148,6 +148,7 @@ const styles = stylex.create({
 	},
 	streamHead: { marginBlockEnd: 4, fontSize: text.body, fontWeight: 600 },
 	count: { color: color.muted, fontWeight: 400, marginInlineStart: 8 },
+	nobody: { margin: 0, color: color.muted, textAlign: "center" },
 	replying: { display: "flex", gap: 8, alignItems: "center", color: color.muted },
 	error: { margin: 0, color: color.danger },
 	/** the words of the doc a comment is about, above it */
@@ -807,7 +808,15 @@ export const ThreadPanel = Html.component({
 										bottom: true,
 										...(mine === undefined ? {} : { latest: mine }),
 									},
-									slots: { content: h.div.attrs(sx(styles.chatList)).children(...said) },
+									slots: {
+										content: h.div.attrs(sx(styles.chatList)).children(
+											// a channel nobody has written in says so, not nothing
+											AsyncResult.isSuccess(h.queries.thread) &&
+												messages.length === 0 &&
+												h.p.attrs(sx(styles.nobody)).children("Nobody has written here yet."),
+											...said,
+										),
+									},
 								}),
 							),
 							h.div

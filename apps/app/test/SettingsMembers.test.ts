@@ -62,7 +62,7 @@ describe("settings: members", () => {
 					person(ADA, "Ada"),
 					{ ...person(BEN, "ben"), state: "invited", invitedBy: ADA, invitedAt: 1 },
 				])
-				.expect(Locator.text("invited by Ada"))
+				.expect(Locator.text("Invited by Ada"))
 				.toExist()
 				.click(HtmlLocator.role("button", { name: "Withdraw" }))
 				.expectExact(WithdrawInvite.make({ email: BEN }).pipe(asked))

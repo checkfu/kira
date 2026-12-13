@@ -152,6 +152,17 @@ const within = (project: string | null) => (project === null ? {} : { project })
 const IssueList = Schema.Literals(["all", "mine", "triage"])
 type IssueList = typeof IssueList.Type
 
+/** What an empty list says: a board with issues still has lists with none. */
+const EMPTY = {
+	all: { title: "No issues yet", hint: "File the first one above." },
+	project: { title: "No issues in this project yet", hint: "File the first one above." },
+	mine: { title: "Nothing is assigned to you", hint: "Issues assigned to you show here." },
+	triage: {
+		title: "Nothing to triage",
+		hint: "Issues filed by a bot you don't trust wait here for a yes or a no.",
+	},
+} as const
+
 const TITLES: Record<IssueList, string> = { all: "Issues", mine: "My issues", triage: "Triage" }
 
 /**
@@ -644,8 +655,7 @@ export const IssuesPage = Html.component({
 								empty: readFailed(h.queries.issues)
 									? { title: "Couldn't load the issues", hint: NOT_LOADED, art: "statuses" }
 									: {
-											title: inProject === null ? "No issues yet" : "No issues in this project yet",
-											hint: "File the first one above.",
+											...EMPTY[inProject === null ? h.props.list : "project"],
 											art: "statuses",
 										},
 								fresh: model.fresh,
