@@ -39,7 +39,7 @@ import { Command, Component, Head, Subscription } from "effect/ui"
 import { layerReact } from "@kira/board/CanvasReact"
 import { CopyText } from "../Clipboard.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
-import { Html } from "effect/ui/html"
+import { Html, HtmlSubscription } from "effect/ui/html"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -144,6 +144,16 @@ import {
 	widened,
 	stays,
 } from "./Layers.ts"
+
+/** The most letters held for a text while it waits to be made. */
+const HELD_MOST = 300
+
+/** The keys held for a waiting text beside the letters: a line, a letter taken back, giving up. */
+const HELD_KEYS: ReadonlySet<string> = new Set(["Enter", "Backspace", "Escape"])
+
+/** Whether a text was just added to be written in, and the board has not made it yet. */
+const waitingText = (mode: Mode, layers: ReadonlyArray<{ readonly id: string }>) =>
+	mode._tag === "Typing" && !layers.some((each) => each.id === mode.layer)
 
 // an undo's or a redo's answer, as the page hears it
 const steppedBy = (
@@ -297,6 +307,11 @@ const DesignPageMade = Html.component({
 		 * which someone not looking at the canvas does not see. Its count makes each one new.
 		 */
 		said: Schema.Struct({ words: Schema.String, count: Schema.Int }),
+		/**
+		 * What was typed while a text just added waited for the board to make it: no key acts on
+		 * the canvas meanwhile, and the text opens with these words in it, up to HELD_MOST.
+		 */
+		held: Schema.String,
 	}),
 	message: DesignPageMessage,
 	queries: {
@@ -324,6 +339,16 @@ const DesignPageMade = Html.component({
 			{ key: "z", mod: true, shift: true, message: DesignPageMessage.PressedRedo() },
 			{ key: "z", mod: true, message: DesignPageMessage.PressedUndo() },
 		]),
+		// a text just added and not yet made: what is typed is held for it, before any key's own
+		waitingText($.model.mode, readCanvas($.queries)?.layers ?? []) &&
+			HtmlSubscription.onDocument(
+				"keydown",
+				({ key, meta, ctrl, alt, composing, editable }) =>
+					meta || ctrl || alt || composing || editable || (key.length !== 1 && !HELD_KEYS.has(key))
+						? undefined
+						: DesignPageMessage.HeldKey({ key }),
+				{ capture: true, preventDefault: true },
+			),
 		Subscription.make("points", $.props.id, () =>
 			Stream.unwrap(
 				Effect.map(Effect.service(Presence), (presence) => presence.points($.props.id)),
@@ -343,6 +368,7 @@ const DesignPageMade = Html.component({
 	],
 	init: () => ({
 		said: { words: "", count: 0 },
+		held: "",
 		page: null,
 		selected: null,
 		also: { with: null, layers: [] },
@@ -1282,9 +1308,10 @@ const DesignPageMade = Html.component({
 				}
 				const text = layers.find((each) => each.id === layer)
 				return content === null || text === undefined || content === text.content
-					? $.evolve({ mode: (mode) => typed(mode, layer) })
+					? $.evolve({ mode: (mode) => typed(mode, layer), held: "" })
 					: edit([{ _tag: "SetLayer", layer, slot: "content", value: content }]).evolve({
 							mode: (mode) => typed(mode, layer),
+							held: "",
 						})
 			},
 			ScrolledWheel: (wheel) => $.evolve({ camera: scrolled($.model.camera, wheel) }),
@@ -1914,8 +1941,34 @@ const DesignPageMade = Html.component({
 							})),
 						),
 			// a refused color is no longer shown
+			// a text refused while it waited: the page leaves it, and says what was typed for it is gone
 			Edited: ({ reason }) =>
-				$.evolve(reason === null ? { error: null } : { error: reason, tint: null, sizing: null }),
+				reason !== null && waitingText($.model.mode, layers)
+					? $.evolve({
+							error: $.model.held === "" ? reason : `${reason} What was typed for it was not kept.`,
+							tint: null,
+							sizing: null,
+							mode: Mode.Idle(),
+							held: "",
+						})
+					: $.evolve(
+							reason === null ? { error: null } : { error: reason, tint: null, sizing: null },
+						),
+			HeldKey: ({ key }) => {
+				if (!waitingText($.model.mode, layers)) {
+					return $.model
+				}
+				// Escape gives the text's writing up; the text is still made, as it was asked for
+				if (key === "Escape") {
+					return $.evolve({ mode: Mode.Idle(), held: "" })
+				}
+				if (key === "Backspace") {
+					return $.evolve({ held: (held) => held.slice(0, -1) })
+				}
+				return $.evolve({
+					held: (held) => (held.length >= HELD_MOST ? held : held + (key === "Enter" ? "\n" : key)),
+				})
+			},
 			PressedUndo: () => {
 				const step = undoStep($.model.steps)
 				if ($.model.steps.busy || step._tag === "None") {
@@ -2310,6 +2363,7 @@ const DesignPageMade = Html.component({
 						inside: stage.inside,
 						selected: model.selected,
 						typing,
+						held: model.held,
 						drop: model.drop,
 						html: selected === undefined ? null : layerHtml(engineCanvas(canvas), selected.id),
 						pointers: model.points.flatMap((point) =>

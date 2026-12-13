@@ -140,6 +140,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	SteppedRow: { layer: Schema.String, shift: Schema.Boolean },
 	Tinted: { props: Schema.Array(Schema.String), value: Schema.String, live: Schema.Boolean },
 	Edited: { reason: Schema.NullOr(Schema.String) },
+	/** a key pressed while a text just added waits to open: see `held` */
+	HeldKey: { key: Schema.String },
 	/** ⌘Z and ⌘⇧Z, outside a field: see Steps.ts */
 	PressedUndo: {},
 	PressedRedo: {},

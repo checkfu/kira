@@ -64,6 +64,11 @@ export const world = (
 				checkfuRun: string,
 		  ) => ReadonlyArray<Pick<TraceStep, "step"> & Partial<Omit<TraceStep, "step">>>)
 		| null = null,
+	/**
+	 * What a design's edit waits for before the board takes it: a test holds the answer back to
+	 * see the screen while it waits. Nothing by default: the edit is taken at once.
+	 */
+	designEdits: Effect.Effect<void> | null = null,
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
@@ -116,8 +121,8 @@ export const world = (
 	const client = Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
 		Layer.provide(
 			Api.toLayer(
-				Effect.sync(() =>
-					handlers(
+				Effect.sync(() => {
+					const answers = handlers(
 						board,
 						PLAIN_HEADERS,
 						undefined,
@@ -125,8 +130,15 @@ export const world = (
 						// with a host, a session waits for a run that nothing here starts: it stays starting
 						models.length > 0,
 						steps === null ? undefined : (run) => Effect.sync(() => steps(run).map(ranStep)),
-					),
-				),
+					)
+					return designEdits === null
+						? answers
+						: {
+								...answers,
+								DesignEdit: (...args: Parameters<typeof answers.DesignEdit>) =>
+									Effect.andThen(designEdits, answers.DesignEdit(...args)),
+							}
+				}),
 			),
 		),
 	)

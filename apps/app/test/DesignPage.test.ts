@@ -1,7 +1,7 @@
 import { actorOf } from "@kira/board/Bots"
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { person } from "@kira/board/Values"
-import { Clock, Effect, Schema } from "effect"
+import { Clock, Deferred, Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -69,41 +69,64 @@ const File = Html.component({
 /** An element under a click, as linkAt reads one: its link, or none. */
 const linking = (link: string | null) => ({ getAttribute: () => link })
 
-const seeded = () =>
-	world((board) => {
-		board.docs.create({ id: "f", kind: "design", title: "Home screen" }, person(BEA, 2), "k1")
-		board.docs.create({ id: "d", title: "Launch plan" }, person(BEA, 3), "k2")
-		board.designs.edit(
-			"f",
-			0,
-			[
-				{
-					id: "o1",
-					_tag: "AddLayer",
-					layer: "card",
-					kind: "frame",
-					home: { page: FIRST_PAGE },
-					place: "i",
-					name: "Card",
-					styles: { display: "flex", "background-color": "#ffffff" },
-				},
-				{
-					id: "o2",
-					_tag: "AddLayer",
-					layer: "title",
-					kind: "text",
-					home: { parent: "card" },
-					place: "i",
-					content: "Hello there",
-					styles: { color: "red", "font-size": "20px" },
-				},
-			],
-			person(BEA, 4),
-		)
-	})
+const seeded = (designEdits: Effect.Effect<void> | null = null) =>
+	world(
+		(board) => {
+			board.docs.create({ id: "f", kind: "design", title: "Home screen" }, person(BEA, 2), "k1")
+			board.docs.create({ id: "d", title: "Launch plan" }, person(BEA, 3), "k2")
+			board.designs.edit(
+				"f",
+				0,
+				[
+					{
+						id: "o1",
+						_tag: "AddLayer",
+						layer: "card",
+						kind: "frame",
+						home: { page: FIRST_PAGE },
+						place: "i",
+						name: "Card",
+						styles: { display: "flex", "background-color": "#ffffff" },
+					},
+					{
+						id: "o2",
+						_tag: "AddLayer",
+						layer: "title",
+						kind: "text",
+						home: { parent: "card" },
+						place: "i",
+						content: "Hello there",
+						styles: { color: "red", "font-size": "20px" },
+					},
+				],
+				person(BEA, 4),
+			)
+		},
+		[],
+		{ environments: [], vaults: [] },
+		null,
+		[],
+		null,
+		designEdits,
+	)
 
 const read = (board: ReturnType<typeof world>["board"]) =>
 	board.designs.edit("f", 0, [], person(BEA, 9)).layers
+
+/** A design's edits held back until `letGo`, once `state.on` is set. */
+const holding = () => {
+	const state = { on: false, release: Deferred.makeUnsafe<void>() }
+	const wait = Effect.suspend(() => (state.on ? Deferred.await(state.release) : Effect.void))
+	const letGo = Effect.suspend(() => {
+		state.on = false
+		return Deferred.succeed(state.release, undefined)
+	})
+	return { state, wait, letGo }
+}
+
+/** The layers made beyond the seeded frame and its text. */
+const others = (board: ReturnType<typeof world>["board"]) =>
+	read(board).filter((each) => !each.deleted && !["card", "title"].includes(each.id))
 
 const topFrames = (board: ReturnType<typeof world>["board"]) =>
 	board.designs
@@ -2390,7 +2413,7 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			const canvas = HtmlLocator.role("application", { name: "Canvas" })
 			yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
-			yield* page.expectMount(TypeWords({ layer: "title" }))
+			yield* page.expectMount(TypeWords({ layer: "title", held: false }))
 			for (const each of pressable) {
 				yield* page.keydown(canvas, each.key, { code: each.code, shift: each.shift, alt: each.alt })
 			}
@@ -2399,7 +2422,7 @@ describe("a design file's page", () => {
 				yield* page.press(key)
 			}
 			// still open for writing: no key closed it or picked another layer
-			yield* page.expectMount(TypeWords({ layer: "title" }))
+			yield* page.expectMount(TypeWords({ layer: "title", held: false }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(JSON.stringify(read(board)), before)
 	})
@@ -2435,6 +2458,79 @@ describe("a design file's page", () => {
 		)
 		assert.strictEqual(made.length, 1)
 		assert.strictEqual(made[0]?.content, "Welcome")
+	})
+
+	// while the board has not made a text just added, what is typed is held for it: none of the
+	// letters picks a tool, and the text opens with them in it
+	describe("a text added while the board's answer is held back", () => {
+		it("keeps the letters typed meanwhile and opens the text with them", async () => {
+			const { state, wait, letGo } = holding()
+			const { board, layer } = seeded(wait)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+				state.on = true
+				yield* page.press("t")
+				// f, r, o and t are tools' letters: here they are words
+				for (const key of "front") {
+					yield* page.press(key)
+				}
+				yield* TestHost.settle
+				assert.deepStrictEqual(others(board), [])
+				yield* letGo
+				yield* TestHost.settle
+				yield* page.expect(Locator.text("front")).toExist()
+				const fresh = others(board).find((each) => each.kind === "text")?.id ?? ""
+				yield* page.expectMount(TypeWords({ layer: fresh, held: true }))
+				yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: fresh, content: "front" })
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			// one text, with the words typed, and nothing a tool's letter would have made
+			assert.deepStrictEqual(
+				others(board).map((each) => [each.kind, each.content]),
+				[["text", "front"]],
+			)
+		})
+
+		it("leaves the waiting by Escape: the text is made, not opened, and the letters are dropped", async () => {
+			const { state, wait, letGo } = holding()
+			const { board, layer } = seeded(wait)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+				state.on = true
+				yield* page.press("t")
+				yield* page.press("q")
+				yield* page.press("Escape", { code: "Escape" })
+				yield* letGo
+				yield* TestHost.settle
+				yield* page.expect(Locator.text("q")).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			assert.deepStrictEqual(
+				others(board).map((each) => [each.kind, each.content]),
+				[["text", "Text"]],
+			)
+		})
+
+		it("says so when the board refuses the text, and drops what was typed for it", async () => {
+			const { state, wait, letGo } = holding()
+			const { board, layer } = seeded(wait)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+				state.on = true
+				yield* page.press("t")
+				yield* page.press("h")
+				yield* page.press("i")
+				// someone archives the design meanwhile: the board takes no change to it
+				board.docs.edit("f", "archived", false, true, person(BEA, 20), "gone")
+				yield* letGo
+				yield* TestHost.settle
+				yield* page
+					.expect(Locator.text("What was typed for it was not kept.", { exact: false }))
+					.toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			assert.deepStrictEqual(others(board), [])
+		})
 	})
 
 	it("makes a text, a rectangle or an ellipse on empty canvas in a frame of its own, and shows their tools with nothing picked", async () => {
