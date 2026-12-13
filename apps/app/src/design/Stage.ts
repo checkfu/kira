@@ -43,6 +43,25 @@ const Edge = Schema.Literals(["right", "bottom", "corner"])
 const Where = Schema.Literals(["before", "after", "inside"])
 export type Where = typeof Where.Type
 
+/**
+ * What a layer carried on the canvas and let go over another asks: into it, or beside it on the
+ * side nearer the pointer. `part` is how far along the layer under the pointer it is, 0 to 1.
+ * A frame takes it inside over its middle half, and beside it over its outer quarters; a frame
+ * that already holds it keeps it inside wherever over that frame it is let go, so a short carry
+ * near a frame's edge does not put the layer out beside the frame.
+ */
+export const aimedWhere = (over: {
+	readonly frame: boolean
+	readonly part: number
+	/** whether the layer under the pointer holds the one carried */
+	readonly holds: boolean
+}): Where =>
+	over.frame && (over.holds || (over.part > 0.25 && over.part < 0.75))
+		? "inside"
+		: over.part < 0.5
+			? "before"
+			: "after"
+
 /** What the stage tells the page: what was pressed, how the wheel moved, which key. */
 /** A guide drawn where a carried layer snapped, in the stage's pixels. */
 export const GuideLine = Schema.Struct({
@@ -622,7 +641,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						layers,
 					}
 				}
-				const aim = (event: PointerEvent) => {
+				const aim = (event: PointerEvent, carried: string) => {
 					const hit = document
 						.elementFromPoint(event.clientX, event.clientY)
 						?.closest("[data-plane] [data-kind][data-layer]:not([data-locked])")
@@ -639,8 +658,11 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						? (event.clientX - rect.left) / Math.max(1, rect.width)
 						: (event.clientY - rect.top) / Math.max(1, rect.height)
 					const frame = hit.getAttribute("data-kind") === "frame"
-					const where: Where =
-						frame && part > 0.25 && part < 0.75 ? "inside" : part < 0.5 ? "before" : "after"
+					const where = aimedWhere({
+						frame,
+						part,
+						holds: hit.querySelector(`[data-layer="${CSS.escape(carried)}"]`) !== null,
+					})
 					const stage = node.getBoundingClientRect()
 					const x = Math.round(rect.left - stage.left)
 					const y = Math.round(rect.top - stage.top)
@@ -700,7 +722,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						moved(event, starting ? "start" : "move", press)
 						return
 					}
-					const aimed = aim(event)
+					const aimed = aim(event, press.layer)
 					const mark = aimed === null || aimed.over === press.layer ? null : aimed.mark
 					const said = JSON.stringify(mark)
 					if (said !== marked) {
@@ -737,7 +759,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					}
 					marked = ""
 					offer(StageMessage.DraggedOver({ mark: null }))
-					const aimed = aim(event)
+					const aimed = aim(event, was.layer)
 					if (aimed !== null && aimed.over !== was.layer) {
 						offer(
 							StageMessage.DroppedLayer({ layer: was.layer, over: aimed.over, where: aimed.where }),
