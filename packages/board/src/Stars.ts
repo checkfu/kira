@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Schema, SchemaTransformation } from "effect"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
@@ -22,6 +22,23 @@ export const Starred = Schema.Struct({
 	archived: Schema.Boolean,
 })
 export type Starred = typeof Starred.Type
+
+const isStarred = Schema.is(Starred)
+
+/**
+ * A person's stars as an answer carries them. A star this side can't read, such as one of a type a
+ * newer board added, is left out and the rest are drawn, so a page from before a deploy keeps its
+ * sidebar. What is sent is the list as it is.
+ */
+export const StarredList = Schema.Array(Schema.Unknown).pipe(
+	Schema.decodeTo(
+		Schema.Array(Starred),
+		SchemaTransformation.transform({
+			decode: (rows: ReadonlyArray<unknown>): ReadonlyArray<Starred> => rows.filter(isStarred),
+			encode: (stars: ReadonlyArray<Starred>): ReadonlyArray<unknown> => stars,
+		}),
+	),
+)
 
 /** Where a starred record is: a doc star is only for a doc, not a design or a whiteboard. */
 const FOUND = {
