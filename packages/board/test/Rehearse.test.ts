@@ -6,6 +6,7 @@ import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
 const ADA = "ada@example.com"
+const CLAUDE = `agent_${"c".repeat(32)}`
 const ada = (at: number) => person(ADA, at)
 
 /** A small made-up workspace, and its raw database. */
@@ -27,6 +28,9 @@ const workspace = () => {
 		ada(10),
 		"w1",
 	)
+	// a bot's memory: a doc the lists leave out on purpose, and each get still reads
+	made.bots.connect(CLAUDE, "Claude", ada(11))
+	made.docs.remember(CLAUDE, "Claude", 12)
 	return { sql, made }
 }
 
@@ -36,6 +40,8 @@ describe("a deploy rehearsed against a backup", () => {
 			const { made } = workspace()
 			const { reads, findings } = yield* rehearse(memory(), made.backup(), 100)
 			assert.deepStrictEqual(findings, [])
+			// the memory doc is in it, and was read: only not looked for in the list of docs
+			assert.isDefined(made.docs.memory(CLAUDE))
 			// each record was read by itself, beside the lists
 			assert.isAbove(reads, 60)
 		}),
