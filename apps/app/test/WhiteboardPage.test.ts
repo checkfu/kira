@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
+import { assert, describe, it } from "vitest"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -79,6 +79,60 @@ describe("a whiteboard's page", () => {
 			yield* page.expect(Locator.text("Ship it")).toExist()
 			yield* page.expect(HtmlLocator.role("toolbar", { name: "Tools" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is named from its own page, and the list says the new name", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "File" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Rename" }))
+			yield* page.change(HtmlLocator.label("Name"), "  Launch plan  ")
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("navigation", { name: "Whiteboards" }),
+						HtmlLocator.role("link", { name: "Launch plan" }),
+					),
+				)
+				.toExist()
+			// the menu is back, for the next thing
+			yield* page.expect(HtmlLocator.role("button", { name: "File" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.docs.get("w")?.title, "Launch plan")
+	})
+
+	it("keeps its name when the field is left empty or Escape is pressed", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "File" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Rename" }))
+			yield* page.change(HtmlLocator.label("Name"), "   ")
+			yield* page.click(HtmlLocator.role("button", { name: "File" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Rename" }))
+			yield* page.keydown(HtmlLocator.label("Name"), "Escape")
+			yield* page.expect(HtmlLocator.role("button", { name: "File" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.docs.get("w")?.title, "Launch sketch")
+	})
+
+	it("is archived from its own page, and leaves the list", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "File" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive" }))
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("navigation", { name: "Whiteboards" }),
+						HtmlLocator.role("link", { name: "Launch sketch" }),
+					),
+				)
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.docs.get("w")?.archived, true)
 	})
 
 	it("counts the comments on its shapes and shows them, pinned, when asked", async () => {

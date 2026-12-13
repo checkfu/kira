@@ -75,6 +75,7 @@ import {
 } from "./Mode.ts"
 import type { Points } from "./Mode.ts"
 import { closed, openComment, opening, shown, Side, toggled } from "./Side.ts"
+import { FileMenu } from "./FileMenu.ts"
 import { panel, SidePanel } from "./SidePanel.ts"
 import { personColor } from "../PersonColor.ts"
 import { fontFaces } from "@kira/board/CanvasHtml"
@@ -1840,6 +1841,11 @@ const DesignPageMade = Html.component({
 										FrameIcon(h, "image"),
 									),
 						),
+					file !== undefined &&
+						FileMenu(h, {
+							key: `file:${file.id}`,
+							props: { id: file.id, title: file.title, archived: locked, list: "designs" },
+						}),
 					tops.length > 0 &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ title: "Show the frames of this page one at a time" })
