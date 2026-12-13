@@ -11,11 +11,16 @@ import {
 	GetMe,
 	meOf,
 	People,
+	Thread,
 	peopleOf,
 	Whiteboard,
 } from "../Kira.ts"
 import { personColor } from "../PersonColor.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
+import { ThreadPanel } from "../ThreadPanel.ts"
+import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
+import { WHITEBOARD_PAGE } from "@kira/board/Messages"
 import { whiteboardsHref } from "../routes.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
@@ -36,6 +41,14 @@ const Spot = Schema.Struct({ x: Schema.Finite, y: Schema.Finite })
 const readSpot = Schema.decodeUnknownOption(Schema.NullOr(Spot))
 
 const WhiteboardPageMessage = UiSchema.TaggedEnum({
+	/** the comments column was opened or closed */
+	ClickedComments: {},
+	/** the shapes picked on the canvas */
+	Selected: { ids: Schema.Array(Schema.String) },
+	/** a comment opened, from its pin or from the comments */
+	OpenedComment: { id: Schema.String, show: Schema.Boolean },
+	/** the person no longer wants to comment on the picked shape */
+	CanceledComment: {},
 	/** a picture could not be put on the board, and why */
 	Refused: { reason: Schema.String },
 	/** a picture of the board was saved or copied, or could not be */
@@ -55,10 +68,24 @@ const WhiteboardPageMessage = UiSchema.TaggedEnum({
 })
 
 const styles = stylex.create({
+	comments: {
+		width: 280,
+		flexShrink: 0,
+		overflow: "auto",
+		position: "relative",
+		padding: 12,
+		borderInlineStartWidth: 1,
+		borderInlineStartStyle: "solid",
+		borderInlineStartColor: color.line,
+	},
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
 	root: { position: "relative", display: "flex", flex: 1, minHeight: 0, height: "100%" },
 	notice: { position: "absolute", insetBlockEnd: 12, insetInlineEnd: 12, maxWidth: 360 },
 })
+
+/** What a shape is called in a comment about it: its words, or its name. */
+const wordsOf = (shape: { readonly text?: string | undefined; readonly name: string }) =>
+	shape.text !== undefined && shape.text.trim() !== "" ? shape.text.trim() : shape.name
 
 /** The changes as the board takes them: what JSON carries of them, read by the board's own schema. */
 const asBoardChanges = Schema.decodeUnknownOption(Schema.Array(WhiteboardChange))
@@ -77,6 +104,12 @@ export const WhiteboardPage = Html.component({
 		/** the board's count after this person's last step that was taken */
 		taken: Schema.Int,
 		error: Schema.NullOr(Schema.String),
+		/** whether the comments are shown beside the canvas */
+		commenting: Schema.Boolean,
+		/** the comment last opened */
+		comment: Schema.NullOr(Schema.String),
+		/** the shapes picked on the canvas */
+		selected: Schema.Array(Schema.String),
 		/** who has this whiteboard open, by email */
 		here: Schema.Array(Schema.String),
 		/** where each other page here points */
@@ -88,6 +121,7 @@ export const WhiteboardPage = Html.component({
 	queries: {
 		file: { query: DocGet, args: ({ props }) => ({ id: props.id }) },
 		board: { query: Whiteboard, args: ({ props }) => ({ id: props.id }) },
+		thread: { query: Thread, args: ({ props }) => ({ homeType: "doc" as const, home: props.id }) },
 		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 	},
@@ -109,6 +143,9 @@ export const WhiteboardPage = Html.component({
 		sending: false,
 		taken: 0,
 		error: null,
+		commenting: false,
+		comment: null,
+		selected: [],
 		here: [],
 		points: [],
 		prefix: `s${crypto.randomUUID().slice(0, 8)}`,
@@ -130,6 +167,14 @@ export const WhiteboardPage = Html.component({
 					PointAt.make({ id: $.props.id, at }).pipe(Command.as(WhiteboardPageMessage.Said())),
 				),
 			Said: () => $.model,
+			ClickedComments: () => $.evolve({ commenting: (open) => !open, comment: null }),
+			Selected: ({ ids }) => $.evolve({ selected: [...ids] }),
+			OpenedComment: ({ id, show }) =>
+				$.evolve({
+					comment: (open) => (open === id && !show ? null : id),
+					commenting: (open) => open || show,
+				}),
+			CanceledComment: () => $.evolve({ comment: null }),
 			Refused: ({ reason }) =>
 				$.set($.model).send(
 					ToastProvider,
@@ -197,6 +242,35 @@ export const WhiteboardPage = Html.component({
 		const others = model.here
 			.filter((email) => email !== mine)
 			.map((email) => ({ id: email, name: nameOf(email) }))
+		// the open comments on shapes, with the shape each is about while it is still there
+		const thread = Option.getOrElse(AsyncResult.value(h.queries.thread), () => [])
+		const commented = thread.flatMap((message) => {
+			if (
+				message.parent !== null ||
+				message.archived ||
+				message.resolved ||
+				message.spot === null
+			) {
+				return []
+			}
+			const shape = shapes.find((each) => each.id === message.spot?.item)
+			// at its shape's top right corner; where it was put, once the shape is gone
+			const at =
+				shape === undefined
+					? message.spot.place
+					: { x: Math.round(shape.x + shape.w), y: Math.round(shape.y) }
+			return [
+				{
+					id: message.id,
+					shape,
+					at,
+					author: message.author,
+					replies: thread.filter((each) => each.parent === message.id && !each.archived).length,
+				},
+			]
+		})
+		const picked =
+			model.selected.length === 1 ? shapes.find((each) => each.id === model.selected[0]) : undefined
 		return Page(
 			h,
 			{
@@ -205,6 +279,10 @@ export const WhiteboardPage = Html.component({
 					{ label: file?.title ?? "Whiteboard" },
 				],
 				actions: [
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.attrs({ "aria-pressed": model.commenting ? "true" : "false" })
+						.on("click", WhiteboardPageMessage.ClickedComments())
+						.children(commented.length > 0 ? `Comments ${commented.length}` : "Comments"),
 					others.length > 0 &&
 						h.div.attrs({ role: "group", "aria-label": "Also here", ...sx(styles.here) }).children(
 							others.map((who) =>
@@ -227,6 +305,20 @@ export const WhiteboardPage = Html.component({
 							mark: board.mark,
 							// a read from before this person's last step is not the board's scene yet
 							sending: model.sending || board.mark < model.taken,
+							pins: commented.flatMap((each) =>
+								each.at === undefined
+									? []
+									: [
+											{
+												id: each.id,
+												x: each.at.x,
+												y: each.at.y,
+												author: nameOf(each.author),
+												color: personColor(each.author),
+												count: 1 + each.replies,
+											},
+										],
+							),
 							peers: model.points.map((point) => ({
 								id: `${point.from}:${point.tab}`,
 								name: nameOf(point.from),
@@ -239,12 +331,51 @@ export const WhiteboardPage = Html.component({
 						onEmit: (event) =>
 							event._tag === "Changed"
 								? WhiteboardPageMessage.Changed({ changes: event.changes })
-								: event._tag === "Refused"
-									? WhiteboardPageMessage.Refused({ reason: event.reason })
-									: event._tag === "Pictured"
-										? WhiteboardPageMessage.Pictured({ how: event.how, ok: event.ok })
-										: WhiteboardPageMessage.Aimed({ at: event.at }),
+								: event._tag === "Selected"
+									? WhiteboardPageMessage.Selected({ ids: event.ids })
+									: event._tag === "OpenedPin"
+										? WhiteboardPageMessage.OpenedComment({ id: event.id, show: true })
+										: event._tag === "Refused"
+											? WhiteboardPageMessage.Refused({ reason: event.reason })
+											: event._tag === "Pictured"
+												? WhiteboardPageMessage.Pictured({ how: event.how, ok: event.ok })
+												: WhiteboardPageMessage.Aimed({ at: event.at }),
 					}),
+				model.commenting &&
+					h.aside.attrs({ "aria-label": "Comments", ...sx(styles.comments) }).children(
+						ThreadPanel(h, {
+							key: `comments:${h.props.id}`,
+							props: {
+								homeType: "doc",
+								home: h.props.id,
+								archived: file?.archived === true,
+								heading: "Comments",
+								// a comment is about the one shape picked, pinned at its top right corner
+								spot:
+									picked === undefined
+										? null
+										: {
+												quote: wordsOf(picked).slice(0, 500),
+												at: 0,
+												item: picked.id,
+												place: {
+													page: WHITEBOARD_PAGE,
+													x: Math.round(picked.x + picked.w),
+													y: Math.round(picked.y),
+												},
+											},
+								gone: commented.flatMap(({ id, shape }) => (shape === undefined ? [id] : [])),
+								order: commented.map((each) => each.id),
+								open: model.comment,
+							},
+							onEmit: (event) =>
+								event._tag === "OpenedSpot"
+									? WhiteboardPageMessage.OpenedComment({ id: event.id, show: false })
+									: event._tag === "CanceledSpot"
+										? WhiteboardPageMessage.CanceledComment()
+										: undefined,
+						}),
+					),
 				model.error !== null &&
 					h.div
 						.attrs(sx(styles.notice))
