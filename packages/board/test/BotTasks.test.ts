@@ -3,7 +3,14 @@ import { actorOf } from "../src/Bots.ts"
 import { makeBoard } from "../src/Board.ts"
 import { makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/DoorSchemas.ts"
-import { nextOf, taskChatId } from "../src/BotTasks.ts"
+import {
+	NAMED_AN_HOUR,
+	NAMED_APART,
+	NAMED_PROMPT,
+	namedChatId,
+	nextOf,
+	taskChatId,
+} from "../src/BotTasks.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
@@ -172,6 +179,67 @@ describe("a bot's tasks", () => {
 		// a removed bot's lines go from the inbox
 		b.bots.disconnect(MAX, person(ADA, 2))
 		assert.deepStrictEqual(bots(ADA), [])
+	})
+})
+
+/** A board with Max made and a channel to name him in. */
+const withChannel = () => {
+	const b = board()
+	b.channels.create({ id: "c1", title: "general" }, person(ADA, 3), "c1")
+	const say = (id: string, by: string, at: number, body = `@${MAX} what is due?`) =>
+		b.messages.post({ id, homeType: "channel", home: "c1", body }, person(by, at), id)
+	return { b, say }
+}
+
+describe("a bot named in Kira's chat", () => {
+	it("is woken in a chat of its own, once for what names it, and again only for something newer", () => {
+		const { b, say } = withChannel()
+		assert.isNull(b.tasks.namedDue(MONDAY_8))
+		say("m1", ADA, MONDAY_8)
+		assert.isAtMost(b.tasks.namedDue(MONDAY_8) ?? Infinity, MONDAY_8)
+		const [chat] = b.tasks.wakeNamed(MONDAY_8)
+		assert.strictEqual(chat, namedChatId(MAX, MONDAY_8))
+		// started as any chat is, for its person, with Kira's words; nothing waits for their inbox
+		const [waiting] = b.hosted.unstarted(5)
+		assert.deepStrictEqual(
+			[waiting?.chat.id, waiting?.chat.person, waiting?.first],
+			[chat, ADA, NAMED_PROMPT],
+		)
+		assert.isFalse(b.tasks.listening())
+		// still unread, but it was woken for it: not again
+		assert.isNull(b.tasks.namedDue(MONDAY_8 + NAMED_APART))
+		assert.deepStrictEqual(b.tasks.wakeNamed(MONDAY_8 + NAMED_APART), [])
+		// a newer one wakes it, no sooner than a minute after the last time
+		say("m2", ADA, MONDAY_8 + 5000)
+		assert.strictEqual(b.tasks.namedDue(MONDAY_8 + 5000), MONDAY_8 + NAMED_APART)
+		assert.deepStrictEqual(b.tasks.wakeNamed(MONDAY_8 + 5000), [])
+		assert.lengthOf(b.tasks.wakeNamed(MONDAY_8 + NAMED_APART), 1)
+	})
+
+	it("is not woken once it has read what names it, nor while it is paused", () => {
+		const { b, say } = withChannel()
+		say("m1", ADA, MONDAY_8)
+		b.botMentions.read(actorOf(ADA, MAX, "mcp", MONDAY_8 + 1))
+		assert.isNull(b.tasks.namedDue(MONDAY_8 + 2))
+		b.bots.set(MAX, "paused", true, person(ADA, MONDAY_8 + 3))
+		say("m2", ADA, MONDAY_8 + 4)
+		assert.isNull(b.tasks.namedDue(MONDAY_8 + 5))
+		assert.deepStrictEqual(b.tasks.wakeNamed(MONDAY_8 + 5), [])
+	})
+
+	it("is woken at most twenty times an hour", () => {
+		const { b, say } = withChannel()
+		for (let n = 0; n < NAMED_AN_HOUR; n += 1) {
+			const at = MONDAY_8 + n * NAMED_APART
+			say(`m${n}`, ADA, at)
+			assert.lengthOf(b.tasks.wakeNamed(at), 1)
+		}
+		const at = MONDAY_8 + NAMED_AN_HOUR * NAMED_APART
+		say("late", ADA, at)
+		assert.deepStrictEqual(b.tasks.wakeNamed(at), [])
+		// an hour after the first of them
+		assert.strictEqual(b.tasks.namedDue(at), MONDAY_8 + 3_600_000)
+		assert.lengthOf(b.tasks.wakeNamed(MONDAY_8 + 3_600_000), 1)
 	})
 })
 
