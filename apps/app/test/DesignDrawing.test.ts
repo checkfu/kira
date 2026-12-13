@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { lookOf, viewBoxOf, withLook, withStrokeWidth } from "../src/design/Drawing.ts"
+import { lookOf, refitted, viewBoxOf, withLook, withStrokeWidth } from "../src/design/Drawing.ts"
 
 const drawn = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4" fill='none' stroke="#18181b"><path d="M0 0h4" fill="red"/></svg>`
 
@@ -44,5 +44,35 @@ describe("room for a drawing's stroke", () => {
 		})
 		assert.strictEqual(withStrokeWidth("<svg><path/></svg>", "6").by, 0)
 		assert.strictEqual(viewBoxOf('<svg viewBox="0 0 0 5"/>'), undefined)
+	})
+})
+
+describe("fitting a drawing's layer to its new viewBox", () => {
+	const layer = {
+		id: "d",
+		content: '<svg viewBox="0 0 20 10"><path d="M0 0h20"/></svg>',
+		styles: { position: "absolute", left: "100px", top: "50px", width: "40px", height: "20px" },
+	}
+
+	it("sizes and places the layer at the same scale, the part that stayed in place", () => {
+		// drawn at twice its units: grown 3 on every side is 6 pixels
+		assert.deepStrictEqual(refitted(layer, "<svg/>", { x: -3, y: -3, width: 26, height: 16 }), [
+			{ _tag: "SetLayer", layer: "d", slot: "content", value: "<svg/>" },
+			{ _tag: "SetStyle", layer: "d", prop: "width", value: "52px" },
+			{ _tag: "SetStyle", layer: "d", prop: "left", value: "94px" },
+			{ _tag: "SetStyle", layer: "d", prop: "height", value: "32px" },
+			{ _tag: "SetStyle", layer: "d", prop: "top", value: "44px" },
+		])
+	})
+
+	it("leaves what didn't change, and sizes not in pixels", () => {
+		assert.deepStrictEqual(
+			refitted(layer, layer.content, { x: 0, y: 0, width: 20, height: 10 }),
+			[],
+		)
+		const flowing = { ...layer, styles: { width: "50%" } }
+		assert.deepStrictEqual(refitted(flowing, "<svg/>", { x: -1, y: -1, width: 22, height: 12 }), [
+			{ _tag: "SetLayer", layer: "d", slot: "content", value: "<svg/>" },
+		])
 	})
 })
