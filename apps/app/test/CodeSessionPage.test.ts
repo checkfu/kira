@@ -77,7 +77,7 @@ const hosted = (
 				board.code.attach("code_one", "cf_1", who, "a1")
 			}
 			if (run === "ended") {
-				board.code.finished("code_one", Date.now())
+				board.code.finished("code_one", Date.now(), "finished")
 			}
 			more(board)
 		},

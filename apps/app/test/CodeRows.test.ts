@@ -70,6 +70,7 @@ describe("how a session reads", () => {
 			life: { _tag: "Starting" },
 			askedIn: null,
 			issue: null,
+			endedWhy: null,
 			archived: false,
 			createdAt: 0,
 			updatedAt: 0,

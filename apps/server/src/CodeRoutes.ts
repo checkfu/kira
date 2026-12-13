@@ -1,5 +1,5 @@
 import type { Board } from "@kira/board/Board"
-import type { CodeSession } from "@kira/board/CodeSessions"
+import type { CodeSession, EndedWhy } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -66,21 +66,23 @@ const FRESH = 60_000
 export const keepingEnd =
 	(board: Board, told: Effect.Effect<void> = Effect.void) =>
 	<E extends { readonly _tag: string }, R>(id: string, feed: Stream.Stream<CodeFeedItem, E, R>) => {
-		const ended = Effect.flatMap(Clock.currentTimeMillis, (at) =>
-			Effect.andThen(
-				Effect.sync(() => board.code.finished(id, at)),
-				told,
-			),
-		).pipe(
-			Effect.catchCause((cause) => Effect.logWarning("Code: an ended run was not kept", cause)),
-		)
+		// the host's word that the run is over: it finished; a run the host no longer has failed
+		const ended = (why: EndedWhy) =>
+			Effect.flatMap(Clock.currentTimeMillis, (at) =>
+				Effect.andThen(
+					Effect.sync(() => board.code.finished(id, at, why)),
+					told,
+				),
+			).pipe(
+				Effect.catchCause((cause) => Effect.logWarning("Code: an ended run was not kept", cause)),
+			)
 		return feed.pipe(
 			Stream.tap((item) => {
 				if (item._tag !== "Event") {
 					return Effect.void
 				}
 				if (item.event.type === TERMINATED) {
-					return ended
+					return ended("finished")
 				}
 				// how its agent stands, kept as it is seen: rows say it without opening the session
 				const standing = standingAfter(item.event)
@@ -96,7 +98,7 @@ export const keepingEnd =
 									),
 						)
 			}),
-			Stream.tapError((error) => (isGone(error) ? ended : Effect.void)),
+			Stream.tapError((error) => (isGone(error) ? ended("failed") : Effect.void)),
 		)
 	}
 
@@ -212,7 +214,7 @@ export const makeCodeRoutes = (
 				),
 			)
 			const at = yield* Clock.currentTimeMillis
-			yield* askBoard(() => board.code.finished(id, at))
+			yield* askBoard(() => board.code.finished(id, at, "stopped"))
 			yield* told
 			return HttpServerResponse.empty({ status: 204 })
 		})
