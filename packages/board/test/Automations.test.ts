@@ -1135,7 +1135,14 @@ describe("a run's steps", () => {
 		refused("PeopleOnly", () => made.automations.traced("a1.1", claude(21)))
 		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
 		made.automations.started("a1.1", "run_1", 30)
-		assert.strictEqual(made.automations.traced("a1.1", ada(31)), "run_1")
+		// with its run on the host, the version it ran, and what it started with: none, for a manual run
+		const traced = made.automations.traced("a1.1", ada(31))
+		assert.strictEqual(traced.checkfuRun, "run_1")
+		assert.deepStrictEqual(
+			Object.keys(traced.definition?.steps ?? {}),
+			Object.keys(made.automations.versions("a1")[0]?.definition.steps ?? {}),
+		)
+		assert.isNull(traced.input)
 		refused("NotFound", () => made.automations.traced("a1.9", ada(31)))
 	})
 })

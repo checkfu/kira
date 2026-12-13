@@ -2,6 +2,7 @@ import { admitRpc } from "./Gate.ts"
 import type { Rpc } from "./Gate.ts"
 import { outwardOf } from "./Automations.ts"
 import type { TraceStep } from "./Automations.ts"
+import { startedWith, withWritten } from "./AutomationTrace.ts"
 import { Clock, Effect, Option } from "effect"
 import { Headers } from "effect/http"
 import { actorOf } from "./Bots.ts"
@@ -112,8 +113,9 @@ export const handlers = (
 	 */
 	hosted = false,
 	/**
-	 * A Checkfu run's steps, each output already shown as a trace shows it. Whoever holds the board
-	 * reads Checkfu; unsaid, there is none to read.
+	 * A Checkfu run's steps as Checkfu ran them, each output already shown as a trace shows it; what
+	 * each step's version wrote is put beside it here. Whoever holds the board reads Checkfu; unsaid,
+	 * there is none to read.
 	 */
 	stepsOf: (checkfuRun: string) => Effect.Effect<ReadonlyArray<TraceStep>, Refused> = () =>
 		Effect.fail(refusal("Unavailable", "Runs' steps can't be read here.")),
@@ -758,12 +760,13 @@ export const handlers = (
 		AutomationRunsListed: (_, { headers }) =>
 			read("AutomationRunsListed", headers, () => board.automations.runsListed()),
 		AutomationRunTrace: ({ run: id }, { headers }) =>
-			Effect.map(
-				Effect.flatMap(
-					read("AutomationRunTrace", headers, (actor) => board.automations.traced(id, actor)),
-					stepsOf,
-				),
-				(steps) => ({ steps }),
+			Effect.flatMap(
+				read("AutomationRunTrace", headers, (actor) => board.automations.traced(id, actor)),
+				(traced) =>
+					Effect.map(stepsOf(traced.checkfuRun), (ran) => ({
+						steps: withWritten(traced.definition, ran),
+						started: startedWith(traced.input),
+					})),
 			),
 		AutomationRunStop: ({ run, key }, { headers }) =>
 			change("AutomationRunStop", headers, (actor) => {

@@ -7,39 +7,119 @@ import { Html } from "effect/ui/html"
 import { Refused } from "@kira/board/Refused"
 import { AutomationRunStepsOf, readFailed, RefreshRunSteps } from "./Kira.ts"
 import { text } from "./text.stylex.ts"
+import { formatElapsed } from "./ui/uicontext/components/domain/Time.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { ToolCallRow } from "./ui/uicontext/components/ToolCall.ts"
+import type { ToolCall } from "./ui/uicontext/components/ToolCall.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// A run's steps as Checkfu ran them, read through Kira: each step, what went wrong there, and what
-// it gave back, with credentials hidden and long outputs cut.
+// A run's steps, read through Kira: what started it, then each step with what it is, what went
+// wrong there and what it gave back, with credentials hidden and long values cut. Each opens to
+// read. What a step is shows as its version wrote it: Checkfu keeps no step's filled-in input, so
+// the page says "as written" and never a value it would have to guess. Steps the run never came
+// to are listed too, saying so.
 
 const styles = stylex.create({
-	root: { gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: 6, paddingBlock: 6 },
-	step: { display: "flex", flexDirection: "column", gap: 2, margin: 0 },
-	name: { fontSize: text.base, color: color.fg },
-	failed: { fontSize: text.base, color: color.danger },
-	output: {
-		margin: 0,
-		padding: 8,
-		maxHeight: 160,
-		overflow: "auto",
-		fontFamily: font.mono,
-		fontSize: font.xs,
-		color: color.muted,
-		backgroundColor: color.hover,
-		borderRadius: 6,
-		whiteSpace: "pre-wrap",
-		overflowWrap: "anywhere",
+	root: {
+		gridColumn: "1 / -1",
+		display: "flex",
+		flexDirection: "column",
+		gap: 6,
+		paddingBlock: 6,
+		minWidth: 0,
 	},
+	steps: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 6,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+		minWidth: 0,
+	},
+	failed: { margin: 0, fontSize: text.base, color: color.danger, overflowWrap: "anywhere" },
 	muted: { margin: 0, fontSize: text.base, color: color.muted },
 })
 
 /** How often open steps of a run going read the host again. */
 const FOLLOW_EVERY = "4 seconds"
 
-/** What a step gave back, as text: a cut output is already text. */
-const outputText = (output: TraceStep["output"]) =>
-	typeof output === "string" ? output : JSON.stringify(output, null, 2)
+/** A value a step gave back or a run started with, as text: a cut one is already text. */
+const shownText = (value: TraceStep["output"]) =>
+	typeof value === "string" ? value : JSON.stringify(value, null, 2)
+
+/** What each kind of step does, in a few words. */
+const KINDS = new Map<string, string>(
+	Object.entries({
+		agent: "Bot session",
+		tool: "App action",
+		web: "Web request",
+		code: "Code",
+		if: "Paths by rule",
+		decide: "Paths by judgment",
+		transform: "Reshape",
+		loop: "For each",
+		wait: "Wait",
+		approve: "A person's yes",
+		sub: "Another automation",
+		parallel: "Branches at once",
+		end: "End",
+	}),
+)
+/** The mark a kind of step takes among the tool-call marks. */
+const MARKS = new Map<string, string>(Object.entries({ web: "web", code: "code", agent: "read" }))
+
+/** The step a run failed at, and why, as the run's own line says it; undefined when none failed. */
+export const failedAt = (steps: ReadonlyArray<TraceStep>): string | undefined => {
+	const at = steps.findLast((step) => step.failed !== null)
+	return at === undefined ? undefined : `Failed at ${at.step}: ${at.failed}`
+}
+
+/**
+ * A run's steps as rows that open: what started it first, then each step it came to, then the
+ * version's steps it never came to. `going` says the run has not ended, so a step not reached may
+ * still be.
+ */
+export const stepRows = (
+	steps: ReadonlyArray<TraceStep>,
+	started: TraceStep["output"],
+	going: boolean,
+): ReadonlyArray<ToolCall> => [
+	...(started === null
+		? []
+		: [
+				{
+					id: "started",
+					title: "What started it",
+					status: "succeeded" as const,
+					tool: "data",
+					result: shownText(started),
+					resultLabel: "It started with",
+				},
+			]),
+	...steps.map((step, at): ToolCall => {
+		const kind = step.kind === null ? undefined : (KINDS.get(step.kind) ?? step.kind)
+		const notes = [
+			kind,
+			step.reached ? undefined : going ? "Not reached yet" : "Didn't run",
+			step.tookMs === null ? undefined : formatElapsed(step.tookMs),
+			step.tokens === null ? undefined : `${step.tokens.toLocaleString("en")} tokens in`,
+		].filter((note) => note !== undefined)
+		const mark = step.kind === null ? undefined : MARKS.get(step.kind)
+		return {
+			id: `${at}:${step.step}`,
+			title: step.step,
+			status: !step.reached ? "skipped" : step.failed !== null ? "failed" : "succeeded",
+			...(mark === undefined ? {} : { tool: mark }),
+			...(notes.length === 0 ? {} : { summary: notes.join(" · ") }),
+			...(step.written === null ? {} : { input: step.written, inputLabel: "As written" }),
+			...(step.output === null
+				? {}
+				: { result: shownText(step.output), resultLabel: "It gave back" }),
+			...(step.failed === null ? {} : { error: `Failed: ${step.failed}` }),
+		}
+	}),
+]
 
 const RunStepsMessage = UiSchema.TaggedEnum({ Ticked: { run: Schema.String }, Refreshed: {} })
 
@@ -79,7 +159,9 @@ export const RunSteps = Html.component({
 		}),
 	view: (h) => {
 		const trace = h.queries.trace
-		const steps = Option.getOrUndefined(AsyncResult.value(trace))?.steps
+		const read = Option.getOrUndefined(AsyncResult.value(trace))
+		const steps = read?.steps
+		const failedLine = steps === undefined ? undefined : failedAt(steps)
 		// refused, it says why: not started yet, or Checkfu not read just now
 		const failure = AsyncResult.isFailure(trace)
 			? Option.match(Cause.findErrorOption(trace.cause), {
@@ -87,29 +169,31 @@ export const RunSteps = Html.component({
 					onSome: (error) => (Schema.is(Refused)(error) ? error.message : null),
 				})
 			: null
-		return h.div.attrs({ role: "region", "aria-label": "Steps", ...sx(styles.root) }).children(
-			steps === undefined
-				? h.p
-						.attrs(sx(styles.muted))
-						.children(
-							readFailed(trace) ? (failure ?? "Its steps couldn't be read.") : "Reading its steps…",
-						)
-				: steps.length === 0
-					? h.p.attrs(sx(styles.muted)).children("No step has run yet.")
-					: h.ol.attrs({ "aria-label": "Steps run" }).children(
-							steps.map((step, at) =>
-								h.li
-									.key(`${at}:${step.step}`)
-									.attrs(sx(styles.step))
+		return h.div
+			.attrs({ role: "region", "aria-label": "Steps", ...sx(styles.root) })
+			.children(
+				steps === undefined
+					? h.p
+							.attrs(sx(styles.muted))
+							.children(
+								readFailed(trace)
+									? (failure ?? "Its steps couldn't be read.")
+									: "Reading its steps…",
+							)
+					: steps.length === 0
+						? h.p.attrs(sx(styles.muted)).children("No step has run yet.")
+						: [
+								failedLine !== undefined && h.p.attrs(sx(styles.failed)).children(failedLine),
+								!steps.some((step) => step.reached) &&
+									h.p.attrs(sx(styles.muted)).children("No step has run yet."),
+								h.ol
+									.attrs({ "aria-label": "Steps run", ...sx(styles.steps) })
 									.children(
-										h.span.attrs(sx(styles.name)).children(step.step),
-										step.failed !== null &&
-											h.span.attrs(sx(styles.failed)).children(`Failed: ${step.failed}`),
-										step.output !== null &&
-											h.pre.attrs(sx(styles.output)).children(outputText(step.output)),
+										stepRows(steps, read?.started ?? null, h.props.going).map((row) =>
+											h.li.key(row.id).children(ToolCallRow(h, row, { key: `run:${h.props.run}` })),
+										),
 									),
-							),
-						),
-		)
+							],
+			)
 	},
 })
