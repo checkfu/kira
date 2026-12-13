@@ -20,6 +20,7 @@ const TheBoard = Html.component({
 			Board(h, {
 				key: "board",
 				props: {
+					id: "w",
 					label: "Roadmap sketch",
 					shapes: [{ id: "a", kind: "rect", name: "Rectangle", x: 0, y: 0, w: 80, h: 40 }],
 					mark: 1,
@@ -54,8 +55,9 @@ describe("a whiteboard's canvas", () => {
 			// a tool's digit picks it, as its button says
 			yield* page.press("4")
 			yield* page.expect(tool(/^Ellipse/u)).toHaveAttribute("aria-pressed", "true")
-			// pictures come with their own piece, later
-			yield* page.expect(tool(/^Image/u)).toBeAbsent()
+			// a picture has its tool, and the presenting pointer waits for its own piece
+			yield* page.expect(tool(/^Image/u)).toExist()
+			yield* page.expect(tool(/^Laser/u)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
