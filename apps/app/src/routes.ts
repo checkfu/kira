@@ -1,4 +1,5 @@
 import { Route } from "effect/ui"
+import { ChatId } from "@kira/board/HostedBots"
 import { Schema } from "effect"
 import type { Issue } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
@@ -105,7 +106,8 @@ export const AppRoute = Route.union(
 		// the bots that live in Kira: a person's own, one of them, and a chat with one
 		BotsYours: Route.make("/bots/yours"),
 		HostedBot: Route.make("/bots/yours/:id", { params: { id: Schema.String } }),
-		BotChat: Route.make("/bots/chats/:id", { params: { id: Schema.String } }),
+		// an address no chat could have matches nothing, and reads as a page not found
+		BotChat: Route.make("/bots/chats/:id", { params: { id: ChatId } }),
 		// Settings is a dialog over the home list; these give it an address to link to and reload
 		Settings: Route.make("/settings"),
 		SettingsSection: Route.make("/settings/:section", { params: { section: Schema.String } }),
