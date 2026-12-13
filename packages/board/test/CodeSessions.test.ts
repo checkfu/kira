@@ -172,6 +172,7 @@ describe("code sessions", () => {
 					reviewed: 0,
 					named_at: null,
 					place: null,
+					work: null,
 				}),
 			),
 		)
@@ -529,6 +530,44 @@ describe("code sessions", () => {
 			// only its owner's machine speaks of it, and never of one on the host
 			refused("NotYours", () => code.housed("m1", folder, bob))
 			refused("NotFound", () => code.housed("none", folder, ada()))
+		})
+
+		it("keeps what a session's work changed as its machine last said, and never in a list", () => {
+			const { code } = withMachines()
+			code.start(ON_MINI, ada(), "k1")
+			// nothing is known before the machine says
+			assert.strictEqual(code.work("m1"), null)
+			const first = {
+				files: [
+					{ path: "src/login.ts", kind: "changed", lines: { added: 3, removed: 1 } },
+					{ path: "logo.png", kind: "added", lines: null },
+				],
+				more: 0,
+			} as const
+			assert.deepStrictEqual(code.worked("m1", first, ada()), first)
+			assert.deepStrictEqual(code.work("m1"), first)
+			// the latest reading replaces the one before, at any time in its life
+			code.placed("m1", "t7", ada(), "k2")
+			code.told("m1", "ended", ada(), 9)
+			const last = {
+				files: [{ path: "b.ts", kind: "renamed", from: "a.ts", lines: { added: 0, removed: 0 } }],
+				more: 4,
+			} as const
+			code.worked("m1", last, ada())
+			assert.deepStrictEqual(code.work("m1"), last)
+			// a session, alone or in a list, does not carry it
+			assert.strictEqual("work" in (code.get("m1") ?? {}), false)
+			assert.strictEqual("work" in (code.list(ADA, {}, { take: 1 }).entries[0] ?? {}), false)
+			// more files than a reading may hold is not taken
+			const many = Array.from({ length: 201 }, (_, at) => ({
+				path: `f${at}`,
+				kind: "added" as const,
+				lines: null,
+			}))
+			refused("BadInput", () => code.worked("m1", { files: many, more: 0 }, ada()))
+			// only its owner's machine speaks of it
+			refused("NotYours", () => code.worked("m1", first, bob))
+			refused("NotFound", () => code.worked("none", first, ada()))
 		})
 
 		it("keeps how a session stands as its machine says, and ended stays ended", () => {

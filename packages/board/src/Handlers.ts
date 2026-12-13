@@ -482,6 +482,7 @@ export const handlers = (
 				return {
 					session,
 					history: board.history("code_session", id),
+					work: board.code.work(id),
 					asked: door.asked(session.askedIn),
 					discussed: board.messages.naming(id, 20),
 					issue:

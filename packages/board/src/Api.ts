@@ -26,6 +26,7 @@ import {
 	NewHostedSession,
 } from "./CodeSessions.ts"
 import { LinkShown, NewLink } from "./Links.ts"
+import { SessionWork } from "./MachineWords.ts"
 import { Import, PeopleMatches } from "./Imports.ts"
 import { Day, Session, SessionLine, UndoGroup, UndoRun } from "./Sessions.ts"
 import { Attachment, AttachmentHome, NewAttachment } from "./Attachments.ts"
@@ -696,6 +697,8 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		issue: Schema.NullOr(IssueRef).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** The pull requests from its branch, as the code host told of them; their titles are outside text. */
 		pullRequests: Schema.Array(PullRequest).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+		/** What it changed in its worktree on its machine, as the machine last said; null on the host, and before. */
+		work: Schema.NullOr(SessionWork).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** Not started because its person already has all their runs going: it waits for one to end. */
 		waitsForSlot: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** Its fields stamped outside: "created" when what it was started with held words from outside. */
