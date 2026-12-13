@@ -425,6 +425,21 @@ describe("the door", () => {
 			search({ project: "none" }, call).issues.map((issue) => issue.key),
 			["KIR-2"],
 		)
+		// a key names its issue first even when other issues saying it fill the page; it takes one
+		// of the first page's places, the next page goes on from there, and nothing holding it is dropped
+		act({ command: "IssueFile", input: { title: "Blocked by KIR-2" } }, call)
+		act({ command: "IssueFile", input: { title: "Also after KIR-2" } }, call)
+		const first = search({ text: "KIR-2", limit: 2 }, call)
+		assert.deepStrictEqual(
+			[first.issues.length, first.issues[0]?.key, first.more],
+			[2, "KIR-2", true],
+		)
+		const next = search({ text: "KIR-2", limit: 2, after: first.cursor ?? "" }, call)
+		assert.deepStrictEqual([...first.issues, ...next.issues].map((issue) => issue.key).toSorted(), [
+			"KIR-2",
+			"KIR-3",
+			"KIR-4",
+		])
 		const issue = get({ key: "KIR-1" }, call).issue
 		assert.deepStrictEqual(
 			issue?.activity.map((line) => [line.by, line.did, line.from, line.to]),

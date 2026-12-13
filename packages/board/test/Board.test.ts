@@ -561,8 +561,8 @@ describe("searching everything", () => {
 			search("T88887", 10).messages.map((message) => message.id),
 			["m3"],
 		)
-		// a bare number, and this workspace's own key whatever its case, still name an issue alone
-		assert.deepStrictEqual([found("88887"), found("kir-1")], [[], []])
+		// a number is words too: the doc that holds them is found
+		assert.deepStrictEqual(found("88887"), ["q3"])
 		// a comment on a doc says where it was made
 		assert.include(search("which", 10).messages[0], {
 			homeType: "doc",
@@ -615,6 +615,60 @@ describe("searching everything", () => {
 		issues.edit("t", "archived", false, true, ada(), "k8")
 		assert.deepStrictEqual(ids("firefox").messages, [])
 		assert.deepStrictEqual(ids("safari").messages, [])
+	})
+
+	it("puts the issue a number or key names first, and drops nothing else that holds it", () => {
+		const { issues, messages, search } = board()
+		issues.file({ id: "a", title: "Login fails" }, ada(), "k1")
+		issues.file({ id: "b", title: "Follows KIR-1 and the 2026 plan" }, ada(), "k2")
+		issues.file({ id: "c", title: "Status 404 on the board" }, ada(), "k3")
+		messages.post(
+			{ id: "m", homeType: "issue", home: "a", body: "Got a 404 here too" },
+			ada(),
+			"k4",
+		)
+		messages.post(
+			{ id: "n", homeType: "issue", home: "b", body: "Fine since KIR-1 shipped" },
+			ada(),
+			"k5",
+		)
+		const ids = (text: string) => {
+			const found = search(text, 10)
+			return {
+				issues: found.issues.map((issue) => issue.id),
+				messages: found.messages.map((message) => message.id),
+			}
+		}
+		// no issue numbered 404: what holds 404 is found
+		assert.deepStrictEqual(ids("404"), { issues: ["c"], messages: ["m"] })
+		// this workspace's key: that issue first, then what names it
+		assert.deepStrictEqual(ids("KIR-1"), { issues: ["a", "b"], messages: ["n"] })
+		assert.deepStrictEqual(ids("kir-1").issues, ["a", "b"])
+		// a bare number: the issue with it first, then what holds it
+		assert.deepStrictEqual(ids("2026").issues, ["b"])
+		assert.deepStrictEqual(ids("3").issues[0], "c")
+		// more issues hold the number than a page takes: the one it names is still first, and the
+		// page is no longer than asked
+		for (const at of [5, 6, 7]) {
+			issues.file({ id: `n${at}`, title: `Note 1.${at}` }, ada(), `kn${at}`)
+		}
+		const page = search("1", 2).issues.map((issue) => issue.id)
+		assert.deepStrictEqual([page.length, page[0]], [2, "a"])
+	})
+
+	it("filters the issue list by a key or number and by what holds it", () => {
+		const { issues } = board()
+		issues.file({ id: "a", title: "Login fails" }, ada(), "k1")
+		issues.file({ id: "b", title: "Q3 goals" }, ada(), "k2")
+		issues.file({ id: "c", title: "Ship build T88887" }, ada(), "k3")
+		const listed = (text: string) =>
+			issues
+				.list({ text }, { take: 10 })
+				.entries.map((issue) => issue.id)
+				.toSorted()
+		assert.deepStrictEqual(listed("Q3"), ["b", "c"])
+		assert.deepStrictEqual(listed("T88887"), ["c"])
+		assert.deepStrictEqual(listed("KIR-1"), ["a"])
 	})
 
 	it("leaves no words of a purged issue or its thread in the index", () => {
