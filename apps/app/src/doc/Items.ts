@@ -261,6 +261,10 @@ export const tookOf = (
  * board has it now; one they are typing in is left as it is, to be sent. A new item's blocks
  * go after the item before it, and a deleted item's blocks go, unless the reader's words in
  * them are ones the board never agreed to: those stay, as blocks of no item, to be sent as new.
+ * An item the reader took out (the page agreed on it, and no block of theirs is its any more:
+ * deleted, joined to another, or made another kind) stays out while the board still has the
+ * words they saw, and the next save says so; if someone has changed its words since, it is
+ * drawn again, so their words are not deleted unseen.
  */
 export const redrawn = (
 	blocks: ReadonlyArray<Block>,
@@ -293,6 +297,10 @@ export const redrawn = (
 	for (const item of now.items) {
 		const local = mine.get(item.id)
 		const was = agreed.get(item.id)
+		// taken out by the reader, and still the words they took out
+		if (local === undefined && was !== undefined && asEdited(was) === asEdited(item.content)) {
+			continue
+		}
 		const untouched =
 			local === undefined || (was !== undefined && contentOf(local) === asEdited(was))
 		const drawnAs =
