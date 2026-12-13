@@ -1,4 +1,4 @@
-import { ACTOR_HEADER } from "@kira/board/Handlers"
+import { ACTOR_HEADER, DOOR_URL_HEADER } from "@kira/board/Handlers"
 import { assert, describe, it } from "vitest"
 import worker from "../worker.ts"
 
@@ -8,7 +8,7 @@ const APP = "https://kira-app-test-abc.example.workers.dev"
 const signedIn = (email: string) => ({ access: { getIdentity: async () => ({ email }) } })
 
 /** A worker's surroundings: static files, and a server that answers with what it was sent. */
-const setUp = () => {
+const setUp = (more: { readonly DOOR_URL?: string } = {}) => {
 	const sent: Array<Request> = []
 	const env = {
 		ASSETS: { fetch: async () => new Response("the page") },
@@ -24,6 +24,7 @@ const setUp = () => {
 			delete: async () => undefined,
 		},
 		ACCESS_AUD: "aud",
+		...more,
 	}
 	const ask = (
 		path: string,
@@ -112,5 +113,13 @@ describe("the gate in front of the board", () => {
 		assert.deepStrictEqual(await answer.json(), {
 			url: "https://kira-door-test-abc.example.workers.dev",
 		})
+	})
+
+	it("gives the door's address it was told, for a local run behind a tunnel, and tells the server", async () => {
+		const { ask, sent } = setUp({ DOOR_URL: "https://door.tunnel.example/ " })
+		const answer = await ask("/api/door", { method: "GET", headers: OWN }, {})
+		assert.deepStrictEqual(await answer.json(), { url: "https://door.tunnel.example" })
+		await ask("/api/rpc", { method: "POST", headers: OWN }, signedIn("ada@example.com"))
+		assert.strictEqual(sent[0]?.headers.get(DOOR_URL_HEADER), "https://door.tunnel.example")
 	})
 })

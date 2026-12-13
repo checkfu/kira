@@ -22,6 +22,8 @@ interface Env {
 	readonly OAUTH_KV: WaitingStore
 	/** The audience tag of the sign-in application in front of this worker. */
 	readonly ACCESS_AUD?: string
+	/** Where this run's door is reached from outside, when it was told: a local run behind a tunnel. */
+	readonly DOOR_URL?: string
 }
 
 interface Access {
@@ -73,9 +75,13 @@ const emailOf = async (
 
 /**
  * The bot door's origin. Deployed, the door's worker is named after this one ("kira-app-…" is
- * "kira-door-…") on the same workers.dev subdomain. Anywhere else the app can't tell.
+ * "kira-door-…") on the same workers.dev subdomain. Anywhere else the app can't tell, unless it was told.
  */
-const doorOf = (request: Request) => {
+const doorOf = (request: Request, env: Env) => {
+	const told = env.DOOR_URL?.trim().replace(/\/+$/u, "") ?? ""
+	if (told !== "") {
+		return told
+	}
 	const { protocol, hostname } = new URL(request.url)
 	const [name = "", ...rest] = hostname.split(".")
 	return hostname.endsWith(".workers.dev") && name.startsWith("kira-app-")
@@ -128,12 +134,12 @@ const answer = async (request: Request, env: Env, ctx: { readonly access?: Acces
 		return Response.json({ error: "That didn't come from Kira's own page." }, { status: 403 })
 	}
 	if (path === "/api/door") {
-		return Response.json({ url: doorOf(request) })
+		return Response.json({ url: doorOf(request, env) })
 	}
 	const forwarded = new Request(request)
 	dropClaims(forwarded.headers)
 	// where the door is, for a bot made here to be given: this worker's word, never a caller's
-	const door = doorOf(request)
+	const door = doorOf(request, env)
 	if (door !== null) {
 		forwarded.headers.set(DOOR_URL_HEADER, door)
 	}
