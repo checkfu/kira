@@ -12,6 +12,7 @@ import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { stateOf } from "./AutomationsPage.ts"
 import { RunSteps } from "./RunSteps.ts"
+import { PlainWordsDraft } from "./PlainWordsDraft.ts"
 import { filledIn, stepsInOrder } from "./AutomationSteps.ts"
 import { ago } from "./Dates.ts"
 import {
@@ -539,6 +540,11 @@ export const AutomationPage = Html.component({
 					h.p.attrs(sx(styles.note)).children(automation.description),
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				model.ran !== null && InlineNotice(h, { tone: "info", text: model.ran }),
+				model.editing === null &&
+					PlainWordsDraft(h, {
+						key: "plain-words",
+						props: { id: automation.id, title: automation.title, was: latest?.number ?? 0 },
+					}),
 				model.editing !== null
 					? h.section.attrs(sx(styles.section)).children(
 							h.label
