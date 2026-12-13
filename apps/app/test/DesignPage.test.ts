@@ -7,7 +7,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { anchors, DesignPage, nudged } from "../src/design/DesignPage.ts"
+import { anchors, centredOn, DesignPage, nudged } from "../src/design/DesignPage.ts"
 import { familyOf } from "../src/design/Fonts.ts"
 import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
 import { linkAt, presented } from "../src/design/Present.ts"
@@ -1303,6 +1303,16 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.role("complementary", { name: "Comments" })).toExist()
 			yield* page.expect(Locator.text("Make the title bigger")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("brings a pin that is out of sight to the middle of the stage, and leaves one in sight alone", () => {
+		const camera = { x: 0, y: 0, zoom: 2 }
+		const view = { width: 800, height: 600 }
+		// at zoom 2 the stage shows 400 by 300 of the page: 500, 100 is off to the right
+		assert.deepStrictEqual(centredOn(camera, view, { x: 500, y: 100 }), { x: 300, y: -50, zoom: 2 })
+		assert.deepStrictEqual(centredOn(camera, view, { x: 100, y: 100 }), camera)
+		// before the stage has said its size, the view stays
+		assert.deepStrictEqual(centredOn(camera, null, { x: 5000, y: 5000 }), camera)
 	})
 
 	it("widens a selection with shift: adds, takes away, and hands the inspector on", () => {
