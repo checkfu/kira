@@ -1,4 +1,4 @@
-import { Command, Router, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Mount, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
@@ -93,6 +93,40 @@ import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 
 /** How long after the last keystroke the text is saved. */
 const SAVE_AFTER = "1500 millis"
+
+/** The name a doc is made with, before anyone gives it one. */
+export const UNNAMED = "Untitled"
+
+/** Whether a doc is as it was made: no name of its own, nothing written, and not put away. */
+const unnamed = (doc: {
+	readonly title: string
+	readonly text: string
+	readonly archived: boolean
+}) => doc.title === UNNAMED && doc.text.trim() === "" && !doc.archived
+
+/**
+ * A doc just made waits for its name: its title takes the keyboard with the made-up name selected,
+ * so the first thing typed names it. Only when the keyboard is nowhere else: a field someone is
+ * already in keeps it.
+ */
+const NameFirst = Mount.make(
+	"DocBody.NameFirst",
+	{ args: { unnamed: Schema.Boolean } },
+	(node: HTMLTextAreaElement, args) =>
+		Effect.sync(() => {
+			const active = node.ownerDocument.activeElement
+			const idle =
+				active === null ||
+				active === node.ownerDocument.body ||
+				!active.isConnected ||
+				active.tagName === "BUTTON"
+			if (args.unnamed && idle) {
+				node.focus({ preventScroll: true })
+				node.select()
+			}
+		}).pipe(Effect.as(Component.noop)),
+)
+
 /** The most ops one call carries; the board takes no more. */
 const OPS_A_CALL = 200
 
@@ -742,6 +776,7 @@ export const DocBody = Html.component({
 		const body = [
 			h.textarea
 				.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
+				.onMount(NameFirst({ unnamed: unnamed(props) }))
 				.value(model.title ?? props.title)
 				.on("input", ({ value }) => DocBodyMessage.TypedTitle({ title: value }))
 				.on("change", ({ value }) => DocBodyMessage.ChangedTitle({ title: value })),
