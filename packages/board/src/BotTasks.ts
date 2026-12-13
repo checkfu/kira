@@ -72,8 +72,31 @@ export const BotTask = Schema.Struct({
 export type BotTask = typeof BotTask.Type
 
 /** How a time a task ran went: its chat still waits for the bot, it answered, or it didn't start. */
-export const TaskRunState = Schema.Literals(["waiting", "answered", "failed"])
+/**
+ * How a time a task ran went: its bot is yet to answer, answered, never started, or was stopped
+ * by Kira because it stopped to ask for a yes nobody there could give.
+ */
+export const TaskRunState = Schema.Literals(["waiting", "answered", "failed", "stopped"])
 export type TaskRunState = typeof TaskRunState.Type
+
+/**
+ * How a chat Kira woke its bot in came to rest, each its own case: the bot said something; it
+ * finished and said nothing (or could not be read before Kira gave up); or it stopped to ask
+ * for a yes, which nobody in a chat Kira started is there to give, and was stopped. `what` is
+ * the tool it wanted the yes for, when the host says.
+ */
+export type Heard =
+	| { readonly _tag: "Said"; readonly text: string }
+	| { readonly _tag: "Silent" }
+	| { readonly _tag: "Asked"; readonly what: string | null }
+
+/** What its person reads of a bot that stopped to ask for a yes. */
+const askedWords = (what: string | null) =>
+	`Stopped before it finished: it asked for a yes nobody here can give${what === null ? "" : ` (to use ${what.slice(0, 40)})`}. Open the chat to tell it another way.`
+
+/** In `code_sessions.told`: the chat came to rest answered, or stopped because it asked for a yes. */
+const TOLD_ANSWERED = 1
+const TOLD_STOPPED = 2
 
 /** One time a task ran: the chat it started, and how that went. */
 export const TaskRun = Schema.Struct({
@@ -456,15 +479,23 @@ export const makeBotTasks = (
 					at: Schema.Int,
 					failure: Schema.NullOr(Schema.String),
 					wokenAt: Schema.NullOr(Schema.Int),
+					told: Schema.Int,
 				}),
-				`SELECT id AS chat, created_at AS at, failure, woken_at AS wokenAt FROM code_sessions
+				`SELECT id AS chat, created_at AS at, failure, woken_at AS wokenAt, told FROM code_sessions
 				WHERE task = ? ORDER BY created_at DESC, id LIMIT ?`,
 				id,
 				TASK_RUNS_SHOWN,
-			).map(({ chat, at, failure, wokenAt }): TaskRun => ({
+			).map(({ chat, at, failure, wokenAt, told }): TaskRun => ({
 				chat,
 				at,
-				state: failure !== null ? "failed" : wokenAt !== null ? "waiting" : "answered",
+				state:
+					failure !== null
+						? "failed"
+						: wokenAt !== null
+							? "waiting"
+							: told === TOLD_STOPPED
+								? "stopped"
+								: "answered",
 			}))
 		},
 
@@ -625,11 +656,11 @@ export const makeBotTasks = (
 			),
 
 		/**
-		 * The bot answered a chat Kira woke it in: its person hears of it, with what it said. Told
-		 * once each time it is woken; `said` null when it said nothing, or it couldn't be read before
-		 * giving up.
+		 * A chat Kira woke its bot in came to rest: its person hears of it, with how. Told once each
+		 * time it is woken. A bot that stopped to ask for a yes did not answer: its person is told
+		 * so wherever the chat began, since nothing was said where it was named either.
 		 */
-		told: (chat: string, said: string | null, at: number): void => {
+		told: (chat: string, heard: Heard, at: number): void => {
 			sql.atomically(() => {
 				const [found] = rows(
 					sql,
@@ -646,14 +677,20 @@ export const makeBotTasks = (
 					return
 				}
 				sql.run(
-					"UPDATE code_sessions SET told = 1, woken_at = NULL, standing = 'idle' WHERE id = ?",
+					"UPDATE code_sessions SET told = ?, woken_at = NULL, standing = 'idle' WHERE id = ?",
+					heard._tag === "Asked" ? TOLD_STOPPED : TOLD_ANSWERED,
 					chat,
 				)
 				// woken by a message that names it, it answered where it was named: nothing for the inbox
-				if (found.namedAt !== null) {
+				if (found.namedAt !== null && heard._tag !== "Asked") {
 					return
 				}
-				const text = (said ?? "").trim()
+				const text =
+					heard._tag === "Said"
+						? heard.text.trim()
+						: heard._tag === "Asked"
+							? askedWords(heard.what)
+							: ""
 				notices.fromBot(
 					{
 						person: found.person,
