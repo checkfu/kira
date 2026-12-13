@@ -60,6 +60,7 @@ export const draftAsk = (automation: {
 		automation.words.trim(),
 		"",
 		`Read AutomationSaveDraft with describe, and the automation with get, then save the whole definition as a new draft with was = ${automation.was}. If it's refused because a newer version was saved, read it again and save on top of that one.`,
+		"A step sees nothing of the steps before it unless you pass it on: put {{nodes.<step id>.output}} in a later step's prompt for what that step gave back.",
 		"Give it a budget in cents that a run can live within: a run that spends more is stopped, so 0 stops every run. About 25 cents for each agent step is plenty unless I said otherwise.",
 		"Don't turn it on: I read it and turn it on myself. Tell me in a few lines what you drafted and anything you couldn't.",
 	].join("\n")

@@ -1,6 +1,7 @@
 import { Result } from "effect"
 import type { DoorShapeEdit } from "../src/WhiteboardDoor.ts"
 import { assert, describe, it } from "vitest"
+import { Acts } from "../src/DoorSchemas.ts"
 import { makeBoard } from "../src/Board.ts"
 import { NO_HOST, SENT_TO_HOST } from "../src/CodeSessions.ts"
 import { memoryId } from "../src/Docs.ts"
@@ -64,6 +65,14 @@ const batch = (from: number, count: number) => ({
 })
 
 describe("the door", () => {
+	// A bot drafting an automation from plain words wrote steps that could not see one another's
+	// answers, and a budget of 0 that stops every run: describe says how to do both.
+	it("tells a bot drafting an automation how a step reads an earlier one's answer, and what a budget does", () => {
+		const does = Acts.AutomationSaveDraft.does
+		assert.include(does, "{{nodes.<step id>.output}}")
+		assert.include(does, "0 stops every run")
+	})
+
 	it("describe lists every refusal, in the words a refused call answers with", () => {
 		const described = makeDoor(makeBoard(memory())).describe()
 		assert.deepStrictEqual(
