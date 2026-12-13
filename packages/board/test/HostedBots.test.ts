@@ -201,6 +201,23 @@ describe("bots that live in Kira", () => {
 			["chat_00000001"],
 		)
 		assert.deepStrictEqual(b.code.list(null, {}, { take: 10 }).entries, [])
+		// all a person's chats, across their bots, newest first: theirs alone, and gone with a bot
+		const OWL = `agent_${"c".repeat(32)}`
+		b.hosted.make({ id: OWL, name: "Owl", emoji: "🦉", instructions: "" }, person(ADA, 4), DOOR)
+		b.hosted.startChat({ id: "chat_00000002", bot: OWL, text: "Sort the inbox" }, person(ADA, 5))
+		assert.deepStrictEqual(
+			b.hosted.chatsOf(ADA).map((each) => [each.id, each.bot]),
+			[
+				["chat_00000002", OWL],
+				["chat_00000001", MAX],
+			],
+		)
+		assert.deepStrictEqual(b.hosted.chatsOf(BOB), [])
+		b.bots.disconnect(OWL, person(ADA, 6))
+		assert.deepStrictEqual(
+			b.hosted.chatsOf(ADA).map((each) => each.id),
+			["chat_00000001"],
+		)
 		assert.isUndefined(b.code.get("chat_00000001"))
 		assert.deepStrictEqual(b.code.unstarted(5), [])
 	})

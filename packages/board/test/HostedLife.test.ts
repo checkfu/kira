@@ -79,6 +79,7 @@ const NOT_MOVES = {
 	chat: "a read of a chat",
 	zoneOf: "a read: where a person's clock is",
 	chats: "a read",
+	chatsOf: "a read",
 	ownChat: "a read of the caller's chat",
 	unstarted: "a read: the chats that wait for a run",
 	holdFile: "a file is kept for a chat about to begin: nothing of the bot",

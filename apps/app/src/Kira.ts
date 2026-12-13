@@ -297,6 +297,7 @@ export {
 export {
 	HostedBots,
 	BotChats,
+	BotChatsMine,
 	BotChatGet,
 	MakeHostedBot,
 	EditHostedBot,

@@ -27,6 +27,14 @@ export class BotChats extends UiRpc.QueryService<BotChats>()("kira/BotChats", {
 	staleTime: "10 seconds",
 }) {}
 
+/** All the caller's chats, with every bot of theirs, newest first. */
+export class BotChatsMine extends UiRpc.QueryService<BotChatsMine>()("kira/BotChatsMine", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotChatsMine",
+	staleTime: "10 seconds",
+}) {}
+
 /** One chat, the caller's own. */
 export class BotChatGet extends UiRpc.QueryService<BotChatGet>()("kira/BotChatGet", {
 	group: Api,
@@ -156,7 +164,7 @@ export class StartBotChat extends Command.Service<StartBotChat>()("kira/StartBot
 	args: { bot: Schema.String, text: Schema.String, id: Schema.optional(Schema.String) },
 	success: BotChat,
 	error: Failure,
-	invalidates: () => [BotChats],
+	invalidates: () => [BotChats, BotChatsMine],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -178,7 +186,7 @@ export class RetryBotChat extends UiRpc.CommandService<RetryBotChat>()("kira/Ret
 	group: Api,
 	client: KiraClient,
 	tag: "BotChatRetry",
-	invalidates: () => [BotChats, BotChatGet],
+	invalidates: () => [BotChats, BotChatsMine, BotChatGet],
 }) {}
 
 /** What one of the caller's bots does on its own, on a schedule. */
@@ -222,7 +230,7 @@ export class RunBotTask extends UiRpc.CommandService<RunBotTask>()("kira/RunBotT
 	group: Api,
 	client: KiraClient,
 	tag: "BotTaskRun",
-	invalidates: () => [BotTasks, BotTaskRuns, BotChats],
+	invalidates: () => [BotTasks, BotTaskRuns, BotChats, BotChatsMine],
 }) {}
 
 /** The latest times a task ran, newest first. */
@@ -309,6 +317,7 @@ export const HostedBotsData = pipe(
 			and(held(AddBotWatch)),
 			and(held(PauseBotWatch)),
 			and(held(RemoveBotWatch)),
+			and(refreshed(BotChatsMine)),
 			and(refreshed(BotTemplates)),
 			and(held(CopyBotTemplate)),
 		),
