@@ -6,6 +6,7 @@ import { WorkspaceData } from "./kira/Workspace.ts"
 import { IssuesData } from "./kira/Issues.ts"
 import { DocsData } from "./kira/Docs.ts"
 import { DesignsData } from "./kira/Designs.ts"
+import { WhiteboardsData } from "./kira/Whiteboards.ts"
 import { CodeData } from "./kira/Code.ts"
 import { MessagesData } from "./kira/Messages.ts"
 import { NoticesData } from "./kira/Notices.ts"
@@ -86,6 +87,7 @@ export {
 	RejectHunk,
 	DocsData,
 } from "./kira/Docs.ts"
+export { ChangeWhiteboard, Whiteboard, WhiteboardsData } from "./kira/Whiteboards.ts"
 export {
 	AddLayer,
 	AddPage,
@@ -305,6 +307,7 @@ const everything = pipe(
 	and(IssuesData),
 	and(DocsData),
 	and(DesignsData),
+	and(WhiteboardsData),
 	and(CodeData),
 	and(MessagesData),
 	and(NoticesData),

@@ -43,6 +43,7 @@ import { backup, restore } from "./Backup.ts"
 import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType, repoName } from "./Projects.ts"
 import { makeDesigns } from "./Designs.ts"
+import { makeWhiteboards } from "./Whiteboards.ts"
 import { docType, makeDocs } from "./Docs.ts"
 import { makeRecords } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
@@ -175,6 +176,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const designs = makeDesigns(sql, records, docs, (design, file) =>
 		files.attachedTo("doc", design, file),
 	)
+	const whiteboards = makeWhiteboards(sql, records, docs)
 	const suggestions = makeSuggestions(sql, docs, records)
 	const machines = makeMachines(sql)
 	const code = makeCodeSessions(sql, records, machines, said)
@@ -378,6 +380,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		docs,
 		suggestions,
 		designs,
+		whiteboards,
 		/** Pull requests the code host told of, and the issues they move; see PullRequests.ts. */
 		pullRequests,
 		code: {

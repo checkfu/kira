@@ -115,6 +115,7 @@ import {
 import { HUNKS_LIMIT, ProposedEdit, Suggestion } from "./Suggestions.ts"
 import { RefusalNoted } from "./Refusals.ts"
 import { Refused } from "./Refused.ts"
+import { WhiteboardChange, WhiteboardRead } from "./Whiteboards.ts"
 import { Value } from "./Sql.ts"
 import {
 	ImportedIssue,
@@ -579,6 +580,23 @@ export class DesignVersions extends Rpc.make("DesignVersions", {
 /** Shows an earlier version of a canvas again, as one undoable change. */
 export class DesignRestore extends Rpc.make("DesignRestore", {
 	payload: { id: Id, mark: Schema.Int, key: Key },
+	error: Refused,
+}) {}
+
+/** A whiteboard's shapes in paint order, and the count of its steps. */
+export class WhiteboardGet extends Rpc.make("WhiteboardGet", {
+	payload: { id: Id },
+	success: WhiteboardRead,
+	error: Refused,
+}) {}
+
+/**
+ * Changes a whiteboard's shapes: every change of the call or none, once for its key. Answers
+ * the count of its steps after.
+ */
+export class WhiteboardChanged extends Rpc.make("WhiteboardChange", {
+	payload: { id: Id, changes: Schema.Array(WhiteboardChange), key: Key },
+	success: Schema.Struct({ mark: Schema.Int }),
 	error: Refused,
 }) {}
 
@@ -1756,6 +1774,8 @@ export const Api = RpcGroup.make(
 	DesignAgentEdits,
 	DesignAgentEditsSeen,
 	DesignRestore,
+	WhiteboardGet,
+	WhiteboardChanged,
 	DocPurge,
 	IssuePurge,
 	Channels,
