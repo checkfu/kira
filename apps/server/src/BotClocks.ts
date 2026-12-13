@@ -56,86 +56,100 @@ export const makeBotClocks = (
 				(chats) => (chats.length === 0 ? Effect.void : started),
 			),
 	}
+	// When each asking clock last asked: it is due again its interval after that, so at once
+	// when there is something new to ask after. Kept in memory: a workspace that slept asks again.
+	let heardAt = 0
+	let codeAt = 0
 	const heard: Clock = {
 		name: "bot answers",
-		nextDue: (now) => Effect.sync(() => (board.tasks.listening() ? now + ASK_EVERY : null)),
+		nextDue: () => Effect.sync(() => (board.tasks.listening() ? heardAt + ASK_EVERY : null)),
 		tend: (now) =>
-			Effect.forEach(
-				board.tasks.unheard(),
-				(chat) =>
-					checkfu.latest(chat.run).pipe(
-						Effect.tap((turn) =>
-							Effect.sync(() => {
-								// a turn that stopped before the bot was woken is not its answer; without the
-								// host's time, idle before it said anything may be its run not begun yet
-								const early =
-									turn.at === undefined
-										? turn.turn === "ready" &&
-											turn.said === null &&
-											now - chat.startedAt < ASK_EVERY * 4
-										: turn.at <= chat.startedAt
-								if (turn.turn !== "working" && !early) {
-									board.tasks.told(chat.chat, turn.said, now)
-								} else if (now - chat.startedAt > GIVE_UP_AFTER) {
-									board.tasks.told(chat.chat, null, now)
-								}
-							}),
-						),
-						// a host that can't be reached is asked again next time, until it has waited too long
-						Effect.catch(() =>
-							Effect.sync(() => {
-								if (now - chat.startedAt > GIVE_UP_AFTER) {
-									board.tasks.told(chat.chat, null, now)
-								}
-							}),
-						),
-					),
-				{ discard: true, concurrency: 4 },
-			).pipe(Effect.andThen(started)),
+			Effect.suspend(() => {
+				heardAt = now
+				return heardOnce(now)
+			}),
 	}
+	const heardOnce = (now: number) =>
+		Effect.forEach(
+			board.tasks.unheard(),
+			(chat) =>
+				checkfu.latest(chat.run).pipe(
+					Effect.tap((turn) =>
+						Effect.sync(() => {
+							// a turn that stopped before the bot was woken is not its answer; without the
+							// host's time, idle before it said anything may be its run not begun yet
+							const early =
+								turn.at === undefined
+									? turn.turn === "ready" &&
+										turn.said === null &&
+										now - chat.startedAt < ASK_EVERY * 4
+									: turn.at <= chat.startedAt
+							if (turn.turn !== "working" && !early) {
+								board.tasks.told(chat.chat, turn.said, now)
+							} else if (now - chat.startedAt > GIVE_UP_AFTER) {
+								board.tasks.told(chat.chat, null, now)
+							}
+						}),
+					),
+					// a host that can't be reached is asked again next time, until it has waited too long
+					Effect.catch(() =>
+						Effect.sync(() => {
+							if (now - chat.startedAt > GIVE_UP_AFTER) {
+								board.tasks.told(chat.chat, null, now)
+							}
+						}),
+					),
+				),
+			{ discard: true, concurrency: 4 },
+		).pipe(Effect.andThen(started))
 	const code: Clock = {
 		name: "bots' coding sessions",
-		nextDue: (now) => Effect.sync(() => (board.tasks.following() ? now + CODE_EVERY : null)),
+		nextDue: () => Effect.sync(() => (board.tasks.following() ? codeAt + CODE_EVERY : null)),
 		tend: (now) =>
-			Effect.forEach(
-				board.tasks.codeWaiting(),
-				(follow) =>
-					Effect.suspend(() => {
-						const waited = now - follow.startedAt
-						const stopWaiting = Effect.sync(() => board.tasks.codeHeard(follow.code, false, now))
-						// told in its chat, then the chat waits for the bot's answer for its person's inbox
-						const tell = (how: { readonly failure: string } | { readonly said: string | null }) =>
-							checkfu
-								.message(follow.chatRun, codeStoppedText(follow, how))
-								.pipe(
-									Effect.andThen(Effect.sync(() => board.tasks.codeHeard(follow.code, true, now))),
-								)
-						if (follow.archived) {
-							return stopWaiting
-						}
-						if (follow.failure !== null) {
-							return tell({ failure: follow.failure })
-						}
-						if (follow.run === null) {
-							return waited > CODE_START_MOST ? stopWaiting : Effect.void
-						}
-						return checkfu
-							.latest(follow.run)
-							.pipe(
-								Effect.flatMap((turn) =>
-									turn.turn !== "working" &&
-									(turn.at === undefined || turn.at > follow.startedAt) &&
-									(turn.said !== null || turn.turn === "ended" || waited > 10 * CODE_EVERY)
-										? tell({ said: turn.said })
-										: waited > CODE_WAIT_MOST
-											? stopWaiting
-											: Effect.void,
-								),
-							)
-						// a host that can't be reached is asked again next time
-					}).pipe(Effect.ignore),
-				{ discard: true, concurrency: 4 },
-			).pipe(Effect.andThen(started)),
+			Effect.suspend(() => {
+				codeAt = now
+				return codeOnce(now)
+			}),
 	}
+	const codeOnce = (now: number) =>
+		Effect.forEach(
+			board.tasks.codeWaiting(),
+			(follow) =>
+				Effect.suspend(() => {
+					const waited = now - follow.startedAt
+					const stopWaiting = Effect.sync(() => board.tasks.codeHeard(follow.code, false, now))
+					// told in its chat, then the chat waits for the bot's answer for its person's inbox
+					const tell = (how: { readonly failure: string } | { readonly said: string | null }) =>
+						checkfu
+							.message(follow.chatRun, codeStoppedText(follow, how))
+							.pipe(
+								Effect.andThen(Effect.sync(() => board.tasks.codeHeard(follow.code, true, now))),
+							)
+					if (follow.archived) {
+						return stopWaiting
+					}
+					if (follow.failure !== null) {
+						return tell({ failure: follow.failure })
+					}
+					if (follow.run === null) {
+						return waited > CODE_START_MOST ? stopWaiting : Effect.void
+					}
+					return checkfu
+						.latest(follow.run)
+						.pipe(
+							Effect.flatMap((turn) =>
+								turn.turn !== "working" &&
+								(turn.at === undefined || turn.at > follow.startedAt) &&
+								(turn.said !== null || turn.turn === "ended" || waited > 10 * CODE_EVERY)
+									? tell({ said: turn.said })
+									: waited > CODE_WAIT_MOST
+										? stopWaiting
+										: Effect.void,
+							),
+						)
+					// a host that can't be reached is asked again next time
+				}).pipe(Effect.ignore),
+			{ discard: true, concurrency: 4 },
+		).pipe(Effect.andThen(started))
 	return [tasks, heard, code]
 }
