@@ -3,7 +3,15 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { memory } from "../../../packages/board/test/sqlite.ts"
-import { ASK_EVERY, GIVE_UP_AFTER, makeBotClocks } from "../src/BotClocks.ts"
+import {
+	ASK_EVERY,
+	CODE_EVERY,
+	CODE_WAIT_MOST,
+	GIVE_UP_AFTER,
+	makeBotClocks,
+} from "../src/BotClocks.ts"
+import { makeDoor } from "@kira/board/Door"
+import { actorOf } from "@kira/board/Bots"
 import { CheckfuError } from "../src/Checkfu.ts"
 import type { HostTurn } from "../src/Checkfu.ts"
 
@@ -21,11 +29,15 @@ const toldOf = (board: ReturnType<typeof makeBoard>) =>
 		.entries.filter((entry) => entry.subjectType === "bot")
 		.map((entry) => entry.excerpt)
 
-type Turn = { readonly turn: "working" | "ready" | "ended"; readonly said: string | null }
+type Turn = {
+	readonly turn: "working" | "ready" | "ended"
+	readonly said: string | null
+	readonly at?: number
+}
 
 /** Ada's bot Max, made, with a task at nine on weekdays; a host that answers as told. */
 const setUp = (
-	answer: () => Effect.Effect<Turn, CheckfuError> = () =>
+	answer: (run: string) => Effect.Effect<Turn, CheckfuError> = () =>
 		Effect.succeed({ turn: "ready", said: "Nothing is due today." }),
 ) => {
 	const board = makeBoard(memory())
@@ -42,20 +54,47 @@ const setUp = (
 	)
 	let starts = 0
 	const asked: Array<string> = []
-	const [tasks, heard] = makeBotClocks(
+	const told: Array<{ run: string; text: string }> = []
+	const [tasks, heard, code] = makeBotClocks(
 		board,
 		{
 			latest: (run: string) => {
 				asked.push(run)
-				return Effect.map(answer(), (turn): HostTurn => ({ ...turn, asks: false }))
+				return Effect.map(answer(run), (turn): HostTurn => ({ ...turn, asks: false }))
 			},
+			message: (run: string, text: string) => Effect.sync(() => void told.push({ run, text })),
 		},
 		Effect.sync(() => void starts++),
 	)
-	if (tasks === undefined || heard === undefined) {
+	if (tasks === undefined || heard === undefined || code === undefined) {
 		throw new Error("no clocks")
 	}
-	return { board, tasks, heard, asked, starts: () => starts }
+	return { board, tasks, heard, code, asked, told, starts: () => starts }
+}
+
+/** Max, trusted to start coding sessions, starts one from Ada's chat with him. */
+const started = (answer: (run: string) => Effect.Effect<Turn, CheckfuError>) => {
+	const made = setUp(answer)
+	const { board } = made
+	board.bots.set(MAX, "trusted", true, person(ADA, 3))
+	board.bots.set(MAX, "mayStartCode", true, person(ADA, 3))
+	board.hosted.startChat(
+		{ id: "chat_00000001", bot: MAX, text: "Fix the login bug" },
+		person(ADA, 4),
+	)
+	board.hosted.attach("chat_00000001", "sesn_chat", 5)
+	let ids = 0
+	makeDoor(board, true).act(
+		{ command: "CodeStart", input: { prompt: "Fix the login bug", harness: "pi" } },
+		{
+			actor: actorOf(ADA, MAX, "mcp", NINE),
+			link: (path) => path,
+			newId: (type) => `${type}_01door${(ids += 1)}`,
+		},
+	)
+	const [follow] = board.tasks.codeWaiting()
+	board.code.attach(follow?.code ?? "", "sesn_code", person(ADA, NINE + 1), "attached")
+	return { ...made, session: follow?.code ?? "" }
 }
 
 describe("the clocks of bots that live in Kira", () => {
@@ -112,4 +151,59 @@ describe("the clocks of bots that live in Kira", () => {
 			assert.deepStrictEqual(toldOf(board), [])
 		}),
 	)
+
+	describe("and a coding session a bot started", () => {
+		it.effect(
+			"tells the bot in its chat once the session stops, then its person what it answered",
+			() =>
+				Effect.gen(function* () {
+					let codeDone = false
+					const { board, code, heard, told, session } = started((run) =>
+						Effect.succeed(
+							run === "sesn_code"
+								? codeDone
+									? { turn: "ready", said: "Opened a pull request.", at: NINE + 120_000 }
+									: { turn: "working", said: null, at: NINE + 1000 }
+								: // the chat: its last turn stopped before Max was told, until he answers
+									told.length === 0 || board.tasks.unheard().length === 0
+									? { turn: "ready", said: "Starting it now.", at: NINE }
+									: {
+											turn: "ready",
+											said: "Done: there's a pull request to review.",
+											at: NINE + 200_000,
+										},
+						),
+					)
+					assert.strictEqual(yield* code.nextDue(NINE), NINE + CODE_EVERY)
+					yield* code.tend(NINE + CODE_EVERY)
+					assert.deepStrictEqual(told, [])
+					codeDone = true
+					yield* code.tend(NINE + 3 * CODE_EVERY)
+					assert.deepStrictEqual(
+						told.map((each) => each.run),
+						["sesn_chat"],
+					)
+					assert.include(told[0]?.text ?? "", `coding session "Fix the login bug" (${session})`)
+					assert.include(told[0]?.text ?? "", "Opened a pull request.")
+					assert.include(told[0]?.text ?? "", "Tell Ada")
+					assert.strictEqual(yield* code.nextDue(NINE), null)
+					assert.deepStrictEqual(toldOf(board), [])
+					yield* heard.tend(NINE + 4 * CODE_EVERY)
+					assert.deepStrictEqual(toldOf(board), ["Done: there's a pull request to review."])
+				}),
+		)
+
+		it.effect("stops waiting on a session that runs too long, untold", () =>
+			Effect.gen(function* () {
+				const { board, code, told, session } = started(() =>
+					Effect.succeed({ turn: "working", said: null }),
+				)
+				yield* code.tend(NINE + CODE_WAIT_MOST + 1)
+				assert.deepStrictEqual(told, [])
+				assert.strictEqual(yield* code.nextDue(NINE), null)
+				assert.strictEqual(session.startsWith("code_"), true)
+				assert.deepStrictEqual(board.tasks.unheard(), [])
+			}),
+		)
+	})
 })

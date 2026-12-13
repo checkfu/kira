@@ -70,6 +70,35 @@ export const BotTask = Schema.Struct({
 })
 export type BotTask = typeof BotTask.Type
 
+/** A coding session a bot started, that it waits on: told in its chat when the session stops. */
+export interface CodeFollow {
+	readonly code: string
+	readonly chat: string
+	/** the chat's run, where the bot is told */
+	readonly chatRun: string
+	readonly startedAt: number
+	readonly title: string
+	/** the session's run on the host, once it has one */
+	readonly run: string | null
+	/** why it couldn't start, when it couldn't */
+	readonly failure: string | null
+	readonly archived: boolean
+	/** the bot's person, by name */
+	readonly person: string
+}
+
+const CodeFollowRow = Schema.Struct({
+	code: Schema.String,
+	chat: Schema.String,
+	chatRun: Schema.String,
+	startedAt: Schema.Int,
+	title: Schema.String,
+	run: Schema.NullOr(Schema.String),
+	failure: Schema.NullOr(Schema.String),
+	archived: Flag,
+	person: Schema.String,
+})
+
 /** A chat started by a task, with its run on the host, whose bot's answer its person hasn't heard. */
 export interface UnheardChat {
 	readonly chat: string
@@ -289,14 +318,15 @@ export const makeBotTasks = (
 					const runs = bot !== undefined && bot.state === "ready" && !bot.paused
 					if (runs) {
 						sql.run(
-							`INSERT OR IGNORE INTO bot_chats (id, bot, person, title, first, task, created_at, updated_at)
-							VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+							`INSERT OR IGNORE INTO bot_chats (id, bot, person, title, first, task, woken_at, created_at, updated_at)
+							VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 							chat,
 							each.bot,
 							each.person,
 							titleOf(each.prompt),
 							each.prompt,
 							each.id,
+							now,
 							now,
 							now,
 						)
@@ -318,40 +348,47 @@ export const makeBotTasks = (
 				return started
 			}),
 
-		/** Whether any chat a task started still waits to be heard: started yet or not, not refused. */
+		/**
+		 * Whether any chat Kira woke its bot in (a task's time, a coding session it started stopping)
+		 * still waits for the bot's answer: started yet or not, not refused.
+		 */
 		listening: (): boolean =>
 			rows(
 				sql,
 				Schema.Struct({ one: Schema.Int }),
-				"SELECT 1 AS one FROM bot_chats WHERE task IS NOT NULL AND told = 0 AND failure IS NULL LIMIT 1",
+				"SELECT 1 AS one FROM bot_chats WHERE woken_at IS NOT NULL AND failure IS NULL LIMIT 1",
 			).length > 0,
 
-		/** Chats tasks started whose runs began and whose answer their person hasn't heard. */
+		/** Chats Kira woke their bot in, whose runs began, whose answer their person hasn't heard. */
 		unheard: (take = 20): ReadonlyArray<UnheardChat> =>
 			rows(
 				sql,
 				Schema.Struct({ chat: Schema.String, run: Schema.String, startedAt: Schema.Int }),
-				`SELECT id AS chat, run, created_at AS startedAt FROM bot_chats
-				WHERE task IS NOT NULL AND run IS NOT NULL AND told = 0 ORDER BY created_at LIMIT ?`,
+				`SELECT id AS chat, run, woken_at AS startedAt FROM bot_chats
+				WHERE woken_at IS NOT NULL AND run IS NOT NULL ORDER BY woken_at LIMIT ?`,
 				take,
 			),
 
 		/**
-		 * The bot answered a chat a task started: its person hears of it, with what it said. Told
-		 * once; `said` null when it said nothing, or it couldn't be read before giving up.
+		 * The bot answered a chat Kira woke it in: its person hears of it, with what it said. Told
+		 * once each time it is woken; `said` null when it said nothing, or it couldn't be read before
+		 * giving up.
 		 */
 		told: (chat: string, said: string | null, at: number): void => {
 			sql.atomically(() => {
 				const [found] = rows(
 					sql,
-					Schema.Struct({ bot: BotId, person: Email, told: Flag }),
-					"SELECT bot, person, told FROM bot_chats WHERE id = ?",
+					Schema.Struct({ bot: BotId, person: Email, wokenAt: Schema.NullOr(Schema.Int) }),
+					"SELECT bot, person, woken_at AS wokenAt FROM bot_chats WHERE id = ?",
 					chat,
 				)
-				if (found === undefined || found.told === 1) {
+				if (found === undefined || found.wokenAt === null) {
 					return
 				}
-				sql.run("UPDATE bot_chats SET told = 1, standing = 'idle' WHERE id = ?", chat)
+				sql.run(
+					"UPDATE bot_chats SET told = 1, woken_at = NULL, standing = 'idle' WHERE id = ?",
+					chat,
+				)
 				const text = (said ?? "").trim()
 				notices.fromBot(
 					{
@@ -364,10 +401,86 @@ export const makeBotTasks = (
 								: text.length > NOTICE_MOST
 									? `${text.slice(0, NOTICE_MOST - 1)}…`
 									: text,
-						key: `bot_chat:${chat}`,
+						key: `bot_chat:${chat}:${found.wokenAt}`,
 					},
 					at,
 				)
+			})
+			beat()
+		},
+
+		/**
+		 * A bot that lives in Kira started a coding session on the host for its person: it is told in
+		 * its latest chat with them when the session stops, and answers there.
+		 */
+		followCode: (code: string, bot: string, person: string, at: number): void => {
+			const [chat] = rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				`SELECT id FROM bot_chats WHERE bot = ? AND person = ? AND run IS NOT NULL
+				ORDER BY updated_at DESC, created_at DESC LIMIT 1`,
+				bot,
+				emailOf(person),
+			)
+			if (chat !== undefined) {
+				sql.run(
+					"INSERT OR IGNORE INTO bot_code (code, bot, chat, created_at) VALUES (?, ?, ?, ?)",
+					code,
+					bot,
+					chat.id,
+					at,
+				)
+			}
+		},
+
+		/** Whether a bot waits on any coding session it started. */
+		following: (): boolean =>
+			rows(
+				sql,
+				Schema.Struct({ one: Schema.Int }),
+				"SELECT 1 AS one FROM bot_code WHERE told = 0 LIMIT 1",
+			).length > 0,
+
+		/** The coding sessions bots wait on, with the chat each is told in: the server asks how each stands. */
+		codeWaiting: (take = 20): ReadonlyArray<CodeFollow> =>
+			rows(
+				sql,
+				CodeFollowRow,
+				`SELECT f.code, f.chat, ch.run AS chatRun, f.created_at AS startedAt, c.title, c.checkfu AS run, c.failure,
+					c.archived, COALESCE(p.name, ch.person) AS person
+				FROM bot_code AS f
+				JOIN code_sessions AS c ON c.id = f.code
+				JOIN bot_chats AS ch ON ch.id = f.chat
+				LEFT JOIN people AS p ON p.email = ch.person
+				WHERE f.told = 0 AND ch.run IS NOT NULL
+				ORDER BY f.created_at LIMIT ?`,
+				take,
+			).map((row) => ({ ...row, archived: row.archived === 1 })),
+
+		/**
+		 * The bot was told how its coding session ended, in its chat (`woke`), or it never will be:
+		 * it stops waiting on it. A chat it was told in waits for its answer, for its person's inbox.
+		 */
+		codeHeard: (code: string, woke: boolean, at: number): void => {
+			sql.atomically(() => {
+				const [found] = rows(
+					sql,
+					Schema.Struct({ chat: Schema.String, told: Flag }),
+					"SELECT chat, told FROM bot_code WHERE code = ?",
+					code,
+				)
+				if (found === undefined || found.told === 1) {
+					return
+				}
+				sql.run("UPDATE bot_code SET told = 1 WHERE code = ?", code)
+				if (woke) {
+					sql.run(
+						"UPDATE bot_chats SET woken_at = ?, updated_at = ? WHERE id = ?",
+						at,
+						at,
+						found.chat,
+					)
+				}
 			})
 			beat()
 		},

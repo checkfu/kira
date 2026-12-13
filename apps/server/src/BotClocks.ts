@@ -7,6 +7,31 @@ import type { Clock } from "./Scheduler.ts"
 export const ASK_EVERY = 30_000
 /** How long a task's chat is waited for before its person hears that it said nothing. */
 export const GIVE_UP_AFTER = 30 * 60_000
+/** How often a coding session a bot started is asked after, until it stops. */
+export const CODE_EVERY = 60_000
+/** How long a coding session is waited on: past this its bot stops waiting, untold. */
+export const CODE_WAIT_MOST = 24 * 60 * 60_000
+/** How long a session may go without a run on the host before its bot stops waiting. */
+const CODE_START_MOST = 60 * 60_000
+/** As much of a coding session's last words as its bot is told. */
+const CODE_SAID_MOST = 2000
+
+/** What the bot is told, in its chat, when a coding session it started stops. */
+export const codeStoppedText = (
+	follow: { readonly code: string; readonly title: string; readonly person: string },
+	how: { readonly failure: string } | { readonly said: string | null },
+) =>
+	[
+		`Kira here, not ${follow.person}: the coding session "${follow.title}" (${follow.code}) that you started on Kira's host ${
+			"failure" in how ? `couldn't start: ${how.failure}` : "has stopped."
+		}`,
+		"failure" in how || how.said === null
+			? ""
+			: `Its last words:\n\n${how.said.length > CODE_SAID_MOST ? `${how.said.slice(0, CODE_SAID_MOST - 1)}…` : how.said}`,
+		`Tell ${follow.person} in a few lines what came of it, and what's next if anything. get with code "${follow.code}" reads it; CodeSay asks more of it.`,
+	]
+		.filter((line) => line !== "")
+		.join("\n\n")
 
 /**
  * The clocks of bots that live in Kira: one that starts each task's chat when its time comes,
@@ -16,7 +41,7 @@ export const GIVE_UP_AFTER = 30 * 60_000
  */
 export const makeBotClocks = (
 	board: Board,
-	checkfu: Pick<Checkfu, "latest"> | undefined,
+	checkfu: Pick<Checkfu, "latest" | "message"> | undefined,
 	started: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {
 	if (checkfu === undefined) {
@@ -41,11 +66,14 @@ export const makeBotClocks = (
 					checkfu.latest(chat.run).pipe(
 						Effect.tap((turn) =>
 							Effect.sync(() => {
-								// idle before it said anything: its run may not have begun its turn yet
+								// a turn that stopped before the bot was woken is not its answer; without the
+								// host's time, idle before it said anything may be its run not begun yet
 								const early =
-									turn.turn === "ready" &&
-									turn.said === null &&
-									now - chat.startedAt < ASK_EVERY * 4
+									turn.at === undefined
+										? turn.turn === "ready" &&
+											turn.said === null &&
+											now - chat.startedAt < ASK_EVERY * 4
+										: turn.at <= chat.startedAt
 								if (turn.turn !== "working" && !early) {
 									board.tasks.told(chat.chat, turn.said, now)
 								} else if (now - chat.startedAt > GIVE_UP_AFTER) {
@@ -65,5 +93,49 @@ export const makeBotClocks = (
 				{ discard: true, concurrency: 4 },
 			).pipe(Effect.andThen(started)),
 	}
-	return [tasks, heard]
+	const code: Clock = {
+		name: "bots' coding sessions",
+		nextDue: (now) => Effect.sync(() => (board.tasks.following() ? now + CODE_EVERY : null)),
+		tend: (now) =>
+			Effect.forEach(
+				board.tasks.codeWaiting(),
+				(follow) =>
+					Effect.suspend(() => {
+						const waited = now - follow.startedAt
+						const stopWaiting = Effect.sync(() => board.tasks.codeHeard(follow.code, false, now))
+						// told in its chat, then the chat waits for the bot's answer for its person's inbox
+						const tell = (how: { readonly failure: string } | { readonly said: string | null }) =>
+							checkfu
+								.message(follow.chatRun, codeStoppedText(follow, how))
+								.pipe(
+									Effect.andThen(Effect.sync(() => board.tasks.codeHeard(follow.code, true, now))),
+								)
+						if (follow.archived) {
+							return stopWaiting
+						}
+						if (follow.failure !== null) {
+							return tell({ failure: follow.failure })
+						}
+						if (follow.run === null) {
+							return waited > CODE_START_MOST ? stopWaiting : Effect.void
+						}
+						return checkfu
+							.latest(follow.run)
+							.pipe(
+								Effect.flatMap((turn) =>
+									turn.turn !== "working" &&
+									(turn.at === undefined || turn.at > follow.startedAt) &&
+									(turn.said !== null || turn.turn === "ended" || waited > 10 * CODE_EVERY)
+										? tell({ said: turn.said })
+										: waited > CODE_WAIT_MOST
+											? stopWaiting
+											: Effect.void,
+								),
+							)
+						// a host that can't be reached is asked again next time
+					}).pipe(Effect.ignore),
+				{ discard: true, concurrency: 4 },
+			).pipe(Effect.andThen(started)),
+	}
+	return [tasks, heard, code]
 }

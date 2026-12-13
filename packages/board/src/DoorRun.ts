@@ -343,6 +343,10 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						key,
 						askedIn,
 					)
+					// a bot that lives in Kira hears in its chat when the session stops, and tells its person
+					if (call.actor.for !== null && board.hosted.get(call.actor.by) !== undefined) {
+						board.tasks.followCode(hostedSession.id, call.actor.by, call.actor.for, call.actor.at)
+					}
 					return {
 						done: `Started "${hostedSession.title}" on Kira's host: ${call.link(`/code/${hostedSession.id}`)}`,
 					}
