@@ -102,6 +102,10 @@ const SAVE_AFTER = 1500
 export const DOC_CLASH =
 	"Someone else changed this part while you were typing in it. Your words are here and not saved. Theirs:"
 
+/** Said when the reader moves to leave while their words wait on that choice. */
+export const CHOOSE_FIRST =
+	"Choose first which words stay: yours are not saved, and leaving this page would drop them."
+
 /** Said after the reader took the other's words, over what they had typed. */
 export const DOC_LET_GO = "You took their words. Yours were:"
 
@@ -218,6 +222,10 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	ClickedRestore: {},
 	ClickedNewInside: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
+	/** typing in the title stopped: it is saved as it stands, with the reader still in it */
+	TitleDue: {},
+	/** the board answered a save of the title; null when it took it */
+	TitleKept: { reason: Schema.NullOr(Schema.String) },
 	Went: {},
 	/** "Comment" on the words selected: the next new comment is about them */
 	ChoseWords: { range: Range },
@@ -310,6 +318,8 @@ export const DocBody = Html.component({
 		leaving: Schema.NullOr(Router.Attempt),
 		error: Schema.NullOr(Schema.String),
 		title: Schema.NullOr(Schema.String),
+		/** the title this page sent that its props do not say yet: what the next save is against */
+		titleSent: Schema.NullOr(Schema.String),
 		/** the words chosen for a new comment */
 		spot: Schema.NullOr(Spot),
 		/** the comment whose words are marked strongest */
@@ -373,6 +383,7 @@ export const DocBody = Html.component({
 		leaving: null,
 		error: null,
 		title: null,
+		titleSent: null,
 		spot: null,
 		comment: null,
 		clash: {},
@@ -408,6 +419,13 @@ export const DocBody = Html.component({
 				Subscription.make("doc-read", `${$.model.held === null}:${$.props.body}`, () =>
 					Stream.succeed(DocBodyMessage.ReadDue()),
 				),
+			// the title, the same: saved when typing in it stops
+			$.model.title !== null &&
+				Subscription.make("doc-title", $.model.title, () =>
+					Stream.fromEffect(Effect.sleep(`${SAVE_AFTER} millis`)).pipe(
+						Stream.map(() => DocBodyMessage.TitleDue()),
+					),
+				),
 			// one wait, started over at each change to the text: the save goes when typing stops
 			// (not while the board refuses it for good: that waits for the reader)
 			// (nor while some of it waits on the reader's choice: that goes when they choose)
@@ -426,8 +444,8 @@ export const DocBody = Html.component({
 					visible ? undefined : DocBodyMessage.LeftEditor(),
 				),
 			// a move to another page waits until the text is kept
-			// (words that wait on a choice do not hold the reader on the page: they were told)
-			((typed && sync._tag !== "Met") || writing(sync)) &&
+			// (words that wait on a choice hold it too: leaving is the one way they can still go)
+			(typed || writing(sync)) &&
 				Router.blocked(`doc:${$.props.id}`, (attempt) => DocBodyMessage.Leaving({ attempt })),
 		]
 	},
@@ -460,6 +478,11 @@ export const DocBody = Html.component({
 			if (onItsWay(sync)) {
 				return $.evolve({ leaving })
 			}
+			// words that wait on the reader's choice are not sent by a move away: the move stays,
+			// and the page says what it waits on
+			if (sync._tag === "Met") {
+				return $.evolve({ leaving: null, error: leaving === null ? $.model.error : CHOOSE_FIRST })
+			}
 			// nothing to send, or nothing read yet to send it against
 			if (sync._tag !== "Dirty" || held === null) {
 				return $.evolve({ leaving: null })
@@ -485,6 +508,18 @@ export const DocBody = Html.component({
 					// board answers that it took it
 				}).pipe(toldOf(sentOf(ops, want, OPS_A_CALL))),
 			)
+		}
+		/** Saves the title when it is not the one the board has, as far as this page knows. */
+		const named = (title: string, shown: string | null) => {
+			const to = title.trim()
+			const was = $.model.titleSent ?? $.props.title
+			return to === "" || to === was
+				? $.evolve({ title: shown })
+				: $.evolve({ title: shown, titleSent: to, error: null }).run(
+						EditDoc.make({ id: $.props.id, field: "title", was, to }).pipe(
+							settledAs((reason) => DocBodyMessage.TitleKept({ reason })),
+						),
+					)
 		}
 		return DocBodyMessage.match(message, {
 			// a card is drawn, never kept: the model holds the line it was drawn from
@@ -585,6 +620,7 @@ export const DocBody = Html.component({
 			KeptMine: () =>
 				$.evolve({
 					clash: {},
+					error: null,
 					sync: (sync) => moved(sync, { _tag: "Chose" }),
 					tick: (tick) => tick + 1,
 					wait: SAVE_AFTER,
@@ -602,6 +638,7 @@ export const DocBody = Html.component({
 					blocks: page.blocks,
 					owners: page.owners,
 					clash: {},
+					error: null,
 					sync: (sync) => moved(sync, { _tag: "Chose" }),
 					tick: (tick) => tick + 1,
 					wait: SAVE_AFTER,
@@ -740,16 +777,16 @@ export const DocBody = Html.component({
 						),
 			ClickedComment: () => $.evolve({ commenting: (open) => !open }),
 			TypedTitle: ({ title }) => $.evolve({ title }),
-			ChangedTitle: ({ title }) => {
-				const to = title.trim()
-				return to === "" || to === $.props.title
-					? $.evolve({ title: null })
-					: $.evolve({ title: null, error: null }).run(
-							EditDoc.make({ id: $.props.id, field: "title", was: $.props.title, to }).pipe(
-								settled,
-							),
-						)
-			},
+			// leaving the title saves it and shows the doc's own again
+			ChangedTitle: ({ title }) => named(title, null),
+			// a pause in typing saves it too, and leaves the field as the reader has it: a title
+			// typed and then lost to a reload was never sent
+			TitleDue: () => ($.model.title === null ? $.model : named($.model.title, $.model.title)),
+			TitleKept: ({ reason }) =>
+				$.evolve({
+					titleSent: (sent) => (reason === null && sent !== $.props.title ? sent : null),
+					error: reason ?? $.model.error,
+				}),
 			ClickedArchive: () =>
 				$.evolve({ error: null }).run(
 					EditDoc.make({ id: $.props.id, field: "archived", was: false, to: true }).pipe(
