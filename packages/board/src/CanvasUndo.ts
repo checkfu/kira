@@ -35,6 +35,16 @@ const sameValue = (one: TextStyleValue | null, other: TextStyleValue | null) =>
 const gone = (layer: Layer): Layer => ({ ...layer, deleted: true })
 const gonePage = (page: Page): Page => ({ ...page, deleted: true })
 
+/** Every part `now` holds, and each only `was` holds as gone from `now`. */
+const everyOf = <A extends { readonly id: string }>(
+	now: ReadonlyMap<string, A>,
+	was: ReadonlyMap<string, A>,
+	goneFrom: (part: A) => A,
+): ReadonlyArray<A> => [
+	...now.values(),
+	...[...was.values()].flatMap((part) => (now.has(part.id) ? [] : [goneFrom(part)])),
+]
+
 /**
  * The strict ops that put back what taking a canvas from `was` to `now` moved, in an order
  * the engine takes: pages and layers brought back first, so what moves into them finds them,
@@ -69,7 +79,9 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 			before: valueOf(now.textStyles.get(name)),
 		})
 	}
-	for (const after of now.pages.values()) {
+	// a part only one side holds is gone on the other: so a redo, which goes from a version
+	// without a layer to one with it, brings the layer back as an undo takes one away
+	for (const after of everyOf(now.pages, was.pages, gonePage)) {
 		const before = was.pages.get(after.id) ?? gonePage(after)
 		for (const slot of ["name", "place"] as const) {
 			if (before[slot] !== after[slot]) {
@@ -96,7 +108,7 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 			})
 		}
 	}
-	for (const after of now.layers.values()) {
+	for (const after of everyOf(now.layers, was.layers, gone)) {
 		const before = was.layers.get(after.id) ?? gone(after)
 		for (const slot of FLAGS) {
 			if (before[slot] !== after[slot]) {
