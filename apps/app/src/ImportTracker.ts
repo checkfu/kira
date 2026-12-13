@@ -445,11 +445,13 @@ export const ImportTracker = Html.component({
 									h.span
 										.attrs(sx(styles.name))
 										.children(`${when(each.startedAt)} · ${endedText(each)}`),
+									// named for what the page shows, which is true before and after it is
+									// undone there: this list does not know whether it was
 									each.done > 0 &&
 										ButtonLink(h, importChangesHref(each.id), {
 											size: "sm",
 											emphasis: "ghost",
-										}).children("Undo this import"),
+										}).children("What it brought in"),
 								),
 						),
 					),

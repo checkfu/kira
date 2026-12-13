@@ -136,3 +136,18 @@ describe("an import whose source is not answering", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
+
+describe("a past import", () => {
+	it("links to what it brought in, where it can be undone", async () => {
+		const { layer } = world((board) => {
+			board.imports.start("import1", "github", person(BEA, 5))
+			board.imports.confirm("import1", {}, [], person(BEA, 6))
+			board.imports.progress("import1", 3, 3)
+			board.imports.finish("import1", { counts: { issues: 3 } }, 7)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheImport, {})
+			yield* page.expect(HtmlLocator.role("link", { name: "What it brought in" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
