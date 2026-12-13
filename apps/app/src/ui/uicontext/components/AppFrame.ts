@@ -58,7 +58,7 @@ export const frame = stylex.create({
 		minHeight: density.header, paddingBlock: space.sm, paddingInline: { default: space.xl, [compact]: space.lg },
 		borderBottomWidth: stroke.hairline, borderBottomStyle: "solid", borderBottomColor: color.line,
 	},
-	// the trail keeps room for the current page's name; the actions give way first
+	// the trail keeps room for the current page's name; the actions give way first, as far as they can
 	trail: { display: "flex", alignItems: "center", gap: space.sm, minWidth: "min(7rem, 40%)", color: color.fg, fontWeight: weight.medium, fontSize: font.sm, whiteSpace: "nowrap", overflow: "hidden" },
 	trailLink: { color: { default: color.muted, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg } }, textDecoration: "none", overflow: "hidden", textOverflow: "ellipsis",
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` }, borderRadius: `calc(${corner.control} - 2px)`,
@@ -84,7 +84,9 @@ export const frame = stylex.create({
 	// lets it wrap again, so a long name broke mid-word on a phone instead of ending in an ellipsis
 	trailHeading: { margin: 0, fontSize: "inherit", lineHeight: "inherit", whiteSpace: "nowrap" },
 	trailSep: { color: color.faint, paddingInline: 4 },
-	actions: { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: space.sm, flexShrink: 1, minWidth: 0 },
+	// the actions give way only as far as what is in them can: below that their buttons slid over the
+	// page's name, so the trail's last crumb ends in an ellipsis instead
+	actions: { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: space.sm, flexShrink: 1, minWidth: "min-content" },
 	heading: { display: "flex", flexWrap: "wrap", alignItems: "end", justifyContent: "space-between", gap: space.md,
 		paddingTop: space.xl, paddingBottom: space.md, paddingInline: { default: space.xl, [compact]: space.lg } },
 	// the page title role's face, weight and tracking, at the frame's own size
