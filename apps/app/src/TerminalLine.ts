@@ -113,3 +113,9 @@ export const closed = (state: LineState, refusals: number): Closed => {
 			}
 		: { state: { ...state, online: false }, refusals: refusals + 1, again: true }
 }
+
+/**
+ * What was kept of a terminal, as it is written into one to be read: each line ends as a
+ * terminal ends lines. Kept text has line feeds alone, which would draw as a staircase.
+ */
+export const keptToDraw = (kept: string): string => kept.replaceAll(/\r?\n/gu, "\r\n")

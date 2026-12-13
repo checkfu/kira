@@ -90,3 +90,13 @@ export const SessionWork = Schema.Struct({
 	more: WorkCount,
 })
 export type SessionWork = typeof SessionWork.Type
+
+/** The most that is kept of what a session's terminal showed, in bytes: its end, about a quarter of a megabyte. */
+export const SHOWN_MOST = 262_144
+
+/**
+ * What is kept of what a session's terminal showed, as the board knows it: how many bytes,
+ * and when its machine last sent them. The text itself is in the workspace's bucket.
+ */
+export const SessionShown = Schema.Struct({ size: Schema.Int, at: Schema.Int })
+export type SessionShown = typeof SessionShown.Type

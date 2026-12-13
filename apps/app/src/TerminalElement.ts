@@ -4,7 +4,7 @@ import { Terminal } from "@xterm/xterm"
 import "@xterm/xterm/css/xterm.css"
 import { terminal as surface } from "./terminal.stylex.ts"
 import type { LineState } from "./TerminalLine.ts"
-import { closed, fitsToPage, heard, keysToSend, UNHEARD } from "./TerminalLine.ts"
+import { closed, fitsToPage, heard, keptToDraw, keysToSend, UNHEARD } from "./TerminalLine.ts"
 
 /**
  * <kira-terminal>: a Code session's terminal, as it is on its owner's
@@ -18,6 +18,11 @@ import { closed, fitsToPage, heard, keysToSend, UNHEARD } from "./TerminalLine.t
  *
  * It tells its page how the line stands with a `line` event:
  * { online, steer, ended }.
+ *
+ * Given `kept` in place of `session`, it shows what Kira kept of what that
+ * session's terminal showed, once it is over: text, fetched once and drawn
+ * in the same terminal, with no line and nothing to type into. It tells
+ * its page whether that could be read with a `kept` event: { read }.
  */
 
 export const TERMINAL_TAG = "kira-terminal"
@@ -51,6 +56,9 @@ const themeOf = (element: HTMLElement) => {
 const define = () => {
 	class KiraTerminal extends HTMLElement {
 		#session = ""
+		#kept = ""
+		/** Stops the reading of what was kept that is under way, when another begins or the element leaves. */
+		#reading: AbortController | undefined
 		#terminal: Terminal | undefined
 		#fit: FitAddon | undefined
 		#socket: WebSocket | undefined
@@ -68,6 +76,19 @@ const define = () => {
 				return
 			}
 			this.#session = id
+			if (this.isConnected) {
+				this.#dial()
+			}
+		}
+
+		get kept() {
+			return this.#kept
+		}
+		set kept(id: string) {
+			if (id === this.#kept) {
+				return
+			}
+			this.#kept = id
 			if (this.isConnected) {
 				this.#dial()
 			}
@@ -95,6 +116,11 @@ const define = () => {
 			)
 			terminal.onResize(({ cols, rows }) => this.#say(cols, rows))
 			this.#sizes = new ResizeObserver(() => {
+				// what was kept is text of no size of its own: it takes the page's
+				if (this.#kept !== "") {
+					fit.fit()
+					return
+				}
 				this.#fitted()
 				this.#shrunk()
 			})
@@ -104,6 +130,7 @@ const define = () => {
 
 		disconnectedCallback() {
 			clearTimeout(this.#retry)
+			this.#reading?.abort()
 			this.#sizes?.disconnect()
 			this.#hangUp()
 			this.#terminal?.dispose()
@@ -170,11 +197,58 @@ const define = () => {
 			socket?.close(1000)
 		}
 
+		/**
+		 * Draws what Kira kept of a session's terminal: read once, as text. No line is
+		 * opened and nothing typed goes anywhere: its terminal is over.
+		 */
+		#read(terminal: Terminal, session: string) {
+			const reading = new AbortController()
+			this.#reading = reading
+			terminal.options.disableStdin = true
+			terminal.options.cursorBlink = false
+			this.#fit?.fit()
+			const told = (read: "shown" | "gone" | "failed") => {
+				if (!reading.signal.aborted) {
+					this.dispatchEvent(new CustomEvent("kept", { detail: { read } }))
+				}
+			}
+			fetch(`/api/code/sessions/${encodeURIComponent(session)}/shown`, {
+				signal: reading.signal,
+				credentials: "same-origin",
+			})
+				.then(async (answer) => {
+					if (!answer.ok) {
+						told(answer.status === 404 ? "gone" : "failed")
+						return
+					}
+					const text = await answer.text()
+					if (reading.signal.aborted) {
+						return
+					}
+					// lines end as a terminal ends them, and the cursor is hidden: nothing waits here
+					terminal.write(`${keptToDraw(text)}\u001B[?25l`, () => {
+						terminal.scrollToBottom()
+						told("shown")
+					})
+				})
+				.catch(() => told("failed"))
+		}
+
 		#dial() {
 			clearTimeout(this.#retry)
 			this.#hangUp()
+			this.#reading?.abort()
+			this.#reading = undefined
 			const terminal = this.#terminal
-			if (terminal === undefined || this.#session === "") {
+			if (terminal === undefined) {
+				return
+			}
+			if (this.#kept !== "") {
+				terminal.reset()
+				this.#read(terminal, this.#kept)
+				return
+			}
+			if (this.#session === "") {
 				return
 			}
 			terminal.reset()
