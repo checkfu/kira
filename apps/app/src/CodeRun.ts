@@ -413,6 +413,8 @@ export const turnsOf = (
 		>
 		tokens: number
 	}> = []
+	/** the turns their person stopped, by id */
+	const stopped = new Set<string>()
 	const results = new Map<string, CodeEvent>()
 	for (const event of events) {
 		if (
@@ -446,14 +448,25 @@ export const turnsOf = (
 				turn.state = "running"
 				turn.endedAt = null
 				break
-			case "session.status_idle":
+			// its person pressed Stop: however the host says the turn ended, it was stopped
+			case "user.interrupt":
+				stopped.add(turn.id)
+				break
+			case "session.status_idle": {
 				if (event.text === "requires_action") {
 					break
 				}
-				turn.state = turn.state === "failed" ? "failed" : stopState(event.text)
+				const ended = stopState(event.text)
+				turn.state =
+					turn.state === "failed"
+						? "failed"
+						: ended === "done" && stopped.has(turn.id)
+							? "stopped"
+							: ended
 				turn.endedAt = event.at
 				turn.tokens += event.tokens
 				break
+			}
 			case "session.status_terminated":
 				turn.state = turn.state === "running" ? "stopped" : turn.state
 				turn.endedAt = turn.endedAt ?? event.at

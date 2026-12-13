@@ -691,6 +691,24 @@ describe("a turn's calls", () => {
 		tokens: 0,
 	})
 
+	it("says a turn was stopped when its person stopped it, however the host says it ended", () => {
+		const turns = turnsOf(
+			[
+				event(1, "user.message", "Count to ninety", null, null),
+				event(2, "session.status_running", "", null, null),
+				event(3, "user.interrupt", "", null, null),
+				event(4, "session.status_idle", "end_turn", null, null),
+				event(5, "user.message", "Thanks", null, null),
+				event(6, "session.status_idle", "end_turn", null, null),
+			],
+			null,
+		)
+		assert.deepStrictEqual(
+			turns.map((turn) => turn.state),
+			["stopped", "done"],
+		)
+	})
+
 	it("names a file it read or wrote from the repository's top, and a command as it ran", () => {
 		const [turn] = turnsOf(
 			[
