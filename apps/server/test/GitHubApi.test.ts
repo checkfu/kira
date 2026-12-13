@@ -42,8 +42,8 @@ const github = (pages: ReadonlyMap<string, object>) => {
 		return Promise.resolve(
 			body === undefined
 				? new Response("{}", { status: 404 })
-				: body instanceof Response
-					? body.clone()
+				: "redirectsTo" in body && typeof body.redirectsTo === "string"
+					? new Response(null, { status: 302, headers: { location: body.redirectsTo } })
 					: Response.json(body),
 		)
 	})
@@ -131,10 +131,7 @@ describe("GitHub's API", () => {
 			Effect.gen(function* () {
 				const sent = github(
 					new Map<string, object>([
-						[
-							"/repos/acme/app",
-							new Response(null, { status: 302, headers: { location: "https://elsewhere.test/" } }),
-						],
+						["/repos/acme/app", { redirectsTo: "https://elsewhere.test/" }],
 					]),
 				)
 				const source = githubApi(githubKey(["acme/app"], "ghp_secret"))
