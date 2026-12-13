@@ -31,8 +31,8 @@ const refused = (tag: RefusalTag, work: () => void) => {
 }
 
 /** Ada with her bot Max, made on the host; Bob beside her. */
-const board = () => {
-	const made = makeBoard(memory())
+const board = (sql = memory()) => {
+	const made = makeBoard(sql)
 	made.people.join(ADA, "Ada", person(ADA, 1))
 	made.people.invite(BOB, person(ADA, 1))
 	made.people.join(BOB, "Bob", person(BOB, 1))
@@ -274,5 +274,52 @@ describe("a bot following a coding session it started", () => {
 		const b = board()
 		b.tasks.followCode("code_1", MAX, ADA, 1)
 		assert.isFalse(b.tasks.following())
+	})
+
+	it("stops by itself when its schedule no longer comes round, and tells its person once", () => {
+		const sql = memory()
+		const b = board(sql)
+		b.tasks.add(
+			{ ...MORNINGS, prompt: `Summarise   what changed, ${"and more ".repeat(12)}` },
+			person(ADA, MONDAY_8),
+		)
+		// a schedule that can never come round again (the 31st of February), as a zone gone from
+		// the clock would leave it: no move writes one, so the row is set as it would be found
+		sql.run("UPDATE bot_tasks SET cron = '0 9 31 2 *' WHERE id = ?", TASK)
+		// this time is its last: it runs, and stops
+		assert.strictEqual(b.tasks.due(MONDAY_8 + HOUR).length, 1)
+		const stopped = b.tasks.get(TASK)
+		assert.deepStrictEqual([stopped?.paused, stopped?.nextAt, stopped?.runs], [true, null, 1])
+		const told = () => b.notices.inbox(ADA).entries.filter((entry) => entry.subjectType === "bot")
+		const [notice] = told()
+		assert.strictEqual(told().length, 1)
+		assert.deepStrictEqual(
+			[notice?.subject, notice?.by, notice?.via, notice?.state, notice?.reason, notice?.count],
+			[MAX, MAX, null, "unread", "bot_said", 1],
+		)
+		// the task first, in its person's own words cut short; then why, and what to do
+		assert.strictEqual(
+			notice?.excerpt,
+			'Stopped its task "Summarise what changed, and more and mor…": its schedule no longer comes round. Give it a new time to start it again.',
+		)
+		// all of it shows: an inbox cuts what it quotes at 140 characters
+		assert.isAtMost(notice?.excerpt?.length ?? 0, 140)
+		// it opens the bot, where its tasks are: there is no chat to open
+		assert.strictEqual(notice?.path, `/bots/yours/${MAX}`)
+		// paused, it is never due again: nothing more is said, however often the clock rings
+		assert.deepStrictEqual(b.tasks.due(MONDAY_8 + 2 * DAY), [])
+		assert.strictEqual(told()[0]?.count, 1)
+		// and nobody else hears of it
+		assert.deepStrictEqual(
+			b.notices.inbox(BOB).entries.filter((entry) => entry.subjectType === "bot"),
+			[],
+		)
+		// given a new time it runs again; what a bot says in a chat still opens the chat
+		const again = b.tasks.edit(
+			TASK,
+			{ cron: "0 9 * * 1-5", paused: false },
+			person(ADA, MONDAY_8 + 2 * HOUR),
+		)
+		assert.deepStrictEqual([again.paused, again.nextAt], [false, MONDAY_8 + DAY + HOUR])
 	})
 })
