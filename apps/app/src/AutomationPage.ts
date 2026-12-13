@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import type { AutomationVersion, Cause, Definition, Step, Trigger } from "@kira/board/Automations"
+import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
 import {
 	Backlog,
 	Definition as DefinitionSchema,
@@ -207,7 +208,7 @@ const STARTER = (bot: string): Definition => ({
 
 const readDefinition = Schema.decodeUnknownOption(Schema.fromJsonString(DefinitionSchema))
 
-const Policy = Schema.Literals(["always", "ask"])
+const Policy = OutwardPolicy
 
 const AutomationPageMessage = UiSchema.TaggedEnum({
 	PickedPolicy: { step: Schema.String, policy: Policy },
@@ -505,7 +506,7 @@ export const AutomationPage = Html.component({
 		const policyOf = (step: string, fixed: boolean) =>
 			model.picked[step] ??
 			(automation.live === automation.latest ? policies[step] : undefined) ??
-			(fixed ? "always" : "ask")
+			startingPolicy("step", { fixed })
 		return Page(
 			h,
 			{
@@ -687,27 +688,28 @@ export const AutomationPage = Html.component({
 														.on("change", ({ value }) =>
 															AutomationPageMessage.PickedPolicy({
 																step: each.step,
-																policy: value === "always" ? "always" : "ask",
+																policy: Schema.is(OutwardPolicy)(value) ? value : "ask",
 															}),
 														)
 														.children(
-															h.option
-																.key("always")
-																.attrs({
-																	value: "always",
-																	selected:
-																		policyOf(each.step, each.fixed) === "always" ? "" : undefined,
-																})
-																.children("Always allow"),
-															h.option
-																.key("ask")
-																.attrs({
-																	value: "ask",
-																	selected:
-																		policyOf(each.step, each.fixed) === "ask" ? "" : undefined,
-																})
-																.children("Ask each time"),
+															...OutwardPolicy.literals.map((policy) =>
+																h.option
+																	.key(policy)
+																	.attrs({
+																		value: policy,
+																		selected:
+																			policyOf(each.step, each.fixed) === policy ? "" : undefined,
+																	})
+																	.children(POLICY_WORDS[policy]),
+															),
 														),
+													!each.fixed && policyOf(each.step, each.fixed) === "always"
+														? h.p
+																.attrs({ ...sx(styles.note), role: "alert" })
+																.children(
+																	"Always allow sends it even when its words came from outside Kira, with nobody asked.",
+																)
+														: h.div.attrs({ hidden: "" }),
 												),
 										),
 										matching !== null && matching > 0
