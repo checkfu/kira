@@ -7,7 +7,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { anchors, centredOn, DesignPage, nudged } from "../src/design/DesignPage.ts"
+import { anchors, centredOn, DesignPage, designTrail, nudged } from "../src/design/DesignPage.ts"
 import { familyOf } from "../src/design/Fonts.ts"
 import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
 import { linkAt, presented } from "../src/design/Present.ts"
@@ -22,6 +22,9 @@ import { BEA, StageMessage, world } from "./world.ts"
 
 // A design file's page and its sidebar on a real board: the canvas is the board's layers drawn
 // as elements, and a frame added on the page is in the board after.
+
+/** What a header's trail reads, crumb by crumb. */
+const labels = (trail: ReturnType<typeof designTrail>) => trail.map((each) => each.label)
 
 /** The page as the shell draws it: inside the words, the clock and the toasts. */
 const File = Html.component({
@@ -1313,6 +1316,31 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(centredOn(camera, view, { x: 100, y: 100 }), camera)
 		// before the stage has said its size, the view stays
 		assert.deepStrictEqual(centredOn(camera, null, { x: 5000, y: 5000 }), camera)
+	})
+
+	it("names in its header what the file is in: its project, then what it sits under, then the file", () => {
+		const flows = { title: "Flows", prefix: "KIR" }
+		assert.deepStrictEqual(
+			labels(
+				designTrail({
+					...flows,
+					project: { id: "p1", title: "Billing v2" },
+					under: { type: "doc", id: "d1", title: "Spec" },
+				}),
+			),
+			["Billing v2", "Spec", "Flows"],
+		)
+		const onIssue = designTrail({
+			...flows,
+			project: undefined,
+			under: { type: "issue", number: 12, title: "Checkout" },
+		})
+		assert.deepStrictEqual(labels(onIssue), ["KIR-12 Checkout", "Flows"])
+		assert.include(onIssue[0]?.href ?? "", "KIR-12")
+		// in neither, it is one of the designs; the file itself is never a link
+		const alone = designTrail({ ...flows, project: undefined, under: null })
+		assert.deepStrictEqual(labels(alone), ["Designs", "Flows"])
+		assert.isUndefined(alone[1]?.href)
 	})
 
 	it("widens a selection with shift: adds, takes away, and hands the inspector on", () => {
