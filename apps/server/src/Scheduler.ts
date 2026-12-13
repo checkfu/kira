@@ -5,6 +5,13 @@ import { recovering } from "./Recover.ts"
 // automation's schedule and the check on runs in flight next) is a clock here, and the
 // scheduler alone sets the alarm: to the earliest moment any clock is due. So no two of them
 // ever move the alarm out from under each other.
+//
+// The alarm has one other user: the library's scheduled callbacks (an import's steps), which
+// keep their own wakes in their own tables and set the alarm to the earliest of those, knowing
+// nothing of the clocks. So the scheduler is told their earliest wake (`other`) and never sets
+// the alarm past it or clears it while one is held; and after they have set it, a `wake` puts
+// it back to the earliest of both. On a ring the library runs its callbacks first and this
+// scheduler last, so what `ring` sets is what stands.
 
 /** A piece of work that runs on time. */
 export interface Clock {
@@ -32,7 +39,16 @@ export interface Scheduler {
 	readonly ring: Effect.Effect<void>
 }
 
-export const makeScheduler = (alarm: Alarm, clocks: ReadonlyArray<Clock>): Scheduler => {
+/** The earlier of two moments, either of which may be none. */
+const sooner = (one: number | null, two: number | null) =>
+	one === null ? two : two === null ? one : Math.min(one, two)
+
+export const makeScheduler = (
+	alarm: Alarm,
+	clocks: ReadonlyArray<Clock>,
+	/** The earliest wake the alarm's other user holds; null while it holds none. */
+	other: Effect.Effect<number | null> = Effect.succeed(null),
+): Scheduler => {
 	/**
 	 * When a clock is next due. One whose read fails is logged and asked again after RETRY_AFTER:
 	 * it must not stop the others, or leave the alarm unset, which would stop them all for good.
@@ -59,7 +75,7 @@ export const makeScheduler = (alarm: Alarm, clocks: ReadonlyArray<Clock>): Sched
 	return {
 		wake: Effect.gen(function* () {
 			const now = yield* EffectClock.currentTimeMillis
-			const due = yield* earliest(now)
+			const due = sooner(yield* earliest(now), yield* other)
 			if (due === null) {
 				return
 			}
@@ -79,8 +95,15 @@ export const makeScheduler = (alarm: Alarm, clocks: ReadonlyArray<Clock>): Sched
 						.pipe(recovering(`scheduler: the ${clock.name} clock failed`, undefined))
 				}
 			}
-			const next = yield* earliest(now)
-			yield* next === null ? alarm.clear : alarm.set(Math.max(next, now + RETRY_AFTER))
+			// a clock still due is one that failed: it waits RETRY_AFTER. The other user's wake is
+			// not this scheduler's to put off: at once, on a new moment (not the one being rung)
+			const mine = yield* earliest(now)
+			const theirs = yield* other
+			const next = sooner(
+				mine === null ? null : Math.max(mine, now + RETRY_AFTER),
+				theirs === null ? null : Math.max(theirs, now + 1),
+			)
+			yield* next === null ? alarm.clear : alarm.set(next)
 		}),
 	}
 }

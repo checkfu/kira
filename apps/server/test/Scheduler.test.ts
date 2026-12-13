@@ -133,4 +133,69 @@ describe("the scheduler", () => {
 			assert.strictEqual(store.at(), NOW + 2 * RETRY_AFTER)
 		}),
 	)
+
+	// The alarm's other user: the library's scheduled callbacks, which set and delete the same
+	// alarm from their own rows and know nothing of the clocks.
+	it.effect("a callback's wake survives a ring with no clock due", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(NOW)
+			const store = memoryAlarm()
+			// an import's step, armed for now by the step that just ran in this same ring
+			const scheduler = makeScheduler(store.alarm, [], Effect.succeed(NOW))
+			yield* scheduler.ring
+			assert.strictEqual(store.at(), NOW + 1)
+		}),
+	)
+
+	it.effect(
+		"a ring sets the earliest of a clock's next and a callback's wake, whichever it is",
+		() =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(NOW)
+				const ran: Array<string> = []
+				const clock = everyClock("clock", NOW + 300_000, 300_000, ran)
+				let held: number | null = NOW + 86_400_000
+				const store = memoryAlarm()
+				const scheduler = makeScheduler(
+					store.alarm,
+					[clock.clock],
+					Effect.sync(() => held),
+				)
+				yield* scheduler.ring
+				assert.strictEqual(store.at(), NOW + 300_000)
+				held = NOW + 5000
+				yield* scheduler.ring
+				assert.strictEqual(store.at(), NOW + 5000)
+				assert.deepStrictEqual(ran, [])
+			}),
+	)
+
+	it.effect(
+		"a clock's wake survives a callback scheduled later, and a callback's last row going",
+		() =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(NOW)
+				const ran: Array<string> = []
+				const clock = everyClock("clock", NOW + 60_000, 60_000, ran)
+				let held: number | null = null
+				const store = memoryAlarm()
+				const scheduler = makeScheduler(
+					store.alarm,
+					[clock.clock],
+					Effect.sync(() => held),
+				)
+				yield* scheduler.wake
+				assert.strictEqual(store.at(), NOW + 60_000)
+				// the callbacks schedule a wake a day out and set the alarm to it, as they do
+				held = NOW + 86_400_000
+				yield* store.alarm.set(held)
+				yield* scheduler.wake
+				assert.strictEqual(store.at(), NOW + 60_000)
+				// their last row is done, and they delete the alarm, as they do
+				held = null
+				yield* store.alarm.clear
+				yield* scheduler.wake
+				assert.strictEqual(store.at(), NOW + 60_000)
+			}),
+	)
 })
