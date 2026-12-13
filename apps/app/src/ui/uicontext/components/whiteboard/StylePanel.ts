@@ -130,6 +130,15 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 			option("dashed", "Dashed", v.dash === "dashed", { _tag: "dash", dash: "dashed" }, "dashed"),
 			option("dotted", "Dotted", v.dash === "dotted", { _tag: "dash", dash: "dotted" }, "dotted"),
 		]),
+		r.roughness && row("roughness", "Sloppiness", [
+			option("r0", "None", v.roughness === 0, { _tag: "roughness", roughness: 0 }, "smooth"),
+			option("r1", "Some", (v.roughness ?? 1) === 1, { _tag: "roughness", roughness: 1 }, "wobbly"),
+			option("r2", "A lot", v.roughness === 2, { _tag: "roughness", roughness: 2 }, "wild"),
+		]),
+		r.edges && row("edges", "Edges", [
+			option("sharp", "Sharp", v.edges === "sharp", { _tag: "edges", edges: "sharp" }, "sharp"),
+			option("round", "Round", (v.edges ?? "round") === "round", { _tag: "edges", edges: "round" }, "round"),
+		]),
 		r.arrow && row("route", "Arrow type", [
 			option("straight", "Straight", v.route === "straight", { _tag: "route", route: "straight" }, "straight"),
 			option("elbow", "Elbow", v.route === "elbow", { _tag: "route", route: "elbow" }, "elbow"),
@@ -139,6 +148,11 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 		r.arrow && row("end", "End", heads.map((x) => option(x.head, `End: ${x.label}`, (v.endHead ?? "arrow") === x.head, { _tag: "endHead", head: x.head }, x.icon))),
 		r.font && row("font", "Font", fonts.map((f) => option(f.label, f.label, same(v.font, f.value), { _tag: "font", font: f.value }, { text: "Aa", family: f.value }))),
 		r.font && row("size", "Font size", fontSizes.map((s) => option(s.label, `Size ${s.label}`, v.fontSize === s.value, { _tag: "fontSize", size: s.value }, { text: s.label }))),
+		r.align && row("textAlign", "Text align", [
+			option("left", "Left", (v.align ?? "left") === "left", { _tag: "align", align: "left" }, "textLeft"),
+			option("center", "Center", v.align === "center", { _tag: "align", align: "center" }, "textCenter"),
+			option("right", "Right", v.align === "right", { _tag: "align", align: "right" }, "textRight"),
+		]),
 		r.any && h.div.key("opacity").attrs(sx(styles.row)).children(Slider(h, {
 			key: "opacity",
 			label: "Opacity",

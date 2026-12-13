@@ -39,6 +39,9 @@ const Pick = Schema.Union([
 	Schema.TaggedStruct("endHead", { head: ArrowHead }),
 	Schema.TaggedStruct("sticky", { color: Schema.String }),
 	Schema.TaggedStruct("opacity", { opacity: Schema.Finite }),
+	Schema.TaggedStruct("roughness", { roughness: Schema.Finite }),
+	Schema.TaggedStruct("edges", { edges: Schema.Literals(["sharp", "round"]) }),
+	Schema.TaggedStruct("align", { align: Schema.Literals(["left", "center", "right"]) }),
 ])
 
 /** What an arrange button asks. */

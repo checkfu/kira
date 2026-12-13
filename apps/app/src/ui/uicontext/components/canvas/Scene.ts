@@ -160,6 +160,8 @@ const shapeFields = {
 	sizingH: Schema.optional(Sizing),
 	/** how it follows its frame when the frame resizes; left and top when absent */
 	constraints: Schema.optional(Constraints),
+	/** on a whiteboard, how hand-drawn its strokes are: 0 none, 1 some (when not set), 2 a lot */
+	roughness: Schema.optional(Schema.Number),
 	text: Schema.optional(Schema.String),
 	font: Schema.optional(TextStyle),
 	/** a freehand stroke's points, relative to x and y */

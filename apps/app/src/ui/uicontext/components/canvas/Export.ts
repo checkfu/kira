@@ -173,7 +173,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 			return `<rect x="${n(path.mid.x - box.w / 2)}" y="${n(path.mid.y - box.h / 2)}" width="${n(box.w)}" height="${n(box.h)}" rx="4" fill="${ground}"/>${
 				textBlock(box.lines, path.mid.x, path.mid.y - box.h / 2 + 3, size, size * 1.25, "middle", color, familyOf(s, o.sketch), 400)}`
 		})()
-		return `<g${opacity}><path d="${o.sketch ? sketchRoute(s.id, a, b, s.route, 1, via) : path.d}" fill="none" stroke="${color}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"${dash}/>${heads}${label}</g>`
+		return `<g${opacity}><path d="${o.sketch ? sketchRoute(s.id, a, b, s.route, s.roughness ?? 1, via) : path.d}" fill="none" stroke="${color}" stroke-width="${n(width)}" stroke-linecap="round" stroke-linejoin="round"${dash}/>${heads}${label}</g>`
 	}
 	if (o.look === "design" && isBox(s)) return designBox(index, s, o, ctx, kids)
 	switch (s.kind) {
@@ -186,7 +186,7 @@ const shapeSvg = (index: SceneIndex, s: Shape, o: SvgOptions, ctx: Context): str
 		case "rect":
 		case "ellipse":
 		case "diamond": {
-			const paths = shapePaths(s, o.sketch)
+			const paths = shapePaths(s, o.sketch, s.roughness ?? 1)
 			const hatch = paths.hatch !== "" && fill !== null
 			const clip = `wb-clip-${ctx.clips++}`
 			return `<g ${at}${opacity}>${
