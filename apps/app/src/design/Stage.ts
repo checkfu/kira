@@ -137,6 +137,11 @@ export const stageMessages = {
 	Marqueed: { layers: Schema.Array(Schema.String) },
 	/** a dragged layer was let go: before or after the layer it is over, or inside that frame */
 	DroppedLayer: { layer: Schema.String, over: Schema.String, where: Where },
+	/**
+	 * A layer laid out by its frame was carried and let go: over which layer and where, or over
+	 * none. Said beside DroppedLayer, for the page to say why nothing moved when nothing did.
+	 */
+	LetGo: { layer: Schema.String, over: Schema.NullOr(Schema.String), where: Where },
 	/** the selected layer was cut: its HTML is on the clipboard, and it goes */
 	CutLayer: {},
 	/** the shortcut for a copy of the selected layer beside it */
@@ -760,6 +765,13 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					marked = ""
 					offer(StageMessage.DraggedOver({ mark: null }))
 					const aimed = aim(event, was.layer)
+					offer(
+						StageMessage.LetGo({
+							layer: was.layer,
+							over: aimed?.over ?? null,
+							where: aimed?.where ?? "inside",
+						}),
+					)
 					if (aimed !== null && aimed.over !== was.layer) {
 						offer(
 							StageMessage.DroppedLayer({ layer: was.layer, over: aimed.over, where: aimed.where }),

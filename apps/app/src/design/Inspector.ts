@@ -17,7 +17,7 @@ import type { Alignment, Spread } from "./Align.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { FIRST_GRADIENT, readGradient, recolored, writeGradient } from "./Gradient.ts"
 import { FIRST_SHADOW, readShadows, reshaped, writeShadows } from "./Shadow.ts"
-import { sizedAs, sizingOf, tokenIn } from "./Layers.ts"
+import { labelOf, sizedAs, sizingOf, tokenIn } from "./Layers.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
 import { FONT_FILES, fontStack } from "./Fonts.ts"
 import type { Layer } from "./Stage.ts"
@@ -993,7 +993,12 @@ export const Inspector = <M>(
 				"Name",
 				Input(h, { style: styles.control })
 					.key(`${layer.id}:name:${layer.name}`)
-					.attrs({ value: layer.name, disabled: locked ? "" : undefined })
+					// a layer with no name of its own goes by its words or its kind: say which
+					.attrs({
+						value: layer.name,
+						placeholder: labelOf(layer),
+						disabled: locked ? "" : undefined,
+					})
 					.on("change", ({ value }) => to.named(value.trim())),
 			),
 			layer.parent !== null &&
@@ -1043,7 +1048,9 @@ export const Inspector = <M>(
 					"Text",
 					Textarea(h, { style: styles.control })
 						.key(`${layer.id}:content:${layer.content}`)
-						.attrs({ rows: "3", value: layer.content, disabled: locked ? "" : undefined })
+						.attrs({ rows: "3", disabled: locked ? "" : undefined })
+						// a text area shows its value, not its value attribute
+						.value(layer.content)
 						.on("change", ({ value }) => to.wrote(value)),
 				),
 		),
