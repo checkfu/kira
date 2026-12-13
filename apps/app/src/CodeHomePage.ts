@@ -3,12 +3,15 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { branchOf } from "@kira/board/CodeSessions"
 import { codeSessionsOf } from "./Code.ts"
+import { askedFirst, carryOnOf, carryOnPreface } from "./CodeCarryOn.ts"
 import { DISPLAY, pullsBySession, rowOf } from "./CodeRows.ts"
 import { CodeFirstRun } from "./CodeFirstRun.ts"
 import { CodeModels } from "./CodeRun.ts"
-import { StartFrom, StartIssue, StartSession } from "./CodeStart.ts"
+import { StartAfter, StartFrom, StartIssue, StartSession } from "./CodeStart.ts"
 import {
+	CodeGet,
 	CodeReviews,
 	CodeSessions,
 	GetMe,
@@ -21,7 +24,7 @@ import { issueKey, numberOfKey } from "./Issue.ts"
 import { IssueGet } from "./kira/Issues.ts"
 import { prefixShown } from "./kira/Selectors.ts"
 import { nowOf, nowSource } from "./Now.ts"
-import { AppRoute, issueHref } from "./routes.ts"
+import { AppRoute, codeSessionHref, issueHref } from "./routes.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
@@ -75,9 +78,11 @@ export const CodeHome = Html.component({
 		/** The message it was to start from is gone: said above the field, which starts empty. */
 		gone: Schema.optional(Schema.Boolean),
 		/** What is gone, when it is not a message. */
-		goneWhat: Schema.optional(Schema.Literal("issue")),
+		goneWhat: Schema.optional(Schema.Literals(["issue", "session"])),
 		/** The issue it works on, when it is started from one. */
 		issue: Schema.optional(Schema.NullOr(StartIssue)),
+		/** The session it carries on, when it does. */
+		after: Schema.optional(Schema.NullOr(StartAfter)),
 	}),
 	reads: { now: nowSource },
 	model: Schema.Struct({ project: Schema.NullOr(Schema.String) }),
@@ -175,11 +180,18 @@ export const CodeHome = Html.component({
 							.children(
 								h.props.goneWhat === "issue"
 									? "That issue isn't there to work on: it may be archived or gone."
-									: "That message is gone, so there is nothing to start from.",
+									: h.props.goneWhat === "session"
+										? "That session isn't yours to carry on: only a session of your own on the agents' host, once it is over, can be."
+										: "That message is gone, so there is nothing to start from.",
 							),
 					StartSession(h, {
 						key: "start",
-						props: { project: model.project, from: h.props.from, issue: h.props.issue ?? null },
+						props: {
+							project: model.project,
+							from: h.props.from,
+							issue: h.props.issue ?? null,
+							after: h.props.after ?? null,
+						},
 						onEmit: only({
 							PickedProject: ({ project }) => CodeHomeMessage.PickedProject({ project }),
 							// its answer takes the person to the session
@@ -310,5 +322,81 @@ export const CodeFromIssue = Html.component({
 						},
 					},
 				})
+	},
+})
+
+/**
+ * Code's start, carrying on a session that is over: the session is read first, so the field
+ * holds what it was asked, on its project and its model, when it appears. One that cannot be
+ * carried on (not the caller's, on a machine, still going, or not there) starts from nothing,
+ * and says so.
+ */
+export const CodeAfter = Html.component({
+	name: "CodeAfter",
+	props: Schema.Struct({ id: Schema.String }),
+	model: Schema.Struct({}),
+	message: Schema.Never,
+	queries: {
+		me: { query: GetMe, args: () => ({}) },
+		detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) },
+		projects: { query: Projects, args: () => ({}) },
+	},
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => {
+		const gone = CodeHome(h, {
+			key: "home",
+			props: { project: null, from: null, gone: true, goneWhat: "session" },
+		})
+		if (AsyncResult.isFailure(h.queries.detail)) {
+			return gone
+		}
+		const found = Option.getOrUndefined(AsyncResult.value(h.queries.detail))
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+		// nothing until the session, its reader and the projects are read: the field takes its
+		// first words once, as it appears
+		if (found === undefined || me === undefined || !AsyncResult.isSuccess(h.queries.projects)) {
+			return h.div
+		}
+		const session = found.session
+		if (carryOnOf({ session, me: me.email })._tag === "None" || session.prompt === null) {
+			return gone
+		}
+		const prefix = prefixShown(h.queries.me)
+		const project = liveProjectsOf(h.queries.projects).find((each) => each.id === session.project)
+		const pull = found.pullRequests[0]
+		return CodeHome(h, {
+			key: "home",
+			props: {
+				// a project that is gone since is not one to start in
+				project: project?.id ?? null,
+				from: null,
+				// it goes on working on the issue the earlier one worked on
+				issue:
+					found.issue === null
+						? null
+						: {
+								id: found.issue.id,
+								key: issueKey(prefix, found.issue),
+								title: found.issue.title,
+								path: issueHref(prefix, found.issue),
+							},
+				after: {
+					id: session.id,
+					title: session.title,
+					path: codeSessionHref(session.id),
+					asked: askedFirst(session.prompt),
+					model: session.model,
+					preface: carryOnPreface({
+						id: session.id,
+						title: session.title,
+						endedWhy: session.endedWhy,
+						branch: project === undefined || project.repo === null ? null : branchOf(session.id),
+						pull: pull === undefined ? null : { number: pull.number, url: pull.url },
+					}),
+				},
+			},
+		})
 	},
 })

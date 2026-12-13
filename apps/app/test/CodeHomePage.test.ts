@@ -6,7 +6,8 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { CodeFromMessage, CodeHome } from "../src/CodeHomePage.ts"
+import { CodeAfter, CodeFromMessage, CodeHome } from "../src/CodeHomePage.ts"
+import { carriedFrom } from "../src/CodeCarryOn.ts"
 import { codeMachinesHref, codeSessionHref } from "../src/routes.ts"
 import { GetDoor } from "../src/settings/Door.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -359,5 +360,106 @@ describe("Code's home", () => {
 			yield* page.expect(HtmlLocator.role("textbox", { name: "Start a session" })).toExist()
 			yield* page.expect(HtmlLocator.role("heading", { name: "Getting started" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide([started.layer, door]), Effect.runPromise)
+	})
+})
+
+/** Code's start carrying on the session "code_one", as the shell draws it. */
+const After = Html.component({
+	name: "After",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => CodeAfter(h, { key: "page", props: { id: "code_one" } }),
+						}),
+				}),
+		}),
+})
+
+/** A session of this person's on the host, in the project "p1" with a repository, over or not. */
+const earlier = (owner: string, over: boolean) =>
+	world(
+		(board) => {
+			const bea = person(BEA, 2)
+			if (owner !== BEA) {
+				board.people.invite(owner, person(BEA, 1))
+				board.people.join(owner, "Ada", person(owner, 1))
+			}
+			board.projects.create({ id: "p1", title: "Launch" }, bea, "k1")
+			board.projects.edit("p1", "repo", null, "https://github.com/acme/web", bea, "k2")
+			board.code.host(
+				{
+					id: "code_one",
+					title: "Fix the login bug",
+					prompt: "Fix the login bug\nand the logout one",
+					model: "opus",
+					project: "p1",
+				},
+				person(owner, 3),
+				"s1",
+			)
+			board.code.attach("code_one", "cf_1", person(owner, 4), "a1")
+			if (over) {
+				board.code.finished("code_one", 5, "timed_out")
+			}
+		},
+		["sonnet", "opus"],
+	)
+describe("Carrying a session on from Code's home", () => {
+	const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
+
+	it("starts with what the earlier one was asked, on its project and model, and tells the new one of it", async () => {
+		const { board, layer } = earlier(BEA, true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(After, {})
+			yield* page.expect(prompt).toHaveValue("Fix the login bug\nand the logout one")
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Fix the login bug" }))
+				.toHaveAttribute("href", codeSessionHref("code_one"))
+			yield* page.expect(Locator.text("Opus")).toExist()
+			yield* page.keydown(prompt, "Enter")
+			yield* page.expect(prompt).toHaveValue("")
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+		const started = board.code
+			.list(BEA, {}, { take: 10 })
+			.entries.find((each) => each.id !== "code_one")
+		assert.isDefined(started)
+		assert.deepStrictEqual(
+			[started.project, started.model, started.machine, started.title],
+			["p1", "opus", null, "Fix the login bug"],
+		)
+		const asked = board.code.get(started.id)?.prompt ?? null
+		assert.strictEqual(
+			asked,
+			'Fix the login bug\nand the logout one\n\n---\nThis carries on from an earlier session, "Fix the login bug" (code_one), which ran out of time.\nIts work was on the branch kira/code_one. If that branch is on the repository, begin your own branch from it and go on from what is there. If it is not there, that work was never pushed and is gone: begin again from what is asked above.',
+		)
+		// which is how the new session's page finds the earlier one
+		assert.deepStrictEqual(carriedFrom(asked), { id: "code_one", title: "Fix the login bug" })
+	})
+
+	it("says so for a session that is not the person's to carry on, or is still going, and starts from nothing", async () => {
+		for (const { layer } of [earlier("ada@example.com", true), earlier(BEA, false)]) {
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(After, {})
+				yield* page
+					.expect(
+						Locator.text(
+							"That session isn't yours to carry on: only a session of your own on the agents' host, once it is over, can be.",
+						),
+					)
+					.toExist()
+				yield* page.expect(prompt).toHaveValue("")
+			}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+		}
 	})
 })

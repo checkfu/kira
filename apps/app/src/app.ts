@@ -15,7 +15,7 @@ import { SavedViewLinks } from "./SavedViews.ts"
 import { KIRA_WORDS } from "./words.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
-import { CodeFromIssue, CodeFromMessage, CodeHome } from "./CodeHomePage.ts"
+import { CodeAfter, CodeFromIssue, CodeFromMessage, CodeHome } from "./CodeHomePage.ts"
 import { CodeSessionPage } from "./CodeSessionPage.ts"
 import { ThreadsPage } from "./ThreadsPage.ts"
 import { AutomationPage } from "./AutomationPage.ts"
@@ -172,6 +172,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	CodeInProject: "code",
 	CodeFromMessage: "code",
 	CodeFromIssue: "code",
+	CodeAfter: "code",
 	CodeSession: "code",
 	CodeMachines: "code",
 	CodeReviews: "code",
@@ -317,6 +318,11 @@ export const app = createApp({
 					key: `code:issue:${route.params.key}`,
 					props: { key: route.params.key },
 				})
+			case "CodeAfter":
+				return CodeAfter(h, {
+					key: `code:after:${route.params.id}`,
+					props: { id: route.params.id },
+				})
 			case "CodeInProject":
 				return CodeHome(h, {
 					key: `code:${route.params.project}`,
@@ -439,7 +445,8 @@ export const app = createApp({
 									route._tag === "Code" ||
 									route._tag === "CodeInProject" ||
 									route._tag === "CodeFromMessage" ||
-									route._tag === "CodeFromIssue",
+									route._tag === "CodeFromIssue" ||
+									route._tag === "CodeAfter",
 								machines: route._tag === "CodeMachines",
 								reviews: route._tag === "CodeReviews",
 								errors: route._tag === "Errors" || route._tag === "Error",
