@@ -1,7 +1,7 @@
 import { Effect, Schema } from "effect"
 import { placeBetween } from "./Body.ts"
 import { apply, layersIn, pagesOf as pagesIn } from "./Canvas.ts"
-import type { Home, Op } from "./Canvas.ts"
+import type { Canvas, Home, Layer, Op } from "./Canvas.ts"
 import { fromHtml, pageHtml } from "./CanvasHtml.ts"
 import type { Drawn } from "./CanvasHtml.ts"
 import {
@@ -14,6 +14,7 @@ import {
 	opened,
 	pagesOf,
 	tokensOf,
+	versionOf,
 } from "./CanvasStore.ts"
 import { docType, SITTING } from "./Docs.ts"
 import type { Docs } from "./Docs.ts"
@@ -23,6 +24,7 @@ import { refusal } from "./Refused.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
+import { personOnly } from "./People.ts"
 
 /**
  * Design files: a row of docs whose kind is "design", with a canvas for a body. The row is
@@ -264,6 +266,95 @@ export const CanvasVersion = Schema.Struct({
 	shown: Schema.Boolean,
 })
 export type CanvasVersion = typeof CanvasVersion.Type
+
+/** An edit a bot made to a canvas, as the design page lists it for a person to look over. */
+export const AgentEdit = Schema.Struct({
+	/** its line of history: undoing it is undoing this */
+	seq: Schema.Int,
+	bot: Schema.String,
+	/** the person it worked for */
+	for: Schema.NullOr(Schema.String),
+	at: Schema.Int,
+	/** what it did to the layers, by name: "Added Hero and Card · changed Title" */
+	what: Schema.String,
+	/** something has undone it since */
+	undone: Schema.Boolean,
+})
+export type AgentEdit = typeof AgentEdit.Type
+
+/** How many of the bots' edits a person is shown at once, newest first. */
+export const AGENT_EDITS_SHOWN = 50
+
+/** How many layers each kind of change names before it says how many more. */
+const NAMED = 3
+
+/** A layer's own fields, compared one by one: nothing is drawn or written out to tell. */
+const FIELDS = [
+	"kind",
+	"page",
+	"parent",
+	"place",
+	"name",
+	"content",
+	"hidden",
+	"locked",
+	"component",
+	"master",
+] as const
+
+const sameLayer = (one: Layer, other: Layer) =>
+	FIELDS.every((field) => one[field] === other[field]) &&
+	one.styles.size === other.styles.size &&
+	[...one.styles].every(([prop, value]) => other.styles.get(prop) === value)
+
+/**
+ * What taking a canvas from one version to the next did to its layers, by name, in words: the
+ * layers added, deleted and changed. "An edit" when either version is no longer kept, or when
+ * only pages, tokens or fonts changed.
+ */
+export const editWords = (was: Canvas | undefined, now: Canvas | undefined): string => {
+	if (was === undefined || now === undefined) {
+		return "An edit"
+	}
+	const done = {
+		Added: [] as Array<string>,
+		Deleted: [] as Array<string>,
+		Changed: [] as Array<string>,
+	}
+	for (const after of now.layers.values()) {
+		const before = was.layers.get(after.id)
+		const name = after.name === "" ? after.kind : after.name
+		if (before === undefined || (before.deleted && !after.deleted)) {
+			if (!after.deleted) {
+				done.Added.push(name)
+			}
+		} else if (after.deleted && !before.deleted) {
+			done.Deleted.push(name)
+		} else if (!after.deleted && !sameLayer(before, after)) {
+			done.Changed.push(name)
+		}
+	}
+	const parts = Object.entries(done).flatMap(([verb, names]) => {
+		if (names.length === 0) {
+			return []
+		}
+		const shown = names.slice(0, NAMED)
+		const more = names.length - shown.length
+		const listed =
+			more > 0
+				? `${shown.join(", ")} and ${more} more`
+				: shown.length === 1
+					? shown.join("")
+					: `${shown.slice(0, -1).join(", ")} and ${shown.at(-1) ?? ""}`
+		return [{ verb, listed }]
+	})
+	if (parts.length === 0) {
+		return "An edit"
+	}
+	return parts
+		.map(({ verb, listed }, index) => `${index === 0 ? verb : verb.toLowerCase()} ${listed}`)
+		.join(" · ")
+}
 
 /** How many versions of a canvas are kept: an older line of its history can no longer be undone. */
 export const VERSIONS = 200
@@ -668,6 +759,75 @@ export const makeDesigns = (
 					records.edit("doc", id, "canvas", file.canvas, mark, actor, key)
 				}
 			}),
+
+		/**
+		 * The edits bots made to a canvas that a person has not marked seen, newest first: each
+		 * its line of history, so undoing one is the Undo of any line, part by part.
+		 */
+		agentEdits: (id: string, person: string): ReadonlyArray<AgentEdit> => {
+			const file = docs.get(id)
+			if (file === undefined || file.kind !== "design") {
+				throw refusal("NotFound")
+			}
+			const lines = rows(
+				sql,
+				Schema.Struct({
+					seq: Schema.Int,
+					bot: Schema.String,
+					for: Schema.NullOr(Schema.String),
+					at: Schema.Int,
+					was: Schema.NullOr(Schema.String),
+					now: Schema.NullOr(Schema.String),
+					undone: Schema.Int,
+				}),
+				`SELECT c.seq, c.by AS bot, c.on_behalf AS "for", c.at, c.was, c.now,
+					EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq) AS undone
+				FROM changes AS c
+				WHERE c.type = 'doc' AND c.record = ?1 AND c.field = 'canvas' AND c.kind = 'agent'
+					AND c.at > COALESCE((SELECT at FROM read_marks
+						WHERE person = ?2 AND subject_type = 'design_agents' AND subject = ?1), -1)
+				ORDER BY c.seq DESC LIMIT ?3`,
+				id,
+				person,
+				AGENT_EDITS_SHOWN,
+			)
+			// one line's `was` is often the next line's `now`: each kept version is read once
+			const read = new Map<number, Canvas | undefined>()
+			const version = (mark: string | null) => {
+				if (mark === null) {
+					return undefined
+				}
+				const at = Number(mark)
+				if (!read.has(at)) {
+					read.set(at, versionOf(sql, id, at))
+				}
+				return read.get(at)
+			}
+			return lines.map(({ was, now, undone, ...line }) => ({
+				...line,
+				undone: undone === 1,
+				what: editWords(version(was), version(now)),
+			}))
+		},
+
+		/**
+		 * A person has looked over a canvas's bot edits up to `at`, the newest they were shown:
+		 * those leave their list, and one made after stays. Their own state: no history, and it
+		 * never moves back.
+		 */
+		agentEditsSeen: (id: string, at: number, actor: Actor): void => {
+			personOnly("DesignAgentEditsSeen", actor)
+			if (docs.get(id) === undefined) {
+				throw refusal("NotFound")
+			}
+			sql.run(
+				`INSERT INTO read_marks (person, subject_type, subject, at) VALUES (?, 'design_agents', ?, ?)
+				ON CONFLICT (person, subject_type, subject) DO UPDATE SET at = MAX(at, excluded.at)`,
+				actor.by,
+				id,
+				at,
+			)
+		},
 
 		/** How many versions of a file's canvas are kept. */
 		versions: (id: string): number =>

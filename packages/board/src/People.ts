@@ -80,6 +80,7 @@ export const PERSON_ONLY = [
 	"ChatWithBot",
 	"Connection",
 	"Standing",
+	"DesignAgentEditsSeen",
 ] as const
 export type PersonOnly = (typeof PERSON_ONLY)[number]
 
