@@ -427,6 +427,34 @@ describe("the door", () => {
 		assert.strictEqual(moved.issue?.parent, null)
 	})
 
+	it("a key names its own issue, never another whose words hold the number", () => {
+		const { call, act, get } = door()
+		act({ command: "IssueFile", input: { title: "Top" }, key: "a" }, call)
+		act({ command: "IssueFile", input: { title: "Second" }, key: "b" }, call)
+		// newer issues whose words hold "1" and "2": a search for the number finds them too
+		act({ command: "IssueFile", input: { title: "Limit check 1" }, key: "c" }, call)
+		act({ command: "IssueFile", input: { title: "Retry 2 times" }, key: "d" }, call)
+		assert.strictEqual(get({ key: "KIR-1" }, call).issue?.title, "Top")
+		assert.strictEqual(get({ key: "2" }, call).issue?.title, "Second")
+		const posted = act(
+			{ command: "MessagePost", input: { issue: "KIR-1", body: "For the top one" }, key: "e" },
+			call,
+		)
+		assert.strictEqual(posted.done, "Posted on KIR-1")
+		assert.strictEqual(posted.issue?.key, "KIR-1")
+		const set = act(
+			{ command: "IssueSetStatus", input: { issue: "kir-2", status: "todo" }, key: "f" },
+			call,
+		)
+		assert.strictEqual(set.issue?.key, "KIR-2")
+		assert.strictEqual(get({ key: "KIR-2" }, call).issue?.status, "todo")
+		assert.strictEqual(get({ key: "KIR-4" }, call).issue?.status, "backlog")
+		assert.strictEqual(
+			tagOf(() => get({ key: "KIR-9" }, call)),
+			"NotFound",
+		)
+	})
+
 	it("posts in an issue's thread, replies, edits its own words, and get shows the thread", () => {
 		const { call, act, get } = door()
 		act({ command: "IssueFile", input: { title: "Top" }, key: "a" }, call)
