@@ -13,6 +13,7 @@ import {
 	DisconnectTool,
 	failureText,
 	GetMe,
+	People,
 	ReconnectTool,
 	SetToolPolicy,
 	StartConnection,
@@ -27,6 +28,7 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { peopleOf } from "../kira/Selectors.ts"
 import { loading, part } from "./parts.ts"
 import { StandingList } from "./StandingList.ts"
 
@@ -145,6 +147,7 @@ export const Connections = Html.component({
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
 		connections: { query: ConnectionsOf, args: () => ({}) },
 	},
 }).make({
@@ -227,6 +230,12 @@ export const Connections = Html.component({
 				? "The workspace"
 				: (bots.find((bot) => bot.id === owner)?.client ?? "A bot")
 		const connections = Option.getOrUndefined(AsyncResult.value(h.queries.connections))
+		const people = peopleOf(h.queries.people)
+		/** Whose own account it is, as the card says it: yours, or theirs by name. */
+		const ownWords = (ownAccount: string) =>
+			ownAccount === me?.email
+				? " · your own account"
+				: ` · ${people.find((person) => person.email === ownAccount)?.name ?? "someone else"}'s own account`
 		const owner = model.owner === "" ? (mine[0]?.id ?? "") : model.owner
 		const form = h.form
 			.attrs({ "aria-label": "Connect a server", ...sx(styles.form) })
@@ -291,6 +300,8 @@ export const Connections = Html.component({
 			)
 		const card = (connection: Connection) => {
 			const out = new Set(model.leftOut[connection.id] ?? [])
+			// someone's own account is theirs to change: anyone else sees it, and changes nothing
+			const theirs = connection.ownAccount !== null && connection.ownAccount !== me?.email
 			return h.li
 				.key(connection.id)
 				.attrs({ "aria-label": connection.server, ...sx(styles.card) })
@@ -301,7 +312,7 @@ export const Connections = Html.component({
 							h.span
 								.attrs(sx(styles.server))
 								.children(
-									`${connection.server} · ${nameOfOwner(connection.owner)}${connection.ownAccount === null ? "" : ` · ${connection.ownAccount}'s own account`}`,
+									`${connection.server} · ${nameOfOwner(connection.owner)}${connection.ownAccount === null ? "" : ownWords(connection.ownAccount)}`,
 								),
 							h.span.attrs(sx(styles.state)).children(STATE_WORDS[connection.state]),
 						),
@@ -309,7 +320,7 @@ export const Connections = Html.component({
 						? h.div.attrs({ hidden: "" })
 						: InlineNotice(h, { tone: "warning", text: connection.why }),
 					// a passing check waits for a person to read what it found and confirm it
-					connection.foundDigest === null
+					connection.foundDigest === null || theirs
 						? h.div.attrs({ hidden: "" })
 						: h.div.children(
 								h.p
@@ -359,33 +370,35 @@ export const Connections = Html.component({
 										.attrs(sx(styles.tool))
 										.children(
 											toolWords(h, tool),
-											Select(h, { size: "sm" })
-												.attrs({ "aria-label": `${tool.name}: each call` })
-												.value(tool.policy)
-												.on("change", ({ value }) =>
-													ConnectionsMessage.PickedPolicy({
-														connection: connection.id,
-														tool: tool.name,
-														was: tool.policy,
-														to: Schema.is(OutwardPolicy)(value) ? value : tool.policy,
-													}),
-												)
-												.children(
-													OutwardPolicy.literals.map((policy) =>
-														h.option
-															.key(policy)
-															.attrs({
-																value: policy,
-																selected: policy === tool.policy ? "" : undefined,
-															})
-															.children(POLICY_WORDS[policy]),
-													),
-												),
+											theirs
+												? h.span.attrs(sx(styles.state)).children(POLICY_WORDS[tool.policy])
+												: Select(h, { size: "sm" })
+														.attrs({ "aria-label": `${tool.name}: each call` })
+														.value(tool.policy)
+														.on("change", ({ value }) =>
+															ConnectionsMessage.PickedPolicy({
+																connection: connection.id,
+																tool: tool.name,
+																was: tool.policy,
+																to: Schema.is(OutwardPolicy)(value) ? value : tool.policy,
+															}),
+														)
+														.children(
+															OutwardPolicy.literals.map((policy) =>
+																h.option
+																	.key(policy)
+																	.attrs({
+																		value: policy,
+																		selected: policy === tool.policy ? "" : undefined,
+																	})
+																	.children(POLICY_WORDS[policy]),
+															),
+														),
 										),
 								),
 							),
 					// what may run without a yes: only on a working connection, for tools set to ask
-					connection.state === "working" && connection.tools.length > 0
+					connection.state === "working" && connection.tools.length > 0 && !theirs
 						? StandingList(h, {
 								key: `standing:${connection.id}`,
 								props: {
@@ -397,7 +410,7 @@ export const Connections = Html.component({
 								},
 							})
 						: h.div.attrs({ hidden: "" }),
-					connection.state === "disconnected"
+					connection.state === "disconnected" || theirs
 						? h.div.attrs({ hidden: "" })
 						: h.div.attrs(sx(styles.actions)).children(
 								connection.state === "broken"
