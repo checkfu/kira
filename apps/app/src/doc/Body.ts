@@ -178,7 +178,19 @@ const styles = stylex.create({
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
 	saved: { margin: 0, fontSize: text.base, color: color.muted, minHeight: "1.4em" },
 	// words two people changed: the notice, the other's words, and the choice
-	clash: { display: "flex", flexDirection: "column", gap: 8 },
+	// it stays in view while the doc scrolls under it: whoever is typing far down the page (on a
+	// phone, anywhere below the title) is the one it speaks to, and nothing of theirs is saved
+	// until they choose
+	clash: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 8,
+		position: "sticky",
+		top: 0,
+		zIndex: 1,
+		paddingBlock: 8,
+		backgroundColor: color.panel,
+	},
 	theirs: {
 		margin: 0,
 		paddingInlineStart: 12,
