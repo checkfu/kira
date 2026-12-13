@@ -45,6 +45,21 @@
         "webmcp-types": "0.2.1",
       },
     },
+    "apps/connector": {
+      "name": "@kira/connector",
+      "dependencies": {
+        "@effect/platform-node": "catalog:",
+        "@kira/wire": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "@kira/board": "workspace:*",
+        "@kira/server": "workspace:*",
+        "@types/node": "26.6.6",
+        "vitest": "catalog:",
+      },
+    },
     "apps/door": {
       "name": "@kira/door",
       "dependencies": {
@@ -386,6 +401,8 @@
     "@kira/app": ["@kira/app@workspace:apps/app"],
 
     "@kira/board": ["@kira/board@workspace:packages/board"],
+
+    "@kira/connector": ["@kira/connector@workspace:apps/connector"],
 
     "@kira/door": ["@kira/door@workspace:apps/door"],
 
