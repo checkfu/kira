@@ -85,7 +85,7 @@ const hers = () => {
 const home = () => {
 	const bots = hers()
 	return Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) =>
-		s.loaded("bots", bots).loaded("chats", []).expectMount(DialogFrame({})),
+		s.loaded("bots", bots).loaded("chats", []).loaded("connected", []).expectMount(DialogFrame({})),
 	)
 }
 const scene = (work: (s: Effect.Success<ReturnType<typeof home>>) => void) =>
@@ -95,6 +95,38 @@ const button = (name: string) => HtmlLocator.role("button", { name })
 const question = HtmlLocator.role("dialog", { name: "Remove Max?" })
 const field = HtmlLocator.role("textbox", { name: "Instructions" })
 const send = { _tag: "Sent", text: "What is stuck?", mode: null, queued: false } as const
+
+describe("what a bot remembers", () => {
+	const read = HtmlLocator.role("link", { name: "Read Max's memory" })
+
+	it("is linked from its page once it keeps any, and not before", () => {
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
+		board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+		const connected = (doc: string | null) =>
+			board.bots.of(BEA).map((bot) => ({ ...bot, memory: doc }))
+		assert.deepStrictEqual(
+			connected(null).map((bot) => bot.id),
+			[MAX],
+		)
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) => {
+					s.loaded("bots", board.hosted.of(BEA))
+						.loaded("chats", [])
+						.loaded("connected", connected(null))
+						.expectMount(DialogFrame({}))
+						.expect(read)
+						.toBeAbsent()
+						.loaded("connected", connected("memory_1"))
+						.expect(read)
+						.toHaveAttribute("href", "/doc/memory_1")
+				}),
+			),
+		)
+	})
+})
 
 describe("what the page is doing with its bot", () => {
 	it("asks before removing, and a cancel leaves the page as it was, asking nothing", () => {
