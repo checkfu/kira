@@ -15,6 +15,7 @@ import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { CheckfuError, sseOf } from "./Checkfu.ts"
 import { stand, standingAfter } from "./CodeRuns.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
+import { answeringFault } from "./Recover.ts"
 
 /**
  * What Code asks of a run on Checkfu, which is not the board's to answer:
@@ -169,7 +170,11 @@ export const makeCodeRoutes = (
 					Stream.map(sseOf),
 					Stream.encodeText,
 					// A stream that breaks ends the response; the screen reconnects after the last event.
-					Stream.catchCause(() => Stream.empty),
+					Stream.catchCause((cause) =>
+						Stream.fromEffect(Effect.logWarning(`code: the feed of ${id} broke`, cause)).pipe(
+							Stream.drain,
+						),
+					),
 				),
 				{
 					contentType: "text/event-stream",
@@ -266,14 +271,7 @@ export const makeCodeRoutes = (
 							),
 						),
 				}),
-				Effect.catchCause((cause) =>
-					Effect.succeed(
-						HttpServerResponse.jsonUnsafe(
-							{ error: "Code couldn't do that.", detail: String(cause).slice(0, 300) },
-							{ status: 500 },
-						),
-					),
-				),
+				answeringFault(`code: ${method} ${path} failed`, "Code couldn't do that."),
 			),
 		)
 }
