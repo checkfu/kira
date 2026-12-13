@@ -100,6 +100,8 @@ export const AppRoute = Route.union(
 		BotsImport: Route.make("/bots/import/:id", { params: { id: Schema.String } }),
 		BotsRefused: Route.make("/bots/refused"),
 		BotsConnected: Route.make("/bots/connected"),
+		// the outside servers a person gave their bots, and the tools on each
+		BotsConnections: Route.make("/bots/connections"),
 		// the bots that live in Kira: a person's own, one of them, and a chat with one
 		BotsYours: Route.make("/bots/yours"),
 		HostedBot: Route.make("/bots/yours/:id", { params: { id: Schema.String } }),

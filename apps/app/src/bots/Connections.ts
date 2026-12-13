@@ -1,0 +1,410 @@
+import { unseenWritten } from "@kira/board/Approvals"
+import type { Connection, FoundTool, Tool } from "@kira/board/Connections"
+import { OutwardPolicy, POLICY_WORDS } from "@kira/board/Outward"
+import { Command, Head, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import {
+	Bots,
+	ConfirmTools,
+	ConnectionsOf,
+	DisconnectTool,
+	failureText,
+	GetMe,
+	ReconnectTool,
+	SetToolPolicy,
+	StartConnection,
+} from "../Kira.ts"
+import type { Failure } from "../kira/Client.ts"
+import { text } from "../text.stylex.ts"
+import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
+import { FormField, Input, Select } from "../ui/uicontext/components/FormControls.ts"
+import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { localeSource } from "../ui/uicontext/components/Locale.ts"
+import { Switch } from "../ui/uicontext/components/Switch.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { loading, part } from "./parts.ts"
+
+// The outside servers a person gave their bots, and the tools on each. A server is checked before
+// anything is listed; its tools come in only once a person confirms them, reading each one's
+// description in full, with characters nobody can see written out. Each tool has the policy that
+// decides its calls. The words are the server's: shown as data.
+
+const ConnectionsMessage = UiSchema.TaggedEnum({
+	PickedOwner: { value: Schema.String },
+	TypedServer: { value: Schema.String },
+	ToggledOutside: { on: Schema.Boolean },
+	ClickedConnect: { owner: Schema.String },
+	ToggledTool: { connection: Schema.String, tool: Schema.String, on: Schema.Boolean },
+	ClickedConfirm: { connection: Schema.String, was: Schema.String },
+	PickedPolicy: {
+		connection: Schema.String,
+		tool: Schema.String,
+		was: OutwardPolicy,
+		to: OutwardPolicy,
+	},
+	ClickedReconnect: { connection: Schema.String },
+	ClickedDisconnect: { connection: Schema.String },
+	Settled: { error: Schema.NullOr(Schema.String), connected: Schema.Boolean },
+})
+
+const styles = stylex.create({
+	form: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 12,
+		padding: 16,
+		marginBlockEnd: 24,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: 8,
+		backgroundColor: color.panel,
+	},
+	title: { margin: 0, fontSize: text.base, fontWeight: 600, color: color.fg },
+	warn: { margin: 0, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
+	card: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 10,
+		padding: 16,
+		marginBlockEnd: 12,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: 8,
+	},
+	head: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 },
+	server: { fontSize: text.base, fontWeight: 600, color: color.fg, overflowWrap: "anywhere" },
+	state: { fontSize: text.base, color: color.muted, flexShrink: 0 },
+	tools: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 8,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+	},
+	tool: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
+	toolText: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0 },
+	toolName: { fontSize: text.base, fontWeight: 500, color: color.fg },
+	described: {
+		fontSize: text.base,
+		color: color.muted,
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
+	},
+	actions: { display: "flex", justifyContent: "flex-end", gap: 8 },
+})
+
+const STATE_WORDS: Readonly<Record<Connection["state"], string>> = {
+	checking: "Checking",
+	working: "Working",
+	broken: "Broken",
+	disconnected: "Disconnected",
+}
+
+/** A tool's name and what it says it does, in full, with what can't be seen written out. */
+const toolWords = <M>(h: Html.H<M>, tool: FoundTool | Tool) =>
+	h.div
+		.attrs(sx(styles.toolText))
+		.children(
+			h.span
+				.attrs(sx(styles.toolName))
+				.children(`${unseenWritten(tool.name)}${tool.readOnly ? " · only reads" : ""}`),
+			h.span.attrs(sx(styles.described)).children(unseenWritten(tool.description)),
+		)
+
+const settled = Command.match({
+	onSuccess: () => ConnectionsMessage.Settled({ error: null, connected: false }),
+	onFailure: (failure: typeof Failure.Type) =>
+		ConnectionsMessage.Settled({ error: failureText(failure), connected: false }),
+})
+
+export const Connections = Html.component({
+	name: "BotConnections",
+	reads: { locale: localeSource },
+	model: Schema.Struct({
+		owner: Schema.String,
+		server: Schema.String,
+		bringsOutside: Schema.Boolean,
+		/** the found tools a person left out, by connection */
+		leftOut: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+		busy: Schema.Boolean,
+		error: Schema.NullOr(Schema.String),
+	}),
+	message: ConnectionsMessage,
+	queries: {
+		me: { query: GetMe, args: () => ({}) },
+		bots: { query: Bots, args: () => ({}) },
+		connections: { query: ConnectionsOf, args: () => ({}) },
+	},
+}).make({
+	init: () => ({
+		owner: "",
+		server: "",
+		bringsOutside: true,
+		leftOut: {},
+		busy: false,
+		error: null,
+	}),
+	head: () => [Head.title("Connections")],
+	update: ($, message) =>
+		ConnectionsMessage.match(message, {
+			PickedOwner: ({ value }) => $.evolve({ owner: value }),
+			TypedServer: ({ value }) => $.evolve({ server: value }),
+			ToggledOutside: ({ on }) => $.evolve({ bringsOutside: on }),
+			ClickedConnect: ({ owner }) =>
+				$.model.busy || owner === "" || $.model.server.trim() === ""
+					? $.model
+					: $.evolve({ busy: true, error: null }).run(
+							StartConnection.make({
+								owner,
+								server: $.model.server.trim(),
+								bringsOutside: $.model.bringsOutside,
+							}).pipe(
+								Command.match({
+									onSuccess: () => ConnectionsMessage.Settled({ error: null, connected: true }),
+									onFailure: (failure: typeof Failure.Type) =>
+										ConnectionsMessage.Settled({ error: failureText(failure), connected: false }),
+								}),
+							),
+						),
+			ToggledTool: ({ connection, tool, on }) => {
+				const out = ($.model.leftOut[connection] ?? []).filter((name) => name !== tool)
+				return $.evolve({
+					leftOut: { ...$.model.leftOut, [connection]: on ? out : [...out, tool] },
+				})
+			},
+			ClickedConfirm: ({ connection, was }) => {
+				const found =
+					Option.getOrUndefined(AsyncResult.value($.queries.connections))?.find(
+						(each) => each.id === connection,
+					)?.found ?? []
+				const out = new Set($.model.leftOut[connection] ?? [])
+				return $.evolve({ busy: true, error: null }).run(
+					ConfirmTools.make({
+						id: connection,
+						was,
+						tools: found.map((tool) => tool.name).filter((name) => !out.has(name)),
+					}).pipe(settled),
+				)
+			},
+			PickedPolicy: ({ connection, tool, was, to }) =>
+				was === to
+					? $.model
+					: $.evolve({ busy: true, error: null }).run(
+							SetToolPolicy.make({ connection, tool, was, to }).pipe(settled),
+						),
+			ClickedReconnect: ({ connection }) =>
+				$.evolve({ busy: true, error: null }).run(
+					ReconnectTool.make({ id: connection }).pipe(settled),
+				),
+			ClickedDisconnect: ({ connection }) =>
+				$.evolve({ busy: true, error: null }).run(
+					DisconnectTool.make({ id: connection }).pipe(settled),
+				),
+			Settled: ({ error, connected }) =>
+				connected ? $.evolve({ busy: false, error, server: "" }) : $.evolve({ busy: false, error }),
+		}),
+	view: (h, model) => {
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
+		const mine = bots.filter((bot) => bot.owner === me?.email && bot.connected)
+		const nameOfOwner = (owner: string) =>
+			owner === "workspace"
+				? "The workspace"
+				: (bots.find((bot) => bot.id === owner)?.client ?? "A bot")
+		const connections = Option.getOrUndefined(AsyncResult.value(h.queries.connections))
+		const owner = model.owner === "" ? (mine[0]?.id ?? "") : model.owner
+		const form = h.form
+			.attrs({ "aria-label": "Connect a server", ...sx(styles.form) })
+			.on("submit", ConnectionsMessage.ClickedConnect({ owner }))
+			.children(
+				h.h2.attrs(sx(styles.title)).children("Connect a server"),
+				h.p
+					.attrs(sx(styles.warn))
+					.children(
+						"Calendars, inboxes and trackers carry text written by people outside Kira. Connecting a server to a bot shares its tools with everyone who can talk to that bot.",
+					),
+				mine.length === 0
+					? h.p
+							.attrs(sx(styles.warn))
+							.children("Connect or make a bot first: a server is given to a bot.")
+					: FormField(h, { id: "connection-owner", label: "Bot" }, (attrs) =>
+							Select(h, { size: "sm" })
+								.attrs(attrs)
+								.value(owner)
+								.on("change", ({ value }) => ConnectionsMessage.PickedOwner({ value }))
+								.children(
+									mine.map((bot) =>
+										h.option
+											.key(bot.id)
+											.attrs({ value: bot.id, selected: bot.id === owner ? "" : undefined })
+											.children(bot.client),
+									),
+								),
+						),
+				FormField(h, { id: "connection-server", label: "Server address" }, (attrs) =>
+					Input(h, { size: "sm" })
+						.attrs({ ...attrs, type: "url", placeholder: "https://tools.example.com/mcp" })
+						.value(model.server)
+						.on("input", ({ value }) => ConnectionsMessage.TypedServer({ value })),
+				),
+				Switch(h, {
+					label: "What it reads may carry words from outside",
+					checked: model.bringsOutside,
+					onToggle: (on) => ConnectionsMessage.ToggledOutside({ on }),
+				}),
+				h.div.attrs(sx(styles.actions)).children(
+					Button(h, { size: "sm" })
+						.attrs({
+							type: "submit",
+							disabled:
+								model.busy || mine.length === 0 || model.server.trim() === "" ? "" : undefined,
+						})
+						.children("Connect"),
+				),
+			)
+		const card = (connection: Connection) => {
+			const out = new Set(model.leftOut[connection.id] ?? [])
+			return h.li
+				.key(connection.id)
+				.attrs({ "aria-label": connection.server, ...sx(styles.card) })
+				.children(
+					h.div
+						.attrs(sx(styles.head))
+						.children(
+							h.span
+								.attrs(sx(styles.server))
+								.children(`${connection.server} · ${nameOfOwner(connection.owner)}`),
+							h.span.attrs(sx(styles.state)).children(STATE_WORDS[connection.state]),
+						),
+					connection.why === null
+						? h.div.attrs({ hidden: "" })
+						: InlineNotice(h, { tone: "warning", text: connection.why }),
+					// a passing check waits for a person to read what it found and confirm it
+					connection.foundDigest === null
+						? h.div.attrs({ hidden: "" })
+						: h.div.children(
+								h.p
+									.attrs(sx(styles.warn))
+									.children(
+										"The check found these tools. Read each one, and confirm the ones to list.",
+									),
+								h.ul.attrs({ "aria-label": "Found tools", ...sx(styles.tools) }).children(
+									connection.found.map((tool) =>
+										h.li
+											.key(tool.name)
+											.attrs(sx(styles.tool))
+											.children(
+												toolWords(h, tool),
+												Switch(h, {
+													label: `List ${tool.name}`,
+													checked: !out.has(tool.name),
+													onToggle: (on) =>
+														ConnectionsMessage.ToggledTool({
+															connection: connection.id,
+															tool: tool.name,
+															on,
+														}),
+												}),
+											),
+									),
+								),
+								h.div.attrs(sx(styles.actions)).children(
+									Button(h, { size: "sm" })
+										.attrs({ disabled: model.busy ? "" : undefined })
+										.on(
+											"click",
+											ConnectionsMessage.ClickedConfirm({
+												connection: connection.id,
+												was: connection.foundDigest,
+											}),
+										)
+										.children("Confirm tools"),
+								),
+							),
+					connection.tools.length === 0
+						? h.div.attrs({ hidden: "" })
+						: h.ul.attrs({ "aria-label": "Tools", ...sx(styles.tools) }).children(
+								connection.tools.map((tool) =>
+									h.li
+										.key(tool.name)
+										.attrs(sx(styles.tool))
+										.children(
+											toolWords(h, tool),
+											Select(h, { size: "sm" })
+												.attrs({ "aria-label": `${tool.name}: each call` })
+												.value(tool.policy)
+												.on("change", ({ value }) =>
+													ConnectionsMessage.PickedPolicy({
+														connection: connection.id,
+														tool: tool.name,
+														was: tool.policy,
+														to: Schema.is(OutwardPolicy)(value) ? value : tool.policy,
+													}),
+												)
+												.children(
+													OutwardPolicy.literals.map((policy) =>
+														h.option
+															.key(policy)
+															.attrs({
+																value: policy,
+																selected: policy === tool.policy ? "" : undefined,
+															})
+															.children(POLICY_WORDS[policy]),
+													),
+												),
+										),
+								),
+							),
+					connection.state === "disconnected"
+						? h.div.attrs({ hidden: "" })
+						: h.div.attrs(sx(styles.actions)).children(
+								connection.state === "broken"
+									? Button(h, { size: "sm", emphasis: "ghost" })
+											.attrs({ disabled: model.busy ? "" : undefined })
+											.on(
+												"click",
+												ConnectionsMessage.ClickedReconnect({ connection: connection.id }),
+											)
+											.children("Check again")
+									: h.span.attrs({ hidden: "" }),
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ disabled: model.busy ? "" : undefined })
+									.on("click", ConnectionsMessage.ClickedDisconnect({ connection: connection.id }))
+									.children("Disconnect"),
+							),
+				)
+		}
+		return Page(
+			h,
+			{ trail: [{ label: "Connections" }] },
+			PageColumn(
+				h,
+				{ style: part.body },
+				h.p
+					.attrs(sx(part.lede))
+					.children(
+						"Outside servers your bots may call, and the tools on each. Each tool's policy says whether a call goes out, waits for a person's yes, or is refused.",
+					),
+				form,
+				model.error === null
+					? h.div.attrs({ hidden: "" })
+					: InlineNotice(h, { tone: "danger", text: model.error }),
+				connections === undefined
+					? loading(h, h.queries.connections)
+					: connections.length === 0
+						? h.p.attrs(sx(part.empty)).children("No servers are connected yet.")
+						: h.ul
+								.attrs({ "aria-label": "Connections", ...sx(part.list) })
+								.children(connections.map(card)),
+			),
+		)
+	},
+})
