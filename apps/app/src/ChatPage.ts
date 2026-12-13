@@ -52,7 +52,12 @@ const styles = stylex.create({
 		flexDirection: "column",
 		gap: space.md,
 		padding: space.md,
-		inlineSize: "min(92vw, 300px)",
+		inlineSize: { default: "min(92vw, 300px)", "@media (max-width: 480px)": "auto" },
+		// on a phone its button is mid-header, so hung from it the popover runs off the side: it
+		// spans the screen there instead
+		// (the wide values are the placement's own, said again so the narrow ones can stand beside them)
+		insetInlineStart: { default: "auto", "@media (max-width: 480px)": space.sm },
+		insetInlineEnd: { default: "anchor(self-end)", "@media (max-width: 480px)": space.sm },
 	},
 	settings: { display: "flex", flexDirection: "column", gap: space.md },
 	about: { display: "flex", flexDirection: "column", gap: space.xs, minInlineSize: 0 },
