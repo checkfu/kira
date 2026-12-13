@@ -149,6 +149,84 @@ describe("the door's older revisions", () => {
 		}),
 	)
 
+	it.effect("is told only what is served, with tools any client's checks take", () =>
+		Effect.gen(function* () {
+			const { post } = yield* door
+			const opened = JSON.parse(
+				(yield* post({
+					jsonrpc: "2.0",
+					id: 1,
+					method: "initialize",
+					params: {
+						protocolVersion: "2025-11-25",
+						capabilities: {},
+						clientInfo: { name: "app", version: "1" },
+					},
+				})).body,
+			)
+			// logging/setLevel is gone from 2026 and never answered, so logging is not offered
+			assert.isUndefined(opened.result.capabilities.logging)
+			assert.isUndefined(opened.result.capabilities.completions)
+			const listed = JSON.parse(
+				(yield* post({ jsonrpc: "2.0", id: 2, method: "tools/list" }, OLD)).body,
+			)
+			const tools: ReadonlyArray<{ name: string; outputSchema?: { type?: string } }> =
+				listed.result.tools
+			// an output schema has an object root, or there is none
+			assert.deepStrictEqual(
+				tools.flatMap((tool) =>
+					tool.outputSchema !== undefined && tool.outputSchema.type !== "object" ? [tool.name] : [],
+				),
+				[],
+			)
+			assert.strictEqual(
+				tools.find((tool) => tool.name === "act_many")?.outputSchema?.type,
+				"object",
+			)
+			const many = JSON.parse(
+				(yield* post(
+					{
+						jsonrpc: "2.0",
+						id: 3,
+						method: "tools/call",
+						params: {
+							name: "act_many",
+							arguments: {
+								commands: [{ command: "IssueFile", input: { title: "Login fails" }, key: "m1" }],
+							},
+						},
+					},
+					OLD,
+				)).body,
+			)
+			// the lines as text, as before, and in structured content as the schema says
+			const lines = JSON.parse(many.result.content[0].text)
+			assert.strictEqual(lines[0].index, 0)
+			assert.deepStrictEqual(many.result.structuredContent, { lines })
+		}),
+	)
+
+	it.effect("a refusal by the door itself, such as of an origin, is answered as it said it", () =>
+		Effect.gen(function* () {
+			const { post } = yield* door
+			const opened = yield* post(
+				{
+					jsonrpc: "2.0",
+					id: 1,
+					method: "initialize",
+					params: {
+						protocolVersion: "2025-11-25",
+						capabilities: {},
+						clientInfo: { name: "app", version: "1" },
+					},
+				},
+				{ origin: "https://elsewhere.example" },
+			)
+			assert.strictEqual(opened.status, 403, opened.body)
+			assert.include(JSON.parse(opened.body).error.message, "is not allowed")
+		}),
+	)
+
 	it.effect(
 		"an app on 2025-11-25 that sends no version header after initialize is answered too",
 		() =>
