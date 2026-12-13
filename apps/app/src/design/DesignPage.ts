@@ -726,6 +726,8 @@ export const DesignPage = Html.component({
 		marquee: Schema.NullOr(Box),
 		/** where the layer being carried snapped, in the stage's pixels */
 		guides: Schema.Array(GuideLine),
+		/** the layers carried along with the one dragged, as they are drawn until let go */
+		carried: Schema.Array(GestureSchema),
 		/** the distances shown while alt is held over a layer, in the stage's pixels */
 		measures: Schema.Array(Schema.Struct({ ...GuideLine.fields, label: Schema.String })),
 		/** the drawing whose points are being moved, in its own units; null when none is */
@@ -812,6 +814,7 @@ export const DesignPage = Html.component({
 		marquee: null,
 		pathPoints: null,
 		guides: [],
+		carried: [],
 		measures: [],
 		camera: FIRST_VIEW,
 		error: null,
@@ -1279,7 +1282,26 @@ export const DesignPage = Html.component({
 			PickedPage: ({ page }) => $.evolve({ page, selected: null, camera: FIRST_VIEW }),
 			PickedLayer: ({ layer, shift }) => pick(layer, shift),
 			// a press on a part drawn inside an instance picks the instance
-			PressedLayer: ({ layer, shift }) => pick(layer === null ? null : ownerOf(layer), shift),
+			// a press on one of the layers picked together keeps them all, to be carried together
+			PressedLayer: ({ layer, shift }) => {
+				const owner = layer === null ? null : ownerOf(layer)
+				const group = [$.model.selected, ...alsoOf($.model)]
+				return !shift && owner !== null && group.length > 1 && group.includes(owner)
+					? $.evolve({
+							selected: owner,
+							also: {
+								with: owner,
+								layers: group.flatMap((each) => (each === null || each === owner ? [] : [each])),
+							},
+						})
+					: pick(owner, shift)
+			},
+			TappedLayer: ({ layer }) => {
+				const owner = ownerOf(layer)
+				return alsoOf($.model).length > 0 && $.model.selected === owner
+					? pick(owner, false)
+					: $.model
+			},
 			Marquee: ({ box }) => $.evolve({ marquee: box }),
 			Guided: ({ lines }) => $.evolve({ guides: [...lines] }),
 			Measuring: ({ lines }) => $.evolve({ measures: [...lines] }),
@@ -1937,28 +1959,56 @@ export const DesignPage = Html.component({
 				const zoom = $.model.camera.zoom
 				const left = Math.round(from.x + dx / zoom)
 				const top = Math.round(from.y + dy / zoom)
+				// the layers picked with it, placed by offsets in pixels and not locked, go as far
+				const along = ($.model.selected === layer ? alsoOf($.model) : []).flatMap((id) => {
+					const each = layers.find((one) => one.id === id)
+					const x = pixels(each?.styles.left)
+					const y = pixels(each?.styles.top)
+					const placed = each?.styles.position === "absolute" || each?.styles.position === "fixed"
+					return each === undefined ||
+						each.locked ||
+						!placed ||
+						id === layer ||
+						x === undefined ||
+						y === undefined
+						? []
+						: [
+								{
+									layer: id,
+									styles: {
+										left: `${Math.round(x + dx / zoom)}px`,
+										top: `${Math.round(y + dy / zoom)}px`,
+									},
+								},
+							]
+				})
 				if (phase !== "end") {
 					const gesture = { layer, styles: { left: `${left}px`, top: `${top}px` } }
-					return $.evolve({ gesture }).run(tell(gesture, $.model.aim))
+					return $.evolve({ gesture, carried: along }).run(tell(gesture, $.model.aim))
 				}
 				const was = layers.find((each) => each.id === layer)?.styles ?? {}
 				const placed = [
 					["left", `${left}px`],
 					["top", `${top}px`],
 				].filter(([prop, value]) => was[prop ?? ""] !== value)
-				return (
-					placed.length === 0
-						? $.evolve({})
-						: edit(
-								placed.map(([prop = "", value = ""]) => ({
-									_tag: "SetStyle" as const,
-									layer,
-									prop,
-									value,
-								})),
-							)
-				)
-					.evolve({ gesture: null })
+				const changes = [
+					...placed.map(([prop = "", value = ""]) => ({
+						_tag: "SetStyle" as const,
+						layer,
+						prop,
+						value,
+					})),
+					...along.flatMap((each) =>
+						Object.entries(each.styles).map(([prop, value]) => ({
+							_tag: "SetStyle" as const,
+							layer: each.layer,
+							prop,
+							value,
+						})),
+					),
+				]
+				return (changes.length === 0 ? $.evolve({}) : edit(changes))
+					.evolve({ gesture: null, carried: [] })
 					.run(...untold())
 			},
 			ToggledComponent: () =>
@@ -2073,7 +2123,13 @@ export const DesignPage = Html.component({
 			point.gesture === undefined || point.gesture === null ? [] : [point.gesture],
 		)
 		const layers = (canvas?.layers ?? [])
-			.map(gesturedBy(model.gesture === null ? theirs : [...theirs, model.gesture]))
+			.map(
+				gesturedBy([
+					...theirs,
+					...(model.gesture === null ? [] : [model.gesture]),
+					...model.carried,
+				]),
+			)
 			.map(sizedBy(sizing))
 			.map((layer) =>
 				tint !== null && layer.id === tint.layer && shared(layer, tint.props) === tint.was
