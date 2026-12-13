@@ -12,7 +12,13 @@ import { familyOf } from "../src/design/Fonts.ts"
 import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
 import { linkAt, presented } from "../src/design/Present.ts"
 import { computedOf } from "../src/design/Computed.ts"
-import { earlierShown, framedOnView, holderFor, widthFitted } from "../src/design/DesignPageRead.ts"
+import {
+	earlierShown,
+	framedOnView,
+	holderFor,
+	homeFor,
+	widthFitted,
+} from "../src/design/DesignPageRead.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
 import { drawingSrc, Track } from "../src/design/Stage.ts"
@@ -2050,6 +2056,55 @@ describe("a design file's page", () => {
 		const rectangle = layers.find((each) => each.name === "Rectangle")
 		assert.strictEqual(ellipse?.parent, "card")
 		assert.strictEqual(rectangle?.parent, "card")
+	})
+
+	it("puts a layer added by its tool where the person means, by what is picked and what is under the pointer", () => {
+		const screen = held("screen", "frame", null)
+		const other = held("other", "frame", null)
+		const shape = held("shape", "frame", "screen", { width: "120px" })
+		const words = held("words", "text", "screen")
+		const all = [screen, other, shape, words]
+		const byId = new Map(all.map((each) => [each.id, each]))
+		// what is picked, what the pointer is over (the stage says the frame), where it goes;
+		// undefined: on empty canvas, in a frame of its own
+		const rows: ReadonlyArray<readonly [string | null, string | null, string | undefined]> = [
+			[null, null, undefined],
+			[null, "screen", "screen"],
+			[null, "other", "other"],
+			// over a bare shape: beside it, in the frame it is in
+			[null, "shape", "screen"],
+			// what is picked decides first: it was chosen
+			["screen", null, "screen"],
+			["screen", "other", "screen"],
+			["words", null, "screen"],
+			["shape", "other", "screen"],
+		]
+		for (const [picked, over, home] of rows) {
+			assert.strictEqual(
+				homeFor(all, picked === null ? undefined : byId.get(picked), over),
+				home,
+				`${picked} ${over}`,
+			)
+		}
+	})
+
+	it("makes a text, a rectangle or an ellipse on empty canvas in a frame of its own, and shows their tools with nothing picked", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			for (const label of ["Add text", "Add rectangle", "Add ellipse"]) {
+				yield* page.expect(HtmlLocator.role("button", { name: label })).toExist()
+			}
+			yield* page.press("t")
+			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const live = read(board).filter((each) => !each.deleted)
+		const made = live.find((each) => each.kind === "text" && each.content === "Text")
+		const around = live.find((each) => each.id === made?.parent)
+		assert.strictEqual(around?.parent, null)
+		assert.strictEqual(around?.kind, "frame")
+		assert.strictEqual(around?.styles["width"], "fit-content")
 	})
 
 	it("says which frame a new layer goes in", () => {

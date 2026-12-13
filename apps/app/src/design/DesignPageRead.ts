@@ -113,6 +113,39 @@ export const STARTS = {
 	},
 } as const
 
+/**
+ * Where a layer added by its tool goes: into the frame picked (or the one holding the layer
+ * picked), else into the frame under the pointer; undefined when neither, on empty canvas, where
+ * only a frame may sit, so the new layer comes in a frame of its own.
+ */
+export const homeFor = (
+	layers: ReadonlyArray<Held>,
+	selected: Held | undefined,
+	over: string | null,
+): string | undefined =>
+	holderFor(layers, selected) ??
+	holderFor(
+		layers,
+		layers.find((each) => each.id === over && !each.deleted),
+	)
+
+/** What a frame made around a layer added on empty canvas starts as: as wide as what it holds. */
+export const AROUND = {
+	display: "flex",
+	"flex-direction": "column",
+	"row-gap": "8px",
+	"column-gap": "8px",
+	"padding-top": "16px",
+	"padding-right": "16px",
+	"padding-bottom": "16px",
+	"padding-left": "16px",
+	width: "fit-content",
+	"box-sizing": "border-box",
+	"background-color": "#ffffff",
+	color: "#111111",
+	"font-family": "Inter, system-ui, sans-serif",
+}
+
 /** The other layers picked with the selected one: none once another is selected. */
 export const alsoOf = (model: {
 	readonly selected: string | null
