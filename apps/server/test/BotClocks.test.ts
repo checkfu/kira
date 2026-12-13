@@ -509,4 +509,24 @@ describe("the clocks of bots that live in Kira", () => {
 				assert.strictEqual(board.hosted.chats(MAX, ADA)[0]?.standing, "idle")
 			}),
 	)
+
+	// as the answer clock does: a host that cannot be asked for half an hour is not asked for ever
+	it.effect(
+		"stops asking after a chat whose host could not be reached for as long as the answer clock waits",
+		() =>
+			Effect.gen(function* () {
+				const { board, rest, asked } = setUp(() =>
+					Effect.fail(new CheckfuError({ status: 503, message: "down" })),
+				)
+				board.hosted.startChat({ id: "chat_00000009", bot: MAX, text: "Hi" }, person(ADA, NINE))
+				board.hosted.attach("chat_00000009", "sess_9", NINE)
+				yield* rest.tend(NINE + GIVE_UP_AFTER)
+				assert.strictEqual(board.hosted.chats(MAX, ADA)[0]?.standing, "working")
+				yield* rest.tend(NINE + GIVE_UP_AFTER + ASK_EVERY)
+				// at rest as far as Kira can tell: its page, opened, asks the host itself
+				assert.strictEqual(board.hosted.chats(MAX, ADA)[0]?.standing, "idle")
+				assert.strictEqual(yield* rest.nextDue(NINE + GIVE_UP_AFTER + ASK_EVERY), null)
+				assert.strictEqual(asked.length, 2)
+			}),
+	)
 })

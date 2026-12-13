@@ -178,10 +178,11 @@ export const makeBotClocks = (
 								}),
 							),
 							// a run the host no longer has is at work on nothing; a host that cannot be
-							// reached is asked again
+							// reached is asked again, until it has waited as long as the answer clock waits:
+							// then the chat rests, and its page, opened, asks the host itself
 							Effect.catch((error) =>
 								Effect.sync(() => {
-									if (isGone(error)) {
+									if (isGone(error) || now - chat.movedAt > GIVE_UP_AFTER) {
 										board.hosted.stood(chat.chat, "idle", chat.movedAt)
 									}
 								}),
