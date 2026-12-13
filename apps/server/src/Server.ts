@@ -5,7 +5,7 @@ import type * as Effect from "effect/Effect"
 
 /**
  * The server as other Workers know it: its name and the methods they may call over a service
- * binding. Its making, which binds the workspace and the machines' objects, is in KiraServer.ts,
+ * binding. Its making, which binds the workspace, is in KiraServer.ts,
  * so a Worker that imports this hosts none of them; only the server does.
  */
 export class KiraServer extends Cloudflare.Worker<
