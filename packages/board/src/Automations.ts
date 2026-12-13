@@ -130,6 +130,106 @@ export const STEPS_RUN: ReadonlySet<StepKind> = new Set<StepKind>([
 	"end",
 ])
 
+/** A record's field an event trigger names. */
+const FieldName = Schema.String.check(Schema.isMaxLength(64))
+
+/** A value a field is compared with. */
+export const EventValue = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean, Schema.Null])
+
+/**
+ * Which change to a record starts an event trigger's run: its being made, a later change (to one
+ * field, or to any), or either. Absent, either: what every one saved before this meant.
+ */
+export const EventWhen = Schema.Union([
+	Schema.Struct({ kind: Schema.Literal("created") }),
+	Schema.Struct({ kind: Schema.Literal("changed"), field: Schema.optional(FieldName) }),
+	Schema.Struct({ kind: Schema.Literal("any") }),
+])
+export type EventWhen = typeof EventWhen.Type
+
+/**
+ * A condition on the record as it is after the change: a field is a value, or a list it keeps
+ * has, or hasn't, one. An issue's labels hold label ids: a label's name is taken when it is saved
+ * and kept as its id.
+ */
+export const EventCondition = Schema.Union([
+	Schema.Struct({ field: FieldName, is: EventValue }),
+	Schema.Struct({ field: FieldName, has: Schema.String.check(Schema.isMaxLength(200)) }),
+	Schema.Struct({ field: FieldName, hasNot: Schema.String.check(Schema.isMaxLength(200)) }),
+])
+export type EventCondition = typeof EventCondition.Type
+
+/** The most conditions an event trigger holds. */
+export const CONDITIONS_MOST = 20
+
+/** Every condition of an event trigger: its fields, each as "is", then its conditions. */
+export const conditionsOf = (trigger: {
+	readonly fields?: Readonly<Record<string, typeof EventValue.Type>> | undefined
+	readonly conditions?: ReadonlyArray<EventCondition> | undefined
+}): ReadonlyArray<EventCondition> => [
+	...Object.entries(trigger.fields ?? {}).map(([field, is]) => ({ field, is })),
+	...(trigger.conditions ?? []),
+]
+
+/** A list a record keeps: as JSON text in its row, or the list itself. */
+const listOf = (value: unknown): ReadonlyArray<unknown> => {
+	if (Array.isArray(value)) {
+		return value
+	}
+	if (typeof value !== "string") {
+		return []
+	}
+	try {
+		const read: unknown = JSON.parse(value)
+		return Array.isArray(read) ? read : []
+	} catch {
+		return []
+	}
+}
+
+/** A record's row as an event trigger reads it: each field's text, number or nothing. */
+export type EventRow = Readonly<Record<string, string | number | null>>
+
+/** A field's value as a change line gives it, as its row keeps it: a list as its JSON. */
+const asKept = (value: unknown): string | number | null =>
+	typeof value === "string" || typeof value === "number" || value === null
+		? value
+		: typeof value === "boolean"
+			? value
+				? 1
+				: 0
+			: JSON.stringify(value)
+
+/** Whether a record, as it is after a change, holds a condition. A yes or no is kept as 1 or 0. */
+export const holds = (record: EventRow | undefined, condition: EventCondition): boolean => {
+	const now = record?.[condition.field]
+	if ("is" in condition) {
+		return typeof condition.is === "boolean" ? now === (condition.is ? 1 : 0) : now === condition.is
+	}
+	if ("has" in condition) {
+		return listOf(now).includes(condition.has)
+	}
+	return !listOf(now).includes(condition.hasNot)
+}
+
+/**
+ * Whether a change of this field ("created" for a record being made) is one that starts its run.
+ * With none said, any change does, as every trigger saved before this.
+ */
+export const startsOn = (when: EventWhen | undefined, field: string): boolean => {
+	switch (when?.kind ?? "any") {
+		case "any":
+			return true
+		case "created":
+			return field === "created"
+		case "changed":
+			return (
+				field !== "created" &&
+				(when?.kind !== "changed" || when.field === undefined || when.field === field)
+			)
+	}
+}
+
 /** What starts a run. */
 export const Trigger = Schema.Union([
 	/** By hand: the caller picks the key. */
@@ -140,16 +240,19 @@ export const Trigger = Schema.Union([
 		cron: Schema.String.check(Schema.isMaxLength(100)),
 		timezone: Schema.String.check(Schema.isMaxLength(64)),
 	}),
-	/** Something happening in Kira: on a type of record, maybe in a project, maybe with field values. */
+	/**
+	 * Something happening in Kira: a change of one kind to a type of record, maybe in a project,
+	 * holding its conditions after it. `fields` are conditions of "is", as written before
+	 * `conditions` were.
+	 */
 	Schema.Struct({
 		kind: Schema.Literal("event"),
 		on: Schema.Literals(["issue", "project", "doc", "row", "message"]),
 		project: Schema.optional(Id),
-		fields: Schema.optional(
-			Schema.Record(
-				Schema.String,
-				Schema.Union([Schema.String, Schema.Finite, Schema.Boolean, Schema.Null]),
-			),
+		when: Schema.optional(EventWhen),
+		fields: Schema.optional(Schema.Record(Schema.String, EventValue)),
+		conditions: Schema.optional(
+			Schema.Array(EventCondition).check(Schema.isMaxLength(CONDITIONS_MOST)),
 		),
 	}),
 	/**
@@ -241,6 +344,8 @@ export interface Checking {
 	 * list (one value is never equal to it), or one value. Absent, not asked.
 	 */
 	readonly fieldOf?: (type: string, field: string) => "none" | "list" | "value"
+	/** Whether a label of this id stands, for a condition on an issue's labels; absent, not asked. */
+	readonly labelStands?: (id: string) => boolean
 }
 
 /** A record type with its article: "an issue", "a doc". */
@@ -256,6 +361,57 @@ export const NO_APPS =
  * cannot act. None is a draft that can. Connections and the tools each allows are checked here
  * once the board holds them.
  */
+/** Why an event trigger would never start: a field its record doesn't have, or a condition of the wrong kind for what is kept there. */
+const eventProblems = (
+	trigger: Extract<Trigger, { readonly kind: "event" }>,
+	checking: Checking,
+): ReadonlyArray<Problem> => {
+	const { fieldOf, labelStands } = checking
+	if (fieldOf === undefined) {
+		return []
+	}
+	const { on } = trigger
+	const problems: Array<Problem> = []
+	const never = (why: string) => problems.push({ step: null, why })
+	if (trigger.when?.kind === "changed" && trigger.when.field !== undefined) {
+		if (fieldOf(on, trigger.when.field) === "none") {
+			never(`It starts when ${trigger.when.field} changes, which isn't a field ${an(on)} has.`)
+		}
+	}
+	// SEEN: an issue is filed first and given its labels a moment later, in a change of its own
+	if (
+		trigger.when?.kind === "created" &&
+		on === "issue" &&
+		conditionsOf(trigger).some((condition) => condition.field === "labels")
+	) {
+		never(
+			"An issue gets its labels just after it is filed, in a change of their own, so a new one never has them yet: start it when its labels change instead.",
+		)
+	}
+	for (const condition of conditionsOf(trigger)) {
+		const { field } = condition
+		const kept = fieldOf(on, field)
+		if (kept === "none") {
+			never(`Its trigger asks for ${field}, which isn't a field ${an(on)} has, so it never starts.`)
+		} else if (kept === "list" && "is" in condition) {
+			never(
+				`Its trigger compares ${field} with one value, but ${an(on)} keeps a list there, so it never starts: ask whether it has the value.`,
+			)
+		} else if (kept === "value" && !("is" in condition)) {
+			never(
+				`Its trigger asks whether ${field} has a value, but ${an(on)} keeps one value there: ask whether it is the value.`,
+			)
+		} else if (on === "issue" && field === "labels" && labelStands !== undefined) {
+			const label =
+				"has" in condition ? condition.has : "hasNot" in condition ? condition.hasNot : ""
+			if (!labelStands(label)) {
+				never(`No label is called "${label}".`)
+			}
+		}
+	}
+	return problems
+}
+
 export const problemsOf = (definition: Definition, checking: Checking): ReadonlyArray<Problem> => {
 	const problems: Array<Problem> = []
 	const names = Object.keys(definition.steps)
@@ -286,22 +442,8 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 			})
 		}
 	}
-	if (definition.trigger.kind === "event" && checking.fieldOf !== undefined) {
-		const { on } = definition.trigger
-		for (const field of Object.keys(definition.trigger.fields ?? {})) {
-			const kept = checking.fieldOf(on, field)
-			if (kept === "none") {
-				problems.push({
-					step: null,
-					why: `Its trigger asks for ${field}, which isn't a field ${an(on)} has, so it never starts.`,
-				})
-			} else if (kept === "list") {
-				problems.push({
-					step: null,
-					why: `Its trigger compares ${field} with one value, but ${an(on)} keeps a list there, so it never starts. A condition over a list can't be said yet.`,
-				})
-			}
-		}
+	if (definition.trigger.kind === "event") {
+		problems.push(...eventProblems(definition.trigger, checking))
 	}
 	if (!checking.botReady(definition.bot)) {
 		problems.push({ step: null, why: "Its bot isn't connected, or is paused or reads only." })
@@ -1132,6 +1274,31 @@ export const makeAutomations = (
 			name,
 		)[0]?.value
 	const paused = (): boolean => settingOf(PAUSED_SETTING) === "1"
+	/** A label's id, from its id or its name, whatever its case; undefined for none standing. */
+	const labelIdOf = (label: string): string | undefined =>
+		rows(
+			sql,
+			Schema.Struct({ id: Schema.String }),
+			"SELECT id FROM labels WHERE archived = 0 AND (id = ? OR lower(name) = lower(?)) LIMIT 1",
+			label,
+			label,
+		)[0]?.id
+	/** A definition with each label an issue trigger names by name kept as its id, so a rename doesn't break it. */
+	const withLabelIds = (definition: Definition): Definition => {
+		const { trigger } = definition
+		if (trigger.kind !== "event" || trigger.on !== "issue" || trigger.conditions === undefined) {
+			return definition
+		}
+		const conditions = trigger.conditions.map((condition) => {
+			if (condition.field !== "labels" || "is" in condition) {
+				return condition
+			}
+			return "has" in condition
+				? { field: condition.field, has: labelIdOf(condition.has) ?? condition.has }
+				: { field: condition.field, hasNot: labelIdOf(condition.hasNot) ?? condition.hasNot }
+		})
+		return { ...definition, trigger: { ...trigger, conditions } }
+	}
 	/**
 	 * A run ends: when, how, and that it has. Every way a run ends comes through here, inside its
 	 * caller's one write, so no row is ever ended without a how or the reverse.
@@ -1307,7 +1474,7 @@ export const makeAutomations = (
 		saveDraft: (
 			id: string,
 			was: number,
-			definition: Definition,
+			asked: Definition,
 			actor: Actor,
 			key: string,
 		): DraftSaved => {
@@ -1316,12 +1483,13 @@ export const makeAutomations = (
 				if (automation.archived) {
 					throw refusal("Archived")
 				}
-				if (!Schema.is(Definition)(definition)) {
+				if (!Schema.is(Definition)(asked)) {
 					throw refusal("BadInput")
 				}
 				if (was !== automation.latest) {
 					throw refusal("Changed")
 				}
+				const definition = withLabelIds(asked)
 				const text = canonicalText(definition)
 				const digest = digestOf(text)
 				const problems = problemsOf(definition, {
@@ -1340,6 +1508,7 @@ export const makeAutomations = (
 						)[0]
 						return column === undefined ? "none" : column.dflt === "'[]'" ? "list" : "value"
 					},
+					labelStands: (label) => any(sql, "SELECT 1 FROM labels WHERE id = ?", label),
 				})
 				const number = automation.latest + 1
 				sql.run(
@@ -1534,18 +1703,32 @@ export const makeAutomations = (
 				if (trigger.project !== undefined && trigger.project !== project) {
 					return []
 				}
-				const fits = Object.entries(trigger.fields ?? {}).every(([field, value]) => {
-					const now = record?.[field]
-					return typeof value === "boolean" ? now === (value ? 1 : 0) : now === value
-				})
-				if (!fits) {
+				if (!startsOn(trigger.when, line.field)) {
 					return []
+				}
+				const conditions = conditionsOf(trigger)
+				if (!conditions.every((condition) => holds(record, condition))) {
+					return []
+				}
+				// a change of the field it waits on starts it only when that change makes it hold: a
+				// label taken off an issue that keeps the one asked for is no new reason to run
+				if (
+					trigger.when?.kind === "changed" &&
+					trigger.when.field === line.field &&
+					conditions.some((condition) => condition.field === line.field)
+				) {
+					const before = { ...record, [line.field]: asKept(line.was) }
+					if (conditions.every((condition) => holds(before, condition))) {
+						return []
+					}
 				}
 				return [
 					admit(
 						id,
 						{
-							key: `event:${line.key}:${line.field}`,
+							// one run for each change: an ask that writes several fields of a record at
+							// once writes them all at the same moment
+							key: `event:${line.type}:${line.record}:${line.actor.at}`,
 							cause: { kind: "event", type: line.type, record: line.record, field: line.field },
 							outside: line.actor.outside === true,
 						},

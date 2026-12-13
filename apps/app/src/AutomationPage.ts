@@ -1,9 +1,18 @@
 import * as stylex from "@stylexjs/stylex"
 import { AskedSaid, BUSY, ended, IDLE, withoutFailure } from "./Asked.ts"
-import type { AutomationVersion, Cause, Definition, Step, Trigger } from "@kira/board/Automations"
+import type {
+	AutomationVersion,
+	Cause,
+	Definition,
+	EventCondition,
+	EventWhen,
+	Step,
+	Trigger,
+} from "@kira/board/Automations"
 import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
 import {
 	an,
+	conditionsOf,
 	Backlog,
 	Definition as DefinitionSchema,
 	RETRY,
@@ -44,6 +53,7 @@ import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { CodeModels } from "./CodeRun.ts"
+import { LabelsOf } from "./kira/Labels.ts"
 import { GetDoor } from "./settings/Door.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -184,21 +194,61 @@ const valueWords = (value: string | number | boolean | null): string =>
 					? "no"
 					: String(value)
 
+type EventOn = Extract<Trigger, { readonly kind: "event" }>["on"]
+
+/** What being made is called for each type of record an event trigger is on. */
+const MADE = {
+	issue: "filed",
+	message: "posted",
+	row: "added",
+	doc: "made",
+	project: "made",
+} as const satisfies Record<EventOn, string>
+
+/** Which change of a record starts it: "When an issue is filed", "When an issue's labels change". */
+const whenWords = (on: EventOn, when: EventWhen | undefined): string => {
+	switch (when?.kind ?? "any") {
+		case "created":
+			return `When ${an(on)} is ${MADE[on]}`
+		case "changed":
+			return when?.kind === "changed" && when.field !== undefined
+				? `When ${an(on)}'s ${when.field} change${when.field.endsWith("s") ? "" : "s"}`
+				: `When ${an(on)} changes`
+		case "any":
+			return `When ${an(on)} is ${MADE[on]} or changes`
+	}
+}
+
+/** One condition as a person reads it: "it has the label Bug", "its priority is "urgent"". */
+const conditionWords = (condition: EventCondition, labelName: (id: string) => string): string => {
+	if ("is" in condition) {
+		return `its ${condition.field} is ${valueWords(condition.is)}`
+	}
+	const value = "has" in condition ? condition.has : condition.hasNot
+	const has = "has" in condition ? "has" : "hasn't"
+	return condition.field === "labels"
+		? `it ${has} the label ${labelName(value)}`
+		: `its ${condition.field} ${has} "${value}"`
+}
+
 /**
- * How a trigger reads, after "Starts:": every condition it holds, so a person reads what it waits
- * for. An event trigger starts on any change to a record of its type, not only a new one.
+ * How a trigger reads, after "Starts:": which change starts it and every condition it holds, so
+ * a person reads what it waits for. A label is said by its name.
  */
-export const triggerWords = (trigger: Trigger): string => {
+export const triggerWords = (
+	trigger: Trigger,
+	labelName: (id: string) => string = (id) => id,
+): string => {
 	switch (trigger.kind) {
 		case "manual":
 			return "Run by hand"
 		case "schedule":
 			return `${cronWords(trigger.cron)} (${trigger.timezone})`
 		case "event":
-			return `When ${an(trigger.on)} is added or changes${trigger.project === undefined ? "" : " in a project"}${
-				Object.keys(trigger.fields ?? {}).length === 0
+			return `${whenWords(trigger.on, trigger.when)}${trigger.project === undefined ? "" : " in a project"}${
+				conditionsOf(trigger).length === 0
 					? ""
-					: `, and its ${listed(Object.entries(trigger.fields ?? {}).map(([field, value]) => `${field} is ${valueWords(value)}`))}`
+					: `, if ${listed(conditionsOf(trigger).map((condition) => conditionWords(condition, labelName)))}`
 			}`
 		case "webhook":
 			return "When its webhook is called"
@@ -363,6 +413,8 @@ export const AutomationPage = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
+		// a trigger's labels are said by name; archived ones too, as an issue shows them
+		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 	},
 }).make({
 	init: () => ({
@@ -560,6 +612,8 @@ export const AutomationPage = Html.component({
 		}
 		const { automation, versions, outward, policies, runs, queueMatching: matching } = detail
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
+		const labels = Option.getOrElse(AsyncResult.value(h.queries.labels), () => [])
+		const labelName = (id: string) => labels.find((label) => label.id === id)?.name ?? id
 		const now = nowOf(h)
 		const latest: AutomationVersion | undefined = versions.find(
 			(version) => version.number === automation.latest,
@@ -696,7 +750,7 @@ export const AutomationPage = Html.component({
 									h.p
 										.attrs(sx(styles.note))
 										.children(
-											`Saved by ${nameOf(actors, latest.by)} ${ago(latest.at, now)} · ${triggerWords(latest.definition.trigger)} · at most ${money(latest.definition.budget)} a run`,
+											`Saved by ${nameOf(actors, latest.by)} ${ago(latest.at, now)} · ${triggerWords(latest.definition.trigger, labelName)} · at most ${money(latest.definition.budget)} a run`,
 										),
 									latest.problems.length > 0 &&
 										InlineNotice(h, {
@@ -712,7 +766,7 @@ export const AutomationPage = Html.component({
 										}),
 									h.p
 										.attrs(sx(styles.note))
-										.children(`Starts: ${triggerWords(latest.definition.trigger)}.`),
+										.children(`Starts: ${triggerWords(latest.definition.trigger, labelName)}.`),
 									latest.definition.budget === 0 &&
 										InlineNotice(h, {
 											tone: "warning",

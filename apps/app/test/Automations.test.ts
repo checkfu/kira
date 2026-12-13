@@ -351,6 +351,35 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says a trigger's label by its name", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(BEA, 2), "l1")
+			made.automations.create({ id: "a1", title: "First replies" }, person(BEA, 3), "a1")
+			made.automations.saveDraft(
+				"a1",
+				0,
+				{
+					...morning,
+					trigger: {
+						kind: "event",
+						on: "issue",
+						when: { kind: "changed", field: "labels" },
+						conditions: [{ field: "labels", has: "bug" }],
+					},
+				},
+				person(BEA, 4),
+				"d1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page
+				.expect(Locator.text("Starts: When an issue's labels change, if it has the label Bug."))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("starts a first draft from the page when there is none", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
@@ -674,12 +703,31 @@ describe("an automation's words", () => {
 	// SEEN: "When a issue changes" for a trigger waiting on a label, and "kira · act" for a post
 	it("says every condition a trigger holds, and what a step does and where", () => {
 		assert.strictEqual(
-			triggerWords({ kind: "event", on: "issue", fields: { labels: "bug", done: false } }),
-			'When an issue is added or changes, and its labels is "bug" and done is no',
+			triggerWords({ kind: "event", on: "issue", fields: { priority: "urgent", done: false } }),
+			'When an issue is filed or changes, if its priority is "urgent" and its done is no',
 		)
 		assert.strictEqual(
-			triggerWords({ kind: "event", on: "doc", project: "p1" }),
-			"When a doc is added or changes in a project",
+			triggerWords({ kind: "event", on: "doc", project: "p1", when: { kind: "created" } }),
+			"When a doc is made in a project",
+		)
+		assert.strictEqual(
+			triggerWords(
+				{
+					kind: "event",
+					on: "issue",
+					when: { kind: "changed", field: "labels" },
+					conditions: [
+						{ field: "labels", has: "l_bug" },
+						{ field: "labels", hasNot: "l_ui" },
+					],
+				},
+				(id) => (id === "l_bug" ? "Bug" : "Design"),
+			),
+			"When an issue's labels change, if it has the label Bug and it hasn't the label Design",
+		)
+		assert.strictEqual(
+			triggerWords({ kind: "event", on: "message", when: { kind: "changed" } }),
+			"When a message changes",
 		)
 		assert.strictEqual(
 			stepWords({
