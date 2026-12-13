@@ -320,6 +320,28 @@ export const SAY_WAITS = 60 * 60 * 1000
 /** Whom a change is for: the person, or the person an agent acts for. */
 const personOf = (actor: Actor): string => actor.for ?? actor.by
 
+/**
+ * A session's seat, when a bot started it from a message: that bot, the thread the message is in
+ * (its first message), and the person it is for. Null for a person's own, and for one asked in no
+ * message.
+ */
+const seatOf = (
+	sql: Sql,
+	actor: Actor,
+	askedIn: string | null,
+): { readonly askedBy: string; readonly thread: string } | null => {
+	if (askedIn === null || actor.kind !== "agent") {
+		return null
+	}
+	const [found] = rows(
+		sql,
+		Schema.Struct({ thread: Schema.String }),
+		"SELECT COALESCE(parent, id) AS thread FROM messages WHERE id = ?",
+		askedIn,
+	)
+	return found === undefined ? null : { askedBy: actor.by, thread: found.thread }
+}
+
 /** Only the person who started a session, or an agent acting for them, may change it. */
 const ownedBy = (owner: Value, actor: Actor) => {
 	if (owner !== personOf(actor)) {
@@ -331,7 +353,7 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 	name: "code_session",
 	table: "code_sessions",
 	fields: CodeSessionFields,
-	facts: ["terminal", "checkfu", "failure", "said", "unsent", "ended_why"],
+	facts: ["terminal", "checkfu", "failure", "said", "unsent", "ended_why", "asked_by", "thread"],
 	check: (field, value) => {
 		if (
 			field === "project" &&
@@ -382,6 +404,28 @@ export const makeCodeSessions = (
 			throw refusal("NotFound")
 		}
 		return session
+	}
+	/**
+	 * The session holding a seat now: not archived, not ended, not refused its start. A seat holds
+	 * one session at a time (OneSessionPerSeat): asked again there, the bot reaches that one.
+	 */
+	const seated = (actor: Actor, askedIn: string | null): CodeSession | undefined => {
+		const seat = seatOf(sql, actor, askedIn)
+		if (seat === null) {
+			return undefined
+		}
+		const [found] = rows(
+			sql,
+			Schema.Struct({ id: Schema.String }),
+			`SELECT id FROM code_sessions
+			WHERE thread = ? AND asked_by = ? AND owner = ? AND bot IS NULL AND archived = 0
+				AND state IS NOT 'ended' AND failure IS NULL AND start_failed IS NULL
+			ORDER BY created_at DESC, id DESC LIMIT 1`,
+			seat.thread,
+			seat.askedBy,
+			personOf(actor),
+		)
+		return found === undefined ? undefined : read(found.id)
 	}
 	/**
 	 * Whether something may be said to a session now, refused in words if not:
@@ -446,6 +490,8 @@ export const makeCodeSessions = (
 		)
 
 	return {
+		/** The session a bot asked in this message's thread for its person already holds, if any. */
+		seated,
 		/**
 		 * Starts a session in a terminal on one of the person's own machines.
 		 * Only a person, and only on a machine that is theirs and still stands.
@@ -476,12 +522,18 @@ export const makeCodeSessions = (
 						ownedBy(before.owner, actor)
 						return before.id
 					}
+					// asked again in a seat that holds a session: that one, not a second
+					const sitting = seated(actor, askedIn)
+					if (sitting !== undefined) {
+						return sitting.id
+					}
+					const seat = seatOf(sql, actor, askedIn)
 					const project = session.project ?? null
 					const prompt = session.prompt ?? null
 					type.check?.("project", project)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						// an agent's session is its person's: it runs on their machine, with their tools
 						personOf(actor),
@@ -491,6 +543,8 @@ export const makeCodeSessions = (
 						session.harness,
 						session.machine,
 						askedIn,
+						seat?.askedBy ?? null,
+						seat?.thread ?? null,
 						actor.at,
 						actor.at,
 					)
@@ -528,11 +582,17 @@ export const makeCodeSessions = (
 						ownedBy(before.owner, actor)
 						return before.id
 					}
+					// asked again in a seat that holds a session: that one, not a second
+					const sitting = seated(actor, askedIn)
+					if (sitting !== undefined) {
+						return sitting.id
+					}
+					const seat = seatOf(sql, actor, askedIn)
 					const project = session.project ?? null
 					type.check?.("project", project)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, issue, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						personOf(actor),
 						session.title,
@@ -541,6 +601,8 @@ export const makeCodeSessions = (
 						HOSTED_HARNESS,
 						session.model ?? null,
 						askedIn,
+						seat?.askedBy ?? null,
+						seat?.thread ?? null,
 						session.issue ?? null,
 						actor.at,
 						actor.at,

@@ -2435,6 +2435,42 @@ describe("the door: messages that name an agent", () => {
 			assert.strictEqual(sessions()[0]?.askedIn, null)
 		})
 
+		it("holds one session a seat: asked again in its thread, the bot reaches the one at work", () => {
+			const { board, call, act, say, sessions } = ready()
+			board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 9))
+			say("m1", `@${CLAUDE} fix the login bug`)
+			act(asking("m1"), call)
+			const [first] = sessions()
+			// a reply in the same thread, for the same person: no second session
+			board.messages.post(
+				{
+					id: "m2",
+					homeType: "channel",
+					home: "c1",
+					parent: "m1",
+					body: `@${CLAUDE} and the logout one`,
+				},
+				person(BEA, AT - 5),
+				"post:m2",
+			)
+			const again = act(asking("m2", "s2"), call)
+			assert.include(again.done, "Already working on this thread's ask")
+			assert.include(again.done, `/code/${first?.id}`)
+			assert.deepStrictEqual(
+				sessions().map((each) => each.id),
+				[first?.id],
+			)
+			// another thread is another seat
+			say("m3", `@${CLAUDE} look at the build`)
+			act(asking("m3", "s3"), call)
+			assert.strictEqual(sessions().length, 2)
+			// once the first leaves its seat, asking in its thread starts another
+			board.code.edit(first?.id ?? "", "archived", false, true, person(ADA, AT + 1), "arch")
+			act(asking("m2", "s4"), call)
+			assert.strictEqual(sessions().length, 2)
+			assert.strictEqual(board.code.list(null, { archived: true }, { take: 50 }).entries.length, 3)
+		})
+
 		it("goes with a backup, and a backup from before it was kept still restores", () => {
 			const { board, call, act, say, sessions } = ready()
 			board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 9))
