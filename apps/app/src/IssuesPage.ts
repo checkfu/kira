@@ -1,7 +1,7 @@
 import { listToolbar } from "./ListToolbar.ts"
 import { LIST_ROW } from "./Density.ts"
 import { REFUSALS } from "@kira/board/Refused"
-import { Command, Head, Router, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
@@ -35,7 +35,15 @@ import type { Writing } from "./NewIssue.ts"
 import { afterFiled, closedDraft, DraftSchema, NewIssueDialog, pick, writing } from "./NewIssue.ts"
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
 import type { PaletteState as PaletteStateType } from "./ActionsPalette.ts"
-import { ActionsPalette, openPalette, paletteEntries, PaletteState } from "./ActionsPalette.ts"
+import {
+	ActionsPalette,
+	openPalette,
+	labelsOf,
+	paletteEntries,
+	paletteRuns,
+	PaletteState,
+} from "./ActionsPalette.ts"
+import { CopyText } from "./Clipboard.ts"
 import { searchOf } from "./ListAddress.ts"
 import { DisplayMenu, groupingOf, orderingOf, readOf, shownOf } from "./ListDisplay.ts"
 import { ViewGrouping, ViewOrdering } from "@kira/board/Views"
@@ -92,6 +100,7 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	TypedPalette: { query: Schema.String },
 	MovedPalette: { highlight: Schema.Int },
 	ChosePalette: { id: Schema.String },
+	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	RequestedMore: {},
 	OpenedFilter: {},
@@ -207,7 +216,7 @@ const styles = stylex.create({
 
 const projectOf = (id: string | null) => (id === null ? null : id)
 
-export const IssuesPage = Html.component({
+const IssuesPageShown = Html.component({
 	name: "IssuesPage",
 	// the pieces' words: Kira's, from the shell
 	reads: { locale: localeSource },
@@ -412,6 +421,11 @@ export const IssuesPage = Html.component({
 			RequestedAction: ({ action, items }) =>
 				action === "actions" ? $.evolve({ palette: openPalette(items) }) : $.model,
 			ClosedPalette: () => $.evolve({ palette: null }),
+			CopySettled: ({ title, copied }) =>
+				$.send(
+					ToastProvider,
+					showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
+				),
 			TypedPalette: ({ query }) => palette({ query, highlight: 0 }),
 			MovedPalette: ({ highlight }) => palette({ highlight }),
 			ChosePalette: ({ id }) => {
@@ -425,6 +439,7 @@ export const IssuesPage = Html.component({
 					people(),
 					me(),
 					liveProjectsOf($.queries.projects),
+					labelsOf($.queries.labels),
 				).find((e) => e.id === id)
 				if (entry === undefined) {
 					return $.model
@@ -432,15 +447,21 @@ export const IssuesPage = Html.component({
 				if ("step" in entry.does) {
 					return palette({ step: entry.does.step, query: "", highlight: 0 })
 				}
-				const change = entry.does.change
-				const requests = loaded()
-					.filter((issue) => open.items.includes(issue.id))
-					// named by the row and by how many edits this page has made: the list of outcomes only grows
-					.map((shown) => ({ shown, request: `bulk:${shown.id}:${$.model.outcomes.length}` }))
+				const runs = paletteRuns(
+					entry.does,
+					loaded()
+						.filter((issue) => open.items.includes(issue.id))
+						// named by the row and by how many edits this page has made: the list of outcomes only grows
+						.map((shown) => ({ shown, request: `bulk:${shown.id}:${$.model.outcomes.length}` })),
+					prefixShown($.queries.me),
+				)
 				return $.evolve({
 					palette: null,
-					outcomes: (o) => [...o, ...requests.map(({ request }) => pending(request))],
-				}).run(...requests.map(({ shown, request }) => editIssue(request, shown, change)))
+					outcomes: (o) => [
+						...o,
+						...runs.flatMap(({ request }) => (request === null ? [] : [pending(request)])),
+					],
+				}).run(...runs.map(({ run }) => run))
 			},
 			RequestedEdit: ({ request, item, key, value }) => {
 				const change = changeOf(key, value)
@@ -702,6 +723,7 @@ export const IssuesPage = Html.component({
 							peopleOf(h.queries.people),
 							AsyncResult.isSuccess(h.queries.me) ? h.queries.me.value : undefined,
 							projects,
+							labelsOf(h.queries.labels),
 						),
 						{
 							closed: IssuesPageMessage.ClosedPalette(),
@@ -713,3 +735,6 @@ export const IssuesPage = Html.component({
 		)
 	},
 })
+
+/** The list, with the clipboard its copy commands use. */
+export const IssuesPage = IssuesPageShown.pipe(Component.provide(CopyText.layer))
