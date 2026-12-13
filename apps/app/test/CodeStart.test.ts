@@ -99,7 +99,9 @@ describe("starting a session", () => {
 				// no host is set up here: the home's Getting started says how, not a machine to connect
 				.loadFailed("models", "No host is set up.")
 				.expect(HtmlLocator.role("status"))
-				.toHaveText(/Sessions start once the agents' host is connected/u)
+				.toHaveText(
+					/^Sessions start once the agents' host is connected: whoever runs this workspace sets where it is and the key to it\.$/u,
+				)
 				.expect(HtmlLocator.role("region", { name: "Connect a machine" }))
 				.toBeAbsent()
 				.expect(Locator.text("herdr"))
