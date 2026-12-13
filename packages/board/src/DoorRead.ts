@@ -649,10 +649,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			}
 			return { code }
 		}
-		throw refusal(
-			"BadInput",
-			`get takes ${GET_TAKES}: give one.`,
-		)
+		throw refusal("BadInput", `get takes ${GET_TAKES}: give one.`)
 	}
 	return {
 		summaryOf,
