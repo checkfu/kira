@@ -191,6 +191,14 @@ const PreviewDelta = Schema.Struct({
 	}),
 })
 
+/** The name of the credential a bot's vault holds for the door. */
+const DOOR_CREDENTIAL = "Kira door"
+/** A credential a vault holds, as the host lists it: never its secret. */
+const HeldCredential = Schema.Struct({
+	id: Schema.String,
+	display_name: Schema.optional(Schema.NullOr(Schema.String)),
+})
+
 const StreamData = Schema.Union([PreviewStart, PreviewDelta, StoredEvent])
 const readStreamData = Schema.decodeUnknownOption(Schema.fromJsonString(StreamData))
 
@@ -948,19 +956,30 @@ export const makeCheckfu = (
 						}),
 					),
 				)
+				// Made again (its person tried again after a failure further on), the vault already
+				// holds a door credential with the key of the try before. The host refuses a second
+				// for the same address, so making another would fail every time: the one it holds is
+				// given the new key instead. The board keeps only the newest key's digest.
+				const held = (yield* all(`/v1/vaults/${vault.id}/credentials`, HeldCredential)).find(
+					(credential) => credential.display_name === DOOR_CREDENTIAL,
+				)
 				yield* json(
 					Created,
-					HttpClientRequest.post(`/v1/vaults/${vault.id}/credentials`).pipe(
-						HttpClientRequest.bodyJsonUnsafe({
-							display_name: "Kira door",
-							auth: {
-								type: "static_secret",
-								scope: { match: "exact", targets: [url] },
-								send: { type: "header", name: "Authorization", value: "Bearer {token}" },
-								token: key,
-							},
-						}),
-					),
+					held === undefined
+						? HttpClientRequest.post(`/v1/vaults/${vault.id}/credentials`).pipe(
+								HttpClientRequest.bodyJsonUnsafe({
+									display_name: DOOR_CREDENTIAL,
+									auth: {
+										type: "static_secret",
+										scope: { match: "exact", targets: [url] },
+										send: { type: "header", name: "Authorization", value: "Bearer {token}" },
+										token: key,
+									},
+								}),
+							)
+						: HttpClientRequest.post(`/v1/vaults/${vault.id}/credentials/${held.id}`).pipe(
+								HttpClientRequest.bodyJsonUnsafe({ token: key }),
+							),
 				)
 				const agent = yield* withTools((tools, doorOnly) =>
 					json(
