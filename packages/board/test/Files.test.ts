@@ -109,7 +109,10 @@ describe("files", () => {
 		files.attach("kept", "issue", "t", at(ADA, 11), "a")
 		refused("NotFound", () => files.attach("late", "issue", "t", at(ADA, 12 + HOUR), "b"))
 		assert.deepStrictEqual(files.sweep(10 + HOUR), ["blob-late"])
-		// each key is answered once
+		// answered again until its bytes are said to be deleted, then no more
+		assert.deepStrictEqual(files.sweep(11 + HOUR), ["blob-late"])
+		files.swept(["blob-late"])
+		files.swept(["blob-late"])
 		assert.deepStrictEqual(files.sweep(11 + HOUR), [])
 		assert.isUndefined(files.get("late"))
 		assert.strictEqual(files.get("kept")?.home, "t")
@@ -128,7 +131,7 @@ describe("files", () => {
 		files.abandon("m10")
 		files.begin(png("onIssue"), "blob-issue", at(ADA, 10))
 		files.attach("onIssue", "issue", "t", at(ADA, 11), "at")
-		made.files.sweep(12)
+		made.files.swept(made.files.sweep(12))
 		issues.edit("t", "archived", false, true, at(ADA, 20), "x")
 		issues.purge("t", at(ADA, 21), "p")
 		assert.isUndefined(files.get("onIssue"))

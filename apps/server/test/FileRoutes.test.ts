@@ -4,6 +4,7 @@ import type { Sql } from "@kira/board/Sql"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import { TestClock } from "effect/testing"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import type * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
@@ -112,6 +113,37 @@ describe("a file's bytes", () => {
 			assert.strictEqual(read.headers["content-security-policy"], "default-src 'none'; sandbox")
 			assert.strictEqual(read.headers["cache-control"], "private, no-store")
 		}),
+	)
+
+	it.effect(
+		"nothing points at are deleted the next time, when the bucket could not delete them",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				// an upload nobody attached, from long before now
+				board.files.begin(
+					{ id: "late", name: "late.png", kind: "image/png", size: 1, digest: "0".repeat(64) },
+					"blob-late",
+					person(ADA, 2),
+				)
+				const held = new Map([["blob-late", Buffer.from("x")]])
+				let down = true
+				const bucket = bucketOf(held)
+				const files = makeFileRoutes(board, {
+					...bucket,
+					delete: (keys) => (down ? Effect.fail("the bucket is down") : bucket.delete(keys)),
+				})
+				yield* TestClock.adjust("2 hours")
+				yield* files.sweep
+				// the bytes are still there, and so is the word that they are to go
+				assert.isTrue(held.has("blob-late"))
+				down = false
+				yield* files.sweep
+				assert.isFalse(held.has("blob-late"))
+				// deleted: the key is not handed over again
+				assert.deepStrictEqual(board.files.sweep(3 * 3_600_000), [])
+			}),
 	)
 
 	it.effect("that could run as a page are only ever downloaded", () =>
