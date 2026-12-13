@@ -1,0 +1,135 @@
+import * as stylex from "@stylexjs/stylex"
+import type { Html } from "effect/ui/html"
+import { withCodeChips } from "../CodeChips.ts"
+import { linkTo, messageLink, withLinks } from "../KeyLinks.ts"
+import { mentionRuns } from "../Mentions.ts"
+import type { Machines, TeamCodeSessions } from "../Kira.ts"
+import { Prose, proseViews } from "../ui/uicontext/components/Prose.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+
+// A message as its thread shows it: its Markdown drawn as elements (lists, bold, code, links,
+// quotes), each line break kept as typed, a mention as the person's name, an issue's key and a
+// Code session's address as links. A mention is stored as an address, which Markdown would read as
+// a mail link: each is set aside as a mark the parser leaves alone, and drawn back in its place.
+//
+// What anyone writes here, an outside agent too, never becomes markup or a fetch: raw HTML reads
+// as text, a link goes only to a page here or on the web (what KeyLinks allows any message), and
+// an image never loads from elsewhere: it is a link to the picture, in its words.
+
+/** A set-aside mention: its place among the message's mentions, between two private-use letters. */
+const MARK = /\uE000(\d+)\uE001/u
+const MARKS = /\uE000(\d+)\uE001/gu
+/** A picture written in Markdown, up to its address: `![words](`. */
+const PICTURE = /!\[([^\]\n]*)\]\(/gu
+
+const styles = stylex.create({
+	// a message reads at the conversation's size and rhythm, not prose's
+	said: { fontSize: "inherit", lineHeight: "inherit" },
+	// a line break is kept as typed, and a line runs the message's whole width
+	line: { margin: 0, whiteSpace: "pre-wrap" },
+	mention: {
+		paddingInline: 3,
+		borderRadius: 4,
+		color: color.accent,
+		backgroundColor: `color-mix(in srgb, ${color.accent} 12%, transparent)`,
+		fontWeight: 500,
+	},
+})
+
+export interface Speaker {
+	readonly email: string
+	readonly name: string
+}
+
+/** The stored message with each mention of a known person set aside, and those mentions in order. */
+export const setAside = (body: string, people: ReadonlyArray<Speaker>) => {
+	const runs = mentionRuns(body, people)
+	const mentions = runs.flatMap((run) => (run._tag === "Mention" ? [run] : []))
+	let at = -1
+	const text = runs
+		.map((run) => {
+			if (run._tag !== "Mention") {
+				return run.text
+			}
+			at += 1
+			return `\uE000${at}\uE001`
+		})
+		.join("")
+	return { text, mentions }
+}
+
+export const Said = <M>(
+	h: Html.H<M>,
+	body: string,
+	options: {
+		readonly people: ReadonlyArray<Speaker>
+		/** names the chips the message draws, unique on the page */
+		readonly key: string
+		/** the workspace's issue prefix, for its keys as links */
+		readonly prefix: string
+	},
+) => {
+	const { text, mentions } = setAside(body, options.people)
+	let piece = 0
+	const words = (value: string) =>
+		value.split(MARK).flatMap((part, at) => {
+			if (at % 2 === 1) {
+				const mention = mentions[Number(part)]
+				return mention === undefined
+					? []
+					: [
+							h.span
+								.attrs({ title: mention.email, ...sx(styles.mention) })
+								.children(`@${mention.name}`),
+						]
+			}
+			if (part === "") {
+				return []
+			}
+			piece += 1
+			// a Code session's or machine's address draws as a chip with its state
+			return [
+				h.span.children(
+					...withCodeChips(h, part, `${options.key}:${piece}`, (each) =>
+						withLinks(h, each, options.prefix),
+					),
+				),
+			]
+		})
+	// inside code a mention reads as its name, in the code's own letters
+	const named = (value: string) =>
+		value.replaceAll(MARKS, (_, at: string) => {
+			const mention = mentions[Number(at)]
+			return mention === undefined ? "" : `@${mention.name}`
+		})
+	const own = proseViews<M, Machines | TeamCodeSessions>()
+	return Prose<M, Machines | TeamCodeSessions>(h, text, {
+		style: styles.said,
+		views: {
+			Paragraph: (_h, _paragraph, content) =>
+				h.p.attrs({ dir: "auto", ...sx(styles.line) }).children(...content),
+			Text: (_h, node) => h.span.children(...words(node.value)),
+			InlineCode: (_h, code) =>
+				own.InlineCode?.(h, { ...code, value: named(code.value) }) ??
+				h.code.children(named(code.value)),
+			CodeBlock: (_h, block, at) =>
+				own.CodeBlock?.(h, { ...block, value: named(block.value) }, at) ??
+				h.pre.children(named(block.value)),
+			// a link goes where a message's links may, and no further: anything else stays its words
+			Link: (_h, link, content) => {
+				const to = linkTo(link.url)
+				return to === undefined ? h.span.children(...content) : messageLink(h, to, ...content)
+			},
+			// a picture never loads from elsewhere: it is a link to it, in its words
+			Image: (_h, image) => {
+				const to = linkTo(image.url)
+				const shown = named(image.alt) || image.url
+				return to === undefined ? h.span.children(shown) : messageLink(h, to, shown)
+			},
+		},
+		// text Markdown can't read (raw HTML) is words; a picture in it is a link too, without its "!"
+		plain: (plain) =>
+			h.span.attrs(sx(styles.line)).children(...words(plain.replaceAll(PICTURE, "[$1]("))),
+	})
+}

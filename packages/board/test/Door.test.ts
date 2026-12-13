@@ -681,6 +681,26 @@ describe("the door", () => {
 		assert.deepStrictEqual(search({ text: "safari", status: "open" }, call).messages, [])
 	})
 
+	it("answers a message's Markdown as it was typed: the app draws it, the door never does", () => {
+		const { act, call, search, get } = door()
+		act({ command: "IssueFile", input: { title: "Fix login" }, key: "f1" }, call)
+		const body = [
+			"Checklist for @ada@example.com:",
+			"- copy **review**",
+			"- the `pricing` page, see [the error](/error/e1)",
+			"<b>raw</b> [x](javascript:alert(1)) ![p](https://elsewhere.example/p.png)",
+		].join("\n")
+		act({ command: "MessagePost", input: { issue: "KIR-1", body }, key: "m1" }, call)
+		assert.deepStrictEqual(
+			search({ text: "pricing" }, call).messages.map((hit) => hit.said),
+			[body],
+		)
+		assert.deepStrictEqual(
+			(get({ key: "KIR-1" }, call).issue?.thread ?? []).map((message) => message.body),
+			[body],
+		)
+	})
+
 	it("posts an update for its person, shown as theirs via the agent, with the project's health", () => {
 		const { act, board, call, get, search } = door()
 		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 1), "k0")
