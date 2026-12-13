@@ -3,7 +3,8 @@ import { Mount } from "effect/ui"
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import { fileSrc } from "../doc/Pictures.ts"
 import * as stylex from "@stylexjs/stylex"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, font, leading, space, weight } from "../ui/uicontext/components/tokens.stylex.ts"
+import { Kbd } from "../ui/uicontext/components/Kbd.ts"
 import {
 	answerCanvas,
 	CanvasClipboard,
@@ -137,12 +138,13 @@ const styles = stylex.create({
 		maxHeight: { default: "calc(100% - 140px)", [NARROW]: "38%" },
 		overflow: "auto",
 	},
-	// a narrow screen: the tools take the bottom, so the steps go to the top, beside the zoom
+	// a narrow screen: the tools take the bottom, so the steps sit just above them at the end,
+	// under the thumb, and the top of the board stays clear
 	steps: {
 		position: "absolute",
-		insetBlockEnd: { default: 12, [NARROW]: "auto" },
-		insetBlockStart: { default: "auto", [NARROW]: 12 },
-		insetInlineStart: 12,
+		insetBlockEnd: { default: 12, [NARROW]: 80 },
+		insetInlineStart: { default: 12, [NARROW]: "auto" },
+		insetInlineEnd: { default: "auto", [NARROW]: 12 },
 	},
 	// what to do on a board with nothing on it: in its middle, and never in the pointer's way
 	empty: {
@@ -151,17 +153,27 @@ const styles = stylex.create({
 		insetInlineStart: "50%",
 		transform: "translate(-50%, -50%)",
 		margin: 0,
+		display: "grid",
+		gap: space.sm,
+		justifyItems: "center",
 		maxWidth: "min(26rem, calc(100% - 48px))",
 		textAlign: "center",
-		color: color.muted,
 		pointerEvents: "none",
 	},
-	// beside the tools; on a narrow screen beside the steps, at the top
+	emptyTitle: { margin: 0, color: color.fg, fontSize: font.base, fontWeight: weight.medium },
+	emptyHint: {
+		margin: 0,
+		color: color.muted,
+		fontSize: font.sm,
+		lineHeight: leading.body,
+		textWrap: "balance",
+	},
+	// beside the tools; a phone saves and copies pictures from File, and keeps the board clear
 	picture: {
 		position: "absolute",
 		insetBlockStart: 12,
-		insetInlineEnd: { default: 12, [NARROW]: "auto" },
-		insetInlineStart: { default: "auto", [NARROW]: 108 },
+		insetInlineEnd: 12,
+		display: { default: "flex", [NARROW]: "none" },
 	},
 })
 
@@ -185,6 +197,8 @@ export const Board = Html.component({
 		locked: Schema.Boolean,
 		/** a shape to pick and bring into view: its id, a colon, and a count that asks again */
 		shown: Schema.NullOr(Schema.String),
+		/** a picture asked for from outside the board, as `how:count`: a new one takes it */
+		picture: Schema.optional(Schema.NullOr(Schema.String)),
 		/** what the ids of shapes made here start with: this person's, on this page */
 		prefix: Schema.String,
 	}),
@@ -231,7 +245,13 @@ export const Board = Html.component({
 			? BoardMessage.Told()
 			: props.shown !== previous.shown && props.shown !== null
 				? BoardMessage.Shown({ id: props.shown.split(":")[0] ?? "" })
-				: undefined,
+				: props.picture !== previous.picture &&
+					  props.picture !== undefined &&
+					  props.picture !== null
+					? BoardMessage.ClickedPicture({
+							how: props.picture.startsWith("copied") ? "copied" : "saved",
+						})
+					: undefined,
 	update: ($, message) => {
 		const m = $.model
 		// a step taken: kept here, and said as what changed
@@ -504,9 +524,24 @@ export const Board = Html.component({
 				),
 				!locked &&
 					m.canvas.shapes.length === 0 &&
-					h.p.attrs(sx(styles.empty)).children(
-						// a phone's tools are at the bottom
-						`Nothing on this board yet. Pick a tool ${m.narrow === true ? "below" : "above"}, then drag on the board to draw.`,
+					h.div.attrs(sx(styles.empty)).children(
+						h.p.attrs(sx(styles.emptyTitle)).children("Nothing on this board yet"),
+						// a phone's tools are at the bottom, and it has no keys
+						m.narrow === true
+							? h.p
+									.attrs(sx(styles.emptyHint))
+									.children("Pick a tool below, then drag on the board to draw.")
+							: h.p
+									.attrs(sx(styles.emptyHint))
+									.children(
+										"Pick a tool above, or press ",
+										Kbd(h, "R", { size: "sm" }),
+										" ",
+										Kbd(h, "O", { size: "sm" }),
+										" ",
+										Kbd(h, "A", { size: "sm" }),
+										". Double-click to write.",
+									),
 					),
 				!locked &&
 					BoardToolbar(h, {

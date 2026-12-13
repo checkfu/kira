@@ -712,8 +712,9 @@ const styles = stylex.create({
 	// the level keeps one width from 10% to 999%, so the buttons beside it stay under a pointer
 	// that presses them again and again
 	zoomLevel: { display: "flex", justifyContent: "center", minInlineSize: "4.5rem", fontVariantNumeric: "tabular-nums" },
+	// on a canvas as narrow as a phone the level's menu zooms, and fingers pinch: the steps go
 	zoomButton: {
-		display: "grid",
+		display: { default: "grid", "@container (max-width: 560px)": "none" },
 		placeItems: "center",
 		width: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control },
 		height: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control },
