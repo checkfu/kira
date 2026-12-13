@@ -39,8 +39,17 @@ const styles = stylex.create({
 	inlineEndText: { gridColumn: "1" },
 	label: { fontWeight: weight.medium, fontSize: font.sm, color: color.fg },
 	// the label and a hint at the end of its line, such as a count of characters
-	labelRow: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: space.md, minInlineSize: 0 },
-	hint: { flexShrink: 0, fontSize: font.xs, color: color.muted, fontVariantNumeric: "tabular-nums" },
+	// on a narrow screen the hint drops under the label rather than past the field's edge
+	labelRow: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "baseline",
+		justifyContent: "space-between",
+		columnGap: space.md,
+		rowGap: space.xxs,
+		minInlineSize: 0,
+	},
+	hint: { flexShrink: 0, maxInlineSize: "100%", fontSize: font.xs, color: color.muted, fontVariantNumeric: "tabular-nums" },
 	hintOver: { color: color.danger },
 	mark: { marginInlineStart: space.xxs, color: color.danger, fontWeight: weight.medium },
 	optional: { marginInlineStart: space.xs, color: color.muted, fontWeight: weight.regular },
