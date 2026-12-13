@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { BotId } from "./Bots.ts"
+import { readable } from "./Channels.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import { emailOf } from "./People.ts"
@@ -155,9 +156,12 @@ export const makeBotWatches = (
 			JOIN channels c ON c.id = m.home AND c.archived = 0
 			WHERE m.home_type = 'channel' AND m.archived = 0 AND m.placeholder = 0
 				AND m.created_at > ? AND m.by = m.author AND m.body LIKE ? ESCAPE '\\'
+				-- what the bot may read: never a direct conversation, which no bot is in
+				AND ${readable.channel("c")}
 			ORDER BY m.created_at, m.id`,
 			found.seenAt,
 			likeOf(found.phrase),
+			found.bot,
 		)
 
 	/**

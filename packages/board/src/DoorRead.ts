@@ -99,19 +99,31 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			return via === undefined ? person : `${person} via ${via}`
 		}
 	}
-	/** Messages with these words, newest first, named as threads name people. */
-	const messagesWith = (words: string): ReadonlyArray<MessageHit> => {
+	/**
+	 * Messages with these words, newest first, named as threads name people: only what the agent's
+	 * person may read, so a direct conversation's only for one of its members.
+	 */
+	const messagesWith = (words: string, reader: string): ReadonlyArray<MessageHit> => {
 		const names = new Map(board.people.everyone(0).map((person) => [person.email, person.name]))
-		return board.messages.find(words, 50).map((message) => {
+		const nameOf = (email: string) => names.get(email) ?? email
+		return board.messages.find(words, 50, reader).map((message) => {
+			const direct = message.homeType === "channel" ? board.channels.get(message.home) : undefined
 			const person = names.get(message.author) ?? message.author
 			const via = message.by === message.author ? undefined : board.botName(message.by)
 			return {
 				in:
-					message.homeType === "channel"
-						? `# ${message.homeTitle}`
-						: message.homeNumber === null
-							? message.homeTitle
-							: keyOf(message.homeNumber),
+					direct?.direct === true
+						? `a direct conversation with ${
+								direct.members
+									.filter((each) => each !== reader)
+									.map(nameOf)
+									.join(", ") || "nobody else"
+							}`
+						: message.homeType === "channel"
+							? `# ${message.homeTitle}`
+							: message.homeNumber === null
+								? message.homeTitle
+								: keyOf(message.homeNumber),
 				id: message.id,
 				by: via === undefined ? person : `${person} via ${via}`,
 				said: message.body.length > 300 ? `${message.body.slice(0, 299)}…` : message.body,

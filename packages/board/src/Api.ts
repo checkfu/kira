@@ -79,7 +79,14 @@ import {
 	RowCard,
 	ROW_CARDS_A_READ,
 } from "./DataTables.ts"
-import { Channel, ChannelField, ChannelListed, NewChannel, ThreadMine } from "./Channels.ts"
+import {
+	Channel,
+	ChannelField,
+	ChannelListed,
+	NewChannel,
+	NewDirect,
+	ThreadMine,
+} from "./Channels.ts"
 import { Inbox, NoticeState, NotifySettings, SubjectType } from "./Notices.ts"
 import { ImportedUpdate, NewUpdate, Update, UpdateField } from "./Updates.ts"
 import {
@@ -1027,6 +1034,16 @@ export class ChannelGet extends Rpc.make("ChannelGet", {
 	error: Refused,
 }) {}
 
+/**
+ * Starts a direct conversation with the people named, or opens the one they have: one for each
+ * set of people, fixed when it starts. A person's alone; only its members read it.
+ */
+export class DirectStart extends Rpc.make("DirectStart", {
+	payload: { direct: NewDirect, key: Key },
+	success: Channel,
+	error: Refused,
+}) {}
+
 /** Makes a channel. A person's alone. */
 export class ChannelCreate extends Rpc.make("ChannelCreate", {
 	payload: { channel: NewChannel, key: Key },
@@ -1863,6 +1880,7 @@ export const Api = RpcGroup.make(
 	ProjectThreads,
 	ChannelGet,
 	ChannelCreate,
+	DirectStart,
 	ChannelEdit,
 	Connections,
 	ConnectionGet,

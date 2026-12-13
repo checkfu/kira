@@ -215,6 +215,7 @@ export const REACH = {
 	CodeHost: { act: ["CodeStart"] },
 	CodeRetry: { notYet: "trying a failed start again is its owner's, on the session's page" },
 	ChannelCreate: { person: "Channel" },
+	DirectStart: { person: "Channel" },
 	ChannelEdit: { person: "Channel" },
 	ChannelPurge: { person: "Channel" },
 	ChannelMute: { person: "Channel" },

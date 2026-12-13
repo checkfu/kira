@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { BotId, MAY_ACT_NOW } from "./Bots.ts"
+import { readable } from "./Channels.ts"
 import { namesAPerson } from "./Notices.ts"
 import type { Line } from "./Notices.ts"
 import { refusal } from "./Refused.ts"
@@ -61,12 +62,14 @@ export const makeBotMentions = (sql: Sql) => {
 			if (bot === actor.by) {
 				continue
 			}
+			// a bot hears only what it may read: never what is said in a direct conversation
 			sql.run(
 				`INSERT INTO bot_mentions (bot, message, at)
-				SELECT id, ?, ? FROM bots WHERE id = ? AND connected = 1
+				SELECT bots.id, messages.id, ? FROM bots JOIN messages ON messages.id = ?
+				WHERE bots.id = ? AND bots.connected = 1 AND ${readable.message("messages", "bots.id")}
 				ON CONFLICT DO NOTHING`,
-				message,
 				actor.at,
+				message,
 				bot,
 			)
 		}

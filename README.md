@@ -59,6 +59,8 @@ Before starting it, read what has merged since the last deploy. A change that sa
 
 Sign-in lets only `KIRA_OWNER_EMAIL` through. To let others reach the board, set `KIRA_ALLOW` (in `.env`, or as a repository variable for the workflow) to their addresses or `@domain`s, separated by commas, and deploy. That only opens sign-in: each person still joins by an invitation from Settings → Members, which lasts 7 days. Removing someone there ends their access, disconnects their bots and unassigns their work. Members are equals: everyone who joins can do all a member can, inviting and removing people included, so invite only people you would trust with the whole board.
 
+A direct conversation is private to its members among members: nobody else in the workspace, and no bot, reads it, finds it, or hears of it. It is not private from whoever runs the deployment: the backup they take from the bucket (`/api/dump`) and the database hold everything.
+
 ### Webhooks from outside
 
 An outside service cannot sign in, so it does not call the app, which is behind sign-in. It calls the door, the public address the deploy prints as `door` (on `workers.dev`, the app's address with `kira-app-` changed to `kira-door-`). Nothing is set up in Cloudflare for this.
@@ -119,7 +121,7 @@ A change to a record is one row in `changes` and one field in the record, writte
 
 ## Back up and restore
 
-Settings can download a backup: every table as one JSON file. It lists uploaded files but does not carry their bytes: those stay in the workspace's bucket. A workspace that holds nothing yet can be restored from one, on the screen you see before joining. That is also how a board moves to another deployment.
+Settings can download a backup: every table as one JSON file, leaving out the direct conversations the person taking it is not in. It lists uploaded files but does not carry their bytes: those stay in the workspace's bucket. A workspace that holds nothing yet can be restored from one, on the screen you see before joining. That is also how a board moves to another deployment.
 
 ## Check
 

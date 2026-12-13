@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { personOnly } from "./People.ts"
+import { mayReadHome, readable } from "./Channels.ts"
 import { refusal } from "./Refused.ts"
 import { any, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -27,6 +28,8 @@ export type SubjectType = typeof SubjectType.Type
  */
 export const NoticeReason = Schema.Literals([
 	"mention",
+	// said in a direct conversation: news to each of its other members
+	"direct",
 	"assigned",
 	"regressed",
 	// an automation turned itself off, or let triggers go: it says why in words
@@ -305,6 +308,24 @@ export const makeNotices = (sql: Sql) => {
 			if (message === undefined) {
 				return undefined
 			}
+			const directMembers = rows(
+				sql,
+				Schema.Struct({ person: Schema.String }),
+				`SELECT person FROM channel_members WHERE channel = ?
+					AND EXISTS (SELECT 1 FROM channels WHERE id = ? AND direct IS NOT NULL)`,
+				message.home,
+				message.home,
+			).map((row) => row.person)
+			if (message.home_type === "channel" && directMembers.length > 0) {
+				// a direct conversation is one conversation: whatever is said there is news to each of
+				// its other members, a reply as much as a first message
+				follow(message.author, "message", message.parent ?? record, line.actor.at, true)
+				return {
+					subject: ["channel", message.home],
+					source: ["message", record],
+					hear: directMembers.map((person) => ({ person, reason: "direct" as const })),
+				}
+			}
 			if (message.home_type === "channel") {
 				// A channel is many conversations: a post there is news to nobody but whom it
 				// mentions. Each top message is a thread of its own, followed by whoever
@@ -575,9 +596,16 @@ export const makeNotices = (sql: Sql) => {
 			return
 		}
 		retracted(line)
-		const told = concerns(line)
-		if (told === undefined) {
+		const found = concerns(line)
+		if (found === undefined) {
 			return
+		}
+		// nobody hears of what they may not read: a mention of someone outside a direct conversation
+		// tells them nothing, and adds them to nothing
+		const [subjectType, subject] = found.subject
+		const told = {
+			...found,
+			hear: found.hear.filter(({ person }) => mayReadHome(sql, subjectType, subject, person)),
 		}
 		const self = personOf(line.actor)
 		// one cause per person for a line: the strongest reason it gives them
@@ -780,7 +808,7 @@ export const makeNotices = (sql: Sql) => {
 		 * One person's inbox: their notices that still have a cause standing,
 		 * on an issue or project that isn't archived, newest first; done ones aren't in it.
 		 */
-		inbox: (person: string): Inbox => {
+		inbox: (person: string, reader = person): Inbox => {
 			const entries = rows(
 				sql,
 				InboxRow,
@@ -819,12 +847,15 @@ export const makeNotices = (sql: Sql) => {
 				LEFT JOIN messages ON last.source_type = 'message' AND messages.id = last.source
 				LEFT JOIN updates ON last.source_type = 'update' AND updates.id = last.source
 				LEFT JOIN suggestions ON last.source_type = 'suggestion' AND suggestions.id = last.source
-				WHERE n.person = ? AND n.state != 'done'
+				WHERE n.person = ?1 AND n.state != 'done'
+					-- a direct conversation's notices only while the person may read it
+					AND (channels.id IS NULL OR ${readable.channel("channels", "?2")})
 					AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, error_groups.archived, automations.archived, told_sessions.archived, 1 - subject_bots.connected) = 0
 				GROUP BY n.id
 				ORDER BY last.seq DESC
 				LIMIT ${INBOX_TAKE}`,
 				person,
+				reader,
 			).map((row) => ({ ...row, kind: "notice" as const, reason: RANK[row.reason] ?? "reply" }))
 			const unread = entries.filter((entry) => entry.state === "unread")
 			return {

@@ -49,7 +49,14 @@ import { dashboardType, makeDashboards } from "./Dashboards.ts"
 import { ask } from "./Questions.ts"
 import type { Question } from "./Questions.ts"
 import { makeViews, viewType } from "./Views.ts"
-import { channelType, makeChannels } from "./Channels.ts"
+import {
+	channelType,
+	makeChannels,
+	mayReadChange,
+	mayReadHome,
+	readable,
+	readerOf,
+} from "./Channels.ts"
 import { makeNotices } from "./Notices.ts"
 import { makeSuggestions, suggestionType } from "./Suggestions.ts"
 import { makeMessages, messageType } from "./Messages.ts"
@@ -275,6 +282,24 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const sessions = makeSessions(sql, records)
 	const undoGroups = makeUndoGroups(sql, records)
 	/**
+	 * Whether the reader may read a thread's home and what is said there, a message's, or a
+	 * file's where it is attached: the one rule in Channels.ts, asked of one place. Only a direct
+	 * conversation holds anything back. A home that is gone holds nothing to read.
+	 */
+	const readsHome = (homeType: string, home: string, reader: string): boolean => {
+		if (homeType === "message") {
+			const message = messages.get(home)
+			return message === undefined || mayReadHome(sql, message.homeType, message.home, reader)
+		}
+		if (homeType === "file") {
+			const file = files.get(home)
+			return file === undefined || file.homeType === null || file.home === null
+				? true
+				: readsHome(file.homeType, file.home, reader)
+		}
+		return mayReadHome(sql, homeType, home, reader)
+	}
+	/**
 	 * Puts back one change; see `Records.undo`. A doc's body that has moved on since the line
 	 * is undone block by block (`Docs.revert`): what the line did is put back where it still
 	 * stands, and `left` counts the blocks someone has changed since, left as they are.
@@ -296,6 +321,10 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				return before
 			}
 			const line = records.line(seq)
+			// a line the caller may not read is not there to undo
+			if (line !== undefined && !mayReadChange(sql, seq, readerOf(sql, actor))) {
+				throw refusal("NotFound")
+			}
 			if (
 				line?.type === "doc" &&
 				line.field === "body" &&
@@ -739,7 +768,11 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		 * One search over issues, projects, docs and messages. An issue's number
 		 * ("KIR-12", "12") finds that issue only; each kind gives at most `take`.
 		 */
-		search: (text: string, take: number) => {
+		mayReadHome: readsHome,
+		/** Who a call reads as, by the rule in Channels.ts. */
+		readerOf: (actor: Actor) => readerOf(sql, actor),
+
+		search: (text: string, take: number, reader: string) => {
 			const words = text.trim()
 			if (words === "") {
 				return { issues: [], projects: [], docs: [], messages: [] }
@@ -757,11 +790,13 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				projects: projects.list({ text: words }, { take }).entries,
 				// by their titles and their text; the newest first, as messages are
 				docs: docs.found(words).slice(0, take),
-				messages: messages.find(words, take),
+				// what the reader may read: a direct conversation's only for its members
+				messages: messages.find(words, take, reader),
 			}
 		},
 
-		backup: () => backup(sql),
+		/** The whole workspace; for a person, what they may read of it. */
+		backup: (reader?: string) => backup(sql, reader),
 		restore: (from: Backup) => restore(sql, from),
 
 		/** The record a command with this key touched, if one ran. */
@@ -777,7 +812,13 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		/** One change, by its number. */
 		line: records.line,
 		/** Changes after a position, everywhere or one caller's in a window. */
-		changesSince: records.since,
+		/** The workspace's history after a position, held back where the reader may not read it. */
+		changesSince: (
+			after: number | undefined,
+			take: number,
+			reader: string,
+			of?: { readonly by: string; readonly from: number; readonly until: number },
+		) => records.since(after, take, of, { where: readable.change("changes"), binds: [reader] }),
 		/**
 		 * What an issue or project shows as its activity: its own lines, and those
 		 * of the links it is an end of, in the order they were made.

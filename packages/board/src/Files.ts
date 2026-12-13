@@ -4,6 +4,7 @@ import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import { Id } from "./Values.ts"
+import { readable, readerOf } from "./Channels.ts"
 import type { Actor } from "./Values.ts"
 import type { HomeType } from "./Messages.ts"
 
@@ -282,7 +283,16 @@ export const makeFiles = (sql: Sql, records: Records) => {
 			if (
 				row === undefined ||
 				row.archived === 1 ||
-				(row.home === null && row.uploader !== actor.by)
+				(row.home === null && row.uploader !== actor.by) ||
+				// a file said in a direct conversation is its members' alone
+				(row.homeType === "message" &&
+					row.home !== null &&
+					!any(
+						sql,
+						`SELECT 1 FROM messages WHERE id = ? AND ${readable.message()}`,
+						row.home,
+						readerOf(sql, actor),
+					))
 			) {
 				throw refusal("NotFound")
 			}
