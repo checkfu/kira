@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
 import { refusal } from "./Refused.ts"
 import type { Shape } from "./Whiteboards.ts"
 
@@ -224,23 +224,109 @@ export const shapeFromDoor = (id: string, drawn: DoorShape): Shape => {
 	}
 }
 
+/** The kinds whose words are a label inside them, as the whiteboard keeps them: a shape and its text. */
+const OUTLINED: ReadonlySet<string> = new Set(["rect", "ellipse", "diamond"])
+
+/** Whether a shape of this kind holds its words as a label inside it. */
+export const holdsLabel = (kind: unknown): boolean => typeof kind === "string" && OUTLINED.has(kind)
+
+const Inked = Schema.Struct({
+	strokes: Schema.NonEmptyArray(Schema.Struct({ color: Schema.String })),
+})
+
+/** The color a shape is drawn in, if it has one. */
+export const inkOf = (shape: Shape): string | undefined =>
+	Option.getOrUndefined(Schema.decodeUnknownOption(Inked)(shape))?.strokes[0].color
+
+/** The id a drawn shape's label goes by. */
+export const labelId = (id: string) => `${id}-label`
+
+const num = (value: unknown) => (typeof value === "number" ? value : 0)
+
+/**
+ * The label inside an outlined shape, as the whiteboard makes one when a person types into a
+ * shape: a text inside it, centred, in the whiteboard's hand, in the shape's ink.
+ */
+export const labelFor = (shape: Shape, text: string, id: string, ink: string = INK): Shape => {
+	const line = Math.ceil(20 * 1.3)
+	const h = line * Math.max(1, text.split("\n").length)
+	return {
+		id,
+		kind: "text",
+		parent: String(shape["id"]),
+		name: "Label",
+		x: num(shape["x"]) + 8,
+		y: Math.round(num(shape["y"]) + num(shape["h"]) / 2 - h / 2),
+		w: Math.max(20, num(shape["w"]) - 16),
+		h,
+		text,
+		fills: paint(id, "f", ink),
+		font: { ...font(20, 1.3), align: "center" },
+	}
+}
+
+/**
+ * A shape an agent drew, as the whiteboard keeps it: a rect, ellipse or diamond's words become the
+ * label inside it, the way the whiteboard draws a shape's words.
+ */
+export const shapesFromDoor = (id: string, drawn: DoorShape): ReadonlyArray<Shape> => {
+	const { text: _, ...shape } = shapeFromDoor(id, drawn)
+	return !holdsLabel(drawn.kind) || drawn.text === undefined || drawn.text === ""
+		? [shapeFromDoor(id, drawn)]
+		: [shape, labelFor(shape, drawn.text, labelId(id), drawn.stroke)]
+}
+
 /** What an agent's change of a shape of this kind sets on it. */
 export const patchFromDoor = (id: string, kind: string, set: DoorShapeEdit): Shape =>
 	written(id, kind, set, false)
+
+/**
+ * Shapes as an agent draws them: a rect, ellipse or diamond holding one text reads as that shape
+ * with the text's words, and the label is not listed apart, as the whiteboard edits a box with one
+ * label as the box.
+ */
+const labelsFolded = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
+	const texts = new Map<string, Array<Shape>>()
+	for (const shape of shapes) {
+		const parent = shape["parent"]
+		if (shape["kind"] === "text" && typeof parent === "string") {
+			texts.set(parent, [...(texts.get(parent) ?? []), shape])
+		}
+	}
+	const folded = new Set<unknown>()
+	const read = shapes.map((shape) => {
+		const inside = texts.get(String(shape["id"])) ?? []
+		const label = inside[0]
+		if (
+			!holdsLabel(shape["kind"]) ||
+			inside.length !== 1 ||
+			label === undefined ||
+			typeof label["text"] !== "string"
+		) {
+			return shape
+		}
+		folded.add(label["id"])
+		return { ...shape, text: label["text"] }
+	})
+	return read.filter((shape) => !folded.has(shape["id"]))
+}
 
 /**
  * A whiteboard's shapes as a read answers them: as they are kept, the first of them, with any
  * field too long to read (a pen stroke's points, a picture held in its address) left out and
  * said so in its place.
  */
-export const shapesForDoor = (shapes: ReadonlyArray<Shape>) => ({
-	shapes: shapes.slice(0, READ_SHAPES).map((shape) =>
-		Object.fromEntries(
-			Object.entries(shape).map(([field, value]) => {
-				const length = JSON.stringify(value).length
-				return [field, length > READ_FIELD ? `(left out: ${length} characters)` : value]
-			}),
+export const shapesForDoor = (all: ReadonlyArray<Shape>) => {
+	const shapes = labelsFolded(all)
+	return {
+		shapes: shapes.slice(0, READ_SHAPES).map((shape) =>
+			Object.fromEntries(
+				Object.entries(shape).map(([field, value]) => {
+					const length = JSON.stringify(value).length
+					return [field, length > READ_FIELD ? `(left out: ${length} characters)` : value]
+				}),
+			),
 		),
-	),
-	more: Math.max(0, shapes.length - READ_SHAPES),
-})
+		more: Math.max(0, shapes.length - READ_SHAPES),
+	}
+}

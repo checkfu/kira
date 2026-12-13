@@ -6,8 +6,16 @@ import { checkTokenValue, TEXT_STYLE_PARTS, TOKEN_NAME } from "./Canvas.ts"
 import type { Op as CanvasOp } from "./Canvas.ts"
 import { readStyles } from "./CanvasHtml.ts"
 import { stemOf, TextStyleValue } from "./Designs.ts"
-import { isDoorKind, patchFromDoor, shapeFromDoor } from "./WhiteboardDoor.ts"
-import type { Shape } from "./Whiteboards.ts"
+import {
+	holdsLabel,
+	inkOf,
+	isDoorKind,
+	labelFor,
+	labelId,
+	patchFromDoor,
+	shapesFromDoor,
+} from "./WhiteboardDoor.ts"
+import type { Shape, WhiteboardChange } from "./Whiteboards.ts"
 import { refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
 import { dayOf as utcDayOf, undoLines } from "./Sessions.ts"
@@ -22,13 +30,16 @@ const titleOfPrompt = (prompt: string): string => {
 }
 
 /** The door's commands: what `act` runs, one case a command. */
-/** What a comment about a whiteboard's shape quotes: its words, else its name, else its kind. */
-const shapeSaid = (shape: Shape | undefined): string | undefined => {
+/**
+ * What a comment about a whiteboard's shape quotes: its words (a box's are the label inside it),
+ * else its name, else its kind.
+ */
+const shapeSaid = (shape: Shape | undefined, label?: Shape): string | undefined => {
 	if (shape === undefined) {
 		return undefined
 	}
-	const words =
-		typeof shape["text"] === "string" ? shape["text"].replaceAll(/\s+/gu, " ").trim() : ""
+	const said = typeof shape["text"] === "string" ? shape["text"] : label?.["text"]
+	const words = typeof said === "string" ? said.replaceAll(/\s+/gu, " ").trim() : ""
 	const name = typeof shape["name"] === "string" ? shape["name"].trim() : ""
 	return words !== "" ? words : name !== "" ? name : String(shape["kind"])
 }
@@ -75,6 +86,54 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			)
 		}
 		return doc
+	}
+	/** The label inside a shape of a whiteboard: the text it holds, if it holds one. */
+	const labelOf = (whiteboard: string, id: string): Shape | undefined =>
+		board.whiteboards
+			.inside(whiteboard, id)
+			.map((each) => board.whiteboards.shape(whiteboard, each))
+			.find((each): each is Shape => each?.["parent"] === id && each["kind"] === "text")
+	/**
+	 * A rect, ellipse or diamond's change, with the label inside it following: its words are set
+	 * on the label (made when there is none, taken away when they are emptied), and the label stays
+	 * in the middle of the shape when it moves or is resized.
+	 */
+	const labelChanges = (
+		whiteboard: string,
+		shape: Shape,
+		patch: Shape,
+	): ReadonlyArray<WhiteboardChange> => {
+		const { text, ...own } = patch
+		const id = String(shape["id"])
+		const changes: Array<WhiteboardChange> =
+			Object.keys(own).length === 0 ? [] : [{ _tag: "Patch", patches: [{ id, patch: own }] }]
+		const reshaped = ["x", "y", "w", "h"].some((field) => field in own)
+		if (text === undefined && !reshaped) {
+			return changes
+		}
+		const label = labelOf(whiteboard, id)
+		const now = { ...shape, ...own }
+		const ink = inkOf(now)
+		if (label === undefined) {
+			return typeof text === "string" && text !== ""
+				? [...changes, { _tag: "Create", shapes: [labelFor(now, text, labelId(id), ink)] }]
+				: changes
+		}
+		const labelled = String(label["id"])
+		if (text === "") {
+			return [...changes, { _tag: "Remove", ids: [labelled] }]
+		}
+		// its place and words; its look stays as it is
+		const {
+			id: _id,
+			kind: _kind,
+			parent: _parent,
+			name: _name,
+			fills: _fills,
+			font: _font,
+			...box
+		} = labelFor(now, typeof text === "string" ? text : String(label["text"] ?? ""), labelled)
+		return [...changes, { _tag: "Patch", patches: [{ id: labelled, patch: box }] }]
 	}
 	/** Changes one field of an issue the agent names by key. `was` left out is the field as it is now. */
 	const editIssue = (
@@ -297,7 +356,10 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					home.homeType !== "doc" || given.layer === undefined
 						? undefined
 						: home.doc.kind === "whiteboard"
-							? shapeSaid(board.whiteboards.shape(home.doc.id, given.layer))
+							? shapeSaid(
+									board.whiteboards.shape(home.doc.id, given.layer),
+									labelOf(home.doc.id, given.layer),
+								)
 							: board.designs.layerSaid(home.doc.id, given.layer)
 				if (given.layer !== undefined && said === undefined) {
 					throw refusal(
@@ -701,9 +763,11 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				const given = decode(Acts.WhiteboardDraw.input, input)
 				const whiteboard = findWhiteboard(given.whiteboard)
 				const stem = stemOf(key)
-				const shapes = given.shapes.map((shape, index) =>
-					shapeFromDoor(shape.id ?? `${stem}${index}`, shape),
+				// a shape's words are the label inside it, as the whiteboard draws them
+				const shapes = given.shapes.flatMap((shape, index) =>
+					shapesFromDoor(shape.id ?? `${stem}${index}`, shape),
 				)
+				const drawn = given.shapes.map((shape, index) => shape.id ?? `${stem}${index}`)
 				// a shape that is there is changed by WhiteboardEdit, never drawn over; the same
 				// call sent again is the step it already was
 				if (board.records.ran(key) === undefined) {
@@ -721,7 +785,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				}
 				board.whiteboards.change(whiteboard.id, [{ _tag: "Create", shapes }], call.actor, key)
 				return {
-					done: `Drew ${shapes.length} ${shapes.length === 1 ? "shape" : "shapes"} on ${whiteboard.title}: ${shapes.map((shape) => String(shape["id"])).join(", ")}`,
+					done: `Drew ${drawn.length} ${drawn.length === 1 ? "shape" : "shapes"} on ${whiteboard.title}: ${drawn.join(", ")}`,
 					doc: whiteboard.id,
 				}
 			}
@@ -745,7 +809,9 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				}
 				board.whiteboards.change(
 					whiteboard.id,
-					[{ _tag: "Patch", patches: [{ id: given.shape, patch }] }],
+					holdsLabel(kind)
+						? labelChanges(whiteboard.id, shape, patch)
+						: [{ _tag: "Patch", patches: [{ id: given.shape, patch }] }],
 					call.actor,
 					key,
 				)

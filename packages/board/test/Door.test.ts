@@ -1554,6 +1554,7 @@ describe("the door", () => {
 		const drew = act(draw, call)
 		assert.include(drew.done, "Drew 3 shapes on Flow: start, note, ")
 		const shapes = get({ doc: id }, call).doc?.shapes ?? []
+		// read back as drawn: the box with its words, its label not listed apart
 		assert.deepStrictEqual(
 			shapes.map((shape) => shape["kind"]),
 			["rect", "sticky", "arrow"],
@@ -1568,13 +1569,31 @@ describe("the door", () => {
 			y: 0,
 			w: 120,
 			h: 60,
-			text: "Start",
 			fills: [{ id: "start-f", color: "#EEEEFF" }],
+			text: "Start",
 			// what the screen gives a rectangle it draws itself
 			strokes: [{ id: "start-s", color: "#1E1E1E" }],
 			strokeWidth: 2,
 			dash: "solid",
 			radius: 8,
+		})
+		// kept, its words are the label inside it, as the screen makes one when a person types into a box
+		assert.deepInclude(board.whiteboards.shape(id, "start-label"), {
+			id: "start-label",
+			kind: "text",
+			parent: "start",
+			name: "Label",
+			x: 8,
+			y: 17,
+			w: 104,
+			h: 26,
+			text: "Start",
+			fills: [{ id: "start-label-f", color: "#1E1E1E" }],
+		})
+		assert.deepInclude(board.whiteboards.shape(id, "start-label")?.["font"], {
+			size: 20,
+			lineHeight: 1.3,
+			align: "center",
 		})
 		// a sticky note has its paper and its hand, an arrow its ink
 		assert.deepStrictEqual(
@@ -1602,11 +1621,44 @@ describe("the door", () => {
 		const edit = (shape: string, set: DoorShapeEdit, key: string) =>
 			act({ command: "WhiteboardEdit", input: { whiteboard: id, shape, set }, key }, call)
 		edit("start", { x: 10, fill: "#FFEEDD", name: "Begin" }, "e")
-		const start = get({ doc: id }, call).doc?.shapes?.[0] ?? {}
+		const read = (shape: string) =>
+			get({ doc: id }, call).doc?.shapes?.find((each) => each["id"] === shape) ?? {}
+		const start = read("start")
 		assert.deepStrictEqual(
 			[start["x"], start["y"], start["name"], start["text"], start["fills"]],
 			[10, 0, "Begin", "Start", [{ id: "start-f", color: "#FFEEDD" }]],
 		)
+		const row = (shape: string) => board.whiteboards.shape(id, shape) ?? {}
+		// the label stays in the middle of the shape it is in
+		assert.deepInclude(row("start-label"), { x: 18, y: 17, text: "Start" })
+		// a shape's words are its label's: changed there, kept in the middle when it grows
+		edit("start", { text: "Begin here", h: 100 }, "et")
+		assert.deepInclude(row("start-label"), { x: 18, y: 37, text: "Begin here" })
+		assert.isUndefined(row("start")["text"])
+		assert.strictEqual(read("start")["text"], "Begin here")
+		// emptied, the label goes; given again, it comes back
+		edit("start", { text: "" }, "et2")
+		assert.deepStrictEqual(row("start-label"), {})
+		assert.isUndefined(read("start")["text"])
+		edit("start", { text: "Start" }, "et3")
+		assert.deepInclude(row("start-label"), { parent: "start", text: "Start", y: 37 })
+		// a box taken off takes its label; brought back by Undo, both come back
+		act(
+			{
+				command: "WhiteboardDraw",
+				input: {
+					whiteboard: id,
+					shapes: [{ id: "tmp", kind: "diamond", x: 0, y: 200, w: 80, h: 80, text: "Hm" }],
+				},
+				key: "lt",
+			},
+			call,
+		)
+		act(
+			{ command: "WhiteboardRemove", input: { whiteboard: id, shapes: ["tmp"] }, key: "lt2" },
+			call,
+		)
+		assert.deepStrictEqual([row("tmp"), row("tmp-label")], [{}, {}])
 		// a shape is placed by its box, a line by its ends
 		assert.strictEqual(refusedBy(() => edit(String(arrow["id"]), { x: 5 }, "e2"))?.tag, "BadInput")
 		assert.strictEqual(
