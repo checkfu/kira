@@ -338,9 +338,14 @@ export const StartSession = Html.component({
 			}
 			// sessions run on the agents' host: until it is connected there is nothing to start
 			if (machine === undefined) {
-				return h.p
-					.attrs({ role: "status", ...sx(styles.note) })
-					.children("Sessions start once the agents' host is connected: see Getting started.")
+				return (
+					h.p
+						.attrs({ role: "status", ...sx(styles.note) })
+						// said whole here: the first-run checklist it once pointed at shows only before a first session
+						.children(
+							"Sessions start once the agents' host is connected: whoever runs this workspace sets where it is and the key to it.",
+						)
+				)
 			}
 			const from = h.props.from
 			return h.div.children(
