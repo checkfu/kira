@@ -526,6 +526,50 @@ export const HOOK_OVERLAP = 10 * 60 * 1000
 /** How a run ended. Over its budget counts as failed. */
 export type EndedHow = "done" | "failed" | "stopped" | "over_budget"
 
+/**
+ * Where a run is, each state its own variant, read off its columns here and nowhere else.
+ *
+ * - Queued: admitted, not yet taken by Checkfu.
+ * - Running, or Waiting at a step (`on`) for a person or a time.
+ * - Stopping: a person stopped it while it was going; Checkfu is being told, and it ends stopped.
+ * - Ended, and how. A run that ended keeps who stopped it, but it is over: it reads Ended.
+ */
+export type RunLife =
+	| { readonly _tag: "Queued" }
+	| { readonly _tag: "Running" }
+	| { readonly _tag: "Waiting"; readonly on: string | null }
+	| { readonly _tag: "Stopping"; readonly by: string }
+	| { readonly _tag: "Ended"; readonly how: string | null }
+
+export const runLifeOf = (row: {
+	readonly state: AutomationRun["state"]
+	readonly endedHow: string | null
+	readonly waitingOn: string | null
+	readonly stopBy: string | null
+}): RunLife => {
+	if (row.state === "ended") {
+		return { _tag: "Ended", how: row.endedHow }
+	}
+	if (row.state === "queued") {
+		return { _tag: "Queued" }
+	}
+	if (row.stopBy !== null) {
+		return { _tag: "Stopping", by: row.stopBy }
+	}
+	return row.state === "waiting" ? { _tag: "Waiting", on: row.waitingOn } : { _tag: "Running" }
+}
+
+/** Whether a run is with Checkfu: taken, and not over. */
+export const isGoing = (life: RunLife): boolean =>
+	life._tag === "Running" || life._tag === "Waiting" || life._tag === "Stopping"
+
+const LifeRow = Schema.Struct({
+	state: AutomationRun.fields.state,
+	endedHow: Schema.NullOr(Schema.String),
+	waitingOn: Schema.NullOr(Schema.String),
+	stopBy: Schema.NullOr(Schema.String),
+})
+
 /** What the runner has to do: see `work`. */
 export interface Work {
 	readonly send: ReadonlyArray<{
@@ -977,6 +1021,25 @@ export const makeAutomations = (
 		const row = rows(sql, RunRow, `${RUN} WHERE id = ?`, run)[0]
 		return row === undefined ? undefined : runFrom(row)
 	}
+	/** Where a run is; undefined for a run there is none of. */
+	const lifeOf = (run: string): RunLife | undefined => {
+		const row = rows(
+			sql,
+			LifeRow,
+			`SELECT state, ended_how AS endedHow, waiting_on AS waitingOn, stop_by AS stopBy
+			FROM automation_runs WHERE id = ?`,
+			run,
+		)[0]
+		return row === undefined ? undefined : runLifeOf(row)
+	}
+	/** The step a run's row says it waits at, whatever its state. */
+	const waitingOnOf = (run: string): string | null =>
+		rows(
+			sql,
+			Schema.Struct({ waitingOn: Schema.NullOr(Schema.String) }),
+			"SELECT waiting_on AS waitingOn FROM automation_runs WHERE id = ?",
+			run,
+		)[0]?.waitingOn ?? null
 	/** Tells the person who turned it on, once for each key. */
 	const told = (
 		id: string,
@@ -999,12 +1062,24 @@ export const makeAutomations = (
 			name,
 		)[0]?.value
 	const paused = (): boolean => settingOf(PAUSED_SETTING) === "1"
+	/**
+	 * A run ends: when, how, and that it has. Every way a run ends comes through here, inside its
+	 * caller's one write, so no row is ever ended without a how or the reverse.
+	 */
+	const endRun = (
+		run: string,
+		how: EndedHow,
+		actor: Actor,
+		keys: { readonly how: string; readonly state: string },
+	) => {
+		sql.run("UPDATE automation_runs SET ended_at = ? WHERE id = ?", actor.at, run)
+		records.set("automation_run", run, "ended_how", how, actor, keys.how)
+		records.set("automation_run", run, "state", "ended", actor, keys.state)
+	}
 	/** A queued run ends unstarted, saying why in the trigger kept. */
 	const stopRun = (id: string, run: string, why: string, at: number) => {
 		const actor = automationsActor(at)
-		sql.run("UPDATE automation_runs SET ended_at = ? WHERE id = ?", at, run)
-		records.set("automation_run", run, "ended_how", "stopped", actor, `stop:${run}:how`)
-		records.set("automation_run", run, "state", "ended", actor, `stop:${run}`)
+		endRun(run, "stopped", actor, { how: `stop:${run}:how`, state: `stop:${run}` })
 		sql.run("UPDATE automation_triggers SET why = ? WHERE automation = ? AND run = ?", why, id, run)
 	}
 	/** Its queued runs end unstarted. */
@@ -1502,6 +1577,9 @@ export const makeAutomations = (
 			}),
 
 		/** A run, by its id. */
+		/** Where a run is: see `RunLife`. */
+		life: lifeOf,
+
 		run: (run: string): AutomationRun | undefined =>
 			rows(sql, RunRow, `${RUN} WHERE id = ?`, run).map(runFrom)[0],
 
@@ -1666,20 +1744,19 @@ export const makeAutomations = (
 			return records.once(key, () =>
 				sql.atomically(() => {
 					const going = runOf(run)
-					if (going === undefined) {
+					const life = lifeOf(run)
+					if (going === undefined || life === undefined) {
 						throw refusal("NotFound")
 					}
-					if (going.state === "ended") {
+					if (life._tag === "Ended") {
 						throw refusal("NotAllowedHere", "It has ended already.")
 					}
-					if (any(sql, "SELECT 1 FROM automation_runs WHERE id = ? AND stop_by IS NOT NULL", run)) {
+					if (life._tag === "Stopping") {
 						throw refusal("NotAllowedHere", "It is being stopped already.")
 					}
 					records.set("automation_run", run, "stop_by", actor.by, actor, key)
-					if (going.state === "queued") {
-						sql.run("UPDATE automation_runs SET ended_at = ? WHERE id = ?", actor.at, run)
-						records.set("automation_run", run, "ended_how", "stopped", actor, `${key}:how`)
-						records.set("automation_run", run, "state", "ended", actor, `${key}:state`)
+					if (life._tag === "Queued") {
+						endRun(run, "stopped", actor, { how: `${key}:how`, state: `${key}:state` })
 						sql.run(
 							"UPDATE automation_triggers SET why = ? WHERE automation = ? AND run = ?",
 							"A person stopped it before it started.",
@@ -1725,7 +1802,8 @@ export const makeAutomations = (
 					if (failed === undefined) {
 						throw refusal("NotFound")
 					}
-					if (failed.state !== "ended" || failed.endedHow !== "failed") {
+					const life = lifeOf(was)
+					if (life?._tag !== "Ended" || life.how !== "failed") {
 						throw refusal("NotAllowedHere", "Only a run that failed is retried.")
 					}
 					if (paused()) {
@@ -1993,7 +2071,8 @@ export const makeAutomations = (
 			at: number,
 		): "approved" | "declined" | "expired" | undefined => {
 			const known = runOf(run)
-			if (known === undefined || known.state === "ended") {
+			const life = lifeOf(run)
+			if (known === undefined || life === undefined || life._tag === "Ended") {
 				return undefined
 			}
 			const asked = rows(
@@ -2161,7 +2240,7 @@ export const makeAutomations = (
 		started: (run: string, checkfuRun: string, at: number) =>
 			sql.atomically(() => {
 				const known = runOf(run)
-				if (known === undefined || known.state !== "queued") {
+				if (known === undefined || lifeOf(run)?._tag !== "Queued") {
 					return
 				}
 				sql.run("UPDATE automation_runs SET started_at = ? WHERE id = ?", at, run)
@@ -2186,7 +2265,8 @@ export const makeAutomations = (
 		) =>
 			sql.atomically(() => {
 				const known = runOf(run)
-				if (known === undefined || known.state === "ended" || known.state === "queued") {
+				const life = lifeOf(run)
+				if (known === undefined || life === undefined || !isGoing(life)) {
 					return
 				}
 				const actor = automationsActor(at)
@@ -2194,13 +2274,8 @@ export const makeAutomations = (
 				if (known.state !== state) {
 					records.set("automation_run", run, "state", state, actor, `mirror:${run}:${state}:${at}`)
 				}
-				const waitingOn = rows(
-					sql,
-					Schema.Struct({ waitingOn: Schema.NullOr(Schema.String) }),
-					"SELECT waiting_on AS waitingOn FROM automation_runs WHERE id = ?",
-					run,
-				)[0]?.waitingOn
-				if ((waitingOn ?? null) !== seen.waitingOn) {
+				const waitingOn = life._tag === "Waiting" ? life.on : waitingOnOf(run)
+				if (waitingOn !== seen.waitingOn) {
 					records.set(
 						"automation_run",
 						run,
@@ -2237,7 +2312,8 @@ export const makeAutomations = (
 		) =>
 			sql.atomically(() => {
 				const known = runOf(run)
-				if (known === undefined || known.state === "ended") {
+				const life = lifeOf(run)
+				if (known === undefined || life === undefined || life._tag === "Ended") {
 					return
 				}
 				if (known.dry && result !== undefined) {
@@ -2245,18 +2321,17 @@ export const makeAutomations = (
 				}
 				// a run stopped by a pause is recorded as stopped for the person who paused
 				const actor = { ...automationsActor(at), for: forPerson ?? null }
-				if (known.state === "queued") {
+				if (life._tag === "Queued") {
 					sql.run(
 						"UPDATE automations SET waiting = MAX(waiting - 1, 0) WHERE id = ?",
 						known.automation,
 					)
 				}
-				sql.run("UPDATE automation_runs SET ended_at = ?, counted = 1 WHERE id = ?", at, run)
 				if (spent > known.spent) {
 					records.set("automation_run", run, "spent", spent, actor, `end:${run}:spent`)
 				}
-				records.set("automation_run", run, "ended_how", how, actor, `end:${run}:how`)
-				records.set("automation_run", run, "state", "ended", actor, `end:${run}`)
+				endRun(run, how, actor, { how: `end:${run}:how`, state: `end:${run}` })
+				sql.run("UPDATE automation_runs SET counted = 1 WHERE id = ?", run)
 				sql.run(
 					"UPDATE automations SET run_in_flight = NULL WHERE id = ? AND run_in_flight = ?",
 					known.automation,

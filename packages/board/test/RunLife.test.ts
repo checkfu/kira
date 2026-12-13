@@ -1,0 +1,318 @@
+import { assert, describe, it } from "vitest"
+import type { Definition, RunLife } from "../src/Automations.ts"
+import { actorOf } from "../src/Bots.ts"
+import { makeBoard } from "../src/Board.ts"
+import type { Board } from "../src/Board.ts"
+import { isRefused } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// An automation's run, as a table: every state against every move the board offers on a run,
+// and where it lands. Each cell is what the board does. A new state, or a new method on the
+// board's automations, does not compile until it is placed here.
+
+const ADA = "ada@example.com"
+const BOT = `agent_${"c".repeat(32)}`
+const RUN = "a1.1"
+const ada = (at: number) => person(ADA, at)
+
+const morning: Definition = {
+	trigger: { kind: "schedule", cron: "0 9 * * 1-5", timezone: "Europe/London" },
+	start: "summarize",
+	steps: {
+		summarize: { kind: "agent", prompt: "Summarize yesterday's issues.", next: "post" },
+		post: { kind: "web", method: "POST", url: "https://hooks.example.com/kira", next: null },
+	},
+	bot: BOT,
+	budget: 200,
+}
+
+type State = RunLife["_tag"]
+
+/** Ada's automation, on and sent to the host, with one run of it queued. */
+const withRun = () => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", ada(1))
+	board.bots.connect(BOT, "Claude", ada(2))
+	board.automations.create({ id: "a1", title: "Morning summary" }, ada(3), "a1")
+	const saved = board.automations.saveDraft("a1", 0, morning, ada(11), "d1")
+	board.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
+	board.automations.sent("a1", "aut_1", board.automations.work().send[0]?.digest ?? "")
+	board.automations.runNow("a1", ada(20), "k1")
+	return board
+}
+
+const started = ({ automations }: Board) => automations.started(RUN, "run_1", 21)
+
+/** A run brought to each state by the board's own moves. */
+const REACH = {
+	Queued: () => undefined,
+	Running: started,
+	Waiting: (board) => {
+		started(board)
+		board.automations.mirrored(RUN, { waitingOn: "post__ask", spent: 1 }, 22)
+	},
+	Stopping: (board) => {
+		started(board)
+		board.automations.stop(RUN, ada(23), "stop")
+	},
+	Ended: (board) => {
+		started(board)
+		board.automations.ended(RUN, "failed", 2, 24)
+	},
+} satisfies { readonly [Each in State]: (board: Board) => void }
+
+/** The moves that may change a run's life, each made once on a run in some state. */
+const MOVES = {
+	"started: the host took it": ({ automations }) => automations.started(RUN, "run_2", 30),
+	"mirrored: the host says it runs": ({ automations }) =>
+		automations.mirrored(RUN, { waitingOn: null, spent: 3 }, 30),
+	"mirrored: the host says it waits": ({ automations }) =>
+		automations.mirrored(RUN, { waitingOn: "post__ask", spent: 3 }, 30),
+	"stop: a person stops it": ({ automations }) => void automations.stop(RUN, ada(30), "stop2"),
+	"stop: a bot tries": ({ automations }) =>
+		void automations.stop(RUN, actorOf(ADA, BOT, "mcp", 30), "stop3"),
+	"ended: done": ({ automations }) => automations.ended(RUN, "done", 4, 30),
+	"ended: failed": ({ automations }) => automations.ended(RUN, "failed", 4, 30),
+	"ended: stopped": ({ automations }) => automations.ended(RUN, "stopped", 4, 30),
+	"ended: over its budget": ({ automations }) => automations.ended(RUN, "over_budget", 4, 30),
+	"retry: a person runs it again": ({ automations }) =>
+		void automations.retry(RUN, ada(30), "again"),
+	"turnOff: its automation is turned off": ({ automations }) =>
+		void automations.turnOff("a1", ada(30), "off"),
+	"tidy, after a turn off": ({ automations }) => {
+		automations.turnOff("a1", ada(30), "off")
+		automations.tidy(31)
+	},
+	"pause: all automations are paused": ({ automations }) =>
+		void automations.pause(true, ada(30), "pause"),
+	"unsendable: the host cannot run its automation": ({ automations }) =>
+		automations.unsendable("a1", [{ step: "post", why: "No such tool." }], 30),
+} satisfies { readonly [name: string]: (board: Board) => void }
+type Move = keyof typeof MOVES
+
+/**
+ * Every method the board's automations have may move a run's life and is in the table, makes a
+ * new run (which starts Queued), or is here for doing neither. A new method fails to compile at
+ * `EVERY_METHOD` until it is put in one of the three.
+ */
+const MOVED_BY = [
+	"started",
+	"mirrored",
+	"stop",
+	"ended",
+	"retry",
+	"turnOff",
+	"tidy",
+	"pause",
+	"unsendable",
+] as const
+const MAKES_A_RUN = {
+	admit: "a trigger is let in: the one way a run is made, which the others below go through",
+	runNow: "a person, or a bot for them, runs it by hand",
+	child: "a step of one run starts a run of another automation",
+	heard: "a change on the board matched its trigger",
+	tendQueues: "a queue it watches had something for it",
+	tendSchedules: "its schedule came round",
+	delivered: "its web hook was called",
+	queueMatching: "its backlog was worked on turning on",
+} as const
+const NOT_MOVES = {
+	get: "a read",
+	version: "a read",
+	paused: "a read: whether automations are paused",
+	list: "a read",
+	glances: "a read",
+	versions: "a read",
+	create: "an automation is made: it has no run yet",
+	edit: "its title or words",
+	saveDraft: "a draft is saved: runs are pinned to versions already turned on",
+	turnOn: "a version goes live: runs queued for an older one end at tidy",
+	nextQueue: "a read: when a queue is next looked at",
+	nextScheduled: "a read: when a schedule next comes round",
+	life: "a read: where a run is",
+	run: "a read",
+	runs: "a read",
+	runsListed: "a read",
+	triggers: "a read",
+	traced: "a read: the host's run behind a run",
+	policies: "a read",
+	work: "a read: what the runner has to do",
+	makeHook: "its web hook's secret is set",
+	hookDigests: "a read",
+	yesFor: "a waiting step asks for a person's yes: the run waits on, and ends only by `ended`",
+	yesSent: "the answer went to the host",
+	pausing: "a read: whether automations are paused",
+	drySent: "the host holds its dry version",
+	sent: "the host holds its version",
+} as const
+type Unplaced = Exclude<
+	keyof Board["automations"],
+	(typeof MOVED_BY)[number] | keyof typeof MAKES_A_RUN | keyof typeof NOT_MOVES
+>
+const EVERY_METHOD: [Unplaced] extends [never] ? true : Unplaced = true
+
+const isState = (name: string): name is State => name in REACH
+const isMove = (name: string): name is Move => name in MOVES
+const STATES = Object.keys(REACH).filter(isState)
+const MOVE_NAMES = Object.keys(MOVES).filter(isMove)
+
+/** A run's state in a word or two: how it ended, what it waits on. */
+const stateOf = (board: Board): string => {
+	const life = board.automations.life(RUN)
+	if (life === undefined) {
+		return "gone"
+	}
+	if (life._tag === "Ended") {
+		return `Ended: ${life.how}`
+	}
+	return life._tag === "Waiting" ? `Waiting on ${life.on}` : life._tag
+}
+
+/** What a move did: the state the run is in after, or the refusal's tag. */
+const after = (state: State, move: Move): string => {
+	const board = withRun()
+	REACH[state](board)
+	assert.strictEqual(board.automations.life(RUN)?._tag, state)
+	try {
+		MOVES[move](board)
+	} catch (error) {
+		if (isRefused(error)) {
+			return `refused: ${error.tag}`
+		}
+		throw error
+	}
+	return stateOf(board)
+}
+
+/**
+ * Where each move takes a run from each state.
+ *
+ * - Only the host taking it starts a queued run, and only once; what the host says of a run it
+ *   has not taken, or one that is over, is not kept.
+ * - A person's stop ends a queued run there and then. One that is going is Stopping until the
+ *   host says it ended, and cannot be stopped twice. A bot never stops a run.
+ * - Stopping, a run no longer follows what the host says of it running or waiting: it ends.
+ * - Whatever the host says a run ended as is how it ended, from any state but Ended: over is over.
+ * - Only a run that failed is run again, and that makes another run: this one stays as it ended.
+ * - Turning its automation off, or the host refusing it, ends its queued runs (a turn off at the
+ *   next tidy) and leaves one that is going to finish. Pausing all automations ends nothing here.
+ */
+const TABLE = {
+	Queued: {
+		"started: the host took it": "Running",
+		"mirrored: the host says it runs": "Queued",
+		"mirrored: the host says it waits": "Queued",
+		"stop: a person stops it": "Ended: stopped",
+		"stop: a bot tries": "refused: PeopleOnly",
+		"ended: done": "Ended: done",
+		"ended: failed": "Ended: failed",
+		"ended: stopped": "Ended: stopped",
+		"ended: over its budget": "Ended: over_budget",
+		"retry: a person runs it again": "refused: NotAllowedHere",
+		"turnOff: its automation is turned off": "Queued",
+		"tidy, after a turn off": "Ended: stopped",
+		"pause: all automations are paused": "Queued",
+		"unsendable: the host cannot run its automation": "Ended: stopped",
+	},
+	Running: {
+		"started: the host took it": "Running",
+		"mirrored: the host says it runs": "Running",
+		"mirrored: the host says it waits": "Waiting on post__ask",
+		"stop: a person stops it": "Stopping",
+		"stop: a bot tries": "refused: PeopleOnly",
+		"ended: done": "Ended: done",
+		"ended: failed": "Ended: failed",
+		"ended: stopped": "Ended: stopped",
+		"ended: over its budget": "Ended: over_budget",
+		"retry: a person runs it again": "refused: NotAllowedHere",
+		"turnOff: its automation is turned off": "Running",
+		"tidy, after a turn off": "Running",
+		"pause: all automations are paused": "Running",
+		"unsendable: the host cannot run its automation": "Running",
+	},
+	Waiting: {
+		"started: the host took it": "Waiting on post__ask",
+		"mirrored: the host says it runs": "Running",
+		"mirrored: the host says it waits": "Waiting on post__ask",
+		"stop: a person stops it": "Stopping",
+		"stop: a bot tries": "refused: PeopleOnly",
+		"ended: done": "Ended: done",
+		"ended: failed": "Ended: failed",
+		"ended: stopped": "Ended: stopped",
+		"ended: over its budget": "Ended: over_budget",
+		"retry: a person runs it again": "refused: NotAllowedHere",
+		"turnOff: its automation is turned off": "Waiting on post__ask",
+		"tidy, after a turn off": "Waiting on post__ask",
+		"pause: all automations are paused": "Waiting on post__ask",
+		"unsendable: the host cannot run its automation": "Waiting on post__ask",
+	},
+	Stopping: {
+		"started: the host took it": "Stopping",
+		"mirrored: the host says it runs": "Stopping",
+		"mirrored: the host says it waits": "Stopping",
+		"stop: a person stops it": "refused: NotAllowedHere",
+		"stop: a bot tries": "refused: PeopleOnly",
+		"ended: done": "Ended: done",
+		"ended: failed": "Ended: failed",
+		"ended: stopped": "Ended: stopped",
+		"ended: over its budget": "Ended: over_budget",
+		"retry: a person runs it again": "refused: NotAllowedHere",
+		"turnOff: its automation is turned off": "Stopping",
+		"tidy, after a turn off": "Stopping",
+		"pause: all automations are paused": "Stopping",
+		"unsendable: the host cannot run its automation": "Stopping",
+	},
+	Ended: {
+		"started: the host took it": "Ended: failed",
+		"mirrored: the host says it runs": "Ended: failed",
+		"mirrored: the host says it waits": "Ended: failed",
+		"stop: a person stops it": "refused: NotAllowedHere",
+		"stop: a bot tries": "refused: PeopleOnly",
+		"ended: done": "Ended: failed",
+		"ended: failed": "Ended: failed",
+		"ended: stopped": "Ended: failed",
+		"ended: over its budget": "Ended: failed",
+		"retry: a person runs it again": "Ended: failed",
+		"turnOff: its automation is turned off": "Ended: failed",
+		"tidy, after a turn off": "Ended: failed",
+		"pause: all automations are paused": "Ended: failed",
+		"unsendable: the host cannot run its automation": "Ended: failed",
+	},
+} satisfies { readonly [S in State]: { readonly [M in Move]: string } }
+
+describe("a run's life", () => {
+	it("moves as the table says: every state, every move", () => {
+		assert.isTrue(EVERY_METHOD)
+		const found = Object.fromEntries(
+			STATES.map((state) => [
+				state,
+				Object.fromEntries(MOVE_NAMES.map((move) => [move, after(state, move)])),
+			]),
+		)
+		assert.deepStrictEqual(found, TABLE)
+	})
+
+	it("ends whole, however it ends: a how and a time with the state, never one without the others", () => {
+		for (const state of STATES) {
+			for (const move of MOVE_NAMES) {
+				const board = withRun()
+				REACH[state](board)
+				try {
+					MOVES[move](board)
+				} catch (error) {
+					if (!isRefused(error)) {
+						throw error
+					}
+				}
+				const run = board.automations.run(RUN)
+				const over = run?.state === "ended"
+				assert.deepStrictEqual(
+					[run?.endedHow !== null, run?.endedAt !== null],
+					[over, over],
+					`${state}, ${move}: ${JSON.stringify(run)}`,
+				)
+			}
+		}
+	})
+})
