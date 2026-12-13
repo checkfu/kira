@@ -39,7 +39,8 @@ const ConnectionsMessage = UiSchema.TaggedEnum({
 	PickedOwner: { value: Schema.String },
 	TypedServer: { value: Schema.String },
 	ToggledOutside: { on: Schema.Boolean },
-	ClickedConnect: { owner: Schema.String },
+	ToggledOwn: { on: Schema.Boolean },
+	ClickedConnect: { owner: Schema.String, me: Schema.NullOr(Schema.String) },
 	ToggledTool: { connection: Schema.String, tool: Schema.String, on: Schema.Boolean },
 	ClickedConfirm: { connection: Schema.String, was: Schema.String },
 	PickedPolicy: {
@@ -133,6 +134,8 @@ export const Connections = Html.component({
 		owner: Schema.String,
 		server: Schema.String,
 		bringsOutside: Schema.Boolean,
+		/** whether it is the person's own account: their mailbox, their calendar */
+		own: Schema.Boolean,
 		/** the found tools a person left out, by connection */
 		leftOut: Schema.Record(Schema.String, Schema.Array(Schema.String)),
 		busy: Schema.Boolean,
@@ -149,6 +152,7 @@ export const Connections = Html.component({
 		owner: "",
 		server: "",
 		bringsOutside: true,
+		own: false,
 		leftOut: {},
 		busy: false,
 		error: null,
@@ -159,7 +163,8 @@ export const Connections = Html.component({
 			PickedOwner: ({ value }) => $.evolve({ owner: value }),
 			TypedServer: ({ value }) => $.evolve({ server: value }),
 			ToggledOutside: ({ on }) => $.evolve({ bringsOutside: on }),
-			ClickedConnect: ({ owner }) =>
+			ToggledOwn: ({ on }) => $.evolve({ own: on }),
+			ClickedConnect: ({ owner, me }) =>
 				$.model.busy || owner === "" || $.model.server.trim() === ""
 					? $.model
 					: $.evolve({ busy: true, error: null }).run(
@@ -167,6 +172,7 @@ export const Connections = Html.component({
 								owner,
 								server: $.model.server.trim(),
 								bringsOutside: $.model.bringsOutside,
+								ownAccount: $.model.own ? me : null,
 							}).pipe(
 								Command.match({
 									onSuccess: () => ConnectionsMessage.Settled({ error: null, connected: true }),
@@ -224,7 +230,7 @@ export const Connections = Html.component({
 		const owner = model.owner === "" ? (mine[0]?.id ?? "") : model.owner
 		const form = h.form
 			.attrs({ "aria-label": "Connect a server", ...sx(styles.form) })
-			.on("submit", ConnectionsMessage.ClickedConnect({ owner }))
+			.on("submit", ConnectionsMessage.ClickedConnect({ owner, me: me?.email ?? null }))
 			.children(
 				h.h2.attrs(sx(styles.title)).children("Connect a server"),
 				h.p
@@ -261,6 +267,18 @@ export const Connections = Html.component({
 					checked: model.bringsOutside,
 					onToggle: (on) => ConnectionsMessage.ToggledOutside({ on }),
 				}),
+				Switch(h, {
+					label: "This is my own account",
+					checked: model.own,
+					onToggle: (on) => ConnectionsMessage.ToggledOwn({ on }),
+				}),
+				model.own
+					? h.p
+							.attrs(sx(styles.warn))
+							.children(
+								"Only your own sessions with this bot, and automations you turn on, can use your account, to read or to send. Nobody else can ask the bot to use it, change its settings, or answer its approvals. What your bots read from it is kept in their sessions, which every member can open.",
+							)
+					: h.div.attrs({ hidden: "" }),
 				h.div.attrs(sx(styles.actions)).children(
 					Button(h, { size: "sm" })
 						.attrs({
@@ -282,7 +300,9 @@ export const Connections = Html.component({
 						.children(
 							h.span
 								.attrs(sx(styles.server))
-								.children(`${connection.server} · ${nameOfOwner(connection.owner)}`),
+								.children(
+									`${connection.server} · ${nameOfOwner(connection.owner)}${connection.ownAccount === null ? "" : ` · ${connection.ownAccount}'s own account`}`,
+								),
 							h.span.attrs(sx(styles.state)).children(STATE_WORDS[connection.state]),
 						),
 					connection.why === null

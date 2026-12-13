@@ -217,4 +217,68 @@ describe("connections", () => {
 		assert.notInclude(lines, "token")
 		assert.notInclude(lines, "secret")
 	})
+
+	it("a person's own account is theirs alone: only they say so, and only they change it", () => {
+		const board = setUp()
+		assert.strictEqual(
+			refusedOf(() =>
+				board.connections.start(
+					{ id: "c1", owner: AGENT, server: SERVER, ownAccount: BEA },
+					person(ADA, 10),
+					"k-not-hers",
+				),
+			),
+			"NotYourAccount",
+		)
+		board.connections.start(
+			{ id: "c1", owner: AGENT, server: SERVER, ownAccount: ADA },
+			person(ADA, 10),
+			"k",
+		)
+		board.connections.checked("c1", { attempt: 1, ok: true, tools: [READ, SEND] }, 11)
+		const was = board.connections.get("c1")?.foundDigest ?? ""
+		assert.strictEqual(
+			refusedOf(() => board.connections.confirm("c1", was, ["send"], person(BEA, 12), "k-bea")),
+			"NotYourAccount",
+		)
+		board.connections.confirm("c1", was, ["search", "send"], person(ADA, 12), "k-ada")
+		assert.strictEqual(
+			refusedOf(() =>
+				board.connections.setPolicy("c1", "send", "each", "always", person(BEA, 13), "k1"),
+			),
+			"NotYourAccount",
+		)
+		assert.strictEqual(
+			refusedOf(() => board.connections.bringsOutside("c1", true, false, person(BEA, 14), "k2")),
+			"NotYourAccount",
+		)
+		assert.strictEqual(
+			refusedOf(() =>
+				board.standing.grant(
+					{
+						id: "s1",
+						bot: AGENT,
+						connection: "c1",
+						tool: "send",
+						fixed: {},
+						uses: 1,
+						expiresAt: 10 + 86_400_000,
+					},
+					person(BEA, 15),
+					"k3",
+				),
+			),
+			"NotYourAccount",
+		)
+		assert.strictEqual(
+			refusedOf(() => board.connections.disconnect("c1", person(BEA, 16), "k4")),
+			"NotYourAccount",
+		)
+		// its own person does all of it
+		board.connections.setPolicy("c1", "send", "each", "always", person(ADA, 17), "k5")
+		assert.strictEqual(
+			board.connections.disconnect("c1", person(ADA, 18), "k6").state,
+			"disconnected",
+		)
+	})
 })
