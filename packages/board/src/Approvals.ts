@@ -67,6 +67,45 @@ export const Approval = Schema.Struct({
 })
 export type Approval = typeof Approval.Type
 
+/**
+ * Where an approval is at a moment, each state its own variant, read off its row here and
+ * nowhere else.
+ *
+ * - Asked: it waits for a person, until `until`. It still holds its command.
+ * - Settled, and how: used, failed, denied, expired or withdrawn; by whom and when, and what
+ *   became of it. Its command is erased. A question past its time reads Settled as expired from
+ *   that moment, whether or not the row has been swept yet (then nobody answered it: `by` is
+ *   null and `at` is when its time ran out).
+ */
+export type ApprovalLife =
+	| { readonly _tag: "Asked"; readonly until: number }
+	| {
+			readonly _tag: "Settled"
+			readonly how: Exclude<ApprovalState, "asked">
+			readonly by: string | null
+			readonly at: number | null
+			readonly result: string | null
+	  }
+
+export const approvalLifeOf = (
+	approval: Pick<Approval, "state" | "askedAt" | "answeredBy" | "answeredAt" | "result">,
+	at: number,
+): ApprovalLife => {
+	if (approval.state !== "asked") {
+		return {
+			_tag: "Settled",
+			how: approval.state,
+			by: approval.answeredBy,
+			at: approval.answeredAt,
+			result: approval.result,
+		}
+	}
+	const until = approval.askedAt + APPROVAL_LASTS
+	return until > at
+		? { _tag: "Asked", until }
+		: { _tag: "Settled", how: "expired", by: null, at: until, result: null }
+}
+
 /** A held command, as the door runs it after the yes. */
 export interface Held {
 	readonly command: string
@@ -112,10 +151,20 @@ export const makeApprovals = (sql: Sql) => {
 	return {
 		get: read,
 
+		/** Where an approval is at a moment: see `ApprovalLife`. */
+		life: (id: string, at: number): ApprovalLife | undefined => {
+			const found = read(id)
+			return found === undefined ? undefined : approvalLifeOf(found, at)
+		},
+
 		/** Where an approval is at this moment: one nobody answered in time has expired. */
 		stateAt: (id: string, at: number): ApprovalState | undefined => {
-			expire(at)
-			return read(id)?.state
+			const found = read(id)
+			if (found === undefined) {
+				return undefined
+			}
+			const life = approvalLifeOf(found, at)
+			return life._tag === "Asked" ? "asked" : life.how
 		},
 
 		/**
@@ -231,7 +280,7 @@ export const makeApprovals = (sql: Sql) => {
 			return { command: row.command, input: row.input, key: row.key }
 		},
 
-		/** Settles an open approval and erases the command it held. */
+		/** Settles an open approval and erases the command it held. One already settled, or past its time, keeps what it is. */
 		settle: (
 			id: string,
 			state: Exclude<ApprovalState, "asked">,
@@ -239,6 +288,8 @@ export const makeApprovals = (sql: Sql) => {
 			at: number,
 			result: string | null,
 		): void => {
+			// one past its time is over already: it expired, and nothing settles it otherwise
+			expire(at)
 			sql.run(
 				`UPDATE approvals SET state = ?, input = NULL, shown = command, asked_in = NULL, answered_by = ?, answered_at = ?, result = ?
 				WHERE id = ? AND state = 'asked'`,
