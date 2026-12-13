@@ -2,6 +2,7 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
+import { DESIGN_PARTS } from "./design/Keys.ts"
 import { ISSUE_KEYS } from "./fields.ts"
 import { text } from "./text.stylex.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
@@ -16,9 +17,9 @@ import {
 	WHITEBOARD_VIEW,
 } from "./ui/uicontext/components/whiteboard/keys.ts"
 
-// ? shows the keys: what works from anywhere, in an issue list, and on an issue's page; on a
-// whiteboard, the whiteboard's own. Each part is read from where the keys are defined, so the sheet
-// says what the keys do.
+// ? shows the keys: what works from anywhere, in an issue list, and on an issue's page; on an open
+// whiteboard or design, the canvas's own. Each part is read from where the keys are defined, so
+// the sheet says what the keys do.
 
 const FIELD_NAMES: Readonly<Record<(typeof ISSUE_KEYS)[number]["field"], string>> = {
 	status: "status",
@@ -35,31 +36,33 @@ export const ANYWHERE: ReadonlyArray<KeymapEntry> = [
 	{ keys: ["?"], does: "Show these keys" },
 ]
 
-/** The sheet's parts, for the section the page is in. */
-export const keysFor = (
-	section: string,
-): ReadonlyArray<{ readonly heading: string; readonly entries: ReadonlyArray<KeymapEntry> }> =>
-	section === "whiteboards"
-		? [
-				// a whiteboard keeps its single keys: C is its comment tool there, not a new issue
-				{
-					heading: "Anywhere",
-					entries: ANYWHERE.filter(
-						(entry) =>
-							!entry.keys.includes("c") &&
-							!entry.keys.includes("mod+z") &&
-							!entry.keys.includes("?"),
-					),
-				},
-				{ heading: "Tools", entries: WHITEBOARD_TOOLS },
-				{ heading: "Picked shapes", entries: WHITEBOARD_SHAPES },
-				{ heading: "The board", entries: WHITEBOARD_VIEW },
-			]
-		: [
-				{ heading: "Anywhere", entries: ANYWHERE },
-				{ heading: "In an issue list", entries: IN_A_LIST },
-				{ heading: "On an issue", entries: ON_AN_ISSUE },
-			]
+type Parts = ReadonlyArray<{
+	readonly heading: string
+	readonly entries: ReadonlyArray<KeymapEntry>
+}>
+
+/** What works anywhere on a canvas: it keeps its single keys (C is a tool there, not a new issue), and its own undo. */
+const ON_A_CANVAS = (): ReadonlyArray<KeymapEntry> =>
+	ANYWHERE.filter((entry) => !entry.keys.includes("c") && !entry.keys.includes("mod+z"))
+
+/** The sheets of the pages that have keys of their own, by page; any other page shows the issues' keys. */
+const SHEETS = {
+	whiteboard: () => [
+		{ heading: "Anywhere", entries: ON_A_CANVAS().filter((entry) => !entry.keys.includes("?")) },
+		{ heading: "Tools", entries: WHITEBOARD_TOOLS },
+		{ heading: "Picked shapes", entries: WHITEBOARD_SHAPES },
+		{ heading: "The board", entries: WHITEBOARD_VIEW },
+	],
+	design: () => [{ heading: "Anywhere", entries: ON_A_CANVAS() }, ...DESIGN_PARTS],
+} satisfies Readonly<Record<string, () => Parts>>
+
+/** The sheet's parts, for the page that is open: an open whiteboard or design, or any other. */
+export const keysFor = (page: string): Parts =>
+	(page === "whiteboard" || page === "design" ? SHEETS[page]() : undefined) ?? [
+		{ heading: "Anywhere", entries: ANYWHERE },
+		{ heading: "In an issue list", entries: IN_A_LIST },
+		{ heading: "On an issue", entries: ON_AN_ISSUE },
+	]
 
 /** What works in an issue list. */
 export const IN_A_LIST: ReadonlyArray<KeymapEntry> = collectionKeymap(
@@ -101,8 +104,8 @@ export const KeysSheet = Html.component({
 	name: "KeysSheet",
 	model: Schema.Struct({ open: Schema.Boolean }),
 	message: KeysSheetMessage,
-	/** the rail's section the page is in: a whiteboard shows its own keys */
-	props: Schema.Struct({ section: Schema.String }),
+	/** the page that is open: "whiteboard" or "design" for an open canvas, which shows its own keys */
+	props: Schema.Struct({ page: Schema.String }),
 }).make({
 	init: () => ({ open: false }),
 	subscriptions: () => [
@@ -118,7 +121,7 @@ export const KeysSheet = Html.component({
 			title: "Keyboard shortcuts",
 			size: "md",
 			children: h.div.attrs(sx(styles.body)).children(
-				...keysFor(h.props.section).map(({ heading, entries }) =>
+				...keysFor(h.props.page).map(({ heading, entries }) =>
 					h.section
 						.key(heading)
 						.attrs(sx(styles.part))

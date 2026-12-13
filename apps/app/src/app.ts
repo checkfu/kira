@@ -636,7 +636,18 @@ export const app = createApp({
 									),
 									h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),
 									Search(h, { key: "search" }),
-									KeysSheet(h, { key: "keys", props: { section } }),
+									// an open whiteboard or design shows the canvas's own keys
+									KeysSheet(h, {
+										key: "keys",
+										props: {
+											page:
+												route._tag === "Whiteboard"
+													? "whiteboard"
+													: route._tag === "Design"
+														? "design"
+														: section,
+										},
+									}),
 									// a phone's bar: the sections it has no room for, Settings and the account
 									RailMore(h, { key: "more", props: { current: section } }),
 									LiveIssues(h, { key: "live-issues" }),
