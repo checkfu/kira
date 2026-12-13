@@ -79,15 +79,57 @@ const styles = stylex.create({
 /** How a chat stands, in a word: as the server last saw it. */
 const chatState = (chat: BotChat) => chatWord(chatLifeOf(chat))
 
+/**
+ * What the page is doing with its bot, one thing at a time: nothing, starting a chat, changing
+ * what it was told, or asking whether to remove it. An unsaved change to its instructions stays
+ * open under a chat being started and under the question, so those two carry it.
+ */
+const Mode = Schema.Union([
+	Schema.TaggedStruct("Idle", {}),
+	Schema.TaggedStruct("Starting", { draft: Schema.NullOr(Schema.String) }),
+	Schema.TaggedStruct("Editing", { text: Schema.String }),
+	Schema.TaggedStruct("ConfirmingRemove", { draft: Schema.NullOr(Schema.String) }),
+])
+type Mode = typeof Mode.Type
+
+const IDLE: Mode = { _tag: "Idle" }
+
+/** What its instructions are being changed to, while they are. */
+const draftOf = (mode: Mode): string | null => {
+	switch (mode._tag) {
+		case "Idle":
+			return null
+		case "Editing":
+			return mode.text
+		case "Starting":
+		case "ConfirmingRemove":
+			return mode.draft
+	}
+}
+
+/** The same mode with its instructions being changed to this, or not being changed. */
+const withDraft = (mode: Mode, draft: string | null): Mode => {
+	switch (mode._tag) {
+		case "Idle":
+		case "Editing":
+			return draft === null ? IDLE : { _tag: "Editing", text: draft }
+		case "Starting":
+			return { _tag: "Starting", draft }
+		case "ConfirmingRemove":
+			return { _tag: "ConfirmingRemove", draft }
+	}
+}
+
+/** Where a chat's start or the question about removing leaves the page: at rest, or at its draft. */
+const settled = (mode: Mode): Mode => withDraft(IDLE, draftOf(mode))
+
 /** One bot of the caller's, by id. */
 export const BotHome = Html.component({
 	name: "HostedBot",
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
-		starting: Schema.Boolean,
-		/** what its instructions are being changed to, while they are */
-		editing: Schema.NullOr(Schema.String),
-		removing: Schema.Boolean,
+		mode: Mode,
+		/** why the last thing asked did not happen: shown in one place, cleared by the next ask */
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: BotMessage,
@@ -97,19 +139,23 @@ export const BotHome = Html.component({
 		chats: { query: BotChats, args: ({ props }) => ({ bot: props.id }) },
 	},
 }).make({
-	init: () => ({ starting: false, editing: null, removing: false, error: null }),
+	init: () => ({ mode: IDLE, error: null }),
 	head: ({ props, queries }) => {
 		const bot = Option.getOrElse(AsyncResult.value(queries.bots), () => []).find(
 			(each) => each.id === props.id,
 		)
 		return [Head.title(bot === undefined ? "Bot" : bot.name)]
 	},
-	update: ($, message) =>
-		BotMessage.match(message, {
+	update: ($, message) => {
+		const mode = $.model.mode
+		/** an ask goes out: the page moves, and what the last ask said is cleared */
+		const asking = (next: Mode) => $.evolve({ mode: next, error: null })
+		return BotMessage.match(message, {
 			Sent: ({ text }) =>
-				$.model.starting
+				// one chat at a time, and none from under the question
+				mode._tag === "Starting" || mode._tag === "ConfirmingRemove"
 					? $.model
-					: $.evolve({ starting: true, error: null }).run(
+					: asking({ _tag: "Starting", draft: draftOf(mode) }).run(
 							StartBotChat.make({ bot: $.props.id, text }).pipe(
 								Command.match({
 									onSuccess: (chat: BotChat) => BotMessage.Started({ id: chat.id, error: null }),
@@ -118,40 +164,51 @@ export const BotHome = Html.component({
 								}),
 							),
 						),
-			Started: ({ id, error }) =>
-				id === null
-					? $.evolve({ starting: false, error })
-					: $.evolve({ starting: false }).run(
+			Started: ({ id, error }) => {
+				const next = mode._tag === "Starting" ? settled(mode) : mode
+				return id === null
+					? $.evolve({ mode: next, error })
+					: $.evolve({ mode: next }).run(
 							Router.push(AppRoute, AppRoute.BotChat({ params: { id } })).pipe(
 								Command.as(BotMessage.Navigated()),
 							),
-						),
-			ClickedEdit: ({ instructions }) => $.evolve({ editing: instructions }),
-			TypedInstructions: ({ value }) => $.evolve({ editing: value }),
-			CanceledEdit: () => $.evolve({ editing: null }),
-			ClickedSave: () =>
-				$.model.editing === null
+						)
+			},
+			ClickedEdit: ({ instructions }) => $.evolve({ mode: withDraft(mode, instructions) }),
+			TypedInstructions: ({ value }) => $.evolve({ mode: withDraft(mode, value) }),
+			CanceledEdit: () => $.evolve({ mode: withDraft(mode, null) }),
+			ClickedSave: () => {
+				const draft = draftOf(mode)
+				return draft === null
 					? $.model
-					: $.evolve({ editing: null, error: null }).run(
+					: asking(withDraft(mode, null)).run(
 							EditHostedBot.make({
 								id: $.props.id,
-								edit: { instructions: $.model.editing.trim() },
+								edit: { instructions: draft.trim() },
 							}).pipe(settledAs((reason) => BotMessage.Settled({ reason }))),
-						),
+						)
+			},
 			ClickedRetry: () =>
-				$.evolve({ error: null }).run(
+				asking(mode).run(
 					RetryHostedBot.make({ id: $.props.id }).pipe(
 						settledAs((reason) => BotMessage.Settled({ reason })),
 					),
 				),
-			ClickedRemove: () => $.evolve({ removing: true }),
-			CanceledRemove: () => $.evolve({ removing: false }),
+			// while a chat is being started the question waits: it is asked of a page at rest
+			ClickedRemove: () =>
+				mode._tag === "Idle" || mode._tag === "Editing"
+					? $.evolve({ mode: { _tag: "ConfirmingRemove", draft: draftOf(mode) } })
+					: $.model,
+			CanceledRemove: () =>
+				mode._tag === "ConfirmingRemove" ? $.evolve({ mode: settled(mode) }) : $.model,
 			ConfirmedRemove: () =>
-				$.evolve({ removing: false, error: null }).run(
-					RemoveHostedBot.make({ id: $.props.id }).pipe(
-						settledAs((reason) => BotMessage.Removed({ error: reason })),
-					),
-				),
+				mode._tag === "ConfirmingRemove"
+					? asking(settled(mode)).run(
+							RemoveHostedBot.make({ id: $.props.id }).pipe(
+								settledAs((reason) => BotMessage.Removed({ error: reason })),
+							),
+						)
+					: $.model,
 			Removed: ({ error }) =>
 				error !== null
 					? $.evolve({ error })
@@ -160,7 +217,8 @@ export const BotHome = Html.component({
 						),
 			Settled: ({ reason }) => $.evolve({ error: reason }),
 			Navigated: () => $.model,
-		}),
+		})
+	},
 	view: (h, model) => {
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const bot = bots.find((each) => each.id === h.props.id)
@@ -183,6 +241,7 @@ export const BotHome = Html.component({
 			)
 		}
 		const ready = bot.state === "ready"
+		const draft = draftOf(model.mode)
 		return Page(
 			h,
 			{ trail: [{ label: "Your bots", href: botsYoursHref() }, { label: bot.name }] },
@@ -219,7 +278,7 @@ export const BotHome = Html.component({
 							label: `Message ${bot.name}`,
 							agentId: `bot-new-chat:${bot.id}`,
 							placeholder: `Ask ${bot.name} anything about your work…`,
-							busy: model.starting,
+							busy: model.mode._tag === "Starting",
 							running: false,
 							disabledReason:
 								bot.state === "failed"
@@ -266,7 +325,7 @@ export const BotHome = Html.component({
 					),
 				h.section.attrs({ "aria-label": "Instructions", ...sx(styles.section) }).children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it should do"),
-					model.editing === null
+					draft === null
 						? [
 								h.p
 									.attrs(sx(styles.told))
@@ -285,7 +344,7 @@ export const BotHome = Html.component({
 								FormField(h, { id: "bot-instructions", label: "Instructions" }, (attrs) =>
 									Textarea(h, { size: "sm" })
 										.attrs({ ...attrs, rows: "6", maxLength: String(BOT_INSTRUCTIONS_MOST) })
-										.value(model.editing ?? "")
+										.value(draft)
 										.on("input", ({ value }) => BotMessage.TypedInstructions({ value })),
 								),
 								h.div
@@ -302,7 +361,7 @@ export const BotHome = Html.component({
 				),
 				ConfirmDialog(h, {
 					key: "remove-bot",
-					open: model.removing,
+					open: model.mode._tag === "ConfirmingRemove",
 					title: `Remove ${bot.name}?`,
 					description:
 						"It is disconnected and can't act in Kira again. Its chats stay for you to read, and what it changed can still be put back from history.",
