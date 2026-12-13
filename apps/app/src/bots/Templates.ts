@@ -31,6 +31,7 @@ const styles = stylex.create({
 	list: { display: "flex", flexDirection: "column", gap: 8, margin: 0, padding: 0 },
 	template: {
 		display: "flex",
+		flexWrap: "wrap",
 		alignItems: "center",
 		gap: 12,
 		paddingBlock: 10,
@@ -41,7 +42,14 @@ const styles = stylex.create({
 		borderRadius: 8,
 		listStyle: "none",
 	},
-	words: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flexGrow: 1 },
+	words: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		minWidth: 0,
+		flexGrow: 1,
+		flexBasis: 180,
+	},
 	name: { fontSize: text.base, color: color.fg, fontWeight: 500 },
 	told: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 })
