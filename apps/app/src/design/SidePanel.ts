@@ -184,8 +184,9 @@ export const SidePanel = <M, R = never>(
 				options.renaming === layer.id
 					? Input(h, { style: panel.rename })
 							.key(`rename:${layer.id}`)
-							.attrs({ "aria-label": "Layer name", maxlength: "200" })
-							.value(layer.name)
+							// the name it starts with, not its live value: each key typed draws the panel
+							// again, and a live value would put the old name back over the typing
+							.attrs({ "aria-label": "Layer name", maxlength: "200", value: layer.name })
 							.onMount(FocusName())
 							.on("change", ({ value }) => to.renamed(layer.id, value))
 							.on("keydown", ({ key }) => (key === "Escape" ? to.renaming(null) : to.idle()))
