@@ -6,7 +6,8 @@ import type { Shape } from "./Whiteboards.ts"
  * What an agent draws on a whiteboard at the door: a few plain shapes, described here, and
  * written in the fields the whiteboard's screen draws from. Everything else on a whiteboard
  * (pen ink, pictures, frames and groups) is a person's to draw; the door reads those as they
- * are kept and changes none of them.
+ * are kept, and moves or takes them off (an undo brings them back) without changing what they
+ * are.
  */
 
 /** The kinds an agent draws. */
