@@ -12,6 +12,7 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import type { CodeChange } from "@kira/board/CodeFeed"
+import { SESSION_OUTSIDE_TITLE } from "../src/Outside.ts"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -351,6 +352,50 @@ describe("A hosted session's page", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
 	})
 
+	it("marks a session told words from outside, and only such a session", () => {
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.code.host(
+			{ id: "code_one", title: "Fix the login bug", prompt: "Fix the login bug", model: "sonnet" },
+			person(BEA, 2),
+			"s1",
+		)
+		const session = board.code.get("code_one")
+		if (session === undefined) {
+			throw new Error("The session was not made.")
+		}
+		const mark = HtmlLocator.label(`From outside. ${SESSION_OUTSIDE_TITLE}`)
+		for (const [outside, shown] of [
+			[["created"], true],
+			[[], false],
+		] as const) {
+			Effect.runSync(
+				Effect.scoped(
+					Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) => {
+						const page = s
+							.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+							.loaded("detail", {
+								session,
+								history: [],
+								asked: null,
+								discussed: [],
+								issue: null,
+								pullRequests: [],
+								waitsForSlot: false,
+								outside,
+							})
+							.loaded("projects", [])
+							.loaded("bots", [])
+							.loaded("named", [])
+							.expectMount(DialogFrame({}))
+							.expect(mark)
+						void (shown ? page.toHaveText("from outside") : page.toBeAbsent())
+					}),
+				),
+			)
+		}
+	})
+
 	it("lets its owner end a running session, after saying in a dialog what is lost", () => {
 		const board = makeBoard(memory())
 		board.people.join(BEA, "Bea", person(BEA, 1))
@@ -377,6 +422,7 @@ describe("A hosted session's page", () => {
 							issue: null,
 							pullRequests: [],
 							waitsForSlot: false,
+							outside: [],
 						})
 						.loaded("projects", [])
 						.loaded("bots", [])
@@ -439,6 +485,7 @@ describe("A hosted session's page", () => {
 								},
 							],
 							waitsForSlot: false,
+							outside: [],
 						})
 						.loaded("projects", [])
 						.loaded("bots", [])

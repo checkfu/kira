@@ -610,6 +610,8 @@ export class CodeGet extends Rpc.make("CodeGet", {
 		pullRequests: Schema.Array(PullRequest).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		/** Not started because its person already has all their runs going: it waits for one to end. */
 		waitsForSlot: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** Its fields stamped outside: "created" when what it was started with held words from outside. */
+		outside: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 	error: Refused,
 }) {}
