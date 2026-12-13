@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import type { RecordType, Records, Row } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { containing } from "./Issues.ts"
@@ -60,6 +60,10 @@ export const Message = Schema.Struct({
 	updatedAt: Schema.Int,
 	/** When its words were last changed after it was posted; null while they are as posted. */
 	editedAt: Schema.NullOr(Schema.Int),
+	/** Where a bridge mirrored it from, '<system>:<its id there>'; null for one written here. */
+	source: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** Held for a mirrored message not seen yet: no words, from nobody yet. */
+	placeholder: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type Message = typeof Message.Type
 
@@ -107,18 +111,20 @@ const AS_STORED = {
 	spot: Schema.NullOr(Schema.String),
 	spotAt: Schema.NullOr(Schema.Int),
 	spotItem: Schema.NullOr(Schema.String),
+	placeholder: Flag,
 }
 const MessageRow = Schema.Struct({ ...Message.fields, ...AS_STORED })
 const FoundRow = Schema.Struct({ ...MessageFound.fields, ...AS_STORED })
 const COLUMNS =
-	"id, home_type AS homeType, home, parent, author, by, body, archived, resolved, spot_quote AS spot, spot_at AS spotAt, spot_item AS spotItem, created_at AS createdAt, updated_at AS updatedAt, " +
-	"(SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body') AS editedAt"
+	"id, home_type AS homeType, home, parent, author, by, body, archived, resolved, spot_quote AS spot, spot_at AS spotAt, spot_item AS spotItem, created_at AS createdAt, updated_at AS updatedAt, source, placeholder, " +
+	"COALESCE(mirror_edited_at, (SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body')) AS editedAt"
 /** Messages that stand, each with its home's title: not retracted ones, nor ones whose home is archived. */
 const FOUND = `SELECT messages.id, messages.home_type AS homeType, messages.home, messages.parent,
 					messages.author, messages.by, messages.body,
 					messages.archived, messages.resolved, messages.spot_quote AS spot, messages.spot_at AS spotAt, messages.spot_item AS spotItem,
 					messages.created_at AS createdAt, messages.updated_at AS updatedAt,
-					(SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body') AS editedAt,
+					COALESCE(messages.mirror_edited_at, (SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body')) AS editedAt,
+					messages.source, messages.placeholder,
 					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title) AS homeTitle, issues.number AS homeNumber
 				FROM messages
 				LEFT JOIN issues ON messages.home_type = 'issue' AND issues.id = messages.home
@@ -127,7 +133,7 @@ const FOUND = `SELECT messages.id, messages.home_type AS homeType, messages.home
 				LEFT JOIN docs ON messages.home_type = 'doc' AND docs.id = messages.home
 				LEFT JOIN data_rows ON messages.home_type = 'row' AND data_rows.id = messages.home
 				LEFT JOIN data_tables AS row_tables ON row_tables.id = data_rows.table_id
-				WHERE messages.archived = 0
+				WHERE messages.archived = 0 AND messages.placeholder = 0
 					AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived) = 0`
 
 /** A row as the message it is. */
@@ -135,6 +141,7 @@ const shaped = <R extends typeof MessageRow.Type>({ spotAt, spotItem, ...row }: 
 	...row,
 	archived: row.archived === 1,
 	resolved: row.resolved === 1,
+	placeholder: row.placeholder === 1,
 	spot:
 		row.spot === null
 			? null
@@ -188,6 +195,8 @@ export const messageType = (sql: Sql): RecordType => ({
 	name: "message",
 	table: "messages",
 	fields: MessageFields,
+	// what a bridge learned from outside: facts, which nobody edits and undo leaves alone
+	facts: ["placeholder", "mirror_edited_at", "mirror_deleted_at"],
 	mayChange: writtenBy,
 	// a thread on an archived record is as frozen as the record
 	checkChange: (message, field) => {
@@ -290,6 +299,17 @@ export const makeMessages = (sql: Sql, records: Records) => {
 								"Reply to the thread's first message: replies go one level deep.",
 							)
 						}
+					}
+					// a mirrored channel is the outside one's: only its bridge starts a thread there
+					if (
+						message.homeType === "channel" &&
+						parent === null &&
+						any(sql, "SELECT 1 FROM channels WHERE id = ? AND bridged IS NOT NULL", message.home)
+					) {
+						throw refusal(
+							"NotAllowedHere",
+							"This channel is mirrored from outside: only its bridge posts here. Reply in a thread.",
+						)
 					}
 					const author = actor.for ?? actor.by
 					sql.run(
