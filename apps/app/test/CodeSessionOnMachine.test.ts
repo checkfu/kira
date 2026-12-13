@@ -60,8 +60,8 @@ describe("A session on a machine, on the session page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
-			// a start is work under way, as on the host
-			yield* page.expect(Locator.text(", working")).toExist()
+			// before its terminal it is starting, as the list says of it
+			yield* page.expect(Locator.text(", starting")).toExist()
 			yield* page.expect(Locator.text("Codex")).toExist()
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Runs on Studio, offline" }))
@@ -104,8 +104,8 @@ describe("A session on a machine, on the session page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			// the same words a waiting session on the host has
-			yield* page.expect(Locator.text(", needs its person")).toExist()
+			// the same words a waiting session on the host has, and the list's: it is hers
+			yield* page.expect(Locator.text(", needs you")).toExist()
 			yield* page.expect(Locator.text("Type in the terminal to steer it.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(mine.layer), Effect.runPromise)
 		const theirs = onStudio(ADA, (board) => {

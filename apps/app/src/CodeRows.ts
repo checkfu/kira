@@ -1,9 +1,10 @@
-import { isGoing, isOver } from "@kira/board/CodeSessions"
+import { branchOf, isGoing, isOver } from "@kira/board/CodeSessions"
+import { repoName } from "@kira/board/Projects"
 import type { CodeLife, CodeSessionListed, CodeStanding, EndedWhy } from "@kira/board/CodeSessions"
 import { ageOf, harnessLabel, modelLabel } from "./Code.ts"
 import { codeSessionHref } from "./routes.ts"
 import { defaultWorkspaceDisplay } from "./ui/uicontext/components/WorkspaceList.ts"
-import type { WorkspaceRow } from "./ui/uicontext/components/WorkspaceList.ts"
+import type { WorkspaceRow, WorkspaceStatus } from "./ui/uicontext/components/WorkspaceList.ts"
 
 // How a session reads, wherever it is listed: the sidebar, Code's home, a chip in a message.
 // The board says where a session is in its life; this is the one place that puts words to it.
@@ -12,31 +13,7 @@ import type { WorkspaceRow } from "./ui/uicontext/components/WorkspaceList.ts"
 export const DISPLAY = { ...defaultWorkspaceDisplay, facts: ["activity", "branch", "age"] as const }
 
 /** How a session ended, in a word or two, as its row says it; "Ended" when it ended before Kira kept why. */
-export const endedWord = (why: EndedWhy | null): string => {
-	switch (why) {
-		case "finished": {
-			return "Finished"
-		}
-		case "failed": {
-			return "Failed"
-		}
-		case "stopped": {
-			return "Stopped"
-		}
-		case "at_budget": {
-			return "Out of budget"
-		}
-		case "timed_out": {
-			return "Timed out"
-		}
-		case "refused": {
-			return "Refused"
-		}
-		case null: {
-			return "Ended"
-		}
-	}
-}
+export const endedWord = (why: EndedWhy | null): string => SHOWN[endedStanding(why)].word
 
 /** How a session ended, as its page says it under what it did. */
 export const endedSentence = (why: EndedWhy | null): string => {
@@ -45,7 +22,7 @@ export const endedSentence = (why: EndedWhy | null): string => {
 			return "This session finished."
 		}
 		case "failed": {
-			return "This session failed: its run went away on the host."
+			return "This session failed: it stopped running on the host before it finished."
 		}
 		case "stopped": {
 			return "This session was stopped."
@@ -69,62 +46,193 @@ export const endedSentence = (why: EndedWhy | null): string => {
 export const mayMove = (life: CodeLife): boolean => life._tag === "Starting" || isGoing(life)
 
 /**
- * A session's mark and words in a list.
- * `theirs` names whose session it is when it is not the reader's own: its
- * agent then waits on them, and nothing there needs the reader.
+ * How a session stands, as a list says it. Each has its own mark, tone and word (`SHOWN`), and
+ * nothing else decides what a row looks like:
+ *
+ * - `queued`: its person has all their runs going; it starts when one ends.
+ * - `starting`, `not_started`: before its run or terminal, and when it could not get one.
+ * - `working`: its agent is at work, or has its run and nothing has said yet how it stands.
+ * - `needs_you`: its agent waits on the reader. `waits_on_them`: on someone else, whose it is.
+ * - `ready_for_you`: its agent rests, and what it said or did is the reader's to read.
+ *   `at_rest`: someone else's rests.
+ * - `terminal_open`: its terminal on a machine is open; its machine has not said how it stands.
+ * - `finished`, `failed`, `timed_out`, `at_budget`, `refused`, `stopped`: it ended, and why.
+ *   `ended`: it ended before Kira kept why, or its terminal on a machine closed.
+ * - `pull_request`, `checks_passed`, `checks_running`, `checks_failed`: it rests or is over
+ *   with a pull request open from its branch, and how that pull request's checks stand.
  */
-export const readingOf = (
-	life: CodeLife,
-	theirs?: string,
-	why: EndedWhy | null = null,
-): Pick<WorkspaceRow, "status" | "activity"> => {
-	switch (life._tag) {
-		case "Starting": {
-			return { status: "setup", activity: "Starting" }
+export const STANDINGS = [
+	"queued",
+	"starting",
+	"not_started",
+	"working",
+	"needs_you",
+	"waits_on_them",
+	"ready_for_you",
+	"at_rest",
+	"terminal_open",
+	"finished",
+	"failed",
+	"timed_out",
+	"at_budget",
+	"refused",
+	"stopped",
+	"ended",
+	"pull_request",
+	"checks_passed",
+	"checks_running",
+	"checks_failed",
+] as const
+export type Standing = (typeof STANDINGS)[number]
+
+/** The mark a row carries (its tone follows from the mark) and the words beside it. */
+type Shown = Readonly<Record<Standing, { readonly status: WorkspaceStatus; readonly word: string }>>
+
+/**
+ * The one table of marks and words. What needs the reader is in the warning tone, what went wrong
+ * in the danger tone, what is theirs to read in the unread dot's; the rest is plain.
+ */
+export const SHOWN: Shown = {
+	queued: { status: "queued", word: "Queued" },
+	starting: { status: "setup", word: "Starting" },
+	not_started: { status: "failed", word: "Didn't start" },
+	working: { status: "running", word: "Working" },
+	needs_you: { status: "waiting", word: "Needs you" },
+	// said with their name: see `shownAs`
+	waits_on_them: { status: "idle", word: "Waiting on its person" },
+	ready_for_you: { status: "rested", word: "Ready for you" },
+	at_rest: { status: "idle", word: "Idle" },
+	terminal_open: { status: "idle", word: "Terminal open" },
+	finished: { status: "done", word: "Finished" },
+	failed: { status: "failed", word: "Failed" },
+	timed_out: { status: "failed", word: "Timed out" },
+	at_budget: { status: "failed", word: "Out of budget" },
+	refused: { status: "failed", word: "Refused" },
+	stopped: { status: "stopped", word: "Stopped" },
+	ended: { status: "stopped", word: "Ended" },
+	pull_request: { status: "ready", word: "Pull request open" },
+	checks_passed: { status: "ready", word: "Checks passed" },
+	checks_running: { status: "checks", word: "Checks running" },
+	checks_failed: { status: "failed", word: "Checks failed" },
+}
+
+/** What a list needs of a session to say how it stands. */
+export type Stands = Pick<CodeSessionListed, "life" | "endedWhy"> & {
+	readonly waitsForSlot?: boolean
+}
+
+/** An open pull request from a session's branch, as far as a row says it: how its checks stand. */
+export interface OpenPull {
+	readonly checks: { readonly state: "passing" | "failing" | "running" } | null
+}
+
+const pullStanding = (pull: OpenPull): Standing =>
+	pull.checks === null
+		? "pull_request"
+		: pull.checks.state === "passing"
+			? "checks_passed"
+			: pull.checks.state === "running"
+				? "checks_running"
+				: "checks_failed"
+
+/** How a run on the host ended; "ended" for one that ended before Kira kept why. */
+const endedStanding = (why: EndedWhy | null): Standing => why ?? "ended"
+
+/** How an agent that is going stands for the reader: its own waits on them and rests for them. */
+const going = (standing: CodeStanding | null, theirs: boolean, unsaid: Standing): Standing => {
+	switch (standing) {
+		case null: {
+			return unsaid
 		}
-		case "NotStarted": {
-			return { status: "stopped", activity: "Didn't start" }
+		case "working": {
+			return "working"
 		}
-		// it has its run, and nothing has said yet how its agent stands
-		case "Started": {
-			return standingReading(null, theirs)
+		case "waiting": {
+			return theirs ? "waits_on_them" : "needs_you"
 		}
-		// how its agent stood when the server last saw
-		case "Working": {
-			return standingReading("working", theirs)
-		}
-		case "Waiting": {
-			return standingReading("waiting", theirs)
-		}
-		case "Idle": {
-			return standingReading("idle", theirs)
-		}
-		case "Ended": {
-			return { status: "stopped", activity: endedWord(why) }
-		}
-		// on a machine: how its agent stands, as its machine last said
-		case "Terminal": {
-			return standingReading(life.standing, theirs)
-		}
-		// its terminal is over: a machine does not say why
-		case "Closed": {
-			return { status: "stopped", activity: "Ended" }
+		case "idle": {
+			return theirs ? "at_rest" : "ready_for_you"
 		}
 	}
 }
 
-const standingReading = (
-	standing: CodeStanding | null,
-	theirs: string | undefined,
-): Pick<WorkspaceRow, "status" | "activity"> =>
-	standing === "working"
-		? { status: "running" }
-		: standing === "waiting"
-			? theirs === undefined
-				? { status: "waiting" }
-				: { status: "idle", activity: `Waiting on ${theirs}` }
-			: // idle at its prompt, or nothing has said yet
-				{ status: "idle" }
+/**
+ * How a session stands, as a list says it. `theirs`: it is someone else's, so nothing in it
+ * needs the reader. `pull`: the open pull request from its branch, if one is: a session that
+ * rests or is over says how that stands, since that is what there is to do about it; one that
+ * is at work, waits on its person or went wrong says that.
+ */
+export const standingOf = (session: Stands, theirs = false, pull?: OpenPull): Standing => {
+	const quiet = (standing: Standing): Standing =>
+		pull === undefined ? standing : pullStanding(pull)
+	const { life } = session
+	switch (life._tag) {
+		case "Starting": {
+			return session.waitsForSlot === true ? "queued" : "starting"
+		}
+		case "NotStarted": {
+			return "not_started"
+		}
+		// it has its run, and nothing has said yet how its agent stands: a run just started works
+		case "Started": {
+			return "working"
+		}
+		case "Working": {
+			return "working"
+		}
+		case "Waiting": {
+			return going("waiting", theirs, "working")
+		}
+		case "Idle": {
+			return quiet(going("idle", theirs, "working"))
+		}
+		case "Ended": {
+			const ended = endedStanding(session.endedWhy)
+			return ended === "finished" || ended === "stopped" || ended === "ended" ? quiet(ended) : ended
+		}
+		// on a machine: how its agent stands, as its machine last said
+		case "Terminal": {
+			const standing = going(life.standing, theirs, "terminal_open")
+			return standing === "ready_for_you" || standing === "at_rest" || standing === "terminal_open"
+				? quiet(standing)
+				: standing
+		}
+		// its terminal is over: a machine does not say why
+		case "Closed": {
+			return quiet("ended")
+		}
+	}
+}
+
+/** A standing's mark and words; someone else's that waits on them says who. */
+export const shownAs = (
+	standing: Standing,
+	theirs?: string,
+): Pick<WorkspaceRow, "status" | "activity"> => ({
+	status: SHOWN[standing].status,
+	activity:
+		standing === "waits_on_them" && theirs !== undefined
+			? `Waiting on ${theirs}`
+			: SHOWN[standing].word,
+})
+
+/**
+ * The open pull request from each session's branch, by session: the newest when a branch has
+ * more than one. `open` is what Reviews lists, newest first.
+ */
+export const pullsBySession = (
+	open: ReadonlyArray<{
+		readonly pullRequest: OpenPull & { readonly session: string | null }
+	}>,
+): ReadonlyMap<string, OpenPull> => {
+	const pulls = new Map<string, OpenPull>()
+	for (const { pullRequest } of open) {
+		if (pullRequest.session !== null && !pulls.has(pullRequest.session)) {
+			pulls.set(pullRequest.session, pullRequest)
+		}
+	}
+	return pulls
+}
 
 /** The machines a row may name: each one's id and name, as the Machines read lists them. */
 export type Named = ReadonlyArray<{ readonly id: string; readonly name: string }>
@@ -149,55 +257,39 @@ export const rowOf = (
 	now: number | null,
 	whose?: string,
 	machines: Named = [],
+	/** the open pull request from its branch, if one is */
+	pull?: OpenPull,
 ): WorkspaceRow => ({
 	id: session.id,
 	title: session.title || "Session",
 	// on the host the model says what runs it; on a machine, its coding tool and the machine
 	branch: whose ?? runsOn(session, machines),
 	href: codeSessionHref(session.id),
-	...readingOf(session.life, whose, session.endedWhy),
-	// its person has all their runs going: it starts once one ends, not stuck starting
-	...(session.life._tag === "Starting" && session.waitsForSlot ? { activity: "Queued" } : {}),
+	...shownAs(standingOf(session, whose !== undefined, pull), whose),
 	// one of yours that ended and you haven't looked over yet: the list's own unread dot
 	...(whose === undefined && isOver(session.life) && !session.reviewed ? { unread: true } : {}),
 	age: ageOf(session.updatedAt, now),
 })
 
-/** A session's life in a word or two, as a chip says it beside the session's name. */
-export const lifeWords = (life: CodeLife, why: EndedWhy | null = null): string | null => {
-	switch (life._tag) {
-		case "Starting": {
-			return "starting"
-		}
-		case "NotStarted": {
-			return "didn't start"
-		}
-		// it has its run, and nothing has said yet how its agent stands
-		case "Started": {
-			return null
-		}
-		case "Working": {
-			return "working"
-		}
-		case "Waiting": {
-			return "needs its person"
-		}
-		case "Idle": {
-			return "idle"
-		}
-		case "Ended": {
-			return endedWord(why).toLowerCase()
-		}
-		// on a machine: the same words for how its agent stands
-		case "Terminal": {
-			return life.standing === null
-				? null
-				: life.standing === "waiting"
-					? "needs its person"
-					: life.standing
-		}
-		case "Closed": {
-			return "ended"
-		}
-	}
-}
+/**
+ * How a session stands in a word or two, beside its name in a chip or a byline: the list's own
+ * words, lowercase. Said of the session whoever reads it: one that waits, waits on its person.
+ */
+export const lifeWords = (life: CodeLife, why: EndedWhy | null = null): string =>
+	wordsOf(standingOf({ life, endedWhy: why }, true))
+
+/** A standing's words as running text says them: the list's, lowercase. */
+export const wordsOf = (standing: Standing): string => SHOWN[standing].word.toLowerCase()
+
+/**
+ * Where a session's work goes, as far as Kira knows: on the host, its project's repository and
+ * the branch that is the session's own. Null with no repository; and on a machine, where the
+ * work is in a folder the machine keeps and Kira is not told which.
+ */
+export const worksIn = (
+	session: Pick<CodeSessionListed, "id" | "machine">,
+	repo: string | null | undefined,
+): { readonly repo: string; readonly branch: string; readonly href: string } | null =>
+	session.machine !== null || repo === null || repo === undefined
+		? null
+		: { repo: repoName(repo), branch: branchOf(session.id), href: repo }

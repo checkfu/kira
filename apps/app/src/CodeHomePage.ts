@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { codeSessionsOf } from "./Code.ts"
-import { DISPLAY, rowOf } from "./CodeRows.ts"
+import { DISPLAY, pullsBySession, rowOf } from "./CodeRows.ts"
 import { CodeFirstRun } from "./CodeFirstRun.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { StartFrom, StartIssue, StartSession } from "./CodeStart.ts"
@@ -118,6 +118,12 @@ export const CodeHome = Html.component({
 		const repoProject = liveProjectsOf(h.queries.projects).find(
 			(each) => each.repo !== null && (model.project === null || each.id === model.project),
 		)
+		const pulls = pullsBySession(
+			Option.getOrElse(
+				Option.map(AsyncResult.value(h.queries.reviews), (answer) => answer.open),
+				() => [],
+			),
+		)
 		const recent = mine
 			.filter((s) => !s.archived && (model.project === null || s.project === model.project))
 			.slice(0, RECENT)
@@ -127,6 +133,7 @@ export const CodeHome = Html.component({
 					now,
 					undefined,
 					Option.getOrElse(AsyncResult.value(h.queries.machines), () => []),
+					pulls.get(s.id),
 				),
 			)
 		return h.div.attrs(sx(styles.home)).children(

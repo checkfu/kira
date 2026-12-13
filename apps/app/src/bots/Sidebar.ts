@@ -5,6 +5,8 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ageOf } from "../Code.ts"
+import { SHOWN } from "../CodeRows.ts"
+import type { Standing } from "../CodeRows.ts"
 import { BotChatsMine, HostedBots } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { AppRoute, botChatHref, hostedBotHref } from "../routes.ts"
@@ -144,22 +146,32 @@ const styles = stylex.create({
 	},
 })
 
-/** How a session stands, as the list's marks say it; null when it rests and nothing needs saying. */
+/** A standing's mark and words, as Code's list has them. */
+const said = (standing: Standing) => ({
+	status: SHOWN[standing].status,
+	words: SHOWN[standing].word,
+})
+
+/**
+ * How a session stands, as the list's marks say it: the marks and words Code's list uses
+ * (CodeRows.ts), so a session reads one way wherever it is listed. Null when it rests and
+ * nothing needs saying.
+ */
 export const sessionStanding = (
 	chat: Pick<BotChat, "run" | "failure" | "standing">,
 ): { readonly status: WorkspaceStatus; readonly words: string } | null => {
 	switch (chatLifeOf(chat)._tag) {
 		case "Starting": {
-			return { status: "setup", words: "Starting" }
+			return said("starting")
 		}
 		case "NotStarted": {
-			return { status: "stopped", words: "Didn't start" }
+			return said("not_started")
 		}
 		case "Working": {
-			return { status: "running", words: "Working" }
+			return said("working")
 		}
 		case "Waiting": {
-			return { status: "waiting", words: "Needs you" }
+			return said("needs_you")
 		}
 		case "Resting": {
 			return null
