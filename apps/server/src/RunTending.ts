@@ -30,7 +30,9 @@ export const STARTS_A_TEND = 5
 export const makeRunTending = (
 	board: Board,
 	/** The host; with none set up there is nothing to tend, and the board is not read. */
-	checkfu: Pick<Checkfu, "start" | "models" | "environments" | "vaults" | "message"> | undefined,
+	checkfu:
+		| Pick<Checkfu, "start" | "end" | "models" | "environments" | "vaults" | "message">
+		| undefined,
 	later: (start: Effect.Effect<void>) => void,
 	after: Effect.Effect<void> = Effect.void,
 ) => {
@@ -96,9 +98,17 @@ export const makeRunTending = (
 				// recorded as its owner's: the session is theirs, whoever asked for it
 				startRun(board, checkfu, session, person(session.owner, at)).pipe(
 					Effect.ensuring(Effect.sync(() => flying.delete(session.id))),
-					Effect.andThen(after),
-					// a start recorded is room for the next that waits: no other change is needed
-					Effect.andThen(Effect.suspend(() => tend)),
+					// a start recorded is room for the next that waits: no other change is needed. Not
+					// after one whose session could not be written to at all: it would be asked for
+					// again at once, round and round.
+					Effect.flatMap((settled) =>
+						settled
+							? Effect.andThen(
+									after,
+									Effect.suspend(() => tend),
+								)
+							: Effect.void,
+					),
 				),
 			)
 		}
