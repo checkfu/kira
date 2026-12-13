@@ -21,7 +21,7 @@ import {
 } from "../src/design/DesignPageRead.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
-import { drawingSrc, Track } from "../src/design/Stage.ts"
+import { drawingSrc, Track, TypeWords } from "../src/design/Stage.ts"
 import { FocusRow } from "../src/design/SidePanel.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -2134,6 +2134,25 @@ describe("a design file's page", () => {
 				`${picked} ${over}`,
 			)
 		}
+	})
+
+	it("opens a text just added to be written in, so the first words typed are its own", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.press("t")
+			yield* TestHost.settle
+			const fresh =
+				read(board).find((each) => each.kind === "text" && each.id !== "title")?.id ?? ""
+			// the new text is the one being typed in: its words come back when it is left
+			yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: fresh, content: "Welcome" })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const made = read(board).filter(
+			(each) => !each.deleted && each.kind === "text" && each.id !== "title",
+		)
+		assert.strictEqual(made.length, 1)
+		assert.strictEqual(made[0]?.content, "Welcome")
 	})
 
 	it("makes a text, a rectangle or an ellipse on empty canvas in a frame of its own, and shows their tools with nothing picked", async () => {
