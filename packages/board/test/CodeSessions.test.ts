@@ -606,6 +606,19 @@ describe("code sessions", () => {
 			refused("NotFound", () => code.shownOf("h1", ada()))
 		})
 
+		it("keeps what a terminal showed readable after its machine is disconnected: it is kept until its session is archived", () => {
+			const { code, machines } = withMachines()
+			code.start(ON_MINI, ada(), "k1")
+			code.placed("m1", "t7", ada(), "k2")
+			code.told("m1", "ended", ada(), 9)
+			code.showed("m1", 3400, 90, ada())
+			machines.revoke(MINI.id, ada())
+			assert.deepStrictEqual(code.shownOf("m1", ada()), { key: "terminals/m1", size: 3400 })
+			assert.deepStrictEqual(code.shownOf("m1", bob), { key: "terminals/m1", size: 3400 })
+			// an agent is still no reader of it
+			refused("PeopleOnly", () => code.shownOf("m1", claude))
+		})
+
 		it("lets go of what a terminal showed when its session is archived, once its bytes are gone", () => {
 			const { code } = withMachines()
 			code.start(ON_MINI, ada(), "k1")
