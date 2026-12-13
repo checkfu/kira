@@ -39,6 +39,20 @@ import {
 } from "../Kira.ts"
 import { AgentEdits } from "./AgentEdits.ts"
 import { Drag, dragging, GestureSchema, released, saidOf, shownBy, turnBegan } from "./Drag.ts"
+import {
+	leaving,
+	Mode,
+	NEW_PEN,
+	penAway,
+	penOf,
+	pointsClosed,
+	pointsOf,
+	presented,
+	presentingOf,
+	typed,
+	typingOf,
+} from "./Mode.ts"
+import type { Points } from "./Mode.ts"
 import { closed, openComment, opening, shown, Side, toggled } from "./Side.ts"
 import { panel, SidePanel } from "./SidePanel.ts"
 import { personColor } from "../PersonColor.ts"
@@ -71,7 +85,7 @@ import { Inspector, shared } from "./Inspector.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
-import { CLOSE_REACH, drawingOf, PenPoint, penShown } from "./Pen.ts"
+import { CLOSE_REACH, drawingOf, penShown } from "./Pen.ts"
 import { aligned, ALIGNMENTS, spread, SPREADS } from "./Align.ts"
 import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
@@ -571,8 +585,8 @@ const DesignPageMade = Html.component({
 			with: Schema.NullOr(Schema.String),
 			layers: Schema.Array(Schema.String),
 		}),
-		/** the text whose words are being typed on the canvas */
-		typing: Schema.NullOr(Schema.String),
+		/** what the canvas is being used for: typing, the pen, a drawing's points, presenting */
+		mode: Mode,
 		/** the color property of the selected layer whose picker is open */
 		picking: Schema.NullOr(Schema.String),
 		/**
@@ -613,10 +627,6 @@ const DesignPageMade = Html.component({
 		here: Schema.Array(Schema.String),
 		/** what is beside the canvas: the inspector, or the comments and the one open */
 		side: Side,
-		/** the frame of the page shown being presented, by its place among them; null when not */
-		presenting: Schema.NullOr(Schema.Int),
-		/** the frames links went to while presenting, the one shown last: Escape goes back one */
-		trail: Schema.Array(Schema.String),
 		/** where the layers with open comments were last measured on the stage */
 		pins: Schema.Array(Schema.Struct({ layer: Schema.String, x: Schema.Finite, y: Schema.Finite })),
 		/** a layer's styles, copied to be put on others */
@@ -641,31 +651,6 @@ const DesignPageMade = Html.component({
 		guides: Schema.Array(GuideLine),
 		/** the distances shown while alt is held over a layer, in the stage's pixels */
 		measures: Schema.Array(Schema.Struct({ ...GuideLine.fields, label: Schema.String })),
-		/** the drawing whose points are being moved, in its own units; null when none is */
-		pathPoints: Schema.NullOr(
-			Schema.Struct({
-				layer: Schema.String,
-				closed: Schema.Boolean,
-				points: Schema.Array(PenPoint),
-				/** the point being carried, and where it was when pressed */
-				held: Schema.NullOr(Schema.Struct({ index: Schema.Int, from: PenPoint })),
-				/** the point last pressed: the one a delete takes away */
-				current: Schema.NullOr(Schema.Int),
-			}),
-		),
-		/** the path the pen is drawing, in the canvas's pixels; null when the pen is put away */
-		pen: Schema.NullOr(
-			Schema.Struct({
-				points: Schema.Array(PenPoint),
-				/** the frame its first point was put in, and where that frame's inside starts */
-				frame: Schema.NullOr(
-					Schema.Struct({ id: Schema.String, x: Schema.Finite, y: Schema.Finite }),
-				),
-				/** where the pointer is, with its button up; null off the stage */
-				at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
-				held: Schema.Boolean,
-			}),
-		),
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: DesignPageMessage,
@@ -705,7 +690,7 @@ const DesignPageMade = Html.component({
 		page: null,
 		selected: null,
 		also: { with: null, layers: [] },
-		typing: null,
+		mode: Mode.Idle(),
 		picking: null,
 		tint: null,
 		box: null,
@@ -715,8 +700,6 @@ const DesignPageMade = Html.component({
 		sizing: null,
 		here: [],
 		pins: [],
-		presenting: null,
-		trail: [],
 		renaming: null,
 		copiedStyles: null,
 		side: Side.Inspector(),
@@ -725,9 +708,7 @@ const DesignPageMade = Html.component({
 		points: [],
 		aim: null,
 		drag: Drag.None(),
-		pen: null,
 		marquee: null,
-		pathPoints: null,
 		guides: [],
 		measures: [],
 		camera: FIRST_VIEW,
@@ -829,26 +810,28 @@ const DesignPageMade = Html.component({
 					: pathIn(layer.content)
 			return read === undefined || readFile($.queries)?.archived === true
 				? $.model
-				: $.evolve({
-						selected: id,
-						also: { with: id, layers: [] },
-						pathPoints: {
-							layer: id,
-							closed: read.closed,
-							points: [...read.points],
-							held: null,
-							current: null,
-						},
-					})
+				: enter(
+						Mode.Editing({
+							points: {
+								layer: id,
+								closed: read.closed,
+								points: [...read.points],
+								held: null,
+								current: null,
+							},
+						}),
+					).evolve({ selected: id, also: { with: id, layers: [] } })
 		}
 		// the points as they are now, written: the path, and the drawing fit around it in place
-		const writePoints = (editing: NonNullable<typeof $.model.pathPoints>, layer: Layer) => {
+		const writePoints = (editing: Points, layer: Layer) => {
 			const shaped = reshaped(layer.content, editing.points, editing.closed)
 			const after = pathIn(shaped.content)
 			const changes = refitted(layer, shaped.content, shaped.box)
 			return (changes.length === 0 ? $.evolve({}) : edit(changes)).evolve({
-				pathPoints:
-					after === undefined ? null : { ...editing, points: [...after.points], held: null },
+				mode:
+					after === undefined
+						? Mode.Idle()
+						: Mode.Editing({ points: { ...editing, points: [...after.points], held: null } }),
 			})
 		}
 		const pick = (layer: string | null, shift: boolean) => {
@@ -859,7 +842,7 @@ const DesignPageMade = Html.component({
 			return $.evolve({
 				selected: picked.selected,
 				also: { with: picked.selected, layers: [...picked.also] },
-				pathPoints: null,
+				mode: pointsClosed,
 				picking: null,
 				tint: null,
 				sizing: null,
@@ -920,9 +903,9 @@ const DesignPageMade = Html.component({
 			)
 		// the path drawn, as a drawing in the frame its first point was put in; the pen is put away
 		const endPen = (closed: boolean) => {
-			const pen = $.model.pen
+			const pen = penOf($.model.mode)
 			if (pen === null || pen.frame === null || pen.points.length < 2) {
-				return $.evolve({ pen: null })
+				return $.evolve({ mode: penAway })
 			}
 			const frame = layers.find((each) => each.id === pen.frame?.id)
 			const drawn = pasting({ parent: pen.frame.id }, drawingOf(pen.points, closed, pen.frame))
@@ -933,8 +916,14 @@ const DesignPageMade = Html.component({
 							drawn,
 						)
 					: $.evolve({ error: null }).run(drawn)
-			).evolve({ pen: null })
+			).evolve({ mode: penAway })
 		}
+		// another use of the canvas starts: what the one left holds is kept or let go as
+		// `leaving` says, in this one place
+		const enter = (next: Mode) =>
+			leaving($.model.mode) === "keep-path"
+				? endPen(false).evolve({ mode: next })
+				: $.evolve({ mode: next })
 		const shownPage = () => {
 			const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 			return pages.find((each) => each.id === $.model.page) ?? pages[0]
@@ -1449,15 +1438,19 @@ const DesignPageMade = Html.component({
 			// a text drawn straight in an instance's component is typed as the instance's own words
 			OpenedPath: ({ layer }) => openPoints(layer),
 			PointPressed: ({ index }) => {
-				const editing = $.model.pathPoints
+				const editing = pointsOf($.model.mode)
 				const from = editing?.points[index]
 				return editing === null || from === undefined
 					? $.model
-					: $.evolve({ pathPoints: { ...editing, held: { index, from }, current: index } })
+					: $.evolve({
+							mode: Mode.Editing({
+								points: { ...editing, held: { index, from }, current: index },
+							}),
+						})
 			},
 			// a point more, where the path comes nearest the press: carried until let go, then written
 			PointAdded: ({ x, y }) => {
-				const editing = $.model.pathPoints
+				const editing = pointsOf($.model.mode)
 				const layer = layers.find((each) => each.id === editing?.layer)
 				const read = layer === undefined ? undefined : pathIn(layer.content)
 				const { box, lie } = $.model
@@ -1473,17 +1466,19 @@ const DesignPageMade = Html.component({
 				return editing === null || more === undefined || from === undefined
 					? $.model
 					: $.evolve({
-							pathPoints: {
-								...editing,
-								points: [...more.points],
-								held: { index: more.index, from },
-								current: more.index,
-							},
+							mode: Mode.Editing({
+								points: {
+									...editing,
+									points: [...more.points],
+									held: { index: more.index, from },
+									current: more.index,
+								},
+							}),
 						})
 			},
 			// the point last pressed, taken away and written; a path keeps enough points to be one
 			PointDeleted: () => {
-				const editing = $.model.pathPoints
+				const editing = pointsOf($.model.mode)
 				const layer = layers.find((each) => each.id === editing?.layer)
 				const fewer =
 					editing === null || editing.current === null
@@ -1495,7 +1490,7 @@ const DesignPageMade = Html.component({
 			},
 			// carried in the drawing's own units: the stage's pixels over how big it is drawn
 			PointDragged: ({ dx, dy }) => {
-				const editing = $.model.pathPoints
+				const editing = pointsOf($.model.mode)
 				const layer = layers.find((each) => each.id === editing?.layer)
 				const read = layer === undefined ? undefined : pathIn(layer.content)
 				const lie = $.model.lie
@@ -1518,36 +1513,40 @@ const DesignPageMade = Html.component({
 					y: from.y + (by.dy * read.box.height) / lie.height,
 				}
 				return $.evolve({
-					pathPoints: {
-						...editing,
-						points: editing.points.map((each, at) => (at === index ? point : each)),
-					},
+					mode: Mode.Editing({
+						points: {
+							...editing,
+							points: editing.points.map((each, at) => (at === index ? point : each)),
+						},
+					}),
 				})
 			},
 			// written once, when let go: the path, and the drawing fit around it in the same place
 			PointReleased: () => {
-				const editing = $.model.pathPoints
+				const editing = pointsOf($.model.mode)
 				const layer = layers.find((each) => each.id === editing?.layer)
 				return editing === null || layer === undefined ? $.model : writePoints(editing, layer)
 			},
-			PointsDone: () => $.evolve({ pathPoints: null }),
+			PointsDone: () => $.evolve({ mode: pointsClosed }),
 			OpenedText: ({ layer }) =>
 				readFile($.queries)?.archived === true || !typable(layer)
 					? $.evolve({ selected: ownerOf(layer) })
-					: $.evolve({ selected: ownerOf(layer), typing: layer }),
+					: enter(Mode.Typing({ layer })).evolve({ selected: ownerOf(layer) }),
 			ClosedText: ({ layer, content }) => {
 				if (layer !== ownerOf(layer)) {
 					const instance = layers.find((each) => each.id === ownerOf(layer))
 					const text = layers.find((each) => each.id === keptPart(layer))
 					return content === null || instance === undefined || text === undefined
-						? $.evolve({ typing: null })
-						: edit(worded(instance, text, content)).evolve({ typing: null })
+						? $.evolve({ mode: (mode) => typed(mode, layer) })
+						: edit(worded(instance, text, content)).evolve({
+								mode: (mode) => typed(mode, layer),
+							})
 				}
 				const text = layers.find((each) => each.id === layer)
 				return content === null || text === undefined || content === text.content
-					? $.evolve({ typing: null })
+					? $.evolve({ mode: (mode) => typed(mode, layer) })
 					: edit([{ _tag: "SetLayer", layer, slot: "content", value: content }]).evolve({
-							typing: null,
+							mode: (mode) => typed(mode, layer),
 						})
 			},
 			ScrolledWheel: (wheel) => $.evolve({ camera: scrolled($.model.camera, wheel) }),
@@ -1560,7 +1559,7 @@ const DesignPageMade = Html.component({
 			PressedStageKey: (pressed) => {
 				// while a drawing's points are open their sheet answers the keys: Backspace there
 				// takes a point away, and must not take the layer with it
-				if ($.model.pathPoints !== null) {
+				if ($.model.mode._tag === "Editing") {
 					return $.model
 				}
 				switch (actionOf(pressed)) {
@@ -1732,28 +1731,38 @@ const DesignPageMade = Html.component({
 				}
 				const top = selected === undefined ? undefined : topOf(layers, selected)
 				const at = tops.findIndex((each) => each.id === top?.id)
-				return $.evolve({ presenting: Math.max(0, at), trail: [] })
+				return enter(Mode.Presenting({ at: Math.max(0, at), trail: [] }))
 			},
 			// stepping leaves where links went, and goes on among the page's frames
 			SteppedPresent: ({ by }) => {
 				const { tops } = arranged(layers, shownPage()?.id)
-				const at = $.model.presenting
-				return at === null
+				const showing = presentingOf($.model.mode)
+				return showing === null
 					? $.model
-					: $.evolve({ presenting: stepped(at, by, tops.length), trail: [] })
+					: $.evolve({
+							mode: Mode.Presenting({ at: stepped(showing.at, by, tops.length), trail: [] }),
+						})
 			},
-			ClosedPresent: () => $.evolve({ presenting: null, trail: [] }),
+			ClosedPresent: () => $.evolve({ mode: presented }),
 			PressedPresentKey: ({ key }) => {
-				const at = $.model.presenting
+				const showing = presentingOf($.model.mode)
+				if (showing === null) {
+					return $.model
+				}
 				// Escape goes back along the links followed before it ends the presentation
-				if (at !== null && key === "Escape" && $.model.trail.length > 0) {
-					return $.evolve({ trail: $.model.trail.slice(0, -1) })
+				if (key === "Escape" && showing.trail.length > 0) {
+					return $.evolve({
+						mode: Mode.Presenting({ at: showing.at, trail: showing.trail.slice(0, -1) }),
+					})
 				}
 				const { tops } = arranged(layers, shownPage()?.id)
-				const next = at === null ? null : presentKey(at, key, tops.length)
-				return next === undefined || at === null
+				const next = presentKey(showing.at, key, tops.length)
+				return next === undefined
 					? $.model
-					: $.evolve({ presenting: next, trail: next === null ? [] : $.model.trail })
+					: $.evolve({
+							mode:
+								next === null ? Mode.Idle() : Mode.Presenting({ at: next, trail: showing.trail }),
+						})
 			},
 			Linked: ({ frame }) =>
 				selected === undefined || frame === (selected.link ?? "")
@@ -1761,9 +1770,14 @@ const DesignPageMade = Html.component({
 					: edit([{ _tag: "SetLayer", layer: selected.id, slot: "link", value: frame }]),
 			// a linked layer pressed: its frame is shown, on whichever page it is
 			FollowedLink: ({ frame }) =>
-				$.model.presenting === null || linkTarget(layers, frame) === undefined
+				$.model.mode._tag !== "Presenting" || linkTarget(layers, frame) === undefined
 					? $.model
-					: $.evolve({ trail: [...$.model.trail, frame] }),
+					: $.evolve({
+							mode: Mode.Presenting({
+								at: $.model.mode.at,
+								trail: [...$.model.mode.trail, frame],
+							}),
+						}),
 			NamedPage: ({ name }) => {
 				const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 				const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
@@ -1772,7 +1786,13 @@ const DesignPageMade = Html.component({
 					: edit([{ _tag: "SetPage", page: page.id, slot: "name", value: name }])
 			},
 			ClickedVersion: ({ mark }) =>
-				$.evolve({ error: null, selected: null, picking: null, tint: null, typing: null }).run(
+				$.evolve({
+					error: null,
+					selected: null,
+					picking: null,
+					tint: null,
+					mode: (mode) => (mode._tag === "Typing" ? Mode.Idle() : mode),
+				}).run(
 					RestoreCanvas.make({ id: $.props.id, mark }).pipe(
 						Command.match({
 							onSuccess: () => DesignPageMessage.Edited({ reason: null }),
@@ -1852,14 +1872,13 @@ const DesignPageMade = Html.component({
 				])
 			},
 			ToggledPen: () =>
-				$.evolve({
-					pen:
-						$.model.pen !== null || readFile($.queries)?.archived === true
-							? null
-							: { points: [], frame: null, at: null, held: false },
-				}),
+				$.model.mode._tag === "Drawing"
+					? $.evolve({ mode: penAway })
+					: readFile($.queries)?.archived === true
+						? $.model
+						: enter(Mode.Drawing({ pen: NEW_PEN })),
 			PenPressed: ({ x, y, frame }) => {
-				const pen = $.model.pen
+				const pen = penOf($.model.mode)
 				if (pen === null) {
 					return $.model
 				}
@@ -1891,11 +1910,13 @@ const DesignPageMade = Html.component({
 				const point = { x: x / camera.zoom + camera.x, y: y / camera.zoom + camera.y, hx: 0, hy: 0 }
 				return $.evolve({
 					error: null,
-					pen: { ...pen, frame: into, points: [...pen.points, point], held: true },
+					mode: Mode.Drawing({
+						pen: { ...pen, frame: into, points: [...pen.points, point], held: true },
+					}),
 				})
 			},
 			PenDragged: ({ x, y }) => {
-				const pen = $.model.pen
+				const pen = penOf($.model.mode)
 				const last = pen?.points.at(-1)
 				if (pen === null || last === undefined || !pen.held) {
 					return $.model
@@ -1906,28 +1927,38 @@ const DesignPageMade = Html.component({
 					hy: y / camera.zoom + camera.y - last.y,
 				}
 				return $.evolve({
-					pen: { ...pen, points: [...pen.points.slice(0, -1), { ...last, ...handle }] },
+					mode: Mode.Drawing({
+						pen: { ...pen, points: [...pen.points.slice(0, -1), { ...last, ...handle }] },
+					}),
 				})
 			},
 			PenReleased: () =>
-				$.model.pen === null ? $.model : $.evolve({ pen: { ...$.model.pen, held: false } }),
+				$.model.mode._tag === "Drawing"
+					? $.evolve({ mode: Mode.Drawing({ pen: { ...$.model.mode.pen, held: false } }) })
+					: $.model,
 			PenHovered: ({ at }) =>
-				$.model.pen === null ? $.model : $.evolve({ pen: { ...$.model.pen, at } }),
+				$.model.mode._tag === "Drawing"
+					? $.evolve({ mode: Mode.Drawing({ pen: { ...$.model.mode.pen, at } }) })
+					: $.model,
 			PenKey: ({ key }) => {
-				const pen = $.model.pen
+				const pen = penOf($.model.mode)
 				if (pen === null) {
 					return $.model
 				}
 				if (key === "Backspace") {
 					const points = pen.points.slice(0, -1)
 					return $.evolve({
-						pen: { ...pen, points, frame: points.length === 0 ? null : pen.frame },
+						mode: Mode.Drawing({
+							pen: { ...pen, points, frame: points.length === 0 ? null : pen.frame },
+						}),
 					})
 				}
 				// Enter keeps what is drawn; Escape too, and puts the pen away when nothing is
 				return pen.points.length > 1
 					? endPen(false)
-					: $.evolve({ pen: key === "Escape" ? null : pen })
+					: key === "Escape"
+						? $.evolve({ mode: penAway })
+						: $.model
 			},
 			MovedLayer: ({ layer, phase, dx, dy, from }) => {
 				const zoom = $.model.camera.zoom
@@ -2104,11 +2135,15 @@ const DesignPageMade = Html.component({
 		// what the canvas draws: each instance filled with its component's layers
 		const drawnAll = drawn(layers)
 		const stage = arranged(drawnAll, page?.id)
+		const showing = presentingOf(model.mode)
+		const pen = penOf(model.mode)
+		const typing = typingOf(model.mode)
 		// where the last link followed went, while it is still a frame on a page; else the page's own
 		const followed =
-			model.trail.length === 0 ? undefined : linkTarget(layers, model.trail.at(-1) ?? "")
-		const presentingFrame =
-			model.presenting === null ? undefined : (followed ?? tops[model.presenting])
+			showing === null || showing.trail.length === 0
+				? undefined
+				: linkTarget(layers, showing.trail.at(-1) ?? "")
+		const presentingFrame = showing === null ? undefined : (followed ?? tops[showing.at])
 		const selected = layers.find((layer) => layer.id === model.selected)
 		const locked = file?.archived === true
 		const also = new Set(alsoOf(model))
@@ -2210,7 +2245,7 @@ const DesignPageMade = Html.component({
 									.attrs({
 										"aria-label": "Pen",
 										title: "Pen  P",
-										"aria-pressed": model.pen === null ? "false" : "true",
+										"aria-pressed": pen === null ? "false" : "true",
 									})
 									.on("click", DesignPageMessage.ToggledPen())
 									.children(FrameIcon(h, "pencil")),
@@ -2334,7 +2369,7 @@ const DesignPageMade = Html.component({
 					Present(h, {
 						title: file?.title ?? "the design",
 						frame: { id: presentingFrame.id, label: labelOf(presentingFrame) },
-						at: followed === undefined ? (model.presenting ?? 0) : null,
+						at: followed === undefined ? (showing?.at ?? 0) : null,
 						count: tops.length,
 						html: layerHtml(engineCanvas(canvas), presentingFrame.id, true),
 						faces: fontFaces(engineCanvas(canvas)),
@@ -2381,7 +2416,7 @@ const DesignPageMade = Html.component({
 						tops: stage.tops,
 						inside: stage.inside,
 						selected: model.selected,
-						typing: model.typing,
+						typing,
 						drop: model.drop,
 						html: selected === undefined ? null : layerHtml(engineCanvas(canvas), selected.id),
 						pointers: model.points.flatMap((point) =>
@@ -2407,7 +2442,7 @@ const DesignPageMade = Html.component({
 							selected === undefined ||
 							selected.locked ||
 							locked ||
-							model.typing !== null ||
+							typing !== null ||
 							model.box === null
 								? null
 								: framed(model.box, model.lie),
@@ -2416,11 +2451,11 @@ const DesignPageMade = Html.component({
 						pins: model.pins,
 						tokens: tokensOf(canvas),
 						fonts: fontsOf(canvas),
-						pen: model.pen === null ? null : penShown(model.pen, model.camera),
+						pen: pen === null ? null : penShown(pen, model.camera),
 						marquee: model.marquee,
 						guides: model.guides,
 						measures: model.measures,
-						points: pointsShown(model, layers),
+						points: pointsShown({ ...model, pathPoints: pointsOf(model.mode) }, layers),
 						to: (message) => message,
 					},
 					model.error !== null &&

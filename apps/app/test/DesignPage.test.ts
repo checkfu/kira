@@ -13,6 +13,7 @@ import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/La
 import { linkAt, presented } from "../src/design/Present.ts"
 import { computedOf } from "../src/design/Computed.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
+import { PenTrack } from "../src/design/Pen.ts"
 import { drawingSrc, Track } from "../src/design/Stage.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -844,6 +845,78 @@ describe("a design file's page", () => {
 			// the wider stroke gets room: half its change on every side
 			'<svg viewBox="-1 -1 12 12" stroke="#2563eb" stroke-width="4" fill="#fde68a"><path d="M0 0h10"/></svg>',
 		)
+	})
+
+	// One use of the canvas at a time: each pair a person can reach, the second started while the
+	// first is going.
+	it("closes a drawing's points when the pen is taken up, and when the page is presented", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o9",
+					_tag: "AddLayer",
+					layer: "mark",
+					kind: "vector",
+					home: { parent: "card" },
+					place: "p",
+					name: "Path",
+					content:
+						'<svg viewBox="0 0 20 20" fill="none" stroke="#18181b"><path d="M2 2 L18 2 L18 18"/></svg>',
+				},
+			],
+			person(BEA, 12),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			const points = HtmlLocator.role("application", { name: "Points" })
+			const pen = HtmlLocator.role("button", { name: "Pen" })
+			const open = Effect.gen(function* () {
+				yield* page.click(HtmlLocator.role("button", { name: "Path" }))
+				yield* page.mounted(Track, {
+					_tag: "Measured",
+					box: { x: 100, y: 100, width: 20, height: 20 },
+					lie: { width: 20, height: 20, turn: 0 },
+				})
+				yield* page.keydown(canvas, "Enter")
+				yield* page.expect(points).toExist()
+			})
+			// points, then the pen: the points close and the pen is up
+			yield* open
+			yield* page.click(pen)
+			yield* page.expect(points).toBeAbsent()
+			yield* page.expect(pen).toHaveAttribute("aria-pressed", "true")
+			// the pen, then points: the pen is put away
+			yield* page.click(pen)
+			yield* open
+			yield* page.expect(pen).toHaveAttribute("aria-pressed", "false")
+			// points, then presenting: the points close
+			yield* page.click(HtmlLocator.role("button", { name: "Present" }))
+			yield* page.expect(points).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("keeps the path the pen has drawn when the page is presented", async () => {
+		const { board, layer } = seeded()
+		const vectors = () => read(board).filter((each) => each.kind === "vector" && !each.deleted)
+		assert.strictEqual(vectors().length, 0)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const pen = HtmlLocator.role("button", { name: "Pen" })
+			yield* page.click(pen)
+			const frame = { id: "card", left: 0, top: 0, borderLeft: 0, borderTop: 0 }
+			yield* page.mounted(PenTrack, { _tag: "PenPressed", x: 10, y: 10, frame })
+			yield* page.mounted(PenTrack, { _tag: "PenReleased" })
+			yield* page.mounted(PenTrack, { _tag: "PenPressed", x: 60, y: 40, frame })
+			yield* page.mounted(PenTrack, { _tag: "PenReleased" })
+			yield* page.click(HtmlLocator.role("button", { name: "Present" }))
+			// the pen is put away with what it drew kept, as Enter keeps it
+			yield* page.expect(HtmlLocator.role("button", { name: "Path" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(vectors().length, 1)
 	})
 
 	it("puts a point on a drawing's path and takes it away, leaving the drawing", async () => {
