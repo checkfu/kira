@@ -65,6 +65,7 @@ import { ThreadPanel } from "../ThreadPanel.ts"
 import { Suggestions } from "./Suggestions.ts"
 import { Details } from "./Details.ts"
 import { fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pictures.ts"
+import { docsAbove } from "./Above.ts"
 import { namedMentions, readMentions, writtenMentions } from "./Mentions.ts"
 import {
 	drawn,
@@ -1213,6 +1214,10 @@ export const DocBody = Html.component({
 			{
 				trail: [
 					{ label: "Docs", href: docsHref() },
+					// the docs it sits inside, as the sidebar nests it
+					...docsAbove(h.queries.docs._tag === "Success" ? h.queries.docs.value : [], props.id).map(
+						(above) => ({ label: above.title, href: docHref(above.id) }),
+					),
 					{ label: model.title ?? props.title, href: docHref(props.id) },
 				],
 				actions,
