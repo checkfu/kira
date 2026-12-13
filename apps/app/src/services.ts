@@ -2,7 +2,7 @@ import { SecureRandom } from "effect/crypto"
 import { Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { BotChatFiles, HoldForNewChat, SendToBot, WatchBrowser } from "./bots/Chat.ts"
-import { CodeCommands, CodeHostSettings, CodeModels } from "./CodeRun.ts"
+import { CodeAsks, CodeCommands, CodeHostSettings, CodeModels } from "./CodeRun.ts"
 import { KiraLayer } from "./Kira.ts"
 import { PointAt, Presence, Pulses } from "./PulseLine.ts"
 import { GetDoor } from "./settings/Door.ts"
@@ -26,6 +26,7 @@ export const Services = Layer.mergeAll(
 	// the models the agents' host can run; asked of the server, which answers none where no host is set up
 	CodeModels.layer,
 	CodeHostSettings.layer,
+	CodeAsks.layer,
 	// sending to a session, ending it, starting it again: from its page or a thread
 	CodeCommands.pipe(Layer.provide(KiraLayer)),
 	// what a person says to their bot in a chat, passed on to its run
