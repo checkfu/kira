@@ -8,6 +8,7 @@ import type { Op as CanvasOp } from "./Canvas.ts"
 import { readStyles } from "./CanvasHtml.ts"
 import { stemOf, TextStyleValue } from "./Designs.ts"
 import { isDoorKind, patchFromDoor, shapeFromDoor } from "./WhiteboardDoor.ts"
+import type { Shape } from "./Whiteboards.ts"
 import { refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
 import { dayOf as utcDayOf, undoLines } from "./Sessions.ts"
@@ -22,6 +23,17 @@ const titleOfPrompt = (prompt: string): string => {
 }
 
 /** The door's commands: what `act` runs, one case a command. */
+/** What a comment about a whiteboard's shape quotes: its words, else its name, else its kind. */
+const shapeSaid = (shape: Shape | undefined): string | undefined => {
+	if (shape === undefined) {
+		return undefined
+	}
+	const words =
+		typeof shape["text"] === "string" ? shape["text"].replaceAll(/\s+/gu, " ").trim() : ""
+	const name = typeof shape["name"] === "string" ? shape["name"].trim() : ""
+	return words !== "" ? words : name !== "" ? name : String(shape["kind"])
+}
+
 /** A count of shapes, in words. */
 const shapesCounted = (count: number) => `${count} ${count === 1 ? "shape" : "shapes"}`
 
@@ -274,21 +286,26 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				if (given.quote !== undefined && (home.homeType !== "doc" || given.replyTo !== undefined)) {
 					throw refusal("BadInput", "quote is for a new comment on a doc.")
 				}
-				// a comment on a design is about a layer: what the layer is called is what it quotes
+				// a comment on a design is about a layer, and one on a whiteboard about a shape: what
+				// that is called, or says, is what the comment quotes
 				if (
 					given.layer !== undefined &&
-					(home.homeType !== "doc" || home.doc.kind !== "design" || given.replyTo !== undefined)
+					(home.homeType !== "doc" || home.doc.kind === "doc" || given.replyTo !== undefined)
 				) {
-					throw refusal("BadInput", "layer is for a new comment on a design.")
+					throw refusal("BadInput", "layer is for a new comment on a design or a whiteboard.")
 				}
 				const said =
-					home.homeType === "doc" && given.layer !== undefined
-						? board.designs.layerSaid(home.doc.id, given.layer)
-						: undefined
+					home.homeType !== "doc" || given.layer === undefined
+						? undefined
+						: home.doc.kind === "whiteboard"
+							? shapeSaid(board.whiteboards.shape(home.doc.id, given.layer))
+							: board.designs.layerSaid(home.doc.id, given.layer)
 				if (given.layer !== undefined && said === undefined) {
 					throw refusal(
 						"NotFound",
-						"There is no layer like that in this design. Read it with get: data-layer is a layer's id.",
+						home.homeType === "doc" && home.doc.kind === "whiteboard"
+							? "There is no shape like that on this whiteboard. Read it with get: each shape has an id."
+							: "There is no layer like that in this design. Read it with get: data-layer is a layer's id.",
 					)
 				}
 				// where the quoted words are in the doc's text: its blocks are set apart by blank lines

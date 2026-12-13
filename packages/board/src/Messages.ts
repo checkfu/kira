@@ -40,7 +40,11 @@ const PlaneNumber = Schema.Finite.check(
  * On a design file the item is a layer, and `place` is where the comment was pinned: the page,
  * and a point on it in the page's own pixels. The pin follows its layer while the layer is
  * there, and stays at its place once the layer is deleted.
+ * On a whiteboard the item is a shape and the page is always WHITEBOARD_PAGE.
  */
+/** The page a comment pinned on a whiteboard names: a whiteboard is one board, with no pages. */
+export const WHITEBOARD_PAGE = "board"
+
 export const Spot = Schema.Struct({
 	quote: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
 	at: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
@@ -319,10 +323,30 @@ export const makeMessages = (sql: Sql, records: Records) => {
 							"Only a doc's comment names the words it is about, and only a thread's first message.",
 						)
 					}
-					// a place is a point on a design's page: a doc of words has none
-					if (spot?.place !== undefined) {
-						if (!any(sql, "SELECT 1 FROM docs WHERE id = ? AND kind = 'design'", message.home)) {
-							throw refusal("BadInput", "Only a comment on a design is pinned to a place.")
+					// a place is a point on a design's page or on a whiteboard: a doc of words has none
+					const pinnedOn =
+						spot?.place === undefined
+							? undefined
+							: rows(
+									sql,
+									Schema.Struct({ kind: Schema.String }),
+									"SELECT kind FROM docs WHERE id = ?",
+									message.home,
+								)[0]?.kind
+					if (spot?.place !== undefined && pinnedOn === "whiteboard") {
+						// a whiteboard is one board, with no pages of its own
+						if (spot.place.page !== WHITEBOARD_PAGE) {
+							throw refusal(
+								"BadInput",
+								`A comment on a whiteboard is pinned to its one board: the page is "${WHITEBOARD_PAGE}".`,
+							)
+						}
+					} else if (spot?.place !== undefined) {
+						if (pinnedOn !== "design") {
+							throw refusal(
+								"BadInput",
+								"Only a comment on a design or a whiteboard is pinned to a place.",
+							)
 						}
 						// the page is one of the file's own; a design not drawn on yet has its first page alone
 						const onPage = any(
