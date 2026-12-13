@@ -64,6 +64,9 @@ const setUp = () => {
 	const runs = new Map<string, CheckfuRun>()
 	let refuseStart = false
 	const gone = new Set<string>()
+	/** Copies of automations, and bots' agents, a replaced host no longer knows. */
+	const forgotten = new Set<string>()
+	let twins = 0
 	let down = false
 	/** The host's answer for a run it no longer has, or when it cannot be reached. */
 	const unless = (checkfuRun: string) =>
@@ -78,20 +81,32 @@ const setUp = () => {
 			readonly checkfuId: string | null
 			readonly as: { readonly agent: string; readonly vault: string } | null
 		}) =>
-			Effect.sync(() => {
-				asked.push(
-					`twin ${options.kiraId} ${options.checkfuId ?? "new"}${options.as === null ? "" : ` as ${options.as.agent} ${options.as.vault}`}`,
-				)
-				return "aut_1"
-			}),
-		runAutomation: (checkfuId: string, run: string, input: unknown) =>
-			refuseStart
-				? Effect.fail(new CheckfuError({ status: 400, message: "bad input" }))
+			options.as !== null && forgotten.has(options.as.agent)
+				? Effect.fail(new CheckfuError({ status: 404, message: "no such agent" }))
 				: Effect.sync(() => {
-						asked.push(`run ${checkfuId} ${run} ${JSON.stringify(input)}`)
-						runs.set(`cr_${run}`, { id: `cr_${run}`, status: "running", steps: [] })
-						return `cr_${run}`
+						asked.push(
+							`twin ${options.kiraId} ${options.checkfuId ?? "new"}${options.as === null ? "" : ` as ${options.as.agent} ${options.as.vault}`}`,
+						)
+						// aut_1, as ever; once the host forgot a copy, each one made is new: aut_2, aut_3
+						if (
+							forgotten.size === 0 ||
+							(options.checkfuId !== null && !forgotten.has(options.checkfuId))
+						) {
+							return "aut_1"
+						}
+						twins += 1
+						return `aut_${twins + 1}`
 					}),
+		runAutomation: (checkfuId: string, run: string, input: unknown) =>
+			forgotten.has(checkfuId)
+				? Effect.fail(new CheckfuError({ status: 404, message: "no such automation" }))
+				: refuseStart
+					? Effect.fail(new CheckfuError({ status: 400, message: "bad input" }))
+					: Effect.sync(() => {
+							asked.push(`run ${checkfuId} ${run} ${JSON.stringify(input)}`)
+							runs.set(`cr_${run}`, { id: `cr_${run}`, status: "running", steps: [] })
+							return `cr_${run}`
+						}),
 		rerun: (checkfuRun: string, run: string, start: string | undefined) =>
 			Effect.sync(() => {
 				asked.push(`rerun ${checkfuRun} ${run} from ${start ?? "start"}`)
@@ -136,6 +151,8 @@ const setUp = () => {
 		refuse: () => void (refuseStart = true),
 		/** The host forgets a run: it answers 404 for it from now on. */
 		forgets: (checkfuRun: string) => void gone.add(checkfuRun),
+		/** A replaced host: it answers 404 for this copy of an automation, or this bot's agent. */
+		forgetsCopy: (id: string) => void forgotten.add(id),
 		/** The host cannot be reached, or can again. */
 		goes: (to: "down" | "up") => void (down = to === "down"),
 	}
@@ -383,6 +400,81 @@ describe("running automations on Checkfu", () => {
 			assert.deepStrictEqual([run?.state, run?.endedHow], ["ended", "stopped"])
 			assert.strictEqual(board.automations.get("a1")?.errorsInRow, 0)
 		}),
+	)
+
+	// A host replaced has none of the copies Kira keeps the ids of. Before this, each run on one
+	// failed as refused, and the errors turned the automation off
+	it.effect(
+		"sends again a copy the host forgot, and starts the waiting run on it, counting nothing",
+		() =>
+			Effect.gen(function* () {
+				const { board, runner, asked, forgetsCopy } = setUp()
+				yield* runner.pass
+				forgetsCopy("aut_1")
+				board.automations.runNow("a1", person(ADA, 10), "k1")
+				yield* runner.pass
+				// not failed: it waits for a copy the host knows
+				assert.strictEqual(board.automations.run("a1.1")?.state, "queued")
+				yield* runner.pass
+				assert.include(asked, "twin a1 new")
+				assert.isTrue(asked.some((line) => line.startsWith("run aut_2 a1.1 ")))
+				assert.strictEqual(board.automations.run("a1.1")?.state, "running")
+				assert.isTrue(board.automations.get("a1")?.on)
+				assert.isNotNull(board.automations.remadeAt("a1"))
+			}),
+	)
+
+	it.effect("fails the run as refused when the host forgets the copy again soon after", () =>
+		Effect.gen(function* () {
+			const { board, runner, forgets, forgetsCopy } = setUp()
+			yield* runner.pass
+			forgetsCopy("aut_1")
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* runner.pass
+			yield* runner.pass
+			forgetsCopy("aut_2")
+			board.automations.runNow("a1", person(ADA, 11), "k2")
+			// a1.1 ends first (the host lost it too); then a1.2 starts, and is not held again
+			forgets("cr_a1.1")
+			yield* runner.pass
+			yield* runner.pass
+			const run = board.automations.run("a1.2")
+			assert.strictEqual(run?.endedHow, "failed")
+			assert.match(run?.why ?? "", /^The host would not start it/u)
+		}),
+	)
+
+	it.effect(
+		"makes again a bot whose agent the host forgot, then sends its automation as the new one",
+		() =>
+			Effect.gen(function* () {
+				const { board, runner, asked, forgetsCopy } = setUp()
+				const MAX = `agent_${"d".repeat(32)}`
+				board.hosted.make(
+					{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+					person(ADA, 20),
+					"https://door",
+				)
+				board.hosted.made(MAX, { agent: "agent_host_max", vault: "vlt_max", keyDigest: "d1" }, 21)
+				forgetsCopy("agent_host_max")
+				board.automations.create({ id: "a3", title: "Daily list" }, person(ADA, 22), "a3")
+				const saved = board.automations.saveDraft(
+					"a3",
+					0,
+					{ ...morning, bot: MAX },
+					person(ADA, 23),
+					"d3",
+				)
+				board.automations.turnOn("a3", 1, saved.digest, {}, person(ADA, 24), "on3")
+				yield* runner.pass
+				// the bot lets go of what the host forgot, to be made again; nothing is refused
+				assert.isNull(board.hosted.onHost(MAX))
+				assert.strictEqual(board.hosted.get(MAX)?.state, "making")
+				assert.isTrue(board.automations.get("a3")?.on)
+				board.hosted.made(MAX, { agent: "agent_host_max2", vault: "vlt_max2", keyDigest: "d2" }, 30)
+				yield* runner.pass
+				assert.include(asked, "twin a3 new as agent_host_max2 vlt_max2")
+			}),
 	)
 
 	it.effect("fails a run Checkfu refuses outright", () =>

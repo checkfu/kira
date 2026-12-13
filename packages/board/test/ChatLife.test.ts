@@ -76,6 +76,7 @@ const NOT_MOVES = {
 	heard: "the host has the bot's latest: nothing of a chat",
 	failed: "the bot could not be made on the host: nothing of a chat",
 	retry: "its person tries making the bot again: nothing of a chat",
+	hostLost: "the bot's host forgot it, and it is made again: nothing of a chat, which waits for it",
 	byKey: "a read: whose key this is",
 	chat: "a read of a chat",
 	zoneOf: "a read: where a person's clock is",

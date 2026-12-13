@@ -1,4 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
+import { HOST_FORGOT_AGAIN } from "@kira/board/HostedBots"
 import type { Board } from "@kira/board/Board"
 import { digestOf } from "@kira/board/HookSecret"
 import { person } from "@kira/board/Values"
@@ -74,6 +75,10 @@ const setUp = (
 		readonly teammateKey?: () => Effect.Effect<string, CheckfuError>
 		/** The board the tending is given, in place of the true one: for a board that throws. */
 		readonly given?: (board: Board) => Board
+		/** How the host answers being told a bot changed: by default, it hears it. */
+		readonly update?: () => Effect.Effect<void, CheckfuError>
+		/** How the host answers a chat's start: by default, its session. */
+		readonly start?: () => Effect.Effect<string, CheckfuError>
 	} = {},
 ) => {
 	const board = makeBoard(memory())
@@ -96,11 +101,11 @@ const setUp = (
 		},
 		updateBot: (agent: string, bot: BotOnHost) => {
 			updated.push([agent, bot])
-			return Effect.void
+			return options.update?.() ?? Effect.void
 		},
 		startChat: (chat: Parameters<Checkfu["startChat"]>[0]) => {
 			started.push(chat)
-			return Effect.succeed("sesn_1")
+			return options.start?.() ?? Effect.succeed("sesn_1")
 		},
 		makeTeammateKey: (bot: { kiraId: string }, life: string, _door: string, key: string) => {
 			teammates.push({ bot: bot.kiraId, life, key })
@@ -376,6 +381,138 @@ describe("tending a bot its person shares", () => {
 			}),
 		)
 	}
+})
+
+/** What a replaced host answers for an agent or vault it never made. */
+const UNKNOWN = new CheckfuError({ status: 404, message: "not found" })
+/** A host whose every bot made is new: agent_host_1, then agent_host_2, and so on. */
+const madeAnew = () => {
+	let made = 0
+	return () => {
+		made += 1
+		return Effect.succeed({ agent: `agent_host_${made}`, vault: `vlt_${made}` })
+	}
+}
+
+// A host replaced (a new account, or one emptied) has none of the agents and vaults Kira keeps the
+// ids of: each answer is 404, and before this a bot failed on it for good
+describe("a host replaced", () => {
+	it.effect("makes again a bot whose agent the host doesn't know, on a new key, and says so", () =>
+		Effect.gen(function* () {
+			let forget = true
+			const { board, keys, tend, land } = setUp({
+				make: madeAnew(),
+				update: () => (forget ? Effect.fail(UNKNOWN) : Effect.void),
+			})
+			yield* tend
+			yield* land
+			const first = yield* digestOf(keys[0] ?? "")
+			board.hosted.edit(MAX, { instructions: "Plan my week." }, person(ADA, 6))
+			yield* tend
+			yield* land
+			forget = false
+			// made again as new: its own agent, a fresh key, and the old key opens nothing
+			assert.strictEqual(keys.length, 2)
+			assert.deepStrictEqual(board.hosted.onHost(MAX), { agent: "agent_host_2", vault: "vlt_2" })
+			assert.isUndefined(board.hosted.byKey(first))
+			assert.deepStrictEqual(board.hosted.byKey(yield* digestOf(keys[1] ?? "")), {
+				bot: MAX,
+				person: ADA,
+			})
+			const bot = board.hosted.get(MAX)
+			assert.strictEqual(bot?.state, "ready")
+			assert.isNull(bot?.failure)
+			assert.isNotNull(bot?.remadeAt)
+		}),
+	)
+
+	it.effect(
+		"holds a chat whose bot the host forgot, unfailed, and starts it on the bot made again",
+		() =>
+			Effect.gen(function* () {
+				let starts = 0
+				const { board, keys, started, tend, land } = setUp({
+					make: madeAnew(),
+					start: () => {
+						starts += 1
+						return starts === 1 ? Effect.fail(UNKNOWN) : Effect.succeed("sesn_2")
+					},
+				})
+				yield* tend
+				yield* land
+				board.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Hi" }, person(ADA, 3))
+				yield* tend
+				yield* land
+				assert.strictEqual(keys.length, 2)
+				assert.deepStrictEqual(
+					started.map((chat) => chat.agent),
+					["agent_host_1", "agent_host_2"],
+				)
+				const chat = board.hosted.chat("chat_00000001")
+				assert.isNull(chat?.failure)
+				assert.strictEqual(chat?.run, "sesn_2")
+			}),
+	)
+
+	it.effect("makes a teammate's key again with the bot", () =>
+		Effect.gen(function* () {
+			const BEN = "ben@example.com"
+			let starts = 0
+			const { board, teammates, started, tend, land } = setUp({
+				make: madeAnew(),
+				start: () => {
+					starts += 1
+					return starts === 1 ? Effect.fail(UNKNOWN) : Effect.succeed("sesn_2")
+				},
+			})
+			yield* tend
+			yield* land
+			board.people.invite(BEN, person(ADA, 3))
+			board.people.join(BEN, "Ben", person(BEN, 3))
+			board.hosted.edit(MAX, { shared: true }, person(ADA, 4))
+			board.hosted.startChat({ id: "chat_0123456789ab", bot: MAX, text: "Hi" }, person(BEN, 5))
+			yield* tend
+			yield* land
+			// Ben's first key went with the host: a second, and his chat on it
+			assert.strictEqual(teammates.length, 2)
+			const [, again] = teammates
+			assert.deepStrictEqual(board.hosted.byKey(yield* digestOf(again?.key ?? "")), {
+				bot: MAX,
+				person: BEN,
+			})
+			assert.isUndefined(board.hosted.byKey(yield* digestOf(teammates[0]?.key ?? "")))
+			assert.deepStrictEqual(
+				started.map((chat) => [chat.agent, chat.vault]),
+				[
+					["agent_host_1", `vlt_${teammates[0]?.life}`],
+					["agent_host_2", `vlt_${again?.life}`],
+				],
+			)
+		}),
+	)
+
+	it.effect(
+		"fails, saying so, when the host forgets it again soon after: never made over and over",
+		() =>
+			Effect.gen(function* () {
+				const { board, keys, tend, land } = setUp({
+					make: madeAnew(),
+					update: () => Effect.fail(UNKNOWN),
+				})
+				yield* tend
+				yield* land
+				board.hosted.edit(MAX, { instructions: "Plan my week." }, person(ADA, 6))
+				yield* tend
+				yield* land
+				board.hosted.edit(MAX, { instructions: "Plan my month." }, person(ADA, 7))
+				yield* tend
+				yield* land
+				assert.strictEqual(keys.length, 2)
+				const bot = board.hosted.get(MAX)
+				assert.strictEqual(bot?.state, "failed")
+				assert.strictEqual(bot?.failure, HOST_FORGOT_AGAIN)
+			}),
+	)
 })
 
 describe("a bot on the host", () => {

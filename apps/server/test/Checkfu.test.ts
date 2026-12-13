@@ -493,7 +493,8 @@ describe("a host that does not answer", () => {
 })
 
 /** A host that keeps the key each new automation was sent with. */
-const keeping = () => {
+/** A host that keeps each new automation's key, and knows no copy named in `unknown`. */
+const keeping = (unknown: ReadonlyArray<string> = []) => {
 	const keys: Array<string> = []
 	const layer = Layer.succeed(
 		HttpClient.HttpClient,
@@ -502,6 +503,12 @@ const keeping = () => {
 				const path = new URL(request.url).pathname
 				if (request.method === "POST" && path === "/v1/automations") {
 					keys.push(request.headers["idempotency-key"] ?? "")
+				}
+				if (unknown.some((id) => path === `/v1/automations/${id}`)) {
+					return HttpClientResponse.fromWeb(
+						request,
+						Response.json({ error: { message: "not found" } }, { status: 404 }),
+					)
 				}
 				return HttpClientResponse.fromWeb(
 					request,
@@ -538,6 +545,35 @@ describe("sending an automation to the host", () => {
 			assert.isAtMost(keys[0]?.length ?? 999, 128)
 			assert.strictEqual(keys[0], keys[1])
 			assert.notInclude(keys[0] ?? "", "agent_")
+		}),
+	)
+
+	// a host replaced knows none of the copies Kira keeps the ids of
+	it.effect("makes a copy the host no longer knows again, on a key of its own", () =>
+		Effect.gen(function* () {
+			const { keys, layer } = keeping(["aut_gone"])
+			const checkfu = yield* makeCheckfu(
+				{ url: "http://host.test", key: Redacted.make("k") },
+				layer,
+			)
+			const sending = (checkfuId: string | null) =>
+				checkfu.twin({
+					kiraId: `auto_${"0".repeat(32)}`,
+					title: "Every morning",
+					digest: "d".repeat(16),
+					checkfuId,
+					graph: { start: "a", nodes: {} },
+					as: { agent: "agent_host_1", vault: "vlt_1" },
+				})
+			// a copy it knows is replaced in place, and nothing is made
+			assert.strictEqual(yield* sending("aut_known"), "aut_known")
+			assert.strictEqual(keys.length, 0)
+			assert.strictEqual(yield* sending("aut_gone"), "made_1")
+			yield* sending(null)
+			// not the first copy's key: a host that kept that answer could hand back the copy it forgot
+			assert.strictEqual(keys.length, 2)
+			assert.notStrictEqual(keys[0], keys[1])
+			assert.isAtMost(keys[0]?.length ?? 999, 128)
 		}),
 	)
 })

@@ -1385,13 +1385,22 @@ export const makeCheckfu = (
 								vault_ids: [options.as.vault],
 								environment_id: yield* botEnvironmentId,
 							}
+				// its copy replaced; one the host no longer knows (a host replaced) is made again below
 				if (options.checkfuId !== null) {
-					yield* send(
+					const replaced = yield* send(
 						HttpClientRequest.post(`/v1/automations/${options.checkfuId}`).pipe(
 							HttpClientRequest.bodyJsonUnsafe({ name, ...asBot, ...options.graph }),
 						),
+					).pipe(
+						Effect.as(true),
+						Effect.catchIf(
+							(error) => error.status === 404,
+							() => Effect.succeed(false),
+						),
 					)
-					return options.checkfuId
+					if (replaced) {
+						return options.checkfuId
+					}
 				}
 				// its bot's own agent, or the agent of the first model the host lists
 				const model = options.as === null ? (yield* models())[0] : undefined
@@ -1404,7 +1413,13 @@ export const makeCheckfu = (
 				const agent = options.as !== null ? options.as.agent : yield* agentFor(model ?? "")
 				// SEEN: what is sent is told by its version, its policies and its bot's agent, which
 				// together run past the host's 128 characters for a key: its SHA-256 says the same
-				const sent = yield* digestOf(options.digest)
+				// made again after its copy was forgotten: a key of its own, so a host that kept the first
+				// key's answer can't hand back the copy it forgot
+				const sent = yield* digestOf(
+					options.checkfuId === null
+						? options.digest
+						: `${options.digest}:again:${options.checkfuId}`,
+				)
 				const made = yield* json(
 					Created,
 					HttpClientRequest.post("/v1/automations").pipe(

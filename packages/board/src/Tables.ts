@@ -1840,4 +1840,10 @@ ALTER TABLE issues ADD COLUMN labels TEXT NOT NULL DEFAULT '[]';
 	`
 ALTER TABLE code_sessions ADD COLUMN asks TEXT NOT NULL DEFAULT 'never';
 `,
+	// when a bot's, or an automation's, host was found not to know it any more (a host replaced) and
+	// it was made there again: its page says so
+	`
+ALTER TABLE hosted_bots ADD COLUMN remade_at INTEGER;
+ALTER TABLE automations ADD COLUMN remade_at INTEGER;
+`,
 ]
