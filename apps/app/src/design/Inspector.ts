@@ -62,13 +62,17 @@ export const tracksWritten = (typed: string): string => {
 /** How a grid's columns or rows are typed, said where its field shows nothing typed. */
 const TRACKS_HINT = "3, or 200px 1fr"
 
+/** Below this the page is a phone's: the canvas alone, its sides put away. */
+const NARROW = "@media (max-width: 639px)"
+
 const styles = stylex.create({
 	/** a choice showing what the layer is drawn with, nothing being stored: greyed as a hint is */
 	drawn: { color: color.muted },
+	// a phone has no room for it beside the canvas: the canvas is what is shown there
 	root: {
 		width: 248,
 		flexShrink: 0,
-		display: "flex",
+		display: { default: "flex", [NARROW]: "none" },
 		flexDirection: "column",
 		overflow: "auto",
 		// what it hides off to the side, such as a picker's file input, scrolls and clips with it
