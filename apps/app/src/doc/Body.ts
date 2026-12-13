@@ -66,6 +66,7 @@ import { Details } from "./Details.ts"
 import { fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pictures.ts"
 import { namedMentions, readMentions, writtenMentions } from "./Mentions.ts"
 import { drawn, Held, merged, opsFor, ownersOf, redrawn, wanted } from "./Items.ts"
+import { CLEAN, moved, onItsWay, savedWords, Sync, unsent, writing } from "./Sync.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Editor } from "../ui/uicontext/components/Editor.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -194,16 +195,13 @@ export const DocBody = Html.component({
 		agreed: Schema.Record(Schema.String, Schema.String),
 		/** every digest this page has had: the board showing another means someone else edited */
 		known: Schema.Array(Schema.String),
-		/** a read of what others changed is on its way */
-		reading: Schema.Boolean,
 		/** the board answered that the reader's text met a newer one: said once, quietly */
 		met: Schema.Boolean,
-		/** typed since the last save was sent */
-		dirty: Schema.Boolean,
-		saving: Schema.Boolean,
+		/** where the text here stands against the board: clean, unsent, or with one ask on its way */
+		sync: Sync,
 		/** counts changes to the text: the wait before a save starts over at each */
 		tick: Schema.Int,
-		/** a move to another page that waits for the text to be saved */
+		/** a move to another page that waits for the text to be saved: run again once it is, let go if the save fails */
 		leaving: Schema.NullOr(Router.Attempt),
 		error: Schema.NullOr(Schema.String),
 		title: Schema.NullOr(Schema.String),
@@ -258,10 +256,8 @@ export const DocBody = Html.component({
 		owners: {},
 		agreed: {},
 		known: [$.props.body],
-		reading: false,
 		met: false,
-		dirty: false,
-		saving: false,
+		sync: CLEAN,
 		tick: 0,
 		leaving: null,
 		error: null,
@@ -275,7 +271,8 @@ export const DocBody = Html.component({
 		carets: [],
 	}),
 	subscriptions: ($) => {
-		const unsent = $.model.dirty
+		const sync = $.model.sync
+		const typed = unsent(sync)
 		// the items are read when the page opens, and again whenever the board's text is one this
 		// page has not had: someone else edited it
 		const unread = $.model.held === null || !$.model.known.includes($.props.body)
@@ -294,13 +291,12 @@ export const DocBody = Html.component({
 					).pipe(Stream.map((point) => DocBodyMessage.PointedBy(point))),
 				),
 			unread &&
-				!$.model.saving &&
-				!$.model.reading &&
+				!onItsWay(sync) &&
 				Subscription.make("doc-read", `${$.model.held === null}:${$.props.body}`, () =>
 					Stream.succeed(DocBodyMessage.ReadDue()),
 				),
 			// one wait, started over at each change to the text: the save goes when typing stops
-			unsent &&
+			typed &&
 				Subscription.make("doc-save", $.model.tick, () =>
 					Stream.fromEffect(Effect.sleep(SAVE_AFTER)).pipe(
 						Stream.map(() => DocBodyMessage.SaveDue()),
@@ -308,12 +304,12 @@ export const DocBody = Html.component({
 				),
 			// and at once when the reader looks away or closes the page
 			// (the page hidden is also the last moment before it closes)
-			unsent &&
+			typed &&
 				HtmlSubscription.onVisibility((visible) =>
 					visible ? undefined : DocBodyMessage.LeftEditor(),
 				),
 			// a move to another page waits until the text is kept
-			(unsent || $.model.saving) &&
+			(typed || writing(sync)) &&
 				Router.blocked(`doc:${$.props.id}`, (attempt) => DocBodyMessage.Leaving({ attempt })),
 		]
 	},
@@ -331,19 +327,24 @@ export const DocBody = Html.component({
 		 */
 		const save = (leaving: typeof $.model.leaving = $.model.leaving) => {
 			const held = $.model.held
-			if (!$.model.dirty || $.model.saving || $.model.reading || held === null) {
-				return $.evolve({ leaving: $.model.saving || $.model.reading ? leaving : null })
+			const sync = $.model.sync
+			// one ask at a time: the move waits with what is on its way
+			if (onItsWay(sync)) {
+				return $.evolve({ leaving })
+			}
+			// nothing to send, or nothing read yet to send it against
+			if (sync._tag !== "Dirty" || held === null) {
+				return $.evolve({ leaving: null })
 			}
 			const want = wanted(withoutUploads($.model.blocks), $.model.owners, held)
 			const ops = opsFor(held, want, newBlockId)
 			const owners = ownersOf(want)
 			if (ops.length === 0) {
-				return $.evolve({ dirty: false, owners, leaving: null })
+				return $.evolve({ sync: moved(sync, { _tag: "NothingToSend" }), owners, leaving: null })
 			}
 			return $.evolve({
 				// more than one call's worth: the rest goes with the next
-				dirty: ops.length > OPS_A_CALL,
-				saving: true,
+				sync: moved(sync, { _tag: "SaveSent", more: ops.length > OPS_A_CALL }),
 				error: null,
 				leaving,
 				owners,
@@ -363,7 +364,7 @@ export const DocBody = Html.component({
 			ChangedBlocks: ({ blocks }) =>
 				$.evolve({
 					blocks: withoutCards(withoutLinks(blocks, $.model.blocks)),
-					dirty: true,
+					sync: (sync) => moved(sync, { _tag: "Typed" }),
 					tick: (tick) => tick + 1,
 				}),
 			Here: ({ people }) => $.evolve({ here: people, carets: (carets) => present(carets, people) }),
@@ -430,7 +431,7 @@ export const DocBody = Html.component({
 						$.evolve({
 							blocks: (blocks) => storedImage(blocks, block, fileSrc(file)),
 							stored: (stored) => [...stored, file],
-							dirty: true,
+							sync: (sync) => moved(sync, { _tag: "Typed" }),
 							tick: (tick) => tick + 1,
 						}),
 			SaveDue: () => save(),
@@ -462,9 +463,9 @@ export const DocBody = Html.component({
 					}).pipe(settled),
 				),
 			ReadDue: () =>
-				$.model.saving || $.model.reading
+				onItsWay($.model.sync)
 					? $.model
-					: $.evolve({ reading: true }).run(
+					: $.evolve({ sync: (sync) => moved(sync, { _tag: "ReadSent" }) }).run(
 							EditDocBody.make({
 								id: $.props.id,
 								since: $.model.held?.seq ?? 0,
@@ -475,10 +476,8 @@ export const DocBody = Html.component({
 				if (answer === null) {
 					// not written: the text stays here, to be sent again with the next change
 					return $.evolve({
-						saving: false,
-						reading: false,
+						sync: (sync) => moved(sync, { _tag: "Failed" }),
 						leaving: null,
-						dirty: $.model.saving || $.model.dirty,
 						// a read that failed is not asked again for the same text
 						known: (known) => [...known, $.props.body],
 						error: reason,
@@ -494,16 +493,14 @@ export const DocBody = Html.component({
 				// typed is still in their blocks, to go again against it
 				const met = answer.outcomes.includes("Changed")
 				const refused = answer.outcomes.includes("Refused")
-				const dirty = $.model.dirty || met
+				const sync = moved($.model.sync, { _tag: "Answered", met })
 				const next = $.evolve({
-					saving: false,
-					reading: false,
+					sync,
 					held: now,
 					blocks: page.blocks,
 					owners: page.owners,
 					agreed: Object.fromEntries(now.items.map((item) => [item.id, item.content])),
 					known: (known) => [...known, answer.doc.body, $.props.body],
-					dirty,
 					met: (before) => before || met,
 					tick: (tick) => (met ? tick + 1 : tick),
 					error: refused
@@ -511,7 +508,7 @@ export const DocBody = Html.component({
 						: $.model.error,
 				})
 				// typed while the save was on its way: the wait for that text is already running
-				if (dirty || $.model.leaving === null) {
+				if (unsent(sync) || $.model.leaving === null) {
 					return next
 				}
 				// all kept: the block lifts in this update, and the move the save held goes on
@@ -522,9 +519,9 @@ export const DocBody = Html.component({
 			// an earlier version comes back as a save of its text: one line of history, undone like
 			// any. The board turns it into ops on the items that differ, and the page reads them.
 			PickedVersion: ({ text: found }) =>
-				$.model.saving || $.model.reading || $.model.dirty
+				$.model.sync._tag !== "Clean"
 					? $.evolve({ error: "Wait until your text is saved, then bring the version back." })
-					: $.evolve({ saving: true, error: null }).run(
+					: $.evolve({ sync: (sync) => moved(sync, { _tag: "RestoreSent" }), error: null }).run(
 							SaveDoc.make({ id: $.props.id, was: $.props.body, text: found, back: true }).pipe(
 								Command.match({
 									onSuccess: (doc) => DocBodyMessage.BroughtBack({ body: doc.body, reason: null }),
@@ -535,8 +532,8 @@ export const DocBody = Html.component({
 						),
 			BroughtBack: ({ body, reason }) =>
 				body === null
-					? $.evolve({ saving: false, error: reason })
-					: $.evolve({ saving: false, reading: true }).run(
+					? $.evolve({ sync: (sync) => moved(sync, { _tag: "RestoreFailed" }), error: reason })
+					: $.evolve({ sync: (sync) => moved(sync, { _tag: "Restored" }) }).run(
 							EditDocBody.make({
 								id: $.props.id,
 								since: $.model.held?.seq ?? 0,
@@ -846,9 +843,7 @@ export const DocBody = Html.component({
 								: DocBodyMessage.ClearedWords(),
 					}),
 				),
-			h.p
-				.attrs({ role: "status", ...sx(styles.saved) })
-				.children(model.saving ? "Saving…" : model.dirty ? "Not saved yet" : ""),
+			h.p.attrs({ role: "status", ...sx(styles.saved) }).children(savedWords(model.sync)),
 		]
 		const side = [
 			Details(h, {
@@ -863,7 +858,7 @@ export const DocBody = Html.component({
 					projectId: props.projectId,
 					top: props.top,
 					under: props.under,
-					held: model.saving || model.reading,
+					held: onItsWay(model.sync),
 				},
 				onEmit: (event) => DocBodyMessage.PickedVersion({ text: event.text }),
 			}),
