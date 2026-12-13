@@ -1373,4 +1373,9 @@ CREATE TABLE IF NOT EXISTS bot_chats (
 CREATE INDEX IF NOT EXISTS bot_chats_bot ON bot_chats (bot, person, updated_at);
 CREATE INDEX IF NOT EXISTS bot_chats_unstarted ON bot_chats (run, failure, created_at);
 `,
+	`
+-- An automation's runs by when they were made: its last result and what it spent today are read
+-- from its newest runs, never by reading them all.
+CREATE INDEX IF NOT EXISTS automation_runs_by_automation ON automation_runs (automation, created_at);
+`,
 ]

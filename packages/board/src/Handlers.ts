@@ -542,6 +542,8 @@ export const handlers = (
 			),
 		AutomationList: ({ archived }, { headers }) =>
 			read("AutomationList", headers, () => board.automations.list(archived === true)),
+		AutomationGlances: (_, { headers }) =>
+			read("AutomationGlances", headers, (actor) => board.automations.glances(actor.at)),
 		AutomationGet: ({ id }, { headers }) =>
 			read("AutomationGet", headers, (actor) => {
 				const automation = found(board.automations.get(id))

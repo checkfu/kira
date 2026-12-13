@@ -43,6 +43,7 @@ import {
 	Admitted,
 	Automation,
 	AutomationField,
+	AutomationGlance,
 	AutomationRun,
 	Backlog,
 	TriggerKept,
@@ -1049,6 +1050,13 @@ export class DashboardEdit extends Rpc.make("DashboardEdit", {
 	error: Refused,
 }) {}
 
+/** Each automation not archived at a glance: its bot, last run, next run and what it spent today. */
+export class AutomationGlances extends Rpc.make("AutomationGlances", {
+	payload: {},
+	success: Schema.Array(AutomationGlance),
+	error: Refused,
+}) {}
+
 /** The workspace's automations, newest first; archived ones when asked for. */
 export class AutomationList extends Rpc.make("AutomationList", {
 	payload: { archived: Schema.optional(Schema.Boolean) },
@@ -1625,6 +1633,7 @@ export const Api = RpcGroup.make(
 	DashboardCreate,
 	DashboardEdit,
 	AutomationList,
+	AutomationGlances,
 	AutomationGet,
 	AutomationCreate,
 	AutomationEdit,

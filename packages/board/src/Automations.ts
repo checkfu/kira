@@ -662,6 +662,24 @@ export const automationType = (sql: Sql): RecordType => ({
 	},
 })
 
+/** What the list says of an automation beyond its own fields: its bot, how it last ran, when it runs next, and what it spent today. */
+export const AutomationGlance = Schema.Struct({
+	id: Id,
+	/** the live version's bot, or the newest version's before one was on */
+	bot: Schema.NullOr(Schema.String),
+	/** its newest ended run that was not a try */
+	lastRun: Schema.NullOr(
+		Schema.Struct({ number: Schema.Int, endedHow: Schema.String, at: Schema.Int }),
+	),
+	/** on, when its schedule's next slot or its queue's next ask falls; null when nothing is planned */
+	nextRunAt: Schema.NullOr(Schema.Int),
+	/** cents its runs made since midnight UTC have spent */
+	spentToday: Schema.Int,
+})
+export type AutomationGlance = typeof AutomationGlance.Type
+
+const DAY = 86_400_000
+
 const Row = Schema.Struct({
 	...Automation.fields,
 	on: Flag,
@@ -996,6 +1014,58 @@ export const makeAutomations = (
 				`${SELECT} WHERE archived = ? ORDER BY created_at DESC, id LIMIT 500`,
 				archived ? 1 : 0,
 			).map(automationOf),
+
+		/** Each automation not archived at a glance: its bot, last run, next run and spend today. */
+		glances: (at: number): ReadonlyArray<AutomationGlance> => {
+			const today = at - (at % DAY)
+			return rows(
+				sql,
+				Schema.Struct({
+					id: Schema.String,
+					definition: Schema.NullOr(Schema.fromJsonString(Definition)),
+					on: Flag,
+					lastSlot: Schema.NullOr(Schema.Int),
+					queueDue: Schema.NullOr(Schema.Int),
+					queueAsked: Schema.NullOr(Schema.Int),
+					lastNumber: Schema.NullOr(Schema.Int),
+					lastHow: Schema.NullOr(Schema.String),
+					lastAt: Schema.NullOr(Schema.Int),
+					spentToday: Schema.Int,
+				}),
+				`SELECT a.id, v.definition, a.turned_on AS "on", a.last_slot AS lastSlot,
+					a.queue_due AS queueDue, a.queue_asked AS queueAsked,
+					last.number AS lastNumber, last.ended_how AS lastHow, last.ended_at AS lastAt,
+					(SELECT COALESCE(SUM(spent), 0) FROM automation_runs
+						WHERE automation = a.id AND created_at >= ?) AS spentToday
+				FROM automations AS a
+				LEFT JOIN automation_versions AS v ON v.automation = a.id AND v.number = COALESCE(a.live, a.latest)
+				LEFT JOIN automation_runs AS last ON last.id = (SELECT id FROM automation_runs
+					WHERE automation = a.id AND state = 'ended' AND dry = 0 ORDER BY created_at DESC, id DESC LIMIT 1)
+				WHERE a.archived = 0
+				ORDER BY a.created_at DESC, a.id LIMIT 500`,
+				today,
+			).map((row) => {
+				const trigger = row.definition?.trigger
+				const cron = trigger?.kind === "schedule" ? parseCron(trigger.cron) : undefined
+				const nextRunAt = !row.on
+					? null
+					: trigger?.kind === "schedule" && cron !== undefined
+						? (nextSlot(cron, trigger.timezone, Math.max(row.lastSlot ?? 0, at)) ?? null)
+						: trigger?.kind === "queue"
+							? (row.queueDue ?? (row.queueAsked === null ? at : null))
+							: null
+				return {
+					id: row.id,
+					bot: row.definition?.bot ?? null,
+					lastRun:
+						row.lastNumber === null || row.lastHow === null || row.lastAt === null
+							? null
+							: { number: row.lastNumber, endedHow: row.lastHow, at: row.lastAt },
+					nextRunAt,
+					spentToday: row.spentToday,
+				}
+			})
+		},
 
 		/** Its versions, the newest first. */
 		versions: (id: string): ReadonlyArray<AutomationVersion> =>
