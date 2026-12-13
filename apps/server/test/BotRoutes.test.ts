@@ -8,7 +8,14 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
 import { memory } from "../../../packages/board/test/sqlite.ts"
-import { makeBotRoutes, PICTURE_BYTES_MOST, PICTURES_MOST } from "../src/BotRoutes.ts"
+import {
+	FILE_BYTES_MOST,
+	FILE_NAME_HEADER,
+	fileNameOf,
+	makeBotRoutes,
+	PICTURE_BYTES_MOST,
+	PICTURES_MOST,
+} from "../src/BotRoutes.ts"
 import type { Picture } from "../src/Checkfu.ts"
 
 const ADA = "ada@example.com"
@@ -35,7 +42,17 @@ const setUp = () => {
 	board.hosted.startChat({ id: CHAT, bot: MAX, text: "Hi" }, person(ADA, 4))
 	board.hosted.attach(CHAT, "sesn_1", 5)
 	const sent: Array<{ run: string; text: string; pictures: ReadonlyArray<Picture> }> = []
+	const attached: Array<{ run: string; name: string; type: string; size: number }> = []
+	/** What the host says the chat's bot left for its person, and those files' bytes. */
+	const left = [{ id: "file_out1", name: "sorted report.csv", size: 12 }]
 	const routes = makeBotRoutes(board, {
+		outputs: () => Effect.succeed(left),
+		fileBytes: (file) => Effect.succeed(Stream.make(new TextEncoder().encode(`bytes of ${file}`))),
+		attach: (run, file, folder) =>
+			Effect.sync(() => {
+				attached.push({ run, name: file.name, type: file.type, size: file.bytes.length })
+				return { path: `/mnt/session/uploads/${folder}/${file.name}` }
+			}),
 		follow: () => Stream.empty,
 		message: (run, text, pictures = []) =>
 			Effect.sync(() => void sent.push({ run, text, pictures })),
@@ -86,7 +103,7 @@ const setUp = () => {
 					(response) => response.status,
 				),
 		})
-	return { sent, ask, answer }
+	return { sent, attached, routes, ask, answer }
 }
 
 describe("a chat's messages", () => {
@@ -143,6 +160,112 @@ describe("a chat's messages", () => {
 				assert.deepStrictEqual(sent, [])
 			}),
 	)
+
+	it.effect(
+		"take a file for the bot to read, from the chat's person alone, and say where it is",
+		() =>
+			Effect.gen(function* () {
+				const { attached, routes } = setUp()
+				const send = (who: string, name: string, bytes: Uint8Array, type = "application/pdf") =>
+					Option.match(routes(`/api/bots/chats/${CHAT}/files`, "POST"), {
+						onNone: () => Effect.succeed({ status: 0, body: "" }),
+						onSome: (answered) =>
+							Effect.flatMap(
+								Effect.provideService(
+									answered,
+									HttpServerRequest.HttpServerRequest,
+									HttpServerRequest.fromWeb(
+										new Request("http://kira/files", {
+											method: "POST",
+											headers: {
+												[ACTOR_HEADER]: who,
+												[FILE_NAME_HEADER]: encodeURIComponent(name),
+												"content-type": type,
+											},
+											body: new Blob([bytes.slice()]),
+										}),
+									),
+								),
+								(response) =>
+									Effect.promise(async () => ({
+										status: response.status,
+										body: await HttpServerResponse.toWeb(response).text(),
+									})),
+							),
+					})
+				const pdf = new TextEncoder().encode("%PDF-1.7 a report")
+				const placed = yield* send(ADA, "Q3 report.pdf", pdf)
+				assert.strictEqual(placed.status, 200)
+				assert.match(placed.body, /"path":"\/mnt\/session\/uploads\/[0-9a-z]+\/Q3 report\.pdf"/u)
+				assert.deepStrictEqual(attached, [
+					{ run: "sesn_1", name: "Q3 report.pdf", type: "application/pdf", size: pdf.length },
+				])
+				// a path in the name is dropped: only its last part names the file
+				assert.strictEqual((yield* send(ADA, "../../etc/passwd", pdf)).status, 200)
+				assert.strictEqual(attached[1]?.name, "passwd")
+				// nothing in it, no name left, too big, or someone else's chat
+				assert.strictEqual((yield* send(ADA, "empty.txt", new Uint8Array(0))).status, 400)
+				assert.strictEqual((yield* send(ADA, "...", pdf)).status, 400)
+				assert.strictEqual(
+					(yield* send(ADA, "big.bin", new Uint8Array(FILE_BYTES_MOST + 1))).status,
+					413,
+				)
+				assert.strictEqual((yield* send(BEN, "report.pdf", pdf)).status, 404)
+				assert.strictEqual(attached.length, 2)
+			}),
+	)
+
+	it.effect(
+		"list the files the bot left for its person, and hand over one of them, only to save",
+		() =>
+			Effect.gen(function* () {
+				const { routes } = setUp()
+				const get = (who: string, path: string) =>
+					Option.match(routes(path, "GET"), {
+						onNone: () => Effect.succeed({ status: 0, body: "", headers: new Headers() }),
+						onSome: (answered) =>
+							Effect.flatMap(
+								Effect.provideService(
+									answered,
+									HttpServerRequest.HttpServerRequest,
+									HttpServerRequest.fromWeb(
+										new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: who } }),
+									),
+								),
+								(response) =>
+									Effect.promise(async () => {
+										const web = HttpServerResponse.toWeb(response)
+										return { status: web.status, body: await web.text(), headers: web.headers }
+									}),
+							),
+					})
+				const files = `/api/bots/chats/${CHAT}/files`
+				assert.deepStrictEqual(
+					yield* Effect.map(get(ADA, files), (listed) => listed.body),
+					'{"files":[{"id":"file_out1","name":"sorted report.csv","size":12}]}',
+				)
+				const one = yield* get(ADA, `${files}/file_out1`)
+				assert.deepStrictEqual([one.status, one.body], [200, "bytes of file_out1"])
+				// saved, never shown: a file a bot wrote is not a page of Kira's
+				assert.strictEqual(one.headers.get("content-type"), "application/octet-stream")
+				assert.strictEqual(
+					one.headers.get("content-disposition"),
+					"attachment; filename*=UTF-8''sorted%20report.csv",
+				)
+				assert.strictEqual(one.headers.get("x-content-type-options"), "nosniff")
+				// a file the bot didn't leave here is not found, whatever is on the host; nor someone else's chat
+				assert.strictEqual((yield* get(ADA, `${files}/file_other`)).status, 404)
+				assert.strictEqual((yield* get(BEN, files)).status, 404)
+				assert.strictEqual((yield* get(BEN, `${files}/file_out1`)).status, 404)
+			}),
+	)
+
+	it("a file's name is its last part, without what a path can't hold", () => {
+		assert.strictEqual(fileNameOf(String.raw`C:\Users\ada\notes.txt`), "notes.txt")
+		assert.strictEqual(fileNameOf("a\nb\u2028c.csv"), "abc.csv")
+		assert.strictEqual(fileNameOf(".env"), "env")
+		assert.isUndefined(fileNameOf("dir/"))
+	})
 
 	it.effect("give a chat's person, alone, a link to the browser its bot drives", () =>
 		Effect.gen(function* () {
