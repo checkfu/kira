@@ -840,7 +840,10 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(Locator.text("Second words")).toExist()
-			const versions = HtmlLocator.role("region", { name: "Versions" })
+			// out of the layers' way: behind a button that counts them
+			const versions = HtmlLocator.role("dialog", { name: "Versions" })
+			yield* page.expect(versions).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Versions 2" }))
 			yield* page.expect(Locator.inside(versions, Locator.text("Shown"))).toExist()
 			yield* page.click(
 				Locator.inside(
@@ -928,7 +931,8 @@ describe("a design file's page", () => {
 			)
 			yield* page.expect(Locator.inside(edits, Locator.text("Undone"))).toExist()
 			// Versions names the bot by its app, not its id
-			const versions = HtmlLocator.role("region", { name: "Versions" })
+			const versions = HtmlLocator.role("dialog", { name: "Versions" })
+			yield* page.click(HtmlLocator.role("button", { name: /^Versions \d+$/ }))
 			yield* page.expect(Locator.inside(versions, Locator.text("Claude"))).toExist()
 			yield* page.expect(Locator.text("Hello there")).toExist()
 			yield* page.click(Locator.inside(edits, HtmlLocator.role("button", { name: "Mark seen" })))

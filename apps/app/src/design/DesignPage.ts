@@ -156,6 +156,8 @@ const DesignPageMade = Html.component({
 		picking: Schema.NullOr(Schema.String),
 		/** the inspector's fields over a box's sides shown as a field for each side, by label */
 		eachSide: Schema.optional(Schema.Array(Schema.String)),
+		/** whether the side's list of versions is open */
+		versionsOpen: Schema.optional(Schema.Boolean),
 		/**
 		 * A color being dragged in the picker: shown on the canvas without being kept, for as
 		 * long as the layer still holds `was`. The release keeps it as one change.
@@ -998,6 +1000,7 @@ const DesignPageMade = Html.component({
 					eachSide: open.includes(label) ? open.filter((each) => each !== label) : [...open, label],
 				})
 			},
+			ToggledVersions: ({ open }) => $.evolve({ versionsOpen: open }),
 			TogglePicker: ({ prop }) =>
 				$.evolve({ picking: prop, tint: null, drag: released }).run(...untold()),
 			Tinted: ({ props, value, live }) => {
@@ -2017,6 +2020,7 @@ const DesignPageMade = Html.component({
 					selected: model.selected,
 					also,
 					renaming: model.renaming,
+					versionsOpen: model.versionsOpen === true,
 					versions,
 					byOf,
 					linkedTo,
@@ -2034,6 +2038,7 @@ const DesignPageMade = Html.component({
 						flagged: (layer, slot) => DesignPageMessage.ToggledFlag({ layer, slot }),
 						dropped: (drop) => DesignPageMessage.DroppedLayer(drop),
 						versionPicked: (mark) => DesignPageMessage.ClickedVersion({ mark }),
+						versionsToggled: (open) => DesignPageMessage.ToggledVersions({ open }),
 						idle: () => DesignPageMessage.Pointed(),
 						// ⌘D as the canvas hears it; any other key the canvas answers, as there
 						pressed: (pressed) =>
