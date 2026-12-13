@@ -2,6 +2,7 @@ import { person } from "@kira/board/Values"
 import type { NewView } from "@kira/board/Views"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
+import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay, TestFiles } from "effect/ui/html/testing"
@@ -448,6 +449,58 @@ describe("a doc's page", () => {
 			yield* page.expect(Locator.text(`@${BEA}`)).toBeAbsent()
 			assert.strictEqual(board.docs.get("doc_a")?.text, `Ask @${BEA} about it.\n`)
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+
+	it("draws another doc named in the text by its title now, and opens it on a click", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "doc_b", title: "Plan B", text: "" }, person(BEA, 1), "k0")
+			board.docs.create(
+				{ id: "doc_a", title: "Plan", text: "See [@Launch plan](/doc/doc_b) first.\n" },
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		const went = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			// named when it was called Launch plan: drawn as it is called now
+			yield* page.expect(Locator.text("Plan B")).toExist()
+			yield* page.expect(Locator.text("Launch plan")).toBeAbsent()
+			const router = yield* Router.Router
+			const here = router.location().url
+			// a person named has no page: a click on them stays
+			yield* page.mounted(AttachEditor, {
+				_tag: "OpenedMention",
+				mention: { kind: "person", id: BEA, label: "Bea" },
+			})
+			yield* TestHost.settle
+			assert.strictEqual(router.location().url, here)
+			yield* page.mounted(AttachEditor, {
+				_tag: "OpenedMention",
+				mention: { kind: "page", id: "doc_b", label: "Plan B", href: "/doc/doc_b" },
+			})
+			yield* TestHost.settle
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		assert.strictEqual(went, "/doc/doc_b")
+	})
+
+	it("opens what a card in the doc names, as a link to it would", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "doc_b", title: "Plan B", text: "" }, person(BEA, 1), "k0")
+			board.docs.create(
+				{ id: "doc_a", title: "Plan", text: "Before.\n\n[Plan B](/doc/doc_b)\n" },
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		const went = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(Locator.text("Plan B")).toExist()
+			yield* page.mounted(AttachEditor, { _tag: "OpenedLink", href: "/doc/doc_b" })
+			yield* TestHost.settle
+			return (yield* Router.Router).location().url
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		assert.strictEqual(went, "/doc/doc_b")
 	})
 
 	it("shows who else has the doc open, by name, and never the reader themself", async () => {
