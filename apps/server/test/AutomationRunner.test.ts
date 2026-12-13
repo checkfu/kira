@@ -65,9 +65,15 @@ const setUp = () => {
 				? Effect.fail(new CheckfuError({ status: 404, message: "no such run" }))
 				: Effect.void
 	const checkfu = {
-		twin: (options: { readonly kiraId: string; readonly checkfuId: string | null }) =>
+		twin: (options: {
+			readonly kiraId: string
+			readonly checkfuId: string | null
+			readonly as: { readonly agent: string; readonly vault: string } | null
+		}) =>
 			Effect.sync(() => {
-				asked.push(`twin ${options.kiraId} ${options.checkfuId ?? "new"}`)
+				asked.push(
+					`twin ${options.kiraId} ${options.checkfuId ?? "new"}${options.as === null ? "" : ` as ${options.as.agent} ${options.as.vault}`}`,
+				)
 				return "aut_1"
 			}),
 		runAutomation: (checkfuId: string, run: string, input: unknown) =>
@@ -168,6 +174,36 @@ describe("running automations on Checkfu", () => {
 				// asked again later, it is still due at the same moment: by then it is due
 				assert.strictEqual(runner.nextDue(after ?? 0), after)
 				assert.isAtMost(after ?? Infinity, 1000 + FOLLOW_EVERY)
+			}),
+	)
+
+	// An automation's agent steps are sessions of its bot. A bot that lives in Kira has its own agent
+	// on the host, with the vault its door key is in: the steps run as it, so they can work in Kira.
+	it.effect(
+		"sends an automation whose bot lives in Kira to run its steps as that bot's own agent",
+		() =>
+			Effect.gen(function* () {
+				const { board, runner, asked } = setUp()
+				const MAX = `agent_${"d".repeat(32)}`
+				board.hosted.make(
+					{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+					person(ADA, 20),
+					"https://door",
+				)
+				board.hosted.made(MAX, { agent: "agent_host_max", vault: "vlt_max", keyDigest: "d1" }, 21)
+				board.automations.create({ id: "a3", title: "Daily list" }, person(ADA, 22), "a3")
+				const saved = board.automations.saveDraft(
+					"a3",
+					0,
+					{ ...morning, bot: MAX },
+					person(ADA, 23),
+					"d3",
+				)
+				board.automations.turnOn("a3", 1, saved.digest, {}, person(ADA, 24), "on3")
+				yield* runner.pass
+				assert.include(asked, "twin a3 new as agent_host_max vlt_max")
+				// a bot that connects from outside has no agent on the host: its steps run as Kira's own
+				assert.include(asked, "twin a1 new")
 			}),
 	)
 

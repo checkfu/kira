@@ -131,6 +131,7 @@ export const makeAutomationRunner = (
 					digest: each.digest,
 					checkfuId: each.checkfuId,
 					graph: each.translated.graph,
+					as: board.hosted.onHost(each.bot),
 				}),
 			)
 			if (sent._tag === "Success") {
@@ -160,6 +161,7 @@ export const makeAutomationRunner = (
 					digest: each.digest,
 					checkfuId: each.checkfuId,
 					graph: each.translated.graph,
+					as: board.hosted.onHost(each.bot),
 				}),
 			)
 			if (sent._tag === "Success") {

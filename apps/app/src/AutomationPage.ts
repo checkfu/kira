@@ -550,7 +550,9 @@ export const AutomationPage = Html.component({
 					(automation.on || draft !== undefined) &&
 					h.p
 						.attrs(sx(styles.state))
-						.children("A try sends nothing outside, but its agent steps still spend model time."),
+						.children(
+							"A try sends nothing outside Kira. Its agent steps still act in Kira as its bot, and spend model time.",
+						),
 				automation.description !== "" &&
 					h.p.attrs(sx(styles.note)).children(automation.description),
 				hostNotice(h.queries.models) !== null &&

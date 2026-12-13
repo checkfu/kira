@@ -1139,8 +1139,9 @@ export const makeCheckfu = (
 
 		/**
 		 * An automation's copy on Checkfu: made the first time with this digest as its idempotency key,
-		 * so a lost answer never leaves two; after that its workflow is replaced. Agent steps run as the
-		 * agent of the first model the host lists, in Kira's environment.
+		 * so a lost answer never leaves two; after that its workflow is replaced. Agent steps run in
+		 * Kira's environment as its bot's own agent, with the vault its door key is in, when its bot
+		 * lives in Kira: so they can work in Kira. Else as the agent of the first model the host lists.
 		 */
 		const twin = (options: {
 			readonly kiraId: string
@@ -1148,24 +1149,38 @@ export const makeCheckfu = (
 			readonly digest: string
 			readonly checkfuId: string | null
 			readonly graph: Graph
+			/** the bot's own agent and vault on the host, when it lives in Kira */
+			readonly as: { readonly agent: string; readonly vault: string } | null
 		}) =>
 			Effect.gen(function* () {
 				const name = options.title.slice(0, 200)
+				// as its bot: its agent, its vault, and the bots' environment, which has the browser its
+				// agent's tools need
+				const asBot =
+					options.as === null
+						? {}
+						: {
+								agent: options.as.agent,
+								vault_ids: [options.as.vault],
+								environment_id: yield* botEnvironmentId,
+							}
 				if (options.checkfuId !== null) {
 					yield* send(
 						HttpClientRequest.post(`/v1/automations/${options.checkfuId}`).pipe(
-							HttpClientRequest.bodyJsonUnsafe({ name, ...options.graph }),
+							HttpClientRequest.bodyJsonUnsafe({ name, ...asBot, ...options.graph }),
 						),
 					)
 					return options.checkfuId
 				}
-				const model = (yield* models())[0]
-				if (model === undefined) {
+				// its bot's own agent, or the agent of the first model the host lists
+				const model = options.as === null ? (yield* models())[0] : undefined
+				if (options.as === null && model === undefined) {
 					return yield* new CheckfuError({
 						status: 409,
 						message: "The host lists no model to run with.",
 					})
 				}
+				const agent = options.as !== null ? options.as.agent : yield* agentFor(model ?? "")
 				const made = yield* json(
 					Created,
 					HttpClientRequest.post("/v1/automations").pipe(
@@ -1175,10 +1190,11 @@ export const makeCheckfu = (
 						),
 						HttpClientRequest.bodyJsonUnsafe({
 							name,
-							agent: yield* agentFor(model),
 							environment_id: yield* environmentId,
 							initial_events: [userMessage(name)],
 							metadata: { kira_automation: options.kiraId },
+							agent,
+							...asBot,
 							...options.graph,
 						}),
 					),
