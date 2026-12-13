@@ -36,6 +36,8 @@ type Turn = {
 	readonly turn: "working" | "ready" | "ended"
 	readonly said: string | null
 	readonly at?: number
+	/** the turn stopped to ask for a yes: see HostTurn */
+	readonly asks?: boolean
 }
 
 /** Ada's bot Max, made, with a task at nine on weekdays; a host that answers as told. */
@@ -60,13 +62,16 @@ const setUp = (
 	let starts = 0
 	const asked: Array<string> = []
 	const told: Array<{ run: string; text: string }> = []
+	const stopped: Array<string> = []
 	const [tasks, heard, code, named, said] = makeBotClocks(
 		board,
 		{
 			latest: (run: string) => {
 				asked.push(run)
-				return Effect.map(answer(run), (turn): HostTurn => ({ ...turn, asks: false }))
+				return Effect.map(answer(run), (turn): HostTurn => ({ ...turn, asks: turn.asks ?? false }))
 			},
+			wanted: () => Effect.succeed("send_channel_message"),
+			interrupt: (run: string) => Effect.sync(() => void stopped.push(run)),
 			message: (run: string, text: string) =>
 				Effect.andThen(
 					telling(run),
@@ -84,7 +89,7 @@ const setUp = (
 	) {
 		throw new Error("no clocks")
 	}
-	return { board, tasks, heard, code, named, said, asked, told, starts: () => starts }
+	return { board, tasks, heard, code, named, said, asked, told, stopped, starts: () => starts }
 }
 
 /** Max, trusted to start coding sessions, starts one from Ada's chat with him. */
@@ -259,6 +264,30 @@ describe("the clocks of bots that live in Kira", () => {
 				assert.deepStrictEqual(toldOf(board), [])
 				yield* heard.tend(NINE + GIVE_UP_AFTER + 1)
 				assert.deepStrictEqual(toldOf(board), ["It finished without saying anything."])
+			}),
+	)
+
+	it.effect(
+		"stops a turn that stopped to ask for a yes, and tells its person so: not that it finished",
+		() =>
+			Effect.gen(function* () {
+				// the host says the turn is at rest, and that it rests on a yes: nobody in a chat Kira
+				// started can give one, so it is no answer
+				const { board, tasks, heard, stopped } = setUp(() =>
+					Effect.succeed({ turn: "ready", said: null, asks: true }),
+				)
+				yield* tasks.tend(NINE)
+				const [chat] = board.tasks.of(MAX, ADA).map((task) => task.lastChat)
+				board.hosted.attach(chat ?? "", "sesn_1", NINE + 1000)
+				yield* heard.tend(NINE + 5 * ASK_EVERY)
+				assert.deepStrictEqual(stopped, ["sesn_1"])
+				assert.deepStrictEqual(toldOf(board), [
+					"Stopped before it finished: it asked for a yes nobody here can give (to use send_channel_message). Open the chat to tell it another way.",
+				])
+				// told once, and no longer waited on
+				assert.strictEqual(yield* heard.nextDue(NINE), null)
+				yield* heard.tend(NINE + 6 * ASK_EVERY)
+				assert.deepStrictEqual(stopped, ["sesn_1"])
 			}),
 	)
 
