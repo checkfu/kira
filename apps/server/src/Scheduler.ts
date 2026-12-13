@@ -1,4 +1,5 @@
 import { Clock as EffectClock, Effect } from "effect"
+import { recovering } from "./Recover.ts"
 
 // A workspace has one alarm. Every piece of work that runs on time (the errors clock today; an
 // automation's schedule and the check on runs in flight next) is a clock here, and the
@@ -32,9 +33,22 @@ export interface Scheduler {
 }
 
 export const makeScheduler = (alarm: Alarm, clocks: ReadonlyArray<Clock>): Scheduler => {
+	/**
+	 * When a clock is next due. One whose read fails is logged and asked again after RETRY_AFTER:
+	 * it must not stop the others, or leave the alarm unset, which would stop them all for good.
+	 */
+	const dueOf = (clock: Clock, now: number) =>
+		clock
+			.nextDue(now)
+			.pipe(
+				recovering(
+					`scheduler: the ${clock.name} clock could not say when it is due`,
+					now + RETRY_AFTER,
+				),
+			)
 	const earliest = (now: number) =>
 		Effect.map(
-			Effect.forEach(clocks, (clock) => clock.nextDue(now)),
+			Effect.forEach(clocks, (clock) => dueOf(clock, now)),
 			(dues) =>
 				dues.reduce<number | null>(
 					(soonest, due) =>
@@ -57,16 +71,12 @@ export const makeScheduler = (alarm: Alarm, clocks: ReadonlyArray<Clock>): Sched
 		ring: Effect.gen(function* () {
 			const now = yield* EffectClock.currentTimeMillis
 			for (const clock of clocks) {
-				const due = yield* clock.nextDue(now)
+				const due = yield* dueOf(clock, now)
 				if (due !== null && due <= now) {
 					// one clock failing leaves the others to run, and is tried again when next due
 					yield* clock
 						.tend(now)
-						.pipe(
-							Effect.catchCause((cause) =>
-								Effect.logError(`scheduler: the ${clock.name} clock failed`, cause),
-							),
-						)
+						.pipe(recovering(`scheduler: the ${clock.name} clock failed`, undefined))
 				}
 			}
 			const next = yield* earliest(now)

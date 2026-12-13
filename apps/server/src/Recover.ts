@@ -1,0 +1,23 @@
+import { Effect } from "effect"
+import type { Cause } from "effect"
+
+// Going on after something failed is often right: one clock failing must not stop the others,
+// one session the host won't answer for must not stop the rest. Going on silently never is:
+// a failure nobody recorded is one nobody can find. So every "recover and carry on" in the
+// server is this one thing: it logs what failed and why, then answers with the fallback.
+
+/**
+ * Carries on after `work` fails or dies: logs it under `what` (with the cause), then answers
+ * `fallback`. For work whose failure must not stop what runs beside it.
+ */
+export const recovering =
+	<B>(what: string, fallback: B, level: "Warn" | "Error" = "Error") =>
+	<A, E, R>(work: Effect.Effect<A, E, R>): Effect.Effect<A | B, never, R> =>
+		work.pipe(
+			Effect.catchCause((cause: Cause.Cause<E>) =>
+				Effect.as(
+					level === "Warn" ? Effect.logWarning(what, cause) : Effect.logError(what, cause),
+					fallback,
+				),
+			),
+		)
