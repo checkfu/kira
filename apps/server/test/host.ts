@@ -13,6 +13,8 @@ export const scriptedHost = () => {
 	const runs = new Map<string, { turn: HostTurn; readonly asked: StartAsked }>()
 	const heard: Array<{ readonly run: string; readonly text: string }> = []
 	const ended: Array<string> = []
+	const looked: Array<string> = []
+	let down = false
 	return {
 		// what the server's pieces ask of the host
 		models: () => Effect.succeed(["first"]),
@@ -32,10 +34,15 @@ export const scriptedHost = () => {
 			}),
 		message: (run: string, text: string) =>
 			runs.has(run) ? Effect.sync(() => void heard.push({ run, text })) : Effect.fail(gone(run)),
-		latest: (run: string) => {
-			const found = runs.get(run)
-			return found === undefined ? Effect.fail(gone(run)) : Effect.succeed(found.turn)
-		},
+		latest: (run: string) =>
+			Effect.suspend(() => {
+				if (down) {
+					return Effect.fail(new CheckfuError({ status: 503, message: "down" }))
+				}
+				looked.push(run)
+				const found = runs.get(run)
+				return found === undefined ? Effect.fail(gone(run)) : Effect.succeed(found.turn)
+			}),
 		end: (run: string) =>
 			runs.delete(run) ? Effect.sync(() => void ended.push(run)) : Effect.fail(gone(run)),
 		// what a story tells it, and reads of it
@@ -49,8 +56,16 @@ export const scriptedHost = () => {
 		},
 		/** What each run was started with. */
 		asked: () => [...runs].map(([run, { asked }]) => ({ run, ...asked })),
+		/** The host cannot be reached from now on, or can again. */
+		goes: (to: "down" | "up") => {
+			down = to === "down"
+		},
+		/** Forgets a run, as the host does one it no longer has. */
+		forgets: (run: string) => void runs.delete(run),
 		heard,
 		ended,
+		/** Each run it was asked how it stands, in the order asked. */
+		looked,
 	}
 }
 

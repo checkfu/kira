@@ -44,6 +44,7 @@ import { makeAutomationRunner, traceOf } from "./AutomationRunner.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { makeBotClocks } from "./BotClocks.ts"
 import { makeCodeDeadlines } from "./CodeDeadlines.ts"
+import { makeCodeStandings } from "./CodeStandings.ts"
 import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
 import { makeCodeRoutes } from "./CodeRoutes.ts"
@@ -317,6 +318,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						runsClock,
 						...makeBotClocks(board, checkfu, settle),
 						...makeCodeDeadlines(board, checkfu, settle),
+						...makeCodeStandings(board, checkfu, settle),
 					],
 				)
 				/** After a change: pages hear of it, and the alarm moves for a schedule turned on. */
