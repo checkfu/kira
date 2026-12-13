@@ -281,18 +281,52 @@ export const patchFromDoor = (id: string, kind: string, set: DoorShapeEdit): Sha
 	written(id, kind, set, false)
 
 /**
+ * Shapes as an agent draws them: a rect, ellipse or diamond holding one text reads as that shape
+ * with the text's words, and the label is not listed apart, as the whiteboard edits a box with one
+ * label as the box.
+ */
+const labelsFolded = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
+	const texts = new Map<string, Array<Shape>>()
+	for (const shape of shapes) {
+		const parent = shape["parent"]
+		if (shape["kind"] === "text" && typeof parent === "string") {
+			texts.set(parent, [...(texts.get(parent) ?? []), shape])
+		}
+	}
+	const folded = new Set<unknown>()
+	const read = shapes.map((shape) => {
+		const inside = texts.get(String(shape["id"])) ?? []
+		const label = inside[0]
+		if (
+			!holdsLabel(shape["kind"]) ||
+			inside.length !== 1 ||
+			label === undefined ||
+			typeof label["text"] !== "string"
+		) {
+			return shape
+		}
+		folded.add(label["id"])
+		return { ...shape, text: label["text"] }
+	})
+	return read.filter((shape) => !folded.has(shape["id"]))
+}
+
+/**
  * A whiteboard's shapes as a read answers them: as they are kept, the first of them, with any
  * field too long to read (a pen stroke's points, a picture held in its address) left out and
  * said so in its place.
  */
-export const shapesForDoor = (shapes: ReadonlyArray<Shape>) => ({
-	shapes: shapes.slice(0, READ_SHAPES).map((shape) =>
-		Object.fromEntries(
-			Object.entries(shape).map(([field, value]) => {
-				const length = JSON.stringify(value).length
-				return [field, length > READ_FIELD ? `(left out: ${length} characters)` : value]
-			}),
+export const shapesForDoor = (all: ReadonlyArray<Shape>) => {
+	const shapes = labelsFolded(all)
+	return {
+		shapes: shapes.slice(0, READ_SHAPES).map((shape) =>
+			Object.fromEntries(
+				Object.entries(shape).map(([field, value]) => {
+					const length = JSON.stringify(value).length
+					return [field, length > READ_FIELD ? `(left out: ${length} characters)` : value]
+				}),
+			),
 		),
-	),
-	more: Math.max(0, shapes.length - READ_SHAPES),
-})
+		more: Math.max(0, shapes.length - READ_SHAPES),
+	}
+}
