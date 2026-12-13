@@ -59,6 +59,8 @@ const readSpot = Schema.decodeUnknownOption(Schema.NullOr(Spot))
 const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	/** the comments column was opened or closed */
 	ClickedComments: {},
+	/** a way to save the board picked in File: a picture of it, saved or copied */
+	PickedExport: { value: Schema.String },
 	/** the shapes picked on the canvas */
 	Selected: { ids: Schema.Array(Schema.String) },
 	/** a comment opened, from its pin or from the comments */
@@ -129,6 +131,12 @@ export const WhiteboardPage = Html.component({
 		points: Schema.Array(Schema.Struct({ from: Schema.String, tab: Schema.Finite, at: Spot })),
 		/** the shape last asked to be shown, and how many times one has been */
 		shown: Schema.NullOr(Schema.Struct({ shape: Schema.String, asked: Schema.Int })),
+		/** the picture last asked for from File, and how many have been */
+		picture: Schema.optional(
+			Schema.NullOr(
+				Schema.Struct({ how: Schema.Literals(["saved", "copied"]), asked: Schema.Int }),
+			),
+		),
 		/** what the ids of shapes made on this page start with */
 		prefix: Schema.String,
 	}),
@@ -192,6 +200,10 @@ export const WhiteboardPage = Html.component({
 				),
 			Said: () => $.model,
 			ClickedComments: () => $.evolve({ side: toggled }),
+			PickedExport: ({ value }) =>
+				value === "saved" || value === "copied"
+					? $.evolve({ picture: { how: value, asked: ($.model.picture?.asked ?? 0) + 1 } })
+					: $.model,
 			Selected: ({ ids }) => $.evolve({ selected: [...ids] }),
 			// from the comments, its shape is picked and brought into view too
 			OpenedComment: ({ id, show }) => {
@@ -323,7 +335,13 @@ export const WhiteboardPage = Html.component({
 								title: file.title,
 								archived: file.archived === true,
 								list: "whiteboards",
+								// a picture of the board, as the picture buttons on it give: on a phone only here
+								exports: [
+									{ value: "saved", label: "Save as picture", disabled: shapes.length === 0 },
+									{ value: "copied", label: "Copy as picture", disabled: shapes.length === 0 },
+								],
 							},
+							onEmit: ({ value }) => WhiteboardPageMessage.PickedExport({ value }),
 						}),
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
@@ -373,6 +391,10 @@ export const WhiteboardPage = Html.component({
 							})),
 							locked: file?.archived === true,
 							shown: model.shown === null ? null : `${model.shown.shape}:${model.shown.asked}`,
+							picture:
+								model.picture === undefined || model.picture === null
+									? null
+									: `${model.picture.how}:${model.picture.asked}`,
 							prefix: model.prefix,
 						},
 						onEmit: (event) =>

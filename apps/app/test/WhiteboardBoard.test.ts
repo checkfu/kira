@@ -103,6 +103,16 @@ describe("a whiteboard's canvas", () => {
 		await Effect.gen(function* () {
 			const bare = yield* HtmlPlay.make(TheBoard, { locked: false, bare: true })
 			yield* bare.expect(hint).toExist()
+			// with the keys that draw, and the double-click that writes
+			yield* bare.expect(Locator.text(". Double-click to write.")).toExist()
+			for (const key of ["R", "O", "A"]) {
+				yield* bare.expect(Locator.inside(Locator.tag("kbd"), Locator.text(key))).toExist()
+			}
+			// a phone has no keys: the tools are below
+			yield* bare.mounted(MeasureWidth, { _tag: "MeasuredWidth", narrow: true })
+			yield* bare
+				.expect(Locator.text("Pick a tool below, then drag on the board to draw."))
+				.toExist()
 			// with something on it, or locked, there is nothing to say
 			const drawn = yield* HtmlPlay.make(TheBoard, { locked: false, bare: false })
 			yield* drawn.expect(hint).toBeAbsent()

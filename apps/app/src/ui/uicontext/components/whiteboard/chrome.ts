@@ -41,9 +41,10 @@ export const chrome = stylex.create({
 		transitionDuration: motion.fast,
 		transitionTimingFunction: motion.easeOut,
 	},
+	// the tool in hand: a tint of the accent with its icon in the accent, quiet beside the drawing
 	iconOn: {
-		backgroundColor: { default: color.accent, "@media (hover: hover) and (pointer: fine)": { default: color.accent, ":hover": color.accent } },
-		color: color.accentFg,
+		backgroundColor: `color-mix(in srgb, ${color.accent} 14%, ${color.panel})`,
+		color: color.accent,
 	},
 	iconSoft: {
 		backgroundColor: { default: color.selected, "@media (hover: hover) and (pointer: fine)": { default: color.selected, ":hover": color.selected } },
