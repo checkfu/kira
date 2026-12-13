@@ -257,9 +257,26 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				if (given.quote !== undefined && (home.homeType !== "doc" || given.replyTo !== undefined)) {
 					throw refusal("BadInput", "quote is for a new comment on a doc.")
 				}
+				// a comment on a design is about a layer: what the layer is called is what it quotes
+				if (
+					given.layer !== undefined &&
+					(home.homeType !== "doc" || home.doc.kind !== "design" || given.replyTo !== undefined)
+				) {
+					throw refusal("BadInput", "layer is for a new comment on a design.")
+				}
+				const said =
+					home.homeType === "doc" && given.layer !== undefined
+						? board.designs.layerSaid(home.doc.id, given.layer)
+						: undefined
+				if (given.layer !== undefined && said === undefined) {
+					throw refusal(
+						"NotFound",
+						"There is no layer like that in this design. Read it with get: data-layer is a layer's id.",
+					)
+				}
 				// where the quoted words are in the doc's text: its blocks are set apart by blank lines
 				const found =
-					home.homeType === "doc" && given.quote !== undefined
+					home.homeType === "doc" && given.quote !== undefined && given.layer === undefined
 						? home.doc.text.indexOf(given.quote)
 						: undefined
 				if (found !== undefined && found < 0) {
@@ -281,6 +298,9 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 										? home.doc.id
 										: home.channel.id,
 						body: given.body.trim(),
+						...(given.layer === undefined || said === undefined
+							? {}
+							: { spot: { quote: (given.quote ?? said).slice(0, 500), at: 0, item: given.layer } }),
 						...(home.homeType !== "doc" || given.quote === undefined || found === undefined
 							? {}
 							: {

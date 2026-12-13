@@ -651,6 +651,22 @@ export const makeDesigns = (
 				}
 				return { outcomes, ...told(id, since, seq) }
 			}),
+		/**
+		 * What a layer of a design is called, for a comment to quote: its name, else a text's
+		 * words, else its kind. Nothing when the design has no such layer.
+		 */
+		layerSaid: (id: string, layer: string): string | undefined => {
+			if (docs.get(id)?.kind !== "design") {
+				throw refusal("NotAllowedHere", "Only a design file has a canvas.")
+			}
+			const held = canvasOf(sql, id).layers.get(layer)
+			if (held === undefined || held.deleted) {
+				return undefined
+			}
+			const words = held.content.replaceAll(/\s+/gu, " ").trim()
+			return held.name !== "" ? held.name : held.kind === "text" && words !== "" ? words : held.kind
+		},
+
 		/** A design file's pages, each as HTML: what an agent reads. */
 		html: (
 			id: string,
