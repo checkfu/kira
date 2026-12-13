@@ -422,21 +422,21 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(inCard(), ["Hello there"])
 	})
 
-	it("adds a frame, a text, a rectangle and an ellipse by their letters", async () => {
+	it("adds a frame, a text, a rectangle and an ellipse by their letters, with focus anywhere but a field", async () => {
 		const { board, layer } = seeded()
-		const canvas = HtmlLocator.role("application", { name: "Canvas" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(Locator.text("Hello there")).toExist()
-			yield* page.keydown(canvas, "f", { code: "KeyF" })
+			yield* page.press("f")
 			yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
-			yield* page.keydown(canvas, "t", { code: "KeyT" })
+			yield* page.press("t")
 			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
-			yield* page.keydown(canvas, "r", { code: "KeyR" })
-			yield* page.keydown(canvas, "o", { code: "KeyO" })
+			yield* page.press("r")
+			yield* page.press("o")
 			yield* page.expect(HtmlLocator.role("button", { name: "Ellipse" })).toExist()
 			// with ⌘ the letter is the browser's
-			yield* page.keydown(canvas, "f", { code: "KeyF", meta: true })
+			yield* page.press("f", { meta: true })
+			yield* page.expectIgnored()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const live = read(board).filter((each) => !each.deleted)
 		assert.strictEqual(live.filter((each) => each.parent === null).length, 2)
@@ -774,6 +774,8 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.expect(HtmlLocator.label("Add image fill")).toExist()
+			// with nothing behind it, there is no CSS to write for one
+			yield* page.expect(HtmlLocator.label("Gradient or image")).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		board.designs.edit(
 			"f",
@@ -806,6 +808,28 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.label("Add image fill")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.isUndefined(card()["background-image"])
+		// one neither reads, such as a radial gradient, is written as CSS
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "rg",
+					_tag: "SetStyle",
+					layer: "card",
+					prop: "background-image",
+					value: "radial-gradient(red, blue)",
+				},
+			],
+			person(BEA, 40),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page
+				.expect(HtmlLocator.label("Gradient or image"))
+				.toHaveValue("radial-gradient(red, blue)")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("deletes the page shown when it is not the only one, and shows the one before it", async () => {
