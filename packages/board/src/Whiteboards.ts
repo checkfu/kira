@@ -37,6 +37,9 @@ export const STEPS_KEPT = 100
 /** The most one step keeps of what it changed, in bytes of JSON: a larger step is not undone. */
 export const STEP_BYTES = 2 * 1024 * 1024
 
+/** The most of a whiteboard's words a search looks through, in characters. */
+export const WORDS = 100_000
+
 /** The most an id or a kind runs to. */
 const NAME_LENGTH = 64
 
@@ -662,6 +665,25 @@ export const makeWhiteboards = (sql: Sql, records: Records, docs: Docs) => {
 					)
 				}
 			})
+		}
+		// what a search finds a whiteboard by, besides its title: the words on its shapes. Read
+		// again only when the step touched a shape that has words
+		const worded =
+			[...held.written.values()].some((shape) => typeof shape["text"] === "string") ||
+			dids.some((did) => "shape" in did && did.shape.includes('"text"'))
+		if (worded) {
+			const words = rows(
+				sql,
+				Schema.Struct({ text: Schema.NullOr(Schema.String) }),
+				// the first test passes over ink and pictures without reading them as JSON
+				`SELECT CASE WHEN json_type(shape, '$.text') = 'text' THEN json_extract(shape, '$.text') END AS text
+				FROM whiteboard_shapes WHERE doc = ? AND instr(shape, '"text"') > 0 ORDER BY parent, place`,
+				id,
+			)
+				.flatMap((row) => (row.text === null || row.text.trim() === "" ? [] : [row.text.trim()]))
+				.join(" ")
+				.slice(0, WORDS)
+			sql.run("UPDATE docs SET words = ?1 WHERE id = ?2 AND words <> ?1", words, id)
 		}
 		const mark = found.canvas + 1
 		const was = writeDids(dids)
