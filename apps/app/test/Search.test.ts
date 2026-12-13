@@ -140,4 +140,38 @@ describe("search", () => {
 			yield* page.expect(Locator.text("No issues yet.")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
+
+	it("on an issue's page, puts a label on and takes it off, and archives it", async () => {
+		const { layer, board } = world((made) => {
+			made.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(BEA, 1), "l1")
+			made.issues.file({ id: "i1", title: "Login fails" }, person(BEA, 2), "k1")
+		})
+		const bug = HtmlLocator.role("button", { name: "Bug" })
+		const labels = Effect.sync(() => board.issues.byNumber(1)?.labels)
+		const seen = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(onIssue(1), {})
+			yield* page.press("k", { meta: true })
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Add label…" }))
+			yield* TestHost.settle
+			yield* page.expect(bug).toHaveAttribute("aria-pressed", "false")
+			yield* page.click(bug)
+			yield* TestHost.settle
+			const on = yield* labels
+			// still open on the labels, the one picked now pressed: picking it again takes it off
+			yield* page.expect(bug).toHaveAttribute("aria-pressed", "true")
+			yield* page.click(bug)
+			yield* TestHost.settle
+			const off = yield* labels
+			// Backspace with nothing typed goes back to the commands
+			yield* page.keydown(HtmlLocator.role("searchbox", { name: "Add label…" }), "Backspace")
+			yield* page.click(HtmlLocator.role("button", { name: "Archive issue" }))
+			yield* TestHost.settle
+			return { on, off }
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+		assert.deepStrictEqual(
+			[seen.on, seen.off, board.issues.byNumber(1)?.archived],
+			[["l_bug"], [], true],
+		)
+	})
 })

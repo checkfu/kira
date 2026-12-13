@@ -1,4 +1,4 @@
-import { Command, Router, UiSchema } from "effect/ui"
+import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -24,10 +24,20 @@ import {
 	prefixShown,
 	Projects,
 	readFailed,
+	ALL_LABELS,
+	LabelsOf,
 } from "./Kira.ts"
+import type { Label } from "./Kira.ts"
 import type { PaletteEntry } from "./ActionsPalette.ts"
-import { paletteEntries, paletteHint, PaletteStep, shownEntries } from "./ActionsPalette.ts"
-import { editIssue } from "./kira/Edits.ts"
+import {
+	labelsOf,
+	paletteEntries,
+	paletteHint,
+	paletteRuns,
+	PaletteStep,
+	shownEntries,
+} from "./ActionsPalette.ts"
+import { CopyText } from "./Clipboard.ts"
 import { Kbd } from "./ui/uicontext/components/Kbd.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { channelTitle } from "./Chat.ts"
@@ -46,7 +56,9 @@ export const SearchMessage = UiSchema.TaggedEnum({
 	Navigated: {},
 	/** one of the open issue's commands: a step to pick in, or a change to make */
 	Chose: { id: Schema.String },
+	SteppedBack: {},
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 })
 
 /** what a command changed is named by, for its outcome */
@@ -237,6 +249,8 @@ const styles = stylex.create({
 		outline: "none",
 	},
 	first: { backgroundColor: color.hover },
+	// holds the dialog's keys without a box of its own
+	keys: { display: "contents" },
 	command: {
 		width: "100%",
 		borderWidth: 0,
@@ -303,6 +317,7 @@ const commandsOf = (
 		readonly me: Read<{ readonly email: string }>
 		readonly people: Parameters<typeof peopleOf>[0]
 		readonly projects: Parameters<typeof liveProjectsOf>[0]
+		readonly labels: Read<ReadonlyArray<Label>>
 	},
 	step: PaletteStep,
 ): ReadonlyArray<PaletteEntry> =>
@@ -317,11 +332,12 @@ const commandsOf = (
 				people,
 				people.find((person) => person.email === me),
 				liveProjectsOf(queries.projects),
+				labelsOf(queries.labels),
 			)
 		},
 	})
 
-export const Search = Html.component({
+const SearchShown = Html.component({
 	name: "Search",
 	// the pieces' words: Kira's, from the shell
 	reads: { locale: localeSource },
@@ -344,6 +360,12 @@ export const Search = Html.component({
 		projects: {
 			query: Projects,
 			args: ({ model, props }) => (model.open && typeof props.issue === "number" ? {} : undefined),
+		},
+		// every label, so one archived since it was put on still shows, to take off
+		labels: {
+			query: LabelsOf,
+			args: ({ model, props }) =>
+				model.open && typeof props.issue === "number" ? ALL_LABELS : undefined,
 		},
 		// Asked of the server as the person types, and only while the dialog is open.
 		found: {
@@ -376,14 +398,22 @@ export const Search = Html.component({
 			if (shown === undefined) {
 				return $.model
 			}
-			const { description: _, ...change } = entry.does.change
-			return $.evolve({ open: false, query: "", step: "commands" }).run(
-				editIssue(ON_THE_MENU, shown, change),
+			const runs = paletteRuns(
+				entry.does,
+				[{ request: ON_THE_MENU, shown }],
+				prefixShown($.queries.me),
 			)
+			// labels stay open for the next, as a picker of several does; the rest are done
+			return (
+				"label" in entry.does
+					? $.evolve({ query: "" })
+					: $.evolve({ open: false, query: "", step: "commands" })
+			).run(...runs.map(({ run }) => run))
 		}
 		return SearchMessage.match(message, {
 			ChangedOpen: ({ open }) => $.evolve({ open, query: "", step: "commands" }),
 			Typed: ({ query }) => $.evolve({ query }),
+			SteppedBack: () => $.evolve({ step: "commands", query: "" }),
 			Chose: ({ id }) => {
 				const entry = commands().find((e) => e.id === id)
 				return entry === undefined ? $.model : choose(entry)
@@ -395,6 +425,11 @@ export const Search = Html.component({
 							ToastProvider,
 							showToast({ id: "search:command", title: reason, variant: "danger" }),
 						),
+			CopySettled: ({ title, copied }) =>
+				$.send(
+					ToastProvider,
+					showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
+				),
 			Submitted: () => {
 				// a command the words name comes first; in a step, only its choices
 				const [command] = shownEntries(commands(), $.model.query)
@@ -428,7 +463,13 @@ export const Search = Html.component({
 		const commandView = (entry: PaletteEntry) =>
 			h.li.key(entry.id).children(
 				h.button
-					.attrs({ type: "button", ...sx(styles.result, styles.command) })
+					.attrs({
+						type: "button",
+						// a label the issue has: pressed, and picking it takes it off
+						"aria-pressed":
+							entry.checked === undefined ? undefined : entry.checked ? "true" : "false",
+						...sx(styles.result, styles.command),
+					})
 					.on("click", SearchMessage.Chose({ id: entry.id }))
 					.children(
 						// the words name it; the mark only shows it
@@ -437,14 +478,19 @@ export const Search = Html.component({
 							.children(
 								entry.glyph === "none"
 									? NoOne(h, entry.label, 14)
-									: entry.glyph === undefined
-										? "–"
-										: GlyphView(h, entry.glyph, 14),
+									: entry.glyph !== undefined
+										? GlyphView(h, entry.glyph, 14)
+										: entry.icon !== undefined
+											? FrameIcon(h, entry.icon, 14)
+											: "–",
 							),
 						h.span.attrs(sx(styles.title)).children(entry.label),
 						// the key that does it on the issue's page; a step's choices are picked here
 						!stepping && entry.key !== undefined
 							? h.span.attrs(sx(styles.context)).children(Kbd(h, entry.key.toUpperCase()))
+							: null,
+						entry.checked === true
+							? h.span.attrs(sx(styles.context)).children(FrameIcon(h, "check", 14))
 							: null,
 					),
 			)
@@ -503,53 +549,65 @@ export const Search = Html.component({
 					)
 					.children(FrameIcon(h, "search", 16)),
 			onSubmit: SearchMessage.Submitted(),
-			children: [
-				h.input
-					.attrs({
-						type: "search",
-						name: "query",
-						placeholder: stepping
-							? paletteHint[model.step]
-							: shown === undefined
-								? "Search issues, projects, docs and messages…"
-								: "Type a command or search…",
-						"aria-label": stepping ? paletteHint[model.step] : "Search",
-						autocomplete: "off",
-						autofocus: "",
-						...sx(styles.input),
-					})
-					.value(model.query)
-					.on("input", ({ value }) => SearchMessage.Typed({ query: value })),
-				stepping
-					? commands.length === 0
-						? h.p.attrs(sx(styles.note)).children("Nothing matches.")
-						: h.div.attrs(sx(styles.groups)).children(commandsPart)
-					: groups.length === 0 && commandsPart === null
-						? // nothing typed yet: nothing to say
-							model.query.trim() === ""
-							? null
-							: h.p
-									.attrs(sx(styles.note))
-									.children(
-										readFailed(h.queries.found)
-											? NotLoaded(h, { key: "not-loaded", props: { what: "the results" } })
-											: AsyncResult.isInitial(h.queries.found)
-												? "Searching…"
-												: "Nothing matches.",
-									)
-						: h.div.attrs(sx(styles.groups)).children(
-								commandsPart,
-								...groups.map((group) =>
-									h.section
-										.key(group.name)
-										.attrs({ "aria-label": group.name })
+			children: h.div
+				.attrs(sx(styles.keys))
+				// Backspace with nothing typed goes back from a step to the commands, from the field or
+				// from a choice just picked
+				.on("keydown", ({ key }) =>
+					key === "Backspace" && stepping && model.query === ""
+						? SearchMessage.SteppedBack()
+						: undefined,
+				)
+				.children(
+					h.input
+						.attrs({
+							type: "search",
+							name: "query",
+							placeholder: stepping
+								? paletteHint[model.step]
+								: shown === undefined
+									? "Search issues, projects, docs and messages…"
+									: "Type a command or search…",
+							"aria-label": stepping ? paletteHint[model.step] : "Search",
+							autocomplete: "off",
+							autofocus: "",
+							...sx(styles.input),
+						})
+						.value(model.query)
+						.on("input", ({ value }) => SearchMessage.Typed({ query: value })),
+					stepping
+						? commands.length === 0
+							? h.p.attrs(sx(styles.note)).children("Nothing matches.")
+							: h.div.attrs(sx(styles.groups)).children(commandsPart)
+						: groups.length === 0 && commandsPart === null
+							? // nothing typed yet: nothing to say
+								model.query.trim() === ""
+								? null
+								: h.p
+										.attrs(sx(styles.note))
 										.children(
-											h.h3.attrs(sx(styles.group)).children(group.name),
-											h.ul.attrs(sx(styles.results)).children(group.hits.map(hitView)),
-										),
+											readFailed(h.queries.found)
+												? NotLoaded(h, { key: "not-loaded", props: { what: "the results" } })
+												: AsyncResult.isInitial(h.queries.found)
+													? "Searching…"
+													: "Nothing matches.",
+										)
+							: h.div.attrs(sx(styles.groups)).children(
+									commandsPart,
+									...groups.map((group) =>
+										h.section
+											.key(group.name)
+											.attrs({ "aria-label": group.name })
+											.children(
+												h.h3.attrs(sx(styles.group)).children(group.name),
+												h.ul.attrs(sx(styles.results)).children(group.hits.map(hitView)),
+											),
+									),
 								),
-							),
-			],
+				),
 		})
 	},
 })
+
+/** The palette, with the clipboard its copy commands use. */
+export const Search = SearchShown.pipe(Component.provide(CopyText.layer))
