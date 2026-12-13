@@ -1,7 +1,7 @@
-import { Command, Router, UiSchema } from "effect/ui"
+import { Command, Component, Mount, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { GetMe } from "./Kira.ts"
 import { AppRoute } from "./routes.ts"
@@ -271,6 +271,7 @@ export const Settings = Html.component({
 										"aria-current": item.id === model.section ? "page" : undefined,
 										...sx(styles.item, item.id === model.section && styles.itemCurrent),
 									})
+									.onMount(InView({ current: item.id === model.section }))
 									.on("click", SettingsMessage.Picked({ section: item.id }))
 									.children(
 										h.span.attrs(sx(styles.itemIcon)).children(FrameIcon(h, item.icon, 15)),
@@ -304,3 +305,21 @@ export const Settings = Html.component({
 		)
 	},
 })
+
+/**
+ * The section someone is on is in sight. On a phone the sections are one row that scrolls
+ * sideways, and the one opened may be off its edge.
+ */
+const InView = Mount.make(
+	"Settings.InView",
+	{ args: { current: Schema.Boolean } },
+	(node: HTMLElement, args, changes) => {
+		const show = (current: boolean) => {
+			if (current) node.scrollIntoView({ block: "nearest", inline: "center" })
+		}
+		show(args.current)
+		return Stream.runForEach(changes, ({ current }) => Effect.sync(() => show(current))).pipe(
+			Effect.as(Component.noop),
+		)
+	},
+)
