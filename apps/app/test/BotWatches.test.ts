@@ -5,8 +5,9 @@ import { Command } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
+import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { Watches } from "../src/bots/Watches.ts"
-import { AddBotWatch, PauseBotWatch } from "../src/Kira.ts"
+import { AddBotWatch, PauseBotWatch, RemoveBotWatch } from "../src/Kira.ts"
 
 // What a bot does when someone says something, on its page: set with a phrase and what to do.
 
@@ -36,6 +37,7 @@ describe("a bot's watches on its page", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
 					s.loaded("watches", [])
+						.expectMount(DialogFrame({}))
 						.expect(set)
 						.toBeDisabled()
 						.type(HtmlLocator.label("When a message says"), "outage")
@@ -57,6 +59,7 @@ describe("a bot's watches on its page", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
 					s.loaded("watches", [watch])
+						.expectMount(DialogFrame({}))
 						.expect(Locator.text('When a message says "outage"'))
 						.toExist()
 						.click(HtmlLocator.role("button", { name: "Pause" }))
@@ -64,6 +67,26 @@ describe("a bot's watches on its page", () => {
 						.fail(PauseBotWatch, new Refused({ tag: "Unavailable", message: "Not now." }))
 						.expect(Locator.text("Not now."))
 						.toExist()
+				}),
+			),
+		)
+	})
+
+	it("asks before removing one, and removes it on a yes", () => {
+		const question = HtmlLocator.role("dialog", { name: 'Remove the watch for "outage"?' })
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
+					s.loaded("watches", [watch])
+						.expectMount(DialogFrame({}))
+						.click(HtmlLocator.role("button", { name: 'Remove the watch for "outage"' }))
+						.expect(question)
+						.toExist()
+						.click(HtmlLocator.role("button", { name: "Remove watch" }))
+						.expectExact(RemoveBotWatch.make({ id: WATCH }).pipe(asked))
+						.resolve(RemoveBotWatch, undefined)
+						.expect(question)
+						.toBeAbsent()
 				}),
 			),
 		)

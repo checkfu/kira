@@ -9,6 +9,7 @@ import { botChatHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
+import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -24,6 +25,8 @@ const WatchesMessage = UiSchema.TaggedEnum({
 	ClickedAdd: {},
 	ClickedPause: { id: Schema.String, paused: Schema.Boolean },
 	ClickedRemove: { id: Schema.String },
+	CanceledRemove: {},
+	ConfirmedRemove: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	Added: { reason: Schema.NullOr(Schema.String) },
 })
@@ -73,11 +76,13 @@ export const Watches = Html.component({
 		phrase: Schema.String,
 		adding: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
+		/** the watch whose removal is being asked about, if any */
+		removing: Schema.NullOr(Schema.String),
 	}),
 	message: WatchesMessage,
 	queries: { watches: { query: BotWatches, args: ({ props }) => ({ bot: props.bot }) } },
 }).make({
-	init: () => ({ prompt: "", phrase: "", adding: false, error: null }),
+	init: () => ({ prompt: "", phrase: "", adding: false, error: null, removing: null }),
 	update: ($, message) => {
 		const settled = settledAs((reason) => WatchesMessage.Settled({ reason }))
 		return WatchesMessage.match(message, {
@@ -99,8 +104,15 @@ export const Watches = Html.component({
 					: $.evolve({ adding: false, error: reason }),
 			ClickedPause: ({ id, paused }) =>
 				$.evolve({ error: null }).run(PauseBotWatch.make({ id, paused }).pipe(settled)),
-			ClickedRemove: ({ id }) =>
-				$.evolve({ error: null }).run(RemoveBotWatch.make({ id }).pipe(settled)),
+			// asked first: a watch removed is gone for good
+			ClickedRemove: ({ id }) => $.evolve({ removing: id }),
+			CanceledRemove: () => $.evolve({ removing: null }),
+			ConfirmedRemove: () => {
+				const id = $.model.removing
+				return id === null
+					? $.model
+					: $.evolve({ removing: null, error: null }).run(RemoveBotWatch.make({ id }).pipe(settled))
+			},
 			Settled: ({ reason }) => $.evolve({ error: reason }),
 		})
 	},
@@ -157,6 +169,16 @@ export const Watches = Html.component({
 						),
 					),
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			ConfirmDialog(h, {
+				key: "remove-watch",
+				open: model.removing !== null,
+				title: `Remove the watch for "${watches.find((watch) => watch.id === model.removing)?.phrase ?? ""}"?`,
+				description:
+					"It stops for good: a message that says it won't start anything again. The chats it started stay.",
+				confirmLabel: "Remove watch",
+				onCancel: WatchesMessage.CanceledRemove(),
+				onConfirm: WatchesMessage.ConfirmedRemove(),
+			}),
 			h.form
 				.attrs({ "aria-label": "Set a watch", ...sx(styles.form) })
 				.on("submit", WatchesMessage.ClickedAdd())
