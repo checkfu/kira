@@ -720,7 +720,8 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(
 			read(board).find((each) => each.id === "mark")?.content,
-			'<svg viewBox="0 0 10 10" stroke="#2563eb" stroke-width="4" fill="#fde68a"><path d="M0 0h10"/></svg>',
+			// the wider stroke gets room: half its change on every side
+			'<svg viewBox="-1 -1 12 12" stroke="#2563eb" stroke-width="4" fill="#fde68a"><path d="M0 0h10"/></svg>',
 		)
 	})
 

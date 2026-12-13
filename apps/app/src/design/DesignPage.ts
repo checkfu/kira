@@ -63,6 +63,7 @@ import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { CLOSE_REACH, drawingOf, pathOf, PenPoint } from "./Pen.ts"
 import { aligned, ALIGNMENTS } from "./Align.ts"
+import { viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { arranged, Box, FIRST_VIEW, GuideLine, scrolled, Stage, stageMessages } from "./Stage.ts"
 import type { Layer, PenShown } from "./Stage.ts"
 import {
@@ -263,6 +264,8 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedZoom: { direction: Schema.Literals([1, -1, 0]) },
 	/** add a layer of this kind where the selection says */
 	ClickedAdd: { kind: Kind },
+	/** a drawing's stroke width set in the inspector */
+	Stroked: { width: Schema.String },
 	/** the picked layers lined up on the outermost of them */
 	Aligned: { how: Schema.Literals(ALIGNMENTS) },
 	/** the pen taken up, or put away */
@@ -422,6 +425,14 @@ const STARTS = {
 } as const
 
 /** The other layers picked with the selected one: none once another is selected. */
+/** A length written in pixels, as a number; undefined for any other. */
+const pixels = (value: string | undefined) => {
+	const read = /^(-?\d+(?:\.\d+)?)px$/u.exec(value ?? "")
+	return read === null ? undefined : Number(read[1])
+}
+/** Kept to a hundredth of a pixel, so growing and shrinking back comes back to the same. */
+const round = (value: number) => Math.round(value * 100) / 100
+
 const alsoOf = (model: {
 	readonly selected: string | null
 	readonly also: { readonly with: string | null; readonly layers: ReadonlyArray<string> }
@@ -1560,6 +1571,54 @@ export const DesignPage = Html.component({
 				selected === undefined || content === selected.content
 					? $.model
 					: edit([{ _tag: "SetLayer", layer: selected.id, slot: "content", value: content }]),
+			// The drawing grows by half the stroke's change on every side, and its layer with it,
+			// so the stroke isn't cut off and the drawing stays the same size and in the same place.
+			Stroked: ({ width }) => {
+				if (selected === undefined || selected.kind !== "vector") {
+					return $.model
+				}
+				const set = withStrokeWidth(selected.content, width)
+				if (set.content === selected.content) {
+					return $.model
+				}
+				const box = viewBoxOf(selected.content)
+				const placed =
+					selected.styles.position === "absolute" || selected.styles.position === "fixed"
+				const sides = [
+					["width", "left", box?.width],
+					["height", "top", box?.height],
+				] as const
+				const grown = sides.flatMap(([size, offset, units]) => {
+					const now = pixels(selected.styles[size])
+					if (set.by === 0 || units === undefined || now === undefined) {
+						return []
+					}
+					const by = (set.by * now) / units
+					const at = pixels(selected.styles[offset])
+					return [
+						{
+							_tag: "SetStyle" as const,
+							layer: selected.id,
+							prop: size,
+							value: `${round(now + 2 * by)}px`,
+						},
+						...(placed && at !== undefined
+							? [
+									{
+										_tag: "SetStyle" as const,
+										layer: selected.id,
+										prop: offset,
+										value: `${round(at - by)}px`,
+									},
+								]
+							: []),
+					]
+				})
+				return edit([
+					{ _tag: "SetLayer", layer: selected.id, slot: "content", value: set.content },
+					...grown,
+				])
+			},
 			// a style set in the inspector goes on every layer picked, as one edit
 			Styled: ({ props, value }) => {
 				if (selected === undefined) {
@@ -2312,6 +2371,7 @@ export const DesignPage = Html.component({
 								fillPicked: (picked) => DesignPageMessage.PickedFill(picked),
 								fontRemoved: (family) => DesignPageMessage.RemovedFont({ family }),
 								aligned: (how) => DesignPageMessage.Aligned({ how }),
+								stroked: (width) => DesignPageMessage.Stroked({ width }),
 								moved: (frame) => DesignPageMessage.MovedInto({ frame }),
 								pageNamed: (name) => DesignPageMessage.NamedPage({ name }),
 								pageRemoved: () => DesignPageMessage.RemovedPage(),

@@ -56,3 +56,64 @@ export const withLook = (content: string, look: Look, value: string): string => 
 	const added = given === "" ? "" : ` ${look}="${given}"`
 	return `${start}${kept}${added}${end}${content.slice(whole.length)}`
 }
+
+const VIEW_BOX = /\sviewBox\s*=\s*("[^"]*"|'[^']*')/u
+
+/** A drawing's viewBox, read off its outermost svg; undefined when it has none to read. */
+export const viewBoxOf = (content: string) => {
+	const root = ROOT.exec(content)
+	const read = VIEW_BOX.exec(root?.[2] ?? "")
+	const numbers = unquoted(read?.[1])
+		.trim()
+		.split(/[\s,]+/u)
+		.map(Number)
+	const [x, y, width, height] = numbers
+	return numbers.length !== 4 ||
+		x === undefined ||
+		y === undefined ||
+		width === undefined ||
+		height === undefined ||
+		!numbers.every(Number.isFinite) ||
+		width <= 0 ||
+		height <= 0
+		? undefined
+		: { x, y, width, height }
+}
+
+/** svg draws a stroke 1 wide when none is set; undefined for a width it can't read as a number. */
+const strokeWidthOf = (given: string | undefined) => {
+	const read = Number.parseFloat(given === undefined || given === "" ? "1" : given)
+	return Number.isFinite(read) && read >= 0 ? read : undefined
+}
+
+/** A drawing with its stroke width set, and how far its viewBox grew on every side. */
+export interface Stroked {
+	readonly content: string
+	readonly by: number
+}
+
+/**
+ * The drawing with its stroke width set, and its viewBox grown, or shrunk, by half the change on
+ * every side, so a wider stroke isn't cut off at the drawing's edge; `by` says by how much, in
+ * the drawing's own units. A stroke width svg can't read as a number leaves the viewBox as it was.
+ */
+export const withStrokeWidth = (content: string, value: string): Stroked => {
+	const set = withLook(content, "stroke-width", value)
+	const box = viewBoxOf(set)
+	const was = strokeWidthOf(lookOf(content)?.["stroke-width"])
+	const now = strokeWidthOf(lookOf(set)?.["stroke-width"])
+	if (set === content || box === undefined || was === undefined || now === undefined) {
+		return { content: set, by: 0 }
+	}
+	const by = Math.ceil(now / 2) - Math.ceil(was / 2)
+	if (by === 0 || box.width + 2 * by <= 0 || box.height + 2 * by <= 0) {
+		return { content: set, by: 0 }
+	}
+	const grown = `${box.x - by} ${box.y - by} ${box.width + 2 * by} ${box.height + 2 * by}`
+	const root = ROOT.exec(set)
+	const [whole = "", start = "", attributes = "", end = ""] = root ?? []
+	return {
+		content: `${start}${attributes.replace(VIEW_BOX, ` viewBox="${grown}"`)}${end}${set.slice(whole.length)}`,
+		by,
+	}
+}
