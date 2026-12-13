@@ -1,4 +1,5 @@
 import { makeBoard } from "@kira/board/Board"
+import type { Board } from "@kira/board/Board"
 import { digestOf } from "@kira/board/HookSecret"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
@@ -11,7 +12,7 @@ import * as Schema from "effect/Schema"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BOT_DOOR_PATH, CheckfuError, botSystem, makeCheckfu } from "../src/Checkfu.ts"
 import type { BotOnHost, Checkfu } from "../src/Checkfu.ts"
-import { makeBotTending } from "../src/BotTending.ts"
+import { makeBotTending, UNKEPT } from "../src/BotTending.ts"
 
 const ADA = "ada@example.com"
 const MAX = `agent_${"a".repeat(32)}`
@@ -59,11 +60,18 @@ const AgentBody = Schema.Struct({
 	),
 })
 
+/** A board's write that cannot be done: a fault of Kira's own. */
+const throwing = () => {
+	throw new TypeError("the disk is full")
+}
+
 /** A board with Ada's bot Max, a host that answers as told, and the host's work held until run. */
 const setUp = (
 	options: {
 		readonly door?: string | null
 		readonly make?: () => Effect.Effect<{ agent: string; vault: string }, CheckfuError>
+		/** The board the tending is given, in place of the true one: for a board that throws. */
+		readonly given?: (board: Board) => Board
 	} = {},
 ) => {
 	const board = makeBoard(memory())
@@ -91,7 +99,11 @@ const setUp = (
 			return Effect.succeed("sesn_1")
 		},
 	}
-	const tend = makeBotTending(board, checkfu, (work) => void held.push(work))
+	const tend = makeBotTending(
+		options.given?.(board) ?? board,
+		checkfu,
+		(work) => void held.push(work),
+	)
 	/** Runs the work held so far, and whatever it held in turn. */
 	const land: Effect.Effect<void> = Effect.suspend(() =>
 		held.length === 0
@@ -178,6 +190,38 @@ describe("tending bots that live in Kira", () => {
 			yield* tend
 			yield* land
 			assert.strictEqual(keys.length, 2)
+		}),
+	)
+
+	it.effect("keeps a failure on a bot the host made when the board could not keep its answer", () =>
+		Effect.gen(function* () {
+			const { board, keys, tend, land } = setUp({
+				given: (board) => ({ ...board, hosted: { ...board.hosted, made: throwing } }),
+			})
+			yield* tend
+			// the work does not die unheard: it lands, with the failure on the bot for its person
+			yield* land
+			const bot = board.hosted.get(MAX)
+			assert.deepStrictEqual([bot?.state, bot?.failure], ["failed", UNKEPT])
+			// and the host is not asked again until its person tries again
+			yield* tend
+			yield* land
+			assert.strictEqual(keys.length, 1)
+		}),
+	)
+
+	it.effect("asks the host no more when not even the failure could be kept", () =>
+		Effect.gen(function* () {
+			const { board, keys, tend, land } = setUp({
+				given: (board) => ({
+					...board,
+					hosted: { ...board.hosted, made: throwing, failed: throwing },
+				}),
+			})
+			yield* tend
+			// it lands: the job is not run again at once, round and round
+			yield* land
+			assert.deepStrictEqual([board.hosted.get(MAX)?.state, keys.length], ["making", 1])
 		}),
 	)
 

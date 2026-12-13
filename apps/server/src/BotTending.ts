@@ -5,6 +5,7 @@ import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
 import type { BotOnHost, Checkfu } from "./Checkfu.ts"
+import { recovering } from "./Recover.ts"
 
 /** How many bots, and chats, one look at the board may ask the host about. */
 export const BOTS_A_TEND = 5
@@ -19,6 +20,32 @@ const failureOf = (error: { readonly _tag: string; readonly message?: string }) 
 		: error._tag === "TimeoutError"
 			? "The host didn't answer in time."
 			: "The host couldn't be reached."
+
+/** What its person is told when the host's answer could not be kept: a fault of Kira's, not the host's. */
+export const UNKEPT = "Kira couldn't keep what the host answered. Try again."
+
+/**
+ * A job that died: the host may have done its part while the board threw on keeping it. That
+ * is logged, and kept on the row as a failure, so its person sees it and can try again
+ * (the host is asked under the same key, so nothing is made twice). Answers whether the row
+ * was settled: when even that could not be kept, nothing more is asked of the host now.
+ */
+const orRecorded =
+	(what: string, fail: (why: string, at: number) => void) =>
+	(job: Effect.Effect<void>): Effect.Effect<boolean> =>
+		job.pipe(
+			Effect.as(true),
+			Effect.catchCause((cause) =>
+				Effect.gen(function* () {
+					yield* Effect.logError(what, cause)
+					const at = yield* Clock.currentTimeMillis
+					return yield* Effect.sync(() => {
+						fail(UNKEPT, at)
+						return true
+					}).pipe(recovering(`${what}, and that could not be kept either`, false))
+				}),
+			),
+		)
 
 /**
  * Keeps the host in step with the bots that live in Kira, read after every change like the runs
@@ -46,7 +73,7 @@ export const makeBotTending = (
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
 	})
 
-	const tendBot = (work: HostedBotWork): Effect.Effect<void> =>
+	const tendBot = (work: HostedBotWork): Effect.Effect<boolean> =>
 		Effect.gen(function* () {
 			const id = work.bot.id
 			if (work.agent !== null) {
@@ -77,9 +104,12 @@ export const makeBotTending = (
 					Effect.sync(() => board.hosted.failed(work.bot.id, failureOf(error), at)),
 				),
 			),
+			orRecorded(`bots: tending ${work.bot.id} died`, (why, at) =>
+				board.hosted.failed(work.bot.id, why, at),
+			),
 		)
 
-	const startChat = (waiting: UnstartedChat): Effect.Effect<void> =>
+	const startChat = (waiting: UnstartedChat): Effect.Effect<boolean> =>
 		Effect.gen(function* () {
 			const run = yield* checkfu
 				.startChat({
@@ -100,6 +130,9 @@ export const makeBotTending = (
 					Effect.sync(() => board.hosted.failChat(waiting.chat.id, failureOf(error), at)),
 				),
 			),
+			orRecorded(`bots: starting the chat ${waiting.chat.id} died`, (why, at) =>
+				board.hosted.failChat(waiting.chat.id, why, at),
+			),
 		)
 
 	const tend: Effect.Effect<void> = Effect.sync(() => {
@@ -116,9 +149,16 @@ export const makeBotTending = (
 			later(
 				job.pipe(
 					Effect.ensuring(Effect.sync(() => busy.delete(key))),
-					Effect.andThen(after),
-					// a bot made is chats that can start: look again, with nothing else changed
-					Effect.andThen(Effect.suspend(() => tend)),
+					// a bot made is chats that can start: look again, with nothing else changed. Not
+					// after a job whose row could not be settled: it would be asked again at once.
+					Effect.flatMap((settled) =>
+						settled
+							? Effect.andThen(
+									after,
+									Effect.suspend(() => tend),
+								)
+							: Effect.void,
+					),
 				),
 			)
 		}
