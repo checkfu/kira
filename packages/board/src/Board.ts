@@ -9,7 +9,7 @@ import { makeHostedBots } from "./HostedBots.ts"
 import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
 import { makePullRequests } from "./PullRequests.ts"
 import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
-import type { CodeSession, NewHostedSession } from "./CodeSessions.ts"
+import type { CodeSession, EndedWhy, NewHostedSession } from "./CodeSessions.ts"
 import { linkType, makeLinks } from "./Links.ts"
 import { makeApprovals } from "./Approvals.ts"
 import { attachmentType, makeAttachments } from "./Attachments.ts"
@@ -48,7 +48,7 @@ import { makeRecords } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { RefusalTag } from "./Refused.ts"
 import { migrate, rows } from "./Sql.ts"
-import type { Sql } from "./Sql.ts"
+import type { Sql, Value } from "./Sql.ts"
 import { MIGRATIONS } from "./Tables.ts"
 import type { Actor, Change } from "./Values.ts"
 import { makeIssues, numberIn, issueType } from "./Issues.ts"
@@ -97,6 +97,22 @@ interface Hearing {
 
 /** A message's home, for the pages that have its thread open. */
 const Home = Schema.Struct({ home: Schema.String })
+
+/**
+ * What a session started by a delegation is asked to do. The bot's own instructions follow,
+ * marked as the bot's: they are what its person told it, and say how it works.
+ */
+const delegationPrompt = (issueKey: string, bot: string, instructions: string): string =>
+	[
+		`Work on ${issueKey}, as told above. Open a draft pull request whose description says "Fixes ${issueKey}".`,
+		...(instructions.trim() === ""
+			? []
+			: [
+					`You are doing this as ${bot}. ${bot}'s instructions from its person:\n${instructions.trim()}`,
+				]),
+	]
+		.join("\n\n")
+		.slice(0, 100_000)
 
 export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => {
 	migrate(sql, MIGRATIONS)
@@ -333,6 +349,111 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			}
 			return made
 		})
+	// Delegating an issue to a bot that lives in Kira starts a coding session on it, for the
+	// person who delegated it; when that session ends without a pull request that fixes the
+	// issue, the bot no longer has it and its assignee is told. A bot signed in from outside
+	// is only named on the issue, as before: it acts when it next calls.
+
+	/** The sessions on an issue that are not over: started by hand or by a delegation. */
+	const sessionsOn = (issue: string): ReadonlyArray<string> =>
+		rows(
+			sql,
+			Schema.Struct({ id: Schema.String }),
+			"SELECT id FROM code_sessions WHERE issue = ? AND bot IS NULL AND archived = 0 AND COALESCE(state, '') != 'ended'",
+			issue,
+		).map((row) => row.id)
+	/** Whether a bot lives in Kira and may be given work now: made on the host, not paused. */
+	const livesHere = (bot: string): boolean => {
+		const life = hosted.life(bot)
+		return life?._tag === "Ready" && life.now !== "Paused"
+	}
+	/**
+	 * After a person delegated an issue to a bot that lives in Kira: its session, in the same
+	 * write. Only a person's delegation starts one; a bot's at the door does not. An issue that
+	 * already has a session going gets no second. With no repository to work in none is started
+	 * and the person is told why; the delegation stands either way.
+	 */
+	const delegated = (issue: Issue, bot: string, actor: Actor, key: string): void => {
+		if (actor.kind !== "person" || !livesHere(bot) || sessionsOn(issue.id).length > 0) {
+			return
+		}
+		const told = hosted.get(bot)
+		const name = told?.name ?? "The bot"
+		const issueKey = `${prefix()}-${issue.number}`
+		const repo = issue.project === null ? null : (projects.get(issue.project)?.repo ?? null)
+		if (repo === null) {
+			notices.fromCodeSession(
+				{
+					person: actor.by,
+					issue: issue.id,
+					session: bot,
+					reason: "status",
+					said: `No session started for ${name}: ${issueKey} is in no project with a repository to work in. Put it in one, then delegate it again.`,
+					key: `${key}:no-repo`,
+				},
+				actor.at,
+			)
+			return
+		}
+		host(
+			{
+				// short and plain, so its branch name reads back as this session (PullRequests.ts)
+				id: `code_d${actor.at}_${issue.number}`,
+				title: issue.title.trim().slice(0, 200) || issueKey,
+				prompt: delegationPrompt(issueKey, name, told?.instructions ?? ""),
+				project: issue.project,
+				issue: issue.id,
+			},
+			actor,
+			`${key}:session`,
+		)
+	}
+	/**
+	 * A session ended: if it worked on an issue whose delegate lives in Kira, opened no pull
+	 * request that fixes the issue, and no other session on the issue is going, the bot no
+	 * longer has it. The clear is a line of history of its own, so it can be put back, and the
+	 * assignee is told. A person who delegated it to another bot meanwhile keeps that.
+	 */
+	const sessionEnded = (session: CodeSession, at: number): void => {
+		const issue = session.issue === null ? undefined : issues.get(session.issue)
+		if (
+			issue === undefined ||
+			issue.archived ||
+			issue.delegate === null ||
+			hosted.get(issue.delegate) === undefined ||
+			sessionsOn(issue.id).length > 0 ||
+			// given to this bot after the session began: that is a newer word, and stays
+			records
+				.history("issue", issue.id)
+				.some((line) => line.field === "delegate" && line.at > session.createdAt) ||
+			pullRequests.fixing(issue.id).some((change) => change.session === session.id)
+		) {
+			return
+		}
+		const name = hosted.get(issue.delegate)?.name ?? "its bot"
+		records.edit(
+			"issue",
+			issue.id,
+			"delegate",
+			issue.delegate,
+			null,
+			{ by: "code", kind: "system", for: null, door: "system", at },
+			`${session.id}:ended:delegate`,
+		)
+		if (issue.assignee !== null) {
+			notices.fromCodeSession(
+				{
+					person: issue.assignee,
+					issue: issue.id,
+					session: session.id,
+					reason: "unassigned",
+					said: `Its session ended without a pull request that fixes it, so ${name} no longer has it.`,
+					key: `${session.id}:ended:told`,
+				},
+				at,
+			)
+		}
+	}
 	const pullRequests = makePullRequests(sql, {
 		// one read of the standing projects that have a repository, matched on owner/name
 		projectsOn: (repo) =>
@@ -392,7 +513,26 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	}
 
 	return {
-		issues,
+		issues: {
+			...issues,
+			/** Changes one field (see Issues.ts); a delegation to a bot that lives in Kira starts its session. */
+			edit: (
+				id: string,
+				field: Parameters<typeof issues.edit>[1],
+				was: Value,
+				to: Value,
+				actor: Actor,
+				key: string,
+			): Issue =>
+				sql.atomically(() => {
+					const before = issues.get(id)?.delegate
+					const edited = issues.edit(id, field, was, to, actor, key)
+					if (field === "delegate" && typeof to === "string" && before !== to) {
+						delegated(edited, to, actor, key)
+					}
+					return edited
+				}),
+		},
 		projects,
 		docs,
 		suggestions,
@@ -403,6 +543,16 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		code: {
 			...code,
 			host,
+			/** The host said a run is over (see CodeSessions.ts); then what that means for its issue. */
+			finished: (id: string, at: number, why: EndedWhy): CodeSession =>
+				sql.atomically(() => {
+					const was = code.get(id)
+					const ended = code.finished(id, at, why)
+					if (was?.life._tag !== "Ended" && ended.life._tag === "Ended") {
+						sessionEnded(ended, at)
+					}
+					return ended
+				}),
 			/** What a session on this issue is told of it, as the board stands now; see CodeIssue.ts. */
 			issueBrief: (issue: string, startedBy: string) => {
 				const found = issues.get(issue)
