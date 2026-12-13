@@ -32,7 +32,7 @@ import { changeOf, listFields, ISSUE_KEYS, toItem } from "./fields.ts"
 import type { Status as StatusType } from "./Issue.ts"
 import { Status, issueKey } from "./Issue.ts"
 import type { Writing } from "./NewIssue.ts"
-import { closedDraft, DraftSchema, NewIssueDialog, pick, writing } from "./NewIssue.ts"
+import { afterFiled, closedDraft, DraftSchema, NewIssueDialog, pick, writing } from "./NewIssue.ts"
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
 import type { PaletteState as PaletteStateType } from "./ActionsPalette.ts"
 import { ActionsPalette, openPalette, paletteEntries, PaletteState } from "./ActionsPalette.ts"
@@ -82,6 +82,7 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	TypedQuery: { query: Schema.String },
 	PickedChoice: { value: Schema.String },
 	SubmittedNewIssue: {},
+	ToggledCreateMore: { on: Schema.Boolean },
 	CreatedIssue: { id: Schema.String, number: Schema.Int, title: Schema.String },
 	FreshFaded: { id: Schema.String },
 	FailedCreateIssue: { reason: Schema.String },
@@ -378,6 +379,8 @@ export const IssuesPage = Html.component({
 			TypedQuery: ({ query }) =>
 				draft((d) => ({ ...d, picker: d.picker === null ? null : { ...d.picker, query } })),
 			PickedChoice: ({ value }) => draft((d) => pick(d, value)),
+			ToggledCreateMore: ({ on }) =>
+				$.evolve({ draft: (d) => (d._tag === "Writing" ? { ...d, more: on } : d) }),
 			SubmittedNewIssue: () => {
 				const d = $.model.draft
 				if (d._tag !== "Writing" || d.title.trim() === "") {
@@ -387,7 +390,7 @@ export const IssuesPage = Html.component({
 				return $.evolve({ draft: { ...form, _tag: "Saving" } }).run(fileIssue(d))
 			},
 			CreatedIssue: ({ id, number, title }) =>
-				$.evolve({ draft: closedDraft, fresh: (fresh) => [...fresh, id] })
+				$.evolve({ draft: afterFiled, fresh: (fresh) => [...fresh, id] })
 					.send(
 						ToastProvider,
 						showToast({
@@ -513,6 +516,7 @@ export const IssuesPage = Html.component({
 						typedQuery: (query) => IssuesPageMessage.TypedQuery({ query }),
 						picked: (value) => IssuesPageMessage.PickedChoice({ value }),
 						submitted: IssuesPageMessage.SubmittedNewIssue(),
+						toggledMore: (on) => IssuesPageMessage.ToggledCreateMore({ on }),
 					},
 					(dialog) =>
 						dialog
