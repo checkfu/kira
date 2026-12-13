@@ -9,7 +9,7 @@ import { askedFirst, carryOnOf, carryOnPreface } from "./CodeCarryOn.ts"
 import { DISPLAY, pullsBySession, rowOf, standingOf, waitsOnReader } from "./CodeRows.ts"
 import { CodeFirstRun } from "./CodeFirstRun.ts"
 import { CodeModels } from "./CodeRun.ts"
-import { StartAfter, StartFrom, StartIssue, StartSession } from "./CodeStart.ts"
+import { StartAfter, startDrawn, StartFrom, StartIssue, StartSession } from "./CodeStart.ts"
 import {
 	CodeGet,
 	CodeReviews,
@@ -150,13 +150,18 @@ export const CodeHome = Html.component({
 		const row = (s: (typeof listed)[number]) => rowOf(s, now, undefined, machines, pulls.get(s.id))
 		const waits = (s: (typeof listed)[number]) =>
 			waitsOnReader(standingOf(s, false, pulls.get(s.id)))
+		// The lists sit under the start field, which draws once it has read what it offers. They
+		// wait for it: a row a person is about to press never moves down as the field comes in.
+		const settled = startDrawn(h.queries)
 		// what waits on the person comes first, all of it: it is why they would open one now
-		const waiting = listed.filter(waits).map(row)
+		const waiting = settled ? listed.filter(waits).map(row) : []
 		// the rest is the sidebar's to list; here only where the sidebar is put away, on a phone
-		const recent = listed
-			.filter((s) => !waits(s))
-			.slice(0, RECENT)
-			.map(row)
+		const recent = settled
+			? listed
+					.filter((s) => !waits(s))
+					.slice(0, RECENT)
+					.map(row)
+			: []
 		return h.div.attrs(sx(styles.home)).children(
 			h.h1
 				.attrs(sx(styles.headline))

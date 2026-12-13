@@ -6,7 +6,7 @@ import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AnswerCodeAsk, CodeAsks } from "../src/CodeRun.ts"
-import { doingOf, HostAsks, READING_LENGTH, readingOf } from "../src/HostAsks.ts"
+import { doingOf, HostAsks, HostAsksEvents, READING_LENGTH, readingOf } from "../src/HostAsks.ts"
 import { Approval } from "../src/ui/uicontext/components/Approval.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -52,7 +52,10 @@ describe("what a coding session waits on a yes for", () => {
 				.expectExact(
 					AnswerCodeAsk.make({ id: SESSION, ask: "sevt_1", allow: true, why: null }).pipe(asked),
 				)
+				// its page is told an answer is on its way, and when it is back: the card stays till then
+				.emitted(HostAsksEvents.Answering())
 				.resolve(AnswerCodeAsk, undefined)
+				.emitted(HostAsksEvents.Answered())
 		})
 	})
 
@@ -68,7 +71,9 @@ describe("what a coding session waits on a yes for", () => {
 						why: "Not the build dir",
 					}).pipe(asked),
 				)
+				.emitted(HostAsksEvents.Answering())
 				.resolve(AnswerCodeAsk, undefined)
+				.emitted(HostAsksEvents.Answered())
 		})
 	})
 
