@@ -1,6 +1,6 @@
 import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
-import { runIn } from "@kira/board/CodeSessions"
+import { ASK_WAITS, runIn } from "@kira/board/CodeSessions"
 import { makeDoor } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/Door"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
@@ -110,8 +110,7 @@ describe("a coding session asked for in a channel", () => {
 				const thread = yield* api.Thread({ homeType: "channel", home: "c1" }, asBea)
 				assert.deepStrictEqual(thread.find((message) => message.id === "m1")?.sessions, [id])
 
-				// the agent stops to ask for a yes nobody can give: its turn is stopped on the host, its
-				// run is not ended, and the session rests for its person to tell it another way
+				// the agent stops to ask for a yes: the session waits for its person to allow or deny it
 				host.moves(run?.run ?? "", {
 					turn: "ready",
 					said: "Which login page?",
@@ -119,12 +118,20 @@ describe("a coding session asked for in a channel", () => {
 					at: START + 50 * MINUTE,
 				})
 				yield* clock.tend(START + HOUR + MINUTE)
+				assert.strictEqual((yield* life)._tag, "Waiting")
+				assert.deepStrictEqual([host.interrupted, host.ended], [[], []])
+				// nobody answered: the next look stops its turn on the host (here the deadline clock's, a
+				// day on; the standings clock looks once ASK_WAITS is up), its run is not ended, and the
+				// session rests for its person to tell it another way
+				const unanswered = ((yield* clock.nextDue(START + HOUR + MINUTE)) ?? 0) + 1
+				assert.isAbove(unanswered, START + 50 * MINUTE + ASK_WAITS)
+				yield* clock.tend(unanswered)
 				assert.strictEqual((yield* life)._tag, "Idle")
 				assert.deepStrictEqual([host.interrupted, host.ended], [[run?.run ?? ""], []])
 
 				// the run ends on the host: the session is finished, and the host is not asked to end it
 				host.moves(run?.run ?? "", { turn: "ended", said: "Fixed.", asks: false })
-				const due = (yield* clock.nextDue(START + HOUR + MINUTE)) ?? 0
+				const due = (yield* clock.nextDue(unanswered)) ?? 0
 				yield* clock.tend(due + 1)
 				assert.strictEqual((yield* life)._tag, "Ended")
 				assert.deepStrictEqual(host.ended, [])

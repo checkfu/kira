@@ -150,6 +150,31 @@ export type CheckfuRun = typeof CheckfuRun.Type
 const Block = Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.String) })
 
 /** A stored session event, with the fields Code reads; the rest are ignored. */
+/**
+ * A tool call a session's turn stopped to ask a yes for: the id its answer names, the tool, and
+ * what it was called with, as text cut to `ASK_INPUT_SHOWN` (it can hold a command line: shown to
+ * members, who read it in the feed too, and never logged).
+ */
+export interface HostAsk {
+	readonly id: string
+	readonly tool: string
+	readonly input: string
+}
+
+/** The most of a tool call's input an ask shows. */
+export const ASK_INPUT_SHOWN = 2000
+
+/** A tool call's input as an ask shows it: its JSON, cut to a length. */
+export const askInput = (input: unknown): string => {
+	const text =
+		input === undefined || input === null
+			? ""
+			: typeof input === "string"
+				? input
+				: JSON.stringify(input, null, 2)
+	return text.length > ASK_INPUT_SHOWN ? `${text.slice(0, ASK_INPUT_SHOWN - 1)}…` : text
+}
+
 const StoredEvent = Schema.Struct({
 	id: Schema.String,
 	seq: Schema.Int,
@@ -170,7 +195,15 @@ const StoredEvent = Schema.Struct({
 			}),
 		),
 	),
-	stop_reason: Schema.optional(Schema.NullOr(Schema.Struct({ type: Schema.String }))),
+	stop_reason: Schema.optional(
+		Schema.NullOr(
+			Schema.Struct({
+				type: Schema.String,
+				/** what a turn that stopped to ask waits on: the tool calls that want a yes */
+				event_ids: Schema.optional(Schema.Array(Schema.String)),
+			}),
+		),
+	),
 	usage: Schema.optional(
 		Schema.NullOr(
 			Schema.Struct({
@@ -830,6 +863,50 @@ export const makeCheckfu = (
 			)
 
 		/**
+		 * What a session's turn waits on, when it stopped to ask: each tool call that wants a yes,
+		 * by the id the answer names, with the tool and what it was called with. None when it is not
+		 * waiting, and none that an answer was already sent for.
+		 */
+		const asks = (session: string) =>
+			Effect.map(
+				json(
+					Page(StoredEvent),
+					HttpClientRequest.get(`/v1/sessions/${session}/events`).pipe(
+						HttpClientRequest.setUrlParam("order", "desc"),
+						HttpClientRequest.setUrlParam("limit", "100"),
+						HttpClientRequest.appendUrlParam("types[]", "session.status_running"),
+						HttpClientRequest.appendUrlParam("types[]", "session.status_idle"),
+						HttpClientRequest.appendUrlParam("types[]", "session.status_terminated"),
+						HttpClientRequest.appendUrlParam("types[]", "agent.tool_use"),
+						HttpClientRequest.appendUrlParam("types[]", "agent.mcp_tool_use"),
+						HttpClientRequest.appendUrlParam("types[]", "user.tool_confirmation"),
+					),
+				),
+				({ data }): ReadonlyArray<HostAsk> => {
+					const status = data.find((event) => event.type.startsWith("session.status_"))
+					if (
+						status?.type !== "session.status_idle" ||
+						status.stop_reason?.type !== "requires_action"
+					) {
+						return []
+					}
+					const answered = new Set(
+						data.flatMap((event) =>
+							event.type === "user.tool_confirmation" && event.tool_use_id !== undefined
+								? [event.tool_use_id]
+								: [],
+						),
+					)
+					return (status.stop_reason.event_ids ?? []).flatMap((id) => {
+						const call = data.find((event) => event.id === id)
+						return call === undefined || answered.has(id)
+							? []
+							: [{ id, tool: call.name ?? "a tool", input: askInput(call.input) }]
+					})
+				},
+			)
+
+		/**
 		 * The tool a session's agent last called, by name: what a turn that stopped to ask for a
 		 * yes wanted the yes for. None when it called nothing the host names.
 		 */
@@ -1359,6 +1436,24 @@ export const makeCheckfu = (
 			) => post(session, [userMessage(text, pictures)], once),
 			interrupt: (session: string) => post(session, [{ type: "user.interrupt" }]),
 			wanted,
+			asks,
+			/**
+			 * A person's answer to a tool call its turn waits on: yes, and it runs; no, and the agent is
+			 * told so, with their words when they gave any. Sent once: the same answer again is the same.
+			 */
+			confirm: (session: string, ask: string, allow: boolean, why: string | null) =>
+				post(
+					session,
+					[
+						{
+							type: "user.tool_confirmation",
+							tool_use_id: ask,
+							result: allow ? "allow" : "deny",
+							...(allow || why === null ? {} : { deny_message: why }),
+						},
+					],
+					`kira-ask-${ask}`,
+				),
 			/**
 			 * The files a session's agent left for its person, as last recorded: what it saved under
 			 * its outputs by the end of a turn.

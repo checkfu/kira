@@ -75,6 +75,8 @@ describe("a route's last resort", () => {
 				message: () => Effect.void,
 				interrupt: () => Effect.void,
 				end: () => Effect.void,
+				asks: () => Effect.succeed([]),
+				confirm: () => Effect.void,
 			})
 			const answer = Option.getOrThrow(routes("/api/code/models", "GET"))
 			const { status, body, logged } = yield* sentAndLogged(

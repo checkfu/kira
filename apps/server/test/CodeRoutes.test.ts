@@ -11,7 +11,9 @@ import * as Logger from "effect/Logger"
 import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
 import { DatabaseSync } from "node:sqlite"
-import { CheckfuError, feedBody } from "../src/Checkfu.ts"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { ASK_INPUT_SHOWN, askInput, CheckfuError, feedBody } from "../src/Checkfu.ts"
+import type { HostAsk } from "../src/Checkfu.ts"
 import { keepingEnd, makeCodeRoutes } from "../src/CodeRoutes.ts"
 
 const ADA = "ada@example.com"
@@ -41,6 +43,8 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 		"k1",
 	)
 	const sent: Array<string> = []
+	/** what the host says the run's turn waits on, as a test sets it */
+	const waiting: Array<HostAsk> = []
 	const routes = makeCodeRoutes(board, {
 		models: () => Effect.succeed(["m"]),
 		environments: () => Effect.succeed([{ id: "env_1", name: "Node" }]),
@@ -54,6 +58,15 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 				: run === "cf_down"
 					? Effect.fail(new CheckfuError({ status: 503, message: "down" }))
 					: Effect.sync(() => void sent.push(`${run}: end`)),
+		asks: () => Effect.sync(() => [...waiting]),
+		confirm: (run, ask, allow, why) =>
+			Effect.sync(() => {
+				sent.push(`${run}: ${allow ? "allow" : "deny"} ${ask}${why === null ? "" : ` (${why})`}`)
+				waiting.splice(
+					waiting.findIndex((each) => each.id === ask),
+					1,
+				)
+			}),
 	})
 	/** The status a route answers a caller with. */
 	const ask = (who: string | null, method: string, path: string, body?: unknown) =>
@@ -75,7 +88,23 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 					(response) => response.status,
 				),
 		})
-	return { board, sent, ask }
+	/** What a route answers a caller with, read as JSON. */
+	const read = (who: string, path: string) =>
+		Option.match(routes(path, "GET"), {
+			onNone: () => Effect.die("no such route"),
+			onSome: (answer) =>
+				Effect.flatMap(
+					Effect.provideService(
+						answer,
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request(`http://kira${path}`, { headers: { [ACTOR_HEADER]: who } }),
+						),
+					),
+					(response) => Effect.promise(() => HttpServerResponse.toWeb(response).json()),
+				),
+		})
+	return { board, sent, ask, read, waiting }
 }
 
 /** One thing the host says happened in a run, as the feed carries it. */
@@ -374,5 +403,108 @@ describe("Code's routes", () => {
 				const life = board.code.get(SESSION)?.life
 				assert.strictEqual(life?._tag, "Ended")
 			}),
+	)
+})
+
+describe("what a session's turn waits on a yes for", () => {
+	const asks = `/api/code/sessions/${SESSION}/asks`
+	const shell = { id: "sevt_1", tool: "bash", input: askInput({ command: "rm -rf build" }) }
+
+	it.effect("is read by any member, said whose it is to answer, and nothing before a run", () =>
+		Effect.gen(function* () {
+			const { board, read, waiting } = setUp()
+			waiting.push(shell)
+			// still starting: nothing to wait on, and the host is not asked
+			assert.deepStrictEqual(yield* read(ADA, asks), { asks: [], owner: ADA, answerable: true })
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			assert.deepStrictEqual(yield* read(ADA, asks), {
+				asks: [shell],
+				owner: ADA,
+				answerable: true,
+			})
+			assert.deepStrictEqual(yield* read(BEN, asks), {
+				asks: [shell],
+				owner: ADA,
+				answerable: false,
+			})
+			// one that ended waits on nothing
+			board.code.finished(SESSION, 4, "stopped")
+			assert.deepStrictEqual(yield* read(ADA, asks), { asks: [], owner: ADA, answerable: true })
+		}),
+	)
+
+	it.effect("is answered by its owner alone: a yes, a no in their words, and once", () =>
+		Effect.gen(function* () {
+			const { board, ask, sent, waiting } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			waiting.push(shell, {
+				id: "sevt_2",
+				tool: "kira:IssueFile",
+				input: askInput({ title: "Go" }),
+			})
+			assert.deepStrictEqual(
+				[
+					yield* ask(BEN, "POST", `${asks}/sevt_1`, { allow: true }),
+					yield* ask(ADA, "POST", `${asks}/sevt_1`, { yes: true }),
+					yield* ask(ADA, "POST", `${asks}/sevt_1`, { allow: false, why: "  Not the build dir  " }),
+					// answered already: the host is not asked again
+					yield* ask(ADA, "POST", `${asks}/sevt_1`, { allow: true }),
+					yield* ask(ADA, "POST", `${asks}/sevt_2`, { allow: true }),
+					yield* ask(ADA, "POST", `${asks}/sevt_9`, { allow: true }),
+				],
+				[404, 400, 204, 409, 204, 409],
+			)
+			assert.deepStrictEqual(sent, ["cf_1: deny sevt_1 (Not the build dir)", "cf_1: allow sevt_2"])
+			// its turn goes on: the board says it works again, as its owner's doing
+			assert.strictEqual(
+				standingIn(board.code.get(SESSION)?.life ?? { _tag: "Starting" }),
+				"working",
+			)
+		}),
+	)
+
+	it.effect("shows a tool call's input as its JSON, cut to a length", () =>
+		Effect.sync(() => {
+			assert.strictEqual(askInput({ command: "ls" }), '{\n  "command": "ls"\n}')
+			assert.strictEqual(askInput("ls -la"), "ls -la")
+			assert.strictEqual(askInput(undefined), "")
+			const long = askInput({ command: "x".repeat(5000) })
+			assert.strictEqual(long.length, ASK_INPUT_SHOWN)
+			assert.isTrue(long.endsWith("…"))
+		}),
+	)
+
+	// a chat with a bot lives in the sessions' table too: never answered here, by anyone
+	it.effect("has no route for a chat with a bot, and finds no session for its id", () =>
+		Effect.gen(function* () {
+			const { board, ask, sent, waiting } = setUp()
+			const bot = `agent_${"b".repeat(32)}`
+			const chat = `chat_${"c".repeat(32)}`
+			board.hosted.make(
+				{ id: bot, name: "Max", emoji: "🦊", instructions: "" },
+				person(ADA, 2),
+				"https://kira-door-x.example.workers.dev",
+			)
+			board.hosted.startChat({ id: chat, bot, text: "Plan my week" }, person(ADA, 3))
+			board.hosted.attach(chat, "cf_chat", 4)
+			waiting.push(shell)
+			assert.deepStrictEqual(
+				[
+					yield* ask(ADA, "GET", `/api/code/sessions/${chat}/asks`),
+					yield* ask(ADA, "POST", `/api/code/sessions/${chat}/asks/sevt_1`, { allow: true }),
+				],
+				[0, 0],
+			)
+			assert.isUndefined(board.code.get(chat))
+			assert.deepStrictEqual(sent, [])
+		}),
+	)
+
+	it.effect("can't be answered before its run is attached", () =>
+		Effect.gen(function* () {
+			const { ask, sent } = setUp()
+			assert.strictEqual(yield* ask(ADA, "POST", `${asks}/sevt_1`, { allow: true }), 409)
+			assert.deepStrictEqual(sent, [])
+		}),
 	)
 })
