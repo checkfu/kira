@@ -278,6 +278,15 @@ export const handlers = (
 			change("BotTaskAdd", headers, (actor) => board.tasks.add(task, actor)),
 		BotTaskEdit: ({ id, edit }, { headers }) =>
 			change("BotTaskEdit", headers, (actor) => board.tasks.edit(id, edit, actor)),
+		BotTaskRun: ({ id }, { headers }) =>
+			change("BotTaskRun", headers, (actor) => {
+				if (!hosted) {
+					throw refusal("Unavailable", NO_HOST)
+				}
+				return board.tasks.runNow(id, actor)
+			}),
+		BotTaskRuns: ({ id }, { headers }) =>
+			read("BotTaskRuns", headers, (actor) => board.tasks.history(id, actor)),
 		BotTaskRemove: ({ id }, { headers }) =>
 			change("BotTaskRemove", headers, (actor) => board.tasks.remove(id, actor)),
 		BotChatRetry: ({ id }, { headers }) =>
