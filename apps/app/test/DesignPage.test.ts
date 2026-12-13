@@ -827,6 +827,33 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(seen, ["0.5", undefined])
 	})
 
+	it("makes the picked text italic, underlined, centred and bigger by its keys, and italic again undoes", async () => {
+		const { board, layer } = seeded()
+		const styles = () => read(board).find((each) => each.id === "title")?.styles ?? {}
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		const seen: Array<Record<string, string>> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.mounted(Track, {
+				_tag: "Computed",
+				values: { "font-size": "20px", "font-style": "normal" },
+			})
+			yield* page.keydown(canvas, "i", { code: "KeyI", meta: true })
+			yield* page.keydown(canvas, "u", { code: "KeyU", meta: true })
+			yield* page.keydown(canvas, "†", { code: "KeyT", meta: true, alt: true })
+			yield* page.keydown(canvas, ">", { code: "Period", meta: true, shift: true })
+			seen.push({ ...styles() })
+			yield* page.keydown(canvas, "i", { code: "KeyI", meta: true })
+			seen.push({ ...styles() })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(seen[0]?.["font-style"], "italic")
+		assert.strictEqual(seen[0]?.["text-decoration-line"], "underline")
+		assert.strictEqual(seen[0]?.["text-align"], "center")
+		assert.strictEqual(seen[0]?.["font-size"], "21px")
+		assert.isUndefined(seen[1]?.["font-style"])
+	})
+
 	it("adds a frame, a text, a rectangle and an ellipse by their letters, with focus anywhere but a field", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
