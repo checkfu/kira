@@ -7,6 +7,9 @@ import { TextStyleValue } from "@kira/board/Designs"
 import type { CanvasChange, CanvasEdited, CanvasVersion } from "@kira/board/Designs"
 import type { Doc } from "@kira/board/Docs"
 import { Command, Component, Head, Mount, Subscription, UiSchema } from "effect/ui"
+import { layerReact } from "@kira/board/CanvasReact"
+import { CopyText } from "../Clipboard.ts"
+import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -265,6 +268,9 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	/** save the selected layer as a picture file */
 	ClickedExport: { as: Schema.Literals(["png", "svg", "html"]) },
 	Exported: { saved: Schema.Boolean },
+	/** copy the selected layer as a React component */
+	ClickedCopyReact: {},
+	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	/** a copy of the selected layer, beside it */
 	ClickedDuplicate: {},
 	MovedInto: { frame: Schema.String },
@@ -425,6 +431,9 @@ const ICON_OF = { frame: "panel", text: "type", image: "image", vector: "pencil"
 /** How many versions the side lists: the newest. */
 const SHOWN_VERSIONS = 12
 
+/** Where this app is served: what a copy names a stored picture under, to be read from elsewhere. */
+const siteOrigin = () => (typeof location === "undefined" ? "" : location.origin)
+
 /** The file's text styles, by name, without the deleted. */
 const textStylesOf = (canvas: CanvasEdited | undefined) =>
 	(canvas?.textStyles ?? [])
@@ -566,7 +575,7 @@ const readFile = (queries: {
 const readCanvas = (queries: { readonly canvas: AsyncResult.AsyncResult<CanvasEdited, unknown> }) =>
 	Option.getOrUndefined(AsyncResult.value(queries.canvas))
 
-export const DesignPage = Html.component({
+const DesignPageMade = Html.component({
 	name: "DesignPage",
 	reads: { locale: localeSource },
 	props: Schema.Struct({ id: Schema.String }),
@@ -1112,6 +1121,23 @@ export const DesignPage = Html.component({
 							}).pipe(Command.map((saved) => DesignPageMessage.Exported({ saved }))),
 						)
 			},
+			ClickedCopyReact: () => {
+				const drawn = engineCanvas(canvas)
+				const layer = selected === undefined ? undefined : drawn.layers.get(selected.id)
+				return layer === undefined
+					? $.model
+					: $.run(
+							CopyText.make({
+								text: layerReact(drawn, layer, siteOrigin()),
+								title: "Copied as React",
+							}),
+						)
+			},
+			CopySettled: ({ title, copied }) =>
+				$.send(
+					ToastProvider,
+					showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
+				),
 			Exported: ({ saved }) =>
 				saved ? $.model : $.evolve({ error: "That layer could not be saved." }),
 			Viewed: (view) => $.evolve({ view }),
@@ -2275,6 +2301,7 @@ export const DesignPage = Html.component({
 												{ _tag: "Item" as const, value: "back", label: "Send back", shortcut: "[" },
 												{ _tag: "Separator" as const },
 											]),
+									{ _tag: "Item" as const, value: "react", label: "Copy as React" },
 									{
 										_tag: "Item" as const,
 										value: "png",
@@ -2299,11 +2326,15 @@ export const DesignPage = Html.component({
 								RequestedPick: ({ value }) =>
 									value === "duplicate"
 										? DesignPageMessage.ClickedDuplicate()
-										: value === "forward" || value === "back"
-											? DesignPageMessage.ClickedOrder({ direction: value === "forward" ? 1 : -1 })
-											: DesignPageMessage.ClickedExport({
-													as: value === "svg" || value === "html" ? value : "png",
-												}),
+										: value === "react"
+											? DesignPageMessage.ClickedCopyReact()
+											: value === "forward" || value === "back"
+												? DesignPageMessage.ClickedOrder({
+														direction: value === "forward" ? 1 : -1,
+													})
+												: DesignPageMessage.ClickedExport({
+														as: value === "svg" || value === "html" ? value : "png",
+													}),
 							}),
 						}),
 					selected !== undefined &&
@@ -2582,3 +2613,6 @@ export const DesignPage = Html.component({
 		)
 	},
 })
+
+/** The design page, with the clipboard its copies go to. */
+export const DesignPage = DesignPageMade.pipe(Component.provide(CopyText.layer))
