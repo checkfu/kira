@@ -10,6 +10,7 @@ import { assert, describe, it } from "vitest"
 import { anchors, DesignPage, nudged } from "../src/design/DesignPage.ts"
 import { familyOf } from "../src/design/Fonts.ts"
 import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
+import { linkAt, presented } from "../src/design/Present.ts"
 import { drawingSrc } from "../src/design/Stage.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -47,6 +48,9 @@ const File = Html.component({
 				}),
 		}),
 })
+
+/** An element under a click, as linkAt reads one: its link, or none. */
+const linking = (link: string | null) => ({ getAttribute: () => link })
 
 const seeded = () =>
 	world((board) => {
@@ -1331,6 +1335,57 @@ describe("a design file's page", () => {
 					/@font-face \{ font-family: "Brand"; src: url\("\/api\/files\/fnt"\); \}/u,
 				)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("links a layer to another frame, marks its row, and presents it to be clicked", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o-next",
+					_tag: "AddLayer",
+					layer: "next",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "j",
+					name: "Next",
+				},
+			],
+			person(BEA, 30),
+		)
+		const title = () => read(board).find((each) => each.id === "title")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.change(HtmlLocator.label("Link to"), "next")
+			yield* page.expect(HtmlLocator.role("img", { name: "Links to Next" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(title()?.link, "next")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Present" }))
+			// the presented frame says where its linked layer goes, to be followed on a click
+			yield* page
+				.expect(Locator.tag("iframe").pipe(Locator.and(Locator.attr("title", "Card"))))
+				.toHaveAttribute("srcdoc", /data-link="next"/u)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			// its row says where it goes, after its name
+			yield* page.click(HtmlLocator.role("button", { name: /^Hello there/u }))
+			yield* page.change(HtmlLocator.label("Link to"), "")
+			yield* page.expect(HtmlLocator.role("img", { name: "Links to Next" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(title()?.link, null)
+	})
+
+	it("follows the innermost linked layer under a click, and shows a pointer over linked layers", () => {
+		assert.strictEqual(linkAt([linking(null), linking("inner"), linking("outer")]), "inner")
+		assert.strictEqual(linkAt([linking(null), linking("")]), undefined)
+		assert.include(presented("<div></div>"), "[data-link]{cursor:pointer}")
 	})
 
 	it("presents the page's frames one at a time, and Escape ends it", async () => {
