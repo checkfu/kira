@@ -1,16 +1,36 @@
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { TestClock } from "effect/testing"
-import { TestHost } from "effect/ui/testing"
-import { describe, it } from "vitest"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
 import { Search } from "../src/Search.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // The search palette on a real board in memory.
+
+const onIssue = (issue: number | null) =>
+	Html.component({
+		name: "OnIssue",
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					ToastProvider(h, {
+						props: {},
+						view: () => Search(h, { key: "search", props: { issue } }),
+					}),
+			}),
+	})
 
 const ThePalette = Html.component({
 	name: "ThePalette",
@@ -22,7 +42,8 @@ const ThePalette = Html.component({
 	view: (h) =>
 		LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
-			view: () => Search(h, { key: "search", props: {} }),
+			view: () =>
+				ToastProvider(h, { props: {}, view: () => Search(h, { key: "search", props: {} }) }),
 		}),
 })
 
@@ -74,6 +95,49 @@ describe("search", () => {
 			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("link", { name: /@Ada the rollout is green/ })).toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: /ada@example\.com/ })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	it("on an issue's page, offers its commands first, and a step's choices change it", async () => {
+		const { layer, board } = world((made) => {
+			made.issues.file({ id: "i1", title: "Login fails" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(onIssue(1), {})
+			yield* page.press("k", { meta: true })
+			yield* TestHost.settle
+			const commands = HtmlLocator.role("region", { name: "Commands for KIR-1" })
+			yield* page
+				.expect(Locator.inside(commands, HtmlLocator.role("button", { name: /Change status…/ })))
+				.toExist()
+			// picked by a click: the status step, then a status
+			yield* page.click(HtmlLocator.role("button", { name: /Change status…/ }))
+			yield* page.expect(HtmlLocator.role("searchbox", { name: "Change status…" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "In Progress" }))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("searchbox")).toBeAbsent()
+			// picked by words and Enter: the priority step, then High
+			yield* page.press("k", { meta: true })
+			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "priority")
+			yield* page.submit(HtmlLocator.role("searchbox", { name: "Search" }))
+			yield* page.type(HtmlLocator.role("searchbox", { name: "Set priority…" }), "high")
+			yield* page.submit(HtmlLocator.role("searchbox", { name: "Set priority…" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+		const issue = board.issues.byNumber(1)
+		assert.deepStrictEqual([issue?.status, issue?.priority], ["in_progress", "high"])
+	})
+
+	it("elsewhere, offers no commands", async () => {
+		const { layer } = world((made) => {
+			made.issues.file({ id: "i1", title: "Login fails" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(onIssue(null), {})
+			yield* page.press("k", { meta: true })
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: /Change status…/ })).toBeAbsent()
+			yield* page.expect(Locator.text("No issues yet.")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 })

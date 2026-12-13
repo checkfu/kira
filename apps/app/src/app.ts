@@ -152,6 +152,15 @@ const ISSUE_PAGES: ReadonlySet<string> = new Set([
 ])
 
 /** Which keys ? lists on a page: an open canvas's, the issues', or what works anywhere. */
+/** The issue whose page is open, by its number; none on any other page. */
+const openIssueNumber = (route: typeof AppRoute.Type): number | null =>
+	route._tag === "Issue" ||
+	route._tag === "IssueByKey" ||
+	route._tag === "OldIssue" ||
+	route._tag === "OldIssueByKey"
+		? (numberOfKey(route.params.key) ?? null)
+		: null
+
 const sheetOf = (tag: (typeof AppRoute.Type)["_tag"]) =>
 	tag === "Whiteboard"
 		? "whiteboard"
@@ -660,7 +669,8 @@ export const app = createApp({
 											),
 									),
 									h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),
-									Search(h, { key: "search" }),
+									// on an issue's page, its commands come first
+									Search(h, { key: "search", props: { issue: openIssueNumber(route) } }),
 									// ? lists the keys the open page takes
 									KeysSheet(h, { key: "keys", props: { page: sheetOf(route._tag) } }),
 									// a phone's bar: the sections it has no room for, Settings and the account
