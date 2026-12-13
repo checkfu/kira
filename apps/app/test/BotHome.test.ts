@@ -2,7 +2,15 @@ import { person } from "@kira/board/Values"
 import { Effect, Option, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { Command } from "effect/ui"
+import { makeBoard } from "@kira/board/Board"
+import { Refused } from "@kira/board/Refused"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { EditHostedBot, RemoveHostedBot, StartBotChat } from "../src/Kira.ts"
+import { Composer } from "../src/ui/uicontext/components/Composer.ts"
+import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { assert, describe, it } from "vitest"
 import { BotHome } from "../src/bots/Bot.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -53,6 +61,135 @@ describe("one of your bots", () => {
 			yield* page.expect(chat).toHaveAttribute("href", `/bots/chats/${CHAT}`)
 			yield* page.expect(chat).toHaveText(/starting · /u)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+// What the page is doing with its bot, one thing at a time, driven as a person drives it.
+
+/** What an ask comes back with is left aside: a scene matches it by its arguments. */
+const asked = Command.match({ onSuccess: () => "done", onFailure: () => "failed" })
+
+/** Bea's bots on a board of her own: Max, made and ready. */
+const hers = () => {
+	const board = makeBoard(memory())
+	board.people.join(BEA, "Bea", person(BEA, 1))
+	board.hosted.make(
+		{ id: MAX, name: "Max", emoji: "🦊", instructions: "Keep the board tidy." },
+		person(BEA, 3),
+		null,
+	)
+	board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+	return board.hosted.of(BEA)
+}
+
+const home = () => {
+	const bots = hers()
+	return Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) =>
+		s.loaded("bots", bots).loaded("chats", []).expectMount(DialogFrame({})),
+	)
+}
+const scene = (work: (s: Effect.Success<ReturnType<typeof home>>) => void) =>
+	Effect.runSync(Effect.scoped(Effect.map(home(), work)))
+
+const button = (name: string) => HtmlLocator.role("button", { name })
+const question = HtmlLocator.role("dialog", { name: "Remove Max?" })
+const field = HtmlLocator.role("textbox", { name: "Instructions" })
+const send = { _tag: "Sent", text: "What is stuck?", mode: null, queued: false } as const
+
+describe("what the page is doing with its bot", () => {
+	it("asks before removing, and a cancel leaves the page as it was, asking nothing", () => {
+		scene((s) => {
+			s.expect(question)
+				.toBeAbsent()
+				.click(button("Remove"))
+				.expect(question)
+				.toHaveText(/disconnected and can't act in Kira again/u)
+				.click(button("Cancel"))
+				.expectNone()
+				.expect(question)
+				.toBeAbsent()
+				.expect(field)
+				.toBeAbsent()
+				.expect(button("Change"))
+				.toExist()
+		})
+	})
+
+	it("changes its instructions: open, typed, cancelled back to what it was told; saved, the edit is asked", () => {
+		const [max] = hers()
+		if (max === undefined) {
+			throw new Error("The bot was not made.")
+		}
+		scene((s) => {
+			s.click(button("Change"))
+				.expect(field)
+				.toHaveValue("Keep the board tidy.")
+				.type(field, "Close what is done.")
+				.click(button("Cancel"))
+				.expectNone()
+				.expect(field)
+				.toBeAbsent()
+				.expect(Locator.text("Keep the board tidy."))
+				.toExist()
+				.click(button("Change"))
+				.type(field, " Close what is done. ")
+				.click(button("Save"))
+				.expectExact(
+					EditHostedBot.make({ id: MAX, edit: { instructions: "Close what is done." } }).pipe(
+						asked,
+					),
+				)
+				.resolve(EditHostedBot, max)
+				.expect(field)
+				.toBeAbsent()
+		})
+	})
+
+	it("keeps an unsaved change open under the question about removing it", () => {
+		scene((s) => {
+			s.click(button("Change"))
+				.type(field, "Close what is done.")
+				.click(button("Remove"))
+				.expect(question)
+				.toExist()
+				.click(Locator.inside(question, button("Cancel")))
+				.expect(question)
+				.toBeAbsent()
+				.expect(field)
+				.toHaveValue("Close what is done.")
+		})
+	})
+
+	it("says why a removal failed, and the next thing asked clears it", () => {
+		scene((s) => {
+			s.click(button("Remove"))
+				.click(Locator.inside(question, button("Remove")))
+				.expectExact(RemoveHostedBot.make({ id: MAX }).pipe(asked))
+				.fail(RemoveHostedBot, new Refused({ tag: "Unavailable", message: "Not now." }))
+				.expect(question)
+				.toBeAbsent()
+				.expect(Locator.text("Not now."))
+				.toExist()
+				// a chat is started: one at a time, and what the removal said is gone
+				.childEmit(Composer, `new-chat:${MAX}`, send)
+				.expectExact(StartBotChat.make({ bot: MAX, text: "What is stuck?" }).pipe(asked))
+				.keepPending(StartBotChat)
+				.expect(Locator.text("Not now."))
+				.toBeAbsent()
+				// a second send while it starts starts nothing more: still the one
+				.childEmit(Composer, `new-chat:${MAX}`, send)
+				.expectExact(StartBotChat.make({ bot: MAX, text: "What is stuck?" }).pipe(asked))
+				// while it starts, the question about removing waits
+				.click(button("Remove"))
+				.expect(question)
+				.toBeAbsent()
+				.fail(StartBotChat, new Refused({ tag: "Unavailable", message: "The host is away." }))
+				.expect(Locator.text("The host is away."))
+				.toExist()
+				.click(button("Remove"))
+				.expect(question)
+				.toExist()
+		})
 	})
 })
 
