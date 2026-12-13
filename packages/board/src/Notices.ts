@@ -892,6 +892,50 @@ export const makeNotices = (sql: Sql) => {
 			at: number,
 		) => toldByBot({ ...notice, sourceType: "bot_task", source: notice.task }, at),
 
+		/**
+		 * A person is told what became of a coding session on an issue, when nobody did it: the
+		 * session was not started, or it ended and left the issue without its bot. A cause on the
+		 * issue's own notice, in words; it opens the issue. The key makes it once.
+		 */
+		fromCodeSession: (
+			notice: {
+				readonly person: string
+				readonly issue: string
+				readonly session: string
+				readonly reason: "unassigned" | "status"
+				readonly said: string
+				readonly key: string
+			},
+			at: number,
+		) =>
+			sql.atomically(() => {
+				if (any(sql, "SELECT 1 FROM notice_causes WHERE key = ?", notice.key)) {
+					return
+				}
+				sql.run(
+					`INSERT INTO notices (person, subject_type, subject, state)
+					SELECT email, 'issue', ?, 'unread' FROM people WHERE email = ? AND state = 'active'
+					ON CONFLICT (person, subject_type, subject) DO UPDATE SET state = 'unread'`,
+					notice.issue,
+					notice.person,
+				)
+				sql.run(
+					`INSERT INTO notice_causes (notice, seq, reason, source_type, source, live, why, at, key)
+					SELECT notices.id,
+						MAX(COALESCE((SELECT MAX(seq) FROM changes), 0),
+							COALESCE((SELECT MAX(seq) + 1 FROM notice_causes WHERE notice = notices.id), 0)),
+						?, 'code_session', ?, 1, ?, ?, ?
+					FROM notices WHERE person = ? AND subject_type = 'issue' AND subject = ?`,
+					notice.reason,
+					notice.session,
+					notice.said,
+					at,
+					notice.key,
+					notice.person,
+					notice.issue,
+				)
+			}),
+
 		/** Marks what an automation told this person read, unread or done; only theirs. */
 		markFromAutomation: (id: number, state: NoticeState, actor: Actor) => {
 			personOnly("Notice", actor)
