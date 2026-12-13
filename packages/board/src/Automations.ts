@@ -574,6 +574,8 @@ const LifeRow = Schema.Struct({
 export interface Work {
 	readonly send: ReadonlyArray<{
 		readonly id: string
+		/** the bot its agent steps are sessions of */
+		readonly bot: string
 		readonly title: string
 		readonly digest: string
 		readonly checkfuId: string | null
@@ -585,6 +587,7 @@ export interface Work {
 	 */
 	readonly drySend: ReadonlyArray<{
 		readonly id: string
+		readonly bot: string
 		readonly run: string
 		readonly title: string
 		readonly digest: string
@@ -1917,6 +1920,7 @@ export const makeAutomations = (
 				)[0]?.checkfuId ?? undefined
 			const send = twins.map(({ definition, policies, ...twin }) => ({
 				...twin,
+				bot: definition.bot,
 				translated: graphOf(definition, checkfuOf, policies),
 			}))
 			// the dry twin takes the dry graph of the version its next run tries, when it holds another
@@ -1943,6 +1947,7 @@ export const makeAutomations = (
 					AND automations.dry_sent IS NOT version.digest || '${DRY}'`,
 			).map(({ definition, ...twin }) => ({
 				...twin,
+				bot: definition.bot,
 				translated: graphOf(definition, checkfuOf, {}, { dry: true }),
 			}))
 			const start = rows(

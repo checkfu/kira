@@ -240,6 +240,15 @@ describe("bots that live in Kira", () => {
 		assert.deepStrictEqual(b.hosted.atWork(100), [])
 	})
 
+	it("says which agent and vault on the host a bot runs as, once the host made it", () => {
+		const b = board()
+		b.hosted.make(NEW, person(ADA, 2), DOOR)
+		assert.isNull(b.hosted.onHost(MAX))
+		madeOnHost(b)
+		assert.deepStrictEqual(b.hosted.onHost(MAX), { agent: "agent_host_1", vault: "vlt_1" })
+		assert.isNull(b.hosted.onHost(`agent_${"e".repeat(32)}`))
+	})
+
 	it("keeps a refused chat until its person asks again", () => {
 		const b = board()
 		b.hosted.make(NEW, person(ADA, 2), DOOR)

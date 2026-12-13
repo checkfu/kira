@@ -819,6 +819,18 @@ export const makeHostedBots = (
 				before,
 				take,
 			),
+		/**
+		 * The agent and vault on the host a bot runs as, once the host made it: what an automation of
+		 * its runs its agent steps as, so they work in Kira with its door key. Null for a bot that
+		 * connects from outside, or one not made yet.
+		 */
+		onHost: (bot: string): { readonly agent: string; readonly vault: string } | null =>
+			rows(
+				sql,
+				Schema.Struct({ agent: Schema.String, vault: Schema.String }),
+				"SELECT agent, vault FROM hosted_bots WHERE bot = ? AND agent IS NOT NULL AND vault IS NOT NULL",
+				bot,
+			)[0] ?? null,
 		/** Its person said something more: the chat moves to the top. */
 		touched: (id: string, at: number) => {
 			sql.run("UPDATE code_sessions SET updated_at = ? WHERE id = ? AND bot IS NOT NULL", at, id)

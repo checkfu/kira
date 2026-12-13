@@ -81,6 +81,7 @@ const NOT_MOVES = {
 	chats: "a read",
 	chatsOf: "a read",
 	atWork: "a read",
+	onHost: "a read",
 	ownChat: "a read of the caller's chat",
 	unstarted: "a read: the chats that wait for a run",
 	holdFile: "a file is kept for a chat about to begin: nothing of the bot",
