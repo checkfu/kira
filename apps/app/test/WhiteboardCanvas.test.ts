@@ -460,3 +460,64 @@ describe("a whiteboard's canvas, typed into by Enter", () => {
 		assert.strictEqual(made.shapes().length, 1)
 	})
 })
+
+// Words opened for typing take the caret a moment later. Letters typed in that moment reach the
+// canvas, not the field: they are the words' first letters, never tool keys.
+describe("a whiteboard's canvas, typed into at once", () => {
+	it("keeps the letters typed before the field has the caret", () => {
+		const made = board([box])
+		made.drag([150, 130], [150, 130], "a")
+		made.press("Enter")
+		made.press("L")
+		made.press("o")
+		assert.strictEqual(made.model().draft, "Lo")
+		// L and O are tool keys: neither picked a tool
+		assert.strictEqual(made.state().tool, "select")
+		// the field takes over with what it holds, and the words are kept
+		made.send({ _tag: "UpdatedDraft", text: "Login" })
+		made.send({ _tag: "FinishedDraft" })
+		assert.strictEqual(made.shapes().find((each) => each.parent === "a")?.text, "Login")
+	})
+
+	it("puts them first when the field's letters were heard before them", () => {
+		const made = board([box])
+		made.drag([150, 130], [150, 130], "a")
+		made.press("Enter")
+		// a busy page: the field had the caret and heard "gin" before the canvas heard "L" and "o"
+		made.send({ _tag: "UpdatedDraft", text: "gin" })
+		made.press("L")
+		made.press("o")
+		assert.strictEqual(made.model().draft, "Login")
+		// words opened again start afresh
+		made.send({ _tag: "FinishedDraft" })
+		made.drag([150, 130], [150, 130], "a")
+		made.press("Enter")
+		made.send({ _tag: "UpdatedDraft", text: "Login!" })
+		made.press("x")
+		assert.strictEqual(made.model().draft, "xLogin!")
+	})
+
+	it("does the same in a design: a letter typed before the field has the caret is kept", () => {
+		const made = board([{ ...box, kind: "text", text: "" }], true)
+		made.drag([150, 130], [150, 130], "a")
+		made.press("Enter")
+		assert.strictEqual(made.model().editing, "a")
+		made.press("H")
+		made.press("i")
+		assert.strictEqual(made.model().draft, "Hi")
+		assert.strictEqual(made.state().tool, "select")
+	})
+
+	it("adds only letters: a held key or a modified one is not words", () => {
+		const made = board([{ ...box, kind: "text", text: "" }])
+		made.drag([150, 130], [150, 130], "a")
+		made.press("Enter")
+		made.send({ _tag: "PressedKey", key: "z", repeat: false, ...keys, mod: true })
+		made.press("Shift")
+		made.press("ArrowLeft")
+		// the key a composition sends (the page drops keydowns marked composing before they get here)
+		made.press("Process")
+		made.press("Dead")
+		assert.strictEqual(made.model().draft, "")
+	})
+})

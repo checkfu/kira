@@ -1178,7 +1178,14 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 	update: {
 		PressedPointer: ($) => ($.model.editing === null ? $.model : $.run(HtmlCommand.focus(DraftRef, silent))),
 		ReleasedPointer: ($) => ($.model.editing === null ? $.model : $.run(HtmlCommand.focus(DraftRef, silent))),
-		PressedKey: ($) => ($.model.editing === null ? $.model : $.run(HtmlCommand.focus(DraftRef, silent))),
+		// a key reached the canvas while words are open: the field had not taken the caret yet. The
+		// letter is in the words already (the core added it); the caret goes to the end of what the
+		// field holds when it takes it, which on a slow page may be more than now: the position is
+		// clamped to the field's length, so asking for the furthest end is always the end
+		PressedKey: ($) =>
+			$.model.editing === null
+				? $.model
+				: $.run(HtmlCommand.focus(DraftRef, silent), HtmlCommand.select(DraftRef, silent, { start: Number.MAX_SAFE_INTEGER })),
 		PickedTextFormat: ($) => ($.model.editing === null ? $.model : $.run(HtmlCommand.focus(DraftRef, silent))),
 	},
 	view: (h, model) => {
