@@ -13,12 +13,13 @@ import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { assert, describe, it } from "vitest"
 import { BotHome } from "../src/bots/Bot.ts"
+import { HOST_UNREACHABLE_BOTS } from "../src/bots/parts.ts"
 import { HoldForNewChat } from "../src/bots/Chat.ts"
 import { NowProvider } from "../src/Now.ts"
 import { AppRoute } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
-import { BEA, StageMessage, world } from "./world.ts"
+import { BEA, StageMessage, UNREACHED, world } from "./world.ts"
 
 const MAX = `agent_${"d".repeat(32)}`
 const CHAT = `chat_${"1".repeat(32)}`
@@ -46,6 +47,21 @@ const TheBot = Html.component({
 })
 
 describe("one of your bots", () => {
+	it("says the agents' host could not be reached, and nothing starts until it can", async () => {
+		const { layer } = world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+		}, UNREACHED)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page.expect(Locator.text(HOST_UNREACHABLE_BOTS)).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("lists its chats, each a link saying how it stands and when it last moved", async () => {
 		const { layer } = world((made) => {
 			made.hosted.make(
@@ -86,7 +102,12 @@ const hers = () => {
 const home = () => {
 	const bots = hers()
 	return Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) =>
-		s.loaded("bots", bots).loaded("chats", []).loaded("connected", []).expectMount(DialogFrame({})),
+		s
+			.loaded("bots", bots)
+			.loaded("chats", [])
+			.loaded("connected", [])
+			.loaded("models", ["anthropic/model-1"])
+			.expectMount(DialogFrame({})),
 	)
 }
 const scene = (work: (s: Effect.Success<ReturnType<typeof home>>) => void) =>
@@ -117,10 +138,12 @@ describe("what a bot remembers", () => {
 					s.loaded("bots", board.hosted.of(BEA))
 						.loaded("chats", [])
 						.loaded("connected", connected(null))
+						.loaded("models", ["anthropic/model-1"])
 						.expectMount(DialogFrame({}))
 						.expect(read)
 						.toBeAbsent()
 						.loaded("connected", connected("memory_1"))
+						.loaded("models", ["anthropic/model-1"])
 						.expect(read)
 						.toHaveAttribute("href", "/doc/memory_1")
 				}),

@@ -2,6 +2,7 @@ import type { Session } from "@kira/board/Sessions"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AsyncResult } from "effect/reactivity"
+import { HOST_UNREACHED } from "../CodeStart.ts"
 import type { Actor } from "../Issue.ts"
 import { nameOf } from "../Kira.ts"
 import { NotLoaded } from "../NotLoaded.ts"
@@ -10,6 +11,9 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // What the Bots app's screens share: their look, and how they name a session.
+
+/** What the bots' pages say when the agents' host is set up and did not answer: Code's words, and what it stops here. */
+export const HOST_UNREACHABLE_BOTS = `${HOST_UNREACHED}, so your bots' chats and tasks will not start until it can. Reload to try again.`
 
 export const part = stylex.create({
 	body: { paddingBlock: 16, paddingInline: 16 },
