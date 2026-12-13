@@ -1,0 +1,124 @@
+// What changed between two scenes, as the changes the board takes. The canvas kit answers every
+// step (a drag, a command, an undo) with a whole new scene, so the page sends the board the
+// difference: shapes gone, shapes new, fields set or dropped, and each parent whose children are
+// in a new order. Applied to the first scene on the board, they give the second.
+import type { CanvasChange, Shape } from "../ui/uicontext/components/canvas/Scene.ts"
+
+/** Anything a shape's field holds, as it goes to the board. */
+type Json =
+	| string
+	| number
+	| boolean
+	| null
+	| ReadonlyArray<Json>
+	| { readonly [key: string]: Json | undefined }
+
+/** A patch for the board: the fields it sets, and null for each it takes off the shape. */
+interface Patched {
+	readonly [field: string]: Json
+}
+
+/** A shape read field by field. */
+interface Fields {
+	readonly [field: string]: Json | undefined
+}
+
+/** A change as the board takes it: the kit's own, but a patch may drop a field by naming it null. */
+export type BoardChange =
+	| Exclude<CanvasChange, { readonly _tag: "Patch" }>
+	| {
+			readonly _tag: "Patch"
+			readonly patches: ReadonlyArray<{ readonly id: string; readonly patch: Patched }>
+	  }
+
+/** The fields a patch never carries: what a shape is, and where it hangs (that is a Reparent). */
+const FIXED = new Set(["id", "kind", "parent"])
+
+const parentOf = (shape: Shape) => shape.parent ?? null
+
+const same = (a: Json | undefined, b: Json | undefined) =>
+	a === b || JSON.stringify(a) === JSON.stringify(b)
+
+/** The fields of `after` that differ from `before`, and null for each one `before` had and it hasn't. */
+const patchOf = (before: Shape, after: Shape): Patched | undefined => {
+	const was: Fields = before
+	const now: Fields = after
+	const set = Object.keys(now).flatMap((key) => {
+		const value = now[key]
+		return FIXED.has(key) || value === undefined || same(was[key], value)
+			? []
+			: [[key, value] as const]
+	})
+	const dropped = Object.keys(was).flatMap((key) =>
+		FIXED.has(key) || was[key] === undefined || now[key] !== undefined
+			? []
+			: [[key, null] as const],
+	)
+	return set.length + dropped.length === 0 ? undefined : Object.fromEntries([...set, ...dropped])
+}
+
+const sameOrder = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) =>
+	a.length === b.length && a.every((id, at) => id === b[at])
+
+/** The changes that turn `before` into `after`; none when they are the same scene. */
+export const changesBetween = (
+	before: ReadonlyArray<Shape>,
+	after: ReadonlyArray<Shape>,
+): ReadonlyArray<BoardChange> => {
+	if (before === after) {
+		return []
+	}
+	const was = new Map(before.map((shape) => [shape.id, shape]))
+	const now = new Map(after.map((shape) => [shape.id, shape]))
+	// a shape that changed what it is, is another shape: gone, and made again
+	const gone = new Set(
+		before.flatMap((shape) => (now.get(shape.id)?.kind === shape.kind ? [] : [shape.id])),
+	)
+	// only the topmost of what is gone is named: the board takes what is inside with it
+	const removed = [...gone].filter((id) => !gone.has(was.get(id)?.parent ?? ""))
+	const fresh = after.filter((shape) => !was.has(shape.id) || gone.has(shape.id))
+	const made = new Set(fresh.map((shape) => shape.id))
+	// a parent before what is inside it, each otherwise in the order it is painted
+	const depth = (shape: Shape): number => {
+		const parent = now.get(parentOf(shape) ?? "")
+		return parent === undefined || !made.has(parent.id) ? 0 : depth(parent) + 1
+	}
+	const created = fresh
+		.map((shape, at) => ({ shape, at, depth: depth(shape) }))
+		.sort((a, b) => a.depth - b.depth || a.at - b.at)
+		.map((each) => each.shape)
+	const patches = after.flatMap((shape) => {
+		const old = was.get(shape.id)
+		const patch =
+			old === undefined || old === shape || made.has(shape.id) ? undefined : patchOf(old, shape)
+		return patch === undefined ? [] : [{ id: shape.id, patch }]
+	})
+	// what the board will have under each parent once the above is applied: what stayed there, in
+	// its old order, then what was made there. A parent whose children are otherwise is told all of
+	// them, bottom to top.
+	const parents = [...new Set(after.map(parentOf))]
+	const reordered = parents.flatMap((parent) => {
+		const wanted = after.flatMap((shape) => (parentOf(shape) === parent ? [shape.id] : []))
+		// what was there before and is there still
+		const stayed = before.flatMap((shape) =>
+			!gone.has(shape.id) &&
+			parentOf(shape) === parent &&
+			parentOf(now.get(shape.id) ?? shape) === parent
+				? [shape.id]
+				: [],
+		)
+		const expected = [
+			...stayed,
+			...created.flatMap((shape) => (parentOf(shape) === parent ? [shape.id] : [])),
+		]
+		return sameOrder(wanted, expected)
+			? []
+			: [{ _tag: "Reparent" as const, ids: wanted, parent, before: null }]
+	})
+	return [
+		...(removed.length === 0 ? [] : [{ _tag: "Remove" as const, ids: removed }]),
+		...(created.length === 0 ? [] : [{ _tag: "Create" as const, shapes: created }]),
+		...(patches.length === 0 ? [] : [{ _tag: "Patch" as const, patches }]),
+		...reordered,
+	]
+}
