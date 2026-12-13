@@ -25,7 +25,7 @@ const KINDS = {
 		pick: "Pick a doc",
 		noneHint:
 			"Write a spec, a plan or notes. A doc can sit on its own, in a project or on an issue.",
-		pickHint: "Docs are in the sidebar. Start one there with New doc.",
+		pickHint: "Docs are in the sidebar. Open one there, or start a new one here.",
 		route: (id: string) => AppRoute.Doc({ params: { id } }),
 	},
 	design: {
@@ -35,7 +35,7 @@ const KINDS = {
 		pick: "Pick a design",
 		noneHint:
 			"Draw a screen on a canvas whose layers are real HTML and CSS. A design can sit on its own, in a project or on an issue.",
-		pickHint: "Designs are in the sidebar. Start one there with New design.",
+		pickHint: "Designs are in the sidebar. Open one there, or start a new one here.",
 		route: (id: string) => AppRoute.Design({ params: { id } }),
 	},
 	whiteboard: {
@@ -45,7 +45,7 @@ const KINDS = {
 		pick: "Pick a whiteboard",
 		noneHint:
 			"Sketch an idea by hand: shapes, arrows, notes and a pen. A whiteboard can sit on its own, in a project or on an issue.",
-		pickHint: "Whiteboards are in the sidebar. Start one there with New whiteboard.",
+		pickHint: "Whiteboards are in the sidebar. Open one there, or start a new one here.",
 		route: (id: string) => AppRoute.Whiteboard({ params: { id } }),
 	},
 } as const
@@ -105,13 +105,10 @@ export const DocsPage = Html.component({
 						art: "docs",
 						density: "comfortable",
 						placement: "page",
-						...(none
-							? {
-									actions: Button(h, { size: "sm" })
-										.on("click", DocsPageMessage.ClickedNew())
-										.children(kind.create),
-								}
-							: {}),
+						// with some already, too: on a phone the sidebar and its New button are put away
+						actions: Button(h, { size: "sm" })
+							.on("click", DocsPageMessage.ClickedNew())
+							.children(kind.create),
 					}),
 			),
 		)
