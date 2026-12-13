@@ -457,7 +457,11 @@ export interface Turn {
 	readonly startedAt: string
 	readonly endedAt: string | null
 	readonly lastAt: string
-	readonly state: "running" | "done" | "stopped" | "failed"
+	/**
+	 * `asked`: it rests on a yes its person can give (the host waits for a tool to be allowed).
+	 * Where nobody can give one, such a turn is `stopped`.
+	 */
+	readonly state: "running" | "done" | "stopped" | "failed" | "asked"
 	readonly items: ReadonlyArray<TurnItem>
 	readonly tokens: number
 }
@@ -521,11 +525,26 @@ const stopState = (reason: string): Turn["state"] =>
 				? "failed"
 				: "done"
 
-/** What a turn that stopped to ask for a yes says in its place: what it wanted the yes for, when the host named it. */
-const askedWords = (tool: string | undefined) =>
-	tool === undefined
+/**
+ * Who gives the yes a turn stops to ask for: nobody (a bot's chat, where Kira asks before each
+ * change itself and stops such a turn), or the session's person, on its page.
+ */
+export type YesFrom = "nobody" | "its person"
+
+/**
+ * What a turn that stopped to ask for a yes says in its place: what it wanted the yes for, when
+ * the host named it. Where its person gives the yes it says only that it stopped to ask, which
+ * stays true once it was answered: the way to answer is under the conversation.
+ */
+const askedWords = (tool: string | undefined, yes: YesFrom) => {
+	const what = tool === undefined ? "" : ` (to use ${tool.slice(0, 40)})`
+	if (yes === "its person") {
+		return `**It stopped to ask for a yes**${what}.`
+	}
+	return tool === undefined
 		? "**It asked for a yes nobody here can give.** Tell it another way."
-		: `**It asked for a yes nobody here can give** (to use ${tool.slice(0, 40)}). Tell it another way.`
+		: `**It asked for a yes nobody here can give**${what}. Tell it another way.`
+}
 
 /** How much earlier than the host's clock a line of history may be and still be its message's. */
 const SAID_SKEW = 5000
@@ -560,6 +579,8 @@ export const turnsOf = (
 	preview: { readonly id: string; readonly text: string } | null,
 	/** where the repository is cloned on the host: a file's path under it is shown from its top */
 	root?: string,
+	/** who gives a yes a turn stops to ask for */
+	yes: YesFrom = "nobody",
 ): ReadonlyArray<Turn> => {
 	const turns: Array<{
 		id: string
@@ -624,9 +645,13 @@ export const turnsOf = (
 				// it on the host (which is how it then ends), so its person can tell it another way.
 				if (event.text === "requires_action") {
 					asked.add(turn.id)
-					turn.state = "stopped"
+					turn.state = yes === "nobody" ? "stopped" : "asked"
 					turn.endedAt = event.at
-					turn.items.push({ _tag: "Text", id: event.id, body: askedWords(called.get(turn.id)) })
+					turn.items.push({
+						_tag: "Text",
+						id: event.id,
+						body: askedWords(called.get(turn.id), yes),
+					})
 					break
 				}
 				const ended = stopState(event.text)
@@ -641,7 +666,8 @@ export const turnsOf = (
 				break
 			}
 			case "session.status_terminated":
-				turn.state = turn.state === "running" ? "stopped" : turn.state
+				// over with its run: one at work, or resting on a yes that never came, was stopped
+				turn.state = turn.state === "running" || turn.state === "asked" ? "stopped" : turn.state
 				turn.endedAt = turn.endedAt ?? event.at
 				break
 			case "session.error":
