@@ -1,5 +1,6 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
+import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -40,6 +41,48 @@ const TheChannel = Html.component({
 				}),
 		}),
 })
+
+/** The channel's page as its address has it: with a message of the thread opened beside it, or none. */
+const AtThread = Html.component({
+	name: "AtThread",
+	props: Schema.Struct({ thread: Schema.NullOr(Schema.String) }),
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => ChatPage(h, { key: "page", props: { id: "c1", thread: h.props.thread } }),
+						}),
+				}),
+		}),
+})
+
+/** A channel with one thread: Bea asks, Ada and Bea answer. */
+const threaded = () =>
+	world((made) => {
+		made.people.invite(ADA, person(BEA, 1))
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
+		made.messages.post(
+			{ id: "m1", homeType: "channel", home: "c1", body: "Ship it?" },
+			person(BEA, 3),
+			"m1",
+		)
+		made.messages.post(
+			{ id: "r1", homeType: "channel", home: "c1", body: "Not yet", parent: "m1" },
+			person(ADA, 4),
+			"r1",
+		)
+	})
 
 /** A channel's page, for a channel whose id the test learns once its world is made. */
 const AChannel = Html.component({
@@ -125,7 +168,7 @@ describe("a person's threads", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheThreads, {})
 			const thread = HtmlLocator.role("link", { name: /Ship it\?/u })
-			yield* page.expect(thread).toHaveAttribute("href", "/chat/c1#message-m1")
+			yield* page.expect(thread).toHaveAttribute("href", "/chat/c1?thread=m1#message-m1")
 			yield* page.expect(HtmlLocator.label("1 new")).toExist()
 			yield* page.expect(Locator.text("1 reply")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -261,6 +304,40 @@ describe("a channel's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const lunch = board.messages.thread("channel", "c1").find((m) => m.body === "Lunch?")
 		assert.strictEqual(lunch?.parent, null)
+	})
+
+	it("holds the open thread in its address: a link to a reply lands in its thread, and Close and a row move", async () => {
+		const pane = HtmlLocator.role("complementary", { name: "Thread" })
+		const row = HtmlLocator.role("button", { name: "1 reply to Bea's message" })
+		// the address names the reply: its thread is the one beside the channel
+		const { board, layer } = threaded()
+		const closed = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AtThread, { thread: "r1" })
+			yield* page.expect(pane).toHaveText(/Ship it\?.*1 reply.*Not yet/u)
+			yield* page.expect(row).toHaveAttribute("aria-pressed", "true")
+			// a reply there goes under the thread's first message, not under the reply named
+			const box = Locator.inside(HtmlLocator.label("Write a reply"), Locator.tag("textarea"))
+			yield* page.type(box, "Friday then")
+			yield* page.keydown(box, "Enter")
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Close the thread" }))
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(closed, "/chat/c1")
+		assert.strictEqual(
+			board.messages.thread("channel", "c1").find((m) => m.body === "Friday then")?.parent,
+			"m1",
+		)
+		// with none open, a thread's row moves to the address that opens it
+		const opened = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AtThread, { thread: null })
+			yield* page.expect(pane).toBeAbsent()
+			yield* page.click(row)
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(threaded().layer), Effect.runPromise)
+		assert.strictEqual(opened, "/chat/c1?thread=m1")
 	})
 
 	it("mutes it for the reader, and sets the project it is about", async () => {

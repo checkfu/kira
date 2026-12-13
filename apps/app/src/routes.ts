@@ -80,7 +80,11 @@ export const AppRoute = Route.union(
 		Chat: Route.make("/chat"),
 		/** The channel threads a person follows. Before Channel, whose id would take it. */
 		Threads: Route.make("/chat/threads"),
-		Channel: Route.make("/chat/:id", { params: { id: Schema.String } }),
+		// thread: a message of the thread opened beside the channel, so a link can land in one
+		Channel: Route.make("/chat/:id", {
+			params: { id: Schema.String },
+			search: { thread: Schema.optional(Schema.String) },
+		}),
 		CodeMachines: Route.make("/code/machines"),
 		/** The open pull requests waiting on a person. */
 		CodeReviews: Route.make("/code/reviews"),
@@ -175,7 +179,13 @@ export const messageAnchor = (id: string) => `message-${id}`
 export const atMessage = (message: string | null) =>
 	message === null ? "" : `#${messageAnchor(message)}`
 
-export const channelHref = (id: string) => AppRoute.print(AppRoute.Channel({ params: { id } }))
+export const channelHref = (id: string, thread?: string) =>
+	AppRoute.print(
+		AppRoute.Channel({ params: { id }, search: thread === undefined ? {} : { thread } }),
+	)
+/** A channel opened at a message: the thread it is in beside the channel, the message in view. */
+export const channelAtHref = (id: string, message: string) =>
+	`${channelHref(id, message)}#${messageAnchor(message)}`
 
 export const codeMachinesHref = () => AppRoute.print(AppRoute.CodeMachines())
 export const codeReviewsHref = () => AppRoute.print(AppRoute.CodeReviews())

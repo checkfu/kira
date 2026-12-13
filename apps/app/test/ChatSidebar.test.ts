@@ -79,7 +79,7 @@ describe("Chat's sidebar", () => {
 			yield* page.expect(found).toExist()
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /deploy key rotates.*# general/u }))
-				.toHaveAttribute("href", "/chat/c1#message-m1")
+				.toHaveAttribute("href", "/chat/c1?thread=m1#message-m1")
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /Rotates weekly.*Launch/u }))
 				.toHaveAttribute("href", "/project/p1#message-m2")
