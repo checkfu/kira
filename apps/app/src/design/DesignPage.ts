@@ -56,6 +56,7 @@ import {
 	RestoreCanvas,
 	DocGet,
 	EditCanvas,
+	RereadCanvas,
 	Thread,
 	failureText,
 } from "../Kira.ts"
@@ -245,6 +246,12 @@ const DesignPageMade = Html.component({
 			Stream.unwrap(
 				Effect.map(Effect.service(Presence), (presence) => presence.on($.props.id)),
 			).pipe(Stream.map((people) => DesignPageMessage.Here({ people }))),
+		),
+		// read the canvas again at once when someone else changes it, not at the pulse's pace
+		Subscription.make("nudged", $.props.id, () =>
+			Stream.unwrap(
+				Effect.map(Effect.service(Presence), (presence) => presence.nudges($.props.id)),
+			).pipe(Stream.map(() => DesignPageMessage.Nudged())),
 		),
 	],
 	init: () => ({
@@ -847,6 +854,13 @@ const DesignPageMade = Html.component({
 				return changes.length === 0 ? $.model : edit(changes)
 			},
 			// someone who left takes their pointers with them
+			// the canvas is read as it is at each pulse, from what this page last had: every edit
+			// of this page's reads it too, so a nudge in the middle of one changes nothing
+			Nudged: () =>
+				$.set($.model).run(
+					RereadCanvas.make({ id: $.props.id }).pipe(Command.as(DesignPageMessage.Reread())),
+				),
+			Reread: () => $.model,
 			Here: ({ people }) =>
 				$.evolve({
 					here: people,

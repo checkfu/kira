@@ -405,6 +405,17 @@ export class RestoreCanvas extends Command.Service<RestoreCanvas>()("kira/Restor
 	)
 }
 
+/**
+ * Reads a design's canvas again, now: for a page nudged because someone else changed it, so
+ * their layers show without waiting for the pulse's paced reading of everything.
+ */
+export class RereadCanvas extends Command.Service<RereadCanvas>()("kira/RereadCanvas", {
+	args: { id: Id },
+	success: Schema.Void,
+}) {
+	static readonly layer = this.toLayer(Effect.succeed((args) => Canvas.invalidate(args)))
+}
+
 /** This file's services, design files. */
 export const DesignsData = pipe(
 	// read again by a refresh
@@ -413,6 +424,7 @@ export const DesignsData = pipe(
 	and(refreshed(CanvasAgentEdits)),
 	// the rest: commands
 	and(held(EditCanvas)),
+	and(held(RereadCanvas)),
 	and(held(AddLayer)),
 	and(held(GroupLayers)),
 	and(held(AddPage)),

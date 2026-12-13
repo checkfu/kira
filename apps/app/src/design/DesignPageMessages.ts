@@ -51,6 +51,9 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 		reason: Schema.NullOr(Schema.String),
 	},
 	Here: { people: Schema.Array(Schema.String) },
+	/** someone changed this design: the workspace says so, not what */
+	Nudged: {},
+	Reread: {},
 	/** it was said; nothing follows */
 	Pointed: {},
 	/** where someone else on this design points now; `at` is whatever their page sent */

@@ -7,6 +7,7 @@ import {
 	openComment,
 	pinned,
 	pressed,
+	readsNow,
 	Saving,
 	Side,
 	stepped,
@@ -19,6 +20,14 @@ const a: ReadonlyArray<WhiteboardChange> = [{ _tag: "Remove", ids: ["a"] }]
 const b: ReadonlyArray<WhiteboardChange> = [{ _tag: "Remove", ids: ["b"] }]
 
 describe("saving a whiteboard's steps", () => {
+	it("reads the board on a nudge only when none of this person's changes are on their way", () => {
+		assert.strictEqual(readsNow(Saving.Saved({ taken: 3 })), true)
+		assert.strictEqual(readsNow(Saving.Sending({ queued: [], taken: 3 })), false)
+		assert.strictEqual(readsNow(Saving.Sending({ queued: [...a], taken: 3 })), false)
+		// and once the call is answered with nothing waiting, it reads again
+		assert.strictEqual(readsNow(answered(Saving.Sending({ queued: [], taken: 3 }), 4).saving), true)
+	})
+
 	it("sends a step at once when no call is out", () => {
 		assert.deepStrictEqual(stepped(Saving.Saved({ taken: 3 }), a), {
 			saving: Saving.Sending({ queued: [], taken: 3 }),

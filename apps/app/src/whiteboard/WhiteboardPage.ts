@@ -11,6 +11,7 @@ import {
 	GetMe,
 	meOf,
 	People,
+	RereadWhiteboard,
 	Thread,
 	peopleOf,
 	Whiteboard,
@@ -33,6 +34,7 @@ import { Board } from "./Board.ts"
 import {
 	answered,
 	holdsBack,
+	readsNow,
 	cleared,
 	openComment,
 	pinned,
@@ -75,6 +77,9 @@ const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	PointedBy: { from: Schema.String, tab: Schema.Finite, at: Schema.Unknown },
 	/** who has this whiteboard open */
 	Here: { people: Schema.Array(Schema.String) },
+	/** someone changed this whiteboard: the workspace says so, not what */
+	Nudged: {},
+	Reread: {},
 	/** a step on the canvas, as the changes that make it on the board */
 	Changed: { changes: Schema.Array(Schema.Json) },
 	/** a call came back: the board's count after it, or the reason it was refused */
@@ -146,6 +151,12 @@ export const WhiteboardPage = Html.component({
 			Stream.unwrap(
 				Effect.map(Effect.service(Presence), (presence) => presence.on($.props.id)),
 			).pipe(Stream.map((people) => WhiteboardPageMessage.Here({ people }))),
+		),
+		// read the board again at once when someone else changes it, not at the pulse's pace
+		Subscription.make("nudged", $.props.id, () =>
+			Stream.unwrap(
+				Effect.map(Effect.service(Presence), (presence) => presence.nudges($.props.id)),
+			).pipe(Stream.map(() => WhiteboardPageMessage.Nudged())),
 		),
 	],
 	init: () => ({
@@ -225,6 +236,17 @@ export const WhiteboardPage = Html.component({
 					],
 				})
 			},
+			// while changes of this person's are on their way the board is not read: its answer to
+			// them reads it, with what the others did since
+			Nudged: () =>
+				!readsNow($.model.saving)
+					? $.model
+					: $.set($.model).run(
+							RereadWhiteboard.make({ id: $.props.id }).pipe(
+								Command.as(WhiteboardPageMessage.Reread()),
+							),
+						),
+			Reread: () => $.model,
 			Here: ({ people }) =>
 				$.evolve({
 					here: [...people],
