@@ -55,6 +55,15 @@ const setUp = () => {
 	const asked: Array<string> = []
 	const runs = new Map<string, CheckfuRun>()
 	let refuseStart = false
+	const gone = new Set<string>()
+	let down = false
+	/** The host's answer for a run it no longer has, or when it cannot be reached. */
+	const unless = (checkfuRun: string) =>
+		down
+			? Effect.fail(new CheckfuError({ status: 503, message: "down" }))
+			: gone.has(checkfuRun)
+				? Effect.fail(new CheckfuError({ status: 404, message: "no such run" }))
+				: Effect.void
 	const checkfu = {
 		twin: (options: { readonly kiraId: string; readonly checkfuId: string | null }) =>
 			Effect.sync(() => {
@@ -80,11 +89,20 @@ const setUp = () => {
 				asked.push(`signal ${checkfuRun} ${at.node} ${at.visit}`)
 			}),
 		automationRun: (checkfuRun: string) =>
-			Effect.sync(() => runs.get(checkfuRun) ?? { id: checkfuRun, status: "running", steps: [] }),
+			Effect.andThen(
+				unless(checkfuRun),
+				Effect.sync(
+					(): CheckfuRun =>
+						runs.get(checkfuRun) ?? { id: checkfuRun, status: "running", steps: [] },
+				),
+			),
 		cancelRun: (checkfuRun: string) =>
-			Effect.sync(() => {
-				asked.push(`cancel ${checkfuRun}`)
-			}),
+			Effect.andThen(
+				unless(checkfuRun),
+				Effect.sync(() => {
+					asked.push(`cancel ${checkfuRun}`)
+				}),
+			),
 		resolveApproval: (
 			checkfuRun: string,
 			wait: { readonly node: string; readonly visit: number },
@@ -102,6 +120,10 @@ const setUp = () => {
 		asked,
 		runs,
 		refuse: () => void (refuseStart = true),
+		/** The host forgets a run: it answers 404 for it from now on. */
+		forgets: (checkfuRun: string) => void gone.add(checkfuRun),
+		/** The host cannot be reached, or can again. */
+		goes: (to: "down" | "up") => void (down = to === "down"),
 	}
 }
 
@@ -198,6 +220,59 @@ describe("running automations on Checkfu", () => {
 			yield* runner.pass
 			assert.deepStrictEqual(asked.at(-1), "cancel cr_a1.1")
 			const run = board.automations.run("a1.1")
+			assert.deepStrictEqual([run?.state, run?.endedHow], ["ended", "stopped"])
+			assert.strictEqual(board.automations.get("a1")?.errorsInRow, 0)
+		}),
+	)
+
+	it.effect("ends a run the host no longer has, so its automation runs again", () =>
+		Effect.gen(function* () {
+			const { board, runner, forgets, asked } = setUp()
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			board.automations.runNow("a1", person(ADA, 11), "k2")
+			yield* runner.pass
+			assert.strictEqual(board.automations.run("a1.1")?.state, "running")
+			// the host has no such run any more: it is never going to be read
+			forgets("cr_a1.1")
+			yield* runner.pass
+			const run = board.automations.run("a1.1")
+			assert.deepStrictEqual([run?.state, run?.endedHow], ["ended", "failed"])
+			// and the run queued behind it starts: the automation is not stuck behind a ghost
+			yield* runner.pass
+			assert.strictEqual(board.automations.run("a1.2")?.state, "running")
+			assert.isTrue(asked.some((line) => line.startsWith("run aut_1 a1.2")))
+		}),
+	)
+
+	it.effect("leaves a run going while the host cannot be reached, and reads it once it can", () =>
+		Effect.gen(function* () {
+			const { board, runner, runs, goes } = setUp()
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* runner.pass
+			goes("down")
+			yield* runner.pass
+			yield* runner.pass
+			assert.strictEqual(board.automations.run("a1.1")?.state, "running")
+			goes("up")
+			runs.set("cr_a1.1", { id: "cr_a1.1", status: "succeeded", steps: [] })
+			yield* runner.pass
+			assert.deepStrictEqual(
+				[board.automations.run("a1.1")?.state, board.automations.run("a1.1")?.endedHow],
+				["ended", "done"],
+			)
+		}),
+	)
+
+	it.effect("lands a person's stop on a run the host no longer has", () =>
+		Effect.gen(function* () {
+			const { board, runner, forgets } = setUp()
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* runner.pass
+			forgets("cr_a1.1")
+			board.automations.stop("a1.1", person(ADA, 11), "s1")
+			yield* runner.pass
+			const run = board.automations.run("a1.1")
+			// nothing is left to stop on the host: it ends stopped, for her, and counts no error
 			assert.deepStrictEqual([run?.state, run?.endedHow], ["ended", "stopped"])
 			assert.strictEqual(board.automations.get("a1")?.errorsInRow, 0)
 		}),

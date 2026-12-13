@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import type { Checkfu, CheckfuError, CheckfuRun } from "./Checkfu.ts"
+import { isGone } from "./CodeRuns.ts"
 
 /**
  * Automations run on Checkfu. Each pass, in order: queued runs that will never start end; the live
@@ -194,13 +195,30 @@ export const makeAutomationRunner = (
 				)
 			}
 		}
+		/**
+		 * Asks the host to stop a run. True once it is stopped there, or the host no longer has it
+		 * (there is nothing left to stop). Otherwise false, and said: it is asked again next pass.
+		 */
+		const cancel = (going: { readonly run: string; readonly checkfuRun: string }) =>
+			checkfu.cancelRun(going.checkfuRun).pipe(
+				Effect.as(true),
+				Effect.catch((error) =>
+					isGone(error)
+						? Effect.succeed(true)
+						: Effect.as(
+								Effect.logWarning(
+									`automations: ${going.run} could not be stopped: ${error.message}`,
+								),
+								false,
+							),
+				),
+			)
 		const following = board.automations.work()
 		for (const going of following.follow) {
 			// turned off, every automation paused, or a person stopped it: it stops, and a stop is not
 			// counted as an error
 			if (!going.on || following.paused || going.stopBy !== null) {
-				const stopped = yield* Effect.result(checkfu.cancelRun(going.checkfuRun))
-				if (stopped._tag === "Success") {
+				if (yield* cancel(going)) {
 					// stopped by a person, for them; turned off, as before; paused, for the person who paused
 					board.automations.ended(
 						going.run,
@@ -217,6 +235,11 @@ export const makeAutomationRunner = (
 				yield* Effect.logWarning(
 					`automations: ${going.run} could not be read: ${read.failure.message}`,
 				)
+				// the host no longer has it: it will never be read, so it ends here as failed. Left
+				// running, its automation would start no other run, ever
+				if (isGone(read.failure)) {
+					board.automations.ended(going.run, "failed", 0, now())
+				}
 				continue
 			}
 			const spent = spentOf(read.success)
@@ -224,8 +247,7 @@ export const makeAutomationRunner = (
 			if (how !== undefined) {
 				board.automations.ended(going.run, how, spent, now(), undefined, dryResult(read.success))
 			} else if (spent > going.budget) {
-				const stopped = yield* Effect.result(checkfu.cancelRun(going.checkfuRun))
-				if (stopped._tag === "Success") {
+				if (yield* cancel(going)) {
 					board.automations.ended(going.run, "over_budget", spent, now())
 				}
 			} else {
@@ -238,8 +260,7 @@ export const makeAutomationRunner = (
 					const failed =
 						sub.outcome !== "admitted" || (child?.state === "ended" && child.endedHow !== "done")
 					if (failed) {
-						const stopped = yield* Effect.result(checkfu.cancelRun(going.checkfuRun))
-						if (stopped._tag === "Success") {
+						if (yield* cancel(going)) {
 							board.automations.ended(going.run, "failed", spent, now())
 						}
 						continue
@@ -262,8 +283,7 @@ export const makeAutomationRunner = (
 					)
 					if (answer === "expired") {
 						// nobody answered in time: the run fails rather than waiting for ever
-						const stopped = yield* Effect.result(checkfu.cancelRun(going.checkfuRun))
-						if (stopped._tag === "Success") {
+						if (yield* cancel(going)) {
 							board.automations.ended(going.run, "failed", spent, now())
 						}
 						continue
