@@ -1,4 +1,6 @@
+import { NO_HOST } from "@kira/board/CodeSessions"
 import * as stylex from "@stylexjs/stylex"
+import { CodeModels } from "./CodeRun.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import type { Automation, AutomationGlance } from "@kira/board/Automations"
 import { Schema } from "effect"
@@ -36,6 +38,16 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 const styles = stylex.create({
 	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 })
+
+/**
+ * What an automations screen says on a workspace with no agents' host: nothing there sends or
+ * starts a run, so one that is triggered would wait with no word. A definition still saves.
+ */
+export const RUNS_WAIT = `Runs will not start here yet. ${NO_HOST}`
+
+/** The host's models, read and none: this workspace has no host (one out of reach fails the read). */
+export const hostless = (models: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown>) =>
+	AsyncResult.isSuccess(models) && models.value.length === 0
 
 const FIELDS: ReadonlyArray<Property> = [
 	{ key: "state", label: "State", kind: "text", readOnly: "Whether it is on, and which version" },
@@ -139,6 +151,7 @@ export const AutomationsPage = Html.component({
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
+		models: { query: CodeModels, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ error: null }),
@@ -182,6 +195,7 @@ export const AutomationsPage = Html.component({
 					.children("New automation"),
 			},
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			hostless(h.queries.models) && InlineNotice(h, { tone: "info", text: RUNS_WAIT }),
 			h.div.attrs(sx(styles.list)).children(
 				RecordList(h, {
 					props: {

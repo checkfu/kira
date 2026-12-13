@@ -6,7 +6,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AutomationPage } from "../src/AutomationPage.ts"
-import { AutomationsPage } from "../src/AutomationsPage.ts"
+import { AutomationsPage, RUNS_WAIT } from "../src/AutomationsPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -67,6 +67,37 @@ const TheAutomation = Html.component({
 					view: () => AutomationPage(h, { key: "page", props: { id: "a1" } }),
 				}),
 		}),
+})
+
+describe("automations on a workspace with no agents' host", () => {
+	it("says on the list that runs will not start, and what to set", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.expect(Locator.text(RUNS_WAIT)).toExist()
+			// a definition is still worth keeping before there is a host
+			yield* page.expect(HtmlLocator.role("button", { name: "New automation" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says it on an automation's own page too, where Run now is", async () => {
+		const { layer } = world((made) => {
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.expect(Locator.text(RUNS_WAIT)).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says nothing of it where there is a host", async () => {
+		const { layer } = world(() => {}, ["anthropic/model-1"])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.expect(Locator.text("No automations yet")).toExist()
+			yield* page.expect(Locator.text(RUNS_WAIT)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
 
 describe("the automations page", () => {
