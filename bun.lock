@@ -29,6 +29,7 @@
         "@fontsource-variable/inter": "5.3.1",
         "@kira/board": "workspace:*",
         "@kira/door": "workspace:*",
+        "@kira/wire": "workspace:*",
         "@stylexjs/stylex": "0.19.2",
         "@xterm/addon-fit": "^0.11.0",
         "@xterm/xterm": "^6.0.0",
@@ -49,6 +50,7 @@
       "dependencies": {
         "@cloudflare/workers-oauth-provider": "1.4.2",
         "@kira/board": "workspace:*",
+        "@kira/wire": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -61,6 +63,7 @@
       "dependencies": {
         "@alchemy.run/cloudflare": "catalog:",
         "@kira/board": "workspace:*",
+        "@kira/wire": "workspace:*",
         "alchemy": "catalog:",
         "effect": "catalog:",
       },
@@ -78,6 +81,13 @@
       "devDependencies": {
         "@effect/vitest": "catalog:",
         "vitest": "catalog:",
+      },
+    },
+    "packages/wire": {
+      "name": "@kira/wire",
+      "dependencies": {
+        "@kira/board": "workspace:*",
+        "effect": "catalog:",
       },
     },
   },
@@ -380,6 +390,8 @@
     "@kira/door": ["@kira/door@workspace:apps/door"],
 
     "@kira/server": ["@kira/server@workspace:apps/server"],
+
+    "@kira/wire": ["@kira/wire@workspace:packages/wire"],
 
     "@modelcontextprotocol/conformance": ["@modelcontextprotocol/conformance@0.1.16", "", { "dependencies": { "@modelcontextprotocol/sdk": "^1.27.1", "@octokit/rest": "^22.0.0", "commander": "^14.0.2", "eventsource-parser": "^3.0.6", "express": "^5.1.0", "jose": "^6.1.2", "undici": "^7.19.0", "yaml": "^2.8.2", "zod": "^4.3.6" }, "bin": { "conformance": "dist/index.js" } }, "sha512-GI7qiN0r39/MH2srVUR3AXaEN0YLCro20lIBbnvc1frBhszenxvUifBuTzxeVQVagILfBzCIcnungUOma8OrgA=="],
 

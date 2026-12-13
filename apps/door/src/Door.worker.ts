@@ -14,6 +14,12 @@ import {
 import { hookAtDoor } from "@kira/board/HookSecret"
 import { dropClaims } from "@kira/board/ScreensDoor"
 import {
+	MACHINE_HEADER,
+	MACHINE_NAME_HEADER,
+	MACHINE_PROTOCOL,
+	protocolToken,
+} from "@kira/wire/Machine"
+import {
 	CONSENT_PATH,
 	newWaitingId,
 	readWaiting,
@@ -31,6 +37,12 @@ import type { WaitingStore } from "./Waiting.ts"
  * in. When they allow it, the door connects a new Agent for them and hands
  * the client its tokens. Each sign-in is its own agent; its calls reach the
  * server stamped as that agent, for that person, through door "mcp".
+ *
+ * A person's machine signs in the same way, for a different thing: its
+ * tokens are for /machine and carry the scope "machine", never "kira". So a
+ * machine's token opens no MCP call, and an app's token opens no machine's
+ * line. What a machine may do is hold its line and say where its sessions'
+ * terminals are; it reads nothing of the board.
  */
 
 export interface Env {
@@ -41,37 +53,49 @@ export interface Env {
 	readonly APP_URL: string
 }
 
-/**
- * What a grant carries: the person who allowed it, and the agent it made. One from when a
- * person's machine could sign in names no agent, and opens nothing.
- */
+/** What a grant carries: the person who allowed it, and the agent or the machine it made. */
 interface Grant {
 	readonly person: string
 	readonly agent?: string
+	readonly machine?: string
+	/** What the machine called itself when it signed in. */
+	readonly name?: string
 }
 
-/** The scope a machine's sign-in once asked for: refused now, in words. */
 const MACHINE_SCOPE = "machine"
-const SCOPES = ["kira", "offline_access"]
+const SCOPES = ["kira", MACHINE_SCOPE, "offline_access"]
+const MACHINE_PATH = "/machine"
+const MACHINE_METADATA = "/.well-known/oauth-protected-resource/machine"
 
 const roles = new Map<
 	string,
 	{
 		readonly auth: OAuthAuthorizationServer<Env>
 		readonly mcp: OAuthResourceServer<Env, Grant>
+		readonly machine: OAuthResourceServer<Env, Grant>
 	}
 >()
 
 const forbidden = () => new Response("Forbidden", { status: 403 })
 
 /**
- * Kira said this sign-in has ended: an app was disconnected, or its person was removed. Its grant is ended here, so its next refresh fails with
+ * Kira said this sign-in has ended: an app was disconnected, a machine was
+ * revoked, or their person was removed. Its grant is ended here, so its next refresh fails with
  * invalid_grant, and it is answered 401 with where to sign in again. A grant
  * can look alive in the store for a while; Kira's own read is what decided.
  */
-/** Whether a grant's note says it was made for this agent. */
-const madeFor = (note: unknown, agent: string) =>
-	typeof note === "object" && note !== null && "agent" in note && note.agent === agent
+/** Whether a grant's note says it was made for this agent or this machine. */
+const madeFor = (
+	note: unknown,
+	made: { readonly agent: string } | { readonly machine: string },
+) => {
+	if (typeof note !== "object" || note === null) {
+		return false
+	}
+	return "agent" in made
+		? "agent" in note && note.agent === made.agent
+		: "machine" in note && note.machine === made.machine
+}
 
 const signedOutEnds = async (
 	response: Response,
@@ -79,8 +103,8 @@ const signedOutEnds = async (
 	auth: OAuthAuthorizationServer<Env>,
 	origin: string,
 	person: string,
-	/** which grant: the one made for this agent */
-	agent: string,
+	/** which grant: the one made for this agent, or for this machine */
+	made: { readonly agent: string } | { readonly machine: string },
 ) => {
 	if (response.status !== 401 || !response.headers.has(SIGNED_OUT_HEADER)) {
 		return response
@@ -89,17 +113,18 @@ const signedOutEnds = async (
 	try {
 		const grants = await oauth.listUserGrants(person, { limit: 1000 })
 		for (const grant of grants.items) {
-			if (madeFor(grant.metadata, agent)) {
+			if (madeFor(grant.metadata, made)) {
 				await oauth.revokeGrant(grant.id, person)
 			}
 		}
 	} catch {
 		// the answer below stands either way: the call is refused whether or not the store answered
 	}
+	const resource = "agent" in made ? "mcp" : "machine"
 	return new Response("This sign-in has ended. Connect again.", {
 		status: 401,
 		headers: {
-			"WWW-Authenticate": `Bearer error="invalid_token", error_description="This sign-in has ended", resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`,
+			"WWW-Authenticate": `Bearer error="invalid_token", error_description="This sign-in has ended", resource_metadata="${origin}/.well-known/oauth-protected-resource/${resource}"`,
 		},
 	})
 }
@@ -112,7 +137,7 @@ const rolesFor = (origin: string) => {
 	}
 	const auth = new OAuthAuthorizationServer<Env>({
 		issuer: origin,
-		resources: [`${origin}/mcp`],
+		resources: [`${origin}/mcp`, `${origin}${MACHINE_PATH}`],
 		defaultResource: `${origin}/mcp`,
 		scopesSupported: SCOPES,
 		clientIdMetadataDocumentEnabled: true,
@@ -137,18 +162,43 @@ const rolesFor = (origin: string) => {
 				forwarded.headers.set(ACTOR_HEADER, ctx.props.person)
 				forwarded.headers.set(AGENT_HEADER, ctx.props.agent)
 				forwarded.headers.set(APP_URL_HEADER, env.APP_URL)
-				return signedOutEnds(
-					await env.KIRA.fetch(forwarded),
-					env,
-					auth,
-					origin,
-					ctx.props.person,
-					ctx.props.agent,
-				)
+				return signedOutEnds(await env.KIRA.fetch(forwarded), env, auth, origin, ctx.props.person, {
+					agent: ctx.props.agent,
+				})
 			},
 		},
 	})
-	const all = { auth, mcp }
+	const machine = new OAuthResourceServer<Env, Grant>({
+		resourceMetadata: {
+			resource: `${origin}${MACHINE_PATH}`,
+			authorization_servers: [origin],
+			resource_name: "Kira, for a machine",
+		},
+		requiredScopes: [MACHINE_SCOPE],
+		validateToken: (env) => (resource, token) => auth.validateToken(resource, token, env),
+		handler: {
+			fetch: async (request, env, ctx) => {
+				if (ctx.props.machine === undefined) {
+					return forbidden()
+				}
+				const forwarded = new Request(request)
+				forwarded.headers.set(ACTOR_HEADER, ctx.props.person)
+				forwarded.headers.set(MACHINE_HEADER, ctx.props.machine)
+				forwarded.headers.set(
+					MACHINE_NAME_HEADER,
+					encodeURIComponent(ctx.props.name ?? "A machine"),
+				)
+				// its token came in this header on a WebSocket: the server is not sent it
+				if (forwarded.headers.has("sec-websocket-protocol")) {
+					forwarded.headers.set("sec-websocket-protocol", MACHINE_PROTOCOL)
+				}
+				return signedOutEnds(await env.KIRA.fetch(forwarded), env, auth, origin, ctx.props.person, {
+					machine: ctx.props.machine,
+				})
+			},
+		},
+	})
+	const all = { auth, mcp, machine }
 	roles.set(origin, all)
 	return all
 }
@@ -164,13 +214,50 @@ const page = (status: number, message: string) =>
 		},
 	)
 
+/** A machine's name in Kira: what it called itself when it signed in, cut to fit. */
+const machineName = (client: string) => client.trim().slice(0, 80).trim() || "A machine"
+
+/**
+ * A machine's line is a WebSocket, which cannot carry an Authorization
+ * header from every runtime. So its token comes as the second subprotocol it
+ * offers, after the protocol's own name, and is moved to the header here.
+ */
+const withLineToken = (request: Request) => {
+	const [protocol, spelled = ""] = (request.headers.get("sec-websocket-protocol") ?? "")
+		.split(",")
+		.map((each) => each.trim())
+	const token = protocolToken(spelled)
+	if (
+		protocol !== MACHINE_PROTOCOL ||
+		token === undefined ||
+		request.headers.has("authorization")
+	) {
+		return request
+	}
+	const carried = new Request(request)
+	carried.headers.set("authorization", `Bearer ${token}`)
+	return carried
+}
+
+/** The line's answer names the protocol it speaks, as a WebSocket client expects. */
+const asLine = (response: Response) =>
+	response.status === 101
+		? new Response(null, {
+				status: 101,
+				webSocket: response.webSocket,
+				headers: { "Sec-WebSocket-Protocol": MACHINE_PROTOCOL },
+			})
+		: response
+
 /** GET /authorize: check the request, then send the browser to the consent page. */
 const authorize = async (request: Request, env: Env, auth: OAuthAuthorizationServer<Env>) => {
 	const oauth = auth.getOAuthApi(env)
 	const parsed = await oauth.parseAuthRequest(request)
-	// a program that once put a person's machine on Code asks for this: nothing answers it now
-	if (parsed.scope.includes(MACHINE_SCOPE)) {
-		return page(400, "Kira no longer connects machines: coding sessions run on its agents' host.")
+	// a sign-in is for an app or for a machine, never both: neither token may open the other's way in
+	const forMachine = parsed.resource === `${new URL(request.url).origin}${MACHINE_PATH}`
+	const asksMachine = parsed.scope.includes(MACHINE_SCOPE)
+	if (forMachine !== asksMachine || (asksMachine && parsed.scope.includes("kira"))) {
+		return page(400, "A sign-in is for an app or for a machine, never both. Start again.")
 	}
 	const details = await oauth.describeConsent(parsed)
 	const consent = await oauth.beginConsent(parsed)
@@ -207,6 +294,21 @@ const answered = async (request: Request, env: Env, auth: OAuthAuthorizationServ
 	}
 	const approved = await oauth.approveConsent(request, waiting.handle)
 	const person = waiting.answer.person
+	if (approved.request.scope.includes(MACHINE_SCOPE)) {
+		// the machine is connected in Kira the first time it uses this sign-in, not before:
+		// a sign-in whose code is never traded leaves nothing behind
+		const machine = `machine_${newWaitingId().slice(0, 32)}`
+		const name = machineName(waiting.client.name)
+		const { redirectTo } = await oauth.completeAuthorization({
+			request: approved.request,
+			userId: person,
+			metadata: { machine, client: waiting.client.name },
+			scope: approved.request.scope,
+			props: { person, machine, name } satisfies Grant,
+		})
+		approved.headers.set("Location", redirectTo)
+		return new Response(null, { status: 302, headers: approved.headers })
+	}
 	const agent = `agent_${newWaitingId().slice(0, 32)}`
 	const connected = await env.KIRA.fetch(
 		new Request("https://kira.internal/door/connect", {
@@ -278,7 +380,7 @@ const delivered = (request: Request, path: string, env: Env) => {
 export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext) {
 		const url = new URL(request.url)
-		const { auth, mcp } = rolesFor(url.origin)
+		const { auth, mcp, machine } = rolesFor(url.origin)
 		// Nothing a caller sends may claim to be a person or an agent.
 		const clean = new Request(request)
 		dropClaims(clean.headers)
@@ -317,6 +419,12 @@ export default {
 			}
 			if (url.pathname === RETURN_PATH && request.method === "GET") {
 				return await answered(clean, env, auth)
+			}
+			if (url.pathname === MACHINE_METADATA) {
+				return await machine.fetch(clean, env, ctx)
+			}
+			if (url.pathname.startsWith(`${MACHINE_PATH}/`)) {
+				return asLine(await machine.fetch(withLineToken(clean), env, ctx))
 			}
 			// A bot that lives in Kira calls with its key, not a sign-in: the key goes to the server
 			// unread, and the server says which bot it opens the door for, if any.
