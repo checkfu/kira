@@ -113,7 +113,7 @@ describe("code sessions", () => {
 		const kept = code.get("mine")
 		assert.deepStrictEqual(
 			[kept?.machine, kept?.life, kept?.askedIn, kept?.prompt, kept?.createdAt],
-			[MINI.id, { _tag: "Retired", terminal: "t7" }, "m1", "Fix it", 5],
+			[MINI.id, { _tag: "Terminal", terminal: "t7", standing: "idle" }, "m1", "Fix it", 5],
 		)
 		// the runner's columns came back later, empty: what the hosted session held is gone
 		const [row] = backup().tables["code_sessions"] ?? []

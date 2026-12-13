@@ -198,7 +198,7 @@ describe("a connector built before the calls were declared", () => {
 				project: null,
 			})
 			assert.deepStrictEqual(board.code.get("s1")?.life, {
-				_tag: "Running",
+				_tag: "Terminal",
 				terminal: "t7",
 				standing: "working",
 			})

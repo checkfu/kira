@@ -105,7 +105,7 @@ describe("the machine's client for Kira", () => {
 			yield* kira.placed("s1", "t7")
 			yield* kira.told("s1", "waiting")
 			assert.deepStrictEqual(board.code.get("s1")?.life, {
-				_tag: "Running",
+				_tag: "Terminal",
 				terminal: "t7",
 				standing: "waiting",
 			})

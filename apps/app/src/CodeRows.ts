@@ -1,4 +1,4 @@
-import { isLive, isOver } from "@kira/board/CodeSessions"
+import { isGoing, isOver } from "@kira/board/CodeSessions"
 import type { CodeLife, CodeSessionListed, CodeStanding, EndedWhy } from "@kira/board/CodeSessions"
 import { ageOf, harnessLabel, modelLabel } from "./Code.ts"
 import { codeSessionHref } from "./routes.ts"
@@ -66,7 +66,7 @@ export const endedSentence = (why: EndedWhy | null): string => {
 }
 
 /** Whether a session may still change where it runs: one that never started or is over will not. */
-export const mayMove = (life: CodeLife): boolean => life._tag === "Starting" || isLive(life)
+export const mayMove = (life: CodeLife): boolean => life._tag === "Starting" || isGoing(life)
 
 /**
  * A session's mark and words in a list.
@@ -102,8 +102,12 @@ export const readingOf = (
 		case "Ended": {
 			return { status: "stopped", activity: endedWord(why) }
 		}
-		// from when sessions ran on a person's machine: nothing says why it is over
-		case "Retired": {
+		// on a machine: how its agent stands, as its machine last said
+		case "Terminal": {
+			return standingReading(life.standing, theirs)
+		}
+		// its terminal is over: a machine does not say why
+		case "Closed": {
 			return { status: "stopped", activity: "Ended" }
 		}
 	}
@@ -170,7 +174,15 @@ export const lifeWords = (life: CodeLife, why: EndedWhy | null = null): string |
 		case "Ended": {
 			return endedWord(why).toLowerCase()
 		}
-		case "Retired": {
+		// on a machine: the same words for how its agent stands
+		case "Terminal": {
+			return life.standing === null
+				? null
+				: life.standing === "waiting"
+					? "needs its person"
+					: life.standing
+		}
+		case "Closed": {
 			return "ended"
 		}
 	}

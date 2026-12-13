@@ -25,9 +25,15 @@ const STATES = {
 	Waiting: [{ _tag: "Waiting", run: "r1" }, { status: "waiting" }, "needs its person", true],
 	Idle: [{ _tag: "Idle", run: "r1" }, { status: "idle" }, "idle", true],
 	Ended: [{ _tag: "Ended", run: "r1" }, { status: "stopped", activity: "Ended" }, "ended", false],
-	// from when sessions ran on a person's machine
-	Retired: [
-		{ _tag: "Retired", terminal: "t7" },
+	// on a machine: the same marks and words as on the host
+	Terminal: [
+		{ _tag: "Terminal", terminal: "t7", standing: "waiting" },
+		{ status: "waiting" },
+		"needs its person",
+		true,
+	],
+	Closed: [
+		{ _tag: "Closed", terminal: "t7" },
 		{ status: "stopped", activity: "Ended" },
 		"ended",
 		false,

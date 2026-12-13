@@ -291,24 +291,27 @@ export const standingIn = (life: CodeLife): CodeStanding | null => {
 	}
 }
 
-/** Whether it is going: its run on the host, or its terminal on its machine, started and not over. */
+/** Whether its run is going on the host: started, and not over. Never one on a machine. */
 export const isLive = (life: CodeLife): boolean => {
 	switch (life._tag) {
 		case "Started":
 		case "Working":
 		case "Waiting":
-		case "Idle":
-		case "Terminal": {
+		case "Idle": {
 			return true
 		}
 		case "Starting":
 		case "NotStarted":
 		case "Ended":
+		case "Terminal":
 		case "Closed": {
 			return false
 		}
 	}
 }
+
+/** Whether it is going, wherever it runs: its run on the host, or its terminal on its machine. */
+export const isGoing = (life: CodeLife): boolean => isLive(life) || life._tag === "Terminal"
 
 /** Its run while that run is going on the host; null before it has one, once it is over, and on a machine. */
 export const liveRunIn = (life: CodeLife): string | null => (isLive(life) ? runIn(life) : null)

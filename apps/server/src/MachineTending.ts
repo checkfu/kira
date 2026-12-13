@@ -23,7 +23,7 @@ export const makeMachineTending = <E>(
 				.filter((each) => each.state === "active")
 				.map((each) => each.email),
 		),
-		sessions: board.code.live(),
+		sessions: board.code.liveOnMachines(),
 	})
 	let stood = standing()
 	/** The sessions whose machine has been told they wait for a terminal. */

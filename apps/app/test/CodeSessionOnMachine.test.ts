@@ -1,0 +1,151 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { describe, it } from "vitest"
+import { CodeSessionPage } from "../src/CodeSessionPage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { machineHref } from "../src/routes.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import type { Board } from "@kira/board/Board"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// A session on a person's machine, on the same page as one on the agents' host: the same
+// header, byline and words for how it stands, with its terminal where the conversation is.
+// Its machine has no line here, so no terminal is drawn: what is read is the frame round it.
+
+const STUDIO = `machine_${"a".repeat(32)}`
+const ADA = "ada@example.com"
+
+const Page = Html.component({
+	name: "Page",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () => CodeSessionPage(h, { key: "page", props: { id: "code_one" } }),
+				}),
+		}),
+})
+
+const onStudio = (owner: string, then: (board: Board) => void = () => undefined) =>
+	world((board) => {
+		const who = person(owner, 2)
+		if (owner !== BEA) {
+			board.people.invite(owner, person(BEA, 1))
+			board.people.join(owner, "Ada", person(owner, 1))
+		}
+		board.machines.connect({ id: STUDIO, name: "Studio" }, who)
+		board.code.start(
+			{ id: "code_one", title: "Fix the login bug", machine: STUDIO, harness: "codex" },
+			who,
+			"s1",
+		)
+		then(board)
+	})
+
+const play = (
+	layer: ReturnType<typeof world>["layer"],
+	work: (page: HtmlPlay.HtmlPlay) => Effect.Effect<void, unknown, never>,
+) =>
+	Effect.gen(function* () {
+		const page = yield* HtmlPlay.make(Page, {})
+		yield* work(page)
+	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+
+describe("A session on a machine, on the session page", () => {
+	it("has the page's own header: its title, how it stands in the page's words, its tool and where it runs", async () => {
+		const { layer } = onStudio(BEA)
+		await play(layer, (page) =>
+			Effect.gen(function* () {
+				yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
+				// a start is work under way, as on the host
+				yield* page.expect(Locator.text(", working")).toExist()
+				yield* page.expect(Locator.text("Codex")).toExist()
+				yield* page
+					.expect(HtmlLocator.role("link", { name: "Runs on Studio, offline" }))
+					.toHaveAttribute("href", machineHref(STUDIO))
+			}),
+		)
+	})
+
+	it("says it starts when its machine is back, and offers no box to type in and no end: it is typed in and ended on its machine", async () => {
+		const { layer } = onStudio(BEA)
+		await play(layer, (page) =>
+			Effect.gen(function* () {
+				yield* page
+					.expect(Locator.text("Studio is offline. This session starts when it is back"))
+					.toExist()
+				yield* page.expect(HtmlLocator.role("textbox")).toBeAbsent()
+				yield* page.expect(HtmlLocator.role("button", { name: "End session" })).toBeAbsent()
+				yield* page.expect(HtmlLocator.role("button", { name: "Try again" })).toBeAbsent()
+			}),
+		)
+	})
+
+	it("says why its machine could not start it, as a failed start is said on the host", async () => {
+		const { layer } = onStudio(BEA, (board) => {
+			board.code.told("code_one", "ended", person(BEA, 3), 3, "tool_missing")
+		})
+		await play(layer, (page) =>
+			Effect.gen(function* () {
+				yield* page.expect(Locator.text(", didn't start")).toExist()
+				yield* page
+					.expect(
+						Locator.text(
+							"Codex is not installed on Studio, or the connector there cannot find it.",
+						),
+					)
+					.toExist()
+			}),
+		)
+	})
+
+	it("in its terminal, says whose it is to type in: its person's, and a watcher's to watch", async () => {
+		const mine = onStudio(BEA, (board) => {
+			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+			board.code.told("code_one", "waiting", person(BEA, 4), 4)
+		})
+		await play(mine.layer, (page) =>
+			Effect.gen(function* () {
+				// the same words a waiting session on the host has
+				yield* page.expect(Locator.text(", needs its person")).toExist()
+				yield* page.expect(Locator.text("Type in the terminal to steer it.")).toExist()
+			}),
+		)
+		const theirs = onStudio(ADA, (board) => {
+			board.code.placed("code_one", "t1", person(ADA, 3), "p1")
+		})
+		await play(theirs.layer, (page) =>
+			Effect.gen(function* () {
+				yield* page
+					.expect(Locator.text("Only ada types in this terminal. You are watching."))
+					.toExist()
+			}),
+		)
+	})
+
+	it("once its terminal is over, reads ended and offers a new session, as one on the host does", async () => {
+		const { layer } = onStudio(BEA, (board) => {
+			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+			board.code.told("code_one", "ended", person(BEA, 4), 4)
+		})
+		await play(layer, (page) =>
+			Effect.gen(function* () {
+				yield* page.expect(Locator.text(", ended")).toExist()
+				yield* page.expect(HtmlLocator.role("status", { name: "Ended" })).toExist()
+				yield* page.expect(HtmlLocator.role("link", { name: "Start a new session" })).toExist()
+				yield* page.expect(HtmlLocator.role("button", { name: "Mark reviewed" })).toExist()
+			}),
+		)
+	})
+})
