@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { AutomationGet, BotListed, CodeGet, CodeReviews, IssueGet, PauseShown } from "../src/Api.ts"
 import { Channel, ChannelListed } from "../src/Channels.ts"
+import { CodeSessionListed } from "../src/CodeSessions.ts"
 import { Import } from "../src/Imports.ts"
 import { Message } from "../src/Messages.ts"
 import { CanvasEdited, LayerTold } from "../src/Designs.ts"
@@ -29,6 +30,12 @@ describe("an answer from the version before", () => {
 		const { endedWhy, reviewed } = CodeGet.successSchema.fields.session.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ endedWhy, reviewed }))
 		assert.deepStrictEqual(read({}), { endedWhy: null, reviewed: false })
+	})
+
+	it("reads a listed session from before it said whether it is queued", () => {
+		const { waitsForSlot } = CodeSessionListed.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ waitsForSlot }))
+		assert.deepStrictEqual(read({}), { waitsForSlot: false })
 	})
 
 	it("reads a pull request from before its checks", () => {

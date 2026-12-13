@@ -244,7 +244,11 @@ export const CodeSession = Schema.Struct({
 export type CodeSession = typeof CodeSession.Type
 
 /** A session as the Code list shows it: no prompt. */
-export const CodeSessionListed = CodeSession.mapFields(({ prompt: _, ...fields }) => fields)
+export const CodeSessionListed = CodeSession.mapFields(({ prompt: _, ...fields }) => ({
+	...fields,
+	/** Not started yet because its person already has all their runs going: queued for one to end. */
+	waitsForSlot: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+}))
 export type CodeSessionListed = typeof CodeSessionListed.Type
 
 /** A session to run in a terminal on one of the caller's own machines. */
@@ -343,8 +347,11 @@ export const deadlineOf = (standing: CodeStanding | null, since: number) => {
 
 /** How many runs one person may have going on the host at once: more wait for one to end. */
 export const HOSTED_SLOTS = 3
-/** How many waiting sessions past `take` one look reads, to find ones whose person has a free slot. */
+/** How many waiting sessions one look reads, the oldest first, to share out the free slots. */
 const WAITING_LOOKED_AT = 200
+/** A hosted session asked for, whose run the host has not been asked to start yet, nor failed to. */
+const WAITS_TO_START =
+	"bot IS NULL AND machine IS NULL AND checkfu IS NULL AND failure IS NULL AND archived = 0 AND prompt IS NOT NULL"
 
 /** A run on the host that has not ended, whose deadline the clock checks with the host. */
 const RUNS_ON_THE_HOST = `bot IS NULL AND machine IS NULL AND checkfu IS NOT NULL AND state IS NOT 'ended'`
@@ -455,6 +462,33 @@ export const makeCodeSessions = (
 		}
 		return session
 	}
+	/**
+	 * The hosted sessions waiting to start, oldest first, shared out by free slots: a person
+	 * has HOSTED_SLOTS runs going at most, and theirs past that are queued until one ends.
+	 * Tending starts the ready ones; screens say which are queued. One walk, so both agree.
+	 */
+	const allot = () => {
+		const free = new Map<string, number>()
+		const ready: Array<typeof Row.Type> = []
+		const queued = new Set<string>()
+		for (const row of rows(
+			sql,
+			Row,
+			`SELECT ${COLUMNS}, prompt FROM code_sessions WHERE ${WAITS_TO_START}
+			ORDER BY created_at, id LIMIT ?`,
+			WAITING_LOOKED_AT,
+		)) {
+			const left = free.get(row.owner) ?? HOSTED_SLOTS - slotsTaken(row.owner)
+			free.set(row.owner, left - 1)
+			if (left > 0) {
+				ready.push(row)
+			} else {
+				queued.add(row.id)
+			}
+		}
+		return { ready, queued }
+	}
+
 	/** How many of a person's runs are going on the host: ended or not yet started ones are not. */
 	const slotsTaken = (owner: string): number =>
 		rows(
@@ -780,24 +814,11 @@ export const makeCodeSessions = (
 		 * failed start, the oldest first. Whoever holds the board asks the host
 		 * for each one's run; one whose start failed waits for `retry` instead.
 		 */
-		unstarted: (take: number): ReadonlyArray<CodeSession> => {
-			// a person has HOSTED_SLOTS runs going at most: theirs past that wait, oldest first, for one to end
-			const free = new Map<string, number>()
-			const freeOf = (owner: string) => free.get(owner) ?? HOSTED_SLOTS - slotsTaken(owner)
-			const waiting = rows(
-				sql,
-				Row,
-				`SELECT ${COLUMNS}, prompt FROM code_sessions
-				WHERE bot IS NULL AND machine IS NULL AND checkfu IS NULL AND failure IS NULL AND archived = 0 AND prompt IS NOT NULL
-				ORDER BY created_at, id LIMIT ?`,
-				take + WAITING_LOOKED_AT,
-			).filter((row) => {
-				const left = freeOf(row.owner)
-				free.set(row.owner, left - 1)
-				return left > 0
-			})
-			return waiting.slice(0, take).flatMap(sessionOf)
-		},
+		unstarted: (take: number): ReadonlyArray<CodeSession> =>
+			allot().ready.slice(0, take).flatMap(sessionOf),
+
+		/** Whether a session waits to start because its person already has all their runs going. */
+		waitsForSlot: (id: string): boolean => allot().queued.has(id),
 
 		/** How many of a person's runs are going on the host now: of HOSTED_SLOTS. */
 		slotsTaken: (owner: string): number => slotsTaken(owner),
@@ -1118,8 +1139,11 @@ export const makeCodeSessions = (
 			)
 			const held = listed.slice(0, page.take)
 			const last = held.at(-1)
+			const { queued } = allot()
+			const sessions: ReadonlyArray<Omit<CodeSessionListed, "waitsForSlot">> =
+				held.flatMap(sessionOf)
 			return {
-				entries: held.flatMap(sessionOf),
+				entries: sessions.map((session) => ({ ...session, waitsForSlot: queued.has(session.id) })),
 				cursor:
 					listed.length > page.take && last !== undefined ? `${last.createdAt}:${last.id}` : null,
 			}
