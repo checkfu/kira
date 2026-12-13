@@ -852,7 +852,10 @@ export const AutomationPage = Html.component({
 																.on("click", AutomationPageMessage.ClickedSteps({ run: run.id }))
 																.children(model.steps === run.id ? "Hide steps" : "Show steps"),
 														model.steps === run.id &&
-															RunSteps(h, { key: `steps:${run.id}`, props: { run: run.id } }),
+															RunSteps(h, {
+																key: `steps:${run.id}`,
+																props: { run: run.id, going: run.state !== "ended" },
+															}),
 													),
 											),
 										),
