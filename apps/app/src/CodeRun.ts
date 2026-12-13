@@ -226,14 +226,6 @@ export const CodeCommands = Layer.mergeAll(
 	RetryCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
 )
 
-/** Why a start failed, in the person's words. */
-export const failureWords = (failure: "refused" | "unreachable" | "settings") =>
-	failure === "refused"
-		? "The agent host wouldn't start this run. The model may not be available to your keys."
-		: failure === "settings"
-			? "The project's environment or secrets aren't on the agent host any more. Check the project's settings, then try again."
-			: "The agents' host could not be reached. Try again in a moment."
-
 /**
  * What the screen hears from a session: the feed's items, that the feed broke and is being
  * asked for less often (said once, however long it stays broken), or that it is back.
