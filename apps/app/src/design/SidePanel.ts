@@ -1,0 +1,302 @@
+import type { CanvasVersion } from "@kira/board/Designs"
+import { Effect } from "effect"
+import { Component, Mount } from "effect/ui"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { text } from "../text.stylex.ts"
+import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
+import { Input } from "../ui/uicontext/components/FormControls.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
+import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { labelOf } from "./Layers.ts"
+import { treeDrag } from "./LayerTree.ts"
+import type { TreeDrop } from "./LayerTree.ts"
+import { shortWhen, side } from "./SideRows.ts"
+import type { Layer } from "./Stage.ts"
+
+// The design page's side: its pages, the layers of the page shown as a tree, and the versions
+// kept. It draws what it is given and says what was asked of it; the page decides what happens.
+
+/** A field that appears to be typed in takes the caret, with what it holds selected. */
+const FocusName = Mount.make("DesignPage.FocusName", {}, (node: HTMLInputElement) =>
+	Effect.sync(() => {
+		node.focus({ preventScroll: true })
+		node.select()
+	}).pipe(Effect.as(Component.noop)),
+)
+
+const ICON_OF = { frame: "panel", text: "type", image: "image", vector: "pencil" } as const
+
+/** How many versions the side lists: the newest. */
+const SHOWN_VERSIONS = 12
+
+/** The side's own styles; the page borrows a row's for its zoom label. */
+export const panel = stylex.create({
+	side: {
+		width: 232,
+		flexShrink: 0,
+		display: "flex",
+		flexDirection: "column",
+		gap: 12,
+		padding: 8,
+		overflow: "auto",
+		// what it hides off to the side scrolls and clips with it, as the inspector's does
+		position: "relative",
+		borderInlineEndWidth: 1,
+		borderInlineEndStyle: "solid",
+		borderInlineEndColor: color.line,
+	},
+	versions: { marginBlockStart: "auto" },
+	headed: { display: "flex", alignItems: "center", justifyContent: "space-between" },
+	row: {
+		display: "flex",
+		alignItems: "center",
+		gap: 6,
+		width: "100%",
+		minHeight: 28,
+		paddingInline: 8,
+		borderWidth: 0,
+		borderRadius: 6,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		color: color.fg,
+		fontSize: text.base,
+		textAlign: "start",
+		cursor: "pointer",
+	},
+	current: { backgroundColor: color.selected },
+	rowLine: { position: "relative", display: "flex", alignItems: "center" },
+	faded: { opacity: 0.5 },
+	// a layer that links somewhere when presented: a quiet mark after its name
+	linked: { display: "inline-flex", flexShrink: 0, color: color.muted },
+	talked: {
+		color: color.muted,
+		fontSize: text.base,
+		marginInlineStart: "auto",
+		paddingInlineEnd: 4,
+	},
+	rename: { flex: 1, minWidth: 0, height: 26, fontSize: text.base },
+	flag: {
+		display: "grid",
+		placeItems: "center",
+		flexShrink: 0,
+		width: 22,
+		height: 22,
+		padding: 0,
+		borderWidth: 0,
+		borderRadius: 4,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		color: color.muted,
+		cursor: "pointer",
+		opacity: {
+			default: 0,
+			":focus-visible": 1,
+			[stylex.when.ancestor(":hover")]: {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": 1,
+			},
+			"@media (hover: none)": 1,
+		},
+	},
+	flagOn: { opacity: 1, color: color.fg },
+	inner: { paddingInlineStart: 14 },
+	none: { margin: 0, paddingInline: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
+})
+
+/** What the side says was asked of it. */
+interface SidePanelTo<M> {
+	readonly pageAdded: () => M
+	readonly pagePicked: (page: string) => M
+	readonly picked: (layer: string, shift: boolean) => M
+	/** a row's name is to be typed over; null when that is given up */
+	readonly renaming: (layer: string | null) => M
+	readonly renamed: (layer: string, name: string) => M
+	readonly flagged: (layer: string, slot: "hidden" | "locked") => M
+	readonly dropped: (drop: TreeDrop) => M
+	readonly versionPicked: (mark: number) => M
+	/** a key the rows don't answer */
+	readonly idle: () => M
+}
+
+export const SidePanel = <M, R = never>(
+	h: Html.H<M>,
+	options: {
+		readonly locked: boolean
+		readonly pages: ReadonlyArray<{ readonly id: string; readonly name: string }>
+		/** the page shown */
+		readonly page: string | undefined
+		/** the shown page's top frames, and what is inside a frame, back to front */
+		readonly tops: ReadonlyArray<Layer>
+		readonly inside: (frame: string) => ReadonlyArray<Layer>
+		readonly selected: string | null
+		/** the layers picked beside the selected one */
+		readonly also: ReadonlySet<string>
+		/** the layer whose name is being typed over */
+		readonly renaming: string | null
+		readonly versions: ReadonlyArray<CanvasVersion>
+		/** who made a version, by name */
+		readonly byOf: (by: string) => string
+		/** the frame a layer links to, while it is one on a page */
+		readonly linkedTo: (layer: Layer) => Layer | undefined
+		/** how many open comments are on a layer */
+		readonly talkedOf: (layer: Layer) => number
+		/** what goes under the versions */
+		readonly after: View.Content<M, R>
+		readonly to: SidePanelTo<M>
+	},
+) => {
+	const { locked, pages, tops, inside, versions, byOf, linkedTo, talkedOf, to } = options
+	const also = options.also
+	// a row's own switches: shown while it is pointed at, and always when they are on
+	const flagButton = (layer: Layer, slot: "hidden" | "locked") =>
+		h.button
+			.attrs({
+				type: "button",
+				"aria-label": `${slot === "hidden" ? (layer.hidden ? "Show" : "Hide") : layer.locked ? "Unlock" : "Lock"} ${labelOf(layer)}`,
+				"aria-pressed": layer[slot] ? "true" : "false",
+				disabled: locked ? "" : undefined,
+				...sx(panel.flag, layer[slot] && panel.flagOn),
+			})
+			.on("click", to.flagged(layer.id, slot))
+			.children(FrameIcon(h, slot === "hidden" ? (layer.hidden ? "eyeOff" : "eye") : "lock", 13))
+	const rows = (layer: Layer, depth: number): ReadonlyArray<View.Content<M>> => [
+		h.li.key(layer.id).children(
+			h.div.attrs(sx(panel.rowLine, stylex.defaultMarker())).children(
+				options.renaming === layer.id
+					? Input(h, { style: panel.rename })
+							.key(`rename:${layer.id}`)
+							.attrs({ "aria-label": "Layer name", maxlength: "200" })
+							.value(layer.name)
+							.onMount(FocusName())
+							.on("change", ({ value }) => to.renamed(layer.id, value))
+							.on("keydown", ({ key }) => (key === "Escape" ? to.renaming(null) : to.idle()))
+					: h.button
+							.attrs({
+								type: "button",
+								"aria-pressed": layer.id === options.selected ? "true" : "false",
+								"data-row": layer.id,
+								"data-kind": layer.kind,
+								...sx(
+									panel.row,
+									depth > 0 && panel.inner,
+									(layer.id === options.selected || also.has(layer.id)) && panel.current,
+									layer.hidden && panel.faded,
+								),
+							})
+							.on("click", ({ shift }) => to.picked(layer.id, shift))
+							.on("dblclick", to.renaming(layer.id))
+							// as a file is renamed: F2 on its row
+							.on("keydown", ({ key }) => (key === "F2" ? to.renaming(layer.id) : to.idle()))
+							.children(
+								FrameIcon(
+									h,
+									layer.component
+										? "component"
+										: layer.master === null
+											? ICON_OF[layer.kind]
+											: "instance",
+								),
+								h.span.attrs(sx(side.name)).children(labelOf(layer)),
+								linkedTo(layer) !== undefined &&
+									h.span
+										.attrs({
+											role: "img",
+											"aria-label": `Links to ${labelOf(linkedTo(layer) ?? layer)}`,
+											title: `Links to ${labelOf(linkedTo(layer) ?? layer)}`,
+											...sx(panel.linked),
+										})
+										.children(FrameIcon(h, "link", 13)),
+								talkedOf(layer) > 0 &&
+									h.span
+										.attrs({
+											"aria-label": `${talkedOf(layer)} open ${talkedOf(layer) === 1 ? "comment" : "comments"}`,
+											...sx(panel.talked),
+										})
+										.children(String(talkedOf(layer))),
+							),
+				flagButton(layer, "locked"),
+				flagButton(layer, "hidden"),
+			),
+			layer.kind === "frame" &&
+				inside(layer.id).length > 0 &&
+				h.ul.attrs(sx(side.list, panel.inner)).children(
+					// the front layer first, as a stack is read
+					inside(layer.id)
+						.toReversed()
+						.flatMap((each) => rows(each, depth + 1)),
+				),
+		),
+	]
+
+	return h.aside.attrs({ "aria-label": "Pages and layers", ...sx(panel.side) }).children(
+		h.section.attrs({ "aria-label": "Pages" }).children(
+			h.div
+				.attrs(sx(panel.headed))
+				.children(
+					h.h2.attrs(sx(side.heading)).children("Pages"),
+					!locked &&
+						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+							.attrs({ "aria-label": "Add a page" })
+							.on("click", to.pageAdded())
+							.children(FrameIcon(h, "plus")),
+				),
+			h.ul.attrs(sx(side.list)).children(
+				pages.map((each) =>
+					h.li.key(each.id).children(
+						h.button
+							.attrs({
+								type: "button",
+								"aria-current": each.id === options.page ? "page" : undefined,
+								...sx(panel.row, each.id === options.page && panel.current),
+							})
+							.on("click", to.pagePicked(each.id))
+							.children(h.span.attrs(sx(side.name)).children(each.name)),
+					),
+				),
+			),
+		),
+		h.section.attrs({ "aria-label": "Layers" }).children(
+			h.h2.attrs(sx(side.heading)).children("Layers"),
+			tops.length === 0
+				? h.p.attrs(sx(panel.none)).children("No layers on this page.")
+				: h.ul
+						.attrs(sx(side.list))
+						.onMount(treeDrag(to.dropped))
+						.children(tops.toReversed().flatMap((layer) => rows(layer, 0))),
+		),
+		versions.length > 1 &&
+			h.section.attrs({ "aria-label": "Versions", ...sx(panel.versions) }).children(
+				h.h2.attrs(sx(side.heading)).children("Versions"),
+				h.ul.attrs(sx(side.list)).children(
+					versions.slice(0, SHOWN_VERSIONS).map((version) =>
+						h.li
+							.key(String(version.mark))
+							.attrs(sx(side.row))
+							.children(
+								// when, and under it who: each whole, however narrow the side
+								h.span
+									.attrs({
+										title: `${byOf(version.by)} · ${new Date(version.at).toLocaleString()}`,
+										...sx(side.rowText),
+									})
+									.children(
+										h.span.attrs(sx(side.name)).children(shortWhen(version.at)),
+										h.span.attrs(sx(side.name, side.rowBy)).children(byOf(version.by)),
+									),
+								version.shown
+									? h.span.attrs(sx(side.rowEnd)).children("Shown")
+									: !locked &&
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.attrs({
+													"aria-label": `Bring back the version of ${shortWhen(version.at)}`,
+												})
+												.on("click", to.versionPicked(version.mark))
+												.children("Bring back"),
+							),
+					),
+				),
+			),
+		options.after,
+	)
+}
