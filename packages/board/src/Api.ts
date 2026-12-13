@@ -1368,6 +1368,8 @@ export class AutomationGet extends Rpc.make("AutomationGet", {
 		queueMatching: Schema.NullOr(Schema.Int).pipe(
 			Schema.withDecodingDefaultKey(Effect.succeed(null)),
 		),
+		/** why it is off, when it turned itself off: what it told its person; null otherwise */
+		offWhy: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	error: Refused,
 }) {}

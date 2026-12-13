@@ -62,6 +62,7 @@ export const draftAsk = (automation: {
 		`Read AutomationSaveDraft with describe, and the automation with get, then save the whole definition as a new draft with was = ${automation.was}. If it's refused because a newer version was saved, read it again and save on top of that one.`,
 		"A step sees nothing of the steps before it unless you pass it on: put {{nodes.<step id>.output}} in a later step's prompt for what that step gave back.",
 		"Give it a budget in cents that a run can live within: a run that spends more is stopped, so 0 stops every run. About 25 cents for each agent step is plenty unless I said otherwise.",
+		"Do anything in Kira, such as posting a message or changing an issue, in an agent step: you act in Kira. Tool steps call connected apps, which Kira doesn't hold yet. If what I asked for can't be said, such as a condition its trigger can't check, tell me rather than leaving it out.",
 		"Don't turn it on: I read it and turn it on myself. Tell me in a few lines what you drafted and anything you couldn't.",
 	].join("\n")
 
@@ -133,7 +134,8 @@ export const PlainWordsDraft = Html.component({
 				if (chat === null) {
 					return $.evolve({ asked: ended(error), naming: null })
 				}
-				const started = $.evolve({ asked: IDLE, chat, words: "", naming: null })
+				// what was asked stays in the box, beside the chat drafting it
+				const started = $.evolve({ asked: IDLE, chat, naming: null })
 				const naming = $.model.naming
 				// named once its chat has started; if someone named it meanwhile, theirs stands
 				return naming === null || naming === ""

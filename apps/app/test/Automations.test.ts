@@ -6,7 +6,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { AutomationPage, cronWords } from "../src/AutomationPage.ts"
+import { AutomationPage, cronWords, stepWords, triggerWords } from "../src/AutomationPage.ts"
 import { hookAddress } from "../src/kira/Automations.ts"
 import { AutomationsPage, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
 import { draftAsk, draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
@@ -304,6 +304,10 @@ describe("an automation's page", () => {
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("Max is drafting it.")).toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: "Open the chat" })).toExist()
+			// what was asked stays, beside the chat drafting it
+			yield* page
+				.expect(HtmlLocator.label("What it should do"))
+				.toHaveValue("post yesterday's new issues at 9.")
 			const chats = board.hosted.chats(HELPER, BEA)
 			assert.strictEqual(chats.length, 1)
 			// an untitled one is named from the person's own words
@@ -325,6 +329,24 @@ describe("an automation's page", () => {
 						"Its budget is 0¢, so a run that spends anything is stopped. Give it one in a new draft.",
 					),
 				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: the host refused one, it turned itself off at once, and the page said only "Off"
+	it("says why it is off when it turned itself off", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			made.automations.unsendable("a1", [{ step: "post", why: "It was refused." }], 6)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.expect(Locator.text("Off")).toExist()
+			yield* page
+				.expect(Locator.text("It turned itself off. Checkfu cannot run it: post: It was refused."))
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -641,6 +663,37 @@ describe("an automation's words", () => {
 		const ask = draftAsk({ id: "a1", title: "Morning summary", was: 0, words: "Post the list." })
 		assert.include(ask, "{{nodes.<step id>.output}}")
 		assert.include(ask, "0 stops every run")
+	})
+
+	it("asks the drafting bot to act in Kira from an agent step, and to say what it can't", () => {
+		const ask = draftAsk({ id: "a1", title: "Bugs", was: 0, words: "Reply to bugs." })
+		assert.include(ask, "in an agent step")
+		assert.include(ask, "tell me rather than leaving it out")
+	})
+
+	// SEEN: "When a issue changes" for a trigger waiting on a label, and "kira · act" for a post
+	it("says every condition a trigger holds, and what a step does and where", () => {
+		assert.strictEqual(
+			triggerWords({ kind: "event", on: "issue", fields: { labels: "bug", done: false } }),
+			'When an issue is added or changes, and its labels is "bug" and done is no',
+		)
+		assert.strictEqual(
+			triggerWords({ kind: "event", on: "doc", project: "p1" }),
+			"When a doc is added or changes in a project",
+		)
+		assert.strictEqual(
+			stepWords({
+				kind: "tool",
+				connection: "kira",
+				tool: "act",
+				input: {
+					command: "MessagePost",
+					input: { channel: "general", body: "{{nodes.a.output}}" },
+				},
+				next: null,
+			}),
+			"kira · act · command MessagePost, channel general, body {{nodes.a.output}}",
+		)
 	})
 
 	it("says the bot is drafting it until a newer version is saved, then says which", () => {
