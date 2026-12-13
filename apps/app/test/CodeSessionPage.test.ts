@@ -270,7 +270,9 @@ describe("A hosted session's page", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Mark reviewed" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Undo" })).toExist()
-			yield* page.expect(HtmlLocator.role("status", { name: "Ended" })).toHaveText(/· Reviewed/u)
+			yield* page
+				.expect(HtmlLocator.role("status", { name: "Ended" }))
+				.toHaveText(/stays here\. Start a new sessionReviewedUndo$/u)
 			assert.isTrue(board.code.get("code_one")?.reviewed)
 			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Mark reviewed" })).toExist()
