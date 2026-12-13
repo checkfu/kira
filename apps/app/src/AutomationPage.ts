@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { AskedSaid, BUSY, ended, IDLE, withoutFailure } from "./Asked.ts"
 import type { AutomationVersion, Cause, Definition, Step, Trigger } from "@kira/board/Automations"
 import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
 import {
@@ -254,34 +255,12 @@ const retryWords = (triggerKey: string) =>
 		? `Retry of #${triggerKey.slice(triggerKey.lastIndexOf(".") + 1)} · `
 		: ""
 
-/**
- * What was last asked of the board from this page, one state at a time: nothing; an ask on its
- * way, which holds every button; one that did not happen, with why; or one that did and has
- * something to say ("Queued run 4."). The next ask takes down what the last one came to.
- */
-const Asked = Schema.Union([
-	Schema.TaggedStruct("Idle", {}),
-	Schema.TaggedStruct("Busy", {}),
-	Schema.TaggedStruct("Failed", { text: Schema.String }),
-	Schema.TaggedStruct("Said", { text: Schema.String }),
-])
-type Asked = typeof Asked.Type
-
-const IDLE: Asked = { _tag: "Idle" }
-const BUSY: Asked = { _tag: "Busy" }
-
-/** How an ask that says nothing when it works ended: done, or not, with why. */
-const ended = (error: string | null): Asked =>
-	error === null ? IDLE : { _tag: "Failed", text: error }
-
-/** The editor opening or shutting takes down a failure, and nothing else. */
-const withoutFailure = (asked: Asked): Asked => (asked._tag === "Failed" ? IDLE : asked)
-
 export const AutomationPage = Html.component({
 	name: "AutomationPage",
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
-		asked: Asked,
+		/** what was last asked of the board from here; the next ask takes down what the last came to */
+		asked: AskedSaid,
 		/** the policies picked here, over each step's starting one */
 		picked: Schema.Record(Schema.String, Policy),
 		/** the definition being written, as text; null when not editing */

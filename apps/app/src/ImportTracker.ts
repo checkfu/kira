@@ -1,4 +1,5 @@
 import { Command, Subscription, UiSchema } from "effect/ui"
+import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "./Asked.ts"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema, Stream } from "effect"
@@ -124,8 +125,8 @@ export const ImportTracker = Html.component({
 		/** for GitHub: the repositories, owner/name, one or more */
 		repos: Schema.String,
 		key: Schema.String,
-		busy: Schema.Boolean,
-		error: Schema.NullOr(Schema.String),
+		/** what was last asked about an import: on its way, or why it did not happen */
+		asked: Asked,
 		/** the person's picks over the defaults: who each person there is here */
 		picks: Schema.Record(Schema.String, Schema.String),
 		ticked: Schema.Array(Schema.String),
@@ -140,8 +141,7 @@ export const ImportTracker = Html.component({
 		source: "tracker" as const,
 		repos: "",
 		key: "",
-		busy: false,
-		error: null,
+		asked: IDLE,
 		picks: {},
 		ticked: [],
 	}),
@@ -157,24 +157,24 @@ export const ImportTracker = Html.component({
 				ImportTrackerMessage.Settled({ error: failureText(failure) }),
 		})
 		return ImportTrackerMessage.match(message, {
-			ChoseSource: ({ source }) => $.evolve({ source, key: "", error: null }),
-			TypedRepos: ({ repos }) => $.evolve({ repos, error: null }),
+			ChoseSource: ({ source }) => $.evolve({ source, key: "", asked: withoutFailure }),
+			TypedRepos: ({ repos }) => $.evolve({ repos, asked: withoutFailure }),
 			PickedExport: ({ file }) =>
-				$.model.busy
+				isBusy($.model.asked)
 					? $.model
-					: $.evolve({ busy: true, error: null }).run(
+					: $.evolve({ asked: BUSY }).run(
 							StartExportImport.make({
 								file,
 								source: $.model.source === "chat" ? "chat" : "workspace",
 							}).pipe(Command.map(({ error }) => ImportTrackerMessage.Started({ error }))),
 						),
-			TypedKey: ({ key }) => $.evolve({ key, error: null }),
+			TypedKey: ({ key }) => $.evolve({ key, asked: withoutFailure }),
 			ClickedStart: () => {
 				const github = $.model.source === "github"
-				if ($.model.busy || !startable($.model)) {
+				if (isBusy($.model.asked) || !startable($.model)) {
 					return $.model
 				}
-				return $.evolve({ busy: true, error: null }).run(
+				return $.evolve({ asked: BUSY }).run(
 					StartImport.make(
 						github
 							? { source: "github", key: githubKey(reposIn($.model.repos), $.model.key) }
@@ -185,8 +185,8 @@ export const ImportTracker = Html.component({
 			// the key leaves the page as soon as the workspace answers, whatever it says
 			Started: ({ error }) =>
 				error === null
-					? $.evolve({ busy: false, key: "", repos: "", error: null, picks: {}, ticked: [] })
-					: $.evolve({ busy: false, key: "", error }),
+					? $.evolve({ asked: IDLE, key: "", repos: "", picks: {}, ticked: [] })
+					: $.evolve({ asked: ended(error), key: "" }),
 			PickedPerson: ({ id, email }) => $.evolve({ picks: { ...$.model.picks, [id]: email } }),
 			ToggledPrivate: ({ id, on }) =>
 				$.evolve({
@@ -198,7 +198,7 @@ export const ImportTracker = Html.component({
 				const open = Option.getOrUndefined(AsyncResult.value($.queries.imports))?.find(
 					(each) => each.id === id,
 				)
-				if (open === undefined || $.model.busy) {
+				if (open === undefined || isBusy($.model.asked)) {
 					return $.model
 				}
 				const members = peopleOf($.queries.people).filter((each) => each.state !== "removed")
@@ -208,13 +208,12 @@ export const ImportTracker = Html.component({
 						return [each.id, picked === CONTACT ? null : picked]
 					}),
 				)
-				return $.evolve({ busy: true, error: null }).run(
+				return $.evolve({ asked: BUSY }).run(
 					ConfirmImport.make({ id, people, ticked: $.model.ticked }).pipe(settled),
 				)
 			},
-			ClickedStop: ({ id }) =>
-				$.evolve({ busy: true, error: null }).run(StopImport.make({ id }).pipe(settled)),
-			Settled: ({ error }) => $.evolve({ busy: false, error }),
+			ClickedStop: ({ id }) => $.evolve({ asked: BUSY }).run(StopImport.make({ id }).pipe(settled)),
+			Settled: ({ error }) => $.evolve({ asked: ended(error) }),
 			Refreshed: () => $.model,
 			Watched: () => {
 				const open = Option.getOrUndefined(AsyncResult.value($.queries.imports))?.some(isOpen)
@@ -227,13 +226,15 @@ export const ImportTracker = Html.component({
 		})
 	},
 	view: (h, model) => {
+		const busy = isBusy(model.asked)
+		const failed = failureOf(model.asked)
 		const imports = Option.getOrUndefined(AsyncResult.value(h.queries.imports))
 		const members = peopleOf(h.queries.people).filter((each) => each.state === "active")
 		const open = imports?.find(isOpen)
 		const past = (imports ?? []).filter((each) => !isOpen(each))
 		const stop = (id: string) =>
 			Button(h, { size: "sm", emphasis: "ghost" })
-				.attrs({ disabled: model.busy ? "" : undefined })
+				.attrs({ disabled: busy ? "" : undefined })
 				.on("click", ImportTrackerMessage.ClickedStop({ id }))
 				.children("Stop")
 		const github = model.source === "github"
@@ -254,12 +255,12 @@ export const ImportTracker = Html.component({
 					label: chat ? "Chat export" : "Docs export",
 					accept: { types: [".zip", "application/zip"], typeLabel: "ZIP" },
 					value: [],
-					placeholder: model.busy
+					placeholder: busy
 						? "Sending it up…"
 						: chat
 							? "Drop a chat export, or pick one"
 							: "Drop a docs export, or pick one",
-					disabled: model.busy,
+					disabled: busy,
 				},
 				onEmit: only({
 					RequestedPick: ({ files }) => {
@@ -313,7 +314,7 @@ export const ImportTracker = Html.component({
 											placeholder: "owner/name, owner/other",
 											autocomplete: "off",
 											spellcheck: "false",
-											readonly: model.busy ? "" : undefined,
+											readonly: busy ? "" : undefined,
 										})
 										.value(model.repos)
 										.on("input", ({ value }) => ImportTrackerMessage.TypedRepos({ repos: value })),
@@ -325,13 +326,13 @@ export const ImportTracker = Html.component({
 										placeholder: github ? "Token (private only)" : "API key",
 										autocomplete: "off",
 										spellcheck: "false",
-										readonly: model.busy ? "" : undefined,
+										readonly: busy ? "" : undefined,
 									})
 									.value(model.key)
 									.on("input", ({ value }) => ImportTrackerMessage.TypedKey({ key: value })),
 								Button(h, { size: "sm", emphasis: "outline", type: "submit" })
-									.attrs({ disabled: model.busy || !startable(model) ? "" : undefined })
-									.children(model.busy ? "Starting…" : "Start"),
+									.attrs({ disabled: busy || !startable(model) ? "" : undefined })
+									.children(busy ? "Starting…" : "Start"),
 							),
 				]
 			}
@@ -416,7 +417,7 @@ export const ImportTracker = Html.component({
 					),
 				h.div.attrs(sx(styles.row)).children(
 					Button(h, { size: "sm", tone: "primary" })
-						.attrs({ disabled: model.busy ? "" : undefined })
+						.attrs({ disabled: busy ? "" : undefined })
 						.on("click", ImportTrackerMessage.ClickedConfirm({ id: open.id }))
 						.children("Import"),
 					stop(open.id),
@@ -426,7 +427,7 @@ export const ImportTracker = Html.component({
 		return h.div.attrs(sx(styles.root)).children(
 			h.h3.attrs(sx(styles.heading)).children("From another tracker"),
 			...openView(),
-			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 			past.length > 0 &&
 				h.div.attrs(sx(styles.root)).children(
 					h.h3.attrs(sx(styles.heading)).children("Past imports"),

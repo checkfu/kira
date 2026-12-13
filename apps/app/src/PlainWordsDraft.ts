@@ -1,4 +1,5 @@
 import type { HostedBot } from "@kira/board/HostedBots"
+import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
@@ -60,15 +61,15 @@ export const PlainWordsDraft = Html.component({
 		words: Schema.String,
 		/** the bot picked; null for the first one */
 		bot: Schema.NullOr(Schema.String),
-		busy: Schema.Boolean,
+		/** starting the chat: on its way, or why it did not start */
+		asked: Asked,
 		/** the chat drafting it, once started */
 		chat: Schema.NullOr(Schema.String),
-		error: Schema.NullOr(Schema.String),
 	}),
 	message: PlainWordsMessage,
 	queries: { bots: { query: HostedBots, args: () => ({}) } },
 }).make({
-	init: () => ({ words: "", bot: null, busy: false, chat: null, error: null }),
+	init: () => ({ words: "", bot: null, asked: IDLE, chat: null }),
 	update: ($, message) =>
 		PlainWordsMessage.match(message, {
 			Typed: ({ value }) => $.evolve({ words: value }),
@@ -76,10 +77,10 @@ export const PlainWordsDraft = Html.component({
 			Clicked: () => {
 				const bots = draftingBots(Option.getOrElse(AsyncResult.value($.queries.bots), () => []))
 				const bot = bots.find((each) => each.id === $.model.bot) ?? bots[0]
-				if (bot === undefined || $.model.words.trim() === "" || $.model.busy) {
+				if (bot === undefined || $.model.words.trim() === "" || isBusy($.model.asked)) {
 					return $.model
 				}
-				return $.evolve({ busy: true, error: null }).run(
+				return $.evolve({ asked: BUSY }).run(
 					StartBotChat.make({
 						bot: bot.id,
 						text: draftAsk({
@@ -99,10 +100,11 @@ export const PlainWordsDraft = Html.component({
 			},
 			Started: ({ chat, error }) =>
 				chat === null
-					? $.evolve({ busy: false, error })
-					: $.evolve({ busy: false, chat, words: "", error: null }),
+					? $.evolve({ asked: ended(error) })
+					: $.evolve({ asked: IDLE, chat, words: "" }),
 		}),
 	view: (h, model) => {
+		const failed = failureOf(model.asked)
 		const bots = draftingBots(Option.getOrElse(AsyncResult.value(h.queries.bots), () => []))
 		const bot = bots.find((each) => each.id === model.bot) ?? bots[0]
 		return h.section.attrs({ "aria-labelledby": "plain-words", ...sx(styles.section) }).children(
@@ -116,7 +118,7 @@ export const PlainWordsDraft = Html.component({
 							.attrs({ href: botChatHref(model.chat), ...sx(styles.link) })
 							.children("Open the chat"),
 					),
-			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 			bots.length === 0
 				? h.p
 						.attrs(sx(styles.note))
@@ -150,7 +152,7 @@ export const PlainWordsDraft = Html.component({
 									),
 							Button(h, { size: "sm" })
 								.attrs({
-									disabled: model.busy || model.words.trim() === "" ? "" : undefined,
+									disabled: isBusy(model.asked) || model.words.trim() === "" ? "" : undefined,
 								})
 								.on("click", PlainWordsMessage.Clicked())
 								.children(`Draft it with ${bot?.name ?? "your bot"}`),

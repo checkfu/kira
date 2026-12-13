@@ -1,4 +1,5 @@
 import type { HostedBot } from "@kira/board/HostedBots"
+import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { BOT_INSTRUCTIONS_MOST } from "@kira/board/HostedBots"
 import { Command, Head, Router, UiSchema } from "effect/ui"
@@ -92,8 +93,8 @@ export const Yours = Html.component({
 		instructions: Schema.String,
 		/** "" is the host's first */
 		model: Schema.String,
-		making: Schema.Boolean,
-		error: Schema.NullOr(Schema.String),
+		/** making a bot: on its way, or why it was not made */
+		asked: Asked,
 	}),
 	message: YoursMessage,
 	queries: {
@@ -106,8 +107,7 @@ export const Yours = Html.component({
 		mark: MARKS[0] ?? "🤖",
 		instructions: "",
 		model: "",
-		making: false,
-		error: null,
+		asked: IDLE,
 	}),
 	head: () => [Head.title("Your bots")],
 	update: ($, message) =>
@@ -117,9 +117,9 @@ export const Yours = Html.component({
 			TypedInstructions: ({ value }) => $.evolve({ instructions: value }),
 			PickedModel: ({ value }) => $.evolve({ model: value }),
 			ClickedMake: () =>
-				$.model.making || $.model.name.trim() === ""
+				isBusy($.model.asked) || $.model.name.trim() === ""
 					? $.model
-					: $.evolve({ making: true, error: null }).run(
+					: $.evolve({ asked: BUSY }).run(
 							MakeHostedBot.make({
 								name: $.model.name.trim(),
 								emoji: $.model.mark,
@@ -135,8 +135,8 @@ export const Yours = Html.component({
 						),
 			Made: ({ id, error }) =>
 				id === null
-					? $.evolve({ making: false, error })
-					: $.evolve({ making: false, name: "", instructions: "" }).run(
+					? $.evolve({ asked: ended(error) })
+					: $.evolve({ asked: IDLE, name: "", instructions: "" }).run(
 							Router.push(AppRoute, AppRoute.HostedBot({ params: { id } })).pipe(
 								Command.as(YoursMessage.Navigated()),
 							),
@@ -144,6 +144,8 @@ export const Yours = Html.component({
 			Navigated: () => $.model,
 		}),
 	view: (h, model) => {
+		const making = isBusy(model.asked)
+		const failed = failureOf(model.asked)
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
 		const form = h.form
@@ -217,14 +219,14 @@ export const Yours = Html.component({
 								),
 							),
 					),
-				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+				failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 				h.div.attrs(sx(styles.actions)).children(
 					Button(h, { size: "sm" })
 						.attrs({
 							type: "submit",
-							disabled: model.making || model.name.trim() === "" ? "" : undefined,
+							disabled: making || model.name.trim() === "" ? "" : undefined,
 						})
-						.children(model.making ? "Making…" : "Make bot"),
+						.children(making ? "Making…" : "Make bot"),
 				),
 			)
 		// the bots you have, by name: with any, they come before the form that makes another
