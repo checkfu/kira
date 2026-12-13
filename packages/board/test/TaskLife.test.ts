@@ -65,6 +65,8 @@ const NOT_MOVES = {
 	following: "a read",
 	codeWaiting: "a read",
 	codeHeard: "a followed coding session was heard of: nothing of a task",
+	runNow: "a chat starts now, as its person asked: its schedule is as it was",
+	history: "a read: the times it ran",
 	namedDue: "a read: when a bot that messages name may be woken",
 	wakeNamed: "a chat starts for a bot that messages name: nothing of a task",
 } as const

@@ -103,6 +103,11 @@ const heldBy = (sql: Sql) => ({
 		Schema.Struct({ id: Schema.String, person: Schema.String }),
 		"SELECT id, owner AS person FROM code_sessions WHERE bot IS NOT NULL",
 	),
+	tasks: rows(
+		sql,
+		Schema.Struct({ id: Schema.String, person: Schema.String }),
+		"SELECT id, person FROM bot_tasks",
+	),
 	connections: idsOf(sql, "connections"),
 	errors: idsOf(sql, "error_groups"),
 	dashboards: idsOf(sql, "dashboards"),
@@ -169,6 +174,11 @@ const readsOf = (
 			held.hosted,
 			(bot) => `hosted_bots ${bot}`,
 			(bot) => api.BotTasks({ bot }, who),
+		),
+		BotTaskRuns: each(
+			held.tasks.filter((task) => task.person === me),
+			(task) => `bot_tasks ${task.id}`,
+			(task) => api.BotTaskRuns({ id: task.id }, who),
 		),
 		Pulse: [one("", api.Pulse(undefined, who))],
 		IssueList: [

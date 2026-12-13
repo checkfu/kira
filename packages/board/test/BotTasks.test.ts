@@ -125,6 +125,51 @@ describe("a bot's tasks", () => {
 		assert.strictEqual(b.tasks.nextDue(), null)
 	})
 
+	it("runs now when its person asks, a chat like any of its times, and its schedule is as it was", () => {
+		const b = board()
+		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
+		const at = MONDAY_8 + 10 * 60_000
+		const ran = b.tasks.runNow(TASK, person(ADA, at))
+		assert.deepStrictEqual(
+			[ran.runs, ran.lastChat, ran.nextAt],
+			[1, taskChatId(TASK, at), MONDAY_8 + HOUR],
+		)
+		// asked again in the same minute it is the same chat
+		assert.strictEqual(b.tasks.runNow(TASK, person(ADA, at + 5000)).runs, 1)
+		assert.deepStrictEqual(
+			b.hosted.unstarted(5).map((each) => each.first),
+			["What's due today?"],
+		)
+		// its person hears the answer, as at its own time
+		b.hosted.attach(ran.lastChat ?? "", "sesn_now", at + 5)
+		assert.deepStrictEqual(
+			b.tasks.unheard().map((each) => each.run),
+			["sesn_now"],
+		)
+		// its own time still comes
+		assert.deepStrictEqual(b.tasks.due(MONDAY_8 + HOUR), [taskChatId(TASK, MONDAY_8 + HOUR)])
+		// its person's only, on a screen: not someone else, not the bot itself, not while paused
+		refused("NotYours", () => b.tasks.runNow(TASK, person(BOB, at)))
+		refused("PeopleOnly", () => b.tasks.runNow(TASK, actorOf(ADA, MAX, "mcp", at)))
+		b.bots.set(MAX, "paused", true, person(ADA, at))
+		refused("BadInput", () => b.tasks.runNow(TASK, person(ADA, at + 2 * HOUR)))
+	})
+
+	it("keeps the times it ran, newest first, each saying how it went", () => {
+		const b = board()
+		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
+		assert.deepStrictEqual(b.tasks.history(TASK, person(ADA, MONDAY_8)), [])
+		const [first = ""] = b.tasks.due(MONDAY_8 + HOUR)
+		b.hosted.attach(first, "sesn_1", MONDAY_8 + HOUR + 5)
+		b.tasks.told(first, "Nothing is due.", MONDAY_8 + HOUR + 60)
+		const second = b.tasks.runNow(TASK, person(ADA, MONDAY_8 + 2 * HOUR)).lastChat ?? ""
+		assert.deepStrictEqual(b.tasks.history(TASK, person(ADA, MONDAY_8 + 3 * HOUR)), [
+			{ chat: second, at: MONDAY_8 + 2 * HOUR, state: "waiting" },
+			{ chat: first, at: MONDAY_8 + HOUR + 0, state: "answered" },
+		])
+		refused("NotYours", () => b.tasks.history(TASK, person(BOB, MONDAY_8)))
+	})
+
 	it("tells its person what the bot said, once, until they mark it done", () => {
 		const b = board()
 		b.tasks.add(MORNINGS, person(ADA, MONDAY_8))
@@ -199,13 +244,23 @@ describe("a bot named in Kira's chat", () => {
 		assert.isAtMost(b.tasks.namedDue(MONDAY_8) ?? Infinity, MONDAY_8)
 		const [chat] = b.tasks.wakeNamed(MONDAY_8)
 		assert.strictEqual(chat, namedChatId(MAX, MONDAY_8))
-		// started as any chat is, for its person, with Kira's words; nothing waits for their inbox
+		// started as any chat is, for its person, with Kira's words
 		const [waiting] = b.hosted.unstarted(5)
 		assert.deepStrictEqual(
 			[waiting?.chat.id, waiting?.chat.person, waiting?.first],
 			[chat, ADA, NAMED_PROMPT],
 		)
+		// Kira listens for it to finish, so the chat comes to rest: it answered where it was named,
+		// so nothing goes to its person's inbox
+		assert.isTrue(b.tasks.listening())
+		b.hosted.attach(chat ?? "", "sesn_named", MONDAY_8 + 5)
+		b.tasks.told(chat ?? "", "Answered in the thread.", MONDAY_8 + 50)
+		assert.strictEqual(b.hosted.chat(chat ?? "")?.standing, "idle")
 		assert.isFalse(b.tasks.listening())
+		assert.deepStrictEqual(
+			b.notices.inbox(ADA).entries.filter((entry) => entry.subjectType === "bot"),
+			[],
+		)
 		// still unread, but it was woken for it: not again
 		assert.isNull(b.tasks.namedDue(MONDAY_8 + NAMED_APART))
 		assert.deepStrictEqual(b.tasks.wakeNamed(MONDAY_8 + NAMED_APART), [])

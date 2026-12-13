@@ -5,7 +5,7 @@ import { nextSlot, parseCron } from "./Cron.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
 import type { HostedBots } from "./HostedBots.ts"
 import type { Notices } from "./Notices.ts"
-import { emailOf } from "./People.ts"
+import { emailOf, personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
@@ -70,6 +70,21 @@ export const BotTask = Schema.Struct({
 	createdAt: Schema.Int,
 })
 export type BotTask = typeof BotTask.Type
+
+/** How a time a task ran went: its chat still waits for the bot, it answered, or it didn't start. */
+export const TaskRunState = Schema.Literals(["waiting", "answered", "failed"])
+export type TaskRunState = typeof TaskRunState.Type
+
+/** One time a task ran: the chat it started, and how that went. */
+export const TaskRun = Schema.Struct({
+	chat: Schema.String,
+	at: Schema.Int,
+	state: TaskRunState,
+})
+export type TaskRun = typeof TaskRun.Type
+
+/** How many of a task's latest runs its history shows. */
+export const TASK_RUNS_SHOWN = 10
 
 /** A coding session a bot started, that it waits on: told in its chat when the session stops. */
 export interface CodeFollow {
@@ -383,6 +398,76 @@ export const makeBotTasks = (
 				return after === undefined ? shownTask(before) : shownTask(after)
 			}),
 
+		/**
+		 * Runs a task now, for its person on a screen: a chat starts with its words as at its own
+		 * time, and they hear the answer in their inbox. Its schedule is as it was. Asked twice in
+		 * one minute it is the same chat.
+		 */
+		runNow: (id: string, actor: Actor): BotTask =>
+			sql.atomically(() => {
+				personOnly("ChatWithBot", actor)
+				const found = ownTask(id, actor)
+				const bot = hosted.get(found.bot)
+				if (bot === undefined || bot.state !== "ready") {
+					throw refusal("BadInput", "Its bot isn't ready yet.")
+				}
+				if (bot.paused) {
+					throw refusal("BadInput", `${bot.name} is paused: resume it to run its tasks.`)
+				}
+				const chat = taskChatId(found.id, actor.at)
+				const before = rows(
+					sql,
+					Schema.Struct({ one: Schema.Int }),
+					"SELECT 1 AS one FROM code_sessions WHERE id = ?",
+					chat,
+				).length
+				if (before === 0) {
+					sql.run(
+						`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, task, woken_at, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?, ?)`,
+						chat,
+						found.bot,
+						found.person,
+						titleOf(found.prompt),
+						found.prompt,
+						found.id,
+						actor.at,
+						actor.at,
+						actor.at,
+					)
+					sql.run(
+						"UPDATE bot_tasks SET runs = runs + 1, last_chat = ? WHERE id = ?",
+						chat,
+						found.id,
+					)
+					beat()
+				}
+				const after = task(id)
+				return shownTask(after ?? found)
+			}),
+
+		/** The latest times a task ran, newest first: each with its chat, to read what the bot said. */
+		history: (id: string, actor: Actor): ReadonlyArray<TaskRun> => {
+			ownTask(id, actor)
+			return rows(
+				sql,
+				Schema.Struct({
+					chat: Schema.String,
+					at: Schema.Int,
+					failure: Schema.NullOr(Schema.String),
+					wokenAt: Schema.NullOr(Schema.Int),
+				}),
+				`SELECT id AS chat, created_at AS at, failure, woken_at AS wokenAt FROM code_sessions
+				WHERE task = ? ORDER BY created_at DESC, id LIMIT ?`,
+				id,
+				TASK_RUNS_SHOWN,
+			).map(({ chat, at, failure, wokenAt }): TaskRun => ({
+				chat,
+				at,
+				state: failure !== null ? "failed" : wokenAt !== null ? "waiting" : "answered",
+			}))
+		},
+
 		/** Takes a task away. The chats it started stay. */
 		remove: (id: string, actor: Actor): void => {
 			ownTask(id, actor)
@@ -499,13 +584,14 @@ export const makeBotTasks = (
 					.map((each) => {
 						const chat = namedChatId(each.bot, each.latest)
 						sql.run(
-							`INSERT OR IGNORE INTO code_sessions (id, bot, owner, title, prompt, harness, named_at, created_at, updated_at)
-							VALUES (?, ?, ?, 'Named in chat', ?, 'pi', ?, ?, ?)`,
+							`INSERT OR IGNORE INTO code_sessions (id, bot, owner, title, prompt, harness, named_at, woken_at, created_at, updated_at)
+							VALUES (?, ?, ?, 'Named in chat', ?, 'pi', ?, ?, ?, ?)`,
 							chat,
 							each.bot,
 							each.person,
 							NAMED_PROMPT,
 							each.latest,
+							now,
 							now,
 							now,
 						)
@@ -547,8 +633,13 @@ export const makeBotTasks = (
 			sql.atomically(() => {
 				const [found] = rows(
 					sql,
-					Schema.Struct({ bot: BotId, person: Email, wokenAt: Schema.NullOr(Schema.Int) }),
-					"SELECT bot, owner AS person, woken_at AS wokenAt FROM code_sessions WHERE id = ? AND bot IS NOT NULL",
+					Schema.Struct({
+						bot: BotId,
+						person: Email,
+						wokenAt: Schema.NullOr(Schema.Int),
+						namedAt: Schema.NullOr(Schema.Int),
+					}),
+					"SELECT bot, owner AS person, woken_at AS wokenAt, named_at AS namedAt FROM code_sessions WHERE id = ? AND bot IS NOT NULL",
 					chat,
 				)
 				if (found === undefined || found.wokenAt === null) {
@@ -558,6 +649,10 @@ export const makeBotTasks = (
 					"UPDATE code_sessions SET told = 1, woken_at = NULL, standing = 'idle' WHERE id = ?",
 					chat,
 				)
+				// woken by a message that names it, it answered where it was named: nothing for the inbox
+				if (found.namedAt !== null) {
+					return
+				}
 				const text = (said ?? "").trim()
 				notices.fromBot(
 					{
