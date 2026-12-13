@@ -1,6 +1,11 @@
 import { assert, describe, it } from "vitest"
 import { DOC_BLOCKS } from "../src/DocBlocks.ts"
-import { blockShortcut, fromMarkdown, toMarkdown } from "../src/ui/uicontext/components/Blocks.ts"
+import {
+	blockShortcut,
+	fromMarkdown,
+	inlineShortcut,
+	toMarkdown,
+} from "../src/ui/uicontext/components/Blocks.ts"
 import type { BlockType } from "../src/ui/uicontext/components/Blocks.ts"
 
 // A doc's text is kept as markdown and edited as blocks. Whatever the editor may hold has to
@@ -96,5 +101,44 @@ describe("what typing makes in a doc", () => {
 	it("reads > as markdown does: a quote, which comes back as one", () => {
 		assert.strictEqual(typed("> "), "quote")
 		assert.strictEqual(typed("|> "), null)
+	})
+})
+
+/** What the line holds once its last letter is typed, and where the caret goes. */
+const typedLink = (line: string) => {
+	const edit = inlineShortcut([{ id: "b", type: "paragraph", content: [{ text: line }] }], {
+		block: "b",
+		offset: line.length,
+	})
+	return edit === null ? null : { content: edit.blocks[0]?.content, caret: edit.caret.offset }
+}
+
+describe("a link typed as markdown", () => {
+	it("becomes a link on its closing bracket, its words kept and the caret after them", () => {
+		assert.deepStrictEqual(typedLink("See [the plan](https://example.com/plan)"), {
+			content: [{ text: "See " }, { text: "the plan", href: "https://example.com/plan" }],
+			caret: 12,
+		})
+		assert.deepStrictEqual(typedLink("[home](/docs)")?.content, [{ text: "home", href: "/docs" }])
+	})
+
+	it("stays as typed when it isn't one a page may follow, or isn't a link at all", () => {
+		assert.strictEqual(typedLink("[run](javascript:alert(1))"), null)
+		assert.strictEqual(typedLink("[x](javascript:void)"), null)
+		assert.strictEqual(typedLink("![a picture](https://example.com/a.png)"), null)
+		assert.strictEqual(typedLink("[](https://example.com)"), null)
+		assert.strictEqual(typedLink("f(x)"), null)
+		assert.strictEqual(typedLink("[a] (b)"), null)
+	})
+
+	it("is kept by the doc as the same markdown", () => {
+		const edit = inlineShortcut(
+			[{ id: "b", type: "paragraph", content: [{ text: "[it](/docs)" }] }],
+			{
+				block: "b",
+				offset: 11,
+			},
+		)
+		assert.strictEqual(toMarkdown(edit?.blocks ?? []).trim(), "[it](/docs)")
 	})
 })
