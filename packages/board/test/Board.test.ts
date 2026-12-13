@@ -548,6 +548,21 @@ describe("searching everything", () => {
 		assert.deepStrictEqual(search("rollout", 1).docs.length, 1)
 		// a number names an issue, and no words name nothing
 		assert.deepStrictEqual([found("KIR-1"), found("  ")], [[], []])
+		// a word with letters and digits that is not this workspace's key is a word: a build, a
+		// quarter, a ticket somewhere else
+		docs.create({ id: "q3", title: "Q3 goals v2", text: "Ship build T88887." }, ada(36), "k7")
+		messages.post(
+			{ id: "m3", homeType: "doc", home: "q3", body: "Did T88887 pass?" },
+			ada(41),
+			"k8",
+		)
+		assert.deepStrictEqual([found("Q3"), found("T88887"), found("v2")], [["q3"], ["q3"], ["q3"]])
+		assert.deepStrictEqual(
+			search("T88887", 10).messages.map((message) => message.id),
+			["m3"],
+		)
+		// a bare number, and this workspace's own key whatever its case, still name an issue alone
+		assert.deepStrictEqual([found("88887"), found("kir-1")], [[], []])
 		// a comment on a doc says where it was made
 		assert.include(search("which", 10).messages[0], {
 			homeType: "doc",

@@ -235,6 +235,15 @@ export const numberIn = (text: string): number | undefined => {
 	return match?.[1] === undefined ? undefined : Number(match[1])
 }
 
+/** Whether a search names an issue here by its number: a bare number, or this workspace's own key. */
+export const namesAnIssueHere = (text: string, prefix: string): boolean => {
+	if (numberIn(text) === undefined) {
+		return false
+	}
+	const letters = /^([a-z]{1,5})-?\d/iu.exec(text.trim())?.[1]
+	return letters === undefined || letters.toUpperCase() === prefix.toUpperCase()
+}
+
 /** The workspace's own issue prefix, as its settings hold it. */
 export const prefixHere = (sql: Sql) =>
 	rows(
