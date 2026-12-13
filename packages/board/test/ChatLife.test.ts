@@ -1,0 +1,192 @@
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import type { Board } from "../src/Board.ts"
+import { chatLifeOf } from "../src/HostedBots.ts"
+import type { ChatLife } from "../src/HostedBots.ts"
+import { isRefused } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// A chat with a bot, as a table: every state against every move the board offers on a chat, and
+// where it lands or how it is refused. Each cell is what the board does, not what a test thinks
+// it should. A new state, or a new method on the board's bots, does not compile until it is
+// placed here.
+
+const ADA = "ada@example.com"
+const MAX = `agent_${"a".repeat(32)}`
+const CHAT = "chat_00000001"
+const ada = (at: number) => person(ADA, at)
+
+type State = ChatLife["_tag"]
+
+/** A chat brought to each state by the board's own moves. */
+const REACH = {
+	Starting: () => undefined,
+	NotStarted: ({ hosted }) => hosted.failChat(CHAT, "The host said no", 20),
+	Working: ({ hosted }) => hosted.attach(CHAT, "run_1", 20),
+	Waiting: ({ hosted }) => {
+		hosted.attach(CHAT, "run_1", 20)
+		hosted.stood(CHAT, "waiting", 21)
+	},
+	Resting: ({ hosted }) => {
+		hosted.attach(CHAT, "run_1", 20)
+		hosted.stood(CHAT, "idle", 21)
+	},
+} satisfies { readonly [Each in State]: (board: Board) => void }
+
+/** The moves that may change a chat's life, each made once on a chat in some state. */
+const MOVES = {
+	attach: ({ hosted }) => hosted.attach(CHAT, "run_2", 30),
+	failChat: ({ hosted }) => hosted.failChat(CHAT, "No again", 30),
+	retryChat: ({ hosted }) => hosted.retryChat(CHAT, ada(30)),
+	"stood working": ({ hosted }) => hosted.stood(CHAT, "working", 30),
+	"stood waiting": ({ hosted }) => hosted.stood(CHAT, "waiting", 30),
+	"stood idle": ({ hosted }) => hosted.stood(CHAT, "idle", 30),
+	touched: ({ hosted }) => hosted.touched(CHAT, 30),
+	"startChat again": ({ hosted }) =>
+		void hosted.startChat({ id: CHAT, bot: MAX, text: "Something else" }, ada(30)),
+} satisfies { readonly [name: string]: (board: Board) => void }
+type Move = keyof typeof MOVES
+
+/**
+ * Every method the board's bots have moves a chat's life and is in the table, or is here for not
+ * doing so. A new method fails to compile at `EVERY_METHOD` until it is put in one of the two.
+ */
+const MOVED_BY = ["attach", "failChat", "retryChat", "stood", "touched", "startChat"] as const
+const NOT_MOVES = {
+	get: "a read of a bot",
+	make: "makes a bot, not a chat",
+	edit: "changes a bot",
+	own: "a check that a bot is the caller's",
+	of: "a read: a person's bots",
+	work: "a read: the bots the host is behind on",
+	made: "the bot was made on the host: nothing of a chat",
+	heard: "the host has the bot's latest: nothing of a chat",
+	failed: "the bot could not be made on the host: nothing of a chat",
+	retry: "its person tries making the bot again: nothing of a chat",
+	byKey: "a read: whose key this is",
+	chat: "a read of a chat",
+	zoneOf: "a read: where a person's clock is",
+	chats: "a read",
+	ownChat: "a read of the caller's chat",
+	unstarted: "a read: the chats that wait for a run",
+} as const
+type Unplaced = Exclude<keyof Board["hosted"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>
+const EVERY_METHOD: [Unplaced] extends [never] ? true : Unplaced = true
+
+const isState = (name: string): name is State => name in REACH
+const isMove = (name: string): name is Move => name in MOVES
+const STATES = Object.keys(REACH).filter(isState)
+const MOVE_NAMES = Object.keys(MOVES).filter(isMove)
+
+/** A chat's state, and its run when the state does not say it has one. */
+const stateOf = (board: Board): string => {
+	const chat = board.hosted.chat(CHAT)
+	if (chat === undefined) {
+		return "gone"
+	}
+	const life = chatLifeOf(chat)
+	return chat.run !== null && !("run" in life) ? `${life._tag}, holding a run` : life._tag
+}
+
+/** What a move did: the state the chat is in after, or the refusal's tag. */
+const after = (state: State, move: Move): string => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", ada(1))
+	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, ada(2), null)
+	board.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 3)
+	board.hosted.startChat({ id: CHAT, bot: MAX, text: "Fix the login bug" }, ada(10))
+	REACH[state](board)
+	assert.strictEqual(stateOf(board), state, `reaching ${state}`)
+	try {
+		MOVES[move](board)
+	} catch (error) {
+		if (isRefused(error)) {
+			return `refused: ${error.tag}`
+		}
+		throw error
+	}
+	return stateOf(board)
+}
+
+/**
+ * Where each move takes a chat from each state: the state after, or the refusal. No move on a
+ * chat refuses: one that does not apply changes nothing.
+ *
+ * - A run is attached once, to a chat that waits for one: it is then at work. Attached again,
+ *   nothing changes.
+ * - A chat whose start failed is tried again by its person, and waits for a run as a new one.
+ * - Only a chat with its run stands some way that shows: on one without, the standing is kept
+ *   but its state does not change.
+ * - A run attached to a chat whose start failed is kept, but the chat still reads as not
+ *   started until its person tries again ("holding a run").
+ */
+const TABLE = {
+	Starting: {
+		attach: "Working",
+		failChat: "NotStarted",
+		retryChat: "Starting",
+		"stood working": "Starting",
+		"stood waiting": "Starting",
+		"stood idle": "Starting",
+		touched: "Starting",
+		"startChat again": "Starting",
+	},
+	NotStarted: {
+		attach: "NotStarted, holding a run",
+		failChat: "NotStarted",
+		retryChat: "Starting",
+		"stood working": "NotStarted",
+		"stood waiting": "NotStarted",
+		"stood idle": "NotStarted",
+		touched: "NotStarted",
+		"startChat again": "NotStarted",
+	},
+	Working: {
+		attach: "Working",
+		failChat: "Working",
+		retryChat: "Working",
+		"stood working": "Working",
+		"stood waiting": "Waiting",
+		"stood idle": "Resting",
+		touched: "Working",
+		"startChat again": "Working",
+	},
+	Waiting: {
+		attach: "Waiting",
+		failChat: "Waiting",
+		retryChat: "Waiting",
+		"stood working": "Working",
+		"stood waiting": "Waiting",
+		"stood idle": "Resting",
+		touched: "Waiting",
+		"startChat again": "Waiting",
+	},
+	Resting: {
+		attach: "Resting",
+		failChat: "Resting",
+		retryChat: "Resting",
+		"stood working": "Working",
+		"stood waiting": "Waiting",
+		"stood idle": "Resting",
+		touched: "Resting",
+		"startChat again": "Resting",
+	},
+} satisfies {
+	readonly [S in State]: {
+		readonly [M in Move]: State | `${State}, holding a run` | `refused: ${string}`
+	}
+}
+
+describe("a chat's life", () => {
+	it("moves as the table says: every state, every move", () => {
+		assert.isTrue(EVERY_METHOD)
+		const found = Object.fromEntries(
+			STATES.map((state) => [
+				state,
+				Object.fromEntries(MOVE_NAMES.map((move) => [move, after(state, move)])),
+			]),
+		)
+		assert.deepStrictEqual(found, TABLE)
+	})
+})
