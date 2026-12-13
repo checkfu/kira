@@ -142,7 +142,7 @@ export const TOLD_WORDS: ToldWords = {
 	ready: "Ready for you: it stopped working and waits for what you say next.",
 	needs_you: "Needs you: it waits on your answer.",
 	finished: "Finished.",
-	failed: "Failed: its run went away on the host.",
+	failed: "Failed: it stopped running on the host before it finished.",
 	timed_out: "Timed out.",
 	at_budget: "Out of budget.",
 	refused: "Refused.",
