@@ -79,6 +79,21 @@ export const changesBetween = (
 	const removed = [...gone].filter((id) => !gone.has(was.get(id)?.parent ?? ""))
 	const fresh = after.filter((shape) => !was.has(shape.id) || gone.has(shape.id))
 	const made = new Set(fresh.map((shape) => shape.id))
+	/** whether a shape of the scene before sat, however deep, inside something that is gone */
+	const inGone = (shape: Shape): boolean => {
+		const parent = was.get(parentOf(shape) ?? "")
+		return parent !== undefined && (gone.has(parent.id) || inGone(parent))
+	}
+	/** where a shape leaving something gone goes first: its parent to be, if the board has it */
+	const rescueTo = (shape: Shape): string | null => {
+		const parent = parentOf(shape)
+		return parent !== null &&
+			was.has(parent) &&
+			!gone.has(parent) &&
+			!inGone(was.get(parent) ?? shape)
+			? parent
+			: null
+	}
 	// a parent before what is inside it, each otherwise in the order it is painted
 	const depth = (shape: Shape): number => {
 		const parent = now.get(parentOf(shape) ?? "")
@@ -103,6 +118,7 @@ export const changesBetween = (
 		// what was there before and is there still
 		const stayed = before.flatMap((shape) =>
 			!gone.has(shape.id) &&
+			!inGone(shape) &&
 			parentOf(shape) === parent &&
 			parentOf(now.get(shape.id) ?? shape) === parent
 				? [shape.id]
@@ -116,7 +132,21 @@ export const changesBetween = (
 			? []
 			: [{ _tag: "Reparent" as const, ids: wanted, parent, before: null }]
 	})
+	// a shape that stays while what held it goes (a group taken apart) is moved out first: the
+	// board takes off everything inside what it removes. It goes where it will be, or onto the
+	// board when that is still to be made; its place in the order is told with the rest, below
+	const leaving = after.filter((shape) => {
+		const old = was.get(shape.id)
+		return old !== undefined && !gone.has(shape.id) && inGone(old)
+	})
+	const moved = [...new Set(leaving.map((shape) => rescueTo(shape)))].map((parent) => ({
+		_tag: "Reparent" as const,
+		ids: leaving.flatMap((shape) => (rescueTo(shape) === parent ? [shape.id] : [])),
+		parent,
+		before: null,
+	}))
 	return [
+		...moved,
 		...(removed.length === 0 ? [] : [{ _tag: "Remove" as const, ids: removed }]),
 		...(created.length === 0 ? [] : [{ _tag: "Create" as const, shapes: created }]),
 		...(patches.length === 0 ? [] : [{ _tag: "Patch" as const, patches }]),
