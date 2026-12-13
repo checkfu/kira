@@ -1,0 +1,112 @@
+import { Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import { ArrowHead, FillStyle } from "../ui/uicontext/components/canvas/Scene.ts"
+import type { CanvasCommand } from "../ui/uicontext/components/canvas/Scene.ts"
+import {
+	CanvasTool,
+	CanvasViewportEvents,
+	DrawStyle,
+} from "../ui/uicontext/components/canvas/Viewport.ts"
+import type { ArrangeAction } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
+
+// What a whiteboard's editor hears, from its canvas, its bars and the work it sends out, and
+// what it says to the page that holds it.
+
+/** What an arrange button asks, as the canvas's own command. */
+export const COMMANDS: Partial<Record<ArrangeAction, CanvasCommand>> = {
+	back: "back",
+	backward: "backward",
+	forward: "forward",
+	front: "front",
+	duplicate: "duplicate",
+	delete: "delete",
+	group: "group",
+	ungroup: "ungroup",
+	lock: "lock",
+}
+
+/** A pick in the look's panel, as the panel says it. */
+const Pick = Schema.Union([
+	Schema.TaggedStruct("stroke", { color: Schema.String }),
+	Schema.TaggedStruct("background", { color: Schema.NullOr(Schema.String) }),
+	Schema.TaggedStruct("fillStyle", { fillStyle: FillStyle }),
+	Schema.TaggedStruct("strokeWidth", { width: Schema.Finite }),
+	Schema.TaggedStruct("dash", { dash: DrawStyle.fields.dash }),
+	Schema.TaggedStruct("font", { font: Schema.String }),
+	Schema.TaggedStruct("fontSize", { size: Schema.Finite }),
+	Schema.TaggedStruct("route", { route: DrawStyle.fields.route }),
+	Schema.TaggedStruct("startHead", { head: ArrowHead }),
+	Schema.TaggedStruct("endHead", { head: ArrowHead }),
+	Schema.TaggedStruct("sticky", { color: Schema.String }),
+	Schema.TaggedStruct("opacity", { opacity: Schema.Finite }),
+])
+
+/** What an arrange button asks. */
+const Arrange = Schema.Literals([
+	"back",
+	"backward",
+	"forward",
+	"front",
+	"left",
+	"hcenter",
+	"right",
+	"top",
+	"vcenter",
+	"bottom",
+	"distribute-x",
+	"distribute-y",
+	"duplicate",
+	"delete",
+	"group",
+	"ungroup",
+	"lock",
+	"library",
+])
+
+export const BoardMessage = UiSchema.TaggedEnum({
+	RequestedCanvas: { event: CanvasViewportEvents },
+	PickedTool: { tool: CanvasTool },
+	ToggledToolLock: {},
+	PickedStyle: { pick: Pick, group: Schema.optional(Schema.String) },
+	PickedArrange: { action: Arrange },
+	ClickedUndo: {},
+	/** a picture chosen for the image tool, where the browser holds it */
+	PickedPicture: { name: Schema.String, type: Schema.String, uri: Schema.String },
+	/** that picture's own size, or that it could not be opened */
+	ReadPicture: {
+		name: Schema.String,
+		type: Schema.String,
+		uri: Schema.String,
+		size: Schema.NullOr(Schema.Struct({ w: Schema.Finite, h: Schema.Finite })),
+	},
+	/** a picture was kept with the whiteboard, or could not be */
+	Stored: {
+		preview: Schema.String,
+		file: Schema.NullOr(Schema.String),
+		reason: Schema.NullOr(Schema.String),
+	},
+	Opened: {},
+	/** a picture of the board asked for: a file, or on the clipboard */
+	ClickedPicture: { how: Schema.Literals(["saved", "copied"]) },
+	Pictured: { how: Schema.Literals(["saved", "copied"]), ok: Schema.Boolean },
+	ClickedRedo: {},
+	/** the board's scene, read again */
+	Told: {},
+	/** a shape was asked for from outside: it is picked */
+	Shown: { id: Schema.String },
+})
+
+export const BoardEvents = UiSchema.TaggedEnum({
+	/** where this person points on the board, in its own measure; null off it */
+	Pointed: { at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })) },
+	/** a picture of the board was saved or copied, or could not be */
+	Pictured: { how: Schema.Literals(["saved", "copied"]), ok: Schema.Boolean },
+	/** a picture could not be put on the board, and why */
+	Refused: { reason: Schema.String },
+	/** the shapes picked changed */
+	Selected: { ids: Schema.Array(Schema.String) },
+	/** a comment's pin was pressed */
+	OpenedPin: { id: Schema.String },
+	/** one step of this person's, as the changes that make it on the board */
+	Changed: { changes: Schema.Array(Schema.Json) },
+})
