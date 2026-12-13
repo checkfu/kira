@@ -121,7 +121,35 @@ const TaskRow = Schema.Struct({
 })
 const TASK_SELECT = `SELECT id, bot, person, prompt, cron, timezone, paused, next_at AS nextAt,
 	last_chat AS lastChat, runs, created_at AS createdAt FROM bot_tasks`
-const shownTask = (row: typeof TaskRow.Type): BotTask => ({ ...row, paused: row.paused === 1 })
+
+/**
+ * Where a task is, each state its own variant, read off its two columns here and nowhere else:
+ * paused, or scheduled for a time. There is no third: a task that is not paused has its next
+ * time. A row that held neither (not paused, and no time) could never run, so it reads paused,
+ * which is what it does.
+ */
+export type TaskLife =
+	| { readonly _tag: "Paused" }
+	| { readonly _tag: "Scheduled"; readonly at: number }
+
+export const taskLifeOf = (task: {
+	readonly paused: boolean | 0 | 1
+	readonly nextAt: number | null
+}): TaskLife =>
+	task.paused === true || task.paused === 1 || task.nextAt === null
+		? { _tag: "Paused" }
+		: { _tag: "Scheduled", at: task.nextAt }
+
+/** A life as its two columns keep it. */
+const kept = (life: TaskLife) =>
+	life._tag === "Paused"
+		? ({ paused: 1, nextAt: null } as const)
+		: ({ paused: 0, nextAt: life.at } as const)
+
+const shownTask = (row: typeof TaskRow.Type): BotTask => {
+	const life = kept(taskLifeOf(row))
+	return { ...row, paused: life.paused === 1, nextAt: life.nextAt }
+}
 
 /** When a schedule next comes round after `after`; refused when it never does, or too often. */
 export const nextOf = (cron: string, timezone: string, after: number): number => {
@@ -218,17 +246,21 @@ export const makeBotTasks = (
 				if (count >= TASKS_MOST) {
 					throw refusal("BadInput", `A bot keeps at most ${TASKS_MOST} tasks.`)
 				}
-				const next = nextOf(input.cron, input.timezone, actor.at)
+				const life = kept({
+					_tag: "Scheduled",
+					at: nextOf(input.cron, input.timezone, actor.at),
+				})
 				sql.run(
-					`INSERT INTO bot_tasks (id, bot, person, prompt, cron, timezone, next_at, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					`INSERT INTO bot_tasks (id, bot, person, prompt, cron, timezone, paused, next_at, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 					input.id,
 					input.bot,
 					person,
 					input.prompt,
 					input.cron.trim(),
 					input.timezone,
-					next,
+					life.paused,
+					life.nextAt,
 					actor.at,
 					actor.at,
 				)
@@ -248,16 +280,20 @@ export const makeBotTasks = (
 				const before = ownTask(id, actor)
 				const cron = edit.cron?.trim() ?? before.cron
 				const timezone = edit.timezone ?? before.timezone
-				const paused = edit.paused ?? before.paused === 1
-				const next = paused ? null : nextOf(cron, timezone, actor.at)
+				const pausing = edit.paused ?? taskLifeOf(before)._tag === "Paused"
+				const life = kept(
+					pausing
+						? { _tag: "Paused" }
+						: { _tag: "Scheduled", at: nextOf(cron, timezone, actor.at) },
+				)
 				sql.run(
 					`UPDATE bot_tasks SET prompt = ?, cron = ?, timezone = ?, paused = ?, next_at = ?, updated_at = ?
 					WHERE id = ?`,
 					edit.prompt ?? before.prompt,
 					cron,
 					timezone,
-					paused ? 1 : 0,
-					next,
+					life.paused,
+					life.nextAt,
 					actor.at,
 					id,
 				)
@@ -305,14 +341,16 @@ export const makeBotTasks = (
 					take,
 				)
 				for (const each of ready) {
-					const slot = each.nextAt ?? now
-					let next: number | null
+					const was = taskLifeOf(each)
+					const slot = was._tag === "Scheduled" ? was.at : now
+					let next: TaskLife
 					try {
-						next = nextOf(each.cron, each.timezone, Math.max(now, slot))
+						next = { _tag: "Scheduled", at: nextOf(each.cron, each.timezone, Math.max(now, slot)) }
 					} catch {
 						// a schedule that no longer comes round (its zone went away): it stops
-						next = null
+						next = { _tag: "Paused" }
 					}
+					const life = kept(next)
 					const bot = hosted.get(each.bot)
 					const chat = taskChatId(each.id, slot)
 					const runs = bot !== undefined && bot.state === "ready" && !bot.paused
@@ -335,8 +373,8 @@ export const makeBotTasks = (
 					sql.run(
 						`UPDATE bot_tasks SET next_at = ?, paused = ?, runs = runs + ?, last_chat = COALESCE(?, last_chat)
 						WHERE id = ?`,
-						next,
-						next === null ? 1 : 0,
+						life.nextAt,
+						life.paused,
 						runs ? 1 : 0,
 						runs ? chat : null,
 						each.id,
