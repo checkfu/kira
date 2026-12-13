@@ -792,7 +792,8 @@ export const makeNotices = (sql: Sql) => {
 					CASE WHEN last.source_type = 'automation' THEN '${AUTOMATIONS_BY}' WHEN last.source_type IN ('bot_chat', 'bot_task') THEN n.subject WHEN last.source_type = '${CODE_STANDS}' THEN '${CODE_BY}' ELSE COALESCE(latest.on_behalf, latest.by) END AS by,
 					CASE WHEN last.source_type IN ('automation', 'bot_chat', 'bot_task', '${CODE_STANDS}') THEN NULL WHEN latest.kind = 'agent' THEN latest.by END AS via,
 					COALESCE(last.at, latest.at) AS at,
-					substr(COALESCE(messages.body, updates.description, suggestions.summary, last.why), 1, ${EXCERPT}) AS excerpt,
+					-- a session's words are Kira's own sentences, said whole; a person's words are cut
+					CASE WHEN last.source_type = '${CODE_STANDS}' THEN last.why ELSE substr(COALESCE(messages.body, updates.description, suggestions.summary, last.why), 1, ${EXCERPT}) END AS excerpt,
 					-- only a message cause joins a message: a status change or an update names none
 					messages.id AS message,
 					CASE n.subject_type WHEN 'automation' THEN '/automation/' || n.subject WHEN 'code_session' THEN '/code/' || n.subject WHEN 'bot' THEN

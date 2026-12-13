@@ -1,3 +1,4 @@
+import { startFailedWords } from "@kira/board/CodeSessions"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -147,20 +148,6 @@ const SessionTerminalMessage = UiSchema.TaggedEnum({
 	LineChanged: { line: LineState },
 })
 
-/** Why a machine could not start a session, in a sentence. */
-export const machineFailureWords = (
-	why: "tool_missing" | "folder_missing" | "other",
-	tool: string,
-	machine: string,
-): string =>
-	`${
-		why === "tool_missing"
-			? `${tool} is not installed on ${machine}, or the connector there cannot find it.`
-			: why === "folder_missing"
-				? `The folder this session was to start in is not there on ${machine}.`
-				: `${tool} could not start on ${machine}.`
-	} The Kira connector's output on that machine says more. Fix it there, then start a new session.`
-
 /** What a machine's session shows where one on the host shows its conversation. */
 export const SessionTerminal = Html.component({
 	name: "SessionTerminal",
@@ -201,10 +188,7 @@ export const SessionTerminal = Html.component({
 			return h.div.attrs(sx(styles.words)).children(
 				InlineNotice(h, {
 					tone: "danger",
-					text:
-						life.why === "tool_missing" || life.why === "folder_missing" || life.why === "other"
-							? machineFailureWords(life.why, tool, machineName)
-							: machineFailureWords("other", tool, machineName),
+					text: startFailedWords(life.why, { tool, machine: machineName }),
 				}),
 			)
 		}

@@ -1,6 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
 import { branchOf, HOSTED_SLOTS } from "../src/CodeSessions.ts"
+import { TOLD_WORDS } from "../src/CodeTold.ts"
 import { makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import { person } from "../src/Values.ts"
@@ -153,6 +154,48 @@ describe("a delegated session that ends", () => {
 			.history("issue", "i1")
 			.filter((line) => line.field === "delegate" && line.now === null)
 		assert.deepStrictEqual([clear?.was, clear?.kind], [MAX, "system"])
+	})
+
+	it("tells each person once: its owner by the session, the issue's assignee on the issue", () => {
+		const made = board()
+		delegate(made, MAX, 10)
+		const [session] = sessionsOn(made)
+		runs(made, session?.id ?? "", 20)
+		// Ada started it by delegating: the session tells her it finished
+		assert.deepStrictEqual(
+			made.notices.inbox(ADA).entries.map((each) => [each.subjectType, each.subject, each.excerpt]),
+			[["code_session", session?.id ?? "", TOLD_WORDS.finished]],
+		)
+		// Ben has the issue: he is told there, and not by a session that is not his
+		assert.deepStrictEqual(
+			made.notices.inbox(BEN).entries.map((each) => [each.subjectType, each.subject]),
+			[["issue", "i1"]],
+		)
+	})
+
+	it("tells one person once when the session and the issue are both theirs: on the issue, which says what the ending meant", () => {
+		const made = board()
+		made.issues.file(
+			{ id: "i2", title: "Make logout work", project: "p1", status: "todo", assignee: ADA },
+			ada(6),
+			"i2",
+		)
+		delegate(made, MAX, 10, "i2")
+		const [session] = sessionsOn(made, "i2")
+		runs(made, session?.id ?? "", 20)
+		assert.deepStrictEqual(
+			made.notices.inbox(ADA).entries.map((each) => [each.subjectType, each.subject, each.excerpt]),
+			[
+				[
+					"issue",
+					"i2",
+					"Its session ended without a pull request that fixes it, so Max no longer has it.",
+				],
+			],
+		)
+		// said over again by the host, still one
+		made.code.finished(session?.id ?? "", 30, "finished")
+		assert.strictEqual(made.notices.inbox(ADA).entries.length, 1)
 	})
 
 	it("with one: the bot keeps it and nothing is told", () => {

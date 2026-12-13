@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { makeBoard } from "../src/Board.ts"
+import { startFailedWords } from "../src/CodeSessions.ts"
 import { standOf, STANDS, TOLD_WORDS, toldOf } from "../src/CodeTold.ts"
 import type { Doer, Stand, Told } from "../src/CodeTold.ts"
 import { person } from "../src/Values.ts"
@@ -242,17 +243,26 @@ describe("a session tells its person", () => {
 		assert.deepStrictEqual(toldTo(made), [])
 	})
 
-	it("when its run could not start, and again when a second try could not", () => {
+	it("when its run could not start, with why in the words its page says it, and again when a second try could not", () => {
 		const made = board()
 		made.code.host(HOSTED, ada(1), "k1")
 		made.code.fail("h1", "unreachable", ada(5), "k2")
-		assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS.not_started, 1, "unread"]])
+		const on = { tool: "Pi", machine: "its machine" }
+		const unreachable = `${TOLD_WORDS.not_started} ${startFailedWords("unreachable", on)}`
+		assert.strictEqual(
+			unreachable,
+			"Didn't start. The agents' host could not be reached. Try again in a moment.",
+		)
+		assert.deepStrictEqual(toldTo(made), [["h1", unreachable, 1, "unread"]])
 		// the same word for the same attempt tells once
 		made.code.fail("h1", "unreachable", ada(5), "k2")
-		assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS.not_started, 1, "unread"]])
+		assert.deepStrictEqual(toldTo(made), [["h1", unreachable, 1, "unread"]])
 		made.code.retry("h1", ada(6), "k3")
-		made.code.fail("h1", "refused", ada(7), "k4")
-		assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS.not_started, 2, "unread"]])
+		made.code.fail("h1", "settings", ada(7), "k4")
+		// the longest of them is said whole: these are Kira's sentences, not a person's to cut
+		assert.deepStrictEqual(toldTo(made), [
+			["h1", `${TOLD_WORDS.not_started} ${startFailedWords("settings", on)}`, 2, "unread"],
+		])
 	})
 
 	it("on a machine: when it rests after working or needs them, never for a bare terminal at its prompt", () => {
@@ -281,9 +291,15 @@ describe("a session tells its person", () => {
 		assert.deepStrictEqual(toldTo(made), [["m1", TOLD_WORDS.closed, 1, "unread"]])
 		made.code.start({ ...ON_MINI, id: "m2" }, ada(7), "k3")
 		made.code.told("m2", "ended", ada(8), 8, "tool_missing")
+		// which tool, on which machine, as its page says it
 		assert.deepStrictEqual(
 			toldTo(made).find(([session]) => session === "m2"),
-			["m2", TOLD_WORDS.not_started, 1, "unread"],
+			[
+				"m2",
+				`${TOLD_WORDS.not_started} ${startFailedWords("tool_missing", { tool: "Claude Code", machine: MINI.name })}`,
+				1,
+				"unread",
+			],
 		)
 	})
 
