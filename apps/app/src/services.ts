@@ -1,3 +1,4 @@
+import { SecureRandom } from "effect/crypto"
 import { Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { BotChatFiles, HoldForNewChat, SendToBot, WatchBrowser } from "./bots/Chat.ts"
@@ -31,5 +32,5 @@ export const Services = Layer.mergeAll(
 	SendToBot.layer.pipe(Layer.provide(KiraLayer)),
 	WatchBrowser.layer.pipe(Layer.provide(KiraLayer)),
 	BotChatFiles.layer.pipe(Layer.provide(KiraLayer)),
-	HoldForNewChat.layer.pipe(Layer.provide(KiraLayer)),
+	HoldForNewChat.layer.pipe(Layer.provide(KiraLayer), Layer.provide(SecureRandom.layerWebCrypto)),
 ).pipe(Layer.provideMerge(FetchHttpClient.layer))

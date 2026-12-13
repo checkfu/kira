@@ -1,3 +1,4 @@
+import { SecureRandom } from "effect/crypto"
 import { Command, Query } from "effect/ui"
 import { Context, Effect, Layer, Schema } from "effect"
 import type { Stream } from "effect"
@@ -108,15 +109,18 @@ export class HoldForNewChat extends Command.Service<HoldForNewChat>()("kira/Hold
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
-			Effect.service(HttpClient.HttpClient),
-			(http) =>
+			Effect.all([
+				Effect.service(HttpClient.HttpClient),
+				Effect.service(SecureRandom.SecureRandom),
+			]),
+			([http, random]) =>
 				({ text, files }) =>
 					Effect.gen(function* () {
 						const big = tooBig(files)
 						if (big !== undefined) {
 							return yield* Effect.fail(big)
 						}
-						const id = `chat_${crypto.randomUUID().replaceAll("-", "")}`
+						const id = `chat_${(yield* random.uuidV4()).replaceAll("-", "")}`
 						const paths: Array<string> = []
 						for (const file of files) {
 							paths.push(yield* give(http, id, file))
