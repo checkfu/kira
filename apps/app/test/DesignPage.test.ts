@@ -1138,6 +1138,28 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// an Undo puts the canvas back a step: it says nothing, as Redo is the way back
+	it("says nothing of an earlier version when an Undo put it back", async () => {
+		const { board, layer, nudge } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[{ id: "o5", _tag: "SetLayer", layer: "title", slot: "content", value: "Second words" }],
+			person(BEA, 6),
+		)
+		const said = Locator.text("An earlier version is shown", { exact: false })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Second words")).toExist()
+			const line = board.history("doc", "f").findLast((each) => each.field === "canvas")
+			board.undo(line?.seq ?? 0, person(BEA, 7), "k-undo")
+			yield* nudge("f")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.expect(said).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("knows an earlier version from the newest", () => {
 		assert.strictEqual(earlierShown([]), false)
 		assert.strictEqual(
@@ -1153,6 +1175,13 @@ describe("a design file's page", () => {
 				{ mark: 1, shown: true },
 			]),
 			true,
+		)
+		assert.strictEqual(
+			earlierShown([
+				{ mark: 3, shown: false },
+				{ mark: 1, shown: true, undid: true },
+			]),
+			false,
 		)
 	})
 
