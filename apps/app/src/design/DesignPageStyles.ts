@@ -4,17 +4,24 @@ import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // How a design's page is laid out: its bars, its sides and the foot of its canvas.
 
+/** Below this the page is a phone's: the canvas alone, its sides put away. */
+const NARROW = "@media (max-width: 639px)"
+
 export const styles = stylex.create({
-	root: { display: "flex", minHeight: 0, flex: 1, height: "100%" },
+	root: { display: "flex", minHeight: 0, flex: 1, height: "100%", position: "relative" },
 	picker: { cursor: "pointer" },
 	// the tools sit together, apart from the actions after them
 	tools: { display: "flex", alignItems: "center", gap: 2, paddingInlineEnd: 8 },
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
+	// beside the canvas; on a phone over it, edge to edge, until Comments is pressed again
 	comments: {
-		width: 280,
+		width: { default: 280, [NARROW]: "auto" },
 		flexShrink: 0,
 		overflow: "auto",
-		position: "relative",
+		position: { default: "relative", [NARROW]: "absolute" },
+		inset: { default: "auto", [NARROW]: 0 },
+		zIndex: { default: "auto", [NARROW]: 2 },
+		backgroundColor: { default: "transparent", [NARROW]: color.panel },
 		padding: 12,
 		borderInlineStartWidth: 1,
 		borderInlineStartStyle: "solid",

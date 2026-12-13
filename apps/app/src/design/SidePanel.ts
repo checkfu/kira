@@ -33,11 +33,15 @@ const ICON_OF = { frame: "panel", text: "type", image: "image", vector: "pencil"
 const SHOWN_VERSIONS = 12
 
 /** The side's own styles; the page borrows a row's for its zoom label. */
+/** Below this the page is a phone's: the canvas alone, its sides put away. */
+const NARROW = "@media (max-width: 639px)"
+
 export const panel = stylex.create({
+	// a phone has no room for it beside the canvas: the canvas is what is shown there
 	side: {
 		width: 232,
 		flexShrink: 0,
-		display: "flex",
+		display: { default: "flex", [NARROW]: "none" },
 		flexDirection: "column",
 		gap: 12,
 		padding: 8,
