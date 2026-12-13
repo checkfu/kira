@@ -28,6 +28,9 @@ import {
 	PasteCanvas,
 	People,
 	peopleOf,
+	prefixShown,
+	Projects,
+	projectsOf,
 	RestoreCanvas,
 	DocGet,
 	EditCanvas,
@@ -41,7 +44,8 @@ import { fontFaces } from "@kira/board/CanvasHtml"
 import { SAID_LIMIT } from "@kira/board/LiveLine"
 import type { Gesture } from "./Layers.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
-import { designsHref } from "../routes.ts"
+import { designsHref, docHref, issueHref, projectHref } from "../routes.ts"
+import { issueKey } from "../Issue.ts"
 import { text } from "../text.stylex.ts"
 import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "../ui/uicontext/components/AppFrame.ts"
@@ -455,6 +459,40 @@ export const centredOn = (
 }
 
 /**
+ * What the header says a design file is in, then the file: its project, then what it sits
+ * under (a doc or an issue), each a link. A file in neither is under Designs, the list of them.
+ */
+export const designTrail = (file: {
+	readonly title: string
+	readonly project: { readonly id: string; readonly title: string } | undefined
+	readonly under:
+		| { readonly type: "doc"; readonly id: string; readonly title: string }
+		| { readonly type: "issue"; readonly number: number; readonly title: string }
+		| null
+	readonly prefix: string
+}): ReadonlyArray<{ readonly label: string; readonly href?: string }> => {
+	const above = [
+		...(file.project === undefined
+			? []
+			: [{ label: file.project.title, href: projectHref(file.project.id) }]),
+		...(file.under === null
+			? []
+			: file.under.type === "doc"
+				? [{ label: file.under.title, href: docHref(file.under.id) }]
+				: [
+						{
+							label: `${issueKey(file.prefix, file.under)} ${file.under.title}`,
+							href: issueHref(file.prefix, file.under),
+						},
+					]),
+	]
+	return [
+		...(above.length === 0 ? [{ label: "Designs", href: designsHref() }] : above),
+		{ label: file.title },
+	]
+}
+
+/**
  * The frames of these layers that place nothing by offsets yet, made to: each a SetStyle that
  * makes it the origin of the left and top of what is in it.
  */
@@ -644,6 +682,7 @@ const DesignPageMade = Html.component({
 	message: DesignPageMessage,
 	queries: {
 		file: { query: DocGet, args: ({ props }) => ({ id: props.id }) },
+		projects: { query: Projects, args: () => ({}) },
 		canvas: { query: Canvas, args: ({ props }) => ({ id: props.id }) },
 		versions: { query: CanvasVersions, args: ({ props }) => ({ id: props.id }) },
 		me: { query: GetMe, args: () => ({}) },
@@ -2152,7 +2191,12 @@ const DesignPageMade = Html.component({
 		return Page(
 			h,
 			{
-				trail: [{ label: "Designs", href: designsHref() }, { label: file?.title ?? "Design" }],
+				trail: designTrail({
+					title: file?.title ?? "Design",
+					project: projectsOf(h.queries.projects).find((each) => each.id === file?.project),
+					under: Option.getOrUndefined(AsyncResult.value(h.queries.file))?.under ?? null,
+					prefix: prefixShown(h.queries.me),
+				}),
 				actions: [
 					others.length > 0 &&
 						h.div.attrs({ role: "group", "aria-label": "Also here", ...sx(styles.here) }).children(
