@@ -7,7 +7,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { makeRelay } from "./Relay.ts"
-import type { MachineLine, PageLine } from "./Relay.ts"
+import type { MachineLine, PageLine, PatchAnswer } from "./Relay.ts"
 
 /** The headers the server's gate sets on a page's line: which terminal, and whether it may type. */
 export const TERMINAL_HEADER = "x-kira-terminal"
@@ -31,6 +31,15 @@ const Line = Schema.Union([
 ])
 type Line = typeof Line.Type
 const readLine = Schema.decodeUnknownOption(Line)
+
+/**
+ * How long a machine is given to answer for a file. One built before it could be asked says
+ * nothing at all, so this is also how long its person waits to be told to update it.
+ */
+export const PATCH_WAIT = "8 seconds"
+
+/** What asking a machine for a file came to: its answer, its line not up, or no answer in time. */
+export type PatchAsked = PatchAnswer | { readonly _tag: "Unanswered" }
 
 const OPEN = 1
 /** The close code of a line dropped because access may have changed. */
@@ -56,7 +65,8 @@ const shut = (
  * A machine: one Durable Object for each computer a person connected, named
  * by the machine's id. It holds the machine's line and the lines of the
  * pages showing its terminals, and passes bytes between them. It keeps
- * nothing: no board, no storage, no record of what a terminal showed.
+ * nothing: no board, no storage, no record of what a terminal showed or of a
+ * file its person asked to read.
  *
  * Only the server reaches it, after the board has said the caller may: a
  * machine's line once its sign-in was checked, a page's line with the
@@ -165,6 +175,18 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				drop: (reason: string) => Effect.sync(() => relay.drop(reason)),
 				/** The board has something new for the machine. */
 				poke: () => Effect.sync(() => relay.poke()),
+				/**
+				 * One changed file of a session, asked of the machine now. Nothing of the answer
+				 * is kept: it is handed to the server that asked, which decided who may.
+				 */
+				patch: (session: string, path: string): Effect.Effect<PatchAsked> =>
+					Effect.callback<PatchAnswer>((resume) => {
+						const giveUp = relay.askPatch(session, path, (answer) => resume(Effect.succeed(answer)))
+						return Effect.sync(giveUp)
+					}).pipe(
+						Effect.timeoutOption(PATCH_WAIT),
+						Effect.map(Option.getOrElse((): PatchAsked => ({ _tag: "Unanswered" }))),
+					),
 				webSocketMessage: (socket: Cloudflare.WebSocket, message: string | ArrayBuffer) =>
 					Effect.sync(() => {
 						const said = typeof message === "string" ? message : new Uint8Array(message)

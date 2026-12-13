@@ -1,4 +1,10 @@
-import type { SessionPlace, SessionState, SessionWork, StartFailed } from "@kira/wire/MachineApi"
+import type {
+	FilePatch,
+	SessionPlace,
+	SessionState,
+	SessionWork,
+	StartFailed,
+} from "@kira/wire/MachineApi"
 import { packView, readToMachine, unpackView } from "@kira/wire/Machine"
 import type { FromMachine } from "@kira/wire/Machine"
 import * as Clock from "effect/Clock"
@@ -501,6 +507,19 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						}
 						case "poke": {
 							return Effect.forkScoped(reconcile)
+						}
+						case "patch": {
+							// read apart from the line, so a slow git never holds up keys or views
+							return Effect.forkScoped(
+								Effect.flatMap(
+									places?.patch(words.session, words.path) ??
+										Effect.succeed<FilePatch>({
+											_tag: "Failed",
+											why: "This machine keeps no worktrees.",
+										}),
+									(patch) => say({ _tag: "patched", ask: words.ask, patch }),
+								),
+							)
 						}
 					}
 				})

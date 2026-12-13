@@ -4,10 +4,19 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { CodeAsks } from "../src/CodeRun.ts"
+import type { FilePatch } from "@kira/board/MachineWords"
+import { CodeAsks, ReadPatch } from "../src/CodeRun.ts"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
 import { placeSaid, shownWords } from "../src/SessionTerminal.ts"
-import { workCount, workFileWords, workNote, workShown, workTotal } from "../src/CodeWork.ts"
+import {
+	openedOf,
+	openedWords,
+	workCount,
+	workFileWords,
+	workNote,
+	workShown,
+	workTotal,
+} from "../src/CodeWork.ts"
 import { NowProvider } from "../src/Now.ts"
 import { machineHref } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -72,6 +81,54 @@ const onStudio = (owner: string, then: (board: Board) => void = () => undefined)
 		)
 		then(board)
 	})
+
+/** A session with three changed files in its worktree, owned by `owner`. */
+const withWork = (owner: string) =>
+	onStudio(owner, (board) => {
+		const who = person(owner, 3)
+		board.code.placed("code_one", "t1", who, "p1")
+		board.code.housed(
+			"code_one",
+			{
+				_tag: "Worktree",
+				path: "/Users/bea/.config/kira/worktrees/shop-code_one",
+				branch: "kira/code_one",
+				base: "0123456789abcdef0123456789abcdef01234567",
+			},
+			who,
+		)
+		board.code.worked(
+			"code_one",
+			{
+				files: [
+					{ path: "src/login.ts", kind: "changed", lines: { added: 1, removed: 1 } },
+					{ path: "logo.png", kind: "added", lines: null },
+					{ path: ".env", kind: "changed", lines: null },
+				],
+				more: 0,
+			},
+			who,
+		)
+	})
+
+/** A machine that answers for a file as `answer` says, keeping what it was asked. */
+const machine = (answer: (path: string) => Effect.Effect<FilePatch, string>) => {
+	const asked: Array<string> = []
+	return {
+		asked,
+		layer: ReadPatch.toLayer(
+			Effect.succeed(({ id, path }: { readonly id: string; readonly path: string }) => {
+				asked.push(`${id} ${path}`)
+				return answer(path)
+			}),
+		),
+	}
+}
+const changes = HtmlLocator.role("button", { name: /^Changes, 3 files/u })
+const files = HtmlLocator.role("list", { name: "Files this session changed" })
+const back = HtmlLocator.role("button", { name: "Back to the files" })
+const opens = (path: string) => HtmlLocator.role("button", { name: `Read the change to ${path}` })
+const change = (path: string) => HtmlLocator.role("region", { name: `The change to ${path}` })
 
 describe("A session on a machine, on the session page", () => {
 	it("has the page's own header: its title, how it stands in the page's words, its tool and where it runs", async () => {
@@ -290,11 +347,149 @@ describe("A session on a machine, on the session page", () => {
 			yield* page
 				.expect(
 					Locator.text(
-						"What its work changed against where its branch began, as its machine last read it. Kira keeps the names and line counts only. To read a change, open the file on its machine. There are 2 more files than shown.",
+						"What its work changed against where its branch began, as its machine last read it. Kira keeps the names and line counts only. Open a file to read its change: it is read from your machine then, and not kept. There are 2 more files than shown.",
 					),
 				)
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(worked.layer), Effect.runPromise)
+	})
+
+	it("opens a file its person clicks: its change is drawn in the list's place, with a way back", async () => {
+		const mine = withWork(BEA)
+		const { asked, layer } = machine(() =>
+			Effect.succeed({
+				_tag: "Shown",
+				before: "const greet = 'hello'\nexport { greet }\n",
+				after: "const greet = 'welcome back'\nexport { greet }\n",
+			}),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(changes)
+			yield* page.expect(files).toExist()
+			// nothing is read until a file is asked for
+			assert.deepStrictEqual(asked, [])
+			yield* page.click(opens("src/login.ts"))
+			assert.deepStrictEqual(asked, ["code_one src/login.ts"])
+			// the file takes the list's place: one thing in the panel, as wide as the panel
+			yield* page.expect(change("src/login.ts")).toExist()
+			yield* page.expect(files).toBeAbsent()
+			yield* page.expect(Locator.text("const greet = 'welcome back'")).toExist()
+			yield* page.expect(Locator.text("const greet = 'hello'")).toExist()
+			yield* page.click(back)
+			yield* page.expect(files).toExist()
+			yield* page.expect(change("src/login.ts")).toBeAbsent()
+			// opened again, it is read again: nothing of it was kept
+			yield* page.click(opens("src/login.ts"))
+			assert.strictEqual(asked.length, 2)
+		}).pipe(Effect.scoped, Effect.provide([mine.layer, layer]), Effect.runPromise)
+	})
+
+	it("says it is reading while its machine has not answered, and the way back is there meanwhile", async () => {
+		const mine = withWork(BEA)
+		const { layer } = machine(() => Effect.never)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(changes)
+			yield* page.click(opens("src/login.ts"))
+			yield* page.expect(Locator.text("Reading it from its machine…")).toExist()
+			yield* page.click(back)
+			yield* page.expect(files).toExist()
+		}).pipe(Effect.scoped, Effect.provide([mine.layer, layer]), Effect.runPromise)
+	})
+
+	it("says in words why a file has no change to draw: too large, not text, a secret's name, or unread", async () => {
+		const answers = new Map<string, FilePatch>([
+			["src/login.ts", { _tag: "TooLarge" }],
+			["logo.png", { _tag: "Binary" }],
+			[
+				".env",
+				{ _tag: "Hidden", why: "Its name says it may hold a secret, so Kira does not read it." },
+			],
+		])
+		const mine = withWork(BEA)
+		const { layer } = machine((path) => {
+			const answer = answers.get(path)
+			return answer === undefined ? Effect.fail("no such file") : Effect.succeed(answer)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(changes)
+			for (const [path, words] of [
+				["src/login.ts", "It is too large to show here. Open it on its machine."],
+				["logo.png", "It is not text, so there are no lines to show. Open it on its machine."],
+				[".env", "Its name says it may hold a secret, so Kira does not read it."],
+			] as const) {
+				yield* page.click(opens(path))
+				yield* page.expect(change(path)).toExist()
+				yield* page.expect(Locator.text(words)).toExist()
+				yield* page.click(back)
+			}
+		}).pipe(Effect.scoped, Effect.provide([mine.layer, layer]), Effect.runPromise)
+		// what the machine could not do, and what the server refused, in their own words
+		for (const answer of [
+			Effect.succeed<FilePatch>({
+				_tag: "Failed",
+				why: "Its machine did not answer. Update the connector on that machine to read patches.",
+			}),
+			Effect.fail(
+				"Its machine did not answer. Update the connector on that machine to read patches.",
+			),
+		]) {
+			const { layer: failing } = machine(() => answer)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Page, {})
+				yield* page.click(changes)
+				yield* page.click(opens("src/login.ts"))
+				yield* page
+					.expect(HtmlLocator.role("alert"))
+					.toHaveText(
+						"Its machine did not answer. Update the connector on that machine to read patches.",
+					)
+				yield* page.click(back)
+				yield* page.expect(files).toExist()
+			}).pipe(Effect.scoped, Effect.provide([withWork(BEA).layer, failing]), Effect.runPromise)
+		}
+	})
+
+	it("gives nobody but its person a file to open, and says whose it is to read", async () => {
+		const theirs = withWork(ADA)
+		const { asked, layer } = machine(() => Effect.succeed({ _tag: "Binary" }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(changes)
+			yield* page.expect(row("src/login.ts, changed")).toExist()
+			yield* page.expect(opens("src/login.ts")).toBeAbsent()
+			yield* page
+				.expect(
+					Locator.text(
+						"What its work changed against where its branch began, as its machine last read it. Kira keeps the names and line counts only. Only its person opens a file here: it is read from their machine.",
+					),
+				)
+				.toExist()
+			assert.deepStrictEqual(asked, [])
+		}).pipe(Effect.scoped, Effect.provide([theirs.layer, layer]), Effect.runPromise)
+	})
+
+	it("names each state of an opened file, and has words for all but the two that draw", () => {
+		assert.deepStrictEqual(openedOf("a.ts", { _tag: "Shown", before: "a", after: "b" }), {
+			_tag: "Shown",
+			path: "a.ts",
+			before: "a",
+			after: "b",
+		})
+		assert.deepStrictEqual(openedOf("a.bin", { _tag: "Binary" }), { _tag: "Binary", path: "a.bin" })
+		assert.strictEqual(openedWords({ _tag: "Closed" }), "")
+		assert.strictEqual(openedWords({ _tag: "Shown", path: "a", before: "", after: "" }), "")
+		for (const opened of [
+			{ _tag: "Loading", path: "a" },
+			{ _tag: "TooLarge", path: "a" },
+			{ _tag: "Binary", path: "a" },
+			{ _tag: "Hidden", path: "a", why: "why hidden" },
+			{ _tag: "Failed", path: "a", why: "why not" },
+		] as const) {
+			assert.notStrictEqual(openedWords(opened), "")
+		}
 	})
 
 	it("in a folder that is no worktree of its own, says why there are no changes to show", async () => {
@@ -441,11 +636,11 @@ describe("A session on a machine, on the session page", () => {
 			// whole in its title, and whole to whoever cannot see it; said in one place on the page
 			yield* page.expect(Locator.attr("title", path)).toHaveCount(1)
 			yield* page.expect(HtmlLocator.role("button", { name: "Copy the path" })).toHaveCount(1)
-			// the panel says where to read a change without saying the path again
+			// the panel says how to read a change without saying the path again
 			yield* page
 				.expect(
 					Locator.text(
-						"What its work changed against where its branch began, as its machine last read it. Kira keeps the names and line counts only. To read a change, open the file on its machine.",
+						"What its work changed against where its branch began, as its machine last read it. Kira keeps the names and line counts only. Open a file to read its change: it is read from your machine then, and not kept.",
 					),
 				)
 				.toExist()

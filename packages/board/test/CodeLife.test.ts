@@ -92,6 +92,7 @@ const NOT_MOVES = {
 	housed: "where on its machine it works, as the machine says: never its life",
 	worked: "what its work changed, as the machine says: never its life",
 	work: "a read: what its machine last said it changed",
+	patchOf: "a read: whether this person may read one changed file from its machine",
 	showed: "how much of what its terminal showed is kept, as the machine sent it: never its life",
 	shown: "a read: how much of what its terminal showed is kept",
 	shownOf: "a read: where what its terminal showed is kept, for whoever may watch it",

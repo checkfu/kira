@@ -1,8 +1,8 @@
 import { packView, readToMachine, readToPage, unpackView } from "@kira/wire/Machine"
 import type { Size } from "@kira/wire/Machine"
 import { assert, describe, it } from "@effect/vitest"
-import { makeRelay } from "../src/Relay.ts"
-import type { PageLine } from "../src/Relay.ts"
+import { ASKS_MOST, makeRelay } from "../src/Relay.ts"
+import type { PageLine, PatchAnswer } from "../src/Relay.ts"
 
 const KEYS = new TextEncoder().encode("ls\r")
 const SIZE = JSON.stringify({ _tag: "size", cols: 80, rows: 24 })
@@ -191,5 +191,71 @@ describe("the relay between a machine and its pages", () => {
 			[owner.closed, watcher.closed, dropped()],
 			["Access changed", "Access changed", "Access changed"],
 		)
+	})
+})
+
+describe("a changed file asked of a machine", () => {
+	const SHOWN = { _tag: "Shown", before: "one\n", after: "two\n" } as const
+
+	it("asks under a number, and gives the machine's answer to whoever asked, once", () => {
+		const { relay, words } = setUp()
+		const first: Array<PatchAnswer> = []
+		const second: Array<PatchAnswer> = []
+		relay.askPatch("s1", "src/a.ts", (answer) => void first.push(answer))
+		relay.askPatch("s2", "b.md", (answer) => void second.push(answer))
+		assert.deepStrictEqual(words(), [
+			{ _tag: "patch", ask: 1, session: "s1", path: "src/a.ts" },
+			{ _tag: "patch", ask: 2, session: "s2", path: "b.md" },
+		])
+		// answered out of order: each goes to its own asker
+		relay.machineSaid(JSON.stringify({ _tag: "patched", ask: 2, patch: { _tag: "Binary" } }))
+		relay.machineSaid(JSON.stringify({ _tag: "patched", ask: 1, patch: SHOWN }))
+		assert.deepStrictEqual(first, [{ _tag: "Answered", patch: SHOWN }])
+		assert.deepStrictEqual(second, [{ _tag: "Answered", patch: { _tag: "Binary" } }])
+		// said again, or under a number nobody asked: it goes nowhere, and no page hears it
+		relay.machineSaid(JSON.stringify({ _tag: "patched", ask: 1, patch: SHOWN }))
+		relay.machineSaid(JSON.stringify({ _tag: "patched", ask: 99, patch: SHOWN }))
+		assert.strictEqual(first.length, 1)
+	})
+
+	it("says at once that the line is not up, and tells whoever waits when it goes", () => {
+		const { relay, words, setOnline } = setUp({ online: false })
+		const heard: Array<PatchAnswer> = []
+		relay.askPatch("s1", "a", (answer) => void heard.push(answer))
+		assert.deepStrictEqual(heard, [{ _tag: "Offline" }])
+		assert.deepStrictEqual(words(), [])
+		setOnline(true)
+		relay.askPatch("s1", "a", (answer) => void heard.push(answer))
+		setOnline(false)
+		relay.machineLeft()
+		assert.deepStrictEqual(heard, [{ _tag: "Offline" }, { _tag: "Offline" }])
+		// its answer, if it ever comes, goes nowhere
+		relay.machineSaid(JSON.stringify({ _tag: "patched", ask: 1, patch: SHOWN }))
+		assert.strictEqual(heard.length, 2)
+	})
+
+	it("forgets a question whoever asked gave up on, and never holds more than a few", () => {
+		const { relay } = setUp()
+		const heard: Array<PatchAnswer> = []
+		const giveUp = relay.askPatch("s1", "a", (answer) => void heard.push(answer))
+		giveUp()
+		relay.machineSaid(JSON.stringify({ _tag: "patched", ask: 1, patch: SHOWN }))
+		assert.deepStrictEqual(heard, [])
+		// past the most it holds, the oldest is told the line is not up
+		const oldest: Array<PatchAnswer> = []
+		relay.askPatch("s1", "first", (answer) => void oldest.push(answer))
+		for (let more = 0; more < ASKS_MOST; more += 1) {
+			relay.askPatch("s1", `f${more}`, () => {})
+		}
+		assert.deepStrictEqual(oldest, [{ _tag: "Offline" }])
+	})
+
+	it("a word about no view is not taken for a page's", () => {
+		const { relay, page, said } = setUp()
+		const owner = page(1, true)
+		const before = said(owner).length
+		relay.machineSaid(JSON.stringify({ _tag: "patched", ask: 1, patch: SHOWN }))
+		assert.strictEqual(said(owner).length, before)
+		assert.isUndefined(owner.closed)
 	})
 })

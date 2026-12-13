@@ -70,7 +70,7 @@ const WorkCount = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 100_0
  * - `lines`: how many lines were added and removed; null where lines were not counted: a
  *   binary file, one too large to read, or one whose name says it holds a secret.
  *
- * Names and counts only: nothing a file holds is ever sent.
+ * Names and counts only: what a file holds is not said here, and is never kept (see `FilePatch`).
  */
 export const WorkFile = Schema.Struct({
 	path: WorkPath,
@@ -100,3 +100,39 @@ export const SHOWN_MOST = 262_144
  */
 export const SessionShown = Schema.Struct({ size: Schema.Int, at: Schema.Int })
 export type SessionShown = typeof SessionShown.Type
+
+/**
+ * A file whose name says it holds a secret. Of these not even how many lines changed is
+ * said, a new one is never opened to count them, and its text is never read for anyone.
+ */
+export const holdsSecret = (path: string): boolean =>
+	/(^|\/)(\.env[^/]*|[^/]*\.pem|[^/]*\.key|[^/]*\.p12|id_rsa[^/]*|id_ed25519[^/]*)$/u.test(path)
+
+/** The most of one file's two texts, before and after together, that a machine sends: in characters. */
+export const PATCH_MOST = 200 * 1024
+
+const PatchWhy = Schema.String.check(Schema.isMaxLength(300))
+
+/**
+ * One changed file as its session's person asked to read it, answered by the machine then
+ * and there: what it held where the session's branch began and what it holds now. Passed on
+ * to that person's page and forgotten: Kira keeps none of it.
+ *
+ * - `Shown`: its two texts. A new file's `before` is empty, a removed one's `after`.
+ * - `TooLarge`: the two together are past PATCH_MOST.
+ * - `Binary`: it is not text.
+ * - `Hidden`: its name says it holds a secret, so it was not opened.
+ * - `Failed`: the machine could not read it, and says why.
+ */
+export const FilePatch = Schema.Union([
+	Schema.TaggedStruct("Shown", { before: Schema.String, after: Schema.String }),
+	Schema.TaggedStruct("TooLarge", {}),
+	Schema.TaggedStruct("Binary", {}),
+	Schema.TaggedStruct("Hidden", { why: PatchWhy }),
+	Schema.TaggedStruct("Failed", { why: PatchWhy }),
+])
+export type FilePatch = typeof FilePatch.Type
+
+/** Why a file whose name says it holds a secret is not shown. */
+export const SECRET_HIDDEN =
+	"Its name says it holds a secret, so Kira never reads it. Open it on its machine."

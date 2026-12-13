@@ -620,6 +620,36 @@ describe("code sessions", () => {
 			refused("PeopleOnly", () => code.shownOf("m1", claude))
 		})
 
+		it("lets only the person whose session and machine it is read a changed file, and only one its machine named", () => {
+			const { code, machines } = withMachines()
+			code.start(ON_MINI, ada(), "k1")
+			const place = {
+				_tag: "Worktree",
+				path: "/w/repo-m1",
+				branch: "kira/m1",
+				base: "a".repeat(40),
+			} as const
+			const file = { path: "src/a.ts", kind: "changed", lines: { added: 1, removed: 0 } } as const
+			// before its machine has said where it works or what changed, there is nothing to read
+			refused("Unavailable", () => code.patchOf("m1", "src/a.ts", ada()))
+			code.housed("m1", place, ada())
+			refused("NotFound", () => code.patchOf("m1", "src/a.ts", ada()))
+			code.worked("m1", { files: [file], more: 0 }, ada())
+			assert.deepStrictEqual(code.patchOf("m1", "src/a.ts", ada()), { machine: MINI.id, file })
+			// a file it did not name, whatever the path says
+			refused("NotFound", () => code.patchOf("m1", "../outside.txt", ada()))
+			refused("NotFound", () => code.patchOf("m1", "src/b.ts", ada()))
+			// another member watches its terminal, and reads no file from Ada's computer; an agent never
+			refused("NotYours", () => code.patchOf("m1", "src/a.ts", bob))
+			refused("PeopleOnly", () => code.patchOf("m1", "src/a.ts", claude))
+			// a session in its folder itself has nothing to compare with
+			code.housed("m1", { _tag: "Folder", path: "/w/repo" }, ada())
+			refused("Unavailable", () => code.patchOf("m1", "src/a.ts", ada()))
+			code.housed("m1", place, ada())
+			machines.revoke(MINI.id, ada())
+			refused("NotFound", () => code.patchOf("m1", "src/a.ts", ada()))
+		})
+
 		it("lets go of what a terminal showed when its session is archived, once its bytes are gone", () => {
 			const { code } = withMachines()
 			code.start(ON_MINI, ada(), "k1")

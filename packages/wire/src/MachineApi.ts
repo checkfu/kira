@@ -2,7 +2,11 @@ import * as Context from "effect/Context"
 import * as Schema from "effect/Schema"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from "effect/http-api"
 import {
+	FilePatch,
+	holdsSecret,
 	MachineTool,
+	PATCH_MOST,
+	SECRET_HIDDEN,
 	SessionPlace,
 	SessionState,
 	SessionWork,
@@ -22,7 +26,11 @@ import {
 
 /** The board's words, for whoever speaks to Kira through this declaration. */
 export {
+	FilePatch,
+	holdsSecret,
 	MachineTool,
+	PATCH_MOST,
+	SECRET_HIDDEN,
 	SessionPlace,
 	SessionState,
 	SessionWork,
