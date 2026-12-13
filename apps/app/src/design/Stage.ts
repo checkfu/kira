@@ -15,6 +15,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { linesOf, snapped } from "./Snap.ts"
 import { distances } from "./Measure.ts"
+import { pointMessages, PointTrack } from "./PathEdit.ts"
 import type { Measure } from "./Measure.ts"
 import type { Guide } from "./Snap.ts"
 
@@ -120,9 +121,18 @@ export const stageMessages = {
 	/** typing in place ended: the words as they were left, or null when it was given up */
 	ClosedText: { layer: Schema.String, content: Schema.NullOr(Schema.String) },
 	...penMessages,
+	...pointMessages,
+	/** a drawing double-clicked: its points to be moved */
+	OpenedPath: { layer: Schema.String },
 } as const
 
 /** A path being drawn with the pen, in the stage's own pixels: what the pen's sheet shows. */
+/** A drawing's path whose points are being moved, in the stage's pixels. */
+export interface PointsShown {
+	readonly path: string
+	readonly points: ReadonlyArray<{ readonly x: number; readonly y: number }>
+}
+
 export interface PenShown {
 	readonly path: string
 	readonly points: ReadonlyArray<{ readonly x: number; readonly y: number }>
@@ -203,6 +213,11 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 			const id = text?.getAttribute("data-layer")
 			if (id !== null && id !== undefined) {
 				offer(StageMessage.OpenedText({ layer: id }))
+			}
+			const drawing = under?.closest('[data-plane] [data-kind="vector"]:not([data-locked])')
+			const drawn = drawing?.getAttribute("data-layer")
+			if (drawn !== null && drawn !== undefined) {
+				offer(StageMessage.OpenedPath({ layer: drawn }))
 			}
 		}
 		// What a paste holds, as HTML: markup copied as text (a layer's Copy HTML) is that
@@ -873,6 +888,7 @@ const styles = stylex.create({
 	},
 	// where a dragged layer would go: a line between layers, or a frame's whole box
 	// the pen's sheet: over the whole canvas, taking every press while a path is drawn
+	points: { position: "absolute", inset: 0, outline: "none", touchAction: "none" },
 	pen: {
 		position: "absolute",
 		inset: 0,
@@ -1107,6 +1123,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly guides: ReadonlyArray<Guide>
 		/** the distances shown while alt is held over a layer, in the stage's pixels */
 		readonly measures: ReadonlyArray<Measure>
+		/** the drawing whose points are being moved; null when none is */
+		readonly points: PointsShown | null
 		/** the path the pen is drawing; null when the pen is put away */
 		readonly pen: PenShown | null
 		readonly to: (message: StageMessage) => M
@@ -1343,8 +1361,40 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 					.attrs({ role: "application", "aria-label": "Pen", tabindex: "0", ...sx(styles.pen) })
 					.onMount(PenTrack().pipe(Mount.map(options.to)))
 					.children(penLines(h, options.pen)),
+			options.points !== null &&
+				h.div
+					.key("points")
+					.attrs({
+						role: "application",
+						"aria-label": "Points",
+						tabindex: "0",
+						...sx(styles.points),
+					})
+					.onMount(PointTrack().pipe(Mount.map(options.to)))
+					.children(pointLines(h, options.points)),
 			...overlay,
 		)
+}
+
+/** A drawing's path being reshaped, and its points, each a handle to carry. */
+const pointLines = <M>(h: Html.H<M>, shown: PointsShown) => {
+	const accent = String(color.accent)
+	return h.svg.attrs({ "aria-hidden": "true", ...sx(styles.penLines) }).children(
+		h.path.attrs({ d: shown.path, fill: "none", stroke: accent, "stroke-width": "1.5" }),
+		...shown.points.map((point, index) =>
+			h.rect.key(String(index)).attrs({
+				"data-point": String(index),
+				x: String(point.x - 4),
+				y: String(point.y - 4),
+				width: "8",
+				height: "8",
+				fill: "#ffffff",
+				stroke: accent,
+				"stroke-width": "1.5",
+				"pointer-events": "all",
+			}),
+		),
+	)
 }
 
 /** The path so far, its points, and the handles being pulled out. */
