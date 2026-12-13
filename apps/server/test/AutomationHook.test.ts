@@ -115,6 +115,19 @@ describe("an automation's webhook", () => {
 		}),
 	)
 
+	// the door turns a heavy delivery away by the length it says; the workspace weighs the bytes
+	it.effect("refuses a delivery past the most that says it is small", () =>
+		Effect.gen(function* () {
+			const { board, send } = yield* setUp()
+			const big = "x".repeat(AUTOMATION_HOOK_MOST + 1)
+			const answer = yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, big, {
+				"content-length": "10",
+			})
+			assert.strictEqual(answer.status, 413)
+			assert.deepStrictEqual(board.automations.runs("a1"), [])
+		}),
+	)
+
 	it.effect("refuses a delivery past the most before reading it all", () =>
 		Effect.gen(function* () {
 			const { board, send } = yield* setUp()
