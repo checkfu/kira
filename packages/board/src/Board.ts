@@ -1,4 +1,5 @@
 import { makeBridge } from "./Bridge.ts"
+import { connectionType, makeConnections, toolType } from "./Connections.ts"
 import { Schema } from "effect"
 import { makeBotMentions } from "./BotMentions.ts"
 import { makeBots } from "./Bots.ts"
@@ -126,6 +127,8 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			contactType,
 			attachmentType(sql),
 			channelType(sql),
+			connectionType(),
+			toolType(sql),
 			docType(sql),
 			viewType(sql),
 			tableType(sql),
@@ -216,6 +219,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const refusals = makeRefusals(sql)
 	const contacts = makeContacts(sql, records)
 	const bridge = makeBridge(sql, records)
+	const connections = makeConnections(sql, records)
 	const goBack = makeGoBack(sql, records)
 	const attachments = makeAttachments(sql, records)
 	const sessions = makeSessions(sql, records)
@@ -403,6 +407,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		files,
 		contacts,
 		bridge,
+		connections,
 		goBack,
 		attachments,
 		imports,

@@ -1,0 +1,566 @@
+import { Schema } from "effect"
+import { digestOf } from "./Docs.ts"
+import { OutwardPolicy, startingPolicy } from "./Outward.ts"
+import { personOnly } from "./People.ts"
+import type { RecordType, Records } from "./Records.ts"
+import { refusal } from "./Refused.ts"
+import { any, Flag, rows } from "./Sql.ts"
+import type { Sql, Value } from "./Sql.ts"
+import { Id } from "./Values.ts"
+import type { Actor } from "./Values.ts"
+
+// A connection is one outside server an agent was given, with its tools. The credential lives in
+// the agent's vault on Checkfu; this record holds none of it, nor anything that could stand for
+// it. A connection is Checking until its check passes and a person confirms the tools it found,
+// then Working; a failed or overdue check, a sign-in that lapsed or a changed list of tools makes
+// it Broken until it is checked again; Disconnected is final. A tool is listed only once a person
+// confirmed it, and each has the policy that decides its calls (Outward.ts). A tool with no row,
+// or a dropped one, is off.
+
+/** How many connections an agent holds at once, not counting disconnected ones. */
+export const CONNECTIONS_MOST = 20
+/** How long a check may run before it counts as failed. */
+export const CHECK_LASTS = 10 * 60 * 1000
+/** Who owns a bridge's connection: the workspace, not an agent. */
+export const WORKSPACE = "workspace"
+
+export const ConnectionState = Schema.Literals(["checking", "working", "broken", "disconnected"])
+export type ConnectionState = typeof ConnectionState.Type
+
+/** One tool a server offers, as its check found it. Its words are the server's: data, never instructions. */
+export const FoundTool = Schema.Struct({
+	name: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_.-]{1,64}$/u)),
+	description: Schema.String.check(Schema.isMaxLength(2000)),
+	readOnly: Schema.Boolean,
+})
+export type FoundTool = typeof FoundTool.Type
+
+export const Tool = Schema.Struct({
+	name: Schema.String,
+	/** The server's own words for it: outside text, shown as data. */
+	description: Schema.String,
+	readOnly: Schema.Boolean,
+	policy: OutwardPolicy,
+})
+export type Tool = typeof Tool.Type
+
+export const Connection = Schema.Struct({
+	id: Id,
+	/** The agent it was given to, or "workspace" for a bridge's. */
+	owner: Schema.String,
+	server: Schema.String,
+	/** Who signed in to the server for it, once someone has. */
+	signedInBy: Schema.NullOr(Schema.String),
+	/** Whether what it reads may carry words from outside: yes unless a person says no. */
+	bringsOutside: Schema.Boolean,
+	/** Whose own account it is, when it is one person's rather than a shared one. */
+	ownAccount: Schema.NullOr(Schema.String),
+	state: ConnectionState,
+	/** Why it is broken, in words; null otherwise. */
+	why: Schema.NullOr(Schema.String),
+	/** The tools a passing check found, waiting for a person to confirm; empty otherwise. */
+	found: Schema.Array(FoundTool),
+	/** What a confirm names as `was`: the found list's digest. */
+	foundDigest: Schema.NullOr(Schema.String),
+	/** The tools a person confirmed. */
+	tools: Schema.Array(Tool),
+	createdBy: Schema.String,
+	createdAt: Schema.Int,
+	updatedAt: Schema.Int,
+})
+export type Connection = typeof Connection.Type
+
+export const NewConnection = Schema.Struct({
+	id: Id,
+	owner: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)),
+	server: Schema.String.check(Schema.isPattern(/^https:\/\/[^\s]{1,500}$/u)),
+	bringsOutside: Schema.optional(Schema.Boolean),
+	ownAccount: Schema.optional(Schema.NullOr(Schema.String.check(Schema.isMaxLength(200)))),
+})
+export type NewConnection = typeof NewConnection.Type
+
+const Row = Schema.Struct({
+	id: Schema.String,
+	owner: Schema.String,
+	server: Schema.String,
+	signedInBy: Schema.NullOr(Schema.String),
+	bringsOutside: Flag,
+	ownAccount: Schema.NullOr(Schema.String),
+	state: ConnectionState,
+	why: Schema.NullOr(Schema.String),
+	attempt: Schema.Int,
+	checked: Schema.NullOr(Schema.fromJsonString(Schema.Array(FoundTool))),
+	checkingSince: Schema.NullOr(Schema.Int),
+	createdBy: Schema.String,
+	createdAt: Schema.Int,
+	updatedAt: Schema.Int,
+})
+const COLUMNS =
+	"id, owner, server, signed_in_by AS signedInBy, brings_outside AS bringsOutside, own_account AS ownAccount, state, why, attempt, checked, checking_since AS checkingSince, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt"
+
+const ToolRow = Schema.Struct({
+	id: Schema.String,
+	name: Schema.String,
+	description: Schema.String,
+	readOnly: Flag,
+	policy: OutwardPolicy,
+	archived: Flag,
+})
+
+/** A tool's id: its connection's, then its name. */
+export const toolId = (connection: string, name: string) => `${connection}/${name}`
+
+/** The found list's digest, which a confirm names so it confirms the list the person saw. */
+const digestOfFound = (found: ReadonlyArray<FoundTool>) =>
+	digestOf(JSON.stringify(found.map((tool) => [tool.name, tool.description, tool.readOnly])))
+
+/** Only a person changes a connection, and a disconnected one changes no more. */
+export const connectionType = (): RecordType => ({
+	name: "connection",
+	table: "connections",
+	fields: { brings_outside: Schema.Boolean },
+	facts: ["state", "why", "attempt", "checked", "checking_since", "signed_in_by", "tools_digest"],
+	checkChange: (record) => {
+		if (record["state"] === "disconnected") {
+			throw refusal(
+				"NotAllowedHere",
+				"This connection is disconnected: connect the server again instead.",
+			)
+		}
+	},
+	mayChange: (_, actor) => personOnly("Connection", actor),
+})
+
+/** A tool's policy is a person's to set. */
+export const toolType = (sql: Sql): RecordType => ({
+	name: "tool",
+	table: "connection_tools",
+	fields: { policy: OutwardPolicy },
+	checkChange: (record) => {
+		if (record["archived"] === 1) {
+			throw refusal("NotFound", "That tool isn't listed: confirm it on its connection first.")
+		}
+		if (
+			any(
+				sql,
+				"SELECT 1 FROM connections WHERE id = ? AND state = 'disconnected'",
+				String(record["connection"]),
+			)
+		) {
+			throw refusal("NotAllowedHere", "This connection is disconnected.")
+		}
+	},
+	mayChange: (_, actor) => personOnly("Connection", actor),
+})
+
+/** What the board learns of a connection itself: a check's word, a clock's. */
+const system = (at: number): Actor => ({
+	by: "connections",
+	kind: "system",
+	for: null,
+	door: "system",
+	at,
+})
+
+export const makeConnections = (sql: Sql, records: Records) => {
+	const toolsOf = (id: string): ReadonlyArray<typeof ToolRow.Type> =>
+		rows(
+			sql,
+			ToolRow,
+			"SELECT id, name, description, read_only AS readOnly, policy, archived FROM connection_tools WHERE connection = ? ORDER BY name",
+			id,
+		)
+	const row = (id: string) =>
+		rows(sql, Row, `SELECT ${COLUMNS} FROM connections WHERE id = ?`, id)[0]
+	const shaped = (stored: typeof Row.Type): Connection => {
+		const found = stored.checked ?? []
+		return {
+			id: stored.id,
+			owner: stored.owner,
+			server: stored.server,
+			signedInBy: stored.signedInBy,
+			bringsOutside: stored.bringsOutside === 1,
+			ownAccount: stored.ownAccount,
+			state: stored.state,
+			why: stored.why,
+			found,
+			foundDigest: stored.checked === null ? null : digestOfFound(found),
+			tools: toolsOf(stored.id)
+				.filter((tool) => tool.archived === 0)
+				.map(({ name, description, readOnly, policy }) => ({
+					name,
+					description,
+					readOnly: readOnly === 1,
+					policy,
+				})),
+			createdBy: stored.createdBy,
+			createdAt: stored.createdAt,
+			updatedAt: stored.updatedAt,
+		}
+	}
+	const existing = (id: string): typeof Row.Type => {
+		const stored = row(id)
+		if (stored === undefined) {
+			throw refusal("NotFound", "There's no such connection.")
+		}
+		return stored
+	}
+	const open = (id: string) => {
+		const stored = existing(id)
+		if (stored.state === "disconnected") {
+			throw refusal(
+				"NotAllowedHere",
+				"This connection is disconnected: connect the server again instead.",
+			)
+		}
+		return stored
+	}
+	/** A fact the board learned: written as the system's, so nobody undoes it. */
+	const learn = (id: string, facts: Readonly<Record<string, Value>>, actor: Actor, key: string) => {
+		for (const [field, value] of Object.entries(facts)) {
+			records.set("connection", id, field, value, actor, `${key}:${field}`)
+		}
+	}
+	/** A person may give a connection to the workspace, or to an agent of their own. */
+	const mayGive = (owner: string, actor: Actor) => {
+		if (owner === WORKSPACE) {
+			return
+		}
+		if (!any(sql, "SELECT 1 FROM bots WHERE id = ? AND owner = ?", owner, actor.for ?? actor.by)) {
+			throw refusal("NotFound", "Give a connection to one of your own agents.")
+		}
+	}
+
+	return {
+		get: (id: string): Connection | undefined => {
+			const stored = row(id)
+			return stored === undefined ? undefined : shaped(stored)
+		},
+
+		/** An agent's connections, or every one, newest first; disconnected ones last. */
+		list: (owner?: string): ReadonlyArray<Connection> =>
+			rows(
+				sql,
+				Row,
+				`SELECT ${COLUMNS} FROM connections ${owner === undefined ? "" : "WHERE owner = ?"}
+				ORDER BY state = 'disconnected', created_at DESC LIMIT 200`,
+				...(owner === undefined ? [] : [owner]),
+			).map(shaped),
+
+		/** A person gives an agent a server: it is checked before anything is listed. */
+		start: (connection: NewConnection, actor: Actor, key: string): Connection =>
+			shaped(
+				existing(
+					records.once(key, () => {
+						personOnly("Connection", actor)
+						if (!Schema.is(NewConnection)(connection)) {
+							throw refusal("BadInput", "A connection needs a server's https address.")
+						}
+						if (row(connection.id) !== undefined) {
+							throw refusal("IdTaken")
+						}
+						mayGive(connection.owner, actor)
+						const held = rows(
+							sql,
+							Schema.Struct({ count: Schema.Int }),
+							"SELECT COUNT(*) AS count FROM connections WHERE owner = ? AND state != 'disconnected'",
+							connection.owner,
+						)[0]?.count
+						if ((held ?? 0) >= CONNECTIONS_MOST) {
+							throw refusal(
+								"NotAllowedHere",
+								`An agent holds at most ${CONNECTIONS_MOST} connections: disconnect one first.`,
+							)
+						}
+						const bringsOutside = connection.bringsOutside ?? true
+						sql.run(
+							`INSERT INTO connections (id, owner, server, brings_outside, own_account, state, attempt, checking_since, created_by, created_at, updated_at)
+							VALUES (?, ?, ?, ?, ?, 'checking', 1, ?, ?, ?, ?)`,
+							connection.id,
+							connection.owner,
+							connection.server,
+							bringsOutside ? 1 : 0,
+							connection.ownAccount ?? null,
+							actor.at,
+							actor.by,
+							actor.at,
+							actor.at,
+						)
+						records.created(
+							"connection",
+							connection.id,
+							{ owner: connection.owner, server: connection.server, bringsOutside },
+							actor,
+							key,
+						)
+						return connection.id
+					}),
+				),
+			),
+
+		/**
+		 * What a check found, for its attempt: an older attempt's word is dropped. A pass holds the
+		 * tools for a person to confirm; a failure breaks the connection, with why.
+		 */
+		checked: (
+			id: string,
+			report: {
+				readonly attempt: number
+				readonly ok: boolean
+				readonly tools: ReadonlyArray<FoundTool>
+				readonly why?: string
+				readonly signedInBy?: string
+			},
+			at: number,
+		): void =>
+			sql.atomically(() => {
+				const stored = row(id)
+				if (
+					stored === undefined ||
+					stored.state !== "checking" ||
+					report.attempt !== stored.attempt
+				) {
+					return
+				}
+				const key = `connection:${id}:check:${report.attempt}`
+				if (!report.ok) {
+					learn(
+						id,
+						{
+							state: "broken",
+							why: (report.why ?? "The check failed.").slice(0, 500),
+							checking_since: null,
+						},
+						system(at),
+						key,
+					)
+					return
+				}
+				if (!report.tools.every((tool) => Schema.is(FoundTool)(tool))) {
+					learn(
+						id,
+						{
+							state: "broken",
+							why: "The server listed a tool Kira can't read.",
+							checking_since: null,
+						},
+						system(at),
+						key,
+					)
+					return
+				}
+				learn(
+					id,
+					{
+						checked: JSON.stringify(report.tools),
+						checking_since: null,
+						...(report.signedInBy === undefined
+							? {}
+							: { signed_in_by: report.signedInBy.slice(0, 200) }),
+					},
+					system(at),
+					key,
+				)
+			}),
+
+		/** Checks that ran past their time have failed. */
+		expire: (at: number): void =>
+			sql.atomically(() => {
+				for (const { id, attempt } of rows(
+					sql,
+					Schema.Struct({ id: Schema.String, attempt: Schema.Int }),
+					"SELECT id, attempt FROM connections WHERE state = 'checking' AND checking_since IS NOT NULL AND checking_since <= ?",
+					at - CHECK_LASTS,
+				)) {
+					learn(
+						id,
+						{ state: "broken", why: "The check took too long.", checking_since: null },
+						system(at),
+						`connection:${id}:check:${attempt}:expired`,
+					)
+				}
+			}),
+
+		/**
+		 * A person confirms the tools a check found, by the list they saw: those named are listed.
+		 * One whose words and reading did not change keeps its policy; a new one starts where its
+		 * kind does; one left out is dropped, so it is off.
+		 */
+		confirm: (
+			id: string,
+			was: string,
+			names: ReadonlyArray<string>,
+			actor: Actor,
+			key: string,
+		): Connection =>
+			shaped(
+				existing(
+					records.once(key, () => {
+						personOnly("Connection", actor)
+						const stored = open(id)
+						const found = stored.checked
+						if (found === null) {
+							throw refusal(
+								"NotAllowedHere",
+								"There's nothing to confirm: check the connection first.",
+							)
+						}
+						if (digestOfFound(found) !== was) {
+							throw refusal("Changed", "The server's tools changed since you looked: look again.")
+						}
+						const picked = new Set(names)
+						if (![...picked].every((name) => found.some((tool) => tool.name === name))) {
+							throw refusal("BadInput", "Confirm only tools the check found.")
+						}
+						const before = new Map(toolsOf(id).map((tool) => [tool.name, tool]))
+						for (const tool of found) {
+							const kept = before.get(tool.name)
+							const same =
+								kept !== undefined &&
+								kept.description === tool.description &&
+								(kept.readOnly === 1) === tool.readOnly
+							const listed = picked.has(tool.name)
+							const policy = same
+								? kept.policy
+								: startingPolicy("call", { readOnly: tool.readOnly })
+							sql.run(
+								`INSERT INTO connection_tools (id, connection, name, description, read_only, policy, archived, created_at, updated_at)
+								VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+								ON CONFLICT (id) DO UPDATE SET description = excluded.description, read_only = excluded.read_only,
+									policy = excluded.policy, archived = excluded.archived, updated_at = excluded.updated_at`,
+								toolId(id, tool.name),
+								id,
+								tool.name,
+								tool.description,
+								tool.readOnly ? 1 : 0,
+								policy,
+								listed ? 0 : 1,
+								actor.at,
+								actor.at,
+							)
+						}
+						// a tool the server no longer offers is gone with it
+						for (const name of before.keys()) {
+							if (!found.some((tool) => tool.name === name)) {
+								sql.run(
+									"UPDATE connection_tools SET archived = 1, updated_at = ? WHERE id = ?",
+									actor.at,
+									toolId(id, name),
+								)
+							}
+						}
+						// what was confirmed, as the board read it: never a caller's word
+						const confirmed = found.filter((tool) => picked.has(tool.name))
+						learn(
+							id,
+							{
+								state: "working",
+								why: null,
+								checked: null,
+								tools_digest: digestOfFound(confirmed),
+							},
+							actor,
+							key,
+						)
+						return id
+					}),
+				),
+			),
+
+		/** Whether what it reads may carry words from outside. Only a person says no. */
+		bringsOutside: (id: string, was: boolean, to: boolean, actor: Actor, key: string): Connection =>
+			shaped(
+				existing(
+					records.once(key, () => {
+						records.edit("connection", id, "brings_outside", was, to, actor, key)
+						return id
+					}),
+				),
+			),
+
+		/** A tool's policy: only a person sets it. */
+		setPolicy: (
+			id: string,
+			tool: string,
+			was: OutwardPolicy,
+			to: OutwardPolicy,
+			actor: Actor,
+			key: string,
+		): Connection =>
+			shaped(
+				existing(
+					records.once(key, () => {
+						open(id)
+						records.edit("tool", toolId(id, tool), "policy", was, to, actor, key)
+						return id
+					}),
+				),
+			),
+
+		/** It stopped working: the sign-in lapsed, or the server's tools changed. */
+		broke: (id: string, why: string, at: number): void =>
+			sql.atomically(() => {
+				const stored = row(id)
+				if (stored?.state !== "working") {
+					return
+				}
+				learn(
+					id,
+					{ state: "broken", why: why.slice(0, 500) },
+					system(at),
+					`connection:${id}:broke:${at}`,
+				)
+			}),
+
+		/** A person checks a broken connection again: a new attempt, which drops the older one's word. */
+		reconnect: (id: string, actor: Actor, key: string): Connection =>
+			shaped(
+				existing(
+					records.once(key, () => {
+						personOnly("Connection", actor)
+						const stored = open(id)
+						if (stored.state !== "broken") {
+							throw refusal("NotAllowedHere", "Only a broken connection is checked again.")
+						}
+						learn(
+							id,
+							{
+								state: "checking",
+								why: null,
+								attempt: stored.attempt + 1,
+								checking_since: actor.at,
+								checked: null,
+							},
+							actor,
+							key,
+						)
+						return id
+					}),
+				),
+			),
+
+		/** A person disconnects it, for good: its tools are off, and its credential goes. */
+		disconnect: (id: string, actor: Actor, key: string): Connection =>
+			shaped(
+				existing(
+					records.once(key, () => {
+						personOnly("Connection", actor)
+						open(id)
+						learn(
+							id,
+							{ state: "disconnected", why: null, checked: null, checking_since: null },
+							actor,
+							key,
+						)
+						sql.run(
+							"UPDATE connection_tools SET archived = 1, updated_at = ? WHERE connection = ?",
+							actor.at,
+							id,
+						)
+						return id
+					}),
+				),
+			),
+	}
+}
+export type Connections = ReturnType<typeof makeConnections>

@@ -1,3 +1,5 @@
+import { Connection, NewConnection } from "./Connections.ts"
+import { OutwardPolicy } from "./Outward.ts"
 import { BotTask, BotTaskChanges, NewBotTask, TaskId } from "./BotTasks.ts"
 import { Effect, Schema } from "effect"
 import { Rpc, RpcGroup } from "effect/rpc"
@@ -925,6 +927,62 @@ export class ChannelEdit extends Rpc.make("ChannelEdit", {
 	error: Refused,
 }) {}
 
+/** An agent's connections, or every one: servers, states and the tools a person confirmed. */
+export class Connections extends Rpc.make("Connections", {
+	payload: { owner: Schema.optional(Schema.String) },
+	success: Schema.Array(Connection),
+	error: Refused,
+}) {}
+
+/** One connection. */
+export class ConnectionGet extends Rpc.make("ConnectionGet", {
+	payload: { id: Id },
+	success: Connection,
+	error: Refused,
+}) {}
+
+/** Gives one of the person's own agents (or the workspace) an outside server, to be checked. People only. */
+export class ConnectionStart extends Rpc.make("ConnectionStart", {
+	payload: { connection: NewConnection, key: Key },
+	success: Connection,
+	error: Refused,
+}) {}
+
+/** Confirms the tools a check found, by the found list's digest: those named are listed. People only. */
+export class ConnectionConfirm extends Rpc.make("ConnectionConfirm", {
+	payload: { id: Id, was: Schema.String, tools: Schema.Array(Schema.String), key: Key },
+	success: Connection,
+	error: Refused,
+}) {}
+
+/** Whether what a connection reads may carry words from outside. People only. */
+export class ConnectionBringsOutside extends Rpc.make("ConnectionBringsOutside", {
+	payload: { id: Id, was: Schema.Boolean, to: Schema.Boolean, key: Key },
+	success: Connection,
+	error: Refused,
+}) {}
+
+/** A tool's policy (Outward.ts). People only. */
+export class ToolPolicySet extends Rpc.make("ToolPolicySet", {
+	payload: { connection: Id, tool: Schema.String, was: OutwardPolicy, to: OutwardPolicy, key: Key },
+	success: Connection,
+	error: Refused,
+}) {}
+
+/** Checks a broken connection again. People only. */
+export class ConnectionReconnect extends Rpc.make("ConnectionReconnect", {
+	payload: { id: Id, key: Key },
+	success: Connection,
+	error: Refused,
+}) {}
+
+/** Disconnects a connection for good. People only. */
+export class ConnectionDisconnect extends Rpc.make("ConnectionDisconnect", {
+	payload: { id: Id, key: Key },
+	success: Connection,
+	error: Refused,
+}) {}
+
 /** Mutes a channel for the caller, or stops: muted, it tells them only of a mention. Personal state. */
 export class ChannelMute extends Rpc.make("ChannelMute", {
 	payload: { id: Id, on: Schema.Boolean },
@@ -1659,6 +1717,14 @@ export const Api = RpcGroup.make(
 	ChannelGet,
 	ChannelCreate,
 	ChannelEdit,
+	Connections,
+	ConnectionGet,
+	ConnectionStart,
+	ConnectionConfirm,
+	ConnectionBringsOutside,
+	ToolPolicySet,
+	ConnectionReconnect,
+	ConnectionDisconnect,
 	ChannelPurge,
 	ChannelMute,
 	ProjectChannels,

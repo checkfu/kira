@@ -1,0 +1,220 @@
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import { CHECK_LASTS, CONNECTIONS_MOST, WORKSPACE } from "../src/Connections.ts"
+import type { FoundTool } from "../src/Connections.ts"
+import { isRefused } from "../src/Refused.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+const ADA = "ada@example.com"
+const BEA = "bea@example.com"
+const AGENT = `agent_${"c".repeat(32)}`
+const SERVER = "https://tools.example.com/mcp"
+
+const READ: FoundTool = { name: "search", description: "Finds pages.", readOnly: true }
+const SEND: FoundTool = { name: "send", description: "Sends a message.", readOnly: false }
+
+const setUp = () => {
+	const board = makeBoard(memory())
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	board.people.invite(BEA, person(ADA, 1))
+	board.people.join(BEA, "Bea", person(BEA, 1))
+	board.bots.connect(AGENT, "Claude", person(ADA, 2))
+	return board
+}
+const refusedOf = (work: () => void): string => {
+	try {
+		work()
+		return "ran"
+	} catch (error) {
+		if (isRefused(error)) {
+			return error.tag
+		}
+		throw error
+	}
+}
+/** A connection that passed its check and was confirmed with both tools. */
+const working = () => {
+	const board = setUp()
+	board.connections.start({ id: "c1", owner: AGENT, server: SERVER }, person(ADA, 10), "k-start")
+	board.connections.checked("c1", { attempt: 1, ok: true, tools: [READ, SEND] }, 11)
+	const was = board.connections.get("c1")?.foundDigest ?? ""
+	board.connections.confirm("c1", was, ["search", "send"], person(ADA, 12), "k-confirm")
+	return board
+}
+
+describe("connections", () => {
+	it("checks, then lists only the tools a person confirmed, each starting where its kind does", () => {
+		const board = setUp()
+		const started = board.connections.start(
+			{ id: "c1", owner: AGENT, server: SERVER },
+			person(ADA, 10),
+			"k-start",
+		)
+		assert.deepStrictEqual(
+			[started.state, started.bringsOutside, started.tools],
+			["checking", true, []],
+		)
+		board.connections.checked("c1", { attempt: 1, ok: true, tools: [READ, SEND] }, 11)
+		const found = board.connections.get("c1")
+		// a passing check lists nothing yet: a person confirms what it found
+		assert.deepStrictEqual([found?.state, found?.found.length, found?.tools], ["checking", 2, []])
+		const confirmed = board.connections.confirm(
+			"c1",
+			found?.foundDigest ?? "",
+			["search"],
+			person(ADA, 12),
+			"k",
+		)
+		assert.strictEqual(confirmed.state, "working")
+		// off is not listed: the tool left out has no place
+		assert.deepStrictEqual(confirmed.tools, [{ ...READ, policy: "ask" }])
+	})
+
+	it("a confirm names the list the person saw; a changed list waits for them", () => {
+		const board = setUp()
+		board.connections.start({ id: "c1", owner: AGENT, server: SERVER }, person(ADA, 10), "k-start")
+		board.connections.checked("c1", { attempt: 1, ok: true, tools: [READ] }, 11)
+		assert.strictEqual(
+			refusedOf(() =>
+				board.connections.confirm("c1", "an old digest", ["search"], person(ADA, 12), "k"),
+			),
+			"Changed",
+		)
+		assert.strictEqual(
+			refusedOf(() =>
+				board.connections.confirm(
+					"c1",
+					board.connections.get("c1")?.foundDigest ?? "",
+					["other"],
+					person(ADA, 12),
+					"k2",
+				),
+			),
+			"BadInput",
+		)
+	})
+
+	it("drops an older check's word, and a check that runs too long breaks it", () => {
+		const board = setUp()
+		board.connections.start({ id: "c1", owner: AGENT, server: SERVER }, person(ADA, 10), "k-start")
+		board.connections.expire(10 + CHECK_LASTS)
+		assert.deepStrictEqual(
+			[board.connections.get("c1")?.state, board.connections.get("c1")?.why],
+			["broken", "The check took too long."],
+		)
+		board.connections.reconnect("c1", person(ADA, 20), "k-again")
+		// the first attempt's late word is ignored; only the second's counts
+		board.connections.checked("c1", { attempt: 1, ok: false, tools: [], why: "late" }, 21)
+		assert.strictEqual(board.connections.get("c1")?.state, "checking")
+		board.connections.checked("c1", { attempt: 2, ok: false, tools: [], why: "Sign in again." }, 22)
+		assert.deepStrictEqual(
+			[board.connections.get("c1")?.state, board.connections.get("c1")?.why],
+			["broken", "Sign in again."],
+		)
+	})
+
+	it("a tool whose words did not change keeps its policy; changed tools wait for a person", () => {
+		const board = working()
+		board.connections.setPolicy("c1", "send", "each", "always", person(ADA, 13), "k-policy")
+		board.connections.broke("c1", "The server's tools changed.", 14)
+		assert.strictEqual(board.connections.get("c1")?.state, "broken")
+		board.connections.reconnect("c1", person(ADA, 15), "k-again")
+		const changed = { ...READ, description: "Finds pages, and now sends them." }
+		board.connections.checked("c1", { attempt: 2, ok: true, tools: [changed, SEND] }, 16)
+		const was = board.connections.get("c1")?.foundDigest ?? ""
+		const after = board.connections.confirm(
+			"c1",
+			was,
+			["search", "send"],
+			person(ADA, 17),
+			"k-confirm-2",
+		)
+		assert.deepStrictEqual(
+			after.tools.map((tool) => [tool.name, tool.policy]),
+			[
+				["search", "ask"],
+				["send", "always"],
+			],
+		)
+	})
+
+	it("only a person sets a policy, and a person can undo it", () => {
+		const board = working()
+		const claude = board.bots.admit(ADA, AGENT, "mcp", 20)
+		assert.strictEqual(
+			refusedOf(() => board.connections.setPolicy("c1", "send", "each", "always", claude, "k-bot")),
+			"PeopleOnly",
+		)
+		board.connections.setPolicy("c1", "send", "each", "off", person(ADA, 21), "k-off")
+		const line = board.history("tool", "c1/send").find((each) => each.field === "policy")
+		board.undo(line?.seq ?? 0, person(ADA, 22), "k-undo")
+		assert.strictEqual(
+			board.connections.get("c1")?.tools.find((tool) => tool.name === "send")?.policy,
+			"each",
+		)
+	})
+
+	it("disconnected is final: nothing listed, nothing changes", () => {
+		const board = working()
+		const gone = board.connections.disconnect("c1", person(ADA, 30), "k-off")
+		assert.deepStrictEqual([gone.state, gone.tools], ["disconnected", []])
+		assert.strictEqual(
+			refusedOf(() => board.connections.reconnect("c1", person(ADA, 31), "k1")),
+			"NotAllowedHere",
+		)
+		assert.strictEqual(
+			refusedOf(() =>
+				board.connections.setPolicy("c1", "send", "each", "always", person(ADA, 32), "k2"),
+			),
+			"NotAllowedHere",
+		)
+		assert.strictEqual(
+			refusedOf(() => board.connections.bringsOutside("c1", true, false, person(ADA, 33), "k3")),
+			"NotAllowedHere",
+		)
+		board.connections.checked("c1", { attempt: 1, ok: true, tools: [READ] }, 34)
+		assert.strictEqual(board.connections.get("c1")?.state, "disconnected")
+	})
+
+	it("an agent holds at most twenty, and only its own person gives it one", () => {
+		const board = setUp()
+		assert.strictEqual(
+			refusedOf(() =>
+				board.connections.start({ id: "x", owner: AGENT, server: SERVER }, person(BEA, 3), "k-bea"),
+			),
+			"NotFound",
+		)
+		for (let index = 0; index < CONNECTIONS_MOST; index += 1) {
+			board.connections.start(
+				{ id: `c${index}`, owner: AGENT, server: SERVER },
+				person(ADA, 10 + index),
+				`k${index}`,
+			)
+		}
+		assert.strictEqual(
+			refusedOf(() =>
+				board.connections.start(
+					{ id: "c-more", owner: AGENT, server: SERVER },
+					person(ADA, 40),
+					"k-more",
+				),
+			),
+			"NotAllowedHere",
+		)
+		// the workspace holds a bridge's, given by any person
+		board.connections.start(
+			{ id: "bridge", owner: WORKSPACE, server: SERVER },
+			person(BEA, 41),
+			"k-bridge",
+		)
+		assert.strictEqual(board.connections.list(WORKSPACE).length, 1)
+	})
+
+	it("history holds no secret: only what the record shows", () => {
+		const board = working()
+		const lines = JSON.stringify(board.history("connection", "c1"))
+		assert.notInclude(lines, "token")
+		assert.notInclude(lines, "secret")
+	})
+})
