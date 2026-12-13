@@ -196,6 +196,9 @@ export interface InspectorTo<M> {
 	readonly textStyleAdded: () => M
 	/** a new text style is made of the selected text's type, and the text uses it */
 	readonly textStyleMade: () => M
+
+	/** a click on the layer, when presented, shows this frame; "" none */
+	readonly linked: (frame: string) => M
 	/** the picked layers line up on the outermost of them */
 	readonly aligned: (how: Alignment | Spread) => M
 	/** a drawing's stroke width set: the drawing grows to hold it */
@@ -235,6 +238,8 @@ export const Inspector = <M>(
 		readonly page: { readonly name: string } | undefined
 		/** whether the page shown may be deleted: not the only one */
 		readonly spare: boolean
+		/** the frames a click on the selected layer could show when presented: those on a page, by page */
+		readonly targets: ReadonlyArray<{ readonly id: string; readonly name: string }>
 		/** the frames the selected layer could go into: not itself, nor anything in it */
 		readonly frames: ReadonlyArray<{ readonly id: string; readonly name: string }>
 		/** the colors the design already uses, the most used first: offered in every picker */
@@ -988,6 +993,28 @@ export const Inspector = <M>(
 							),
 						),
 				),
+			// where a click on it goes when the design is presented
+			h.div.attrs(sx(styles.field, styles.wide)).children(
+				h.span.children("Link to"),
+				Select(h, { style: styles.control })
+					.key(`${layer.id}:link:${layer.link ?? ""}`)
+					.attrs({ "aria-label": "Link to", disabled: locked ? "" : undefined })
+					.on("change", ({ value }) => to.linked(value))
+					.children(
+						[
+							{ id: "", name: "None" },
+							...options.targets.filter((frame) => frame.id !== layer.id),
+						].map((frame) =>
+							h.option
+								.key(frame.id)
+								.attrs({
+									value: frame.id,
+									selected: frame.id === (layer.link ?? "") ? "" : undefined,
+								})
+								.children(frame.name),
+						),
+					),
+			),
 			layer.kind === "frame" && components(),
 			layer.kind === "text" &&
 				h.label.attrs(sx(styles.field, styles.wide)).children(

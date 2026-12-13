@@ -134,6 +134,8 @@ const styles = stylex.create({
 	current: { backgroundColor: color.selected },
 	rowLine: { position: "relative", display: "flex", alignItems: "center" },
 	faded: { opacity: 0.5 },
+	// a layer that links somewhere when presented: a quiet mark after its name
+	linked: { display: "inline-flex", flexShrink: 0, color: color.muted },
 	talked: {
 		color: color.muted,
 		fontSize: text.base,
@@ -267,6 +269,8 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	SteppedPresent: { by: Schema.Int },
 	ClosedPresent: {},
 	PressedPresentKey: { key: Schema.String },
+	FollowedLink: { frame: Schema.String },
+	Linked: { frame: Schema.String },
 	SetToken: { name: Schema.String, value: Schema.NullOr(Schema.String) },
 	AddedToken: {},
 	UsedTextStyle: { style: Schema.String },
@@ -448,6 +452,24 @@ const typeOf = (styles: Readonly<Record<string, string>>): typeof TextStyleValue
 	lineHeight: styles["line-height"] ?? PLAIN_TYPE.lineHeight,
 	letterSpacing: styles["letter-spacing"] ?? PLAIN_TYPE.letterSpacing,
 })
+
+/** The frames a link may go to, page by page, named with their page when there are more pages. */
+const linkTargets = (
+	pages: ReadonlyArray<{ readonly id: string; readonly name: string }>,
+	layers: ReadonlyArray<Layer>,
+) =>
+	pages.flatMap((page) =>
+		arranged(layers, page.id).tops.map((frame) => ({
+			id: frame.id,
+			name: pages.length > 1 ? `${page.name} / ${labelOf(frame)}` : labelOf(frame),
+		})),
+	)
+
+/** A frame a link may go to: one that is there, straight on a page. */
+const linkTarget = (layers: ReadonlyArray<Layer>, id: string) =>
+	layers.find(
+		(layer) => layer.id === id && !layer.deleted && layer.kind === "frame" && layer.parent === null,
+	)
 
 /** The file's tokens, by name, without the deleted. */
 const tokensOf = (canvas: CanvasEdited | undefined) =>
@@ -643,6 +665,8 @@ export const DesignPage = Html.component({
 		comment: Schema.NullOr(Schema.String),
 		/** the frame of the page shown being presented, by its place among them; null when not */
 		presenting: Schema.NullOr(Schema.Int),
+		/** the frames links went to while presenting, the one shown last: Escape goes back one */
+		trail: Schema.Array(Schema.String),
 		/** where the layers with open comments were last measured on the stage */
 		pins: Schema.Array(Schema.Struct({ layer: Schema.String, x: Schema.Finite, y: Schema.Finite })),
 		/** a layer's styles, copied to be put on others */
@@ -727,6 +751,7 @@ export const DesignPage = Html.component({
 		here: [],
 		pins: [],
 		presenting: null,
+		trail: [],
 		renaming: null,
 		copiedStyles: null,
 		commenting: false,
@@ -1533,20 +1558,38 @@ export const DesignPage = Html.component({
 				}
 				const top = selected === undefined ? undefined : topOf(layers, selected)
 				const at = tops.findIndex((each) => each.id === top?.id)
-				return $.evolve({ presenting: Math.max(0, at) })
+				return $.evolve({ presenting: Math.max(0, at), trail: [] })
 			},
+			// stepping leaves where links went, and goes on among the page's frames
 			SteppedPresent: ({ by }) => {
 				const { tops } = arranged(layers, shownPage()?.id)
 				const at = $.model.presenting
-				return at === null ? $.model : $.evolve({ presenting: stepped(at, by, tops.length) })
+				return at === null
+					? $.model
+					: $.evolve({ presenting: stepped(at, by, tops.length), trail: [] })
 			},
-			ClosedPresent: () => $.evolve({ presenting: null }),
+			ClosedPresent: () => $.evolve({ presenting: null, trail: [] }),
 			PressedPresentKey: ({ key }) => {
-				const { tops } = arranged(layers, shownPage()?.id)
 				const at = $.model.presenting
+				// Escape goes back along the links followed before it ends the presentation
+				if (at !== null && key === "Escape" && $.model.trail.length > 0) {
+					return $.evolve({ trail: $.model.trail.slice(0, -1) })
+				}
+				const { tops } = arranged(layers, shownPage()?.id)
 				const next = at === null ? null : presentKey(at, key, tops.length)
-				return next === undefined || at === null ? $.model : $.evolve({ presenting: next })
+				return next === undefined || at === null
+					? $.model
+					: $.evolve({ presenting: next, trail: next === null ? [] : $.model.trail })
 			},
+			Linked: ({ frame }) =>
+				selected === undefined || frame === (selected.link ?? "")
+					? $.model
+					: edit([{ _tag: "SetLayer", layer: selected.id, slot: "link", value: frame }]),
+			// a linked layer pressed: its frame is shown, on whichever page it is
+			FollowedLink: ({ frame }) =>
+				$.model.presenting === null || linkTarget(layers, frame) === undefined
+					? $.model
+					: $.evolve({ trail: [...$.model.trail, frame] }),
 			NamedPage: ({ name }) => {
 				const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 				const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
@@ -1902,7 +1945,11 @@ export const DesignPage = Html.component({
 		// what the canvas draws: each instance filled with its component's layers
 		const drawnAll = drawn(layers)
 		const stage = arranged(drawnAll, page?.id)
-		const presentingFrame = model.presenting === null ? undefined : tops[model.presenting]
+		// where the last link followed went, while it is still a frame on a page; else the page's own
+		const followed =
+			model.trail.length === 0 ? undefined : linkTarget(layers, model.trail.at(-1) ?? "")
+		const presentingFrame =
+			model.presenting === null ? undefined : (followed ?? tops[model.presenting])
 		const selected = layers.find((layer) => layer.id === model.selected)
 		const locked = file?.archived === true
 		const also = new Set(alsoOf(model))
@@ -1938,6 +1985,9 @@ export const DesignPage = Html.component({
 				{ id: message.id, layer, place: layer === undefined ? Infinity : layers.indexOf(layer) },
 			]
 		})
+		// the frame a layer links to, while it is one on a page
+		const linkedTo = (layer: Layer) =>
+			layer.link === null ? undefined : linkTarget(layers, layer.link)
 		const talkedOf = (layer: Layer) => commented.filter((each) => each.layer === layer).length
 		// the layers talked about, each with its first open comment: their pins on the canvas
 		const talked = layers.flatMap((layer) => {
@@ -2007,6 +2057,15 @@ export const DesignPage = Html.component({
 												: "instance",
 									),
 									h.span.attrs(sx(side.name)).children(labelOf(layer)),
+									linkedTo(layer) !== undefined &&
+										h.span
+											.attrs({
+												role: "img",
+												"aria-label": `Links to ${labelOf(linkedTo(layer) ?? layer)}`,
+												title: `Links to ${labelOf(linkedTo(layer) ?? layer)}`,
+												...sx(styles.linked),
+											})
+											.children(FrameIcon(h, "link", 13)),
 									talkedOf(layer) > 0 &&
 										h.span
 											.attrs({
@@ -2172,7 +2231,7 @@ export const DesignPage = Html.component({
 					Present(h, {
 						title: file?.title ?? "the design",
 						frame: { id: presentingFrame.id, label: labelOf(presentingFrame) },
-						at: model.presenting ?? 0,
+						at: followed === undefined ? (model.presenting ?? 0) : null,
 						count: tops.length,
 						html: layerHtml(engineCanvas(canvas), presentingFrame.id, true),
 						faces: fontFaces(engineCanvas(canvas)),
@@ -2180,6 +2239,7 @@ export const DesignPage = Html.component({
 							stepped: (by) => DesignPageMessage.SteppedPresent({ by }),
 							closed: () => DesignPageMessage.ClosedPresent(),
 							pressed: (key) => DesignPageMessage.PressedPresentKey({ key }),
+							followed: (frame) => DesignPageMessage.FollowedLink({ frame }),
 						},
 					}),
 				h.aside.attrs({ "aria-label": "Pages and layers", ...sx(styles.side) }).children(
@@ -2377,6 +2437,7 @@ export const DesignPage = Html.component({
 							page,
 							spare: pages.length > 1,
 							frames: selected === undefined ? [] : framesFor(selected, layers),
+							targets: linkTargets(pages, layers),
 							colors: colorsIn(layers),
 							tokens: tokensOf(canvas),
 							fonts: fontsOf(canvas),
@@ -2412,6 +2473,7 @@ export const DesignPage = Html.component({
 								aligned: (how) => DesignPageMessage.Aligned({ how }),
 								stroked: (width) => DesignPageMessage.Stroked({ width }),
 								moved: (frame) => DesignPageMessage.MovedInto({ frame }),
+								linked: (frame) => DesignPageMessage.Linked({ frame }),
 								pageNamed: (name) => DesignPageMessage.NamedPage({ name }),
 								pageRemoved: () => DesignPageMessage.RemovedPage(),
 								screened: (width, height) => DesignPageMessage.Screened({ width, height }),
