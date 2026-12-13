@@ -145,6 +145,7 @@ const NOT_MOVES = {
 	pausing: "a read: whether automations are paused",
 	drySent: "the host holds its dry version",
 	sent: "the host holds its version",
+	offWhy: "a read: why it turned itself off",
 } as const
 type Unplaced = Exclude<
 	keyof Board["automations"],

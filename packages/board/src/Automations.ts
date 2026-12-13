@@ -236,7 +236,19 @@ export interface Checking {
 	readonly automationStands: (id: string) => boolean
 	/** The automation being checked: a sub step may not run itself. */
 	readonly self: string
+	/**
+	 * What a record of this type keeps in this field, for an event trigger's values: nothing, a
+	 * list (one value is never equal to it), or one value. Absent, not asked.
+	 */
+	readonly fieldOf?: (type: string, field: string) => "none" | "list" | "value"
 }
+
+/** A record type with its article: "an issue", "a doc". */
+export const an = (noun: string): string => `${/^[aeiou]/u.test(noun) ? "an" : "a"} ${noun}`
+
+/** Why a step that calls a connected app can't run, and what does the same in Kira. */
+export const NO_APPS =
+	"Kira holds no connected apps yet, so it can't run. For something in Kira, such as posting a message or changing an issue, have an agent step do it: its bot acts in Kira."
 
 /**
  * Why a draft cannot be turned on: a step of a kind that doesn't run, a tool or host left to be
@@ -274,6 +286,23 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 			})
 		}
 	}
+	if (definition.trigger.kind === "event" && checking.fieldOf !== undefined) {
+		const { on } = definition.trigger
+		for (const field of Object.keys(definition.trigger.fields ?? {})) {
+			const kept = checking.fieldOf(on, field)
+			if (kept === "none") {
+				problems.push({
+					step: null,
+					why: `Its trigger asks for ${field}, which isn't a field ${an(on)} has, so it never starts.`,
+				})
+			} else if (kept === "list") {
+				problems.push({
+					step: null,
+					why: `Its trigger compares ${field} with one value, but ${an(on)} keeps a list there, so it never starts. A condition over a list can't be said yet.`,
+				})
+			}
+		}
+	}
 	if (!checking.botReady(definition.bot)) {
 		problems.push({ step: null, why: "Its bot isn't connected, or is paused or reads only." })
 	}
@@ -286,11 +315,12 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 				problems.push({ step: name, why: `It goes to ${exit}, which isn't a step.` })
 			}
 		}
-		if (step.kind === "tool" && (step.connection === null || step.tool === null)) {
-			problems.push({
-				step: name,
-				why: "Its connection and tool are left to be filled in at run time: name them.",
-			})
+		// SEEN: a draft with a tool step was offered to turn on and failed its every run
+		if (step.kind === "tool") {
+			problems.push({ step: name, why: `A tool step calls a connected app: ${NO_APPS}` })
+		}
+		if (step.kind === "code" && step.tools.length > 0) {
+			problems.push({ step: name, why: `Its code calls tools in connected apps: ${NO_APPS}` })
 		}
 		if (step.kind === "web" && hostOf(step.url) === null) {
 			problems.push({
@@ -1275,6 +1305,17 @@ export const makeAutomations = (
 					automationStands: (other) =>
 						any(sql, "SELECT 1 FROM automations WHERE id = ? AND archived = 0", other),
 					self: id,
+					// a list is kept as JSON, starting as an empty one
+					fieldOf: (type, field) => {
+						const column = rows(
+							sql,
+							Schema.Struct({ dflt: Schema.NullOr(Schema.String) }),
+							"SELECT dflt_value AS dflt FROM pragma_table_info(?) WHERE name = ?",
+							EVENT_TABLES.get(type) ?? "",
+							field,
+						)[0]
+						return column === undefined ? "none" : column.dflt === "'[]'" ? "list" : "value"
+					},
 				})
 				const number = automation.latest + 1
 				sql.run(
@@ -2246,6 +2287,35 @@ export const makeAutomations = (
 				digest,
 				id,
 			),
+
+		/**
+		 * Why it is off, when it turned itself off after it was last turned on: what it told its
+		 * person. Null while it is on, or when a person turned it off.
+		 */
+		offWhy: (id: string): string | null => {
+			if (existing(id).on) {
+				return null
+			}
+			const last = rows(
+				sql,
+				Schema.Struct({ by: Schema.String }),
+				`SELECT by FROM changes WHERE type = 'automation' AND record = ? AND field = 'turned_on'
+				ORDER BY seq DESC LIMIT 1`,
+				id,
+			)[0]
+			if (last?.by !== AUTOMATIONS) {
+				return null
+			}
+			return (
+				rows(
+					sql,
+					Schema.Struct({ why: Schema.String }),
+					`SELECT why FROM notice_causes WHERE source_type = 'automation' AND source = ?
+					AND reason = 'automation_off' AND why IS NOT NULL ORDER BY at DESC, seq DESC LIMIT 1`,
+					id,
+				)[0]?.why ?? null
+			)
+		},
 
 		/**
 		 * The live version cannot go to Checkfu: it is turned off, saying why in its history, and the

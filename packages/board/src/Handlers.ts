@@ -716,6 +716,7 @@ export const handlers = (
 					runs: board.automations.runs(id, 20),
 					triggers: board.automations.triggers(id).slice(0, 20),
 					queueMatching: board.automations.queueMatching(id, automation.latest, actor.at),
+					offWhy: board.automations.offWhy(id),
 				}
 			}),
 		AutomationCreate: ({ automation, key }, { headers }) =>
