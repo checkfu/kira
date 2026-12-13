@@ -85,7 +85,6 @@ const hosted = (
 		["sonnet"],
 	)
 
-/** A server whose feed for the session sends these events once, then nothing new. */
 /** A feed that is open and has said nothing yet. */
 const silent = HttpClient.make(() => Effect.never)
 
@@ -108,6 +107,11 @@ const feeding = (changes: ReadonlyArray<CodeChange>) => {
 		tokens: 0,
 		...each,
 	}))
+	return serving(events)
+}
+
+/** A server whose feed for the session sends these events once, then nothing new. */
+const serving = (events: ReadonlyArray<{ readonly seq: number }>) => {
 	return HttpClient.make((request) => {
 		const after = Number(new URL(request.url, "http://kira").searchParams.get("after") ?? "0")
 		const body = events
@@ -670,6 +674,45 @@ describe("which turns a bot asked for", () => {
 	})
 })
 
+/** One of a session's events as its feed sends it, with only what a test says. */
+const raw = (seq: number, type: string, text: string, tool: string | null) => ({
+	seq,
+	id: `e${seq}`,
+	at: "2026-01-01T00:00:00Z",
+	type,
+	text,
+	tool,
+	toolId: null,
+	kind: null,
+	isError: false,
+	tokens: 0,
+})
+
+describe("A hosted session whose turn stopped to ask for a yes", () => {
+	it("says so on its page with the tool it asked for, reads as ready for its person, and takes what they say next", async () => {
+		const { layer } = hosted(BEA, false, "running")
+		const client = serving([
+			raw(1, "user.message", "Fix the login bug", null),
+			raw(2, "session.status_running", "", null),
+			raw(3, "agent.tool_use", "#general", "send_channel_message"),
+			raw(4, "session.status_idle", "requires_action", null),
+		])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("It asked for a yes nobody here can give")).toExist()
+			yield* page.expect(Locator.text("to use send_channel_message")).toExist()
+			yield* page.expect(Locator.text("Stopped after")).toExist()
+			// not at work: nothing says Working, and the box to tell it another way is there
+			yield* page.expect(Locator.text("Working ·")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("textbox")).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+	})
+})
+
 describe("a turn's calls", () => {
 	const at = "2027-01-15T08:00:00.000Z"
 	const event = (
@@ -706,6 +749,54 @@ describe("a turn's calls", () => {
 		assert.deepStrictEqual(
 			turns.map((turn) => turn.state),
 			["stopped", "done"],
+		)
+	})
+
+	it("says a turn stopped to ask for a yes nobody can give, and which tool for, not that it is still at work", () => {
+		const asked = [
+			event(1, "user.message", "Tell the team", null, null),
+			event(2, "session.status_running", "", null, null),
+			event(3, "agent.tool_use", "#general", "send_channel_message", null),
+			event(4, "session.status_idle", "requires_action", null, null),
+		]
+		// while the host still waits on the yes: the turn is not at work, and says what it asked
+		const [waiting] = turnsOf(asked, null)
+		assert.strictEqual(waiting?.state, "stopped")
+		assert.deepStrictEqual(
+			waiting?.items.filter((item) => item._tag === "Text").map((item) => item.body),
+			[
+				"**It asked for a yes nobody here can give** (to use send_channel_message). Tell it another way.",
+			],
+		)
+		// Kira stopped it on the host: the same turn, said once, and the next one is its own
+		const turns = turnsOf(
+			[
+				...asked,
+				event(5, "user.interrupt", "", null, null),
+				event(6, "session.status_idle", "end_turn", null, null),
+				event(7, "user.message", "Write it in the issue instead", null, null),
+				event(8, "session.status_idle", "end_turn", null, null),
+			],
+			null,
+		)
+		assert.deepStrictEqual(
+			turns.map((turn) => [turn.state, turn.items.filter((item) => item._tag === "Text").length]),
+			[
+				["stopped", 1],
+				["done", 0],
+			],
+		)
+		// with no tool the host names, it still says it asked
+		const [bare] = turnsOf(
+			[
+				event(1, "user.message", "Go", null, null),
+				event(2, "session.status_idle", "requires_action", null, null),
+			],
+			null,
+		)
+		assert.deepStrictEqual(
+			bare?.items.filter((item) => item._tag === "Text").map((item) => item.body),
+			["**It asked for a yes nobody here can give.** Tell it another way."],
 		)
 	})
 

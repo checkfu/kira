@@ -366,6 +366,12 @@ const stopState = (reason: string): Turn["state"] =>
 				? "failed"
 				: "done"
 
+/** What a turn that stopped to ask for a yes says in its place: what it wanted the yes for, when the host named it. */
+const askedWords = (tool: string | undefined) =>
+	tool === undefined
+		? "**It asked for a yes nobody here can give.** Tell it another way."
+		: `**It asked for a yes nobody here can give** (to use ${tool.slice(0, 40)}). Tell it another way.`
+
 /** How much earlier than the host's clock a line of history may be and still be its message's. */
 const SAID_SKEW = 5000
 
@@ -415,6 +421,10 @@ export const turnsOf = (
 	}> = []
 	/** the turns their person stopped, by id */
 	const stopped = new Set<string>()
+	/** the turns that rest on a yes, or were stopped for it, by id: one that goes on working no longer does */
+	const asked = new Set<string>()
+	/** the tool each turn's agent called last, by the turn's id */
+	const called = new Map<string, string>()
 	const results = new Map<string, CodeEvent>()
 	for (const event of events) {
 		if (
@@ -447,20 +457,28 @@ export const turnsOf = (
 			case "session.status_running":
 				turn.state = "running"
 				turn.endedAt = null
+				asked.delete(turn.id)
 				break
 			// its person pressed Stop: however the host says the turn ended, it was stopped
 			case "user.interrupt":
 				stopped.add(turn.id)
 				break
 			case "session.status_idle": {
+				// It rests on a yes: the host waits for someone to allow a tool, and nothing here
+				// gives one. The turn is not at work. It stopped, and says what it asked; Kira stops
+				// it on the host (which is how it then ends), so its person can tell it another way.
 				if (event.text === "requires_action") {
+					asked.add(turn.id)
+					turn.state = "stopped"
+					turn.endedAt = event.at
+					turn.items.push({ _tag: "Text", id: event.id, body: askedWords(called.get(turn.id)) })
 					break
 				}
 				const ended = stopState(event.text)
 				turn.state =
 					turn.state === "failed"
 						? "failed"
-						: ended === "done" && stopped.has(turn.id)
+						: ended === "done" && (stopped.has(turn.id) || asked.has(turn.id))
 							? "stopped"
 							: ended
 				turn.endedAt = event.at
@@ -485,6 +503,9 @@ export const turnsOf = (
 				break
 			case "agent.tool_use":
 			case "agent.mcp_tool_use": {
+				if (event.tool !== null) {
+					called.set(turn.id, event.tool)
+				}
 				const result = event.toolId === null ? undefined : results.get(event.toolId)
 				const kind = kindOf(event.tool, event.kind)
 				// a file it read or wrote, from the repository's top; a command stays as it ran

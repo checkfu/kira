@@ -20,18 +20,34 @@ const CODE_START_MOST = 60 * 60_000
 const CODE_SAID_MOST = 2000
 
 /** What the bot is told, in its chat, when a coding session it started stops. */
+/**
+ * How a coding session a bot started came to stop, each its own case: it never started; its
+ * turn ended, with its last words if it said any; or it stopped to ask for a yes, which nobody
+ * on Kira's host is there to give, and was stopped. `what` is the tool it wanted the yes for.
+ */
+export type CodeStopped =
+	| { readonly _tag: "Failed"; readonly failure: string }
+	| { readonly _tag: "Said"; readonly said: string | null }
+	| { readonly _tag: "Asked"; readonly what: string | null }
+
 export const codeStoppedText = (
 	follow: { readonly code: string; readonly title: string; readonly person: string },
-	how: { readonly failure: string } | { readonly said: string | null },
+	how: CodeStopped,
 ) =>
 	[
 		`Kira here, not ${follow.person}: the coding session "${follow.title}" (${follow.code}) that you started on Kira's host ${
-			"failure" in how ? `couldn't start: ${how.failure}` : "has stopped."
+			how._tag === "Failed"
+				? `couldn't start: ${how.failure}`
+				: how._tag === "Asked"
+					? `stopped before it finished: it asked for a yes nobody there can give${how.what === null ? "" : ` (to use ${how.what.slice(0, 40)})`}, so Kira stopped its turn.`
+					: "has stopped."
 		}`,
-		"failure" in how || how.said === null
+		how._tag !== "Said" || how.said === null
 			? ""
 			: `Its last words:\n\n${how.said.length > CODE_SAID_MOST ? `${how.said.slice(0, CODE_SAID_MOST - 1)}…` : how.said}`,
-		`Tell ${follow.person} in a few lines what came of it, and what's next if anything. get with code "${follow.code}" reads it; CodeSay asks more of it.`,
+		how._tag === "Asked"
+			? `Tell ${follow.person} in a few lines what it got done and what it stopped on. get with code "${follow.code}" reads it; CodeSay tells it another way to go on.`
+			: `Tell ${follow.person} in a few lines what came of it, and what's next if anything. get with code "${follow.code}" reads it; CodeSay asks more of it.`,
 	]
 		.filter((line) => line !== "")
 		.join("\n\n")
@@ -141,7 +157,7 @@ export const makeBotClocks = (
 					const waited = now - follow.startedAt
 					const stopWaiting = Effect.sync(() => board.tasks.codeHeard(follow.code, false, now))
 					// told in its chat, then the chat waits for the bot's answer for its person's inbox
-					const tell = (how: { readonly failure: string } | { readonly said: string | null }) =>
+					const tell = (how: CodeStopped) =>
 						checkfu
 							// under the follow's name: told again after a tell that ran out of time, the
 							// host takes it once
@@ -175,25 +191,34 @@ export const makeBotClocks = (
 							),
 						)
 					if (follow.failure !== null) {
-						return orGiveUp(tell({ failure: follow.failure }))
+						return orGiveUp(tell({ _tag: "Failed", failure: follow.failure }))
 					}
 					if (follow.run === null) {
 						return waited > CODE_START_MOST ? stopWaiting : Effect.void
 					}
+					const run = follow.run
 					return orGiveUp(
-						checkfu
-							.latest(follow.run)
-							.pipe(
-								Effect.flatMap((turn) =>
-									turn.turn !== "working" &&
-									(turn.at === undefined || turn.at > follow.startedAt) &&
-									(turn.said !== null || turn.turn === "ended" || waited > 10 * CODE_EVERY)
-										? tell({ said: turn.said })
+						checkfu.latest(run).pipe(
+							Effect.flatMap((turn) =>
+								// At rest on a yes: nobody on the host can give one, so the turn would wait for
+								// ever. It is stopped there, and its bot told it stopped to ask: never that
+								// it finished. (The code standings clock stops such a turn too; whichever
+								// sees it first does.)
+								turn.turn === "ready" && turn.asks
+									? Effect.gen(function* () {
+											const what = yield* Effect.option(checkfu.wanted(run))
+											yield* checkfu.interrupt(run)
+											yield* tell({ _tag: "Asked", what: what._tag === "Some" ? what.value : null })
+										})
+									: turn.turn !== "working" &&
+										  (turn.at === undefined || turn.at > follow.startedAt) &&
+										  (turn.said !== null || turn.turn === "ended" || waited > 10 * CODE_EVERY)
+										? tell({ _tag: "Said", said: turn.said })
 										: waited > CODE_WAIT_MOST
 											? stopWaiting
 											: Effect.void,
-								),
 							),
+						),
 					)
 					// one follow that dies is said, and leaves the others to be asked after
 				}).pipe(

@@ -14,6 +14,9 @@ export const scriptedHost = () => {
 	const heard: Array<{ readonly run: string; readonly text: string }> = []
 	const ended: Array<string> = []
 	const looked: Array<string> = []
+	const interrupted: Array<string> = []
+	const wants = new Map<string, string>()
+	let deaf = false
 	let down = false
 	return {
 		// what the server's pieces ask of the host
@@ -45,6 +48,25 @@ export const scriptedHost = () => {
 			}),
 		end: (run: string) =>
 			runs.delete(run) ? Effect.sync(() => void ended.push(run)) : Effect.fail(gone(run)),
+		/** The tool a run's agent last called, when the story said one. */
+		wanted: (run: string) =>
+			Effect.suspend(() =>
+				runs.has(run) ? Effect.succeed(wants.get(run) ?? null) : Effect.fail(gone(run)),
+			),
+		/** Stops a run's turn, as a person's Stop does: it rests, and no longer asks for a yes. */
+		interrupt: (run: string) =>
+			Effect.suspend(() => {
+				const found = runs.get(run)
+				if (found === undefined) {
+					return Effect.fail(gone(run))
+				}
+				if (deaf) {
+					return Effect.fail(new CheckfuError({ status: 503, message: "no stop" }))
+				}
+				interrupted.push(run)
+				found.turn = { ...found.turn, turn: "ready", asks: false }
+				return Effect.void
+			}),
 		// what a story tells it, and reads of it
 		/** How a run stands from now on, as its agent moved. */
 		moves: (run: string, turn: HostTurn) => {
@@ -60,10 +82,18 @@ export const scriptedHost = () => {
 		goes: (to: "down" | "up") => {
 			down = to === "down"
 		},
+		/** The tool a run's agent called last, as `wanted` says it from now on. */
+		called: (run: string, tool: string) => void wants.set(run, tool),
+		/** The host takes no stop from now on, or does again. */
+		stops: (to: "refused" | "taken") => {
+			deaf = to === "refused"
+		},
 		/** Forgets a run, as the host does one it no longer has. */
 		forgets: (run: string) => void runs.delete(run),
 		heard,
 		ended,
+		/** Each run whose turn was stopped, in the order asked. */
+		interrupted,
 		/** Each run it was asked how it stands, in the order asked. */
 		looked,
 	}

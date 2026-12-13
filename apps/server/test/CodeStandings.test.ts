@@ -67,12 +67,62 @@ describe("how a live session stands, with no page open", () => {
 			assert.strictEqual(yield* clock.nextDue(START), START + LOOK_AT_WORK_EVERY)
 			yield* clock.tend(START + 30_000)
 			assert.deepStrictEqual(host.looked, [])
-			// its agent stopped to ask its person something
-			host.moves(run, { turn: "ready", said: "Which page?", asks: true, at: START + 40_000 })
+			// its agent finished its turn
+			host.moves(run, { turn: "ready", said: "Which page?", asks: false, at: START + 40_000 })
 			yield* clock.tend(START + MINUTE)
-			assert.deepStrictEqual([lifeOf(), host.looked, told()], ["Waiting", [run], 1])
-			// waiting, it is asked about every five minutes, not every one
+			assert.deepStrictEqual([lifeOf(), host.looked, told()], ["Idle", [run], 1])
+			// at rest, it is asked about every five minutes, not every one
 			assert.strictEqual(yield* clock.nextDue(START + MINUTE), START + MINUTE + LOOK_AT_REST_EVERY)
+		}),
+	)
+
+	it.effect(
+		"stops a turn that rests on a yes nobody can give: once, and the session rests, not waits",
+		() =>
+			Effect.gen(function* () {
+				const { board, clock, host, runs, lifeOf, told } = setUp()
+				const [run = ""] = runs
+				// its agent called a tool the host wants a yes for: nothing in Kira can give one
+				host.called(run, "send_channel_message")
+				host.moves(run, { turn: "ready", said: null, asks: true, at: START + 40_000 })
+				yield* clock.tend(START + MINUTE)
+				assert.deepStrictEqual(host.interrupted, [run])
+				assert.deepStrictEqual([lifeOf(), told()], ["Idle", 1])
+				// at rest: it is asked about as any idle session, and is not stopped a second time
+				assert.strictEqual(
+					yield* clock.nextDue(START + MINUTE),
+					START + MINUTE + LOOK_AT_REST_EVERY,
+				)
+				yield* clock.tend(START + MINUTE + LOOK_AT_REST_EVERY)
+				assert.deepStrictEqual(host.interrupted, [run])
+				// its deadline is an idle session's, not the day a waiting one is given
+				assert.strictEqual(board.code.nextDeadline(), START + MINUTE + DEADLINES.idle.after)
+			}),
+	)
+
+	it.effect("still stops it when the host cannot say which tool it wanted", () =>
+		Effect.gen(function* () {
+			const { clock, host, runs, lifeOf } = setUp()
+			const [run = ""] = runs
+			host.moves(run, { turn: "ready", said: null, asks: true, at: START + 40_000 })
+			yield* clock.tend(START + MINUTE)
+			assert.deepStrictEqual([host.interrupted, lifeOf()], [[run], "Idle"])
+		}),
+	)
+
+	it.effect("waits, and is asked about a minute on, while the host will not take the stop", () =>
+		Effect.gen(function* () {
+			const { clock, host, runs, lifeOf } = setUp()
+			const [run = ""] = runs
+			host.stops("refused")
+			host.moves(run, { turn: "ready", said: null, asks: true, at: START + 40_000 })
+			yield* clock.tend(START + MINUTE)
+			// it does wait on a yes, and says so, until it can be stopped
+			assert.deepStrictEqual([host.interrupted, lifeOf()], [[], "Waiting"])
+			assert.strictEqual(yield* clock.nextDue(START + MINUTE), START + MINUTE + LOOK_AT_WORK_EVERY)
+			host.stops("taken")
+			yield* clock.tend(START + 2 * MINUTE)
+			assert.deepStrictEqual([host.interrupted, lifeOf()], [[run], "Idle"])
 		}),
 	)
 

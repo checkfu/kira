@@ -347,6 +347,37 @@ describe("the clocks of bots that live in Kira", () => {
 				}),
 		)
 
+		it.effect(
+			"tells the bot the session stopped to ask for a yes, never that it finished, and stops its turn",
+			() =>
+				Effect.gen(function* () {
+					const { code, told, stopped, session } = started((run) =>
+						Effect.succeed(
+							run === "sesn_code"
+								? { turn: "ready", said: "Posting to the channel.", asks: true, at: NINE + 1000 }
+								: { turn: "ready", said: "Starting it now.", at: NINE },
+						),
+					)
+					yield* code.tend(NINE + CODE_EVERY)
+					// its turn is stopped on the host, as its person's Stop would
+					assert.deepStrictEqual(stopped, ["sesn_code"])
+					assert.deepStrictEqual(
+						told.map((each) => each.run),
+						["sesn_chat"],
+					)
+					const text = told[0]?.text ?? ""
+					assert.include(text, `coding session "Fix the login bug" (${session})`)
+					assert.include(
+						text,
+						"stopped before it finished: it asked for a yes nobody there can give (to use send_channel_message)",
+					)
+					assert.notInclude(text, "has stopped.")
+					assert.include(text, "CodeSay tells it another way")
+					// told once: it is no longer asked after
+					assert.strictEqual(yield* code.nextDue(NINE), null)
+				}),
+		)
+
 		it.effect("stops waiting when its chat is gone from the host: telling it can never work", () =>
 			Effect.gen(function* () {
 				let tries = 0

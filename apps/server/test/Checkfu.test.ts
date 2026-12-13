@@ -20,8 +20,14 @@ const REPO = "https://github.com/acme/api"
 const page = (data: ReadonlyArray<unknown>) => ({ data, next_page: null })
 
 /** A host that lists what it is given and keeps the session it is asked to make. */
-const host = (credentials: ReadonlyArray<{ readonly id: string; readonly auth: unknown }>) => {
+const host = (
+	credentials: ReadonlyArray<{ readonly id: string; readonly auth: unknown }>,
+	/** an older host: it cannot read an agent made with tools named, and says so */
+	refusesTools = false,
+) => {
 	const made: Array<string> = []
+	/** each agent the host made, as it was asked for */
+	const agents: Array<string> = []
 	const paths: Array<string> = []
 	const layer = Layer.succeed(
 		HttpClient.HttpClient,
@@ -37,6 +43,18 @@ const host = (credentials: ReadonlyArray<{ readonly id: string; readonly auth: u
 					)
 					return answer({ id: "cf_1" })
 				}
+				if (request.method === "POST" && path === "/v1/agents") {
+					const body =
+						request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
+					if (refusesTools && body.includes('"tools"')) {
+						return HttpClientResponse.fromWeb(
+							request,
+							Response.json({ error: { message: "unknown tool" } }, { status: 400 }),
+						)
+					}
+					agents.push(body)
+					return answer({ id: "made_1" })
+				}
 				if (request.method === "POST") {
 					return answer({ id: "made_1" })
 				}
@@ -50,7 +68,7 @@ const host = (credentials: ReadonlyArray<{ readonly id: string; readonly auth: u
 			}),
 		),
 	)
-	return { made, paths, layer }
+	return { made, agents, paths, layer }
 }
 
 const start = (
@@ -143,6 +161,33 @@ describe("starting a run with a repository", () => {
 				assert.include(body, '"vault_ids":["vault_npm","vault_1"]')
 				assert.include(body, '"machine_credentials":[{"credential_id":"cred_api"}]')
 			}),
+	)
+})
+
+describe("the agent a coding session runs as", () => {
+	it.effect(
+		"is made without the host's tool that waits for a yes, and with the rest as the host gives them",
+		() =>
+			Effect.gen(function* () {
+				const { agents, layer } = host([])
+				yield* start(undefined, layer)
+				assert.strictEqual(agents.length, 1)
+				// one entry, turning that one tool off: every other tool keeps the host's default
+				assert.include(
+					agents[0] ?? "",
+					'"tools":[{"type":"agent_toolset","configs":[{"name":"send_channel_message","enabled":false}]}]',
+				)
+			}),
+	)
+
+	it.effect("is made as before on a host that cannot read tools named so", () =>
+		Effect.gen(function* () {
+			const { agents, made, layer } = host([], true)
+			assert.strictEqual(yield* start(undefined, layer), "cf_1")
+			assert.strictEqual(agents.length, 1)
+			assert.notInclude(agents[0] ?? "", '"tools"')
+			assert.strictEqual(made.length, 1)
+		}),
 	)
 })
 

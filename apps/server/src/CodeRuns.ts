@@ -35,13 +35,22 @@ export const isGone = (error: unknown) =>
 
 /**
  * What a look at a run on the host found, already kept on the board: it ended there, the host no
- * longer has it, it stands some way since some time, or the host could not be asked.
+ * longer has it, it stopped to ask for a yes and was stopped (`what` is the tool it wanted the
+ * yes for, when the host says), it stands some way since some time, or the host could not be
+ * asked.
  */
 export type Looked =
 	| { readonly _tag: "Ended" }
 	| { readonly _tag: "Gone" }
+	| { readonly _tag: "Asked"; readonly what: string | null; readonly since: number }
 	| { readonly _tag: "Stands"; readonly standing: CodeStanding; readonly since: number }
 	| { readonly _tag: "Down" }
+
+/** What `look` asks of the host: how a run stands, and for one that rests on a yes, what for, and to stop. */
+export type LookedBy = Pick<
+	Effect.Success<ReturnType<typeof makeCheckfu>>,
+	"latest" | "wanted" | "interrupt"
+>
 
 /**
  * Asks the host how a session's run stands, and keeps the answer: ended there, it is finished;
@@ -49,26 +58,60 @@ export type Looked =
  * when the run last started or stopped a turn, never the time of asking: a run's deadline counts
  * from when its row last moved, and being asked about is not moving. A host that cannot be asked
  * changes nothing.
+ *
+ * A turn that rests on a yes (the host waits for someone to allow a tool) would wait for ever:
+ * nothing in Kira gives that yes. It is stopped on the host, as its person's Stop would, and the
+ * session rests from now; its page says why from the session's own events. If the host will not
+ * take the stop, the session is kept as waiting, which it is, and asked about again.
  */
 export const look = (
 	board: Board,
-	checkfu: { readonly latest: (run: string) => Effect.Effect<HostTurn, CheckfuError> },
+	checkfu: LookedBy,
 	session: CodeSession,
 	run: string,
 	now: number,
 ): Effect.Effect<Looked> =>
 	checkfu.latest(run).pipe(
-		Effect.map((turn): Looked => {
+		Effect.flatMap((turn): Effect.Effect<Looked, CheckfuError> => {
 			if (turn.turn === "ended") {
 				board.code.finished(session.id, now, "finished")
-				return { _tag: "Ended" }
+				return Effect.succeed({ _tag: "Ended" })
 			}
-			const standing = standingOf(turn)
 			// the host's own time, when it gave one that is a time; else when the row last moved
 			const since = turn.at !== undefined && Number.isFinite(turn.at) ? turn.at : session.updatedAt
-			stand(board, session.id, standing, Math.max(since, session.updatedAt))
-			board.code.heard(session.id, since)
-			return { _tag: "Stands", standing, since }
+			const stands = (standing: CodeStanding): Looked => {
+				stand(board, session.id, standing, Math.max(since, session.updatedAt))
+				board.code.heard(session.id, since)
+				return { _tag: "Stands", standing, since }
+			}
+			if (turn.turn !== "ready" || !turn.asks) {
+				return Effect.succeed(stands(standingOf(turn)))
+			}
+			return Effect.gen(function* () {
+				// what it wanted the yes for, if the host can say: the stop does not wait on it
+				const what = yield* Effect.option(checkfu.wanted(run))
+				yield* checkfu.interrupt(run)
+				// stopped now: it rests from here, and its hour at rest counts from here
+				stand(board, session.id, "idle", Math.max(now, session.updatedAt))
+				board.code.heard(session.id, now)
+				return {
+					_tag: "Asked",
+					what: what._tag === "Some" ? what.value : null,
+					since: now,
+				} satisfies Looked
+			}).pipe(
+				// a run the host no longer has is kept as gone, below; any other refusal leaves it waiting
+				Effect.catchIf(
+					(error) => !isGone(error),
+					(error) =>
+						Effect.as(
+							Effect.logWarning(
+								`code: ${session.id} rests on a yes nobody can give, and the host would not stop it: ${error.message}`,
+							),
+							stands("waiting"),
+						),
+				),
+			)
 		}),
 		Effect.catch((error) => {
 			if (!isGone(error)) {
