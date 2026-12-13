@@ -11,8 +11,9 @@ import { machineHref } from "./routes.ts"
 import { KeptState, LineState, TerminalView } from "./Terminal.ts"
 import { terminal } from "./terminal.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
-import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
+import { sx, visuallyHidden } from "./ui/uicontext/components/Sx.ts"
+import { color, corner, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // The body of a Code session that runs on a machine: its terminal, as it is there, inside the
 // session page's own frame. Its owner types in it; everyone else in the workspace watches. What
@@ -92,6 +93,20 @@ const styles = stylex.create({
 	// a path is long and has no spaces: it breaks anywhere, never the page
 	path: { overflowWrap: "anywhere" },
 	above: { marginBlockEnd: space.sm },
+	// where it works: the words, then the path on its own line
+	place: { display: "flex", flexDirection: "column", minWidth: 0 },
+	pathRow: { display: "flex", alignItems: "center", gap: space.xs, minWidth: 0 },
+	// a path cut in the middle: its head gives way with an ellipsis, its end stays
+	pathText: {
+		display: "flex",
+		minWidth: 0,
+		fontFamily: family.mono,
+		fontSize: font.xs,
+		color: color.muted,
+		whiteSpace: "nowrap",
+	},
+	pathHead: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "pre" },
+	pathTail: { flexShrink: 0, whiteSpace: "pre" },
 	// the sentences over what was kept of a terminal
 	aboveKept: { display: "flex", flexDirection: "column", gap: space.xs, marginBlockEnd: space.sm },
 	// one quiet chip, as the page's other chips are
@@ -172,30 +187,83 @@ export const shownWords = (shown: Shown, machine: string): string =>
 
 type Place = CodeSession["place"]
 
+/** Where a session works, as its page says it: the words, and the path they end at, said once. */
+export interface PlaceSaid {
+	readonly words: string
+	/** the folder or worktree on its machine; null where there is none to name (removed) */
+	readonly path: string | null
+}
+
 /**
- * Where on its machine a session works, in a sentence: while it goes, and once it is over.
+ * Where on its machine a session works: while it goes, and once it is over. The path is
+ * apart from the words, so the page can cut it short and offer it to copy.
  * Nothing for one whose machine has not said (a connector from before places).
  */
-export const placeWords = (place: Place, machine: string, over: boolean): string | null => {
+export const placeSaid = (place: Place, machine: string, over: boolean): PlaceSaid | null => {
 	if (place === null) {
 		return null
 	}
 	switch (place._tag) {
 		case "Folder": {
-			return over
-				? `It worked in ${place.path} on ${machine}. What it changed is there.`
-				: `It works in ${place.path} on ${machine}, beside anything else at work in that folder.`
+			return {
+				words: over
+					? `It worked in a folder on ${machine}. What it changed is there:`
+					: `It works in a folder on ${machine}, beside anything else at work there:`,
+				path: place.path,
+			}
 		}
 		case "Worktree": {
-			return over
-				? `Its work is kept on ${machine}, on branch ${place.branch}, in ${place.path}`
-				: `It works on branch ${place.branch}, in a worktree of its own on ${machine}: ${place.path}`
+			return {
+				words: over
+					? `Its work is kept on ${machine}, on branch ${place.branch}, in its worktree:`
+					: `It works on branch ${place.branch}, in a worktree of its own on ${machine}:`,
+				path: place.path,
+			}
 		}
 		case "Cleared": {
-			return `It changed nothing, so its worktree and its branch ${place.branch} were removed from ${machine}.`
+			return {
+				words: `It changed nothing, so its worktree and its branch ${place.branch} were removed from ${machine}.`,
+				path: null,
+			}
 		}
 	}
 }
+
+/** How much of a path's end always shows: its last letters, where one worktree differs from the next. */
+const PATH_END = 20
+
+/**
+ * Where a session works, on the page: the words, then its path on a line of its own, cut
+ * in the middle where it does not fit (whole in its title and to a screen reader), with a
+ * button that copies it.
+ */
+const PlaceLine = <M>(h: Html.H<M>, said: PlaceSaid, above: boolean) =>
+	h.div.attrs(sx(styles.place, above && styles.above)).children(
+		h.p.attrs(sx(styles.note, styles.path)).children(said.words),
+		said.path !== null &&
+			h.div.attrs(sx(styles.pathRow)).children(
+				h.span
+					.attrs({ title: said.path, ...sx(styles.pathText) })
+					.children(
+						h.span
+							.attrs({ "aria-hidden": "true", ...sx(styles.pathHead) })
+							.children(said.path.slice(0, Math.max(0, said.path.length - PATH_END))),
+						h.span
+							.attrs({ "aria-hidden": "true", ...sx(styles.pathTail) })
+							.children(said.path.slice(-PATH_END)),
+						h.span.attrs(sx(visuallyHidden)).children(said.path),
+					),
+				CopyButton(h, {
+					key: "copy-path",
+					props: {
+						value: said.path,
+						label: "Copy the path",
+						emphasis: "ghost",
+						iconOnly: true,
+					},
+				}),
+			),
+	)
 
 /** What the page says under a session that ended with its terminal. */
 export const machineEndedWords = (place: Place): string => {
@@ -250,7 +318,7 @@ export const SessionTerminal = Html.component({
 		const machineName = machine?.name ?? "its machine"
 		const tool = harnessLabel(card.harness)
 		const up = model.line?.online ?? machine?.online === true
-		const where = placeWords(
+		const where = placeSaid(
 			card.place,
 			machineName,
 			life._tag === "Closed" || (model.line !== null && model.line.ended !== null),
@@ -293,15 +361,12 @@ export const SessionTerminal = Html.component({
 			if (detail.shown === null) {
 				return h.div
 					.attrs(sx(styles.words))
-					.children(
-						closedWords,
-						where !== null && h.p.attrs(sx(styles.note, styles.path)).children(where),
-					)
+					.children(closedWords, where !== null && PlaceLine(h, where, false))
 			}
 			return h.div.attrs(sx(styles.body)).children(
 				h.div.attrs(sx(styles.aboveKept)).children(
 					closedWords,
-					where !== null && h.p.attrs(sx(styles.note, styles.path)).children(where),
+					where !== null && PlaceLine(h, where, false),
 					model.kept !== null &&
 						model.kept.read !== "shown" &&
 						InlineNotice(h, {
@@ -325,7 +390,7 @@ export const SessionTerminal = Html.component({
 			)
 		}
 		return h.div.attrs(sx(styles.body)).children(
-			where !== null && h.p.attrs(sx(styles.note, styles.path, styles.above)).children(where),
+			where !== null && PlaceLine(h, where, true),
 			h.div.attrs(sx(styles.surface)).children(
 				TerminalView(h)
 					.key(card.id)

@@ -5,7 +5,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
-import { placeWords, shownWords } from "../src/SessionTerminal.ts"
+import { placeSaid, shownWords } from "../src/SessionTerminal.ts"
 import { workCount, workFileWords, workNote, workShown, workTotal } from "../src/CodeWork.ts"
 import { NowProvider } from "../src/Now.ts"
 import { machineHref } from "../src/routes.ts"
@@ -38,6 +38,9 @@ const Page = Html.component({
 				}),
 		}),
 })
+
+/** A file's row in the Changes panel, by what it says of the file. */
+const row = (name: string) => HtmlLocator.role("listitem", { name })
 
 /** What the page says of a kept reading of this many bytes. */
 const said = (size: number) => shownWords({ size, at: 1 }, "Studio")
@@ -153,10 +156,11 @@ describe("A session on a machine, on the session page", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page
 				.expect(
-					Locator.text(
-						"Its work is kept on Studio, on branch kira/code_one, in /Users/bea/.config/kira/worktrees/shop-code_one",
-					),
+					Locator.text("Its work is kept on Studio, on branch kira/code_one, in its worktree:"),
 				)
+				.toExist()
+			yield* page
+				.expect(Locator.attr("title", "/Users/bea/.config/kira/worktrees/shop-code_one"))
 				.toExist()
 			yield* page
 				.expect(Locator.text("Its work is kept on its machine, on branch kira/code_one."))
@@ -233,11 +237,18 @@ describe("A session on a machine, on the session page", () => {
 				yield* page.expect(HtmlLocator.role("listitem", { name })).toExist()
 			}
 			yield* page.expect(HtmlLocator.role("img", { name: "12 lines added, 3 removed" })).toExist()
+			// no count that is zero: a file only renamed has none, one only removed has no "+0"
+			yield* page
+				.expect(row("src/session.ts, renamed from src/sess.ts"))
+				.toHaveText("src/session.tsrenamed from src/sess.ts")
+			yield* page.expect(row("old.ts, removed")).toHaveText("old.tsremoved\u221240")
+			yield* page.expect(Locator.text("+0")).toBeAbsent()
+			yield* page.expect(Locator.text("\u22120")).toBeAbsent()
 			yield* page.expect(Locator.text("not counted")).toExist()
 			yield* page
 				.expect(
 					Locator.text(
-						"What its work changed against where its branch began, as its machine last read it. Kira keeps the names and line counts only. Open a file on its machine, in /Users/bea/.config/kira/worktrees/shop-code_one There are 2 more files than shown.",
+						"What its work changed against where its branch began, as its machine last read it. Kira keeps the names and line counts only. To read a change, open the file on its machine. There are 2 more files than shown.",
 					),
 				)
 				.toExist()
@@ -255,7 +266,7 @@ describe("A session on a machine, on the session page", () => {
 			yield* page
 				.expect(
 					Locator.text(
-						"It works in /Users/bea/notes itself, not in a worktree of its own, so there is nothing to compare its work with. What it changed is in that folder on its machine.",
+						"It works in its folder itself, not in a worktree of its own, so there is nothing to compare its work with. What it changed is in that folder on its machine.",
 					),
 				)
 				.toExist()
@@ -316,24 +327,87 @@ describe("A session on a machine, on the session page", () => {
 			[
 				{ _tag: "Folder", path: "/notes" },
 				false,
-				"It works in /notes on Studio, beside anything else at work in that folder.",
+				{
+					words: "It works in a folder on Studio, beside anything else at work there:",
+					path: "/notes",
+				},
 			],
 			[
 				{ _tag: "Folder", path: "/notes" },
 				true,
-				"It worked in /notes on Studio. What it changed is there.",
+				{ words: "It worked in a folder on Studio. What it changed is there:", path: "/notes" },
 			],
-			[worktree, false, "It works on branch kira/s, in a worktree of its own on Studio: /w/shop-s"],
-			[worktree, true, "Its work is kept on Studio, on branch kira/s, in /w/shop-s"],
+			[
+				worktree,
+				false,
+				{
+					words: "It works on branch kira/s, in a worktree of its own on Studio:",
+					path: "/w/shop-s",
+				},
+			],
+			[
+				worktree,
+				true,
+				{
+					words: "Its work is kept on Studio, on branch kira/s, in its worktree:",
+					path: "/w/shop-s",
+				},
+			],
 			[
 				{ _tag: "Cleared", branch: "kira/s" },
 				true,
-				"It changed nothing, so its worktree and its branch kira/s were removed from Studio.",
+				{
+					words:
+						"It changed nothing, so its worktree and its branch kira/s were removed from Studio.",
+					path: null,
+				},
 			],
 		] as const
-		for (const [place, over, words] of rows) {
-			assert.strictEqual(placeWords(place, "Studio", over), words)
+		for (const [place, over, said] of rows) {
+			assert.deepStrictEqual(placeSaid(place, "Studio", over), said)
 		}
+	})
+
+	it("says a long path once: cut in the middle where it does not fit, whole on hover, with a button to copy it", async () => {
+		const path = "/Users/bea/.config/kira/worktrees/shop-code_0123456789abcdef0123456789abcdef"
+		const housed = onStudio(BEA, (board) => {
+			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+			board.code.housed(
+				"code_one",
+				{
+					_tag: "Worktree",
+					path,
+					branch: "kira/code_one",
+					base: "0123456789abcdef0123456789abcdef01234567",
+				},
+				person(BEA, 3),
+			)
+			board.code.worked(
+				"code_one",
+				{ files: [{ path: "a.ts", kind: "changed", lines: { added: 1, removed: 0 } }], more: 0 },
+				person(BEA, 4),
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(HtmlLocator.role("button", { name: /^Changes, 1 file/u }))
+			yield* page
+				.expect(
+					Locator.text("It works on branch kira/code_one, in a worktree of its own on Studio:"),
+				)
+				.toExist()
+			// whole in its title, and whole to whoever cannot see it; said in one place on the page
+			yield* page.expect(Locator.attr("title", path)).toHaveCount(1)
+			yield* page.expect(HtmlLocator.role("button", { name: "Copy the path" })).toHaveCount(1)
+			// the panel says where to read a change without saying the path again
+			yield* page
+				.expect(
+					Locator.text(
+						"What its work changed against where its branch began, as its machine last read it. Kira keeps the names and line counts only. To read a change, open the file on its machine.",
+					),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(housed.layer), Effect.runPromise)
 	})
 
 	it("once its terminal is over, shows what it showed last where the terminal was, read only", async () => {
