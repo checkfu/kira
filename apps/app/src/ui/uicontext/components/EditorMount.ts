@@ -252,10 +252,28 @@ export type ImageFile = typeof ImageFile.Type
 
 /** Copied blocks, so a paste inside an editor keeps marks and structure. */
 export const BLOCKS_MIME = "application/x-editor-blocks+json"
-/** The space between the gutter's handle and the block it's beside, in pixels. */
-const GUTTER_GAP = 8
+/**
+ * The space between the gutter's handle and the block it's beside, in pixels. The handle's own box
+ * already pads its grip, so this keeps the hover off the letters while a page's usual 56px margin
+ * still holds the whole gutter.
+ */
+const GUTTER_GAP = 4
 /** How much room the block menu needs left of the gutter to open there, in pixels. */
 const BLOCK_MENU_ROOM = 240
+
+/**
+ * Where the gutter goes beside a block: in the margin left of it, a clear gap off the text, unless
+ * that's off the page or under whatever clips it (`clip`, its left edge); then on the block's right
+ * end. `left` is the margin's spot either way, for the block menu's room.
+ */
+export const gutterPlace = (
+	block: { readonly left: number },
+	width: number,
+	clip: number,
+): { readonly inside: boolean; readonly left: number } => {
+	const left = block.left - width - GUTTER_GAP
+	return { inside: left < clip, left }
+}
 
 const styles = stylex.create({
 	// one rectangle of a held range, drawn behind the text while focus is in an aside
@@ -1377,10 +1395,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const box = entry.el.getBoundingClientRect()
 		const middle = firstLineMiddle(entry.el, box)
 		g.style.setProperty("top", `${Math.round(middle - origin.top - g.offsetHeight / 2)}px`)
-		// left of the block, unless that's off the page or under whatever clips it: then on its right end
-		// a clear gap between the handle and the text, so its hover doesn't touch the letters
-		const outside = box.left - g.offsetWidth - GUTTER_GAP
-		const inside = outside < clipLeft(wrap)
+		const { inside, left: outside } = gutterPlace(box, g.offsetWidth, clipLeft(wrap))
 		g.toggleAttribute("data-inside", inside)
 		// the block menu opens left of the handle where the page has room for it, so it covers neither
 		// the block's line nor the page above; on a narrow page, below
