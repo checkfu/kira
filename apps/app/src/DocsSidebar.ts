@@ -1,4 +1,3 @@
-import { DocKind } from "@kira/board/Docs"
 import type { DocListed } from "@kira/board/Docs"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -48,6 +47,9 @@ const KINDS = {
 	},
 } as const
 
+/** The kinds this screen lists: a whiteboard has its own. */
+const Listed = Schema.Literals(["doc", "design"])
+
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2, minHeight: 0, overflow: "auto" },
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
@@ -87,7 +89,7 @@ export const docsUnder = (docs: ReadonlyArray<DocListed>) => {
 export const DocsSidebar = Html.component({
 	name: "DocsSidebar",
 	reads: { locale: localeSource },
-	props: Schema.Struct({ kind: DocKind, current: Schema.NullOr(Schema.String) }),
+	props: Schema.Struct({ kind: Listed, current: Schema.NullOr(Schema.String) }),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: DocsSidebarMessage,
 	queries: {

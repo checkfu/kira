@@ -286,9 +286,9 @@ export type ProjectSummary = typeof ProjectSummary.Type
 /** A doc, without its text. `base` names the text as it is now: DocWrite sends it back. */
 export const DocSummary = Schema.Struct({
 	id: Schema.String.annotate({ description: "How commands name the doc" }),
-	kind: Schema.Literals(["doc", "design"]).annotate({
+	kind: Schema.Literals(["doc", "design", "whiteboard"]).annotate({
 		description:
-			"doc: a page of markdown. design: a canvas of layers, read as HTML and drawn with the Design commands",
+			"doc: a page of markdown. design: a canvas of layers, read as HTML and drawn with the Design commands. whiteboard: a board of freehand shapes, opened in the app; its shapes are not read or drawn here yet",
 	}),
 	title: Schema.String,
 	project: Schema.NullOr(Schema.String).annotate({

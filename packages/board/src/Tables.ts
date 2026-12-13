@@ -1628,4 +1628,19 @@ ALTER TABLE messages ADD COLUMN spot_page TEXT;
 ALTER TABLE messages ADD COLUMN spot_x REAL;
 ALTER TABLE messages ADD COLUMN spot_y REAL;
 `,
+	`
+-- What is drawn on a whiteboard (Whiteboards.ts): its shapes, each as the screen describes it,
+-- inside another shape or on the board itself, in paint order among those beside it
+CREATE TABLE whiteboard_shapes (
+	doc TEXT NOT NULL,
+	id TEXT NOT NULL,
+	parent TEXT,
+	place INTEGER NOT NULL,
+	shape TEXT NOT NULL,
+	PRIMARY KEY (doc, id)
+) WITHOUT ROWID;
+CREATE TRIGGER docs_removed_shapes AFTER DELETE ON docs BEGIN
+	DELETE FROM whiteboard_shapes WHERE doc = old.id;
+END;
+`,
 ]

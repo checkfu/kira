@@ -627,7 +627,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					id: doc.id,
 					title: doc.title,
 					project: doc.project === null ? null : (board.projects.get(doc.project)?.title ?? null),
-					url: call.link(`/${doc.kind === "design" ? "design" : "doc"}/${doc.id}`),
+					url: call.link(`/${doc.kind}/${doc.id}`),
 				})),
 			}
 			// a list shows titles and the found messages' words: only those can hand over outside text

@@ -56,10 +56,17 @@ export const DocField = Schema.Literals(["title", "home", "project", "archived"]
 /**
  * What a row of docs is: a doc, whose body is text, or a design file, whose body is a canvas
  * (Canvas.ts). Set when it is made and never changed. A design file is placed, moved, put away
- * and found exactly as a doc is; it holds no text and nothing sits under it.
+ * and found exactly as a doc is; it holds no text and nothing sits under it. A whiteboard is the
+ * same, with shapes for a body (Whiteboards.ts).
  */
-export const DocKind = Schema.Literals(["doc", "design"])
+export const DocKind = Schema.Literals(["doc", "design", "whiteboard"])
 export type DocKind = typeof DocKind.Type
+
+/** Why a row that is not a doc of words takes none. */
+const NO_TEXT = {
+	design: "A design file holds no text.",
+	whiteboard: "A whiteboard holds no text.",
+} as const
 
 export const Doc = Schema.Struct({
 	id: Id,
@@ -281,7 +288,7 @@ export const writesDirectly = (sql: Sql, id: string, actor: Actor): boolean => {
 		id,
 	)[0]?.kind
 	if (kind !== "doc") {
-		return kind === "design"
+		return kind === "design" || kind === "whiteboard"
 	}
 	const made = madeOf(sql, id)
 	return (
@@ -331,6 +338,10 @@ const WITHIN = `WITH RECURSIVE within(id, level) AS (
 /** A stored file's address, as a design's image or font names it. */
 const STORED_FILE = /^\/api\/files\/([\w-]{1,80})$/u
 
+/** Whether a row of docs is a whiteboard: its number counts steps, and names no kept version. */
+const isWhiteboard = (sql: Sql, id: string) =>
+	any(sql, "SELECT 1 FROM docs WHERE id = ? AND kind = 'whiteboard'", id)
+
 export const docType = (sql: Sql): RecordType => ({
 	name: "doc",
 	table: "docs",
@@ -346,6 +357,13 @@ export const docType = (sql: Sql): RecordType => ({
 	},
 	checkChange: (record, field, to) => {
 		const id = String(record["id"])
+		// a whiteboard's number counts its steps, and only goes up: a step is undone on its screen
+		if (field === "canvas" && isWhiteboard(sql, id)) {
+			if (!(typeof to === "number" && to > Number(record["canvas"] ?? 0))) {
+				throw refusal("CannotUndo", "A whiteboard's steps are undone on the whiteboard itself.")
+			}
+			return
+		}
 		if (field === "canvas" && !(typeof to === "number" && hasVersion(sql, id, to))) {
 			throw refusal("CannotUndo", "That version of the design is no longer kept.")
 		}
@@ -434,7 +452,7 @@ export const docType = (sql: Sql): RecordType => ({
 	// it was set whole, and putting a doc away or bringing it back ends its sitting.
 	follow: (record, field, to) => {
 		const id = String(record["id"])
-		if (field === "canvas" && typeof to === "number") {
+		if (field === "canvas" && typeof to === "number" && !isWhiteboard(sql, id)) {
 			// the rows become the version named: an edit's new one, or an older one put back
 			show(sql, id, to)
 		}
@@ -577,8 +595,8 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 	): BodyEdited =>
 		sql.atomically(() => {
 			const doc = existing(id)
-			if (doc.kind === "design") {
-				throw refusal("NotAllowedHere", "A design file holds no text.")
+			if (doc.kind !== "doc") {
+				throw refusal("NotAllowedHere", NO_TEXT[doc.kind])
 			}
 			if (ops.length > 0) {
 				if (doc.archived) {
@@ -625,8 +643,8 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 					if (marked(actor) && (doc.text ?? "") !== "") {
 						throw refusal("BadInput", "A marked session starts a doc empty, its text a suggestion.")
 					}
-					if (kind === "design" && (doc.text ?? "") !== "") {
-						throw refusal("BadInput", "A design file holds no text.")
+					if (kind !== "doc" && (doc.text ?? "") !== "") {
+						throw refusal("BadInput", NO_TEXT[kind])
 					}
 					const type = docType(sql)
 					const home = doc.home ?? null
@@ -709,8 +727,8 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			existing(
 				records.once(key, () => {
 					const doc = existing(id)
-					if (doc.kind === "design") {
-						throw refusal("NotAllowedHere", "A design file holds no text.")
+					if (doc.kind !== "doc") {
+						throw refusal("NotAllowedHere", NO_TEXT[doc.kind])
 					}
 					if (doc.archived) {
 						throw refusal("Archived")
@@ -745,14 +763,14 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 		/** The doc's blocks in order, each by its id with the markdown it writes. */
 		blocks: (id: string): ReadonlyArray<Item> => {
 			const doc = existing(id)
-			return doc.kind === "design" ? [] : shown(body.read(id, doc.text))
+			return doc.kind === "doc" ? shown(body.read(id, doc.text)) : []
 		},
 
 		/** What a batch of block edits would do to the doc as it is now, without doing it. */
 		tryEdits: (id: string, edits: ReadonlyArray<Edit>): Edits => {
 			const doc = existing(id)
-			if (doc.kind === "design") {
-				throw refusal("NotAllowedHere", "A design file holds no text.")
+			if (doc.kind !== "doc") {
+				throw refusal("NotAllowedHere", NO_TEXT[doc.kind])
 			}
 			let count = 0
 			return editsToOps(body.read(id, doc.text), edits, () => `try:${(count += 1)}`)
@@ -766,8 +784,8 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 		editBlocks: (id: string, edits: ReadonlyArray<Edit>, actor: Actor, key: string) =>
 			sql.atomically(() => {
 				const doc = existing(id)
-				if (doc.kind === "design") {
-					throw refusal("NotAllowedHere", "A design file holds no text.")
+				if (doc.kind !== "doc") {
+					throw refusal("NotAllowedHere", NO_TEXT[doc.kind])
 				}
 				const now = body.read(id, doc.text)
 				const mine = (op: Op) => op.id.startsWith(`${key}:`)
@@ -984,11 +1002,11 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			)[0],
 
 		/**
-		 * Docs and design files whose words match, the newest first: what a search finds. A
-		 * design is found by its title, having no text.
+		 * Docs, design files and whiteboards whose words match, the newest first: what a search
+		 * finds. A design or a whiteboard is found by its title, having no text.
 		 */
 		found: (text: string, archived = false): ReadonlyArray<DocListed> =>
-			(["doc", "design"] as const)
+			DocKind.literals
 				.flatMap((kind) => docs.list({ text, kind, ...(archived ? { archived } : {}) }))
 				.toSorted((a, b) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1)),
 
