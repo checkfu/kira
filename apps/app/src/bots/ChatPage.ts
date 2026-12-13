@@ -4,6 +4,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { chatLifeOf, chatLifeSeen, chatWord } from "@kira/board/HostedBots"
 import { isWorking, turnsOf } from "../CodeRun.ts"
 import type { Turn } from "../CodeRun.ts"
 import { BotChatGet, HostedBots, readFailed, refusedAs, RetryBotChat, settledAs } from "../Kira.ts"
@@ -214,6 +215,7 @@ export const BotChatPage = Html.component({
 		subscriptions: ($) => {
 			const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
 			// a chat whose run hasn't started has nothing to follow: it is read again until it has
+			// there is a feed to follow once the chat has its run
 			const follow = chat === undefined || chat.run === null ? null : chat.id
 			return [
 				Subscription.make("bot-chat-feed", follow, (id) =>
@@ -316,16 +318,11 @@ export const BotChatPage = Html.component({
 			const turns = turnsOf(model.events, model.preview)
 			// once the bot has opened its browser, its person can watch it, and take over
 			const browsed = model.events.some((event) => event.tool === "browser")
-			const starting = chat.run === null && chat.failure === null
-			const working = isWorking(turns) || starting
-			const state =
-				chat.failure !== null
-					? "didn't start"
-					: starting
-						? "starting"
-						: working
-							? "working"
-							: "ready for you"
+			// one state at a time: what the board holds, with the feed's word on whether it is at work
+			const life = chatLifeSeen(chatLifeOf(chat), isWorking(turns))
+			const starting = life._tag === "Starting"
+			const working = life._tag === "Working" || starting
+			const state = chatWord(life)
 			return h.div.attrs(sx(styles.chat)).children(
 				h.header.attrs(sx(styles.header)).children(
 					h.a
@@ -368,16 +365,16 @@ export const BotChatPage = Html.component({
 						},
 						slots: {
 							content: h.div.attrs(sx(styles.transcript)).children(
-								chat.failure !== null &&
+								life._tag === "NotStarted" &&
 									InlineNotice(h, {
 										tone: "danger",
-										text: chat.failure,
+										text: life.why,
 										action: Button(h, { size: "sm" })
 											.on("click", ChatMessage.ClickedRetry())
 											.children("Try again"),
 									}),
 								turns.length === 0 &&
-									chat.failure === null &&
+									life._tag !== "NotStarted" &&
 									model.lost === null &&
 									h.p
 										.attrs({ role: "status", ...sx(styles.starting) })
@@ -410,7 +407,7 @@ export const BotChatPage = Html.component({
 							busy: working,
 							running: working && !starting,
 							disabledReason:
-								chat.run === null
+								life._tag === "Starting" || life._tag === "NotStarted"
 									? `Wait for ${name} to start.`
 									: bot?.paused === true
 										? `${name} is paused.`
