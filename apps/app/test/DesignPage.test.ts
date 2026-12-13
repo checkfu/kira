@@ -269,6 +269,20 @@ describe("a design file's page", () => {
 		assert.strictEqual(styles("title")["grid-column-end"], "span 2")
 	})
 
+	it("sets a text in italic and balances its lines", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.change(HtmlLocator.label("Slant"), "italic")
+			yield* page.change(HtmlLocator.label("Wrap"), "balance")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepInclude(read(board).find((each) => each.content === "Hello there")?.styles ?? {}, {
+			"font-style": "italic",
+			"text-wrap": "balance",
+		})
+	})
+
 	it("gives a frame a gradient, and changes a stop's color", async () => {
 		const { board, layer } = seeded()
 		const card = () => read(board).find((each) => each.id === "card")
