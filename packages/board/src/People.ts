@@ -33,6 +33,34 @@ export const Person = Schema.Struct({
 })
 export type Person = typeof Person.Type
 
+/**
+ * Where a person is at a moment, each state its own variant, read off their row here and nowhere
+ * else.
+ *
+ * - Member, and since when.
+ * - Invited: by whom, and until when they may still sign in.
+ * - Removed: taken out, their invitation withdrawn, or their invitation run out. An invitation
+ *   past its time reads Removed from that moment, whether or not the row has been swept yet.
+ */
+export type PersonLife =
+	| { readonly _tag: "Member"; readonly since: number }
+	| { readonly _tag: "Invited"; readonly by: string | null; readonly until: number }
+	| { readonly _tag: "Removed" }
+
+export const personLifeOf = (
+	person: Pick<Person, "state" | "joinedAt" | "invitedBy" | "invitedAt">,
+	at: number,
+): PersonLife => {
+	if (person.state === "active") {
+		return { _tag: "Member", since: person.joinedAt }
+	}
+	if (person.state === "invited" && person.invitedAt !== null) {
+		const until = person.invitedAt + INVITE_LASTS
+		return until > at ? { _tag: "Invited", by: person.invitedBy, until } : { _tag: "Removed" }
+	}
+	return { _tag: "Removed" }
+}
+
 /** One spelling per address: Access may send any case. */
 export const emailOf = (email: string): string => email.trim().toLowerCase()
 
@@ -121,13 +149,10 @@ export const makePeople = (sql: Sql) => {
 
 		mayJoin: (email: string, at: number): boolean => {
 			const before = get(emailOf(email))
-			if (before?.state === "active") {
-				return true
+			if (before === undefined) {
+				return !any(sql, "SELECT 1 FROM people WHERE state = 'active'")
 			}
-			if (before?.state === "invited") {
-				return before.invitedAt !== null && before.invitedAt > at - INVITE_LASTS
-			}
-			return before === undefined && !any(sql, "SELECT 1 FROM people WHERE state = 'active'")
+			return personLifeOf(before, at)._tag !== "Removed"
 		},
 
 		/**
@@ -145,10 +170,11 @@ export const makePeople = (sql: Sql) => {
 			}
 			expire(actor.at)
 			const before = get(address)
-			if (before?.state === "active") {
+			const life = before === undefined ? undefined : personLifeOf(before, actor.at)
+			if (before !== undefined && life?._tag === "Member") {
 				return before
 			}
-			if (before?.state === "invited") {
+			if (life?._tag === "Invited") {
 				// accepting the invitation: they are a member from now
 				sql.run(
 					"UPDATE people SET state = 'active', name = ?, joined_at = ?, invited_by = NULL, invited_at = NULL WHERE email = ?",
@@ -215,7 +241,8 @@ export const makePeople = (sql: Sql) => {
 			if (!active(actor.by)) {
 				throw refusal("NotAMember")
 			}
-			if (get(email)?.state !== "invited") {
+			const invited = get(email)
+			if (invited === undefined || personLifeOf(invited, actor.at)._tag !== "Invited") {
 				throw refusal("NotFound", "There is no open invitation for that address.")
 			}
 			sql.run(
@@ -249,6 +276,11 @@ export const makePeople = (sql: Sql) => {
 		},
 
 		get,
+		/** Where a person is at a moment: see `PersonLife`. Undefined for an address never seen. */
+		life: (email: string, at: number): PersonLife | undefined => {
+			const found = get(email)
+			return found === undefined ? undefined : personLifeOf(found, at)
+		},
 		/** Whether this address is a member now: not invited, not removed. */
 		has: active,
 		/** The members, by name. */
