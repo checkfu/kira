@@ -12,7 +12,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { stateOf } from "./AutomationsPage.ts"
+import { hostless, RUNS_WAIT, stateOf } from "./AutomationsPage.ts"
 import { RunSteps } from "./RunSteps.ts"
 import { PlainWordsDraft } from "./PlainWordsDraft.ts"
 import { filledIn, stepsInOrder } from "./AutomationSteps.ts"
@@ -41,6 +41,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { CodeModels } from "./CodeRun.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -277,6 +278,7 @@ export const AutomationPage = Html.component({
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
+		models: { query: CodeModels, args: () => ({}) },
 	},
 }).make({
 	init: () => ({
@@ -542,6 +544,7 @@ export const AutomationPage = Html.component({
 						.children("A try sends nothing outside, but its agent steps still spend model time."),
 				automation.description !== "" &&
 					h.p.attrs(sx(styles.note)).children(automation.description),
+				hostless(h.queries.models) && InlineNotice(h, { tone: "info", text: RUNS_WAIT }),
 				model.asked._tag === "Failed" &&
 					InlineNotice(h, { tone: "danger", text: model.asked.text }),
 				model.asked._tag === "Said" && InlineNotice(h, { tone: "info", text: model.asked.text }),
