@@ -153,6 +153,17 @@ export class BotNames extends UiRpc.QueryService<BotNames>()("kira/BotNames", {
 	staleTime: "1 minute",
 }) {}
 
+/** People outside the team, by name: who wrote what an import or a bridge brought in. */
+export class Contacts extends UiRpc.QueryService<Contacts>()("kira/Contacts", {
+	group: Api,
+	client: KiraClient,
+	tag: "Contacts",
+	staleTime: "1 minute",
+}) {}
+
+/** How many contacts a page reads for their names: the most one call answers. */
+export const CONTACTS_A_READ = 500
+
 /** The newest refused commands: who sent each, which command and why. */
 export class RefusalsOf extends UiRpc.QueryService<RefusalsOf>()("kira/Refusals", {
 	group: Api,
@@ -214,6 +225,7 @@ export const WorkspaceData = pipe(
 	refreshed(People),
 	and(refreshed(Bots)),
 	and(refreshed(BotNames)),
+	and(refreshed(Contacts)),
 	and(refreshed(RefusalsOf)),
 	// the rest: commands, and GetMe and Whoami, read once a page: who is signed in doesn't change with the board
 	and(held(GetMe)),

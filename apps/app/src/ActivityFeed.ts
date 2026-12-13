@@ -44,7 +44,9 @@ export const saidOf = (
 	const { what } = record
 	switch (line.field) {
 		case "created":
-			return `created the ${what}`
+			// what an import brought in was made somewhere else, by whoever made it there: the
+			// line is the importing person's, and its time is when it was filed there
+			return line.door === "import" ? `brought in the ${what} as filed` : `created the ${what}`
 		case "purged":
 			return `erased the ${what}`
 		case "archived":

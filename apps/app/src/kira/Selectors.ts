@@ -117,6 +117,8 @@ export const actorsOf = (
 	people: PeopleResult,
 	bots: Loaded<ReadonlyArray<NamedBot>>,
 	named?: Loaded<ReadonlyArray<NamedBot>>,
+	/** people outside the team an import or a bridge met: each named, never a member */
+	contacts?: Loaded<ReadonlyArray<{ readonly id: string; readonly name: string }>>,
 ): ReadonlyArray<Actor> => {
 	const everyone = peopleOf(people)
 	const nameOf = (email: string) => everyone.find((p) => p.email === email)?.name ?? email
@@ -132,16 +134,26 @@ export const actorsOf = (
 			name: nameOf(bot.owner),
 			via: bot.client,
 		})),
+		...(contacts === undefined
+			? []
+			: valueOr(contacts, [], (all) => all.map((each) => ({ email: each.id, name: each.name })))),
 		// what the board itself, or the code host, did: named, never a person
 		...Object.entries(SYSTEM_NAMES).map(([id, name]) => ({ email: id, name })),
 	]
 }
 
+/**
+ * What an address not known by name reads as: an email's first part, and for someone from
+ * outside ("github:octo") what follows the source, never the source's own prefix.
+ */
+const shortOf = (address: string) =>
+	address.includes("@")
+		? (address.split("@")[0] ?? address)
+		: address.slice(address.indexOf(":") + 1) || address
+
 /** A person's name by their email: "Ada", the email's first part for someone unknown, "no one" for nobody. */
 export const nameOf = (people: ReadonlyArray<Actor>, email: string | null) =>
-	email === null
-		? "no one"
-		: (people.find((p) => p.email === email)?.name ?? email.split("@")[0] ?? email)
+	email === null ? "no one" : (people.find((p) => p.email === email)?.name ?? shortOf(email))
 
 /**
  * Who did a thing, as every screen says it: "Ada", or "Ada via Claude" when
