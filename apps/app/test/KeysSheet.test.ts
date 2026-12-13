@@ -3,6 +3,7 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { DESIGN_KEYS, DESIGN_PARTS } from "../src/design/Keys.ts"
 import { KeysSheet } from "../src/KeysSheet.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import type { KeymapEntry } from "../src/ui/uicontext/components/RecordKeys.ts"
@@ -17,14 +18,14 @@ const Stage = Html.component({
 	name: "Stage",
 	model: Schema.Struct({}),
 	message: StageMessage,
-	props: Schema.Struct({ section: Schema.String }),
+	props: Schema.Struct({ page: Schema.String }),
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
 	view: (h) =>
 		LocaleProvider(h, {
 			props: { locale: "en", labels: KIRA_WORDS },
-			view: () => KeysSheet(h, { key: "keys", props: { section: h.props.section } }),
+			view: () => KeysSheet(h, { key: "keys", props: { page: h.props.page } }),
 		}),
 })
 
@@ -32,7 +33,7 @@ describe("?, from any page", () => {
 	it("shows the keys: anywhere, in a list, on an issue", async () => {
 		const { layer } = world()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Stage, { section: "home" })
+			const page = yield* HtmlPlay.make(Stage, { page: "issues" })
 			yield* page.expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" })).toBeAbsent()
 			yield* page.press("?")
 			yield* TestHost.settle
@@ -46,7 +47,7 @@ describe("?, from any page", () => {
 	it("on a whiteboard, shows the whiteboard's keys, read from what the canvas acts on", async () => {
 		const { layer } = world()
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(Stage, { section: "whiteboards" })
+			const page = yield* HtmlPlay.make(Stage, { page: "whiteboard" })
 			yield* page.press("?")
 			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("dialog", { name: "Keyboard shortcuts" })).toExist()
@@ -69,6 +70,54 @@ describe("?, from any page", () => {
 			yield* page.expect(Locator.text("New issue; inside a project, in that project")).toBeAbsent()
 			yield* page.expect(Locator.text("Open the issue")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+// each part of the sheet is a list named by its heading
+const part = (name: string) => Locator.attr("aria-label", name)
+
+describe("?, on a page with no keys of its own", () => {
+	it("shows what works anywhere, and no issue keys", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, { page: "Doc" })
+			yield* page.press("?")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Search, and go to what you find")).toExist()
+			yield* page.expect(part("In an issue list")).toBeAbsent()
+			yield* page.expect(part("On an issue")).toBeAbsent()
+			yield* page.expect(Locator.text("Open the issue")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("?, on an open design", () => {
+	it("shows the design's keys in parts, read from the table the canvas acts on", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, { page: "design" })
+			yield* page.press("?")
+			yield* TestHost.settle
+			for (const [name, words] of [
+				["Add", "Draw a path with the pen"],
+				["Layers", "Duplicate the selected layer"],
+				["Layers", "Rename the layer whose row has focus"],
+				["The canvas", "Fit the selected layer"],
+				["Anywhere", "Search, and go to what you find"],
+			] as const) {
+				yield* page.expect(Locator.inside(part(name), Locator.text(words))).toExist()
+			}
+			// the design keeps its single keys and its own undo; no issue lists
+			yield* page.expect(Locator.text("New issue; inside a project, in that project")).toBeAbsent()
+			yield* page.expect(Locator.text("Undo your last change")).toBeAbsent()
+			yield* page.expect(Locator.text("Open the issue")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("lists each of the design's keys once", () => {
+		const keys = DESIGN_PARTS.flatMap((part) => part.entries.flatMap((entry) => entry.keys))
+		assert.strictEqual(new Set(keys).size, keys.length)
+		assert.strictEqual(keys.length, DESIGN_KEYS.length)
 	})
 })
 
