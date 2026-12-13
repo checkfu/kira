@@ -12,7 +12,7 @@ import { familyOf } from "../src/design/Fonts.ts"
 import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
 import { linkAt, presented } from "../src/design/Present.ts"
 import { computedOf } from "../src/design/Computed.ts"
-import { holderFor } from "../src/design/DesignPageRead.ts"
+import { earlierShown, holderFor } from "../src/design/DesignPageRead.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
 import { drawingSrc, Track } from "../src/design/Stage.ts"
@@ -759,6 +759,59 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text("Hello there")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
+	})
+
+	// what was made after the version brought back leaves the canvas: the page says so
+	it("says an earlier version is shown, to the one who did not bring it back too", async () => {
+		const { board, layer, nudge } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[{ id: "o5", _tag: "SetLayer", layer: "title", slot: "content", value: "Second words" }],
+			person(BEA, 6),
+		)
+		const said = Locator.text("An earlier version is shown", { exact: false })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Second words")).toExist()
+			yield* page.expect(said).toBeAbsent()
+			// someone else brings the first version back; the workspace nudges this page
+			const first = board.designs.history("f").at(-1)?.mark ?? -1
+			board.designs.restore("f", first, person(BEA, 7), "k-restore")
+			yield* nudge("f")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.expect(said).toExist()
+			// the next change is the newest version, and shown: nothing more to say
+			board.designs.edit(
+				"f",
+				0,
+				[{ id: "o6", _tag: "SetLayer", layer: "title", slot: "content", value: "Third words" }],
+				person(BEA, 8),
+			)
+			yield* nudge("f")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Third words")).toExist()
+			yield* page.expect(said).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("knows an earlier version from the newest", () => {
+		assert.strictEqual(earlierShown([]), false)
+		assert.strictEqual(
+			earlierShown([
+				{ mark: 3, shown: true },
+				{ mark: 1, shown: false },
+			]),
+			false,
+		)
+		assert.strictEqual(
+			earlierShown([
+				{ mark: 3, shown: false },
+				{ mark: 1, shown: true },
+			]),
+			true,
+		)
 	})
 
 	it("lists what a bot changed, in words, undoes it, and clears the list once marked seen", async () => {
