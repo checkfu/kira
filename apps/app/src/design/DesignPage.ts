@@ -68,8 +68,9 @@ import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { CLOSE_REACH, drawingOf, pathOf, PenPoint } from "./Pen.ts"
 import { aligned, ALIGNMENTS, spread, SPREADS } from "./Align.ts"
 import { viewBoxOf, withStrokeWidth } from "./Drawing.ts"
+import { pathIn, reshaped } from "./PathEdit.ts"
 import { arranged, Box, FIRST_VIEW, GuideLine, scrolled, Stage, stageMessages } from "./Stage.ts"
-import type { Layer, PenShown } from "./Stage.ts"
+import type { Layer, PenShown, PointsShown } from "./Stage.ts"
 import {
 	byPlace,
 	colorsIn,
@@ -501,6 +502,42 @@ export const anchors = (
 	})
 }
 
+/** A drawing's points as their sheet shows them: in the stage's pixels, where it is drawn. */
+const pointsShown = (
+	model: {
+		readonly pathPoints: {
+			readonly layer: string
+			readonly closed: boolean
+			readonly points: ReadonlyArray<PenPoint>
+		} | null
+		readonly selected: string | null
+		readonly box: {
+			readonly x: number
+			readonly y: number
+			readonly width: number
+			readonly height: number
+		} | null
+	},
+	layers: ReadonlyArray<Layer>,
+): PointsShown | null => {
+	const editing = model.pathPoints
+	const layer = layers.find((each) => each.id === editing?.layer)
+	const read = layer === undefined ? undefined : pathIn(layer.content)
+	const box = model.box
+	if (editing === null || editing.layer !== model.selected || read === undefined || box === null) {
+		return null
+	}
+	const across = box.width / read.box.width
+	const down = box.height / read.box.height
+	const onStage = editing.points.map((point) => ({
+		x: box.x + (point.x - read.box.x) * across,
+		y: box.y + (point.y - read.box.y) * down,
+		hx: point.hx * across,
+		hy: point.hy * down,
+	}))
+	return { path: pathOf(onStage, editing.closed), points: onStage.map(({ x, y }) => ({ x, y })) }
+}
+
 /** The pen's path as its sheet shows it: in the stage's pixels, with a line on to the pointer. */
 const penShown = (
 	pen: {
@@ -667,6 +704,16 @@ export const DesignPage = Html.component({
 		guides: Schema.Array(GuideLine),
 		/** the distances shown while alt is held over a layer, in the stage's pixels */
 		measures: Schema.Array(Schema.Struct({ ...GuideLine.fields, label: Schema.String })),
+		/** the drawing whose points are being moved, in its own units; null when none is */
+		pathPoints: Schema.NullOr(
+			Schema.Struct({
+				layer: Schema.String,
+				closed: Schema.Boolean,
+				points: Schema.Array(PenPoint),
+				/** the point being carried, and where it was when pressed */
+				held: Schema.NullOr(Schema.Struct({ index: Schema.Int, from: PenPoint })),
+			}),
+		),
 		/** the path the pen is drawing, in the canvas's pixels; null when the pen is put away */
 		pen: Schema.NullOr(
 			Schema.Struct({
@@ -738,6 +785,7 @@ export const DesignPage = Html.component({
 		gesture: null,
 		pen: null,
 		marquee: null,
+		pathPoints: null,
 		guides: [],
 		measures: [],
 		camera: FIRST_VIEW,
@@ -830,6 +878,21 @@ export const DesignPage = Html.component({
 			)
 		// the selected layer one step back or forward among the layers beside it
 		// a press picks one layer; with shift it adds to the layers picked, or takes one away
+		// a drawing the pen could have drawn shows its points, to be carried
+		const openPoints = (id: string) => {
+			const layer = layers.find((each) => each.id === id)
+			const read =
+				layer === undefined || layer.kind !== "vector" || layer.locked
+					? undefined
+					: pathIn(layer.content)
+			return read === undefined || readFile($.queries)?.archived === true
+				? $.model
+				: $.evolve({
+						selected: id,
+						also: { with: id, layers: [] },
+						pathPoints: { layer: id, closed: read.closed, points: [...read.points], held: null },
+					})
+		}
 		const pick = (layer: string | null, shift: boolean) => {
 			const picked =
 				shift && layer !== null
@@ -838,6 +901,7 @@ export const DesignPage = Html.component({
 			return $.evolve({
 				selected: picked.selected,
 				also: { with: picked.selected, layers: [...picked.also] },
+				pathPoints: null,
 				picking: null,
 				tint: null,
 				sizing: null,
@@ -1339,6 +1403,86 @@ export const DesignPage = Html.component({
 					.run(...untold())
 			},
 			// a text drawn straight in an instance's component is typed as the instance's own words
+			OpenedPath: ({ layer }) => openPoints(layer),
+			PointPressed: ({ index }) => {
+				const editing = $.model.pathPoints
+				const from = editing?.points[index]
+				return editing === null || from === undefined
+					? $.model
+					: $.evolve({ pathPoints: { ...editing, held: { index, from } } })
+			},
+			// carried in the drawing's own units: the stage's pixels over how big it is drawn
+			PointDragged: ({ dx, dy }) => {
+				const editing = $.model.pathPoints
+				const layer = layers.find((each) => each.id === editing?.layer)
+				const read = layer === undefined ? undefined : pathIn(layer.content)
+				const box = $.model.box
+				if (
+					editing === null ||
+					editing.held === null ||
+					read === undefined ||
+					box === null ||
+					box.width === 0 ||
+					box.height === 0
+				) {
+					return $.model
+				}
+				const { index, from } = editing.held
+				const point = {
+					...from,
+					x: from.x + (dx * read.box.width) / box.width,
+					y: from.y + (dy * read.box.height) / box.height,
+				}
+				return $.evolve({
+					pathPoints: {
+						...editing,
+						points: editing.points.map((each, at) => (at === index ? point : each)),
+					},
+				})
+			},
+			// written once, when let go: the path, and the drawing fit around it in the same place
+			PointReleased: () => {
+				const editing = $.model.pathPoints
+				const layer = layers.find((each) => each.id === editing?.layer)
+				const read = layer === undefined ? undefined : pathIn(layer.content)
+				if (editing === null || layer === undefined || read === undefined) {
+					return $.model
+				}
+				const shaped = reshaped(layer.content, editing.points, editing.closed)
+				const width = pixels(layer.styles.width)
+				const height = pixels(layer.styles.height)
+				const left = pixels(layer.styles.left)
+				const top = pixels(layer.styles.top)
+				const placed = layer.styles.position === "absolute" || layer.styles.position === "fixed"
+				const across = width === undefined ? undefined : width / read.box.width
+				const down = height === undefined ? undefined : height / read.box.height
+				const style = (prop: string, value: number | undefined) =>
+					value === undefined
+						? []
+						: [{ _tag: "SetStyle" as const, layer: layer.id, prop, value: `${round(value)}px` }]
+				const after = pathIn(shaped.content)
+				return edit([
+					{ _tag: "SetLayer", layer: layer.id, slot: "content", value: shaped.content },
+					...style("width", across === undefined ? undefined : shaped.box.width * across),
+					...style("height", down === undefined ? undefined : shaped.box.height * down),
+					...style(
+						"left",
+						placed && left !== undefined && across !== undefined
+							? left + shaped.box.x * across
+							: undefined,
+					),
+					...style(
+						"top",
+						placed && top !== undefined && down !== undefined
+							? top + shaped.box.y * down
+							: undefined,
+					),
+				]).evolve({
+					pathPoints:
+						after === undefined ? null : { ...editing, points: [...after.points], held: null },
+				})
+			},
+			PointsDone: () => $.evolve({ pathPoints: null }),
 			OpenedText: ({ layer }) =>
 				readFile($.queries)?.archived === true || !typable(layer)
 					? $.evolve({ selected: ownerOf(layer) })
@@ -1433,6 +1577,8 @@ export const DesignPage = Html.component({
 						return fit(true)
 					case "fitSelected":
 						return fit(false)
+					case "editPoints":
+						return selected === undefined ? $.model : openPoints(selected.id)
 					// the tools' letters are the page's (PressedTool), answered wherever focus is
 					case "addFrame":
 					case "addText":
@@ -2296,6 +2442,7 @@ export const DesignPage = Html.component({
 						marquee: model.marquee,
 						guides: model.guides,
 						measures: model.measures,
+						points: pointsShown(model, layers),
 						to: (message) => message,
 					},
 					model.error !== null &&
