@@ -13,6 +13,8 @@ import {
 	Projects,
 	TablesOf,
 } from "./Kira.ts"
+import { docsAbove } from "./doc/Above.ts"
+import { docBranch } from "./docBranch.stylex.ts"
 import { AppRoute, designHref, docHref, tableHref, whiteboardHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -22,7 +24,9 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Docs' sidebar: every doc at the top, with the docs inside each under it, and a way to
-// start one. Docs on an issue are listed on their issue.
+// start one. Docs on an issue are listed on their issue. A doc with docs inside folds them away
+// from a chevron in its icon's place, there while the row is pointed at, or always on a touch
+// screen. Opening a doc inside a fold made from another page opens the fold, to show where it is.
 //
 // Design files are docs of another kind and have the same sidebar: listed flat under their
 // project, since nothing sits inside one.
@@ -63,7 +67,60 @@ const styles = stylex.create({
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	error: { margin: 0, paddingInline: 8, fontSize: text.base, color: color.danger },
 	empty: { margin: 0, padding: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
+	// a doc with docs inside: its row, and the chevron over its icon
+	branch: { position: "relative", display: "flex", flexDirection: "column" },
+	// the doc's icon gives way to the chevron while the row is pointed at or focused
+	icon: {
+		display: "flex",
+		flexShrink: 0,
+		opacity: {
+			default: 1,
+			[stylex.when.ancestor(":hover", docBranch)]: {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": 0,
+			},
+			[stylex.when.ancestor(":focus-within", docBranch)]: 0,
+			"@media (hover: none)": 0,
+		},
+	},
+	fold: {
+		position: "absolute",
+		insetBlockStart: 4,
+		display: "grid",
+		placeItems: "center",
+		width: 20,
+		height: 20,
+		padding: 0,
+		borderWidth: 0,
+		borderRadius: 4,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		color: color.muted,
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+		opacity: {
+			default: 0,
+			[stylex.when.ancestor(":hover", docBranch)]: {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": 1,
+			},
+			[stylex.when.ancestor(":focus-within", docBranch)]: 1,
+			// nothing to point with: always there
+			"@media (hover: none)": 1,
+		},
+	},
+	chevron: { display: "flex", transitionProperty: "transform", transitionDuration: "120ms" },
+	folded: { transform: "rotate(-90deg)" },
 })
+
+/** The chevron sits over the icon, which moves in with the doc's level. */
+const foldAt = stylex.create({
+	l0: { insetInlineStart: 5.5 },
+	l1: { insetInlineStart: 19.5 },
+	l2: { insetInlineStart: 33.5 },
+	l3: { insetInlineStart: 47.5 },
+	l4: { insetInlineStart: 61.5 },
+})
+const FOLD_AT = [foldAt.l0, foldAt.l1, foldAt.l2, foldAt.l3, foldAt.l4]
 
 /** A doc sits further in for each doc it is inside: five levels at most. */
 const indent = stylex.create({
@@ -81,6 +138,7 @@ const DocsSidebarMessage = UiSchema.TaggedEnum({
 	ClickedNewTable: {},
 	CreatedTable: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	Navigated: {},
+	ToggledFold: { id: Schema.String, fold: Schema.Boolean },
 })
 
 /** The docs under each place, oldest first: the order the board lists them in. */
@@ -98,7 +156,12 @@ export const DocsSidebar = Html.component({
 	name: "DocsSidebar",
 	reads: { locale: localeSource },
 	props: Schema.Struct({ kind: Listed, current: Schema.NullOr(Schema.String) }),
-	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
+	// the docs folded away here, each with the page open when it was folded: their docs inside
+	// don't show
+	model: Schema.Struct({
+		error: Schema.NullOr(Schema.String),
+		folded: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
+	}),
 	message: DocsSidebarMessage,
 	queries: {
 		docs: { query: Docs, args: ({ props }) => ({ filter: { kind: props.kind } }) },
@@ -106,7 +169,7 @@ export const DocsSidebar = Html.component({
 		tables: { query: TablesOf, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ error: null }),
+	init: () => ({ error: null, folded: {} }),
 	update: ($, message) =>
 		DocsSidebarMessage.match(message, {
 			ClickedNew: () =>
@@ -146,6 +209,10 @@ export const DocsSidebar = Html.component({
 							),
 						),
 			Navigated: () => $.model,
+			ToggledFold: ({ id, fold }) =>
+				$.evolve({
+					folded: ({ [id]: _, ...rest }) => (fold ? { ...rest, [id]: $.props.current } : rest),
+				}),
 		}),
 	view: (h, model) => {
 		const props = h.props
@@ -154,14 +221,18 @@ export const DocsSidebar = Html.component({
 		// a design file or a whiteboard is listed flat, wherever it sits
 		const docs = props.kind === "doc" ? listed : listed.map((doc) => ({ ...doc, home: null }))
 		const under = docsUnder(docs)
+		// a fold made from another page opens when the doc opened since is inside it
+		const path = new Set(
+			props.current === null ? [] : docsAbove(docs, props.current).map((d) => d.id),
+		)
+		const shut = (doc: DocListed) =>
+			doc.id in model.folded && (!path.has(doc.id) || model.folded[doc.id] === props.current)
+		const inside = (doc: DocListed) => (under.get(`doc:${doc.id}`) ?? []).length > 0
 		const rows = (home: string | null, level: number): ReadonlyArray<ReturnType<typeof row>> =>
-			(under.get(home) ?? []).flatMap((doc) => [
-				row(doc, level),
-				...rows(`doc:${doc.id}`, level + 1),
-			])
-		const row = (doc: DocListed, level: number) =>
+			(under.get(home) ?? []).flatMap((doc) => [row(doc, level), ...below(doc, level + 1)])
+		const below = (doc: DocListed, level: number) => (shut(doc) ? [] : rows(`doc:${doc.id}`, level))
+		const link = (doc: DocListed, level: number, branch: boolean) =>
 			h.a
-				.key(doc.id)
 				.attrs({
 					href: kind.href(doc.id),
 					"aria-current": props.current === doc.id ? "page" : undefined,
@@ -171,10 +242,37 @@ export const DocsSidebar = Html.component({
 						props.current === doc.id && sidebar.current,
 					),
 				})
-				.children(FrameIcon(h, kind.icon), h.span.attrs(sx(styles.title)).children(doc.title))
+				.children(
+					branch
+						? h.span.attrs(sx(styles.icon)).children(FrameIcon(h, kind.icon))
+						: FrameIcon(h, kind.icon),
+					h.span.attrs(sx(styles.title)).children(doc.title),
+				)
+		const row = (doc: DocListed, level: number) =>
+			inside(doc)
+				? h.div
+						.key(doc.id)
+						.attrs(sx(styles.branch, docBranch))
+						.children(
+							link(doc, level, true),
+							h.button
+								.attrs({
+									type: "button",
+									"aria-label": `${shut(doc) ? "Unfold" : "Fold"} ${doc.title}`,
+									"aria-expanded": shut(doc) ? "false" : "true",
+									...sx(styles.fold, FOLD_AT[level] ?? foldAt.l4),
+								})
+								.on("click", DocsSidebarMessage.ToggledFold({ id: doc.id, fold: !shut(doc) }))
+								.children(
+									h.span
+										.attrs(sx(styles.chevron, shut(doc) && styles.folded))
+										.children(FrameIcon(h, "chevronDown", 14)),
+								),
+						)
+				: link(doc, level, false).key(doc.id)
 		// docs with no project first, then each project's; a doc on an issue shows on its issue
 		const tops = under.get(null) ?? []
-		const tree = (doc: DocListed) => [row(doc, 0), ...rows(`doc:${doc.id}`, 1)]
+		const tree = (doc: DocListed) => [row(doc, 0), ...below(doc, 1)]
 		const loose = tops.filter((doc) => doc.project === null).flatMap(tree)
 		const sections = liveProjectsOf(h.queries.projects)
 			.map((project) => ({
