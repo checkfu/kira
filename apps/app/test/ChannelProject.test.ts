@@ -116,6 +116,64 @@ describe("a person's threads", () => {
 	})
 })
 
+const TheChat = Html.component({
+	name: "TheChat",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => ChatPage(h, { key: "page", props: { id: null } }),
+						}),
+				}),
+		}),
+})
+
+/** A channel's row on chat's own page, by its name. */
+const row = (name: string) => HtmlLocator.role("link", { name: new RegExp(name, "u") })
+
+describe("chat's own page", () => {
+	it("says when each channel was last talked in, and counts nothing new in a muted one", async () => {
+		const { layer } = world((made) => {
+			made.people.invite(ADA, person(BEA, 1))
+			made.people.join(ADA, "Ada", person(ADA, 1))
+			made.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
+			made.channels.create({ id: "c2", title: "random" }, person(BEA, 2), "c2")
+			made.channels.create({ id: "c3", title: "quiet" }, person(BEA, 2), "c3")
+			made.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "Hi" },
+				person(ADA, 3),
+				"m1",
+			)
+			made.messages.post(
+				{ id: "m2", homeType: "channel", home: "c2", body: "Yo" },
+				person(ADA, 3),
+				"m2",
+			)
+			made.channels.mute("c2", true, person(BEA, 4))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChat, {})
+			yield* page.expect(Locator.inside(row("general"), HtmlLocator.label("1 new"))).toExist()
+			yield* page.expect(Locator.inside(row("general"), Locator.text(" ago"))).toExist()
+			// muted: no count, as in the sidebar, and says so
+			yield* page.expect(Locator.inside(row("random"), HtmlLocator.label("1 new"))).toBeAbsent()
+			yield* page.expect(Locator.inside(row("random"), Locator.text("Muted"))).toExist()
+			// nobody has talked there: no time at all
+			yield* page.expect(Locator.inside(row("quiet"), Locator.text(" ago"))).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("a channel's page", () => {
 	it("mutes it for the reader, and sets the project it is about", async () => {
 		const { board, layer } = world((made) => {
