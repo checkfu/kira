@@ -3,6 +3,8 @@ import { githubKey, readKey } from "@kira/board/GitHubKey"
 import { TrackerIssue } from "@kira/board/TrackerImport"
 import * as Schema from "effect/Schema"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
+import { TestClock } from "effect/testing"
 import { afterEach, vi } from "vitest"
 import { githubApi, keyOf } from "../src/GitHubApi.ts"
 
@@ -203,6 +205,23 @@ describe("GitHub's API", () => {
 					parentId: null,
 				},
 			])
+		}),
+	)
+
+	it.effect("fails a read GitHub never answers once its time is up, as one to try again", () =>
+		Effect.gen(function* () {
+			vi.stubGlobal("fetch", () => new Promise<Response>(() => {}))
+			const source = githubApi(githubKey(["acme/web"], ""))
+			const reading = yield* Effect.forkChild(Effect.flip(source?.teams ?? Effect.die("no source")))
+			yield* TestClock.adjust("44 seconds")
+			assert.isUndefined(reading.pollUnsafe())
+			yield* TestClock.adjust("2 seconds")
+			const failed = yield* Fiber.join(reading)
+			// not a refusal of the key: the import waits and tries again
+			assert.deepStrictEqual(
+				[failed.why, failed.refused === true],
+				["GitHub didn't answer in time.", false],
+			)
 		}),
 	)
 

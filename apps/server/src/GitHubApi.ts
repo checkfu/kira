@@ -12,7 +12,7 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import * as Schema from "effect/Schema"
 import { readKey } from "@kira/board/GitHubKey"
-import { SourceError } from "./ImportJob.ts"
+import { inTime, SourceError } from "./ImportJob.ts"
 import type { SourcePage, TrackerSource } from "./ImportJob.ts"
 
 // The one file that reads issues from GitHub for an import: its public REST API, and nothing
@@ -170,6 +170,7 @@ export const githubApi = (key: string): TrackerSource | undefined => {
 			Effect.mapError((error) =>
 				error instanceof SourceError ? error : new SourceError({ why: "GitHub couldn't be read." }),
 			),
+			inTime("GitHub"),
 		)
 
 	/** One page of a repository's issues or comments, and where the next starts. */

@@ -21,6 +21,24 @@ export class SourceError extends Data.TaggedError("SourceError")<{
 	readonly refused?: boolean
 }> {}
 
+/** How long a source may take over one read, answer and all, before it counts as not answering. */
+export const SOURCE_ANSWERS_WITHIN = "45 seconds"
+
+/**
+ * Gives one read of a source its limit. A source that never answers would hold its import's
+ * step for ever; out of time it is a failure like any other, which the job waits on and tries
+ * again (and gives up on at the third in a row).
+ */
+export const inTime =
+	(who: string) =>
+	<A, R>(read: Effect.Effect<A, SourceError, R>): Effect.Effect<A, SourceError, R> =>
+		read.pipe(
+			Effect.timeoutOrElse({
+				duration: SOURCE_ANSWERS_WITHIN,
+				orElse: () => Effect.fail(new SourceError({ why: `${who} didn't answer in time.` })),
+			}),
+		)
+
 /** One page of a kind, and where the next starts; null when it was the last. */
 export interface SourcePage {
 	readonly items: ReadonlyArray<unknown>
