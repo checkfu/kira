@@ -20,7 +20,7 @@ import { ToolCallGroup } from "../ui/uicontext/components/ToolCallGroup.ts"
 import type { ToolCall } from "../ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "../ui/uicontext/components/TurnFooter.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
-import { ChatFeed, SendToBot } from "./Chat.ts"
+import { ChatFeed, SendToBot, WatchBrowser } from "./Chat.ts"
 
 // A chat with one of a person's bots: what they said, and what the bot said and did in Kira,
 // live, with a composer under it. Its run is on the agents' host, started by the server.
@@ -31,10 +31,20 @@ const styles = stylex.create({
 	unread: { flex: 1, display: "grid", placeItems: "center", padding: space.xl },
 	chat: {
 		display: "grid",
-		gridTemplateRows: "auto minmax(0, 1fr) auto",
+		// header, the browser when shown, the transcript, the composer
+		gridTemplateRows: "auto auto minmax(0, 1fr) auto",
 		gridTemplateColumns: "minmax(0, 1fr)",
 		height: "100%",
 		minHeight: 0,
+	},
+	browser: {
+		width: "100%",
+		height: "min(60vh, 560px)",
+		borderWidth: 0,
+		borderBlockEndWidth: 1,
+		borderBlockEndStyle: "solid",
+		borderBlockEndColor: color.line,
+		backgroundColor: color.panel,
 	},
 	header: {
 		display: "flex",
@@ -156,6 +166,9 @@ const ChatMessage = UiSchema.TaggedEnum({
 	Sent: { error: Schema.NullOr(Schema.String) },
 	ClickedRetry: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
+	ClickedWatch: {},
+	ClickedHideBrowser: {},
+	GotLive: { url: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 })
 
 const sent = Command.match({
@@ -177,6 +190,9 @@ export const BotChatPage = Html.component({
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
 		),
+		/** the browser the bot drives, shown above the chat: hidden, its link asked for, or shown */
+		browser: Schema.Literals(["hidden", "asking", "shown"]),
+		live: Schema.NullOr(Schema.String),
 	}),
 	message: ChatMessage,
 	queries: {
@@ -185,7 +201,16 @@ export const BotChatPage = Html.component({
 	},
 })
 	.make({
-		init: () => ({ events: [], preview: null, lost: null, error: null, latest: "", held: [] }),
+		init: () => ({
+			events: [],
+			preview: null,
+			lost: null,
+			error: null,
+			latest: "",
+			held: [],
+			browser: "hidden",
+			live: null,
+		}),
 		subscriptions: ($) => {
 			const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
 			// a chat whose run hasn't started has nothing to follow: it is read again until it has
@@ -248,6 +273,22 @@ export const BotChatPage = Html.component({
 						),
 					),
 				Settled: ({ reason }) => $.evolve({ error: reason }),
+				ClickedWatch: () =>
+					$.model.browser === "asking"
+						? $.model
+						: $.evolve({ browser: "asking", error: null }).run(
+								WatchBrowser.make({ id: $.props.id }).pipe(
+									Command.match({
+										onSuccess: ({ url }) => ChatMessage.GotLive({ url, error: null }),
+										onFailure: (error: string) => ChatMessage.GotLive({ url: null, error }),
+									}),
+								),
+							),
+				ClickedHideBrowser: () => $.evolve({ browser: "hidden", live: null }),
+				GotLive: ({ url, error }) =>
+					url === null
+						? $.evolve({ browser: "hidden", live: null, error })
+						: $.evolve({ browser: "shown", live: url }),
 			}),
 		head: ($) => {
 			const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
@@ -273,6 +314,8 @@ export const BotChatPage = Html.component({
 			)
 			const name = bot?.name ?? "Your bot"
 			const turns = turnsOf(model.events, model.preview)
+			// once the bot has opened its browser, its person can watch it, and take over
+			const browsed = model.events.some((event) => event.tool === "browser")
 			const starting = chat.run === null && chat.failure === null
 			const working = isWorking(turns) || starting
 			const state =
@@ -284,16 +327,38 @@ export const BotChatPage = Html.component({
 							? "working"
 							: "ready for you"
 			return h.div.attrs(sx(styles.chat)).children(
-				h.header
-					.attrs(sx(styles.header))
-					.children(
-						h.a
-							.attrs({ href: hostedBotHref(chat.bot), ...sx(styles.back) })
-							.children(`${bot?.emoji ?? ""} ${name}`.trim()),
-						h.h1.attrs(sx(styles.title)).children(chat.title),
-						h.span.attrs(sx(styles.grow)),
-						h.span.attrs(sx(styles.byline)).children(state),
-					),
+				h.header.attrs(sx(styles.header)).children(
+					h.a
+						.attrs({ href: hostedBotHref(chat.bot), ...sx(styles.back) })
+						.children(`${bot?.emoji ?? ""} ${name}`.trim()),
+					h.h1.attrs(sx(styles.title)).children(chat.title),
+					h.span.attrs(sx(styles.grow)),
+					h.span.attrs(sx(styles.byline)).children(state),
+					(browsed || model.browser !== "hidden") &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.attrs({ disabled: model.browser === "asking" ? "" : undefined })
+							.on(
+								"click",
+								model.browser === "shown"
+									? ChatMessage.ClickedHideBrowser()
+									: ChatMessage.ClickedWatch(),
+							)
+							.children(
+								model.browser === "shown"
+									? "Hide the browser"
+									: model.browser === "asking"
+										? "Opening…"
+										: "Watch the browser",
+							),
+				),
+				model.live !== null &&
+					h.iframe.attrs({
+						src: model.live,
+						title: `The browser ${name} drives`,
+						allow: "clipboard-read; clipboard-write",
+						referrerpolicy: "no-referrer",
+						...sx(styles.browser),
+					}),
 				h.div.attrs(sx(styles.viewport)).children(
 					ConversationViewport(h, {
 						key: h.props.id,

@@ -58,3 +58,26 @@ export class SendToBot extends Command.Service<SendToBot>()("kira/SendToBot", {
 		),
 	)
 }
+
+/**
+ * A link to watch and use the browser a chat's bot drives, for a while. It lets whoever holds it
+ * use that browser: shown in the page, never kept.
+ */
+export class WatchBrowser extends Command.Service<WatchBrowser>()("kira/WatchBrowser", {
+	args: { id: Schema.String },
+	success: Schema.Struct({ url: Schema.String, expiresAt: Schema.String }),
+	error: Schema.String,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id }) =>
+					call(
+						http,
+						HttpClientRequest.post(`/api/bots/chats/${id}/live`),
+						Schema.Struct({ url: Schema.String, expiresAt: Schema.String }),
+					),
+		),
+	)
+}

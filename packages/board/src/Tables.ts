@@ -1643,4 +1643,8 @@ CREATE TRIGGER docs_removed_shapes AFTER DELETE ON docs BEGIN
 	DELETE FROM whiteboard_shapes WHERE doc = old.id;
 END;
 `,
+	`
+-- Bots may search the web now: each bot already made is sent its new tools before its next chat.
+UPDATE hosted_bots SET behind = 1 WHERE agent IS NOT NULL;
+`,
 ]
