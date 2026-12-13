@@ -1,6 +1,6 @@
 import type { CanvasVersion } from "@kira/board/Designs"
 import type { Pressed } from "./Keys.ts"
-import { Effect } from "effect"
+import { Effect, Schema, Stream } from "effect"
 import { Component, Mount } from "effect/ui"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
@@ -28,6 +28,33 @@ const FocusName = Mount.make("DesignPage.FocusName", {}, (node: HTMLInputElement
 		node.select()
 	}).pipe(Effect.as(Component.noop)),
 )
+
+/** Focus on a row ↑ or ↓ went to, so the next key goes on from it. */
+export const FocusRow = Mount.make(
+	"DesignPage.FocusRow",
+	{ args: { want: Schema.Boolean } },
+	// the body runs once per row: each later step to it comes as a change of its args
+	(node: HTMLButtonElement, _args, changes) =>
+		Stream.runForEach(changes, ({ want }) =>
+			Effect.sync(() => {
+				if (want) {
+					node.focus()
+				}
+			}),
+		).pipe(Effect.as(Component.noop)),
+)
+
+/** The rows of the layers list, top to bottom as they show: the front layer first in each. */
+const shownOrder = (
+	tops: ReadonlyArray<Layer>,
+	inside: (frame: string) => ReadonlyArray<Layer>,
+): ReadonlyArray<string> => {
+	const walk = (layer: Layer): ReadonlyArray<string> => [
+		layer.id,
+		...(layer.kind === "frame" ? inside(layer.id).toReversed().flatMap(walk) : []),
+	]
+	return tops.toReversed().flatMap(walk)
+}
 
 const ICON_OF = { frame: "panel", text: "type", image: "image", vector: "pencil" } as const
 
@@ -134,6 +161,8 @@ interface SidePanelTo<M> {
 	readonly pageAdded: () => M
 	readonly pagePicked: (page: string) => M
 	readonly picked: (layer: string, shift: boolean) => M
+	/** ↑ or ↓ on a row: the row above or below it */
+	readonly stepped: (layer: string, shift: boolean) => M
 	/** a row's name is to be typed over; null when that is given up */
 	readonly renaming: (layer: string | null) => M
 	readonly renamed: (layer: string, name: string) => M
@@ -169,6 +198,8 @@ export const SidePanel = <M, R = never>(
 		readonly versions: ReadonlyArray<CanvasVersion>
 		/** whether the versions' list is open */
 		readonly versionsOpen: boolean
+		/** the row ↑ or ↓ last went to: it takes focus as it shows */
+		readonly stepped: string | null
 		/** who made a version, by name */
 		readonly byOf: (by: string) => string
 		/** the frame a layer links to, while it is one on a page */
@@ -182,6 +213,23 @@ export const SidePanel = <M, R = never>(
 ) => {
 	const { locked, pages, tops, inside, versions, byOf, linkedTo, talkedOf, to } = options
 	const also = options.also
+	const order = shownOrder(tops, inside)
+	// ↑ and ↓ go along the rows as they show; the canvas's keys act on the layer picked
+	const rowKey = (layer: Layer, pressed: Pressed) => {
+		const way =
+			pressed.mod || pressed.alt
+				? 0
+				: pressed.key === "ArrowUp"
+					? -1
+					: pressed.key === "ArrowDown"
+						? 1
+						: 0
+		if (way === 0) {
+			return to.pressed(pressed)
+		}
+		const next = order[order.indexOf(layer.id) + way]
+		return next === undefined ? to.idle() : to.stepped(next, pressed.shift)
+	}
 	// a row's own switches: shown while it is pointed at, and always when they are on
 	const flagButton = (layer: Layer, slot: "hidden" | "locked") =>
 		h.button
@@ -227,9 +275,10 @@ export const SidePanel = <M, R = never>(
 								({ key, code, meta, ctrl, shift, alt }) =>
 									key === "F2"
 										? to.renaming(layer.id)
-										: to.pressed({ key, code, mod: meta || ctrl, shift, alt }),
+										: rowKey(layer, { key, code, mod: meta || ctrl, shift, alt }),
 								{ preventDefault: true },
 							)
+							.onMount(FocusRow({ want: layer.id === options.stepped }))
 							.children(
 								FrameIcon(
 									h,
