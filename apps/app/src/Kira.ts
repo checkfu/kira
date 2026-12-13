@@ -13,6 +13,7 @@ import { UndoData } from "./kira/Undo.ts"
 import { ImportsData } from "./kira/Imports.ts"
 import { ViewsData } from "./kira/Views.ts"
 import { TablesData } from "./kira/Tables.ts"
+import { ConnectionsData } from "./kira/Connections.ts"
 import { ErrorsData } from "./kira/Errors.ts"
 import { DashboardsData } from "./kira/Dashboards.ts"
 import { AutomationsData } from "./kira/Automations.ts"
@@ -233,6 +234,15 @@ export {
 	ROWS_A_PAGE,
 } from "./kira/Tables.ts"
 export {
+	ConnectionsOf,
+	StartConnection,
+	ConfirmTools,
+	SetToolPolicy,
+	ReconnectTool,
+	DisconnectTool,
+	ConnectionsData,
+} from "./kira/Connections.ts"
+export {
 	ErrorsOf,
 	ErrorOf,
 	DeploysOf,
@@ -301,6 +311,7 @@ const everything = pipe(
 	and(DashboardsData),
 	and(AutomationsData),
 	and(HostedBotsData),
+	and(ConnectionsData),
 )
 
 /**

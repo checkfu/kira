@@ -79,7 +79,7 @@ const COLUMNS = `id, bot, (SELECT client FROM bots WHERE bots.id = approvals.bot
 
 /** Characters a reader can't see: written out, so the card shows exactly what will run. */
 const UNSEEN = /(?![\n\t])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
-const written = (text: string) =>
+export const unseenWritten = (text: string) =>
 	text.replaceAll(
 		UNSEEN,
 		(found) => `⟨U+${found.codePointAt(0)?.toString(16).toUpperCase().padStart(4, "0")}⟩`,
@@ -91,7 +91,7 @@ export const shownOf = (command: string, input: unknown): string => {
 		typeof input === "object" && input !== null
 			? Object.entries(input).map(
 					([name, value]) =>
-						`${written(name)}: ${written(typeof value === "string" ? value : JSON.stringify(value))}`,
+						`${unseenWritten(name)}: ${unseenWritten(typeof value === "string" ? value : JSON.stringify(value))}`,
 				)
 			: []
 	return [command, ...fields].join("\n")

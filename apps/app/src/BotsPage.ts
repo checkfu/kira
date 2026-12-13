@@ -5,6 +5,7 @@ import { Html } from "effect/ui/html"
 import { Changes, ChangesShown, ImportShown, SessionShown } from "./bots/Changes.ts"
 import { part } from "./bots/parts.ts"
 import { Refused } from "./bots/Refused.ts"
+import { Connections } from "./bots/Connections.ts"
 import { Sessions } from "./bots/Sessions.ts"
 import { ConnectedBots } from "./ConnectedBots.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
@@ -21,6 +22,8 @@ export const BotsShows = Schema.Union([
 	Schema.TaggedStruct("Refused", {}),
 	/** the apps connected as bots, and their people's choices about each */
 	Schema.TaggedStruct("Connected", {}),
+	/** the outside servers a person gave their bots, and the tools on each */
+	Schema.TaggedStruct("Connections", {}),
 	ChangesShown,
 	ImportShown,
 ])
@@ -44,6 +47,8 @@ export const BotsPage = Html.component({
 				return Sessions(h, { key: "sessions" })
 			case "Refused":
 				return Refused(h, { key: "refused" })
+			case "Connections":
+				return Connections(h, { key: "connections" })
 			case "Connected":
 				return Page(
 					h,
