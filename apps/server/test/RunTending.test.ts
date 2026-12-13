@@ -55,6 +55,7 @@ const setUp = (
 			heard.push([run, text])
 			return Effect.void
 		},
+		end: () => Effect.void,
 		start: (options: { readonly attempt: string }) => {
 			asked.push(options.attempt)
 			const said = answer(options.attempt)

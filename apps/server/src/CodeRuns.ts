@@ -8,6 +8,7 @@ import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import { CheckfuError } from "./Checkfu.ts"
 import type { HostTurn, makeCheckfu } from "./Checkfu.ts"
+import { recovering } from "./Recover.ts"
 
 /**
  * How a hosted session's agent stands, as the server just saw it on the host:
@@ -108,7 +109,7 @@ const BRIEF_ISSUES = 200
 
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
-	"start" | "models" | "environments" | "vaults"
+	"start" | "end" | "models" | "environments" | "vaults"
 >
 
 /** A title from the first line of the prompt. */
@@ -184,7 +185,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			session.machine !== null ||
 			session.archived
 		) {
-			return
+			return true
 		}
 		const attempt = attemptOf(board, session.id)
 		// the project, then the issue it was started from, as the board stands now
@@ -235,10 +236,39 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			})
 		}).pipe(Effect.timeout(START_TIMEOUT), Effect.result)
 		if (started._tag === "Success") {
-			board.code.attach(session.id, started.success, actor, `run:${attempt}:attached`)
-			// its first turn runs as soon as it starts
-			stand(board, session.id, "working", actor.at)
-			return
+			const run = started.success
+			const kept = yield* Effect.sync(() => {
+				board.code.attach(session.id, run, actor, `run:${attempt}:attached`)
+				// its first turn runs as soon as it starts
+				stand(board, session.id, "working", actor.at)
+				return true
+			}).pipe(
+				recovering(`Code: the host started a run for ${session.id} that could not be kept`, false),
+			)
+			if (kept) {
+				return true
+			}
+			// The run is going on the host and nothing here knows of it: no deadline counts for it
+			// and nobody can stop it. So it is ended there, and the session says the start failed,
+			// for its person to try again. (A session archived while its start was in flight ends
+			// here too: its run is ended, and an archived session takes no failure.)
+			yield* checkfu
+				.end(run)
+				.pipe(
+					recovering(
+						`Code: the run ${run} of ${session.id}, which could not be kept, could not be ended on the host either`,
+						undefined,
+					),
+				)
+			return yield* Effect.sync(() => {
+				board.code.fail(
+					session.id,
+					"unreachable",
+					actor,
+					`run:${attempt}:${board.history("code_session", session.id).length}:unkept`,
+				)
+				return true
+			}).pipe(recovering(`Code: nor could ${session.id} be said to have failed to start`, false))
 		}
 		yield* Effect.logWarning("Code: Checkfu did not start a run", started.failure)
 		const failure = started.failure
@@ -255,4 +285,5 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			actor,
 			`run:${attempt}:${board.history("code_session", session.id).length}:failed`,
 		)
-	}).pipe(Effect.catchCause((cause) => Effect.logError("Code: starting a run failed", cause)))
+		return true
+	}).pipe(recovering("Code: starting a run failed", false))
