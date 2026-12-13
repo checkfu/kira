@@ -39,7 +39,7 @@ import { ActionsPalette, openPalette, paletteEntries, PaletteState } from "./Act
 import { searchOf } from "./ListAddress.ts"
 import { DisplayMenu, groupingOf, orderingOf, readOf, shownOf } from "./ListDisplay.ts"
 import { ViewGrouping, ViewOrdering } from "@kira/board/Views"
-import { AppRoute, projectHref } from "./routes.ts"
+import { AppRoute, issueRoute, projectHref } from "./routes.ts"
 import type { ListSearch } from "./routes.ts"
 import { SavedViews } from "./SavedViews.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
@@ -91,6 +91,9 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChosePalette: { id: Schema.String },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	RequestedMore: {},
+	/** open an issue's page: Enter on its row, or Open on its peek */
+	RequestedOpen: { item: Schema.String },
+	WentToIssue: {},
 	OpenedFilter: {},
 	ClosedFilter: {},
 	TypedFilter: { query: Schema.String },
@@ -453,6 +456,17 @@ export const IssuesPage = Html.component({
 					editIssue(request, shown, change),
 				)
 			},
+			RequestedOpen: ({ item }) => {
+				const issue = loadedIssues($.queries.issues).find((each) => each.id === item)
+				return issue === undefined
+					? $.model
+					: $.run(
+							Router.push(AppRoute, issueRoute(prefixShown($.queries.me), issue)).pipe(
+								Command.as(IssuesPageMessage.WentToIssue()),
+							),
+						)
+			},
+			WentToIssue: () => $.model,
 			RequestedMore: () =>
 				hasMoreIssues($.queries.issues) ? $.set($.model).loadMore("issues") : $.model,
 			EditSettled: ({ request, reason }) =>
@@ -671,6 +685,7 @@ export const IssuesPage = Html.component({
 								RequestedAction: ({ action, items }) =>
 									IssuesPageMessage.RequestedAction({ action, items }),
 								RequestedMore: () => IssuesPageMessage.RequestedMore(),
+								RequestedOpen: ({ item }) => IssuesPageMessage.RequestedOpen({ item }),
 								RequestedCreate: ({ group }) =>
 									IssuesPageMessage.ComposedInGroup({ group: group ?? "" }),
 							}),

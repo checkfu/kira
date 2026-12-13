@@ -176,3 +176,30 @@ describe("the issue list", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
+
+describe("the issue list, by keyboard", () => {
+	it("opens the focused issue on Enter, as its keymap says", async () => {
+		const { layer } = world((board) => {
+			board.issues.file(
+				{ id: "issue_a", title: "Fix the login", status: "todo" },
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Fix the login")).toExist()
+			// the first j lands on the status group's heading, the next on its one row
+			const list = HtmlLocator.role("treegrid", { name: "Issues" })
+			yield* page.keydown(list, "j")
+			yield* page.keydown(list, "j")
+			yield* page.keydown(list, "Enter")
+			yield* TestHost.settle
+			const at = yield* Router.currentRoute(AppRoute)
+			assert.deepStrictEqual(
+				[at._tag, at._tag === "Issue" ? at.params.key : null],
+				["Issue", "KIR-1"],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

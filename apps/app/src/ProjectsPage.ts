@@ -3,7 +3,7 @@ import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { LIST_ROW } from "./Density.ts"
 import { dayLabel } from "./Dates.ts"
 import { REFUSALS } from "@kira/board/Refused"
-import { Command, Head, UiSchema } from "effect/ui"
+import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
@@ -39,7 +39,7 @@ import {
 	ProjectDraftSchema,
 	writingProject,
 } from "./NewProject.ts"
-import { projectHref } from "./routes.ts"
+import { AppRoute, projectHref } from "./routes.ts"
 import {
 	progressByProject,
 	editProject,
@@ -82,6 +82,9 @@ export const ProjectsPageMessage = UiSchema.TaggedEnum({
 	FailedCreateProject: { reason: Schema.String },
 	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	/** open a project's page: Enter on its row, or Open on its peek */
+	RequestedOpen: { item: Schema.String },
+	WentToProject: {},
 })
 
 const createProject = (draft: ProjectWriting) => {
@@ -204,6 +207,13 @@ export const ProjectsPage = Html.component({
 									: writingProject()
 								: closedProjectDraft,
 				}),
+			RequestedOpen: ({ item }) =>
+				$.run(
+					Router.push(AppRoute, AppRoute.Project({ params: { id: item } })).pipe(
+						Command.as(ProjectsPageMessage.WentToProject()),
+					),
+				),
+			WentToProject: () => $.model,
 			ComposedInGroup: ({ group }) => {
 				const status = decodeStatus(group)
 				return $.evolve({
@@ -366,6 +376,7 @@ export const ProjectsPage = Html.component({
 						RequestedEdit: (edit) => ProjectsPageMessage.RequestedEdit(edit),
 						RequestedCreate: ({ group }) =>
 							ProjectsPageMessage.ComposedInGroup({ group: group ?? "" }),
+						RequestedOpen: ({ item }) => ProjectsPageMessage.RequestedOpen({ item }),
 					}),
 				}),
 			),
