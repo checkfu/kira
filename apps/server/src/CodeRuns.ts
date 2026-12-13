@@ -63,20 +63,27 @@ export const look = (
 				return { _tag: "Ended" }
 			}
 			const standing = standingOf(turn)
-			const since = turn.at ?? session.updatedAt
+			// the host's own time, when it gave one that is a time; else when the row last moved
+			const since = turn.at !== undefined && Number.isFinite(turn.at) ? turn.at : session.updatedAt
 			stand(board, session.id, standing, Math.max(since, session.updatedAt))
 			board.code.heard(session.id, since)
 			return { _tag: "Stands", standing, since }
 		}),
-		Effect.catch((error) =>
-			Effect.sync((): Looked => {
-				if (!isGone(error)) {
-					return { _tag: "Down" }
-				}
+		Effect.catch((error) => {
+			if (!isGone(error)) {
+				// asked again when its clock next rings; said, so a host that is down can be seen
+				return Effect.as(
+					Effect.logWarning(
+						`code: how ${session.id} stands on the host could not be read: ${error.message}`,
+					),
+					{ _tag: "Down" } satisfies Looked,
+				)
+			}
+			return Effect.sync((): Looked => {
 				board.code.finished(session.id, now, "failed")
 				return { _tag: "Gone" }
-			}),
-		),
+			})
+		}),
 	)
 
 /** How an agent stands after one of its session's events, if the event says. */
