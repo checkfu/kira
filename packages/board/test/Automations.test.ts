@@ -662,6 +662,18 @@ describe("automations", () => {
 						: 0,
 					EVENT_TEXT_MOST + 1,
 				)
+				// Kira's bookkeeping is left out: SEEN, an issue's body led with it
+				for (const field of [
+					"original",
+					"status_before",
+					"archived_with",
+					"old_key",
+					"counter",
+					"status_rank",
+					"priority_rank",
+				]) {
+					assert.notProperty(body, field)
+				}
 			})
 
 			// SEEN: a reply posted as {"text":"…"}, the drafting step's whole output

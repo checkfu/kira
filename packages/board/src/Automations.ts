@@ -838,6 +838,24 @@ const EVENT_TABLES: ReadonlyMap<string, string> = new Map([
 	["message", "messages"],
 ])
 
+/**
+ * A record's columns that are Kira's own bookkeeping, not anything a person would name, so an event
+ * run isn't given them: how it sorts, what it was before an archive or a move, the counter it was
+ * numbered from, a mirror's marks. SEEN: an issue's event body led with original, status_before,
+ * archived_with, old_key, counter and two ranks.
+ */
+const BOOKKEEPING: ReadonlySet<string> = new Set([
+	"original",
+	"status_before",
+	"archived_with",
+	"old_key",
+	"counter",
+	"placeholder",
+	"mirror_edited_at",
+	"mirror_deleted_at",
+])
+const isBookkeeping = (field: string): boolean => BOOKKEEPING.has(field) || field.endsWith("_rank")
+
 /** How far back the latest missed slot is looked for first: two days, then from the last one taken. */
 const LATEST_FROM = 2 * 24 * 60 * 60 * 1000
 
@@ -1315,16 +1333,18 @@ export const makeAutomations = (
 	/**
 	 * What an event run is given as its trigger's body: the record as it is after the change, the
 	 * field that changed ("created" for a new one), and for an issue its key and its labels by
-	 * name. A long text is cut.
+	 * name. A long text is cut, and Kira's bookkeeping is left out.
 	 */
 	const eventBody = (line: Line, record: EventRow | undefined): string => {
 		const fields = Object.fromEntries(
-			Object.entries(record ?? {}).map(([field, value]) => [
-				field,
-				typeof value === "string" && value.length > EVENT_TEXT_MOST
-					? `${value.slice(0, EVENT_TEXT_MOST)}…`
-					: value,
-			]),
+			Object.entries(record ?? {})
+				.filter(([field]) => !isBookkeeping(field))
+				.map(([field, value]) => [
+					field,
+					typeof value === "string" && value.length > EVENT_TEXT_MOST
+						? `${value.slice(0, EVENT_TEXT_MOST)}…`
+						: value,
+				]),
 		)
 		const issue =
 			line.type === "issue" && record !== undefined

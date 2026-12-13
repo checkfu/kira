@@ -29,6 +29,8 @@ import {
 	failureText,
 	GetMe,
 	liveProjectsOf,
+	nameOf,
+	People,
 	Projects,
 	readFailed,
 	refusedAs,
@@ -37,7 +39,7 @@ import { NotLoaded } from "./NotLoaded.ts"
 import type { Failure } from "./kira/Client.ts"
 import { codeFromIssueHref, codeHref, codeSessionHref, issueHref, projectHref } from "./routes.ts"
 import { issueKey } from "./Issue.ts"
-import { prefixShown } from "./kira/Selectors.ts"
+import { peopleOf, prefixShown } from "./kira/Selectors.ts"
 import { RunsOnMachine, SessionTerminal, machineEndedWords } from "./SessionTerminal.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
@@ -513,6 +515,7 @@ export const CodeSessionPage = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
+		people: { query: People, args: () => ({}) },
 	},
 })
 	.make({
@@ -741,8 +744,8 @@ export const CodeSessionPage = Html.component({
 			const prompt = askedFirst(card?.prompt ?? "")
 			const label = card === undefined || card.model === null ? "" : modelLabel(card.model)
 			// the person first, then "via" and the agent, muted (AgentActionsShowTheirPerson)
-			const person =
-				card === undefined ? "" : card.owner === me?.email ? me.name : card.owner.split("@")[0]
+			// as every screen names a person: SEEN, "ben" here beside "Ben" on its ask
+			const person = card === undefined ? "" : nameOf(peopleOf(h.queries.people), card.owner)
 			const ended = card?.life._tag === "Ended" || card?.life._tag === "Closed"
 			// its turn rests on a yes, on the host: as its feed says, and before a turn of it is read,
 			// as the server last heard. A machine's agent asks in its terminal, and is answered there.
