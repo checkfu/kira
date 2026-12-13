@@ -1824,4 +1824,79 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.label("Name")).toHaveAttribute("placeholder", "Hello there")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	// Escape, or a touch the browser took for a scroll: nothing of the carry is kept.
+	it("keeps nothing of a carry or a resize that was given up, and tells the others so", async () => {
+		const { layer, board, sent } = world((made) => {
+			made.docs.create({ id: "f", kind: "design", title: "Home screen" }, person(BEA, 2), "k1")
+			made.designs.edit(
+				"f",
+				0,
+				[
+					{
+						id: "o1",
+						_tag: "AddLayer",
+						layer: "card",
+						kind: "frame",
+						home: { page: FIRST_PAGE },
+						place: "i",
+						name: "Card",
+					},
+					{
+						id: "o2",
+						_tag: "AddLayer",
+						layer: "badge",
+						kind: "frame",
+						home: { parent: "card" },
+						place: "i",
+						name: "Badge",
+						styles: { position: "absolute", left: "10px", top: "10px", width: "40px" },
+					},
+				],
+				person(BEA, 4),
+			)
+		})
+		const badge = () => read(board).find((each) => each.id === "badge")?.styles
+		const gesture = () => JSON.stringify(sent.at(-1)?.at)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Badge" }))
+			const from = { x: 10, y: 10 }
+			for (const phase of ["start", "move"] as const) {
+				yield* page.mounted(Track, {
+					_tag: "MovedLayer",
+					layer: "badge",
+					phase,
+					dx: 80,
+					dy: 60,
+					from,
+				})
+			}
+			// the others are shown it where it is carried
+			assert.include(gesture(), "90px")
+			yield* page.mounted(Track, { _tag: "GaveUp" })
+			yield* TestHost.settle
+			// and then that it is not carried at all; the board holds what it held
+			assert.notInclude(gesture(), "90px")
+			assert.deepStrictEqual(badge(), {
+				position: "absolute",
+				left: "10px",
+				top: "10px",
+				width: "40px",
+			})
+			// the same carry let go is kept: the giving up, not the carry, is what kept nothing
+			for (const phase of ["start", "move", "end"] as const) {
+				yield* page.mounted(Track, {
+					_tag: "MovedLayer",
+					layer: "badge",
+					phase,
+					dx: 80,
+					dy: 60,
+					from,
+				})
+			}
+			yield* TestHost.settle
+			assert.strictEqual(badge()?.["left"], "90px")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
