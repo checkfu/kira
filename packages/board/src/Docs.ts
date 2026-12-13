@@ -1,7 +1,9 @@
 import { Schema } from "effect"
 import { applyAll, editsToOps, revertOps, shown, toMarkdown } from "./Body.ts"
 import type { Body, Edit, Edits, Item, Op } from "./Body.ts"
-import { hasVersion, show } from "./CanvasStore.ts"
+import { canvasOf, hasVersion, keepVersion, opened, show, versionOf } from "./CanvasStore.ts"
+import { undoneOver } from "./CanvasUndo.ts"
+import { attachedTo } from "./Files.ts"
 import { makeDocBody, SITTING_OPS } from "./DocBody.ts"
 import { personOnly } from "./People.ts"
 import type { Notices } from "./Notices.ts"
@@ -326,6 +328,9 @@ const WITHIN = `WITH RECURSIVE within(id, level) AS (
 	WHERE within.level <= ${DEPTH}
 )`
 
+/** A stored file's address, as a design's image or font names it. */
+const STORED_FILE = /^\/api\/files\/([\w-]{1,80})$/u
+
 export const docType = (sql: Sql): RecordType => ({
 	name: "doc",
 	table: "docs",
@@ -400,6 +405,30 @@ export const docType = (sql: Sql): RecordType => ({
 				"A bot its person doesn't trust changes only the docs it made. Its person can trust it in Bots, Connected, or make this change themselves.",
 			)
 		}
+	},
+	// an edit of a canvas undone after others' edits: its parts put back that nobody has changed
+	// since, as a new version, the rest left as they are
+	undoOver: {
+		field: "canvas",
+		over: (record, was, now, key) => {
+			const id = String(record["id"])
+			const before = typeof was === "number" ? versionOf(sql, id, was) : undefined
+			const after = typeof now === "number" ? versionOf(sql, id, now) : undefined
+			if (before === undefined || after === undefined) {
+				return undefined
+			}
+			const done = undoneOver(before, after, canvasOf(sql, id), `undo:${key}:`, (address) => {
+				const file = STORED_FILE.exec(address)?.[1]
+				return file !== undefined && attachedTo(sql, "doc", id, file)
+			})
+			if (done.putBack === 0) {
+				return undefined
+			}
+			// a mark is never used twice: above every edit count and every mark so far
+			const mark = Math.max(opened(sql, id).seq, Number(record["canvas"] ?? 0)) + 1
+			keepVersion(sql, id, mark, done.canvas)
+			return mark
+		},
 	},
 	// the text follows the digest: a save, and the undo of one. Its items follow the text when
 	// it was set whole, and putting a doc away or bringing it back ends its sitting.

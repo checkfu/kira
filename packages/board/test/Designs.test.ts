@@ -50,6 +50,13 @@ const title: Op = {
 	styles: { color: "red" },
 }
 
+const style = (id: string, prop: string, value: string): Op => ({
+	id,
+	_tag: "SetStyle",
+	layer: "card",
+	prop,
+	value,
+})
 const png = (id: string) => ({
 	id,
 	name: `${id}.png`,
@@ -383,19 +390,44 @@ describe("a design file", () => {
 		)
 	})
 
-	it("does not undo an edit over someone else's later one", () => {
+	it("undoes an edit over someone else's later ones, keeping theirs", () => {
 		const made = board()
-		made.people.invite("bob@example.com", ada(2))
-		made.people.join("bob@example.com", "Bob", person("bob@example.com", 3))
+		const BOB = "bob@example.com"
+		made.people.invite(BOB, ada(2))
+		made.people.join(BOB, "Bob", person(BOB, 3))
 		made.designs.edit("f", 0, [frame], ada(20))
-		made.designs.edit("f", 0, [title], person("bob@example.com", 21))
-		const [mine, theirs] = made.history("doc", "f").filter((line) => line.field === "canvas")
-		assert.strictEqual(theirs?.by, "bob@example.com")
+		made.designs.edit("f", 0, [style("s1", "background-color", "blue")], ada(21))
+		made.designs.edit("f", 0, [title, style("s2", "padding-top", "8px")], person(BOB, 22))
+		const lines = () => made.history("doc", "f").filter((line) => line.field === "canvas")
+		const [added, colored, theirs] = lines()
+		assert.strictEqual(theirs?.by, BOB)
+		// my color goes; their padding and their text stay
+		made.undo(colored?.seq ?? 0, ada(30), "undo-color")
+		const card = () => made.designs.edit("f", 0, [], ada(31)).layers.find((l) => l.id === "card")
+		assert.isUndefined(card()?.styles["background-color"])
+		assert.strictEqual(card()?.styles["padding-top"], "8px")
+		assert.isFalse(
+			made.designs.edit("f", 0, [], ada(32)).layers.find((l) => l.id === "title")?.deleted,
+		)
+		// the frame I made now holds their text: it is theirs too, and left alone
 		assert.strictEqual(
-			refusedAs(() => made.undo(mine?.seq ?? 0, ada(30), "undo")),
+			refusedAs(() => made.undo(added?.seq ?? 0, ada(33), "undo-frame")),
 			"Changed",
 		)
-		assert.strictEqual(made.designs.edit("f", 0, [], ada(31)).layers.length, 2)
+		assert.isFalse(card()?.deleted)
+		// a part they changed after me is theirs: nothing of mine is left to put back
+		made.designs.edit("f", 0, [style("s3", "color", "red")], ada(34))
+		made.designs.edit("f", 0, [style("s4", "color", "green")], person(BOB, 35))
+		const red = lines().at(-2)
+		assert.strictEqual(
+			refusedAs(() => made.undo(red?.seq ?? 0, ada(36), "undo-red")),
+			"Changed",
+		)
+		assert.strictEqual(card()?.styles["color"], "green")
+		// and the undo itself is undone like any change
+		const undone = lines().find((line) => line.undoes === colored?.seq)
+		made.undo(undone?.seq ?? 0, ada(37), "redo-color")
+		assert.strictEqual(card()?.styles["background-color"], "blue")
 	})
 
 	it("keeps the newest versions only: an old line can then no longer be undone", () => {

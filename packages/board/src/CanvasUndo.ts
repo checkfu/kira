@@ -1,0 +1,210 @@
+import { apply } from "./Canvas.ts"
+import type { Canvas, Home, Layer, MayLoad, Op, Page } from "./Canvas.ts"
+
+// Undoing one edit of a canvas that others have edited since.
+//
+// An edit took the canvas from `was` to `now`. Its undo is the parts that edit moved, each put
+// back as a strict op: refused as Changed when the part no longer holds what the edit left, so
+// a later edit by anyone is kept, and the part is listed as left alone. The engine checks every
+// op as it checks any other, so an undo never breaks the canvas: a part whose parent has gone,
+// that would make a loop or that shows a file no longer attached is left alone too.
+
+const FLAGS = ["deleted", "hidden", "locked", "component"] as const
+
+const homeOf = (layer: Layer): Home =>
+	layer.parent === null ? { page: layer.page ?? "" } : { parent: layer.parent }
+
+const sameHome = (one: Layer, other: Layer) =>
+	one.parent === other.parent && one.page === other.page && one.place === other.place
+
+/** A part missing from a version is not there: a layer or page as deleted, a token or font as none. */
+const gone = (layer: Layer): Layer => ({ ...layer, deleted: true })
+const gonePage = (page: Page): Page => ({ ...page, deleted: true })
+
+/**
+ * The strict ops that put back what taking a canvas from `was` to `now` moved, in an order
+ * the engine takes: pages and layers brought back first, so what moves into them finds them,
+ * and pages and layers taken away last. `stem` names the ops; it must be new to the file.
+ */
+export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<Op> => {
+	let made = 0
+	const id = (part: string) => {
+		made += 1
+		return `${stem}${made}:${part}`
+	}
+	const back: Array<Op> = []
+	const moves: Array<Op> = []
+	const sets: Array<Op> = []
+	const away: Array<Op> = []
+	for (const after of now.pages.values()) {
+		const before = was.pages.get(after.id) ?? gonePage(after)
+		for (const slot of ["name", "place"] as const) {
+			if (before[slot] !== after[slot]) {
+				sets.push({
+					id: id("page"),
+					_tag: "SetPage",
+					page: after.id,
+					slot,
+					value: before[slot],
+					strict: true,
+					before: after[slot],
+				})
+			}
+		}
+		if (before.deleted !== after.deleted) {
+			;(before.deleted ? away : back).push({
+				id: id("page"),
+				_tag: "SetPage",
+				page: after.id,
+				slot: "deleted",
+				value: before.deleted ? "1" : "",
+				strict: true,
+				before: after.deleted ? "1" : "",
+			})
+		}
+	}
+	for (const after of now.layers.values()) {
+		const before = was.layers.get(after.id) ?? gone(after)
+		for (const slot of FLAGS) {
+			if (before[slot] !== after[slot]) {
+				const op: Op = {
+					id: id("layer"),
+					_tag: "SetLayer",
+					layer: after.id,
+					slot,
+					value: before[slot] ? "1" : "",
+					strict: true,
+					before: after[slot] ? "1" : "",
+				}
+				;(slot !== "deleted" ? sets : before.deleted ? away : back).push(op)
+			}
+		}
+		if (before.deleted && !after.deleted) {
+			// a layer the edit made is taken away whole: its parts go with it
+			continue
+		}
+		if (!sameHome(before, after)) {
+			moves.push({
+				id: id("move"),
+				_tag: "MoveLayer",
+				layer: after.id,
+				home: homeOf(before),
+				place: before.place,
+				strict: true,
+				before: { home: homeOf(after), place: after.place },
+			})
+		}
+		for (const slot of ["name", "content"] as const) {
+			if (before[slot] !== after[slot]) {
+				sets.push({
+					id: id("layer"),
+					_tag: "SetLayer",
+					layer: after.id,
+					slot,
+					value: before[slot],
+					strict: true,
+					before: after[slot],
+				})
+			}
+		}
+		if (before.master !== after.master) {
+			sets.push({
+				id: id("layer"),
+				_tag: "SetLayer",
+				layer: after.id,
+				slot: "master",
+				value: before.master ?? "",
+				strict: true,
+				before: after.master ?? "",
+			})
+		}
+		for (const prop of new Set([...before.styles.keys(), ...after.styles.keys()])) {
+			const value = before.styles.get(prop) ?? null
+			const held = after.styles.get(prop) ?? null
+			if (value !== held) {
+				sets.push({
+					id: id("style"),
+					_tag: "SetStyle",
+					layer: after.id,
+					prop,
+					value,
+					strict: true,
+					before: held,
+				})
+			}
+		}
+	}
+	for (const name of new Set([...was.tokens.keys(), ...now.tokens.keys()])) {
+		const before = was.tokens.get(name)
+		const after = now.tokens.get(name)
+		const value = before === undefined || before.deleted ? null : before.value
+		const held = after === undefined || after.deleted ? null : after.value
+		if (value !== held) {
+			sets.push({
+				id: id("token"),
+				_tag: "SetToken",
+				token: name,
+				value,
+				strict: true,
+				before: held,
+			})
+		}
+	}
+	for (const family of new Set([...was.fonts.keys(), ...now.fonts.keys()])) {
+		const before = was.fonts.get(family)
+		const after = now.fonts.get(family)
+		const file = before === undefined || before.deleted ? null : before.file
+		const held = after === undefined || after.deleted ? null : after.file
+		if (file !== held) {
+			sets.push({ id: id("font"), _tag: "SetFont", family, file, strict: true, before: held })
+		}
+	}
+	return [...back, ...moves, ...sets, ...away]
+}
+
+/** An edit undone over later ones: the canvas it leaves, and how many parts went back or stayed. */
+export interface UndoneOver {
+	readonly canvas: Canvas
+	readonly putBack: number
+	readonly leftAlone: number
+}
+
+/**
+ * The canvas with one edit undone over what came after it: each part put back that still holds
+ * what the edit left, and how many were left alone because someone has changed them since or
+ * the canvas would not take them.
+ */
+export const undoneOver = (
+	was: Canvas,
+	now: Canvas,
+	current: Canvas,
+	stem: string,
+	mayLoad: MayLoad,
+) => {
+	let canvas = current
+	let putBack = 0
+	let leftAlone = 0
+	for (const op of undoOps(was, now, stem)) {
+		// a layer the edit made that others have since put layers in is theirs too: left alone
+		if (op._tag === "SetLayer" && op.slot === "deleted" && op.value === "1") {
+			const held = [...canvas.layers.values()].some(
+				(layer) =>
+					layer.parent === op.layer &&
+					!layer.deleted &&
+					now.layers.get(layer.id)?.deleted !== false,
+			)
+			if (held) {
+				leftAlone += 1
+				continue
+			}
+		}
+		const result = apply(canvas, op, mayLoad)
+		if (result.outcome === "applied") {
+			canvas = result.canvas
+			putBack += 1
+		} else {
+			leftAlone += 1
+		}
+	}
+	return { canvas, putBack, leftAlone } satisfies UndoneOver
+}
