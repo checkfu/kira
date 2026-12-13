@@ -12,13 +12,75 @@ import { recovering } from "./Recover.ts"
  * before changing how the board is stored. One a minute at most.
  */
 export const DUMP_PATH = "/api/dump"
+/** Where backups are left, and nothing else is. */
+export const DUMP_PREFIX = "dump/backup-"
 /** Where a backup is left: one object for each time it was asked. */
-export const dumpKey = (at: number) => `dump/backup-${at}.json`
+export const dumpKey = (at: number) => `${DUMP_PREFIX}${at}.json`
 const APART = 60_000
+/**
+ * How many backups are kept. Anyone may ask for one, once a minute, so without an end the
+ * bucket would grow for as long as someone kept asking. The newest are the ones kept: a
+ * deploy reads the newest.
+ */
+export const DUMPS_KEPT = 30
 
-/** What leaving a backup needs of the bucket: to keep text under a key. */
+/** When a backup's key says it was left; none for a key that is not a backup's. */
+const leftAt = (key: string): number | undefined => {
+	const found = /^dump\/backup-(\d+)\.json$/u.exec(key)?.[1]
+	return found === undefined ? undefined : Number(found)
+}
+
+/**
+ * The backups to delete: all but the newest `DUMPS_KEPT`, by when each key says it was left.
+ * A key under the prefix that is not a backup's is never deleted.
+ */
+export const dumpsToDrop = (keys: ReadonlyArray<string>): ReadonlyArray<string> =>
+	keys
+		.flatMap((key) => {
+			const at = leftAt(key)
+			return at === undefined ? [] : [{ key, at }]
+		})
+		.toSorted((one, other) => other.at - one.at)
+		.slice(DUMPS_KEPT)
+		.map(({ key }) => key)
+
+/** One page of a bucket's keys, as the bucket lists them. */
+interface Listed {
+	readonly objects: ReadonlyArray<{ readonly key: string }>
+	readonly truncated: boolean
+	readonly cursor?: string
+}
+/** The most pages of keys read for one tidy: 20,000 keys. More than that waits for the next. */
+const LIST_PAGES_MOST = 20
+
+/** Every key under a prefix, a page at a time. */
+export const keysUnder = <E, R>(
+	list: (options: {
+		readonly prefix: string
+		readonly cursor?: string
+	}) => Effect.Effect<Listed, E, R>,
+	prefix: string,
+): Effect.Effect<ReadonlyArray<string>, E, R> =>
+	Effect.gen(function* () {
+		const keys: Array<string> = []
+		let cursor: string | undefined = undefined
+		for (let page = 0; page < LIST_PAGES_MOST; page += 1) {
+			const listed: Listed = yield* list(cursor === undefined ? { prefix } : { prefix, cursor })
+			keys.push(...listed.objects.map((each) => each.key))
+			if (!listed.truncated || listed.cursor === undefined) {
+				break
+			}
+			cursor = listed.cursor
+		}
+		return keys
+	})
+
+/** What leaving a backup needs of the bucket: to keep text under a key, and to tidy the old ones. */
 export interface DumpBucket<E, R> {
 	readonly put: (key: string, text: string) => Effect.Effect<void, E, R>
+	/** Every key that starts with `prefix`. */
+	readonly list: (prefix: string) => Effect.Effect<ReadonlyArray<string>, E, R>
+	readonly delete: (keys: ReadonlyArray<string>) => Effect.Effect<void, E, R>
 }
 
 export const makeDumpRoute = <E, R>(board: Board, bucket: DumpBucket<E, R>) => {
@@ -31,6 +93,12 @@ export const makeDumpRoute = <E, R>(board: Board, bucket: DumpBucket<E, R>) => {
 		yield* bucket.put(dumpKey(at), JSON.stringify(board.backup()))
 		// only a backup that was kept counts as the last: one that failed may be asked again at once
 		last = at
+		// the old ones go once the new one is kept; a tidy that fails is logged, and the backup
+		// was still kept: the next one tidies again
+		yield* Effect.flatMap(bucket.list(DUMP_PREFIX), (keys) => {
+			const drop = dumpsToDrop(keys)
+			return drop.length === 0 ? Effect.void : bucket.delete(drop)
+		}).pipe(recovering("backup: the old backups could not be tidied away", undefined, "Warn"))
 		return HttpServerResponse.text("Kept", { status: 200 })
 	}).pipe(
 		// the caller is told only that it failed; why is said where the operator reads

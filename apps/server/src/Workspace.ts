@@ -28,7 +28,7 @@ import { RpcSerialization, RpcServer } from "effect/rpc"
 import { sqlOf } from "./BoardSql.ts"
 import { CONNECT_PATH, makeConnectRoute } from "./ConnectRoute.ts"
 import { SEED_PATH, makeSeedRoute } from "./SeedRoute.ts"
-import { DUMP_PATH, makeDumpRoute } from "./DumpRoute.ts"
+import { DUMP_PATH, keysUnder, makeDumpRoute } from "./DumpRoute.ts"
 import { doorMcp } from "./DoorTools.ts"
 import { withOlderRevisions } from "./McpRevisions.ts"
 import { makeFileRoutes } from "./FileRoutes.ts"
@@ -374,6 +374,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				})
 				const dump = makeDumpRoute(board, {
 					put: (key, text) => Effect.asVoid(bucket.put(key, text)),
+					list: (prefix) => keysUnder((options) => bucket.list(options), prefix),
+					delete: (keys) => Effect.asVoid(bucket.delete([...keys])),
 				})
 				/** A page's socket is gone: its seat is given up, and those it sat with are told. */
 				const gone = (socket: Cloudflare.WebSocket) =>
