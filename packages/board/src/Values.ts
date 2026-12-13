@@ -43,6 +43,16 @@ export const Door = Schema.Literals(["screen", "mcp", "import", "system"])
  * Who makes a change. An agent acts `for` a person, and history reads
  * "Ada via Claude". `at` is the server's time, in milliseconds.
  */
+/**
+ * Whether what was made is this actor's own: made by this person, or by this bot for the person it
+ * acts for now. A bot its person shares works for each member apart: what it made for one is never
+ * another's to change.
+ */
+export const ownWork = (
+	made: { readonly by: string; readonly for: string | null },
+	actor: { readonly by: string; readonly kind: string; readonly for: string | null },
+): boolean => made.by === actor.by && (actor.kind === "person" || made.for === actor.for)
+
 export const Actor = Schema.Struct({
 	by: Schema.String,
 	kind: Kind,

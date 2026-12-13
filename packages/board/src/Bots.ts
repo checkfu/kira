@@ -148,6 +148,20 @@ export const makeBots = (sql: Sql, people: People) => {
 			dayOf(at),
 		)[0]?.why
 	/** A bot its person may change: theirs, and only by them, on a screen. */
+	/**
+	 * A teammate who chats with a bot its person shares, on a door key of their own that the host
+	 * has made: in their chats the bot acts for them. Never its person's key, never theirs once the
+	 * bot is unshared (the key goes with it).
+	 */
+	const teammateKeyed = (member: string, bot: string): boolean =>
+		rows(
+			sql,
+			Schema.Struct({ one: Schema.Int }),
+			`SELECT 1 AS one FROM hosted_bot_keys k JOIN hosted_bots h ON h.bot = k.bot
+			WHERE k.bot = ? AND k.person = ? AND k.key_digest IS NOT NULL AND h.shared = 1`,
+			bot,
+			emailOf(member),
+		).length > 0
 	const own = (id: string, actor: Actor): Bot => {
 		const bot = get(id)
 		if (bot === undefined) {
@@ -297,7 +311,7 @@ export const makeBots = (sql: Sql, people: People) => {
 				people.has(member) &&
 				found !== undefined &&
 				found.connected &&
-				found.owner === emailOf(member)
+				(found.owner === emailOf(member) || teammateKeyed(member, bot))
 			)
 		},
 
@@ -312,7 +326,7 @@ export const makeBots = (sql: Sql, people: People) => {
 					found === undefined ||
 					life === undefined ||
 					life._tag === "Disconnected" ||
-					found.owner !== emailOf(member)
+					(found.owner !== emailOf(member) && !teammateKeyed(member, bot))
 				) {
 					throw refusal("SignedOut", "This app's sign-in has ended. Connect it again.")
 				}

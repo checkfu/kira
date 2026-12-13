@@ -6,7 +6,7 @@ import { containing } from "./Issues.ts"
 import { mayReadHome, readable } from "./Channels.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
-import { Id } from "./Values.ts"
+import { Id, ownWork } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /** What a message says: never empty. */
@@ -213,7 +213,14 @@ const tableOf = (homeType: Value): string =>
  * own, nor another bot's.
  */
 export const writerOrTheirPerson = (record: Row, actor: Actor, what: string) => {
-	const writer = record["by"] === actor.by
+	// a message's author is the person it was written for, or its writer's own
+	const writer = ownWork(
+		{ by: String(record["by"]), for: String(record["author"]) },
+		{
+			...actor,
+			for: actor.for ?? actor.by,
+		},
+	)
 	const theirs = actor.kind === "person" && record["author"] === actor.by
 	if (!writer && !theirs) {
 		throw refusal("NotYours", `Only who wrote ${what}, or the person it was for, can take it down.`)
@@ -226,7 +233,16 @@ const writtenBy = (record: Row, actor: Actor, field: string) => {
 	if (field === "resolved") {
 		return
 	}
-	if (field === "body" && record["by"] !== actor.by) {
+	if (
+		field === "body" &&
+		!ownWork(
+			{ by: String(record["by"]), for: String(record["author"]) },
+			{
+				...actor,
+				for: actor.for ?? actor.by,
+			},
+		)
+	) {
 		throw refusal("NotYours", "Only who wrote a message can change it.")
 	}
 	writerOrTheirPerson(record, actor, "a message")

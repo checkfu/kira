@@ -602,6 +602,22 @@ export const mentionsWaiting = (count: number): string | undefined =>
 export const DoorRefused = Schema.Struct({ refused: Schema.String, reason: Schema.String })
 export type DoorRefused = typeof DoorRefused.Type
 
+/**
+ * What a shared bot does only for its own person: in a teammate's chat these are refused. A task,
+ * a watch or an automation runs later as the bot, on its person's key, so it would act for them.
+ */
+export const PERSONS_ONLY: ReadonlySet<Command> = new Set<Command>([
+	"TaskAdd",
+	"TaskChange",
+	"TaskRemove",
+	"WatchAdd",
+	"WatchRemove",
+	"AutomationCreate",
+	"AutomationSaveDraft",
+	"AutomationTurnOff",
+	"AutomationRun",
+])
+
 /** What an agent can do next about a refusal, where there is something. */
 export const NEXT_STEP = new Map(
 	Object.entries({
