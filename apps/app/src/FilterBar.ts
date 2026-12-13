@@ -10,8 +10,8 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { assigneeField, delegateField, projectField, issueFields } from "./fields.ts"
-import type { BotChoice } from "./Kira.ts"
+import { assigneeField, delegateField, labelsField, projectField, issueFields } from "./fields.ts"
+import type { BotChoice, Label } from "./Kira.ts"
 import { Status } from "@kira/board/Issues"
 import type { Person, Priority } from "./Issue.ts"
 import type { Project } from "./Project.ts"
@@ -31,6 +31,7 @@ export const FilterField = Schema.Literals([
 	"archived",
 	"parent",
 	"outside",
+	"labels",
 ])
 export type FilterField = typeof FilterField.Type
 
@@ -46,6 +47,8 @@ export const Chosen = Schema.Struct({
 	parent: Schema.Array(Schema.String),
 	/** "yes" for issues holding words from outside, "no" for those holding none */
 	outside: Schema.Array(Schema.String),
+	/** label ids: issues carrying any of them */
+	labels: Schema.Array(Schema.String),
 })
 export type Chosen = typeof Chosen.Type
 export const nothingChosen: Chosen = {
@@ -57,6 +60,7 @@ export const nothingChosen: Chosen = {
 	archived: [],
 	parent: [],
 	outside: [],
+	labels: [],
 }
 
 /** The menu: closed, choosing a field, or choosing that field's values. */
@@ -68,7 +72,7 @@ export const FilterMenu = Schema.NullOr(
 )
 export type FilterMenu = typeof FilterMenu.Type
 
-const MANY: ReadonlySet<FilterField> = new Set(["status", "priority"])
+const MANY: ReadonlySet<FilterField> = new Set(["status", "priority", "labels"])
 
 /** The menu and what is chosen, after a pick. */
 interface Picked {
@@ -128,6 +132,8 @@ export const filterOf = (chosen: Chosen) => {
 		...(chosen.outside[0] === "yes" || chosen.outside[0] === "no"
 			? { outside: chosen.outside[0] === "yes" }
 			: {}),
+		// read by the board, so the filter holds past the first page
+		...(chosen.labels.length > 0 ? { labels: chosen.labels } : {}),
 	}
 }
 
@@ -201,6 +207,7 @@ const LABELS: Readonly<Record<FilterField, string>> = {
 	archived: "Archived",
 	parent: "Parent",
 	outside: "From outside",
+	labels: "Labels",
 }
 
 /** Words from a bot its person doesn't trust: any of them, or none. */
@@ -231,6 +238,8 @@ export const FilterBar = <M>(
 		readonly people: ReadonlyArray<Person>
 		readonly projects: ReadonlyArray<Project>
 		readonly bots: ReadonlyArray<BotChoice>
+		/** the workspace's labels, archived ones too: a list can still be narrowed to one */
+		readonly labels: ReadonlyArray<Label>
 		/** issues with sub-issues, for the parent filter: "KIR-3 Draft the notes" */
 		readonly parents: ReadonlyArray<{ readonly value: string; readonly label: string }>
 		readonly menu: FilterMenu
@@ -246,6 +255,10 @@ export const FilterBar = <M>(
 		assigneeField(options.people),
 		delegateField(options.bots, "all"),
 		projectField(options.projects),
+		// every label, archived too, in the filter: none is made from here
+		(({ create: _, ...field }) => field)(
+			labelsField(options.labels.map((label) => ({ ...label, archived: false }))),
+		),
 		archivedField,
 		outsideField,
 		{

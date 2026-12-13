@@ -58,6 +58,10 @@ export const saidOf = (
 	}
 	const field = record.fields.find((each) => each.key === line.field)
 	const label = (field?.label ?? line.field).toLowerCase()
+	// a field of several (labels) says what went on and what came off, by name
+	if (field?.kind === "multiSelect") {
+		return severalSaid(field, label, line.was, line.now)
+	}
 	const from = valueText(field, line.was, actors)
 	const to = valueText(field, line.now, actors)
 	if (to === null) {
@@ -83,6 +87,42 @@ export const saidOf = (
 	return from === null || from === ""
 		? `set the ${label} to ${to}`
 		: `changed the ${label} from ${from} to ${to}`
+}
+
+/** A field of several's values in a line: a list, or the JSON text of one as an issue's labels are kept. */
+const severalOf = (value: unknown): ReadonlyArray<string> => {
+	if (Array.isArray(value)) {
+		return value.filter((each): each is string => typeof each === "string")
+	}
+	if (typeof value === "string" && value.startsWith("[")) {
+		try {
+			return severalOf(JSON.parse(value))
+		} catch {
+			return []
+		}
+	}
+	return []
+}
+
+const both = new Intl.ListFormat("en", { type: "conjunction" })
+
+/** "added the label Perf", "removed the labels Bug and Old", "added Perf and removed Bug". */
+const severalSaid = (field: Property, label: string, was: unknown, now: unknown) => {
+	const before = severalOf(was)
+	const after = severalOf(now)
+	const name = (value: string) => field.options?.find((o) => o.value === value)?.label ?? value
+	const added = after.filter((value) => !before.includes(value)).map(name)
+	const removed = before.filter((value) => !after.includes(value)).map(name)
+	const one = label.endsWith("s") ? label.slice(0, -1) : label
+	const these = (names: ReadonlyArray<string>) =>
+		`the ${names.length === 1 ? one : label} ${both.format(names)}`
+	if (added.length > 0 && removed.length > 0) {
+		return `added ${both.format(added)} and removed ${both.format(removed)}`
+	}
+	if (added.length > 0) {
+		return `added ${these(added)}`
+	}
+	return removed.length > 0 ? `removed ${these(removed)}` : `changed the ${label}`
 }
 
 /** A record as its activity needs it: what to call it, and its fields. */

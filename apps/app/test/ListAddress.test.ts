@@ -13,6 +13,7 @@ describe("a list's filter in its address", () => {
 			project: "none",
 			archived: "shown",
 			outside: "yes",
+			labels: "label_a,label_b",
 		})
 		assert.deepStrictEqual(chosen, {
 			...nothingChosen,
@@ -22,6 +23,7 @@ describe("a list's filter in its address", () => {
 			project: [":none"],
 			archived: ["shown"],
 			outside: ["yes"],
+			labels: ["label_a", "label_b"],
 		})
 		assert.deepStrictEqual(chosenOf(searchOf(chosen)), chosen)
 		assert.deepStrictEqual(searchOf(nothingChosen), {})

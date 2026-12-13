@@ -14,7 +14,7 @@ import {
 import { Schema } from "effect"
 import { color, signal, status as statusColor } from "./ui/uicontext/components/tokens.stylex.ts"
 import { issueHref } from "./routes.ts"
-import type { BotChoice } from "./Kira.ts"
+import type { BotChoice, Label } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import { projectRing } from "./Project.ts"
 
@@ -136,6 +136,7 @@ export const toItem =
 			created: filedOn(issue.createdAt),
 			assignee: issue.assignee,
 			delegate: issue.delegate,
+			labels: issue.labels.length === 0 ? null : [...issue.labels],
 			project: issue.project,
 			subIssues: issue.subIssues === 0 ? null : issue.subIssuesDone / issue.subIssues,
 		},
@@ -246,15 +247,37 @@ export const delegateField = (
 	),
 })
 
+/**
+ * The labels field: the workspace's labels, each a dot of its colour and its name. One archived
+ * still shows where it stays, and no picker offers it. A name typed into the picker that no label
+ * has becomes a new one.
+ */
+export const labelsField = (labels: ReadonlyArray<Label>): Property => ({
+	key: "labels",
+	label: "Labels",
+	kind: "multiSelect",
+	empty: "No labels",
+	emptyAs: "blank",
+	create: "New label",
+	options: labels.map((label) => ({
+		value: label.id,
+		label: label.name,
+		tone: label.color,
+		...(label.archived ? { offered: false } : {}),
+	})),
+})
+
 export const listFields = (
 	people: ReadonlyArray<Person>,
 	projects: ReadonlyArray<Project>,
 	bots: ReadonlyArray<BotChoice> = [],
+	labels: ReadonlyArray<Label> = [],
 ): ReadonlyArray<Property> => [
 	...issueFields,
 	assigneeField(people),
 	// in a list an issue with no bot shows nothing there, not a dash
 	{ ...delegateField(bots, "all"), emptyAs: "blank" },
+	labelsField(labels),
 	projectField(projects),
 	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the issue was filed" },
 	{

@@ -19,6 +19,7 @@ import { ErrorsData } from "./kira/Errors.ts"
 import { DashboardsData } from "./kira/Dashboards.ts"
 import { AutomationsData } from "./kira/Automations.ts"
 import { HostedBotsData } from "./kira/HostedBots.ts"
+import { LabelsData } from "./kira/Labels.ts"
 
 /**
  * The screens' data: every read and change goes to the workspace's board
@@ -212,6 +213,7 @@ export {
 	archiveIssue,
 	restoreIssue,
 	editIssue,
+	setIssueLabels,
 	describeProject,
 	archiveProject,
 	restoreProject,
@@ -321,6 +323,8 @@ export {
 	RemoveBotTask,
 	HostedBotsData,
 } from "./kira/HostedBots.ts"
+export { LabelsOf, SetIssueLabels, LabelsData, nextLabelColor } from "./kira/Labels.ts"
+export type { Label } from "./kira/Labels.ts"
 
 const everything = pipe(
 	WorkspaceData,
@@ -340,6 +344,7 @@ const everything = pipe(
 	and(AutomationsData),
 	and(HostedBotsData),
 	and(ConnectionsData),
+	and(LabelsData),
 )
 
 /**

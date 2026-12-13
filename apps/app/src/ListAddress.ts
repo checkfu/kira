@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { Status } from "@kira/board/Issues"
 import { Chosen, FilterField } from "./FilterBar.ts"
+import { LABELS_ON_AN_ISSUE as LABELS_A_FILTER } from "@kira/board/Labels"
 import type { ListSearch } from "./routes.ts"
 
 // An issue list's filter in its address, so a filtered list can be linked to, kept over a reload,
@@ -72,6 +73,7 @@ export const chosenOf = (search: ListSearch): Chosen =>
 		outside: valuesOf(search.outside)
 			.filter((value) => value === "yes" || value === "no")
 			.slice(0, 1),
+		labels: valuesOf(search.labels).slice(0, LABELS_A_FILTER),
 	})
 
 /** A list's address for what is chosen: each field that narrows the list, and nothing else. */

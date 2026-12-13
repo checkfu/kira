@@ -5,10 +5,11 @@ import type { PickerMessages as Messages, PickerRow } from "./PropertyPickers.ts
 import { Status } from "@kira/board/Issues"
 import { Priority } from "@kira/board/Values"
 import type { IssueChange, Person } from "./Issue.ts"
-import type { BotChoice } from "./Kira.ts"
+import type { BotChoice, Label } from "./Kira.ts"
 import {
 	assigneeField,
 	delegateField,
+	labelsField,
 	originalField,
 	parentField,
 	issueFields,
@@ -21,6 +22,7 @@ export const PickerKey = Schema.Literals([
 	"priority",
 	"assignee",
 	"delegate",
+	"labels",
 	"project",
 	"original",
 	"parent",
@@ -99,6 +101,11 @@ export const IssuePickers = <M>(
 			readonly delegate: string | null
 			readonly bots: ReadonlyArray<BotChoice>
 		}
+		/** Where the page offers labels: the ones it carries, and the workspace's. */
+		readonly labelling?: {
+			readonly held: ReadonlyArray<string>
+			readonly labels: ReadonlyArray<Label>
+		}
 		/**
 		 * Where the page offers "Parent" and "Duplicate of": the issues named
 		 * now, and the issues the picker's search found.
@@ -157,6 +164,17 @@ export const IssuePickers = <M>(
 			empty: "Delegate to a bot",
 			unset: { _tag: "Icon", name: "bot" },
 			addLabel: "Delegate to a bot",
+		},
+		options.labelling && {
+			key: "labels",
+			field: labelsField(options.labelling.labels),
+			value: options.labelling.held[0] ?? "",
+			// in the workspace's order, by name, not the order the ids are kept in
+			values: options.labelling.labels
+				.map((label) => label.id)
+				.filter((id) => options.labelling?.held.includes(id) === true),
+			empty: "Add label",
+			unset: { _tag: "Icon", name: "tag" },
 		},
 		{
 			key: "project",
