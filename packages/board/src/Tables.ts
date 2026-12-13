@@ -1621,4 +1621,11 @@ END;
 -- a page, by id, or nothing
 ALTER TABLE design_layers ADD COLUMN link TEXT;
 `,
+	`
+-- Where a comment on a design was pinned (Messages.ts, Spot.place): its page, and a point on it
+-- in the page's own pixels. The pin stays there once its layer is deleted
+ALTER TABLE messages ADD COLUMN spot_page TEXT;
+ALTER TABLE messages ADD COLUMN spot_x REAL;
+ALTER TABLE messages ADD COLUMN spot_y REAL;
+`,
 ]

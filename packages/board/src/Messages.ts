@@ -1,3 +1,4 @@
+import { FIRST_PAGE } from "./CanvasStore.ts"
 import { Effect, Schema } from "effect"
 import type { RecordType, Records, Row } from "./Records.ts"
 import { refusal } from "./Refused.ts"
@@ -24,16 +25,33 @@ const MessageWords = Schema.String.check(Schema.isTrimmed(), Schema.isMaxLength(
 export const MessageFields = { body: MessageBody, resolved: Schema.Boolean }
 export const MessageField = Schema.Literals(["body", "archived", "resolved"])
 
+/** How far from a page's corner a pin may be, either way, in the page's pixels. */
+export const PLANE_REACH = 1_000_000
+const PlaneNumber = Schema.Finite.check(
+	Schema.isBetween({ minimum: -PLANE_REACH, maximum: PLANE_REACH }),
+)
+
 /**
  * What a comment in a doc is about: the words it quotes, the block they were in (its item in
  * the doc's body, when the page that made the comment knew it), and that block's place then.
  * All three are hints about a place, never checked against the doc: the words may be changed
  * and the block deleted by the time anyone reads it, and a reader finds what is left.
+ *
+ * On a design file the item is a layer, and `place` is where the comment was pinned: the page,
+ * and a point on it in the page's own pixels. The pin follows its layer while the layer is
+ * there, and stays at its place once the layer is deleted.
  */
 export const Spot = Schema.Struct({
 	quote: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
 	at: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 	item: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))),
+	place: Schema.optional(
+		Schema.Struct({
+			page: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+			x: PlaneNumber,
+			y: PlaneNumber,
+		}),
+	),
 })
 export type Spot = typeof Spot.Type
 export type MessageField = typeof MessageField.Type
@@ -104,24 +122,28 @@ export const MessageFound = Schema.Struct({
 })
 export type MessageFound = typeof MessageFound.Type
 
-/** A message as its row holds it: flags as numbers, the spot as two columns. */
+/** A message as its row holds it: flags as numbers, the spot as columns of its own. */
 const AS_STORED = {
 	archived: Flag,
 	resolved: Flag,
 	spot: Schema.NullOr(Schema.String),
 	spotAt: Schema.NullOr(Schema.Int),
 	spotItem: Schema.NullOr(Schema.String),
+	spotPage: Schema.NullOr(Schema.String),
+	spotX: Schema.NullOr(Schema.Finite),
+	spotY: Schema.NullOr(Schema.Finite),
 	placeholder: Flag,
 }
 const MessageRow = Schema.Struct({ ...Message.fields, ...AS_STORED })
 const FoundRow = Schema.Struct({ ...MessageFound.fields, ...AS_STORED })
 const COLUMNS =
-	"id, home_type AS homeType, home, parent, author, by, body, archived, resolved, spot_quote AS spot, spot_at AS spotAt, spot_item AS spotItem, created_at AS createdAt, updated_at AS updatedAt, source, placeholder, " +
+	"id, home_type AS homeType, home, parent, author, by, body, archived, resolved, spot_quote AS spot, spot_at AS spotAt, spot_item AS spotItem, spot_page AS spotPage, spot_x AS spotX, spot_y AS spotY, created_at AS createdAt, updated_at AS updatedAt, source, placeholder, " +
 	"COALESCE(mirror_edited_at, (SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body')) AS editedAt"
 /** Messages that stand, each with its home's title: not retracted ones, nor ones whose home is archived. */
 const FOUND = `SELECT messages.id, messages.home_type AS homeType, messages.home, messages.parent,
 					messages.author, messages.by, messages.body,
 					messages.archived, messages.resolved, messages.spot_quote AS spot, messages.spot_at AS spotAt, messages.spot_item AS spotItem,
+					messages.spot_page AS spotPage, messages.spot_x AS spotX, messages.spot_y AS spotY,
 					messages.created_at AS createdAt, messages.updated_at AS updatedAt,
 					COALESCE(messages.mirror_edited_at, (SELECT MAX(at) FROM changes WHERE type = 'message' AND record = messages.id AND field = 'body')) AS editedAt,
 					messages.source, messages.placeholder,
@@ -137,7 +159,14 @@ const FOUND = `SELECT messages.id, messages.home_type AS homeType, messages.home
 					AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived) = 0`
 
 /** A row as the message it is. */
-const shaped = <R extends typeof MessageRow.Type>({ spotAt, spotItem, ...row }: R) => ({
+const shaped = <R extends typeof MessageRow.Type>({
+	spotAt,
+	spotItem,
+	spotPage,
+	spotX,
+	spotY,
+	...row
+}: R) => ({
 	...row,
 	archived: row.archived === 1,
 	resolved: row.resolved === 1,
@@ -145,7 +174,14 @@ const shaped = <R extends typeof MessageRow.Type>({ spotAt, spotItem, ...row }: 
 	spot:
 		row.spot === null
 			? null
-			: { quote: row.spot, at: spotAt ?? 0, ...(spotItem === null ? {} : { item: spotItem }) },
+			: {
+					quote: row.spot,
+					at: spotAt ?? 0,
+					...(spotItem === null ? {} : { item: spotItem }),
+					...(spotPage === null || spotX === null || spotY === null
+						? {}
+						: { place: { page: spotPage, x: spotX, y: spotY } }),
+				},
 })
 const TABLES = {
 	issue: "issues",
@@ -283,6 +319,25 @@ export const makeMessages = (sql: Sql, records: Records) => {
 							"Only a doc's comment names the words it is about, and only a thread's first message.",
 						)
 					}
+					// a place is a point on a design's page: a doc of words has none
+					if (spot?.place !== undefined) {
+						if (!any(sql, "SELECT 1 FROM docs WHERE id = ? AND kind = 'design'", message.home)) {
+							throw refusal("BadInput", "Only a comment on a design is pinned to a place.")
+						}
+						// the page is one of the file's own; a design not drawn on yet has its first page alone
+						const onPage = any(
+							sql,
+							"SELECT 1 FROM design_pages WHERE file = ? AND page = ? AND deleted = 0",
+							message.home,
+							spot.place.page,
+						)
+						const undrawn =
+							spot.place.page === FIRST_PAGE &&
+							!any(sql, "SELECT 1 FROM design_pages WHERE file = ?", message.home)
+						if (!onPage && !undrawn) {
+							throw refusal("NotFound", "There is no page like that in this design to pin to.")
+						}
+					}
 					if (parent !== null) {
 						const above = read(parent)
 						if (
@@ -313,8 +368,8 @@ export const makeMessages = (sql: Sql, records: Records) => {
 					}
 					const author = actor.for ?? actor.by
 					sql.run(
-						`INSERT INTO messages (id, home_type, home, parent, author, by, body, spot_quote, spot_at, spot_item, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO messages (id, home_type, home, parent, author, by, body, spot_quote, spot_at, spot_item, spot_page, spot_x, spot_y, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						message.id,
 						message.homeType,
 						message.home,
@@ -325,6 +380,9 @@ export const makeMessages = (sql: Sql, records: Records) => {
 						spot?.quote ?? null,
 						spot?.at ?? null,
 						spot?.item ?? null,
+						spot?.place?.page ?? null,
+						spot?.place?.x ?? null,
+						spot?.place?.y ?? null,
 						actor.at,
 						actor.at,
 					)
