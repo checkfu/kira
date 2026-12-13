@@ -74,6 +74,7 @@ export {
 export {
 	Docs,
 	DocGet,
+	RereadDoc,
 	CreateDoc,
 	EditDoc,
 	SaveDoc,

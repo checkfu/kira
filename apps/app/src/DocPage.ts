@@ -1,10 +1,11 @@
 import type { Doc } from "@kira/board/Docs"
-import { Head, UiSchema } from "effect/ui"
+import { Command, Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	DocGet,
+	RereadDoc,
 	People,
 	peopleOf,
 	Projects,
@@ -15,6 +16,7 @@ import {
 	prefixShown,
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
+import { Presence } from "./PulseLine.ts"
 import { record } from "./RecordPage.ts"
 import { designHref, designsHref, docHref, docsHref, issueHref, projectHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
@@ -27,6 +29,13 @@ import { DocBody } from "./doc/Body.ts"
 const docOf = (detail: AsyncResult.AsyncResult<{ readonly doc: Doc }, unknown>): Doc | undefined =>
 	Option.getOrUndefined(Option.map(AsyncResult.value(detail), (got) => got.doc))
 
+const DocPageMessage = UiSchema.TaggedEnum({
+	Noop: {},
+	/** the workspace says the doc changed: someone edited it, or wrote in its thread */
+	Nudged: {},
+	Reread: {},
+})
+
 /** A doc: its title and its text, to read and to write. */
 export const DocPage = Html.component({
 	name: "DocPage",
@@ -37,7 +46,7 @@ export const DocPage = Html.component({
 		site: Schema.String,
 	}),
 	model: Schema.Struct({}),
-	message: UiSchema.TaggedEnum({ Noop: {} }),
+	message: DocPageMessage,
 	queries: {
 		detail: { query: DocGet, args: ({ props }) => ({ id: props.id }) },
 		people: { query: People, args: () => ({}) },
@@ -46,7 +55,25 @@ export const DocPage = Html.component({
 	},
 }).make({
 	init: () => ({}),
-	update: ($) => $.model,
+	// The doc's text is read by its body, whenever the doc names a text the page has not had. So
+	// a nudge reads only the doc again: when someone else wrote, its text is a new one, and the
+	// body reads it by the same rule it always has, never while a save of its own is on its way.
+	subscriptions: ($) => [
+		Subscription.make("doc-nudged", $.props.id, () =>
+			Stream.unwrap(
+				Effect.map(Effect.service(Presence), (presence) => presence.nudges($.props.id)),
+			).pipe(Stream.map(() => DocPageMessage.Nudged())),
+		),
+	],
+	update: ($, message) =>
+		DocPageMessage.match(message, {
+			Noop: () => $.model,
+			Nudged: () =>
+				$.set($.model).run(
+					RereadDoc.make({ id: $.props.id }).pipe(Command.as(DocPageMessage.Reread())),
+				),
+			Reread: () => $.model,
+		}),
 	head: ({ queries }) => [Head.title(docOf(queries.detail)?.title ?? "Doc")],
 	view: (h) => {
 		const props = h.props

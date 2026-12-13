@@ -1,6 +1,7 @@
 import { person } from "@kira/board/Values"
 import type { NewView } from "@kira/board/Views"
 import { Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay, TestFiles } from "effect/ui/html/testing"
@@ -44,6 +45,35 @@ const TheDoc = Html.component({
 })
 
 const comments = HtmlLocator.role("heading", { name: "Comments" })
+
+describe("a doc someone else is writing in", () => {
+	it("shows their words when the workspace nudges it, before any pulse", async () => {
+		const { board, layer, nudge, seated } = world((made) => {
+			made.docs.create({ id: "doc_a", title: "Plan", text: "First words.\n" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(Locator.text("First words.")).toExist()
+			// the page sits on the doc, so the workspace knows to nudge it
+			assert.include(seated, "doc_a")
+			const before = board.docs.get("doc_a")
+			board.docs.save("doc_a", before?.body ?? "", "Words by Cy.\n", person(CY, 60_000), "k2")
+			// a nudge for another doc reads nothing here
+			yield* nudge("doc_b")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Words by Cy.")).toBeAbsent()
+			// no pulse and no time passing: the nudge alone brings them
+			yield* nudge("doc_a")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Words by Cy.")).toExist()
+			yield* page.expect(Locator.text("First words.")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+})
 
 describe("a doc's page", () => {
 	it("shows no comments part until asked, then a place to write one", async () => {
