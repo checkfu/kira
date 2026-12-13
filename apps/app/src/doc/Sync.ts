@@ -172,6 +172,14 @@ export const moved = (sync: Sync, move: SyncMove): Sync => {
 	}
 }
 
+/**
+ * Whether leaving the page now would lose words: some are unsent (waiting on a choice among
+ * them) or are on their way and not yet answered. A move to another page waits on this, and a
+ * reload or a closed tab is asked about by the browser. Clean, or reading with nothing typed,
+ * holds nobody.
+ */
+export const holdsReader = (sync: Sync): boolean => unsent(sync) || writing(sync)
+
 /** What the page says under the text about its saving. */
 export const savedWords = (sync: Sync): string =>
 	writing(sync) ? "Saving…" : unsent(sync) ? "Not saved yet" : ""
