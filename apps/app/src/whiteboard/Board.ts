@@ -1,4 +1,5 @@
-import { Schema } from "effect"
+import { Effect, Queue, Schema, Stream } from "effect"
+import { Mount } from "effect/ui"
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import { fileSrc } from "../doc/Pictures.ts"
 import * as stylex from "@stylexjs/stylex"
@@ -87,16 +88,41 @@ const LEFT_OUT: ReadonlyArray<CanvasTool> = ["laser"]
 
 const NARROW = "@media (max-width: 639px)"
 
+/** Narrower than this, the board is a phone's. As NARROW says for the page. */
+const PHONE_WIDTH = 640
+
+/** Says whether the board is as narrow as a phone, as it resizes. */
+export const MeasureWidth = Mount.makeStream("Board.MeasureWidth", {}, (node: HTMLElement) =>
+	Stream.callback<boolean>((queue) =>
+		Effect.acquireRelease(
+			Effect.sync(() => {
+				const observer = new ResizeObserver(() => {
+					Queue.offerUnsafe(queue, node.getBoundingClientRect().width < PHONE_WIDTH)
+				})
+				observer.observe(node)
+				return observer
+			}),
+			(observer) => Effect.sync(() => observer.disconnect()),
+		),
+	).pipe(
+		Stream.changes,
+		Stream.map((narrow) => BoardMessage.MeasuredWidth({ narrow })),
+	),
+)
+
 const styles = stylex.create({
 	root: { position: "relative", flex: 1, minHeight: 0, minWidth: 0, height: "100%" },
 	canvas: { position: "absolute", inset: 0, display: "flex" },
+	// a narrow screen: the canvas keeps its top for the zoom, so the tools take the bottom, under
+	// the thumb, with the everyday ones in the bar and the rest in More
 	tools: {
 		position: "absolute",
-		insetBlockStart: 12,
+		insetBlockStart: { default: 12, [NARROW]: "auto" },
+		insetBlockEnd: { default: "auto", [NARROW]: 12 },
 		insetInlineStart: "50%",
 		transform: "translateX(-50%)",
 		maxWidth: "calc(100% - 24px)",
-		// a narrow screen: the bar keeps every tool and slides under the finger
+		// narrower than a phone's bar: it slides under the finger
 		overflowX: { default: "visible", [NARROW]: "auto" },
 		scrollbarWidth: "none",
 	},
@@ -104,11 +130,20 @@ const styles = stylex.create({
 		position: "absolute",
 		insetBlockStart: 68,
 		insetInlineStart: 12,
-		// a narrow screen: the look takes the top of the canvas at most, and scrolls
+		// a narrow screen: the look spans it, so each row of swatches stays one row, takes the
+		// top of the canvas at most, and scrolls
+		insetInlineEnd: { default: "auto", [NARROW]: 12 },
+		width: { default: 212, [NARROW]: "auto" },
 		maxHeight: { default: "calc(100% - 140px)", [NARROW]: "38%" },
 		overflow: "auto",
 	},
-	steps: { position: "absolute", insetBlockEnd: 12, insetInlineStart: 12 },
+	// a narrow screen: the tools take the bottom, so the steps go to the top, beside the zoom
+	steps: {
+		position: "absolute",
+		insetBlockEnd: { default: 12, [NARROW]: "auto" },
+		insetBlockStart: { default: "auto", [NARROW]: 12 },
+		insetInlineStart: 12,
+	},
 	// what to do on a board with nothing on it: in its middle, and never in the pointer's way
 	empty: {
 		position: "absolute",
@@ -121,11 +156,10 @@ const styles = stylex.create({
 		color: color.muted,
 		pointerEvents: "none",
 	},
-	// beside the tools; on a narrow screen the tools take the top, so it sits at the bottom
+	// beside the tools; on a narrow screen beside the steps, at the top
 	picture: {
 		position: "absolute",
-		insetBlockStart: { default: 12, [NARROW]: "auto" },
-		insetBlockEnd: { default: "auto", [NARROW]: 12 },
+		insetBlockStart: 12,
 		insetInlineEnd: { default: 12, [NARROW]: "auto" },
 		insetInlineStart: { default: "auto", [NARROW]: 108 },
 	},
@@ -160,6 +194,8 @@ export const Board = Html.component({
 		style: DrawStyle,
 		/** a tool stays picked after drawing with it */
 		toolLocked: Schema.Boolean,
+		/** the board is as narrow as a phone: its bar keeps the everyday tools */
+		narrow: Schema.optional(Schema.Boolean),
 		clipboard: CanvasClipboard,
 		/** the board's count this scene was last taken from */
 		mark: Schema.Finite,
@@ -382,6 +418,7 @@ export const Board = Html.component({
 				})
 			},
 			ToggledToolLock: () => $.evolve({ toolLocked: !m.toolLocked }),
+			MeasuredWidth: ({ narrow }) => $.evolve({ narrow }),
 			PickedStyle: ({ pick, group }) => {
 				const result = applyPick(m.style, m.canvas.shapes, m.canvas.selection, pick)
 				return result.changes.length === 0 || $.props.locked
@@ -441,116 +478,121 @@ export const Board = Html.component({
 				.children(Icon(h, icon))
 		// the canvas's keys (undo, Delete, the arrows) are heard with one of the bars focused too:
 		// a tool just clicked would otherwise keep them until the canvas is pressed again
-		return h.div.attrs({ "data-canvas-keys": "", ...sx(styles.root) }).children(
-			h.div.attrs(sx(styles.canvas)).children(
-				CanvasViewport(h, {
-					key: "canvas",
-					props: {
-						label: h.props.label,
-						shapes: m.canvas.shapes,
-						selection: m.canvas.selection,
+		return h.div
+			.attrs({ "data-canvas-keys": "", ...sx(styles.root) })
+			.onMount(MeasureWidth())
+			.children(
+				h.div.attrs(sx(styles.canvas)).children(
+					CanvasViewport(h, {
+						key: "canvas",
+						props: {
+							label: h.props.label,
+							shapes: m.canvas.shapes,
+							selection: m.canvas.selection,
+							tool,
+							can: locked ? [] : ["edit"],
+							peers: h.props.peers,
+							pins: h.props.pins,
+							reveal: h.props.shown,
+							uploads: true,
+							image: forCanvas(m.picture),
+							reportPointer: true,
+							drawStyle: m.style,
+							sketch: true,
+							background: "dots",
+							minimap: false,
+							// the bars float over the board: fitting keeps clear of them
+							insets: { top: 64, bottom: 60, left: 12, right: 12 },
+							idPrefix: h.props.prefix,
+						},
+						onEmit: (event) => BoardMessage.RequestedCanvas({ event }),
+					}),
+				),
+				!locked &&
+					m.canvas.shapes.length === 0 &&
+					h.p
+						.attrs(sx(styles.empty))
+						.children(
+							"Nothing on this board yet. Pick a tool above, then drag on the board to draw.",
+						),
+				!locked &&
+					BoardToolbar(h, {
 						tool,
-						can: locked ? [] : ["edit"],
-						peers: h.props.peers,
-						pins: h.props.pins,
-						reveal: h.props.shown,
-						uploads: true,
-						image: forCanvas(m.picture),
-						reportPointer: true,
-						drawStyle: m.style,
-						sketch: true,
-						background: "dots",
-						minimap: false,
-						// the bars float over the board: fitting keeps clear of them
-						insets: { top: 64, bottom: 60, left: 12, right: 12 },
-						idPrefix: h.props.prefix,
-					},
-					onEmit: (event) => BoardMessage.RequestedCanvas({ event }),
-				}),
-			),
-			!locked &&
-				m.canvas.shapes.length === 0 &&
-				h.p
-					.attrs(sx(styles.empty))
-					.children(
-						"Nothing on this board yet. Pick a tool above, then drag on the board to draw.",
-					),
-			!locked &&
-				BoardToolbar(h, {
-					tool,
-					locked: m.toolLocked,
-					onToolChange: (picked) => BoardMessage.PickedTool({ tool: picked }),
-					onLock: BoardMessage.ToggledToolLock(),
-					// pictures and the pointer for presenting come with their own pieces
-					without: LEFT_OUT,
-					style: styles.tools,
-				}),
-			!locked &&
-				rows.any &&
-				(tool === "select" ? selected.length > 0 : DRAWS.has(tool)) &&
-				BoardStylePanel(h, {
-					value: styleOf(m.style, selected, reached),
-					rows,
-					selected: topmost(index, m.canvas.selection).length,
-					grouped: selected.some((shape) => shape.kind === "group" || shape.kind === "frame"),
-					locked: selected.length > 0 && selected.every((shape) => shape.locked === true),
-					onChange: (pick, group) =>
-						BoardMessage.PickedStyle({ pick, ...(group === undefined ? {} : { group }) }),
-					onArrange: (action) => BoardMessage.PickedArrange({ action }),
-					style: styles.look,
-				}),
-			!locked &&
+						locked: m.toolLocked,
+						onToolChange: (picked) => BoardMessage.PickedTool({ tool: picked }),
+						onLock: BoardMessage.ToggledToolLock(),
+						// pictures and the pointer for presenting come with their own pieces
+						without: LEFT_OUT,
+						// a phone's bar keeps the everyday tools, and the rest are a press away in More
+						layout: m.narrow === true ? "phone" : "auto",
+						style: styles.tools,
+					}),
+				!locked &&
+					rows.any &&
+					(tool === "select" ? selected.length > 0 : DRAWS.has(tool)) &&
+					BoardStylePanel(h, {
+						value: styleOf(m.style, selected, reached),
+						rows,
+						selected: topmost(index, m.canvas.selection).length,
+						grouped: selected.some((shape) => shape.kind === "group" || shape.kind === "frame"),
+						locked: selected.length > 0 && selected.every((shape) => shape.locked === true),
+						onChange: (pick, group) =>
+							BoardMessage.PickedStyle({ pick, ...(group === undefined ? {} : { group }) }),
+						onArrange: (action) => BoardMessage.PickedArrange({ action }),
+						style: styles.look,
+					}),
+				!locked &&
+					h.div
+						.attrs({ role: "group", "aria-label": "Steps", ...sx(chrome.island, styles.steps) })
+						.children(
+							step(
+								"Undo",
+								"undo",
+								BoardMessage.ClickedUndo(),
+								!canUndo(m.canvas.history),
+								undoTitle(m.letGo, canUndo(m.canvas.history)),
+							),
+							step("Redo", "redo", BoardMessage.ClickedRedo(), !canRedo(m.canvas.history)),
+						),
+				!locked &&
+					h.input
+						.key("picture")
+						.ref(PictureInput)
+						.attrs({
+							type: "file",
+							accept: "image/*",
+							tabindex: "-1",
+							"aria-label": "Add a picture",
+							...sx(visuallyHidden),
+						})
+						.value("")
+						.on("change", ({ files }) => {
+							const [file] = files
+							return file === undefined
+								? undefined
+								: BoardMessage.PickedPicture({
+										name: file.name,
+										type: file.type,
+										uri: URL.createObjectURL(file),
+									})
+						}),
+				// a picture of what is picked, or of the whole board: there for anyone who can see it
 				h.div
-					.attrs({ role: "group", "aria-label": "Steps", ...sx(chrome.island, styles.steps) })
+					.attrs({ role: "group", "aria-label": "Picture", ...sx(chrome.island, styles.picture) })
 					.children(
 						step(
-							"Undo",
-							"undo",
-							BoardMessage.ClickedUndo(),
-							!canUndo(m.canvas.history),
-							undoTitle(m.letGo, canUndo(m.canvas.history)),
+							"Save as picture",
+							"download",
+							BoardMessage.ClickedPicture({ how: "saved" }),
+							m.canvas.shapes.length === 0,
 						),
-						step("Redo", "redo", BoardMessage.ClickedRedo(), !canRedo(m.canvas.history)),
+						step(
+							"Copy as picture",
+							"duplicate",
+							BoardMessage.ClickedPicture({ how: "copied" }),
+							m.canvas.shapes.length === 0,
+						),
 					),
-			!locked &&
-				h.input
-					.key("picture")
-					.ref(PictureInput)
-					.attrs({
-						type: "file",
-						accept: "image/*",
-						tabindex: "-1",
-						"aria-label": "Add a picture",
-						...sx(visuallyHidden),
-					})
-					.value("")
-					.on("change", ({ files }) => {
-						const [file] = files
-						return file === undefined
-							? undefined
-							: BoardMessage.PickedPicture({
-									name: file.name,
-									type: file.type,
-									uri: URL.createObjectURL(file),
-								})
-					}),
-			// a picture of what is picked, or of the whole board: there for anyone who can see it
-			h.div
-				.attrs({ role: "group", "aria-label": "Picture", ...sx(chrome.island, styles.picture) })
-				.children(
-					step(
-						"Save as picture",
-						"download",
-						BoardMessage.ClickedPicture({ how: "saved" }),
-						m.canvas.shapes.length === 0,
-					),
-					step(
-						"Copy as picture",
-						"duplicate",
-						BoardMessage.ClickedPicture({ how: "copied" }),
-						m.canvas.shapes.length === 0,
-					),
-				),
-		)
+			)
 	},
 })
