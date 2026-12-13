@@ -12,6 +12,7 @@ import { familyOf } from "../src/design/Fonts.ts"
 import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
 import { linkAt, presented } from "../src/design/Present.ts"
 import { computedOf } from "../src/design/Computed.ts"
+import { holderFor } from "../src/design/DesignPageRead.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
 import { drawingSrc, Track } from "../src/design/Stage.ts"
@@ -132,6 +133,14 @@ const styled = (id: string, styles: Record<string, string>, deleted = false) => 
 	styles,
 	deleted,
 })
+
+/** As much of a layer as says whether it holds others. */
+const held = (
+	id: string,
+	kind: "frame" | "text",
+	parent: string | null,
+	styles: Readonly<Record<string, string>> = {},
+) => ({ id, kind, parent, styles, deleted: false })
 
 describe("a design file's page", () => {
 	it("lists design files apart from docs, and draws the file's layers", async () => {
@@ -1704,5 +1713,42 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.role("toolbar", { name: "Tools" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.docs.get("f")?.archived, true)
+	})
+
+	// A shape is a frame, but a bare one: with it selected a new shape goes beside it, not in it.
+	it("adds a shape beside the shape selected, into the frame they are both in", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add ellipse" }))
+			// the ellipse is selected now, as what was just added is
+			yield* page.expect(HtmlLocator.role("button", { name: "Ellipse" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Rectangle" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const layers = read(board)
+		const ellipse = layers.find((each) => each.name === "Ellipse")
+		const rectangle = layers.find((each) => each.name === "Rectangle")
+		assert.strictEqual(ellipse?.parent, "card")
+		assert.strictEqual(rectangle?.parent, "card")
+	})
+
+	it("says which frame a new layer goes in", () => {
+		const screen = held("screen", "frame", null)
+		const stack = held("stack", "frame", "screen", { display: "flex" })
+		const shape = held("shape", "frame", "screen", { width: "120px" })
+		const group = held("group", "frame", "screen")
+		const inGroup = held("in", "text", "group")
+		const words = held("words", "text", "screen")
+		const all = [screen, stack, shape, group, inGroup, words]
+		assert.strictEqual(holderFor(all, undefined), undefined)
+		// a frame on the page, one that lays out, one with something in it: inside it
+		assert.strictEqual(holderFor(all, screen), "screen")
+		assert.strictEqual(holderFor(all, stack), "stack")
+		assert.strictEqual(holderFor(all, group), "group")
+		// a bare shape, a text: beside it
+		assert.strictEqual(holderFor(all, shape), "screen")
+		assert.strictEqual(holderFor(all, words), "screen")
 	})
 })
