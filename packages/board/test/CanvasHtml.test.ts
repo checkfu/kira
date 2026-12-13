@@ -185,6 +185,20 @@ describe("HTML as layers", () => {
 		)
 	})
 
+	it("reads a drawing back as one, with its look on the div the canvas writes around it", () => {
+		assert.deepStrictEqual(
+			drawn(
+				`<div data-kind="vector" data-name="Path" style="width: 8px; height: 4px">\n  <svg viewBox="0 0 8 4"><path d="M0 0h8"/></svg>\n</div>`,
+			),
+			['vector(Path|<svg viewBox="0 0 8 4"><path d="M0 0h8"/></svg>|width:8px;height:4px)'],
+		)
+		// anything beside the svg makes it a frame, as any other div
+		assert.deepStrictEqual(
+			drawn(`<div data-kind="vector"><svg viewBox="0 0 1 1"></svg><p>Hi</p></div>`),
+			['frame() [vector(svg|<svg viewBox="0 0 1 1"></svg>), text(p|Hi)]'],
+		)
+	})
+
 	it("reads a whole page's markup as the design in its body", () => {
 		assert.deepStrictEqual(
 			drawn(

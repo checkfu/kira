@@ -38,6 +38,7 @@ const TheStage = Html.component({
 				talked: [{ layer: "title", comment: "c1", count: 2, label: "Hello there" }],
 				tokens: [],
 				fonts: [],
+				pen: null,
 				pins: h.props.measured ? [{ layer: "title", x: 120, y: 40 }] : [],
 				to: (message) => message,
 			}),
