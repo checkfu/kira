@@ -2246,6 +2246,20 @@ describe("a design file's page", () => {
 		assert.strictEqual(JSON.stringify(read(board)), before)
 	})
 
+	it("adds a frame in a frame that hugs what it holds, with no height of its own", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.press("f")
+			yield* page.expect(layerRow("Frame")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const made = read(board).find((each) => each.kind === "frame" && each.parent === "card")
+		assert.strictEqual(made?.styles["display"], "flex")
+		assert.isUndefined(made?.styles["min-height"])
+		assert.isUndefined(made?.styles["height"])
+	})
+
 	it("opens a text just added to be written in, so the first words typed are its own", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
