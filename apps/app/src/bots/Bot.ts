@@ -29,6 +29,7 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { part } from "./parts.ts"
+import { Tasks } from "./Tasks.ts"
 import { standingOf } from "./Yours.ts"
 
 // One of a person's bots: start a chat with it, go back to an earlier one, change what it was
@@ -268,6 +269,12 @@ export const BotHome = Html.component({
 												),
 										),
 									),
+					),
+				h.section
+					.attrs({ "aria-label": "On its own", ...sx(styles.section) })
+					.children(
+						h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
+						Tasks(h, { key: `tasks:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
 					),
 				h.section.attrs({ "aria-label": "Instructions", ...sx(styles.section) }).children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it should do"),

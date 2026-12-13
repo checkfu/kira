@@ -1018,6 +1018,45 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					? issue(home.issue.number, did)
 					: { done: `${did} ${home.project.title}`, project: home.project.id }
 			}
+			case "TaskAdd": {
+				const given = decode(Acts.TaskAdd.input, input)
+				const task = board.tasks.add(
+					{
+						id: call.newId("task"),
+						bot: call.actor.by,
+						prompt: given.prompt,
+						cron: given.cron,
+						timezone: given.timezone,
+					},
+					call.actor,
+				)
+				return {
+					done: `Set the task ${task.id}: next ${task.nextAt === null ? "never" : new Date(task.nextAt).toISOString()}`,
+				}
+			}
+			case "TaskChange": {
+				const given = decode(Acts.TaskChange.input, input)
+				const task = board.tasks.edit(
+					given.task,
+					{
+						...(given.prompt === undefined ? {} : { prompt: given.prompt }),
+						...(given.cron === undefined ? {} : { cron: given.cron }),
+						...(given.timezone === undefined ? {} : { timezone: given.timezone }),
+						...(given.paused === undefined ? {} : { paused: given.paused }),
+					},
+					call.actor,
+				)
+				return {
+					done: task.paused
+						? `Paused the task ${task.id}`
+						: `Changed the task ${task.id}: next ${task.nextAt === null ? "never" : new Date(task.nextAt).toISOString()}`,
+				}
+			}
+			case "TaskRemove": {
+				const given = decode(Acts.TaskRemove.input, input)
+				board.tasks.remove(given.task, call.actor)
+				return { done: `Stopped the task ${given.task}` }
+			}
 			case "AutomationCreate": {
 				const given = decode(Acts.AutomationCreate.input, input)
 				const made = board.automations.create(

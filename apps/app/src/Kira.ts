@@ -274,6 +274,10 @@ export {
 	RetryHostedBot,
 	StartBotChat,
 	RetryBotChat,
+	BotTasks,
+	AddBotTask,
+	EditBotTask,
+	RemoveBotTask,
 	HostedBotsData,
 } from "./kira/HostedBots.ts"
 

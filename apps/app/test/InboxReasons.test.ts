@@ -27,5 +27,10 @@ describe("a notice from a newer version", () => {
 			whatHappened({ ...notice, reason: "mention" }, "Ada"),
 			"Ada mentioned you · 2 new",
 		)
+		// a bot that did something on its own
+		assert.strictEqual(
+			whatHappened({ ...notice, subjectType: "bot", reason: "bot_said" }, "Max"),
+			"Max answered on its own · 2 new",
+		)
 	})
 })

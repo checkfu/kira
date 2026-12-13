@@ -250,6 +250,14 @@ export const handlers = (
 				}
 				return board.hosted.startChat(chat, actor)
 			}),
+		BotTasks: ({ bot }, { headers }) =>
+			read("BotTasks", headers, (actor) => board.tasks.of(bot, actor.for ?? actor.by)),
+		BotTaskAdd: ({ task }, { headers }) =>
+			change("BotTaskAdd", headers, (actor) => board.tasks.add(task, actor)),
+		BotTaskEdit: ({ id, edit }, { headers }) =>
+			change("BotTaskEdit", headers, (actor) => board.tasks.edit(id, edit, actor)),
+		BotTaskRemove: ({ id }, { headers }) =>
+			change("BotTaskRemove", headers, (actor) => board.tasks.remove(id, actor)),
 		BotChatRetry: ({ id }, { headers }) =>
 			change("BotChatRetry", headers, (actor) => board.hosted.retryChat(id, actor)),
 

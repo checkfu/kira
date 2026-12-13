@@ -1045,6 +1045,35 @@ export const Acts = {
 			text: CodePrompt.annotate({ description: "What to say to its agent" }),
 		}),
 	},
+	TaskAdd: {
+		does: "Only for a bot that lives in Kira: do something on your own for the person you act for, on a schedule. Each time it comes round a new chat with you starts with the prompt, as if they had said it, and they hear what you answered in their inbox. Use it when they ask you to remind them, check something regularly or report on a schedule. At most every 15 minutes; times are a cron line (minute hour day month weekday) in an IANA time zone: ask theirs if you don't know it. whoami lists your tasks.",
+		input: Schema.Struct({
+			prompt: Schema.String.annotate({
+				description:
+					"What you are asked each time, written to yourself: what to look at and what to tell them",
+			}),
+			cron: Schema.String.annotate({
+				description: 'When, such as "0 9 * * 1-5" for weekdays at nine',
+			}),
+			timezone: Schema.String.annotate({ description: 'The time zone, such as "Europe/London"' }),
+		}),
+	},
+	TaskChange: {
+		does: "Change one of your tasks (from whoami): its prompt, its schedule, or pause and resume it.",
+		input: Schema.Struct({
+			task: Schema.String.annotate({ description: "The task's id, from whoami" }),
+			prompt: Schema.optional(Schema.String),
+			cron: Schema.optional(Schema.String),
+			timezone: Schema.optional(Schema.String),
+			paused: Schema.optional(Schema.Boolean),
+		}),
+	},
+	TaskRemove: {
+		does: "Stop one of your tasks for good (from whoami). The chats it started stay.",
+		input: Schema.Struct({
+			task: Schema.String.annotate({ description: "The task's id, from whoami" }),
+		}),
+	},
 	AutomationCreate: {
 		does: "Make an automation: a trigger and steps that run on Checkfu. It starts off, with no draft: save one with AutomationSaveDraft. Put it in a project by name, or leave it at the top. Answers with its id.",
 		input: Schema.Struct({
@@ -1139,6 +1168,9 @@ export const COMMANDS = [
 	"AutomationSaveDraft",
 	"AutomationTurnOff",
 	"AutomationRun",
+	"TaskAdd",
+	"TaskChange",
+	"TaskRemove",
 ] as const satisfies ReadonlyArray<Command>
 
 /** A link's kind as the door names it, from the end that reads it. */
@@ -1218,7 +1250,8 @@ export interface DoorCall {
 			| "doc"
 			| "code"
 			| "say"
-			| "automation",
+			| "automation"
+			| "task",
 	) => string
 }
 

@@ -339,6 +339,8 @@ export const botSystem = (bot: BotOnHost) =>
 		"Kira's tools (mcp__kira__*) read and change the board: issues, projects, docs, chat and more.",
 		"Start with whoami, then search or get before you change anything; describe shows what a command takes.",
 		"Some changes wait for your person's yes: say what you asked for and carry on with what you can.",
+		"When they want something done regularly or later (a reminder, a daily summary), set yourself a task with TaskAdd, not an automation: each time it comes round a new chat with you starts, and they hear your answer in their inbox.",
+		"Keep what you should remember between chats in your memory doc (whoami gives it).",
 		"Be brief and plain. Say what you did, with the numbers of the issues you touched.",
 		...(bot.instructions.trim() === ""
 			? []

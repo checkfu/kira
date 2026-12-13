@@ -1403,4 +1403,30 @@ END;
 -- A person asked a run going to stop: the runner cancels it on Checkfu and ends it for them.
 ALTER TABLE automation_runs ADD COLUMN stop_by TEXT;
 `,
+	`
+-- What a bot that lives in Kira does on its own, on a schedule (BotTasks.ts): each time it comes
+-- round it starts a chat with its words. Missed times are not caught up.
+CREATE TABLE bot_tasks (
+	id TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	prompt TEXT NOT NULL,
+	cron TEXT NOT NULL,
+	timezone TEXT NOT NULL,
+	paused INTEGER NOT NULL DEFAULT 0,
+	next_at INTEGER,
+	last_chat TEXT,
+	runs INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+CREATE INDEX bot_tasks_due ON bot_tasks (paused, next_at);
+CREATE INDEX bot_tasks_bot ON bot_tasks (bot, person);
+-- a chat a task started, and whether its person has heard what the bot answered
+ALTER TABLE bot_chats ADD COLUMN task TEXT;
+ALTER TABLE bot_chats ADD COLUMN told INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX bot_chats_unheard ON bot_chats (task, told, run);
+-- what every bot is told changed (it can set itself tasks): each hears it before its next chat
+UPDATE hosted_bots SET behind = 1 WHERE agent IS NOT NULL;
+`,
 ]

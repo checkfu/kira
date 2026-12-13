@@ -1,4 +1,5 @@
 import { Api } from "@kira/board/Api"
+import { BotTask } from "@kira/board/BotTasks"
 import { BotChat, HostedBot } from "@kira/board/HostedBots"
 import { Effect, pipe, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
@@ -111,6 +112,50 @@ export class RetryBotChat extends UiRpc.CommandService<RetryBotChat>()("kira/Ret
 	invalidates: () => [BotChats, BotChatGet],
 }) {}
 
+/** What one of the caller's bots does on its own, on a schedule. */
+export class BotTasks extends UiRpc.QueryService<BotTasks>()("kira/BotTasks", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotTasks",
+	staleTime: "30 seconds",
+}) {}
+
+/** Sets one of the caller's bots a task: its id made here. */
+export class AddBotTask extends Command.Service<AddBotTask>()("kira/AddBotTask", {
+	args: { bot: Schema.String, prompt: Schema.String, cron: Schema.String, timezone: Schema.String },
+	success: BotTask,
+	error: Failure,
+	invalidates: () => [BotTasks],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, _keyed, newId) =>
+				({ bot, prompt, cron, timezone }) =>
+					UiRpc.wrap(
+						Effect.flatMap(newId("task"), (id) =>
+							client.BotTaskAdd({ task: { id, bot, prompt, cron, timezone } }),
+						),
+					),
+		),
+	)
+}
+
+/** Changes a task, or pauses it. */
+export class EditBotTask extends UiRpc.CommandService<EditBotTask>()("kira/EditBotTask", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotTaskEdit",
+	invalidates: () => [BotTasks],
+}) {}
+
+/** Takes a task away. */
+export class RemoveBotTask extends UiRpc.CommandService<RemoveBotTask>()("kira/RemoveBotTask", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotTaskRemove",
+	invalidates: () => [BotTasks],
+}) {}
+
 /** This file's services. */
 export const HostedBotsData = pipe(
 	refreshed(HostedBots),
@@ -122,4 +167,8 @@ export const HostedBotsData = pipe(
 	and(held(RetryHostedBot)),
 	and(held(StartBotChat)),
 	and(held(RetryBotChat)),
+	and(refreshed(BotTasks)),
+	and(held(AddBotTask)),
+	and(held(EditBotTask)),
+	and(held(RemoveBotTask)),
 )
