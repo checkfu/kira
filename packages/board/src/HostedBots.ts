@@ -475,11 +475,12 @@ export const makeHostedBots = (
 
 		/**
 		 * The host made the bot: its agent, the vault its door key is kept in, and the key's digest,
-		 * which the door checks. Made once; a bot already made keeps what it has.
+		 * which the door checks. Made once; a bot already made keeps what it has. A failure kept from
+		 * before goes: what exists on the host outranks an older "couldn't", as with a chat's run.
 		 */
 		made: (id: string, host: { agent: string; vault: string; keyDigest: string }, at: number) => {
 			sql.run(
-				`UPDATE hosted_bots SET agent = ?, vault = ?, key_digest = ?, behind = 0, updated_at = ?
+				`UPDATE hosted_bots SET agent = ?, vault = ?, key_digest = ?, behind = 0, failure = NULL, updated_at = ?
 				WHERE bot = ? AND agent IS NULL`,
 				host.agent,
 				host.vault,
