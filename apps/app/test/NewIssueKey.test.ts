@@ -65,4 +65,39 @@ describe("C, from any page", () => {
 			[["Ship it", "p1"]],
 		)
 	})
+
+	it("with Create more on, stays open for the next, empty but for what was picked", async () => {
+		const { layer, board } = world((made) => {
+			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("p1"), {})
+			yield* page.press("c")
+			yield* page.click(HtmlLocator.role("switch", { name: "Create more" }))
+			yield* page.type(HtmlLocator.label("Issue title"), "First")
+			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+			yield* TestHost.settle
+			// open again, emptied, still in its project and still creating more
+			yield* page.expect(HtmlLocator.label("Issue title")).toHaveValue("")
+			yield* page
+				.expect(HtmlLocator.role("switch", { name: "Create more" }))
+				.toHaveAttribute("aria-checked", "true")
+			yield* page.type(HtmlLocator.label("Issue title"), "Second")
+			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("switch", { name: "Create more" }))
+			yield* page.type(HtmlLocator.label("Issue title"), "Third")
+			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.label("Issue title")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			[1, 2, 3].map((n) => [board.issues.byNumber(n)?.title, board.issues.byNumber(n)?.project]),
+			[
+				["First", "p1"],
+				["Second", "p1"],
+				["Third", "p1"],
+			],
+		)
+	})
 })

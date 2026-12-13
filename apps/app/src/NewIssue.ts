@@ -1,9 +1,10 @@
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import type { DialogOptions } from "./ui/uicontext/components/Dialog.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
+import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -20,6 +21,8 @@ const Form = {
 	priority: Priority,
 	assignee: Schema.NullOr(Email),
 	project: Schema.NullOr(ProjectId),
+	/** Create more: filing keeps the dialog open for the next one */
+	more: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 }
 
 export const DraftSchema = Schema.Union([
@@ -36,7 +39,11 @@ export type Writing = Extract<Draft, { readonly _tag: "Writing" }>
 
 export const closedDraft: Draft = { _tag: "Closed" }
 
-export const writing = (status: Status = "backlog", project: ProjectId | null = null): Writing => ({
+export const writing = (
+	status: Status = "backlog",
+	project: ProjectId | null = null,
+	more = false,
+): Writing => ({
 	_tag: "Writing",
 	title: "",
 	description: "",
@@ -44,9 +51,23 @@ export const writing = (status: Status = "backlog", project: ProjectId | null = 
 	priority: "none",
 	assignee: null,
 	project,
+	more,
 	picker: closedPicker,
 	error: null,
 })
+
+/**
+ * What follows a filed issue: the dialog closes, or with Create more on it's there again, empty,
+ * for the next one, keeping what was picked for this one (its status, priority, assignee, project).
+ */
+export const afterFiled = (draft: Draft): Draft =>
+	draft._tag === "Saving" && draft.more
+		? {
+				...writing(draft.status, draft.project, true),
+				priority: draft.priority,
+				assignee: draft.assignee,
+			}
+		: closedDraft
 
 export interface DraftMessages<M> {
 	readonly opened: (open: boolean) => M
@@ -57,6 +78,7 @@ export interface DraftMessages<M> {
 	readonly typedQuery: (query: string) => M
 	readonly picked: (value: string) => M
 	readonly submitted: M
+	readonly toggledMore: (on: boolean) => M
 }
 
 export const pick = (draft: Writing, value: string): Writing => {
@@ -169,7 +191,17 @@ export const NewIssueDialog = <M>(
 					},
 					look: "chips",
 				}),
-				Button(h, { tone: "primary", type: "submit", style: styles.create })
+				h.span.attrs(sx(styles.create)).children(
+					Switch(h, {
+						key: "create-more",
+						checked: form.more,
+						disabled: saving,
+						size: "sm",
+						label: "Create more",
+						onToggle: messages.toggledMore,
+					}),
+				),
+				Button(h, { tone: "primary", type: "submit" })
 					.disabled(saving || form.title.trim() === "")
 					.children(saving ? "Creating…" : "Create issue"),
 			),

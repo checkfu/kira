@@ -13,7 +13,7 @@ import {
 	prefixShown,
 	Projects,
 } from "./Kira.ts"
-import { closedDraft, DraftSchema, NewIssueDialog, pick, writing } from "./NewIssue.ts"
+import { afterFiled, closedDraft, DraftSchema, NewIssueDialog, pick, writing } from "./NewIssue.ts"
 import type { Writing } from "./NewIssue.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -31,6 +31,7 @@ const NewIssueKeyMessage = UiSchema.TaggedEnum({
 	TypedQuery: { query: Schema.String },
 	Picked: { value: Schema.String },
 	Submitted: {},
+	ToggledMore: { on: Schema.Boolean },
 	Filed: { id: Schema.String, number: Schema.Int, title: Schema.String },
 	Refused: { reason: Schema.String },
 })
@@ -77,6 +78,7 @@ export const NewIssueKey = Html.component({
 			TypedQuery: ({ query }) =>
 				writes((d) => ({ ...d, picker: d.picker === null ? null : { ...d.picker, query } })),
 			Picked: ({ value }) => writes((d) => pick(d, value)),
+			ToggledMore: ({ on }) => writes((d) => ({ ...d, more: on })),
 			Submitted: () => {
 				const d = $.model.draft
 				if (d._tag !== "Writing" || d.title.trim() === "") {
@@ -107,7 +109,7 @@ export const NewIssueKey = Html.component({
 				)
 			},
 			Filed: ({ id, number, title }) =>
-				$.evolve({ draft: closedDraft }).send(
+				$.evolve({ draft: afterFiled }).send(
 					ToastProvider,
 					showToast({
 						id: `filed:${id}`,
@@ -142,6 +144,7 @@ export const NewIssueKey = Html.component({
 						typedQuery: (query) => NewIssueKeyMessage.TypedQuery({ query }),
 						picked: (value) => NewIssueKeyMessage.Picked({ value }),
 						submitted: NewIssueKeyMessage.Submitted(),
+						toggledMore: (on) => NewIssueKeyMessage.ToggledMore({ on }),
 					},
 				),
 })
