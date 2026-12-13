@@ -1,9 +1,9 @@
-import type { SessionPlace } from "@kira/wire/MachineApi"
+import type { SessionPlace, SessionWork } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import { execFile } from "node:child_process"
-import { mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
+import { mkdir, open, readFile, readdir, rm, stat, writeFile } from "node:fs/promises"
 import { basename, dirname, join, resolve } from "node:path"
 import { keptPath } from "./SignIn.ts"
 
@@ -71,6 +71,10 @@ const Record = Schema.Struct({
 	branch: Schema.String,
 	base: Schema.String,
 	said: Schema.NullOr(Schema.String),
+	/** what its work changed, as Kira last took it; absent in a record from before this was read */
+	worked: Schema.optional(Schema.NullOr(Schema.String)),
+	/** its work as it was left when its session ended has been read: it is not read again */
+	settled: Schema.optional(Schema.Literal("read")),
 })
 type Record = typeof Record.Type
 const readRecord = Schema.decodeUnknownOption(Schema.fromJsonString(Record))
@@ -88,6 +92,92 @@ const placeOf = (record: Record): SessionPlace =>
 	record.state === "cleared"
 		? { _tag: "Cleared", branch: record.branch }
 		: { _tag: "Worktree", path: record.cwd, branch: record.branch, base: record.base }
+
+/** The most files said of one session; the rest are counted. The board takes no more. */
+export const WORK_FILES_MOST = 200
+/** The largest new file whose lines are counted. */
+const COUNTED_MOST = 1024 * 1024
+
+/**
+ * A file whose name says it holds a secret. Nothing any file holds is ever sent; of these
+ * not even how many lines changed, and a new one is never opened to count them.
+ */
+export const holdsSecret = (path: string): boolean =>
+	/(^|\/)(\.env[^/]*|[^/]*\.pem|[^/]*\.key|[^/]*\.p12|id_rsa[^/]*|id_ed25519[^/]*)$/u.test(path)
+
+type WorkFile = SessionWork["files"][number]
+
+/**
+ * What `git diff --numstat -z -M <base>` and `git diff --name-status -z -M <base>` say, as
+ * files: each path with its kind and its line counts. A binary file has no counts.
+ */
+export const filesOf = (numstat: string, nameStatus: string): ReadonlyArray<WorkFile> => {
+	const lines = new Map<string, WorkFile["lines"]>()
+	const counts = numstat.split("\0")
+	for (let at = 0; at < counts.length; at += 1) {
+		const [added, removed, path] = (counts[at] ?? "").split("\t")
+		if (added === undefined || removed === undefined || path === undefined) {
+			continue
+		}
+		// a renamed file's two names follow, each on its own
+		const name = path === "" ? (counts[(at += 2)] ?? "") : path
+		lines.set(
+			name,
+			added === "-" || removed === "-" ? null : { added: Number(added), removed: Number(removed) },
+		)
+	}
+	const files: Array<WorkFile> = []
+	const names = nameStatus.split("\0")
+	for (let at = 0; at + 1 < names.length; at += 2) {
+		const status = names[at] ?? ""
+		const first = names[at + 1] ?? ""
+		const renamed = status.startsWith("R") || status.startsWith("C")
+		const path = renamed ? (names[(at += 1) + 1] ?? "") : first
+		if (path === "") {
+			continue
+		}
+		const counted = lines.get(path) ?? null
+		files.push({
+			path,
+			kind: status.startsWith("A")
+				? "added"
+				: status.startsWith("D")
+					? "removed"
+					: status.startsWith("R")
+						? "renamed"
+						: status.startsWith("C")
+							? "added"
+							: "changed",
+			...(status.startsWith("R") ? { from: first } : {}),
+			lines: holdsSecret(path) ? null : counted,
+		})
+	}
+	return files
+}
+
+/** How many lines a new file holds; null for one that is binary, too large, or cannot be read. */
+const linesIn = async (path: string): Promise<number | null> => {
+	const file = await open(path, "r")
+	try {
+		const { size } = await file.stat()
+		if (size > COUNTED_MOST) {
+			return null
+		}
+		const bytes = (await file.readFile()) as Uint8Array
+		if (bytes.includes(0)) {
+			return null
+		}
+		let lines = 0
+		for (const byte of bytes) {
+			if (byte === 10) {
+				lines += 1
+			}
+		}
+		return bytes.length > 0 && bytes.at(-1) !== 10 ? lines + 1 : lines
+	} finally {
+		await file.close()
+	}
+}
 
 const attempt = <A>(work: () => Promise<A>) =>
 	Effect.option(Effect.tryPromise({ try: work, catch: () => "failed" as const }))
@@ -115,6 +205,46 @@ const isThere = (path: string) =>
 const line = (answer: GitAnswer) => answer.out.trim()
 
 export const makePlaces = (run: Git = git) => {
+	/**
+	 * What a session's work changed in its worktree, read now: its files against where its
+	 * branch began, committed or not, then the new ones git does not ignore. Names and line
+	 * counts, never what a file holds. Nothing for a session with no worktree, or when git
+	 * could not say.
+	 */
+	const work = (session: string): Effect.Effect<SessionWork | undefined> =>
+		Effect.gen(function* () {
+			const record = yield* read(session)
+			if (record === undefined) {
+				return undefined
+			}
+			if (record.state === "cleared") {
+				return { files: [], more: 0 }
+			}
+			const numstat = yield* run(record.path, ["diff", "--numstat", "-z", "-M", record.base])
+			const names = yield* run(record.path, ["diff", "--name-status", "-z", "-M", record.base])
+			const fresh = yield* run(record.path, ["ls-files", "--others", "--exclude-standard", "-z"])
+			if (numstat.code !== 0 || names.code !== 0 || fresh.code !== 0) {
+				return undefined
+			}
+			const tracked = filesOf(numstat.out, names.out)
+			const untracked = fresh.out.split("\0").filter((path) => path !== "")
+			const files: Array<WorkFile> = tracked.slice(0, WORK_FILES_MOST)
+			for (const path of untracked) {
+				if (files.length >= WORK_FILES_MOST) {
+					break
+				}
+				const counted = holdsSecret(path)
+					? null
+					: Option.getOrNull(yield* attempt(() => linesIn(join(record.path, path))))
+				files.push({
+					path,
+					kind: "added",
+					lines: counted === null ? null : { added: counted, removed: 0 },
+				})
+			}
+			return { files, more: tracked.length + untracked.length - files.length }
+		})
+
 	return {
 		/**
 		 * The place for a session about to start in `folder`, and the folder its terminal
@@ -223,6 +353,56 @@ export const makePlaces = (run: Git = git) => {
 				// the branch still points where it began: dropping it drops no commit
 				yield* run(record.top, ["branch", "-D", record.branch])
 				return yield* settled("cleared")
+			}),
+
+		work,
+
+		/**
+		 * The sessions whose work Kira has not taken as it now is, each with its work. One that
+		 * may still be worked in is read every time; one that ended is read once more, as it
+		 * was left, and never again.
+		 */
+		unworked: (only?: (session: string) => boolean) =>
+			Effect.gen(function* () {
+				const names = Option.getOrElse(
+					yield* attempt(() => readdir(worktreesPath())),
+					(): Array<string> => [],
+				)
+				const unworked: Array<{ readonly session: string; readonly work: SessionWork }> = []
+				for (const name of names) {
+					if (!name.endsWith(".json")) {
+						continue
+					}
+					const session = name.slice(0, -".json".length)
+					if (only !== undefined && !only(session)) {
+						continue
+					}
+					const record = yield* read(session)
+					if (record === undefined || (record.state !== "open" && record.settled === "read")) {
+						continue
+					}
+					const now = yield* work(session)
+					if (now !== undefined && JSON.stringify(now) !== record.worked) {
+						unworked.push({ session, work: now })
+					} else if (now !== undefined && record.state !== "open") {
+						yield* write(session, { ...record, settled: "read" })
+					}
+				}
+				return unworked
+			}),
+
+		/** Kira took what a session's work changed, or will never take it: it is not said again as it is. */
+		worked: (session: string, work: SessionWork) =>
+			Effect.gen(function* () {
+				const record = yield* read(session)
+				if (record === undefined) {
+					return
+				}
+				yield* write(session, {
+					...record,
+					worked: JSON.stringify(work),
+					...(record.state === "open" ? {} : { settled: "read" as const }),
+				})
 			}),
 
 		/** The places Kira has not taken yet, each with its session. */

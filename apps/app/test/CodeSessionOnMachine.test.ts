@@ -6,6 +6,7 @@ import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
 import { placeWords } from "../src/SessionTerminal.ts"
+import { workCount, workFileWords, workNote, workShown, workTotal } from "../src/CodeWork.ts"
 import { NowProvider } from "../src/Now.ts"
 import { machineHref } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -166,6 +167,126 @@ describe("A session on a machine, on the session page", () => {
 				.toExist()
 			yield* page.expect(Locator.text("having changed nothing.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(cleared.layer), Effect.runPromise)
+	})
+
+	it("shows the files its work changed, as its machine last read them, and says where to open one", async () => {
+		const worked = onStudio(BEA, (board) => {
+			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+			board.code.housed(
+				"code_one",
+				{
+					_tag: "Worktree",
+					path: "/Users/bea/.config/kira/worktrees/shop-code_one",
+					branch: "kira/code_one",
+					base: "0123456789abcdef0123456789abcdef01234567",
+				},
+				person(BEA, 3),
+			)
+			board.code.worked(
+				"code_one",
+				{
+					files: [
+						{ path: "src/login.ts", kind: "changed", lines: { added: 12, removed: 3 } },
+						{
+							path: "src/session.ts",
+							kind: "renamed",
+							from: "src/sess.ts",
+							lines: { added: 0, removed: 0 },
+						},
+						{ path: "logo.png", kind: "added", lines: null },
+						{ path: "old.ts", kind: "removed", lines: { added: 0, removed: 40 } },
+					],
+					more: 2,
+				},
+				person(BEA, 4),
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			// closed until asked for: the header says how much
+			const open = HtmlLocator.role("button", { name: /^Changes, 6 files/u })
+			yield* page.expect(open).toExist()
+			yield* page
+				.expect(HtmlLocator.role("list", { name: "Files this session changed" }))
+				.toBeAbsent()
+			yield* page.click(open)
+			for (const name of [
+				"src/login.ts, changed",
+				"src/session.ts, renamed from src/sess.ts",
+				"logo.png, new",
+				"old.ts, removed",
+			]) {
+				yield* page.expect(HtmlLocator.role("listitem", { name })).toExist()
+			}
+			yield* page.expect(HtmlLocator.role("img", { name: "12 lines added, 3 removed" })).toExist()
+			yield* page.expect(Locator.text("not counted")).toExist()
+			yield* page
+				.expect(
+					Locator.text(
+						"What its work changed against where its branch began, as its machine last read it. Kira keeps the names and line counts only. Open a file on its machine, in /Users/bea/.config/kira/worktrees/shop-code_one There are 2 more files than shown.",
+					),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(worked.layer), Effect.runPromise)
+	})
+
+	it("in a folder that is no worktree of its own, says why there are no changes to show", async () => {
+		const inFolder = onStudio(BEA, (board) => {
+			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+			board.code.housed("code_one", { _tag: "Folder", path: "/Users/bea/notes" }, person(BEA, 3))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Changes" }))
+			yield* page
+				.expect(
+					Locator.text(
+						"It works in /Users/bea/notes itself, not in a worktree of its own, so there is nothing to compare its work with. What it changed is in that folder on its machine.",
+					),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(inFolder.layer), Effect.runPromise)
+		// and one whose machine has said nothing, or that changed nothing, offers no Changes at all
+		const quiet = onStudio(BEA, (board) => {
+			board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+			board.code.worked("code_one", { files: [], more: 0 }, person(BEA, 4))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: /^Changes/u })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(quiet.layer), Effect.runPromise)
+	})
+
+	it("says what its Changes show for each thing its machine may have said", () => {
+		const worktree = {
+			_tag: "Worktree",
+			path: "/w",
+			branch: "kira/s",
+			base: "0123456789abcdef0123456789abcdef01234567",
+		} as const
+		const one = {
+			files: [{ path: "a", kind: "added", lines: { added: 2, removed: 0 } }],
+			more: 3,
+		} as const
+		const none = { files: [], more: 0 } as const
+		const rows = [
+			[null, null, "none"],
+			[null, one, "files"],
+			[worktree, null, "none"],
+			[worktree, none, "none"],
+			[worktree, one, "files"],
+			[{ _tag: "Cleared", branch: "kira/s" }, none, "none"],
+			[{ _tag: "Folder", path: "/f" }, null, "unread"],
+			[{ _tag: "Folder", path: "/f" }, one, "unread"],
+		] as const
+		for (const [place, work, tag] of rows) {
+			assert.strictEqual(workShown(place, work)._tag, tag)
+		}
+		assert.strictEqual(workCount(one), 4)
+		assert.deepStrictEqual(workTotal(one), { additions: 2, deletions: 0 })
+		assert.strictEqual(workNote({ _tag: "none" }), "")
+		assert.strictEqual(workFileWords({ path: "b", kind: "renamed", lines: null }), "b, renamed")
 	})
 
 	it("says where it works for each place its machine may say, going and over", () => {

@@ -502,6 +502,7 @@ describe("A hosted session's page", () => {
 								discussed: [],
 								issue: null,
 								pullRequests: [],
+								work: null,
 								waitsForSlot: false,
 								outside,
 							})
@@ -542,6 +543,7 @@ describe("A hosted session's page", () => {
 							discussed: [],
 							issue: null,
 							pullRequests: [],
+							work: null,
 							waitsForSlot: false,
 							outside: [],
 						})
@@ -589,6 +591,7 @@ describe("A hosted session's page", () => {
 							asked: null,
 							discussed: [],
 							issue: null,
+							work: null,
 							pullRequests: [
 								{
 									id: "acme/web#7",
@@ -999,6 +1002,7 @@ const read = (seed: (board: Board) => void = () => undefined) => {
 				discussed: [],
 				issue: null,
 				pullRequests: [],
+				work: null,
 				waitsForSlot: false,
 				outside: [],
 			})
@@ -1119,6 +1123,7 @@ describe("what its person is doing with a session", () => {
 				discussed: [],
 				issue: null,
 				pullRequests: [],
+				work: null,
 				waitsForSlot: false,
 				outside: [],
 			}
@@ -1171,6 +1176,7 @@ describe("what its person is doing with a session", () => {
 					discussed: [],
 					issue: null,
 					pullRequests: [],
+					work: null,
 					waitsForSlot: false,
 					outside: [],
 				})
@@ -1378,6 +1384,7 @@ describe("a session the host cannot say more of", () => {
 					discussed: [],
 					issue: null,
 					pullRequests: [],
+					work: null,
 					waitsForSlot: false,
 					outside: [],
 				})

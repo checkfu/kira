@@ -1,6 +1,7 @@
-import type { SessionPlace, SessionState, StartFailed } from "@kira/wire/MachineApi"
+import type { SessionPlace, SessionState, SessionWork, StartFailed } from "@kira/wire/MachineApi"
 import { packView, readToMachine, unpackView } from "@kira/wire/Machine"
 import type { FromMachine } from "@kira/wire/Machine"
+import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as FiberMap from "effect/FiberMap"
 import * as FileSystem from "effect/FileSystem"
@@ -57,6 +58,8 @@ export interface Kira {
 	) => Effect.Effect<void, KiraError>
 	/** Where on this machine a session works. A Kira built before it could be said answers 404. */
 	readonly housed: (session: string, place: SessionPlace) => Effect.Effect<void, KiraError>
+	/** What a session's work changed in its worktree. A Kira built before it could be said answers 404. */
+	readonly worked: (session: string, work: SessionWork) => Effect.Effect<void, KiraError>
 }
 
 /** What the `folder` command asks of Kira: the live projects with a name, each by its id. */
@@ -92,6 +95,8 @@ export const stateOf = (terminal: Terminal | undefined): SessionState => {
 
 /** How often the standing of the sessions is read when nothing prompts it. */
 const READ_EVERY = "20 seconds"
+/** How often a going session's worktree is read for what changed in it. */
+const WORK_EVERY = 30_000
 /** How long changes are let settle before the standing is read. */
 const SETTLE = "1 second"
 
@@ -155,6 +160,34 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						error.status === 404 || error.status === 400
 							? (places?.said(session, place) ?? Effect.void)
 							: Effect.void,
+				}),
+			)
+
+		/**
+		 * Whether Kira takes what a session's work changed. One built before it could be said
+		 * answers 404, and is not asked again while this program runs.
+		 */
+		let takesWork: "yes" | "no" = "yes"
+		/** When each going session's worktree was last read. */
+		const workReadAt = new Map<string, number>()
+		/**
+		 * Says what a session's work changed. What Kira will never take as it is (the session is
+		 * gone, or the reading is refused) is not said again; when it could not be reached it is
+		 * said at the next reading.
+		 */
+		const tellWork = (session: string, work: SessionWork) =>
+			kira.worked(session, work).pipe(
+				Effect.matchEffect({
+					onSuccess: () => places?.worked(session, work) ?? Effect.void,
+					onFailure: (error) => {
+						if (error.status === 404) {
+							takesWork = "no"
+							return Effect.void
+						}
+						return error.status === 400 || error.status === 403
+							? (places?.worked(session, work) ?? Effect.void)
+							: Effect.void
+					},
 				}),
 			)
 
@@ -250,6 +283,25 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 									yield* log(
 										`Kept the work of a session that ended, in ${place.path} on ${place.branch}`,
 									)
+								}
+							}
+						}
+						// what each one's work changed: read now and then while it goes, and once more
+						// as it was left when it ended. Before its place is said: a cleared one is
+						// forgotten once Kira knows it is
+						if (takesWork === "yes") {
+							const now = yield* Clock.currentTimeMillis
+							const due = (session: string) =>
+								sessions.some((each) => each.id === session) &&
+								(!going.has(session) || now - (workReadAt.get(session) ?? 0) >= WORK_EVERY)
+							for (const { session, work } of yield* places.unworked(due)) {
+								if (takesWork === "yes") {
+									yield* tellWork(session, work)
+								}
+							}
+							for (const session of going) {
+								if (due(session)) {
+									workReadAt.set(session, now)
 								}
 							}
 						}
