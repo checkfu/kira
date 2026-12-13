@@ -39,6 +39,7 @@ describe("a design's keys", () => {
 		assert.strictEqual(actionOf(press("f", "KeyF")), "addFrame")
 		assert.strictEqual(actionOf(press("t", "KeyT")), "addText")
 		assert.strictEqual(actionOf(press("r", "KeyR")), "addBox")
+		assert.strictEqual(actionOf(press("o", "KeyO")), "addEllipse")
 		assert.isUndefined(actionOf(press("r", "KeyR", { mod: true })))
 		assert.isUndefined(actionOf(press("T", "KeyT", { shift: true })))
 	})
