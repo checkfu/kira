@@ -207,10 +207,8 @@ describe("the door's tools", () => {
 				assert.include(first, '"outside":true')
 				// what the host said is kept as how it stands, so rows say it too
 				assert.deepStrictEqual(board.code.get("code_s")?.life, {
-					_tag: "Hosted",
+					_tag: "Idle",
 					run: "run_s",
-					ended: false,
-					standing: "idle",
 				})
 				// within ten seconds: the same reading, the host not asked again
 				yield* TestClock.adjust("5 seconds")

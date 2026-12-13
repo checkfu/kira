@@ -105,10 +105,8 @@ describe("tending runs", () => {
 				assert.deepStrictEqual([asked, held.length], [[], 1])
 				yield* land
 				assert.deepStrictEqual(board.code.get("s0")?.life, {
-					_tag: "Hosted",
+					_tag: "Working",
 					run: "run_s0",
-					ended: false,
-					standing: "working",
 				})
 				assert.deepStrictEqual([asked, told()], [["s0"], 1])
 				// it has its run: nothing more to tend
@@ -210,7 +208,7 @@ describe("tending runs", () => {
 					yield* tend
 					yield* land
 					const life = board.code.get("s0")?.life
-					assert.strictEqual(life?._tag === "Hosted" ? life.standing : null, "working")
+					assert.strictEqual(life?._tag, "Working")
 				}),
 		)
 

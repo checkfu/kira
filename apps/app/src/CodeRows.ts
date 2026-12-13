@@ -1,3 +1,4 @@
+import { isLive, isOver } from "@kira/board/CodeSessions"
 import type { CodeLife, CodeSessionListed, CodeStanding, EndedWhy } from "@kira/board/CodeSessions"
 import { ageOf, harnessLabel, modelLabel } from "./Code.ts"
 import { codeSessionHref } from "./routes.ts"
@@ -64,9 +65,8 @@ export const endedSentence = (why: EndedWhy | null): string => {
 	}
 }
 
-/** Whether a session may still change where it runs: one that never started or has ended will not. */
-export const mayMove = (life: CodeLife): boolean =>
-	life._tag === "Starting" || life._tag === "Running" || (life._tag === "Hosted" && !life.ended)
+/** Whether a session may still change where it runs: one that never started or is over will not. */
+export const mayMove = (life: CodeLife): boolean => life._tag === "Starting" || isLive(life)
 
 /**
  * A session's mark and words in a list.
@@ -85,24 +85,29 @@ export const readingOf = (
 		case "NotStarted": {
 			return { status: "stopped", activity: "Didn't start" }
 		}
-		case "Ended": {
-			return { status: "stopped", activity: "Ended" }
+		// it has its run, and nothing has said yet how its agent stands
+		case "Started": {
+			return standingReading(null, theirs)
 		}
 		// how its agent stood when the server last saw
-		case "Hosted": {
-			return life.ended
-				? { status: "stopped", activity: endedWord(why) }
-				: standingReading(life.standing, theirs)
+		case "Working": {
+			return standingReading("working", theirs)
 		}
-		case "Running": {
-			return standingReading(life.standing, theirs)
+		case "Waiting": {
+			return standingReading("waiting", theirs)
+		}
+		case "Idle": {
+			return standingReading("idle", theirs)
+		}
+		case "Ended": {
+			return { status: "stopped", activity: endedWord(why) }
+		}
+		// from when sessions ran on a person's machine: nothing says why it is over
+		case "Retired": {
+			return { status: "stopped", activity: "Ended" }
 		}
 	}
 }
-
-/** A session that will do nothing more: its terminal or its run is over. It leaves the live lists. */
-export const isOver = (life: CodeLife): boolean =>
-	life._tag === "Ended" || (life._tag === "Hosted" && life.ended)
 
 const standingReading = (
 	standing: CodeStanding | null,
@@ -149,18 +154,24 @@ export const lifeWords = (life: CodeLife, why: EndedWhy | null = null): string |
 		case "NotStarted": {
 			return "didn't start"
 		}
+		// it has its run, and nothing has said yet how its agent stands
+		case "Started": {
+			return null
+		}
+		case "Working": {
+			return "working"
+		}
+		case "Waiting": {
+			return "needs its person"
+		}
+		case "Idle": {
+			return "idle"
+		}
 		case "Ended": {
+			return endedWord(why).toLowerCase()
+		}
+		case "Retired": {
 			return "ended"
-		}
-		case "Hosted": {
-			return life.ended
-				? endedWord(why).toLowerCase()
-				: life.standing === "waiting"
-					? "needs its person"
-					: life.standing
-		}
-		case "Running": {
-			return life.standing === "waiting" ? "needs its person" : life.standing
 		}
 	}
 }

@@ -3,6 +3,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { standingIn } from "@kira/board/CodeSessions"
 import { harnessLabel } from "./Code.ts"
 import { lifeWords } from "./CodeRows.ts"
 import { pullStanding } from "./IssuePullRequests.ts"
@@ -87,8 +88,7 @@ export const CodeChip = Html.component({
 		)
 		const life = session?.life
 		// how its agent stands while it runs
-		const standing =
-			life?._tag === "Running" || (life?._tag === "Hosted" && !life.ended) ? life.standing : null
+		const standing = life === undefined ? null : standingIn(life)
 		return h.a.attrs({ href: codeSessionHref(h.props.id), ...sx(styles.chip) }).children(
 			h.span.attrs({
 				"aria-hidden": "true",
