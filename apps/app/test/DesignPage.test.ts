@@ -611,7 +611,10 @@ describe("a design file's page", () => {
 			const versions = HtmlLocator.role("region", { name: "Versions" })
 			yield* page.expect(Locator.inside(versions, Locator.text("Shown"))).toExist()
 			yield* page.click(
-				Locator.inside(versions, HtmlLocator.role("button", { name: "Bring back" })),
+				Locator.inside(
+					versions,
+					HtmlLocator.role("button", { name: /^Bring back the version of / }),
+				),
 			)
 			yield* page.expect(Locator.text("Hello there")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
