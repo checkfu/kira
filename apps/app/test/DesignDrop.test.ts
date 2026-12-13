@@ -2,7 +2,7 @@ import { assert, describe, it } from "vitest"
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { stays } from "../src/design/Layers.ts"
 import { iconOf } from "../src/design/SidePanel.ts"
-import { aimedWhere, onNothing } from "../src/design/Stage.ts"
+import { aimedWhere, onNothing, pinched } from "../src/design/Stage.ts"
 import type { Layer } from "../src/design/Stage.ts"
 
 // What a layer carried on the canvas and let go over another asks.
@@ -68,6 +68,23 @@ describe("a layer let go on the canvas", () => {
 		// over a sibling, or another frame: it moves
 		assert.strictEqual(stays(layers, "last", "first", "before"), false)
 		assert.strictEqual(stays(layers, "last", "other", "inside"), false)
+	})
+})
+
+describe("two fingers on the design's canvas", () => {
+	const camera = { x: 0, y: 0, zoom: 1 }
+
+	it("zoom about their middle: what was under it stays under it", () => {
+		const after = pinched(camera, { x: 200, y: 300, scale: 2, dx: 0, dy: 0 })
+		assert.strictEqual(after.zoom, 2)
+		// the world point under the middle before (200, 300) is under it still
+		assert.strictEqual(after.x + 200 / after.zoom, 200)
+		assert.strictEqual(after.y + 300 / after.zoom, 300)
+	})
+
+	it("move the canvas as their middle moves, without zooming", () => {
+		const after = pinched(camera, { x: 200, y: 300, scale: 1, dx: 30, dy: -20 })
+		assert.deepStrictEqual(after, { x: -30, y: 20, zoom: 1 })
 	})
 })
 

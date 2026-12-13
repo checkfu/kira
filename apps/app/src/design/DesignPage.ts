@@ -111,7 +111,7 @@ import { aligned, spread } from "./Align.ts"
 import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
 import { along, framed, TURN_REACH, turned, turnOf } from "./Turn.ts"
-import { arranged, Box, FIRST_VIEW, GuideLine, Lie, scrolled, Stage } from "./Stage.ts"
+import { arranged, Box, FIRST_VIEW, GuideLine, Lie, pinched, scrolled, Stage } from "./Stage.ts"
 import type { Layer } from "./Stage.ts"
 import {
 	byPlace,
@@ -1133,6 +1133,7 @@ const DesignPageMade = Html.component({
 						})
 			},
 			ScrolledWheel: (wheel) => $.evolve({ camera: scrolled($.model.camera, wheel) }),
+			Pinched: (pinch) => $.evolve({ camera: pinched($.model.camera, pinch) }),
 			ClickedZoom: ({ direction }) => zoom(direction),
 			// as the toolbar offers them: a frame on a page; a text, rectangle or ellipse in a frame
 			PressedTool: ({ kind }) =>
