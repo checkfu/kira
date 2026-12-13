@@ -17,8 +17,6 @@ import { BEA, StageMessage, world } from "./world.ts"
 // A channel's thread on a real board in memory: a message that a Code session was
 // asked for in shows that session under itself, as it stands now.
 
-const STUDIO = `machine_${"a".repeat(32)}`
-
 /** A channel's thread as the shell draws it, beside what listens for the pulse. */
 const General = Html.component({
 	name: "General",
@@ -53,30 +51,22 @@ const started = HtmlLocator.role("group", { name: "Sessions started here" })
 
 describe("a thread", () => {
 	it("shows under a message the session asked for in it, and how it stands as that changes", async () => {
-		const { board, layer, pulse } = world(
-			(board) => {
-				const bea = person(BEA, 2)
-				board.channels.create({ id: "c1", title: "general" }, bea, "c1")
-				board.messages.post(
-					{ id: "m1", homeType: "channel", home: "c1", body: "Someone fix the login bug" },
-					bea,
-					"m1",
-				)
-				board.messages.post(
-					{ id: "m2", homeType: "channel", home: "c1", body: "Lunch?" },
-					bea,
-					"m2",
-				)
-				board.machines.connect({ id: STUDIO, name: "Studio" }, bea)
-				board.code.start(
-					{ id: "s1", title: "Fix login", machine: STUDIO, harness: "claude-code" },
-					person(BEA, 3),
-					"k1",
-					"m1",
-				)
-			},
-			[STUDIO],
-		)
+		const { board, layer, pulse } = world((board) => {
+			const bea = person(BEA, 2)
+			board.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			board.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "Someone fix the login bug" },
+				bea,
+				"m1",
+			)
+			board.messages.post({ id: "m2", homeType: "channel", home: "c1", body: "Lunch?" }, bea, "m2")
+			board.code.host(
+				{ id: "s1", title: "Fix login", project: null, prompt: "Fix the login bug" },
+				person(BEA, 3),
+				"k1",
+				"m1",
+			)
+		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(General, {})
 			yield* page.expect(Locator.text("Lunch?")).toExist()
@@ -84,9 +74,9 @@ describe("a thread", () => {
 			yield* page.expect(started).toHaveCount(1)
 			yield* page.expect(Locator.inside(started, Locator.text("Fix login"))).toExist()
 			yield* page.expect(Locator.inside(started, Locator.text("starting"))).toExist()
-			// its machine places it and says it is at work: the chip follows on the pulse
-			board.code.placed("s1", "t7", person(BEA, 4), "p1")
-			board.code.told("s1", "working", person(BEA, 5), 5)
+			// the host gives it its run and its agent is at work: the chip follows on the pulse
+			board.code.attach("s1", "run_s1", person(BEA, 4), "p1")
+			board.code.stood("s1", "working", 5)
 			yield* pulse
 			yield* TestHost.settle
 			yield* TestClock.adjust("2 seconds")
@@ -149,7 +139,6 @@ describe("a thread", () => {
 						5,
 					)
 				},
-				[],
 				["sonnet"],
 			)
 		const mode = HtmlLocator.role("combobox", { name: "Mode" })

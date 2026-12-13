@@ -2148,7 +2148,7 @@ describe("the door", () => {
 		assert.strictEqual(board.bots.marked(CLAUDE, at + 3), "# general")
 	})
 
-	describe("CodeStart on the host: an agent starts a session with no machine", () => {
+	describe("CodeStart: with the model, the project and the issue it names", () => {
 		const start = { prompt: "Fix the flaky test", harness: "pi" }
 
 		it("waits for its person's yes on a card that names the host, the model and what is sent", () => {
@@ -2178,7 +2178,7 @@ describe("the door", () => {
 			// no repository on the project: nothing is said of pushing
 			assert.notInclude(card?.shown ?? "", "push")
 			assert.include(card?.why ?? "", "on Kira's host")
-			// the yes is its person's alone, as for a machine
+			// the yes is its person's alone
 			assert.strictEqual(
 				tagOf(() => answer(id, true, call.actor)),
 				"PeopleOnly",
@@ -2271,48 +2271,37 @@ describe("the door", () => {
 				board.bots.marked(CLAUDE, call.actor.at),
 				`coding session ${fromOutside?.id ?? ""}`,
 			)
-			// on a machine there is no issue to name
-			assert.strictEqual(
-				refusedBy(() =>
-					act(
-						{
-							command: "CodeStart",
-							input: { prompt: "Go", harness: "codex", issue: "KIR-1" },
-							key: "c",
-						},
-						call,
-					),
-				)?.tag,
-				"BadInput",
-			)
 		})
 
-		it("refuses in words what does not go together, and the host where there is none", () => {
+		it("refuses in words a machine or a machine's coding tool, and the host where there is none", () => {
 			const hosted = door(true)
-			hosted.board.machines.connect(
-				{ id: `machine_${"a".repeat(32)}`, name: "Studio" },
-				person(ADA, 4),
-			)
 			const said = (
 				input: {
 					readonly prompt: string
-					readonly harness: string
+					readonly harness?: string
 					readonly machine?: string
-					readonly model?: string
 				},
 				from = hosted,
 			) => refusedBy(() => from.act({ command: "CodeStart", input, key: "k" }, from.call))
 			assert.deepStrictEqual(
 				[
-					said({ ...start, machine: "Studio" })?.tag,
-					said({ ...start, machine: "Studio" })?.message,
+					said({ prompt: "Go", machine: "Studio" })?.tag,
+					said({ prompt: "Go", machine: "Studio" })?.message,
 				],
 				[
 					"BadInput",
-					"Harness pi runs on Kira's host, not on a machine. Leave machine out, or name the machine's coding tool as the harness.",
+					"Coding sessions run on Kira's host now, not on a person's machine. Leave machine out.",
 				],
 			)
-			assert.strictEqual(said({ prompt: "Go", harness: "codex", model: "sonnet" })?.tag, "BadInput")
+			for (const harness of ["claude-code", "codex"]) {
+				assert.deepStrictEqual(
+					[said({ prompt: "Go", harness })?.tag, said({ prompt: "Go", harness })?.message],
+					["BadInput", "Coding sessions run on Kira's host now, on harness pi. Leave harness out."],
+				)
+			}
+			// refused before anything waits for a yes, and nothing starts
+			assert.strictEqual(hosted.board.approvals.open(hosted.call.actor.at).length, 0)
+			assert.strictEqual(sessionsOn(hosted.board).length, 0)
 			// no host: the same words a screen is given, and nothing waits for a yes
 			const bare = door()
 			assert.deepStrictEqual(
@@ -2324,18 +2313,15 @@ describe("the door", () => {
 		})
 	})
 
-	describe("CodeStart: an agent starts a coding session on its person's machine", () => {
+	describe("CodeStart: an agent starts a coding session for its person", () => {
 		const BEA = "bea@example.com"
-		const MAC = `machine_${"a".repeat(32)}`
-		const HERS = `machine_${"b".repeat(32)}`
-		const start = { prompt: "Fix the flaky test", harness: "claude-code" }
+		// no harness named: it runs on the host
+		const start = { prompt: "Fix the flaky test" }
 		const setup = () => {
-			const made = door()
+			const made = door(true)
 			const { board } = made
 			board.people.invite(BEA, person(ADA, 2))
 			board.people.join(BEA, "Bea", person(BEA, 3))
-			board.machines.connect({ id: MAC, name: "Studio" }, person(ADA, 4))
-			board.machines.connect({ id: HERS, name: "Laptop" }, person(BEA, 4))
 			const sessions = () => board.code.list(null, {}, { take: 50 }).entries
 			return { ...made, sessions, approvalIn }
 		}
@@ -2345,8 +2331,7 @@ describe("the door", () => {
 			const id = approvalIn(() => act({ command: "CodeStart", input: start, key: "s" }, call))
 			assert.strictEqual(sessions().length, 0)
 			const card = board.approvals.get(id)
-			assert.include(card?.shown ?? "", "Machine: Studio")
-			assert.include(card?.shown ?? "", "Tool: claude-code")
+			assert.include(card?.shown ?? "", "Runs on: Kira's host")
 			assert.include(card?.shown ?? "", "Fix the flaky test")
 			// the same key with other words is another question: nothing of it runs
 			approvalIn(() =>
@@ -2356,7 +2341,7 @@ describe("the door", () => {
 				),
 			)
 			assert.strictEqual(sessions().length, 0)
-			// someone else may not answer, yes or no: it is her machine and her tool
+			// someone else may not answer, yes or no: it runs for her, as her
 			assert.strictEqual(
 				tagOf(() => answer(id, true, person(BEA, 20))),
 				"NotYours",
@@ -2365,7 +2350,7 @@ describe("the door", () => {
 				tagOf(() => answer(id, false, person(BEA, 20))),
 				"NotYours",
 			)
-			// an agent never answers, not even one acting for the machine's owner
+			// an agent never answers, not even one acting for the session's person
 			assert.strictEqual(
 				tagOf(() => answer(id, true, call.actor)),
 				"PeopleOnly",
@@ -2379,7 +2364,7 @@ describe("the door", () => {
 			const [session] = sessions()
 			assert.deepStrictEqual(
 				[session?.owner, session?.machine, session?.harness, session?.title],
-				[ADA, MAC, "claude-code", "Fix the flaky test"],
+				[ADA, null, "pi", "Fix the flaky test"],
 			)
 			assert.strictEqual(board.code.get(session?.id ?? "")?.prompt, "Fix the flaky test")
 			// the history says which agent asked
@@ -2400,28 +2385,6 @@ describe("the door", () => {
 				act({ command: "CodeStart", input: { ...start, prompt }, key: "s" }, call),
 			)
 			assert.include(board.approvals.get(id)?.shown ?? "", "end of it")
-		})
-
-		it("starts only on a machine of the person it acts for", () => {
-			const { act, call } = setup()
-			assert.strictEqual(
-				tagOf(() => act({ command: "CodeStart", input: { ...start, machine: "Laptop" } }, call)),
-				"NotFound",
-			)
-			assert.strictEqual(
-				tagOf(() => act({ command: "CodeStart", input: { ...start, machine: HERS } }, call)),
-				"NotFound",
-			)
-		})
-
-		it("a session its machine could not start reads as ended, as it always has", () => {
-			const { act, get, board, call, sessions } = setup()
-			board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 5))
-			board.bots.set(CLAUDE, "trusted", true, person(ADA, 5))
-			act({ command: "CodeStart", input: { ...start, machine: "studio" }, key: "a" }, call)
-			const id = sessions()[0]?.id ?? ""
-			board.code.told(id, "ended", person(ADA, 8), 8, "tool_missing")
-			assert.strictEqual(get({ code: id }, call).code?.state, "ended")
 		})
 
 		it("runs without asking once its person says it may; never when marked outside, and ten a day", () => {
@@ -2447,27 +2410,26 @@ describe("the door", () => {
 				),
 			)
 			assert.strictEqual(sessions().length, 0)
-			const done = act(
-				{ command: "CodeStart", input: { ...start, machine: "studio" }, key: "a" },
-				call,
-			)
-			assert.include(done.done, "on Studio")
+			const done = act({ command: "CodeStart", input: start, key: "a" }, call)
+			assert.include(done.done, "on Kira's host")
 			assert.strictEqual(sessions().length, 1)
-			// get reads how it stands, and who asked; nothing of a terminal
+			// get reads how it stands, and who asked
 			const read = get({ code: sessions()[0]?.id }, call).code
 			assert.deepStrictEqual(
 				[read?.title, read?.state, read?.machine, read?.startedBy],
-				["Fix the flaky test", null, "Studio", "Ada via Claude"],
+				["Fix the flaky test", null, null, "Ada via Claude"],
 			)
 			// `state` answers in the words it always has, through the whole of a session's life
 			const id = sessions()[0]?.id ?? ""
 			const stateNow = () => get({ code: id }, call).code?.state
-			board.code.placed(id, "t7", person(ADA, 6), "placed")
+			board.code.attach(id, "sesn_run", person(ADA, 6), "attached")
 			assert.strictEqual(stateNow(), null)
-			for (const said of ["working", "waiting", "idle", "ended"] as const) {
-				board.code.told(id, said, person(ADA, 7), 7)
+			for (const said of ["working", "waiting", "idle"] as const) {
+				board.code.stood(id, said, 7)
 				assert.strictEqual(stateNow(), said)
 			}
+			board.code.finished(id, 8, "finished")
+			assert.strictEqual(stateNow(), "ended")
 			// words from outside never become a prompt without a person reading them
 			approvalIn(() =>
 				act(
@@ -2595,7 +2557,7 @@ describe("the door", () => {
 /** A coding start that says which message asked for it. */
 const asking = (askedIn: string, key = "s") => ({
 	command: "CodeStart" as const,
-	input: { prompt: "Fix the login bug", harness: "claude-code", askedIn },
+	input: { prompt: "Fix the login bug", askedIn },
 	key,
 })
 
@@ -2603,7 +2565,8 @@ describe("the door: messages that name an agent", () => {
 	const BEA = "bea@example.com"
 	const AT = 1_800_000_000_000
 	const setup = () => {
-		const made = door()
+		// with an agents' host: a coding session asked for here can start
+		const made = door(true)
 		const { board } = made
 		board.people.invite(BEA, person(ADA, 2))
 		board.people.join(BEA, "Bea", person(BEA, 3))
@@ -2733,14 +2696,13 @@ describe("the door: messages that name an agent", () => {
 
 	it("grants nothing: a coding session another member asks for still waits for the agent's own person", () => {
 		const { board, call, act, answer, get, say, describe } = setup()
-		board.machines.connect({ id: `machine_${"a".repeat(32)}`, name: "Studio" }, person(ADA, 8))
 		say("m1", `@${CLAUDE} start a coding session and fix the login bug`)
 		assert.strictEqual(get({ mentions: true }, call).mentions?.messages.length, 1)
 		const id = approvalIn(() =>
 			act(
 				{
 					command: "CodeStart",
-					input: { prompt: "Fix the login bug", harness: "claude-code" },
+					input: { prompt: "Fix the login bug" },
 					key: "s",
 				},
 				call,
@@ -2748,7 +2710,7 @@ describe("the door: messages that name an agent", () => {
 		)
 		assert.strictEqual(board.code.list(null, {}, { take: 50 }).entries.length, 0)
 		assert.strictEqual(board.approvals.get(id)?.for, ADA)
-		// who asked in chat cannot say yes: it is Ada's machine
+		// who asked in chat cannot say yes: it would run for Ada
 		assert.strictEqual(
 			tagOf(() => answer(id, true, person(BEA, AT + 1))),
 			"NotYours",
@@ -2756,18 +2718,17 @@ describe("the door: messages that name an agent", () => {
 		assert.include(describe().mentions, "not a permission")
 	})
 
-	describe("a coding session asked for in a message says who asked, and where", () => {
-		const MAC = `machine_${"a".repeat(32)}`
-		const ready = () => {
-			const made = setup()
-			made.board.machines.connect({ id: MAC, name: "Studio" }, person(ADA, 8))
-			/** The line on the open card, as a person reads it now. */
-			const line = (id: string) =>
-				made.cards(made.board.approvals.open(AT)).find((card) => card.id === id)?.asked
-			const sessions = () => made.board.code.list(null, {}, { take: 50 }).entries
-			return { ...made, line, sessions }
-		}
+	/** The same, with the line a card says of who asked, and the sessions there are. */
+	const ready = () => {
+		const made = setup()
+		/** The line on the open card, as a person reads it now. */
+		const line = (id: string) =>
+			made.cards(made.board.approvals.open(AT)).find((card) => card.id === id)?.asked
+		const sessions = () => made.board.code.list(null, {}, { take: 50 }).entries
+		return { ...made, line, sessions }
+	}
 
+	describe("a coding session asked for in a message says who asked, and where", () => {
 		it("only for a message that stands and names the agent asking", () => {
 			const { board, call, act, say } = ready()
 			say("m1", `@${OTHER} start a coding session`)
@@ -2811,7 +2772,7 @@ describe("the door: messages that name an agent", () => {
 				act(
 					{
 						command: "CodeStart",
-						input: { prompt: "Another", harness: "claude-code" },
+						input: { prompt: "Another" },
 						key: "p",
 					},
 					call,
@@ -3089,28 +3050,6 @@ describe("saying something more to a hosted session", () => {
 		)
 		theirs.board.code.attach("code_s", "sesn_run", person(BEN, 5), "a")
 		assert.strictEqual(refusedFor(theirs)?.tag, "NotYours")
-		// a session on a machine: only its person types in its terminal
-		const onMachine = door(true)
-		onMachine.board.machines.connect(
-			{ id: `machine_${"a".repeat(32)}`, name: "Studio" },
-			person(ADA, 2),
-		)
-		onMachine.board.bots.set(CLAUDE, "mayStartCode", true, person(ADA, 3))
-		onMachine.board.bots.set(CLAUDE, "trusted", true, person(ADA, 3))
-		onMachine.act(
-			{ command: "CodeStart", input: { prompt: "Go", harness: "codex" }, key: "m" },
-			onMachine.call,
-		)
-		const [session] = sessionsOn(onMachine.board)
-		assert.include(
-			refusedBy(() =>
-				onMachine.act(
-					{ command: "CodeSay", input: { code: session?.id ?? "", text: "More" }, key: "m2" },
-					onMachine.call,
-				),
-			)?.message ?? "",
-			"runs on a machine",
-		)
 		// nothing at all
 		assert.strictEqual(refusedFor(withSession(), "")?.tag, "BadInput")
 	})

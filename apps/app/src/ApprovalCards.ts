@@ -68,7 +68,7 @@ const ApprovalCardsMessage = UiSchema.TaggedEnum({
  * top of the inbox. The card shows why it was held and the command word for
  * word, as it will run; any member may approve or deny it.
  */
-/** A start runs a person's own coding tool on their machine: only they answer it. */
+/** A start runs a coding session for one person, as them: only they answer it. */
 const theirsAlone = (approval: HeldCommand) => approval.command === "CodeStart"
 
 export const ApprovalCards = Html.component({
@@ -159,7 +159,7 @@ export const ApprovalCards = Html.component({
 								choices: CHOICES,
 								can: !theirsAlone(approval) || approval.for === me ? ["answer"] : [],
 								whoMayAnswer: theirsAlone(approval)
-									? `Only ${nameOf(actors, approval.for)}: it runs on their machine`
+									? `Only ${nameOf(actors, approval.for)}: it starts a coding session for them`
 									: "Any member",
 								state: { _tag: "Pending" },
 								listed: true,

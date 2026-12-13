@@ -35,7 +35,7 @@ export const Bot = Schema.Struct({
 	/** Whether its person trusts this sign-in: what an untrusted bot writes is marked as from outside. */
 	trusted: Schema.Boolean,
 	/**
-	 * Whether it may start a coding session on its person's machine without their yes each
+	 * Whether it may start a coding session for its person without their yes each
 	 * time. Off, every start waits for them. Only the person sets it, never the bot.
 	 */
 	mayStartCode: Schema.Boolean,
