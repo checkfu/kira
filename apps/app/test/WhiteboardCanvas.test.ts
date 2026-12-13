@@ -412,3 +412,51 @@ describe("a whiteboard's canvas, picked by key", () => {
 		}
 	})
 })
+
+// Enter on what is picked does what a double-click on it does.
+describe("a whiteboard's canvas, typed into by Enter", () => {
+	it("starts words in a picked box, centred, and keeps them with the box", () => {
+		const made = board([box])
+		made.drag([150, 130], [150, 130], "a")
+		made.press("Enter")
+		const label = made.shapes().find((each) => each.parent === "a")
+		assert.strictEqual(made.model().editing, label?.id ?? "no label")
+		assert.strictEqual(label?.font?.align, "center")
+		made.send({ _tag: "UpdatedDraft", text: "Login" })
+		made.send({ _tag: "FinishedDraft" })
+		assert.deepStrictEqual(
+			made.shapes().map((each) => [each.kind, each.parent ?? null, each.text ?? null]),
+			[
+				["rect", null, null],
+				["text", "a", "Login"],
+			],
+		)
+	})
+
+	it("opens a picked text and a picked note at their words", () => {
+		for (const kind of ["text", "sticky"] as const) {
+			const made = board([{ ...box, kind, text: "Ship it" }])
+			made.drag([150, 130], [150, 130], "a")
+			made.press("Enter")
+			assert.deepStrictEqual([made.model().editing, made.model().draft], ["a", "Ship it"], kind)
+		}
+	})
+
+	it("does nothing with two picked, or with none", () => {
+		const two = board([box, { ...box, id: "b", x: 400 }])
+		two.send({ _tag: "PickedShapes", ids: ["a", "b"] })
+		two.press("Enter")
+		assert.strictEqual(two.model().editing, null)
+		const none = board([box])
+		none.press("Enter")
+		assert.strictEqual(none.model().editing, null)
+	})
+
+	it("leaves Enter on a design file as it was", () => {
+		const made = board([box], true)
+		made.drag([150, 130], [150, 130], "a")
+		made.press("Enter")
+		assert.strictEqual(made.model().editing, null)
+		assert.strictEqual(made.shapes().length, 1)
+	})
+})
