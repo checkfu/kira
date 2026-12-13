@@ -1,0 +1,558 @@
+import { assert, describe, it } from "@effect/vitest"
+import { Effect, Schema } from "effect"
+import { RpcTest } from "effect/rpc"
+import { Api } from "../src/Api.ts"
+import { makeBoard } from "../src/Board.ts"
+import type { Board } from "../src/Board.ts"
+import { readable } from "../src/Channels.ts"
+import type { REACH } from "../src/Gate.ts"
+import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS } from "../src/Handlers.ts"
+import { isRefused } from "../src/Refused.ts"
+import type { Refused } from "../src/Refused.ts"
+import { rows } from "../src/Sql.ts"
+import type { Actor } from "../src/Values.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// A direct conversation is the first thing in a workspace some members must not read. Ada and
+// Bob have one; Cy is in the workspace and not in it. Every read of a channel or of what is said
+// in one is a row below, and each row asks it as Cy, and as an agent acting for Cy: nothing of the
+// conversation comes back. A row asked as Bob too shows the check is not empty.
+
+const ADA = "ada@example.com"
+const BOB = "bob@example.com"
+const CY = "cy@example.com"
+const SECRET = "zebraplan"
+const AGENT_OF_CY = `agent_${"d".repeat(32)}`
+/** A bot hosted in Kira, made by Bob: the workspace's, so it reads as itself even acting for Bob. */
+const MAX = `agent_${"a".repeat(32)}`
+const DIGEST = "a".repeat(64)
+
+/** What the conversation is known by: none of it may reach Cy. */
+const TELLS = [SECRET, "dm1", "said1", "said2", "file1"]
+
+const world = () => {
+	const sql = memory()
+	const board = makeBoard(sql)
+	board.people.join(ADA, "Ada", person(ADA, 1))
+	for (const [email, name] of [
+		[BOB, "Bob"],
+		[CY, "Cy"],
+	] as const) {
+		board.people.invite(email, person(ADA, 1))
+		board.people.join(email, name, person(email, 2))
+	}
+	board.bots.connect(AGENT_OF_CY, "Helper", person(CY, 3))
+	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BOB, 3), null)
+	board.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 3)
+	board.channels.create({ id: "general", title: "general" }, person(ADA, 4), "c0")
+	board.channels.start({ id: "dm1", with: [BOB] }, person(ADA, 5), "d0")
+	board.messages.post(
+		{ id: "said1", homeType: "channel", home: "dm1", body: `${SECRET} for @${CY}` },
+		person(ADA, 6),
+		"m1",
+	)
+	board.messages.post(
+		{ id: "said2", homeType: "channel", home: "dm1", parent: "said1", body: `${SECRET} yes` },
+		person(BOB, 7),
+		"m2",
+	)
+	board.files.begin(
+		{ id: "file1", name: `${SECRET}.png`, kind: "image/png", size: 10, digest: DIGEST },
+		"blob1",
+		person(ADA, 8),
+	)
+	board.files.attach("file1", "message", "said1", person(ADA, 8), "f1")
+	board.emoji.set("said1", "👍", true, person(BOB, 9))
+	return { sql, board }
+}
+
+const AS_CY = { headers: { [ACTOR_HEADER]: CY } }
+const AS_CYS_AGENT = { headers: { [ACTOR_HEADER]: CY, [AGENT_HEADER]: AGENT_OF_CY } }
+const AS_BOB = { headers: { [ACTOR_HEADER]: BOB } }
+const AS_MAX_FOR_BOB = { headers: { [ACTOR_HEADER]: BOB, [AGENT_HEADER]: MAX } }
+type As = { readonly headers: Readonly<Record<string, string>> }
+
+const clientOf = (board: Board) =>
+	Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
+		Effect.provide(Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
+	)
+type Client = Effect.Success<ReturnType<typeof clientOf>>
+
+/** A read that reaches a channel: asked as someone, its answer or its refusal. */
+type Ask = (api: Client, as: As, board: Board) => Effect.Effect<unknown, Refused>
+
+/**
+ * Every RPC, each a row: `none` for one whose answer holds nothing of a channel or of what is said
+ * in one, with why; or the read asked as Cy. A new RPC is a type error here until it has a row.
+ */
+/** A row: what an RPC holds of a channel. */
+type Row = { readonly none: string } | { readonly ask: Ask; readonly bobSees?: true }
+
+const ROWS = {
+	Me: { none: "the caller themselves" },
+	People: { none: "names and addresses" },
+	Bots: { none: "bots" },
+	BotNames: { none: "bots' names" },
+	Pulse: { none: "a number: a direct post moves it, and tells nothing else" },
+	IssueList: { none: "issues" },
+	IssueCounts: { none: "counts of issues" },
+	IssueGet: { none: "an issue and its own thread" },
+	ProjectList: { none: "projects" },
+	ProjectGet: { none: "a project and its thread" },
+	DocList: { none: "docs" },
+	DocGet: { none: "a doc and its comments" },
+	DocVersionGet: { none: "a doc's version" },
+	DocEdits: { none: "a doc's edits" },
+	DocSuggestions: { none: "a doc's suggestions" },
+	CodeList: { none: "sessions: none starts from a direct conversation (CodeStart)" },
+	CodeGet: {
+		ask: (api, as) => api.CodeGet({ id: "nosuch" }, as),
+	},
+	CodeReviews: { none: "code reviews" },
+	Search: { ask: (api, as) => api.Search({ text: SECRET, take: 50 }, as), bobSees: true },
+	Refusals: { none: "the door's refusals" },
+	Sessions: { none: "bots' sessions: no bot writes in a direct conversation" },
+	SessionChanges: { none: "a bot's lines: no bot writes in a direct conversation" },
+	Approvals: { none: "held commands" },
+	ApprovalsPast: { none: "settled commands" },
+	Machines: { none: "machines" },
+	Channels: { ask: (api, as) => api.Channels({ archived: true }, as), bobSees: true },
+	ProjectThreads: { none: "projects' threads" },
+	MessageGet: { ask: (api, as) => api.MessageGet({ id: "said1" }, as), bobSees: true },
+	ChannelGet: { ask: (api, as) => api.ChannelGet({ id: "dm1" }, as), bobSees: true },
+	Stars: { none: "stars are issues and projects" },
+	Views: { none: "saved views of issues" },
+	NotificationsGet: { none: "the caller's settings" },
+	InboxRead: { ask: (api, as) => api.InboxRead(undefined, as), bobSees: true },
+	Following: { ask: (api, as) => api.Following({ type: "channel", id: "dm1" }, as) },
+	Thread: {
+		ask: (api, as) => api.Thread({ homeType: "channel", home: "dm1" }, as),
+		bobSees: true,
+	},
+	Attachments: { ask: (api, as) => api.Attachments({ homeType: "issue", home: "dm1" }, as) },
+	Contacts: { none: "contacts" },
+	Files: { ask: (api, as) => api.Files({ homeType: "message", home: "said1" }, as), bobSees: true },
+	Updates: { none: "project updates" },
+	IssueFile: { none: "files an issue" },
+	IssueEdit: { none: "edits an issue" },
+	ProjectCreate: { none: "makes a project" },
+	ProjectEdit: { none: "edits a project" },
+	DocCreate: { none: "makes a doc" },
+	DesignEdit: { none: "a design" },
+	DesignPaste: { none: "a design" },
+	DesignVersions: { none: "a design" },
+	DesignAgentEdits: { none: "a design" },
+	DesignAgentEditsSeen: { none: "a design" },
+	DesignRestore: { none: "a design" },
+	WhiteboardGet: { none: "a whiteboard" },
+	WhiteboardChange: { none: "a whiteboard" },
+	DocEdit: { none: "a doc" },
+	DocSave: { none: "a doc" },
+	DocBodyEdit: { none: "a doc" },
+	HunkAccept: { none: "a doc" },
+	HunkReject: { none: "a doc" },
+	DocSuggest: { none: "a doc" },
+	SuggestionWithdraw: { none: "a doc" },
+	LinkSet: { none: "links issues and projects" },
+	Unlink: { none: "links issues and projects" },
+	MessagePost: {
+		ask: (api, as) =>
+			api.MessagePost(
+				{ message: { id: "late1", homeType: "channel", home: "dm1", body: "hi" }, key: "late" },
+				as,
+			),
+	},
+	MessageEdit: {
+		ask: (api, as) =>
+			api.MessageEdit({ id: "said1", field: "body", was: SECRET, to: "x", key: "e1" }, as),
+	},
+	UpdatePost: { none: "a project update" },
+	AttachmentAttach: { none: "an issue's or project's links" },
+	AttachmentEdit: { none: "an issue's or project's links" },
+	Undo: {
+		// the line that said the first message
+		ask: (api, as, board) =>
+			api.Undo({ seq: board.history("message", "said1")[0]?.seq ?? 0, key: "u1" }, as),
+	},
+	SessionUndo: { none: "a bot's lines: no bot writes in a direct conversation" },
+	Join: { none: "joining" },
+	BotDisconnect: { none: "bots" },
+	BotSet: { none: "bots" },
+	HostedBots: { none: "bots" },
+	HostedBotMake: { none: "bots" },
+	HostedBotEdit: { none: "bots" },
+	HostedBotRemove: { none: "bots" },
+	HostedBotRetry: { none: "bots" },
+	BotChats: { none: "chats with bots, which are not channels" },
+	BotChatsMine: { none: "chats with bots" },
+	BotChatGet: { none: "chats with bots" },
+	BotChatStart: { none: "chats with bots" },
+	BotChatRetry: { none: "chats with bots" },
+	BotTasks: { none: "bots' tasks" },
+	BotTaskAdd: { none: "bots' tasks" },
+	BotTaskEdit: { none: "bots' tasks" },
+	BotTaskRemove: { none: "bots' tasks" },
+	BotTaskRun: { none: "bots' tasks" },
+	BotTaskRuns: { none: "bots' tasks" },
+	BotWatches: { none: "bots' watches; what they hear is below, not an RPC" },
+	BotTemplates: { none: "bots' templates" },
+	BotWatchAdd: { none: "bots' watches" },
+	BotWatchPause: { none: "bots' watches" },
+	BotWatchRemove: { none: "bots' watches" },
+	IssueImport: { none: "issues" },
+	ContactMirror: { none: "contacts" },
+	MessageImport: {
+		ask: (api, as) =>
+			api.MessageImport(
+				{
+					message: {
+						id: "in1",
+						homeType: "channel",
+						home: "dm1",
+						body: "x",
+						author: CY,
+						postedAt: 1,
+					},
+					key: "i1",
+				},
+				as,
+			),
+	},
+	UpdateImport: { none: "project updates" },
+	IssuePurge: { none: "issues" },
+	ProjectPurge: { none: "projects" },
+	DocPurge: { none: "docs" },
+	ContactPurge: { none: "contacts" },
+	GroupUndo: { ask: (api, as) => api.GroupUndo({ group: { from: 0, until: 100 }, key: "g1" }, as) },
+	GroupUndoPlan: { ask: (api, as) => api.GroupUndoPlan({ group: { from: 0, until: 100 } }, as) },
+	GroupChanges: {
+		ask: (api, as) => api.GroupChanges({ group: { from: 0, until: 100 } }, as),
+		bobSees: true,
+	},
+	ImportList: { none: "imports" },
+	ImportConfirm: { none: "imports" },
+	ImportStop: { none: "imports" },
+	GoBack: { none: "goes back on an issue or a project" },
+	GoBackPlan: { none: "goes back on an issue or a project" },
+	UndoLast: { none: "the caller's own last change" },
+	BackupTake: { ask: (api, as) => api.BackupTake(undefined, as), bobSees: true },
+	BackupRestore: { none: "fills an empty workspace" },
+	SessionUndoPlan: { none: "a bot's lines" },
+	SessionReview: { none: "a bot's day" },
+	PersonInvite: { none: "people" },
+	PersonWithdraw: { none: "people" },
+	PersonRemove: { none: "people" },
+	ApprovalAnswer: { none: "held commands" },
+	MachineRename: { none: "machines" },
+	MachineRevoke: { none: "machines" },
+	CodeStart: {
+		ask: (api, as) =>
+			api.CodeStart(
+				{
+					session: {
+						id: "s1",
+						title: "x",
+						machine: `machine_${"e".repeat(32)}`,
+						harness: "claude-code",
+					},
+					key: "s1",
+					askedIn: "said1",
+				},
+				as,
+			),
+	},
+	CodeTerminal: { none: "machines" },
+	CodeHost: { none: "sessions" },
+	CodeRetry: { none: "sessions" },
+	ChannelCreate: { none: "makes a channel with a name" },
+	DirectStart: {
+		// Cy starting one with Bob opens their own, not Ada and Bob's
+		ask: (api, as) => api.DirectStart({ direct: { id: "dm2", with: [BOB] }, key: "d2" }, as),
+	},
+	ChannelEdit: {
+		ask: (api, as) =>
+			api.ChannelEdit({ id: "dm1", field: "archived", was: false, to: true, key: "a1" }, as),
+	},
+	ChannelPurge: { ask: (api, as) => api.ChannelPurge({ id: "dm1", key: "p1" }, as) },
+	ChannelMute: { ask: (api, as) => api.ChannelMute({ id: "dm1", on: true }, as) },
+	ProjectChannels: { none: "a project's channels: a direct conversation names none" },
+	ThreadsMine: { ask: (api, as) => api.ThreadsMine(undefined, as) },
+	ThreadReplySeen: { ask: (api, as) => api.ThreadReplySeen({ top: "said1" }, as) },
+	ThreadSeen: { ask: (api, as) => api.ThreadSeen({ type: "channel", id: "dm1" }, as) },
+	StarSet: { none: "stars are issues and projects" },
+	ViewSave: { none: "views" },
+	ViewRename: { none: "views" },
+	ViewShare: { none: "views" },
+	ViewEdit: { none: "views" },
+	ErrorList: { none: "errors" },
+	ErrorGet: { none: "errors" },
+	DeployList: { none: "deploys" },
+	DashboardList: { none: "dashboards" },
+	DashboardGet: { none: "dashboards" },
+	QuestionAsk: { none: "questions read issues and sessions only (RECORD_VIEWS)" },
+	DashboardCreate: { none: "dashboards" },
+	DashboardEdit: { none: "dashboards" },
+	AutomationList: { none: "automations" },
+	AutomationGlances: { none: "automations" },
+	AutomationGet: { none: "automations" },
+	AutomationsPaused: { none: "automations" },
+	AutomationCreate: { none: "automations" },
+	AutomationEdit: { none: "automations" },
+	AutomationSaveDraft: { none: "automations" },
+	AutomationTurnOn: { none: "automations" },
+	AutomationHookMake: { none: "automations" },
+	AutomationsPause: { none: "automations" },
+	AutomationRunRetry: { none: "runs: none starts from a direct conversation (below)" },
+	AutomationRunStop: { none: "runs" },
+	AutomationRunTrace: { none: "runs" },
+	AutomationRunsListed: { none: "runs" },
+	AutomationTurnOff: { none: "automations" },
+	AutomationRunNow: { none: "automations" },
+	ErrorEdit: { none: "errors" },
+	TableList: { none: "tables" },
+	RowsOpen: { none: "tables" },
+	TableGet: { none: "tables" },
+	RowList: { none: "tables" },
+	RowGet: { none: "tables" },
+	RowCards: { none: "tables" },
+	TableCreate: { none: "tables" },
+	TableEdit: { none: "tables" },
+	FieldAdd: { none: "tables" },
+	FieldEdit: { none: "tables" },
+	RowAdd: { none: "tables" },
+	RowCells: { none: "tables" },
+	RowEdit: { none: "tables" },
+	ViewDelete: { none: "views" },
+	EmojiSet: { ask: (api, as) => api.EmojiSet({ message: "said1", emoji: "🎉", on: true }, as) },
+	NotificationsSet: { none: "the caller's settings" },
+	NoticeMark: { none: "the caller's own notices" },
+	AutomationNoticeMark: { none: "the caller's own notices" },
+	FollowSet: { ask: (api, as) => api.FollowSet({ type: "channel", id: "dm1", on: true }, as) },
+	CodeEdit: { none: "sessions" },
+	FileAttach: {
+		ask: (api, as) =>
+			api.FileAttach({ id: "nofile", homeType: "message", home: "said1", key: "fa" }, as),
+	},
+	FileEdit: {
+		ask: (api, as) => api.FileEdit({ id: "file1", was: false, to: true, key: "fe" }, as),
+	},
+	ContactEdit: { none: "contacts" },
+	UpdateEdit: { none: "project updates" },
+	Connections: { none: "connections" },
+	ConnectionGet: { none: "connections" },
+	ConnectionStart: { none: "connections" },
+	ConnectionConfirm: { none: "connections" },
+	ConnectionBringsOutside: { none: "connections" },
+	ToolPolicySet: { none: "connections" },
+	ConnectionReconnect: { none: "connections" },
+	ConnectionDisconnect: { none: "connections" },
+	StandingList: { none: "standing approvals" },
+	StandingGrant: { none: "standing approvals" },
+	StandingRevoke: { none: "standing approvals" },
+} satisfies { readonly [Rpc in keyof typeof REACH]: Row }
+
+/** Whether anything the conversation is known by is in what came back. */
+const tells = (answer: unknown) => {
+	const text = JSON.stringify(answer, (_, value: unknown) =>
+		value instanceof Error ? { name: value.name, message: value.message } : value,
+	)
+	return TELLS.filter((word) => text.includes(word))
+}
+
+describe("direct conversations", () => {
+	for (const [rpc, row] of Object.entries<Row>(ROWS)) {
+		if (!("ask" in row)) {
+			continue
+		}
+		it.effect(
+			`${rpc}: nothing of one reaches someone not in it, an agent acting for them, or a hosted bot`,
+			() =>
+				Effect.gen(function* () {
+					for (const as of [AS_CY, AS_CYS_AGENT, AS_MAX_FOR_BOB]) {
+						const { board } = world()
+						const before = board.pulse()
+						const api = yield* clientOf(board)
+						const got = yield* Effect.result(row.ask(api, as, board))
+						const answer = got._tag === "Success" ? got.success : got.failure
+						assert.deepStrictEqual(tells(answer), [], `${rpc} as ${JSON.stringify(as.headers)}`)
+						// and it changed nothing of it
+						const said = board.messages.thread("channel", "dm1")
+						assert.deepStrictEqual(
+							said.map((each) => `${each.id}:${each.body}:${each.archived}`),
+							[`said1:${SECRET} for @${CY}:false`, `said2:${SECRET} yes:false`],
+						)
+						assert.isFalse(board.channels.get("dm1")?.archived ?? true)
+						assert.isAtLeast(board.pulse(), before)
+					}
+					if (row.bobSees === true) {
+						const { board } = world()
+						const api = yield* clientOf(board)
+						const got = yield* Effect.result(row.ask(api, AS_BOB, board))
+						assert.strictEqual(got._tag, "Success")
+						assert.isNotEmpty(tells(got._tag === "Success" ? got.success : undefined))
+					}
+				}),
+		)
+	}
+
+	/** The reads that are no RPC, each asked of the board itself. */
+	const OTHER_READS: ReadonlyArray<
+		readonly [string, (board: Board, sql: ReturnType<typeof memory>) => object]
+	> = [
+		// the server's GET /api/files/:id
+		["the file bytes route", (board) => board.files.bytesOf("file1", person(CY, 20))],
+		["a session's mentions (CodeGet's discussed)", (board) => board.messages.naming("dm1", 20, CY)],
+		["the door's search", (board) => board.messages.find(SECRET, 50, CY)],
+		["the door's activity", (board) => board.changesSince(undefined, 1000, CY)],
+		["the room's seats and nudges", (board) => (board.channels.mayRead("dm1", CY) ? ["dm1"] : [])],
+		["Cy's inbox: mentioned, and not told", (board) => board.notices.inbox(CY)],
+		[
+			"a bot's mentions: none for what is said in one",
+			(_, sql) =>
+				rows(sql, Schema.Struct({ message: Schema.String }), "SELECT message FROM bot_mentions"),
+		],
+		[
+			"the history a person's own backup holds",
+			(board) =>
+				(board.backup(CY).tables["changes"] ?? []).filter((line) => line["type"] !== "person"),
+		],
+	]
+	for (const [name, read] of OTHER_READS) {
+		it(`${name}: nothing of one`, () => {
+			const { board, sql } = world()
+			let answer: object
+			try {
+				answer = read(board, sql)
+			} catch (error) {
+				if (!isRefused(error)) {
+					throw error
+				}
+				answer = error
+			}
+			assert.deepStrictEqual(tells(answer), [], name)
+		})
+	}
+
+	it("bob reads it all; the deployer's dump holds everything", () => {
+		const { board } = world()
+		assert.deepStrictEqual(
+			board.channels.list(BOB).map((each) => [each.id, each.direct, each.members]),
+			[
+				["dm1", true, [ADA, BOB]],
+				["general", false, []],
+			],
+		)
+		assert.lengthOf(board.messages.find(SECRET, 50, BOB), 2)
+		assert.isNotEmpty(tells(board.backup()))
+		assert.isNotEmpty(tells(board.backup(BOB)))
+		assert.deepStrictEqual(
+			board.notices.inbox(BOB).entries.map((each) => [each.subject, each.reason]),
+			[["dm1", "direct"]],
+		)
+	})
+
+	it("one for each set of people, fixed, and one's own is one's notes", () => {
+		const { board } = world()
+		const again = board.channels.start({ id: "dm9", with: [ADA] }, person(BOB, 30), "again")
+		assert.strictEqual(again.id, "dm1")
+		const mine = board.channels.start({ id: "own", with: [CY] }, person(CY, 31), "own")
+		assert.deepStrictEqual([mine.direct, mine.members], [true, [CY]])
+		assert.throws(() =>
+			board.channels.start({ id: "x", with: ["nobody@example.com"] }, person(ADA, 32), "x"),
+		)
+		assert.throws(() => board.channels.edit("dm1", "title", "dm1", "renamed", person(ADA, 33), "r"))
+		// a bot is never in one, nor starts one
+		const agent: Actor = { by: AGENT_OF_CY, kind: "agent", for: CY, door: "mcp", at: 34 }
+		assert.throws(() => board.channels.start({ id: "y", with: [BOB] }, agent, "y"))
+	})
+
+	it("someone removed from the workspace stays in it for the others, named as before", () => {
+		const { board } = world()
+		board.people.remove(BOB, person(ADA, 40))
+		assert.deepStrictEqual(board.channels.get("dm1")?.members, [ADA, BOB])
+		assert.lengthOf(board.messages.thread("channel", "dm1"), 2)
+		assert.isTrue(board.channels.mayRead("dm1", ADA))
+	})
+
+	it("a reaction, a read mark and a mute write no line of history: none is a record", () => {
+		const { board } = world()
+		const lines = board.changesSince(undefined, 1000, BOB).length
+		board.emoji.set("said2", "🎉", true, person(ADA, 50))
+		board.notices.seen("channel", "dm1", person(BOB, 52))
+		board.channels.mute("dm1", true, person(ADA, 53))
+		assert.strictEqual(board.changesSince(undefined, 1000, BOB).length, lines)
+		// and what is a record of one is held back by it, line by line (HISTORY_IN_A_DIRECT)
+		const types = (reader: string) => [
+			...new Set(board.changesSince(undefined, 1000, reader).map((line) => line.type)),
+		]
+		assert.includeMembers(types(BOB), ["channel", "message", "file"])
+		assert.deepStrictEqual(
+			types(CY).filter((type) => ["message", "file"].includes(type)),
+			[],
+		)
+		assert.notInclude(
+			board.changesSince(undefined, 1000, CY).map((line) => line.record),
+			"dm1",
+		)
+	})
+
+	it("no automation hears what is said in one: a message trigger fires for a channel, not for it", () => {
+		const { board } = world()
+		board.automations.create({ id: "a1", title: "On every message" }, person(BOB, 60), "a1")
+		const saved = board.automations.saveDraft(
+			"a1",
+			0,
+			{
+				trigger: { kind: "event", on: "message" },
+				start: "think",
+				steps: { think: { kind: "agent", prompt: "Read it.", next: null } },
+				bot: MAX,
+				budget: 200,
+			},
+			person(BOB, 61),
+			"d1",
+		)
+		board.automations.turnOn("a1", 1, saved.digest, {}, person(BOB, 62), "on")
+		board.messages.post(
+			{ id: "said3", homeType: "channel", home: "dm1", body: `${SECRET} again` },
+			person(BOB, 63),
+			"m3",
+		)
+		assert.deepStrictEqual(board.automations.runs("a1"), [])
+		board.messages.post(
+			{ id: "open1", homeType: "channel", home: "general", body: "hello" },
+			person(BOB, 64),
+			"m4",
+		)
+		assert.deepStrictEqual(
+			board.automations.runs("a1").map((run) => run.cause),
+			[{ kind: "event", type: "message", record: "open1", field: "created" }],
+		)
+	})
+
+	it("a hosted bot reads as itself, a person's own agent as the person", () => {
+		const { board } = world()
+		const at = 70
+		assert.strictEqual(board.readerOf({ by: MAX, kind: "agent", for: BOB, door: "mcp", at }), MAX)
+		assert.strictEqual(
+			board.readerOf({ by: AGENT_OF_CY, kind: "agent", for: CY, door: "mcp", at }),
+			CY,
+		)
+	})
+
+	it("the one rule is the SQL every read uses", () => {
+		const { sql } = world()
+		const readableBy = (reader: string) =>
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String }),
+				`SELECT id FROM channels WHERE ${readable.channel()} ORDER BY id`,
+				reader,
+			).map((row) => row.id)
+		assert.deepStrictEqual(
+			[readableBy(ADA), readableBy(BOB), readableBy(CY)],
+			[["dm1", "general"], ["dm1", "general"], ["general"]],
+		)
+	})
+})

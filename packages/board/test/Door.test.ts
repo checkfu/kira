@@ -2185,9 +2185,9 @@ describe("the door", () => {
 		assert.strictEqual(filed?.status, "backlog")
 		assert.isTrue(board.activity("issue", filed?.id ?? "").every((line) => line.outside))
 		// the mark is one row and no change: a second read adds nothing, and the next day starts clean
-		const changes = board.changesSince(undefined, 100).length
+		const changes = board.changesSince(undefined, 100, ADA).length
 		get({ key: "KIR-2" }, as(CLAUDE, at + 5))
-		assert.strictEqual(board.changesSince(undefined, 100).length, changes)
+		assert.strictEqual(board.changesSince(undefined, 100, ADA).length, changes)
 		assert.isUndefined(board.bots.marked(CLAUDE, at + DAY))
 		assert.isUndefined(as(CLAUDE, at + DAY).actor.outside)
 		// an untrusted agent is outside already, and is not marked for reading
@@ -2642,10 +2642,10 @@ describe("the door", () => {
 	it("seeing a thread or channel is a read mark: no change is written and the pulse stays", () => {
 		const { board } = door()
 		board.channels.create({ id: "c1", title: "general" }, person(ADA, 2), "c")
-		const [changes, pulse] = [board.changesSince(undefined, 100).length, board.pulse()]
+		const [changes, pulse] = [board.changesSince(undefined, 100, ADA).length, board.pulse()]
 		board.notices.seen("channel", "c1", person(ADA, 9))
 		assert.deepStrictEqual(
-			[board.changesSince(undefined, 100).length, board.pulse()],
+			[board.changesSince(undefined, 100, ADA).length, board.pulse()],
 			[changes, pulse],
 		)
 	})

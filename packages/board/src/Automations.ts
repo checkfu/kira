@@ -1,3 +1,4 @@
+import { readable } from "./Channels.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { Effect, Schema } from "effect"
 import { graphOf } from "./AutomationGraph.ts"
@@ -1415,6 +1416,19 @@ export const makeAutomations = (
 		 */
 		heard: (line: Line): ReadonlyArray<Admitted> => {
 			if (line.actor.by === AUTOMATIONS || !EVENT_TABLES.has(line.type)) {
+				return []
+			}
+			// what is said in a direct conversation is its members' alone: no automation hears it,
+			// nor is asked to look again because of it
+			if (
+				line.type === "message" &&
+				!any(
+					sql,
+					`SELECT 1 FROM messages WHERE id = ? AND ${readable.message()}`,
+					line.record,
+					AUTOMATIONS,
+				)
+			) {
 				return []
 			}
 			// a queue naming this type is asked again, at most once a minute

@@ -53,6 +53,8 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 	const via = notice.via === null ? "" : ` via ${notice.via}`
 	const said = {
 		mention: `${who}${via} mentioned you`,
+		// said in a direct conversation: to the people in it, so to you
+		direct: `${who}${via} wrote to you`,
 		assigned: `${who}${via} assigned it to you`,
 		regressed: "It came back after it was resolved",
 		automation_off: "It turned itself off",

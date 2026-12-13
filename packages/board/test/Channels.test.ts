@@ -51,6 +51,8 @@ describe("channels", () => {
 			project: null,
 			listener: null,
 			bridged: null,
+			direct: false,
+			members: [],
 			createdBy: ADA,
 			archived: false,
 			createdAt: 10,
@@ -99,7 +101,7 @@ describe("channels", () => {
 			[`Hello:${ADA}:${ADA}`, `Hi:${ADA}:${claude.by}`],
 		)
 		assert.deepStrictEqual(
-			made.search("hello", 5).messages.map((each) => each.homeTitle),
+			made.search("hello", 5, ADA).messages.map((each) => each.homeTitle),
 			["general"],
 		)
 		made.channels.edit("c1", "archived", false, true, bob(), "k3")
@@ -107,7 +109,7 @@ describe("channels", () => {
 			made.messages.post({ id: "m3", homeType: "channel", home: "c1", body: "Late" }, ada(), "k4"),
 		)
 		refused("Archived", () => made.messages.edit("m1", "body", "Hello", "Changed", ada(), "k5"))
-		assert.deepStrictEqual(made.search("hello", 5).messages, [])
+		assert.deepStrictEqual(made.search("hello", 5, ADA).messages, [])
 	})
 
 	it("a post is news to nobody but whom it mentions; a reply tells its thread", () => {

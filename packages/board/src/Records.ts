@@ -1,3 +1,4 @@
+import type { RecordTypeName } from "./Channels.ts"
 import { Schema } from "effect"
 import { batchKeys, importKeys } from "./Imports.ts"
 import { refusal } from "./Refused.ts"
@@ -17,8 +18,8 @@ import type { Line } from "./Notices.ts"
  * one column per field, named as the field.
  */
 export interface RecordType {
-	/** The type's name in `changes`: "issue". */
-	readonly name: string
+	/** The type's name in `changes`: "issue". Each has a row in HISTORY_IN_A_DIRECT. */
+	readonly name: RecordTypeName
 	readonly table: string
 	/** The fields a caller may change, each with what it accepts. */
 	readonly fields: { readonly [field: string]: Schema.Codec<Value> }
@@ -685,9 +686,14 @@ export const makeRecords = (
 			after: number | undefined,
 			take: number,
 			of?: { readonly by: string; readonly from: number; readonly until: number },
+			/** Lines the reader may not see, held back: a clause over \`changes\` with its binds. */
+			held?: { readonly where: string; readonly binds: ReadonlyArray<string> },
 		): ReadonlyArray<Change> => {
-			const where = of === undefined ? "" : "AND by = ? AND at >= ? AND at < ?"
-			const scope = of === undefined ? [] : [of.by, of.from, of.until]
+			const where = `${of === undefined ? "" : "AND by = ? AND at >= ? AND at < ?"} ${held === undefined ? "" : `AND ${held.where}`}`
+			const scope = [
+				...(of === undefined ? [] : [of.by, of.from, of.until]),
+				...(held?.binds ?? []),
+			]
 			return after === undefined
 				? rows(
 						sql,
