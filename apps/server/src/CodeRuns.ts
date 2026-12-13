@@ -1,4 +1,4 @@
-import { branchOf, runIn } from "@kira/board/CodeSessions"
+import { ASK_WAITS, branchOf, runIn } from "@kira/board/CodeSessions"
 import { cloneRoot, repoName, vaultsOf } from "@kira/board/Projects"
 import type { Board } from "@kira/board/Board"
 import type { CodeSession, CodeStanding } from "@kira/board/CodeSessions"
@@ -67,10 +67,12 @@ export type LookedBy = Pick<
  * from when its row last moved, and being asked about is not moving. A host that cannot be asked
  * changes nothing.
  *
- * A turn that rests on a yes (the host waits for someone to allow a tool) would wait for ever:
- * nothing in Kira gives that yes. It is stopped on the host, as its person's Stop would, and the
- * session rests from now; its page says why from the session's own events. If the host will not
- * take the stop, the session is kept as waiting, which it is, and asked about again.
+ * A turn that rests on a yes (the host waits for someone to allow a tool) waits for its person:
+ * the session is kept as waiting, which tells them it needs them, and they allow or deny it on its
+ * page (see the asks routes). Unanswered `ASK_WAITS` after it stopped, it is stopped on the host,
+ * as its person's Stop would, and the session rests from now; its page says why from the
+ * session's own events. If the host will not take the stop, the session is kept as waiting, which
+ * it is, and asked about again.
  */
 export const look = (
 	board: Board,
@@ -94,6 +96,10 @@ export const look = (
 			}
 			if (turn.turn !== "ready" || !turn.asks) {
 				return Effect.succeed(stands(standingOf(turn)))
+			}
+			// its person may still answer: it waits for them, and is stopped only once its time is up
+			if (now < since + ASK_WAITS) {
+				return Effect.succeed(stands("waiting"))
 			}
 			return Effect.gen(function* () {
 				// what it wanted the yes for, if the host can say: the stop does not wait on it
