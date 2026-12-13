@@ -1,0 +1,71 @@
+import type { BotWatch } from "@kira/board/BotWatches"
+import { Refused } from "@kira/board/Refused"
+import { Effect } from "effect"
+import { Command } from "effect/ui"
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { describe, it } from "vitest"
+import { Watches } from "../src/bots/Watches.ts"
+import { AddBotWatch, PauseBotWatch } from "../src/Kira.ts"
+
+// What a bot does when someone says something, on its page: set with a phrase and what to do.
+
+const MAX = `agent_${"d".repeat(32)}`
+const WATCH = `watch_${"1".repeat(32)}`
+
+const watch: BotWatch = {
+	id: WATCH,
+	bot: MAX,
+	person: "bea@example.com",
+	prompt: "Look into it.",
+	phrase: "outage",
+	paused: false,
+	lastChat: null,
+	runs: 0,
+	createdAt: 1,
+}
+
+/** What an ask comes back with is left aside: a scene matches it by its arguments. */
+const asked = Command.match({ onSuccess: () => "done", onFailure: () => "failed" })
+
+const set = HtmlLocator.role("button", { name: "Set watch" })
+
+describe("a bot's watches on its page", () => {
+	it("sets one once it has a phrase and what to do, and says why when it can't", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
+					s.loaded("watches", [])
+						.expect(set)
+						.toBeDisabled()
+						.type(HtmlLocator.label("When a message says"), "outage")
+						.type(HtmlLocator.label("What to do"), "Look into it.")
+						.click(set)
+						.expectExact(
+							AddBotWatch.make({ bot: MAX, prompt: "Look into it.", phrase: "outage" }).pipe(asked),
+						)
+						.fail(AddBotWatch, new Refused({ tag: "BadInput", message: "A bot keeps at most 10." }))
+						.expect(Locator.text("A bot keeps at most 10."))
+						.toExist()
+				}),
+			),
+		)
+	})
+
+	it("lists each with its phrase, and pauses it when asked", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
+					s.loaded("watches", [watch])
+						.expect(Locator.text('When a message says "outage"'))
+						.toExist()
+						.click(HtmlLocator.role("button", { name: "Pause" }))
+						.expectExact(PauseBotWatch.make({ id: WATCH, paused: true }).pipe(asked))
+						.fail(PauseBotWatch, new Refused({ tag: "Unavailable", message: "Not now." }))
+						.expect(Locator.text("Not now."))
+						.toExist()
+				}),
+			),
+		)
+	})
+})
