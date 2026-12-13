@@ -17,6 +17,7 @@ import type { DragPoint } from "../ui/uicontext/components/canvas/Drag.ts"
 import { edgesSnapped, linesOf, snapped } from "./Snap.ts"
 import { computedOf } from "./Computed.ts"
 import { distances } from "./Measure.ts"
+import { turnOf } from "./Turn.ts"
 import { pointMessages, PointTrack } from "./PathEdit.ts"
 import type { PointsShown } from "./PathEdit.ts"
 import type { Measure } from "./Measure.ts"
@@ -51,6 +52,13 @@ export const GuideLine = Schema.Struct({
 	y2: Schema.Finite,
 })
 
+/** How the selected layer lies in its box: its own size before any turn, and its turn in all. */
+export const Lie = Schema.Struct({
+	width: Schema.Finite,
+	height: Schema.Finite,
+	turn: Schema.Finite,
+})
+
 export const stageMessages = {
 	/** a press on a layer, or on the empty canvas (null) */
 	PressedLayer: { layer: Schema.NullOr(Schema.String), shift: Schema.Boolean },
@@ -70,7 +78,7 @@ export const stageMessages = {
 		alt: Schema.Boolean,
 	},
 	/** where the selected layer is on the stage, in the stage's own pixels; null when it is not drawn */
-	Measured: { box: Schema.NullOr(Box) },
+	Measured: { box: Schema.NullOr(Box), lie: Schema.NullOr(Lie) },
 	/** what the selected layer is drawn with, for the properties the inspector shows */
 	Computed: { values: Schema.Record(Schema.String, Schema.String) },
 	/** where each layer picked beside the selected one is, in the stage's own pixels */
@@ -297,6 +305,28 @@ const resizeMount = (name: string, edge: Edge) =>
 const DragRight = resizeMount("DesignStage.DragRight", "right")
 const DragBottom = resizeMount("DesignStage.DragBottom", "bottom")
 const DragCorner = resizeMount("DesignStage.DragCorner", "corner")
+/** How a layer lies on the stage: its size before any turn, and its turn with its frames'. */
+const lieOf = (stage: Element, element: Element) => {
+	const zoom = Number(stage.getAttribute("data-zoom") ?? "1") || 1
+	let turn = 0
+	for (
+		let each: Element | null = element;
+		each !== null && each !== stage;
+		each = each.parentElement
+	) {
+		turn += turnOf(getComputedStyle(each).rotate)
+	}
+	const rect = element.getBoundingClientRect()
+	const own = isHtml(element)
+		? { width: element.offsetWidth * zoom, height: element.offsetHeight * zoom }
+		: { width: rect.width, height: rect.height }
+	return {
+		width: Math.round(own.width * 100) / 100,
+		height: Math.round(own.height * 100) / 100,
+		turn,
+	}
+}
+
 const DragTurn = dragMount("DesignStage.DragTurn", (point: DragPoint) =>
 	StageMessage.Turned({ phase: point.phase, dx: point.dx, dy: point.dy, shift: point.shift }),
 )
@@ -326,6 +356,8 @@ const POINT_GAP = 60
 
 const escaped = (text: string) =>
 	text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+
+const isHtml = (element: Element): element is HTMLElement => "offsetWidth" in element
 
 const isElement = (target: EventTarget | null): target is Element =>
 	target !== null && "closest" in target
@@ -739,10 +771,11 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 									width: Math.round(rect.width),
 									height: Math.round(rect.height),
 								}
-					const said = JSON.stringify(box)
+					const lie = element === null || element === undefined ? null : lieOf(node, element)
+					const said = JSON.stringify([box, lie])
 					if (said !== last) {
 						last = said
-						offer(StageMessage.Measured({ box }))
+						offer(StageMessage.Measured({ box, lie }))
 					}
 					const values =
 						element === null || element === undefined ? {} : computedOf(getComputedStyle(element))

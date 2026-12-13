@@ -246,7 +246,11 @@ describe("a design file's page", () => {
 			yield* page
 				.expect(HtmlLocator.role("menuitem", { name: "Save as HTML" }))
 				.toHaveAttribute("aria-disabled", "true")
-			yield* page.mounted(Track, { _tag: "Measured", box: { x: 0, y: 0, width: 120, height: 40 } })
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 0, y: 0, width: 120, height: 40 },
+				lie: { width: 120, height: 40, turn: 0 },
+			})
 			yield* page.expect(HtmlLocator.role("menuitem", { name: "Save as SVG" })).toExist()
 			yield* page
 				.expect(

@@ -7,6 +7,8 @@ import { Mount } from "effect/ui"
 import { lookOf, viewBoxOf } from "./Drawing.ts"
 import { pathOf } from "./Pen.ts"
 import type { PenPoint } from "./Pen.ts"
+import { onStage } from "./Turn.ts"
+import type { Lie } from "./Turn.ts"
 
 const NUMBER = String.raw`-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?`
 const STEP = new RegExp(String.raw`([MLCZ])((?:\s*,?\s*${NUMBER})*)`, "giu")
@@ -137,25 +139,38 @@ export const pointsShown = (
 			readonly width: number
 			readonly height: number
 		} | null
+		readonly lie: Lie | null
 	},
 	layers: ReadonlyArray<{ readonly id: string; readonly content: string }>,
 ): PointsShown | null => {
 	const editing = model.pathPoints
 	const layer = layers.find((each) => each.id === editing?.layer)
 	const read = layer === undefined ? undefined : pathIn(layer.content)
-	const box = model.box
-	if (editing === null || editing.layer !== model.selected || read === undefined || box === null) {
+	const { box, lie } = model
+	if (
+		editing === null ||
+		editing.layer !== model.selected ||
+		read === undefined ||
+		box === null ||
+		lie === null
+	) {
 		return null
 	}
-	const across = box.width / read.box.width
-	const down = box.height / read.box.height
-	const onStage = editing.points.map((point) => ({
-		x: box.x + (point.x - read.box.x) * across,
-		y: box.y + (point.y - read.box.y) * down,
-		hx: point.hx * across,
-		hy: point.hy * down,
-	}))
-	return { path: pathOf(onStage, editing.closed), points: onStage.map(({ x, y }) => ({ x, y })) }
+	// from the drawing's middle along its own sides, then turned as it is drawn
+	const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+	const across = lie.width / read.box.width
+	const down = lie.height / read.box.height
+	const shown = editing.points.map((point) => {
+		const at = onStage(
+			lie,
+			middle,
+			(point.x - read.box.x - read.box.width / 2) * across,
+			(point.y - read.box.y - read.box.height / 2) * down,
+		)
+		const handle = onStage(lie, { x: 0, y: 0 }, point.hx * across, point.hy * down)
+		return { ...at, hx: handle.x, hy: handle.y }
+	})
+	return { path: pathOf(shown, editing.closed), points: shown.map(({ x, y }) => ({ x, y })) }
 }
 
 /** What moving points tells the page: a point pressed, the pointer since then, in the stage's pixels. */
