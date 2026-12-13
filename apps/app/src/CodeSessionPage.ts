@@ -39,6 +39,7 @@ import type { Failure } from "./kira/Client.ts"
 import { codeFromIssueHref, codeHref, issueHref, projectHref } from "./routes.ts"
 import { issueKey } from "./Issue.ts"
 import { prefixShown } from "./kira/Selectors.ts"
+import { CodeTerminalPage } from "./CodeTerminalPage.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
@@ -59,7 +60,7 @@ import { endedSentence, lifeWords } from "./CodeRows.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // One Code session run on the agents' host: each message you sent and what the agent did with it,
-// live, with a composer under it.
+// live, with a composer under it. A session on a machine is its terminal (CodeTerminalPage).
 
 /**
  * Where a session's start stands, as the page shows it: it has its run, it could not get one, it
@@ -544,15 +545,9 @@ export const CodeSessionPage = Html.component({
 					),
 				)
 			}
-			// one from when sessions ran in a terminal on a person's own machine: nothing of it is kept here
+			// a session on a person's machine is its terminal, not a conversation
 			if (card !== undefined && card.machine !== null) {
-				return h.div.attrs(sx(styles.unread)).children(
-					EmptyState(h, {
-						title: "This session ran on a machine of its person's",
-						hint: "Sessions run on the agents' host now. What this one did stayed on that machine.",
-						actions: ButtonLink(h, codeHref(), { size: "sm" }).children("Start a new session"),
-					}),
-				)
+				return CodeTerminalPage(h, { key: `terminal:${card.id}`, props: { id: card.id } })
 			}
 			const project =
 				card?.project === null || card === undefined

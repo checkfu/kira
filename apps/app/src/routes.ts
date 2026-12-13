@@ -87,6 +87,7 @@ export const AppRoute = Route.union(
 			params: { id: Schema.String },
 			search: { thread: Schema.optional(Schema.String) },
 		}),
+		CodeMachines: Route.make("/code/machines"),
 		/** The open pull requests waiting on a person. */
 		CodeReviews: Route.make("/code/reviews"),
 		// errors from the team's own Workers, and one kind of them
@@ -193,6 +194,7 @@ export const channelHref = (id: string, thread?: string) =>
 export const channelAtHref = (id: string, message: string) =>
 	`${channelHref(id, message)}#${messageAnchor(message)}`
 
+export const codeMachinesHref = () => AppRoute.print(AppRoute.CodeMachines())
 export const codeReviewsHref = () => AppRoute.print(AppRoute.CodeReviews())
 export const errorsHref = () => AppRoute.print(AppRoute.Errors())
 export const deploysHref = () => AppRoute.print(AppRoute.Deploys())
@@ -204,6 +206,7 @@ export const automationHref = (id: string) =>
 export const errorHref = (id: string) => AppRoute.print(AppRoute.Error({ params: { id } }))
 
 /** A machine on the machines page: an address to link and to talk about. */
+export const machineHref = (id: string) => `${codeMachinesHref()}#${id}`
 
 export const codeSessionHref = (id: string) =>
 	AppRoute.print(AppRoute.CodeSession({ params: { id } }))
