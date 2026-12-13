@@ -378,12 +378,14 @@ type ViewportEvent = CanvasViewportEvents
 export const canEdit = (props: CanvasViewportProps) => (props.can ?? ["edit", "comment"]).includes("edit") && (props.mode ?? "design") !== "inspect"
 export const canComment = (props: CanvasViewportProps) => (props.can ?? ["edit", "comment"]).includes("comment")
 
-const toolKeys: Record<string, CanvasTool> = {
-	v: "select", h: "hand", f: "frame", a: "frame", r: "rect", o: "ellipse", l: "line", "shift+l": "arrow", t: "text", s: "sticky",
+const sharedToolKeys: Record<string, CanvasTool> = {
+	v: "select", h: "hand", f: "frame", r: "rect", o: "ellipse", l: "line", "shift+l": "arrow", t: "text", s: "sticky",
 	p: "pen", "shift+p": "highlighter", e: "eraser", c: "comment", k: "laser",
 }
-/** On a design canvas P is the vector pen and Shift+P the pencil; a whiteboard has no vector pen. */
-const designToolKeys: Record<string, CanvasTool> = { ...toolKeys, p: "path", "shift+p": "pen" }
+/** On a whiteboard the letters people know from drawing boards: A an arrow, D a diamond, N a note. */
+const toolKeys: Record<string, CanvasTool> = { ...sharedToolKeys, a: "arrow", d: "diamond", n: "sticky" }
+/** On a design canvas A is a frame, P the vector pen and Shift+P the pencil; a whiteboard has no vector pen. */
+const designToolKeys: Record<string, CanvasTool> = { ...sharedToolKeys, a: "frame", p: "path", "shift+p": "pen" }
 const keysFor = (props: CanvasViewportProps) => (props.sketch === undefined ? designToolKeys : toolKeys)
 const editTools: ReadonlySet<CanvasTool> = new Set(["frame", "rect", "ellipse", "diamond", "image", "line", "arrow", "text", "sticky", "pen", "highlighter", "eraser", "path"])
 const alignKeys: Record<string, AlignEdge> = { "alt+a": "left", "alt+d": "right", "alt+h": "hcenter", "alt+w": "top", "alt+s": "bottom", "alt+v": "vcenter" }
