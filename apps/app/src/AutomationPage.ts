@@ -3,6 +3,7 @@ import { AskedSaid, BUSY, ended, IDLE, withoutFailure } from "./Asked.ts"
 import type { AutomationVersion, Cause, Definition, Step, Trigger } from "@kira/board/Automations"
 import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
 import {
+	an,
 	Backlog,
 	Definition as DefinitionSchema,
 	RETRY,
@@ -171,15 +172,34 @@ export const cronWords = (cron: string): string => {
 	return `on the cron schedule ${cron.trim()}`
 }
 
-/** How a trigger reads, after "Starts:". */
-const triggerWords = (trigger: Trigger): string => {
+/** A value an event trigger compares a field with, as a person reads it. */
+const valueWords = (value: string | number | boolean | null): string =>
+	value === null
+		? "empty"
+		: typeof value === "string"
+			? `"${value}"`
+			: value === true
+				? "yes"
+				: value === false
+					? "no"
+					: String(value)
+
+/**
+ * How a trigger reads, after "Starts:": every condition it holds, so a person reads what it waits
+ * for. An event trigger starts on any change to a record of its type, not only a new one.
+ */
+export const triggerWords = (trigger: Trigger): string => {
 	switch (trigger.kind) {
 		case "manual":
 			return "Run by hand"
 		case "schedule":
 			return `${cronWords(trigger.cron)} (${trigger.timezone})`
 		case "event":
-			return `When a ${trigger.on} changes${trigger.project === undefined ? "" : " in a project"}`
+			return `When ${an(trigger.on)} is added or changes${trigger.project === undefined ? "" : " in a project"}${
+				Object.keys(trigger.fields ?? {}).length === 0
+					? ""
+					: `, and its ${listed(Object.entries(trigger.fields ?? {}).map(([field, value]) => `${field} is ${valueWords(value)}`))}`
+			}`
 		case "webhook":
 			return "When its webhook is called"
 		case "email":
@@ -214,13 +234,25 @@ export const causeWords = (cause: Cause): string => {
 	}
 }
 
-/** A step in a few words: what it does, as far as one line shows. */
-const stepWords = (step: Step): string => {
+/** What a tool step sends, in a line: each value it names, nested ones too, by their names. */
+const inputWords = (input: Schema.Json): string =>
+	typeof input === "object" && input !== null && !Array.isArray(input)
+		? Object.entries(input)
+				.map(([name, value]) =>
+					typeof value === "object" && value !== null && !Array.isArray(value)
+						? inputWords(value)
+						: `${name} ${typeof value === "string" ? value : JSON.stringify(value)}`,
+				)
+				.join(", ")
+		: JSON.stringify(input)
+
+/** A step in a few words: what it does and where, as far as one line shows. */
+export const stepWords = (step: Step): string => {
 	switch (step.kind) {
 		case "agent":
 			return step.prompt
 		case "tool":
-			return `${step.connection ?? "a connection filled in at run time"} · ${step.tool ?? "a tool filled in at run time"}`
+			return `${step.connection ?? "a connection filled in at run time"} · ${step.tool ?? "a tool filled in at run time"} · ${inputWords(step.input)}`
 		case "web":
 			return `${step.method} ${step.url}`
 		case "code":
@@ -594,6 +626,8 @@ export const AutomationPage = Html.component({
 				h,
 				{ width: "reading", style: styles.column },
 				h.p.attrs(sx(styles.state)).children(stateOf(automation)),
+				// SEEN: one the host refused turned itself off at once, and the page said only "Off"
+				detail.offWhy !== null && InlineNotice(h, { tone: "danger", text: detail.offWhy }),
 				thinks &&
 					(automation.on || draft !== undefined) &&
 					h.p

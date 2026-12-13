@@ -1,6 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { APPROVAL_LASTS } from "../src/Approvals.ts"
-import { TRIGGER_KEPT, WAITING_MOST } from "../src/Automations.ts"
+import { NO_APPS, TRIGGER_KEPT, WAITING_MOST } from "../src/Automations.ts"
 import type { Definition } from "../src/Automations.ts"
 import { actorOf } from "../src/Bots.ts"
 import { makeDoor } from "../src/Door.ts"
@@ -112,6 +112,50 @@ describe("automations", () => {
 			[
 				[2, 300, BOT],
 				[1, 200, ADA],
+			],
+		)
+	})
+
+	// SEEN: a bot's plain-words draft posted with a tool step and waited for a label an issue
+	// doesn't keep as a field; both were offered to turn on, and neither could ever work
+	it("says a tool step can't run, and an event field a record doesn't have never starts it", () => {
+		const made = board()
+		const saved = made.automations.saveDraft(
+			"a1",
+			0,
+			{
+				...morning,
+				trigger: {
+					kind: "event",
+					on: "issue",
+					fields: { labels: "bug", status: "todo", colour: "red" },
+				},
+				start: "post",
+				steps: {
+					post: {
+						kind: "tool",
+						connection: "kira",
+						tool: "act",
+						input: { command: "MessagePost" },
+						next: null,
+					},
+				},
+			},
+			ada(11),
+			"d1",
+		)
+		assert.deepStrictEqual(
+			saved.problems.map((problem) => [problem.step, problem.why]),
+			[
+				[
+					null,
+					"Its trigger compares labels with one value, but an issue keeps a list there, so it never starts. A condition over a list can't be said yet.",
+				],
+				[
+					null,
+					"Its trigger asks for colour, which isn't a field an issue has, so it never starts.",
+				],
+				["post", `A tool step calls a connected app: ${NO_APPS}`],
 			],
 		)
 	})
@@ -569,6 +613,16 @@ describe("running on Checkfu", () => {
 		)
 		assert.strictEqual(made.automations.get("a1")?.on, false)
 		assert.strictEqual(made.automations.run("a1.1")?.endedHow, "stopped")
+		// the page says why it is off: what it told its person
+		assert.match(
+			made.automations.offWhy("a1") ?? "",
+			/^It turned itself off\. Checkfu cannot run it: x: /u,
+		)
+		// once a person turns it on and off again, it is theirs to say
+		made.automations.turnOn("a1", 1, saved.digest, {}, ada(30), "on2")
+		assert.strictEqual(made.automations.offWhy("a1"), null)
+		made.automations.turnOff("a1", ada(31), "off2")
+		assert.strictEqual(made.automations.offWhy("a1"), null)
 	})
 })
 
