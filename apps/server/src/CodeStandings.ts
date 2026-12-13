@@ -1,0 +1,94 @@
+import type { Board } from "@kira/board/Board"
+import { liveRunIn } from "@kira/board/CodeSessions"
+import type { CodeLife, CodeSession } from "@kira/board/CodeSessions"
+import * as Effect from "effect/Effect"
+import type { Checkfu } from "./Checkfu.ts"
+import { look } from "./CodeRuns.ts"
+import type { Clock } from "./Scheduler.ts"
+
+/** How long between two looks at a run whose agent is at work, or not yet seen to stand any way. */
+export const LOOK_AT_WORK_EVERY = 60_000
+/** How long between two looks at a run that rests or waits on its person: it moves only when someone says something. */
+export const LOOK_AT_REST_EVERY = 5 * 60_000
+/** How many runs one ring asks the host about. */
+export const STANDINGS_A_RING = 20
+/** The most live sessions read at once to find the next one due. */
+const LIVE_READ = 500
+
+const every = (life: CodeLife): number =>
+	life._tag === "Idle" || life._tag === "Waiting" ? LOOK_AT_REST_EVERY : LOOK_AT_WORK_EVERY
+
+/**
+ * The clock that keeps how each live session stands with nobody watching. A page that follows a
+ * session's feed keeps its standing as events come; with none open, the board would go on saying
+ * what it last heard until the run's deadline, an hour on. So each live run is asked about on the
+ * host: every minute while its agent is at work, every five while it rests or waits. One the host
+ * says ended is finished, one it no longer has failed, and neither is asked about again. With no
+ * live session the clock wants nothing, and the alarm is not set for it.
+ *
+ * When each was last asked about is kept here, in memory: it is when we asked, not a fact about
+ * the session. A session whose row moved since (a page saw it change) counts from then. After a
+ * restart nothing is remembered and every live session is due, but a ring still asks about
+ * `STANDINGS_A_RING` at most, the longest unmoved first.
+ *
+ * It never ends a run: deadlines are the deadline clock's. `told` runs after any of them changed.
+ */
+export const makeCodeStandings = (
+	board: Board,
+	checkfu: Pick<Checkfu, "latest"> | undefined,
+	told: Effect.Effect<void>,
+): ReadonlyArray<Clock> => {
+	if (checkfu === undefined) {
+		return []
+	}
+	const asked = new Map<string, number>()
+	const dueAt = (session: CodeSession): number =>
+		Math.max(asked.get(session.id) ?? 0, session.updatedAt) + every(session.life)
+	const live = () => {
+		const sessions = board.code.live(LIVE_READ)
+		// one that is over is forgotten
+		const ids = new Set(sessions.map((session) => session.id))
+		for (const id of asked.keys()) {
+			if (!ids.has(id)) {
+				asked.delete(id)
+			}
+		}
+		return sessions
+	}
+	const standings: Clock = {
+		name: "code standings",
+		nextDue: () =>
+			Effect.sync(() =>
+				live().reduce<number | null>(
+					(soonest, session) =>
+						soonest === null ? dueAt(session) : Math.min(soonest, dueAt(session)),
+					null,
+				),
+			),
+		tend: (now) =>
+			Effect.forEach(
+				live()
+					.filter((session) => dueAt(session) <= now)
+					.slice(0, STANDINGS_A_RING),
+				(session) => {
+					const run = liveRunIn(session.life)
+					if (run === null) {
+						return Effect.succeed(false)
+					}
+					const before = session.life._tag
+					return look(board, checkfu, session, run, now).pipe(
+						Effect.map((looked) => {
+							// a host that could not be asked is asked again when the clock next rings
+							if (looked._tag === "Down") {
+								return false
+							}
+							asked.set(session.id, now)
+							return board.code.get(session.id)?.life._tag !== before
+						}),
+					)
+				},
+				{ concurrency: 4 },
+			).pipe(Effect.flatMap((changed) => (changed.some(Boolean) ? told : Effect.void))),
+	}
+	return [standings]
+}
