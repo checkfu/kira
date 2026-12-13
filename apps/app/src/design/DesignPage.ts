@@ -57,6 +57,7 @@ import { ThreadPanel } from "../ThreadPanel.ts"
 import { familyOf, fontKindOf, fontsOf } from "./Fonts.ts"
 import { Inspector, shared } from "./Inspector.ts"
 import { treeDrag } from "./LayerTree.ts"
+import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { arranged, Box, FIRST_VIEW, scrolled, Stage, stageMessages } from "./Stage.ts"
 import type { Layer } from "./Stage.ts"
 import {
@@ -244,6 +245,8 @@ const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedZoom: { direction: Schema.Literals([1, -1, 0]) },
 	/** add a layer of this kind where the selection says */
 	ClickedAdd: { kind: Kind },
+	/** a tool's letter, pressed with focus anywhere but in a field */
+	PressedTool: { kind: Kind },
 	Added: { layer: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	/** a picture was chosen to put in the selected frame */
 	PickedImage: { name: Schema.String, type: Schema.String, uri: Schema.String },
@@ -446,6 +449,14 @@ const storedAs = <A>(
 		}),
 	)
 
+/** The tools' letters, as the shortcuts list names them (Keys.ts). */
+const TOOL_KEYS = [
+	{ key: "f", kind: "frame" },
+	{ key: "t", kind: "text" },
+	{ key: "r", kind: "box" },
+	{ key: "o", kind: "ellipse" },
+] as const
+
 /** What a refused change says. */
 const REFUSED = new Map([
 	["BadImage", "That file isn't attached to this design."],
@@ -547,6 +558,10 @@ export const DesignPage = Html.component({
 }).make({
 	// this page is on the design for as long as it shows it, and hears who else is
 	subscriptions: ($) => [
+		// the tools by their letters, as the page's keys: a field typed in keeps them
+		pageKeys(
+			TOOL_KEYS.map(({ key, kind }) => ({ key, message: DesignPageMessage.PressedTool({ kind }) })),
+		),
 		Subscription.make("points", $.props.id, () =>
 			Stream.unwrap(
 				Effect.map(Effect.service(Presence), (presence) => presence.points($.props.id)),
@@ -1142,6 +1157,11 @@ export const DesignPage = Html.component({
 			},
 			ScrolledWheel: (wheel) => $.evolve({ camera: scrolled($.model.camera, wheel) }),
 			ClickedZoom: ({ direction }) => zoom(direction),
+			// as the toolbar offers them: a frame on a page; a text, rectangle or ellipse in a frame
+			PressedTool: ({ kind }) =>
+				readFile($.queries)?.archived === true || (kind !== "frame" && selected === undefined)
+					? $.model
+					: addLayer(kind),
 			PressedStageKey: (pressed) => {
 				switch (actionOf(pressed)) {
 					case "group":
@@ -1184,21 +1204,12 @@ export const DesignPage = Html.component({
 						return fit(true)
 					case "fitSelected":
 						return fit(false)
-					// as the toolbar offers them: a frame on a page, a text or a rectangle in a frame
+					// the tools' letters are the page's (PressedTool), answered wherever focus is
 					case "addFrame":
-						return readFile($.queries)?.archived === true ? $.model : addLayer("frame")
 					case "addText":
-						return selected === undefined || readFile($.queries)?.archived === true
-							? $.model
-							: addLayer("text")
 					case "addBox":
-						return selected === undefined || readFile($.queries)?.archived === true
-							? $.model
-							: addLayer("box")
 					case "addEllipse":
-						return selected === undefined || readFile($.queries)?.archived === true
-							? $.model
-							: addLayer("ellipse")
+						return $.model
 					case undefined:
 						return $.model
 				}
