@@ -131,6 +131,32 @@ describe("an answer from the version before", () => {
 		)
 	})
 
+	it("reads a coding session's own notice as any row: its kind and reason are words, its path where it opens", () => {
+		// what a board with session notices answers, read by the schema a page from before holds:
+		// the kind of subject and the reason are open strings there, and the path says where to go
+		const notice = Schema.decodeSync(InboxNotice)({
+			kind: "notice",
+			id: 2,
+			subjectType: "code_session",
+			subject: "code_h1",
+			title: "Fix login",
+			number: null,
+			state: "unread",
+			reason: "session",
+			count: 1,
+			by: "code",
+			via: null,
+			at: 1,
+			excerpt: "Finished.",
+			message: null,
+			path: "/code/code_h1",
+		})
+		assert.deepStrictEqual(
+			[notice.subjectType, notice.reason, notice.excerpt, notice.path],
+			["code_session", "session", "Finished.", "/code/code_h1"],
+		)
+	})
+
 	it("reads whether automations are paused from before it said who paused them", () => {
 		assert.deepStrictEqual(Schema.decodeSync(PauseShown)({ paused: true }), {
 			paused: true,

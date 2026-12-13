@@ -32,5 +32,25 @@ describe("a notice from a newer version", () => {
 			whatHappened({ ...notice, subjectType: "bot", reason: "bot_said" }, "Max"),
 			"Max answered on its own · 2 new",
 		)
+		// a coding session says what happened in its own words
+		assert.strictEqual(
+			whatHappened(
+				{
+					...notice,
+					subjectType: "code_session",
+					reason: "session",
+					excerpt: "Finished.",
+					count: 1,
+				},
+				"code",
+			),
+			"Finished.",
+		)
+		// a coding session's notice, on a page from before it knew them: general words, and its
+		// row's detail carries what the session said
+		assert.strictEqual(
+			whatHappened({ ...notice, subjectType: "code_session", reason: "from_later" }, "code"),
+			"code did something there · 2 new",
+		)
 	})
 })

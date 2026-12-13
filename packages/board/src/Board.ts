@@ -10,7 +10,18 @@ import { makeHostedBots } from "./HostedBots.ts"
 import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
 import { makePullRequests } from "./PullRequests.ts"
 import { codeSessionType, makeCodeSessions } from "./CodeSessions.ts"
-import type { CodeSession, EndedWhy, NewHostedSession } from "./CodeSessions.ts"
+import type {
+	CodeSession,
+	CodeSessionField,
+	CodeStanding,
+	CodeStartFailed,
+	CodeState,
+	EndedWhy,
+	HostedStartFailed,
+	NewHostedSession,
+} from "./CodeSessions.ts"
+import { standOf, TOLD_WORDS, toldOf } from "./CodeTold.ts"
+import type { Doer } from "./CodeTold.ts"
 import { linkType, makeLinks } from "./Links.ts"
 import { makeMachines } from "./Machines.ts"
 import { makeApprovals } from "./Approvals.ts"
@@ -469,6 +480,32 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			)
 		}
 	}
+	/**
+	 * A change to how a session stands, and its person told of it in the same write when they
+	 * should hear (CodeTold.ts): it rests with something to read, needs them, or is over. One
+	 * notice per session, a cause per time; a change that changes nothing tells nobody.
+	 */
+	const telling = (id: string, at: number, by: Doer, change: () => CodeSession): CodeSession =>
+		sql.atomically(() => {
+			const was = code.get(id)
+			const now = change()
+			if (was === undefined) {
+				return now
+			}
+			const told = toldOf(standOf(was.life, was.endedWhy), standOf(now.life, now.endedWhy), by)
+			if (told !== null) {
+				notices.fromCode(
+					{
+						person: now.owner,
+						session: id,
+						said: TOLD_WORDS[told],
+						key: `code:${id}:${told}:${at}`,
+					},
+					at,
+				)
+			}
+			return now
+		})
 	const pullRequests = makePullRequests(sql, {
 		// one read of the standing projects that have a repository, matched on owner/name
 		projectsOn: (repo) =>
@@ -564,11 +601,46 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			finished: (id: string, at: number, why: EndedWhy): CodeSession =>
 				sql.atomically(() => {
 					const was = code.get(id)
-					const ended = code.finished(id, at, why)
+					// its person ended it themselves when it was stopped: the rule is CodeTold's
+					const ended = telling(id, at, "host", () => code.finished(id, at, why))
 					if (was?.life._tag !== "Ended" && ended.life._tag === "Ended") {
 						sessionEnded(ended, at)
 					}
 					return ended
+				}),
+			/**
+			 * How a hosted session's agent stands (see CodeSessions.ts), and its person told when it
+			 * came to rest or needs them. `by` is whose doing it was: one its person stopped on its
+			 * page rests by their own hand, and they are not told of it.
+			 */
+			stood: (id: string, standing: CodeStanding, at: number, by: Doer = "host"): CodeSession =>
+				telling(id, at, by, () => code.stood(id, standing, at)),
+			/** A machine's word on its session (see CodeSessions.ts), and its person told as above. */
+			told: (
+				id: string,
+				state: CodeState,
+				actor: Actor,
+				at: number,
+				why?: CodeStartFailed,
+			): CodeSession => telling(id, at, "host", () => code.told(id, state, actor, at, why)),
+			/** Its run did not start (see CodeSessions.ts), and its person told. */
+			fail: (id: string, failure: HostedStartFailed, actor: Actor, key: string): CodeSession =>
+				telling(id, actor.at, "host", () => code.fail(id, failure, actor, key)),
+			/** An edit (see CodeSessions.ts); one its person looked over has told them what it had to. */
+			edit: (
+				id: string,
+				field: CodeSessionField,
+				was: Value,
+				to: Value,
+				actor: Actor,
+				key: string,
+			): CodeSession =>
+				sql.atomically(() => {
+					const edited = code.edit(id, field, was, to, actor, key)
+					if (field === "reviewed" && to === true) {
+						notices.codeLookedOver(edited.owner, id)
+					}
+					return edited
 				}),
 			/** What a session on this issue is told of it, as the board stands now; see CodeIssue.ts. */
 			issueBrief: (issue: string, startedBy: string) => {
