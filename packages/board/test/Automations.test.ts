@@ -685,6 +685,35 @@ describe("automations", () => {
 				)
 			})
 
+			it("starts one run for an issue filed with the label, its body naming it, and none for one filed without", () => {
+				const made = board()
+				made.labels.create({ id: "l_bug", name: "Bug", color: "red" }, ada(3), "l1")
+				const saved = made.automations.saveDraft(
+					"a1",
+					0,
+					{ ...morning, trigger: { kind: "event", on: "issue", when: created, conditions: BUG } },
+					ada(11),
+					"d1",
+				)
+				assert.deepStrictEqual(saved.problems, [])
+				made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
+				made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+				made.issues.file({ id: "n0", title: "Idea" }, ada(19), "n0")
+				made.issues.file({ id: "n1", title: "Crash", labels: ["l_bug"] }, ada(20), "n1")
+				const started = made.automations.work().start
+				assert.strictEqual(started.length, 1)
+				const body: unknown = JSON.parse(started[0]?.input ?? "{}")
+				assert.deepInclude(body, {
+					type: "issue",
+					change: "created",
+					id: "n1",
+					title: "Crash",
+					key: "KIR-2",
+					labels: ["Bug"],
+				})
+				assert.strictEqual(made.automations.runs("a1").length, 1)
+			})
+
 			// SEEN: a reply posted as {"text":"…"}, the drafting step's whole output
 			it("keeps what an agent step gave back as its words, and anything else's whole", () => {
 				const made = board()
