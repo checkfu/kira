@@ -125,7 +125,11 @@ const groupsOf = (
 								: message.homeType === "doc"
 									? AppRoute.Doc({ params: { id: message.home } })
 									: message.homeType === "channel"
-										? AppRoute.Channel({ params: { id: message.home } })
+										? // with the message's thread beside the channel
+											AppRoute.Channel({
+												params: { id: message.home },
+												search: { thread: message.id },
+											})
 										: message.homeType === "row"
 											? AppRoute.Row({ params: { id: message.home } })
 											: AppRoute.Project({ params: { id: message.home } }),

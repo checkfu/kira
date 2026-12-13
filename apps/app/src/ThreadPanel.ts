@@ -6,7 +6,8 @@ import { messageView, namedIn } from "./thread/MessageView.ts"
 import type { Shown } from "./thread/MessageView.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
-import { Command, Subscription, UiSchema } from "effect/ui"
+import { Command, Router, Subscription, UiSchema } from "effect/ui"
+import { AppRoute } from "./routes.ts"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { mentionablesOf, storedMentions } from "./Mentions.ts"
@@ -204,6 +205,15 @@ const told = Command.match({
 const settle = (request: string) => settledAs((reason) => ThreadMessage.Posted({ request, reason }))
 const edited = settledAs((reason) => ThreadMessage.Edited({ reason }))
 
+/** The thread a message of it opens: the address may name a reply, and its thread is the one. */
+const openedBy = <M extends { readonly id: string; readonly parent: string | null }>(
+	messages: ReadonlyArray<M>,
+	id: string | null,
+): M | undefined => {
+	const at = id === null ? undefined : messages.find((m) => m.id === id)
+	return at === undefined || at.parent === null ? at : messages.find((m) => m.id === at.parent)
+}
+
 export const ThreadPanel = Html.component({
 	name: "ThreadPanel",
 	// the shell's clock: this screen says how long ago things were
@@ -226,6 +236,11 @@ export const ThreadPanel = Html.component({
 		open: Schema.optional(Schema.NullOr(Schema.String)),
 		/** other dated lines of the record, drawn among the messages by their time */
 		lines: Schema.optional(Schema.Array(StreamLine)),
+		/**
+		 * in a channel whose address holds the thread opened beside it: a message of that thread.
+		 * Left out, the panel keeps what Reply was pressed on itself.
+		 */
+		thread: Schema.optional(Schema.NullOr(Schema.String)),
 		/** what the stream is called, in place of "Thread" */
 		heading: Schema.optional(Schema.String),
 	}),
@@ -298,7 +313,12 @@ export const ThreadPanel = Html.component({
 		return ThreadMessage.match(message, {
 			Sent: ({ text: words, request, files, mode, top }) => {
 				// a channel's own composer starts a thread; the open thread's composer replies in it
-				const parent = top === true ? null : $.model.replyTo
+				const parent =
+					top === true
+						? null
+						: $.props.thread === undefined
+							? $.model.replyTo
+							: (openedBy(messages, $.props.thread)?.id ?? null)
 				const uploads = files.flatMap(
 					(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
 				)
@@ -381,8 +401,25 @@ export const ThreadPanel = Html.component({
 					),
 				),
 			Reread: () => $.model,
-			ClickedReply: ({ id }) => $.evolve({ replyTo: id }),
-			CanceledReply: () => $.evolve({ replyTo: null }),
+			// where the address holds the open thread, opening and closing one is a move to another
+			ClickedReply: ({ id }) =>
+				$.props.thread === undefined
+					? $.evolve({ replyTo: id })
+					: $.evolve({}).run(
+							Router.push(
+								AppRoute,
+								AppRoute.Channel({ params: { id: $.props.home }, search: { thread: id } }),
+							).pipe(Command.as(ThreadMessage.Reread())),
+						),
+			CanceledReply: () =>
+				$.props.thread === undefined
+					? $.evolve({ replyTo: null })
+					: $.evolve({}).run(
+							Router.push(
+								AppRoute,
+								AppRoute.Channel({ params: { id: $.props.home }, search: {} }),
+							).pipe(Command.as(ThreadMessage.Reread())),
+						),
 			ClickedEdit: ({ id, body }) => $.evolve({ editing: { id, body }, error: null }),
 			TypedEdit: ({ body }) =>
 				$.evolve({ editing: (editing) => (editing === null ? null : { ...editing, body }) }),
@@ -463,7 +500,11 @@ export const ThreadPanel = Html.component({
 			picking: model.picking,
 		}
 		const replyingTo =
-			model.replyTo === null ? undefined : messages.find((m) => m.id === model.replyTo)
+			h.props.thread === undefined
+				? model.replyTo === null
+					? undefined
+					: messages.find((m) => m.id === model.replyTo)
+				: openedBy(messages, h.props.thread)
 		const steerable =
 			replyingTo === undefined
 				? undefined
@@ -500,7 +541,7 @@ export const ThreadPanel = Html.component({
 			const replying = where === "reply" || (where === "thread" && replyingTo !== undefined)
 			return Composer(h, {
 				key:
-					where === "reply" ? `reply:${h.props.home}:${model.replyTo}` : `thread:${h.props.home}`,
+					where === "reply" ? `reply:${h.props.home}:${replyingTo?.id}` : `thread:${h.props.home}`,
 				props: {
 					label: replying ? "Write a reply" : "Write in the thread",
 					// Reply goes straight to the field: on a phone, no second tap to start typing
@@ -643,7 +684,7 @@ export const ThreadPanel = Html.component({
 				return null
 			}
 			const count = `${replies.length} ${replies.length === 1 ? "reply" : "replies"}`
-			const open = model.replyTo === first.id
+			const open = replyingTo?.id === first.id
 			return h.button
 				.key(`replies:${first.id}`)
 				.attrs({

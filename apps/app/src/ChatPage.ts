@@ -125,7 +125,11 @@ const ChatPageMessage = UiSchema.TaggedEnum({
 
 export const ChatPage = Html.component({
 	name: "ChatPage",
-	props: Schema.Struct({ id: Schema.NullOr(Schema.String) }),
+	props: Schema.Struct({
+		id: Schema.NullOr(Schema.String),
+		/** from the address: a message of the thread opened beside the channel */
+		thread: Schema.optional(Schema.NullOr(Schema.String)),
+	}),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: ChatPageMessage,
 	// its labels in the reader's language, and the shell's shared time for "5m ago"
@@ -409,6 +413,8 @@ export const ChatPage = Html.component({
 								home: channel.id,
 								archived: channel.archived,
 								repliesOnly: channel.bridged !== null,
+								// only where the address holds it: elsewhere the panel keeps it
+								...(h.props.thread === undefined ? {} : { thread: h.props.thread }),
 							},
 						}),
 					),
