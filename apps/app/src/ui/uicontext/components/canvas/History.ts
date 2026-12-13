@@ -1,0 +1,92 @@
+import { Schema } from "effect"
+import { applyChanges, type CanvasChange, Shape } from "./Scene.ts"
+
+// Undo and redo for a scene, as plain data an app keeps in its Model. Each entry is a whole scene
+// and the selection that went with it: scenes share every unchanged shape object, so snapshots are
+// cheap, and an undo can never disagree with what was drawn. Edits that come in a burst under one
+// `group` key (nudging with the arrow keys, typing in a field) merge into one step.
+
+export const SceneHistory = /* @__PURE__ */ Schema.Struct({
+	past: Schema.Array(Schema.Struct({ shapes: Schema.Array(Shape), selection: Schema.Array(Schema.String) })),
+	future: Schema.Array(Schema.Struct({ shapes: Schema.Array(Shape), selection: Schema.Array(Schema.String) })),
+	/** the key of the burst the last step belongs to */
+	group: Schema.NullOr(Schema.String),
+})
+export type SceneHistory = typeof SceneHistory.Type
+
+export const emptyHistory: SceneHistory = { past: [], future: [], group: null }
+
+/** How many steps back undo goes. */
+export const HISTORY_LIMIT = 200
+
+export interface Edit {
+	readonly shapes: ReadonlyArray<Shape>
+	readonly selection: ReadonlyArray<string>
+	readonly history: SceneHistory
+}
+
+/** Applies changes and records the scene before them, unless they continue the same `group`. */
+export const commit = (
+	state: Edit,
+	changes: ReadonlyArray<CanvasChange>,
+	options: { readonly selection?: ReadonlyArray<string>; readonly group?: string } = {},
+): Edit => {
+	if (changes.length === 0) return options.selection === undefined ? state : { ...state, selection: options.selection }
+	const merge = options.group !== undefined && options.group === state.history.group
+	const past = merge ? state.history.past : [...state.history.past, { shapes: state.shapes, selection: state.selection }].slice(-HISTORY_LIMIT)
+	const shapes = applyChanges(state.shapes, changes)
+	const ids = new Set(shapes.map((s) => s.id))
+	const selection = (options.selection ?? state.selection).filter((id) => ids.has(id))
+	return { shapes, selection, history: { past, future: [], group: options.group ?? null } }
+}
+
+export const canUndo = (history: SceneHistory) => history.past.length > 0
+export const canRedo = (history: SceneHistory) => history.future.length > 0
+
+export const undo = (state: Edit): Edit => {
+	const last = state.history.past[state.history.past.length - 1]
+	if (last === undefined) return state
+	return {
+		shapes: last.shapes,
+		selection: last.selection,
+		history: { past: state.history.past.slice(0, -1), future: [{ shapes: state.shapes, selection: state.selection }, ...state.history.future], group: null },
+	}
+}
+
+export const redo = (state: Edit): Edit => {
+	const next = state.history.future[0]
+	if (next === undefined) return state
+	return {
+		shapes: next.shapes,
+		selection: next.selection,
+		history: { past: [...state.history.past, { shapes: state.shapes, selection: state.selection }], future: state.history.future.slice(1), group: null },
+	}
+}
+
+/**
+ * Pictures the app stored: each layer drawn from a local preview (`uploading`) takes the address it
+ * was stored at, in the scene and in every undo and redo step, so going back never shows a preview
+ * that's gone. It isn't a step of its own. `stored` maps each preview to its address.
+ */
+export const storeImages = <S extends Edit>(state: S, stored: ReadonlyMap<string, string>): S => {
+	if (stored.size === 0) return state
+	const swap = (shapes: ReadonlyArray<Shape>) => storedShapes(shapes, stored)
+	const steps = (list: SceneHistory["past"]) => list.map((step) => {
+		const shapes = swap(step.shapes)
+		return shapes === step.shapes ? step : { ...step, shapes }
+	})
+	return { ...state, shapes: swap(state.shapes), history: { ...state.history, past: steps(state.history.past), future: steps(state.history.future) } }
+}
+
+/** `storeImages` for a scene without its history: a page that isn't open. The same array when nothing changed. */
+export const storedShapes = (shapes: ReadonlyArray<Shape>, stored: ReadonlyMap<string, string>): ReadonlyArray<Shape> => {
+	let changed = false
+	const next = shapes.map((s) => {
+		const src = s.uploading === true && s.src !== undefined ? stored.get(s.src) : undefined
+		if (src === undefined) return s
+		changed = true
+		const { uploading: _, ...rest } = s
+		return { ...rest, src }
+	})
+	return changed ? next : shapes
+}
