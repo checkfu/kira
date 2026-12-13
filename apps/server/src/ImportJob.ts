@@ -54,7 +54,7 @@ const IDLE: Next = { _tag: "Idle" }
 const NOW: Next = { _tag: "Now" }
 
 /** Waits after the first and the second failure in a row; the third fails the import. */
-const BACK_OFF: ReadonlyArray<number> = [30_000, 120_000]
+export const BACK_OFF: ReadonlyArray<number> = [30_000, 120_000]
 
 /** What the importing person is told when the source stopped answering. */
 const GAVE_UP = "The source stopped answering, three times in a row. What came in stays."
@@ -80,7 +80,7 @@ const FIRST: JobState = { phase: "offer", after: null, failures: 0, done: 0, cou
 
 /** The storage key that holds an import's source key. */
 export const keyName = (id: string) => `import-key:${id}`
-const jobName = (id: string) => `import-job:${id}`
+export const jobName = (id: string) => `import-job:${id}`
 
 /** What kind of thing broke, by its name or tag alone: never its message, which may hold text. */
 const nameOf = (thing: unknown): string => {

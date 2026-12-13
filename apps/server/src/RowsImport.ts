@@ -2,10 +2,11 @@ import type { Board } from "@kira/board/Board"
 import { ROWS_A_BATCH } from "@kira/board/DataTables"
 import { isRefused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
+import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import type { JobStore, Next } from "./ImportJob.ts"
-import { keyName } from "./ImportJob.ts"
+import { BACK_OFF, jobName, keyName } from "./ImportJob.ts"
 import type { UploadUnread } from "./WorkspaceExport.ts"
 
 // Rows for a table from the person's own upload: a JSON list of cells, each by field id. Every
@@ -24,8 +25,35 @@ const UNREAD = "The upload couldn't be read. Upload it again."
 const NOT_ROWS = "That upload isn't a list of rows."
 const NO_TABLE = "The import names no table."
 
-/** Why a refusal stops it, in its own words; anything else is not ours to tell. */
-const said = (error: unknown, otherwise: string) => (isRefused(error) ? error.message : otherwise)
+/** The board's work threw: a refusal's own words, or a fault with none. */
+class BoardThrew extends Data.TaggedError("BoardThrew")<{
+	readonly refused: string | null
+	readonly cause: unknown
+}> {}
+
+const UNCHECKED = "The rows couldn't be checked. Try again."
+const UNWRITTEN = "Some rows couldn't be written."
+
+/**
+ * Why the board's work stopped, as words for the person: a refusal in its own words. Anything
+ * else is a fault of ours, not of the file: it is logged, and told as `otherwise`, never as a
+ * bad file.
+ */
+const tried = <A>(work: () => A, what: string, otherwise: string) =>
+	Effect.try({
+		try: work,
+		catch: (cause) => new BoardThrew({ refused: isRefused(cause) ? cause.message : null, cause }),
+	}).pipe(
+		Effect.catch((error) =>
+			error.refused === null
+				? Effect.as(Effect.logError(what, error.cause), { why: otherwise } as const)
+				: Effect.succeed({ why: error.refused } as const),
+		),
+	)
+
+/** How many reads in a row have failed, as the job's store holds it. */
+const Failures = Schema.Struct({ failures: Schema.Int })
+const failuresOf = (kept: unknown) => (Schema.is(Failures)(kept) ? kept.failures : 0)
 
 const readList = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.Unknown)))
 
@@ -38,7 +66,11 @@ export const makeRowsImport = (board: Board, store: JobStore, held: HeldUpload) 
 			if (blob === undefined) {
 				return { why: UNREAD } as const
 			}
-			const bytes = yield* Effect.orElseSucceed(held.read(blob), () => null)
+			// bytes that are not there are gone for good; a read that failed may work the next time
+			const bytes = yield* Effect.orElseSucceed(held.read(blob), () => "failed" as const)
+			if (bytes === "failed") {
+				return { why: UNREAD, again: true } as const
+			}
 			if (bytes === null) {
 				return { why: UNREAD } as const
 			}
@@ -61,10 +93,12 @@ export const makeRowsImport = (board: Board, store: JobStore, held: HeldUpload) 
 				if ("why" in read) {
 					return { why: read.why, total: 0 }
 				}
-				return yield* Effect.try({
-					try: () => ({ why: null, total: board.tables.checkRows(target, read.list).length }),
-					catch: (error) => said(error, NOT_ROWS),
-				}).pipe(Effect.catch((error) => Effect.succeed({ why: error, total: 0 })))
+				const checked = yield* tried(
+					() => ({ total: board.tables.checkRows(target, read.list).length }),
+					`imports: the rows of ${id} could not be checked`,
+					UNCHECKED,
+				)
+				return "why" in checked ? { why: checked.why, total: 0 } : { why: null, ...checked }
 			}),
 
 		/** One batch, from where the import stands. It never fails: what stops it ends the import. */
@@ -80,7 +114,21 @@ export const makeRowsImport = (board: Board, store: JobStore, held: HeldUpload) 
 				}
 				const read = yield* rowsOf(id)
 				if ("why" in read) {
-					return end(read.why)
+					// A read that failed is tried again after a wait, as a source that stopped answering
+					// is: the third in a row ends the import. Its rows so far stay, and it goes on from them.
+					const failures = "again" in read ? failuresOf(yield* store.get(jobName(id))) + 1 : 0
+					const wait = BACK_OFF[failures - 1]
+					if (wait === undefined) {
+						return end(read.why)
+					}
+					yield* store.put(jobName(id), { failures })
+					yield* Effect.logWarning(
+						`imports: the upload of ${id} could not be read, try ${failures}`,
+					)
+					return { _tag: "After", ms: wait } as const
+				}
+				if (failuresOf(yield* store.get(jobName(id))) > 0) {
+					yield* store.delete(jobName(id))
 				}
 				const total = read.list.length
 				const batch = Math.floor(running.done / ROWS_A_BATCH)
@@ -88,16 +136,17 @@ export const makeRowsImport = (board: Board, store: JobStore, held: HeldUpload) 
 				const slice = read.list.slice(from, from + ROWS_A_BATCH)
 				const target = running.target
 				// each row is checked again: the table's fields may have changed since the start
-				const stopped = yield* Effect.try({
-					try: () => {
+				const stopped = yield* tried(
+					() => {
 						const cells = board.tables.checkRows(target, slice)
 						board.tables.addBatch(id, target, batch, cells, person(running.by, at))
-						return null
+						return {}
 					},
-					catch: (error) => said(error, NOT_ROWS),
-				}).pipe(Effect.catch((error) => Effect.succeed(error)))
-				if (stopped !== null) {
-					return end(`${stopped} The rows before it stay.`)
+					`imports: a batch of ${id} could not be written`,
+					UNWRITTEN,
+				)
+				if ("why" in stopped) {
+					return end(`${stopped.why} The rows before it stay.`)
 				}
 				const done = Math.min(from + slice.length, total)
 				board.imports.progress(id, done, total)
