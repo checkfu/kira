@@ -1,8 +1,6 @@
-import { Effect, Schema } from "effect"
-import { Command, UiSchema } from "effect/ui"
+import { Schema } from "effect"
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import { fileSrc } from "../doc/Pictures.ts"
-import { AttachFiles, failureText } from "../Kira.ts"
 import * as stylex from "@stylexjs/stylex"
 import {
 	answerCanvas,
@@ -15,7 +13,6 @@ import {
 	pasteCanvas,
 } from "../ui/uicontext/components/canvas/Editor.ts"
 import { sceneToSvg } from "../ui/uicontext/components/canvas/Export.ts"
-import { copyExport, downloadExport } from "../ui/uicontext/components/canvas/ExportFile.ts"
 import {
 	canRedo,
 	canUndo,
@@ -25,20 +22,16 @@ import {
 import {
 	AlignEdge,
 	alignChanges,
-	ArrowHead,
 	distributeChanges,
-	FillStyle,
 	indexScene,
 	Shape,
 	topmost,
 } from "../ui/uicontext/components/canvas/Scene.ts"
-import type { CanvasCommand } from "../ui/uicontext/components/canvas/Scene.ts"
 import {
 	CanvasPeer,
 	CanvasPin,
 	CanvasTool,
 	CanvasViewport,
-	CanvasViewportEvents,
 	DrawStyle,
 } from "../ui/uicontext/components/canvas/Viewport.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
@@ -52,8 +45,15 @@ import {
 	styleRows,
 } from "../ui/uicontext/components/whiteboard/style.ts"
 import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
-import type { ArrangeAction } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import { BoardToolbar, boardTools } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
+import { BoardEvents, BoardMessage, COMMANDS } from "./BoardMessages.ts"
+import {
+	CopyPicture,
+	fileName,
+	MeasurePicture,
+	SavePicture,
+	storePicture,
+} from "./BoardPictures.ts"
 import { chosen, forCanvas, kept, Picture, refused, waitsOn } from "./Picture.ts"
 import { changesBetween, forBoard } from "./Sync.ts"
 
@@ -74,187 +74,13 @@ const DRAWS: ReadonlySet<string> = new Set([
 	"sticky",
 ])
 
-/** A file's name from a whiteboard's title: its letters and digits, dashes between. */
-export const fileName = (title: string) =>
-	title
-		.trim()
-		.toLowerCase()
-		.replaceAll(/[^\p{L}\p{N}]+/gu, "-")
-		.replaceAll(/^-|-$/gu, "") || "whiteboard"
-
 /** The shapes the board is told of: one still drawn from a local preview waits for its address. */
 const settled = (shapes: ReadonlyArray<Shape>) => shapes.filter((shape) => shape.uploading !== true)
 
 const PictureInput = Html.ref("WhiteboardBoard.picture", "input")
 
-/** Keeps a picture with the whiteboard and answers where it is kept. */
-const storePicture = (
-	id: string,
-	file: { readonly name: string; readonly type: string; readonly uri: string },
-) =>
-	AttachFiles.make({ homeType: "doc", home: id, files: [file] }).pipe(
-		Command.match({
-			onSuccess: (stored) =>
-				BoardMessage.Stored({ preview: file.uri, file: stored[0]?.id ?? null, reason: null }),
-			onFailure: (failure) =>
-				BoardMessage.Stored({ preview: file.uri, file: null, reason: failureText(failure) }),
-		}),
-	)
-
-/** Opens a picture to learn its own size. */
-const MeasurePicture = Command.make(
-	"whiteboard/MeasurePicture",
-	{ args: { name: Schema.String, type: Schema.String, uri: Schema.String } },
-	(args) =>
-		Effect.callback<typeof BoardMessage.Type>((resume) => {
-			const image = new Image()
-			image.addEventListener("load", () =>
-				resume(
-					Effect.succeed(
-						BoardMessage.ReadPicture({
-							...args,
-							size: { w: image.naturalWidth || 320, h: image.naturalHeight || 240 },
-						}),
-					),
-				),
-			)
-			image.addEventListener("error", () =>
-				resume(Effect.succeed(BoardMessage.ReadPicture({ ...args, size: null }))),
-			)
-			image.src = args.uri
-		}),
-)
-
-/** A picture of the board to save or copy: its drawing and size. */
-const Snapshot = { svg: Schema.String, w: Schema.Finite, h: Schema.Finite, scale: Schema.Finite }
-
-/** Saves the picture as a PNG file. */
-const SavePicture = Command.make(
-	"whiteboard/SavePicture",
-	{ args: { ...Snapshot, file: Schema.String }, mode: "switch" },
-	(args) =>
-		downloadExport({ ...args, format: "png" }).pipe(
-			Effect.match({
-				onSuccess: () => BoardMessage.Pictured({ how: "saved", ok: true }),
-				onFailure: () => BoardMessage.Pictured({ how: "saved", ok: false }),
-			}),
-		),
-)
-
-/** Puts the picture on the clipboard as a PNG. */
-const CopyPicture = Command.make(
-	"whiteboard/CopyPicture",
-	{ args: Snapshot, mode: "switch" },
-	(args) =>
-		copyExport(args).pipe(
-			Effect.match({
-				onSuccess: () => BoardMessage.Pictured({ how: "copied", ok: true }),
-				onFailure: () => BoardMessage.Pictured({ how: "copied", ok: false }),
-			}),
-		),
-)
-
 /** Tools not offered yet: the pointer for presenting comes with its own piece. */
 const LEFT_OUT: ReadonlyArray<CanvasTool> = ["laser"]
-
-/** What an arrange button asks, as the canvas's own command. */
-const COMMANDS: Partial<Record<ArrangeAction, CanvasCommand>> = {
-	back: "back",
-	backward: "backward",
-	forward: "forward",
-	front: "front",
-	duplicate: "duplicate",
-	delete: "delete",
-	group: "group",
-	ungroup: "ungroup",
-	lock: "lock",
-}
-
-/** A pick in the look's panel, as the panel says it. */
-const Pick = Schema.Union([
-	Schema.TaggedStruct("stroke", { color: Schema.String }),
-	Schema.TaggedStruct("background", { color: Schema.NullOr(Schema.String) }),
-	Schema.TaggedStruct("fillStyle", { fillStyle: FillStyle }),
-	Schema.TaggedStruct("strokeWidth", { width: Schema.Finite }),
-	Schema.TaggedStruct("dash", { dash: DrawStyle.fields.dash }),
-	Schema.TaggedStruct("font", { font: Schema.String }),
-	Schema.TaggedStruct("fontSize", { size: Schema.Finite }),
-	Schema.TaggedStruct("route", { route: DrawStyle.fields.route }),
-	Schema.TaggedStruct("startHead", { head: ArrowHead }),
-	Schema.TaggedStruct("endHead", { head: ArrowHead }),
-	Schema.TaggedStruct("sticky", { color: Schema.String }),
-	Schema.TaggedStruct("opacity", { opacity: Schema.Finite }),
-])
-
-/** What an arrange button asks. */
-const Arrange = Schema.Literals([
-	"back",
-	"backward",
-	"forward",
-	"front",
-	"left",
-	"hcenter",
-	"right",
-	"top",
-	"vcenter",
-	"bottom",
-	"distribute-x",
-	"distribute-y",
-	"duplicate",
-	"delete",
-	"group",
-	"ungroup",
-	"lock",
-	"library",
-])
-
-const BoardMessage = UiSchema.TaggedEnum({
-	RequestedCanvas: { event: CanvasViewportEvents },
-	PickedTool: { tool: CanvasTool },
-	ToggledToolLock: {},
-	PickedStyle: { pick: Pick, group: Schema.optional(Schema.String) },
-	PickedArrange: { action: Arrange },
-	ClickedUndo: {},
-	/** a picture chosen for the image tool, where the browser holds it */
-	PickedPicture: { name: Schema.String, type: Schema.String, uri: Schema.String },
-	/** that picture's own size, or that it could not be opened */
-	ReadPicture: {
-		name: Schema.String,
-		type: Schema.String,
-		uri: Schema.String,
-		size: Schema.NullOr(Schema.Struct({ w: Schema.Finite, h: Schema.Finite })),
-	},
-	/** a picture was kept with the whiteboard, or could not be */
-	Stored: {
-		preview: Schema.String,
-		file: Schema.NullOr(Schema.String),
-		reason: Schema.NullOr(Schema.String),
-	},
-	Opened: {},
-	/** a picture of the board asked for: a file, or on the clipboard */
-	ClickedPicture: { how: Schema.Literals(["saved", "copied"]) },
-	Pictured: { how: Schema.Literals(["saved", "copied"]), ok: Schema.Boolean },
-	ClickedRedo: {},
-	/** the board's scene, read again */
-	Told: {},
-	/** a shape was asked for from outside: it is picked */
-	Shown: { id: Schema.String },
-})
-
-export const BoardEvents = UiSchema.TaggedEnum({
-	/** where this person points on the board, in its own measure; null off it */
-	Pointed: { at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })) },
-	/** a picture of the board was saved or copied, or could not be */
-	Pictured: { how: Schema.Literals(["saved", "copied"]), ok: Schema.Boolean },
-	/** a picture could not be put on the board, and why */
-	Refused: { reason: Schema.String },
-	/** the shapes picked changed */
-	Selected: { ids: Schema.Array(Schema.String) },
-	/** a comment's pin was pressed */
-	OpenedPin: { id: Schema.String },
-	/** one step of this person's, as the changes that make it on the board */
-	Changed: { changes: Schema.Array(Schema.Json) },
-})
 
 const NARROW = "@media (max-width: 639px)"
 
