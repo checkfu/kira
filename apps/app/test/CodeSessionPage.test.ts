@@ -2,7 +2,7 @@ import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Command } from "effect/ui"
 import { makeBoard } from "@kira/board/Board"
-import { EndCode, saidBy, turnsOf } from "../src/CodeRun.ts"
+import { EndCode, RetryCode, saidBy, turnsOf } from "../src/CodeRun.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
@@ -710,5 +710,167 @@ describe("a turn's calls", () => {
 			"cd /workspace/web && git diff",
 			"/etc/hosts",
 		])
+	})
+})
+
+// What its person is doing with the session from its page, one thing at a time, and the feed's
+// own state beside it: driven as a person drives it.
+
+/** The feed the page follows once the session is read: keyed by the session. */
+const FEED = `code-feed:${JSON.stringify("code_one")}`
+const LOST = "Lost the connection to this session. Reload to try again."
+
+/** The page of a session on a board of Bea's, read, with its end dialog closed. */
+const read = (seed: (board: Board) => void = () => undefined) => {
+	const board = makeBoard(memory())
+	board.people.join(BEA, "Bea", person(BEA, 1))
+	board.code.host(
+		{ id: "code_one", title: "Fix the login bug", prompt: "Fix the login bug", model: "sonnet" },
+		person(BEA, 2),
+		"s1",
+	)
+	seed(board)
+	const session = board.code.get("code_one")
+	if (session === undefined) {
+		throw new Error("The session was not made.")
+	}
+	return Effect.map(HtmlScene.make(CodeSessionPage, { id: "code_one" }), (s) =>
+		s
+			.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+			.loaded("detail", {
+				session,
+				history: [],
+				asked: null,
+				discussed: [],
+				issue: null,
+				pullRequests: [],
+				waitsForSlot: false,
+				outside: [],
+			})
+			.loaded("projects", [])
+			.loaded("bots", [])
+			.loaded("named", [])
+			.expectMount(DialogFrame({})),
+	)
+}
+const driven = (
+	seed: (board: Board) => void,
+	work: (s: Effect.Success<ReturnType<typeof read>>) => void,
+) => Effect.runSync(Effect.scoped(Effect.map(read(seed), work)))
+
+const running = (board: Board) => {
+	board.code.attach("code_one", "cf_1", person(BEA, 3), "a1")
+}
+const failed = (board: Board) => {
+	board.code.fail("code_one", "refused", person(BEA, 3), "f1")
+}
+
+describe("what its person is doing with a session", () => {
+	const dialog = HtmlLocator.role("dialog", { name: "End this session?" })
+	const end = HtmlLocator.role("button", { name: "End session" })
+	const forGood = HtmlLocator.role("button", { name: "End for good" })
+	const again = HtmlLocator.role("button", { name: "Try again" })
+	const startingNote = HtmlLocator.role("status", { name: "Starting the agent" })
+
+	it("says why an end failed, under the conversation, until the next thing is asked", () => {
+		driven(running, (s) => {
+			s.click(end)
+				.click(forGood)
+				.expectExact(EndCode.make({ id: "code_one" }).pipe(ended))
+				.fail(EndCode, "The host is away.")
+				.expect(dialog)
+				.toBeAbsent()
+				.expect(Locator.text("The host is away."))
+				.toExist()
+				// asked again and cancelled: nothing was asked, so what the last end said stays
+				.click(end)
+				.expect(dialog)
+				.toExist()
+				.click(HtmlLocator.role("button", { name: "Cancel" }))
+				.expectNone()
+				.expect(dialog)
+				.toBeAbsent()
+				.expect(Locator.text("The host is away."))
+				.toExist()
+				// confirmed: the end is asked again, and the old reason is gone
+				.click(end)
+				.click(forGood)
+				.expect(Locator.text("The host is away."))
+				.toBeAbsent()
+				.resolve(EndCode, undefined)
+				.expect(dialog)
+				.toBeAbsent()
+		})
+	})
+
+	it("shows another try at a failed start as a start, and the failure again with why if it is refused", () => {
+		driven(failed, (s) => {
+			s.expect(again)
+				.toExist()
+				.expect(Locator.text(", didn't start"))
+				.toExist()
+				.expect(startingNote)
+				.toBeAbsent()
+				.click(again)
+				.expectExact(RetryCode.make({ id: "code_one" }).pipe(ended))
+				// on its way: the failure is off the page, and it reads as a start
+				.expect(startingNote)
+				.toExist()
+				.expect(Locator.text(", working"))
+				.toExist()
+				.expect(again)
+				.toBeAbsent()
+				.fail(RetryCode, new Refused({ tag: "Unavailable", message: "Not now." }))
+				// refused: the failure is back, with why
+				.expect(again)
+				.toExist()
+				.expect(startingNote)
+				.toBeAbsent()
+				.expect(Locator.text("Not now."))
+				.toExist()
+				.expect(Locator.text(", didn't start"))
+				.toExist()
+				// tried again: the reason is cleared, and once taken it stays a start until a run attaches
+				.click(again)
+				.expect(Locator.text("Not now."))
+				.toBeAbsent()
+				.resolve(RetryCode, undefined)
+				.expect(startingNote)
+				.toExist()
+				.expect(again)
+				.toBeAbsent()
+		})
+	})
+
+	it("says its feed is lost in place of the wait, and stops once the feed speaks again", () => {
+		driven(running, (s) => {
+			s.expect(Locator.text(LOST))
+				.toBeAbsent()
+				.subscription(FEED, { _tag: "LostFeed", reason: LOST })
+				.expect(Locator.text(LOST))
+				.toExist()
+				.expect(HtmlLocator.role("status", { name: "Reading the session" }))
+				.toBeAbsent()
+				.expect(startingNote)
+				.toBeAbsent()
+				.subscription(FEED, {
+					_tag: "GotEvent",
+					event: {
+						seq: 1,
+						id: "e1",
+						type: "user.message",
+						at: "2026-01-01T00:00:00Z",
+						text: "Fix the login bug",
+						tool: null,
+						toolId: null,
+						kind: null,
+						isError: false,
+						tokens: 0,
+						change: null,
+					},
+				})
+				.expect(Locator.text(LOST))
+				.toBeAbsent()
+		})
 	})
 })
