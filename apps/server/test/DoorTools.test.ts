@@ -121,6 +121,51 @@ describe("the door's tools", () => {
 	)
 
 	it.effect(
+		"whoami tells a bot that lives in Kira its tasks and its person's time zone: the tool's answer keeps both",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				board.hosted.make(
+					{ id: AGENT, name: "Max", emoji: "🦊", instructions: "" },
+					person(ADA, 2),
+					"https://kira-door-x.example.workers.dev",
+				)
+				board.hosted.startChat(
+					{ id: "chat_00000001", bot: AGENT, text: "Hi", zone: "Europe/Lisbon" },
+					person(ADA, 3),
+				)
+				board.tasks.add(
+					{
+						id: "task_00000001",
+						bot: AGENT,
+						prompt: "What is due?",
+						cron: "0 9 * * 1-5",
+						timezone: "Europe/Lisbon",
+					},
+					person(ADA, 4),
+				)
+				const tools = yield* DoorTools.pipe(Effect.provide(doorHandlers(board, PLAIN_HEADERS)))
+				const results = yield* tools.handle("whoami", {}).pipe(
+					Effect.flatMap(Stream.runCollect),
+					Effect.provideService(
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request("http://kira/mcp", {
+								headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: AGENT },
+							}),
+						),
+					),
+				)
+				// as the agent is sent it: what the tool's answer doesn't name would be dropped here
+				const said = JSON.stringify([...results].at(-1)?.encodedResult)
+				assert.include(said, '"timezone":"Europe/Lisbon"')
+				assert.include(said, '"id":"task_00000001"')
+				assert.include(said, '"cron":"0 9 * * 1-5"')
+			}),
+	)
+
+	it.effect(
 		"get reads a hosted session's turn and latest reply from the host, at most once in ten seconds",
 		() =>
 			Effect.gen(function* () {

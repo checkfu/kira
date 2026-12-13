@@ -73,6 +73,27 @@ const Whoami = Tool.make("whoami", {
 		).annotate({
 			description: `This agent's own memory doc, whole: what it keeps from one session to the next, ${MEMORY_MOST.toLocaleString("en")} characters at most. Read it first; write what is worth keeping with DocWrite on its id, sending base as what you read.`,
 		}),
+		tasks: Schema.optional(
+			Schema.Array(
+				Schema.Struct({
+					id: Schema.String,
+					prompt: Schema.String,
+					cron: Schema.String,
+					timezone: Schema.String,
+					paused: Schema.Boolean,
+					next: Schema.NullOr(Schema.String),
+				}),
+			).annotate({
+				description:
+					"Only for a bot that lives in Kira: what it does on its own for its person, on a schedule. TaskAdd, TaskChange and TaskRemove change them.",
+			}),
+		),
+		timezone: Schema.optional(
+			Schema.NullOr(Schema.String).annotate({
+				description:
+					"Only for a bot that lives in Kira: its person's IANA time zone, the one to set tasks in; null when Kira doesn't know it yet, so ask them.",
+			}),
+		),
 	}),
 	failure: DoorRefused,
 	failureMode: "return",
