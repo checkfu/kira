@@ -1580,4 +1580,11 @@ CREATE INDEX code_sessions_seat ON code_sessions (thread, asked_by, owner) WHERE
 -- counted on the workspace's one key.
 ALTER TABLE issues ADD COLUMN counter TEXT NOT NULL DEFAULT 'issue';
 `,
+	`
+-- Whether a session's person has looked over what it did, once it ended: set and undone as a
+-- change of its own, like archived.
+ALTER TABLE code_sessions ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 0;
+-- sessions that ended before this count as looked over: only those that end after it wait for it
+UPDATE code_sessions SET reviewed = 1 WHERE state = 'ended';
+`,
 ]

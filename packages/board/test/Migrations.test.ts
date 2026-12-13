@@ -80,6 +80,7 @@ const MERGED: ReadonlyArray<string> = [
 	"60761ae0f9c28211",
 	"ee68c60a85601c54",
 	"23c0233e0024b1a4",
+	"cecd2ba02deec841",
 ]
 
 const digest = (entry: string) => createHash("sha256").update(entry).digest("hex").slice(0, 16)
@@ -185,5 +186,37 @@ describe("migrations", () => {
 		const fresh = memory()
 		migrate(fresh, MIGRATIONS)
 		assert.deepStrictEqual(schemaOf(sql), schemaOf(fresh))
+	})
+
+	// a session that ended before it could be looked over counts as looked over
+	it("count sessions that had ended as looked over, and those still going as not", () => {
+		const sql = memory()
+		const entry = MIGRATIONS.findIndex((each) => each.includes("ADD COLUMN reviewed"))
+		assert.isAbove(entry, 0)
+		migrate(sql, MIGRATIONS.slice(0, entry))
+		for (const [id, state] of [
+			["code_over", "ended"],
+			["code_going", "working"],
+		] as const) {
+			sql.run(
+				`INSERT INTO code_sessions (id, owner, title, prompt, harness, checkfu, state, created_at, updated_at)
+				VALUES (?, 'ada@example.com', 'Go', 'Go', 'pi', ?, ?, 1, 1)`,
+				id,
+				`run_${id}`,
+				state,
+			)
+		}
+		migrate(sql, MIGRATIONS)
+		assert.deepStrictEqual(
+			rows(
+				sql,
+				Schema.Struct({ id: Schema.String, reviewed: Schema.Int }),
+				"SELECT id, reviewed FROM code_sessions ORDER BY id",
+			),
+			[
+				{ id: "code_going", reviewed: 0 },
+				{ id: "code_over", reviewed: 1 },
+			],
+		)
 	})
 })

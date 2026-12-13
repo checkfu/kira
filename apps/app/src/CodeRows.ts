@@ -133,6 +133,8 @@ export const rowOf = (
 		whose ?? (session.model === null ? harnessLabel(session.harness) : modelLabel(session.model)),
 	href: codeSessionHref(session.id),
 	...readingOf(session.life, whose, session.endedWhy),
+	// one of yours that ended and you haven't looked over yet: the list's own unread dot
+	...(whose === undefined && isOver(session.life) && !session.reviewed ? { unread: true } : {}),
 	age: ageOf(session.updatedAt, now),
 })
 

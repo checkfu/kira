@@ -243,6 +243,34 @@ describe("A hosted session's page", () => {
 		)
 	})
 
+	it("lets its person mark it looked over once it ended, and take that back; nobody else", async () => {
+		const { board, layer } = hosted(BEA, false, "ended")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Mark reviewed" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Undo" })).toExist()
+			yield* page.expect(HtmlLocator.role("status", { name: "Ended" })).toHaveText(/· Reviewed/u)
+			assert.isTrue(board.code.get("code_one")?.reviewed)
+			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Mark reviewed" })).toExist()
+			assert.isFalse(board.code.get("code_one")?.reviewed)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.runPromise,
+		)
+		const theirs = hosted(ADA, false, "ended")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("status", { name: "Ended" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Mark reviewed" })).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([theirs.layer, Layer.succeed(HttpClient.HttpClient, silent)]),
+			Effect.runPromise,
+		)
+	})
+
 	it("offers no box to type in once it has ended, and a way to go on instead", async () => {
 		const { layer } = hosted(BEA, false, "ended")
 		await Effect.gen(function* () {
