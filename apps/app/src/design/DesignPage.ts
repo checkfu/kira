@@ -19,6 +19,7 @@ import {
 	tokensOf,
 	TOOL_KEYS,
 	typeOf,
+	earlierShown,
 } from "./DesignPageRead.ts"
 import type { Change } from "./DesignPageRead.ts"
 import { CanvasPoint, DesignPageMessage, TabPoint } from "./DesignPageMessages.ts"
@@ -2072,6 +2073,16 @@ const DesignPageMade = Html.component({
 							.attrs({ role: "status", ...sx(styles.hint) })
 							.children(
 								"This frame stacks its layers. To place one freely, set its Position to absolute.",
+							),
+					// someone brought an earlier version back: said to everyone on the design, since
+					// what they made after it has left the canvas without a word otherwise
+					pen === null &&
+						!model.stacked &&
+						earlierShown(versions) &&
+						h.p
+							.attrs({ role: "status", ...sx(styles.hint) })
+							.children(
+								"An earlier version is shown. What was made after it is kept: bring it back from Versions.",
 							),
 					model.error !== null &&
 						h.div
