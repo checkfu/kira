@@ -142,6 +142,20 @@ const held = (
 	styles: Readonly<Record<string, string>> = {},
 ) => ({ id, kind, parent, styles, deleted: false })
 
+/** Each side of a box's property, with one value. */
+const four = (prefix: string, suffix: string, value: string) =>
+	Object.fromEntries(
+		["top", "right", "bottom", "left"].map((side) => [`${prefix}${side}${suffix}`, value]),
+	)
+/** Each corner's radius, with one value. */
+const corners = (value: string) =>
+	Object.fromEntries(
+		["top-left", "top-right", "bottom-right", "bottom-left"].map((corner) => [
+			`border-${corner}-radius`,
+			value,
+		]),
+	)
+
 /** A layer's row in the layers list, by the start of its name. */
 const layerRow = (name: string) =>
 	HtmlLocator.role("button", { name: new RegExp(`^${name}`) }).pipe(
@@ -503,6 +517,108 @@ describe("a design file's page", () => {
 			"padding-bottom": "8px",
 			"padding-left": "24px",
 		})
+	})
+
+	it("draws a border given a width with no style as a solid one, and keeps a style it has", async () => {
+		const { board, layer } = seeded()
+		const card = () => read(board).find((each) => each.id === "card")?.styles ?? {}
+		const border = HtmlLocator.role("region", { name: "Border" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.change(
+				HtmlLocator.label("Width", { exact: true }).pipe(Locator.inside(border)),
+				"2",
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepInclude(card(), {
+			...four("border-", "-width", "2px"),
+			...four("border-", "-style", "solid"),
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.change(
+				HtmlLocator.label("Style", { exact: true }).pipe(Locator.inside(border)),
+				"dashed",
+			)
+			yield* page.change(HtmlLocator.label("Border color"), "red")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepInclude(card(), {
+			...four("border-", "-style", "dashed"),
+			...four("border-", "-color", "red"),
+		})
+	})
+
+	// every field, once, with what a designer types into it: the CSS kept is what they meant
+	it("keeps what a designer types into each field as the CSS they meant", async () => {
+		const { board, layer } = seeded()
+		// the layer, the field (inside a group where its caption is shared), what is typed, what is kept
+		const rows: ReadonlyArray<
+			readonly [string, string | null, string, string, Record<string, string>]
+		> = [
+			["card", "Size", "Width", "320", { width: "320px" }],
+			["card", "Size", "Width", "50%", { width: "50%" }],
+			["card", "Size", "Height", "56", { height: "56px" }],
+			["card", null, "Min width", "100", { "min-width": "100px" }],
+			["card", null, "Max height", "1.5", { "max-height": "1.5px" }],
+			["card", null, "Rotation", "45", { rotate: "45deg" }],
+			["card", null, "Grow", "1", { "flex-grow": "1" }],
+			[
+				"card",
+				null,
+				"Padding",
+				"8 16",
+				{ ...four("padding-", "", "8px"), "padding-right": "16px", "padding-left": "16px" },
+			],
+			["card", null, "Padding", "12", four("padding-", "", "12px")],
+			["card", null, "Background", "#fff", { "background-color": "#fff" }],
+			["card", null, "Background", "red", { "background-color": "red" }],
+			["card", null, "Corners", "8", corners("8px")],
+			["card", null, "Corners", "50%", corners("50%")],
+			["card", null, "Opacity", "0.5", { opacity: "0.5" }],
+			["card", null, "Opacity", "50%", { opacity: "50%" }],
+			["card", "Border", "Width", "1", four("border-", "-width", "1px")],
+			["card", null, "Border color", "red", four("border-", "-color", "red")],
+			["title", null, "Font size", "56", { "font-size": "56px" }],
+			["title", null, "Line height", "1.5", { "line-height": "1.5" }],
+			["title", null, "Line height", "24", { "line-height": "24px" }],
+			["title", null, "Spacing", "0.5", { "letter-spacing": "0.5px" }],
+			["title", null, "Spacing", "-1", { "letter-spacing": "-1px" }],
+			["title", null, "Color", "#fff", { color: "#fff" }],
+		]
+		const kept: Array<readonly [string, string, Record<string, string>]> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const pick = (id: string) =>
+				page.click(HtmlLocator.role("button", { name: id === "card" ? "Card" : "Hello there" }))
+			let picked = ""
+			for (const [id, group, label, typed] of rows) {
+				if (id !== picked) {
+					yield* pick(id)
+					picked = id
+				}
+				const field = HtmlLocator.label(label, { exact: true })
+				yield* page.change(
+					group === null
+						? field
+						: field.pipe(Locator.inside(HtmlLocator.role("region", { name: group }))),
+					typed,
+				)
+				const styles = read(board).find((each) => each.id === id)?.styles ?? {}
+				kept.push([label, typed, styles])
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const wrong = rows.flatMap(([, , label, typed, wanted], index) => {
+			const styles = kept[index]?.[2] ?? {}
+			const off = Object.entries(wanted).filter(([prop, value]) => styles[prop] !== value)
+			return off.length === 0
+				? []
+				: [
+						`${label} ${typed}: ${off.map(([prop, value]) => `${prop} ${styles[prop] ?? "(none)"}, not ${value}`).join("; ")}`,
+					]
+		})
+		assert.deepStrictEqual(wrong, [])
 	})
 
 	it("sets a text in italic and balances its lines", async () => {
