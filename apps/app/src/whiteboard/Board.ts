@@ -54,6 +54,7 @@ import {
 import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import type { ArrangeAction } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import { BoardToolbar, boardTools } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
+import { chosen, forCanvas, kept, Picture, refused, waitsOn } from "./Picture.ts"
 import { changesBetween, forBoard } from "./Sync.ts"
 
 // A whiteboard's canvas with its bars: the tools along the top, the look of what is picked or
@@ -80,14 +81,6 @@ export const fileName = (title: string) =>
 		.toLowerCase()
 		.replaceAll(/[^\p{L}\p{N}]+/gu, "-")
 		.replaceAll(/^-|-$/gu, "") || "whiteboard"
-
-/** A picture about to be placed: `uploading` while `src` is still where the browser holds it. */
-const Placing = Schema.Struct({
-	src: Schema.String,
-	w: Schema.Finite,
-	h: Schema.Finite,
-	uploading: Schema.optional(Schema.Boolean),
-})
 
 /** The shapes the board is told of: one still drawn from a local preview waits for its address. */
 const settled = (shapes: ReadonlyArray<Shape>) => shapes.filter((shape) => shape.uploading !== true)
@@ -132,12 +125,13 @@ const MeasurePicture = Command.make(
 		}),
 )
 
-const Picture = { svg: Schema.String, w: Schema.Finite, h: Schema.Finite, scale: Schema.Finite }
+/** A picture of the board to save or copy: its drawing and size. */
+const Snapshot = { svg: Schema.String, w: Schema.Finite, h: Schema.Finite, scale: Schema.Finite }
 
 /** Saves the picture as a PNG file. */
 const SavePicture = Command.make(
 	"whiteboard/SavePicture",
-	{ args: { ...Picture, file: Schema.String }, mode: "switch" },
+	{ args: { ...Snapshot, file: Schema.String }, mode: "switch" },
 	(args) =>
 		downloadExport({ ...args, format: "png" }).pipe(
 			Effect.match({
@@ -150,7 +144,7 @@ const SavePicture = Command.make(
 /** Puts the picture on the clipboard as a PNG. */
 const CopyPicture = Command.make(
 	"whiteboard/CopyPicture",
-	{ args: Picture, mode: "switch" },
+	{ args: Snapshot, mode: "switch" },
 	(args) =>
 		copyExport(args).pipe(
 			Effect.match({
@@ -162,12 +156,6 @@ const CopyPicture = Command.make(
 
 /** Tools not offered yet: the pointer for presenting comes with its own piece. */
 const LEFT_OUT: ReadonlyArray<CanvasTool> = ["laser"]
-
-/** A picture's size on the board: its own, brought down to fit a comfortable box. */
-const fitted = (size: { readonly w: number; readonly h: number }) => {
-	const by = Math.min(1, 640 / size.w, 480 / size.h)
-	return { w: Math.max(1, Math.round(size.w * by)), h: Math.max(1, Math.round(size.h * by)) }
-}
 
 /** What an arrange button asks, as the canvas's own command. */
 const COMMANDS: Partial<Record<ArrangeAction, CanvasCommand>> = {
@@ -335,7 +323,7 @@ export const Board = Html.component({
 		/** the board's count this scene was last taken from */
 		mark: Schema.Finite,
 		/** the picture the image tool is about to place, at its own size */
-		image: Schema.NullOr(Placing),
+		picture: Picture,
 	}),
 	message: BoardMessage,
 	events: BoardEvents,
@@ -346,7 +334,7 @@ export const Board = Html.component({
 		toolLocked: false,
 		clipboard: { shapes: [], pastes: 0 },
 		mark: props.mark,
-		image: null,
+		picture: Picture.None(),
 	}),
 	// each tool's digit, as its button says; in a text field a digit is typed
 	subscriptions: ($) =>
@@ -492,7 +480,7 @@ export const Board = Html.component({
 							m.canvas.tool === "image" && canvas.shapes.length > m.canvas.shapes.length
 						return stepped(
 							placed ? { ...canvas, tool: "select" } : canvas,
-							placed ? { image: null } : {},
+							placed ? { picture: Picture.None() } : {},
 						)
 					}
 					case "RequestedCommand":
@@ -505,7 +493,7 @@ export const Board = Html.component({
 			},
 			// the image tool first asks which picture
 			PickedTool: ({ tool }) =>
-				tool === "image" && m.image === null
+				tool === "image" && m.picture._tag === "None"
 					? $.set(m).run(HtmlCommand.showPicker(PictureInput, () => BoardMessage.Opened()))
 					: $.evolve({ canvas: { ...m.canvas, tool } }),
 			Opened: () => m,
@@ -519,7 +507,7 @@ export const Board = Html.component({
 							BoardEvents.Refused({ reason: "That file isn't a picture this browser can open." }),
 						)
 					: $.evolve({
-							image: { src: uri, ...fitted(size), uploading: true },
+							picture: chosen(uri, size),
 							canvas: { ...m.canvas, tool: "image" },
 						}).run(storePicture($.props.id, { name, type, uri })),
 			Stored: ({ preview, file, reason }) => {
@@ -529,19 +517,19 @@ export const Board = Html.component({
 						(shape) => !(shape.uploading === true && shape.src === preview),
 					)
 					return $.evolve({
-						image: m.image?.src === preview ? null : m.image,
+						picture: refused(m.picture, preview),
 						canvas: {
 							...m.canvas,
 							shapes: kept,
 							selection: m.canvas.selection.filter((id) => kept.some((shape) => shape.id === id)),
-							tool: m.image?.src === preview ? "select" : m.canvas.tool,
+							tool: waitsOn(m.picture, preview) ? "select" : m.canvas.tool,
 						},
 					}).emit(BoardEvents.Refused({ reason: reason ?? "The picture couldn't be kept." }))
 				}
 				const src = fileSrc(file)
 				// the address takes the preview's place, in the undo steps too; it is not a step
 				return stepped(storeImages(m.canvas, new Map([[preview, src]])), {
-					image: m.image?.src === preview ? { src, w: m.image.w, h: m.image.h } : m.image,
+					picture: kept(m.picture, preview, src),
 				})
 			},
 			ToggledToolLock: () => $.evolve({ toolLocked: !m.toolLocked }),
@@ -608,7 +596,7 @@ export const Board = Html.component({
 						pins: h.props.pins,
 						reveal: h.props.shown,
 						uploads: true,
-						image: m.image,
+						image: forCanvas(m.picture),
 						reportPointer: true,
 						drawStyle: m.style,
 						sketch: true,
