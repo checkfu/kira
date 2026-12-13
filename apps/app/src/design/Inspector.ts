@@ -13,6 +13,7 @@ import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { FIRST_GRADIENT, readGradient, recolored, writeGradient } from "./Gradient.ts"
 import { sizedAs, sizingOf, tokenIn } from "./Layers.ts"
 import { scrub, scrubbed } from "./Scrub.ts"
+import { FONT_FILES, fontStack } from "./Fonts.ts"
 import type { Layer } from "./Stage.ts"
 
 // What the selected layer is and how it is styled, as fields. A field holds a CSS value as it
@@ -148,12 +149,6 @@ export interface InspectorTo<M> {
 	/** the design stops carrying a font */
 	readonly fontRemoved: (family: string) => M
 }
-
-/** How a layer names a font the design carries: first, with a stack every browser draws after it. */
-export const fontStack = (family: string) => `"${family}", system-ui, sans-serif`
-
-/** The font files a design may carry, by their ending, as Files takes them. */
-export const FONT_FILES = ".woff2,.woff,.ttf,.otf"
 
 /** The screens a frame on the page is commonly sized as. */
 export const SCREENS = [

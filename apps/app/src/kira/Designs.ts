@@ -12,7 +12,8 @@ import { pipe, Effect, Schema } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
 import { HttpClient, HttpClientResponse } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
-import { fontsIn, pictureOf, storedIn } from "../design/Export.ts"
+import { pictureOf, storedIn } from "../design/Export.ts"
+import { fontsIn } from "../design/Fonts.ts"
 import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
 
 // A design file's canvas. The file itself is a doc of kind "design": it is listed, made,

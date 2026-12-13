@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
-import { fontsIn, pictureOf, storedIn } from "../src/design/Export.ts"
+import { pictureOf, storedIn } from "../src/design/Export.ts"
+import { fontsIn } from "../src/design/Fonts.ts"
 
 const HTML =
 	'<div style="display: flex">\n  <img alt="Logo" src="/api/files/file_a1">\n  <img alt="Logo" src="/api/files/file_a1">\n  <div>A &amp; B</div>\n</div>'
