@@ -1691,4 +1691,10 @@ UPDATE docs SET words = substr(coalesce((
 	)
 ), ''), 1, 100000) WHERE kind = 'whiteboard';
 `,
+	`
+-- A chat Kira started because messages name its bot: the time of the newest of them then. A bot
+-- is woken again only for a mention newer than its last such chat's.
+ALTER TABLE code_sessions ADD COLUMN named_at INTEGER;
+CREATE INDEX code_sessions_named ON code_sessions (bot, named_at) WHERE named_at IS NOT NULL;
+`,
 ]

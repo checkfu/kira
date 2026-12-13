@@ -37,8 +37,9 @@ export const codeStoppedText = (
 
 /**
  * The clocks of bots that live in Kira: one that starts each task's chat when its time comes,
- * and one that asks the host after those chats until each bot has answered, then tells its
- * person in their inbox. `started` runs after chats were started: the server starts their runs
+ * one that asks the host after those chats until each bot has answered, then tells its
+ * person in their inbox, one for the coding sessions bots started, and one that wakes a bot
+ * that messages name. `started` runs after chats were started: the server starts their runs
  * as it does any chat's. With no host, there is nothing to start or ask after.
  */
 export const makeBotClocks = (
@@ -181,5 +182,12 @@ export const makeBotClocks = (
 				),
 			{ discard: true, concurrency: 4 },
 		).pipe(Effect.andThen(started))
-	return [tasks, heard, code]
+	// a bot named in Kira's chat is woken to read what names it, and answers in the threads
+	const named: Clock = {
+		name: "bot mentions",
+		nextDue: (now) => Effect.sync(() => board.tasks.namedDue(now)),
+		tend: (now) =>
+			Effect.suspend(() => (board.tasks.wakeNamed(now).length > 0 ? started : Effect.void)),
+	}
+	return [tasks, heard, code, named]
 }

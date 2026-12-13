@@ -189,6 +189,7 @@ describe("code sessions", () => {
 					asked_by: null,
 					thread: null,
 					reviewed: 0,
+					named_at: null,
 				}),
 			),
 		)
