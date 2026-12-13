@@ -313,10 +313,17 @@ export const framedOnView = (
  * was made after it is not on the canvas, and is still in the list to bring back.
  */
 export const earlierShown = (
-	versions: ReadonlyArray<{ readonly mark: number; readonly shown: boolean }>,
+	versions: ReadonlyArray<{
+		readonly mark: number
+		readonly shown: boolean
+		readonly undid?: boolean
+	}>,
 ): boolean => {
 	const shown = versions.find((each) => each.shown)
-	return shown !== undefined && versions.some((each) => each.mark > shown.mark)
+	// an Undo put it back: Redo is the way on, and nothing need be said
+	return (
+		shown !== undefined && shown.undid !== true && versions.some((each) => each.mark > shown.mark)
+	)
 }
 
 export const designTrail = (file: {
