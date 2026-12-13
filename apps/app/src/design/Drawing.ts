@@ -1,0 +1,58 @@
+// A drawing's look: the stroke, its width and the fill set on its outermost svg element, which
+// every shape in it takes unless it sets its own. Only that one element's attributes are read and
+// written; the markup inside is left as it was.
+
+/** The attributes the inspector shows for a drawing. */
+export const LOOKS = ["stroke", "stroke-width", "fill"] as const
+export type Look = (typeof LOOKS)[number]
+
+const ROOT = /^(\s*<svg\b)([^>]*?)(\/?>)/u
+const ATTRIBUTE = /\s([^\s"'=<>/]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/gu
+
+/** What a look may be set to: a color, a number or a length, as svg reads them; nothing else. */
+const SAFE = /^[#a-zA-Z0-9(),.%\s-]*$/u
+
+const unquoted = (value: string | undefined) =>
+	value === undefined
+		? ""
+		: value.startsWith('"') || value.startsWith("'")
+			? value.slice(1, -1)
+			: value
+
+/** A drawing's stroke, stroke width and fill, "" for one it doesn't set; undefined when it is no svg. */
+export const lookOf = (content: string): Readonly<Record<Look, string>> | undefined => {
+	const root = ROOT.exec(content)
+	if (root === null) {
+		return undefined
+	}
+	const set = new Map(
+		[...(root[2] ?? "").matchAll(ATTRIBUTE)].map((each) => [
+			each[1]?.toLowerCase(),
+			unquoted(each[2]),
+		]),
+	)
+	return {
+		stroke: set.get("stroke") ?? "",
+		"stroke-width": set.get("stroke-width") ?? "",
+		fill: set.get("fill") ?? "",
+	}
+}
+
+/**
+ * The drawing with one look set on its outermost svg, or taken off it when "" is given. A drawing
+ * that is no svg, or a value that is not a plain color, number or length, leaves it as it was.
+ */
+export const withLook = (content: string, look: Look, value: string): string => {
+	const root = ROOT.exec(content)
+	const given = value.trim()
+	if (root === null || !SAFE.test(given)) {
+		return content
+	}
+	const [whole, start = "", attributes = "", end = ""] = root
+	const others = [...attributes.matchAll(ATTRIBUTE)].filter(
+		(each) => each[1]?.toLowerCase() !== look,
+	)
+	const kept = others.map((each) => each[0]).join("")
+	const added = given === "" ? "" : ` ${look}="${given}"`
+	return `${start}${kept}${added}${end}${content.slice(whole.length)}`
+}

@@ -9,6 +9,7 @@ import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
+import { lookOf, withLook } from "./Drawing.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { FIRST_GRADIENT, readGradient, recolored, writeGradient } from "./Gradient.ts"
 import { FIRST_SHADOW, readShadows, reshaped, writeShadows } from "./Shadow.ts"
@@ -404,6 +405,54 @@ export const Inspector = <M>(
 						RequestedColor: ({ color: picked, live }) =>
 							to.tinted(props, picked.toLowerCase(), live),
 						RequestedToken: ({ token }) => to.styled(props, `var(--${token})`),
+					}),
+				}),
+		)
+	}
+	// a drawing's color, written on its svg: picked as any color is, kept once the picker is let go
+	const look = (label: string, attr: "stroke" | "fill") => {
+		const value = lookOf(layer.content)?.[attr] ?? ""
+		const key = `drawing:${attr}`
+		const open = options.picking === key && !locked
+		const hex = /^#[0-9a-f]{6}([0-9a-f]{2})?$/iu.test(value)
+		return h.div.attrs(sx(styles.field, styles.wide)).children(
+			h.span.children(label),
+			h.div.attrs(sx(styles.tinted)).children(
+				h.button
+					.attrs({
+						type: "button",
+						"aria-label": `Pick ${label.toLowerCase()}`,
+						"aria-expanded": open ? "true" : "false",
+						disabled: locked ? "" : undefined,
+						...sx(
+							styles.swatch,
+							styles.shade(value === "" || value === "none" ? "transparent" : value),
+						),
+					})
+					.on("click", to.picking(open ? null : key)),
+				Input(h, { style: styles.control })
+					.key(`${layer.id}:${attr}:${value}`)
+					.attrs({
+						"aria-label": label,
+						value,
+						placeholder: "none",
+						disabled: locked ? "" : undefined,
+						spellcheck: "false",
+					})
+					.on("change", ({ value: typed }) => to.wrote(withLook(layer.content, attr, typed))),
+			),
+			open &&
+				ColorPicker(h, {
+					key: `pick:${layer.id}:${key}`,
+					props: {
+						value: hex ? value : "#18181B",
+						token: null,
+						swatches: options.colors.map((each) => ({ color: each, name: each })),
+						tokens: [],
+					},
+					onEmit: only({
+						RequestedColor: ({ color: picked, live }) =>
+							live ? undefined : to.wrote(withLook(layer.content, attr, picked.toLowerCase())),
 					}),
 				}),
 		)
@@ -942,6 +991,25 @@ export const Inspector = <M>(
 						"stretch",
 					]),
 				field("Padding", PADDING, true),
+			),
+		// a drawing's line and fill, set on its svg for every shape in it that sets none of its own
+		layer.kind === "vector" &&
+			lookOf(layer.content) !== undefined &&
+			group(
+				"Drawing",
+				look("Stroke", "stroke"),
+				h.label.attrs(sx(styles.field)).children(
+					"Stroke width",
+					Input(h, { style: styles.control })
+						.key(`${layer.id}:stroke-width:${lookOf(layer.content)?.["stroke-width"] ?? ""}`)
+						.attrs({
+							value: lookOf(layer.content)?.["stroke-width"] ?? "",
+							disabled: locked ? "" : undefined,
+							spellcheck: "false",
+						})
+						.on("change", ({ value }) => to.wrote(withLook(layer.content, "stroke-width", value))),
+				),
+				look("Shape fill", "fill"),
 			),
 		group(
 			"Fill",
