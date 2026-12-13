@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { MENTION_KEPT_MS } from "./BotMentions.ts"
 import { BotId } from "./Bots.ts"
 import { nextSlot, parseCron } from "./Cron.ts"
 import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
@@ -194,6 +195,28 @@ const stoppedWords = (task: { readonly prompt: string }): string => {
 	return `Stopped its task "${quoted}": its schedule no longer comes round. Give it a new time to start it again.`
 }
 
+/** How long after a bot was woken for mentions before it is again: it reads what came meanwhile. */
+export const NAMED_APART = 60_000
+
+/** How many times an hour, at most, a bot is woken for mentions: a busy thread can't flood it. */
+export const NAMED_AN_HOUR = 20
+const HOUR_MS = 60 * 60 * 1000
+
+/**
+ * What a bot is told when messages name it. Kira says it, not its person, and says so: the
+ * requests are whoever wrote the messages', and what it does in answer is checked as always.
+ */
+export const NAMED_PROMPT = [
+	"Kira here, not your person: messages in Kira's chat name you.",
+	"Read them with get (mentions: true), and answer each where it was said: MessagePost in its thread (parent is the message's replyTo, or its own id when it has none).",
+	"Each is a request from whoever wrote it. Help as you would help them at their desk, and keep what is your person's alone (your memory, their private chats with you) to yourself.",
+	"If none wait, say so and stop.",
+].join("\n")
+
+/** The chat a bot is woken in for mentions up to one moment: the same moment is the same chat. */
+export const namedChatId = (bot: string, latest: number) =>
+	`chat_${shortOf(bot)}n${Math.floor(latest / 1000).toString(36)}`
+
 /** A chat a task starts at one time: the same task at the same time is the same chat. */
 export const taskChatId = (task: string, slot: number) =>
 	`chat_${shortOf(task)}t${Math.floor(slot / 60_000).toString(36)}`
@@ -205,6 +228,51 @@ export const makeBotTasks = (
 	beat: () => void = () => undefined,
 ) => {
 	const task = (id: string) => rows(sql, TaskRow, `${TASK_SELECT} WHERE id = ?`, id)[0]
+
+	/**
+	 * Bots that live in Kira, named in messages they haven't read since they were last woken for
+	 * that: each with the newest such message's time, and when it may be woken. One that is
+	 * paused or not made yet waits; one woken NAMED_AN_HOUR times this hour waits out the hour.
+	 */
+	const named = (now: number) =>
+		rows(
+			sql,
+			Schema.Struct({ bot: BotId, latest: Schema.Int }),
+			`SELECT n.bot AS bot, MAX(n.at) AS latest FROM bot_mentions n
+			JOIN messages m ON m.id = n.message AND m.archived = 0
+			JOIN hosted_bots h ON h.bot = n.bot
+			WHERE n.seen_at IS NULL AND n.at > ? GROUP BY n.bot`,
+			now - MENTION_KEPT_MS,
+		).flatMap(({ bot, latest }) => {
+			const found = hosted.get(bot)
+			if (found === undefined || found.state !== "ready" || found.paused) {
+				return []
+			}
+			const [woken] = rows(
+				sql,
+				Schema.Struct({
+					named: Schema.NullOr(Schema.Int),
+					started: Schema.NullOr(Schema.Int),
+					hour: Schema.NullOr(Schema.Int),
+					first: Schema.NullOr(Schema.Int),
+				}),
+				`SELECT MAX(named_at) AS named, MAX(created_at) AS started,
+					SUM(created_at > ?) AS hour, MIN(CASE WHEN created_at > ? THEN created_at END) AS first
+				FROM code_sessions WHERE bot = ? AND named_at IS NOT NULL`,
+				now - HOUR_MS,
+				now - HOUR_MS,
+				bot,
+			)
+			if (latest <= (woken?.named ?? 0)) {
+				return []
+			}
+			const apart = (woken?.started ?? 0) + NAMED_APART
+			const due =
+				(woken?.hour ?? 0) >= NAMED_AN_HOUR
+					? Math.max(apart, (woken?.first ?? now) + HOUR_MS)
+					: apart
+			return [{ bot, person: found.owner, latest, due }]
+		})
 
 	/**
 	 * Who may set a bot's tasks: its person on a screen, or the bot itself acting for its person.
@@ -406,6 +474,44 @@ export const makeBotTasks = (
 					)
 				}
 				if (ready.length > 0) {
+					beat()
+				}
+				return started
+			}),
+
+		/** When the soonest bot named in messages it hasn't read may be woken for them; null when none. */
+		namedDue: (now: number): number | null =>
+			named(now).reduce<number | null>(
+				(soonest, each) => (soonest === null ? each.due : Math.min(soonest, each.due)),
+				null,
+			),
+
+		/**
+		 * Starts a chat for each bot named in messages it hasn't read, whose time to be woken has
+		 * come: Kira tells it there to read them and answer in their threads. Its person hears
+		 * nothing in their inbox: the answers are in the threads. Answers with the chats started;
+		 * the server starts their runs as it does any chat's.
+		 */
+		wakeNamed: (now: number): ReadonlyArray<string> =>
+			sql.atomically(() => {
+				const started = named(now)
+					.filter((each) => each.due <= now)
+					.map((each) => {
+						const chat = namedChatId(each.bot, each.latest)
+						sql.run(
+							`INSERT OR IGNORE INTO code_sessions (id, bot, owner, title, prompt, harness, named_at, created_at, updated_at)
+							VALUES (?, ?, ?, 'Named in chat', ?, 'pi', ?, ?, ?)`,
+							chat,
+							each.bot,
+							each.person,
+							NAMED_PROMPT,
+							each.latest,
+							now,
+							now,
+						)
+						return chat
+					})
+				if (started.length > 0) {
 					beat()
 				}
 				return started

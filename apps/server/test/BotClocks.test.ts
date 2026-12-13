@@ -60,7 +60,7 @@ const setUp = (
 	let starts = 0
 	const asked: Array<string> = []
 	const told: Array<{ run: string; text: string }> = []
-	const [tasks, heard, code] = makeBotClocks(
+	const [tasks, heard, code, named] = makeBotClocks(
 		board,
 		{
 			latest: (run: string) => {
@@ -75,10 +75,10 @@ const setUp = (
 		},
 		Effect.sync(() => void starts++),
 	)
-	if (tasks === undefined || heard === undefined || code === undefined) {
+	if (tasks === undefined || heard === undefined || code === undefined || named === undefined) {
 		throw new Error("no clocks")
 	}
-	return { board, tasks, heard, code, asked, told, starts: () => starts }
+	return { board, tasks, heard, code, named, asked, told, starts: () => starts }
 }
 
 /** Max, trusted to start coding sessions, starts one from Ada's chat with him. */
@@ -147,6 +147,37 @@ describe("the clocks of bots that live in Kira", () => {
 				// nothing left to ask after: the alarm waits for tomorrow's nine
 				assert.strictEqual(at, NINE + 24 * 3_600_000)
 			}),
+	)
+
+	it.effect("on the workspace's one alarm, a bot named in a message is woken in a chat, once", () =>
+		Effect.gen(function* () {
+			const { board, tasks, heard, code, named, starts } = setUp()
+			let at: number | null = null
+			const alarm: Alarm = {
+				get: Effect.sync(() => at),
+				set: (to) => Effect.sync(() => void (at = to)),
+				clear: Effect.sync(() => void (at = null)),
+			}
+			const scheduler = makeScheduler(alarm, [tasks, heard, code, named])
+			yield* TestClock.setTime(MONDAY_8)
+			board.channels.create({ id: "c1", title: "general" }, person(ADA, 3), "c1")
+			board.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: `@${MAX} what is due?` },
+				person(ADA, MONDAY_8),
+				"m1",
+			)
+			// as after any change: the alarm moves to now, and rings
+			yield* scheduler.wake
+			assert.isAtMost(at ?? Infinity, MONDAY_8)
+			yield* scheduler.ring
+			assert.strictEqual(starts(), 1)
+			assert.deepStrictEqual(
+				board.hosted.unstarted(5).map((waiting) => waiting.chat.title),
+				["Named in chat"],
+			)
+			// woken for it: the alarm goes back to the task's nine, and nothing more starts
+			assert.strictEqual(at, NINE)
+		}),
 	)
 
 	it.effect("starts a task's chat when it is due, and asks after it until the bot answers", () =>
