@@ -84,6 +84,14 @@ const styles = stylex.create({
 		paddingBlock: space.xs,
 		fontSize: font.sm,
 	},
+	run: {
+		listStyle: "none",
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xs,
+		paddingBlock: space.xs,
+	},
+	runLine: { display: "flex", alignItems: "baseline", gap: space.sm, fontSize: font.sm },
 	name: { flexShrink: 0, fontFamily: "ui-monospace, monospace", fontSize: font.meta },
 	kind: { flexShrink: 0, color: color.muted },
 	summary: {
@@ -947,64 +955,68 @@ export const AutomationPage = Html.component({
 													.key(run.id)
 													.attrs({
 														"aria-label": `Run ${run.number} ${run.state === "ended" ? (run.endedHow ?? "ended") : run.state}`,
-														...sx(styles.item),
+														...sx(styles.run),
 													})
 													.children(
-														h.span.attrs(sx(styles.name)).children(`#${run.number}`),
-														h.span
-															.attrs(sx(styles.kind))
-															.children(`${run.dry ? "try · " : ""}${run.endedHow ?? run.state}`),
-														h.span
-															.attrs(sx(styles.summary))
-															.children(
-																`${retryWords(run.triggerKey)}${causeWords(run.cause)} · ${ago(run.createdAt, now)} · for ${nameOf(actors, run.forPerson)}${run.spent > 0 ? ` · ${money(run.spent)} of ${money(run.budget)}` : ""}${run.outside ? " · outside" : ""}`,
-															),
-														// why it failed, as the host said it, or why it never reached the host
-														run.endedHow === "failed" &&
-															run.why !== null &&
-															h.span.attrs(sx(styles.problem)).children(run.why),
-														run.result !== null &&
-															run.result.length > 0 &&
+														// its line, then its steps under it at full width. SEEN: kept in the line, they
+														// were squeezed beside it, and cut off at 390 wide
+														h.div.attrs(sx(styles.runLine)).children(
+															h.span.attrs(sx(styles.name)).children(`#${run.number}`),
 															h.span
-																.attrs({
-																	"aria-label": `What try ${run.number} would have sent`,
-																	...sx(styles.summary),
-																})
+																.attrs(sx(styles.kind))
+																.children(`${run.dry ? "try · " : ""}${run.endedHow ?? run.state}`),
+															h.span
+																.attrs(sx(styles.summary))
 																.children(
-																	run.result
-																		.map((each) => `${each.step}: ${wouldWords(each.would)}`)
-																		.join(" · "),
+																	`${retryWords(run.triggerKey)}${causeWords(run.cause)} · ${ago(run.createdAt, now)} · for ${nameOf(actors, run.forPerson)}${run.spent > 0 ? ` · ${money(run.spent)} of ${money(run.budget)}` : ""}${run.outside ? " · outside" : ""}`,
 																),
-														run.endedHow === "failed" &&
-															Button(h, { size: "sm", emphasis: "ghost" })
-																.attrs({
-																	disabled: busy ? "" : undefined,
-																	"aria-label": `Retry run ${run.number}`,
-																})
-																.on("click", AutomationPageMessage.ClickedRetry({ run: run.id }))
-																.children("Retry"),
-														run.state !== "ended" &&
-															Button(h, { size: "sm", emphasis: "ghost" })
-																.attrs({
-																	disabled: busy ? "" : undefined,
-																	"aria-label": `Stop run ${run.number}`,
-																})
-																.on(
-																	"click",
-																	AutomationPageMessage.ClickedStop({
-																		run: run.id,
-																		number: run.number,
-																	}),
-																)
-																.children("Stop"),
-														run.startedAt !== null &&
-															Button(h, { size: "sm", emphasis: "ghost" })
-																.attrs({
-																	"aria-label": `Steps of run ${run.number}`,
-																	"aria-expanded": model.steps === run.id ? "true" : "false",
-																})
-																.on("click", AutomationPageMessage.ClickedSteps({ run: run.id }))
-																.children(model.steps === run.id ? "Hide steps" : "Show steps"),
+															// why it failed, as the host said it, or why it never reached the host
+															run.endedHow === "failed" &&
+																run.why !== null &&
+																h.span.attrs(sx(styles.problem)).children(run.why),
+															run.result !== null &&
+																run.result.length > 0 &&
+																h.span
+																	.attrs({
+																		"aria-label": `What try ${run.number} would have sent`,
+																		...sx(styles.summary),
+																	})
+																	.children(
+																		run.result
+																			.map((each) => `${each.step}: ${wouldWords(each.would)}`)
+																			.join(" · "),
+																	),
+															run.endedHow === "failed" &&
+																Button(h, { size: "sm", emphasis: "ghost" })
+																	.attrs({
+																		disabled: busy ? "" : undefined,
+																		"aria-label": `Retry run ${run.number}`,
+																	})
+																	.on("click", AutomationPageMessage.ClickedRetry({ run: run.id }))
+																	.children("Retry"),
+															run.state !== "ended" &&
+																Button(h, { size: "sm", emphasis: "ghost" })
+																	.attrs({
+																		disabled: busy ? "" : undefined,
+																		"aria-label": `Stop run ${run.number}`,
+																	})
+																	.on(
+																		"click",
+																		AutomationPageMessage.ClickedStop({
+																			run: run.id,
+																			number: run.number,
+																		}),
+																	)
+																	.children("Stop"),
+															run.startedAt !== null &&
+																Button(h, { size: "sm", emphasis: "ghost" })
+																	.attrs({
+																		"aria-label": `Steps of run ${run.number}`,
+																		"aria-expanded": model.steps === run.id ? "true" : "false",
+																	})
+																	.on("click", AutomationPageMessage.ClickedSteps({ run: run.id }))
+																	.children(model.steps === run.id ? "Hide steps" : "Show steps"),
+														),
 														model.steps === run.id &&
 															RunSteps(h, {
 																key: `steps:${run.id}`,
