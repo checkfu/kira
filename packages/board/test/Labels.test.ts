@@ -128,4 +128,32 @@ describe("an issue's labels", () => {
 			["l_bug"],
 		)
 	})
+
+	it("the filter is the board's read: it holds past the first page, page after page", () => {
+		const made = board()
+		// 40 more issues; every fourth carries Bug, the newest of them far past a page of 5
+		for (let n = 1; n <= 40; n++) {
+			made.issues.file({ id: `m${n}`, title: `More ${n}` }, ada(10 + n), `m${n}`)
+			if (n % 4 === 0) {
+				made.issues.edit(`m${n}`, "labels", "[]", '["l_bug"]', ada(60 + n), `e${n}`)
+			}
+		}
+		const found: Array<string> = []
+		let after: string | undefined
+		for (let pages = 0; pages < 20; pages++) {
+			const page = made.issues.list(
+				{ labels: ["l_bug"] },
+				{ take: 5, ...(after === undefined ? {} : { after }) },
+			)
+			found.push(...page.entries.map((issue) => issue.id))
+			if (page.cursor === null) {
+				break
+			}
+			after = page.cursor
+		}
+		assert.deepStrictEqual(
+			found.toSorted(),
+			Array.from({ length: 10 }, (_, i) => `m${(i + 1) * 4}`).toSorted(),
+		)
+	})
 })

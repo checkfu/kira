@@ -39,8 +39,11 @@ import {
 } from "./IssuePickers.ts"
 import {
 	editIssue,
+	setIssueLabels,
 	actorsOf,
 	Bots,
+	LabelsOf,
+	nextLabelColor,
 	BotNames,
 	CONTACTS_A_READ,
 	Contacts,
@@ -64,7 +67,8 @@ import {
 	settledAs,
 	ON_ITS_PAGE,
 } from "./Kira.ts"
-import type { BotChoice } from "./Kira.ts"
+import type { BotChoice, Label } from "./Kira.ts"
+import { NEW_CHOICE } from "./ui/uicontext/components/ChoicePicker.core.ts"
 import type { LinkShown, NewLink } from "@kira/board/Links"
 import { LinksPanel, linkFrom, linkOf } from "./LinksPanel.ts"
 import type { Message } from "@kira/board/Messages"
@@ -206,6 +210,7 @@ export const IssuePage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
+		labels: { query: LabelsOf, args: () => ({}) },
 		// every member's bots, by name: someone else's bot is named like your own
 		named: { query: BotNames, args: () => ({}) },
 		// the people outside the team, by name: who wrote what an import brought in
@@ -311,6 +316,33 @@ export const IssuePage = Html.component({
 							? $.evolve({ picker: closedPicker })
 							: $.evolve({ picker: closedPicker, error: null }).run(setLink(link, true))
 					}
+					// a label picked goes on, or comes off when it was there; a name typed is made first
+					if (key === "labels") {
+						const shown = Option.getOrUndefined(issueOf($.queries.detail))
+						if (shown === undefined) {
+							return $.evolve({ error: REFUSALS.NotFound })
+						}
+						if (value === NEW_CHOICE) {
+							const name = $.model.picker?.query.trim() ?? ""
+							return name === ""
+								? $.model
+								: $.evolve({
+										picker: (p) => (p === null ? null : { ...p, query: "" }),
+										error: null,
+									}).run(
+										setIssueLabels(ON_ITS_PAGE, shown, shown.labels, {
+											name,
+											color: nextLabelColor(
+												AsyncResult.isSuccess($.queries.labels) ? $.queries.labels.value : [],
+											),
+										}),
+									)
+						}
+						const to = shown.labels.includes(value)
+							? shown.labels.filter((each) => each !== value)
+							: [...shown.labels, value]
+						return $.evolve({ error: null }).run(setIssueLabels(ON_ITS_PAGE, shown, to))
+					}
 					const change = pickedChange($.model.picker?.key ?? null, value)
 					return change === undefined ? $.evolve({ picker: closedPicker }) : save(id, change)
 				},
@@ -395,6 +427,7 @@ export const IssuePage = Html.component({
 							loadedIssues(h.queries.candidates).filter((other) => other.id !== loaded.id),
 							liveMessages(h.queries.thread),
 							botsOf(h.queries.bots),
+							AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 							nowOf(h),
 						),
 				}),
@@ -497,6 +530,7 @@ const issueView = (
 	candidates: ReadonlyArray<IssueRef>,
 	messages: number,
 	bots: ReadonlyArray<BotChoice>,
+	labels: ReadonlyArray<Label>,
 	/** the shell's shared time, for "5m ago" */
 	now: number | null,
 ) =>
@@ -604,7 +638,7 @@ const issueView = (
 						record: {
 							what: "issue",
 							fields: [
-								...listFields(people, projects, bots),
+								...listFields(people, projects, bots, labels),
 								parentField(links.parent === null ? [] : [choiceOf(prefix, links.parent)]),
 								originalField(links.original === null ? [] : [choiceOf(prefix, links.original)]),
 							],
@@ -624,6 +658,7 @@ const issueView = (
 				assignee: issue.assignee,
 				project: issue.project,
 				delegation: { delegate: issue.delegate, bots },
+				labelling: { held: issue.labels, labels },
 				related: {
 					parent: links.parent === null ? null : choiceOf(prefix, links.parent),
 					original: links.original === null ? null : choiceOf(prefix, links.original),

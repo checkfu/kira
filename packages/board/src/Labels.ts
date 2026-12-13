@@ -12,17 +12,19 @@ import type { Actor } from "./Values.ts"
 // is filtered and grouped by them. A label is a record like any other: made, renamed, recoloured
 // and archived with a line of history, and undone like any.
 
-/** The colours a label may have, by name: each screen draws them in its light and dark. */
+/**
+ * The colours a label may have, by name: the tones a choice is drawn in on every screen, each in
+ * its light and dark.
+ */
 export const LabelColor = Schema.Literals([
 	"gray",
-	"blue",
-	"green",
-	"yellow",
-	"orange",
 	"red",
+	"orange",
+	"yellow",
+	"green",
+	"blue",
+	"indigo",
 	"purple",
-	"pink",
-	"teal",
 ])
 export type LabelColor = typeof LabelColor.Type
 

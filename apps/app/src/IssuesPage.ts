@@ -63,6 +63,7 @@ import {
 	readFailed,
 	prefixShown,
 	Bots,
+	LabelsOf,
 	botsOf,
 } from "./Kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -277,6 +278,7 @@ export const IssuesPage = Html.component({
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
+		labels: { query: LabelsOf, args: () => ({}) },
 	},
 }).make({
 	init: ($) => ({
@@ -555,6 +557,7 @@ export const IssuesPage = Html.component({
 						people: peopleOf(h.queries.people),
 						projects: projectsOf(h.queries.projects),
 						bots: botsOf(h.queries.bots),
+						labels: AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 						parents: issues
 							.filter((issue) => issue.subIssues > 0)
 							.map((issue) => ({
@@ -631,6 +634,7 @@ export const IssuesPage = Html.component({
 									peopleOf(h.queries.people),
 									projectsOf(h.queries.projects),
 									botsOf(h.queries.bots),
+									AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 								),
 								view:
 									h.props.list === "triage"
@@ -639,6 +643,8 @@ export const IssuesPage = Html.component({
 								columns: [
 									{ key: "priority", at: "start", iconOnly: true },
 									{ key: "status", at: "start", iconOnly: true },
+									// each label a dot and its name, as wide as they are; left out on a phone
+									{ key: "labels", own: true, wide: true },
 									...(inProject === null ? [{ key: "project", own: true }] : []),
 									{ key: "subIssues" },
 									{ key: "created" },

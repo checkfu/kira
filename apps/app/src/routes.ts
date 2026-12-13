@@ -17,6 +17,7 @@ export const ListSearch = {
 	archived: Schema.optional(Schema.String),
 	parent: Schema.optional(Schema.String),
 	outside: Schema.optional(Schema.String),
+	labels: Schema.optional(Schema.String),
 }
 export type ListSearch = { readonly [K in keyof typeof ListSearch]?: string | undefined }
 

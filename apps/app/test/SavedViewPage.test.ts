@@ -49,6 +49,7 @@ const NOTHING = {
 	archived: [],
 	parent: [],
 	outside: [],
+	labels: [],
 }
 /** What still needs doing: a view of the todo issues. */
 const TODO: NewView = {
