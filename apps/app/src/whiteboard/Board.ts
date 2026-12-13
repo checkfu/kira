@@ -510,11 +510,10 @@ export const Board = Html.component({
 				),
 				!locked &&
 					m.canvas.shapes.length === 0 &&
-					h.p
-						.attrs(sx(styles.empty))
-						.children(
-							"Nothing on this board yet. Pick a tool above, then drag on the board to draw.",
-						),
+					h.p.attrs(sx(styles.empty)).children(
+						// a phone's tools are at the bottom
+						`Nothing on this board yet. Pick a tool ${m.narrow === true ? "below" : "above"}, then drag on the board to draw.`,
+					),
 				!locked &&
 					BoardToolbar(h, {
 						tool,
@@ -529,7 +528,9 @@ export const Board = Html.component({
 					}),
 				!locked &&
 					rows.any &&
-					(tool === "select" ? selected.length > 0 : DRAWS.has(tool)) &&
+					// a phone's look spans the top of the board: it waits for something picked, so the
+					// first drag with a tool lands on the board and not on the look
+					(tool === "select" ? selected.length > 0 : DRAWS.has(tool) && m.narrow !== true) &&
 					BoardStylePanel(h, {
 						value: styleOf(m.style, selected, reached),
 						rows,
