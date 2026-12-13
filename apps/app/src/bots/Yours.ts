@@ -1,3 +1,4 @@
+import { NO_HOST } from "@kira/board/CodeSessions"
 import type { HostedBot } from "@kira/board/HostedBots"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
@@ -148,6 +149,9 @@ export const Yours = Html.component({
 		const failed = failureOf(model.asked)
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
+		// the host's models, read and none: this workspace has no host (one that cannot be reached
+		// fails the read instead)
+		const hostless = AsyncResult.isSuccess(h.queries.models) && models.length === 0
 		const form = h.form
 			.attrs({
 				"aria-label": "Make a bot",
@@ -277,8 +281,13 @@ export const Yours = Html.component({
 					.children(
 						"Bots that live in Kira: each is yours, runs on Kira's agents host, and works in Kira as you. Chat with one, give it standing instructions, and see everything it changed under Sessions.",
 					),
-				// with none yet, making the first one is what the page is for
-				...(bots.length > 0 ? [...yours, form] : [form, ...yours]),
+				// with no host there is nothing to make a bot on: said, where the form would only be refused
+				...(hostless
+					? [...yours, h.p.attrs({ role: "status", ...sx(part.lede) }).children(NO_HOST)]
+					: // with none yet, making the first one is what the page is for
+						bots.length > 0
+						? [...yours, form]
+						: [form, ...yours]),
 			),
 		)
 	},

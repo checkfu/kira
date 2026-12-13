@@ -12,6 +12,7 @@ import {
 	handlers,
 	PLAIN_HEADERS,
 } from "../src/Handlers.ts"
+import { NO_HOST } from "../src/CodeSessions.ts"
 import { PERSON_ONLY } from "../src/People.ts"
 import type { PersonOnly } from "../src/People.ts"
 import { isRefused } from "../src/Refused.ts"
@@ -623,10 +624,7 @@ describe("the server's answers", () => {
 				const api = yield* clientOf(board)
 				const session = { id: "code_h", title: "Go", prompt: "Build it", model: "m" }
 				const refused = yield* Effect.flip(api.CodeHost({ session, key: "k1" }, ADA))
-				assert.deepStrictEqual(
-					[refused.tag, refused.message],
-					["Unavailable", "Coding sessions are not set up on this workspace."],
-				)
+				assert.deepStrictEqual([refused.tag, refused.message], ["Unavailable", NO_HOST])
 				assert.isUndefined(board.code.get("code_h"))
 				assert.strictEqual(
 					yield* refusedTag(api.CodeRetry({ id: "code_h", key: "r9" }, ADA)),
