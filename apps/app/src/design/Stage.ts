@@ -14,6 +14,7 @@ import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { dragMount } from "../ui/uicontext/components/canvas/Drag.ts"
 import type { DragPoint } from "../ui/uicontext/components/canvas/Drag.ts"
 import { edgesSnapped, linesOf, snapped } from "./Snap.ts"
+import { computedOf } from "./Computed.ts"
 import { distances } from "./Measure.ts"
 import { pointMessages, PointTrack } from "./PathEdit.ts"
 import type { Measure } from "./Measure.ts"
@@ -68,6 +69,8 @@ export const stageMessages = {
 	},
 	/** where the selected layer is on the stage, in the stage's own pixels; null when it is not drawn */
 	Measured: { box: Schema.NullOr(Box) },
+	/** what the selected layer is drawn with, for the properties the inspector shows */
+	Computed: { values: Schema.Record(Schema.String, Schema.String) },
 	/** where each layer picked beside the selected one is, in the stage's own pixels */
 	MeasuredAlso: { boxes: Schema.Array(Schema.Struct({ layer: Schema.String, box: Box })) },
 	/** where each layer with open comments has its top right corner, in the stage's own pixels */
@@ -363,7 +366,8 @@ const placedAt = (layer: Element | null | undefined): { x: number; y: number } |
 /** The browser's own pinch would zoom the whole page. */
 const onGesture = (event: Event) => event.preventDefault()
 
-const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
+/** The stage's own gestures and readings: what it says as it is used and drawn. */
+export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 	Stream.callback<StageMessage>((queue) => {
 		const offer = (message: StageMessage) => Queue.offerUnsafe(queue, message)
 		// a pointer press carries no count of presses: the double click does
@@ -732,6 +736,7 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 				// Where the selected layer is: read again whenever the plane is drawn again, the
 				// stage changes size or a picture arrives, and said only when it moved.
 				let last = ""
+				let lastComputed = "{}"
 				let lastView = ""
 				let lastPins = ""
 				let lastAlso = ""
@@ -756,6 +761,13 @@ const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 					if (said !== last) {
 						last = said
 						offer(StageMessage.Measured({ box }))
+					}
+					const values =
+						element === null || element === undefined ? {} : computedOf(getComputedStyle(element))
+					const computed = JSON.stringify(values)
+					if (computed !== lastComputed) {
+						lastComputed = computed
+						offer(StageMessage.Computed({ values }))
 					}
 					const boxes = (node.getAttribute("data-also") ?? "")
 						.split(" ")

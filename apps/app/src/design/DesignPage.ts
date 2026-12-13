@@ -679,6 +679,8 @@ export const DesignPage = Html.component({
 		),
 		/** where the selected layer is drawn on the stage, as the stage measured it */
 		box: Schema.NullOr(Box),
+		/** what the selected layer is drawn with, for the properties the inspector shows */
+		computed: Schema.Record(Schema.String, Schema.String),
 		/** where the layers picked beside the selected one are drawn, in the stage's pixels */
 		alsoBoxes: Schema.Array(Schema.Struct({ layer: Schema.String, box: Box })),
 		/**
@@ -798,6 +800,7 @@ export const DesignPage = Html.component({
 		picking: null,
 		tint: null,
 		box: null,
+		computed: {},
 		alsoBoxes: [],
 		sizing: null,
 		here: [],
@@ -1323,6 +1326,7 @@ export const DesignPage = Html.component({
 						})
 			},
 			Measured: ({ box }) => $.evolve({ box }),
+			Computed: ({ values }) => $.evolve({ computed: { ...values } }),
 			MeasuredAlso: ({ boxes }) => $.evolve({ alsoBoxes: [...boxes] }),
 			Aligned: ({ how }) => {
 				const box = $.model.box
@@ -2681,6 +2685,7 @@ export const DesignPage = Html.component({
 									: layers.find((each) => each.id === selected.parent),
 							component: layers.find((each) => each.id === selected?.master && !each.deleted),
 							texts: textsOf(layers, selected?.master ?? ""),
+							computed: model.computed,
 							drawn:
 								model.box === null
 									? null
