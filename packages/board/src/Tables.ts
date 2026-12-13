@@ -1438,4 +1438,21 @@ CREATE INDEX IF NOT EXISTS data_rows_assignee ON data_rows (assignee, archived);
 -- What an import brings rows into: a table, for rows from a person's upload; null otherwise.
 ALTER TABLE imports ADD COLUMN target TEXT;
 `,
+	`
+-- A chat Kira woke its bot in, and when: a task's time came, or a coding session the bot started
+-- stopped. Its bot's next answer goes to its person's inbox.
+ALTER TABLE bot_chats ADD COLUMN woken_at INTEGER;
+UPDATE bot_chats SET woken_at = created_at WHERE task IS NOT NULL AND told = 0;
+CREATE INDEX bot_chats_woken ON bot_chats (woken_at) WHERE woken_at IS NOT NULL;
+-- The coding sessions a bot that lives in Kira started from a chat: when one stops, the bot is
+-- told in that chat, and answers its person there.
+CREATE TABLE bot_code (
+	code TEXT PRIMARY KEY,
+	bot TEXT NOT NULL,
+	chat TEXT NOT NULL,
+	told INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX bot_code_waiting ON bot_code (told, created_at);
+`,
 ]

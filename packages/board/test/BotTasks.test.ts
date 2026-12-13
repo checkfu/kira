@@ -204,3 +204,52 @@ describe("a bot setting its own tasks at the door", () => {
 		assert.deepStrictEqual(b.tasks.of(MAX, ADA), [])
 	})
 })
+
+describe("a bot following a coding session it started", () => {
+	it("is told in its latest chat when the session stops, and its answer goes to its person", () => {
+		const b = board()
+		b.bots.set(MAX, "trusted", true, person(ADA, 3))
+		b.bots.set(MAX, "mayStartCode", true, person(ADA, 3))
+		// Ada asked Max, in a chat, to fix something
+		b.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Fix the login bug" }, person(ADA, 4))
+		b.hosted.attach("chat_00000001", "sesn_chat", 5)
+		const door = makeDoor(b, true)
+		let ids = 0
+		const call: DoorCall = {
+			actor: actorOf(ADA, MAX, "mcp", MONDAY_8),
+			link: (path) => path,
+			newId: (type) => `${type}_01door${(ids += 1)}`,
+		}
+		door.act({ command: "CodeStart", input: { prompt: "Fix the login bug", harness: "pi" } }, call)
+		const [waiting] = b.tasks.codeWaiting()
+		assert.deepStrictEqual(
+			[waiting?.chat, waiting?.run, waiting?.failure, waiting?.person],
+			["chat_00000001", null, null, "Ada"],
+		)
+		assert.isTrue(b.tasks.following())
+		b.code.attach(waiting?.code ?? "", "sesn_code", person(ADA, MONDAY_8 + 1), "attached")
+		assert.strictEqual(b.tasks.codeWaiting()[0]?.run, "sesn_code")
+		// told: the chat waits for Max's answer, for Ada's inbox
+		b.tasks.codeHeard(waiting?.code ?? "", true, MONDAY_8 + HOUR)
+		b.tasks.codeHeard(waiting?.code ?? "", true, MONDAY_8 + 2 * HOUR)
+		assert.isFalse(b.tasks.following())
+		assert.deepStrictEqual(b.tasks.unheard(), [
+			{ chat: "chat_00000001", run: "sesn_chat", startedAt: MONDAY_8 + HOUR },
+		])
+		b.tasks.told("chat_00000001", "Fixed: the session opened a pull request.", MONDAY_8 + HOUR + 60)
+		assert.deepStrictEqual(b.tasks.unheard(), [])
+		assert.deepStrictEqual(
+			b.notices
+				.inbox(ADA)
+				.entries.filter((entry) => entry.subjectType === "bot")
+				.map((entry) => entry.excerpt),
+			["Fixed: the session opened a pull request."],
+		)
+	})
+
+	it("isn't followed for a bot that doesn't live in Kira, or with no chat to be told in", () => {
+		const b = board()
+		b.tasks.followCode("code_1", MAX, ADA, 1)
+		assert.isFalse(b.tasks.following())
+	})
+})
