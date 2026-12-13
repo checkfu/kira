@@ -10,7 +10,7 @@ import * as Redacted from "effect/Redacted"
 import * as Stream from "effect/Stream"
 import { TestClock } from "effect/testing"
 import { CHANGE_TEXT_MOST } from "@kira/board/CodeFeed"
-import { changeOf, CheckfuError, covers, makeCheckfu } from "../src/Checkfu.ts"
+import { changeOf, CheckfuError, covers, makeCheckfu, PAGES_MOST } from "../src/Checkfu.ts"
 
 // The host, stood in for by its answers: what a start asks of it for a session with a repository.
 
@@ -365,6 +365,23 @@ describe("a host that does not answer", () => {
 					["kbt_second"],
 				)
 			}),
+	)
+
+	it.effect("stops following a list whose host always names a next page", () =>
+		Effect.gen(function* () {
+			let asked = 0
+			const checkfu = yield* client(
+				slow(() => {
+					asked += 1
+					return Effect.succeed(
+						Response.json({ data: [{ id: `vault_${asked}` }], next_page: "more" }),
+					)
+				}),
+			)
+			const vaults = yield* checkfu.vaults()
+			// what was read is answered: on main this never returns
+			assert.deepStrictEqual([asked, vaults.length], [PAGES_MOST, PAGES_MOST])
+		}),
 	)
 
 	it.effect("leaves a call that answers in time as it was", () =>
