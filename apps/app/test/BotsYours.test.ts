@@ -1,3 +1,4 @@
+import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -8,7 +9,7 @@ import { Yours } from "../src/bots/Yours.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
-import { StageMessage, world } from "./world.ts"
+import { BEA, StageMessage, world } from "./world.ts"
 
 const TheYours = Html.component({
 	name: "TheYours",
@@ -23,7 +24,11 @@ const TheYours = Html.component({
 			view: () =>
 				NowProvider(h, {
 					key: "now",
-					view: () => ToastProvider(h, { props: {}, view: () => Yours(h, { key: "page" }) }),
+					view: () =>
+						ToastProvider(h, {
+							props: {}, // (in a main of the stage's own, so a test can read the page top to bottom)
+							view: () => h.main.children(Yours(h, { key: "page" })),
+						}),
 				}),
 		}),
 })
@@ -45,6 +50,30 @@ describe("making a bot of your own", () => {
 				.expect(HtmlLocator.role("radio", { name: "🦊" }))
 				.toHaveAttribute("aria-checked", "false")
 		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
+	})
+
+	it("lists the bots you have before the form that makes another, and leads with the form when there are none", async () => {
+		const all = Locator.tag("main")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheYours, {})
+			yield* page.expect(all).toHaveText(/Make a bot.*You haven't made a bot yet\./u)
+		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
+		const withOne = world((made) => {
+			made.hosted.make(
+				{
+					id: `agent_${"d".repeat(32)}`,
+					name: "Max",
+					emoji: "🦊",
+					instructions: "Keep my issues tidy",
+				},
+				person(BEA, 3),
+				null,
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheYours, {})
+			yield* page.expect(all).toHaveText(/Max.*Keep my issues tidy.*Make a bot/u)
+		}).pipe(Effect.scoped, Effect.provide(withOne.layer), Effect.runPromise)
 	})
 
 	it("says under the instructions what they are for, read out with the field", async () => {

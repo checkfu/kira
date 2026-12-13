@@ -77,6 +77,8 @@ const styles = stylex.create({
 	markPicked: { borderColor: color.fg, backgroundColor: color.raised },
 	actions: { display: "flex", justifyContent: "flex-end", gap: 8 },
 	avatar: { fontSize: 22, inlineSize: 32, textAlign: "center", flexShrink: 0 },
+	// under the list of the bots there are
+	formAfter: { marginBlockStart: 24, marginBlockEnd: 0 },
 	sectionTitle: { margin: 0, marginBlockEnd: 8, fontSize: text.base, fontWeight: 600 },
 })
 
@@ -145,7 +147,10 @@ export const Yours = Html.component({
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
 		const form = h.form
-			.attrs({ "aria-label": "Make a bot", ...sx(styles.form) })
+			.attrs({
+				"aria-label": "Make a bot",
+				...sx(styles.form, bots.length > 0 && styles.formAfter),
+			})
 			.on("submit", YoursMessage.ClickedMake())
 			.children(
 				h.h2.attrs(sx(styles.formTitle)).children("Make a bot"),
@@ -222,6 +227,41 @@ export const Yours = Html.component({
 						.children(model.making ? "Making…" : "Make bot"),
 				),
 			)
+		// the bots you have, by name: with any, they come before the form that makes another
+		const yours = [
+			h.h2.attrs(sx(styles.sectionTitle)).children("Your bots"),
+			bots.length === 0 && readFailed(h.queries.bots)
+				? NotLoaded(h, { key: "not-loaded", props: { what: "your bots" } })
+				: bots.length === 0
+					? h.p.attrs(sx(part.empty)).children("You haven't made a bot yet.")
+					: h.ul
+							.attrs(sx(part.list))
+							.children(
+								bots.map((bot) =>
+									h.li
+										.key(bot.id)
+										.children(
+											h.a
+												.attrs({ href: hostedBotHref(bot.id), ...sx(part.row) })
+												.children(
+													h.span
+														.attrs({ "aria-hidden": "true", ...sx(styles.avatar) })
+														.children(bot.emoji),
+													h.span
+														.attrs(sx(part.rowText))
+														.children(
+															h.span.attrs(sx(part.label)).children(bot.name),
+															h.span
+																.attrs(sx(part.hint))
+																.children(
+																	`${standingOf(bot)}${bot.instructions === "" ? "" : ` · ${bot.instructions.split("\n")[0]?.slice(0, 90) ?? ""}`}`,
+																),
+														),
+												),
+										),
+								),
+							),
+		]
 		return Page(
 			h,
 			{ trail: [{ label: "Your bots" }] },
@@ -233,39 +273,8 @@ export const Yours = Html.component({
 					.children(
 						"Bots that live in Kira: each is yours, runs on Kira's agents host, and works in Kira as you. Chat with one, give it standing instructions, and see everything it changed under Sessions.",
 					),
-				form,
-				h.h2.attrs(sx(styles.sectionTitle)).children("Your bots"),
-				bots.length === 0 && readFailed(h.queries.bots)
-					? NotLoaded(h, { key: "not-loaded", props: { what: "your bots" } })
-					: bots.length === 0
-						? h.p.attrs(sx(part.empty)).children("You haven't made a bot yet.")
-						: h.ul
-								.attrs(sx(part.list))
-								.children(
-									bots.map((bot) =>
-										h.li
-											.key(bot.id)
-											.children(
-												h.a
-													.attrs({ href: hostedBotHref(bot.id), ...sx(part.row) })
-													.children(
-														h.span
-															.attrs({ "aria-hidden": "true", ...sx(styles.avatar) })
-															.children(bot.emoji),
-														h.span
-															.attrs(sx(part.rowText))
-															.children(
-																h.span.attrs(sx(part.label)).children(bot.name),
-																h.span
-																	.attrs(sx(part.hint))
-																	.children(
-																		`${standingOf(bot)}${bot.instructions === "" ? "" : ` · ${bot.instructions.split("\n")[0]?.slice(0, 90) ?? ""}`}`,
-																	),
-															),
-													),
-											),
-									),
-								),
+				// with none yet, making the first one is what the page is for
+				...(bots.length > 0 ? [...yours, form] : [form, ...yours]),
 			),
 		)
 	},
