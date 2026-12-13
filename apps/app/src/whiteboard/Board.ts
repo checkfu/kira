@@ -18,7 +18,7 @@ import { sceneToSvg } from "../ui/uicontext/components/canvas/Export.ts"
 import {
 	canRedo,
 	canUndo,
-	emptyHistory,
+	carriedOver,
 	storeImages,
 } from "../ui/uicontext/components/canvas/History.ts"
 import {
@@ -58,8 +58,8 @@ import {
 	storePicture,
 } from "./BoardPictures.ts"
 import { chosen, forCanvas, kept, Picture, refused, waitsOn } from "./Picture.ts"
-import { changesBetween, forBoard } from "./Sync.ts"
-import { undoTitle, withTool } from "./Tools.ts"
+import { alike, changesBetween, forBoard } from "./Sync.ts"
+import { withTool } from "./Tools.ts"
 
 // A whiteboard's canvas with its bars: the tools along the top, the look of what is picked or
 // about to be drawn down the left, undo and redo at the foot. It keeps the scene while it is
@@ -201,8 +201,6 @@ export const Board = Html.component({
 		mark: Schema.Finite,
 		/** the picture the image tool is about to place, at its own size */
 		picture: Picture,
-		/** this person's undo steps were let go because someone else changed the board */
-		letGo: Schema.Boolean,
 	}),
 	message: BoardMessage,
 	events: BoardEvents,
@@ -214,7 +212,6 @@ export const Board = Html.component({
 		clipboard: { shapes: [], pastes: 0 },
 		mark: props.mark,
 		picture: Picture.None(),
-		letGo: false,
 	}),
 	// each tool's digit, as its button says; in a text field a digit is typed
 	subscriptions: ($) =>
@@ -276,25 +273,22 @@ export const Board = Html.component({
 							BoardEvents.Selected({ ids: [id] }),
 						)
 					: m,
-			// the board's scene replaces this one when nothing of this person's is on its way. An
-			// undo step is a whole scene as it was: once someone else has changed the board, going
-			// back to one would take their work away, so the steps are let go then
+			// the board's scene replaces this one when nothing of this person's is on its way, and
+			// what someone else changed is carried into every undo and redo step: going back or on
+			// then keeps their work (History.carriedOver)
 			Told: () =>
 				$.props.sending || $.props.mark === m.mark
 					? m
 					: $.evolve({
 							mark: $.props.mark,
-							// said on the Undo button, so one gone dead has its reason
-							letGo:
-								m.letGo ||
-								(canUndo(m.canvas.history) &&
-									changesBetween(settled(m.canvas.shapes), $.props.shapes).length > 0),
 							canvas: {
 								...m.canvas,
-								history:
-									changesBetween(settled(m.canvas.shapes), $.props.shapes).length === 0
-										? m.canvas.history
-										: emptyHistory,
+								history: carriedOver(
+									m.canvas.history,
+									settled(m.canvas.shapes),
+									$.props.shapes,
+									alike,
+								),
 								// a picture still on its way here is not the board's yet: it stays
 								shapes: [
 									...$.props.shapes,
@@ -546,13 +540,7 @@ export const Board = Html.component({
 					h.div
 						.attrs({ role: "group", "aria-label": "Steps", ...sx(chrome.island, styles.steps) })
 						.children(
-							step(
-								"Undo",
-								"undo",
-								BoardMessage.ClickedUndo(),
-								!canUndo(m.canvas.history),
-								undoTitle(m.letGo, canUndo(m.canvas.history)),
-							),
+							step("Undo", "undo", BoardMessage.ClickedUndo(), !canUndo(m.canvas.history)),
 							step("Redo", "redo", BoardMessage.ClickedRedo(), !canRedo(m.canvas.history)),
 						),
 				!locked &&

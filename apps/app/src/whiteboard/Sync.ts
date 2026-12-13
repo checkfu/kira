@@ -58,6 +58,13 @@ const patchOf = (before: Shape, after: Shape): Patched | undefined => {
 	return set.length + dropped.length === 0 ? undefined : Object.fromEntries([...set, ...dropped])
 }
 
+/** Whether two scenes hold a shape the same: what it is, where it hangs and every field. */
+export const alike = (before: Shape, after: Shape): boolean =>
+	before === after ||
+	(before.kind === after.kind &&
+		parentOf(before) === parentOf(after) &&
+		patchOf(before, after) === undefined)
+
 const sameOrder = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) =>
 	a.length === b.length && a.every((id, at) => id === b[at])
 
