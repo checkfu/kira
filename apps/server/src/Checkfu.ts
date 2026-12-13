@@ -1011,17 +1011,27 @@ export const makeCheckfu = (
 		 * door's. Kira asks before each change the bot makes, so the host lets every call through.
 		 * Made again with the same bot, the host answers with the same vault and agent.
 		 */
-		const makeBot = (bot: BotOnHost, door: string, key: string) =>
+		/**
+		 * A vault that keeps a key to a bot's door, sent only to the door's address: a bot's own, or
+		 * a teammate's for a bot its person shares. Made again under the same idempotency key, the
+		 * host answers with the same vault, and its door credential takes the new key.
+		 */
+		const doorVault = (vaultFor: {
+			readonly idempotency: string
+			readonly name: string
+			readonly metadata: Record<string, string>
+			readonly url: string
+			readonly key: string
+		}) =>
 			Effect.gen(function* () {
-				const url = `${door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`
-				const model = yield* modelOf(bot.model)
+				const { url, key } = vaultFor
 				const vault = yield* json(
 					Created,
 					HttpClientRequest.post("/v1/vaults").pipe(
-						HttpClientRequest.setHeader("idempotency-key", `kira-bot-vault-${bot.kiraId}`),
+						HttpClientRequest.setHeader("idempotency-key", vaultFor.idempotency),
 						HttpClientRequest.bodyJsonUnsafe({
-							display_name: `Kira bot: ${bot.name}`.slice(0, 200),
-							metadata: { kira_bot: bot.kiraId },
+							display_name: vaultFor.name.slice(0, 200),
+							metadata: vaultFor.metadata,
 						}),
 					),
 				)
@@ -1050,6 +1060,20 @@ export const makeCheckfu = (
 								HttpClientRequest.bodyJsonUnsafe({ token: key }),
 							),
 				)
+				return vault.id
+			})
+
+		const makeBot = (bot: BotOnHost, door: string, key: string) =>
+			Effect.gen(function* () {
+				const url = `${door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`
+				const model = yield* modelOf(bot.model)
+				const vault = yield* doorVault({
+					idempotency: `kira-bot-vault-${bot.kiraId}`,
+					name: `Kira bot: ${bot.name}`,
+					metadata: { kira_bot: bot.kiraId },
+					url,
+					key,
+				})
 				const agent = yield* withTools((tools, doorOnly) =>
 					json(
 						Created,
@@ -1070,8 +1094,39 @@ export const makeCheckfu = (
 						),
 					),
 				)
-				return { agent: agent.id, vault: vault.id }
+				return { agent: agent.id, vault }
 			})
+
+		/**
+		 * A teammate's key to a bot its person shares, in a vault of its own: their chats start with
+		 * it, so in them the bot acts for the teammate. The host's agent is the bot's, unchanged.
+		 * `life` names the board's key row for this life of it, and nothing of the teammate's
+		 * address: asked again for the same life, the host answers with the same vault; a new life,
+		 * a new one.
+		 */
+		const makeTeammateKey = (
+			bot: { readonly kiraId: string; readonly name: string },
+			life: string,
+			door: string,
+			key: string,
+		) =>
+			doorVault({
+				idempotency: `kira-bot-teammate-vault-${bot.kiraId}-${life}`,
+				name: `Kira bot: ${bot.name}, a teammate's key`,
+				metadata: { kira_bot: bot.kiraId, kira_key: life },
+				url: `${door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`,
+				key,
+			})
+
+		/** Deletes a vault the board let go, its keys with it. One already gone is done. */
+		const dropVault = (vault: string) =>
+			send(HttpClientRequest.delete(`/v1/vaults/${vault}`)).pipe(
+				Effect.asVoid,
+				Effect.catchIf(
+					(error) => error.status === 404,
+					() => Effect.void,
+				),
+			)
 
 		/** Tells the host a bot's new name, instructions or model: a new version of its agent. */
 		const updateBot = (agent: string, bot: BotOnHost) =>
@@ -1278,6 +1333,8 @@ export const makeCheckfu = (
 
 		return {
 			makeBot,
+			makeTeammateKey,
+			dropVault,
 			updateBot,
 			startChat,
 			twin,
