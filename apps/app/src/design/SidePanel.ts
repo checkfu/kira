@@ -119,7 +119,7 @@ interface SidePanelTo<M> {
 	readonly idle: () => M
 }
 
-export const SidePanel = <M>(
+export const SidePanel = <M, R = never>(
 	h: Html.H<M>,
 	options: {
 		readonly locked: boolean
@@ -142,7 +142,7 @@ export const SidePanel = <M>(
 		/** how many open comments are on a layer */
 		readonly talkedOf: (layer: Layer) => number
 		/** what goes under the versions */
-		readonly after: View.Content<M>
+		readonly after: View.Content<M, R>
 		readonly to: SidePanelTo<M>
 	},
 ) => {
