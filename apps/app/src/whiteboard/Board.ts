@@ -57,7 +57,7 @@ import {
 } from "./BoardPictures.ts"
 import { chosen, forCanvas, kept, Picture, refused, waitsOn } from "./Picture.ts"
 import { changesBetween, forBoard } from "./Sync.ts"
-import { withTool } from "./Tools.ts"
+import { undoTitle, withTool } from "./Tools.ts"
 
 // A whiteboard's canvas with its bars: the tools along the top, the look of what is picked or
 // about to be drawn down the left, undo and redo at the foot. It keeps the scene while it is
@@ -164,6 +164,8 @@ export const Board = Html.component({
 		mark: Schema.Finite,
 		/** the picture the image tool is about to place, at its own size */
 		picture: Picture,
+		/** this person's undo steps were let go because someone else changed the board */
+		letGo: Schema.Boolean,
 	}),
 	message: BoardMessage,
 	events: BoardEvents,
@@ -175,6 +177,7 @@ export const Board = Html.component({
 		clipboard: { shapes: [], pastes: 0 },
 		mark: props.mark,
 		picture: Picture.None(),
+		letGo: false,
 	}),
 	// each tool's digit, as its button says; in a text field a digit is typed
 	subscriptions: ($) =>
@@ -244,6 +247,11 @@ export const Board = Html.component({
 					? m
 					: $.evolve({
 							mark: $.props.mark,
+							// said on the Undo button, so one gone dead has its reason
+							letGo:
+								m.letGo ||
+								(canUndo(m.canvas.history) &&
+									changesBetween(settled(m.canvas.shapes), $.props.shapes).length > 0),
 							canvas: {
 								...m.canvas,
 								history:
@@ -415,10 +423,16 @@ export const Board = Html.component({
 			return shape === undefined ? [] : [shape]
 		})
 		const rows = styleRows(tool, selected)
-		const step = (label: string, icon: IconName, message: typeof BoardMessage.Type, off: boolean) =>
+		const step = (
+			label: string,
+			icon: IconName,
+			message: typeof BoardMessage.Type,
+			off: boolean,
+			title = label,
+		) =>
 			h.button
 				.key(label)
-				.attrs({ type: "button", "aria-label": label, title: label, ...sx(chrome.icon) })
+				.attrs({ type: "button", "aria-label": label, title, ...sx(chrome.icon) })
 				.disabled(off)
 				.on("click", message)
 				.children(Icon(h, icon))
@@ -484,7 +498,13 @@ export const Board = Html.component({
 				h.div
 					.attrs({ role: "group", "aria-label": "Steps", ...sx(chrome.island, styles.steps) })
 					.children(
-						step("Undo", "undo", BoardMessage.ClickedUndo(), !canUndo(m.canvas.history)),
+						step(
+							"Undo",
+							"undo",
+							BoardMessage.ClickedUndo(),
+							!canUndo(m.canvas.history),
+							undoTitle(m.letGo, canUndo(m.canvas.history)),
+						),
 						step("Redo", "redo", BoardMessage.ClickedRedo(), !canRedo(m.canvas.history)),
 					),
 			!locked &&
