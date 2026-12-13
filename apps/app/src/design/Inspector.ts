@@ -627,6 +627,9 @@ export const Inspector = <M>(
 				h.div.attrs(sx(styles.grid)).children(...fields),
 			)
 	const flex = layer.styles.display === "flex" || layer.styles.display === "inline-flex"
+	const grid = layer.styles.display === "grid" || layer.styles.display === "inline-grid"
+	const inGrid =
+		options.parent?.styles.display === "grid" || options.parent?.styles.display === "inline-grid"
 	// what a frame is as a part: a component to use again, an instance of one, or neither
 	const components = () => {
 		if (layer.master === null) {
@@ -768,6 +771,9 @@ export const Inspector = <M>(
 			// turned about its center: 45deg, or -0.25turn
 			field("Rotation", ["rotate"]),
 			choice("In its frame", "align-self", ["auto", "stretch", "flex-start", "center", "flex-end"]),
+			// in a grid, how many of its columns and rows the layer takes
+			inGrid && choice("Column span", "grid-column-end", ["span 2", "span 3", "span 4", "-1"]),
+			inGrid && choice("Row span", "grid-row-end", ["span 2", "span 3", "span 4"]),
 			field("Grow", ["flex-grow"]),
 		),
 		layer.kind === "frame" &&
@@ -795,6 +801,20 @@ export const Inspector = <M>(
 					]),
 				flex && field("Gap", ["row-gap", "column-gap"]),
 				flex && choice("Wrap", "flex-wrap", ["nowrap", "wrap"]),
+				// a grid: its columns and rows as tracks, such as repeat(3, 1fr) or 200px 1fr
+				grid && field("Columns", ["grid-template-columns"], true),
+				grid && field("Rows", ["grid-template-rows"], true),
+				grid && field("Gap", ["row-gap", "column-gap"]),
+				grid && choice("Flow", "grid-auto-flow", ["row", "column", "row dense", "column dense"]),
+				grid && choice("Align", "align-items", ["stretch", "start", "center", "end"]),
+				grid &&
+					choice("Justify", "justify-content", [
+						"start",
+						"center",
+						"end",
+						"space-between",
+						"stretch",
+					]),
 				field("Padding", PADDING, true),
 			),
 		group(
