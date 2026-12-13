@@ -12,8 +12,8 @@ import { memory } from "./sqlite.ts"
 const ADA = "ada@example.com"
 const ada = (at = 1000): Actor => person(ADA, at)
 
-const board = () => {
-	const made = makeBoard(memory())
+const board = (sql = memory()) => {
+	const made = makeBoard(sql)
 	made.people.join(ADA, "Ada", person(ADA, 1))
 	made.docs.create({ id: "w", kind: "whiteboard", title: "Sketches" }, ada(10), "create")
 	return made
@@ -95,6 +95,9 @@ describe("a whiteboard", () => {
 			"one",
 		)
 		assert.deepStrictEqual(step, { mark: 1 })
+		// a reader that holds this count is sent no shapes; one that holds an older count, all
+		assert.deepStrictEqual(made.whiteboards.read("w", 1), { shapes: [], mark: 1, same: true })
+		assert.strictEqual(made.whiteboards.read("w", 0).shapes.length, 4)
 		const read = made.whiteboards.read("w")
 		assert.strictEqual(read.mark, 1)
 		assert.deepStrictEqual(
@@ -275,6 +278,30 @@ describe("a whiteboard", () => {
 			"j",
 		)
 		assert.strictEqual(made.whiteboards.read("w").shapes.at(-1)?.["x"], SHAPES - 2)
+	})
+
+	it("leaves alone the shapes a step does not touch: one that cannot be read stops no other step", () => {
+		const sql = memory()
+		const made = board(sql)
+		made.whiteboards.change("w", [create(shape("a"), shape("b"), shape("c"))], ada(20), "one")
+		// were every shape read on every step, this one would stop them all
+		sql.run("UPDATE whiteboard_shapes SET shape = 'not json' WHERE doc = 'w' AND id = 'b'")
+		made.whiteboards.change(
+			"w",
+			[
+				{ _tag: "Patch", patches: [{ id: "a", patch: { x: 1 } }] },
+				{ _tag: "Reparent", ids: ["c"], parent: null, before: "a" },
+				create(shape("d")),
+			],
+			ada(21),
+			"two",
+		)
+		made.whiteboards.change("w", [{ _tag: "Remove", ids: ["b"] }], ada(22), "three")
+		assert.deepStrictEqual(made.whiteboards.read("w").shapes, [
+			{ id: "c", kind: "note", parent: null },
+			{ id: "a", kind: "note", parent: null, x: 1 },
+			{ id: "d", kind: "note", parent: null },
+		])
 	})
 
 	it("says in the doc's history who changed it, and refuses a change once put away", () => {

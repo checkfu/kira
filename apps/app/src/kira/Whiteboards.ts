@@ -1,23 +1,61 @@
 import { Api } from "@kira/board/Api"
 import { Id } from "@kira/board/Values"
-import { WhiteboardChange } from "@kira/board/Whiteboards"
-import { pipe, Schema } from "effect"
-import { Command, UiRpc } from "effect/ui"
-import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+import { Shape, WhiteboardChange } from "@kira/board/Whiteboards"
+import { pipe, Effect, Schema } from "effect"
+import { Command, Query, UiRpc } from "effect/ui"
+import { withClient, Failure, and, held, refreshed } from "./Client.ts"
 
 // A whiteboard's shapes. The whiteboard itself is a doc of kind "whiteboard": it is listed,
 // made, renamed and put away with the doc services (Docs.ts).
 
+/** How many whiteboards are held between reads: the newest read. */
+const HELD_BOARDS = 10
+
+/** A whiteboard as a screen holds it: its shapes in paint order, and the count of its steps. */
+const WhiteboardHeld = Schema.Struct({ shapes: Schema.Array(Shape), mark: Schema.Int })
+
 /**
  * A whiteboard: its shapes in paint order, and the count of its steps. Read again on every
- * change in the workspace, as a canvas is, so another person's step shows.
+ * change in the workspace, as a canvas is, so another person's step shows. The whiteboard last
+ * read is held, and a read names the count it was held at: one nobody has changed since is
+ * answered with no shapes, and what is held stands.
  */
-export class Whiteboard extends UiRpc.QueryService<Whiteboard>()("kira/Whiteboard", {
-	group: Api,
-	client: KiraClient,
-	tag: "WhiteboardGet",
+export class Whiteboard extends Query.Service<Whiteboard>()("kira/Whiteboard", {
+	args: { id: Id },
+	success: WhiteboardHeld,
+	error: UiRpc.schemas({ group: Api, tag: "WhiteboardGet" }).error,
 	staleTime: "30 seconds",
-}) {}
+}) {
+	static readonly layer = this.toLayer(
+		withClient((client) => {
+			const held = new Map<string, typeof WhiteboardHeld.Type>()
+			return ({ id }: { readonly id: string }) => {
+				const before = held.get(id)
+				return UiRpc.wrap(
+					client.WhiteboardGet(before === undefined ? { id } : { id, since: before.mark }),
+				).pipe(
+					Effect.map((read) =>
+						read.same === true && before !== undefined
+							? before
+							: { shapes: read.shapes, mark: read.mark },
+					),
+					Effect.tap((board) =>
+						Effect.sync(() => {
+							held.delete(id)
+							held.set(id, board)
+							for (const old of held.keys()) {
+								if (held.size <= HELD_BOARDS) {
+									break
+								}
+								held.delete(old)
+							}
+						}),
+					),
+				)
+			}
+		}),
+	)
+}
 
 /**
  * Changes a whiteboard's shapes as one step: every change or none. It is sent under a key made
