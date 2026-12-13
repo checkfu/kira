@@ -43,6 +43,8 @@ const styles = stylex.create({
 	},
 	topic: { margin: 0, fontSize: font.sm, color: color.muted },
 	conversation: { flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column" },
+	// room for the open thread beside the conversation
+	wide: { maxWidth: 1240 },
 	// the channel's settings: one quiet row of small fields above what was said, wrapping when narrow
 	settings: {
 		display: "flex",
@@ -324,7 +326,7 @@ export const ChatPage = Html.component({
 				// the conversation takes the height that is left, and scrolls itself above its composer
 				PageColumn(
 					h,
-					{ width: "reading", fills: true, style: styles.column },
+					{ width: "reading", fills: true, style: [styles.column, styles.wide] },
 					channel.description !== "" && h.p.attrs(sx(styles.topic)).children(channel.description),
 					h.div
 						.attrs({ role: "group", "aria-label": "Channel settings", ...sx(styles.settings) })

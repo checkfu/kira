@@ -23,6 +23,8 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 		files: Schema.Array(Schema.String),
 		/** the composer's mode: "agent" also tells the session the reply is under */
 		mode: Schema.NullOr(Schema.String),
+		/** from a channel's own composer: a new message, whatever thread is open beside it */
+		top: Schema.optional(Schema.Boolean),
 	},
 	/** the session a reply was also for heard it, or why not */
 	Told: { error: Schema.NullOr(Schema.String) },

@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ChatPage, mirroredFrom } from "../src/ChatPage.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -215,6 +215,52 @@ describe("a channel's page", () => {
 				.toHaveText(/Ship it\?/u)
 			yield* page.expect(HtmlLocator.label("Write in the thread")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("shows a thread as one row, opens it beside the channel, and a new message there starts its own", async () => {
+		const { board, layer } = world((made) => {
+			made.people.invite(ADA, person(BEA, 1))
+			made.people.join(ADA, "Ada", person(ADA, 1))
+			made.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
+			made.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "Ship it?" },
+				person(BEA, 3),
+				"m1",
+			)
+			for (const [id, who, body, at] of [
+				["r1", ADA, "Not yet", 4],
+				["r2", BEA, "Why not?", 5],
+			] as const) {
+				made.messages.post(
+					{ id, homeType: "channel", home: "c1", body, parent: "m1" },
+					person(who, at),
+					id,
+				)
+			}
+		})
+		const row = HtmlLocator.role("button", { name: "2 replies to Bea's message" })
+		const pane = HtmlLocator.role("complementary", { name: "Thread" })
+		const said = HtmlLocator.role("region", { name: "Messages in the channel" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChannel, {})
+			// the channel shows the thread's first message and one row for its replies
+			yield* page.expect(said).toHaveText(/Ship it\?.*2 replies.*Last reply/u)
+			yield* page.expect(Locator.text("Not yet")).toBeAbsent()
+			yield* page.expect(pane).toBeAbsent()
+			yield* page.click(row)
+			yield* page.expect(row).toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(pane).toHaveText(/Ship it\?.*2 replies.*Not yet.*Why not\?/u)
+			// the channel's own composer still starts a new thread, and the open one stays open
+			const box = Locator.inside(HtmlLocator.label("Write in the thread"), Locator.tag("textarea"))
+			yield* page.type(box, "Lunch?")
+			yield* page.keydown(box, "Enter")
+			yield* TestHost.settle
+			yield* page.expect(pane).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Close the thread" }))
+			yield* page.expect(pane).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const lunch = board.messages.thread("channel", "c1").find((m) => m.body === "Lunch?")
+		assert.strictEqual(lunch?.parent, null)
 	})
 
 	it("mutes it for the reader, and sets the project it is about", async () => {
