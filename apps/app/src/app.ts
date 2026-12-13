@@ -29,6 +29,7 @@ import { ErrorsPage } from "./ErrorsPage.ts"
 import { DeploysPage } from "./DeploysPage.ts"
 import { DashboardsPage } from "./DashboardsPage.ts"
 import { DashboardPage } from "./DashboardPage.ts"
+import { AutomationRunsPage } from "./AutomationRunsPage.ts"
 import { AutomationsSidebar } from "./AutomationsSidebar.ts"
 import { CodeSidebar } from "./CodeSidebar.ts"
 import { IssuePage } from "./IssuePage.ts"
@@ -179,6 +180,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Deploys: "code",
 	Dashboards: "home",
 	Automations: "automations",
+	AutomationRuns: "automations",
 	Automation: "automations",
 	Dashboard: "home",
 	Error: "code",
@@ -339,6 +341,8 @@ export const app = createApp({
 				return ChatPage(h, { key: `chat:${route.params.id}`, props: { id: route.params.id } })
 			case "Automations":
 				return AutomationsPage(h, { key: "automations", props: {} })
+			case "AutomationRuns":
+				return AutomationRunsPage(h, { key: "automation-runs", props: {} })
 			case "Automation":
 				return AutomationPage(h, {
 					key: `automation:${route.params.id}`,
@@ -476,6 +480,7 @@ export const app = createApp({
 							props: {
 								current: route._tag === "Automation" ? route.params.id : null,
 								list: route._tag === "Automations",
+								runs: route._tag === "AutomationRuns",
 							},
 						}),
 					]

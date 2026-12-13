@@ -1399,4 +1399,8 @@ CREATE TRIGGER automation_notices_gone AFTER DELETE ON automations BEGIN
 	DELETE FROM notices WHERE subject_type = 'automation' AND subject = old.id;
 END;
 `,
+	`
+-- A person asked a run going to stop: the runner cancels it on Checkfu and ends it for them.
+ALTER TABLE automation_runs ADD COLUMN stop_by TEXT;
+`,
 ]

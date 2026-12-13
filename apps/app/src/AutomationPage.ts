@@ -11,6 +11,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { stateOf } from "./AutomationsPage.ts"
+import { RunSteps } from "./RunSteps.ts"
 import { ago } from "./Dates.ts"
 import {
 	actorsOf,
@@ -22,6 +23,7 @@ import {
 	MakeAutomationHook,
 	People,
 	RetryAutomationRun,
+	StopAutomationRun,
 	RunAutomationNow,
 	SaveAutomationDraft,
 	TurnOffAutomation,
@@ -115,10 +117,10 @@ const triggerWords = (trigger: Trigger): string => {
 }
 
 /** Cents as dollars, as a run shows what it spent. */
-const money = (cents: number): string => `$${(cents / 100).toFixed(2)}`
+export const money = (cents: number): string => `$${(cents / 100).toFixed(2)}`
 
 /** What started a run, in a few words. */
-const causeWords = (cause: Cause): string => {
+export const causeWords = (cause: Cause): string => {
 	switch (cause.kind) {
 		case "manual":
 			return "Run by hand"
@@ -190,6 +192,8 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ClickedRun: {},
 	ClickedTry: { version: Schema.NullOr(Schema.Int) },
 	ClickedRetry: { run: Schema.String },
+	ClickedStop: { run: Schema.String, number: Schema.Int },
+	ClickedSteps: { run: Schema.String },
 	Ran: { said: Schema.String },
 	ClickedMakeHook: {},
 	MadeHook: { address: Schema.NullOr(Schema.String) },
@@ -239,6 +243,8 @@ export const AutomationPage = Html.component({
 		ran: Schema.NullOr(Schema.String),
 		/** a webhook address just made, shown this once */
 		address: Schema.NullOr(Schema.String),
+		/** the run whose steps are shown, if one's are */
+		steps: Schema.NullOr(Schema.String),
 	}),
 	message: AutomationPageMessage,
 	reads: { now: nowSource },
@@ -249,7 +255,15 @@ export const AutomationPage = Html.component({
 		named: { query: BotNames, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ error: null, picked: {}, editing: null, busy: false, ran: null, address: null }),
+	init: () => ({
+		error: null,
+		picked: {},
+		editing: null,
+		busy: false,
+		ran: null,
+		address: null,
+		steps: null,
+	}),
 	update: ($, message) => {
 		const detail = Option.getOrUndefined(AsyncResult.value($.queries.detail))
 		const finished = (onDone: (error: string | null) => typeof AutomationPageMessage.Type) =>
@@ -318,6 +332,19 @@ export const AutomationPage = Html.component({
 								}),
 							),
 						),
+			ClickedStop: ({ run, number }) =>
+				detail === undefined
+					? $.model
+					: $.evolve({ error: null, ran: null, busy: true }).run(
+							StopAutomationRun.make({ id: detail.automation.id, run }).pipe(
+								Command.match({
+									onSuccess: () => AutomationPageMessage.Ran({ said: `Stopping run ${number}.` }),
+									onFailure: (failure: typeof Failure.Type) =>
+										AutomationPageMessage.Done({ error: failureText(failure) }),
+								}),
+							),
+						),
+			ClickedSteps: ({ run }) => $.evolve({ steps: $.model.steps === run ? null : run }),
 			ClickedTry: ({ version }) =>
 				detail === undefined
 					? $.model
@@ -723,6 +750,30 @@ export const AutomationPage = Html.component({
 																})
 																.on("click", AutomationPageMessage.ClickedRetry({ run: run.id }))
 																.children("Retry"),
+														run.state !== "ended" &&
+															Button(h, { size: "sm", emphasis: "ghost" })
+																.attrs({
+																	disabled: model.busy ? "" : undefined,
+																	"aria-label": `Stop run ${run.number}`,
+																})
+																.on(
+																	"click",
+																	AutomationPageMessage.ClickedStop({
+																		run: run.id,
+																		number: run.number,
+																	}),
+																)
+																.children("Stop"),
+														run.startedAt !== null &&
+															Button(h, { size: "sm", emphasis: "ghost" })
+																.attrs({
+																	"aria-label": `Steps of run ${run.number}`,
+																	"aria-expanded": model.steps === run.id ? "true" : "false",
+																})
+																.on("click", AutomationPageMessage.ClickedSteps({ run: run.id }))
+																.children(model.steps === run.id ? "Hide steps" : "Show steps"),
+														model.steps === run.id &&
+															RunSteps(h, { key: `steps:${run.id}`, props: { run: run.id } }),
 													),
 											),
 										),

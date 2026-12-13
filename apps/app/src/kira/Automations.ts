@@ -87,7 +87,12 @@ export class EditAutomation extends Command.Service<EditAutomation>()("kira/Edit
 	args: { id: Id, field: AutomationField, was: Value, to: Value },
 	success: Automation,
 	error: Failure,
-	invalidates: ({ id }) => [AutomationsOf, AutomationGlancesOf, AutomationOf.entry({ id })],
+	invalidates: ({ id }) => [
+		AutomationsOf,
+		AutomationGlancesOf,
+		AutomationRunsOf,
+		AutomationOf.entry({ id }),
+	],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -105,7 +110,12 @@ export class SaveAutomationDraft extends Command.Service<SaveAutomationDraft>()(
 		args: { id: Id, was: Schema.Int, definition: Definition },
 		success: DraftSaved,
 		error: Failure,
-		invalidates: ({ id }) => [AutomationsOf, AutomationGlancesOf, AutomationOf.entry({ id })],
+		invalidates: ({ id }) => [
+			AutomationsOf,
+			AutomationGlancesOf,
+			AutomationRunsOf,
+			AutomationOf.entry({ id }),
+		],
 	},
 ) {
 	static readonly layer = this.toLayer(
@@ -129,7 +139,12 @@ export class TurnOnAutomation extends Command.Service<TurnOnAutomation>()("kira/
 	},
 	success: Automation,
 	error: Failure,
-	invalidates: ({ id }) => [AutomationsOf, AutomationGlancesOf, AutomationOf.entry({ id })],
+	invalidates: ({ id }) => [
+		AutomationsOf,
+		AutomationGlancesOf,
+		AutomationRunsOf,
+		AutomationOf.entry({ id }),
+	],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -158,7 +173,12 @@ export class TurnOffAutomation extends Command.Service<TurnOffAutomation>()(
 		args: { id: Id },
 		success: Automation,
 		error: Failure,
-		invalidates: ({ id }) => [AutomationsOf, AutomationGlancesOf, AutomationOf.entry({ id })],
+		invalidates: ({ id }) => [
+			AutomationsOf,
+			AutomationGlancesOf,
+			AutomationRunsOf,
+			AutomationOf.entry({ id }),
+		],
 	},
 ) {
 	static readonly layer = this.toLayer(
@@ -176,7 +196,12 @@ export class RunAutomationNow extends Command.Service<RunAutomationNow>()("kira/
 	args: { id: Id, dry: Schema.optional(Schema.Boolean), version: Schema.optional(Schema.Int) },
 	success: Admitted,
 	error: Failure,
-	invalidates: ({ id }) => [AutomationsOf, AutomationGlancesOf, AutomationOf.entry({ id })],
+	invalidates: ({ id }) => [
+		AutomationsOf,
+		AutomationGlancesOf,
+		AutomationRunsOf,
+		AutomationOf.entry({ id }),
+	],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
@@ -203,7 +228,12 @@ export class RetryAutomationRun extends Command.Service<RetryAutomationRun>()(
 		args: { id: Id, was: Schema.String },
 		success: Schema.Struct({ run: Schema.String }),
 		error: Failure,
-		invalidates: ({ id }) => [AutomationsOf, AutomationGlancesOf, AutomationOf.entry({ id })],
+		invalidates: ({ id }) => [
+			AutomationsOf,
+			AutomationGlancesOf,
+			AutomationRunsOf,
+			AutomationOf.entry({ id }),
+		],
 	},
 ) {
 	static readonly layer = this.toLayer(
@@ -214,6 +244,47 @@ export class RetryAutomationRun extends Command.Service<RetryAutomationRun>()(
 		),
 	)
 }
+
+/** A person stops a run: queued, it ends now; going, it is cancelled and ends stopped. */
+export class StopAutomationRun extends Command.Service<StopAutomationRun>()(
+	"kira/StopAutomationRun",
+	{
+		args: { id: Id, run: Schema.String },
+		success: Schema.Struct({}),
+		error: Failure,
+		invalidates: ({ id }) => [
+			AutomationsOf,
+			AutomationGlancesOf,
+			AutomationRunsOf,
+			AutomationOf.entry({ id }),
+		],
+	},
+) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ run }) =>
+					UiRpc.wrap(keyed((key) => client.AutomationRunStop({ run, key }))),
+		),
+	)
+}
+
+/** Every automation's runs going, then the newest ended. */
+export class AutomationRunsOf extends UiRpc.QueryService<AutomationRunsOf>()(
+	"kira/AutomationRuns",
+	{
+		group: Api,
+		client: KiraClient,
+		tag: "AutomationRunsListed",
+		staleTime: "15 seconds",
+	},
+) {}
+
+/** A run's steps as Checkfu ran them, read through Kira: a person's read alone. */
+export class AutomationRunStepsOf extends UiRpc.QueryService<AutomationRunStepsOf>()(
+	"kira/AutomationRunSteps",
+	{ group: Api, client: KiraClient, tag: "AutomationRunTrace", staleTime: "10 seconds" },
+) {}
 
 /**
  * A new webhook address for an automation: the whole address, answered only this once; null when
@@ -258,4 +329,7 @@ export const AutomationsData = pipe(
 	and(held(MakeAutomationHook)),
 	and(held(PauseAutomations)),
 	and(held(RetryAutomationRun)),
+	and(held(StopAutomationRun)),
+	and(refreshed(AutomationRunStepsOf)),
+	and(refreshed(AutomationRunsOf)),
 )

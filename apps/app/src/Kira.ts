@@ -258,6 +258,9 @@ export {
 	AutomationsPausedOf,
 	PauseAutomations,
 	RetryAutomationRun,
+	StopAutomationRun,
+	AutomationRunStepsOf,
+	AutomationRunsOf,
 	AutomationsData,
 } from "./kira/Automations.ts"
 

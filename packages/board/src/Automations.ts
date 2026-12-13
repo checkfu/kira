@@ -403,6 +403,14 @@ export interface Trigger_ {
 const readsOutside = (definition: Definition): boolean =>
 	Object.values(definition.steps).some((step) => step.kind === "web")
 
+/** One step of a run as Checkfu ran it: what went wrong there, and what it gave back. */
+export const TraceStep = Schema.Struct({
+	step: Schema.String,
+	failed: Schema.NullOr(Schema.String),
+	output: Schema.NullOr(Schema.Json),
+})
+export type TraceStep = typeof TraceStep.Type
+
 /** What one outward step of a dry run would have done. */
 export const DryStep = Schema.Struct({ step: Schema.String, would: Schema.Json })
 export type DryStep = typeof DryStep.Type
@@ -438,8 +446,20 @@ export const automationRunType = (): RecordType => ({
 	name: "automation_run",
 	table: "automation_runs",
 	fields: {},
-	facts: ["state", "ended_how", "spent", "checkfu_run", "waiting_on"],
+	facts: ["state", "ended_how", "spent", "checkfu_run", "waiting_on", "stop_by"],
 })
+
+/** A run as the workspace's runs list it: with its automation's title, and what it waits on. */
+export const RunListed = Schema.Struct({
+	...AutomationRun.fields,
+	title: Schema.String,
+	/** the step it waits at, while it waits */
+	waitingOn: Schema.NullOr(Schema.String),
+})
+export type RunListed = typeof RunListed.Type
+
+/** How many ended runs the workspace's runs list shows, the newest. */
+export const RUNS_ENDED_SHOWN = 50
 
 const RunRow = Schema.Struct({
 	...AutomationRun.fields,
@@ -543,6 +563,8 @@ export interface Work {
 		readonly checkfuRun: string
 		readonly budget: number
 		readonly on: boolean
+		/** a person asked it to stop: it is cancelled, and ends stopped for them */
+		readonly stopBy: string | null
 	}>
 }
 
@@ -1488,6 +1510,33 @@ export const makeAutomations = (
 				runFrom,
 			),
 
+		/**
+		 * Every automation's runs going, the oldest first, then the newest ended ones: what the
+		 * workspace's runs list shows.
+		 */
+		runsListed: (): ReadonlyArray<RunListed> => {
+			const Listed = Schema.Struct({
+				...RunRow.fields,
+				title: Schema.String,
+				waitingOn: Schema.NullOr(Schema.String),
+			})
+			const listed = (where: string, order: string, take: number) =>
+				rows(
+					sql,
+					Listed,
+					`SELECT run.*, automations.title, runs.waiting_on AS waitingOn
+					FROM (${RUN} WHERE ${where}) AS run
+					JOIN automation_runs AS runs ON runs.id = run.id
+					JOIN automations ON automations.id = run.automation
+					ORDER BY ${order} LIMIT ?`,
+					take,
+				).map((row) => ({ ...runFrom(row), title: row.title, waitingOn: row.waitingOn }))
+			return [
+				...listed("state != 'ended'", "run.createdAt, run.id", 500),
+				...listed("state = 'ended'", "run.endedAt DESC, run.id", RUNS_ENDED_SHOWN),
+			]
+		},
+
 		/** What became of each trigger key still kept, the newest first. */
 		triggers: (id: string): ReadonlyArray<TriggerKept> =>
 			rows(
@@ -1607,6 +1656,66 @@ export const makeAutomations = (
 		 * waiting, or automations are paused; a run is retried once, and a retry that fails is retried in
 		 * turn.
 		 */
+		/**
+		 * A person stops a run: one queued ends now; one going is cancelled on Checkfu by the runner's
+		 * next pass, and ends stopped for them. A stop is never counted as an error.
+		 */
+		stop: (run: string, actor: Actor, key: string): string => {
+			personOnly("StopRun", actor)
+			return records.once(key, () =>
+				sql.atomically(() => {
+					const going = runOf(run)
+					if (going === undefined) {
+						throw refusal("NotFound")
+					}
+					if (going.state === "ended") {
+						throw refusal("NotAllowedHere", "It has ended already.")
+					}
+					if (any(sql, "SELECT 1 FROM automation_runs WHERE id = ? AND stop_by IS NOT NULL", run)) {
+						throw refusal("NotAllowedHere", "It is being stopped already.")
+					}
+					records.set("automation_run", run, "stop_by", actor.by, actor, key)
+					if (going.state === "queued") {
+						sql.run("UPDATE automation_runs SET ended_at = ? WHERE id = ?", actor.at, run)
+						records.set("automation_run", run, "ended_how", "stopped", actor, `${key}:how`)
+						records.set("automation_run", run, "state", "ended", actor, `${key}:state`)
+						sql.run(
+							"UPDATE automation_triggers SET why = ? WHERE automation = ? AND run = ?",
+							"A person stopped it before it started.",
+							going.automation,
+							run,
+						)
+						sql.run(
+							"UPDATE automations SET waiting = MAX(waiting - 1, 0) WHERE id = ?",
+							going.automation,
+						)
+					}
+					return run
+				}),
+			)
+		},
+
+		/**
+		 * The Checkfu run behind a run, for a person to read its steps: a step's output can hold what
+		 * their connections gave back, so a bot does not read other people's runs this way.
+		 */
+		traced: (run: string, actor: Actor): string => {
+			personOnly("ReadRunSteps", actor)
+			const found = rows(
+				sql,
+				Schema.Struct({ checkfuRun: Schema.NullOr(Schema.String) }),
+				"SELECT checkfu_run AS checkfuRun FROM automation_runs WHERE id = ?",
+				run,
+			)[0]
+			if (found === undefined) {
+				throw refusal("NotFound")
+			}
+			if (found.checkfuRun === null) {
+				throw refusal("NotAllowedHere", "It hasn't started, so it has no steps yet.")
+			}
+			return found.checkfuRun
+		},
+
 		retry: (was: string, actor: Actor, key: string): string => {
 			personOnly("RetryRun", actor)
 			const run = records.once(key, () =>
@@ -1790,8 +1899,10 @@ export const makeAutomations = (
 					checkfuRun: Schema.String,
 					budget: Schema.Int,
 					on: Flag,
+					stopBy: Schema.NullOr(Schema.String),
 				}),
-				`SELECT run.id AS run, run.checkfu_run AS checkfuRun, run.budget, (automations.turned_on = 1 OR run.dry = 1) AS "on"
+				`SELECT run.id AS run, run.checkfu_run AS checkfuRun, run.budget, (automations.turned_on = 1 OR run.dry = 1) AS "on",
+					run.stop_by AS stopBy
 				FROM automation_runs AS run
 				JOIN automations ON automations.id = run.automation
 				WHERE run.state IN ('running', 'waiting') AND run.checkfu_run IS NOT NULL

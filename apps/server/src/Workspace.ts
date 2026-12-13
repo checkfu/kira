@@ -42,7 +42,8 @@ import { makeMachineRoutes } from "./MachineRoutes.ts"
 import { freeTab, makeRoom } from "./Room.ts"
 import type { Seat, Sitter } from "./Room.ts"
 import { AUTOMATION_HOOK_PATH, makeAutomationHook } from "./AutomationHook.ts"
-import { makeAutomationRunner } from "./AutomationRunner.ts"
+import { refusal } from "@kira/board/Refused"
+import { makeAutomationRunner, traceOf } from "./AutomationRunner.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { makeBotRoutes } from "./BotRoutes.ts"
 import { makeBotTending } from "./BotTending.ts"
@@ -353,6 +354,16 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 										(up) => new Set(ids.filter((_, at) => up[at] === true)),
 									),
 								checkfu !== undefined,
+								(checkfuRun) =>
+									checkfu === undefined
+										? Effect.fail(refusal("Unavailable", "This workspace has no Checkfu."))
+										: checkfu.automationRun(checkfuRun).pipe(
+												Effect.mapBoth({
+													onSuccess: traceOf,
+													onFailure: () =>
+														refusal("Unavailable", "Checkfu couldn't be read just now."),
+												}),
+											),
 							),
 						),
 						RpcSerialization.layerNdjson,

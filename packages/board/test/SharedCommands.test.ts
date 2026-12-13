@@ -217,6 +217,9 @@ const REACH = {
 	AutomationHookMake: { person: "MakeAutomationHook" },
 	AutomationsPause: { person: "PauseAutomations" },
 	AutomationRunRetry: { person: "RetryRun" },
+	AutomationRunStop: { person: "StopRun" },
+	AutomationRunTrace: { person: "ReadRunSteps" },
+	AutomationRunsListed: "read",
 	AutomationTurnOff: { act: ["AutomationTurnOff"] },
 	AutomationRunNow: { act: ["AutomationRun"] },
 	ErrorEdit: {
