@@ -47,6 +47,9 @@ describe("a whiteboard's canvas", () => {
 			yield* page.click(tool(/^Rectangle/u))
 			yield* page.expect(tool(/^Rectangle/u)).toHaveAttribute("aria-pressed", "true")
 			yield* page.expect(tool(/^Select/u)).toHaveAttribute("aria-pressed", "false")
+			// a tool's digit picks it, as its button says
+			yield* page.press("4")
+			yield* page.expect(tool(/^Ellipse/u)).toHaveAttribute("aria-pressed", "true")
 			// pictures come with their own piece, later
 			yield* page.expect(tool(/^Image/u)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

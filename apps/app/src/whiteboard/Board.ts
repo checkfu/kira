@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import {
 	answerCanvas,
@@ -42,7 +42,7 @@ import {
 } from "../ui/uicontext/components/whiteboard/style.ts"
 import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import type { ArrangeAction } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
-import { BoardToolbar } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
+import { BoardToolbar, boardTools } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
 import { changesBetween, forBoard } from "./Sync.ts"
 
 // A whiteboard's canvas with its bars: the tools along the top, the look of what is picked or
@@ -61,6 +61,9 @@ const DRAWS: ReadonlySet<string> = new Set([
 	"text",
 	"sticky",
 ])
+
+/** Tools not offered yet: pictures and the pointer for presenting come with their own pieces. */
+const LEFT_OUT: ReadonlyArray<CanvasTool> = ["image", "laser"]
 
 /** What an arrange button asks, as the canvas's own command. */
 const COMMANDS: Partial<Record<ArrangeAction, CanvasCommand>> = {
@@ -185,6 +188,19 @@ export const Board = Html.component({
 		clipboard: { shapes: [], pastes: 0 },
 		mark: props.mark,
 	}),
+	// each tool's digit, as its button says; in a text field a digit is typed
+	subscriptions: ($) =>
+		$.props.locked
+			? []
+			: [
+					HtmlSubscription.shortcuts(
+						boardTools.flatMap((each) =>
+							each.digit === undefined || LEFT_OUT.includes(each.tool)
+								? []
+								: [{ key: each.digit, message: BoardMessage.PickedTool({ tool: each.tool }) }],
+						),
+					),
+				],
 	onPropsChange: (props, previous) =>
 		props.mark !== previous.mark || props.sending !== previous.sending
 			? BoardMessage.Told()
@@ -336,7 +352,7 @@ export const Board = Html.component({
 					onToolChange: (picked) => BoardMessage.PickedTool({ tool: picked }),
 					onLock: BoardMessage.ToggledToolLock(),
 					// pictures and the pointer for presenting come with their own pieces
-					without: ["image", "laser"],
+					without: LEFT_OUT,
 					style: styles.tools,
 				}),
 			!locked &&
