@@ -249,6 +249,8 @@ const BoardMessage = UiSchema.TaggedEnum({
 	ClickedRedo: {},
 	/** the board's scene, read again */
 	Told: {},
+	/** a shape was asked for from outside: it is picked */
+	Shown: { id: Schema.String },
 })
 
 export const BoardEvents = UiSchema.TaggedEnum({
@@ -318,6 +320,8 @@ export const Board = Html.component({
 		peers: Schema.Array(CanvasPeer),
 		/** it can be looked at and not changed */
 		locked: Schema.Boolean,
+		/** a shape to pick and bring into view: its id, a colon, and a count that asks again */
+		shown: Schema.NullOr(Schema.String),
 		/** what the ids of shapes made here start with: this person's, on this page */
 		prefix: Schema.String,
 	}),
@@ -360,7 +364,9 @@ export const Board = Html.component({
 	onPropsChange: (props, previous) =>
 		props.mark !== previous.mark || props.sending !== previous.sending
 			? BoardMessage.Told()
-			: undefined,
+			: props.shown !== previous.shown && props.shown !== null
+				? BoardMessage.Shown({ id: props.shown.split(":")[0] ?? "" })
+				: undefined,
 	update: ($, message) => {
 		const m = $.model
 		// a step taken: kept here, and said as what changed
@@ -396,6 +402,12 @@ export const Board = Html.component({
 				)
 			},
 			Pictured: ({ how, ok }) => $.set($.model).emit(BoardEvents.Pictured({ how, ok })),
+			Shown: ({ id }) =>
+				m.canvas.shapes.some((shape) => shape.id === id)
+					? $.evolve({ canvas: { ...m.canvas, selection: [id], tool: "select" } }).emit(
+							BoardEvents.Selected({ ids: [id] }),
+						)
+					: m,
 			// the board's scene replaces this one when nothing of this person's is on its way. An
 			// undo step is a whole scene as it was: once someone else has changed the board, going
 			// back to one would take their work away, so the steps are let go then
@@ -594,6 +606,7 @@ export const Board = Html.component({
 						can: locked ? [] : ["edit"],
 						peers: h.props.peers,
 						pins: h.props.pins,
+						reveal: h.props.shown,
 						uploads: true,
 						image: m.image,
 						reportPointer: true,
