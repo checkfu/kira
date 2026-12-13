@@ -292,6 +292,11 @@ const DesignPageMade = Html.component({
 		stacked: Schema.Boolean,
 		/** the lines ⌘Z and ⌘⇧Z go by on this visit: see Steps.ts */
 		steps: Steps,
+		/**
+		 * The last step that said nothing on the screen, for a screen reader: the canvas showed it,
+		 * which someone not looking at the canvas does not see. Its count makes each one new.
+		 */
+		said: Schema.Struct({ words: Schema.String, count: Schema.Int }),
 	}),
 	message: DesignPageMessage,
 	queries: {
@@ -337,6 +342,7 @@ const DesignPageMade = Html.component({
 		),
 	],
 	init: () => ({
+		said: { words: "", count: 0 },
 		page: null,
 		selected: null,
 		also: { with: null, layers: [] },
@@ -1944,7 +1950,15 @@ const DesignPageMade = Html.component({
 					steps: (steps) => afterStep(steps, { by, from, done: reason === null, line }),
 				})
 				const toast = stepToast($.props.id, stepped)
-				return Option.isSome(toast) ? next.send(ToastProvider, showToast(toast.value)) : next
+				// a toast is heard as it shows; a step without one is said for a screen reader here
+				return Option.isSome(toast)
+					? next.send(ToastProvider, showToast(toast.value))
+					: next.evolve({
+							said: (said) => ({
+								words: by === "undo" ? "Undone" : "Redone",
+								count: said.count + 1,
+							}),
+						})
 			},
 		})
 	},
@@ -2367,6 +2381,13 @@ const DesignPageMade = Html.component({
 						h.div
 							.attrs(sx(styles.notice))
 							.children(InlineNotice(h, { tone: "danger", text: model.error })),
+					h.div
+						.key("said")
+						.attrs({ role: "status", ...sx(visuallyHidden) })
+						.children(
+							model.said.words !== "" &&
+								h.span.key(`said-${model.said.count}`).children(model.said.words),
+						),
 					// while the pen is up its hint says what to do, and the canvas takes its clicks
 					pen === null &&
 						canvas !== undefined &&

@@ -1177,12 +1177,16 @@ describe("a design file's page", () => {
 			yield* page.press("z", { code: "KeyZ", meta: true })
 			yield* page.expect(layerRow("Hello there")).toExist()
 			yield* TestHost.settle
-			yield* page.expect(Locator.text("Undone")).toBeAbsent()
+			// no toast: a screen reader hears it from the page's status instead
+			const status = HtmlLocator.role("status")
+			yield* page.expect(Locator.inside(status, Locator.text("Undone"))).toExist()
+			yield* page.expect(Locator.text("Undone")).toHaveCount(1)
 			assert.include(shown(), "Hello there")
 			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
 			yield* page.expect(layerRow("Hello there")).toBeAbsent()
 			yield* TestHost.settle
-			yield* page.expect(Locator.text("Redone")).toBeAbsent()
+			yield* page.expect(Locator.inside(status, Locator.text("Redone"))).toExist()
+			yield* page.expect(Locator.text("Redone")).toHaveCount(1)
 			assert.notInclude(shown(), "Hello there")
 			// the redo is taken back by its line, not walked past
 			yield* page.press("z", { code: "KeyZ", meta: true })
