@@ -7,7 +7,8 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { text } from "../text.stylex.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
-import { Button } from "../ui/uicontext/components/Button.ts"
+import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
+import { Popover, PopoverTrigger } from "../ui/uicontext/components/Popover.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -47,6 +48,9 @@ export const iconOf = (
 /** How many versions the side lists: the newest. */
 const SHOWN_VERSIONS = 12
 
+/** The versions' list's id, which its button opens. */
+const VERSIONS = "design-versions"
+
 /** The side's own styles; the page borrows a row's for its zoom label. */
 /** Below this the page is a phone's: the canvas alone, its sides put away. */
 const NARROW = "@media (max-width: 639px)"
@@ -68,6 +72,8 @@ export const panel = stylex.create({
 		borderInlineEndColor: color.line,
 	},
 	versions: { marginBlockStart: "auto" },
+	versionsList: { minWidth: 240 },
+	count: { marginInlineStart: 6, color: color.muted, fontVariantNumeric: "tabular-nums" },
 	headed: { display: "flex", alignItems: "center", justifyContent: "space-between" },
 	row: {
 		display: "flex",
@@ -134,6 +140,8 @@ interface SidePanelTo<M> {
 	readonly flagged: (layer: string, slot: "hidden" | "locked") => M
 	readonly dropped: (drop: TreeDrop) => M
 	readonly versionPicked: (mark: number) => M
+	/** the versions' list opened or closed (its button, Escape, a click outside) */
+	readonly versionsToggled: (open: boolean) => M
 	/** a key the rows don't answer */
 	readonly idle: () => M
 	/**
@@ -159,6 +167,8 @@ export const SidePanel = <M, R = never>(
 		/** the layer whose name is being typed over */
 		readonly renaming: string | null
 		readonly versions: ReadonlyArray<CanvasVersion>
+		/** whether the versions' list is open */
+		readonly versionsOpen: boolean
 		/** who made a version, by name */
 		readonly byOf: (by: string) => string
 		/** the frame a layer links to, while it is one on a page */
@@ -297,37 +307,53 @@ export const SidePanel = <M, R = never>(
 						.onMount(treeDrag(to.dropped))
 						.children(tops.toReversed().flatMap((layer) => rows(layer, 0))),
 		),
+		// out of the layers' way: a button at the foot of the side, and the list over it when pressed
 		versions.length > 1 &&
-			h.section.attrs({ "aria-label": "Versions", ...sx(panel.versions) }).children(
-				h.h2.attrs(sx(side.heading)).children("Versions"),
-				h.ul.attrs(sx(side.list)).children(
-					versions.slice(0, SHOWN_VERSIONS).map((version) =>
-						h.li
-							.key(String(version.mark))
-							.attrs(sx(side.row))
-							.children(
-								// when, and under it who: each whole, however narrow the side
-								h.span
-									.attrs({
-										title: `${byOf(version.by)} · ${new Date(version.at).toLocaleString()}`,
-										...sx(side.rowText),
-									})
+			h.div.attrs(sx(panel.versions)).children(
+				PopoverTrigger(h, {
+					target: VERSIONS,
+					style: buttonStyle({ size: "sm", emphasis: "ghost" }),
+				})
+					.attrs({ "aria-label": `Versions ${versions.length}` })
+					.children("Versions", h.span.attrs(sx(panel.count)).children(String(versions.length))),
+				Popover(h, {
+					id: VERSIONS,
+					open: options.versionsOpen,
+					onToggle: to.versionsToggled,
+					placement: "top-start",
+					label: "Versions",
+					style: panel.versionsList,
+					children: [
+						h.ul.attrs(sx(side.list)).children(
+							versions.slice(0, SHOWN_VERSIONS).map((version) =>
+								h.li
+									.key(String(version.mark))
+									.attrs(sx(side.row))
 									.children(
-										h.span.attrs(sx(side.name)).children(shortWhen(version.at)),
-										h.span.attrs(sx(side.name, side.rowBy)).children(byOf(version.by)),
+										// when, and under it who: each whole, however narrow the side
+										h.span
+											.attrs({
+												title: `${byOf(version.by)} · ${new Date(version.at).toLocaleString()}`,
+												...sx(side.rowText),
+											})
+											.children(
+												h.span.attrs(sx(side.name)).children(shortWhen(version.at)),
+												h.span.attrs(sx(side.name, side.rowBy)).children(byOf(version.by)),
+											),
+										version.shown
+											? h.span.attrs(sx(side.rowEnd)).children("Shown")
+											: !locked &&
+													Button(h, { size: "sm", emphasis: "ghost" })
+														.attrs({
+															"aria-label": `Bring back the version of ${shortWhen(version.at)}`,
+														})
+														.on("click", to.versionPicked(version.mark))
+														.children("Bring back"),
 									),
-								version.shown
-									? h.span.attrs(sx(side.rowEnd)).children("Shown")
-									: !locked &&
-											Button(h, { size: "sm", emphasis: "ghost" })
-												.attrs({
-													"aria-label": `Bring back the version of ${shortWhen(version.at)}`,
-												})
-												.on("click", to.versionPicked(version.mark))
-												.children("Bring back"),
 							),
-					),
-				),
+						),
+					],
+				}),
 			),
 		options.after,
 	)
