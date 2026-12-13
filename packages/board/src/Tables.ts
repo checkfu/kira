@@ -1429,4 +1429,9 @@ CREATE INDEX bot_chats_unheard ON bot_chats (task, told, run);
 -- what every bot is told changed (it can set itself tasks): each hears it before its next chat
 UPDATE hosted_bots SET behind = 1 WHERE agent IS NOT NULL;
 `,
+	`
+-- A person's rows, found by who they are assigned to: their open work reads them without
+-- reading every table.
+CREATE INDEX IF NOT EXISTS data_rows_assignee ON data_rows (assignee, archived);
+`,
 ]

@@ -231,6 +231,7 @@ const REACH = {
 		notYet: "a door act to resolve or assign an error group comes with the errors screens",
 	},
 	TableList: "read",
+	RowsOpen: "read",
 	TableGet: "read",
 	RowList: "read",
 	RowGet: "read",
