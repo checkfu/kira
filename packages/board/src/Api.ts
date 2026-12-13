@@ -1413,7 +1413,11 @@ export class AutomationRunsListed extends Rpc.make("AutomationRunsListed", {
 /** A run's steps as Checkfu ran them, read through Kira: a person's read alone. */
 export class AutomationRunTrace extends Rpc.make("AutomationRunTrace", {
 	payload: { run: Schema.String },
-	success: Schema.Struct({ steps: Schema.Array(TraceStep) }),
+	success: Schema.Struct({
+		steps: Schema.Array(TraceStep),
+		/** what the run started with, shown as an output is; null with none, or from before this was sent */
+		started: Schema.NullOr(Schema.Json).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	}),
 	error: Refused,
 }) {}
 

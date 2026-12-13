@@ -19,6 +19,7 @@ import { CodeAsks, CodeCommands, CodeHostSettings, CodeModels } from "../src/Cod
 import { GetDoor } from "../src/settings/Door.ts"
 import type { HostThing } from "../src/CodeRun.ts"
 import type { TraceStep } from "@kira/board/Automations"
+import { ranStep } from "@kira/board/AutomationTrace"
 import type { Pointed } from "../src/PulseLine.ts"
 import { AppRoute } from "../src/routes.ts"
 
@@ -58,7 +59,11 @@ export const world = (
 	/** The machines whose line is up. The board does not know: a line is held outside it, so a test says. */
 	up: ReadonlyArray<string> = [],
 	/** A host run's steps as the host has them now, where the test holds a host to read. */
-	steps: ((checkfuRun: string) => ReadonlyArray<TraceStep>) | null = null,
+	steps:
+		| ((
+				checkfuRun: string,
+		  ) => ReadonlyArray<Pick<TraceStep, "step"> & Partial<Omit<TraceStep, "step">>>)
+		| null = null,
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
@@ -119,7 +124,7 @@ export const world = (
 						(machines) => Effect.succeed(new Set(machines.filter((id) => up.includes(id)))),
 						// with a host, a session waits for a run that nothing here starts: it stays starting
 						models.length > 0,
-						steps === null ? undefined : (run) => Effect.sync(() => steps(run)),
+						steps === null ? undefined : (run) => Effect.sync(() => steps(run).map(ranStep)),
 					),
 				),
 			),

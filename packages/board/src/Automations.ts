@@ -435,13 +435,37 @@ export interface Trigger_ {
 const readsOutside = (definition: Definition): boolean =>
 	Object.values(definition.steps).some((step) => step.kind === "web")
 
-/** One step of a run as Checkfu ran it: what went wrong there, and what it gave back. */
+/**
+ * One step of a run as a person reads it: what went wrong there and what it gave back, as Checkfu
+ * ran it, and what the step is, as its version wrote it. Checkfu keeps no step's filled-in input,
+ * so `written` is the step before anything was filled in, and says so on the page.
+ */
 export const TraceStep = Schema.Struct({
 	step: Schema.String,
 	failed: Schema.NullOr(Schema.String),
 	output: Schema.NullOr(Schema.Json),
+	/** which kind of step it is; null for one Kira put in (a yes before an outward step) */
+	kind: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** the step as its version wrote it, as text: its `{{…}}` are not filled in */
+	written: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** false for a step of the version this run never came to */
+	reached: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+	/** how long it took, where Checkfu timed it */
+	tookMs: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** the input tokens its model calls read, where it made any */
+	tokens: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** the way out it took, as Checkfu names it */
+	went: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type TraceStep = typeof TraceStep.Type
+
+/** A run to read the steps of: its run on Checkfu, the version it ran, and what started it. */
+export interface Traced {
+	readonly checkfuRun: string
+	readonly definition: Definition | null
+	/** the body it started with, as kept: a webhook's, an event's, a person's; null with none */
+	readonly input: string | null
+}
 
 /** What one outward step of a dry run would have done. */
 export const DryStep = Schema.Struct({ step: Schema.String, would: Schema.Json })
@@ -1847,12 +1871,19 @@ export const makeAutomations = (
 		 * The Checkfu run behind a run, for a person to read its steps: a step's output can hold what
 		 * their connections gave back, so a bot does not read other people's runs this way.
 		 */
-		traced: (run: string, actor: Actor): string => {
+		traced: (run: string, actor: Actor): Traced => {
 			personOnly("ReadRunSteps", actor)
 			const found = rows(
 				sql,
-				Schema.Struct({ checkfuRun: Schema.NullOr(Schema.String) }),
-				"SELECT checkfu_run AS checkfuRun FROM automation_runs WHERE id = ?",
+				Schema.Struct({
+					checkfuRun: Schema.NullOr(Schema.String),
+					input: Schema.NullOr(Schema.String),
+					definition: Schema.NullOr(Schema.fromJsonString(Definition)),
+				}),
+				`SELECT run.checkfu_run AS checkfuRun, run.input,
+					(SELECT ran.definition FROM automation_versions AS ran
+						WHERE ran.automation = run.automation AND ran.number = run.version) AS definition
+				FROM automation_runs AS run WHERE run.id = ?`,
 				run,
 			)[0]
 			if (found === undefined) {
@@ -1861,7 +1892,7 @@ export const makeAutomations = (
 			if (found.checkfuRun === null) {
 				throw refusal("NotAllowedHere", "It hasn't started, so it has no steps yet.")
 			}
-			return found.checkfuRun
+			return { checkfuRun: found.checkfuRun, definition: found.definition, input: found.input }
 		},
 
 		retry: (was: string, actor: Actor, key: string): string => {

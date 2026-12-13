@@ -138,6 +138,11 @@ export const CheckfuRun = Schema.Struct({
 	steps: Schema.Array(
 		Schema.Struct({
 			node: Schema.String,
+			/** the way out it took, as the host names it */
+			exit: Schema.optional(Schema.NullOr(Schema.String)),
+			/** when it began and ended, in milliseconds, where the host timed it */
+			started_at: Schema.optional(Schema.Finite),
+			finished_at: Schema.optional(Schema.Finite),
 			input_tokens: Schema.optional(Schema.Finite),
 			guard: Schema.optional(Schema.Struct({ input_tokens: Schema.optional(Schema.Finite) })),
 			/** what went wrong at this step, if it failed */

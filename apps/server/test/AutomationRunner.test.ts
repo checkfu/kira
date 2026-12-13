@@ -7,8 +7,10 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { DatabaseSync } from "node:sqlite"
-import { FOLLOW_EVERY, makeAutomationRunner, spentOf } from "../src/AutomationRunner.ts"
-import { CheckfuError } from "../src/Checkfu.ts"
+import { FOLLOW_EVERY, makeAutomationRunner, spentOf, traceOf } from "../src/AutomationRunner.ts"
+import { SECRET_SHOWN } from "@kira/board/AutomationGraph"
+import * as Schema from "effect/Schema"
+import { CheckfuError, CheckfuRun as CheckfuRunSchema } from "../src/Checkfu.ts"
 import type { CheckfuRun } from "../src/Checkfu.ts"
 
 // Automations run on Checkfu: the runner sends the live version, starts runs with their own id as
@@ -634,4 +636,69 @@ describe("running automations on Checkfu", () => {
 			assert.strictEqual(board.automations.run("a1.1")?.endedHow, "failed")
 		}),
 	)
+})
+
+describe("a host run's steps as a trace gives them", () => {
+	it("carries what the host says of each step, and no input, which the host does not keep", () => {
+		// as the host answers a run: each step with its way out and its times, in milliseconds
+		const run = Schema.decodeUnknownSync(CheckfuRunSchema)({
+			id: "cr_1",
+			status: "failed",
+			steps: [
+				{
+					node: "read",
+					type: "agent",
+					exit: "out",
+					started_at: 1000,
+					finished_at: 2250,
+					input_tokens: 300,
+					guard: { answer: "run", probabilities: {}, input_tokens: 20 },
+					output: { text: "A bug.", api_key: "sk-live-123" },
+				},
+				{
+					node: "file",
+					type: "http",
+					exit: null,
+					error: { type: "http_error", message: "The host answered 500." },
+				},
+			],
+		})
+		assert.deepStrictEqual(traceOf(run), [
+			{
+				step: "read",
+				failed: null,
+				// a credential's value is hidden by its name before it leaves the server
+				output: { text: "A bug.", api_key: SECRET_SHOWN },
+				kind: null,
+				written: null,
+				reached: true,
+				tookMs: 1250,
+				tokens: 320,
+				went: "out",
+			},
+			{
+				step: "file",
+				failed: "The host answered 500.",
+				output: null,
+				kind: null,
+				written: null,
+				reached: true,
+				tookMs: null,
+				tokens: null,
+				went: null,
+			},
+		])
+	})
+
+	it("reads a run from a host that times nothing, as before", () => {
+		const run = Schema.decodeSync(CheckfuRunSchema)({
+			id: "cr_1",
+			status: "running",
+			steps: [{ node: "read", output: "ok" }],
+		})
+		assert.deepStrictEqual(
+			traceOf(run).map(({ step, output, tookMs, went }) => [step, output, tookMs, went]),
+			[["read", "ok", null, null]],
+		)
+	})
 })

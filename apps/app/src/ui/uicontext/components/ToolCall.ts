@@ -32,6 +32,9 @@ export const ToolCall = Schema.Struct({
 	/** the call's input and result, already formatted (often JSON) */
 	input: Schema.optional(Schema.String),
 	result: Schema.optional(Schema.String),
+	/** what to call the input and the result when the row opens; "Input" and "Result" by default */
+	inputLabel: Schema.optional(Schema.String),
+	resultLabel: Schema.optional(Schema.String),
 	/** already formatted: "1.2s" */
 	duration: Schema.optional(Schema.String),
 	/** for a failed or refused call: what went wrong, in a sentence, shown without opening it */
@@ -276,8 +279,8 @@ export const ToolCallRow = <M>(h: Html.H<M>, call: ToolCall, options: { readonly
 		h.summary.attrs(sx(styles.summary)).children(...head, icon(h, "M4 6l4 4 4-4", styles.chevron, 12)),
 		h.div.attrs(sx(styles.body)).children(
 			sources.length > 0 && h.ul.attrs({ "aria-label": "Sources", ...sx(styles.sources) }).children(...sources.map((s) => SourceRow(h, s))),
-			sources.length === 0 && call.input !== undefined && Payload(h, `${prefix}:input`, "Input", call.input),
-			sources.length === 0 && call.result !== undefined && Payload(h, `${prefix}:result`, "Result", call.result),
+			sources.length === 0 && call.input !== undefined && Payload(h, `${prefix}:input`, call.inputLabel ?? "Input", call.input),
+			sources.length === 0 && call.result !== undefined && Payload(h, `${prefix}:result`, call.resultLabel ?? "Result", call.result),
 		),
 		error,
 	)
