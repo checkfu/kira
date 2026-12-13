@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { lookOf, withLook } from "../src/design/Drawing.ts"
+import { lookOf, viewBoxOf, withLook, withStrokeWidth } from "../src/design/Drawing.ts"
 
 const drawn = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4" fill='none' stroke="#18181b"><path d="M0 0h4" fill="red"/></svg>`
 
@@ -22,5 +22,27 @@ describe("a drawing's look", () => {
 	it("refuses anything but a color, a number or a length", () => {
 		assert.strictEqual(withLook(drawn, "stroke", 'red" onload="x'), drawn)
 		assert.strictEqual(withLook("<p>no</p>", "fill", "red"), "<p>no</p>")
+	})
+})
+
+describe("room for a drawing's stroke", () => {
+	const drawn = '<svg viewBox="0 0 20 10" stroke-width="2"><path d="M2 2h16"/></svg>'
+
+	it("grows the viewBox by half the stroke's change on every side, and back again", () => {
+		const wide = withStrokeWidth(drawn, "8")
+		assert.strictEqual(wide.by, 3)
+		assert.deepStrictEqual(viewBoxOf(wide.content), { x: -3, y: -3, width: 26, height: 16 })
+		const back = withStrokeWidth(wide.content, "2")
+		assert.strictEqual(back.by, -3)
+		assert.strictEqual(back.content, drawn)
+	})
+
+	it("leaves the viewBox alone when the width can't be read, or there is none", () => {
+		assert.deepStrictEqual(withStrokeWidth(drawn, "thick"), {
+			content: '<svg viewBox="0 0 20 10" stroke-width="thick"><path d="M2 2h16"/></svg>',
+			by: 0,
+		})
+		assert.strictEqual(withStrokeWidth("<svg><path/></svg>", "6").by, 0)
+		assert.strictEqual(viewBoxOf('<svg viewBox="0 0 0 5"/>'), undefined)
 	})
 })

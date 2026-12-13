@@ -178,6 +178,8 @@ export interface InspectorTo<M> {
 	readonly fontRemoved: (family: string) => M
 	/** the picked layers line up on the outermost of them */
 	readonly aligned: (how: Alignment) => M
+	/** a drawing's stroke width set: the drawing grows to hold it */
+	readonly stroked: (width: string) => M
 	/** a picture was picked to fill the selected layer */
 	readonly fillPicked: (file: {
 		readonly name: string
@@ -1031,7 +1033,7 @@ export const Inspector = <M>(
 							disabled: locked ? "" : undefined,
 							spellcheck: "false",
 						})
-						.on("change", ({ value }) => to.wrote(withLook(layer.content, "stroke-width", value))),
+						.on("change", ({ value }) => to.stroked(value)),
 				),
 				look("Shape fill", "fill"),
 			),
