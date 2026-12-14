@@ -217,6 +217,26 @@ describe("a doc's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 
+	// SEEN at 390 wide: the bar's last buttons, Download and Archive, were off the screen's edge.
+	// A phone-wide frame now leaves out this button's words (a container query, which only a
+	// browser can show), so the button must carry its name without them
+	it("names the New doc inside button apart from its words", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page
+				.expect(
+					Locator.and(
+						HtmlLocator.role("button", { name: "New doc inside" }),
+						Locator.attr("aria-label", /^New doc inside$/),
+					),
+				)
+				.toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("archives the doc from its header and leaves for the list", async () => {
 		const { board, layer } = world((board) => {
 			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")

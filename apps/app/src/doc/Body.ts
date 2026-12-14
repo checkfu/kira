@@ -135,7 +135,12 @@ const unnamed = (doc: {
 /** The most ops one call carries; the board takes no more. */
 const OPS_A_CALL = 200
 
+/** What the bar's button for a doc inside this one says, in words or as its name. */
+const NEW_INSIDE = "New doc inside"
+
 const styles = stylex.create({
+	// a bar button's words, which a phone-wide frame leaves out (the frame's own narrow width)
+	barWords: { display: { default: "inline", "@container shell (max-width: 639px)": "none" } },
 	// the comments, set apart from the text above them
 	comments: {
 		marginBlockStart: 4,
@@ -965,9 +970,12 @@ export const DocBody = Html.component({
 			!props.archived &&
 				StarButton(h, { key: `star:${props.id}`, props: { type: "doc", id: props.id } }),
 			!props.archived &&
+				// on a phone its words leave: with them the bar's last buttons (Download, Archive) were
+				// off the screen's edge, where nothing could reach them
 				Button(h, { size: "sm", emphasis: "ghost" })
+					.attrs({ "aria-label": NEW_INSIDE, title: NEW_INSIDE })
 					.on("click", DocBodyMessage.ClickedNewInside())
-					.children(FrameIcon(h, "plus"), "New doc inside"),
+					.children(FrameIcon(h, "plus"), h.span.attrs(sx(styles.barWords)).children(NEW_INSIDE)),
 			// its whole address; the button itself says it's copied
 			CopyButton(h, {
 				key: `copy:${props.id}`,
