@@ -669,6 +669,14 @@ export const BotChatPage = Html.component({
 										? `${name} is paused.`
 										: null,
 							hints: false,
+							// the caret is in the box as the page opens, or as soon as the box takes words: a
+							// chat just begun opens while its bot starts, the box held, and what a person
+							// typed next went nowhere (SEEN after a first message from a bot's page). Only
+							// where the pointer is fine: on a touch screen the keyboard would cover the chat
+							autoFocus:
+								life._tag === "Starting" || life._tag === "NotStarted" || bot?.paused === true
+									? false
+									: "fine",
 							// pictures picked, pasted or dropped anywhere on the page go with the next message
 							attachments: true,
 							// a mic, where the browser can hear: what is said is written into the box
