@@ -324,6 +324,34 @@ describe("Code's routes", () => {
 		}),
 	)
 
+	it.effect(
+		"let another member act on none of a session: no message, no stop, no end, no answer; it stays as it was and the host is asked nothing",
+		() =>
+			Effect.gen(function* () {
+				const { board, sent, ask, waiting } = setUp()
+				board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+				board.code.stood(SESSION, "working", 4)
+				waiting.push({ id: "sevt_1", tool: "bash", input: askInput({ command: "ls" }) })
+				const before = [board.code.get(SESSION), board.history("code_session", SESSION)]
+				const path = `/api/code/sessions/${SESSION}`
+				assert.deepStrictEqual(
+					[
+						yield* ask(BEN, "POST", `${path}/messages`, { text: "mine now" }),
+						yield* ask(BEN, "POST", `${path}/interrupt`),
+						yield* ask(BEN, "POST", `${path}/end`),
+						yield* ask(BEN, "POST", `${path}/asks/sevt_1`, { allow: true }),
+					],
+					[404, 404, 404, 404],
+				)
+				assert.deepStrictEqual(sent, [])
+				assert.deepStrictEqual(
+					[board.code.get(SESSION), board.history("code_session", SESSION)],
+					before,
+				)
+				assert.strictEqual(waiting.length, 1)
+			}),
+	)
+
 	it.effect("send pictures to a running session's agent, with words or alone", () =>
 		Effect.gen(function* () {
 			const { board, sent, pictured, ask } = setUp()
