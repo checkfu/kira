@@ -106,6 +106,24 @@ describe("a row's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("archives the row from More, says so, and Restore brings it back", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRow, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Write the post" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive row" }))
+			yield* TestHost.settle
+			// the page says so, and the board has it archived
+			assert.strictEqual(board.tables.row("r1")?.archived, true)
+			yield* page.expect(Locator.text("This row is archived.")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.archived, false)
+			yield* page.expect(Locator.text("This row is archived.")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says so when there's no such row", async () => {
 		const { layer } = world(() => undefined)
 		await Effect.gen(function* () {

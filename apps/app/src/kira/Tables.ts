@@ -242,7 +242,13 @@ export class ArchiveRow extends Command.Service<ArchiveRow>()("kira/ArchiveRow",
 	args: { table: Id, id: Id, archived: Schema.Boolean },
 	success: Schema.Void,
 	error: Failure,
-	invalidates: ({ table }) => [RowsOf.entry({ table }), TableOf.entry({ id: table }), RowsOpenOf],
+	// the row's own page reads it too: an archive from there shows there
+	invalidates: ({ table, id }) => [
+		RowsOf.entry({ table }),
+		TableOf.entry({ id: table }),
+		RowOf.entry({ id }),
+		RowsOpenOf,
+	],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
