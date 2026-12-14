@@ -25,7 +25,8 @@ const SubIssuesMessage = UiSchema.TaggedEnum({
 	Typed: { title: Schema.String },
 	Submitted: {},
 	Closed: {},
-	Settled: { reason: Schema.NullOr(Schema.String) },
+	/** the filing of `title` has its answer: kept, or why not */
+	Settled: { title: Schema.String, reason: Schema.NullOr(Schema.String) },
 	/** the field just opened has the caret */
 	Focused: {},
 })
@@ -49,6 +50,9 @@ const statusGlyph = (status: string) =>
  * An issue's sub-issues and how many are done. With none it is one small control; the field
  * that adds one opens when asked, and stays open to add the next.
  */
+/** Why a sub-issue was not filed, naming it: said when its title could not go back in the field. */
+export const notFiled = (reason: string, title: string): string => `${reason} Not added: ${title}`
+
 export const SubIssues = Html.component({
 	name: "SubIssues",
 	props: Schema.Struct({
@@ -84,12 +88,22 @@ export const SubIssues = Html.component({
 					: // it stays open, empty, for the next one
 						$.evolve({ typing: "", error: null }).run(
 							FileIssue.make({ issue: { title, parent: $.props.parent } }).pipe(
-								settledAs((reason) => SubIssuesMessage.Settled({ reason })),
+								settledAs((reason) => SubIssuesMessage.Settled({ title, reason })),
 							),
 						)
 			},
 			Closed: () => $.evolve({ typing: null }),
-			Settled: ({ reason }) => $.evolve({ error: reason }),
+			// not filed: the title is back in the field, to send again. A next title already being
+			// typed is left alone, and the line names the one that was not filed
+			Settled: ({ title, reason }) => {
+				if (reason === null) {
+					return $.evolve({ error: null })
+				}
+				const next = ($.model.typing ?? "").trim()
+				return next === ""
+					? $.evolve({ typing: title, error: reason })
+					: $.evolve({ error: notFiled(reason, title) })
+			},
 		}),
 	view: (h, model) => {
 		const { prefix, archived, subIssues } = h.props

@@ -1,11 +1,14 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Refused } from "@kira/board/Refused"
+import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { notFiled } from "../src/issue/SubIssues.ts"
 import { IssuePage } from "../src/IssuePage.ts"
+import { FileIssue } from "../src/Kira.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -40,6 +43,9 @@ const TheIssue = Html.component({
 
 const field = HtmlLocator.label("New sub-issue")
 
+/** A filing that fails, as with the workspace away. */
+const down = () => Effect.fail(new Refused({ tag: "Unavailable", message: "Not now." }))
+
 describe("an issue's sub-issues", () => {
 	it("adds one under the issue, shows it, and keeps the field open for the next", async () => {
 		const { board, layer } = world((board) => {
@@ -60,6 +66,30 @@ describe("an issue's sub-issues", () => {
 			yield* page.expect(HtmlLocator.role("link", { name: /Write the notes/ })).toExist()
 			yield* page.expect(field).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("one that could not be filed is back in the field, with why", async () => {
+		const { board, layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k1")
+		})
+		const services = Layer.merge(withOutside(layer), FileIssue.toLayer(Effect.succeed(down)))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Add sub-issues" }))
+			yield* page.type(field, "Write the notes")
+			yield* page.submit(field)
+			yield* TestHost.settle
+			assert.lengthOf(board.issues.subIssuesOf("issue_a"), 0)
+			yield* page.expect(field).toHaveValue("Write the notes")
+			yield* page.expect(HtmlLocator.role("alert")).toHaveText("Not now.")
+		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+
+	it("names the one not filed when the next is already being typed", () => {
+		assert.strictEqual(
+			notFiled("Not now.", "Write the notes"),
+			"Not now. Not added: Write the notes",
+		)
 	})
 
 	it("closes the field on Escape and files nothing", async () => {
