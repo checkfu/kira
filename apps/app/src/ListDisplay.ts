@@ -5,6 +5,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { Schema } from "effect"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import type { MenuEntry } from "./ui/uicontext/components/Menu.ts"
+import { toolbarTrigger } from "./ListToolbar.ts"
 
 // How a list shows its rows: what keeps them together (grouping) and their order. Null is the
 // list's own: grouped by status, by priority then number. The board reads in the same order, so
@@ -126,8 +127,7 @@ export const DisplayMenu = <M>(
 		key: "display",
 		props: {
 			label: "Display",
-			emphasis: "ghost",
-			size: "sm",
+			...toolbarTrigger,
 			icon: "sliders",
 			iconOnly: false,
 			entries: displayEntries(shown, picked.grouping !== undefined),

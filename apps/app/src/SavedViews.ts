@@ -16,6 +16,7 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "./Asked.ts"
 import { Chosen } from "./FilterBar.ts"
 import { DisplayChoice, displayEntries } from "./ListDisplay.ts"
+import { toolbarTrigger } from "./ListToolbar.ts"
 import {
 	DeleteView,
 	EditView,
@@ -329,8 +330,7 @@ export const SavedViews = Html.component({
 					...(props.display === undefined
 						? { label: current?.name ?? "Views", icon: "chevron", iconOnly: false }
 						: { label: "Display", icon: "sliders", iconOnly: true }),
-					emphasis: "ghost",
-					size: "sm",
+					...toolbarTrigger,
 					entries: [
 						// as Display, the views are its first part, under "View" even before one is saved
 						...(props.display === undefined ? [] : [{ _tag: "Label" as const, label: "View" }]),
