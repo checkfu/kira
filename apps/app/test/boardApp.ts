@@ -4,7 +4,7 @@ import { MachineHarness } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
 import type { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Effect, Exit, Layer } from "effect"
+import { Effect, Layer } from "effect"
 import { FetchHttpClient, Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
 import type { MessageLog } from "effect/ui"
@@ -155,10 +155,17 @@ export const serverOver =
 		if (TO_THE_HOST.test(url.pathname) && init?.method === "POST") {
 			const { text } = await new Response(init.body).json()
 			heard.push(text)
-			const answer = held === null ? Exit.void : await Effect.runPromiseExit(held)
-			return Exit.isSuccess(answer)
-				? Response.json({})
-				: Response.json({ error: "The host refused it." }, { status: 409 })
+			// refused: its reason, as the server answers a refusal
+			const why =
+				held === null
+					? null
+					: await Effect.runPromise(
+							Effect.match(held, {
+								onSuccess: () => null,
+								onFailure: (refused) => refused.message,
+							}),
+						)
+			return why === null ? Response.json({}) : Response.json({ error: why }, { status: 409 })
 		}
 		const body = SERVER[url.pathname]
 		return body === undefined ? new Response(null, { status: 404 }) : Response.json(body)
