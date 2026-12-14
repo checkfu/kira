@@ -139,11 +139,13 @@ describe("a page that draws its own header, with the sidebar hidden", () => {
 				yield* play
 					.expect(Locator.text(title, { exact: false }).pipe(Locator.inside(header)))
 					.toExist()
-				// first in the row, before anything else the header holds
+				// first in the row, before anything else the header holds: a `div` or `span` that only lays
+				// out a line (as the session's title line does on a phone) is not a thing the header holds
 				const row = play.root.get(header)
 				const button = play.root.get(show)
 				const first = Locator.elements(row).find(
-					(node) => node !== row && node.tag !== undefined && node.tag !== "span",
+					(node) =>
+						node !== row && node.tag !== undefined && node.tag !== "span" && node.tag !== "div",
 				)
 				expect(first).toBe(button)
 				expect(button.attrs?.["aria-expanded"]).toBe("false")
