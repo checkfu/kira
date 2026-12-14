@@ -17,15 +17,14 @@ import {
 	KEPT,
 	leaveAsked,
 	Leaving,
+	CLEAN,
 	notSavedYet,
-	SENT,
 	STAYING,
-	typedWords,
 	UnsavedText,
 	unsavedGuard,
 	unsavedKey,
-	unsavedOf,
 } from "../UnsavedText.ts"
+import type { Unsaved } from "../UnsavedText.ts"
 import type { Failure } from "../kira/Client.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { AppRoute, hostedBotHref } from "../routes.ts"
@@ -132,14 +131,26 @@ const BLANK = {
 }
 
 /**
- * What it should do, against nothing made: typed in the open dialog, or sent with Make bot, whose
- * move to the bot's page is the dialog's own and asks nothing.
+ * The open dialog against its blank: any field changed (a face picked as much as words typed) is
+ * not saved yet, until it is sent with Make bot, whose move to the bot's page is the dialog's own
+ * and asks nothing.
  */
 const unsavedHere = (model: {
 	readonly open: boolean
+	readonly name: string
+	readonly mark: string
 	readonly instructions: string
+	readonly model: string
 	readonly asked: Asked
-}) => unsavedOf("", isBusy(model.asked) ? SENT : typedWords(model.open ? model.instructions : null))
+}): Unsaved =>
+	model.open &&
+	!isBusy(model.asked) &&
+	(model.name !== BLANK.name ||
+		model.mark !== BLANK.mark ||
+		model.instructions !== BLANK.instructions ||
+		model.model !== BLANK.model)
+		? { _tag: "Dirty", typed: model.instructions }
+		: CLEAN
 
 /** What a bot's row says after its name: how it stands, and the first line of what it was told. */
 const noteOf = (bot: HostedBot) =>
