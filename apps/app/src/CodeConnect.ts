@@ -60,7 +60,7 @@ const CONNECTOR = `bun ${CONNECTOR_HOME}/apps/connector/src/main.ts`
 
 /** The step that connects: the one the others lead to. */
 const CONNECT_STEP =
-	"3. In the folder your sessions should start in, connect, then say yes in the browser."
+	"3. In the folder your sessions should start in, connect, then approve it in the browser."
 
 /** The commands that connect a computer, in the order they are run, and what connecting one means. */
 export const ConnectMachine = Html.component({
@@ -106,8 +106,16 @@ export const ConnectMachine = Html.component({
 				.children(
 					"On the computer that should run your sessions, with git and Bun on it. Your coding tools stay signed in there; Kira is given none of those sign-ins.",
 				),
-			...step("copy-core", "1. Install what keeps its terminals alive.", INSTALL_CORE),
-			...step("copy-get", "2. Get the connector, once.", GET_CONNECTOR),
+			...step(
+				"copy-core",
+				"1. Install the terminal keeper: it keeps each session's terminal running on this machine when you close the page or the connection drops.",
+				INSTALL_CORE,
+			),
+			...step(
+				"copy-get",
+				"2. Get the connector, the small program that links this machine to Kira. Once is enough.",
+				GET_CONNECTOR,
+			),
 			// The command is shown once the door's address is known, so what is copied is what runs.
 			// Until then the step is still said: without it the steps read as two, and neither connects.
 			...(connect === null

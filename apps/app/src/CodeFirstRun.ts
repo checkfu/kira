@@ -120,7 +120,7 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 					run.repoProject === undefined
 						? "Give a project its repository (optional)"
 						: `Give a project its repository: ${run.repoProject.title} has one`,
-					"On a project's page, under Repository. Its sessions then work on a copy of it; without one they work with the project's description and issues. ",
+					"On a project's page, under Repository. Its sessions then work on their own copy of that repository; without one they work with the project's description and issues. ",
 					{ href: where, label: run.picked === null ? "Open projects" : "Open the project" },
 				),
 				step(
@@ -128,7 +128,7 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 					3,
 					run.github,
 					"Let GitHub tell Kira about pull requests (optional)",
-					`Whoever runs this workspace adds a webhook to the repository, for pull requests and check runs. A pull request that says "Fixes ${run.prefix}-12" then moves that issue along, and its checks show on the issue and in Reviews.`,
+					`Whoever runs this workspace adds a webhook to the repository, for pull requests and their checks. A pull request that says "Fixes ${run.prefix}-12" then moves that issue along, and its checks show on the issue and in Reviews.`,
 				),
 				step(
 					"first",
