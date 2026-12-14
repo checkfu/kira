@@ -114,11 +114,12 @@ export const failedAt = (steps: ReadonlyArray<TraceStep>): string | undefined =>
 }
 
 /**
- * A bot step the run ends on is handed to its bot and the run's walk is over: Checkfu times the
- * handing over (a tenth of a second), not the bot's work, and names no way out. That time said
- * beside "Bot session" reads as how long the bot took, so it is not said.
+ * A bot step's time is not said. Checkfu's time for it is not the bot's work: seen on a real try, a
+ * bot that answered after eight seconds was timed at a tenth of a second, whether the run handed
+ * the step over or waited for its answer. A wrong time beside "Bot session" is worse than none.
+ * Every other kind of step is timed as it ran.
  */
-export const handedOver = (step: TraceStep): boolean => step.kind === "agent" && step.went === null
+export const untimed = (step: TraceStep): boolean => step.kind === "agent"
 
 /**
  * A run's steps as rows that open: what started it first, then each step it came to, then the
@@ -147,7 +148,7 @@ export const stepRows = (
 		const notes = [
 			kind,
 			step.reached ? undefined : going ? "Not reached yet" : "Didn't run",
-			step.tookMs === null || handedOver(step) ? undefined : formatElapsed(step.tookMs),
+			step.tookMs === null || untimed(step) ? undefined : formatElapsed(step.tookMs),
 			step.tokens === null ? undefined : `${step.tokens.toLocaleString("en")} tokens in`,
 		].filter((note) => note !== undefined)
 		const mark = step.kind === null ? undefined : MARKS.get(step.kind)

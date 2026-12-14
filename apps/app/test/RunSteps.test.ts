@@ -100,7 +100,7 @@ describe("a run's steps on its automation's page", () => {
 			const steps = HtmlLocator.role("list", { name: "Steps run" })
 			yield* page.expect(Locator.inside(steps, Locator.text("read"))).toExist()
 			yield* page
-				.expect(Locator.inside(steps, Locator.text("Bot session · 1s · 320 tokens in")))
+				.expect(Locator.inside(steps, Locator.text("Bot session · 320 tokens in")))
 				.toExist()
 			yield* page.expect(Locator.inside(steps, Locator.text("Web request"))).toExist()
 			// what the step is, said to be as written and not filled in
@@ -202,13 +202,20 @@ describe("a run's steps as rows", () => {
 		assert.isUndefined(failedAt([ranStep({ step: "a" })]))
 	})
 
-	it("says no time for a bot step the run ended on: what was timed is the handing over, not the bot's work", () => {
-		// as seen on a real try: the bot answered after eight seconds and the step read "0.1s"
-		const last = ranStep({ step: "work", kind: "agent", output: "ready", tookMs: 100, tokens: 40 })
-		assert.strictEqual(stepRows([last], null, false)[0]?.summary, "Bot session · 40 tokens in")
-		// a bot step the run waited on names its way out, and its time is the bot's
-		const waited = ranStep({ step: "read", kind: "agent", tookMs: 8200, went: "met" })
-		assert.strictEqual(stepRows([waited], null, false)[0]?.summary, "Bot session · 8s")
+	it("says no time for a bot step: what the host timed there is not the bot's work", () => {
+		// as seen on a real try: the bot answered after eight seconds and the step read "0.1s",
+		// with its way out named (the run had waited for it)
+		const waited = ranStep({
+			step: "work",
+			kind: "agent",
+			output: "ready",
+			tookMs: 100,
+			tokens: 40,
+			went: "done",
+		})
+		assert.strictEqual(stepRows([waited], null, false)[0]?.summary, "Bot session · 40 tokens in")
+		const handed = ranStep({ step: "work", kind: "agent", tookMs: 100 })
+		assert.strictEqual(stepRows([handed], null, false)[0]?.summary, "Bot session")
 		// any other kind of step is timed as it ran
 		const web = ranStep({ step: "file", kind: "web", tookMs: 100 })
 		assert.strictEqual(stepRows([web], null, false)[0]?.summary, "Web request · 0.1s")
