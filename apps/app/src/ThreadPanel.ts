@@ -590,6 +590,12 @@ export const ThreadPanel = Html.component({
 								AppRoute.Channel({ params: { id: $.props.home }, search: {} }),
 							).pipe(Command.as(ThreadMessage.Reread())),
 						),
+			PickedStartSession: ({ id }) =>
+				$.evolve({}).run(
+					Router.push(AppRoute, AppRoute.CodeFromMessage({ params: { message: id } })).pipe(
+						Command.as(ThreadMessage.Reread()),
+					),
+				),
 			ClickedEdit: ({ id, body }) => $.evolve({ editing: { id, body }, error: null }),
 			PressedEditLast: ({ parent }) => {
 				const me = Option.getOrUndefined(AsyncResult.value($.queries.me))?.email
