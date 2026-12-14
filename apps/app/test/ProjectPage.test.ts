@@ -82,6 +82,17 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 
+	it("says its status once, in its properties, and not again under its name", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Status: Backlog" })).toExist()
+			yield* page.expect(Locator.text("Backlog")).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("lists the project's automations on its Overview, and none when it has none", async () => {
 		const { layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
@@ -105,10 +116,14 @@ describe("a project's page", () => {
 		const { board, layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
 		})
-		const repo = HtmlLocator.label("Repository")
+		const repo = HtmlLocator.role("textbox", { name: "Repository" })
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
+			// a row like the other properties: pressed, its address is edited in its place, with the caret
+			yield* page.expect(repo).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Repository" }))
 			yield* page.expect(repo).toHaveValue("")
+			yield* page.expect(repo).toBeFocused()
 			// what is being typed stays while the page is drawn again, as it is when anything changes
 			yield* page.type(repo, "https://github.com/acme/ap")
 			yield* page.click(HtmlLocator.role("button", { name: "Priority: Priority" }))
@@ -116,12 +131,28 @@ describe("a project's page", () => {
 			yield* page.change(repo, "acme/api")
 			yield* page.expect(Locator.text(NOT_A_REPO)).toExist()
 			assert.strictEqual(board.projects.get("p1")?.repo, null)
+			// what is not an address stays in the field, to be put right
+			yield* page.focus(repo)
+			yield* page.blur(repo)
+			yield* page.expect(repo).toExist()
 			yield* page.change(repo, "https://github.com/acme/api.git")
-			yield* page.expect(repo).toHaveValue("https://github.com/acme/api")
 			assert.strictEqual(board.projects.get("p1")?.repo, "https://github.com/acme/api")
+			// saved, the row is back, saying the address
+			yield* page.expect(repo).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Repository: github.com/acme/api" }))
+				.toExist()
 			// emptied, the project has none again
+			yield* page.click(HtmlLocator.role("button", { name: "Repository: github.com/acme/api" }))
+			yield* page.expect(repo).toHaveValue("https://github.com/acme/api")
 			yield* page.change(repo, "")
-			yield* page.expect(repo).toHaveValue("")
+			assert.strictEqual(board.projects.get("p1")?.repo, null)
+			yield* page.expect(HtmlLocator.role("button", { name: "Repository" })).toExist()
+			// Escape leaves the field as it was
+			yield* page.click(HtmlLocator.role("button", { name: "Repository" }))
+			yield* page.type(repo, "half")
+			yield* page.keydown(repo, "Escape")
+			yield* page.expect(repo).toBeAbsent()
 			assert.strictEqual(board.projects.get("p1")?.repo, null)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
@@ -130,10 +161,19 @@ describe("a project's page", () => {
 		const hosted = seeded(["sonnet"])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Environment: Kira's default" }))
+			// each row says what it is, beside its value, and more on hover
+			yield* page
+				.expect(
+					Locator.and(
+						HtmlLocator.role("button", { name: "Runs on: Kira's default" }),
+						Locator.attr("title", /coding sessions start in/u),
+					),
+				)
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Runs on: Kira's default" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Node 24" }))
-			yield* page.expect(HtmlLocator.role("button", { name: "Environment: Node 24" })).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Secrets: No secrets" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Runs on: Node 24" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Secrets: none" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "GitHub" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Secrets: GitHub" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(hosted.layer)), Effect.runPromise)
@@ -144,8 +184,8 @@ describe("a project's page", () => {
 		// no host: neither is offered
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheProject, {})
-			yield* page.expect(HtmlLocator.label("Repository")).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: /^Environment/u })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Repository" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: /^Runs on/u })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: /^Secrets/u })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(seeded([]).layer)), Effect.runPromise)
 	})

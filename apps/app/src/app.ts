@@ -309,7 +309,7 @@ export const app = createApp({
 			case "ProjectUpdates":
 				return ProjectUpdates(h, {
 					key: `project-updates:${route.params.id}`,
-					props: { id: route.params.id },
+					props: { id: route.params.id, write: route.search.write === "on" },
 				})
 			case "ProjectDocs":
 				return ProjectDocs(h, {

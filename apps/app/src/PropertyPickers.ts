@@ -71,6 +71,13 @@ export interface PickerRow<K extends string> {
 	readonly addLabel?: string
 	/** whether it counts as set, where that is more than having a value */
 	readonly set?: boolean
+	/**
+	 * Words before its value, for a property whose value alone doesn't say what it is ("Runs on:
+	 * Kira's default"): dim, as an empty one's words are. The trigger is named by them too.
+	 */
+	readonly lead?: string
+	/** what the property is, said on hover */
+	readonly tip?: string
 }
 
 // a record's page too narrow for a column of properties: they read as chips, in a wrapping line
@@ -304,7 +311,8 @@ export const PropertyPickers = <K extends string, M>(
 				const button = h.button.attrs({
 					type: "button",
 					"aria-haspopup": "menu",
-					"aria-label": `${row.field.label}: ${words}`,
+					"aria-label": `${row.lead ?? row.field.label}: ${words}`,
+					title: row.tip,
 					id: state?.key === row.key ? triggerId : undefined,
 					...sx(styles.button, look === "chips" ? styles.chip : styles.row),
 				})
@@ -333,7 +341,10 @@ export const PropertyPickers = <K extends string, M>(
 						: GlyphView(h, option.glyph, 14),
 					h.span
 						.attrs(sx(option === undefined && several.length === 0 && styles.empty))
-						.children(words),
+						.children(
+							row.lead !== undefined && h.span.attrs(sx(styles.empty)).children(`${row.lead}: `),
+							words,
+						),
 				)
 			}
 			// in rows, what isn't set waits behind "Add": a row shows once it is set, or while it is being picked

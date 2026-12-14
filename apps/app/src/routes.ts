@@ -57,7 +57,11 @@ export const AppRoute = Route.union(
 			params: { id: Schema.String },
 			search: { layout: Schema.optional(Schema.Literals(["list", "board"])) },
 		}),
-		ProjectUpdates: Route.make("/project/:id/updates", { params: { id: Schema.String } }),
+		// `?write=on`: come to write one, from "Post an update": its field has the keyboard
+		ProjectUpdates: Route.make("/project/:id/updates", {
+			params: { id: Schema.String },
+			search: { write: Schema.optional(Schema.Literals(["on"])) },
+		}),
 		ProjectDocs: Route.make("/project/:id/docs", { params: { id: Schema.String } }),
 		Docs: Route.make("/docs"),
 		Doc: Route.make("/doc/:id", { params: { id: Schema.String } }),
@@ -182,8 +186,10 @@ export const projectHref = (id: string) => AppRoute.print(AppRoute.Project({ par
 export const projectIssuesHref = (id: string) =>
 	AppRoute.print(AppRoute.ProjectIssues({ params: { id } }))
 
-export const projectUpdatesHref = (id: string) =>
-	AppRoute.print(AppRoute.ProjectUpdates({ params: { id } }))
+export const projectUpdatesHref = (id: string, write = false) =>
+	AppRoute.print(
+		AppRoute.ProjectUpdates({ params: { id }, search: write ? { write: "on" as const } : {} }),
+	)
 export const projectDocsHref = (id: string) =>
 	AppRoute.print(AppRoute.ProjectDocs({ params: { id } }))
 

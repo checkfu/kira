@@ -63,6 +63,7 @@ import { AppRoute, projectHref } from "./routes.ts"
 import type { ListSearch } from "./routes.ts"
 import { SavedViews } from "./SavedViews.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
+import { ProjectActions } from "./ProjectActions.ts"
 import {
 	countsOf,
 	editIssue,
@@ -611,30 +612,38 @@ const IssuesPageShown = Html.component({
 								{ label: project?.title ?? "Project", href: projectHref(inProject) },
 								{ label: "Issues" },
 							],
-				actions: NewIssueDialog(
-					h,
-					model.draft,
-					peopleOf(h.queries.people),
-					projects,
-					AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
-					{
-						opened: (open) => IssuesPageMessage.ChangedComposer({ open }),
-						typedTitle: (title) => IssuesPageMessage.UpdatedTitle({ title }),
-						typedDescription: (description) =>
-							IssuesPageMessage.UpdatedDescription({ description }),
-						enteredTitle: IssuesPageMessage.EnteredNewTitle(),
-						openedPicker: (key) => IssuesPageMessage.OpenedPicker({ key }),
-						closedPicker: IssuesPageMessage.ClosedPicker(),
-						typedQuery: (query) => IssuesPageMessage.TypedQuery({ query }),
-						picked: (value) => IssuesPageMessage.PickedChoice({ value }),
-						submitted: IssuesPageMessage.SubmittedNewIssue(),
-						toggledMore: (on) => IssuesPageMessage.ToggledCreateMore({ on }),
-					},
-					(dialog) =>
-						dialog
-							.trigger(Button(h, { size: "sm", emphasis: "ghost", style: styles.newIssue }))
-							.children(FrameIcon(h, "plus"), "New issue"),
-				),
+				actions: [
+					// a project's tab keeps the project's own actions, as its other tabs do
+					project !== undefined &&
+						ProjectActions(h, {
+							key: `actions:${project.id}`,
+							props: { id: project.id, title: project.title, archived: project.archived },
+						}),
+					NewIssueDialog(
+						h,
+						model.draft,
+						peopleOf(h.queries.people),
+						projects,
+						AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
+						{
+							opened: (open) => IssuesPageMessage.ChangedComposer({ open }),
+							typedTitle: (title) => IssuesPageMessage.UpdatedTitle({ title }),
+							typedDescription: (description) =>
+								IssuesPageMessage.UpdatedDescription({ description }),
+							enteredTitle: IssuesPageMessage.EnteredNewTitle(),
+							openedPicker: (key) => IssuesPageMessage.OpenedPicker({ key }),
+							closedPicker: IssuesPageMessage.ClosedPicker(),
+							typedQuery: (query) => IssuesPageMessage.TypedQuery({ query }),
+							picked: (value) => IssuesPageMessage.PickedChoice({ value }),
+							submitted: IssuesPageMessage.SubmittedNewIssue(),
+							toggledMore: (on) => IssuesPageMessage.ToggledCreateMore({ on }),
+						},
+						(dialog) =>
+							dialog
+								.trigger(Button(h, { size: "sm", emphasis: "ghost", style: styles.newIssue }))
+								.children(FrameIcon(h, "plus"), "New issue"),
+					),
+				],
 			},
 			inProject !== null &&
 				ProjectTabs(h, inProject, "issues", totalOf(h.queries.counts) ?? issues.length),

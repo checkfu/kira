@@ -156,7 +156,8 @@ export const ProjectPickers = <M>(
 				value: options.priority,
 				current: options.priority === "none" ? null : options.priority,
 				empty: "Priority",
-				unset: { _tag: "Dashes" },
+				// none reads as an issue's does
+				unset: { _tag: "Bars" },
 			},
 			{
 				key: "lead",
@@ -173,6 +174,8 @@ export const ProjectPickers = <M>(
 							field: environmentField(host.environments),
 							value: host.environment ?? "",
 							empty: "Kira's default",
+							lead: "Runs on",
+							tip: "Where bots run this project's code: the set-up its coding sessions start in",
 							unset: { _tag: "Icon", name: "terminal" } as const,
 						},
 						{
@@ -180,7 +183,9 @@ export const ProjectPickers = <M>(
 							field: vaultsField(host.vaultsToPick),
 							value: host.vaults ?? "",
 							values: vaultsOf(host.vaults),
-							empty: "No secrets",
+							empty: "none",
+							lead: "Secrets",
+							tip: "The passwords and keys this project's coding sessions may use",
 							unset: { _tag: "Icon", name: "lock" } as const,
 						},
 					]),
