@@ -76,6 +76,8 @@ export const RecordListProps = /* @__PURE__ */ Schema.Struct({
 			title: Schema.String,
 			hint: Schema.optional(Schema.String),
 			create: Schema.optional(Schema.String),
+			/** the key that does the same from anywhere, shown as a keycap beside the button */
+			createKey: Schema.optional(Schema.String),
 			/** one of the kit's drawings over the words: "statuses" for issues, "views" for a saved view */
 			art: Schema.optional(EmptyArtName),
 		}),

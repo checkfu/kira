@@ -24,6 +24,7 @@ import "./Truncated.ts"
 import { motionStyles } from "./Motion.ts"
 import { ToastProvider } from "./Toast.ts"
 import { tint } from "./tints.stylex.ts"
+import { Kbd } from "./Kbd.ts"
 import { color, corner, density, font, icon, motion, space, stroke, weight } from "./tokens.stylex.ts"
 import { collectionTouch, listRows } from "./collection.stylex.ts"
 import { CellHint, cellHintHost, cellHintId } from "./CellHint.ts"
@@ -461,6 +462,7 @@ const styles = stylex.create({
 		fontSize: font.sm,
 		fontVariantNumeric: "tabular-nums",
 	},
+	createKey: { display: { default: "inline-flex", "@media (pointer: coarse)": "none" }, alignItems: "center", gap: space.xs, color: color.muted, fontSize: font.sm },
 	filteredOut: { display: "flex", flexDirection: "column", flexGrow: 1, justifyContent: "center", gap: space.md },
 	body: { display: "flex", flexDirection: "column", flexGrow: 1, minHeight: 0 },
 	viewport: {
@@ -1639,6 +1641,10 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				.attrs({ type: "button", ...sx(...buttonStyle({ tone: "primary", size: "sm" })) })
 				.on("click", RecordListMessage.ClickedCreate({}))
 				.children(props.empty.create)
+			// the key that does the same, beside it: the button is for now, the key for every time after
+			const createKey = create === undefined || props.empty?.createKey === undefined
+				? undefined
+				: h.span.attrs({ "aria-hidden": "true", ...sx(styles.createKey) }).children(t(h, "recordList.orPress"), Kbd(h, props.empty.createKey.toUpperCase(), { size: "sm" }))
 			// a filter that leaves nothing says so, with the way back in place of the usual hint and button
 			if (layout.hidden > 0) {
 				return h.div.attrs(sx(styles.root)).children(
@@ -1656,7 +1662,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						density: "compact",
 						...(props.empty?.hint === undefined ? {} : { hint: props.empty.hint }),
 						...(props.empty?.art === undefined ? {} : { art: props.empty.art }),
-						...(create === undefined ? {} : { actions: create }),
+						...(create === undefined ? {} : { actions: createKey === undefined ? create : [create, createKey] }),
 					}),
 				),
 			)

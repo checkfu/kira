@@ -182,8 +182,18 @@ type IssueList = typeof IssueList.Type
 
 /** What an empty list says: a board with issues still has lists with none. */
 const EMPTY = {
-	all: { title: "No issues yet", hint: "File the first one above." },
-	project: { title: "No issues in this project yet", hint: "File the first one above." },
+	all: {
+		title: "No issues yet",
+		hint: "An issue is one piece of work: file the first.",
+		create: "New issue",
+		createKey: "c",
+	},
+	project: {
+		title: "No issues in this project yet",
+		hint: "File the first one for it.",
+		create: "New issue",
+		createKey: "c",
+	},
 	mine: { title: "Nothing is assigned to you", hint: "Issues assigned to you show here." },
 	triage: {
 		title: "Nothing to triage",

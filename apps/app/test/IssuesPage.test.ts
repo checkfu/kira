@@ -84,6 +84,16 @@ const TodoIssues = Html.component({
 		}),
 })
 
+/** The header's New issue: the one that opens the dialog, apart from an empty board's own button. */
+const headerNew = Locator.make("the header's New issue", (root) =>
+	Locator.elements(root).filter(
+		(node) =>
+			node.tag === "button" &&
+			Locator.textOf(node).trim() === "New issue" &&
+			node.attrs?.["aria-haspopup"] !== undefined,
+	),
+)
+
 describe("the issue list", () => {
 	it("shows an issue someone else filed once the workspace's pulse moves", async () => {
 		const { board, layer, pulse } = world()
@@ -139,7 +149,7 @@ describe("the issue list", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(AllIssues, {})
-			yield* page.click(HtmlLocator.role("button", { name: "New issue" }))
+			yield* page.click(headerNew)
 			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
@@ -152,6 +162,32 @@ describe("the issue list", () => {
 		assert.deepStrictEqual(
 			board.history("issue", filed?.id ?? "").map((line) => line.field),
 			["created", "labels"],
+		)
+	})
+
+	// SEEN: a first-time person read "File the first one above." with nothing to press where they looked
+	it("offers New issue, with its key, where an empty board says there are none", async () => {
+		const { board, layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("No issues yet")).toExist()
+			yield* page.expect(Locator.text("or press")).toExist()
+			const offered = Locator.make("the empty state's New issue", (root) =>
+				Locator.elements(root).filter(
+					(node) =>
+						node.tag === "button" &&
+						Locator.textOf(node).trim() === "New issue" &&
+						node.attrs?.["aria-haspopup"] === undefined,
+				),
+			)
+			yield* page.click(offered)
+			yield* page.type(HtmlLocator.label("Issue title"), "The first")
+			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			board.issues.list({}, { take: 10 }).entries.map((issue) => issue.title),
+			["The first"],
 		)
 	})
 
