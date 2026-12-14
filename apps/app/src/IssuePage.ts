@@ -1,7 +1,7 @@
 import { nowOf, nowSource } from "./Now.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
-import { DescriptionOn, DescriptionSaves, NO_SAVES, settledSave } from "./DescriptionOn.ts"
+import { DescriptionOn } from "./DescriptionOn.ts"
 import { DocsOn } from "./DocsOn.ts"
 import { IssueCodeSessions } from "./IssueCodeSessions.ts"
 import { IssuePullRequests } from "./IssuePullRequests.ts"
@@ -55,7 +55,6 @@ import {
 	People,
 	archiveIssue,
 	restoreIssue,
-	describeIssue,
 	EditIssue,
 	failureText,
 	GetMe,
@@ -71,7 +70,6 @@ import {
 	botsOf,
 	settledAs,
 	ON_ITS_PAGE,
-	OF_ITS_DESCRIPTION,
 } from "./Kira.ts"
 import type { BotChoice, Label } from "./Kira.ts"
 import type { LinkShown, NewLink } from "@kira/board/Links"
@@ -120,7 +118,6 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 	TitleOvertaken: { id: Schema.String, words: Schema.String },
 	/** Enter in the title: a title has one line, and the description is next */
 	EnteredTitle: {},
-	ChangedDescription: { id: Schema.String, description: Schema.String },
 	OpenedPicker: { key: PickerKey },
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
@@ -250,17 +247,8 @@ export const IssuePage = Html.component({
 	props: Schema.Struct({ number: Schema.NullOr(Schema.Int) }),
 	model: Schema.Struct({
 		picker: PickerState,
-		typing: Schema.Record(
-			Schema.String,
-			Schema.Struct({
-				title: Schema.optional(TitleTyped),
-				description: Schema.optional(Schema.String),
-			}),
-		),
+		typing: Schema.Record(Schema.String, Schema.Struct({ title: Schema.optional(TitleTyped) })),
 		error: Schema.NullOr(Schema.String),
-		/** how the writes of the description have gone: its field is told, and keeps what failed */
-		// a page kept in the browser's history by an earlier build has none: no writes yet
-		described: DescriptionSaves.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NO_SAVES))),
 		/** how many times Enter in the title has sent the reader on to the description */
 		starts: Schema.Int,
 	}),
@@ -295,7 +283,6 @@ export const IssuePage = Html.component({
 			picker: closedPicker,
 			typing: {},
 			error: null,
-			described: NO_SAVES,
 			starts: 0,
 		}),
 		// the issue's field keys, as in the list, not while a picker is open; and Escape on the page
@@ -324,20 +311,18 @@ export const IssuePage = Html.component({
 				if (shown === undefined) {
 					return $.evolve({ error: REFUSALS.NotFound })
 				}
-				const { description, ...rest } = change
+				// the description is written by its own field (DescriptionOn), never from here
+				const { description: _, ...rest } = change
 				return $.evolve({ picker: closedPicker, error: null }).run(
-					description === undefined
-						? editIssue(ON_ITS_PAGE, shown, rest)
-						: describeIssue(OF_ITS_DESCRIPTION, shown, description),
+					editIssue(ON_ITS_PAGE, shown, rest),
 				)
 			}
 			const titled = (id: string, title: TitleTyped) =>
 				$.evolve({ typing: (t) => ({ ...t, [id]: { ...t[id], title } }) })
-			const doneTyping =
-				(id: string, key: "title" | "description") => (t: typeof $.model.typing) => {
-					const { [key]: _, ...rest } = t[id] ?? {}
-					return { ...t, [id]: rest }
-				}
+			const doneTyping = (id: string, key: "title") => (t: typeof $.model.typing) => {
+				const { [key]: _, ...rest } = t[id] ?? {}
+				return { ...t, [id]: rest }
+			}
 			return IssuePageMessage.match(message, {
 				Triaged: ({ move }) => {
 					const shown = Option.getOrUndefined(issueOf($.queries.detail))
@@ -408,14 +393,6 @@ export const IssuePage = Html.component({
 				TitleOvertaken: ({ id, words }) =>
 					titled(id, { _tag: "NotSaved", words: $.model.typing[id]?.title?.words ?? words }),
 				EnteredTitle: () => $.evolve({ starts: (n) => n + 1 }),
-				ChangedDescription: ({ id, description }) =>
-					// with no issue to write to nothing is asked, so no answer comes: it is one that failed
-					save(id, { description }).evolve({
-						typing: doneTyping(id, "description"),
-						...(Option.isNone(issueOf($.queries.detail))
-							? { described: (saves: typeof DescriptionSaves.Type) => settledSave(saves, false) }
-							: {}),
-					}),
 				OpenedPicker: ({ key }) => $.evolve({ picker: openPicker(key) }),
 				ClosedPicker: () => $.evolve({ picker: closedPicker }),
 				TypedQuery: ({ query }) =>
@@ -474,14 +451,11 @@ export const IssuePage = Html.component({
 						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 					),
 				EditSettled: ({ request, reason }) => {
-					// the description's own answer goes on to its field, which holds what was sent
 					// a new label kept: the name typed for it is let go from the labels menu's search
 					const told =
-						request === OF_ITS_DESCRIPTION
-							? $.evolve({ described: (saves) => settledSave(saves, reason === null) })
-							: request === OF_A_NEW_LABEL && reason === null
-								? $.evolve({ picker: labelKept })
-								: $.evolve({})
+						request === OF_A_NEW_LABEL && reason === null
+							? $.evolve({ picker: labelKept })
+							: $.evolve({})
 					return reason === null ? told : told.evolve({ error: reason })
 				},
 				ClickedUnlink: ({ id }) => {
@@ -652,13 +626,7 @@ const issueView = (
 		readonly picker: PickerState
 		readonly error: string | null
 		readonly starts: number
-		readonly described: typeof DescriptionSaves.Type
-		readonly typing: Readonly<
-			Record<
-				string,
-				{ readonly title?: TitleTyped | undefined; readonly description?: string | undefined }
-			>
-		>
+		readonly typing: Readonly<Record<string, { readonly title?: TitleTyped | undefined }>>
 	},
 	people: ReadonlyArray<Person>,
 	actors: ReadonlyArray<Actor>,
@@ -736,15 +704,11 @@ const issueView = (
 				DescriptionOn(h, {
 					key: `description:${issue.id}`,
 					props: {
-						homeType: "issue",
-						home: issue.id,
+						home: { _tag: "Issue", id: issue.id, number: issue.number },
 						text: issue.description,
 						quiet: true,
 						starts: model.starts,
-						saves: model.described,
 					},
-					onEmit: ({ description }) =>
-						IssuePageMessage.ChangedDescription({ id: issue.id, description }),
 				}),
 				AttachmentsOn(h, {
 					key: `attachments:${issue.id}`,

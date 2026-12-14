@@ -1,20 +1,22 @@
 import type { File } from "@kira/board/Files"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
-import { UiSchema } from "effect/ui"
-import { Html, HtmlCommand } from "effect/ui/html"
+import { Effect, Option, Schema } from "effect"
+import { Command, Router, Subscription, UiSchema } from "effect/ui"
+import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { descriptionChange, pictureMarkdown, withPictures } from "./DescriptionBlocks.ts"
 import { FilesOn } from "./FilesOn.ts"
-import { FilesOf } from "./Kira.ts"
+import { EditIssue, EditProject, FilesOf, settledAs } from "./Kira.ts"
 import { ReadMarkdown } from "./ReadMarkdown.ts"
 import { record } from "./RecordPage.ts"
+import { leavePrompt, SAVED, saveAfterPause, savedFades } from "./SaveAfterPause.ts"
 import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { quiet } from "./QuietRow.ts"
 import { editor } from "./ui/uicontext/components/editor.stylex.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 
 // a description reads at the size it is typed at, not a document's
@@ -26,10 +28,31 @@ const styles = stylex.create({
 	// the description and the files are two parts of the page: its own spacing sets them apart
 	parts: { display: "contents" },
 	met: { display: "flex", flexDirection: "column", gap: 8 },
+	failed: { minWidth: 0 },
+	// the text and its dim "Saved", which sits just under the text's end and moves nothing
+	text: { position: "relative", minWidth: 0 },
+	saved: {
+		position: "absolute",
+		insetBlockStart: "100%",
+		insetInlineEnd: 0,
+		margin: 0,
+		fontSize: text.base,
+		color: color.muted,
+		pointerEvents: "none",
+	},
 	metChoices: { display: "flex", gap: 8 },
 })
 
 const Stored = Schema.Struct({ id: Schema.String, name: Schema.String, type: Schema.String })
+
+/** The record the description is of: an issue's write names its number too. */
+export const DescribedRecord = Schema.Union([
+	Schema.TaggedStruct("Issue", { id: Schema.String, number: Schema.Int }),
+	Schema.TaggedStruct("Project", { id: Schema.String }),
+])
+export type DescribedRecord = typeof DescribedRecord.Type
+
+const homeTypeOf = (home: DescribedRecord) => (home._tag === "Issue" ? "issue" : "project")
 
 const DescriptionMessage = UiSchema.TaggedEnum({
 	Began: {},
@@ -38,93 +61,114 @@ const DescriptionMessage = UiSchema.TaggedEnum({
 	Typed: { text: Schema.String, caret: Schema.NullOr(Schema.Int) },
 	MovedCaret: { caret: Schema.NullOr(Schema.Int) },
 	Left: {},
+	/** typing paused, or the page was hidden: what is typed is saved now */
+	SaveDue: {},
+	/** a move to another page, held until what is typed is saved */
+	Leaving: { attempt: Router.Attempt },
 	/** the words kept changed under what was typed: the reader's go in their place, or are let go */
 	KeptMine: {},
 	TookTheirs: {},
-	/** the page's write of what was sent has its answer: kept, or not */
-	Settled: { kept: Schema.Boolean },
+	/** the board's answer to what was sent: null when it was kept, else why not */
+	Settled: { reason: Schema.NullOr(Schema.String) },
+	ClickedRetry: {},
+	/** "Saved" has been said long enough */
+	SavedFaded: {},
 	Attached: { files: Schema.Array(Stored) },
 	Noop: {},
 })
 
-/** What the page hears: the description to keep, exactly as typed. */
-export const DescriptionEvents = UiSchema.TaggedEnum({
-	Changed: { description: Schema.String },
-})
+/** Whether the field is open for typing, and where its caret is, for a picture to go. */
+const Field = Schema.Union([
+	Schema.TaggedStruct("Reading", {}),
+	Schema.TaggedStruct("Editing", { caret: Schema.NullOr(Schema.Int) }),
+])
+type Field = typeof Field.Type
+const READING: Field = { _tag: "Reading" }
 
 /**
- * The description is being read, or edited, or sent. While edited it holds what was typed, if
- * anything was (until then the field shows the stored text), and where the caret is, for a
- * picture to go. Once sent it still holds the words, until the page says they were kept: a write
- * that failed puts them back in the field.
+ * How what the reader typed stands with the board. `from` is the description kept when the
+ * typing began: what is typed was typed over it.
+ *
+ * - `Clean`: nothing typed that is not kept; the field shows the description kept.
+ * - `Dirty`: typed and not sent yet. It goes once typing pauses, the field is left, the page is
+ *   hidden, or the reader moves to another page.
+ * - `Saving`: sent, and its answer not in. `typed` is what was typed since, which goes next.
+ * - `Saved`: the last of it was kept; "Saved" is said for a moment.
+ * - `Failed`: the board did not keep it: the words stay, with why, until Retry or more typing.
  */
-const Mode = Schema.Union([
-	Schema.TaggedStruct("Viewing", {}),
-	Schema.TaggedStruct("Sent", {
-		typed: Schema.String,
-		/** the words kept when the editing began: what was sent was typed over these */
+const Save = Schema.Union([
+	Schema.TaggedStruct("Clean", {}),
+	Schema.TaggedStruct("Dirty", { typed: Schema.String, from: Schema.String }),
+	Schema.TaggedStruct("Saving", {
+		sent: Schema.String,
 		from: Schema.String,
-	}),
-	Schema.TaggedStruct("Editing", {
 		typed: Schema.NullOr(Schema.String),
-		caret: Schema.NullOr(Schema.Int),
-		/** the words kept when the editing began: what is typed was typed over these */
+	}),
+	Schema.TaggedStruct("Saved", {}),
+	Schema.TaggedStruct("Failed", {
+		typed: Schema.String,
 		from: Schema.String,
+		reason: Schema.String,
 	}),
 ])
-type Mode = typeof Mode.Type
+type Save = typeof Save.Type
+const CLEAN: Save = { _tag: "Clean" }
 
-const VIEWING: Mode = { _tag: "Viewing" }
-
-/** What was typed, if the description is being edited and anything was, or was sent. */
-const typedIn = (mode: Mode): string | null => {
-	switch (mode._tag) {
-		case "Viewing": {
+/** The words the reader has that the board may not: typed, on their way, or refused. */
+const heldOf = (save: Save): string | null => {
+	switch (save._tag) {
+		case "Clean":
+		case "Saved": {
 			return null
 		}
-		case "Sent":
-		case "Editing": {
-			return mode.typed
+		case "Dirty":
+		case "Failed": {
+			return save.typed
+		}
+		case "Saving": {
+			return save.typed ?? save.sent
 		}
 	}
 }
-
-/** How the page's writes of a description have gone: how many were kept, and how many failed. */
-export const DescriptionSaves = Schema.Struct({ kept: Schema.Int, failed: Schema.Int })
-export const NO_SAVES: typeof DescriptionSaves.Type = { kept: 0, failed: 0 }
-
-/** The page's count after one more of its writes has its answer. */
-export const settledSave = (
-	saves: typeof DescriptionSaves.Type,
-	kept: boolean,
-): typeof DescriptionSaves.Type =>
-	kept ? { ...saves, kept: saves.kept + 1 } : { ...saves, failed: saves.failed + 1 }
 
 /**
  * Someone else changed the description while this reader was typing in it: what they typed was
  * typed over words that are no longer the ones kept. Writing it would replace the other's whole.
  */
-export const metOthers = (mode: Mode, kept: string): boolean =>
-	mode._tag === "Editing" && mode.typed !== null && mode.from !== kept && mode.typed !== kept
+export const metOthers = (save: Save, kept: string): boolean =>
+	(save._tag === "Dirty" || save._tag === "Failed") && save.from !== kept && save.typed !== kept
 
 /** Said while the reader's words and someone else's newer ones are both there. */
 export const DESCRIPTION_MET =
 	"This description changed while you were typing. Your words are here and not saved: saving them replaces the other change."
 
-const Field = Html.ref("DescriptionOn.field", "textarea")
+/** Said when the board did not keep what was typed: the words stay in the field. */
+export const descriptionFailed = (reason: string) => `Couldn't save the description. ${reason}`
+
+const FieldRef = Html.ref("DescriptionOn.field", "textarea")
+
+/** The write of a record's description, from the one the reader saw to what they typed. */
+const write = (home: DescribedRecord, was: string, to: string) => {
+	const settled = settledAs((reason) => DescriptionMessage.Settled({ reason }))
+	return home._tag === "Issue"
+		? EditIssue.make({ id: home.id, number: home.number, field: "description", was, to }).pipe(
+				settled,
+			)
+		: EditProject.make({ id: home.id, field: "description", was, to }).pipe(settled)
+}
 
 /**
  * A record's description and its files. The description is the text its writer typed and is
  * kept that way: it is edited as plain text, and drawn as markdown only while nobody is editing
- * it. Leaving the field writes what was typed, or nothing when nothing was; a write that fails
- * leaves the words in the field, to send again or copy. A picture pasted or dropped while
+ * it. What is typed is saved once typing pauses, and at once when the field is left, the page is
+ * hidden or the reader moves to another page (which waits for it); a reload asks first. A save
+ * that fails leaves the words in the field, with why and Retry. A picture pasted or dropped while
  * editing is stored with the record's files and named in the text at the caret.
  */
 export const DescriptionOn = Html.component({
 	name: "DescriptionOn",
 	props: Schema.Struct({
-		homeType: Schema.Literals(["issue", "project"]),
-		home: Schema.String,
+		home: DescribedRecord,
 		text: Schema.String,
 		/** in a row of small controls: the text is a line of its own, the files one control until there are some */
 		quiet: Schema.optional(Schema.Boolean),
@@ -133,106 +177,177 @@ export const DescriptionOn = Html.component({
 		 * opens the description with the caret at its start.
 		 */
 		starts: Schema.optional(Schema.Int),
-		/** How the page's writes of what this told it to keep have gone: each one settles what was sent. */
-		saves: DescriptionSaves,
 	}),
-	model: Schema.Struct({ mode: Mode }),
+	// a page kept in the browser's history by an earlier build has none of these: read, nothing typed
+	model: Schema.Struct({
+		field: Field.pipe(Schema.withDecodingDefaultKey(Effect.succeed(READING))),
+		save: Save.pipe(Schema.withDecodingDefaultKey(Effect.succeed(CLEAN))),
+		/** a move to another page that waits for what is typed to be saved */
+		leaving: Schema.NullOr(Router.Attempt).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
+	}),
 	message: DescriptionMessage,
-	events: DescriptionEvents,
 	queries: {
 		files: {
 			query: FilesOf,
-			args: ({ props }) => ({ homeType: props.homeType, home: props.home }),
+			args: ({ props }) => ({ homeType: homeTypeOf(props.home), home: props.home.id }),
 		},
 	},
 }).make({
-	init: () => ({ mode: VIEWING }),
-	onPropsChange: (props, previous) => {
-		if (props.saves.failed !== previous.saves.failed) {
-			return DescriptionMessage.Settled({ kept: false })
-		}
-		if (props.saves.kept !== previous.saves.kept) {
-			return DescriptionMessage.Settled({ kept: true })
-		}
-		return (props.starts ?? 0) !== (previous.starts ?? 0) ? DescriptionMessage.Started() : undefined
+	init: () => ({ field: READING, save: CLEAN, leaving: null }),
+	onPropsChange: (props, previous) =>
+		(props.starts ?? 0) !== (previous.starts ?? 0) ? DescriptionMessage.Started() : undefined,
+	subscriptions: ($) => {
+		const save = $.model.save
+		const waiting = !metOthers(save, $.props.text)
+		return [
+			// one wait, started over at each key: the words go when typing pauses
+			save._tag === "Dirty" &&
+				waiting &&
+				save.typed !== $.props.text &&
+				saveAfterPause("description-save", save.typed, () => DescriptionMessage.SaveDue()),
+			// and at once when the reader looks away or closes the page
+			save._tag === "Dirty" &&
+				waiting &&
+				HtmlSubscription.onVisibility((visible) =>
+					visible ? undefined : DescriptionMessage.SaveDue(),
+				),
+			// a move to another page waits until the words are kept
+			(save._tag === "Dirty" || save._tag === "Saving") &&
+				Router.blocked(`description:${$.props.home.id}`, (attempt) =>
+					DescriptionMessage.Leaving({ attempt }),
+				),
+			// and a reload or a closed tab is asked about, while it would lose words
+			heldOf(save) !== null && Subscription.make("description-leave-prompt", "", () => leavePrompt),
+			save._tag === "Saved" &&
+				savedFades("description-saved", () => DescriptionMessage.SavedFaded()),
+		]
 	},
 	update: ($, message) => {
-		/** What was typed goes to the page and is held as sent; nothing typed, nothing goes. */
-		const send = () => {
-			const mode = $.model.mode
-			const change = descriptionChange($.props.text, typedIn(mode) ?? undefined)
-			return mode._tag !== "Editing" || change === undefined
-				? $.evolve({ mode: VIEWING })
-				: $.evolve({ mode: { _tag: "Sent", typed: change, from: mode.from } }).emit(
-						DescriptionEvents.Changed({ description: change }),
+		/** The move held for the words, let go on to where it was going. */
+		const goOn = (leaving: typeof $.model.leaving) =>
+			leaving === null
+				? $.evolve({ leaving: null })
+				: $.evolve({ leaving: null }).run(
+						Router.Retry.make({ attempt: leaving }).pipe(Command.as(DescriptionMessage.Noop())),
 					)
+		/**
+		 * Sends what the reader holds, typed or refused; `leaving` is a move that waits on it. One
+		 * write at a time: words typed while one is on its way go after it. Nothing held, or the
+		 * words already kept, and nothing goes.
+		 */
+		const sendHeld = (
+			held: { readonly typed: string; readonly from: string },
+			leaving: typeof $.model.leaving,
+		) => {
+			const change = descriptionChange($.props.text, held.typed)
+			return change === undefined
+				? goOn(leaving).evolve({ save: CLEAN })
+				: $.evolve({
+						save: { _tag: "Saving", sent: change, from: held.from, typed: null },
+						leaving,
+					}).run(write($.props.home, $.props.text, change))
 		}
+		const send = (leaving: typeof $.model.leaving = $.model.leaving) => {
+			const save = $.model.save
+			switch (save._tag) {
+				case "Saving": {
+					return $.evolve({ leaving })
+				}
+				case "Clean":
+				case "Saved": {
+					return goOn(leaving)
+				}
+				case "Dirty":
+				case "Failed": {
+					return sendHeld(save, leaving)
+				}
+			}
+		}
+		/** What the reader holds now is `typed`, over the description kept when they began. */
+		const typedTo = (typed: string, caret: number | null) => {
+			const save = $.model.save
+			const field: Field = { _tag: "Editing", caret }
+			if (save._tag === "Saving") {
+				return $.evolve({ field, save: { ...save, typed } })
+			}
+			const from = save._tag === "Dirty" || save._tag === "Failed" ? save.from : $.props.text
+			return $.evolve({
+				field,
+				save: typed === $.props.text ? CLEAN : { _tag: "Dirty", typed, from },
+			})
+		}
+		/** Typing paused, the field was left, or the page hidden: words typed go, unless they met another's. */
+		const flush = () =>
+			$.model.save._tag === "Dirty" && !metOthers($.model.save, $.props.text)
+				? send()
+				: $.evolve({})
 		return DescriptionMessage.match(message, {
 			Started: () =>
-				// what was sent is read until its write has an answer: the field opens after it
-				$.model.mode._tag === "Sent"
+				($.model.field._tag === "Editing"
 					? $.evolve({})
-					: ($.model.mode._tag === "Editing"
-							? $.evolve({})
-							: $.evolve({ mode: { _tag: "Editing", typed: null, caret: 0, from: $.props.text } })
-						)
-							.run(HtmlCommand.focus(Field, () => DescriptionMessage.Noop()))
-							.run(HtmlCommand.select(Field, () => DescriptionMessage.Noop(), { start: 0 })),
+					: $.evolve({ field: { _tag: "Editing", caret: 0 } })
+				)
+					.run(HtmlCommand.focus(FieldRef, () => DescriptionMessage.Noop()))
+					.run(HtmlCommand.select(FieldRef, () => DescriptionMessage.Noop(), { start: 0 })),
 			Began: () =>
-				$.model.mode._tag === "Viewing"
-					? $.evolve({
-							mode: { _tag: "Editing", typed: null, caret: null, from: $.props.text },
-						}).run(HtmlCommand.focus(Field, () => DescriptionMessage.Noop()))
+				$.model.field._tag === "Reading"
+					? $.evolve({ field: { _tag: "Editing", caret: null } }).run(
+							HtmlCommand.focus(FieldRef, () => DescriptionMessage.Noop()),
+						)
 					: $.evolve({}),
-			Typed: ({ text: typed, caret }) =>
-				$.model.mode._tag === "Sent"
-					? $.evolve({})
-					: $.evolve({
-							mode: {
-								_tag: "Editing",
-								typed,
-								caret,
-								from: $.model.mode._tag === "Editing" ? $.model.mode.from : $.props.text,
-							},
-						}),
+			Typed: ({ text: typed, caret }) => typedTo(typed, caret),
 			// the caret is kept for where a picture goes, and one only goes in while editing
 			MovedCaret: ({ caret }) =>
-				$.model.mode._tag === "Editing"
-					? $.evolve({ mode: { ...$.model.mode, caret } })
+				$.model.field._tag === "Editing"
+					? $.evolve({ field: { _tag: "Editing", caret } })
 					: $.evolve({}),
-			Left: () =>
-				// the other's words are not replaced by leaving the field: the reader is asked
-				metOthers($.model.mode, $.props.text) ? $.evolve({}) : send(),
+			// the other's words are not replaced by leaving the field: the reader is asked
+			Left: () => flush().evolve({ field: READING }),
+			SaveDue: () => flush(),
+			// words that met another's hold the move until the reader chooses
+			Leaving: ({ attempt }) =>
+				metOthers($.model.save, $.props.text) ? $.evolve({ leaving: attempt }) : send(attempt),
 			KeptMine: () => send(),
-			// the answer to what was sent: kept, it is read again; not kept, the words are back in
-			// the field
-			Settled: ({ kept }) => {
-				const mode = $.model.mode
-				if (mode._tag !== "Sent") {
+			ClickedRetry: () => send(),
+			TookTheirs: () => goOn($.model.leaving).evolve({ save: CLEAN, field: READING }),
+			Settled: ({ reason }) => {
+				const save = $.model.save
+				if (save._tag !== "Saving") {
 					return $.evolve({})
 				}
-				return kept
-					? $.evolve({ mode: VIEWING })
-					: $.evolve({
-							mode: { _tag: "Editing", typed: mode.typed, caret: null, from: mode.from },
-						})
+				// not kept: the words stay, with why, and the move waits no more
+				if (reason !== null) {
+					return $.evolve({
+						save: { _tag: "Failed", typed: save.typed ?? save.sent, from: save.from, reason },
+						leaving: null,
+					})
+				}
+				// kept, with more typed meanwhile: that goes now, over what was just kept
+				if (save.typed !== null && save.typed !== save.sent) {
+					return sendHeld({ typed: save.typed, from: save.sent }, $.model.leaving)
+				}
+				return goOn($.model.leaving).evolve({ save: { _tag: "Saved" } })
 			},
-			TookTheirs: () => $.evolve({ mode: VIEWING }),
+			SavedFaded: () => ($.model.save._tag === "Saved" ? $.evolve({ save: CLEAN }) : $.evolve({})),
 			Attached: ({ files }) => {
 				const pictures = files.filter((file) => file.type.startsWith("image/"))
-				const mode = $.model.mode
-				if (mode._tag !== "Editing" || pictures.length === 0) {
+				const field = $.model.field
+				if (field._tag !== "Editing" || pictures.length === 0) {
 					return $.evolve({})
 				}
-				const now = mode.typed ?? $.props.text
-				const next = withPictures(now, mode.caret ?? now.length, pictures.map(pictureMarkdown))
-				return $.evolve({ mode: { ...mode, typed: next.text, caret: next.caret } })
+				const now = heldOf($.model.save) ?? $.props.text
+				const next = withPictures(now, field.caret ?? now.length, pictures.map(pictureMarkdown))
+				return typedTo(next.text, next.caret)
 			},
 			Noop: () => $.evolve({}),
 		})
 	},
 	view: (h, model) => {
-		const shown = typedIn(model.mode) ?? h.props.text
+		const save = model.save
+		const shown = heldOf(save) ?? h.props.text
+		const met = metOthers(save, h.props.text)
 		const files = Option.getOrElse(
 			AsyncResult.value(h.queries.files),
 			(): ReadonlyArray<File> => [],
@@ -242,8 +357,11 @@ export const DescriptionOn = Html.component({
 				.filter((file) => !file.archived && file.kind.startsWith("image/"))
 				.map((file) => file.id),
 		)
+		// the field is open while typed in, while its words wait on the reader (another's met
+		// them, or the board refused them), and while there is nothing to read
+		const open = model.field._tag === "Editing" || met || save._tag === "Failed" || shown === ""
 		return h.div.attrs(sx(styles.parts)).children(
-			metOthers(model.mode, h.props.text) &&
+			met &&
 				h.div
 					.key("met")
 					.attrs({ role: "status", ...sx(styles.met) })
@@ -260,57 +378,69 @@ export const DescriptionOn = Html.component({
 									.children("Show theirs"),
 							),
 					),
-			// what was sent is read, even when it is nothing, until its write has an answer
-			model.mode._tag === "Editing" || (model.mode._tag === "Viewing" && shown === "")
-				? h.textarea
-						.key("field")
-						.ref(Field)
-						.attrs({
-							"aria-label": "Description",
-							placeholder: "Add description…",
-							...sx(
-								record.field,
-								styles.field,
-								h.props.quiet === true && quiet.full,
-								h.props.quiet === true && quiet.text,
-							),
-						})
-						.value(shown)
-						.on("focus", DescriptionMessage.Began())
-						.on("input", ({ value, selectionStart }) =>
-							DescriptionMessage.Typed({ text: value, caret: selectionStart }),
-						)
-						.on("selectionchange", ({ selectionStart }) =>
-							DescriptionMessage.MovedCaret({ caret: selectionStart }),
-						)
-						.on("blur", DescriptionMessage.Left())
-				: h.div
-						.key("read")
-						.attrs({
-							tabindex: "0",
-							title: "Edit description",
-							...sx(
-								readType,
-								styles.read,
-								h.props.quiet === true && quiet.full,
-								h.props.quiet === true && quiet.text,
-							),
-						})
-						.on("focus", DescriptionMessage.Began())
-						.on("click", DescriptionMessage.Began())
-						.children(
-							ReadMarkdown(h, {
-								id: h.props.home,
-								label: "Description",
-								text: shown,
-								pictures,
-							}),
-						),
+			save._tag === "Failed" &&
+				!met &&
+				h.div
+					.key("failed")
+					.attrs(sx(styles.failed, h.props.quiet === true && quiet.full))
+					.children(
+						InlineNotice(h, {
+							tone: "danger",
+							text: descriptionFailed(save.reason),
+							action: Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", DescriptionMessage.ClickedRetry())
+								.children("Retry"),
+						}),
+					),
+			h.div
+				.key("text")
+				.attrs(sx(styles.text, h.props.quiet === true && quiet.full))
+				.children(
+					open
+						? h.textarea
+								.key("field")
+								.ref(FieldRef)
+								.attrs({
+									"aria-label": "Description",
+									placeholder: "Add description…",
+									...sx(record.field, styles.field, h.props.quiet === true && quiet.text),
+								})
+								.value(shown)
+								.on("focus", DescriptionMessage.Began())
+								.on("input", ({ value, selectionStart }) =>
+									DescriptionMessage.Typed({ text: value, caret: selectionStart }),
+								)
+								.on("selectionchange", ({ selectionStart }) =>
+									DescriptionMessage.MovedCaret({ caret: selectionStart }),
+								)
+								.on("blur", DescriptionMessage.Left())
+						: h.div
+								.key("read")
+								.attrs({
+									tabindex: "0",
+									title: "Edit description",
+									...sx(readType, styles.read, h.props.quiet === true && quiet.text),
+								})
+								.on("focus", DescriptionMessage.Began())
+								.on("click", DescriptionMessage.Began())
+								.children(
+									ReadMarkdown(h, {
+										id: h.props.home.id,
+										label: "Description",
+										text: shown,
+										pictures,
+									}),
+								),
+					// a save that landed is said, dim, under the text's end, for a moment
+					h.p
+						.attrs({ role: "status", ...sx(styles.saved) })
+						.children(save._tag === "Saved" ? SAVED : ""),
+				),
 			FilesOn(h, {
-				key: `files:${h.props.home}`,
+				key: `files:${h.props.home.id}`,
 				props: {
-					homeType: h.props.homeType,
-					home: h.props.home,
+					homeType: homeTypeOf(h.props.home),
+					home: h.props.home.id,
 					...(h.props.quiet === true ? { quiet: true } : {}),
 				},
 				onEmit: only({

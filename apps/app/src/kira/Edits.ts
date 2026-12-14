@@ -3,8 +3,8 @@ import type { Undone } from "@kira/board/Api"
 import type { IssueListed } from "@kira/board/Issues"
 import { Schema } from "effect"
 import { Command } from "effect/ui"
-import type { DetailedIssue, IssueChange } from "../Issue.ts"
-import type { DetailedProject, Project as ShownProject, ProjectChange } from "../Project.ts"
+import type { IssueChange } from "../Issue.ts"
+import type { Project as ShownProject, ProjectChange } from "../Project.ts"
 import type { Failure } from "./Client.ts"
 import { EditIssue, EditProject } from "./Issues.ts"
 import { SetIssueLabels } from "./Labels.ts"
@@ -84,15 +84,6 @@ export const NOTHING_TO_REDO = {
 	description: "Redo puts back what Undo took back on this page.",
 	variant: "neutral" as const,
 }
-
-export const describeIssue = (request: string, shown: DetailedIssue, description: string) =>
-	EditIssue.make({
-		id: shown.id,
-		number: shown.number,
-		field: "description",
-		was: shown.description,
-		to: description,
-	}).pipe(settled(request))
 
 export const archiveIssue = (
 	request: string,
@@ -174,14 +165,6 @@ export const editIssue = (
 	)
 }
 
-export const describeProject = (request: string, shown: DetailedProject, description: string) =>
-	EditProject.make({
-		id: shown.id,
-		field: "description",
-		was: shown.description,
-		to: description,
-	}).pipe(settled(request))
-
 export const archiveProject = (request: string, id: string) =>
 	EditProject.make({ id, field: "archived", was: false, to: true }).pipe(settled(request))
 
@@ -216,9 +199,3 @@ export const settledAs = <M>(to: (reason: string | null) => M) =>
  * so its edits share this one.
  */
 export const ON_ITS_PAGE = "page"
-
-/**
- * The name of the write of a record's description on its page: its answer goes on to the
- * description's field, which holds what was sent until it is kept.
- */
-export const OF_ITS_DESCRIPTION = "description"
