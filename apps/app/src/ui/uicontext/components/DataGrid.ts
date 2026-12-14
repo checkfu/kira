@@ -2521,9 +2521,12 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								draft: back.draft,
 							}),
 				})
-				let step = back === undefined ? remembered : remembered.run(HtmlCommand.focus(Editor, silent))
-				for (const toast of toasts) step = step.send(ToastProvider, toast)
-				return step
+				const focusBack = HtmlCommand.focus(Editor, silent)
+				const [first, ...rest] = toasts
+				if (first === undefined) return back === undefined ? remembered : remembered.run(focusBack)
+				let step = remembered.send(ToastProvider, first)
+				for (const toast of rest) step = step.send(ToastProvider, toast)
+				return back === undefined ? step : step.run(focusBack)
 			},
 			AskedFocus: ({ item }) => {
 				const first = layout.cells[0]
