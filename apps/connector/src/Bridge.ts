@@ -132,6 +132,15 @@ const COMMANDS: ReadonlyArray<readonly [string, ReadonlyArray<string>]> = [
 	["codex", ["codex"]],
 ]
 
+/**
+ * What a session's coding tool is started with: its program, then the person's first words
+ * after `--`, so words that begin with "-" are words to it and never one of its options.
+ */
+export const startArgv = (
+	argv: ReadonlyArray<string>,
+	prompt: string | null | undefined,
+): ReadonlyArray<string> => (typeof prompt === "string" ? [...argv, "--", prompt] : argv)
+
 export interface BridgeOptions {
 	/** The folder new sessions start in. */
 	readonly cwd: string
@@ -290,7 +299,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						const started = yield* Effect.result(
 							core.run({
 								// the agent starts on the person's first words, as if typed at its prompt
-								argv: typeof session.prompt === "string" ? [...argv, session.prompt] : argv,
+								argv: startArgv(argv, session.prompt),
 								cwd: housed.cwd,
 								labels: { [SESSION_LABEL]: session.id },
 								keep: true,
