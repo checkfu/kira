@@ -57,7 +57,7 @@ import { whenHidden } from "./WhenHidden.ts"
 import { ENDED, runsAsWords, standing, standingWords } from "./AutomationWords.ts"
 import { RunFailure, RunSteps } from "./RunSteps.ts"
 import { RunStepsUnread } from "./RunStepsUnread.ts"
-import { Builder } from "./AutomationBuilder.ts"
+import { Builder, StepName } from "./AutomationBuilder.ts"
 import type { Draft } from "./AutomationForm.ts"
 import {
 	Building,
@@ -125,6 +125,19 @@ import {
 // ahead or each one waits for a yes. A draft an untrusted bot saved says so before anything.
 
 const styles = stylex.create({
+	/** a card's name that opens a new draft at its step: a title until pointed at */
+	openStep: {
+		appearance: "none",
+		padding: 0,
+		borderWidth: 0,
+		backgroundColor: "transparent",
+		color: "inherit",
+		fontFamily: "inherit",
+		textAlign: "start",
+		cursor: "pointer",
+		textDecorationLine: { default: "none", ":hover": "underline" },
+		textUnderlineOffset: 3,
+	},
 	column: {
 		paddingBlock: space.xl,
 		paddingInline: space.md,
@@ -355,10 +368,10 @@ export const stepWords = (step: Step): string => {
  * How the editor opens on a definition: in the builder when it can show it, else as text. `from`
  * is the version the draft starts from (0 when there is none yet): what its save replaces.
  */
-const opening = (definition: Definition, from: number) => {
+const opening = (definition: Definition, from: number, step?: string) => {
 	const shown = formOf(definition)
 	return "form" in shown
-		? AutomationPageMessage.OpenedBuilder({ form: shown.form, from })
+		? AutomationPageMessage.OpenedBuilder({ form: shown.form, from, step })
 		: AutomationPageMessage.OpenedEditor({ text: JSON.stringify(definition, null, 2), from })
 }
 
@@ -442,7 +455,8 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	MadeHook: { address: Schema.NullOr(Schema.String) },
 	OpenedEditor: { text: Schema.String, from: Schema.Int },
 	TypedDefinition: { text: Schema.String },
-	OpenedBuilder: { form: Form, from: Schema.Int },
+	/** with the step it was opened at, whose name it starts in */
+	OpenedBuilder: { form: Form, from: Schema.Int, step: Schema.optional(Schema.String) },
 	EditedForm: { edit: FormEdit },
 	ClickedAsText: {},
 	ClickedAsForm: {},
@@ -1115,14 +1129,18 @@ export const AutomationPage = Html.component({
 				$.model.draft._tag === "Writing"
 					? $.evolve({ draft: { _tag: "Writing", text }, changed: true })
 					: $.model,
-			OpenedBuilder: ({ form, from }) =>
-				$.evolve({
+			OpenedBuilder: ({ form, from, step }) => {
+				const open = $.evolve({
 					draft: { _tag: "Building", form },
 					from,
 					changed: false,
 					letGo: KEPT,
 					asked: withoutFailure($.model.asked),
-				}),
+				})
+				return step === undefined
+					? open
+					: open.run(HtmlCommand.Focus.make({ ref: StepName.at(step) }).pipe(Command.asNoop))
+			},
 			EditedForm: ({ edit }) =>
 				$.model.draft._tag === "Building"
 					? $.evolve({
@@ -1372,6 +1390,8 @@ export const AutomationPage = Html.component({
 			latest?.number ?? 0,
 		)
 		const { draft: written } = model
+		// a new draft may be opened from the version shown, as "…" offers it
+		const editable = writes && written._tag === "Closed" && latest !== undefined
 		// a newer version was saved while this draft was open: its save is not offered
 		const outrun = written._tag !== "Closed" && automation.latest !== model.from
 		const unwritten =
@@ -1872,7 +1892,20 @@ export const AutomationPage = Html.component({
 																							: capitalized(STEP_WORDS[step.kind]),
 																						via === null ? null : inWords(latest.definition, via),
 																					].filter((part) => part !== null),
-																					title: h.p.attrs(sx(flow.title)).children(called),
+																					// a new draft may be opened: its name opens it at this step
+																					title: editable
+																						? h.button
+																								.attrs({
+																									type: "button",
+																									"aria-label": `Change ${called}`,
+																									...sx(flow.title, styles.openStep),
+																								})
+																								.on(
+																									"click",
+																									opening(latest.definition, latest.number, name),
+																								)
+																								.children(called)
+																						: h.p.attrs(sx(flow.title)).children(called),
 																					end:
 																						testable &&
 																						STOPS_AFTER.has(step.kind) &&
