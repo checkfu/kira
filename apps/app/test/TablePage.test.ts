@@ -964,3 +964,51 @@ describe("a table's columns, as one is added", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
+
+// SEEN in a browser: "Dropped the new column." with its Undo was still up after a later Add
+// went through. The form opened again takes it away: for a new column and for a rename
+describe("the toast of a dropped column form", () => {
+	// the toast, still showing: one that is going has `data-ending-style` while it fades
+	const dropped = HtmlLocator.role("dialog", { name: /^Dropped/u }).pipe(
+		Locator.and(Locator.not(Locator.attr("data-ending-style"))),
+	)
+	const adding = HtmlLocator.role("dialog", { name: "Add a column" })
+
+	it("goes when the form is opened again, and stays gone once a column is added", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ToastedTable, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
+			yield* page.type(HtmlLocator.label("Column name"), "Kind")
+			yield* page.click(Locator.inside(adding, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* TestHost.settle
+			yield* page.expect(dropped).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
+			yield* TestHost.settle
+			yield* page.expect(dropped).toBeAbsent()
+			yield* page.type(HtmlLocator.label("Column name"), "Effort")
+			yield* page.click(Locator.inside(adding, HtmlLocator.role("button", { name: "Add column" })))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("columnheader", { name: /Effort/u })).toExist()
+			yield* page.expect(dropped).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("goes when a column's rename is opened", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ToastedTable, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
+			yield* page.type(HtmlLocator.label("Column name"), "Kind")
+			yield* page.click(Locator.inside(adding, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* TestHost.settle
+			yield* page.expect(dropped).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: /Size.*menu|menu.*Size/u }))
+			yield* page.click(HtmlLocator.role("button", { name: "Rename column" }))
+			yield* TestHost.settle
+			yield* page.expect(dropped).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

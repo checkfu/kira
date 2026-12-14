@@ -66,7 +66,12 @@ import type { Item, Property, Value } from "./ui/uicontext/components/domain/Rec
 import { View } from "./ui/uicontext/components/domain/Record.ts"
 import { TITLE } from "./ui/uicontext/components/domain/RecordQuery.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { onToastAction, showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import {
+	closeToast,
+	onToastAction,
+	showToast,
+	ToastProvider,
+} from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A table's page, /table/:id: its rows as a grid, a column per live field, the first text field
@@ -293,9 +298,12 @@ const formChanged = (form: FieldForm, fields: ReadonlyArray<{ id: string; name: 
 /** What a press of Undo on the toast of a dropped field form sends, by table. */
 const formUndoEvent = (table: string) => `table-field-form-dropped:${table}`
 
+/** The toast of a dropped field form, by its id: the form opened again takes it away. */
+const FORM_DROPPED = "field-form:dropped"
+
 /** The toast once a field form with something in it is let go, with Undo to open it again. */
 const formDroppedToast = (table: string, form: typeof OpenForm.Type) => ({
-	id: "field-form:dropped",
+	id: FORM_DROPPED,
 	title: form._tag === "Adding" ? "Dropped the new column." : "Dropped the column's new name.",
 	action: { label: "Undo", event: formUndoEvent(table), detail: [writeForm(form)] },
 })
@@ -829,7 +837,10 @@ export const TablePage = Html.component({
 					? $.evolve({
 							form: { _tag: "Adding", name: "", kind: "text", choices: "" },
 							error: null,
-						}).run(HtmlCommand.focus(ColumnName, () => TablePageMessage.ReadiedName()))
+						})
+							// a form dropped before is not offered back once a new one is open
+							.send(ToastProvider, closeToast(FORM_DROPPED))
+							.run(HtmlCommand.focus(ColumnName, () => TablePageMessage.ReadiedName()))
 					: $.model,
 			ColumnAction: ({ key, action }) => {
 				const field =
@@ -846,11 +857,13 @@ export const TablePage = Html.component({
 						? $.evolve({
 								form: { _tag: "Renaming", field: field.id, name: field.name },
 								error: null,
-							}).run(
-								// the caret in the name, all of it selected, so typing replaces it
-								HtmlCommand.focus(ColumnName, () => TablePageMessage.ReadiedName()),
-								HtmlCommand.select(ColumnName, () => TablePageMessage.ReadiedName()),
-							)
+							})
+								.send(ToastProvider, closeToast(FORM_DROPPED))
+								.run(
+									// the caret in the name, all of it selected, so typing replaces it
+									HtmlCommand.focus(ColumnName, () => TablePageMessage.ReadiedName()),
+									HtmlCommand.select(ColumnName, () => TablePageMessage.ReadiedName()),
+								)
 						: $.model
 				}
 				return $.evolve({ error: null }).run(
@@ -916,9 +929,9 @@ export const TablePage = Html.component({
 						)
 			},
 			ReopenedField: ({ form }) =>
-				$.evolve({ form, error: null }).run(
-					HtmlCommand.focus(ColumnName, () => TablePageMessage.ReadiedName()),
-				),
+				$.evolve({ form, error: null })
+					.send(ToastProvider, closeToast(FORM_DROPPED))
+					.run(HtmlCommand.focus(ColumnName, () => TablePageMessage.ReadiedName())),
 			Restored: ({ field }) =>
 				$.evolve({ error: null }).run(
 					EditField.make({ table: $.props.id, field, change: { retired: false } }).pipe(fieldDone),
