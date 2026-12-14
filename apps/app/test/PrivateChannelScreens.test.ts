@@ -285,6 +285,34 @@ describe("a private channel's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	it("its header and its start line mark it with the sidebar's lock, not a #", async () => {
+		const { layer } = seeded()
+		const Ours = staged("Ours", (h) => ChatPage(h, { key: "page", props: { id: OURS } }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Ours, {})
+			const heading = HtmlLocator.role("heading", { name: /^Private\s*hiring$/u })
+			yield* page.expect(heading).toExist()
+			yield* page.expect(Locator.inside(heading, Locator.text("#"))).toBeAbsent()
+			const start = Locator.text("This is the start of")
+			yield* page
+				.expect(Locator.inside(start, HtmlLocator.role("img", { name: "Private" })))
+				.toExist()
+			yield* page.expect(Locator.text("# hiring")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("an open channel's header and start line keep its #", async () => {
+		const { layer } = seeded()
+		const General = staged("General", (h) => ChatPage(h, { key: "page", props: { id: "c1" } }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(General, {})
+			const heading = HtmlLocator.role("heading", { name: /general$/u })
+			yield* page.expect(Locator.inside(heading, Locator.text("#"))).toExist()
+			yield* page.expect(Locator.text("This is the start of # general")).toExist()
+			yield* page.expect(HtmlLocator.role("img", { name: "Private" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("an open channel's Details are as they were: a listener, and no members", async () => {
 		const { layer } = seeded()
 		const General = staged("General", (h) => ChatPage(h, { key: "page", props: { id: "c1" } }))

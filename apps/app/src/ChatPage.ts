@@ -43,6 +43,7 @@ import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
+import { channelMark, markedName } from "./ChannelMark.ts"
 import type { ChannelListed as Channel } from "@kira/board/Channels"
 import type { Person } from "./Issue.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -653,11 +654,7 @@ export const ChatPage = Html.component({
 										16,
 									),
 								)
-							: each.private
-								? h.span
-										.attrs({ "aria-label": "Private", role: "img", ...sx(styles.mark) })
-										.children(FrameIcon(h, "lock", 13))
-								: h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children("#"),
+							: channelMark(h, each),
 						h.span
 							.attrs(sx(styles.rowName))
 							.children(each.direct ? directName(each.members, me, people) : each.title),
@@ -762,6 +759,8 @@ export const ChatPage = Html.component({
 						{ label: "Chat", href: chatHref() },
 						{ label: channelLabel(channel, me, people) },
 					],
+					// a channel's name after its mark, as the sidebar marks it: a private one's lock
+					current: channel.direct ? undefined : markedName(h, channel),
 					actions: channel.direct
 						? directActions(h, {
 								channel,

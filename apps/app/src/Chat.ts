@@ -202,13 +202,17 @@ export const channelLabel = (
 
 /**
  * What a channel's first page says while nobody has written in it: what this is, what it is for
- * when it says, and who reads it.
+ * when it says, and who reads it. A channel's own name ends its first line, drawn with its mark.
  */
 export const openingOf = (
 	channel: Pick<Channel, "title" | "direct" | "private" | "members" | "description">,
 	me: string | null,
 	people: ReadonlyArray<Person>,
-): { readonly title: string; readonly hint: string } =>
+): {
+	readonly title: string
+	readonly channel?: { readonly title: string; readonly private: boolean }
+	readonly hint: string
+} =>
 	channel.direct
 		? {
 				title: `This is the start of your conversation with ${directName(channel.members, me, people)}`,
@@ -216,11 +220,13 @@ export const openingOf = (
 			}
 		: channel.private
 			? {
-					title: `This is the start of ${channelName(channel.title)}`,
+					title: "This is the start of",
+					channel: { title: channel.title, private: true },
 					hint: `${channel.description.trim() === "" ? "" : `${channel.description.trim()} `}It's private: only the people in it can read it. Details lists them, and adds others.`,
 				}
 			: {
-					title: `This is the start of ${channelName(channel.title)}`,
+					title: "This is the start of",
+					channel: { title: channel.title, private: false },
 					hint:
 						channel.description.trim() === ""
 							? // the header's Details is a gear, named Details: said as a person finds it
