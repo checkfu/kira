@@ -14,8 +14,9 @@ import { sampleFilePicker } from "../src/ui/uicontext/components/FilePicker.core
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// Escape on an issue's page, with nothing open and nothing being typed, goes back to where the
-// issue was opened from.
+// Escape on an issue's page, with nothing open and nothing focused, goes back to where the issue
+// was opened from. With a field or a control focused, it lets go of that first: the next press,
+// with nothing focused, leaves.
 
 const TheIssue = Html.component({
 	name: "TheIssue",
@@ -64,7 +65,7 @@ describe("Escape on an issue's page", () => {
 		)
 	})
 
-	it("stays while the title is being typed in", async () => {
+	it("lets go of the title first, and leaves on the next press", async () => {
 		const { layer } = world((board) => {
 			board.issues.file(
 				{ id: "issue_a", title: "Fix the login", status: "todo" },
@@ -79,11 +80,41 @@ describe("Escape on an issue's page", () => {
 			const title = HtmlLocator.label("Title")
 			yield* page.focus(title)
 			yield* page.press("Escape")
-			// typed into a field, the key is the field's: nothing on the page answers it
-			yield* page.expectIgnored()
 			yield* TestHost.settle
-			const at = yield* Router.currentRoute(AppRoute)
-			assert.strictEqual(at._tag, "Issue")
+			assert.strictEqual((yield* Router.currentRoute(AppRoute))._tag, "Issue")
+			yield* page.expect(title).toBeFocused(false)
+			yield* page.press("Escape")
+			yield* TestHost.settle
+			assert.strictEqual((yield* Router.currentRoute(AppRoute))._tag, "Issues")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(layer, sampleFilePicker())),
+			Effect.runPromise,
+		)
+	})
+
+	it("lets go of a property's button first, and leaves on the next press", async () => {
+		const { layer } = world((board) => {
+			board.issues.file(
+				{ id: "issue_a", title: "Fix the login", status: "todo" },
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		return Effect.gen(function* () {
+			const router = yield* Router.Router
+			yield* router.push(AppRoute.Issue({ params: { key: "KIR-1", slug: "fix-the-login" } }))
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			// a property's button, as it is left once its menu has shut
+			const status = HtmlLocator.role("button", { name: "Status: Todo" })
+			yield* page.focus(status)
+			yield* page.press("Escape")
+			yield* TestHost.settle
+			assert.strictEqual((yield* Router.currentRoute(AppRoute))._tag, "Issue")
+			yield* page.expect(status).toBeFocused(false)
+			yield* page.press("Escape")
+			yield* TestHost.settle
+			assert.strictEqual((yield* Router.currentRoute(AppRoute))._tag, "Issues")
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.merge(layer, sampleFilePicker())),

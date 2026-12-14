@@ -8,7 +8,7 @@ import type { PullRequest } from "@kira/board/PullRequests"
 import { MentionedIn } from "./MentionedIn.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -84,6 +84,7 @@ import { NotLoaded } from "./NotLoaded.ts"
 import { FollowButton } from "./Follow.ts"
 import { IssueRemoval } from "./issue/Removal.ts"
 import { SubIssues } from "./issue/SubIssues.ts"
+import { EscapeFocus, escapeDoes } from "./issue/Escape.ts"
 
 /** What an issue in Triage can become, each with its key, in the order its bar offers them. */
 const TRIAGE_MOVES = [
@@ -105,8 +106,10 @@ const leaveIssue = BackOr.make({ href: AppRoute.print(AppRoute.Issues()) })
 const OF_A_NEW_LABEL = "new-label"
 
 export const IssuePageMessage = UiSchema.TaggedEnum({
-	/** Escape, with nothing open and nothing being typed: back to where the issue was opened from */
-	PressedEscape: {},
+	/** Escape, and where focus was: `escapeDoes` says whether it goes back, lets go of the focus, or waits */
+	PressedEscape: { focus: EscapeFocus },
+	/** focus went to the page's own container, off the field or control it was on */
+	LetGo: {},
 	/** a move out of Triage: into the backlog, declined (canceled), or a duplicate of another issue */
 	Triaged: { move: Schema.Literals(["accept", "decline", "duplicate"]) },
 	Left: {},
@@ -136,6 +139,18 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 	LinkSettled: { reason: Schema.NullOr(Schema.String) },
 })
 type IssuePageMessage = typeof IssuePageMessage.Type
+
+/** The page's own container: where focus goes when Escape lets go of a field or a control. */
+const PageRoot = Html.ref("IssuePage.root", "div")
+
+/**
+ * Escape pressed on something on the page that does not take the key itself: a field (editable)
+ * or a control such as a property's button. Escape on the page itself is the page keys' row.
+ */
+const escapeWithin = ({ key, editable, composing }: Html.KeyPayload) =>
+	key === "Escape" && !composing
+		? IssuePageMessage.PressedEscape({ focus: editable ? "field" : "control" })
+		: undefined
 
 /**
  * A title with words typed in it that the board does not hold.
@@ -170,6 +185,10 @@ export const TITLE_NOT_SAVED =
 /** A page too narrow for its properties beside it. */
 
 const styles = stylex.create({
+	// the page's own container, laid out as the page it holds; focus resting here shows no ring
+	root: { display: "flex", flexDirection: "column", minHeight: 0, height: "100%", outline: "none" },
+	// only hears the keys pressed inside the page: it draws nothing of its own
+	within: { display: "contents" },
 	// an issue in Triage: what it can become, on one line above its title
 	triage: {
 		display: "flex",
@@ -278,21 +297,25 @@ export const IssuePage = Html.component({
 			described: NO_SAVES,
 			starts: 0,
 		}),
-		// the issue's field keys, as in the list; not while a picker is open
+		// the issue's field keys, as in the list, not while a picker is open; and Escape on the page
+		// itself (nothing focused), which `escapeDoes` reads with whether a picker is open
 		subscriptions: ($) => [
-			$.model.picker === null &&
-				pageKeys([
-					...ISSUE_KEYS.map(({ key, field }) => ({
-						key,
-						message: IssuePageMessage.OpenedPicker({ key: field }),
-					})),
-					{ key: "Escape", message: IssuePageMessage.PressedEscape() },
-					// out of Triage, as its bar offers them; on an issue not in Triage they do nothing
-					...TRIAGE_MOVES.map(({ key, move }) => ({
-						key,
-						message: IssuePageMessage.Triaged({ move }),
-					})),
-				]),
+			pageKeys([
+				...($.model.picker === null
+					? [
+							...ISSUE_KEYS.map(({ key, field }) => ({
+								key,
+								message: IssuePageMessage.OpenedPicker({ key: field }),
+							})),
+							// out of Triage, as its bar offers them; on an issue not in Triage they do nothing
+							...TRIAGE_MOVES.map(({ key, move }) => ({
+								key,
+								message: IssuePageMessage.Triaged({ move }),
+							})),
+						]
+					: []),
+				{ key: "Escape", message: IssuePageMessage.PressedEscape({ focus: "page" }) },
+			]),
 		],
 		update: ($, message) => {
 			const save = (_id: string, change: IssueChange) => {
@@ -324,7 +347,19 @@ export const IssuePage = Html.component({
 						? $.evolve({ picker: openPicker("original") })
 						: save(shown.id, { status: move === "accept" ? "backlog" : "canceled" })
 				},
-				PressedEscape: () => $.run(leaveIssue.pipe(Command.as(IssuePageMessage.Left()))),
+				PressedEscape: ({ focus }) => {
+					const does = escapeDoes(focus, $.model.picker !== null)
+					return does === "leave"
+						? $.run(leaveIssue.pipe(Command.as(IssuePageMessage.Left())))
+						: does === "blur"
+							? $.run(
+									HtmlCommand.focus(PageRoot, () => IssuePageMessage.LetGo(), {
+										preventScroll: true,
+									}),
+								)
+							: $.model
+				},
+				LetGo: () => $.model,
 				Left: () => $.model,
 				TypedTitle: ({ id, title }) => {
 					const shown = Option.getOrUndefined(issueOf($.queries.detail))
@@ -475,7 +510,7 @@ export const IssuePage = Html.component({
 		view: (h, model) => {
 			const issue = issueOf(h.queries.detail)
 			const prefix = prefixShown(h.queries.me)
-			return Page(
+			const page = Page(
 				h,
 				{
 					contained: true,
@@ -523,6 +558,17 @@ export const IssuePage = Html.component({
 						),
 				}),
 			)
+			// the page's own container takes focus off a field or control (Escape); the keys pressed on
+			// what is inside it come to `escapeWithin` unless that thing takes them itself
+			return h.div
+				.ref(PageRoot)
+				.attrs({ tabindex: "-1", ...sx(styles.root) })
+				.children(
+					h.div
+						.attrs(sx(styles.within))
+						.on("keydown", escapeWithin, { preventDefault: true })
+						.children(page),
+				)
 		},
 	})
 	.pipe(Component.provide(CopyText.layer))
@@ -675,11 +721,18 @@ const issueView = (
 				.value(model.typing[issue.id]?.title?.words ?? issue.title)
 				.on("input", ({ value }) => IssuePageMessage.TypedTitle({ id: issue.id, title: value }))
 				.on("change", ({ value }) => IssuePageMessage.ChangedTitle({ id: issue.id, title: value }))
-				// Enter ends the title and goes on to the description; leaving the field keeps it
+				// Enter ends the title and goes on to the description; leaving the field keeps it, and
+				// Escape leaves it (the page only on a second press)
 				.on(
 					"keydown",
 					({ key, shift, composing }) =>
-						key === "Enter" && !shift && !composing ? IssuePageMessage.EnteredTitle() : undefined,
+						composing
+							? undefined
+							: key === "Enter" && !shift
+								? IssuePageMessage.EnteredTitle()
+								: key === "Escape"
+									? IssuePageMessage.PressedEscape({ focus: "field" })
+									: undefined,
 					{ preventDefault: true },
 				),
 		],
