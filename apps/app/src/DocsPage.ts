@@ -28,6 +28,13 @@ const DocsPageMessage = UiSchema.TaggedEnum({
 	Went: {},
 })
 
+/**
+ * What a wide page with some to pick says under its title: true whether the sidebar is shown or
+ * hidden, since the page cannot tell which (the frame keeps that), with the key that shows it.
+ */
+const PICK_HINT =
+	"Pick one from the sidebar, or start a new one. ⌘B shows the sidebar when it is hidden."
+
 /** What differs between docs and design files: the words, the picture, and where a new one opens. */
 const KINDS = {
 	doc: {
@@ -38,7 +45,6 @@ const KINDS = {
 		failed: "the docs",
 		noneHint:
 			"Write a spec, a plan or notes. A doc can sit on its own, in a project or on an issue.",
-		pickHint: "Docs are in the sidebar. Open one there, or start a new one here.",
 		art: "docs",
 		route: (id: string) => AppRoute.Doc({ params: { id } }),
 	},
@@ -50,7 +56,6 @@ const KINDS = {
 		failed: "the designs",
 		noneHint:
 			"Draw a screen on a canvas whose layers are real HTML and CSS. A design can sit on its own, in a project or on an issue.",
-		pickHint: "Designs are in the sidebar. Open one there, or start a new one here.",
 		art: "canvas",
 		route: (id: string) => AppRoute.Design({ params: { id } }),
 	},
@@ -62,7 +67,6 @@ const KINDS = {
 		failed: "the whiteboards",
 		noneHint:
 			"Sketch an idea by hand: shapes, arrows, notes and a pen. A whiteboard can sit on its own, in a project or on an issue.",
-		pickHint: "Whiteboards are in the sidebar. Open one there, or start a new one here.",
 		art: "board",
 		route: (id: string) => AppRoute.Whiteboard({ params: { id } }),
 	},
@@ -111,7 +115,7 @@ export const DocsPage = Html.component({
 		const none = docs !== undefined && !docs.some((doc) => !doc.archived)
 		const words = EmptyState(h, {
 			title: none ? kind.none : kind.pick,
-			hint: none ? kind.noneHint : kind.pickHint,
+			hint: none ? kind.noneHint : PICK_HINT,
 			art: kind.art,
 			density: "comfortable",
 			placement: "page",

@@ -112,6 +112,26 @@ describe("Docs' own page on a phone", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN: with the sidebar hidden, the page said "Docs are in the sidebar. Open one there"
+	it("says how to pick one whether the sidebar is shown or hidden", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Docs, {})
+			const wide = Locator.testId("docs-pick")
+			yield* page
+				.expect(
+					Locator.inside(
+						wide,
+						Locator.text(
+							"Pick one from the sidebar, or start a new one. ⌘B shows the sidebar when it is hidden.",
+						),
+					),
+				)
+				.toExist()
+			yield* page.expect(Locator.text("Docs are in the sidebar.")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("starts a doc from the list it draws", async () => {
 		const { layer, board } = seeded()
 		await Effect.gen(function* () {
