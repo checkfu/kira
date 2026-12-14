@@ -933,6 +933,8 @@ describe("an automation's page", () => {
 				[board.automations.run("a1.1")?.dry, board.automations.run("a1.1")?.version],
 				[true, 1],
 			)
+			// queued, it has no steps to open yet: nothing is read, and nothing says it failed to be
+			yield* page.expect(HtmlLocator.role("region", { name: "Steps" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

@@ -343,7 +343,8 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ClickedRetry: { run: Schema.String },
 	ClickedStop: { run: Schema.String, number: Schema.Int },
 	ClickedSteps: { run: Schema.String },
-	Ran: { said: Schema.String },
+	/** `opens`: the run whose steps open under it, a try or a test just asked for */
+	Ran: { said: Schema.String, opens: Schema.NullOr(Schema.String) },
 	ClickedMakeHook: {},
 	MadeHook: { address: Schema.NullOr(Schema.String) },
 	OpenedEditor: { text: Schema.String },
@@ -507,6 +508,7 @@ export const AutomationPage = Html.component({
 								Command.match({
 									onSuccess: (ran) =>
 										AutomationPageMessage.Ran({
+											opens: null,
 											said:
 												ran.outcome === "admitted"
 													? `Queued run ${ran.run.slice(ran.run.lastIndexOf(".") + 1)}.`
@@ -527,6 +529,7 @@ export const AutomationPage = Html.component({
 								Command.match({
 									onSuccess: (retried) =>
 										AutomationPageMessage.Ran({
+											opens: null,
 											said: `Queued run ${retried.run.slice(retried.run.lastIndexOf(".") + 1)}, from the step that failed.`,
 										}),
 									onFailure: (failure: typeof Failure.Type) =>
@@ -540,7 +543,8 @@ export const AutomationPage = Html.component({
 					: $.evolve({ asked: BUSY }).run(
 							StopAutomationRun.make({ id: detail.automation.id, run }).pipe(
 								Command.match({
-									onSuccess: () => AutomationPageMessage.Ran({ said: `Stopping run ${number}.` }),
+									onSuccess: () =>
+										AutomationPageMessage.Ran({ opens: null, said: `Stopping run ${number}.` }),
 									onFailure: (failure: typeof Failure.Type) =>
 										AutomationPageMessage.Done({ error: failureText(failure) }),
 								}),
@@ -558,6 +562,7 @@ export const AutomationPage = Html.component({
 								Command.match({
 									onSuccess: (ran) =>
 										AutomationPageMessage.Ran({
+											opens: ran.outcome === "admitted" ? ran.run : null,
 											said:
 												ran.outcome === "admitted"
 													? `Queued test ${ran.run.slice(ran.run.lastIndexOf(".") + 1)}: it stops after ${step} and sends nothing outside.`
@@ -582,6 +587,7 @@ export const AutomationPage = Html.component({
 								Command.match({
 									onSuccess: (ran) =>
 										AutomationPageMessage.Ran({
+											opens: ran.outcome === "admitted" ? ran.run : null,
 											said:
 												ran.outcome === "admitted"
 													? `Queued try ${ran.run.slice(ran.run.lastIndexOf(".") + 1)}: it sends nothing outside.`
@@ -594,7 +600,9 @@ export const AutomationPage = Html.component({
 								}),
 							),
 						),
-			Ran: ({ said }) => $.evolve({ asked: { _tag: "Said", text: said } }),
+			// a try is asked to see what it does: its steps open as it goes, with what its bot said
+			Ran: ({ said, opens }) =>
+				$.evolve({ asked: { _tag: "Said", text: said }, steps: opens ?? $.model.steps }),
 			ClickedMakeHook: () =>
 				detail === undefined
 					? $.model
@@ -1185,7 +1193,9 @@ export const AutomationPage = Html.component({
 															run.endedHow === "failed" &&
 																run.why !== null &&
 																h.p.attrs(sx(styles.why)).children(run.why),
+															// one asked for before it started opens once it has: until then it has none
 															model.steps === run.id &&
+																run.startedAt !== null &&
 																RunSteps(h, {
 																	key: `steps:${run.id}`,
 																	props: { run: run.id, going: run.state !== "ended" },
