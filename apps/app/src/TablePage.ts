@@ -3,6 +3,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { CELL_TEXT, Cells } from "@kira/board/DataTables"
 import type { CellValue, Choice, DataRow, DataTable, TableField } from "@kira/board/DataTables"
 import {
 	AddField,
@@ -83,6 +84,16 @@ export const OVERTAKEN =
  */
 export const overtaken = (yours: CellValue): string =>
 	yours === null ? OVERTAKEN : `${OVERTAKEN} Yours was: ${String(yours)}`
+
+/** Said of words longer than a cell holds: they are not sent, and stay in the cell's editor. */
+export const TOO_LONG = `A cell holds at most ${CELL_TEXT.toLocaleString("en")} characters. Yours are still in it, not saved.`
+
+/**
+ * Why a cell's write was not kept, with the words written: they go back in the cell's editor
+ * when it is free, and are said here too, for when another cell's editor is open by then.
+ */
+export const notKept = (reason: string, yours: CellValue): string =>
+	yours === null ? reason : `${reason} Yours was: ${String(yours)}`
 
 /**
  * The table's name with words typed in it that the board does not hold.
@@ -199,12 +210,14 @@ type FieldForm = typeof FieldForm.Type
 
 /**
  * Pasting rows: the dialog is shut; open with the rows as written; open with those rows on their
- * way to the board; or shut again with what the paste started, said under the grid.
+ * way to the board; open with the rows the board refused, still written, and why (said in the
+ * dialog until they are sent again); or shut again with what the paste started, said under the grid.
  */
 const Paste = Schema.Union([
 	Schema.TaggedStruct("Shut", {}),
 	Schema.TaggedStruct("Open", { text: Schema.String }),
 	Schema.TaggedStruct("Sending", { text: Schema.String }),
+	Schema.TaggedStruct("Refused", { text: Schema.String, reason: Schema.String }),
 	Schema.TaggedStruct("Sent", { note: Schema.String }),
 ])
 type Paste = typeof Paste.Type
@@ -212,9 +225,23 @@ type Paste = typeof Paste.Type
 /** Said under the grid when a paste comes back from history while it was on its way. */
 export const MAY_BE_PASTED = "The paste may have been added. Look at the rows before pasting again."
 
-/** A paste after Back, forward or a reload: one on its way is said, since its rows may be in. */
-export const pasteAtRest = (paste: Paste): Paste =>
-	paste._tag === "Sending" ? { _tag: "Sent", note: MAY_BE_PASTED } : paste
+/**
+ * A paste after Back, forward or a reload: one on its way is said, since its rows may be in. The
+ * rest are at rest already: a refused paste comes back with its rows and why, to send again.
+ */
+export const pasteAtRest = (paste: Paste): Paste => {
+	switch (paste._tag) {
+		case "Sending": {
+			return { _tag: "Sent", note: MAY_BE_PASTED }
+		}
+		case "Shut":
+		case "Open":
+		case "Refused":
+		case "Sent": {
+			return paste
+		}
+	}
+}
 
 const SHUT = { _tag: "Shut" } as const
 
@@ -222,7 +249,8 @@ const SHUT = { _tag: "Shut" } as const
 const pasteText = (paste: Paste): string | null => {
 	switch (paste._tag) {
 		case "Open":
-		case "Sending": {
+		case "Sending":
+		case "Refused": {
 			return paste.text
 		}
 		case "Shut":
@@ -514,19 +542,29 @@ export const TablePage = Html.component({
 						outcomes: settle(request, { _tag: "Refused", request, reason: "That cell is gone." }),
 					})
 				}
+				const now = { [field.id]: cellOf(value) }
+				// words the board cannot hold are not sent: the write would not leave the page
+				if (!Schema.is(Cells)(now)) {
+					return $.evolve({
+						outcomes: settle(request, { _tag: "Refused", request, reason: TOO_LONG }),
+					})
+				}
 				return $.evolve({ outcomes: settle(request, { _tag: "Pending", request }) }).run(
 					SetCells.make({
 						table: $.props.id,
 						id: item,
 						was: { [field.id]: wasOf(row.cells[field.id] ?? null, before) },
-						now: { [field.id]: cellOf(value) },
+						now,
 					}).pipe(
 						Command.match({
 							onSuccess: () => TablePageMessage.Settled({ request, reason: null }),
 							onFailure: (failure) =>
 								failure._tag === "Refused" && failure.tag === "Changed"
 									? TablePageMessage.Overtaken({ request, yours: value })
-									: TablePageMessage.Settled({ request, reason: failureText(failure) }),
+									: TablePageMessage.Settled({
+											request,
+											reason: notKept(failureText(failure), cellOf(value)),
+										}),
 						}),
 					),
 				)
@@ -681,15 +719,16 @@ export const TablePage = Html.component({
 			// opening it takes down what the last paste said
 			OpenedPaste: () =>
 				$.model.form._tag === "Shut" ? $.evolve({ paste: { _tag: "Open", text: "" } }) : $.model,
+			// a refusal stays said while the rows are mended, until they are sent again
 			TypedPaste: ({ value }) =>
-				$.model.paste._tag === "Open"
-					? $.evolve({ paste: { _tag: "Open", text: value } })
+				$.model.paste._tag === "Open" || $.model.paste._tag === "Refused"
+					? $.evolve({ paste: { ...$.model.paste, text: value } })
 					: $.model,
 			ClosedPaste: () => (pasteText($.model.paste) === null ? $.model : $.evolve({ paste: SHUT })),
 			SubmittedPaste: () => {
 				const paste = $.model.paste
 				// only rows that are written and not already on their way are sent
-				if (paste._tag !== "Open" || table === undefined) {
+				if ((paste._tag !== "Open" && paste._tag !== "Refused") || table === undefined) {
 					return $.model
 				}
 				const rows = pastedRows(paste.text, table.fields).rows
@@ -712,14 +751,11 @@ export const TablePage = Html.component({
 								note: `Bringing in ${count.toLocaleString("en")} ${count === 1 ? "row" : "rows"}: they show here a thousand at a time.`,
 							},
 						})
-					: // not begun: the rows are still written in the dialog, to send again
-						$.evolve({
-							paste:
-								$.model.paste._tag === "Sending"
-									? { _tag: "Open", text: $.model.paste.text }
-									: $.model.paste,
-							error,
-						}),
+					: // not begun: the rows are still written in the dialog, to send again, and why is
+						// said there. A dialog shut meanwhile has it said on the page
+						$.model.paste._tag === "Sending"
+						? $.evolve({ paste: { _tag: "Refused", text: $.model.paste.text, reason: error } })
+						: $.evolve({ error }),
 			TypedTitle: ({ title }) =>
 				table === undefined
 					? $.model
@@ -970,6 +1006,9 @@ export const TablePage = Html.component({
 								.children(
 									`${pasted.rows.length.toLocaleString("en")} ${pasted.rows.length === 1 ? "row" : "rows"} into ${pasted.columns.map((field) => field.name).join(", ") || "no fields"}${pasted.unknown.length === 0 ? "" : `; left out: ${pasted.unknown.join(", ")}`}.`,
 								),
+						// a refused paste is said in the dialog: the page's own line is behind it
+						model.paste._tag === "Refused" &&
+							InlineNotice(h, { tone: "danger", text: model.paste.reason }),
 					),
 				),
 				footer: [

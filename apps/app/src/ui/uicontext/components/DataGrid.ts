@@ -121,7 +121,8 @@ const { t } = labels(tableLabels)
 // (an agent's ✦, a dot for anything else not typed here), shimmer while an agent fills them, show
 // a dot when their inputs changed, and can carry a button ("Run agent", "Retry"). An edit is a
 // request, as in List: the cell shows the new value at once, and a refusal puts the old one back,
-// marks the cell, and posts a Toast through the nearest ToastProvider.
+// marks the cell, and posts a Toast through the nearest ToastProvider. Words typed that were
+// refused go back in the cell's editor, marked, while the cell still holds what they replaced.
 
 export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	/** the table's accessible name: "Tasks" */
@@ -1835,6 +1836,29 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			return refocus ? step.run(focusCell(itemId, key)) : step
 		}
 
+		/**
+		 * The newest of these refused edits whose words go back in its cell's editor, to send again
+		 * or copy: one typed in an input, while no editor is open, in a cell that still holds what
+		 * they were typed over. A cell someone else wrote meanwhile shows theirs, and its refusal
+		 * says so: its editor stays shut.
+		 */
+		const keptBack = (requests: ReadonlyArray<string>) => {
+			const refused = new Set(requests)
+			if (model.editing !== null) return undefined
+			for (let i = model.pending.length - 1; i >= 0; i--) {
+				const edit = model.pending[i]!
+				if (!refused.has(edit.request)) continue
+				const item = layout.byId.get(edit.item)
+				const property = propertyOf(props, edit.key)
+				if (item === undefined || property === undefined || !editable(edit.item, edit.key)) continue
+				if (edit.key !== TITLE && editorOf(property) !== "input") continue
+				const held = readValue(item, edit.key)
+				if (edit.before !== undefined && !sameValue(held, edit.before)) continue
+				return { item: edit.item, key: edit.key, seen: held, draft: inputText(edit.value) }
+			}
+			return undefined
+		}
+
 		/** starts editing a cell: the menu for choices, an input for the rest, a toggle for a checkbox */
 		const edit = (itemId: string, key: string, typed?: string) => {
 			const item = layout.byId.get(itemId)
@@ -2484,12 +2508,25 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					: $.emit(DataGridEvents.RequestedOpen({ item: model.peek })),
 			RefusedEdits: ({ requests }) => {
 				const toasts = refusalToasts(requests, model.pending, props.records, props.fields, props.outcomes)
-				const remembered = $.evolve({ toasted: [...model.toasted, ...requests].slice(-50) })
+				const back = keptBack(requests)
+				const remembered = $.evolve({
+					toasted: [...model.toasted, ...requests].slice(-50),
+					...(back === undefined
+						? {}
+						: {
+								focus: { item: back.item, key: back.key },
+								editing: { item: back.item, key: back.key, seen: back.seen },
+								shortcut: null,
+								targets: [],
+								draft: back.draft,
+							}),
+				})
+				const focusBack = HtmlCommand.focus(Editor, silent)
 				const [first, ...rest] = toasts
-				if (first === undefined) return remembered
+				if (first === undefined) return back === undefined ? remembered : remembered.run(focusBack)
 				let step = remembered.send(ToastProvider, first)
 				for (const toast of rest) step = step.send(ToastProvider, toast)
-				return step
+				return back === undefined ? step : step.run(focusBack)
 			},
 			AskedFocus: ({ item }) => {
 				const first = layout.cells[0]
@@ -2974,6 +3011,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 									"aria-label": property.label,
 									inputmode: property.kind === "number" ? "decimal" : undefined,
 									placeholder: property.kind === "attachment" ? t(h, "table.fileUrlsSeparatedBy") : undefined,
+									// words the board refused are back here, and say why
+									"aria-invalid": shown._tag === "Refused" ? "true" : undefined,
+									title: shown._tag === "Refused" ? shown.message : undefined,
 									...sx(styles.input, numeric(property) && styles.inputNumber),
 								})
 								.value(model.draft)
