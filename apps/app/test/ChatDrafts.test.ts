@@ -7,12 +7,15 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { NowProvider } from "../src/Now.ts"
+import { ProjectUpdates } from "../src/ProjectUpdates.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
+import { withOutside } from "./outside.ts"
 import { BEA, world } from "./world.ts"
 
-// SEEN: half a message typed in a channel was gone after a reload. The words are kept in this
+// SEEN on live: half a message was gone after a reload, and on leaving its page and coming back: a
+// channel's (to Threads and back), a project update's (to Overview and back), an issue comment's. The words are kept in this
 // tab's session storage for that channel and that person, come back when the channel's composer
 // is drawn again, and are let go of once the message is sent.
 
@@ -79,6 +82,79 @@ afterEach(() => {
 	vi.unstubAllGlobals()
 })
 
+/** A page with one place to write, and a way to leave it for another page and come back. */
+const pageOf = (draw: (h: Html.H<{ readonly here: boolean }>) => Html.Child) =>
+	Html.component({
+		name: "Page",
+		model: Schema.Struct({ here: Schema.Boolean }),
+		message: Schema.Struct({ here: Schema.Boolean }),
+	}).make({
+		init: () => ({ here: true }),
+		update: ($, { here }) => $.evolve({ here }),
+		view: (h, { here }) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					NowProvider(h, {
+						key: "now",
+						view: () =>
+							ToastProvider(h, {
+								props: {},
+								view: () =>
+									h.div.children(
+										h.button
+											.attrs({ type: "button" })
+											.on("click", { here: !here })
+											.children(here ? "Leave" : "Come back"),
+										here ? draw(h) : h.p.children("Another page"),
+									),
+							}),
+					}),
+			}),
+	})
+
+/**
+ * Words typed in the box come back when its page is left and come back to, and when the page is
+ * drawn again from nothing, as a reload draws it; a send lets them go.
+ */
+const comesBack = async (
+	layer: Layer.Layer<any, any, never>,
+	draw: (h: Html.H<{ readonly here: boolean }>) => Html.Child,
+	field: ReturnType<typeof HtmlLocator.role>,
+) => {
+	const Page = pageOf(draw)
+	const leave = HtmlLocator.role("button", { name: "Leave" })
+	const back = HtmlLocator.role("button", { name: "Come back" })
+	const scene = <A, E>(body: Effect.Effect<A, E, any>) =>
+		Effect.runPromise(
+			body.pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(layer, TestClock.layer())),
+			) as Effect.Effect<A, E, never>,
+		)
+	await scene(
+		Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* TestHost.settle
+			yield* page.type(field, "half a thought")
+			yield* TestClock.adjust("1 second")
+			yield* page.click(leave)
+			yield* TestHost.settle
+			yield* page.expect(field).toBeAbsent()
+			yield* page.click(back)
+			yield* TestHost.settle
+			yield* page.expect(field).toHaveValue("half a thought")
+		}),
+	)
+	await scene(
+		Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* TestHost.settle
+			yield* page.expect(field).toHaveValue("half a thought")
+		}),
+	)
+}
+
 const box = HtmlLocator.role("combobox", { name: "Message the channel" })
 
 describe("a half-written chat message", () => {
@@ -143,6 +219,46 @@ describe("a half-written chat message", () => {
 					yield* page.expect(box).toHaveValue("")
 				}),
 			),
+		)
+	})
+	it("a channel's comes back after Threads and back, and after a reload", async () => {
+		const { layer } = world((made) => {
+			made.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
+		})
+		await comesBack(
+			layer,
+			(h) =>
+				ThreadPanel(h, {
+					key: "channel:c1",
+					props: { homeType: "channel", home: "c1", archived: false },
+				}),
+			HtmlLocator.role("combobox", { name: "Message the channel" }),
+		)
+	})
+
+	it("a project update's comes back after Overview and back, and after a reload", async () => {
+		const { layer } = world((made) => {
+			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "p1")
+		})
+		await comesBack(
+			withOutside(layer),
+			(h) => ProjectUpdates(h, { key: "project-updates:p1", props: { id: "p1" } }),
+			HtmlLocator.role("textbox", { name: "Write an update" }),
+		)
+	})
+
+	it("an issue comment's comes back after a reload", async () => {
+		const { layer } = world((made) => {
+			made.issues.file({ id: "i1", title: "Login fails" }, person(BEA, 2), "k1")
+		})
+		await comesBack(
+			layer,
+			(h) =>
+				ThreadPanel(h, {
+					key: "thread:i1",
+					props: { homeType: "issue", home: "i1", archived: false },
+				}),
+			HtmlLocator.role("combobox", { name: "Write in the thread" }),
 		)
 	})
 })
