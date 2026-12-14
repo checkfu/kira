@@ -336,7 +336,7 @@ const opening = <M>(
 	h: Html.H<M>,
 	given: {
 		readonly title: string
-		readonly channel?: { readonly title: string; readonly private: boolean } | undefined
+		readonly channel?: { readonly title: string } | undefined
 		readonly hint: string
 	},
 ) =>
@@ -462,7 +462,7 @@ export const ThreadPanel = Html.component({
 		/** a direct conversation: who else is in it, by name, whom the composer writes to */
 		to: Schema.optional(Schema.String),
 		/**
-		 * a channel only its people read: a direct conversation or a private channel. Its messages
+		 * a channel only its people read: a direct conversation. Its messages
 		 * do not offer a Code session, which the whole workspace reads (the server refuses one too).
 		 */
 		membersOnly: Schema.optional(Schema.Boolean),
@@ -470,8 +470,8 @@ export const ThreadPanel = Html.component({
 		opening: Schema.optional(
 			Schema.Struct({
 				title: Schema.String,
-				/** the channel its first line ends with, drawn with its mark: a private one's lock, another's "#" */
-				channel: Schema.optional(Schema.Struct({ title: Schema.String, private: Schema.Boolean })),
+				/** the channel its first line ends with, drawn with its mark, "#" */
+				channel: Schema.optional(Schema.Struct({ title: Schema.String })),
 				hint: Schema.String,
 			}),
 		),

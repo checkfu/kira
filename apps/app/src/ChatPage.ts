@@ -6,15 +6,13 @@ import { nowOf, nowSource } from "./Now.ts"
 import { Effect, Layer, Option, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
 import {
-	AddChannelMember,
 	channelLabel,
 	directName,
 	EditChannel,
-	LeaveChannel,
 	MuteChannel,
 	SeeReplies,
 	SeeThread,
@@ -37,14 +35,13 @@ import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.
 import type { Failure } from "./kira/Client.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
-import { AppRoute, channelHref, chatHref } from "./routes.ts"
+import { channelHref, chatHref } from "./routes.ts"
 import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
-import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
+import { buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { recordActions } from "./RecordPage.ts"
 import { recordMore } from "./RecordMore.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
-import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { channelMark, markedName } from "./ChannelMark.ts"
@@ -174,7 +171,6 @@ const styles = stylex.create({
 	},
 	// who is in a direct conversation, each with their avatar
 	member: { display: "flex", alignItems: "center", gap: space.sm, fontSize: font.sm },
-	memberAdding: { color: color.muted, opacity: 0.6 },
 	members: {
 		display: "flex",
 		flexDirection: "column",
@@ -241,49 +237,6 @@ export const DIRECT_ARCHIVED = archivedWords("conversation")
 export const ANSWERS_HERE = "Bot that answers here"
 export const ANSWERS_HINT = "A bot set here reads each message and may answer."
 
-/**
- * The question the page is asking before a step the reader cannot take back alone.
- *
- * `None`: it asks nothing. `Leave`: whether to leave private channel `id`, which only its people can
- * add the reader to again. `ArchiveInstead`: the reader is the last one in private channel `id` who
- * can open it, whose leave the board refuses (`leave` in Channels.ts), so it offers to archive it.
- * An open channel is left at once: anyone may join it again.
- */
-const Asking = Schema.Union([
-	Schema.TaggedStruct("None", {}),
-	Schema.TaggedStruct("Leave", { id: Schema.String }),
-	Schema.TaggedStruct("ArchiveInstead", { id: Schema.String }),
-])
-type Asking = typeof Asking.Type
-const ASKS_NOTHING: Asking = { _tag: "None" }
-
-/** A person on their way into private channel `channel`: sent, not answered yet. */
-const Adding = Schema.Struct({ channel: Schema.String, person: Schema.String })
-
-/**
- * Whether anyone in a channel besides `me` can still open it: a member whose sign-in stands, as the
- * board counts them before it lets someone leave.
- */
-const othersCanOpen = (
-	members: ReadonlyArray<string>,
-	me: string | null,
-	people: ReadonlyArray<Pick<Person, "email" | "state">>,
-) =>
-	members.some(
-		(member) =>
-			member !== me &&
-			people.some((person) => person.email === member && (person.state ?? "active") === "active"),
-	)
-
-/** The Leave question's words, by what it asks. */
-const leaveWords = (asking: Asking) =>
-	asking._tag === "ArchiveInstead"
-		? {
-				description: "You are the only one here. Archive the channel instead.",
-				confirmLabel: "Archive",
-			}
-		: { description: "You will need someone to add you back.", confirmLabel: "Leave" }
-
 /** The values of a conversation's More menu's items. */
 /**
  * What is not done every minute, behind one quiet button last in the header: mute (muted, it tells
@@ -313,16 +266,12 @@ const moreMenu = <M>(
 		],
 	})
 
-/**
- * Who is in a direct conversation or a private channel, each with their avatar, the reader marked;
- * then each person the page is `adding`, on their way.
- */
+/** Who is in a direct conversation, each with their avatar, the reader marked. */
 const memberList = <M>(
 	h: Html.H<M>,
 	members: ReadonlyArray<string>,
 	me: string | null,
 	people: ReadonlyArray<Person>,
-	adding: ReadonlyArray<string> = [],
 ) =>
 	h.ul.attrs({ "aria-label": "People in it", ...sx(styles.members) }).children(
 		members.map((member) => {
@@ -331,19 +280,6 @@ const memberList = <M>(
 				.key(member)
 				.attrs(sx(styles.member))
 				.children(Avatar(h, { id: member, name }, 18), member === me ? `${name} (you)` : name)
-		}),
-		// each person sent for, dim until the board answers
-		adding.flatMap((person) => {
-			if (members.includes(person)) {
-				return []
-			}
-			const name = nameOf(people, person)
-			return [
-				h.li
-					.key(person)
-					.attrs({ "aria-busy": "true", ...sx(styles.member, styles.memberAdding) })
-					.children(Avatar(h, { id: person, name }, 18), `${name}, adding…`),
-			]
 		}),
 	)
 
@@ -474,20 +410,6 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
 	Refused: { field: Field, words: Schema.String, was: Schema.String, reason: Schema.String },
 	/** the browser opened or closed the channel's details */
 	ToggledDetails: { open: Schema.Boolean },
-	/** a person chosen to add to the private channel; "" for none */
-	PickedMember: { person: Schema.String },
-	/** the board answered the add of `person` to `channel`: read back, or refused with `error` */
-	MemberAnswered: {
-		channel: Schema.String,
-		person: Schema.String,
-		error: Schema.NullOr(Schema.String),
-	},
-	ClickedLeave: {},
-	/** Leave, answered in the question it asks */
-	ConfirmedLeave: {},
-	CanceledLeave: {},
-	/** the reader left the private channel: it is gone from their Chat */
-	Left: {},
 })
 
 export const ChatPage = Html.component({
@@ -518,17 +440,10 @@ export const ChatPage = Html.component({
 		visible: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 		/** the page's own archive or restore, while it is on its way */
 		archiving: ArchivingField,
-		/** the question the page asks first, if any; a page kept by an earlier build asks none */
-		asking: Asking.pipe(Schema.withDecodingDefaultKey(Effect.succeed(ASKS_NOTHING))),
-		/**
-		 * Each person the page is adding to a private channel, on their way until the board answers:
-		 * listed at once, not offered again. A page kept by an earlier build is adding nobody.
-		 */
-		adding: Schema.Array(Adding).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 	message: ChatPageMessage,
 	// Back, forward and a reload start no call again: nothing is on its way
-	restore: (model) => ({ ...model, archiving: AS_READ, asking: ASKS_NOTHING, adding: [] }),
+	restore: (model) => ({ ...model, archiving: AS_READ }),
 	// its labels in the reader's language, and the shell's shared time for "5m ago"
 	reads: { locale: localeSource, now: nowSource },
 	queries: {
@@ -550,8 +465,6 @@ export const ChatPage = Html.component({
 			since: null,
 			visible: true,
 			archiving: AS_READ,
-			asking: ASKS_NOTHING,
-			adding: [],
 		}),
 		subscriptions: ($) => [
 			HtmlSubscription.onVisibility((visible: boolean) => ChatPageMessage.Shown({ visible })),
@@ -576,24 +489,13 @@ export const ChatPage = Html.component({
 			const channel = Option.getOrUndefined(AsyncResult.value($.queries.channels))?.find(
 				(each) => each.id === $.props.id,
 			)
-			/** Takes the reader out of channel `id` now; the board's answer takes them to Chat. */
-			const leave = (id: string) =>
-				$.evolve({ error: null, details: false, asking: ASKS_NOTHING }).run(
-					LeaveChannel.make({ id }).pipe(
-						Command.match({
-							onSuccess: () => ChatPageMessage.Left(),
-							onFailure: (failure: typeof Failure.Type) =>
-								ChatPageMessage.Edited({ error: failureText(failure) }),
-						}),
-					),
-				)
-			// shown at once, sent once: see Archiving.ts. It answers any question the page was asking.
+			// shown at once, sent once: see Archiving.ts
 			const archive = (archived: boolean) => {
 				const to =
 					channel === undefined ? null : archivingTo($.model.archiving, channel.id, archived)
 				return channel === undefined || to === null
-					? $.evolve({ asking: ASKS_NOTHING })
-					: $.evolve({ error: null, archiving: to, asking: ASKS_NOTHING }).run(
+					? $.model
+					: $.evolve({ error: null, archiving: to }).run(
 							EditChannel.make({
 								id: channel.id,
 								field: "archived",
@@ -798,75 +700,6 @@ export const ChatPage = Html.component({
 									}),
 								),
 							),
-				// listed at once as on their way; the answer comes once the channel is read again, so the
-				// row goes from on its way to in it with nothing between
-				PickedMember: ({ person }) =>
-					channel === undefined ||
-					person === "" ||
-					channel.members.includes(person) ||
-					$.model.adding.some((each) => each.channel === channel.id && each.person === person)
-						? $.model
-						: $.evolve({
-								error: null,
-								adding: (adding) => [...adding, { channel: channel.id, person }],
-							}).run(
-								AddChannelMember.make({ id: channel.id, person }).pipe(
-									Command.match({
-										onSuccess: () =>
-											ChatPageMessage.MemberAnswered({ channel: channel.id, person, error: null }),
-										onFailure: (failure: typeof Failure.Type) =>
-											ChatPageMessage.MemberAnswered({
-												channel: channel.id,
-												person,
-												error: failureText(failure),
-											}),
-									}),
-									Command.afterRefetch(READ_BACK),
-								),
-							),
-				MemberAnswered: ({ channel: id, person, error }) =>
-					$.evolve({
-						error,
-						adding: (adding) =>
-							adding.filter((each) => !(each.channel === id && each.person === person)),
-					}),
-				// a private channel asks first: only its people can add the reader back, and the last one
-				// who can open it is offered Archive, as the board refuses their leave
-				ClickedLeave: () => {
-					if (channel === undefined) {
-						return $.model
-					}
-					if (!channel.private) {
-						return leave(channel.id)
-					}
-					const people = AsyncResult.value($.queries.people)
-					const alone =
-						Option.isSome(people) &&
-						!othersCanOpen(
-							channel.members,
-							Option.getOrUndefined(AsyncResult.value($.queries.me))?.email ?? null,
-							people.value,
-						)
-					return $.evolve({
-						error: null,
-						details: false,
-						asking: { _tag: alone ? "ArchiveInstead" : "Leave", id: channel.id },
-					})
-				},
-				ConfirmedLeave: () => {
-					const asked = $.model.asking
-					return channel === undefined || asked._tag === "None" || asked.id !== channel.id
-						? $.evolve({ asking: ASKS_NOTHING })
-						: asked._tag === "Leave"
-							? leave(channel.id)
-							: archive(true)
-				},
-				CanceledLeave: () => $.evolve({ asking: ASKS_NOTHING }),
-				// what is left of it to the reader is nothing: Chat's own page
-				Left: () =>
-					$.evolve({ error: null }).run(
-						Router.push(AppRoute, AppRoute.Chat()).pipe(Command.as(ChatPageMessage.Seen())),
-					),
 				Edited: ({ error }) => $.evolve({ error }),
 				ToggledDetails: ({ open }) => $.evolve({ details: open }),
 			})
@@ -912,7 +745,7 @@ export const ChatPage = Html.component({
 										16,
 									),
 								)
-							: channelMark(h, each),
+							: channelMark(h),
 						h.span
 							.attrs(sx(styles.rowName))
 							.children(each.direct ? directName(each.members, me, people) : each.title),
@@ -941,9 +774,7 @@ export const ChatPage = Html.component({
 						{ style: [styles.column, styles.home] },
 						h.p
 							.attrs(sx(styles.note, styles.homeNote))
-							.children(
-								"Everyone in this workspace, people and bots, can read every channel but a private one.",
-							),
+							.children("Everyone in this workspace, people and bots, can read every channel."),
 						// a phone has no sidebar beside the page: the page is it, with its search and its
 						// two starts, so nothing waits behind the button that shows the sidebar
 						h.div
@@ -1005,14 +836,6 @@ export const ChatPage = Html.component({
 					),
 				)
 			}
-			// who may be added to a private channel: the people here, not in it yet
-			const adding = model.adding.flatMap((each) =>
-				each.channel === channel.id ? [each.person] : [],
-			)
-			const inIt = new Set([...channel.members, ...adding])
-			const addable = people.filter(
-				(person) => (person.state ?? "active") === "active" && !inIt.has(person.email),
-			)
 			return Page(
 				h,
 				{
@@ -1020,7 +843,7 @@ export const ChatPage = Html.component({
 						{ label: "Chat", href: chatHref() },
 						{ label: channelLabel(channel, me, people) },
 					],
-					// a channel's name after its mark, as the sidebar marks it: a private one's lock
+					// a channel's name after its mark, as the sidebar marks it: its "#"
 					current: channel.direct ? undefined : markedName(h, channel),
 					// a record's toolbar, as every record's header is: its icons, then More
 					actions: recordActions(
@@ -1125,10 +948,8 @@ export const ChatPage = Html.component({
 															),
 													),
 													// the bot that hears every top-level message a person posts here naming nobody: none
-													// in a mirrored channel, where only its bridge posts them, nor in a private one,
-													// which no bot reads
+													// in a mirrored channel, where only its bridge posts them
 													channel.bridged === null &&
-														!channel.private &&
 														h.div.attrs(sx(styles.about)).children(
 															h.label
 																.attrs({ for: "channel-listener", ...sx(styles.topic) })
@@ -1165,57 +986,6 @@ export const ChatPage = Html.component({
 																.children(ANSWERS_HINT),
 														),
 												),
-											// who reads a private channel: its people, who add others and may leave
-											channel.private &&
-												h.div
-													.attrs({ role: "group", "aria-label": "Members", ...sx(styles.settings) })
-													.children(
-														h.p
-															.attrs(sx(styles.note))
-															.children("Private: only the people in it can read it."),
-														memberList(h, channel.members, me, people, adding),
-														h.div.attrs(sx(styles.about)).children(
-															h.label
-																.attrs({ for: "channel-add", ...sx(styles.topic) })
-																.children("Add a person"),
-															Select(h, { size: "sm" })
-																.attrs({
-																	id: "channel-add",
-																	disabled:
-																		channel.archived || addable.length === 0 ? "" : undefined,
-																})
-																// the page's to say, not the last pick's: the host puts "" back
-																// after each pick, so it reads "Choose a person" again and any
-																// person is picked next
-																.value("")
-																.on("change", ({ value }) =>
-																	ChatPageMessage.PickedMember({ person: value }),
-																)
-																.children(
-																	// a placeholder, not a choice: hidden, the list opened by the
-																	// keys holds only people, so Arrow down and Enter choose one. Not
-																	// disabled: when a chosen option leaves the list the browser
-																	// falls back to the first one that is not, a person nobody added
-																	h.option
-																		.key("none")
-																		.attrs({ value: "", selected: "", hidden: "" })
-																		.children(
-																			addable.length === 0
-																				? "Everyone is in it"
-																				: "Choose a person",
-																		),
-																	addable.map((person) =>
-																		h.option
-																			.key(person.email)
-																			.attrs({ value: person.email })
-																			.children(person.name),
-																	),
-																),
-														),
-														Button(h, { size: "sm", emphasis: "ghost" })
-															.on("click", ChatPageMessage.ClickedLeave())
-															.children("Leave channel"),
-													),
 										],
 									}),
 									moreMenu(h, {
@@ -1246,17 +1016,6 @@ export const ChatPage = Html.component({
 						),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-					// asked only where Leave asks: a private channel. A direct conversation is never left,
-					// and its stored title is its id, which no one reads
-					channel.private &&
-						ConfirmDialog(h, {
-							key: "leave",
-							open: model.asking._tag !== "None" && model.asking.id === channel.id,
-							title: `Leave ${channel.title}?`,
-							...leaveWords(model.asking),
-							onCancel: ChatPageMessage.CanceledLeave(),
-							onConfirm: ChatPageMessage.ConfirmedLeave(),
-						}),
 					// on the page, not only in Details: leaving a field may have shut it
 					!channel.direct &&
 						Field.literals.map((field) => {
@@ -1282,7 +1041,7 @@ export const ChatPage = Html.component({
 								archived: channel.archived,
 								repliesOnly: channel.bridged !== null,
 								...(channel.direct ? { to: directName(channel.members, me, people) } : {}),
-								membersOnly: channel.direct || channel.private,
+								membersOnly: channel.direct,
 								opening: openingOf(channel, me, people),
 								// the board's mark until this visit keeps its own
 								since: model.since?.channel === channel.id ? model.since.at : channel.seenAt,
@@ -1297,11 +1056,7 @@ export const ChatPage = Html.component({
 	})
 	.pipe(
 		// each of these names its write with a fresh key
-		Component.provide(
-			Layer.mergeAll(EditChannel.layer, AddChannelMember.layer, LeaveChannel.layer).pipe(
-				Layer.provide(SecureRandom.layerWebCrypto),
-			),
-		),
+		Component.provide(EditChannel.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))),
 		Component.provide(SeeThread.layer),
 		Component.provide(MuteChannel.layer),
 		Component.provide(SeeReplies.layer),

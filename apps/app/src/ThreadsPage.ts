@@ -115,16 +115,13 @@ export const ThreadsPage = Html.component({
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null
 		/**
 		 * Where a thread is: a direct conversation by who else is in it, a channel by its mark and name
-		 * as the sidebar draws it (a private one's lock). One the reader no longer has reads as open.
+		 * as the sidebar draws it.
 		 */
 		const homeOf = (thread: (typeof threads)[number]) => {
 			const home = channels.find((each) => each.id === thread.channel)
 			return home?.direct === true
 				? directName(home.members, me, people)
-				: markedName(h, {
-						title: home?.title ?? thread.channelTitle,
-						private: home?.private ?? false,
-					})
+				: markedName(h, { title: home?.title ?? thread.channelTitle })
 		}
 		return Page(
 			h,

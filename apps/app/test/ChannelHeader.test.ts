@@ -16,9 +16,9 @@ import { BEA, StageMessage, world } from "./world.ts"
 // Archive in it. A channel's icon is Details, which opens a panel; Mute and Archive are in More.
 // SEEN: a channel's header was loose buttons, not the toolbar every other record's header is.
 // ASKED: why a gear and a More, where a project's page has one More. Details is the one way to a
-// channel's project, topic, bot and members, and to Add a person and Leave: pressed in every flow
-// that changes a channel (eighteen presses across these scenes), so it stays a button of its own,
-// the panel anchored to it, and More does not name it twice.
+// channel's name, topic, project and bot, and to a direct conversation's people: pressed in every
+// flow that changes a channel, so it stays a button of its own, the panel anchored to it, and More
+// does not name it twice.
 
 /** Channel c1's page as the shell draws it. */
 const TheChannel = Html.component({
