@@ -8,7 +8,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ProjectsPage } from "../src/ProjectsPage.ts"
 import { NowProvider } from "../src/Now.ts"
-import { AppRoute } from "../src/routes.ts"
+import { AppRoute, projectHref } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -274,4 +274,36 @@ describe("the projects list, by keyboard", () => {
 			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+})
+
+// SEEN: an archived project was under none of the tabs, and the only way back to it was its
+// address. Now the Archived tab lists the archived ones, and no other tab does; a row opens the
+// project's page, where Restore is.
+describe("the projects list's Archived tab", () => {
+	it("lists an archived project there and under no other tab, its row opening its page", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+			board.projects.create({ id: "p2", title: "Old plan" }, person(BEA, 2), "k2")
+			board.projects.edit("p2", "archived", false, true, person(BEA, 3), "a1")
+		})
+		const linkTo = (href: string) =>
+			Locator.make(`a link to ${href}`, (root) =>
+				Locator.elements(root).filter((node) => node.attrs?.["href"] === href),
+			)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllProjects, {})
+			yield* page.expect(Locator.text("Launch")).toExist()
+			yield* page.expect(Locator.text("Old plan")).toBeAbsent()
+			for (const tab of ["Active", "Backlog", "Closed", "All projects"]) {
+				yield* page.click(HtmlLocator.role("radio", { name: tab }))
+				yield* TestHost.settle
+				yield* page.expect(Locator.text("Old plan")).toBeAbsent()
+			}
+			yield* page.click(HtmlLocator.role("radio", { name: "Archived" }))
+			yield* TestHost.settle
+			yield* page.expect(rowOf("Old plan")).toExist()
+			yield* page.expect(Locator.text("Launch")).toBeAbsent()
+			yield* page.expect(linkTo(projectHref("p2"))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	}, 30_000)
 })

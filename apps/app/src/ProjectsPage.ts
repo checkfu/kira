@@ -59,15 +59,22 @@ import {
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 
-type Tab = "all" | "active" | "backlog" | "closed"
-const TabSchema = Schema.Literals(["all", "active", "backlog", "closed"])
+type Tab = "all" | "active" | "backlog" | "closed" | "archived"
+const TabSchema = Schema.Literals(["all", "active", "backlog", "closed", "archived"])
 
 const TABS: ReadonlyArray<{ readonly tab: Tab; readonly label: string }> = [
 	{ tab: "all", label: "All projects" },
 	{ tab: "active", label: "Active" },
 	{ tab: "backlog", label: "Backlog" },
 	{ tab: "closed", label: "Closed" },
+	{ tab: "archived", label: "Archived" },
 ]
+
+/** Whether a tab lists a project: an archived one under Archived alone, the rest by status. */
+const listedUnder = (tab: Tab, project: Pick<Project, "archived" | "status">): boolean =>
+	tab === "archived"
+		? project.archived
+		: !project.archived && (tab === "all" || projectGroup(project.status) === tab)
 
 export const ProjectsPageMessage = UiSchema.TaggedEnum({
 	ChoseTab: { tab: TabSchema },
@@ -300,9 +307,8 @@ export const ProjectsPage = Html.component({
 	view: (h, model) => {
 		const people = peopleOf(h.queries.people)
 		const progress = progressByProject(h.queries.projects)
-		const projects = projectsOf(h.queries.projects).filter(
-			(project) =>
-				!project.archived && (model.tab === "all" || projectGroup(project.status) === model.tab),
+		const projects = projectsOf(h.queries.projects).filter((project) =>
+			listedUnder(model.tab, project),
 		)
 		const records = projects.map((project) =>
 			toProjectItem(project, progress.get(project.id) ?? { done: 0, total: 0 }),
@@ -373,12 +379,18 @@ export const ProjectsPage = Html.component({
 						noun: { one: "project", other: "projects" },
 						empty: readFailed(h.queries.projects)
 							? { title: "Couldn't load the projects", hint: NOT_LOADED, art: "statuses" }
-							: {
-									title: "No projects yet",
-									hint: "A project groups issues toward a goal.",
-									create: "New project",
-									art: "statuses",
-								},
+							: model.tab === "archived"
+								? {
+										title: "No archived projects",
+										hint: "A project archived from its page is kept here, to open and restore.",
+										art: "statuses",
+									}
+								: {
+										title: "No projects yet",
+										hint: "A project groups issues toward a goal.",
+										create: "New project",
+										art: "statuses",
+									},
 						fresh: model.fresh,
 						outcomes: model.outcomes,
 					},
