@@ -72,15 +72,34 @@ describe("one of your bots", () => {
 				null,
 			)
 			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			made.tasks.add(
+				{
+					id: `task_${"1".repeat(32)}`,
+					bot: MAX,
+					prompt: "What is due?",
+					cron: "0 9 * * *",
+					timezone: "UTC",
+				},
+				person(BEA, 5),
+			)
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
+			const run = HtmlLocator.role("button", { name: "Run now: What is due?" })
+			yield* page.expect(Locator.text("Ready")).toExist()
 			yield* page.click(HtmlLocator.role("switch", { name: "Pause" }))
 			yield* page.expect(Locator.text("Max is paused: it answers no chat")).toExist()
 			assert.strictEqual(board.bots.get(MAX)?.paused, true)
+			// SEEN: the page went on saying Ready, inviting a message and offering Run now. Paused,
+			// its header says so, and its task says it waits and is not run by hand
+			yield* page.expect(Locator.text("Paused")).toExist()
+			yield* page.expect(Locator.text("Ready")).toBeAbsent()
+			yield* page.expect(Locator.text("waits while Max is paused", { exact: false })).toExist()
+			yield* page.expect(run).toBeDisabled()
 			yield* page.click(HtmlLocator.role("switch", { name: "Pause" }))
 			yield* page.expect(Locator.text("Max is paused: it answers no chat")).toBeAbsent()
 			assert.strictEqual(board.bots.get(MAX)?.paused, false)
+			yield* page.expect(Locator.text("Ready")).toExist()
 			yield* page.click(HtmlLocator.role("switch", { name: "Let it change things" }))
 			yield* page.expect(Locator.text("Max may only read")).toExist()
 			assert.strictEqual(board.bots.get(MAX)?.mayWrite, false)

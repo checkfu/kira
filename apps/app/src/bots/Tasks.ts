@@ -214,7 +214,12 @@ const TaskRuns = Html.component({
 /** One bot's tasks, and a form to set another. */
 export const Tasks = Html.component({
 	name: "BotTasks",
-	props: Schema.Struct({ bot: Schema.String, name: Schema.String }),
+	props: Schema.Struct({
+		bot: Schema.String,
+		name: Schema.String,
+		/** its bot is paused: its tasks wait, and none is run by hand */
+		botPaused: Schema.optional(Schema.Boolean),
+	}),
 	model: Schema.Struct({
 		prompt: Schema.String,
 		time: Schema.String,
@@ -312,9 +317,11 @@ export const Tasks = Html.component({
 													`${scheduleWords(task.cron)} (${task.timezone})`,
 													task.paused
 														? " · paused"
-														: task.nextAt === null
-															? ""
-															: ` · next ${nextWords(task.nextAt, task.timezone)}`,
+														: h.props.botPaused === true
+															? ` · waits while ${h.props.name} is paused`
+															: task.nextAt === null
+																? ""
+																: ` · next ${nextWords(task.nextAt, task.timezone)}`,
 													task.runs > 0
 														? ` · ran ${task.runs} ${task.runs === 1 ? "time" : "times"}`
 														: "",
@@ -327,7 +334,13 @@ export const Tasks = Html.component({
 												.on("click", TasksMessage.ClickedHistory({ id: task.id }))
 												.children(model.open === task.id ? "Hide history" : "History"),
 										Button(h, { size: "sm", emphasis: "ghost" })
-											.attrs({ "aria-label": `Run now: ${task.prompt}` })
+											.attrs({
+												"aria-label": `Run now: ${task.prompt}`,
+												// a paused bot answers nothing: said, not offered
+												disabled: h.props.botPaused === true ? "" : undefined,
+												title:
+													h.props.botPaused === true ? `${h.props.name} is paused.` : undefined,
+											})
 											.on("click", TasksMessage.ClickedRun({ id: task.id }))
 											.children("Run now"),
 										Button(h, { size: "sm", emphasis: "ghost" })

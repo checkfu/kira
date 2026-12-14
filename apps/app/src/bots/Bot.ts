@@ -494,12 +494,13 @@ export const BotHome = Html.component({
 							),
 				),
 				!teammate &&
-					h.section
-						.attrs({ "aria-label": "On its own", ...sx(styles.section) })
-						.children(
-							h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
-							Tasks(h, { key: `tasks:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
-						),
+					h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(
+						h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
+						Tasks(h, {
+							key: `tasks:${bot.id}`,
+							props: { bot: bot.id, name: bot.name, botPaused: bot.paused },
+						}),
+					),
 				!teammate &&
 					h.section
 						.attrs({ "aria-label": "When someone says", ...sx(styles.section) })
