@@ -384,6 +384,8 @@ const styles = stylex.create({
 	},
 	turn: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
 	saidBy: { alignSelf: "flex-end", color: color.muted, fontSize: font.xs },
+	// in a turn footer's place, in its size: whose yes the turn rests on
+	waits: { margin: 0, color: color.muted, fontSize: font.xs },
 	prompt: {
 		alignSelf: "flex-end",
 		maxInlineSize: "min(85%, 560px)",
@@ -1047,6 +1049,12 @@ export const CodeSessionPage = Html.component({
 												index === turns.length - 1,
 												prefix,
 												bot === undefined ? undefined : (botNames.get(bot) ?? "A bot"),
+												// asking, it waits on its person: not stopped, nor over
+												asking && index === turns.length - 1
+													? card.owner === me?.email
+														? "Waiting for your yes"
+														: `Waiting for ${person}'s yes`
+													: undefined,
 											)
 										}),
 										// what a bot said that never reached the host: when, never what
@@ -1278,6 +1286,8 @@ const turnView = <M>(
 	prefix: string,
 	/** the bot that said this turn's message, by name, when a bot did rather than the person */
 	bot?: string,
+	/** what it says in its footer's place while it rests on a yes not given yet: whose it is */
+	waits?: string,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	// how long it worked: the time it rested on its person's yes is theirs, not its
@@ -1311,7 +1321,9 @@ const turnView = <M>(
 							},
 						}),
 			),
+			waits !== undefined && h.p.attrs(sx(styles.waits)).children(waits),
 			(turn.state !== "running" || last) &&
+				waits === undefined &&
 				TurnFooter(h, {
 					key: `${session}:${turn.id}`,
 					elapsed: Math.max(0, Number.isNaN(elapsed) ? 0 : elapsed),

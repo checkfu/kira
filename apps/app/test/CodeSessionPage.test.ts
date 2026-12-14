@@ -1069,6 +1069,36 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 		)
 	})
 
+	it("says under the turn that it waits for its person's yes, not that it stopped, while nobody has answered", async () => {
+		const { layer } = hosted(BEA, false, "running")
+		const { host } = asksOf(BEA, true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			const turn = HtmlLocator.role("article", { name: "Turn: Fix the login bug" })
+			yield* page.expect(turn).toHaveText(/Waiting for your yes/u)
+			yield* page.expect(Locator.text("Stopped after")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, host, Layer.succeed(HttpClient.HttpClient, serving(ASKED))]),
+			Effect.runPromise,
+		)
+	})
+
+	it("says under the turn whose yes it waits for, to anyone else", async () => {
+		const { layer } = hosted(ADA, false, "running")
+		const { host } = asksOf(ADA, false)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			const turn = HtmlLocator.role("article", { name: "Turn: Fix the login bug" })
+			yield* page.expect(turn).toHaveText(/Waiting for Ada's yes/u)
+			yield* page.expect(Locator.text("Stopped after")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, host, Layer.succeed(HttpClient.HttpClient, serving(ASKED))]),
+			Effect.runPromise,
+		)
+	})
+
 	it("shows anyone else what it waits on and whose yes it is, with nothing to answer", async () => {
 		const { layer } = hosted(ADA, false, "running")
 		const { host, answers } = asksOf(ADA, false)
