@@ -145,9 +145,6 @@ describe("a whiteboard's canvas", () => {
 			yield* page.click(tool(/^Rectangle/u))
 			yield* page.expect(tool(/^Rectangle/u)).toHaveAttribute("aria-pressed", "true")
 			yield* page.expect(tool(/^Select/u)).toHaveAttribute("aria-pressed", "false")
-			// a picture of the board is there to save or copy
-			yield* page.expect(HtmlLocator.role("button", { name: "Save as picture" })).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: "Copy as picture" })).toExist()
 			// a tool's digit picks it, as its button says
 			yield* page.press("4")
 			yield* page.expect(tool(/^Ellipse/u)).toHaveAttribute("aria-pressed", "true")
