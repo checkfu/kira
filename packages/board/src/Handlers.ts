@@ -92,6 +92,16 @@ const found = <A>(record: A | undefined): A => {
 }
 
 /**
+ * The key of a command that took one after pages were already sending it. A page from before
+ * sends none: that one send is keyed by what it is and when it came, so it runs once, as it
+ * did before, and no later send is mistaken for it.
+ */
+const keyOf = (name: Rpc, id: string, key: string | undefined) =>
+	key === undefined
+		? Effect.map(Clock.currentTimeMillis, (at) => `${name}:${id}:${at}`)
+		: Effect.succeed(key)
+
+/**
  * The answers to everything in `Api`, from one board. Reading needs a
  * member; changing needs one too, and writes who it was into history.
  */
@@ -217,15 +227,6 @@ export const handlers = (
 				(refused) => Effect.sync(() => board.refusals.note(name, refused.tag, actor)),
 			),
 		)
-	/**
-	 * The key of a command that took one after pages were already sending it. A page from before
-	 * sends none: that one send is keyed by what it is and when it came, so it runs once, as it
-	 * did before, and no later send is mistaken for it.
-	 */
-	const keyOf = (name: Rpc, id: string, key: string | undefined) =>
-		key === undefined
-			? Effect.map(Clock.currentTimeMillis, (at) => `${name}:${id}:${at}`)
-			: Effect.succeed(key)
 	return Api.of({
 		// Read under the same guard as every other read: a database that can't answer is
 		// Unavailable, which the screen words and tries again, where a throw here failed the
