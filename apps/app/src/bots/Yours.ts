@@ -8,6 +8,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { modelChoices } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
 import { failureText, HostedBots, MakeHostedBot, readFailed } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
@@ -67,8 +68,9 @@ const styles = stylex.create({
 	formTitle: { margin: 0, fontSize: text.base, fontWeight: 600, color: color.fg },
 	marks: { display: "flex", flexWrap: "wrap", gap: 6 },
 	mark: {
-		inlineSize: 32,
-		blockSize: 32,
+		// a finger's target on touch
+		inlineSize: { default: 32, "@media (pointer: coarse)": 44 },
+		blockSize: { default: 32, "@media (pointer: coarse)": 44 },
 		borderRadius: 8,
 		borderWidth: 1,
 		borderStyle: "solid",
@@ -150,6 +152,7 @@ export const Yours = Html.component({
 		const failed = failureOf(model.asked)
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
+		const choices = modelChoices(models)
 		// the host's models, read and none: this workspace has no host (one that cannot be reached
 		// fails the read instead)
 		const hostless = AsyncResult.isSuccess(h.queries.models) && models.length === 0
@@ -214,15 +217,19 @@ export const Yours = Html.component({
 							.attrs(attrs)
 							.on("change", ({ value }) => YoursMessage.PickedModel({ value }))
 							.children(
+								// the first is the usual one, and is not listed a second time under its own name
 								h.option
 									.key("first")
 									.attrs({ value: "", selected: model.model === "" ? "" : undefined })
-									.children(`The host's first (${models[0] ?? ""})`),
-								models.map((id) =>
+									.children(`${choices[0]?.name ?? ""} (the usual)`),
+								choices.slice(1).map((choice) =>
 									h.option
-										.key(id)
-										.attrs({ value: id, selected: model.model === id ? "" : undefined })
-										.children(id),
+										.key(choice.id)
+										.attrs({
+											value: choice.id,
+											selected: model.model === choice.id ? "" : undefined,
+										})
+										.children(choice.name),
 								),
 							),
 					),
