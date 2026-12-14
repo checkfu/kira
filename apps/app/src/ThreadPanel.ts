@@ -657,9 +657,17 @@ export const ThreadPanel = Html.component({
 					...(where !== "reply" && h.props.spot !== undefined && h.props.spot !== null
 						? { reveal: `${h.props.spot.at}:${h.props.spot.quote}` }
 						: {}),
+					// A channel or a direct message with words in it takes the cursor too, where the
+					// pointer is fine: the first letters typed are a message, not the page's keys. On a
+					// touch screen it does not (the keyboard would cover what was said), and never while
+					// a thread's reply is open or a message is being edited: that is where the cursor is
 					autoFocus:
 						replying ||
-						(where === "top" && AsyncResult.isSuccess(h.queries.thread) && messages.length === 0),
+						(where === "top" && AsyncResult.isSuccess(h.queries.thread) && messages.length === 0)
+							? true
+							: where === "top" && replyingTo === undefined && model.editing === null
+								? "fine"
+								: false,
 					agentId: `thread:${h.props.homeType}:${h.props.home}${where === "reply" ? ":reply" : ""}`,
 					placeholder: replying
 						? "Reply…"

@@ -411,9 +411,13 @@ const Draft = Html.ref("Composer.draft", "textarea")
 // view: what a comment will be about was just chosen somewhere else on the page.
 export const FocusDraft = Mount.make(
 	"Composer.FocusDraft",
-	{ args: { focus: Schema.Boolean, reveal: Schema.optional(Schema.String) } },
+	{ args: { focus: Schema.Boolean, fine: Schema.optional(Schema.Boolean), reveal: Schema.optional(Schema.String) } },
 	(node: HTMLTextAreaElement, args, changes) => {
-		let asked = args.focus
+		// `fine`: only where the pointer is fine. On a touch screen taking the caret raises the
+		// keyboard over what the person came to read
+		const wanted = (focus: boolean, fine: boolean | undefined) =>
+			focus && (fine !== true || node.ownerDocument.defaultView?.matchMedia("(pointer: coarse)").matches !== true)
+		let asked = wanted(args.focus, args.fine)
 		let revealed = args.reveal
 		const reveal = () => {
 			node.focus({ preventScroll: true })
@@ -421,8 +425,9 @@ export const FocusDraft = Mount.make(
 		}
 		if (revealed !== undefined) reveal()
 		else if (asked) node.focus({ preventScroll: true })
-		return Stream.runForEach(changes, ({ focus, reveal: next }) =>
+		return Stream.runForEach(changes, ({ focus: asks, fine, reveal: next }) =>
 			Effect.sync(() => {
+				const focus = wanted(asks, fine)
 				if (next !== undefined && next !== revealed) reveal()
 				else if (focus && !asked) node.focus({ preventScroll: true })
 				asked = focus
@@ -671,7 +676,8 @@ export const Composer = Html.component({
 		/** the id agents see this composer by; derived from `label` when left out */
 		agentId: Schema.optional(Schema.String),
 		/** puts the cursor in the field when it appears: a screen whose only job is to write */
-		autoFocus: Schema.optional(Schema.Boolean),
+		/** takes the caret as it is drawn; "fine" only where the pointer is fine (not on a touch screen) */
+		autoFocus: Schema.optional(Schema.Union([Schema.Boolean, Schema.Literal("fine")])),
 		/** puts the cursor in the field, scrolled into view, each time this changes: the words a comment is about */
 		reveal: Schema.optional(Schema.String),
 		/** the field's accessible name: "Message the agent" */
@@ -982,7 +988,7 @@ export const Composer = Html.component({
 					),
 					h.textarea.key("draft")
 						.ref(Draft)
-						.onMount(FocusDraft({ focus: h.props.autoFocus === true, ...(h.props.reveal === undefined ? {} : { reveal: h.props.reveal }) }))
+						.onMount(FocusDraft({ focus: h.props.autoFocus === true || h.props.autoFocus === "fine", ...(h.props.autoFocus === "fine" ? { fine: true } : {}), ...(h.props.reveal === undefined ? {} : { reveal: h.props.reveal }) }))
 						.attrs({
 							// typed text runs the way its language does, whatever the page's direction
 							dir: "auto",
