@@ -1,7 +1,8 @@
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Schema } from "effect"
-import { NOT_LOADED, RefreshAll } from "./Kira.ts"
+import type { AsyncResult } from "effect/reactivity"
+import { NOT_LOADED, nothingRead, RefreshAll } from "./Kira.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 
@@ -48,3 +49,15 @@ export const NotLoaded = Html.component({
 				.children(model.retrying ? "Trying again…" : "Try again"),
 		}),
 })
+
+/**
+ * What a place shows when its read failed and left nothing: that it could not be loaded, with
+ * Try again. Null when the read is still coming or gave something, and the place then draws
+ * what it has or its own empty words. Every list and page of ours asks this first, so a read
+ * that failed never looks like "nothing here" or a blank page.
+ */
+export const failedRead = <M>(
+	h: Html.H<M>,
+	what: string,
+	...results: ReadonlyArray<AsyncResult.AsyncResult<unknown, unknown>>
+) => (nothingRead(...results) ? NotLoaded(h, { key: "not-loaded", props: { what } }) : null)

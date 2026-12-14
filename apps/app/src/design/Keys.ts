@@ -233,13 +233,13 @@ const BINDINGS: ReadonlyArray<Binding> = [
 	})),
 	{
 		keys: "1",
-		label: "Opacity: 1 is 10%, each digit its tenth",
+		label: "Opacity: 10%, and 2 to 9 for 20% to 90%",
 		action: "opacity",
 		matches: (pressed) => plain(pressed) && /^Digit[1-9]$/u.test(pressed.code),
 	},
 	{
 		keys: "0",
-		label: "Opacity: all of it",
+		label: "Opacity: 100%",
 		action: "opacity",
 		matches: (pressed) => plain(pressed) && pressed.code === "Digit0",
 	},
@@ -301,7 +301,7 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		] as const
 	).map(([way, action]) => ({
 		keys: way,
-		label: `Move the selected layer ${way} a pixel, or ten with shift, when it is placed by offsets`,
+		label: `Move the selected layer ${way} a pixel, or ten with shift, when its Position is absolute`,
 		action,
 		matches: (pressed: Pressed) =>
 			!pressed.mod &&
@@ -364,7 +364,7 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		action: "fitSelected",
 		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "Digit2",
 	},
-	{ keys: "f2", label: "Rename the layer whose row has focus" },
+	{ keys: "f2", label: "On a layer's row in Layers: rename it" },
 ]
 
 /** What the keys do on a design, as ⌘/ lists them under the frame's own. */

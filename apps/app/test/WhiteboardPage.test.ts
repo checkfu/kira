@@ -96,6 +96,25 @@ describe("a whiteboard's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN by touch: a shape locked from its look sheet could not be picked again, so nothing
+	// offered to unlock it. Undo was the only way back, and not after leaving the board.
+	it("offers to unlock every locked shape, since a locked one can't be picked", async () => {
+		const { board, layer } = seeded()
+		board.whiteboards.change(
+			"w",
+			[{ _tag: "Patch", patches: [{ id: "n1", patch: { locked: true } }] }],
+			person(BEA, 4),
+			"k3",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Unlock all" }))
+			// with none locked there is nothing to offer
+			yield* page.expect(HtmlLocator.role("button", { name: "Unlock all" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.notStrictEqual(board.whiteboards.shape("w", "n1")?.locked, true)
+	})
+
 	it("is named from its own page, and the list says the new name", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

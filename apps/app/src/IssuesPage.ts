@@ -286,6 +286,8 @@ const IssuesPageShown = Html.component({
 		list: IssueList,
 		/** from the address (`?view=board`), so a link and a reload keep it */
 		layout: Schema.Literals(["list", "board"]),
+		/** the tab's title of what is open over this list by its own address, as Settings is */
+		over: Schema.optional(Schema.String),
 		/** the filter in the address (`?status=todo`): the list starts with it */
 		chosen: Schema.optional(Chosen),
 		/** the saved view this page shows: the list starts as it was saved */
@@ -582,9 +584,11 @@ const IssuesPageShown = Html.component({
 	},
 	head: ({ props, queries }) => [
 		Head.title(
-			props.project === null
-				? TITLES[props.list]
-				: `${projectsOf(queries.projects).find((p) => p.id === props.project)?.title ?? "Project"} · Issues`,
+			props.over !== undefined
+				? props.over
+				: props.project === null
+					? TITLES[props.list]
+					: `${projectsOf(queries.projects).find((p) => p.id === props.project)?.title ?? "Project"} · Issues`,
 		),
 	],
 	view: (h, model) => {

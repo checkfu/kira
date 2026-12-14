@@ -3,7 +3,7 @@ import { dayLabel } from "./Dates.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DocsOn } from "./DocsOn.ts"
 import { REFUSALS } from "@kira/board/Refused"
-import { Component, Head, UiSchema } from "effect/ui"
+import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
@@ -64,33 +64,35 @@ import type { Channel } from "@kira/board/Channels"
 import type { Automation } from "@kira/board/Automations"
 import { standingDot } from "./AutomationWords.ts"
 import {
-	AutomationsOf,
 	actorsOf,
 	archiveProject,
+	AutomationsOf,
+	BotNames,
+	Bots,
+	Contacts,
+	CONTACTS_A_READ,
 	countsOf,
-	totalOf,
 	describeProject,
 	editProject,
-	peopleOf,
-	restoreProject,
-	readFailed,
-	Bots,
-	BotNames,
-	CONTACTS_A_READ,
-	Contacts,
-	People,
-	ProjectChannels,
-	ProjectGet,
-	UpdatesOf,
+	EditProject,
+	failureText,
+	GetMe,
+	IssueCounts,
 	Issues,
 	loadedIssues,
-	Projects,
-	refusedAs,
-	IssueCounts,
-	GetMe,
-	prefixShown,
-	ON_ITS_PAGE,
 	OF_ITS_DESCRIPTION,
+	ON_ITS_PAGE,
+	People,
+	peopleOf,
+	prefixShown,
+	ProjectChannels,
+	ProjectGet,
+	Projects,
+	readFailed,
+	refusedAs,
+	restoreProject,
+	totalOf,
+	UpdatesOf,
 } from "./Kira.ts"
 import { RecordActivity } from "./RecordActivity.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -109,6 +111,8 @@ export const ProjectPageMessage = UiSchema.TaggedEnum({
 	PickedChoice: { value: Schema.String },
 	PickedDay: { key: Schema.Literals(["start", "target"]), day: Schema.NullOr(Day) },
 	TypedRepo: { repo: Schema.String },
+	/** the board kept someone else's name or repository: these words were not saved */
+	Overtaken: { field: Schema.Literals(["title", "repo"]), words: Schema.String },
 	ChangedRepo: { repo: Schema.String },
 	ClickedCopy: {
 		text: Schema.String,
@@ -123,6 +127,39 @@ export const ProjectPageMessage = UiSchema.TaggedEnum({
 type ProjectPageMessage = typeof ProjectPageMessage.Type
 
 /** A page too narrow for its properties beside it. */
+
+/**
+ * A name or a repository with words typed in it that the board does not hold.
+ *
+ * `Typing`: typed over `saw`, what the page showed as the typing began. That, and not what the
+ * page holds as the field is left, is what the save says it was: the page reads again while a
+ * person types, so by then it may hold someone else's newer words, and a save checked against
+ * those would replace them without a word to anyone.
+ *
+ * `NotSaved`: the board refused these words because someone else's came first. They stay in the
+ * field, and the page says so, until the person changes them and leaves the field (they have
+ * been told, so that save goes against what is held then) or clears the field.
+ */
+const Typed = Schema.Union([
+	Schema.TaggedStruct("Typing", { words: Schema.String, saw: Schema.NullOr(Schema.String) }),
+	Schema.TaggedStruct("NotSaved", { words: Schema.String }),
+])
+type Typed = typeof Typed.Type
+
+/** The words now typed: over what was held as the first of them was typed, or still not saved. */
+export const typedOver = (typed: Typed | undefined, words: string, held: string | null): Typed =>
+	typed === undefined ? { _tag: "Typing", words, saw: held } : { ...typed, words }
+
+/** What a save says the field was; see `Typed`. */
+export const wasOf = (typed: Typed | undefined, held: string | null): string | null =>
+	typed?._tag === "Typing" ? typed.saw : held
+
+/** Said while a name or repository the board refused is still in its field. */
+export const NOT_SAVED = {
+	title:
+		"Someone changed this name while you were typing, and theirs is kept. Yours is still in the field, not saved. To replace theirs, change yours and leave the field. To show theirs, empty the field and leave it.",
+	repo: "Someone changed this repository while you were typing, and theirs is kept. Yours is still in the field, not saved. To replace theirs, change yours and leave the field.",
+} as const
 
 /** Said when what was typed for a repository is not one's address. */
 export const NOT_A_REPO = "A repository is its whole address, like https://github.com/owner/name."
@@ -249,8 +286,8 @@ export const ProjectPage = Html.component({
 	model: Schema.Struct({
 		picker: ProjectPickerState,
 		typing: Schema.Struct({
-			title: Schema.optional(Schema.String),
-			repo: Schema.optional(Schema.String),
+			title: Schema.optional(Typed),
+			repo: Schema.optional(Typed),
 		}),
 		error: Schema.NullOr(Schema.String),
 		/** how the writes of the description have gone: its field is told, and keeps what failed */
@@ -307,15 +344,63 @@ export const ProjectPage = Html.component({
 						: describeProject(OF_ITS_DESCRIPTION, project, description),
 				)
 			}
+			/**
+			 * Writes a name or a repository typed in its field: against what the page showed as
+			 * the typing began, so someone else's newer words are not replaced unseen.
+			 */
+			const write = (field: "title" | "repo", to: string | null) => {
+				const project = shown()
+				if (project === undefined) {
+					return $.evolve({ error: REFUSALS.NotFound })
+				}
+				return $.evolve({
+					picker: closedProjectPicker,
+					error: null,
+					typing: ({ [field]: _, ...t }) => t,
+				}).run(
+					EditProject.make({
+						id: project.id,
+						field,
+						was: wasOf($.model.typing[field], project[field]),
+						to,
+					}).pipe(
+						Command.match({
+							onSuccess: () =>
+								ProjectPageMessage.EditSettled({ request: ON_ITS_PAGE, reason: null }),
+							onFailure: (failure) =>
+								failure._tag === "Refused" && failure.tag === "Changed" && to !== null
+									? ProjectPageMessage.Overtaken({ field, words: to })
+									: ProjectPageMessage.EditSettled({
+											request: ON_ITS_PAGE,
+											reason: failureText(failure),
+										}),
+						}),
+					),
+				)
+			}
 			return ProjectPageMessage.match(message, {
-				TypedTitle: ({ title }) => $.evolve({ typing: (t) => ({ ...t, title }) }),
+				TypedTitle: ({ title }) => {
+					const project = shown()
+					return project === undefined
+						? $.model
+						: $.evolve({
+								typing: (t) => ({ ...t, title: typedOver(t.title, title, project.title) }),
+							})
+				},
+				// theirs is kept and shown; the words refused go back in the field, or the newer
+				// ones if the person has typed on since
+				Overtaken: ({ field, words }) =>
+					$.evolve({
+						typing: (t) => ({
+							...t,
+							[field]: { _tag: "NotSaved" as const, words: t[field]?.words ?? words },
+						}),
+					}),
 				EnteredTitle: () => $.evolve({ starts: (n) => n + 1 }),
 				ChangedTitle: ({ title }) => {
 					const line = title.replaceAll(/\s+/gu, " ").trim()
 					const done = $.evolve({ typing: ({ title: _, ...t }) => t })
-					return line === ""
-						? done
-						: save({ title: line }).evolve({ typing: ({ title: _, ...t }) => t })
+					return line === "" ? done : write("title", line)
 				},
 				ChangedDescription: ({ description }) =>
 					// with no project to write to nothing is asked, so no answer comes: it is one that failed
@@ -336,18 +421,26 @@ export const ProjectPage = Html.component({
 				},
 				PickedDay: ({ key, day }) => save(key === "start" ? { start: day } : { target: day }),
 				// what is typed is the page's own until it is saved, so a redraw meanwhile keeps it
-				TypedRepo: ({ repo }) => $.evolve({ typing: (t) => ({ ...t, repo }) }),
+				TypedRepo: ({ repo }) => {
+					const project = shown()
+					return project === undefined
+						? $.model
+						: $.evolve({
+								typing: (t) => ({ ...t, repo: typedOver(t.repo, repo, project.repo) }),
+							})
+				},
 				ChangedRepo: ({ repo }) => {
 					const typed = { typing: ({ repo: _, ...t }: typeof $.model.typing) => t }
+					const done = $.evolve(typed)
 					if (repo.trim() === "") {
-						return shown()?.repo === null ? $.evolve(typed) : save({ repo: null }).evolve(typed)
+						return shown()?.repo === null ? done : write("repo", null)
 					}
 					const address = repoFrom(repo)
 					if (address === undefined) {
 						// kept as typed, to be put right
 						return $.evolve({ error: NOT_A_REPO })
 					}
-					return address === shown()?.repo ? $.evolve(typed) : save({ repo: address }).evolve(typed)
+					return address === shown()?.repo ? done : write("repo", address)
 				},
 				ClickedCopy: ({ text, title, here }) =>
 					$.run(CopyText.make({ text, title, ...(here === true ? { here } : {}) })),
@@ -640,8 +733,8 @@ const projectView = (
 		readonly starts: number
 		readonly described: typeof DescriptionSaves.Type
 		readonly typing: {
-			readonly title?: string | undefined
-			readonly repo?: string | undefined
+			readonly title?: Typed | undefined
+			readonly repo?: Typed | undefined
 		}
 	},
 	people: ReadonlyArray<Person>,
@@ -672,7 +765,7 @@ const projectView = (
 					.children("This project is archived. Restore it to change it."),
 			h.textarea
 				.attrs({ "aria-label": "Project name", rows: "1", ...sx(record.field, record.title) })
-				.value(model.typing.title ?? project.title)
+				.value(model.typing.title?.words ?? project.title)
 				.on("input", ({ value }) => ProjectPageMessage.TypedTitle({ title: value }))
 				.on("change", ({ value }) => ProjectPageMessage.ChangedTitle({ title: value }))
 				// Enter ends the name and goes on to the description; leaving the field keeps it
@@ -716,6 +809,10 @@ const projectView = (
 			),
 			model.error !== null &&
 				h.p.attrs({ role: "alert", ...sx(record.error) }).children(model.error),
+			model.typing.title?._tag === "NotSaved" &&
+				h.p.attrs({ role: "alert", ...sx(record.error) }).children(NOT_SAVED.title),
+			model.typing.repo?._tag === "NotSaved" &&
+				h.p.attrs({ role: "alert", ...sx(record.error) }).children(NOT_SAVED.repo),
 			latestView(h, project.id, latest, actors, now),
 			progressView(h, project, byStatus),
 			openView(h, project.id, open, prefix),
@@ -781,7 +878,7 @@ const projectView = (
 						placeholder: "https://github.com/owner/name",
 						...(project.archived ? { disabled: "" } : {}),
 					})
-					.value(model.typing.repo ?? project.repo ?? "")
+					.value(model.typing.repo?.words ?? project.repo ?? "")
 					.on("input", ({ value }) => ProjectPageMessage.TypedRepo({ repo: value }))
 					.on("change", ({ value }) => ProjectPageMessage.ChangedRepo({ repo: value })),
 			),

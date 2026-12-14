@@ -3,6 +3,7 @@ import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { CreateDoc, Docs, failureText, UNTITLED } from "./Kira.ts"
+import { failedRead } from "./NotLoaded.ts"
 import { AppRoute } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -23,6 +24,7 @@ const KINDS = {
 		create: "New doc",
 		none: "No docs yet",
 		pick: "Pick a doc",
+		failed: "the docs",
 		noneHint:
 			"Write a spec, a plan or notes. A doc can sit on its own, in a project or on an issue.",
 		pickHint: "Docs are in the sidebar. Open one there, or start a new one here.",
@@ -34,6 +36,7 @@ const KINDS = {
 		create: "New design",
 		none: "No designs yet",
 		pick: "Pick a design",
+		failed: "the designs",
 		noneHint:
 			"Draw a screen on a canvas whose layers are real HTML and CSS. A design can sit on its own, in a project or on an issue.",
 		pickHint: "Designs are in the sidebar. Open one there, or start a new one here.",
@@ -45,6 +48,7 @@ const KINDS = {
 		create: "New whiteboard",
 		none: "No whiteboards yet",
 		pick: "Pick a whiteboard",
+		failed: "the whiteboards",
 		noneHint:
 			"Sketch an idea by hand: shapes, arrows, notes and a pen. A whiteboard can sit on its own, in a project or on an issue.",
 		pickHint: "Whiteboards are in the sidebar. Open one there, or start a new one here.",
@@ -101,6 +105,7 @@ export const DocsPage = Html.component({
 				h,
 				{ width: "reading" },
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+				failedRead(h, kind.failed, h.queries.docs),
 				docs !== undefined &&
 					EmptyState(h, {
 						title: none ? kind.none : kind.pick,

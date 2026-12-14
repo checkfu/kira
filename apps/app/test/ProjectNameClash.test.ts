@@ -1,0 +1,127 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { TestClock } from "effect/testing"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { LiveIssues } from "../src/LiveIssues.ts"
+import { NowProvider } from "../src/Now.ts"
+import { NOT_SAVED, ProjectPage, typedOver, wasOf } from "../src/ProjectPage.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { sampleFilePicker } from "../src/ui/uicontext/components/FilePicker.core.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// A project's name two people write: the first to save is kept. The second's save says the name
+// was what their page showed as they began typing, not what the page re-read meanwhile, so the
+// board refuses it, their words stay in the field, and the page says so. The same for its
+// repository.
+
+const SAM = "sam@example.com"
+
+const TheProject = Html.component({
+	name: "TheProject",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								h.div.children(
+									// what listens to the workspace's pulse, as in the app
+									LiveIssues(h, { key: "live" }),
+									ProjectPage(h, { key: "page", props: { id: "p1" } }),
+								),
+						}),
+				}),
+		}),
+})
+
+const made = () =>
+	world((board) => {
+		board.people.invite(SAM, person(BEA, 1))
+		board.people.join(SAM, "Sam", person(SAM, 1))
+		board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+	})
+
+const name = HtmlLocator.role("textbox", { name: "Project name" })
+
+/** The page hears that the board moved, and reads again. */
+const heard = (pulse: Effect.Effect<unknown>) =>
+	Effect.gen(function* () {
+		yield* pulse
+		yield* TestHost.settle
+		yield* TestClock.adjust("2 seconds")
+		yield* TestHost.settle
+	})
+
+describe("a project's name two people write", () => {
+	it("keeps the first one's when the second leaves the field after the page re-read it", async () => {
+		const { board, layer, pulse } = made()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.expect(name).toHaveValue("Launch")
+			yield* page.type(name, "Launch week")
+			// someone else names it while this one is still typing, and the page hears of it
+			board.projects.edit("p1", "title", "Launch", "Spring launch", person(SAM, 30), "k-other")
+			yield* heard(pulse)
+			yield* page.type(name, "Launch week one")
+			yield* page.change(name, "Launch week one")
+			yield* TestHost.settle
+			yield* heard(pulse)
+			// theirs is kept, and was never replaced
+			assert.strictEqual(board.projects.get("p1")?.title, "Spring launch")
+			// this person is told, and their words are still in the field
+			yield* page.expect(Locator.text(NOT_SAVED.title)).toExist()
+			yield* page.expect(name).toHaveValue("Launch week one")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, sampleFilePicker(), TestClock.layer()]),
+			Effect.runPromise,
+		)
+	})
+
+	it("saves a name nobody else touched, as before", async () => {
+		const { board, layer } = made()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.expect(name).toHaveValue("Launch")
+			yield* page.type(name, "Launch week")
+			yield* page.change(name, "Launch week")
+			yield* TestHost.settle
+			assert.strictEqual(board.projects.get("p1")?.title, "Launch week")
+			yield* page.expect(HtmlLocator.role("alert")).toHaveCount(0)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, sampleFilePicker(), TestClock.layer()]),
+			Effect.runPromise,
+		)
+	})
+
+	it("says a save was over what was shown as the typing began, a repository's nothing too", () => {
+		assert.deepStrictEqual(typedOver(undefined, "a", null), {
+			_tag: "Typing",
+			words: "a",
+			saw: null,
+		})
+		assert.strictEqual(
+			wasOf(typedOver(typedOver(undefined, "a", "Old"), "ab", "Theirs"), "Theirs"),
+			"Old",
+		)
+		assert.strictEqual(wasOf(typedOver(undefined, "a", null), "https://github.com/a/b"), null)
+		// told once, the next save goes against what is held then
+		assert.strictEqual(wasOf({ _tag: "NotSaved", words: "x" }, "Theirs"), "Theirs")
+		assert.strictEqual(wasOf(undefined, "Held"), "Held")
+	})
+})
