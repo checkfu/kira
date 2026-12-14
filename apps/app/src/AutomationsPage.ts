@@ -1,5 +1,5 @@
 import { NO_HOST } from "@kira/board/CodeSessions"
-import { ENDED, runsAsWords, standing, standingDot, standingWords } from "./AutomationWords.ts"
+import { ENDED, ringOf, runsAsWords, standing, standingWords } from "./AutomationWords.ts"
 import * as stylex from "@stylexjs/stylex"
 import { CodeModels } from "./CodeRun.ts"
 import { HOST_UNREACHED } from "./CodeStart.ts"
@@ -89,17 +89,10 @@ const STARTS: ReadonlyArray<{
 	{ value: "email", label: "Email", icon: "mail", tint: color.caution },
 ]
 
-/** Where it stands as a switch: on, on and failing, or off. */
-const SWITCHES = {
-	on: { _tag: "Switch", on: true },
-	failing: { _tag: "Switch", on: true, color: color.danger },
-	off: { _tag: "Switch", on: false },
-} as const
-
 /**
  * The list's fields. SEEN by the owner: rows of words, nothing saying at a glance how each
  * starts or whether it is on. Each row now leads with what starts it, by its mark, and says
- * where it stands by a dot, as a label's colour is shown
+ * where it stands by its page's own mark
  */
 const fieldsFor = (
 	automations: ReadonlyArray<Automation>,
@@ -123,11 +116,12 @@ const fieldsFor = (
 		kind: "select",
 		readOnly: "Whether it is on, and which version",
 		options: [
-			...new Map(automations.map((each) => [standingWords(each), standingDot(each)])).entries(),
-		].map(([words, dot]) => ({
+			...new Map(automations.map((each) => [standingWords(each), standing(each)._tag])).entries(),
+		].map(([words, tag]) => ({
 			value: words,
 			label: words,
-			glyph: SWITCHES[dot],
+			// SEEN by the captain: a switch looked pressable, and was not. Its page's own mark
+			glyph: ringOf(tag, words),
 		})),
 	},
 	{

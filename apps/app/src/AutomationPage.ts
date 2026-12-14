@@ -54,7 +54,7 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import { hostNotice } from "./AutomationsPage.ts"
 import { leavePrompt, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
-import { ENDED, runsAsWords, standing, standingWords } from "./AutomationWords.ts"
+import { ENDED, runsAsWords, standing, standingWords, ringOf } from "./AutomationWords.ts"
 import { RunFailure, RunSteps } from "./RunSteps.ts"
 import { RunStepsUnread } from "./RunStepsUnread.ts"
 import { Builder, StepName } from "./AutomationBuilder.ts"
@@ -656,20 +656,6 @@ const TRY_THINKS =
 
 /** "Step 1, Work" as a sentence starts. */
 const capitalized = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
-
-/** A state's mark, as an issue's status ring reads. */
-const ringOf = (tag: ReturnType<typeof standing>["_tag"], label: string): Glyph => {
-	switch (tag) {
-		case "On":
-			return { _tag: "Ring", color: signal.success, progress: 1, mark: "check", label }
-		case "Failing":
-			return { _tag: "Ring", color: signal.danger, progress: 1, mark: "cross", label }
-		case "Off":
-			return { _tag: "Ring", color: statusColor.backlog, progress: 0, dashed: true, label }
-		case "Archived":
-			return { _tag: "Ring", color: statusColor.canceled, progress: 1, mark: "slash", label }
-	}
-}
 
 /** Where an automation stands, as the mark before its state. */
 const standingRing = (automation: Automation): Glyph =>
