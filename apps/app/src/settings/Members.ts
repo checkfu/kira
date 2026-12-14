@@ -146,7 +146,7 @@ export const Members = Html.component({
 			...header(
 				h,
 				"Members",
-				"Everyone in this workspace. Only an invited address can join, within 7 days of its invitation. Everyone who joins can do all a member can, inviting and removing people included.",
+				"Everyone in this workspace. Only an invited address can join, within 7 days of its invitation. An invitation does not open sign-in by itself: whoever runs this deployment also lets the address, or its domain, sign in (KIRA_ALLOW in the README). Everyone who joins can do all a member can, inviting and removing people included.",
 			),
 			h.form
 				.attrs(sx(part.inviteForm))
