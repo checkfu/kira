@@ -53,20 +53,22 @@ export class Whoami extends UiRpc.QueryService<Whoami>()("kira/Whoami", {
 	staleTime: "1 hour",
 }) {}
 
-/** Joins the workspace under a name, then opens it afresh: every screen reads as a member. */
+/**
+ * Joins the workspace under a name. Who they are is read again, so the app takes the screen from
+ * the welcome as soon as the board reads them as a member, with no reload of the page between
+ * (Welcome.ts reads the rest of what the screens hold again).
+ */
 export class JoinWorkspace extends Command.Service<JoinWorkspace>()("kira/JoinWorkspace", {
 	args: { name: Schema.String, prefix: Schema.optional(Schema.String) },
 	success: Settled,
+	invalidates: () => [Whoami, GetMe],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
 			(client) =>
 				({ name, prefix }) =>
-					settledBy(
-						client
-							.Join(prefix === undefined ? { name } : { name, prefix })
-							.pipe(Effect.andThen(reload)),
-						(error) => refusalWords(error, "Couldn't reach the workspace. Try again."),
+					settledBy(client.Join(prefix === undefined ? { name } : { name, prefix }), (error) =>
+						refusalWords(error, "Couldn't reach the workspace. Try again."),
 					),
 		),
 	)

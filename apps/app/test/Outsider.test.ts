@@ -115,4 +115,26 @@ describe("the app for someone who has not joined", () => {
 			yield* page.expect(settings).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	// SEEN: Join reloaded the whole page, and for seconds it showed a bare shell with only the name
+	it("an invited person who joins goes from the join screen to the app, with no reload between", async () => {
+		const { board, layer } = world((board) => {
+			board.people.invite(ADA, person(BEA, 2))
+			board.people.join(ADA, "Ada", person(ADA, 3))
+			board.people.remove(BEA, person(ADA, 4))
+			board.people.invite(BEA, person(ADA, Date.now()))
+		})
+		// a reload is counted, not made: the page is to go on without one
+		const reload = vi.fn()
+		vi.stubGlobal("location", Object.assign(new URL("http://localhost/"), { reload }))
+		await Effect.gen(function* () {
+			const page = yield* opened("/")
+			yield* page.click(HtmlLocator.role("button", { name: "Join" }))
+			yield* TestHost.settle
+			yield* page.expect(home).toExist()
+			yield* page.expect(HtmlLocator.role("form", { name: "Join" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(reload.mock.calls.length, 0)
+		assert.strictEqual(board.people.get(BEA)?.name, "bea")
+	})
 })
