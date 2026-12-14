@@ -106,6 +106,30 @@ export const approvalLifeOf = (
 		: { _tag: "Settled", how: "expired", by: null, at: until, result: null }
 }
 
+/** The command a batch held as one question carries: every command in it waits together. */
+export const MANY_HELD = "act_many"
+
+/** The command an automation's step held for a yes carries. */
+export const STEP_HELD = "automation_step"
+
+/**
+ * Every command the board may hold for a person's yes: the door's makes and archives, a big
+ * undo, a coding session's start and words, a batch, and an automation's step. A card names
+ * each in plain words, and a test pins that it has words for every one.
+ */
+export const HOLDABLE = [
+	"IssueFile",
+	"IssueArchive",
+	"ProjectCreate",
+	"ProjectArchive",
+	"UndoSession",
+	"CodeStart",
+	"CodeSay",
+	MANY_HELD,
+	STEP_HELD,
+] as const
+export type Holdable = (typeof HOLDABLE)[number]
+
 /** A held command, as the door runs it after the yes. */
 export interface Held {
 	readonly command: string
