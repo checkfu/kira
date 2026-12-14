@@ -14,6 +14,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
+import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import { DatePicker, datePickerTrigger } from "./ui/uicontext/components/DatePicker.ts"
 import type { Day } from "@kira/board/Values"
@@ -221,6 +222,15 @@ export const dayPicker = <M>(
 	})
 }
 
+/**
+ * The mark a menu's "none" row carries: the one its trigger shows while the property is empty,
+ * where that is a glyph (a priority's three dots).
+ */
+const noneMark = <K extends string>(row: PickerRow<K>): Glyph | undefined =>
+	row.unset._tag === "Bars"
+		? { _tag: "Bars", level: 0, label: row.field.empty ?? row.empty }
+		: undefined
+
 export const PropertyPickers = <K extends string, M>(
 	h: Html.H<M>,
 	options: {
@@ -397,7 +407,12 @@ export const PropertyPickers = <K extends string, M>(
 											: `Change ${picking.field.label.toLowerCase()}…`,
 									items: items.map((item) => ({
 										...item,
-										glyph: picking?.field.options?.find((o) => o.value === item.value)?.glyph,
+										glyph:
+											item.value === NONE
+												? picking === undefined
+													? undefined
+													: noneMark(picking)
+												: picking?.field.options?.find((o) => o.value === item.value)?.glyph,
 									})),
 									none: NONE,
 									multi: picking?.values !== undefined,
