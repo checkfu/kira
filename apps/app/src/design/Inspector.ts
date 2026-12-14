@@ -159,6 +159,10 @@ const styles = stylex.create({
 	// a carried font's name, written in that font
 	inFont: (fontFamily: string) => ({ fontFamily }),
 	picker: { cursor: "pointer" },
+	// SEEN beside the fields: "Add gradient", "Add image fill" and "Add shadow" each filled the row with
+	// their words in its middle, loud bars in a column that starts everything at one edge. They sit
+	// at the start, as quiet as the button that opens the folded limits
+	add: { alignSelf: "flex-start", color: color.muted, paddingInline: 4 },
 })
 
 const SIDES = ["top", "right", "bottom", "left"] as const
@@ -782,7 +786,7 @@ export const Inspector = <M>(
 				now === "" &&
 				!locked &&
 				h.div.attrs(sx(styles.field, styles.wide)).children(
-					Button(h, { size: "sm", emphasis: "ghost" })
+					Button(h, { size: "sm", emphasis: "ghost", style: styles.add })
 						.on("click", to.styled(props, writeGradient(FIRST_GRADIENT)))
 						.children("Add gradient"),
 				)
@@ -964,7 +968,7 @@ export const Inspector = <M>(
 					)
 			}),
 			!locked &&
-				Button(h, { size: "sm", emphasis: "ghost" })
+				Button(h, { size: "sm", emphasis: "ghost", style: styles.add })
 					.on("click", to.styled(props, writeShadows([...read, FIRST_SHADOW])))
 					.children("Add shadow"),
 		)
@@ -983,7 +987,7 @@ export const Inspector = <M>(
 				!locked &&
 				h.div.attrs(sx(styles.field, styles.wide)).children(
 					h.label
-						.attrs(sx(...buttonStyle({ size: "sm", emphasis: "ghost" }), styles.picker))
+						.attrs(sx(...buttonStyle({ size: "sm", emphasis: "ghost" }), styles.picker, styles.add))
 						.children(
 							h.input
 								.key("fill")
