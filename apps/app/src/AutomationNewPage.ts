@@ -256,7 +256,8 @@ export const AutomationNewPage = Html.component({
 				h.label.attrs(sx(styles.section)).children(
 					h.span.attrs(sx(styles.heading)).children("Name"),
 					Input(h)
-						.attrs({ value: model.title, placeholder: UNTITLED })
+						.attrs({ placeholder: UNTITLED })
+						.value(model.title)
 						.on("input", ({ value }) => NewAutomationMessage.TypedTitle({ value })),
 				),
 				writing === null &&

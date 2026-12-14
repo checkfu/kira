@@ -6,7 +6,7 @@ import { Locator } from "effect/ui/testing"
 import { Refused } from "@kira/board/Refused"
 import { assert, describe, it } from "vitest"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
-import { nextWords, Tasks } from "../src/bots/Tasks.ts"
+import { scheduleWords, Tasks, whenWords } from "../src/bots/Tasks.ts"
 import { RemoveBotTask, RunBotTask } from "../src/Kira.ts"
 
 // What a bot does on its own, on its page: each task can be run now, and shows the times it ran.
@@ -35,6 +35,26 @@ const run = HtmlLocator.role("button", { name: "Run now: What is due?" })
 const history = HtmlLocator.role("button", { name: "History" })
 
 describe("a bot's tasks on its page", () => {
+	// SEEN: "Nothing yet" stood for seconds beside a bot that had some, while they were being read
+	it("says it has none only once that has been read", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+					s.expectMount(DialogFrame({}))
+						.expect(Locator.text("Reading…"))
+						.toExist()
+						.expect(Locator.text("Nothing yet.", { exact: false }))
+						.toBeAbsent()
+						.loaded("tasks", [])
+						.expect(Locator.text("Nothing yet.", { exact: false }))
+						.toExist()
+						.expect(Locator.text("Reading…"))
+						.toBeAbsent()
+				}),
+			),
+		)
+	})
+
 	it("runs one now when asked, and offers its history only once it has run", () => {
 		Effect.runSync(
 			Effect.scoped(
@@ -45,10 +65,18 @@ describe("a bot's tasks on its page", () => {
 						.toBeAbsent()
 						.click(run)
 						.expectExact(RunBotTask.make({ id: TASK }).pipe(asked))
-						// what the server says when it can't is shown
+						// SEEN: the button said nothing for half a minute while the chat was started. It
+						// says so until the answer, and is not pressed twice
+						.expect(run)
+						.toHaveText("Starting…")
+						.expect(run)
+						.toBeDisabled()
+						// what the server says when it can't is shown, and it can be asked again
 						.fail(RunBotTask, new Refused({ tag: "BadInput", message: "Max is paused." }))
 						.expect(Locator.text("Max is paused."))
 						.toExist()
+						.expect(run)
+						.toHaveText("Run now")
 				}),
 			),
 		)
@@ -97,18 +125,28 @@ describe("a bot's tasks on its page", () => {
 	})
 })
 
-describe("when a task next runs", () => {
-	// Mon 14 Dec 2026, 13:00 UTC: 8 AM in New York, 5 AM in Los Angeles
-	const at = Date.UTC(2026, 11, 14, 13, 0)
+describe("a moment on a task's row", () => {
+	// Mon 14 Dec 2026, 13:00 UTC
+	const now = Date.UTC(2026, 11, 14, 13, 0)
+	const hour = 3_600_000
 
-	it("is said in the task's own zone, naming it", () => {
-		const words = nextWords(at, "America/New_York")
-		assert.include(words, "08:00")
-		assert.include(words, "EST")
-		assert.include(nextWords(at, "America/Los_Angeles"), "05:00")
+	// SEEN: on a Monday, a run due that night read "next Mon"
+	it("names the day when it is near: today, tomorrow, yesterday", () => {
+		assert.strictEqual(whenWords(now + 8 * hour, now, "UTC"), "today, 9:00 PM")
+		assert.strictEqual(whenWords(now + 20 * hour, now, "UTC"), "tomorrow, 9:00 AM")
+		assert.strictEqual(whenWords(now - 24 * hour, now, "UTC"), "yesterday, 1:00 PM")
 	})
 
-	it("falls back to the reader's zone, named, for a zone it doesn't know", () => {
-		assert.match(nextWords(at, "Not/AZone"), /\d{2}:\d{2}/u)
+	it("says the day and date past that, in the same form", () => {
+		assert.strictEqual(whenWords(now + 7 * 24 * hour, now, "UTC"), "Mon, Dec 21, 1:00 PM")
+	})
+
+	it("takes its day from the zone it is read in", () => {
+		// 13:00 UTC Monday is still Monday in Tokyo (22:00); nine hours on is Tuesday there
+		assert.strictEqual(whenWords(now + 3 * hour, now, "Asia/Tokyo"), "tomorrow, 1:00 AM")
+	})
+
+	it("says a schedule's hour the same way", () => {
+		assert.strictEqual(scheduleWords("0 9 * * 1-5"), "Weekdays at 9:00 AM")
 	})
 })

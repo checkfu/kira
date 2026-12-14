@@ -297,7 +297,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			if (model === undefined) {
 				return yield* new CheckfuError({
 					status: 400,
-					message: "The host lists no model to run on.",
+					message: "The agent service lists no model to run on.",
 				})
 			}
 			// what the project names must still be on the host: never another in its place

@@ -209,7 +209,10 @@ describe("tending bots that live in Kira", () => {
 			yield* tend
 			yield* land
 			const bot = board.hosted.get(MAX)
-			assert.deepStrictEqual([bot?.state, bot?.failure], ["failed", "The host answered: bad model"])
+			assert.deepStrictEqual(
+				[bot?.state, bot?.failure],
+				["failed", "The agent service answered: bad model"],
+			)
 			yield* tend
 			yield* land
 			assert.strictEqual(keys.length, 1)
@@ -319,7 +322,7 @@ describe("tending a bot its person shares", () => {
 				yield* land
 				assert.strictEqual(
 					board.hosted.chat("chat_0123456789ab")?.failure,
-					"The host answered: no room",
+					"The agent service answered: no room",
 				)
 				// not asked again on every change
 				yield* tend

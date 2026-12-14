@@ -834,7 +834,7 @@ describe("A hosted session's page", () => {
 			yield* page
 				.expect(
 					Locator.text(
-						"Something a bot said to this session just now was not sent: the host did not take it within an hour, or the session could no longer hear it.",
+						"Something a bot said to this session just now was not sent: the agent service did not take it within an hour, or the session could no longer hear it.",
 					),
 				)
 				.toExist()
@@ -1771,7 +1771,9 @@ describe("a session the host cannot say more of", () => {
 				.expect(reading)
 				.toBeAbsent()
 				.expect(
-					Locator.text("This session failed: it stopped running on the host before it finished."),
+					Locator.text(
+						"This session failed: it stopped running on the agent service before it finished.",
+					),
 				)
 				.toExist()
 		})
@@ -1815,7 +1817,7 @@ describe("a session the host cannot say more of", () => {
 
 	it("blames the host, not the model or the keys, for a start the host was not reached for", () => {
 		driven(unreachable, (s) => {
-			s.expect(Locator.text("The agents' host could not be reached. Try again in a moment."))
+			s.expect(Locator.text("The agent service could not be reached. Try again in a moment."))
 				.toExist()
 				.expect(Locator.text("The model may not be available to your keys."))
 				.toBeAbsent()
@@ -1854,7 +1856,7 @@ describe("a session the host cannot say more of", () => {
 		if (session === undefined) {
 			throw new Error("The session was not made.")
 		}
-		const words = "The agents' host could not be reached. Try again in a moment."
+		const words = "The agent service could not be reached. Try again in a moment."
 		driven(unreachable, (s) => {
 			s.expect(Locator.text(words))
 				.toExist()

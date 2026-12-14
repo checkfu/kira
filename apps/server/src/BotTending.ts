@@ -17,17 +17,17 @@ const ASK_FOR = Duration.seconds(45)
 /** What the host answered, in words its person can read. */
 const failureOf = (error: { readonly _tag: string; readonly message?: string }) =>
 	error._tag === "CheckfuError"
-		? `The host answered: ${error.message ?? "an error"}`
+		? `The agent service answered: ${error.message ?? "an error"}`
 		: error._tag === "TimeoutError"
-			? "The host didn't answer in time."
-			: "The host couldn't be reached."
+			? "The agent service didn't answer in time."
+			: "The agent service couldn't be reached."
 
 /** What a bot, or a teammate's key to one, says when Kira can't tell where its door is. */
 const NO_DOOR =
-	"Kira couldn't tell where its door is, so the bot has no way back in. Make it from the deployed app."
+	"Kira doesn't know its own web address here, so the bot would have no way to reach it. Make the bot from the deployed app."
 
 /** What its person is told when the host's answer could not be kept: a fault of Kira's, not the host's. */
-export const UNKEPT = "Kira couldn't keep what the host answered. Try again."
+export const UNKEPT = "Kira couldn't keep what the agent service answered. Try again."
 
 /**
  * A job that died: the host may have done its part while the board threw on keeping it. That

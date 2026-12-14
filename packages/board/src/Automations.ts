@@ -2971,7 +2971,7 @@ export const makeAutomations = (
 					automationsActor(at),
 					`unsendable:${id}:${at}`,
 				)
-				const why = `Checkfu cannot run it: ${problems.map((problem) => `${problem.step}: ${problem.why}`).join(" ")}`
+				const why = `The agent service cannot run it: ${problems.map((problem) => `${problem.step}: ${problem.why}`).join(" ")}`
 				stopQueued(id, why, at)
 				told(id, "automation_off", `It turned itself off. ${why}`, `off:${id}:${at}`, at)
 			}),

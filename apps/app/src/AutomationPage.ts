@@ -943,7 +943,7 @@ export const AutomationPage = Html.component({
 						: latest === undefined
 							? EmptyState(h, {
 									title: "No draft yet",
-									hint: "A bot saves one through the door, or write one here. Nothing runs until a person turns a version on.",
+									hint: "A bot can save one, or write one here. Nothing runs until a person turns a version on.",
 									density: "comfortable",
 									actions: Button(h, { size: "sm" }).on("click", opened).children("Write a draft"),
 								})
@@ -1189,11 +1189,9 @@ export const AutomationPage = Html.component({
 															"Anything sent to its address starts a run, marked outside. A new address replaces the one before, which keeps working ten minutes.",
 														)
 												: h.div.children(
-														Input(h).attrs({
-															"aria-label": "Webhook address",
-															readonly: "",
-															value: model.address,
-														}),
+														Input(h)
+															.attrs({ "aria-label": "Webhook address", readonly: "" })
+															.value(model.address),
 														h.p
 															.attrs(sx(styles.summary))
 															.children(

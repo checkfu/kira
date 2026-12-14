@@ -23,7 +23,8 @@ import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
-import { part } from "./parts.ts"
+import { nowOf, nowSource } from "../Now.ts"
+import { notRead, part } from "./parts.ts"
 
 // What a bot does on its own, on a schedule: each time comes round, a new chat starts with the
 // task's words, and its person hears the answer in their inbox. Set here, or by asking the bot.
@@ -51,27 +52,42 @@ export const scheduleWords = (cron: string) => {
 		return cron
 	}
 	const [, minute = "0", hour = "0", days = "*"] = found
-	const at = `${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`
+	// the hour as the row's other times say theirs: "9:00 AM"
+	const at = new Date(Date.UTC(2000, 0, 1, Number(hour), Number(minute))).toLocaleTimeString([], {
+		hour: "numeric",
+		minute: "2-digit",
+		timeZone: "UTC",
+	})
 	return `${DAYS.find((each) => each.value === days)?.label ?? days} at ${at}`
 }
 
-/**
- * When a task next runs, in its own time zone and saying which, as its schedule beside it is:
- * "Mon, 08:00 AM EST". A zone the browser doesn't know falls back to the reader's own, named.
- */
-export const nextWords = (at: number, timeZone: string) => {
-	const shown = {
-		weekday: "short",
-		hour: "2-digit",
-		minute: "2-digit",
-		timeZoneName: "short",
-	} as const
-	try {
-		return new Date(at).toLocaleString([], { ...shown, timeZone })
-	} catch {
-		return new Date(at).toLocaleString([], shown)
-	}
+/** The day a moment falls on in a zone, as a count of days, to tell today from tomorrow. */
+const dayIn = (at: number, timeZone: string | undefined) => {
+	const [year = 0, month = 1, day = 1] = new Date(at)
+		.toLocaleDateString("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone })
+		.split("-")
+		.map(Number)
+	return Math.round(Date.UTC(year, month - 1, day) / 86_400_000)
 }
+
+/**
+ * A moment on a task's row, in the reader's own zone and one form wherever the row says one:
+ * "today, 9:00 PM", "tomorrow, 9:00 AM", "yesterday, 9:00 AM", else "Mon, Dec 21, 9:00 AM". The
+ * day is named when it is near: "next Mon" on a Monday said next week of a run due that night.
+ * (`timeZone` is the reader's unless a test says another.)
+ */
+export const whenWords = (at: number, now: number, timeZone?: string) => {
+	const time = new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", timeZone })
+	const days = dayIn(at, timeZone) - dayIn(now, timeZone)
+	const near = days === 0 ? "today" : days === 1 ? "tomorrow" : days === -1 ? "yesterday" : null
+	return near === null
+		? `${new Date(at).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", timeZone })}, ${time}`
+		: `${near}, ${time}`
+}
+
+/** A task's schedule is in its own zone, named beside it: whether that is the reader's zone. */
+const readersZone = (timeZone: string) =>
+	Intl.DateTimeFormat().resolvedOptions().timeZone === timeZone
 
 /** Words cut to a length, with an ellipsis where they were cut. */
 const cut = (words: string, most: number) =>
@@ -95,6 +111,8 @@ const TasksMessage = UiSchema.TaggedEnum({
 	ClickedRun: { id: Schema.String },
 	ClickedHistory: { id: Schema.String },
 	Settled: { reason: Schema.NullOr(Schema.String) },
+	/** a run asked for by hand was answered: started, or not, with why */
+	Ran: { reason: Schema.NullOr(Schema.String) },
 	Added: { reason: Schema.NullOr(Schema.String) },
 })
 
@@ -167,6 +185,7 @@ const runWords = (state: TaskRunState): string => {
 /** The latest times one task ran, each a link to the chat it started. */
 const TaskRuns = Html.component({
 	name: "BotTaskRuns",
+	reads: { now: nowSource },
 	props: Schema.Struct({ task: Schema.String }),
 	model: Schema.Struct({}),
 	message: Schema.Never,
@@ -194,15 +213,9 @@ const TaskRuns = Html.component({
 							.key(run.chat)
 							.attrs(sx(part.hint))
 							.children(
-								h.a.attrs({ href: botChatHref(run.chat) }).children(
-									new Date(run.at).toLocaleString([], {
-										weekday: "short",
-										month: "short",
-										day: "numeric",
-										hour: "2-digit",
-										minute: "2-digit",
-									}),
-								),
+								h.a
+									.attrs({ href: botChatHref(run.chat) })
+									.children(whenWords(run.at, nowOf(h) ?? run.at)),
 								` · ${runWords(run.state)}`,
 							),
 					),
@@ -214,6 +227,7 @@ const TaskRuns = Html.component({
 /** One bot's tasks, and a form to set another. */
 export const Tasks = Html.component({
 	name: "BotTasks",
+	reads: { now: nowSource },
 	props: Schema.Struct({
 		bot: Schema.String,
 		name: Schema.String,
@@ -230,6 +244,8 @@ export const Tasks = Html.component({
 		open: Schema.NullOr(Schema.String),
 		/** the task whose removal is being asked about, if any */
 		removing: Schema.NullOr(Schema.String),
+		/** the task a run was asked for by hand and not yet answered: starting its chat takes a while */
+		starting: Schema.NullOr(Schema.String),
 	}),
 	message: TasksMessage,
 	queries: { tasks: { query: BotTasks, args: ({ props }) => ({ bot: props.bot }) } },
@@ -241,6 +257,7 @@ export const Tasks = Html.component({
 		asked: IDLE,
 		open: null,
 		removing: null,
+		starting: null,
 	}),
 	update: ($, message) => {
 		const settled = settledAs((reason) => TasksMessage.Settled({ reason }))
@@ -279,13 +296,18 @@ export const Tasks = Html.component({
 						)
 			},
 			// its history opens with it, so the run just asked for is seen starting
+			// one at a time: the button says it is starting until the answer, so it is not asked twice
 			ClickedRun: ({ id }) =>
-				$.evolve({ asked: withoutFailure($.model.asked), open: id }).run(
-					RunBotTask.make({ id }).pipe(settled),
-				),
+				$.model.starting !== null
+					? $.model
+					: $.evolve({ asked: withoutFailure($.model.asked), open: id, starting: id }).run(
+							RunBotTask.make({ id }).pipe(settledAs((reason) => TasksMessage.Ran({ reason }))),
+						),
 			ClickedHistory: ({ id }) => $.evolve({ open: (open) => (open === id ? null : id) }),
 			// a failure is said; a thing that happened takes down none but its own
 			Settled: ({ reason }) => (reason === null ? $.model : $.evolve({ asked: ended(reason) })),
+			Ran: ({ reason }) =>
+				$.evolve({ starting: null, asked: reason === null ? $.model.asked : ended(reason) }),
 		})
 	},
 	view: (h, model) => {
@@ -294,68 +316,76 @@ export const Tasks = Html.component({
 			AsyncResult.value(h.queries.tasks),
 			() => [],
 		)
+		const unread = notRead(h, h.queries.tasks)
 		return h.div.children(
-			tasks.length === 0
-				? h.p
-						.attrs(sx(part.hint))
-						.children(
-							`Nothing yet. Set ${h.props.name} something to do on its own, or ask it in a chat ("every Monday at nine, tell me what's stuck").`,
-						)
-				: h.ul.attrs(sx(styles.list)).children(
-						tasks.map((task) =>
-							h.li
-								.key(task.id)
-								.attrs(sx(styles.task))
-								.children(
-									h.div
-										.attrs(sx(styles.words))
-										.children(
-											h.span.attrs(sx(styles.prompt)).children(task.prompt),
-											h.span
-												.attrs(sx(part.hint))
-												.children(
-													`${scheduleWords(task.cron)} (${task.timezone})`,
-													task.paused
-														? " · paused"
-														: h.props.botPaused === true
-															? ` · waits while ${h.props.name} is paused`
-															: task.nextAt === null
-																? ""
-																: ` · next ${nextWords(task.nextAt, task.timezone)}`,
-													task.runs > 0
-														? ` · ran ${task.runs} ${task.runs === 1 ? "time" : "times"}`
-														: "",
-												),
-										),
-									h.div.attrs(sx(styles.buttons)).children(
-										task.runs > 0 &&
+			unread !== null
+				? unread
+				: tasks.length === 0
+					? h.p
+							.attrs(sx(part.hint))
+							.children(
+								`Nothing yet. Set ${h.props.name} something to do on its own, or ask it in a chat ("every Monday at nine, tell me what's stuck").`,
+							)
+					: h.ul.attrs(sx(styles.list)).children(
+							tasks.map((task) =>
+								h.li
+									.key(task.id)
+									.attrs(sx(styles.task))
+									.children(
+										h.div
+											.attrs(sx(styles.words))
+											.children(
+												h.span.attrs(sx(styles.prompt)).children(task.prompt),
+												h.span
+													.attrs(sx(part.hint))
+													.children(
+														`${scheduleWords(task.cron)} (${task.timezone})`,
+														task.paused
+															? " · paused"
+															: h.props.botPaused === true
+																? ` · waits while ${h.props.name} is paused`
+																: task.nextAt === null
+																	? ""
+																	: ` · next ${whenWords(task.nextAt, nowOf(h) ?? task.nextAt)}${readersZone(task.timezone) ? "" : " your time"}`,
+														task.runs > 0
+															? ` · ran ${task.runs} ${task.runs === 1 ? "time" : "times"}`
+															: "",
+													),
+											),
+										h.div.attrs(sx(styles.buttons)).children(
+											task.runs > 0 &&
+												Button(h, { size: "sm", emphasis: "ghost" })
+													.attrs({ "aria-expanded": model.open === task.id ? "true" : "false" })
+													.on("click", TasksMessage.ClickedHistory({ id: task.id }))
+													.children(model.open === task.id ? "Hide history" : "History"),
 											Button(h, { size: "sm", emphasis: "ghost" })
-												.attrs({ "aria-expanded": model.open === task.id ? "true" : "false" })
-												.on("click", TasksMessage.ClickedHistory({ id: task.id }))
-												.children(model.open === task.id ? "Hide history" : "History"),
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.attrs({
-												"aria-label": `Run now: ${task.prompt}`,
-												// a paused bot answers nothing: said, not offered
-												disabled: h.props.botPaused === true ? "" : undefined,
-												title:
-													h.props.botPaused === true ? `${h.props.name} is paused.` : undefined,
-											})
-											.on("click", TasksMessage.ClickedRun({ id: task.id }))
-											.children("Run now"),
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.on("click", TasksMessage.ClickedPause({ id: task.id, paused: !task.paused }))
-											.children(task.paused ? "Resume" : "Pause"),
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.attrs({ "aria-label": `Remove the task: ${task.prompt}` })
-											.on("click", TasksMessage.ClickedRemove({ id: task.id }))
-											.children("Remove"),
+												.attrs({
+													"aria-label": `Run now: ${task.prompt}`,
+													// a paused bot answers nothing: said, not offered
+													disabled:
+														h.props.botPaused === true || model.starting !== null ? "" : undefined,
+													"aria-busy": model.starting === task.id ? "true" : undefined,
+													title:
+														h.props.botPaused === true ? `${h.props.name} is paused.` : undefined,
+												})
+												.on("click", TasksMessage.ClickedRun({ id: task.id }))
+												.children(model.starting === task.id ? "Starting…" : "Run now"),
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.on(
+													"click",
+													TasksMessage.ClickedPause({ id: task.id, paused: !task.paused }),
+												)
+												.children(task.paused ? "Resume" : "Pause"),
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.attrs({ "aria-label": `Remove the task: ${task.prompt}` })
+												.on("click", TasksMessage.ClickedRemove({ id: task.id }))
+												.children("Remove"),
+										),
+										model.open === task.id &&
+											TaskRuns(h, { key: `runs:${task.id}`, props: { task: task.id } }),
 									),
-									model.open === task.id &&
-										TaskRuns(h, { key: `runs:${task.id}`, props: { task: task.id } }),
-								),
+							),
 						),
-					),
 			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 			ConfirmDialog(h, {
 				key: "remove-task",

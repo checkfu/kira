@@ -286,6 +286,36 @@ describe("a table's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says a refused field in the form itself, which stays open with the name as typed", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			const form = HtmlLocator.role("dialog", { name: "Add a field" })
+			yield* page.click(HtmlLocator.role("button", { name: "Add a field" }))
+			yield* page.type(HtmlLocator.label("Field name"), "Points")
+			// the table is archived by someone else while the form is open: the board refuses
+			board.tables.edit("t1", "archived", false, true, person(BEA, 9), "k-arch")
+			yield* page.click(Locator.inside(form, HtmlLocator.role("button", { name: "Add field" })))
+			yield* TestHost.settle
+			// nothing was added; the form is still open and says why, with the name kept
+			assert.lengthOf(board.tables.get("t1")?.fields ?? [], 2)
+			yield* page.expect(HtmlLocator.label("Field name")).toHaveValue("Points")
+			yield* page.expect(Locator.inside(form, HtmlLocator.role("alert"))).toExist()
+			// and it is said once, not again on the page behind the form
+			yield* page.expect(HtmlLocator.role("alert")).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("takes no longer a field name than the board holds", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Add a field" }))
+			yield* page.expect(HtmlLocator.label("Field name")).toHaveAttribute("maxlength", "100")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("renames a field in a form with a name and nothing else, and shuts it on Cancel", async () => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {

@@ -39,7 +39,7 @@ import { FormField, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
-import { part, HOST_UNREACHABLE_BOTS } from "./parts.ts"
+import { part, HOST_UNREACHABLE_BOTS, notRead } from "./parts.ts"
 import { Tasks } from "./Tasks.ts"
 import { Watches } from "./Watches.ts"
 import { HoldForNewChat } from "./Chat.ts"
@@ -414,7 +414,7 @@ export const BotHome = Html.component({
 					!teammate &&
 					InlineNotice(h, {
 						tone: "danger",
-						text: bot.failure ?? "The agents host couldn't make this bot.",
+						text: bot.failure ?? "The agent service couldn't make this bot.",
 						action: Button(h, { size: "sm" })
 							.on("click", BotMessage.ClickedRetry())
 							.children("Try again"),
@@ -477,25 +477,27 @@ export const BotHome = Html.component({
 						h.p
 							.attrs({ role: "note", "aria-label": `What ${bot.name} has used`, ...sx(part.hint) })
 							.children(usedWords(chats)),
-					chats.length === 0
-						? h.p.attrs(sx(part.empty)).children(`No chats with ${bot.name} yet.`)
-						: h.ul.attrs(sx(part.list)).children(
-								chats.map((chat) =>
-									h.li.key(chat.id).children(
-										h.a.attrs({ href: botChatHref(chat.id), ...sx(part.row) }).children(
-											h.span.attrs(sx(part.rowText)).children(
-												h.span.attrs(sx(part.label)).children(chat.title),
-												// how it stands and when it last moved: the newest is first
-												h.span
-													.attrs(sx(part.hint))
-													.children(
-														`${chatState(chat)} · ${ago(chat.updatedAt, nowOf(h))}${chat.tokens > 0 ? ` · ${formatTokenCount(chat.tokens)} tokens` : ""}`,
-													),
+					// "No chats yet" only once the read says so: while it is being read, that is not known
+					notRead(h, h.queries.chats) ??
+						(chats.length === 0
+							? h.p.attrs(sx(part.empty)).children(`No chats with ${bot.name} yet.`)
+							: h.ul.attrs(sx(part.list)).children(
+									chats.map((chat) =>
+										h.li.key(chat.id).children(
+											h.a.attrs({ href: botChatHref(chat.id), ...sx(part.row) }).children(
+												h.span.attrs(sx(part.rowText)).children(
+													h.span.attrs(sx(part.label)).children(chat.title),
+													// how it stands and when it last moved: the newest is first
+													h.span
+														.attrs(sx(part.hint))
+														.children(
+															`${chatState(chat)} · ${ago(chat.updatedAt, nowOf(h))}${chat.tokens > 0 ? ` · ${formatTokenCount(chat.tokens)} tokens` : ""}`,
+														),
+												),
 											),
 										),
 									),
-								),
-							),
+								)),
 				),
 				!teammate &&
 					h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(

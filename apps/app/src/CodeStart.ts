@@ -25,7 +25,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { font, color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 /** Said wherever something waits on the agents' host and its read failed: one is set up, and did not answer. */
-export const HOST_UNREACHED = "The agents' host could not be reached"
+export const HOST_UNREACHED = "The agent service could not be reached"
 
 /** How long a page says its bot or automation was made again on its host. */
 export const REMADE_SAID_FOR = 7 * 24 * 60 * 60 * 1000
@@ -37,7 +37,7 @@ export const REMADE_SAID_FOR = 7 * 24 * 60 * 60 * 1000
 export const remadeWords = (at: number, now: number | null): string => {
 	const when = ago(at, now)
 	// said for its person, who never set up a host: what happened to theirs, and what it means
-	return `Kira set it up again${when === "" ? "" : ` ${when}`}, because the service that runs it was replaced. Its chats and runs from before stay here to read.`
+	return `Kira set it up again${when === "" ? "" : ` ${when}`}, because the agent service was replaced. Its chats and runs from before stay here to read.`
 }
 
 // Starting a session: what to ask, in which project, and where it runs: on the agents' host,
@@ -114,7 +114,7 @@ const pickers = <M>(
 			Menu(h, {
 				key: "where",
 				props: {
-					label: options.machine?.name ?? "Agents' host",
+					label: options.machine?.name ?? "Agent service",
 					title: "Runs on",
 					emphasis: "ghost",
 					size: "sm",
@@ -132,7 +132,7 @@ const pickers = <M>(
 									: [
 											{
 												value: HOST,
-												label: "Agents' host",
+												label: "Agent service",
 												description: "In the cloud, on the workspace's models",
 											},
 										]),
@@ -380,8 +380,8 @@ export const StartSession = Html.component({
 										outcome: refused(
 											request,
 											issue === null
-												? "A session that carries one on runs on the agents' host, and none is set up here."
-												: "A session from an issue runs on the agents' host, and none is set up here.",
+												? "A session that carries one on runs on the agent service, and none is set up here."
+												: "A session from an issue runs on the agent service, and none is set up here.",
 										),
 									})
 							: $.evolve({ outcome: pending(request) }).run(
@@ -473,7 +473,7 @@ export const StartSession = Html.component({
 						h.p
 							.attrs(sx(styles.note))
 							.children(
-								"Or set up the agents' host for the whole workspace: whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again. The README says how.",
+								"Or set up the agent service for the whole workspace: whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again. The README says how.",
 							),
 					)
 			}
@@ -486,8 +486,8 @@ export const StartSession = Html.component({
 					.attrs({ role: "status", ...sx(styles.note) })
 					.children(
 						AsyncResult.isFailure(h.queries.models)
-							? `${what} runs on the agents' host, and it could not be reached. Reload to try again.`
-							: `${what} runs on the agents' host, and none is set up here.`,
+							? `${what} runs on the agent service, and it could not be reached. Reload to try again.`
+							: `${what} runs on the agent service, and none is set up here.`,
 					)
 			}
 			return h.div.children(
