@@ -1189,11 +1189,9 @@ export const AutomationPage = Html.component({
 															"Anything sent to its address starts a run, marked outside. A new address replaces the one before, which keeps working ten minutes.",
 														)
 												: h.div.children(
-														Input(h).attrs({
-															"aria-label": "Webhook address",
-															readonly: "",
-															value: model.address,
-														}),
+														Input(h)
+															.attrs({ "aria-label": "Webhook address", readonly: "" })
+															.value(model.address),
 														h.p
 															.attrs(sx(styles.summary))
 															.children(
