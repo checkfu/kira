@@ -38,7 +38,7 @@ export const BotsPage = Html.component({
 }).make({
 	init: () => ({}),
 	// a screen with reads of its own names itself
-	head: ({ props }) => (props.shows._tag === "Connected" ? [Head.title("Connected bots")] : []),
+	head: ({ props }) => (props.shows._tag === "Connected" ? [Head.title("Connected apps")] : []),
 	update: ($) => $.model,
 	view: (h) => {
 		const shows = h.props.shows
@@ -52,7 +52,7 @@ export const BotsPage = Html.component({
 			case "Connected":
 				return Page(
 					h,
-					{ trail: [{ label: "Connected" }] },
+					{ trail: [{ label: "Connected apps" }] },
 					PageColumn(
 						h,
 						{ style: part.body },

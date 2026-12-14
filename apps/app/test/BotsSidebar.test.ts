@@ -67,7 +67,7 @@ describe("the Bots sidebar", () => {
 			// no bot is open: no bot's sessions are listed
 			yield* page.expect(HtmlLocator.role("list", { name: "Sessions with Max" })).toHaveCount(0)
 			yield* page
-				.expect(HtmlLocator.role("link", { name: "New bot" }))
+				.expect(HtmlLocator.role("link", { name: "Your bots" }))
 				.toHaveAttribute("aria-current", "page")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
