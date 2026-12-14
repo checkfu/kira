@@ -22,6 +22,7 @@ import {
 	storedAs,
 	textStylesOf,
 	tokensOf,
+	PNG_COPIED,
 	SAVES,
 	saveOf,
 	TOOL_KEYS,
@@ -58,6 +59,7 @@ import {
 	Bots,
 	Canvas,
 	CanvasVersions,
+	CopyLayerPng,
 	ExportLayer,
 	GetMe,
 	GroupLayers,
@@ -1004,6 +1006,18 @@ const DesignPageMade = Html.component({
 						sizing: null,
 					})
 		}
+		// the selected layer at the size it is drawn at, whatever the zoom; none before it is drawn
+		const pictured = () => {
+			const { box, camera } = $.model
+			return selected === undefined || box === null
+				? undefined
+				: {
+						html: layerHtml(engineCanvas(canvas), selected.id, true),
+						width: box.width / camera.zoom,
+						height: box.height / camera.zoom,
+						fonts: fontsOf(canvas).map(({ family, file }) => ({ family, file })),
+					}
+		}
 		return DesignPageMessage.match(message, {
 			Pasted: ({ html, near }) => {
 				// into what is selected, else into the frame in view: a page itself takes only frames
@@ -1024,21 +1038,33 @@ const DesignPageMade = Html.component({
 					? paste({ page: page?.id ?? "" }, html)
 					: $.evolve({ error: NO_FRAME })
 			},
-			// at the size it is drawn at, whatever the zoom
 			ClickedExport: ({ as, scale }) => {
-				const { box, camera } = $.model
-				return selected === undefined || box === null
+				const picture = pictured()
+				return selected === undefined || picture === undefined
 					? $.model
 					: $.evolve({ error: null }).run(
 							ExportLayer.make({
+								...picture,
 								name: selected.name === "" ? "layer" : selected.name,
-								html: layerHtml(engineCanvas(canvas), selected.id, true),
-								width: box.width / camera.zoom,
-								height: box.height / camera.zoom,
 								as,
 								scale,
-								fonts: fontsOf(canvas).map(({ family, file }) => ({ family, file })),
 							}).pipe(Command.map((saved) => DesignPageMessage.Exported({ saved }))),
+						)
+			},
+			// said as a copy of its HTML is: in a toast, with why when the browser would not
+			ClickedCopyPng: () => {
+				const picture = pictured()
+				return picture === undefined
+					? $.model
+					: $.run(
+							CopyLayerPng.make(picture).pipe(
+								Command.map((how) =>
+									DesignPageMessage.CopySettled({
+										title: PNG_COPIED[how],
+										copied: how === "copied",
+									}),
+								),
+							),
 						)
 			},
 			// its pictures go with it: read here, so the page pasted into need not reach this site
@@ -2499,6 +2525,12 @@ const DesignPageMade = Html.component({
 											{ _tag: "Separator" as const },
 										]),
 								{ _tag: "Item" as const, value: "react", label: "Copy as React" },
+								{
+									_tag: "Item" as const,
+									value: "copy-png",
+									label: "Copy as PNG",
+									disabled: model.box === null,
+								},
 								...SAVES.map(({ value, label }) => ({
 									_tag: "Item" as const,
 									value,
@@ -2513,11 +2545,13 @@ const DesignPageMade = Html.component({
 									? DesignPageMessage.ClickedDuplicate()
 									: value === "react"
 										? DesignPageMessage.ClickedCopyReact()
-										: value === "forward" || value === "back"
-											? DesignPageMessage.ClickedOrder({
-													direction: value === "forward" ? 1 : -1,
-												})
-											: exportOf(value),
+										: value === "copy-png"
+											? DesignPageMessage.ClickedCopyPng()
+											: value === "forward" || value === "back"
+												? DesignPageMessage.ClickedOrder({
+														direction: value === "forward" ? 1 : -1,
+													})
+												: exportOf(value),
 						}),
 					}),
 			])

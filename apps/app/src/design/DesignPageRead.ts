@@ -6,6 +6,7 @@ import { Command } from "effect/ui"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { AttachFiles, failureText } from "../Kira.ts"
+import type { PictureCopied } from "../Kira.ts"
 import { designsHref, docHref, issueHref, projectHref } from "../routes.ts"
 import { issueKey } from "../Issue.ts"
 import type { Camera } from "../ui/uicontext/components/canvas/Camera.ts"
@@ -300,6 +301,14 @@ export const SAVES = [
 	{ value: "svg", label: "Save as SVG", as: "svg", scale: 1 },
 	{ value: "html", label: "Save as HTML", as: "html", scale: 1 },
 ] as const
+
+/** What the page says once the layer's picture is on the clipboard, or why it is not. */
+export const PNG_COPIED: Readonly<Record<typeof PictureCopied.Type, string>> = {
+	copied: "Copied as PNG",
+	unsupported: "Couldn't copy: this browser can't put a picture on the clipboard",
+	refused: "Couldn't copy: the browser didn't allow the clipboard",
+	undrawn: "Couldn't copy: the layer couldn't be drawn as a picture",
+}
 
 /** The save a menu's pick names, if it names one. */
 export const saveOf = (value: string) => SAVES.find((each) => each.value === value)

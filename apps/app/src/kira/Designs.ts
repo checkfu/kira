@@ -14,6 +14,7 @@ import { HttpClient, HttpClientResponse } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
 import { heldWithin, pageOf, pictureOf, storedIn } from "../design/Export.ts"
 import { fontsIn } from "../design/Fonts.ts"
+import { copyExport } from "../ui/uicontext/components/canvas/ExportFile.ts"
 import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
 
 // A design file's canvas. The file itself is a doc of kind "design": it is listed, made,
@@ -328,6 +329,42 @@ const asPng = (picture: string, width: number, height: number, scale: number) =>
 	})
 
 /**
+ * What a layer's HTML draws from this site, read as data so a picture or a page of it fetches
+ * nothing: the stored files it shows, and those of the design's fonts it names. A stored file
+ * that cannot be read is left out.
+ */
+const carriedBy = (
+	http: HttpClient.HttpClient,
+	html: string,
+	fonts: ReadonlyArray<{ readonly family: string; readonly file: string }>,
+) => {
+	const dataOf = (src: string) =>
+		http.get(src).pipe(
+			Effect.flatMap(HttpClientResponse.filterStatusOk),
+			Effect.flatMap((got) =>
+				Effect.map(got.arrayBuffer, (bytes): ReadonlyArray<string> => [
+					asDataUrl(
+						got.headers["content-type"] ?? "application/octet-stream",
+						new Uint8Array(bytes),
+					),
+				]),
+			),
+			Effect.orElseSucceed((): ReadonlyArray<string> => []),
+		)
+	return Effect.gen(function* () {
+		const read = yield* Effect.forEach(storedIn(html), (src) =>
+			Effect.map(dataOf(src), (data) => data.map((each) => [src, each] as const)),
+		)
+		const held = yield* Effect.forEach(fontsIn(html, fonts), (font) =>
+			Effect.map(dataOf(font.file), (data) =>
+				data.map((each) => ({ family: font.family, data: each })),
+			),
+		)
+		return { files: read.flat(), faces: held.flat() }
+	})
+}
+
+/**
  * Saves a layer as a file: its HTML at its drawn size as an SVG or a PNG picture, or as a page
  * of HTML and CSS of its own. The stored pictures it draws and the fonts it names are read here
  * first, since neither a picture nor the page fetches anything. Answers whether it was saved.
@@ -349,36 +386,15 @@ export class ExportLayer extends Command.Service<ExportLayer>()("kira/ExportLaye
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(HttpClient.HttpClient, (http) => {
-			// a stored file that cannot be read is left out of the picture
-			const dataOf = (src: string) =>
-				http.get(src).pipe(
-					Effect.flatMap(HttpClientResponse.filterStatusOk),
-					Effect.flatMap((got) =>
-						Effect.map(got.arrayBuffer, (bytes): ReadonlyArray<string> => [
-							asDataUrl(
-								got.headers["content-type"] ?? "application/octet-stream",
-								new Uint8Array(bytes),
-							),
-						]),
-					),
-					Effect.orElseSucceed((): ReadonlyArray<string> => []),
-				)
 			return ({ name, html, width, height, as, fonts, scale = 2 }) =>
 				Effect.gen(function* () {
-					const read = yield* Effect.forEach(storedIn(html), (src) =>
-						Effect.map(dataOf(src), (data) => data.map((each) => [src, each] as const)),
-					)
-					const held = yield* Effect.forEach(fontsIn(html, fonts), (font) =>
-						Effect.map(dataOf(font.file), (data) =>
-							data.map((each) => ({ family: font.family, data: each })),
-						),
-					)
+					const { files, faces } = yield* carriedBy(http, html, fonts)
 					if (as === "html") {
-						const page = pageOf(html, name, heldWithin(read.flat()), held.flat(), location.origin)
+						const page = pageOf(html, name, heldWithin(files), faces, location.origin)
 						yield* HtmlFiles.download(new File([page], `${name}.html`, { type: "text/html" }))
 						return true
 					}
-					const picture = pictureOf(html, { width, height }, new Map(read.flat()), held.flat())
+					const picture = pictureOf(html, { width, height }, new Map(files), faces)
 					const file =
 						as === "svg"
 							? new File([picture], `${name}.svg`, { type: "image/svg+xml" })
@@ -396,6 +412,46 @@ export class ExportLayer extends Command.Service<ExportLayer>()("kira/ExportLaye
 					return true
 				}).pipe(Effect.orElseSucceed(() => false))
 		}),
+	)
+}
+
+/** How putting a layer's picture on the clipboard went: there, or why not. */
+export const PictureCopied = Schema.Literals(["copied", "unsupported", "refused", "undrawn"])
+
+/** What the clipboard's helper says went wrong, as how the copy went. */
+export const copyFailed = (why: string): typeof PictureCopied.Type =>
+	why === "no clipboard" ? "unsupported" : why === "blocked" ? "refused" : "undrawn"
+
+/**
+ * Puts a layer's picture on the clipboard as a PNG at twice its drawn size, to paste into a chat
+ * or a doc. What it draws from this site is read into it first, as for a saved one.
+ */
+export class CopyLayerPng extends Command.Service<CopyLayerPng>()("kira/CopyLayerPng", {
+	args: {
+		html: Schema.String,
+		width: Schema.Finite,
+		height: Schema.Finite,
+		fonts: Schema.Array(Schema.Struct({ family: Schema.String, file: Schema.String })),
+	},
+	success: PictureCopied,
+	error: Schema.Never,
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			HttpClient.HttpClient,
+			(http) =>
+				({ html, width, height, fonts }) =>
+					Effect.gen(function* () {
+						const { files, faces } = yield* carriedBy(http, html, fonts)
+						const svg = pictureOf(html, { width, height }, new Map(files), faces)
+						return yield* copyExport({ svg, w: width, h: height, scale: 2 }).pipe(
+							Effect.match({
+								onSuccess: () => "copied" as const,
+								onFailure: copyFailed,
+							}),
+						)
+					}),
+		),
 	)
 }
 
@@ -446,4 +502,5 @@ export const DesignsData = pipe(
 	and(held(SeeAgentEdits)),
 	and(held(PasteCanvas)),
 	and(held(ExportLayer)),
+	and(held(CopyLayerPng)),
 )

@@ -67,6 +67,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	Exported: { saved: Schema.Boolean },
 	/** copy the selected layer as HTML that stands alone where it is pasted */
 	ClickedCopyHtml: {},
+	/** put the selected layer's picture on the clipboard as a PNG */
+	ClickedCopyPng: {},
 	/** copy the selected layer as a React component */
 	ClickedCopyReact: {},
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
