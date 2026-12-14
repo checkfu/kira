@@ -7,6 +7,7 @@ import * as stylex from "@stylexjs/stylex"
 import { text } from "../text.stylex.ts"
 import { ColorPicker } from "../ui/uicontext/components/canvas/ColorPicker.ts"
 import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
+import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { iconPaths } from "../ui/uicontext/components/icons/paths.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
@@ -93,6 +94,8 @@ const styles = stylex.create({
 		borderBlockEndColor: color.line,
 	},
 	heading: { margin: 0, fontSize: text.base, fontWeight: 500, color: color.fg },
+	// a section's heading with its add button at the end, as the Pages heading has
+	headed: { display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 28 },
 	grid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 },
 	quad: { display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 4 },
 	triple: { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 4 },
@@ -338,7 +341,16 @@ export const Inspector = <M>(
 							.children("Delete page"),
 				),
 			h.section.attrs({ "aria-label": "Tokens", ...sx(styles.group) }).children(
-				h.h3.attrs(sx(styles.heading)).children("Tokens"),
+				h.div
+					.attrs(sx(styles.headed))
+					.children(
+						h.h3.attrs(sx(styles.heading)).children("Tokens"),
+						!locked &&
+							Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+								.attrs({ "aria-label": "New color token", title: "New color token" })
+								.on("click", to.tokenAdded())
+								.children(FrameIcon(h, "plus")),
+					),
 				options.tokens.map((token) =>
 					h.div
 						.key(token.name)
@@ -369,13 +381,18 @@ export const Inspector = <M>(
 							),
 						),
 				),
-				!locked &&
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.on("click", to.tokenAdded())
-						.children("New color token"),
 			),
 			h.section.attrs({ "aria-label": "Text styles", ...sx(styles.group) }).children(
-				h.h3.attrs(sx(styles.heading)).children("Text styles"),
+				h.div
+					.attrs(sx(styles.headed))
+					.children(
+						h.h3.attrs(sx(styles.heading)).children("Text styles"),
+						!locked &&
+							Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+								.attrs({ "aria-label": "New text style", title: "New text style" })
+								.on("click", to.textStyleAdded())
+								.children(FrameIcon(h, "plus")),
+					),
 				options.textStyles.map((style) =>
 					h.div
 						.key(style.name)
@@ -414,13 +431,42 @@ export const Inspector = <M>(
 							),
 						),
 				),
-				!locked &&
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.on("click", to.textStyleAdded())
-						.children("New text style"),
 			),
 			h.section.attrs({ "aria-label": "Fonts", ...sx(styles.group) }).children(
-				h.h3.attrs(sx(styles.heading)).children("Fonts"),
+				h.div.attrs(sx(styles.headed)).children(
+					h.h3.attrs(sx(styles.heading)).children("Fonts"),
+					!locked &&
+						h.label
+							.attrs({
+								title: "Add a font",
+								...sx(
+									...buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true }),
+									styles.picker,
+								),
+							})
+							.children(
+								h.input
+									.key("font")
+									.attrs({
+										type: "file",
+										accept: FONT_FILES,
+										"aria-label": "Add a font",
+										...sx(visuallyHidden),
+									})
+									.value("")
+									.on("change", ({ files }) => {
+										const [file] = files
+										return file === undefined
+											? undefined
+											: to.fontPicked({
+													name: file.name,
+													type: file.type,
+													uri: URL.createObjectURL(file),
+												})
+									}),
+								FrameIcon(h, "plus"),
+							),
+				),
 				options.fonts.map((font) =>
 					h.div
 						.key(font.family)
@@ -434,31 +480,6 @@ export const Inspector = <M>(
 									.children("×"),
 						),
 				),
-				!locked &&
-					h.label
-						.attrs(sx(...buttonStyle({ size: "sm", emphasis: "ghost" }), styles.picker))
-						.children(
-							h.input
-								.key("font")
-								.attrs({
-									type: "file",
-									accept: FONT_FILES,
-									"aria-label": "Add a font",
-									...sx(visuallyHidden),
-								})
-								.value("")
-								.on("change", ({ files }) => {
-									const [file] = files
-									return file === undefined
-										? undefined
-										: to.fontPicked({
-												name: file.name,
-												type: file.type,
-												uri: URL.createObjectURL(file),
-											})
-								}),
-							"Add a font",
-						),
 			),
 			h.p.attrs(sx(styles.none)).children("Select a layer to see and change its styles."),
 		)
