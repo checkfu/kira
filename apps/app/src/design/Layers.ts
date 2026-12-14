@@ -108,6 +108,39 @@ export const nextToken = (
 export const tokenIn = (value: string): string | undefined =>
 	/^var\(--([a-z][a-z0-9-]*)\)$/u.exec(value.trim())?.[1]
 
+const pixels = (value: string | undefined) => {
+	const read = /^(\d+(?:\.\d+)?)px$/u.exec(value ?? "")
+	return read === null ? undefined : Number(read[1])
+}
+
+/**
+ * The styles a size dragged by a handle is: the width and the height dragged to, and with them
+ * any least or most size of the layer's own, in pixels, that would override it, moved to the same
+ * size. Without that a side dragged past the limit writes a size that changes nothing.
+ */
+export const draggedSize = (
+	styles: Readonly<Record<string, string>>,
+	width: number | null,
+	height: number | null,
+): Readonly<Record<string, string>> => {
+	const along = (
+		prop: "width" | "height",
+		to: number | null,
+	): ReadonlyArray<readonly [string, string]> => {
+		if (to === null) {
+			return []
+		}
+		const least = pixels(styles[`min-${prop}`])
+		const most = pixels(styles[`max-${prop}`])
+		return [
+			[prop, `${to}px`],
+			...(least !== undefined && least > to ? [[`min-${prop}`, `${to}px`] as const] : []),
+			...(most !== undefined && most < to ? [[`max-${prop}`, `${to}px`] as const] : []),
+		]
+	}
+	return Object.fromEntries([...along("width", width), ...along("height", height)])
+}
+
 /** A layer drawn at the size its handle is being dragged to, while it still holds what it held. */
 export const sizedBy =
 	(
@@ -125,11 +158,7 @@ export const sizedBy =
 		(layer.styles.height ?? "") === sizing.was.height
 			? {
 					...layer,
-					styles: {
-						...layer.styles,
-						...(sizing.width === null ? {} : { width: `${sizing.width}px` }),
-						...(sizing.height === null ? {} : { height: `${sizing.height}px` }),
-					},
+					styles: { ...layer.styles, ...draggedSize(layer.styles, sizing.width, sizing.height) },
 				}
 			: layer
 

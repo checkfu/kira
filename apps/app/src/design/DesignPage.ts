@@ -147,6 +147,7 @@ import {
 	layerHtml,
 	nextToken,
 	pageOf,
+	draggedSize,
 	sizedBy,
 	gesturedBy,
 	topOf,
@@ -1164,20 +1165,23 @@ const DesignPageMade = Html.component({
 				if (phase !== "end") {
 					const gesture = {
 						layer: selected.id,
-						styles: {
-							...(width === null ? {} : { width: `${width}px` }),
-							...(height === null ? {} : { height: `${height}px` }),
-						},
+						styles: draggedSize(selected.styles, width, height),
 					}
 					return $.evolve({
 						sizing,
 						drag: dragging($.model.drag, Drag.Sizing({ said: gesture })),
 					}).run(tell(gesture, $.model.aim))
 				}
-				const sized = [
-					...(width === null || `${width}px` === was.width ? [] : [["width", width] as const]),
-					...(height === null || `${height}px` === was.height ? [] : [["height", height] as const]),
-				]
+				// the size, and a least or most size of its own that would override it: see draggedSize
+				const heldOf = (prop: string) =>
+					prop === "width"
+						? was.width
+						: prop === "height"
+							? was.height
+							: (selected.styles[prop] ?? "")
+				const sized = Object.entries(draggedSize(selected.styles, width, height)).filter(
+					([prop, value]) => value !== heldOf(prop),
+				)
 				// a press that moved nothing changes nothing
 				return (
 					sized.length === 0 || (Math.abs(dx) < 1 && Math.abs(dy) < 1)
@@ -1187,7 +1191,7 @@ const DesignPageMade = Html.component({
 									_tag: "SetStyle" as const,
 									layer: selected.id,
 									prop,
-									value: `${value}px`,
+									value,
 								})),
 							).evolve({ sizing })
 				)

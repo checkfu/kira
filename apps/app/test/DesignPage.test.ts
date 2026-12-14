@@ -1824,6 +1824,35 @@ describe("a design file's page", () => {
 		assert.isUndefined(read(board).find((each) => each.id === "card")?.styles["width"])
 	})
 
+	it("drags a side past the layer's own least size: the least size goes with it", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Min and max sizes" }))
+			yield* page.change(HtmlLocator.label("Min height"), "300")
+			yield* TestHost.settle
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 10, y: 10, width: 200, height: 300 },
+				lie: { width: 200, height: 300, turn: 0 },
+			})
+			for (const phase of ["start", "move", "end"] as const) {
+				yield* page.mounted(Track, {
+					_tag: "DraggedHandle",
+					edge: "bottom",
+					phase,
+					dx: 0,
+					dy: -100,
+				})
+			}
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const card = read(board).find((each) => each.id === "card")?.styles
+		assert.strictEqual(card?.["height"], "200px")
+		assert.strictEqual(card?.["min-height"], "200px")
+	})
+
 	it("shows where someone else points on the canvas, until they leave", async () => {
 		const { layer, here, points } = seeded()
 		const pointer = HtmlLocator.role("img", { name: "ada@example.com's pointer" })
