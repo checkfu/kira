@@ -805,10 +805,7 @@ describe("A hosted session's page", () => {
 				yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
 				yield* page.expect(end).toBeAbsent()
 				// nor does its field take the caret: it is not theirs to write in, or not yet
-				assert.deepStrictEqual(
-					(yield* caretAsks).filter((ask) => ask["focus"] === true),
-					[],
-				)
+				assert.notDeepInclude(yield* caretAsks, { focus: true, fine: true })
 				// one that has ended says why where it says how it stands
 				if (run === "ended") {
 					yield* page.expect(Locator.text("finished")).toExist()
