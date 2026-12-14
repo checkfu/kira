@@ -225,6 +225,20 @@ export const INBOX_KEYMAP: ReadonlyArray<{
 	{ on: ["z"], keys: ["z"], does: "Undo what you last did here", needs: "undo" },
 ]
 
+/**
+ * The tools a host's setup turns on, as `INBOX_KEYMAP` names them: done and read unless turned off,
+ * snooze when there are choices to snooze until, undo when the host hands one over at all.
+ */
+export const toolsOf = (
+	setup: Pick<InboxProps, "tools" | "snoozeChoices"> & { readonly undoes?: boolean },
+): ReadonlySet<"done" | "read" | "snooze" | "undo"> =>
+	new Set([
+		...(setup.tools?.done === false ? [] : (["done"] as const)),
+		...(setup.tools?.read === false ? [] : (["read"] as const)),
+		...((setup.snoozeChoices ?? []).length === 0 ? [] : (["snooze"] as const)),
+		...(setup.undoes === true ? (["undo"] as const) : []),
+	])
+
 /** Every key the list answers, by name. */
 export const INBOX_KEYS: ReadonlySet<string> = new Set(INBOX_KEYMAP.flatMap((entry) => entry.on))
 

@@ -35,7 +35,7 @@ import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Inbox } from "./ui/uicontext/components/Inbox.ts"
 
 import { saidIn } from "./Mentions.ts"
-import type { InboxItem } from "./ui/uicontext/components/Inbox.core.ts"
+import type { InboxItem, InboxProps } from "./ui/uicontext/components/Inbox.core.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ListPageKeys } from "./ui/uicontext/components/CollectionFocus.ts"
 
@@ -129,6 +129,15 @@ const InboxPageMessage = UiSchema.TaggedEnum({
 	Done: { item: Schema.String },
 	Marked: { reason: Schema.NullOr(Schema.String) },
 })
+
+/**
+ * What this app's inbox turns on, in one place: its page gives the list exactly this, and the keys
+ * sheet reads the same value, so a tool turned on here (choices to snooze until, say) shows its key
+ * in the sheet without anyone remembering to add it.
+ */
+export const INBOX_SETUP: Pick<InboxProps, "label" | "preview" | "tools" | "snoozeChoices"> & {
+	readonly undoes?: boolean
+} = { label: "Inbox", preview: "two-lines" }
 
 /**
  * The signed-in person's inbox: what needs them, newest first. Opening a row
@@ -234,13 +243,12 @@ export const InboxPage = Html.component({
 							: Inbox(h, {
 									key: "inbox",
 									props: {
-										label: "Inbox",
+										...INBOX_SETUP,
 										items: shown.map((notice) => rowOf(titled(notice), prefix, actors, shows)),
 										current: h.props.open,
 										// the shell's shared time; before its first reading the list goes without
 										...(now === null ? {} : { now: new Date(now).toISOString() }),
 										loading: inbox === undefined,
-										preview: "two-lines",
 									},
 									onEmit: only({
 										RequestedOpen: ({ item }) => InboxPageMessage.Opened({ item }),
