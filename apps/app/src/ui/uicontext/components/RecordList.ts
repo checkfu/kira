@@ -663,7 +663,10 @@ const styles = stylex.create({
 	reserve2: { flexBasis: { default: 0, [NARROW]: "calc(100% - 64px)" } },
 	reserve3: { flexBasis: { default: 0, [NARROW]: "calc(100% - 96px)" } },
 	reserve4: { flexBasis: { default: 0, [NARROW]: "calc(100% - 128px)" } },
+	reserve5: { flexBasis: { default: 0, [NARROW]: "calc(100% - 160px)" } },
+	reserve6: { flexBasis: { default: 0, [NARROW]: "calc(100% - 192px)" } },
 	lineTwo: { order: { default: 0, [NARROW]: 1 } },
+	lineBreak: { display: { default: "none", [NARROW]: "block" }, order: 1, flexBasis: "100%", height: 0 },
 	check: { margin: 0, accentColor: color.accent, flexShrink: 0 },
 	// The checkbox sits in the row's start gutter, out of sight until the row is hovered or
 	// focused, and stays once anything is selected
@@ -673,7 +676,6 @@ const styles = stylex.create({
 		insetInlineStart: 8,
 		insetBlockStart: "50%",
 		translate: "0 -50%",
-		display: "grid",
 		placeItems: "center",
 		width: 16,
 		height: 16,
@@ -683,10 +685,12 @@ const styles = stylex.create({
 			":focus-within": 1,
 			[stylex.when.ancestor(":hover")]: { default: null, "@media (hover: hover) and (pointer: fine)": 1 },
 			[stylex.when.ancestor(":focus-within")]: 1,
-			"@media (hover: none)": 1,
 		},
+		// a finger has no hover to bring it out, and it would sit over the row's marks: on a touch
+		// screen it shows only once something is selected
+		display: { default: "grid", "@media (hover: none)": "none" },
 	},
-	gutterShown: { opacity: 1 },
+	gutterShown: { opacity: 1, display: "grid" },
 	gutterCheck: {
 		appearance: "none",
 		margin: 0,
@@ -873,7 +877,9 @@ const styles = stylex.create({
 })
 
 const depthStyles = [null, styles.depth1, styles.depth2, styles.depth3, styles.depth4, styles.depth5]
-const reserves = [styles.reserve0, styles.reserve1, styles.reserve2, styles.reserve3, styles.reserve4]
+const reserves = [styles.reserve0, styles.reserve1, styles.reserve2, styles.reserve3, styles.reserve4, styles.reserve5, styles.reserve6]
+/** A record's key in its own column (KIR-12) is wider than a mark: it takes two marks' room on the title's line. */
+const PREFIX_ROOM = 2
 
 const MEASURED = new Set<PropertyKind>(["number", "rollup", "formula"])
 const measured = new WeakMap<ReadonlyArray<Item>, Map<string, number>>()
@@ -1824,7 +1830,10 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						const starts = layout.columns.filter((c) => c.column.at === "start")
 						const ends = layout.columns.filter((c) => c.column.at !== "start")
 						// the cells that share the title's line on a phone
-						const firstLine = starts.filter((c) => c.column.wide !== true).length + ends.filter((c) => iconOnly(c.column) && c.column.wide !== true).length
+						const firstLine =
+							starts.filter((c) => c.column.wide !== true).length +
+							ends.filter((c) => iconOnly(c.column) && c.column.wide !== true).length +
+							(props.prefixAt !== undefined && item.prefix !== undefined ? PREFIX_ROOM : 0)
 						const name = recordName(item)
 						const title = h.div
 							.key(TITLE)
@@ -1954,6 +1963,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 									.children(item.prefix ?? ""),
 							...starts.slice(at).map((c) => cellView(item, c.column, c.property, false)),
 							title,
+							// on a phone the quiet cells start their own line, however much room the first has left
+							h.span.key("line-two").attrs({ "aria-hidden": "true", ...sx(styles.lineBreak) }),
 							...ends.map((c) => cellView(item, c.column, c.property, true)),
 						)
 					}

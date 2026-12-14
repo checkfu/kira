@@ -11,4 +11,10 @@ describe("the address a person would guess for tables", () => {
 		assert.strictEqual(found === undefined ? "nowhere" : AppRoute.print(found.route), "/docs")
 		assert.isTrue(found?.redirected)
 	})
+
+	it("goes to the list of issues for /issues", () => {
+		const found = Option.getOrUndefined(AppRoute.resolve("/issues"))
+		assert.strictEqual(found === undefined ? "nowhere" : AppRoute.print(found.route), "/")
+		assert.isTrue(found?.redirected)
+	})
 })
