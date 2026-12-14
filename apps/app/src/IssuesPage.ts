@@ -776,9 +776,10 @@ const IssuesPageShown = Html.component({
 									...(inProject === null ? [{ key: "project", own: true }] : []),
 									{ key: "subIssues" },
 									{ key: "due" },
-									{ key: "created" },
 									{ key: "delegate", iconOnly: true },
 									{ key: "assignee", iconOnly: true },
+									// the day it was filed ends the row, beside the assignee
+									{ key: "created" },
 								],
 								shortcuts: ISSUE_KEYS,
 								actions: [{ id: "actions", label: "Actions" }],
