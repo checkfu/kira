@@ -4,6 +4,7 @@ import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import type { View } from "effect/ui"
 import { TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { NowProvider } from "../src/Now.ts"
@@ -84,7 +85,9 @@ afterEach(() => {
 })
 
 /** A page with one place to write, and a way to leave it for another page and come back. */
-const pageOf = (draw: (h: Html.H<{ readonly here: boolean }>) => Html.Child) =>
+const pageOf = <R>(
+	draw: (h: Html.H<{ readonly here: boolean }>) => View.Content<{ readonly here: boolean }, R>,
+) =>
 	Html.component({
 		name: "Page",
 		model: Schema.Struct({ here: Schema.Boolean }),
@@ -118,9 +121,9 @@ const pageOf = (draw: (h: Html.H<{ readonly here: boolean }>) => Html.Child) =>
  * Words typed in the box come back when its page is left and come back to, and when the page is
  * drawn again from nothing, as a reload draws it; a send lets them go.
  */
-const comesBack = async (
+const comesBack = async <R>(
 	layer: ReturnType<typeof world>["layer"],
-	draw: (h: Html.H<{ readonly here: boolean }>) => Html.Child,
+	draw: (h: Html.H<{ readonly here: boolean }>) => View.Content<{ readonly here: boolean }, R>,
 	field: ReturnType<typeof HtmlLocator.role>,
 ) => {
 	const Page = pageOf(draw)
