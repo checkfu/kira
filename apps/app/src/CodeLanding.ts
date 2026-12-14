@@ -23,8 +23,9 @@ export type BranchAt =
 /**
  * How a session's work stands on its way into the repository:
  *
- * - `NoRepository`: nothing to land in. `project`: its project has no repository (or it has no
- *   project). `folder`: on a machine it works in a folder itself, not a branch of its own.
+ * - `NoRepository`: nothing to land in. `project`: its project has no repository. `none`: it
+ *   has no project, so there is no project's page to give one on. `folder`: on a machine it
+ *   works in a folder itself, not a branch of its own.
  * - `NothingYet`: it has changed nothing Kira knows of.
  * - `CannotPush`: it has work on its branch, and its agent has no way to open a pull request.
  *   `no_vault`: its project gives its sessions no vault, and a token for the code host is a
@@ -33,7 +34,7 @@ export type BranchAt =
  * - `Open`, `Merged`, `Closed`: its newest pull request, as the code host told of it.
  */
 export type Landing =
-	| { readonly _tag: "NoRepository"; readonly why: "project" | "folder" }
+	| { readonly _tag: "NoRepository"; readonly why: "project" | "none" | "folder" }
 	| { readonly _tag: "NothingYet" }
 	| {
 			readonly _tag: "CannotPush"
@@ -49,7 +50,7 @@ export type Landing =
 /** What `landingOf` goes by: all of it is on the page already. */
 export interface LandingFacts {
 	readonly session: Pick<CodeSession, "id" | "machine" | "place">
-	/** its project's repository and vaults; null for no project, or one with no repository */
+	/** its project's repository and vaults; null for no project */
 	readonly project: { readonly repo: string | null; readonly vaults?: string | null } | null
 	/** how many files it changed, as its feed or its machine says */
 	readonly changed: number
@@ -82,19 +83,22 @@ export const landingOf = ({ session, project, changed, pulls }: LandingFacts): L
 	if (changed === 0) {
 		return { _tag: "NothingYet" }
 	}
-	const repo = project?.repo ?? null
+	if (project === null) {
+		return { _tag: "NoRepository", why: "none" }
+	}
+	const repo = project.repo
 	if (repo === null) {
 		return { _tag: "NoRepository", why: "project" }
 	}
 	const branch = branchOf(session.id)
-	return vaultsOf(project?.vaults ?? null).length === 0
+	return vaultsOf(project.vaults ?? null).length === 0
 		? { _tag: "CannotPush", why: "no_vault", branch, repo }
 		: { _tag: "BranchOnly", branch, at: { _tag: "Host", repo } }
 }
 
 /**
- * How it lands, in a sentence; null where the page has nothing to add (nothing changed yet, or
- * a folder on a machine, which the page already says it works in).
+ * How it lands, in a sentence; null where the page has nothing to add (nothing changed yet, no
+ * project to give a repository, or a folder on a machine, which the page already says it works in).
  */
 export const landingWords = (landing: Landing): string | null => {
 	switch (landing._tag) {
