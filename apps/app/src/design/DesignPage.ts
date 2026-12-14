@@ -42,7 +42,7 @@ import { placeBetween } from "@kira/board/Body"
 import { ownerOf } from "@kira/board/Instances"
 import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
-import { actionOf, ALIGN_KEYS, heardOnRow, textKeyOf, textStyled } from "./Keys.ts"
+import { actionOf, ALIGN_KEYS, heardOnRow, keysOf, textKeyOf, textStyled } from "./Keys.ts"
 import { LayerTold } from "@kira/board/Designs"
 import type { CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Subscription } from "effect/ui"
@@ -835,7 +835,7 @@ const DesignPageMade = Html.component({
 			const { view, camera, box } = $.model
 			const fitted = whole || selected === undefined ? view?.all : box
 			if (view === null || fitted === null || fitted === undefined) {
-				return $.model
+				return $.evolve({})
 			}
 			return $.evolve({
 				camera: fitBounds(
@@ -1591,22 +1591,27 @@ const DesignPageMade = Html.component({
 			ClickedZoom: ({ direction }) => zoom(direction),
 			// the zoom's menu does what its keys do; 50% and 200% are levels about the corner, as the steps
 			PickedZoom: ({ value }) => {
+				// SEEN: after a pick the keys stayed with the menu's button, so Mod+0 and the others
+				// did nothing until the canvas was pressed: a pick hands the keys back to the canvas
 				switch (value) {
 					case "in":
-						return zoom(1)
+						return zoom(1).run(backToCanvas())
 					case "out":
-						return zoom(-1)
+						return zoom(-1).run(backToCanvas())
 					case "fit":
-						return fit(true)
+						return fit(true).run(backToCanvas())
 					case "selection":
-						return fit(false)
+						return fit(false).run(backToCanvas())
+					// 100% is what Mod+0 does: the design at its own size, from its corner
+					case "1":
+						return zoom(0).run(backToCanvas())
 				}
-				// a level by its number is that level: 100% is the design at its own size, which is
-				// not what Mod+0 goes back to (the view the design opened at)
 				const level = Number(value)
-				return Number.isFinite(level) && level > 0
-					? $.evolve({ camera: zoomAt($.model.camera, { x: 0, y: 0 }, level) })
-					: $.model
+				return (
+					Number.isFinite(level) && level > 0
+						? $.evolve({ camera: zoomAt($.model.camera, { x: 0, y: 0 }, level) })
+						: $.evolve({})
+				).run(backToCanvas())
 			},
 			// as the toolbar offers them: a frame on a page; a text, rectangle or ellipse in a frame
 			// a tool's letter adds its layer wherever there is a page: into a frame, or in one of its own
@@ -2842,8 +2847,7 @@ const DesignPageMade = Html.component({
 								ZoomControl(h, {
 									zoom: model.camera.zoom,
 									selection: selected !== undefined,
-									// no key sets 100% here: Mod+0 goes back to the first view
-									actualSizeKey: null,
+									actualSizeKey: keysOf("zoomReset"),
 									onZoomOut: DesignPageMessage.ClickedZoom({ direction: -1 }),
 									onZoomIn: DesignPageMessage.ClickedZoom({ direction: 1 }),
 									onPick: (value) => DesignPageMessage.PickedZoom({ value }),
