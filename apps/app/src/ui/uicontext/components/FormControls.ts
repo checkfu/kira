@@ -25,7 +25,7 @@ const autofilled = `inset 0 0 0 100vmax ${color.panel}`
  * A field's line at rest: quiet, a step above the lines that divide a page, so a column of fields
  * reads as its values and not as a stack of boxes. Hover brings the full control line, focus the ring.
  */
-const fieldLine = `color-mix(in srgb, ${color.controlLine} 30%, ${color.line})`
+const fieldLine = `color-mix(in srgb, ${color.controlLine} 35%, ${color.line})`
 const controlHover = color.controlLine
 
 const styles = stylex.create({

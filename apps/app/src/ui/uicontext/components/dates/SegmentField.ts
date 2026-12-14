@@ -47,7 +47,7 @@ import {
 // typed and, once the person leaves, says what's wrong.
 
 // a field's quiet line at rest, the same mix FormControls draws
-const fieldLine = `color-mix(in srgb, ${color.controlLine} 30%, ${color.line})`
+const fieldLine = `color-mix(in srgb, ${color.controlLine} 35%, ${color.line})`
 
 const styles = stylex.create({
 	field: { display: "grid", gap: space.sm, minInlineSize: 0, alignContent: "start" },
