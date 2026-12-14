@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { scheme } from "../ui/uicontext/components/themes.stylex.ts"
 import { Effect, Queue, Stream } from "effect"
 import { Component, Mount } from "effect/ui"
 import type { Html } from "effect/ui/html"
@@ -158,7 +159,10 @@ export const Present = <M>(
 			"aria-modal": "true",
 			"aria-label": `Presenting ${options.title}`,
 			tabindex: "-1",
-			...sx(styles.present),
+			// SEEN in a light theme: the bar's buttons took the light theme's dark words onto this
+			// dark ground and could not be read. The presentation is dark whatever the theme, so
+			// what is drawn in it reads its colours as dark
+			...sx(scheme.dark, styles.present),
 		})
 		.onMount(FocusHere())
 		.on("keydown", ({ key }) => options.to.pressed(key))
