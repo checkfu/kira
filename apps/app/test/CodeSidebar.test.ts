@@ -241,3 +241,55 @@ describe("Code's sidebar", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 })
+
+/** The sidebar with Errors the page open. */
+const OnErrors = Html.component({
+	name: "OnErrors",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						CodeSidebar(h, {
+							key: "sidebar",
+							props: { current: null, home: false, machines: false, errors: true },
+						}),
+				}),
+		}),
+})
+
+describe("Code's sidebar's Operator group", () => {
+	const operator = HtmlLocator.role("button", { name: "Operator" })
+	const errors = HtmlLocator.role("link", { name: "Errors" })
+	const deploys = HtmlLocator.role("link", { name: "Deploys" })
+
+	it("is folded at the foot until pressed, with Errors and Deploys inside", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Sidebar, {})
+			yield* page.expect(operator).toHaveAttribute("aria-expanded", "false")
+			yield* page.expect(errors).toBeAbsent()
+			yield* page.expect(deploys).toBeAbsent()
+			yield* page.click(operator)
+			yield* page.expect(errors).toHaveAttribute("href", "/errors")
+			yield* page.expect(deploys).toHaveAttribute("href", "/deploys")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is open while one of its pages is the one open", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(OnErrors, {})
+			yield* page.expect(operator).toHaveAttribute("aria-expanded", "true")
+			yield* page.expect(errors).toHaveAttribute("aria-current", "page")
+			yield* page.expect(deploys).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
