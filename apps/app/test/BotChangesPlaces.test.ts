@@ -63,6 +63,7 @@ describe("a list of changes, by record", () => {
 				board.tables.create({ id: "t1", title: "Hires" }, person(BEA, 6), "t1")
 				board.tables.addRow({ id: "r1", table: "t1", cells: {} }, person(BEA, 7), "r1")
 				board.automations.create({ id: "a1", title: "Weekly notes" }, person(BEA, 8), "a1")
+				board.automations.edit("a1", "description", "", "Every Monday", person(BEA, 9), "a1d")
 			},
 			(s) => {
 				s.expect(heading("Launch"))
@@ -86,6 +87,15 @@ describe("a list of changes, by record", () => {
 					// none of them is gone
 					.expect(Locator.text("Erased since"))
 					.toBeAbsent()
+					// each line names its record with the article its word takes
+					.expect(Locator.text("made an automation", { exact: false }))
+					.toExist()
+					.expect(Locator.text("edited an automation", { exact: false }))
+					.toExist()
+					.expect(Locator.text("made a table", { exact: false }))
+					.toExist()
+					.expect(Locator.text("a automation", { exact: false }))
+					.toBeAbsent()
 			},
 		)
 	})
@@ -107,6 +117,29 @@ describe("a list of changes, by record", () => {
 					.expect(HtmlLocator.role("link", { name: /Bug|Login fails/u }))
 					.toBeAbsent()
 			},
+		)
+	})
+
+	it("says a session's day is cut at UTC", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(
+					HtmlScene.make(Changes, {
+						shows: { _tag: "Session", bot: `agent_${"a".repeat(32)}`, day: "2026-12-14" },
+					}),
+					(s) =>
+						s
+							.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+							.loaded("people", [])
+							.loaded("bots", [])
+							.loaded("projects", [])
+							.loaded("sessions", [])
+							.loaded("changes", [])
+							.expectMount(DialogFrame({}))
+							.expect(Locator.text("2026-12-14 (UTC)"))
+							.toExist(),
+				),
+			),
 		)
 	})
 })
