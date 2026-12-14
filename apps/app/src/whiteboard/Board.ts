@@ -170,7 +170,7 @@ const styles = stylex.create({
 		insetBlockEnd: { default: "auto", [NARROW]: 64 },
 		insetInlineStart: 12,
 		insetInlineEnd: { default: "auto", [NARROW]: 12 },
-		width: { default: 212, [NARROW]: "auto" },
+		width: { default: 228, [NARROW]: "auto" },
 		maxHeight: { default: "calc(100% - 140px)", [NARROW]: "50%" },
 		overflow: "auto",
 		zIndex: { default: "auto", [NARROW]: 1 },

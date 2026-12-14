@@ -21,7 +21,8 @@ export type ArrangeAction =
 	| "duplicate" | "delete" | "group" | "ungroup" | "lock" | "library"
 
 const styles = stylex.create({
-	panel: { width: 212, maxHeight: "100%", gap: space.lg },
+	// wide enough for a row of seven swatches: a lone one on a second row reads as another kind
+	panel: { width: 228, maxHeight: "100%", gap: space.lg },
 	row: { display: "grid", gap: space.sm },
 	// colors sit close, as one palette; choices stand apart, each a tile of its own
 	options: { display: "flex", flexWrap: "wrap", gap: space.xxs },
