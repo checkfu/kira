@@ -1042,6 +1042,15 @@ const domPointIn = (container: HTMLElement, offset: number): readonly [Node, num
 
 const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/u.test(navigator.platform)
 
+/**
+ * Whether a key pressed after a second Escape (nothing chosen, no caret) goes on, uncancelled, to
+ * the page and the browser: a function key (F5 reloads, F6 moves between regions), or a key held
+ * with Ctrl or Cmd (search, reload, find, the frame's keys) other than Mod+A, which chooses every
+ * block there. A plain key does nothing there.
+ */
+export const restingPassesOn = (event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">, mod: boolean): boolean =>
+	/^F\d{1,2}$/u.test(event.key) || ((event.ctrlKey || event.metaKey) && !(mod && event.key.toLowerCase() === "a" && !event.altKey && !event.shiftKey))
+
 const unsent = new WeakMap<Element, () => ReadonlyArray<Block> | null>()
 
 /**
@@ -2554,15 +2563,18 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				return
 		}
 	}
+	/** Whether an event is a table's: one the listener below gives the table, and the text's handlers leave alone. */
+	const inTable = (event: Event) => (event.target as Element | null)?.closest?.("[data-table]") != null
 	for (const type of ["beforeinput", "input", "keydown", "keyup", "paste", "copy", "cut", "drop", "dragstart", "compositionstart", "compositionend", "mousedown", "click", "focusin", "focusout"]) {
 		on(
 			root,
 			type,
 			(event) => {
-				const target = event.target as Element | null
-				if (target?.closest?.("[data-table]") == null) return
-				// the page's own handlers leave a table to this one
-				if (type !== "focusin" && type !== "focusout") event.stopPropagation()
+				if (!inTable(event)) return
+				// the page's own handlers leave a table to this one. A key goes on past the editor, so
+				// one the cell does not use is the page's, as from a line of text (search, the frame's
+				// keys): the text's own key handlers pass over a table's (see `inTable`)
+				if (type !== "focusin" && type !== "focusout" && type !== "keydown") event.stopPropagation()
 				tableEvent(event)
 			},
 			{ capture: true },
@@ -2734,6 +2746,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const was = resting.filter((id) => byId.has(id))
 		// Tab leaves; undo and redo work; a modifier alone waits for its key
 		if (key === "Tab" || key === "Shift" || key === "Alt" || key === "Meta" || key === "Control" || (mod && (key === "z" || key === "Z" || key === "y"))) return false
+		// handled by leaving it alone: the page's and the browser's keys work here too
+		if (restingPassesOn(event, mod)) return true
 		event.preventDefault()
 		if (was.length === 0) {
 			resting = []
@@ -2991,6 +3005,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		pressedAt = null
 	})
 	on<KeyboardEvent>(root, "keydown", (event) => {
+		// a table's keys were its own, in the capture phase
+		if (inTable(event)) return
 		pressedAt = event.timeStamp
 		if (event.isComposing || composing) return
 		// a button inside the page (a button block's) takes its own Enter and Space
@@ -3427,6 +3443,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	})
 	// typing puts the gutter away; the next move of the pointer brings it back
 	on<KeyboardEvent>(root, "keydown", (event) => {
+		if (inTable(event)) return
 		if (!args.handles || event.metaKey || event.ctrlKey || event.key === "Shift" || event.key === "Alt" || event.key === "Escape") return
 		if (drag !== null || blockSel.length > 0 || gutterBusy()) return
 		cancelHide()
