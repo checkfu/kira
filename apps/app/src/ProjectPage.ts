@@ -637,7 +637,7 @@ const projectView = (
 	RecordLayout(h, {
 		id: project.id,
 		kind: "project",
-		main: [
+		head: [
 			project.archived &&
 				h.p
 					.attrs({ role: "status", ...sx(record.archived) })
@@ -647,6 +647,8 @@ const projectView = (
 				.value(model.typing.title ?? project.title)
 				.on("input", ({ value }) => ProjectPageMessage.TypedTitle({ title: value }))
 				.on("change", ({ value }) => ProjectPageMessage.ChangedTitle({ title: value })),
+		],
+		main: [
 			summary(h, project, people),
 			// the description, then what is on the project: each part a line of its own once it
 			// holds something, and one small control in the last row until then
