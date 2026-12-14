@@ -2,7 +2,8 @@ import * as stylex from "@stylexjs/stylex"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import type { StyleXStyles } from "@stylexjs/stylex"
-import { FrameIcon, type FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
+import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import {
 	color,
@@ -123,34 +124,34 @@ export const flow = stylex.create({
 })
 
 /** What a kind of step is drawn as. */
-const STEP_ICONS: Readonly<Record<string, FrameIconName>> = {
-	agent: "bot",
-	tool: "plug",
-	web: "globe",
-	code: "terminal",
-	if: "branch",
-	decide: "branch",
-	transform: "sliders",
-	loop: "flow",
-	wait: "clock",
-	approve: "check",
-	sub: "flow",
-	parallel: "grid4",
-	end: "flag",
-}
+const STEP_ICONS = new Map<string, FrameIconName>([
+	["agent", "bot"],
+	["tool", "plug"],
+	["web", "globe"],
+	["code", "terminal"],
+	["if", "branch"],
+	["decide", "branch"],
+	["transform", "sliders"],
+	["loop", "flow"],
+	["wait", "clock"],
+	["approve", "check"],
+	["sub", "flow"],
+	["parallel", "grid4"],
+	["end", "flag"],
+])
 
 /** What a kind of start is drawn as. */
-const TRIGGER_ICONS: Readonly<Record<string, FrameIconName>> = {
-	manual: "person",
-	schedule: "calendar",
-	event: "pulse",
-	webhook: "link",
-	email: "mail",
-	queue: "inbox",
-}
+const TRIGGER_ICONS = new Map<string, FrameIconName>([
+	["manual", "person"],
+	["schedule", "calendar"],
+	["event", "pulse"],
+	["webhook", "link"],
+	["email", "mail"],
+	["queue", "inbox"],
+])
 
 /** A step's icon by its kind; a kind this does not know is drawn as a step of the flow. */
-export const stepIcon = (kind: string): FrameIconName => STEP_ICONS[kind] ?? "flow"
+export const stepIcon = (kind: string): FrameIconName => STEP_ICONS.get(kind) ?? "flow"
 
 /** A tile in its family's colour: soft behind, the colour itself on the icon and edge. */
 const tinted = (hue: string) => ({
@@ -173,29 +174,29 @@ const tints = stylex.create({
  * the way amber, a wait orange, an approval green. SEEN by the owner: every tile was the same grey,
  * so a run of steps read as one
  */
-const STEP_TINTS: Readonly<Record<string, keyof typeof tints>> = {
-	agent: "bot",
-	tool: "reach",
-	web: "reach",
-	code: "code",
-	if: "logic",
-	decide: "logic",
-	loop: "logic",
-	parallel: "logic",
-	sub: "logic",
-	transform: "logic",
-	wait: "wait",
-	approve: "approve",
-}
+const STEP_TINTS = new Map<string, keyof typeof tints>([
+	["agent", "bot"],
+	["tool", "reach"],
+	["web", "reach"],
+	["code", "code"],
+	["if", "logic"],
+	["decide", "logic"],
+	["loop", "logic"],
+	["parallel", "logic"],
+	["sub", "logic"],
+	["transform", "logic"],
+	["wait", "wait"],
+	["approve", "approve"],
+])
 
 /** A step kind's tile colour, or none for a kind drawn plain. */
 export const stepTint = (kind: string): StyleXStyles | null => {
-	const family = STEP_TINTS[kind]
+	const family = STEP_TINTS.get(kind)
 	return family === undefined ? null : tints[family]
 }
 
 /** A start's icon by its kind. */
-export const triggerIcon = (kind: string): FrameIconName => TRIGGER_ICONS[kind] ?? "pulse"
+export const triggerIcon = (kind: string): FrameIconName => TRIGGER_ICONS.get(kind) ?? "pulse"
 
 /** The tile at a card's start. `start` marks what starts it: filled, so the top reads first. */
 export const FlowTile = <M>(
