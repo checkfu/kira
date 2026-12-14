@@ -222,7 +222,7 @@ export const botsListed = (
 		if (bot.paused) {
 			return say("Paused")
 		}
-		return say(sessions[0]?.title || "No sessions yet")
+		return say(sessions[0]?.title || "No chats yet")
 	})
 
 export const BotsSidebar = Html.component({
@@ -293,54 +293,58 @@ export const BotsSidebar = Html.component({
 					h.a
 						.attrs({
 							href: hostedBotHref(bot.id),
-							"aria-label": `New session with ${bot.name}`,
-							title: "New session",
+							"aria-label": `New chat with ${bot.name}`,
+							title: "New chat",
 							...sx(styles.plus),
 						})
 						.children(FrameIcon(h, "plus", 15)),
 					open === bot.id &&
 						sessions.length > 0 &&
-						h.ul
-							.attrs({ "aria-label": `Sessions with ${bot.name}`, ...sx(styles.sessions) })
-							.children(
-								sessions.slice(0, SESSIONS_SHOWN).map((chat) => {
-									const stands = sessionStanding(chat)
-									return h.li.key(chat.id).children(
-										h.a
-											.attrs({
-												href: botChatHref(chat.id),
-												"aria-current": h.props.chat === chat.id ? "page" : undefined,
-												...sx(
-													sidebar.link,
-													styles.session,
-													h.props.chat === chat.id && sidebar.current,
-												),
-											})
-											.children(
-												h.span
-													.attrs(sx(styles.mark))
-													.children(
-														stands === null
-															? h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot) })
-															: WorkspaceGlyph(h, stands.status),
-													),
-												h.span.attrs(sx(styles.title)).children(chat.title || "Session"),
-												h.span
-													.attrs(sx(styles.age))
-													.children(stands?.words ?? ageOf(chat.updatedAt, now)),
+						h.ul.attrs({ "aria-label": `Chats with ${bot.name}`, ...sx(styles.sessions) }).children(
+							sessions.slice(0, SESSIONS_SHOWN).map((chat) => {
+								const stands = sessionStanding(chat)
+								return h.li.key(chat.id).children(
+									h.a
+										.attrs({
+											href: botChatHref(chat.id),
+											"aria-current": h.props.chat === chat.id ? "page" : undefined,
+											...sx(
+												sidebar.link,
+												styles.session,
+												h.props.chat === chat.id && sidebar.current,
 											),
-									)
-								}),
-								sessions.length > SESSIONS_SHOWN &&
-									h.li.key(":all").children(
-										h.a
-											.attrs({
-												href: hostedBotHref(bot.id),
-												...sx(sidebar.link, styles.session),
-											})
-											.children(`All ${sessions.length} sessions`),
-									),
-							),
+										})
+										.children(
+											h.span
+												.attrs(sx(styles.mark))
+												.children(
+													stands === null
+														? h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot) })
+														: WorkspaceGlyph(h, stands.status),
+												),
+											h.span.attrs(sx(styles.title)).children(chat.title || "Chat"),
+											h.span
+												.attrs(sx(styles.age))
+												.children(stands?.words ?? ageOf(chat.updatedAt, now)),
+										),
+								)
+							}),
+							sessions.length > SESSIONS_SHOWN &&
+								h.li.key(":all").children(
+									h.a
+										// they are on the bot's own page: there, the link says it is the page open
+										.attrs({
+											href: hostedBotHref(bot.id),
+											"aria-current": h.props.bot === bot.id ? "page" : undefined,
+											...sx(
+												sidebar.link,
+												styles.session,
+												h.props.bot === bot.id && sidebar.current,
+											),
+										})
+										.children(`All ${sessions.length} chats`),
+								),
+						),
 				)
 		return h.div.attrs(sx(styles.root)).children(
 			sidebarHeading(h, "Bots"),

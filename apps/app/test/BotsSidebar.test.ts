@@ -60,12 +60,12 @@ describe("the Bots sidebar", () => {
 			// its newest session waits for its run
 			yield* page.expect(max).toHaveText(/Working/u)
 			const owl = HtmlLocator.role("link", { name: /^Owl/u })
-			yield* page.expect(owl).toHaveText(/No sessions yet/u)
+			yield* page.expect(owl).toHaveText(/No chats yet/u)
 			yield* page
-				.expect(HtmlLocator.role("link", { name: "New session with Owl" }))
+				.expect(HtmlLocator.role("link", { name: "New chat with Owl" }))
 				.toHaveAttribute("href", `/bots/yours/${OWL}`)
 			// no bot is open: no bot's sessions are listed
-			yield* page.expect(HtmlLocator.role("list", { name: "Sessions with Max" })).toHaveCount(0)
+			yield* page.expect(HtmlLocator.role("list", { name: "Chats with Max" })).toHaveCount(0)
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Your bots" }))
 				.toHaveAttribute("aria-current", "page")
@@ -76,12 +76,36 @@ describe("the Bots sidebar", () => {
 		const { layer } = twoBots()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: FIRST, page: null }), {})
-			const sessions = HtmlLocator.role("list", { name: "Sessions with Max" })
+			const sessions = HtmlLocator.role("list", { name: "Chats with Max" })
 			yield* page.expect(sessions).toHaveText(/Plan my week.*What is stuck\?/u)
 			const open = HtmlLocator.role("link", { name: /What is stuck\?/u })
 			yield* page.expect(open).toHaveAttribute("href", `/bots/chats/${FIRST}`)
 			yield* page.expect(open).toHaveAttribute("aria-current", "page")
-			yield* page.expect(HtmlLocator.role("list", { name: "Sessions with Owl" })).toHaveCount(0)
+			yield* page.expect(HtmlLocator.role("list", { name: "Chats with Owl" })).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: on a bot's own page "All 12 sessions" led to the page already open, and said nothing of it
+	it("says how many chats there are past those it lists, and that their page is the one open", async () => {
+		const { layer } = world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+				made.hosted.startChat(
+					{ id: `chat_${String(n).padStart(32, "0")}`, bot: MAX, text: `Ask ${n}` },
+					person(BEA, 10 + n),
+				)
+			}
+		})
+		const all = HtmlLocator.role("link", { name: "All 10 chats" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(sidebarAt({ bot: MAX, chat: null, page: null }), {})
+			yield* page.expect(all).toHaveAttribute("href", `/bots/yours/${MAX}`)
+			yield* page.expect(all).toHaveAttribute("aria-current", "page")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -164,7 +188,7 @@ describe("the Bots sidebar, with a bot a teammate shares", () => {
 			yield* page.expect(HtmlLocator.role("list", { name: "Shared with you" })).toHaveCount(1)
 			const owl = HtmlLocator.role("link", { name: /^Owl/u })
 			yield* page.expect(owl).toHaveAttribute("href", `/bots/yours/${OWL}`)
-			yield* page.expect(owl).toHaveText(/Ada's · No sessions yet/u)
+			yield* page.expect(owl).toHaveText(/Ada's · No chats yet/u)
 			yield* page.expect(HtmlLocator.role("link", { name: /^Max/u })).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -173,7 +197,7 @@ describe("the Bots sidebar, with a bot a teammate shares", () => {
 describe("what a bot's row says", () => {
 	const bot = BOT
 	it("says first what needs its person, then what it is doing, then what it last did", () => {
-		assert.deepStrictEqual(says(bot, []), ["No sessions yet", "plain"])
+		assert.deepStrictEqual(says(bot, []), ["No chats yet", "plain"])
 		assert.deepStrictEqual(says(bot, [chat("Newest"), chat("Older")]), ["Newest", "plain"])
 		assert.deepStrictEqual(says(bot, [chat("a", { standing: "working" })]), ["Working", "plain"])
 		assert.deepStrictEqual(
