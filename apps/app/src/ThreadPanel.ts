@@ -29,6 +29,7 @@ import {
 	settledAs,
 	TeamCodeSessions,
 } from "./Kira.ts"
+import { failedRead } from "./NotLoaded.ts"
 import { SendCode } from "./CodeRun.ts"
 import { Presence } from "./PulseLine.ts"
 import { STEER, STEER_MODES, steerableOf } from "./thread/Steer.ts"
@@ -985,6 +986,8 @@ export const ThreadPanel = Html.component({
 									},
 									slots: {
 										content: h.div.attrs(sx(styles.chatList)).children(
+											// a read that failed says so, in the messages' own place
+											failedRead(h, "the messages", h.queries.thread),
 											// a channel nobody has written in says so, not nothing
 											AsyncResult.isSuccess(h.queries.thread) &&
 												messages.length === 0 &&

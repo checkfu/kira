@@ -199,6 +199,8 @@ export {
 	nameOf,
 	NOT_LOADED,
 	readFailed,
+	nothingRead,
+	emptyWords,
 	refusedAs,
 	failureText,
 } from "./kira/Selectors.ts"

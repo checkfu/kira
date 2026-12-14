@@ -14,6 +14,7 @@ import {
 	meOf,
 	People,
 	peopleOf,
+	emptyWords,
 	readFailed,
 	refusedAs,
 	RenameTable,
@@ -908,7 +909,10 @@ export const TablePage = Html.component({
 									openable: true,
 									resizable: true,
 									loading: loaded === undefined && !readFailed(h.queries.rows),
-									empty: { title: "No rows yet", hint: "Add one with New row." },
+									empty: emptyWords(h.queries.rows, "the rows", {
+										title: "No rows yet",
+										hint: "Add one with New row.",
+									}),
 									outcomes: model.outcomes,
 								},
 								onEmit: only({

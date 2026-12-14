@@ -27,6 +27,7 @@ import {
 	Projects,
 	ThreadsMine,
 } from "./Kira.ts"
+import { failedRead } from "./NotLoaded.ts"
 import { Select } from "./ui/uicontext/components/FormControls.ts"
 import type { Failure } from "./kira/Client.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
@@ -482,6 +483,7 @@ export const ChatPage = Html.component({
 					PageColumn(
 						h,
 						{ width: "narrow", style: styles.column },
+						failedRead(h, "the channels", h.queries.channels),
 						loaded &&
 							EmptyState(h, {
 								title: h.props.id === null ? "No channels yet" : "No channel like that",
