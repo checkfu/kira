@@ -9,13 +9,14 @@ import { describe, it } from "vitest"
 import { ChatPage } from "../src/ChatPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
+import { MESSAGE_MORE } from "../src/thread/MessageView.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // A Code session is the whole workspace's to read: a message in a direct conversation or a private
 // channel does not offer to start one, where only its people read it. An ordinary channel's does,
-// and an issue's comment does, each saying what it starts.
+// and an issue's comment does, each saying what it starts, behind the message's More.
 
 const SAM = "sam@example.com"
 const OPEN = "c1"
@@ -80,7 +81,8 @@ const toolbar = Locator.inside(
 	HtmlLocator.role("article", { name: "Bea's message" }),
 	HtmlLocator.role("toolbar", { name: "Message actions" }),
 )
-const start = HtmlLocator.role("link", { name: "Start a session" })
+const more = Locator.inside(toolbar, HtmlLocator.role("button", { name: MESSAGE_MORE }))
+const start = HtmlLocator.role("menuitem", { name: /^Start a session/u })
 
 describe("starting a Code session from a message", () => {
 	it("is offered in an ordinary channel", async () => {
@@ -88,9 +90,9 @@ describe("starting a Code session from a message", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(pageOf(OPEN), {})
 			yield* page.expect(Locator.text("The refund")).toExist()
-			yield* page
-				.expect(Locator.inside(toolbar, start))
-				.toHaveAttribute("title", "Start a Code session from this message")
+			yield* page.click(more)
+			yield* page.expect(start).toHaveCount(1)
+			yield* page.expect(Locator.text("From this message's words")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -99,9 +101,9 @@ describe("starting a Code session from a message", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(IssueComments, {})
 			yield* page.expect(Locator.text("It rotates too often")).toExist()
-			yield* page
-				.expect(Locator.inside(toolbar, start))
-				.toHaveAttribute("title", "Start a Code session from this comment")
+			yield* page.click(more)
+			yield* page.expect(start).toHaveCount(1)
+			yield* page.expect(Locator.text("From this comment's words")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -113,6 +115,7 @@ describe("starting a Code session from a message", () => {
 			yield* page
 				.expect(Locator.inside(toolbar, HtmlLocator.role("button", { name: "Reply" })))
 				.toExist()
+			yield* page.expect(more).toBeAbsent()
 			yield* page.expect(start).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -125,6 +128,7 @@ describe("starting a Code session from a message", () => {
 			yield* page
 				.expect(Locator.inside(toolbar, HtmlLocator.role("button", { name: "Reply" })))
 				.toExist()
+			yield* page.expect(more).toBeAbsent()
 			yield* page.expect(start).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

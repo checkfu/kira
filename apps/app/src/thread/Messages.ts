@@ -45,6 +45,8 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	CanceledEdit: {},
 	SavedEdit: { id: Schema.String, was: Schema.String },
 	ClickedRetract: { id: Schema.String, archived: Schema.Boolean },
+	/** Start a session, from a message's More: Code's start with its words */
+	PickedStartSession: { id: Schema.String },
 	Edited: { reason: Schema.NullOr(Schema.String) },
 	/** the write of a message's rewritten words has its answer: kept, or why not */
 	SavedWords: { reason: Schema.NullOr(Schema.String) },
