@@ -10,6 +10,7 @@ import { assert, describe, it } from "vitest"
 import {
 	AutomationPage,
 	causeWords,
+	EMAIL_STARTS_NOTHING,
 	newerSaved,
 	stepWords,
 	stillTrue,
@@ -613,6 +614,26 @@ describe("an automation's page", () => {
 					),
 				)
 				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says an automation started by email never starts, since nothing delivers mail to one", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Inbox triage" }, person(BEA, 3), "a1")
+			made.automations.saveDraft(
+				"a1",
+				0,
+				{ ...morning, trigger: { kind: "email" } },
+				person(BEA, 4),
+				"d1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			// it still reads as it was saved
+			yield* page.expect(Locator.text("Starts: When its address gets an email.")).toExist()
+			yield* page.expect(Locator.text(EMAIL_STARTS_NOTHING)).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
