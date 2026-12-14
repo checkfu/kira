@@ -63,6 +63,7 @@ describe("a list of changes, by record", () => {
 				board.tables.create({ id: "t1", title: "Hires" }, person(BEA, 6), "t1")
 				board.tables.addRow({ id: "r1", table: "t1", cells: {} }, person(BEA, 7), "r1")
 				board.automations.create({ id: "a1", title: "Weekly notes" }, person(BEA, 8), "a1")
+				board.automations.edit("a1", "description", "", "Every Monday", person(BEA, 9), "a1d")
 			},
 			(s) => {
 				s.expect(heading("Launch"))
@@ -85,6 +86,15 @@ describe("a list of changes, by record", () => {
 					.toHaveAttribute("href", automationHref("a1"))
 					// none of them is gone
 					.expect(Locator.text("Erased since"))
+					.toBeAbsent()
+					// each line names its record with the article its word takes
+					.expect(Locator.text("made an automation", { exact: false }))
+					.toExist()
+					.expect(Locator.text("edited an automation", { exact: false }))
+					.toExist()
+					.expect(Locator.text("made a table", { exact: false }))
+					.toExist()
+					.expect(Locator.text("a automation", { exact: false }))
 					.toBeAbsent()
 			},
 		)

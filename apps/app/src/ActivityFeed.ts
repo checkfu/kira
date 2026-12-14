@@ -2,6 +2,7 @@ import { nameOf } from "./Kira.ts"
 import { dayLabel } from "./Dates.ts"
 import { saidText } from "./StreamLines.ts"
 import type { Said, StreamLine } from "./StreamLines.ts"
+import { an } from "@kira/board/Automations"
 import type { LinkShown } from "@kira/board/Links"
 import type { ActivityLine, Actor } from "./Issue.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
@@ -88,8 +89,8 @@ const wordsOf = (line: ActivityLine, record: Described, actors: ReadonlyArray<Ac
 	if (to === null) {
 		if (label.endsWith(" of")) {
 			return from === null || from === ""
-				? [`unmarked it as a ${label}`]
-				: words`unmarked it as a ${label} ${fact(from)}`
+				? [`unmarked it as ${an(label)}`]
+				: words`unmarked it as ${an(label)} ${fact(from)}`
 		}
 		return from === null || from === ""
 			? [`removed the ${label}`]
@@ -112,8 +113,8 @@ const wordsOf = (line: ActivityLine, record: Described, actors: ReadonlyArray<Ac
 	// a field named for what the record is of another ("Duplicate of") reads as that
 	if (label.endsWith(" of")) {
 		return from === null || from === ""
-			? words`made it a ${label} ${fact(to)}`
-			: words`made it a ${label} ${fact(to)} instead of ${fact(from)}`
+			? words`made it ${an(label)} ${fact(to)}`
+			: words`made it ${an(label)} ${fact(to)} instead of ${fact(from)}`
 	}
 	return from === null || from === ""
 		? words`set the ${label} to ${fact(to)}`
