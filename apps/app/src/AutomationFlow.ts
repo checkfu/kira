@@ -53,7 +53,8 @@ export const flow = stylex.create({
 		display: "flex",
 		flexDirection: "column",
 		gap: space.sm,
-		width: "min(100%, 520px)",
+		// as wide as a reading column takes: the board around it is not left empty
+		width: "min(100%, 600px)",
 		paddingBlock: space.md,
 		paddingInline: { default: space.lg, [NARROW]: space.md },
 		borderRadius: corner.card,
