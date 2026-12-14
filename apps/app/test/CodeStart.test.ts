@@ -5,7 +5,13 @@ import { Effect } from "effect"
 import { describe, it } from "vitest"
 import { StartCode } from "../src/Code.ts"
 import { HostCode } from "../src/CodeRun.ts"
-import { ASKS_LABEL, StartSession, StartSessionEvents } from "../src/CodeStart.ts"
+import {
+	ASKS_LABEL,
+	KeepAsks,
+	ReadAsks,
+	StartSession,
+	StartSessionEvents,
+} from "../src/CodeStart.ts"
 import { codeMachinesHref } from "../src/routes.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 
@@ -30,6 +36,8 @@ const answered = Command.match({ onSuccess: () => "started", onFailure: () => "f
 const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 	Effect.runSync(Effect.scoped(Effect.map(start(), work)))
 const start = () => HtmlScene.make(StartSession, { project: null, from: null })
+/** What this browser kept of the ask-first choice: nothing, for one who never chose. */
+const NEVER_CHOSEN = { _tag: "NeverChosen" } as const
 
 describe("starting a session", () => {
 	it("starts on the agents' host when there is one, on its first model, with no machine needed", () => {
@@ -38,6 +46,7 @@ describe("starting a session", () => {
 				.loaded("machines", [])
 				.loaded("projects", [])
 				.loaded("models", ["sonnet", "other"])
+				.mounted(ReadAsks, NEVER_CHOSEN)
 				.childEmit(Composer, "start", {
 					_tag: "Sent",
 					text: "Fix the login bug",
@@ -51,6 +60,8 @@ describe("starting a session", () => {
 						model: "sonnet",
 						askedIn: null,
 						issue: null,
+						// a person's first session asks before it runs commands or changes files
+						asks: "commands_and_files",
 					}).pipe(answered),
 				)
 				.resolve(HostCode, { id: "code_1" })
@@ -66,6 +77,7 @@ describe("starting a session", () => {
 				.loaded("machines", [])
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
+				.mounted(ReadAsks, NEVER_CHOSEN)
 				.expect(HtmlLocator.role("note"))
 				.toHaveText(/Each session spends model time on this workspace's key\./u)
 		})
@@ -74,23 +86,30 @@ describe("starting a session", () => {
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", [])
 				.loaded("models", [])
+				.mounted(ReadAsks, NEVER_CHOSEN)
 				.expect(Locator.text("model time", { exact: false }))
 				.toBeAbsent()
 		})
 	})
 
-	it("on the host, asks before commands and file changes only when that is chosen", () => {
+	// SEEN: a first session ran commands and changed files with nobody asked, the switch being off
+	it("on the host, asks first until its person turns that off, and keeps their choice for next time", () => {
 		const asks = HtmlLocator.role("switch", { name: ASKS_LABEL })
+		// never chosen: on, and a session asks
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 				.loaded("machines", [])
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
-				.expect(asks)
-				.toHaveAttribute("aria-checked", "false")
-				.click(asks)
+				.mounted(ReadAsks, NEVER_CHOSEN)
 				.expect(asks)
 				.toHaveAttribute("aria-checked", "true")
+				// turned off: kept for next time, and this one runs without asking
+				.click(asks)
+				.expectExact(KeepAsks.make({ on: false }).pipe(Command.asNoop))
+				.resolve(KeepAsks, undefined)
+				.expect(asks)
+				.toHaveAttribute("aria-checked", "false")
 				.childEmit(Composer, "start", {
 					_tag: "Sent",
 					text: "Clean up the build",
@@ -104,11 +123,20 @@ describe("starting a session", () => {
 						model: "sonnet",
 						askedIn: null,
 						issue: null,
-						asks: "commands_and_files",
 					}).pipe(answered),
 				)
 				.resolve(HostCode, { id: "code_2" })
 				.emitted(StartSessionEvents.Started({ id: "code_2" }))
+		})
+		// chosen off before: stays off on the next visit
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [])
+				.loaded("projects", [])
+				.loaded("models", ["sonnet"])
+				.mounted(ReadAsks, { _tag: "Chosen", on: false })
+				.expect(asks)
+				.toHaveAttribute("aria-checked", "false")
 		})
 	})
 
@@ -118,6 +146,7 @@ describe("starting a session", () => {
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", [])
 				.loaded("models", [])
+				.mounted(ReadAsks, NEVER_CHOSEN)
 				.expect(HtmlLocator.role("switch", { name: ASKS_LABEL }))
 				.toBeAbsent()
 		})
@@ -130,6 +159,7 @@ describe("starting a session", () => {
 				.loaded("machines", [machine(LAPTOP, "Ada's laptop", "ada@example.com")])
 				.loaded("projects", [])
 				.loaded("models", ["sonnet"])
+				.mounted(ReadAsks, NEVER_CHOSEN)
 				.expect(HtmlLocator.role("button", { name: /Runs on/u }))
 				.toBeAbsent()
 				.expect(HtmlLocator.role("status"))
@@ -148,6 +178,7 @@ describe("starting a session", () => {
 				.loaded("projects", [])
 				// no host is set up here: the server answers no models
 				.loaded("models", [])
+				.mounted(ReadAsks, NEVER_CHOSEN)
 				// nothing says a host is missing: Code works on the machine
 				.expect(HtmlLocator.role("status"))
 				.toBeAbsent()
