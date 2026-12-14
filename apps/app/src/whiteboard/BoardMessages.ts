@@ -8,6 +8,7 @@ import {
 	DrawStyle,
 } from "../ui/uicontext/components/canvas/Viewport.ts"
 import type { ArrangeAction } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
+import { HeldFile } from "../kira/Messages.ts"
 
 // What a whiteboard's editor hears, from its canvas, its bars and the work it sends out, and
 // what it says to the page that holds it.
@@ -92,12 +93,10 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	PickedArrange: { action: Arrange },
 	ClickedUndo: {},
 	/** a picture chosen for the image tool, where the browser holds it */
-	PickedPicture: { name: Schema.String, type: Schema.String, uri: Schema.String },
+	PickedPicture: HeldFile.fields,
 	/** that picture's own size, or that it could not be opened */
 	ReadPicture: {
-		name: Schema.String,
-		type: Schema.String,
-		uri: Schema.String,
+		...HeldFile.fields,
 		size: Schema.NullOr(Schema.Struct({ w: Schema.Finite, h: Schema.Finite })),
 	},
 	/** a picture was kept with the whiteboard, or could not be */
