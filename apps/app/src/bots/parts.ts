@@ -3,10 +3,12 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { modelChoices, modelLabel } from "../Code.ts"
 import { HOST_UNREACHED } from "../CodeStart.ts"
 import type { Actor } from "../Issue.ts"
 import { nameOf } from "../Kira.ts"
 import { NotLoaded } from "../NotLoaded.ts"
+import { FormField, Select } from "../ui/uicontext/components/FormControls.ts"
 import { text } from "../text.stylex.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -95,6 +97,46 @@ export const notRead = <M>(h: Html.H<M>, result: AsyncResult.AsyncResult<unknown
 						? "This couldn't be read. Reload to try again."
 						: "Reading…",
 				)
+
+interface ModelPickerOptions<M> {
+	readonly id: string
+	/** the model picked: "" is the host's first, the usual one */
+	readonly picked: string
+	/** the host's models, as it lists them */
+	readonly models: ReadonlyArray<string>
+	readonly disabled?: boolean
+	readonly onPick: (value: string) => M
+}
+
+/**
+ * The model a bot runs on, from the host's: where a bot is made, and on its page. The first is
+ * the usual one, and is not listed a second time under its own name. One the host no longer
+ * lists stays shown, by its name, while it is the one picked.
+ */
+export const ModelPicker = <M>(h: Html.H<M>, options: ModelPickerOptions<M>) => {
+	const choices = modelChoices(options.models)
+	const picked = options.picked === choices[0]?.id ? "" : options.picked
+	const gone = picked !== "" && !choices.some((choice) => choice.id === picked)
+	return FormField(h, { id: options.id, label: "Model" }, (attrs) =>
+		Select(h, { size: "sm" })
+			.attrs({ ...attrs, disabled: options.disabled === true ? "" : undefined })
+			.on("change", ({ value }) => options.onPick(value))
+			.children(
+				h.option
+					.key("first")
+					.attrs({ value: "", selected: picked === "" ? "" : undefined })
+					.children(`${choices[0]?.name ?? ""} (the usual)`),
+				choices.slice(1).map((choice) =>
+					h.option
+						.key(choice.id)
+						.attrs({ value: choice.id, selected: picked === choice.id ? "" : undefined })
+						.children(choice.name),
+				),
+				gone &&
+					h.option.key(picked).attrs({ value: picked, selected: "" }).children(modelLabel(picked)),
+			),
+	)
+}
 
 /** A moment, as the page names it: "Dec 11, 9:00 AM". */
 export const sinceText = (at: number) =>
