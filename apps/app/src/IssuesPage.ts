@@ -55,7 +55,7 @@ import {
 	newIssueOf,
 	pick,
 	draftShown,
-	toTitle,
+	NewIssueTitle,
 	writing,
 	toDescription,
 } from "./NewIssue.ts"
@@ -107,7 +107,7 @@ import { NotLoaded } from "./NotLoaded.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
-import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
+import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { onNarrow } from "./Narrow.ts"
 
 export const IssuesPageMessage = UiSchema.TaggedEnum({
@@ -430,7 +430,7 @@ const IssuesPageShown = Html.component({
 			$.evolve({ palette: (p) => (p === null ? null : { ...p, ...part }) })
 		const draft = (change: (d: Writing) => Writing) =>
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
-		// the dialog opens with the caret in its title, in this same turn (`toTitle`); a group's own
+		// the dialog opens with the caret in its title, in this same turn (`focusOpened`); a group's own
 		// New issue files in that group's status, kept text or not
 		const opens = (fresh: Writing, status?: StatusType) => {
 			const opened = $.evolve({
@@ -439,9 +439,7 @@ const IssuesPageShown = Html.component({
 					return status !== undefined && next._tag === "Writing" ? { ...next, status } : next
 				},
 			})
-			return draftShown($.model.draft)
-				? opened
-				: opened.run(toTitle(() => IssuesPageMessage.Went()))
+			return draftShown($.model.draft) ? opened : opened.run(focusOpened(NewIssueTitle))
 		}
 		/**
 		 * The list's address for a layout and a filter, put in place of the one there: replaced, never

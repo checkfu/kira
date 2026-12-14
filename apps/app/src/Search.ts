@@ -9,6 +9,7 @@ import { AsyncResult } from "effect/reactivity"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
+import { focusOpened } from "./ui/uicontext/components/PageKeys.ts"
 import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
 import type { Glyph } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -535,6 +536,9 @@ const ActiveInView = Mount.make(
 	},
 )
 
+/** Search's field: focused as Search opens (`focusOpened`). */
+const SearchField = Html.ref("Search.field", "input")
+
 const SearchShown = Html.component({
 	name: "Search",
 	// the pieces' words: Kira's, from the shell
@@ -615,7 +619,11 @@ const SearchShown = Html.component({
 			).run(...runs.map(({ run }) => run))
 		}
 		return SearchMessage.match(message, {
-			ChangedOpen: ({ open }) => $.evolve({ open, query: "", step: "commands", active: 0 }),
+			ChangedOpen: ({ open }) => {
+				const next = $.evolve({ open, query: "", step: "commands", active: 0 })
+				// opened, the field has focus in this same turn, so the letters typed after ⌘K land there
+				return open && !$.model.open ? next.run(focusOpened(SearchField)) : next
+			},
 			// new words, new rows: the first is the one Enter opens
 			Typed: ({ query }) => $.evolve({ query, active: 0 }),
 			SteppedBack: () => $.evolve({ step: "commands", query: "", active: 0 }),
@@ -862,6 +870,7 @@ const SearchShown = Html.component({
 							"aria-activedescendant": rows.length === 0 ? undefined : optionId(active),
 							...sx(styles.input),
 						})
+						.ref(SearchField)
 						.value(model.query)
 						.on("input", ({ value }) => SearchMessage.Typed({ query: value })),
 					stepping

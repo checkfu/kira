@@ -22,7 +22,8 @@ import { quiet } from "./QuietRow.ts"
 import { record, recordActions, recordButton, RecordLayout } from "./RecordPage.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { BackOr } from "./ui/uicontext/components/app/FollowLink.ts"
-import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
+import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
+import { PickerSearch } from "./PropertyPickers.ts"
 import type { PageKey } from "./ui/uicontext/components/PageKeys.ts"
 import { listFields, originalField, parentField, today } from "./fields.ts"
 import { CopyText } from "./Clipboard.ts"
@@ -427,6 +428,11 @@ export const IssuePage = Html.component({
 			) {
 				return $.evolve({ picker: closedPicker })
 			}
+			// a picker opens with the caret in its search, in this same turn: S, P, A, M and 3 open one
+			const opensPicker = (key: PickerKey) => {
+				const opened = $.evolve({ picker: openPicker(key) })
+				return $.model.picker?.key === key ? opened : opened.run(focusOpened(PickerSearch))
+			}
 			return IssuePageMessage.match(message, {
 				Triaged: ({ move }) => {
 					const shown = Option.getOrUndefined(issueOf($.queries.detail))
@@ -434,7 +440,7 @@ export const IssuePage = Html.component({
 						return $.model
 					}
 					return move === "duplicate"
-						? $.evolve({ picker: openPicker("original") })
+						? opensPicker("original")
 						: save(shown.id, { status: move === "accept" ? "backlog" : "canceled" })
 				},
 				PressedEscape: ({ focus }) => {
@@ -479,7 +485,7 @@ export const IssuePage = Html.component({
 				TitleOvertaken: ({ id, words }) =>
 					titled(id, { _tag: "NotSaved", words: $.model.typing[id]?.title?.words ?? words }),
 				EnteredTitle: () => $.evolve({ starts: (n) => n + 1 }),
-				OpenedPicker: ({ key }) => $.evolve({ picker: openPicker(key) }),
+				OpenedPicker: ({ key }) => opensPicker(key),
 				ClosedPicker: () => $.evolve({ picker: closedPicker }),
 				TypedQuery: ({ query }) =>
 					$.evolve({ picker: (p) => (p === null ? null : { ...p, query }) }),
