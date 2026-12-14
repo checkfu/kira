@@ -270,6 +270,13 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 })
 
 /**
+ * What leaving the page may do to a doc still untouched. `alone`: nobody else has been on it since
+ * this page opened it, so it is removed. `shared`: someone else came, and it is kept for good.
+ * `discarding`: it is being removed, and the move goes on when the board has answered.
+ */
+const Leave = Schema.Literals(["alone", "shared", "discarding"])
+
+/**
  * A doc opened here and left as it was made: still "Untitled", nothing in it, nothing on its way,
  * nobody else on it meanwhile. Leaving it removes it.
  */
@@ -277,13 +284,13 @@ const untouched = (
 	model: {
 		readonly title: string | null
 		readonly blocks: ReadonlyArray<Block>
-		readonly others: boolean
+		readonly leave: typeof Leave.Type
 		readonly stored: ReadonlyArray<string>
 	},
 	props: { readonly title: string; readonly archived: boolean },
 ): boolean =>
 	!props.archived &&
-	!model.others &&
+	model.leave === "alone" &&
 	model.stored.length === 0 &&
 	(model.title ?? props.title) === UNTITLED &&
 	toMarkdown(writtenMentions(model.blocks)).trim() === ""
@@ -363,10 +370,8 @@ export const DocBody = Html.component({
 		card: Schema.NullOr(Schema.String),
 		/** who has this doc open now, as the workspace last said */
 		here: Schema.Array(Schema.String),
-		/** someone else has been on the doc while it was open here: it is never removed on leaving */
-		others: Schema.Boolean,
-		/** an untouched doc is being removed on the way out */
-		discarding: Schema.Boolean,
+		/** whether leaving may remove the doc, should it still be untouched */
+		leave: Leave,
 		/** where the others on this doc are in its text: one for each of their tabs */
 		carets: Schema.Array(Caret),
 	}),
@@ -435,8 +440,7 @@ export const DocBody = Html.component({
 		stored: [],
 		card: null,
 		here: [],
-		others: false,
-		discarding: false,
+		leave: "alone",
 		carets: [],
 	}),
 	subscriptions: ($) => {
@@ -497,7 +501,7 @@ export const DocBody = Html.component({
 			// a move to another page waits until the text is kept
 			// (words that wait on a choice hold it too: leaving is the one way they can still go)
 			// and so does one left untouched, while it is removed
-			(holdsReader(sync) || (untouched($.model, $.props) && !$.model.discarding)) &&
+			(holdsReader(sync) || untouched($.model, $.props)) &&
 				Router.blocked(`doc:${$.props.id}`, (attempt) => DocBodyMessage.Leaving({ attempt })),
 			// and a reload or a closed tab is asked about by the browser, only while it would lose words
 			holdsReader(sync) && Subscription.make("doc-leave-prompt", "", () => leavePrompt),
@@ -596,7 +600,8 @@ export const DocBody = Html.component({
 				return $.evolve({
 					here: people,
 					carets: (carets) => present(carets, people),
-					others: (others) => others || people.some((email) => email !== mine),
+					leave: (leave) =>
+						leave === "alone" && people.some((email) => email !== mine) ? "shared" : leave,
 				})
 			},
 			MovedCaret: ({ range }) =>
@@ -720,7 +725,7 @@ export const DocBody = Html.component({
 			// anything was done in it)
 			Leaving: ({ attempt }) =>
 				!holdsReader($.model.sync) && untouched($.model, $.props)
-					? $.evolve({ discarding: true }).run(
+					? $.evolve({ leave: "discarding" }).run(
 							DiscardDoc.make({ id: $.props.id }).pipe(
 								Command.match({
 									onSuccess: () => DocBodyMessage.Discarded({ attempt }),
