@@ -323,7 +323,7 @@ describe("Chat's own page on a phone", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheChat, {})
 			const wide = Locator.testId("chat-lists")
-			const sidebarWords = Locator.text("Make one with New channel in the sidebar.")
+			const sidebarWords = Locator.text("Make one with New channel.")
 			yield* page.expect(Locator.inside(wide, Locator.text("No channels yet"))).toExist()
 			yield* page.expect(sidebarWords).toHaveCount(1)
 			yield* page.expect(Locator.inside(wide, sidebarWords)).toExist()

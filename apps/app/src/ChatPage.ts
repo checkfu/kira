@@ -465,7 +465,7 @@ export const ChatPage = Html.component({
 								live.length === 0 &&
 									EmptyState(h, {
 										title: "No channels yet",
-										hint: "Make one with New channel in the sidebar.",
+										hint: "Make one with New channel.",
 										density: "comfortable",
 										// a whole page's empty sits where every page's does
 										placement: "page",
