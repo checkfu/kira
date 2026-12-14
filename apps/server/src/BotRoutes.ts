@@ -11,6 +11,7 @@ import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { Answered, askBoard } from "./Answered.ts"
+import { usedBy } from "./BotUse.ts"
 import { feedBody } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { standingAfter } from "./CodeRuns.ts"
@@ -33,7 +34,7 @@ import { answeringFault } from "./Recover.ts"
 
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
-	"follow" | "message" | "interrupt" | "liveView" | "attach" | "outputs" | "fileBytes"
+	"follow" | "message" | "interrupt" | "liveView" | "attach" | "outputs" | "fileBytes" | "used"
 >
 
 /** The most pictures one message takes, and all their bytes together in base64: what the host takes. */
@@ -122,6 +123,7 @@ export const makeBotRoutes = (
 			}
 			const request = yield* HttpServerRequest
 			const after = Number(new URL(request.url, "http://kira").searchParams.get("after") ?? "0")
+			const run = chat.run
 			const items = checkfu.follow(chat.run, Number.isSafeInteger(after) ? after : 0).pipe(
 				// how its bot stands, kept as it is seen, so its row says it without opening the chat
 				Stream.tap((item) => {
@@ -134,7 +136,11 @@ export const makeBotRoutes = (
 							? Effect.void
 							: Effect.andThen(
 									Effect.sync(() => board.hosted.stood(id, standing, at)),
-									told,
+									// a turn that ended has its use counted; one at work is counted when it ends
+									Effect.andThen(
+										standing === "working" ? Effect.void : usedBy(checkfu, board, id, run),
+										told,
+									),
 								),
 					)
 				}),

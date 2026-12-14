@@ -98,6 +98,25 @@ describe("bots that live in Kira", () => {
 		assert.strictEqual(b.hosted.byKey("digest-1"), undefined)
 	})
 
+	it("keeps what a chat has used as its host's running total: it only grows", () => {
+		const b = board()
+		b.hosted.make(NEW, person(ADA, 2), DOOR)
+		b.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Hi" }, person(ADA, 3))
+		const tokens = () => b.hosted.chats(MAX, ADA)[0]?.tokens
+		assert.strictEqual(tokens(), 0)
+		b.hosted.used("chat_00000001", 11_620)
+		assert.strictEqual(tokens(), 11_620)
+		// a count that is less (an answer that came late), nothing, or not a count changes nothing
+		b.hosted.used("chat_00000001", 9000)
+		b.hosted.used("chat_00000001", 0)
+		b.hosted.used("chat_00000001", Number.NaN)
+		assert.strictEqual(tokens(), 11_620)
+		b.hosted.used("chat_00000001", 67_200)
+		assert.strictEqual(tokens(), 67_200)
+		// of a chat there is none of: nothing
+		b.hosted.used("chat_00000009", 5)
+	})
+
 	it("starts a chat that waits for the host to make its bot, then for its run", () => {
 		const b = board()
 		b.hosted.make(NEW, person(ADA, 2), DOOR)

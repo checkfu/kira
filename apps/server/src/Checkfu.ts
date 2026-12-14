@@ -677,6 +677,20 @@ const failed = (response: HttpClientResponse.HttpClientResponse) =>
 /** The most tool calls and results read for a session's changes, in one page. */
 export const CHANGE_EVENTS_READ = 500
 
+/** A session's running count of what it has used, as the host answers it; the rest is ignored. */
+const SessionUsed = Schema.Struct({
+	usage: Schema.optional(
+		Schema.NullOr(
+			Schema.Struct({
+				input_tokens: Schema.optional(Schema.Int),
+				output_tokens: Schema.optional(Schema.Int),
+				cache_read_input_tokens: Schema.optional(Schema.Int),
+				cache_creation_input_tokens: Schema.optional(Schema.Int),
+			}),
+		),
+	),
+})
+
 /** How a hosted session's turn stands, and its agent's latest reply, as the host last said. */
 export interface HostTurn {
 	readonly turn: "working" | "ready" | "ended"
@@ -1039,6 +1053,20 @@ export const makeCheckfu = (
 						...atOf(status?.created_at),
 					}
 				},
+			)
+
+		/**
+		 * What a session has used of its model so far, in tokens of every kind, as the host counts
+		 * it: a running total over its turns. 0 for a session the host has counted nothing for.
+		 */
+		const used = (session: string) =>
+			Effect.map(
+				json(SessionUsed, HttpClientRequest.get(`/v1/sessions/${session}`)),
+				({ usage }) =>
+					(usage?.input_tokens ?? 0) +
+					(usage?.output_tokens ?? 0) +
+					(usage?.cache_read_input_tokens ?? 0) +
+					(usage?.cache_creation_input_tokens ?? 0),
 			)
 
 		/**
@@ -1633,6 +1661,7 @@ export const makeCheckfu = (
 			environments,
 			vaults,
 			latest,
+			used,
 			calls,
 			message: (
 				session: string,

@@ -23,6 +23,7 @@ import { BEA, StageMessage, UNREACHED, world } from "./world.ts"
 
 const MAX = `agent_${"d".repeat(32)}`
 const CHAT = `chat_${"1".repeat(32)}`
+const OTHER = `chat_${"2".repeat(32)}`
 
 const TheBot = Html.component({
 	name: "TheBot",
@@ -83,6 +84,28 @@ describe("one of your bots", () => {
 			yield* page.click(HtmlLocator.role("switch", { name: "Let it change things" }))
 			yield* page.expect(Locator.text("Max may only read")).toExist()
 			assert.strictEqual(board.bots.get(MAX)?.mayWrite, false)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says what it has used, in all its chats and in each, once a turn's use is counted", async () => {
+		const { layer } = world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			made.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
+			made.hosted.startChat({ id: OTHER, bot: MAX, text: "And today?" }, person(BEA, 6))
+			// one chat's turn ended and was counted; the other has not ended a turn
+			made.hosted.used(CHAT, 11_620)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page
+				.expect(HtmlLocator.role("note", { name: "What Max has used" }))
+				.toHaveText("Used 11.6K tokens in 1 chat.")
+			yield* page.expect(Locator.text("11.6K tokens", { exact: false })).toHaveCount(2)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
