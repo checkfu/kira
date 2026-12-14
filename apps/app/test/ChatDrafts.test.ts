@@ -9,6 +9,7 @@ import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { NowProvider } from "../src/Now.ts"
 import { ProjectUpdates } from "../src/ProjectUpdates.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
+import { closed } from "../src/ui/uicontext/components/app/closed.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
@@ -118,19 +119,16 @@ const pageOf = (draw: (h: Html.H<{ readonly here: boolean }>) => Html.Child) =>
  * drawn again from nothing, as a reload draws it; a send lets them go.
  */
 const comesBack = async (
-	layer: Layer.Layer<any, any, never>,
+	layer: ReturnType<typeof world>["layer"],
 	draw: (h: Html.H<{ readonly here: boolean }>) => Html.Child,
 	field: ReturnType<typeof HtmlLocator.role>,
 ) => {
 	const Page = pageOf(draw)
 	const leave = HtmlLocator.role("button", { name: "Leave" })
 	const back = HtmlLocator.role("button", { name: "Come back" })
-	const scene = <A, E>(body: Effect.Effect<A, E, any>) =>
+	const scene = <A, E, R>(body: Effect.Effect<A, E, R>) =>
 		Effect.runPromise(
-			body.pipe(
-				Effect.scoped,
-				Effect.provide(Layer.merge(layer, TestClock.layer())),
-			) as Effect.Effect<A, E, never>,
+			closed(body.pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())))),
 		)
 	await scene(
 		Effect.gen(function* () {
@@ -164,9 +162,9 @@ describe("a half-written chat message", () => {
 			made.channels.create({ id: "c1", title: "general" }, bea, "c1")
 			made.channels.create({ id: "c2", title: "random" }, bea, "c2")
 		})
-		const run = <A>(effect: Effect.Effect<A, unknown, never>) => Effect.runPromise(effect)
-		const scene = <A, E>(body: Effect.Effect<A, E, any>) =>
-			body.pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())))
+		const run = Effect.runPromise
+		const scene = <A, E, R>(body: Effect.Effect<A, E, R>) =>
+			closed(body.pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer()))))
 		// typed in two channels, then the page is left
 		await run(
 			scene(
