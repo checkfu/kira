@@ -44,7 +44,7 @@ export const holderFor = (
 }
 
 /** What a person is told when what they paste is not a frame and no frame is there to take it. */
-export const NO_FRAME = "Draw a frame first, then paste into it."
+export const NO_FRAME = "Add a frame first, then paste into it."
 
 /**
  * Whether a page itself takes this paste: every layer it would put straight on the page is a

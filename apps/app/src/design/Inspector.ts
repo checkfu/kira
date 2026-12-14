@@ -174,6 +174,8 @@ const CAPTIONS = {
 	"Min height": "Min H",
 	"Max width": "Max W",
 	"Max height": "Max H",
+	// under Border a lone W reads as the layer's own width
+	"Border width": "Width",
 } satisfies Readonly<Record<string, string>>
 
 // a length's number when it is in pixels
@@ -364,11 +366,11 @@ export const Inspector = <M>(
 	const { layer, to, locked } = options
 	// the file's color tokens: made, changed and deleted here, with a layer selected or none, so a
 	// token can be made at the moment a layer wants one
-	const tokens = h.section.attrs({ "aria-label": "Tokens", ...sx(styles.group) }).children(
+	const tokens = h.section.attrs({ "aria-label": "Color tokens", ...sx(styles.group) }).children(
 		h.div
 			.attrs(sx(styles.headed))
 			.children(
-				h.h3.attrs(sx(styles.heading)).children("Tokens"),
+				h.h3.attrs(sx(styles.heading)).children("Color tokens"),
 				!locked &&
 					Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
 						.attrs({ "aria-label": "New color token", title: "New color token" })
@@ -1007,7 +1009,11 @@ export const Inspector = <M>(
 	const sizing = (axis: "width" | "height") =>
 		h.div
 			.attrs({
-				title: axis === "width" ? "Width sizing" : "Height sizing",
+				// pointed at, the row says what its three ways mean, for someone who has not met them
+				title:
+					axis === "width"
+						? "Fixed keeps the width set. Hug is as wide as what is in it. Fill is as wide as its frame lets it be."
+						: "Fixed keeps the height set. Hug is as tall as what is in it. Fill is as tall as its frame lets it be.",
 				...sx(styles.wide, styles.sizingRow),
 			})
 			.children(
@@ -1309,7 +1315,7 @@ export const Inspector = <M>(
 				// in its frame's flow, or placed by offsets from the frame's top left corner
 				options.parent !== undefined &&
 					choice("Position", "position", ["static", "relative", "absolute"]),
-				choice("In its frame", "align-self", [
+				choice("Align in its frame", "align-self", [
 					"auto",
 					"stretch",
 					"flex-start",
@@ -1419,7 +1425,7 @@ export const Inspector = <M>(
 			group(
 				"Border",
 				field(
-					"Width",
+					"Border width",
 					BORDER.map((side) => `${side}-width`),
 				),
 				choice(
@@ -1487,7 +1493,7 @@ export const Inspector = <M>(
 					field("Spacing", ["letter-spacing"]),
 					choice("Align", "text-align", ["left", "center", "right", "justify"]),
 					choice("Case", "text-transform", ["none", "uppercase", "lowercase", "capitalize"]),
-					choice("Line", "text-decoration-line", ["none", "underline", "line-through"]),
+					choice("Decoration", "text-decoration-line", ["none", "underline", "line-through"]),
 					// how its lines break: balanced for a heading, pretty for a paragraph, or not at all
 					choice("Wrap", "text-wrap", ["wrap", "balance", "pretty", "nowrap"]),
 				),
