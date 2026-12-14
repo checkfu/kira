@@ -804,11 +804,13 @@ const IssuesPageShown = Html.component({
 									{ key: "labels", own: true, wide: true },
 									...(inProject === null ? [{ key: "project", own: true }] : []),
 									{ key: "subIssues" },
-									{ key: "due" },
+									// a calendar tells the due day from the day it was filed; on a phone both dates end
+									// the second line, just before the people
+									{ key: "due", glyph: "calendar", trail: true },
 									{ key: "delegate", iconOnly: true },
 									{ key: "assignee", iconOnly: true },
 									// the day it was filed ends the row, beside the assignee
-									{ key: "created" },
+									{ key: "created", trail: true },
 								],
 								shortcuts: ISSUE_KEYS,
 								actions: [{ id: "actions", label: "Actions" }],
