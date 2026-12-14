@@ -1547,6 +1547,26 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("shows Kira's own reason for a failed run as it is, not under Details", async () => {
+		const why =
+			"It can't run: post: Its host is left to be filled in at run time, or isn't https: name it."
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			made.automations.runNow("a1", person(BEA, 6), "k1")
+			made.automations.ended("a1.1", "failed", 0, 7, undefined, undefined, why)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const failed = HtmlLocator.role("listitem", { name: /Run 1 failed/u })
+			yield* page.expect(Locator.inside(failed, Locator.text(why))).toExist()
+			yield* page.expect(Locator.inside(failed, Locator.text("Details"))).toBeAbsent()
+			yield* page.expect(Locator.inside(failed, Locator.text(STEP_FAILED))).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says by the run why a retry is refused while it is off", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

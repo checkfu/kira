@@ -146,9 +146,25 @@ const FailureWords = <M>(h: Html.H<M>, raw: string, words: string) =>
 			),
 		)
 
-/** Why a run failed, as its row says it: plain words, then the run's own line behind Details. */
+/**
+ * How Kira's own reasons for a failed run begin, as apps/server's AutomationRunner writes them:
+ * plain words already, so shown as they are. Any other reason is the agent host's line.
+ */
+const KIRA_SAYS = [
+	"It can't run: ",
+	"The agent service refused it: ",
+	"The agent service would not start it: ",
+	"The agent service no longer has this run.",
+]
+
+/**
+ * Why a run failed, as its row says it: Kira's own reason as it is, or else plain words with the
+ * agent host's line behind Details.
+ */
 export const RunFailure = <M>(h: Html.H<M>, raw: string) =>
-	FailureWords(h, raw, plainWhy(raw) ?? STEP_FAILED)
+	KIRA_SAYS.some((opening) => raw.startsWith(opening))
+		? h.p.attrs(sx(styles.failed)).children(raw)
+		: FailureWords(h, raw, plainWhy(raw) ?? STEP_FAILED)
 
 /** The step a run failed at, and the raw line it failed with; undefined when none failed. */
 export const failedAt = (
