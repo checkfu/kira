@@ -105,6 +105,35 @@ describe("a table's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("writes a cell typed without Enter when its field is left; Escape throws it away", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const size = HtmlLocator.role("gridcell", { name: /^3$/u })
+			const editor = HtmlLocator.role("textbox", { name: /Size/u })
+			yield* page.click(size)
+			yield* page.press("Enter")
+			yield* page.type(editor, "8")
+			yield* page.blur(editor)
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 8)
+			// typed again and Escape pressed: nothing more is written
+			yield* page.click(HtmlLocator.role("gridcell", { name: /^8$/u }))
+			yield* page.press("Enter")
+			yield* page.type(editor, "9")
+			yield* page.keydown(editor, "Escape")
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 8)
+			// a word in a number cell, left: nothing is written
+			yield* page.click(HtmlLocator.role("gridcell", { name: /^8$/u }))
+			yield* page.press("Enter")
+			yield* page.type(editor, "lots")
+			yield* page.blur(editor)
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 8)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// SEEN: a table just made could not be named anywhere; "Untitled table" stayed
 	it("is named in place, as one change of its title, and an empty name keeps the old", async () => {
 		const { board, layer } = launch()
