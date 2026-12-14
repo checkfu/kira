@@ -75,6 +75,20 @@ export const makeScheduler = (
 					null,
 				),
 		)
+	/**
+	 * When the alarm should come back for the clocks, after a ring: each clock when it is next
+	 * due, but one still due now (it failed, or left its row where it was) after RETRY_AFTER.
+	 */
+	const nextAfterRing = (now: number) =>
+		Effect.map(
+			Effect.forEach(clocks, (clock) => dueOf(clock, now)),
+			(dues) =>
+				dues.reduce<number | null>(
+					(soonest, due) =>
+						sooner(soonest, due === null ? null : due <= now ? now + RETRY_AFTER : due),
+					null,
+				),
+		)
 	return {
 		wake: Effect.gen(function* () {
 			const now = yield* EffectClock.currentTimeMillis
@@ -98,16 +112,14 @@ export const makeScheduler = (
 						.pipe(recovering(`scheduler: the ${clock.name} clock failed`, undefined))
 				}
 			}
-			// a clock still due is one that failed: it waits RETRY_AFTER. The other user's wake is
-			// not this scheduler's to put off for long, but one still overdue after its own pass
-			// on this ring (a row it left where it was) must not ring again at once, for ever:
+			// a clock still due is one that failed: it waits RETRY_AFTER, and it alone; a clock due
+			// later comes back when it is due, however soon. The other user's wake is not this
+			// scheduler's to put off for long, but one still overdue after its own pass on this
+			// ring (a row it left where it was) must not ring again at once, for ever:
 			// OTHER_AFTER later at the soonest. A step a second late costs nothing; a loop costs.
-			const mine = yield* earliest(now)
+			const mine = yield* nextAfterRing(now)
 			const theirs = yield* other
-			const next = sooner(
-				mine === null ? null : Math.max(mine, now + RETRY_AFTER),
-				theirs === null ? null : Math.max(theirs, now + OTHER_AFTER),
-			)
+			const next = sooner(mine, theirs === null ? null : Math.max(theirs, now + OTHER_AFTER))
 			yield* next === null ? alarm.clear : alarm.set(next)
 		}),
 	}
