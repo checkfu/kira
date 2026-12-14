@@ -988,17 +988,18 @@ describe("an automation's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			// off: Turn on is the header's last button
-			yield* page.expect(bar).toHaveText(/Turn on version 1\s*$/u)
+			yield* page.expect(bar).toHaveText(/Turn on version 1(Turning on…)?\s*$/u)
 			yield* page.click(HtmlLocator.role("button", { name: "Turn on version 1" }))
 			yield* TestHost.settle
 			assert.isTrue(board.automations.get("a1")?.on)
-			// on: Turn off in its spot, so a second press there undoes; Run now before it
-			yield* page.expect(bar).toHaveText(/Run now\s*Turn off\s*$/u)
+			// on: Turn off in its spot, so a second press there undoes; Run now before it. Each keeps
+			// its width while it works: the words for working are there, hidden until it is
+			yield* page.expect(bar).toHaveText(/Run now\s*Turn off(Turning off…)?\s*$/u)
 			yield* page.click(HtmlLocator.role("button", { name: "Turn off" }))
 			yield* TestHost.settle
 			assert.isFalse(board.automations.get("a1")?.on)
 			assert.isUndefined(board.automations.run("a1.1"))
-			yield* page.expect(bar).toHaveText(/Turn on version 1\s*$/u)
+			yield* page.expect(bar).toHaveText(/Turn on version 1(Turning on…)?\s*$/u)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
