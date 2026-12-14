@@ -5,7 +5,7 @@ import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CodeAfter, CodeFromMessage, CodeHome } from "../src/CodeHomePage.ts"
 import { carriedFrom } from "../src/CodeCarryOn.ts"
@@ -144,6 +144,16 @@ describe("Code's home", () => {
 		const prompt = HtmlLocator.role("textbox", { name: "Start a session" })
 		const at = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
+			// the page is its one question: its field is asked to take the caret as it opens, where
+			// the pointer is fine (the host records mounts instead of running them)
+			const { host } = yield* TestHost.TestHost
+			assert.deepStrictEqual(
+				host
+					.mounts()
+					.filter((m) => m.mount.name === "Composer.FocusDraft")
+					.map((m) => m.mount.args),
+				[{ focus: true, fine: true }],
+			)
 			yield* page.type(prompt, "Fix the login bug")
 			yield* page.keydown(prompt, "Enter")
 			const router = yield* Router.Router
