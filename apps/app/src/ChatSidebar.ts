@@ -218,6 +218,11 @@ const ChatSidebarMessage = UiSchema.TaggedEnum({
 	Focused: {},
 	/** words typed to find a message by */
 	TypedQuery: { query: Schema.String },
+	/**
+	 * the words to find by, committed: the field's clear button, pressed while the field has no
+	 * focus, sends only this (no input), so it alone empties the search
+	 */
+	ChangedQuery: { query: Schema.String },
 	/** the row that starts a direct conversation, opened as a field */
 	ClickedWrite: {},
 	TypedWho: { who: Schema.String },
@@ -236,6 +241,7 @@ const ChatSidebarMessage = UiSchema.TaggedEnum({
  * their avatar; and the row that starts one, opened as a field that finds a person by name.
  */
 const NameField = Html.ref("ChatSidebar.name", "input")
+const SearchField = Html.ref("ChatSidebar.search", "input")
 const WhoField = Html.ref("ChatSidebar.who", "input")
 
 const directGroup = <M>(
@@ -540,6 +546,16 @@ export const ChatSidebar = Html.component({
 				Navigated: () => $.model,
 				Focused: () => $.model,
 				TypedQuery: ({ query }) => $.evolve({ query }),
+				// emptied by its clear button: the list comes back at once, and the caret stays in the
+				// field for the next words
+				ChangedQuery: ({ query }) =>
+					query === $.model.query
+						? $.model
+						: query === ""
+							? $.evolve({ query }).run(
+									HtmlCommand.focus(SearchField, () => ChatSidebarMessage.Focused()),
+								)
+							: $.evolve({ query }),
 				ClickedWrite: () =>
 					$.evolve({ form: { _tag: "Message", who: "", chosen: [] }, asked: withoutFailure }).run(
 						HtmlCommand.focus(WhoField, () => ChatSidebarMessage.Focused()),
@@ -619,6 +635,7 @@ export const ChatSidebar = Html.component({
 			).length
 			const finding = model.query.trim() !== ""
 			const field = Input(h)
+				.ref(SearchField)
 				.attrs({
 					type: "search",
 					name: "chat-search",
@@ -629,6 +646,7 @@ export const ChatSidebar = Html.component({
 				})
 				.value(model.query)
 				.on("input", ({ value }) => ChatSidebarMessage.TypedQuery({ query: value }))
+				.on("change", ({ value }) => ChatSidebarMessage.ChangedQuery({ query: value }))
 				.on("keydown", ({ key }) =>
 					key === "Escape" ? ChatSidebarMessage.TypedQuery({ query: "" }) : undefined,
 				)
