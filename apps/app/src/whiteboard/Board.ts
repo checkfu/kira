@@ -1,6 +1,6 @@
 import { Effect, Queue, Schema, Stream } from "effect"
 import { Command, Mount } from "effect/ui"
-import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
+import { Html, HtmlCommand, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { fileSrc } from "../doc/Pictures.ts"
 import * as stylex from "@stylexjs/stylex"
 import { color, font, leading, space, weight } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -53,7 +53,14 @@ import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePane
 import { BoardToolbar, boardTools } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
 import { forClipboard, KeepCopy, steppedAside } from "./BoardClipboard.ts"
 import { lockedIds } from "./Locks.ts"
-import { BoardEvents, BoardMessage, COMMANDS, PictureWay, Screen } from "./BoardMessages.ts"
+import {
+	BoardEvents,
+	BoardMessage,
+	COMMANDS,
+	LookPick,
+	PictureWay,
+	Screen,
+} from "./BoardMessages.ts"
 import {
 	CopyPicture,
 	fileName,
@@ -62,6 +69,7 @@ import {
 	SavePicture,
 	storePicture,
 } from "./BoardPictures.ts"
+import { lookKeyOf, lookOf, withLook } from "./Look.ts"
 import { chosen, forCanvas, kept, Picture, refused, unplaced, waitsOn } from "./Picture.ts"
 import { alike, changesBetween, forBoard } from "./Sync.ts"
 import { withTool } from "./Tools.ts"
@@ -244,6 +252,16 @@ const styles = stylex.create({
 	},
 })
 
+/** Each tool's digit, and Q to keep the tool picked. */
+const TOOL_KEYS = HtmlKeyboard.shortcuts([
+	...boardTools.flatMap((each) =>
+		each.digit === undefined || LEFT_OUT.includes(each.tool)
+			? []
+			: [{ key: each.digit, message: BoardMessage.PickedTool({ tool: each.tool }) }],
+	),
+	{ key: "q", message: BoardMessage.ToggledToolLock() },
+])
+
 /** The picture asked for from outside, as `way:count`: none when it names no way. */
 const pictureAsked = (asked: string | null | undefined) => {
 	const way = asked?.split(":")[0]
@@ -298,6 +316,8 @@ export const Board = Html.component({
 		mark: Schema.Finite,
 		/** the picture the image tool is about to place, at its own size */
 		picture: Picture,
+		/** the look copied with Mod+Alt+C, as the panel's picks that give it: Mod+Alt+V puts it on */
+		look: Schema.optional(Schema.Array(LookPick)),
 	}),
 	message: BoardMessage,
 	events: BoardEvents,
@@ -315,19 +335,23 @@ export const Board = Html.component({
 		picture: Picture.None(),
 	}),
 	// each tool's digit, and Q to keep the tool picked, as their buttons say; in a text field
-	// they are typed
+	// they are typed. Mod+Alt+C and V copy a look and paste it, matched by the key's place
 	subscriptions: ($) =>
 		$.props.locked
 			? []
 			: [
-					HtmlSubscription.shortcuts([
-						...boardTools.flatMap((each) =>
-							each.digit === undefined || LEFT_OUT.includes(each.tool)
-								? []
-								: [{ key: each.digit, message: BoardMessage.PickedTool({ tool: each.tool }) }],
-						),
-						{ key: "q", message: BoardMessage.ToggledToolLock() },
-					]),
+					HtmlSubscription.onDocument(
+						"keydown",
+						(payload) => {
+							const look = lookKeyOf(payload)
+							return look === undefined
+								? TOOL_KEYS(payload)
+								: look === "copy"
+									? BoardMessage.PressedCopyLook()
+									: BoardMessage.PressedPasteLook()
+						},
+						{ preventDefault: true },
+					),
 				],
 	onPropsChange: (props, previous) =>
 		props.refused !== previous.refused
@@ -550,6 +574,21 @@ export const Board = Html.component({
 					: stepped(changeCanvas(m.canvas, result.changes, group === undefined ? {} : { group }), {
 							style: result.style,
 						})
+			},
+			// the look of the picked shape, as the panel shows it; nothing picked keeps what was copied
+			PressedCopyLook: () => {
+				const look = lookOf(m.style, m.canvas.shapes, m.canvas.selection)
+				return look.length === 0 ? m : $.evolve({ look })
+			},
+			// every pick of the look, as the panel puts one on, in one step
+			PressedPasteLook: () => {
+				if (m.look === undefined || m.canvas.selection.length === 0 || $.props.locked) {
+					return m
+				}
+				const put = withLook(m.style, m.canvas.shapes, m.canvas.selection, m.look)
+				return put.changes.length === 0
+					? m
+					: stepped(changeCanvas(m.canvas, put.changes), { style: put.style })
 			},
 			PickedArrange: ({ action }) => {
 				const ids = m.canvas.selection

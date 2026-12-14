@@ -13,6 +13,7 @@ import {
 	WHITEBOARD_SHAPES,
 	WHITEBOARD_TOOLS,
 } from "../src/ui/uicontext/components/whiteboard/keys.ts"
+import { LOOK_KEYS } from "../src/whiteboard/Look.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { StageMessage, world } from "./world.ts"
 
@@ -193,6 +194,23 @@ describe("?, on an open design", () => {
 // the keys an entry lists for what it does
 const of = (does: string, entries: ReadonlyArray<KeymapEntry>) =>
 	entries.find((entry) => entry.does === does)?.keys
+
+describe("?, on a whiteboard", () => {
+	// the board hears these itself, from the same table (WhiteboardBoard.test presses them)
+	it("says the keys that copy a look and paste it, with the picked shapes' keys", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, { page: "whiteboard" })
+			yield* page.press("?")
+			yield* TestHost.settle
+			for (const words of ["Copy the look", "Paste the copied look"]) {
+				yield* page.expect(Locator.inside(part("Picked shapes"), Locator.text(words))).toExist()
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(of("Copy the look", LOOK_KEYS), ["mod+alt+c"])
+		assert.deepStrictEqual(of("Paste the copied look", LOOK_KEYS), ["mod+alt+v"])
+	})
+})
 
 describe("the whiteboard's keys", () => {
 	it("give each tool its digit and its letter, and gather keys that do one thing", () => {

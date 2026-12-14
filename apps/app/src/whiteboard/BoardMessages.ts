@@ -27,7 +27,7 @@ export const COMMANDS: Partial<Record<ArrangeAction, CanvasCommand>> = {
 }
 
 /** A pick in the look's panel, as the panel says it. */
-const Pick = Schema.Union([
+export const LookPick = Schema.Union([
 	Schema.TaggedStruct("stroke", { color: Schema.String }),
 	Schema.TaggedStruct("background", { color: Schema.NullOr(Schema.String) }),
 	Schema.TaggedStruct("fillStyle", { fillStyle: FillStyle }),
@@ -97,7 +97,11 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	ToggledLook: {},
 	/** the board itself was touched */
 	TouchedBoard: {},
-	PickedStyle: { pick: Pick, group: Schema.optional(Schema.String) },
+	PickedStyle: { pick: LookPick, group: Schema.optional(Schema.String) },
+	/** Mod+Alt+C: the look of the picked shape is copied, to put on others */
+	PressedCopyLook: {},
+	/** Mod+Alt+V: the look copied is put on the picked shapes */
+	PressedPasteLook: {},
 	PickedArrange: { action: Arrange },
 	ClickedUndo: {},
 	/** every locked shape is unlocked: the only way back to one, since it can't be picked */
