@@ -5,6 +5,7 @@ import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { modelChoices, modelLabel } from "../Code.ts"
 import { HOST_UNREACHED } from "../CodeStart.ts"
+import { CODE_STARTS } from "@kira/board/DoorSchemas"
 import type { Actor } from "../Issue.ts"
 import { nameOf } from "../Kira.ts"
 import { NotLoaded } from "../NotLoaded.ts"
@@ -169,6 +170,22 @@ export const ModelPicker = <M>(h: Html.H<M>, options: ModelPickerOptions<M>) => 
 			),
 	)
 }
+
+/**
+ * What each of a bot's switches does, said steadily under its label, as a row in Settings says
+ * what it is: what the board does with it (the door refuses a paused bot's calls, the gate a
+ * read-only one's changes; an untrusted one's writing is marked outside and its issues filed in
+ * triage; a coding start waits for a yes unless allowed, trusted, and under the day's count).
+ */
+export const CHOICE_HINTS = {
+	/** a bot made here: it answers chats and runs tasks itself */
+	pausedHere: "Paused, it answers no chat, and its tasks and automations wait.",
+	/** a connected app: it calls Kira */
+	pausedConnected: "Paused, its calls are refused until you resume it. It stays signed in.",
+	mayWrite: "Off, it only reads and posts messages, and runs no automation.",
+	trusted: "Off, what it writes is marked as from outside, and its new issues go to triage.",
+	mayStartCode: `On, it starts coding sessions on your machine without your yes while it is trusted, up to ${CODE_STARTS} a day.`,
+} as const
 
 /** A moment, as the page names it: "Dec 11, 9:00 AM". */
 export const sinceText = (at: number) =>

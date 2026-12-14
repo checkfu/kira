@@ -7,6 +7,7 @@ import { BotChoice, BotId } from "@kira/board/Bots"
 import { Asked, ended, failureOf, IDLE } from "../Asked.ts"
 import { Bots, SetHostedBot, settledAs } from "../Kira.ts"
 import { part as settings, row } from "../settings/parts.ts"
+import { CHOICE_HINTS } from "./parts.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
@@ -24,16 +25,6 @@ const ChoicesMessage = UiSchema.TaggedEnum({
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 8 },
 })
-
-/** What each choice means, said under its label while it is not the usual. */
-const SAYS = {
-	paused: (name: string) =>
-		`${name} is paused: it answers no chat, and its tasks and automations wait until you resume it.`,
-	readOnly: (name: string) =>
-		`${name} may only read: it can still post messages, and it can't run an automation.`,
-	untrusted: (name: string) =>
-		`What ${name} writes is marked as from outside while it isn't trusted.`,
-}
 
 /**
  * One bot's pause, write and trust switches, for its person: rows as Settings draws them, what
@@ -69,12 +60,11 @@ export const BotChoices = Html.component({
 		if (bot === undefined) {
 			return h.div.attrs(sx(styles.root))
 		}
-		const name = h.props.name
-		const choice = (which: "paused" | "mayWrite" | "trusted", label: string, says: string | null) =>
+		const choice = (which: "paused" | "mayWrite" | "trusted", label: string, says: string) =>
 			row(
 				h,
 				label,
-				says === null ? null : h.span.attrs(sx(settings.hint, settings.hintWrap)).children(says),
+				h.span.attrs(sx(settings.hint, settings.hintWrap)).children(says),
 				Switch(h, {
 					key: which,
 					checked: bot[which],
@@ -90,9 +80,9 @@ export const BotChoices = Html.component({
 				h.div
 					.attrs(sx(settings.card, settings.cardAfterHeading))
 					.children(
-						choice("paused", "Pause", bot.paused ? SAYS.paused(name) : null),
-						choice("mayWrite", "Let it change things", bot.mayWrite ? null : SAYS.readOnly(name)),
-						choice("trusted", "Trust", bot.trusted ? null : SAYS.untrusted(name)),
+						choice("paused", "Pause", CHOICE_HINTS.pausedHere),
+						choice("mayWrite", "Let it change things", CHOICE_HINTS.mayWrite),
+						choice("trusted", "Trust", CHOICE_HINTS.trusted),
 					),
 			)
 	},

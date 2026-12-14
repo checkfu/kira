@@ -25,6 +25,8 @@ import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Switch } from "./ui/uicontext/components/Switch.ts"
+import { CHOICE_HINTS } from "./bots/parts.ts"
+import { part as settings } from "./settings/parts.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -65,8 +67,8 @@ const styles = stylex.create({
 		borderBlockStartColor: color.line,
 	},
 	head: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 },
-	switches: { display: "flex", flexWrap: "wrap", columnGap: 24, rowGap: 6, paddingInlineStart: 36 },
-	note: { fontSize: text.base, color: color.muted, paddingInlineStart: 36 },
+	switches: { display: "flex", flexDirection: "column", gap: 8, paddingInlineStart: 36 },
+	choice: { display: "flex", alignItems: "center", gap: 12 },
 	words: { flexGrow: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 },
 	label: { fontSize: text.base, fontWeight: 500, color: color.fg },
 	hint: {
@@ -125,19 +127,31 @@ export const ConnectedBots = Html.component({
 			// disconnecting it here would leave it on the host with nothing able to reach it
 			.filter((bot) => bot.connected && !made.has(bot.id))
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
+		// a row as Settings draws one: what it is, with what it does under it, and its switch at the end
 		const choice = (
 			bot: Bot,
 			which: "paused" | "mayWrite" | "trusted" | "mayStartCode",
 			label: string,
+			says: string,
 		) =>
-			Switch(h, {
-				key: `${bot.id}:${which}`,
-				size: "sm",
-				checked: bot[which],
-				label,
-				onToggle: (to) =>
-					ConnectedBotsMessage.ClickedChoice({ agentId: bot.id, choice: which, to }),
-			})
+			h.div
+				.key(which)
+				.attrs(sx(styles.choice))
+				.children(
+					h.div
+						.attrs(sx(settings.rowText))
+						.children(
+							h.span.attrs(sx(settings.label)).children(label),
+							h.span.attrs(sx(settings.hint, settings.hintWrap)).children(says),
+						),
+					Switch(h, {
+						key: `${bot.id}:${which}`,
+						checked: bot[which],
+						ariaLabel: label,
+						onToggle: (to) =>
+							ConnectedBotsMessage.ClickedChoice({ agentId: bot.id, choice: which, to }),
+					}),
+				)
 		return h.div.attrs(sx(styles.root)).children(
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 			h.div.attrs(sx(styles.card)).children(
@@ -174,22 +188,19 @@ export const ConnectedBots = Html.component({
 											.children("Disconnect"),
 									),
 									h.div.attrs(sx(styles.switches)).children(
-										choice(bot, "paused", "Pause"),
-										choice(bot, "mayWrite", "Let it change things"),
-										choice(bot, "trusted", "Trust"),
-										// it starts your own coding tool on your machine: yours alone to allow
+										choice(bot, "paused", "Pause", CHOICE_HINTS.pausedConnected),
+										choice(bot, "mayWrite", "Let it change things", CHOICE_HINTS.mayWrite),
+										choice(bot, "trusted", "Trust", CHOICE_HINTS.trusted),
+										// it starts your own coding tool on your machine: yours alone to allow; its
+										// line says a start still waits while untrusted, or the switch looks broken
 										bot.owner === me &&
-											choice(bot, "mayStartCode", "Start coding sessions without asking"),
-									),
-									// a start still waits while the bot is untrusted: say so, or the switch looks broken
-									bot.owner === me &&
-										bot.mayStartCode &&
-										!bot.trusted &&
-										h.p
-											.attrs(sx(styles.note))
-											.children(
-												"A start still waits for your yes while this bot isn't trusted, and past ten starts in a day.",
+											choice(
+												bot,
+												"mayStartCode",
+												"Start coding sessions without asking",
+												CHOICE_HINTS.mayStartCode,
 											),
+									),
 								),
 						),
 			),

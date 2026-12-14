@@ -142,7 +142,9 @@ describe("the Bots sidebar", () => {
 		const none = world()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: null, page: "new" }), {})
-			yield* page.expect(Locator.text("No bots yet. Make one to start.")).toExist()
+			yield* page
+				.expect(Locator.text("No bots that live in Kira yet. Make one to start."))
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(none.layer), Effect.runPromise)
 	})
 })
