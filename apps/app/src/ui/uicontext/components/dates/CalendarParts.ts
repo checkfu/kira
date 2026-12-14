@@ -256,6 +256,8 @@ export const pickerStyles = stylex.create({
 		transitionDuration: motion.fast,
 		transitionTimingFunction: motion.easeOut,
 	},
+	// a footer button that takes something away, such as Clear: muted beside the others
+	quiet: { color: { default: color.muted, ":hover": color.fg } },
 	primary: {
 		backgroundColor: { default: color.accent, ":hover:not(:disabled)": `color-mix(in srgb, ${color.accent} 86%, ${color.app})` },
 		color: color.accentFg,
@@ -364,6 +366,20 @@ const FocusById = Command.make("DatePicker/FocusById", { args: { id: Schema.Stri
 	}),
 )
 export const focusById = (id: string) => FocusById.make({ id }).pipe(Command.asNoop)
+
+/**
+ * Gives focus back to a picker's own control, the one with `data-field-control` set to `field`:
+ * a trigger look's button, or the first control of a field. Run when its popover closes from a
+ * button inside it, so the person is where they opened it from.
+ */
+const FocusControl = Command.make("DatePicker/FocusControl", { args: { field: Schema.String } }, ({ field }) =>
+	Effect.sync(() => {
+		const control = document.querySelector<HTMLElement>(`[data-field-control="${CSS.escape(field)}"]`)
+		const target = control?.matches("button, input, [tabindex]") === true ? control : control?.querySelector<HTMLElement>('button, input, [tabindex]:not([tabindex="-1"])')
+		target?.focus({ preventScroll: true })
+	}),
+)
+export const focusControl = (field: string) => FocusControl.make({ field }).pipe(Command.asNoop)
 
 /**
  * Moves focus into the popover with this id: to `[data-autofocus]`, else the calendar's focusable
