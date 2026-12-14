@@ -37,14 +37,14 @@ import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { ago, dayHeading, sameDay } from "./Dates.ts"
-import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { accepted, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import type { Outcome } from "./ui/uicontext/components/domain/Outcome.ts"
 import { StreamLine, streamLine } from "./StreamLines.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, space, typography } from "./ui/uicontext/components/tokens.stylex.ts"
+import { markedName } from "./ChannelMark.ts"
 
 // An issue's or project's thread: what people and bots said about it. Replies go one level deep.
 // Who wrote a message can edit its words or retract it; a retracted message keeps its place, and
@@ -169,6 +169,36 @@ const styles = stylex.create({
 	streamHead: { marginBlockEnd: 4, fontSize: text.body, fontWeight: 600 },
 	count: { color: color.muted, fontWeight: 400, marginInlineStart: 8 },
 	nobody: { margin: 0, color: color.muted, textAlign: "center" },
+	// a channel's first page while nobody has written: the kit's compact empty state, drawn here
+	// because its title is words only and this one ends with the channel's marked name
+	opening: {
+		display: "flex",
+		flexDirection: "column",
+		alignItems: "center",
+		justifyContent: "center",
+		flexGrow: 1,
+		gap: space.xs,
+		paddingBlock: space.xxl,
+		paddingInline: space.xxl,
+		textAlign: "center",
+	},
+	openingTitle: {
+		margin: 0,
+		fontFamily: typography.controlFamily,
+		fontSize: typography.controlSize,
+		fontWeight: typography.controlWeight,
+		lineHeight: typography.controlLineHeight,
+		letterSpacing: typography.controlTracking,
+		color: color.fg,
+	},
+	openingHint: {
+		margin: 0,
+		maxWidth: "48ch",
+		fontFamily: typography.bodyFamily,
+		fontSize: typography.bodySize,
+		lineHeight: typography.bodyLineHeight,
+		color: color.muted,
+	},
 	replying: { display: "flex", gap: 8, alignItems: "center", color: color.muted },
 	error: { margin: 0, color: color.danger },
 	/** the words of the doc a comment is about, above it */
@@ -194,6 +224,24 @@ const styles = stylex.create({
 	quotePending: { cursor: "default", flexGrow: 1, minWidth: 0 },
 	goneMark: { fontStyle: "italic" },
 })
+
+/** A channel's first page while nobody has written in it: what this is, ending with the channel's marked name, and who reads it. */
+const opening = <M>(
+	h: Html.H<M>,
+	given: {
+		readonly title: string
+		readonly channel?: { readonly title: string; readonly private: boolean } | undefined
+		readonly hint: string
+	},
+) =>
+	h.div
+		.attrs(sx(styles.opening))
+		.children(
+			h.p
+				.attrs(sx(styles.openingTitle))
+				.children(given.title, given.channel !== undefined && [" ", markedName(h, given.channel)]),
+			h.p.attrs(sx(styles.openingHint)).children(given.hint),
+		)
 
 /** Dated things in time order, oldest first: messages and lines as one stream. */
 interface Dated<A> {
@@ -309,7 +357,14 @@ export const ThreadPanel = Html.component({
 		 */
 		membersOnly: Schema.optional(Schema.Boolean),
 		/** a channel's: what its first page says while nobody has written: what this is, and who reads it */
-		opening: Schema.optional(Schema.Struct({ title: Schema.String, hint: Schema.String })),
+		opening: Schema.optional(
+			Schema.Struct({
+				title: Schema.String,
+				/** the channel its first line ends with, drawn with its mark: a private one's lock, another's "#" */
+				channel: Schema.optional(Schema.Struct({ title: Schema.String, private: Schema.Boolean })),
+				hint: Schema.String,
+			}),
+		),
 		/**
 		 * a channel's: where the reader had last looked when they opened it. A line marks the first
 		 * message someone else wrote after it, the view opens there, and a pill leads back to it.
@@ -1006,11 +1061,7 @@ export const ThreadPanel = Html.component({
 												messages.length === 0 &&
 												(h.props.opening === undefined
 													? h.p.attrs(sx(styles.nobody)).children("Nobody has written here yet.")
-													: EmptyState(h, {
-															title: h.props.opening.title,
-															hint: h.props.opening.hint,
-															density: "compact",
-														})),
+													: opening(h, h.props.opening)),
 											...said,
 										),
 									},
