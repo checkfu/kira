@@ -126,6 +126,8 @@ export interface BuilderOptions<M> {
 	readonly bots: ReadonlyArray<RunsAsChoice>
 	/** where a person makes a bot, when none of theirs can run one */
 	readonly botsHref: string
+	/** the person's bots are not read yet: none is said to be unable to run one until they are */
+	readonly readingBots?: boolean
 	/** the step a problem is at, to say it there */
 	readonly problem: { readonly step: string | null; readonly why: string } | null
 	readonly edit: (edit: FormEdit) => M
@@ -772,13 +774,15 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 		),
 		// said before the save: a draft with no bot that can run it could never be tried
 		usable.length === 0 &&
-			h.p
-				.attrs({ role: "status", ...sx(styles.note) })
-				.children(
-					"None of your bots can run an automation now: each is paused, signed out, still being made, or may only read. ",
-					h.a.attrs({ href: options_.botsHref }).children("Make or resume one under Bots"),
-					", then pick it here.",
-				),
+			(options_.readingBots === true
+				? h.p.attrs({ role: "status", ...sx(styles.note) }).children("Loading your bots…")
+				: h.p
+						.attrs({ role: "status", ...sx(styles.note) })
+						.children(
+							"None of your bots can run an automation now: each is paused, signed out, still being made, or may only read. ",
+							h.a.attrs({ href: options_.botsHref }).children("Make or resume one under Bots"),
+							", then pick it here.",
+						)),
 		form.budget.trim() !== "" &&
 			Number(form.budget.replace(/^\$/u, "")) === 0 &&
 			h.p

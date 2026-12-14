@@ -1328,13 +1328,14 @@ export const AutomationPage = Html.component({
 				PageColumn(
 					h,
 					{ width: "reading", style: styles.column },
-					AsyncResult.isFailure(h.queries.detail) &&
-						EmptyState(h, {
-							title: "No automation like that",
-							hint: "It may have been erased. The automations page lists the ones there are.",
-							density: "comfortable",
-							placement: "page",
-						}),
+					AsyncResult.isFailure(h.queries.detail)
+						? EmptyState(h, {
+								title: "No automation like that",
+								hint: "It may have been erased. The automations page lists the ones there are.",
+								density: "comfortable",
+								placement: "page",
+							})
+						: h.p.attrs(sx(record.muted)).children("Loading…"),
 				),
 			)
 		}

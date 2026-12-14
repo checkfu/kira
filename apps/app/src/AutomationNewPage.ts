@@ -413,6 +413,9 @@ export const AutomationNewPage = Html.component({
 									labels,
 									bots: choices,
 									botsHref: botsYoursHref(),
+									readingBots:
+										AsyncResult.isInitial(h.queries.bots) ||
+										AsyncResult.isInitial(h.queries.hosted),
 									problem: unwritten !== null && "why" in unwritten ? unwritten : null,
 									edit: (edit) => NewAutomationMessage.EditedForm({ edit }),
 								}),
