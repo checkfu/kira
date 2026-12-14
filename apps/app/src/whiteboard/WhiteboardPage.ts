@@ -371,7 +371,9 @@ export const WhiteboardPage = Html.component({
 							props: {
 								id: file.id,
 								title: file.title,
-								archived: file.archived === true,
+								// the header has the menu only while the file is open: archived, the page
+								// draws the banner over the board
+								archived: false,
 								list: "whiteboards",
 								// a picture of the board, each way there is: only here, so there is one way to each
 								exports: PictureWay.literals.map((way) => ({
