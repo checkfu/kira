@@ -47,13 +47,16 @@ const styles = stylex.create({
 	heading: { margin: 0, fontSize: font.xl, color: color.fg },
 	hint: { margin: 0, fontSize: font.sm, color: color.muted },
 	row: { display: "flex", gap: space.md },
-	grow: { flexGrow: 1 },
 	field: { display: "flex", flexDirection: "column", gap: space.xs },
 	label: { fontSize: font.sm, color: color.fg },
 	prefix: { width: "96px", textTransform: "uppercase" },
 	section: { display: "flex", flexDirection: "column", gap: space.md },
 	subheading: { margin: 0, fontSize: font.base, color: color.fg },
 })
+
+/** What the one button says: whoever is first starts the workspace, everyone after joins it. */
+const joinWords = (claiming: boolean, busy: boolean): string =>
+	claiming ? (busy ? "Starting…" : "Start workspace") : busy ? "Joining…" : "Join"
 
 /** Covers the app until the person signed in has joined; shows nothing once they have. */
 export const Welcome = Html.component({
@@ -135,6 +138,18 @@ export const Welcome = Html.component({
 								? `You're signed in as ${me.email}, and the first here: you start this workspace. Pick the name others will see, and the letters before each issue's number.`
 								: `You're signed in as ${me.email}. Pick the name others will see.`,
 						),
+					h.label.attrs(sx(styles.field)).children(
+						h.span.attrs(sx(styles.label)).children("Your name"),
+						Input(h)
+							.attrs({
+								name: "name",
+								autocomplete: "name",
+								autofocus: "",
+								readonly: busy ? "" : undefined,
+							})
+							.value(name)
+							.on("input", ({ value }) => WelcomeMessage.TypedName({ name: value })),
+					),
 					me.claiming &&
 						h.div.attrs(sx(styles.field)).children(
 							// the hint describes the field; it is not part of its name
@@ -158,18 +173,11 @@ export const Welcome = Html.component({
 									`One to five capitals, as in ${model.prefix === null || model.prefix === "" ? me.prefix : model.prefix}-12. It can't change later.`,
 								),
 						),
-					h.div.attrs(sx(styles.row)).children(
-						Input(h, { style: styles.grow })
-							.attrs({
-								name: "name",
-								"aria-label": "Your name",
-								autofocus: "",
-								readonly: busy ? "" : undefined,
-							})
-							.value(name)
-							.on("input", ({ value }) => WelcomeMessage.TypedName({ name: value })),
-						Button(h, { tone: "primary", type: "submit" }).children(busy ? "Joining…" : "Join"),
-					),
+					h.div
+						.attrs(sx(styles.row))
+						.children(
+							Button(h, { tone: "primary", type: "submit" }).children(joinWords(me.claiming, busy)),
+						),
 					// only whoever starts the workspace: a backup is refused once anyone has joined
 					me.claiming &&
 						h.div.attrs(sx(styles.section)).children(

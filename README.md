@@ -1,6 +1,6 @@
 # Kira
 
-An open source issue tracker, with bots, that runs in your Cloudflare account.
+An open source workspace for a small team, with bots, that runs in your Cloudflare account: issues and projects, chat, docs, tables, designs, whiteboards, coding sessions and automations in one place, over one history that people and bots share and can undo.
 
 ## What you need
 
@@ -14,7 +14,7 @@ An open source issue tracker, with bots, that runs in your Cloudflare account.
 
 What it costs: Cloudflare is roughly 10 to 30 dollars a month for a team of 3 with 30 bots. Model calls, when you use Code or bots, are most of the cost and are billed by whoever provides the model.
 
-Who can read what: nothing in a workspace is private between its members, people or bots. There are no direct messages yet: chat is channels, and every member can read every channel. Whoever holds the Cloudflare account can read everything in it.
+Who can read what: issues, projects, docs, tables, designs, whiteboards and channels are open to every member, people and bots alike. A direct conversation, between two people or a few, is read only by the people in it (see "More people", below). Whoever holds the Cloudflare account can read everything in it.
 
 Two people in one doc: each paragraph is saved on its own, about two seconds after you stop typing, so two people writing in different paragraphs both keep their words. When two people change the same paragraph at the same moment, the first save is kept and the second person is shown the other's words beside their own and chooses which stay; until they choose, their words are on their page only. Every save is in the doc's Edits.
 
@@ -23,11 +23,11 @@ Two people in one doc: each paragraph is saved on its own, about two seconds aft
 ```sh
 bun install
 cp .env.example .env    # set KIRA_OWNER_EMAIL, the email allowed to sign in
-bun run dev             # local, at http://localhost:1337, signed in as KIRA_OWNER_EMAIL
+bun run dev             # local, signed in as KIRA_OWNER_EMAIL; it prints the app's address when ready
 bun run deploy          # to your Cloudflare account, behind Access
 ```
 
-`bun run deploy` asks Alchemy to sign in to Cloudflare the first time, then prints the app's address.
+`bun run dev` ends by printing `{ app, door }`: open `app` (http://localhost:1337, or the next free port when that one is taken). The first start takes about a minute. `bun run deploy` asks Alchemy to sign in to Cloudflare the first time, then prints the app's address.
 
 ### Claim the workspace
 
