@@ -62,7 +62,7 @@ import { updateLine } from "./ProjectUpdates.ts"
 import type { Update } from "@kira/board/Updates"
 import type { Channel } from "@kira/board/Channels"
 import type { Automation } from "@kira/board/Automations"
-import { automationState } from "./AutomationsSidebar.ts"
+import { standingDot } from "./AutomationWords.ts"
 import {
 	AutomationsOf,
 	actorsOf,
@@ -528,7 +528,7 @@ const automationsView = (h: Html.H<ProjectPageMessage>, automations: ReadonlyArr
 								h.a
 									.attrs({ href: automationHref(automation.id), ...sx(styles.openIssue) })
 									.children(
-										h.span.attrs(sx(styles.openKey)).children(automationState(automation)),
+										h.span.attrs(sx(styles.openKey)).children(standingDot(automation)),
 										h.span.attrs(sx(styles.openTitle)).children(automation.title),
 									),
 							),

@@ -955,6 +955,39 @@ export const withAgentWords = (definition: Definition): Definition => {
 const canonicalText = (definition: Definition): string =>
 	JSON.stringify(Schema.encodeSync(Definition)(definition))
 
+/**
+ * Where an automation stands, one state at a time:
+ * - Archived: put away; nothing of it runs.
+ * - Off: no version runs. Never turned on, turned off by a person, or by itself after failing.
+ * - On: this version runs when its trigger fires.
+ * - Failing: on, and its last runs failed, this many in a row. At its limit it turns itself off.
+ */
+export const Standing = Schema.Union([
+	Schema.TaggedStruct("Archived", {}),
+	Schema.TaggedStruct("Off", {}),
+	Schema.TaggedStruct("On", { version: Schema.Int }),
+	Schema.TaggedStruct("Failing", { version: Schema.Int, inRow: Schema.Int }),
+])
+export type Standing = typeof Standing.Type
+
+/** The one place an automation's standing is worked out from what is kept of it. */
+export const standingOf = (automation: {
+	readonly on: boolean
+	readonly live: number | null
+	readonly errorsInRow: number
+	readonly archived: boolean
+}): Standing => {
+	if (automation.archived) {
+		return { _tag: "Archived" }
+	}
+	if (!automation.on || automation.live === null) {
+		return { _tag: "Off" }
+	}
+	return automation.errorsInRow > 0
+		? { _tag: "Failing", version: automation.live, inRow: automation.errorsInRow }
+		: { _tag: "On", version: automation.live }
+}
+
 export const Automation = Schema.Struct({
 	id: Id,
 	title: Title,
@@ -975,6 +1008,11 @@ export const Automation = Schema.Struct({
 	errorsInRow: Schema.Int,
 	runs: Schema.Int,
 	archived: Schema.Boolean,
+	/**
+	 * Where it stands. Null only in an answer from a board before this was sent: its reader works
+	 * it out with `standingOf`, the same way.
+	 */
+	standing: Schema.NullOr(Standing).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	createdBy: Schema.String,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -1071,11 +1109,11 @@ const Row = Schema.Struct({
 	on: Flag,
 	archived: Flag,
 })
-const automationOf = (row: typeof Row.Type): Automation => ({
-	...row,
-	on: row.on === 1,
-	archived: row.archived === 1,
-})
+const automationOf = (row: typeof Row.Type): Automation => {
+	const on = row.on === 1
+	const archived = row.archived === 1
+	return { ...row, on, archived, standing: standingOf({ ...row, on, archived }) }
+}
 const SELECT = `SELECT id, title, description, project, latest, latest_digest AS latestDigest,
 	latest_problems AS latestProblems, live, live_digest AS liveDigest, turned_on AS "on",
 	turned_on_by AS turnedOnBy, error_limit AS errorLimit, errors_in_row AS errorsInRow, runs,

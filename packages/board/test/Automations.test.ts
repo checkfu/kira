@@ -1,6 +1,12 @@
 import { assert, describe, it } from "vitest"
 import { APPROVAL_LASTS } from "../src/Approvals.ts"
-import { EVENT_TEXT_MOST, NO_APPS, TRIGGER_KEPT, WAITING_MOST } from "../src/Automations.ts"
+import {
+	EVENT_TEXT_MOST,
+	NO_APPS,
+	standingOf,
+	TRIGGER_KEPT,
+	WAITING_MOST,
+} from "../src/Automations.ts"
 import type { Definition } from "../src/Automations.ts"
 import { actorOf } from "../src/Bots.ts"
 import { makeDoor } from "../src/Door.ts"
@@ -309,6 +315,29 @@ describe("automations", () => {
 		assert.isTrue(made.automations.version("a1", 1)?.outside)
 		made.automations.saveDraft("a1", 1, morning, ada(12), "d2")
 		assert.isFalse(made.automations.version("a1", 2)?.outside)
+	})
+
+	it("answers where it stands as one state: off, on at a version, failing, or archived", () => {
+		const fresh = board()
+		assert.deepStrictEqual(fresh.automations.get("a1")?.standing, { _tag: "Off" })
+		const made = on()
+		assert.deepStrictEqual(made.automations.get("a1")?.standing, { _tag: "On", version: 1 })
+		assert.deepStrictEqual(
+			made.automations.list().map((each) => each.standing),
+			[{ _tag: "On", version: 1 }],
+		)
+		made.automations.edit("a1", "archived", false, true, ada(15), "away")
+		assert.deepStrictEqual(made.automations.get("a1")?.standing, { _tag: "Archived" })
+		// every way what is kept of one can be, and the one state each is
+		const kept = { on: true, live: 3, errorsInRow: 0, archived: false }
+		assert.deepStrictEqual(standingOf({ ...kept, errorsInRow: 2 }), {
+			_tag: "Failing",
+			version: 3,
+			inRow: 2,
+		})
+		assert.deepStrictEqual(standingOf({ ...kept, on: false, errorsInRow: 2 }), { _tag: "Off" })
+		assert.deepStrictEqual(standingOf({ ...kept, live: null }), { _tag: "Off" })
+		assert.deepStrictEqual(standingOf({ ...kept, archived: true }), { _tag: "Archived" })
 	})
 
 	it("turns off, and an archive turns it off too", () => {

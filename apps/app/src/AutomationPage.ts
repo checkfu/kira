@@ -15,7 +15,8 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { hostNotice, stateOf } from "./AutomationsPage.ts"
+import { hostNotice } from "./AutomationsPage.ts"
+import { standingWords } from "./AutomationWords.ts"
 import { RunSteps } from "./RunSteps.ts"
 import { Builder } from "./AutomationBuilder.ts"
 import type { Draft } from "./AutomationForm.ts"
@@ -699,7 +700,7 @@ export const AutomationPage = Html.component({
 			PageColumn(
 				h,
 				{ width: "reading", style: styles.column },
-				h.p.attrs(sx(styles.state)).children(stateOf(automation)),
+				h.p.attrs(sx(styles.state)).children(standingWords(automation)),
 				// SEEN: one the host refused turned itself off at once, and the page said only "Off"
 				detail.offWhy !== null && InlineNotice(h, { tone: "danger", text: detail.offWhy }),
 				// its host forgot it, and Kira made it there again: said for a week
