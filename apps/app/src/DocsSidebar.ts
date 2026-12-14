@@ -2,7 +2,7 @@ import type { DocListed } from "@kira/board/Docs"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	CreateDoc,
@@ -19,6 +19,7 @@ import { docsAbove } from "./doc/Above.ts"
 import { docBranch } from "./docBranch.stylex.ts"
 import { AppRoute, designHref, docHref, tableHref, whiteboardHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
+import { OpenedByKey } from "./doc/OpenedByKey.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sidebar, sidebarHeading } from "./Sidebar.ts"
@@ -140,8 +141,23 @@ const DocsSidebarMessage = UiSchema.TaggedEnum({
 	ClickedNewTable: {},
 	CreatedTable: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	Navigated: {},
+	/** Enter on a doc in the list: it opens with the caret in its title */
+	EnteredDoc: { id: Schema.String },
+	MarkedDoc: { id: Schema.String },
 	ToggledFold: { id: Schema.String, fold: Schema.Boolean },
 })
+
+/** Marks the doc as opened by key. Going to it comes after, so its page finds the mark. */
+const MarkOpened = Command.make(
+	"DocsSidebar.MarkOpened",
+	{ args: { id: Schema.String } },
+	({ id }) =>
+		Effect.gen(function* () {
+			const opened = yield* OpenedByKey
+			opened.mark(id)
+			return DocsSidebarMessage.MarkedDoc({ id })
+		}),
+)
 
 /** The docs under each place, oldest first: the order the board lists them in. */
 export const docsUnder = (docs: ReadonlyArray<DocListed>) => {
@@ -182,6 +198,13 @@ export const DocsSidebar = Html.component({
 							onFailure: (failure) =>
 								DocsSidebarMessage.Created({ id: null, reason: failureText(failure) }),
 						}),
+					),
+				),
+			EnteredDoc: ({ id }) => $.run(MarkOpened.make({ id })),
+			MarkedDoc: ({ id }) =>
+				$.run(
+					Router.push(AppRoute, AppRoute.Doc({ params: { id } })).pipe(
+						Command.as(DocsSidebarMessage.Navigated()),
 					),
 				),
 			Created: ({ id, reason }) =>
@@ -244,6 +267,16 @@ export const DocsSidebar = Html.component({
 						props.current === doc.id && sidebar.current,
 					),
 				})
+				// Enter on a doc opens it for writing: the caret goes to its title. With a modifier the
+				// browser's own opening (a new tab) is left alone, and a click keeps focus where it is
+				.on(
+					"keydown",
+					({ key, shift, meta, ctrl, alt }) =>
+						props.kind === "doc" && key === "Enter" && !shift && !meta && !ctrl && !alt
+							? DocsSidebarMessage.EnteredDoc({ id: doc.id })
+							: undefined,
+					{ preventDefault: true },
+				)
 				.children(
 					branch
 						? h.span.attrs(sx(styles.icon)).children(FrameIcon(h, kind.icon))
