@@ -222,7 +222,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					bot: actor.by,
 					for: actor.for,
 					day,
-					why: `${board.botName(actor.by) ?? "This agent"} asks to undo ${standing} of its changes today. More than ${ALLOWANCE} at once waits for a person's yes.`,
+					why: `${board.botName(actor.by) ?? "This agent"} asks to undo ${standing} of its changes today. More than ${ALLOWANCE} at once waits for a person's approval.`,
 					held: { command, input: JSON.stringify(input), key },
 					shown: `Undo ${standing} changes it made today`,
 				},
@@ -230,7 +230,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 			)
 			throw refusal(
 				"NeedsApproval",
-				`This waits for a person's yes: undoing ${standing} changes at once (approval ${approval.id}).`,
+				`This waits for a person's approval: undoing ${standing} changes at once (approval ${approval.id}).`,
 			)
 		}
 		if (command === "CodeStart") {
@@ -390,7 +390,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		)
 		throw refusal(
 			"NeedsApproval",
-			`This waits for a person's yes: you have made or archived ${allowed} issues and projects today ${whereYes(call, approval.id, "a person")}`,
+			`This waits for a person's approval: you have made or archived ${allowed} issues and projects today ${whereYes(call, approval.id, "a person")}`,
 		)
 	}
 	/**
@@ -435,7 +435,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		)
 		throw refusal(
 			"NeedsApproval",
-			`These wait for a person's yes, all together: they would take you past ${allowed} issues and projects made or archived today ${whereYes(call, approval.id, "a person")}`,
+			`These wait for a person's approval, all together: they would take you past ${allowed} issues and projects made or archived today ${whereYes(call, approval.id, "a person")}`,
 		)
 	}
 	/** Runs a held batch after its yes: each command on its own, as act_many does. Answers how many ran. */
