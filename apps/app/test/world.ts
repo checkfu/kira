@@ -80,6 +80,8 @@ export const world = (
 	archives: Effect.Effect<void, Refused> | null = null,
 	/** What a read of the workspace's labels waits for before the board answers it, as `designEdits`. */
 	labelReads: Effect.Effect<void> | null = null,
+	/** What adding a person to a private channel waits for before the board takes it, as `archives`. */
+	memberAdds: Effect.Effect<void, Refused> | null = null,
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
@@ -165,6 +167,10 @@ export const world = (
 								Effect.andThen(archives, answers.AutomationTurnOn(...args)),
 							AutomationTurnOff: (...args: Parameters<typeof answers.AutomationTurnOff>) =>
 								Effect.andThen(archives, answers.AutomationTurnOff(...args)),
+						}),
+						...(memberAdds !== null && {
+							ChannelMemberAdd: (...args: Parameters<typeof answers.ChannelMemberAdd>) =>
+								Effect.andThen(memberAdds, answers.ChannelMemberAdd(...args)),
 						}),
 						...(labelReads !== null && {
 							Labels: (...args: Parameters<typeof answers.Labels>) =>

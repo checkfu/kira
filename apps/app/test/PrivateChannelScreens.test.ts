@@ -1,5 +1,6 @@
 import { person } from "@kira/board/Values"
-import { Effect, Option, Schema } from "effect"
+import { Refused } from "@kira/board/Refused"
+import { Deferred, Effect, Option, Schema } from "effect"
 import { Router } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -27,25 +28,42 @@ const CY = "cy@example.com"
 const OURS = `channel_${"a".repeat(32)}`
 const THEIRS = `channel_${"b".repeat(32)}`
 
-const seeded = () =>
-	world((board) => {
-		for (const [email, name] of [
-			[SAM, "Sam"],
-			[CY, "Cy"],
-		] as const) {
-			board.people.invite(email, person(BEA, 1))
-			board.people.join(email, name, person(email, 1))
-		}
-		board.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
-		board.channels.create({ id: OURS, title: "hiring" }, person(BEA, 2), "p1", "private")
-		board.channels.addMember(OURS, SAM, person(BEA, 2), "add-sam")
-		board.channels.create({ id: THEIRS, title: "surprise-party" }, person(SAM, 2), "p2", "private")
-		board.messages.post(
-			{ id: "m1", homeType: "channel", home: THEIRS, body: "Bea must not read this" },
-			person(SAM, 3),
-			"m1",
-		)
-	})
+const seeded = (memberAdds: Effect.Effect<void, Refused> | null = null) =>
+	world(
+		(board) => {
+			for (const [email, name] of [
+				[SAM, "Sam"],
+				[CY, "Cy"],
+			] as const) {
+				board.people.invite(email, person(BEA, 1))
+				board.people.join(email, name, person(email, 1))
+			}
+			board.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
+			board.channels.create({ id: OURS, title: "hiring" }, person(BEA, 2), "p1", "private")
+			board.channels.addMember(OURS, SAM, person(BEA, 2), "add-sam")
+			board.channels.create(
+				{ id: THEIRS, title: "surprise-party" },
+				person(SAM, 2),
+				"p2",
+				"private",
+			)
+			board.messages.post(
+				{ id: "m1", homeType: "channel", home: THEIRS, body: "Bea must not read this" },
+				person(SAM, 3),
+				"m1",
+			)
+		},
+		[],
+		{ environments: [], vaults: [] },
+		null,
+		[],
+		null,
+		null,
+		null,
+		null,
+		null,
+		memberAdds,
+	)
 
 /** A screen in the providers the shell gives it. */
 const staged = <R>(
@@ -246,6 +264,62 @@ describe("a private channel's page", () => {
 			yield* page
 				.expect(Locator.inside(add, HtmlLocator.role("option", { name: "Cy" })))
 				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	// SEEN on a slow stage: the added name showed some 8 s later, the field already back at "Choose
+	// a person", with no sign of work: a person added them again or thought it failed. Their row
+	// shows at once as on its way, and they are not offered again while it is.
+	it("shows a person added at once, as on their way, until the board answers", async () => {
+		const answer = Deferred.makeUnsafe<void, Refused>()
+		const { layer, board } = seeded(Deferred.await(answer))
+		const Ours = staged("Ours", (h) => ChatPage(h, { key: "page", props: { id: OURS } }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Ours, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
+			const add = HtmlLocator.label("Add a person")
+			const people = HtmlLocator.role("list", { name: "People in it" })
+			const rows = Locator.inside(people, HtmlLocator.role("listitem"))
+			yield* page.expect(rows).toHaveCount(2)
+			yield* page.change(add, CY)
+			yield* TestHost.settle
+			// the answer is held: Cy is listed at once, said to be on the way, and not offered again
+			assert.deepStrictEqual(board.channels.get(OURS)?.members, [BEA, SAM])
+			yield* page.expect(rows).toHaveCount(3)
+			yield* page.expect(Locator.inside(people, Locator.text("Cy, adding…"))).toExist()
+			yield* page
+				.expect(Locator.inside(add, HtmlLocator.role("option", { name: "Cy" })))
+				.toBeAbsent()
+			yield* Deferred.succeed(answer, undefined)
+			yield* TestHost.settle
+			assert.deepStrictEqual(board.channels.get(OURS)?.members, [BEA, CY, SAM])
+			yield* page.expect(rows).toHaveCount(3)
+			yield* page.expect(Locator.inside(people, Locator.text("Cy"))).toExist()
+			yield* page.expect(Locator.inside(people, Locator.text("Cy, adding…"))).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("takes a refused add back, says why, and offers the person again", async () => {
+		const answer = Deferred.makeUnsafe<void, Refused>()
+		const { layer, board } = seeded(Deferred.await(answer))
+		const Ours = staged("Ours", (h) => ChatPage(h, { key: "page", props: { id: OURS } }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Ours, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
+			const add = HtmlLocator.label("Add a person")
+			const rows = Locator.inside(
+				HtmlLocator.role("list", { name: "People in it" }),
+				HtmlLocator.role("listitem"),
+			)
+			yield* page.change(add, CY)
+			yield* TestHost.settle
+			yield* page.expect(rows).toHaveCount(3)
+			yield* Deferred.fail(answer, new Refused({ tag: "Unavailable", message: "Not now." }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(board.channels.get(OURS)?.members, [BEA, SAM])
+			yield* page.expect(rows).toHaveCount(2)
+			yield* page.expect(HtmlLocator.role("alert")).toExist()
+			yield* page.expect(Locator.inside(add, HtmlLocator.role("option", { name: "Cy" }))).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
