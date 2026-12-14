@@ -1813,6 +1813,39 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN by the tester: a click on a step's card did nothing; a draft was opened only from "…"
+	it("opens a new draft at a step when its card's name is clicked", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft(
+				"a1",
+				0,
+				{
+					...morning,
+					steps: {
+						summarize: { kind: "agent", prompt: "Summarize yesterday's issues.", next: "post" },
+						post: {
+							kind: "web",
+							method: "POST",
+							url: "https://hooks.example.com/kira",
+							body: "{{nodes.summarize.output.text}}",
+							next: null,
+						},
+					},
+				},
+				person(BEA, 4),
+				"d1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Change Post" }))
+			yield* page.expect(HtmlLocator.label("Step 2's name")).toBeFocused()
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("adds a step on the line between two, and renames one with what takes from it", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

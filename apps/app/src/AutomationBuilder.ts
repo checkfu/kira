@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex"
 import type { RunsAsChoice } from "./RunsAs.ts"
 import { EVENT_FIELDS } from "@kira/board/Automations"
 import type { View } from "effect/ui"
-import type { Html } from "effect/ui/html"
+import { Html } from "effect/ui/html"
 import type { Form, FormCondition, FormEdit, FormKind, FormStep } from "./AutomationForm.ts"
 import {
 	ADDABLE,
@@ -28,6 +28,9 @@ import { color, corner, font, space, weight } from "./ui/uicontext/components/to
 // An automation's draft as the path a run takes: what starts it at the top, a line down through each
 // step, a "+" on the line between two to add one there, and below it each run's bot and budget.
 // Each change is a FormEdit the page applies; the page saves what it says.
+
+/** Each step's name field, by its step's id: a draft opened at a step starts there. */
+export const StepName = Html.ref("AutomationBuilder.stepName", "input")
 
 const styles = stylex.create({
 	builder: { display: "flex", flexDirection: "column", gap: space.lg },
@@ -55,7 +58,9 @@ const styles = stylex.create({
 		fontSize: font.base,
 		fontWeight: weight.semibold,
 		// read as the card's title at rest, its words where the kind's above them start
-		marginInlineStart: -12,
+		// its words where the kind's above them start; its edge, when focused, clear of the tile
+		marginInlineStart: -5,
+		paddingInlineStart: 4,
 		backgroundColor: { default: "transparent", ":hover": color.panel, ":focus": color.panel },
 		borderColor: { default: "transparent", ":hover": color.line, ":focus": color.line },
 		boxShadow: { default: "none", ":focus": null },
@@ -647,6 +652,7 @@ const stepCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep, 
 				h.div.attrs(sx(flow.words)).children(
 					h.span.attrs(sx(flow.kind)).children(`Step ${at + 1}`),
 					Input(h, { size: "sm", style: styles.name })
+						.ref(StepName.at(step.id))
 						.attrs({ "aria-label": `Step ${at + 1}'s name`, spellcheck: "false" })
 						.value(name)
 						.on("input", ({ value }) =>
