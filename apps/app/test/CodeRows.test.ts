@@ -337,7 +337,10 @@ describe("an ended session", () => {
 			),
 			[
 				["Finished", "This session finished."],
-				["Failed", "This session failed: it stopped running on the host before it finished."],
+				[
+					"Failed",
+					"This session failed: it stopped running on the agent service before it finished.",
+				],
 				["Stopped", "This session was stopped."],
 				["Out of budget", "This session ran out of budget."],
 				["Timed out", "This session ran out of time."],

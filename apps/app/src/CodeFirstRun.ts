@@ -105,10 +105,10 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 					1,
 					run.host || run.machine,
 					run.host
-						? "Connect the agents' host"
+						? "Connect the agent service"
 						: run.machine
 							? "Connect a machine of your own"
-							: "Connect a machine of your own, or set up the agents' host",
+							: "Connect a machine of your own, or set up the agent service",
 					null,
 				),
 				step(

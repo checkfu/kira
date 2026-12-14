@@ -141,7 +141,7 @@ export const HOST_ANSWERS_WITHIN = "45 seconds"
 /** The host did not answer in time: a failure like any other from it, to be tried again. */
 const notInTime = new CheckfuError({
 	status: 504,
-	message: `The host did not answer within ${HOST_ANSWERS_WITHIN}.`,
+	message: `The agent service did not answer within ${HOST_ANSWERS_WITHIN}.`,
 })
 
 /** How many pages of a list are followed: 100 items a page. */
@@ -1277,7 +1277,7 @@ export const makeCheckfu = (
 				if (model === undefined) {
 					return yield* new CheckfuError({
 						status: 409,
-						message: "The host lists no model to run with.",
+						message: "The agent service lists no model to run with.",
 					})
 				}
 				const provider = providerOf(model)
@@ -1529,7 +1529,7 @@ export const makeCheckfu = (
 				if (options.as === null && model === undefined) {
 					return yield* new CheckfuError({
 						status: 409,
-						message: "The host lists no model to run with.",
+						message: "The agent service lists no model to run with.",
 					})
 				}
 				const agent =

@@ -400,7 +400,7 @@ describe("running automations on Checkfu", () => {
 			yield* runner.pass
 			const run = board.automations.run("a1.1")
 			assert.deepStrictEqual([run?.state, run?.endedHow], ["ended", "failed"])
-			assert.strictEqual(run?.why, "The host no longer has this run.")
+			assert.strictEqual(run?.why, "The agent service no longer has this run.")
 			// and the run queued behind it starts: the automation is not stuck behind a ghost
 			yield* runner.pass
 			assert.strictEqual(board.automations.run("a1.2")?.state, "running")
@@ -495,7 +495,7 @@ describe("running automations on Checkfu", () => {
 			yield* runner.pass
 			const run = board.automations.run("a1.2")
 			assert.strictEqual(run?.endedHow, "failed")
-			assert.match(run?.why ?? "", /^The host would not start it/u)
+			assert.match(run?.why ?? "", /^The agent service would not start it/u)
 		}),
 	)
 
@@ -540,7 +540,7 @@ describe("running automations on Checkfu", () => {
 			yield* runner.pass
 			const run = board.automations.run("a1.1")
 			assert.deepStrictEqual([run?.state, run?.endedHow], ["ended", "failed"])
-			assert.strictEqual(run?.why, "The host would not start it: bad input")
+			assert.strictEqual(run?.why, "The agent service would not start it: bad input")
 			assert.strictEqual(board.automations.get("a1")?.on, true)
 		}),
 	)

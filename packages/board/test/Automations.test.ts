@@ -1044,7 +1044,7 @@ describe("running on Checkfu", () => {
 		// the page says why it is off: what it told its person
 		assert.match(
 			made.automations.offWhy("a1") ?? "",
-			/^It turned itself off\. Checkfu cannot run it: x: /u,
+			/^It turned itself off\. The agent service cannot run it: x: /u,
 		)
 		// once a person turns it on and off again, it is theirs to say
 		made.automations.turnOn("a1", 1, saved.digest, {}, ada(30), "on2")

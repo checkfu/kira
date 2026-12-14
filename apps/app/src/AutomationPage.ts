@@ -943,7 +943,7 @@ export const AutomationPage = Html.component({
 						: latest === undefined
 							? EmptyState(h, {
 									title: "No draft yet",
-									hint: "A bot saves one through the door, or write one here. Nothing runs until a person turns a version on.",
+									hint: "A bot can save one, or write one here. Nothing runs until a person turns a version on.",
 									density: "comfortable",
 									actions: Button(h, { size: "sm" }).on("click", opened).children("Write a draft"),
 								})
