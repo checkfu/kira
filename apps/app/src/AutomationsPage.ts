@@ -1,4 +1,5 @@
 import { NO_HOST } from "@kira/board/CodeSessions"
+import { ENDED, standing, standingWords } from "./AutomationWords.ts"
 import * as stylex from "@stylexjs/stylex"
 import { CodeModels } from "./CodeRun.ts"
 import { HOST_UNREACHED } from "./CodeStart.ts"
@@ -80,23 +81,7 @@ const FIELDS: ReadonlyArray<Property> = [
 	{ key: "draft", label: "Draft", kind: "text", readOnly: "Its newest version" },
 ]
 
-/** How a run ended, in a word. */
-const ENDED = new Map([
-	["done", "Done"],
-	["failed", "Failed"],
-	["stopped", "Stopped"],
-	["over_budget", "Over budget"],
-])
-
-/** On, failing or off, in words: which version runs, or that none does. */
-export const stateOf = (automation: Automation): string =>
-	automation.on && automation.live !== null
-		? automation.errorsInRow > 0
-			? `Failing · ${automation.errorsInRow} in a row`
-			: `On · version ${automation.live}`
-		: "Off"
-
-const failing = (automation: Automation) => automation.on && automation.errorsInRow > 0
+const failing = (automation: Automation) => standing(automation)._tag === "Failing"
 
 /** Failing ones first, then the rest as the board lists them: newest first. */
 const failingFirst = (automations: ReadonlyArray<Automation>) => [
@@ -115,10 +100,7 @@ const glanceValues = (
 	const by = glance?.bot ?? null
 	return {
 		bot: by === null ? "" : bot(by),
-		last:
-			ran === null
-				? "Not run yet"
-				: `${ENDED.get(ran.endedHow) ?? ran.endedHow} · ${ago(ran.at, now)}`,
+		last: ran === null ? "Not run yet" : `${ENDED[ran.endedHow]} · ${ago(ran.at, now)}`,
 		next: next === null ? "" : ahead(next, now),
 		spent:
 			glance === undefined || glance.spentToday === 0
@@ -133,7 +115,7 @@ const itemOf = (automation: Automation, values: Readonly<Record<string, string>>
 	note: automation.description,
 	href: automationHref(automation.id),
 	values: {
-		state: stateOf(automation),
+		state: standingWords(automation),
 		...values,
 		draft:
 			automation.latest === 0

@@ -1,4 +1,5 @@
 import type { Automation } from "@kira/board/Automations"
+import { standingDot } from "./AutomationWords.ts"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -25,10 +26,6 @@ const styles = stylex.create({
 	empty: { margin: 0, padding: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 })
 
-/** On, off, or failing: what the dot before its name says. */
-export const automationState = (automation: Automation): "on" | "off" | "failing" =>
-	!automation.on ? "off" : automation.errorsInRow > 0 ? "failing" : "on"
-
 export const AutomationsSidebar = Html.component({
 	name: "AutomationsSidebar",
 	props: Schema.Struct({
@@ -52,7 +49,7 @@ export const AutomationsSidebar = Html.component({
 		const props = h.props
 		const automations = Option.getOrElse(AsyncResult.value(h.queries.automations), () => [])
 		const row = (automation: Automation) => {
-			const state = automationState(automation)
+			const state = standingDot(automation)
 			return h.a
 				.key(automation.id)
 				.attrs({

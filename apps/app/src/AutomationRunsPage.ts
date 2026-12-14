@@ -1,4 +1,5 @@
 import type { RunListed } from "@kira/board/Automations"
+import { ENDED } from "./AutomationWords.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -31,18 +32,10 @@ const FIELDS: ReadonlyArray<Property> = [
 	{ key: "when", label: "When", kind: "text", readOnly: "When it was started" },
 ]
 
-/** How a run ended, in a word. */
-const ENDED = new Map([
-	["done", "Done"],
-	["failed", "Failed"],
-	["stopped", "Stopped"],
-	["over_budget", "Over budget"],
-])
-
 /** Where a run is, in words: queued, running, waiting at a step, or how it ended. */
 export const runState = (run: RunListed): string =>
 	run.state === "ended"
-		? `${ENDED.get(run.endedHow ?? "") ?? "Ended"}${run.endedHow === "failed" && run.why !== null ? `: ${run.why}` : ""}`
+		? `${run.endedHow === null ? "Ended" : ENDED[run.endedHow]}${run.endedHow === "failed" && run.why !== null ? `: ${run.why}` : ""}`
 		: run.state === "waiting"
 			? run.waitingOn === null
 				? "Waiting"
