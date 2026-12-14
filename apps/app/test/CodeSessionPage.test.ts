@@ -2239,6 +2239,7 @@ describe("pictures with a message to its running agent", () => {
 		// fresh: the world's own is built on its client, and a layer is otherwise built once
 		const sends = Layer.fresh(SendCode.layer).pipe(
 			Layer.provide(Layer.succeed(HttpClient.HttpClient, server)),
+			Layer.provide(layer),
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
