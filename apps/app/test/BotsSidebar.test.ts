@@ -218,6 +218,43 @@ describe("the Bots sidebar, with a bot a teammate shares", () => {
 			yield* page.expect(HtmlLocator.role("link", { name: /^Max/u })).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+	// SEEN in a browser: Bea's own Rex and Ada's shared Rex each had a "+" named "New chat with Rex"
+	it("names a shared bot's controls as its row does, apart from your own of the same name", async () => {
+		const ADA = "ada@example.com"
+		const MINE = `agent_${"f".repeat(32)}`
+		const { layer } = world((made) => {
+			made.people.invite(ADA, person(BEA, 2))
+			made.people.join(ADA, "Ada", person(ADA, 2))
+			made.hosted.make(
+				{ id: OWL, name: "Owl", emoji: "🦉", instructions: "" },
+				person(ADA, 3),
+				null,
+			)
+			made.hosted.made(OWL, { agent: "host-owl", vault: "host-vault", keyDigest: "d2" }, 4)
+			made.hosted.edit(OWL, { shared: true }, person(ADA, 5))
+			made.hosted.make(
+				{ id: MINE, name: "Owl", emoji: "🦉", instructions: "" },
+				person(BEA, 6),
+				null,
+			)
+			made.hosted.made(MINE, { agent: "host-mine", vault: "host-vault", keyDigest: "d3" }, 7)
+			// Bea's chat with Ada's, so it lists its chats when open
+			made.hosted.startChat({ id: FIRST, bot: OWL, text: "What is stuck?" }, person(BEA, 8))
+		})
+		await Effect.gen(function* () {
+			// Ada's open: its chats are listed under it, by the same name
+			const page = yield* HtmlPlay.make(sidebarAt({ bot: OWL, chat: null, page: null }), {})
+			const mine = HtmlLocator.role("link", { name: "New chat with Owl" })
+			const hers = HtmlLocator.role("link", { name: "New chat with Ada's Owl" })
+			yield* page.expect(mine).toHaveCount(1)
+			yield* page.expect(mine).toHaveAttribute("href", `/bots/yours/${MINE}`)
+			yield* page.expect(hers).toHaveCount(1)
+			yield* page.expect(hers).toHaveAttribute("href", `/bots/yours/${OWL}`)
+			yield* page.expect(HtmlLocator.role("list", { name: "Chats with Ada's Owl" })).toHaveCount(1)
+			// and each row's own link says whose it is the same way
+			yield* page.expect(HtmlLocator.role("link", { name: /^Ada's Owl/u })).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
 
 describe("what a bot's row says", () => {
