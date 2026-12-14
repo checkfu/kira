@@ -33,6 +33,8 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { FileMenu } from "../design/FileMenu.ts"
 import { Board } from "./Board.ts"
+import { PictureWay } from "./BoardMessages.ts"
+import { PICTURE_WAYS } from "./BoardPictures.ts"
 import {
 	holdsBack,
 	readsNow,
@@ -58,7 +60,7 @@ const readSpot = Schema.decodeUnknownOption(Schema.NullOr(Spot))
 const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	/** the comments column was opened or closed */
 	ClickedComments: {},
-	/** a way to save the board picked in File: a picture of it, saved or copied */
+	/** a way to save the board picked in File: a picture of it, saved or copied (BoardPictures.ts) */
 	PickedExport: { value: Schema.String },
 	/** the shapes picked on the canvas */
 	Selected: { ids: Schema.Array(Schema.String) },
@@ -142,12 +144,8 @@ export const WhiteboardPage = Html.component({
 		points: Schema.Array(Schema.Struct({ from: Schema.String, tab: Schema.Finite, at: Spot })),
 		/** the shape last asked to be shown, and how many times one has been */
 		shown: Schema.NullOr(Schema.Struct({ shape: Schema.String, asked: Schema.Int })),
-		/** the picture last asked for from File, and how many have been */
-		picture: Schema.optional(
-			Schema.NullOr(
-				Schema.Struct({ how: Schema.Literals(["saved", "copied"]), asked: Schema.Int }),
-			),
-		),
+		/** the picture last asked for from File, the way it was, and how many have been */
+		picture: Schema.optional(Schema.NullOr(Schema.Struct({ how: PictureWay, asked: Schema.Int }))),
 		/** what the ids of shapes made on this page start with */
 		prefix: Schema.String,
 	}),
@@ -202,7 +200,7 @@ export const WhiteboardPage = Html.component({
 			Said: () => $.model,
 			ClickedComments: () => $.evolve({ side: toggled }),
 			PickedExport: ({ value }) =>
-				value === "saved" || value === "copied"
+				Schema.is(PictureWay)(value)
 					? $.evolve({ picture: { how: value, asked: ($.model.picture?.asked ?? 0) + 1 } })
 					: $.model,
 			Selected: ({ ids }) => $.evolve({ selected: [...ids] }),
@@ -346,11 +344,13 @@ export const WhiteboardPage = Html.component({
 								title: file.title,
 								archived: file.archived === true,
 								list: "whiteboards",
-								// a picture of the board, as the picture buttons on it give: on a phone only here
-								exports: [
-									{ value: "saved", label: "Save as picture", disabled: shapes.length === 0 },
-									{ value: "copied", label: "Copy as picture", disabled: shapes.length === 0 },
-								],
+								// a picture of the board, each way there is: the board's own picture buttons
+								// give the first save and copy, and on a phone they are only here
+								exports: PictureWay.literals.map((way) => ({
+									value: way,
+									label: PICTURE_WAYS[way].label,
+									disabled: shapes.length === 0,
+								})),
 							},
 							onEmit: ({ value }) => WhiteboardPageMessage.PickedExport({ value }),
 						}),

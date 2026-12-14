@@ -18,6 +18,7 @@ import {
 	WHITEBOARD_TOOLS,
 	WHITEBOARD_VIEW,
 } from "./ui/uicontext/components/whiteboard/keys.ts"
+import { LOOK_KEYS } from "./whiteboard/Look.ts"
 
 // ? shows the keys: what works from anywhere, in an issue list, and on an issue's page; in the
 // inbox and in a table, theirs; on an open whiteboard or design, the canvas's own. Each part is read from where the keys are defined, so
@@ -55,7 +56,8 @@ const SHEETS = {
 	whiteboard: () => [
 		{ heading: "Anywhere", entries: ON_A_CANVAS().filter((entry) => !entry.keys.includes("?")) },
 		{ heading: "Tools", entries: WHITEBOARD_TOOLS },
-		{ heading: "Picked shapes", entries: WHITEBOARD_SHAPES },
+		// the canvas's own keys, then the board's for a look: copied from one, pasted on others
+		{ heading: "Picked shapes", entries: [...WHITEBOARD_SHAPES, ...LOOK_KEYS] },
 		{ heading: "The board", entries: WHITEBOARD_VIEW },
 	],
 	design: () => [{ heading: "Anywhere", entries: ON_A_CANVAS() }, ...DESIGN_PARTS],
