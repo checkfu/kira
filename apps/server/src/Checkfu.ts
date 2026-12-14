@@ -626,8 +626,12 @@ export const botSystem = (bot: BotOnHost, doorOnly = false) =>
 const doorTools = botTools.slice(0, 1)
 
 /** Asks again another way when the host refused a request as one it can't read. */
-/** How the host's no to an agent that stops to ask begins: the start's failure is kept so. */
-export const CANT_ASK = "The agents' host can't stop to ask before commands or file changes"
+/**
+ * The host cannot make an agent that stops to ask before commands or file changes (an older
+ * host: it answered 400 to the tools that say so). A failure of its own, so what is done about
+ * it never rests on a sentence; `said` is the host's own answer, for the log.
+ */
+export class CantAsk extends Data.TaggedError("CantAsk")<{ readonly said: string }> {}
 
 const orWhenUnread = <A, B>(
 	ask: Effect.Effect<A, CheckfuError>,
@@ -848,12 +852,7 @@ export const makeCheckfu = (
 						? yield* orWhenUnread(make(codeTools), () => make(undefined))
 						: yield* make(askingCodeTools).pipe(
 								Effect.mapError((error) =>
-									error.status === 400
-										? new CheckfuError({
-												status: 400,
-												message: `${CANT_ASK}: ${error.message}`,
-											})
-										: error,
+									error.status === 400 ? new CantAsk({ said: error.message }) : error,
 								),
 							)
 				agents.set(key, created.id)
@@ -1487,7 +1486,15 @@ export const makeCheckfu = (
 						message: "The host lists no model to run with.",
 					})
 				}
-				const agent = options.as !== null ? options.as.agent : yield* agentFor(model ?? "")
+				const agent =
+					options.as !== null
+						? options.as.agent
+						: yield* agentFor(model ?? "").pipe(
+								// an automation's agent never stops to ask, so the host's 400 stays what it was
+								Effect.catchTag("CantAsk", ({ said }) =>
+									Effect.fail(new CheckfuError({ status: 400, message: said })),
+								),
+							)
 				// SEEN: what is sent is told by its version, its policies and its bot's agent, which
 				// together run past the host's 128 characters for a key: its SHA-256 says the same
 				// made again after its copy was forgotten: a key of its own, so a host that kept the first

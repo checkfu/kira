@@ -701,8 +701,10 @@ export const CodeSessionPage = Html.component({
 				project?.repo === null || project === undefined ? undefined : cloneRoot(project.repo)
 			// on its page a turn's yes is its person's to give: the card under the conversation
 			const turns = turnsOf(model.events, model.preview, root, "its person").map((turn, index) =>
-				// the first turn is what it was asked: without what Kira told it of an earlier session
-				index === 0 ? { ...turn, prompt: askedFirst(turn.prompt) } : turn,
+				// the first turn is what it was asked, as the session keeps it: never found by cutting
+				// the message the host was sent, which begins with the project's brief and may hold a
+				// rule of the person's own. Without what Kira told it of an earlier session
+				index === 0 ? { ...turn, prompt: askedFirst(card?.prompt ?? turn.prompt) } : turn,
 			)
 			const history = Option.getOrElse(
 				Option.map(AsyncResult.value(h.queries.detail), (detail) => detail.history),
