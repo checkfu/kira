@@ -4,6 +4,7 @@ import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { leavePrompt, SAVE_AFTER, SAVED, SAVED_FOR } from "../SaveAfterPause.ts"
 import {
 	AttachFiles,
 	CreateDoc,
@@ -117,9 +118,6 @@ import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 // of the text this page last had from the board: if someone else saved in between, nothing
 // is overwritten, and the page offers their text.
 
-/** How long after the last keystroke the text is saved. */
-const SAVE_AFTER = 1500
-
 /** Said while words the reader typed are in a block someone else changed too. */
 export const DOC_CLASH =
 	"Someone else changed this part while you were typing in it. Your words are here and not saved. Theirs:"
@@ -192,10 +190,8 @@ const OPS_A_CALL = 200
 /** Duplicate pressed while typed words are still on their way: the copy would miss them. */
 export const DUPLICATE_UNSAVED = "Wait until your text is saved, then duplicate it."
 
-/** Said under the text, dim, for a moment after a save lands. */
-export const SAVED = "Saved"
-/** How long "Saved" is said, in milliseconds. */
-const SAVED_FOR = 2000
+// said under the text, dim, for a moment after a save lands
+export { SAVED }
 
 /** Whether "Saved" is said now: quiet, or saved (`n` counts the saves, so each one's moment starts over). */
 const Said = Schema.Union([
@@ -248,20 +244,6 @@ const styles = stylex.create({
 	},
 	choices: { display: "flex", gap: 8 },
 })
-
-/**
- * The browser's own "leave this page?" for as long as it is subscribed to. It says nothing to
- * the page: it only stands between a reload, or a closed tab, and words not yet kept.
- */
-const askToStay = (event: BeforeUnloadEvent) => {
-	event.preventDefault()
-}
-const leavePrompt: Stream.Stream<never> = Stream.callback<never>(() =>
-	Effect.acquireRelease(
-		Effect.sync(() => globalThis.addEventListener?.("beforeunload", askToStay)),
-		() => Effect.sync(() => globalThis.removeEventListener?.("beforeunload", askToStay)),
-	).pipe(Effect.andThen(Effect.never)),
-)
 
 export const DocBodyMessage = UiSchema.TaggedEnum({
 	ChangedBlocks: { blocks: Schema.Array(Block) },

@@ -190,13 +190,52 @@ interface Told {
 	readonly goBack: boolean
 }
 
+/** How close two changes of a description by one person come to read as one line, in milliseconds. */
+export const DESCRIPTION_RUN = 10 * 60_000
+
+/** Whether `line` goes on the run of description changes that `last` ends. */
+const sameRun = (last: ActivityLine, line: ActivityLine) =>
+	line.field === "description" &&
+	last.field === "description" &&
+	line.type === last.type &&
+	line.record === last.record &&
+	line.by === last.by &&
+	line.for === last.for &&
+	line.door === last.door &&
+	line.outside === last.outside &&
+	line.undoes === null &&
+	last.undoes === null &&
+	line.at - last.at <= DESCRIPTION_RUN
+
+/**
+ * A record's history, oldest first, with each run of description changes one person made
+ * (each within ten minutes of the one before) read as one line. A description saves as it is
+ * typed, at each pause, and the board keeps each save as a line of its own. The run's line is its
+ * newest, from what the description was before the run began: Undo and Restore act from there.
+ */
+export const foldedDescriptions = (
+	activity: ReadonlyArray<ActivityLine>,
+): ReadonlyArray<ActivityLine> => {
+	const lines: Array<ActivityLine> = []
+	for (const line of activity) {
+		const last = lines.at(-1)
+		if (last !== undefined && sameRun(last, line)) {
+			lines[lines.length - 1] = { ...line, was: last.was }
+		} else {
+			lines.push(line)
+		}
+	}
+	return lines
+}
+
 /**
  * A record's history as lines, oldest first, for any record: its own changes
  * and its links'. Nothing in it is about one type: the record's field
- * descriptions word every line.
+ * descriptions word every line. A run of description saves is one line.
  */
-export const activityLines = (options: Told): ReadonlyArray<StreamLine> =>
-	options.activity.map((line, index) => {
+export const activityLines = (options: Told): ReadonlyArray<StreamLine> => {
+	const activity = foldedDescriptions(options.activity)
+	return activity.map((line, index) => {
 		const words =
 			line.type === "link"
 				? linkSaid(line, options.links ?? [], options.prefix ?? "")
@@ -216,7 +255,7 @@ export const activityLines = (options: Told): ReadonlyArray<StreamLine> =>
 				...(options.undo && undoable
 					? [{ key: "undo", label: "Undo", name: `Undo: ${said}`, title: "Undo this change" }]
 					: []),
-				...(options.goBack && undoable && index < options.activity.length - 1
+				...(options.goBack && undoable && index < activity.length - 1
 					? [
 							{
 								key: "go-back",
@@ -229,3 +268,4 @@ export const activityLines = (options: Told): ReadonlyArray<StreamLine> =>
 			],
 		}
 	})
+}
