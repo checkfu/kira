@@ -192,4 +192,30 @@ describe("a record's activity", () => {
 			assert.strictEqual(board.issues.get("issue_a")?.title, "Ship it now")
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
+
+	// SEEN at 390: the properties sat under the whole page, a screen of activity away from the title
+	it("puts an issue's properties after its title and before the rest of the page", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k1")
+		})
+		// the properties, only where they come after the title and before the activity under it
+		const between = Locator.make("the properties, between the title and the activity", (root) => {
+			const all = Locator.elements(root)
+			const at = (label: string) => all.findIndex((node) => node.attrs?.["aria-label"] === label)
+			const side = all.findIndex(
+				(node) => node.tag === "aside" && node.attrs?.["aria-label"] === "Properties",
+			)
+			const rest = all.findIndex(
+				(node) => /^h[23]$/u.test(node.tag ?? "") && Locator.textOf(node) === "Activity",
+			)
+			return at("Title") !== -1 && at("Title") < side && side < rest
+				? all.slice(side, side + 1)
+				: []
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.expect(HtmlLocator.role("button", { name: /^Status:/ })).toExist()
+			yield* page.expect(between).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
 })

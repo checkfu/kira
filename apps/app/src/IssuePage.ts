@@ -538,7 +538,7 @@ const issueView = (
 	RecordLayout(h, {
 		id: issue.id,
 		kind: "issue",
-		main: [
+		head: [
 			IssueRemoval(h, {
 				key: `removal:${issue.id}`,
 				props: {
@@ -575,6 +575,8 @@ const issueView = (
 				.value(model.typing[issue.id]?.title ?? issue.title)
 				.on("input", ({ value }) => IssuePageMessage.TypedTitle({ id: issue.id, title: value }))
 				.on("change", ({ value }) => IssuePageMessage.ChangedTitle({ id: issue.id, title: value })),
+		],
+		main: [
 			// the description, then what is on the issue: each part a line of its own once it
 			// holds something, and one small control in the last row until then
 			h.div.attrs(sx(quiet.row)).children(

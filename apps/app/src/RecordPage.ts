@@ -98,6 +98,26 @@ const styles = stylex.create({
 	side: { paddingInline: { default: "8px 24px", [NARROW_PAGE]: 8 } },
 	sideIssue: { paddingBlock: { default: "44px 0", [NARROW_PAGE]: "0 32px" } },
 	sideProject: { paddingBlock: { default: "40px 0", [NARROW_PAGE]: "0 32px" } },
+	// a page with a head: on a narrow page the properties sit between it and the rest
+	split: {
+		gridTemplateAreas: {
+			default: '"head side" "main side"',
+			[NARROW_PAGE]: '"head" "side" "main"',
+		},
+		gridTemplateRows: { default: "auto 1fr", [NARROW_PAGE]: "auto auto 1fr" },
+	},
+	head: { gridArea: "head", paddingBlock: { default: "40px 0", [NARROW_PAGE]: "24px 0" } },
+	underHead: {
+		gridArea: "main",
+		paddingBlock: { default: "20px 64px", [NARROW_PAGE]: "20px 24px" },
+	},
+	sideSplit: {
+		gridArea: "side",
+		paddingInline: { default: "8px 24px", [NARROW_PAGE]: 16 },
+		paddingBlock: { default: "44px 0", [NARROW_PAGE]: "12px 0" },
+	},
+	// the chips need no heading over them
+	labelSplit: { display: { default: "block", [NARROW_PAGE]: "none" } },
 })
 
 /** The words a record's page is written in: its fields, title and notes. */
@@ -190,33 +210,50 @@ export const RecordLayout = <
 	M,
 	const Main extends ReadonlyArray<View.Input<M, unknown>>,
 	const Side extends ReadonlyArray<View.Input<M, unknown>>,
+	const Head extends ReadonlyArray<View.Input<M, unknown>> = [],
 >(
 	h: Html.H<M>,
 	options: {
 		/** the record's id: another record's page is another element */
 		readonly id: string
 		readonly kind: "issue" | "project" | "doc"
+		/**
+		 * The top of the page, through its title. Given, a narrow page puts the properties under it
+		 * and over the rest, where they read as chips; without it they come after everything.
+		 */
+		readonly head?: Head
 		readonly main: Main
 		/** under the side's heading: "Properties", or "Details" on a doc */
 		readonly side: Side
 	},
-) =>
-	h.div
-		.key(options.id)
-		.attrs(sx(styles.layout))
-		.children(
-			h.div
-				.attrs(sx(styles.main, options.kind === "issue" ? styles.mainIssue : styles.mainProject))
-				.children(h.div.attrs(sx(styles.column, underTitle)).children(...options.main)),
-			h.aside
-				.attrs({
-					"aria-label": options.kind === "doc" ? "Details" : "Properties",
-					...sx(styles.side, options.kind === "issue" ? styles.sideIssue : styles.sideProject),
-				})
-				.children(
-					h.h2
-						.attrs(sx(record.sideLabel))
-						.children(options.kind === "doc" ? "Details" : "Properties"),
-					...options.side,
-				),
+) => {
+	const split = options.head !== undefined
+	const issue = options.kind === "issue"
+	const name = options.kind === "doc" ? "Details" : "Properties"
+	const mainView = h.div
+		.attrs(
+			sx(styles.main, split ? styles.underHead : issue ? styles.mainIssue : styles.mainProject),
 		)
+		.children(h.div.attrs(sx(styles.column, underTitle)).children(...options.main))
+	const sideView = h.aside
+		.attrs({
+			"aria-label": name,
+			...sx(styles.side, split ? styles.sideSplit : issue ? styles.sideIssue : styles.sideProject),
+		})
+		.children(
+			h.h2.attrs(sx(record.sideLabel, split && styles.labelSplit)).children(name),
+			...options.side,
+		)
+	return h.div
+		.key(options.id)
+		.attrs(sx(styles.layout, split && styles.split))
+		.children(
+			options.head !== undefined &&
+				h.div
+					.attrs(sx(styles.main, styles.head))
+					.children(h.div.attrs(sx(styles.column)).children(...options.head)),
+			// with a head, the properties come before the rest in reading order too: a narrow page
+			// shows them there, and a reader or the Tab key meets them where they are seen
+			...(split ? [sideView, mainView] : [mainView, sideView]),
+		)
+}
