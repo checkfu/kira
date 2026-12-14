@@ -230,15 +230,22 @@ describe("a private channel's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
 			const add = HtmlLocator.label("Add a person")
 			// Cy is offered; Bea and Sam are in it already
-			yield* page.expect(Locator.inside(add, HtmlLocator.role("option"))).toHaveCount(2)
 			yield* page.expect(Locator.inside(add, HtmlLocator.role("option", { name: "Cy" }))).toExist()
+			// SEEN: Arrow down and Enter on the closed list chose nobody: the list opened on its
+			// "Choose a person" line, and Enter chose that. The line is a placeholder now, not a
+			// choice: the list holds only people, and the keys reach the first of them
+			const placeholder = Locator.inside(add, Locator.text("Choose a person"))
+			yield* page.expect(placeholder).toHaveAttribute("disabled", "")
+			yield* page.expect(placeholder).toHaveAttribute("hidden", "")
 			yield* page.change(add, CY)
 			yield* TestHost.settle
 			assert.deepStrictEqual(board.channels.get(OURS)?.members, [BEA, CY, SAM])
 			assert.isTrue(board.channels.mayRead(OURS, CY))
 			const people = HtmlLocator.role("list", { name: "People in it" })
 			yield* page.expect(Locator.inside(people, HtmlLocator.role("listitem"))).toHaveCount(3)
-			yield* page.expect(Locator.inside(add, HtmlLocator.role("option"))).toHaveCount(1)
+			yield* page
+				.expect(Locator.inside(add, HtmlLocator.role("option", { name: "Cy" })))
+				.toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
