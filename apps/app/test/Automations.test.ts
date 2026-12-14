@@ -1800,7 +1800,8 @@ describe("an automation's page", () => {
 				.expect(
 					Locator.inside(
 						HtmlLocator.role("listitem", { name: "Step 1, Summarize" }),
-						Locator.text("bot"),
+						// its kind, said on its card after its number: "Step 1 · Bot"
+						Locator.text("Bot"),
 					),
 				)
 				.toExist()
