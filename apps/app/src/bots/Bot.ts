@@ -37,7 +37,7 @@ import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, density } from "../ui/uicontext/components/tokens.stylex.ts"
 import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
 import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { Tasks } from "./Tasks.ts"
@@ -121,6 +121,22 @@ const styles = stylex.create({
 
 /** How a chat stands, in a word: as the server last saw it. */
 const chatState = (chat: BotChat) => chatWord(chatLifeOf(chat))
+
+/**
+ * A chat's row: one line as tall as an issue list's row, its title in the issue title's type and
+ * how it stands and when it last moved quiet at the end, as an issue's date is (RecordList).
+ */
+const chatRow = stylex.create({
+	row: { minHeight: density.listRow, paddingBlock: 0, boxSizing: "border-box" },
+	title: {
+		flexGrow: 1,
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
+	end: { flexShrink: 0, whiteSpace: "nowrap" },
+})
 
 /**
  * What the page is doing with its bot, one thing at a time: nothing, starting a chat, changing
@@ -539,17 +555,23 @@ export const BotHome = Html.component({
 								: h.ul.attrs(sx(part.list)).children(
 										found.map((chat) =>
 											h.li.key(chat.id).children(
-												h.a.attrs({ href: botChatHref(chat.id), ...sx(part.row) }).children(
-													h.span.attrs(sx(part.rowText)).children(
-														h.span.attrs(sx(part.label)).children(chat.title),
+												h.a
+													.attrs({
+														href: botChatHref(chat.id),
+														// what it used is said on the chat's own page; here, on hover
+														title:
+															chat.tokens > 0
+																? `${formatTokenCount(chat.tokens)} tokens`
+																: undefined,
+														...sx(part.row, chatRow.row),
+													})
+													.children(
+														h.span.attrs(sx(part.label, chatRow.title)).children(chat.title),
 														// how it stands and when it last moved: the newest is first
 														h.span
-															.attrs(sx(part.hint))
-															.children(
-																`${chatState(chat)} · ${ago(chat.updatedAt, nowOf(h))}${chat.tokens > 0 ? ` · ${formatTokenCount(chat.tokens)} tokens` : ""}`,
-															),
+															.attrs(sx(part.hint, chatRow.end))
+															.children(`${chatState(chat)} · ${ago(chat.updatedAt, nowOf(h))}`),
 													),
-												),
 											),
 										),
 									)),
