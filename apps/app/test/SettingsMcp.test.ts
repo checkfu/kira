@@ -37,6 +37,13 @@ describe("settings: connect an AI app", () => {
 				.toBeAbsent()
 				.expect(Locator.text("bun", { exact: false }))
 				.toBeAbsent()
+				// nothing a person on a deployed workspace cannot act on: no README, no commands
+				.expect(Locator.text("README", { exact: false }))
+				.toBeAbsent()
+				.expect(HtmlLocator.role("status"))
+				.toHaveText(
+					"This workspace hasn't said where AI apps connect. Ask whoever set it up for the address.",
+				)
 		})
 	})
 })
