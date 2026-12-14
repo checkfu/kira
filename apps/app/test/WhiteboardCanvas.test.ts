@@ -606,6 +606,31 @@ describe("a whiteboard's canvas, typed into at once", () => {
 		assert.strictEqual(made.state().tool, "select")
 	})
 
+	it("keeps a space, and ends the words at Escape, before the field has the caret", () => {
+		const made = board()
+		made.tool("text")
+		made.drag([100, 100], [100, 100])
+		const id = made.model().editing
+		assert.isNotNull(id)
+		// a fast typist: every key lands before the field has the caret
+		for (const key of ["G", "o", " ", "n", "o", "w", "x"]) {
+			made.press(key)
+		}
+		assert.strictEqual(made.model().draft, "Go nowx")
+		// the space was a letter: the hand was not taken
+		assert.isFalse(made.model().space)
+		// Backspace takes the letter before
+		made.press("Backspace")
+		assert.strictEqual(made.model().draft, "Go now")
+		// Escape ends the words and keeps them; the next key is a tool's again
+		made.press("Escape")
+		assert.strictEqual(made.model().editing, null)
+		assert.strictEqual(made.shapes().find((each) => each.id === id)?.text, "Go now")
+		made.press("p")
+		assert.strictEqual(made.state().tool, "pen")
+		assert.strictEqual(made.shapes().find((each) => each.id === id)?.text, "Go now")
+	})
+
 	it("adds only letters: a held key or a modified one is not words", () => {
 		const made = board([{ ...box, kind: "text", text: "" }])
 		made.drag([150, 130], [150, 130], "a")

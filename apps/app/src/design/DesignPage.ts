@@ -1969,9 +1969,12 @@ const DesignPageMade = Html.component({
 				if (!waitingText($.model.mode, layers)) {
 					return $.model
 				}
-				// Escape gives the text's writing up; the text is still made, as it was asked for
+				// Escape ends the words, as it does in a text that is open, and keeps them: the text is
+				// made with them. With nothing typed there is nothing to keep
 				if (key === "Escape") {
-					return $.evolve({ mode: Mode.Idle(), held: "" })
+					return $.model.held === "" || $.model.mode._tag !== "Typing"
+						? $.evolve({ mode: Mode.Idle(), held: "" })
+						: $.evolve({ mode: Mode.Ending({ layer: $.model.mode.layer }) })
 				}
 				if (key === "Backspace") {
 					return $.evolve({ held: (held) => held.slice(0, -1) })
@@ -2387,6 +2390,7 @@ const DesignPageMade = Html.component({
 						selected: model.selected,
 						typing,
 						held: model.held,
+						ended: model.mode._tag === "Ending",
 						drop: model.drop,
 						html: selected === undefined ? null : layerHtml(engineCanvas(canvas), selected.id),
 						pointers: model.points.flatMap((point) =>

@@ -1171,12 +1171,17 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
  */
 export const TypeWords = Mount.makeStream(
 	"DesignStage.TypeWords",
-	{ args: { layer: Schema.String, held: Schema.Boolean } },
-	(node: HTMLElement, { layer, held }) =>
+	{ args: { layer: Schema.String, held: Schema.Boolean, ended: Schema.Boolean } },
+	(node: HTMLElement, { layer, held, ended }) =>
 		Stream.callback<StageMessage>((queue) => {
 			const offer = (message: StageMessage) => Queue.offerUnsafe(queue, message)
 			return Effect.acquireRelease(
 				Effect.sync(() => {
+					// its words were ended before it was made: it says what it holds, and is not opened
+					if (ended) {
+						offer(StageMessage.ClosedText({ layer, content: node.innerText }))
+						return () => {}
+					}
 					// Escape leaves the text as ⌘Enter does, keeping what was typed: words written and then
 					// lost to the key that ends the writing are the surprise; ⌘Z takes them back
 					const onKey = (event: KeyboardEvent) => {
@@ -1474,6 +1479,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly typing: string | null
 		/** what was typed for that text before it was made: it opens with these words, the caret after */
 		readonly held?: string
+		/** that text's words were ended before it was made: it takes them and is not opened */
+		readonly ended?: boolean
 		/** where a layer being dragged would go, in the stage's own pixels */
 		readonly drop: Box | null
 		/** the selected layer as HTML, for a copy or a cut; null when nothing is selected */
@@ -1554,9 +1561,11 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 								...sx(styles.picked, styles.typing),
 							})
 							.onMount(
-								TypeWords({ layer: layer.id, held: (options.held ?? "") !== "" }).pipe(
-									Mount.map(options.to),
-								),
+								TypeWords({
+									layer: layer.id,
+									held: (options.held ?? "") !== "",
+									ended: options.ended === true,
+								}).pipe(Mount.map(options.to)),
 							)
 							.style(styled(layer))
 							.children((options.held ?? "") === "" ? layer.content : options.held)
