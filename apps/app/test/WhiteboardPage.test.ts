@@ -105,9 +105,7 @@ describe("a whiteboard's page", () => {
 				.find((each) => each.children?.includes(comments))
 			assert.deepStrictEqual(
 				(row?.children ?? []).map((each) =>
-					each._tag === "Element" && each.attrs["role"] === "status"
-						? "status"
-						: Locator.textOf(each),
+					each.attrs?.["role"] === "status" ? "status" : Locator.textOf(each),
 				),
 				["status", "File", "Comments"],
 			)
