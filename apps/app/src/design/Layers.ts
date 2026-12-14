@@ -98,7 +98,7 @@ const lineOf = (layers: ReadonlyArray<Layer>, layer: Layer): ReadonlyArray<Layer
 	let at: Layer | undefined = layer
 	for (let step = 0; at !== undefined && step < layers.length; step++) {
 		line.unshift(at)
-		const parent = at.parent
+		const parent: Layer["parent"] = at.parent
 		at = parent === null ? undefined : layers.find((each) => each.id === parent)
 	}
 	return line
