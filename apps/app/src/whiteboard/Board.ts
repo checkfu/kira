@@ -308,18 +308,20 @@ export const Board = Html.component({
 		mark: props.mark,
 		picture: Picture.None(),
 	}),
-	// each tool's digit, as its button says; in a text field a digit is typed
+	// each tool's digit, and Q to keep the tool picked, as their buttons say; in a text field
+	// they are typed
 	subscriptions: ($) =>
 		$.props.locked
 			? []
 			: [
-					HtmlSubscription.shortcuts(
-						boardTools.flatMap((each) =>
+					HtmlSubscription.shortcuts([
+						...boardTools.flatMap((each) =>
 							each.digit === undefined || LEFT_OUT.includes(each.tool)
 								? []
 								: [{ key: each.digit, message: BoardMessage.PickedTool({ tool: each.tool }) }],
 						),
-					),
+						{ key: "q", message: BoardMessage.ToggledToolLock() },
+					]),
 				],
 	onPropsChange: (props, previous) =>
 		props.refused !== previous.refused

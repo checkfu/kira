@@ -5,6 +5,7 @@ import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { ARCHIVED } from "../src/design/FileMenu.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -98,6 +99,31 @@ describe("a whiteboard's page", () => {
 
 	// SEEN by touch: a shape locked from its look sheet could not be picked again, so nothing
 	// offered to unlock it. Undo was the only way back, and not after leaving the board.
+	// SEEN: an archived board's tools were just gone and nothing said why
+	it("says a whiteboard is archived, beside its File menu", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const open = yield* HtmlPlay.make(File, {})
+			yield* open.expect(HtmlLocator.role("button", { name: "File" })).toExist()
+			yield* open.expect(Locator.text(ARCHIVED)).toBeAbsent()
+			board.docs.edit("w", "archived", false, true, person(BEA, 30), "arch")
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text(ARCHIVED)).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: the bar's button says Q keeps the tool picked, and Q did nothing
+	it("keeps the tool picked on Q, as the bar's button says", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const keep = HtmlLocator.role("button", { name: "Keep the tool picked after drawing, Q" })
+			yield* page.expect(keep).toHaveAttribute("aria-pressed", "false")
+			yield* page.press("q")
+			yield* page.expect(keep).toHaveAttribute("aria-pressed", "true")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("offers to unlock every locked shape, since a locked one can't be picked", async () => {
 		const { board, layer } = seeded()
 		board.whiteboards.change(

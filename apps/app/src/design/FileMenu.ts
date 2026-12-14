@@ -7,7 +7,9 @@ import { AppRoute } from "../routes.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
+import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // What is done to a design or a whiteboard as a file, from its own page: it is named, and it
 // is archived or brought back. The menu gives way to a field while the name is typed: Enter or
@@ -65,7 +67,13 @@ export const renamed = (was: string, typed: string): string | null => {
 
 const styles = stylex.create({
 	name: { width: 200, maxWidth: "40vw", boxSizing: "border-box" },
+	// the word and the menu sit as one of the header's actions
+	withWord: { display: "inline-flex", alignItems: "center", gap: 8 },
+	word: { color: color.muted, fontSize: 12, whiteSpace: "nowrap" },
 })
+
+/** What an archived file's page says beside its menu: its tools are gone, and this is why. */
+export const ARCHIVED = "Archived"
 
 export const FileMenu = Html.component({
 	name: "FileMenu",
@@ -171,24 +179,35 @@ export const FileMenu = Html.component({
 								: undefined,
 					),
 			Menu: () =>
-				Menu(h, {
-					key: "file",
-					props: {
-						label: "File",
-						emphasis: "ghost",
-						size: "sm",
-						align: "end",
-						entries: h.props.archived
-							? [{ _tag: "Item" as const, value: "restore", label: "Bring back from the archive" }]
-							: [
-									{ _tag: "Item" as const, value: "rename", label: "Rename" },
-									{ _tag: "Separator" as const },
-									...exportsOf(h.props).map((each) => ({ _tag: "Item" as const, ...each })),
-									...(exportsOf(h.props).length > 0 ? [{ _tag: "Separator" as const }] : []),
-									{ _tag: "Item" as const, value: "archive", label: "Archive" },
-								],
-					},
-					onEmit: only({ RequestedPick: ({ value }) => FileMenuMessage.Picked({ value }) }),
-				}),
+				h.span.attrs(sx(styles.withWord)).children(
+					// an archived file can be looked at and not changed: said, since its tools are
+					// just gone and the only other word of it is inside the menu
+					h.props.archived && h.span.key("archived").attrs(sx(styles.word)).children(ARCHIVED),
+					Menu(h, {
+						key: "file",
+						props: {
+							label: "File",
+							emphasis: "ghost",
+							size: "sm",
+							align: "end",
+							entries: h.props.archived
+								? [
+										{
+											_tag: "Item" as const,
+											value: "restore",
+											label: "Bring back from the archive",
+										},
+									]
+								: [
+										{ _tag: "Item" as const, value: "rename", label: "Rename" },
+										{ _tag: "Separator" as const },
+										...exportsOf(h.props).map((each) => ({ _tag: "Item" as const, ...each })),
+										...(exportsOf(h.props).length > 0 ? [{ _tag: "Separator" as const }] : []),
+										{ _tag: "Item" as const, value: "archive", label: "Archive" },
+									],
+						},
+						onEmit: only({ RequestedPick: ({ value }) => FileMenuMessage.Picked({ value }) }),
+					}),
+				),
 		}),
 })
