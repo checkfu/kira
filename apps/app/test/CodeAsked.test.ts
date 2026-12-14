@@ -81,7 +81,7 @@ describe("a call that asks, on its session's page", () => {
 			turn: "asked",
 			status: "waiting",
 			words: "Wants to create",
-			summary: "1 waits for approval",
+			summary: "Asked about 1 tool call",
 			output: undefined,
 			files: 0,
 		})

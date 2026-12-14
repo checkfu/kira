@@ -10,13 +10,14 @@ import { Outcome } from "./Outcome.ts"
 // - queued: accepted, not started
 // - running: executing now
 // - waiting: paused on something outside it (an approval, a question, a schedule)
+// - held: ended without running, its command kept for a person's approval: it runs once approved
 // - succeeded: finished and did what it set out to
 // - failed: finished with an error
 // - stopped: ended early by a person or the app
 // - skipped: not run (a condition was false, a branch wasn't taken)
 // - refused: not allowed to run (a permission, a limit, a policy)
 
-export const RunStatus = /* @__PURE__ */ Schema.Literals(["queued", "running", "waiting", "succeeded", "failed", "stopped", "skipped", "refused"])
+export const RunStatus = /* @__PURE__ */ Schema.Literals(["queued", "running", "waiting", "held", "succeeded", "failed", "stopped", "skipped", "refused"])
 export type RunStatus = typeof RunStatus.Type
 
 /** Still going: it may change without anyone acting. */
