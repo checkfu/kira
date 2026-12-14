@@ -1117,8 +1117,9 @@ export class ChannelCreate extends Rpc.make("ChannelCreate", {
 }) {}
 
 /**
- * From before every channel was open: it makes an open channel, as ChannelCreate does, so a page
- * from before still makes one. A person's alone.
+ * From before every channel was open: refused, with words that say every channel is open to
+ * everyone; one asked for as private is never made open in its stead. Kept so a page or an agent
+ * from before is answered. A person's alone.
  */
 export class PrivateChannelCreate extends Rpc.make("PrivateChannelCreate", {
 	payload: { channel: NewChannel, key: Key },
