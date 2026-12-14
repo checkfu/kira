@@ -100,6 +100,24 @@ export const hostSaid = (error: {
 	return forgot === undefined ? { _tag: "Other" } : { _tag: "Forgot", id: forgot }
 }
 
+/** The most of an answer that was not the host's own that a person is shown. */
+const WORDS_MOST = 300
+
+/**
+ * A failed answer in words for a person: the host's own message when the answer is its envelope,
+ * and never the envelope itself. SEEN: a run's page read `{"type":"error","error":{…},"request_id":…}`.
+ * An answer that is not the host's (a proxy's page, a dropped connection) is said as it came, cut
+ * short.
+ */
+export const hostWords = (error: { readonly message?: string }): string => {
+	const text = error.message ?? ""
+	const said = Option.getOrUndefined(readHostFailure(text))
+	if (said !== undefined) {
+		return said.error.message
+	}
+	return text.length > WORDS_MOST ? `${text.slice(0, WORDS_MOST)}…` : text
+}
+
 /**
  * Whether the host answered that it doesn't know one of these ids. Only that says a host replaced
  * or emptied: else every bot in a workspace would let go of what it holds, and be made twice on a

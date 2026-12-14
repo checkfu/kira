@@ -15,6 +15,7 @@ import {
 	CheckfuError,
 	covers,
 	hostSaid,
+	hostWords,
 	makeCheckfu,
 	PAGES_MOST,
 } from "../src/Checkfu.ts"
@@ -553,6 +554,28 @@ describe("a host that does not answer", () => {
 				}),
 			),
 			{ _tag: "Other" },
+		)
+	})
+
+	it("says a failed answer in the host's own message, never its envelope", () => {
+		assert.strictEqual(
+			hostWords(
+				new CheckfuError({
+					status: 400,
+					message:
+						'{"type":"error","error":{"type":"invalid_request_error","message":"post_reply: nothing leads to this node."},"request_id":"req_0000000000000000000000aa"}',
+				}),
+			),
+			"post_reply: nothing leads to this node.",
+		)
+		// what is not the host's is said as it came, cut short
+		assert.strictEqual(
+			hostWords(new CheckfuError({ status: 502, message: "bad input" })),
+			"bad input",
+		)
+		assert.strictEqual(
+			hostWords(new CheckfuError({ status: 502, message: "x".repeat(900) })).length,
+			301,
 		)
 	})
 
