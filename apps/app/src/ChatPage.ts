@@ -174,6 +174,7 @@ const styles = stylex.create({
 	},
 	// who is in a direct conversation, each with their avatar
 	member: { display: "flex", alignItems: "center", gap: space.sm, fontSize: font.sm },
+	memberAdding: { color: color.muted, opacity: 0.6 },
 	members: {
 		display: "flex",
 		flexDirection: "column",
@@ -256,6 +257,9 @@ const Asking = Schema.Union([
 type Asking = typeof Asking.Type
 const ASKS_NOTHING: Asking = { _tag: "None" }
 
+/** A person on their way into private channel `channel`: sent, not answered yet. */
+const Adding = Schema.Struct({ channel: Schema.String, person: Schema.String })
+
 /**
  * Whether anyone in a channel besides `me` can still open it: a member whose sign-in stands, as the
  * board counts them before it lets someone leave.
@@ -309,12 +313,16 @@ const moreMenu = <M>(
 		],
 	})
 
-/** Who is in a direct conversation or a private channel, each with their avatar, the reader marked. */
+/**
+ * Who is in a direct conversation or a private channel, each with their avatar, the reader marked;
+ * then each person the page is `adding`, on their way.
+ */
 const memberList = <M>(
 	h: Html.H<M>,
 	members: ReadonlyArray<string>,
 	me: string | null,
 	people: ReadonlyArray<Person>,
+	adding: ReadonlyArray<string> = [],
 ) =>
 	h.ul.attrs({ "aria-label": "People in it", ...sx(styles.members) }).children(
 		members.map((member) => {
@@ -323,6 +331,19 @@ const memberList = <M>(
 				.key(member)
 				.attrs(sx(styles.member))
 				.children(Avatar(h, { id: member, name }, 18), member === me ? `${name} (you)` : name)
+		}),
+		// each person sent for, dim until the board answers
+		adding.flatMap((person) => {
+			if (members.includes(person)) {
+				return []
+			}
+			const name = nameOf(people, person)
+			return [
+				h.li
+					.key(person)
+					.attrs({ "aria-busy": "true", ...sx(styles.member, styles.memberAdding) })
+					.children(Avatar(h, { id: person, name }, 18), `${name}, adding…`),
+			]
 		}),
 	)
 
@@ -455,6 +476,12 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
 	ToggledDetails: { open: Schema.Boolean },
 	/** a person chosen to add to the private channel; "" for none */
 	PickedMember: { person: Schema.String },
+	/** the board answered the add of `person` to `channel`: read back, or refused with `error` */
+	MemberAnswered: {
+		channel: Schema.String,
+		person: Schema.String,
+		error: Schema.NullOr(Schema.String),
+	},
 	ClickedLeave: {},
 	/** Leave, answered in the question it asks */
 	ConfirmedLeave: {},
@@ -493,10 +520,15 @@ export const ChatPage = Html.component({
 		archiving: ArchivingField,
 		/** the question the page asks first, if any; a page kept by an earlier build asks none */
 		asking: Asking.pipe(Schema.withDecodingDefaultKey(Effect.succeed(ASKS_NOTHING))),
+		/**
+		 * Each person the page is adding to a private channel, on their way until the board answers:
+		 * listed at once, not offered again. A page kept by an earlier build is adding nobody.
+		 */
+		adding: Schema.Array(Adding).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	}),
 	message: ChatPageMessage,
 	// Back, forward and a reload start no call again: nothing is on its way
-	restore: (model) => ({ ...model, archiving: AS_READ, asking: ASKS_NOTHING }),
+	restore: (model) => ({ ...model, archiving: AS_READ, asking: ASKS_NOTHING, adding: [] }),
 	// its labels in the reader's language, and the shell's shared time for "5m ago"
 	reads: { locale: localeSource, now: nowSource },
 	queries: {
@@ -519,6 +551,7 @@ export const ChatPage = Html.component({
 			visible: true,
 			archiving: AS_READ,
 			asking: ASKS_NOTHING,
+			adding: [],
 		}),
 		subscriptions: ($) => [
 			HtmlSubscription.onVisibility((visible: boolean) => ChatPageMessage.Shown({ visible })),
@@ -765,18 +798,38 @@ export const ChatPage = Html.component({
 									}),
 								),
 							),
+				// listed at once as on their way; the answer comes once the channel is read again, so the
+				// row goes from on its way to in it with nothing between
 				PickedMember: ({ person }) =>
-					channel === undefined || person === "" || channel.members.includes(person)
+					channel === undefined ||
+					person === "" ||
+					channel.members.includes(person) ||
+					$.model.adding.some((each) => each.channel === channel.id && each.person === person)
 						? $.model
-						: $.evolve({ error: null }).run(
+						: $.evolve({
+								error: null,
+								adding: (adding) => [...adding, { channel: channel.id, person }],
+							}).run(
 								AddChannelMember.make({ id: channel.id, person }).pipe(
 									Command.match({
-										onSuccess: () => ChatPageMessage.Edited({ error: null }),
+										onSuccess: () =>
+											ChatPageMessage.MemberAnswered({ channel: channel.id, person, error: null }),
 										onFailure: (failure: typeof Failure.Type) =>
-											ChatPageMessage.Edited({ error: failureText(failure) }),
+											ChatPageMessage.MemberAnswered({
+												channel: channel.id,
+												person,
+												error: failureText(failure),
+											}),
 									}),
+									Command.afterRefetch(READ_BACK),
 								),
 							),
+				MemberAnswered: ({ channel: id, person, error }) =>
+					$.evolve({
+						error,
+						adding: (adding) =>
+							adding.filter((each) => !(each.channel === id && each.person === person)),
+					}),
 				// a private channel asks first: only its people can add the reader back, and the last one
 				// who can open it is offered Archive, as the board refuses their leave
 				ClickedLeave: () => {
@@ -953,7 +1006,10 @@ export const ChatPage = Html.component({
 				)
 			}
 			// who may be added to a private channel: the people here, not in it yet
-			const inIt = new Set(channel.members)
+			const adding = model.adding.flatMap((each) =>
+				each.channel === channel.id ? [each.person] : [],
+			)
+			const inIt = new Set([...channel.members, ...adding])
 			const addable = people.filter(
 				(person) => (person.state ?? "active") === "active" && !inIt.has(person.email),
 			)
@@ -1117,7 +1173,7 @@ export const ChatPage = Html.component({
 														h.p
 															.attrs(sx(styles.note))
 															.children("Private: only the people in it can read it."),
-														memberList(h, channel.members, me, people),
+														memberList(h, channel.members, me, people, adding),
 														h.div.attrs(sx(styles.about)).children(
 															h.label
 																.attrs({ for: "channel-add", ...sx(styles.topic) })
