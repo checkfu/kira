@@ -281,6 +281,58 @@ describe("marks typed in a description with Mod+B, Mod+I and Mod+K", () => {
 		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
 	})
 
+	// SEEN by a tester: "start ", Cmd+B, "strong", Cmd+B, " tail" read "start **strong** tail****"
+	// while typing, the caret before the four stars, and stars were left once read
+	for (const { mark, key, pair } of [
+		{ mark: "bold", key: "b", pair: "**" },
+		{ mark: "italic", key: "i", pair: "_" },
+	] as const) {
+		it(`${mark} typed as people type it: on, words, off, more words`, async () => {
+			const { board, layer } = made("")
+			await Effect.gen(function* () {
+				const page = yield* opened
+				yield* page.focus(field)
+				yield* TestHost.settle
+				yield* page.type(field, "start ")
+				yield* page.keydown(field, key, { meta: true, selectionStart: 6, selectionEnd: 6 })
+				yield* TestHost.settle
+				yield* page.expect(field).toHaveValue(`start ${pair}${pair}`)
+				yield* page.type(field, `start ${pair}strong${pair}`)
+				const end = `start ${pair}strong`.length
+				// the second press, the caret before the closing marks: it steps out, nothing new
+				yield* page.keydown(field, key, { meta: true, selectionStart: end, selectionEnd: end })
+				yield* TestHost.settle
+				yield* page.expect(field).toHaveValue(`start ${pair}strong${pair}`)
+				yield* page.type(field, `start ${pair}strong${pair} tail`)
+				yield* page.blur(field)
+				yield* TestClock.adjust("2 seconds")
+				yield* TestHost.settle
+				assert.deepStrictEqual(writesOf(board), [`start ${pair}strong${pair} tail`])
+				yield* page.expect(Locator.tag(mark === "bold" ? "strong" : "em")).toHaveText("strong")
+				// drawn with no stars or strokes left over
+				yield* page.expect(read).toHaveText("start strong tail")
+			}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
+		})
+
+		it(`${mark} pressed, then a space before the word: the space goes outside as it is left`, async () => {
+			const { board, layer } = made("")
+			await Effect.gen(function* () {
+				const page = yield* opened
+				yield* page.focus(field)
+				yield* TestHost.settle
+				yield* page.type(field, "start")
+				yield* page.keydown(field, key, { meta: true, selectionStart: 5, selectionEnd: 5 })
+				yield* TestHost.settle
+				yield* page.type(field, `start${pair} strong${pair}`)
+				yield* page.blur(field)
+				yield* TestClock.adjust("2 seconds")
+				yield* TestHost.settle
+				assert.deepStrictEqual(writesOf(board), [`start ${pair}strong${pair}`])
+				yield* page.expect(Locator.tag(mark === "bold" ? "strong" : "em")).toHaveText("strong")
+			}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
+		})
+	}
+
 	it("make a link of the selection with Mod+K", async () => {
 		const { layer } = made("see the spec")
 		await Effect.gen(function* () {
