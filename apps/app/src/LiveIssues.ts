@@ -19,28 +19,30 @@ const LONGEST_GAP = 10_000
  * anything. Doubling the wait gives the read room whatever it costs, and the
  * first quiet spell brings the wait back down.
  *
- * Changes "keep coming" when one arrives before the wait since the last read is over: faster
- * than the page reads. A person's own changes a second or two apart are not that, so typing a
- * few rows does not make the page slow to show what someone else then does. (It did: the rule
- * was twice the wait, which a person's own pace met, and a quiet spell had to last twice the
- * wait, up to a minute, to undo it.)
+ * Changes "keep coming" when one arrives while the page is still waiting to read the one before:
+ * faster than the page reads, as an import's do. A person's own changes are not that, even a row
+ * a second, so their page stays about a second behind what someone else does beside them. (Two
+ * earlier rules went by the time since the last read, and a person's own pace met both: after a
+ * few rows their page showed another person's change six to thirty seconds late.)
  */
 export const paced = <A, E, R>(changes: Stream.Stream<A, E, R>) =>
 	Stream.unwrap(
 		Effect.map(Ref.make({ last: 0, gap: FIRST_GAP }), (state) =>
 			changes.pipe(
+				// when each arrived: that, against when the page last read, says whether it had to wait
+				Stream.mapEffect(() => Clock.currentTimeMillis),
 				// Changes that arrive during a wait are one change: the next read sees them all.
 				Stream.buffer({ capacity: 1, strategy: "dropping" }),
-				Stream.mapEffect(() =>
+				Stream.mapEffect((arrived) =>
 					Effect.gen(function* () {
 						const now = yield* Clock.currentTimeMillis
 						const { last, gap } = yield* Ref.get(state)
-						const steady = now - last < gap
-						const wait = Math.max(SETTLE, last + gap - now)
+						const coming = arrived < last
+						const wait = Math.max(SETTLE, last + (coming ? gap : FIRST_GAP) - now)
 						yield* Effect.sleep(wait)
 						yield* Ref.set(state, {
 							last: now + wait,
-							gap: steady ? Math.min(gap * 2, LONGEST_GAP) : FIRST_GAP,
+							gap: coming ? Math.min(gap * 2, LONGEST_GAP) : FIRST_GAP,
 						})
 					}),
 				),

@@ -28,15 +28,17 @@ const readsFor = (at: ReadonlyArray<number>) =>
 	}).pipe(Effect.scoped, Effect.provide(TestClock.layer()), Effect.runPromise)
 
 describe("when the screens read again", () => {
-	it("shows someone else's change within a second, after a person's own few changes and a pause", async () => {
-		// five rows typed a second and a half apart, a pause, then another person's change
-		const reads = await readsFor([1000, 2500, 4000, 5500, 7000, 20_000])
-		const after = reads.find((read) => read >= 20_000)
-		assert.isDefined(after)
-		assert.isAtMost((after ?? 0) - 20_000, 1000)
-		// and each of the person's own was read soon after it too
-		assert.isAtMost(reads.filter((read) => read < 20_000).length, 5)
-		assert.isAtLeast(reads.filter((read) => read < 20_000).length, 4)
+	it("shows someone else's change within a second or so, however fast a person's own changes came", async () => {
+		// five rows typed a second apart, then another person's change right after the last
+		for (const other of [5300, 5600, 9000]) {
+			const reads = await readsFor([1000, 2000, 3000, 4000, 5000, other])
+			const after = reads.find((read) => read >= other)
+			assert.isDefined(after)
+			assert.isAtMost((after ?? 0) - other, 1500, `a change at ${other}`)
+		}
+		// and each of the person's own was read soon after it
+		const own = await readsFor([1000, 2000, 3000, 4000, 5000])
+		assert.deepStrictEqual(own, [1400, 2400, 3400, 4400, 5400])
 	})
 
 	it("reads further and further apart while changes keep coming, and never more than ten seconds apart", async () => {
