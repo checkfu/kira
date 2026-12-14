@@ -2,8 +2,8 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
-import { Board, MeasureWidth } from "../src/whiteboard/Board.ts"
+import { assert, describe, it } from "vitest"
+import { Board, MeasureWidth, ReadGrid } from "../src/whiteboard/Board.ts"
 import { world } from "./world.ts"
 
 // The whiteboard's canvas with its bars, by itself: what it offers, locked and not.
@@ -119,6 +119,47 @@ describe("a whiteboard's canvas", () => {
 			const locked = yield* HtmlPlay.make(TheBoard, { locked: true, bare: true })
 			yield* locked.expect(hint).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// a board is a plain sheet by default; the grid is a choice its person makes once, for every board
+	it("is a plain sheet until its person asks for the grid, and keeps the grid for those who did", async () => {
+		const { layer } = world(() => {})
+		const zoom = Locator.inside(
+			HtmlLocator.role("group", { name: "Zoom" }),
+			HtmlLocator.role("button", { name: "100%" }),
+		)
+		// this browser's storage, as a page has it
+		const kept = new Map<string, string>()
+		Object.assign(globalThis, {
+			localStorage: {
+				getItem: (key: string) => kept.get(key) ?? null,
+				setItem: (key: string, value: string) => void kept.set(key, value),
+				removeItem: (key: string) => void kept.delete(key),
+			},
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBoard, { locked: false, bare: false })
+			yield* page.mounted(ReadGrid, false)
+			yield* page.click(zoom)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Show grid" }))
+			// the grid is drawn now, and this browser keeps the choice for the next board
+			yield* page.click(zoom)
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Hide grid" })).toExist()
+			assert.strictEqual(kept.get("whiteboard-grid"), "shown")
+			// someone who chose the grid before finds it on the next board they open
+			const next = yield* HtmlPlay.make(TheBoard, { locked: false, bare: false })
+			yield* next.mounted(ReadGrid, true)
+			yield* next.click(zoom)
+			yield* next.expect(HtmlLocator.role("menuitem", { name: "Hide grid" })).toExist()
+			// and taking it away is kept too
+			yield* next.click(HtmlLocator.role("menuitem", { name: "Hide grid" }))
+			assert.isFalse(kept.has("whiteboard-grid"))
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(layer),
+			Effect.ensuring(Effect.sync(() => Reflect.deleteProperty(globalThis, "localStorage"))),
+			Effect.runPromise,
+		)
 	})
 
 	// undo, Delete and the arrows are the canvas's; a tool just clicked must not keep them from it

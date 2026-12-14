@@ -683,6 +683,8 @@ const styles = stylex.create({
 		pointerEvents: "auto",
 		caretColor: canvasColor.selection,
 	},
+	// a drawing board is a sheet: the panel's own color, so it follows the theme, light or dark
+	sheet: { backgroundColor: color.panel },
 	// eslint-disable-next-line no-restricted-syntax -- canvas coordinates run left to right in every direction
 	textBar: { position: "absolute", left: 0, top: 0 },
 	editorSticky: { textAlign: "center", padding: space.xl, boxSizing: "border-box" },
@@ -698,6 +700,12 @@ const styles = stylex.create({
 		flexDirection: "column",
 		gap: space.md,
 		pointerEvents: "none",
+	},
+	// on a narrow canvas whose tools are at the bottom: at the start, just above them
+	chromeLow: {
+		insetInlineEnd: { default: space.lg, "@container (max-width: 639px)": "auto" },
+		insetInlineStart: { default: "auto", "@container (max-width: 639px)": space.lg },
+		top: "auto",
 	},
 	zoom: {
 		display: "flex",
@@ -759,6 +767,8 @@ const dyn = stylex.create({
 		({ fontFamily, fontSize, fontWeight, lineHeight, letterSpacing, textAlign, color }),
 	deco: (fontStyle: "normal" | "italic", textDecorationLine: "none" | "underline" | "line-through") => ({ fontStyle, textDecorationLine }),
 	dots: (backgroundImage: string, backgroundSize: string, backgroundPosition: string) => ({ backgroundImage, backgroundSize, backgroundPosition }),
+	// with its tools at the bottom of a narrow canvas, the zoom sits `above` pixels up, beside the undo pair
+	low: (above: number) => ({ bottom: { default: space.lg, "@container (max-width: 639px)": `${above}px` } }),
 	image: (backgroundImage: string) => ({ backgroundImage }),
 	tint: (backgroundColor: string) => ({ backgroundColor }),
 	at: (transform: string) => ({ transform }),
@@ -1296,7 +1306,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			"data-selected": String(props.selection.length),
 			// pictures dropped and pasted become local previews the app stores
 			...(props.uploads === true && { "data-uploads": "" }),
-			...sx(styles.root, model.size.w === 0 && styles.unmeasured, cursorFor(props, model), dyn.dots(bgImage === "" ? "none" : bgImage, bgSize === "" ? "auto" : bgSize, bgPos === "" ? "0 0" : bgPos)),
+			...sx(styles.root, props.sketch === true && styles.sheet, model.size.w === 0 && styles.unmeasured, cursorFor(props, model), dyn.dots(bgImage === "" ? "none" : bgImage, bgSize === "" ? "auto" : bgSize, bgPos === "" ? "0 0" : bgPos)),
 		}).onMount(Track()).children(
 			h.div.key("plane").attrs(sx(styles.plane, props.follow !== undefined && props.follow !== null && styles.following, dyn.transform(`translate(${round(ox, 2)}px, ${round(oy, 2)}px) scale(${camera.zoom})`))).children(
 				top.filter((s) => intersects(boundsOf(live, s), { x: view.x - 200 / camera.zoom, y: view.y - 200 / camera.zoom, w: view.w + 400 / camera.zoom, h: view.h + 400 / camera.zoom }) || preview.has(s.id))
@@ -1562,7 +1572,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					)
 				})()
 			),
-			h.div.key("chrome").attrs({ "data-canvas-ui": "", ...sx(styles.chrome) }).children(
+			h.div.key("chrome").attrs({ "data-canvas-ui": "", ...sx(styles.chrome, props.narrowZoom !== undefined && styles.chromeLow, props.narrowZoom !== undefined && dyn.low(props.narrowZoom.above)) }).children(
 				mini !== null && h.svg.key("minimap").attrs({ role: "img", "aria-label": t(h, "viewport.minimap"), "data-minimap": "", viewBox: `0 0 176 120`, ...sx(styles.minimap) })
 					.children(
 						top.filter((s) => s.hidden !== true).map((s) => {
@@ -1589,6 +1599,9 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 								{ _tag: "Item", value: "0.5", label: "50%" },
 								{ _tag: "Item", value: "1", label: "100%", shortcut: "shift+0" },
 								{ _tag: "Item", value: "2", label: "200%" },
+								...(props.gridChoice === true
+									? [{ _tag: "Separator" as const }, { _tag: "Item" as const, value: "grid", label: props.background === "plain" ? t(h, "viewport.showGrid") : t(h, "viewport.hideGrid"), shortcut: "mod+'" }]
+									: []),
 							],
 						},
 						onEmit: (event) => (event._tag === "RequestedPick" ? CanvasViewportMessage.PickedZoom({ value: event.value }) : undefined),
