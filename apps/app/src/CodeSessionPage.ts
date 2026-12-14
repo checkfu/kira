@@ -55,10 +55,11 @@ import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ToolCallGroup } from "./ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "./ui/uicontext/components/TurnFooter.ts"
-import { changesOf } from "./CodeChanges.ts"
+import { changesOf, firstChangedIn } from "./CodeChanges.ts"
 import { WorkChanges, WorkLines, workCount, workNote, workShown, workTotal } from "./CodeWork.ts"
 import { CodeSessionSeen } from "./CodeSessionSeen.ts"
 import { landingAsk, LandingLine, landingOf } from "./CodeLanding.ts"
+import type { Landing, LandingAsk } from "./CodeLanding.ts"
 import { HostAsks } from "./HostAsks.ts"
 import { askedFirst, carriedFrom, carryOnOf } from "./CodeCarryOn.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
@@ -822,7 +823,8 @@ export const CodeSessionPage = Html.component({
 					? ({ _tag: "NothingYet" } as const)
 					: landingOf({
 							session: card,
-							project: project ?? null,
+							// a project not read (yet) is said as one with no repository
+							project: card.project === null ? null : (project ?? { repo: null }),
 							changed,
 							pulls: detail?.pullRequests ?? [],
 						})
@@ -847,6 +849,12 @@ export const CodeSessionPage = Html.component({
 				worksOn === null ? null : issueKey(prefix, worksOn),
 			)
 			const asked = (text: string) => CodeSessionMessage.AskedAgent({ text })
+			// that there is no branch for its work is so for the whole session: said once, under the
+			// turn that first changed a file, not again under each answer after it
+			const noBranchAfter =
+				landing._tag === "NoRepository" && !changesOpen && !onMachine
+					? (firstChangedIn(model.events) ?? turns[0]?.id)
+					: undefined
 			return h.div.attrs(sx(styles.session, changesOpen && styles.withChanges)).children(
 				// in front of its person, what it tells them is read as it comes
 				CodeSessionSeen(h, { key: "seen", props: { id: h.props.id } }),
@@ -1055,6 +1063,9 @@ export const CodeSessionPage = Html.component({
 														? "Waiting for your yes"
 														: `Waiting for ${person}'s yes`
 													: undefined,
+												turn.id === noBranchAfter && turn.state !== "running"
+													? { landing, ask, asked }
+													: undefined,
 											)
 										}),
 										// what a bot said that never reached the host: when, never what
@@ -1117,11 +1128,13 @@ export const CodeSessionPage = Html.component({
 					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
 					// how its work lands: said once it rests or is over, never over an agent at work
 					// once, too: the open Changes panel says it over the files. And on a machine only
-					// there: its two commands would take the terminal's room, most of a phone's screen
+					// there: its two commands would take the terminal's room, most of a phone's screen.
+					// No branch for its work is said in the conversation, once
 					card !== undefined &&
 						!working &&
 						!changesOpen &&
 						!onMachine &&
+						landing._tag !== "NoRepository" &&
 						LandingLine(h, landing, ask, "dock", { asked }),
 					// over for good: nothing more is said to it, and a new session is where to go on
 					ended &&
@@ -1288,6 +1301,12 @@ const turnView = <M>(
 	bot?: string,
 	/** what it says in its footer's place while it rests on a yes not given yet: whose it is */
 	waits?: string,
+	/** how its session's work lands, said under it: once, under the turn it is first so of */
+	lands?: {
+		readonly landing: Landing
+		readonly ask: LandingAsk
+		readonly asked: (text: string) => M
+	},
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	// how long it worked: the time it rested on its person's yes is theirs, not its
@@ -1334,5 +1353,7 @@ const turnView = <M>(
 					...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
 					copy: answer?._tag === "Text" ? answer.body : undefined,
 				}),
+			lands !== undefined &&
+				LandingLine(h, lands.landing, lands.ask, "transcript", { asked: lands.asked }),
 		)
 }

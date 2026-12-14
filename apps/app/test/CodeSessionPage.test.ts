@@ -1037,6 +1037,65 @@ const asksOf = (owner: string, answerable: boolean, waiting = [shell]) => {
 	return { host, reads, answers }
 }
 
+/** Two turns: the first writes a file, the second changes nothing. */
+const TWO_TURNS = [
+	raw(1, "user.message", "Fix the login bug", null),
+	raw(2, "session.status_running", "", null),
+	{
+		...raw(3, "agent.tool_use", "src/login.ts", "edit"),
+		kind: "write",
+		change: {
+			path: "src/login.ts",
+			edits: [{ before: "", after: "one\n" }],
+			whole: true,
+			cut: false,
+		},
+	},
+	raw(4, "agent.message", "Fixed it.", null),
+	raw(5, "session.status_idle", "end_turn", null),
+	raw(6, "user.message", "And the logout one", null),
+	raw(7, "session.status_running", "", null),
+	raw(8, "agent.message", "Nothing to change there.", null),
+	raw(9, "session.status_idle", "end_turn", null),
+]
+
+describe("A hosted session with no branch for its work", () => {
+	it("says once that its project has no repository, under the turn that first changed a file, not under each answer after", async () => {
+		const { layer } = hosted(BEA, false, "running", (board) => {
+			const bea = person(BEA, Date.now())
+			board.projects.create({ id: "p1", title: "Web" }, bea, "p1")
+			board.code.edit("code_one", "project", null, "p1", bea, "e1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Nothing to change there.")).toExist()
+			yield* page.expect(HtmlLocator.role("status", { name: "How it lands" })).toHaveCount(1)
+			// in the conversation, before the later turn: not under the newest answer
+			yield* page
+				.expect(HtmlLocator.role("region", { name: "Conversation with the agent" }))
+				.toHaveText(/Fixed it\..*no branch for this work to land on.*And the logout one/su)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, serving(TWO_TURNS))]),
+			Effect.runPromise,
+		)
+	})
+
+	it("says nothing of a repository for a session started with no project: there is no project's page to give one on", async () => {
+		const { layer } = hosted(BEA, false, "running")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Nothing to change there.")).toExist()
+			yield* page.expect(HtmlLocator.role("status", { name: "How it lands" })).toBeAbsent()
+			yield* page.expect(Locator.text("has no repository")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, serving(TWO_TURNS))]),
+			Effect.runPromise,
+		)
+	})
+})
+
 describe("A hosted session whose turn stopped to ask for a yes", () => {
 	it("shows its person what it asks where they act, to allow or deny: Allow is sent once, and nothing else on the page says another thing to do", async () => {
 		const { layer } = hosted(BEA, false, "running")
