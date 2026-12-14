@@ -56,6 +56,12 @@ export default defineConfig({
 	overrides: [
 		...(cloudflare.overrides ?? []),
 		{
+			// the one test that draws the whole app: createApp leaves its pages' needs open in its
+			// type, and the test says they are met through the kit's `closed` (components/app/closed.ts)
+			files: ["apps/app/test/Outsider.test.ts"],
+			rules: { "effecttsgo/any-unknown-in-error-context": "off" },
+		},
+		{
 			files: ["packages/board/src/**"],
 			rules: { "no-restricted-imports": ["error", { patterns: boardStandsAlone }] },
 		},
