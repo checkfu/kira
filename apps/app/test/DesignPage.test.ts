@@ -22,6 +22,7 @@ import {
 	widthFitted,
 	FIT_FOOT,
 	FIT_HEAD,
+	PHONE_LOOKS,
 } from "../src/design/DesignPageRead.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
@@ -217,6 +218,17 @@ const layerRow = (name: string) =>
 	)
 
 describe("a design file's page", () => {
+	// a phone has no tools for a design: with something on the page it said nothing about that,
+	// and a press on a layer did nothing. The words are in the page for a narrow screen to show
+	it("says, for a phone, that a design with something on it is for looking at there", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Page 1" })).toExist()
+			yield* page.expect(Locator.text(PHONE_LOOKS)).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("lists design files apart from docs, and draws the file's layers", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
