@@ -21,7 +21,7 @@ import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, corner } from "../ui/uicontext/components/tokens.stylex.ts"
 import { part, HOST_UNREACHABLE_BOTS, ModelPicker } from "./parts.ts"
 import { Templates } from "./Templates.ts"
 
@@ -64,19 +64,20 @@ const styles = stylex.create({
 	},
 	fields: { display: "flex", flexDirection: "column", gap: 12 },
 	marks: { display: "flex", flexWrap: "wrap", gap: 6 },
+	// as the emoji picker's choices: the picked one filled with the selected color, and the focus
+	// ring kept for focus, not for which one is picked
 	mark: {
 		// a finger's target on touch
 		inlineSize: { default: 32, "@media (pointer: coarse)": 44 },
 		blockSize: { default: 32, "@media (pointer: coarse)": 44 },
-		borderRadius: 8,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: { default: color.line, ":hover": color.muted },
-		backgroundColor: "transparent",
+		borderRadius: corner.control,
+		borderWidth: 0,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
 		fontSize: 18,
 		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
-	markPicked: { borderColor: color.fg, backgroundColor: color.raised },
+	markPicked: { backgroundColor: color.selected },
 	avatar: { fontSize: 22, inlineSize: 32, textAlign: "center", flexShrink: 0 },
 })
 
