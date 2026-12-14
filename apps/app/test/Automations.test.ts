@@ -33,6 +33,7 @@ import {
 	automationsHref,
 } from "../src/routes.ts"
 import { draftAsk, draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
+import { NOT_SAVED_YET } from "../src/UnsavedText.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { ago } from "../src/Dates.ts"
@@ -727,6 +728,39 @@ describe("a new automation", () => {
 		assert.strictEqual(board.automations.list().length, 0)
 	})
 
+	// SEEN: the bot could not be asked, and the words left the box with nothing said
+	it("keeps the words and says why when the bot can't be asked to draft it", async () => {
+		const HELPER = `agent_${"d".repeat(32)}`
+		// no agent service here: the board refuses to start the bot's chat
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.hosted.make(
+				{ id: HELPER, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(HELPER, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+		})
+		const words = "post yesterday's new issues at 9."
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			const box = HtmlLocator.label("Write it in plain words")
+			yield* page.type(box, words)
+			yield* page.click(HtmlLocator.role("button", { name: "Draft it with Max" }))
+			yield* TestHost.settle
+			yield* page.expect(box).toHaveValue(words)
+			// still not let go: asked of nobody
+			yield* page.expect(Locator.text(NOT_SAVED_YET)).toExist()
+			yield* page
+				.expect(HtmlLocator.role("alert"))
+				.toHaveText(/This workspace has no agent service\./u)
+			yield* page.expect(HtmlLocator.role("button", { name: "Draft it with Max" })).toExist()
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.notMatch(at, /^\/automation\//u)
+	})
+
 	it("is made when a bot is asked to draft it, named from the words, and opens", async () => {
 		const HELPER = `agent_${"d".repeat(32)}`
 		const { board, layer } = world(
@@ -748,8 +782,11 @@ describe("a new automation", () => {
 				"post yesterday's new issues at 9.",
 			)
 			assert.strictEqual(board.automations.list().length, 0)
+			yield* page.expect(Locator.text(NOT_SAVED_YET)).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Draft it with Max" }))
 			yield* TestHost.settle
+			// asked: the words are let go
+			yield* page.expect(Locator.text(NOT_SAVED_YET)).toBeAbsent()
 			const router = yield* Router.Router
 			return router.location().url
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
