@@ -29,7 +29,7 @@ import { EmptyState } from "./EmptyState.ts"
 import { sx, liveRegion, visuallyHidden } from "./Sx.ts"
 import "./Truncated.ts"
 import { motionStyles } from "./Motion.ts"
-import { showToast, ToastProvider } from "./Toast.ts"
+import { closeToast, onToastAction, showToast, ToastProvider } from "./Toast.ts"
 import { tint } from "./tints.stylex.ts"
 import { color, corner, density, elevation, font, icon, leading, motion, space, stroke, tracking, weight, state } from "./tokens.stylex.ts"
 import { collectionTouch, tableLead } from "./collection.stylex.ts"
@@ -193,11 +193,11 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	/** why nothing here can be edited: "You can view this table, not edit it" */
 	readOnly: Schema.optional(Schema.String),
 	/**
-	 * said as a toast when Escape throws away words typed in a cell; Mod+Z on that cell, before
-	 * anything else is edited or the focus moves, opens its editor with them again. Left out,
-	 * Escape drops them silently, as a spreadsheet does
+	 * said as a toast when Escape throws away words typed in a cell, with an `undo` button; it or
+	 * Mod+Z on that cell, before anything else is edited or the focus moves, opens its editor with
+	 * them again. Left out, Escape drops them silently, as a spreadsheet does
 	 */
-	droppedNotice: Schema.optional(Schema.String),
+	droppedNotice: Schema.optional(Schema.Struct({ title: Schema.String, undo: Schema.String })),
 	/** show placeholder rows while the records load */
 	loading: Schema.optional(Schema.Boolean),
 	/** what the grid says when there are no records: a title and a hint */
@@ -241,6 +241,10 @@ const Dropped = /* @__PURE__ */ Schema.Union([
 ])
 type Dropped = typeof Dropped.Type
 const NOTHING_DROPPED: Dropped = { _tag: "NothingDropped" }
+
+/** The toast that says a grid dropped words, one per grid, and the event its Undo sends. */
+const droppedToastId = (nonce: string) => `dropped:${nonce}`
+const droppedUndoEvent = (nonce: string) => `datagrid-dropped:${nonce}`
 
 /** Dropped words outlive nothing: any edit, or a move off their cell, forgets them. */
 const stillDropped = (model: Pick<DataGridModel, "dropped" | "focus" | "editing">): boolean =>
@@ -343,6 +347,8 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	DroppedColumn: { key: Schema.String, on: Schema.String, after: Schema.Boolean },
 	ClickedUndo: {},
 	PressedEditorUndo: {},
+	/** Undo on the toast that said words were dropped */
+	PressedDroppedUndo: {},
 	ClickedRowNumber: { item: Schema.String },
 	CompletedMeasurePointer: { coarse: Schema.Boolean },
 	ClickedDismissNotice: {},
@@ -1747,6 +1753,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 		RefusalToasts(untoasted($.model.pending, $.props.records, $.props.outcomes, $.model.toasted), (requests) =>
 			DataGridMessage.RefusedEdits({ requests }),
 		),
+		// the dropped words' toast offers Undo while they can still come back
+		$.model.dropped._tag === "Dropped" &&
+			onToastAction(droppedUndoEvent($.model.nonce), () => DataGridMessage.PressedDroppedUndo()),
 	],
 	// the grid's own update, then one rule after every message: dropped words are forgotten once
 	// anything is edited or the focus leaves their cell
@@ -2116,6 +2125,10 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					: $.model,
 			CompletedMeasurePointer: ({ coarse }) => (coarse === model.coarse ? $.model : $.evolve({ coarse })),
 			ClickedDismissNotice: () => $.evolve({ said: "" }),
+			PressedDroppedUndo: () =>
+				model.dropped._tag === "Dropped" && stillDropped(model)
+					? edit(model.dropped.item, model.dropped.key, model.dropped.text)
+					: $.model,
 			PressedEditorUndo: () => {
 				if (model.editing === null) return $.model
 				const { item, key } = model.editing
@@ -2387,7 +2400,14 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						? shut
 						: shut
 								.evolve({ dropped: { _tag: "Dropped", item, key: cell, text: model.draft } })
-								.send(ToastProvider, showToast({ id: `dropped:${model.nonce}.${model.seq}`, title: props.droppedNotice }))
+								.send(
+									ToastProvider,
+									showToast({
+										id: droppedToastId(model.nonce),
+										title: props.droppedNotice.title,
+										action: { label: props.droppedNotice.undo, event: droppedUndoEvent(model.nonce) },
+									}),
+								)
 				}
 				if (key !== "Tab") return $.model
 				// Tab saves and moves to the next cell, as a spreadsheet does
@@ -2614,7 +2634,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			($) =>
 				$.model.dropped._tag === "NothingDropped" || stillDropped($.model)
 					? $.model
-					: $.evolve({ dropped: NOTHING_DROPPED }),
+					: // forgotten, its toast goes too: its Undo would bring nothing back
+						$.evolve({ dropped: NOTHING_DROPPED }).send(ToastProvider, closeToast(droppedToastId($.model.nonce))),
 		),
 	view: (h, model) => {
 		const props = h.props

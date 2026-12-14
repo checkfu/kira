@@ -6,6 +6,22 @@ import { Schema } from "effect"
 export const ToastVariant = /* @__PURE__ */ Schema.Literals(["neutral", "success", "danger"])
 export type ToastVariant = typeof ToastVariant.Type
 
+/**
+ * The one press a toast offers, carried on the toast itself: its button's `label`, and the `event`
+ * the press sends, with `detail` (the ids it is about), to wherever `onToastAction(event)` listens.
+ * The Toaster draws the button for any toast that carries one; the page that posted it hears it.
+ */
+export const ToastActionOffer = /* @__PURE__ */ Schema.Struct({
+	label: Schema.String,
+	event: Schema.String,
+	detail: Schema.optionalKey(Schema.Array(Schema.String)),
+})
+export type ToastActionOffer = typeof ToastActionOffer.Type
+
+/** The action a toast carries, if it carries one: a toast is any object the provider lists. */
+export const offerOf = (toast: object): ToastActionOffer | undefined =>
+	"action" in toast && Schema.is(ToastActionOffer)(toast.action) ? toast.action : undefined
+
 export interface ToastInput {
 	/** names the toast, so a later toast with the same id replaces it: build it from domain data */
 	readonly id: string
@@ -14,6 +30,8 @@ export interface ToastInput {
 	readonly variant?: ToastVariant
 	/** milliseconds before it closes on its own, 5000 by default; 0 keeps it until it's closed */
 	readonly timeout?: number
+	/** the one press it offers, such as Undo, heard where `onToastAction(action.event)` listens */
+	readonly action?: ToastActionOffer
 }
 
 /**
@@ -44,6 +62,7 @@ export const showToast = (input: ToastInput) => ({
 		type: input.variant ?? "neutral",
 		...(input.description === undefined ? {} : { description: input.description }),
 		...(input.timeout === undefined ? {} : { timeout: input.timeout }),
+		...(input.action === undefined ? {} : { action: input.action }),
 	},
 })
 
