@@ -264,35 +264,47 @@ export interface Placed {
 /**
  * A record's own page, by its type: an issue by its key, a project, a channel, a doc (a design's
  * or a whiteboard's own page by its kind), a table's row, a table, an automation, a coding
- * session. Undefined for a record with no page of its own: no link rather than a wrong one.
+ * session, an error. Undefined for a record with no page of its own: no link rather than a wrong one. The
+ * one place a record's type says where it opens: `placeHref` prints it, a palette pushes it.
  */
-export const placeHref = (prefix: string, record: Placed): string | undefined => {
+export const placeRoute = (prefix: string, record: Placed) => {
 	switch (record.type) {
 		case "issue":
 			return record.number === null
 				? undefined
-				: issueHref(prefix, { number: record.number, title: record.title })
+				: issueRoute(prefix, { number: record.number, title: record.title })
 		case "project":
-			return projectHref(record.id)
+			return AppRoute.Project({ params: { id: record.id } })
 		case "channel":
-			return channelHref(record.id)
+			return AppRoute.Channel({ params: { id: record.id }, search: {} })
 		case "doc":
 			return record.kind === "design"
-				? designHref(record.id)
+				? AppRoute.Design({ params: { id: record.id } })
 				: record.kind === "whiteboard"
-					? whiteboardHref(record.id)
-					: docHref(record.id)
+					? AppRoute.Whiteboard({ params: { id: record.id } })
+					: AppRoute.Doc({ params: { id: record.id } })
 		case "row":
-			return rowHref(record.id)
+			return AppRoute.Row({ params: { id: record.id } })
 		case "table":
-			return tableHref(record.id)
+			return AppRoute.Table({ params: { id: record.id } })
 		case "automation":
-			return automationHref(record.id)
+			return AppRoute.Automation({ params: { id: record.id } })
 		case "code_session":
-			return codeSessionHref(record.id)
+			return AppRoute.CodeSession({ params: { id: record.id } })
+		case "error":
+			return AppRoute.Error({ params: { id: record.id } })
 		default:
 			return undefined
 	}
+}
+
+/** A record's own page, as `placeRoute` finds it. */
+export type PlaceRoute = NonNullable<ReturnType<typeof placeRoute>>
+
+/** The address of a record's own page, as `placeRoute` finds it; undefined for none. */
+export const placeHref = (prefix: string, record: Placed): string | undefined => {
+	const route = placeRoute(prefix, record)
+	return route === undefined ? undefined : AppRoute.print(route)
 }
 
 /**

@@ -9,18 +9,7 @@ import { channelTitle } from "./Chat.ts"
 import { ProjectPage } from "./ProjectPage.ts"
 import { DocPage } from "./DocPage.ts"
 import { ErrorPage } from "./ErrorPage.ts"
-import {
-	AppRoute,
-	atMessage,
-	channelAtHref,
-	channelHref,
-	docHref,
-	errorHref,
-	inboxHref,
-	projectHref,
-	issueHref,
-	rowHref,
-} from "./routes.ts"
+import { AppRoute, atMessage, channelAtHref, channelHref, inboxHref, placeHref } from "./routes.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
@@ -160,22 +149,19 @@ export const InboxSubject = Html.component({
 					}
 				: found
 		const prefix = prefixShown(h.queries.me)
+		// its subject's own page; a kind of subject this page doesn't know opens where the board says
 		const page =
 			notice === undefined
 				? undefined
-				: notice.subjectType === "issue"
-					? issueHref(prefix, { number: notice.number ?? 0, title: notice.title })
-					: notice.subjectType === "doc"
-						? docHref(notice.subject)
-						: notice.subjectType === "channel"
-							? channelHref(notice.subject)
-							: notice.subjectType === "row"
-								? rowHref(notice.subject)
-								: notice.subjectType === "error"
-									? errorHref(notice.subject)
-									: notice.subjectType === "project"
-										? projectHref(notice.subject)
-										: (notice.path ?? undefined)
+				: (placeHref(prefix, {
+						type: notice.subjectType,
+						id: notice.subject,
+						number: notice.number,
+						title: notice.title,
+						...(notice.subjectKind === null ? {} : { kind: notice.subjectKind }),
+					}) ??
+					notice.path ??
+					undefined)
 		// on its own page too, it opens at the message behind it (in a channel, with the message's
 		// thread beside it; a direct conversation's opens the conversation: channelNoticeHref)
 		const href =
