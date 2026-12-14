@@ -5,6 +5,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Refused } from "@kira/board/Refused"
+import { stepTitle } from "./AutomationSteps.ts"
 import { AutomationRunStepsOf, readFailed, RefreshRunSteps } from "./Kira.ts"
 import { text } from "./text.stylex.ts"
 import { formatElapsed } from "./ui/uicontext/components/domain/Time.ts"
@@ -39,6 +40,13 @@ const styles = stylex.create({
 	},
 	failed: { margin: 0, fontSize: text.base, color: color.danger, overflowWrap: "anywhere" },
 	muted: { margin: 0, fontSize: text.base, color: color.muted },
+	failure: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0 },
+	details: {
+		width: "fit-content",
+		color: { default: color.muted, ":hover": color.fg },
+		cursor: "pointer",
+	},
+	raw: { margin: 0, fontSize: text.base, color: color.muted, overflowWrap: "anywhere" },
 	came: { display: "flex", flexDirection: "column", gap: 2 },
 	said: {
 		margin: 0,
@@ -83,7 +91,9 @@ export const endedWith = (
 ): { readonly step: string; readonly said: string } | null => {
 	const last = going ? undefined : steps.findLast((step) => step.reached && step.output !== null)
 	const said = last === undefined ? null : saidBy(last)
-	return last === undefined || said === null ? null : { step: last.step, said }
+	return last === undefined || said === null
+		? null
+		: { step: stepTitle(last.step, last.kind), said }
 }
 
 /** What each kind of step does, in a few words. */
@@ -107,11 +117,73 @@ const KINDS = new Map<string, string>(
 /** The mark a kind of step takes among the tool-call marks. */
 const MARKS = new Map<string, string>(Object.entries({ web: "web", code: "code", agent: "read" }))
 
-/** The step a run failed at, and why, as the run's own line says it; undefined when none failed. */
-export const failedAt = (steps: ReadonlyArray<TraceStep>): string | undefined => {
+/**
+ * Checkfu's words when a bot's call to this workspace's MCP door came back 5xx: the workspace was
+ * down or not reached. Neither a run nor its steps carry a field that says so, only this line, so
+ * it is matched as narrowly as it reads. SEEN: "The MCP server request failed: MCP HTTP status 502".
+ */
+const UNREACHED = /The MCP server request failed: MCP HTTP status 5\d\d\b/u
+
+/** What a run whose bot could not reach this workspace says, in place of Checkfu's words. */
+export const COULD_NOT_REACH =
+	"The bot could not reach this workspace. Try the run again; if it keeps failing, check Bots › Connected apps."
+
+/** What any other failure says, in place of Checkfu's words, which are kept under Details. */
+export const STEP_FAILED = "This step failed."
+
+/** What went wrong, in plain words: why, when that is known from the raw line, else null. */
+const plainWhy = (raw: string): string | null => (UNREACHED.test(raw) ? COULD_NOT_REACH : null)
+
+/** A failure in plain words, the raw line it came from kept behind Details. */
+const FailureWords = <M>(h: Html.H<M>, raw: string, words: string) =>
+	h.div
+		.attrs(sx(styles.failure))
+		.children(
+			h.p.attrs(sx(styles.failed)).children(words),
+			h.details.children(
+				h.summary.attrs(sx(styles.muted, styles.details)).children("Details"),
+				h.p.attrs(sx(styles.raw)).children(raw),
+			),
+		)
+
+/**
+ * How Kira's own reasons for a failed run begin, as apps/server's AutomationRunner writes them:
+ * plain words already, so shown as they are. Any other reason is the agent host's line.
+ */
+const KIRA_SAYS = [
+	"It can't run: ",
+	"The agent service refused it: ",
+	"The agent service would not start it: ",
+	"The agent service no longer has this run.",
+]
+
+/**
+ * Why a run failed, as its row says it: Kira's own reason as it is, or else plain words with the
+ * agent host's line behind Details.
+ */
+export const RunFailure = <M>(h: Html.H<M>, raw: string) =>
+	KIRA_SAYS.some((opening) => raw.startsWith(opening))
+		? h.p.attrs(sx(styles.failed)).children(raw)
+		: FailureWords(h, raw, plainWhy(raw) ?? STEP_FAILED)
+
+/** The step a run failed at, and the raw line it failed with; undefined when none failed. */
+export const failedAt = (
+	steps: ReadonlyArray<TraceStep>,
+): { readonly words: string; readonly raw: string } | undefined => {
 	const at = steps.findLast((step) => step.failed !== null)
-	return at === undefined ? undefined : `Failed at ${at.step}: ${at.failed}`
+	if (at === undefined || at.failed === null) {
+		return undefined
+	}
+	const why = plainWhy(at.failed)
+	return {
+		words: `Failed at ${stepTitle(at.step, at.kind)}.${why === null ? "" : ` ${why}`}`,
+		raw: at.failed,
+	}
 }
+
+/** When a run going began, as the reader's clock reads: "10:42 AM". */
+export const beganAt = (at: number) =>
+	new Date(at).toLocaleTimeString(undefined, { timeStyle: "short" })
 
 /**
  * A bot step's time is not said. Checkfu's time for it is not the bot's work: seen on a real try, a
@@ -154,15 +226,25 @@ export const stepRows = (
 		const mark = step.kind === null ? undefined : MARKS.get(step.kind)
 		return {
 			id: `${at}:${step.step}`,
-			title: step.step,
+			title: stepTitle(step.step, step.kind),
 			status: !step.reached ? "skipped" : step.failed !== null ? "failed" : "succeeded",
 			...(mark === undefined ? {} : { tool: mark }),
 			...(notes.length === 0 ? {} : { summary: notes.join(" · ") }),
 			...(step.written === null ? {} : { input: step.written, inputLabel: "As written" }),
-			...(step.output === null
+			// what it gave back, or else the raw line it failed with: plain words say why, below
+			...(step.output !== null
+				? { result: saidBy(step) ?? shownText(step.output), resultLabel: "It gave back" }
+				: step.failed === null
+					? {}
+					: { result: step.failed, resultLabel: "Details" }),
+			...(step.failed === null
 				? {}
-				: { result: saidBy(step) ?? shownText(step.output), resultLabel: "It gave back" }),
-			...(step.failed === null ? {} : { error: `Failed: ${step.failed}` }),
+				: {
+						error:
+							step.output === null
+								? (plainWhy(step.failed) ?? STEP_FAILED)
+								: `${plainWhy(step.failed) ?? STEP_FAILED} ${step.failed}`,
+					}),
 		}
 	}),
 ]
@@ -175,6 +257,8 @@ export const RunSteps = Html.component({
 		run: Schema.String,
 		/** queued, running or waiting: its steps are read again while it goes */
 		going: Schema.Boolean,
+		/** when it started, said while it is going and no step has run yet */
+		began: Schema.Int,
 	}),
 	model: Schema.Struct({}),
 	message: RunStepsMessage,
@@ -208,6 +292,8 @@ export const RunSteps = Html.component({
 		const read = Option.getOrUndefined(AsyncResult.value(trace))
 		const steps = read?.steps
 		const failedLine = steps === undefined ? undefined : failedAt(steps)
+		// SEEN: for about 30 seconds a new run said only "No step has run yet."
+		const none = h.props.going ? `Starting… It began at ${beganAt(h.props.began)}.` : "No step ran."
 		const came = steps === undefined ? null : endedWith(steps, h.props.going)
 		// refused, it says why: not started yet, or Checkfu not read just now
 		const failure = AsyncResult.isFailure(trace)
@@ -224,9 +310,9 @@ export const RunSteps = Html.component({
 							readFailed(trace) ? (failure ?? "Its steps couldn't be read.") : "Reading its steps…",
 						)
 				: steps.length === 0
-					? h.p.attrs(sx(styles.muted)).children("No step has run yet.")
+					? h.p.attrs(sx(styles.muted)).children(none)
 					: [
-							failedLine !== undefined && h.p.attrs(sx(styles.failed)).children(failedLine),
+							failedLine !== undefined && FailureWords(h, failedLine.raw, failedLine.words),
 							// what it came to, without opening a step to find it
 							came !== null &&
 								h.div
@@ -239,8 +325,7 @@ export const RunSteps = Html.component({
 										h.span.attrs(sx(styles.muted)).children(`${came.step} said`),
 										h.p.attrs(sx(styles.said)).children(came.said),
 									),
-							!steps.some((step) => step.reached) &&
-								h.p.attrs(sx(styles.muted)).children("No step has run yet."),
+							!steps.some((step) => step.reached) && h.p.attrs(sx(styles.muted)).children(none),
 							h.ol
 								.attrs({ "aria-label": "Steps run", ...sx(styles.steps) })
 								.children(

@@ -1,5 +1,5 @@
 import type { Definition, Step } from "@kira/board/Automations"
-import { nameWords } from "./AutomationForm.ts"
+import { nameWords, unnamed } from "./AutomationForm.ts"
 import { listed } from "./ScheduleWords.ts"
 
 // An automation's steps as a person reads them: in the order a run takes them from its start, each
@@ -122,6 +122,37 @@ export const filledIn = (step: Step): ReadonlyArray<string> => [
 		textsOf(step).flatMap((text) => [...text.matchAll(FILLED)].map((found) => found[1] ?? "")),
 	),
 ]
+
+/** Each kind of step as a person reads it: a bot works, not an agent. */
+export const STEP_WORDS = {
+	agent: "bot",
+	tool: "tool",
+	web: "web request",
+	code: "code",
+	if: "if",
+	decide: "decide",
+	transform: "transform",
+	loop: "for each",
+	wait: "wait",
+	approve: "approval",
+	sub: "automation",
+	parallel: "at once",
+	end: "end",
+} as const satisfies Record<Step["kind"], string>
+
+const KIND_WORDS = new Map<string, string>(Object.entries(STEP_WORDS))
+
+/**
+ * A step's title, as its automation's page heads its row and a run names it: "write_summary" is
+ * "Write summary", and a step never named reads as its kind, "Bot". `kind` is null when a run
+ * doesn't say it.
+ */
+export const stepTitle = (name: string, kind: string | null): string => {
+	const words = kind === null ? undefined : KIND_WORDS.get(kind)
+	return kind !== null && words !== undefined && unnamed(name, kind)
+		? nameWords(words)
+		: nameWords(name)
+}
 
 /** A step as a person reads it on its automation's page: "step 1, Work", by where a run takes it. */
 export const stepCalled = (definition: Definition, name: string): string => {

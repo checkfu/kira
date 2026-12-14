@@ -40,13 +40,13 @@ import {
 	STOPS_AFTER,
 	WAITING_MOST,
 } from "@kira/board/Automations"
-import { Option, Schema } from "effect"
+import { Clock, Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Head, Router, UiSchema } from "effect/ui"
+import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { hostNotice } from "./AutomationsPage.ts"
 import { ENDED, runsAsWords, standing, standingWords } from "./AutomationWords.ts"
-import { RunSteps } from "./RunSteps.ts"
+import { RunFailure, RunSteps } from "./RunSteps.ts"
 import { Builder } from "./AutomationBuilder.ts"
 import type { Draft } from "./AutomationForm.ts"
 import {
@@ -64,7 +64,14 @@ import {
 	Writing,
 } from "./AutomationForm.ts"
 import { PlainWordsDraft } from "./PlainWordsDraft.ts"
-import { inWords, stepCalled, stepSentence, stepsInOrder } from "./AutomationSteps.ts"
+import {
+	inWords,
+	STEP_WORDS,
+	stepCalled,
+	stepSentence,
+	stepsInOrder,
+	stepTitle,
+} from "./AutomationSteps.ts"
 import { REMADE_SAID_FOR, remadeWords } from "./CodeStart.ts"
 import { ago } from "./Dates.ts"
 import { cronWords, listed } from "./ScheduleWords.ts"
@@ -378,9 +385,29 @@ const SaidAbout = Schema.Struct({
 	until: Schema.Literals(["started", "ended"]),
 })
 
+/** How long Run now takes no press once it is turned on. */
+const HOLD_MS = 1000
+
+/**
+ * Whether Run now takes a press. Turning it on puts Run now where Turn on was, so the second
+ * press of a double click would spend a run: Turned, it is held until the page's clock is read,
+ * then Held until a time on that clock, then Open again.
+ */
+const RunPress = Schema.Union([
+	Schema.TaggedStruct("Open", {}),
+	Schema.TaggedStruct("Turned", {}),
+	Schema.TaggedStruct("Held", { until: Schema.Int }),
+])
+
+const OPEN = { _tag: "Open" as const }
+
 const AutomationPageMessage = UiSchema.TaggedEnum({
 	PickedPolicy: { step: Schema.String, policy: Policy },
 	ClickedTurnOn: { backlog: Schema.NullOr(Backlog) },
+	/** turning it on came back: Run now, now in Turn on's place, waits a moment before a press */
+	TurnedOn: { error: Schema.NullOr(Schema.String) },
+	HeldUntil: { until: Schema.Int },
+	Freed: { until: Schema.Int },
 	ClickedTurnOff: {},
 	/** the state's picker, beside the page as an issue's status is */
 	OpenedState: {},
@@ -395,6 +422,8 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	CanceledTest: {},
 	ClickedTest: { version: Schema.Int, step: Schema.String },
 	ClickedRetry: { run: Schema.String },
+	/** a retry the board refused: said by the run it was asked of */
+	RetryRefused: { run: Schema.String, text: Schema.String },
 	ClickedStop: { run: Schema.String, number: Schema.Int },
 	ClickedSteps: { run: Schema.String },
 	/**
@@ -437,6 +466,33 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	LeftTitle: {},
 })
 
+/** Run now's press, held for a while after it was turned on, as the page's clock says. */
+const holding = (press: typeof RunPress.Type) =>
+	press._tag === "Turned"
+		? [
+				Subscription.make("run-held", "turned", () =>
+					Stream.fromEffect(
+						Effect.map(Clock.currentTimeMillis, (at) =>
+							AutomationPageMessage.HeldUntil({ until: Math.floor(at) + HOLD_MS }),
+						),
+					),
+				),
+			]
+		: press._tag === "Held"
+			? [
+					Subscription.make("run-held", press.until, (until) =>
+						Stream.fromEffect(
+							Effect.flatMap(Clock.currentTimeMillis, (at) =>
+								Effect.as(
+									Effect.sleep(Math.max(0, until - at)),
+									AutomationPageMessage.Freed({ until }),
+								),
+							),
+						),
+					),
+				]
+			: []
+
 const TitleField = Html.ref("AutomationPage.title", "textarea")
 
 /** Enter keeps the title, never a second line, and Escape puts it back; a word being composed is typing. */
@@ -472,23 +528,6 @@ const CLOSED = { _tag: "Closed" as const }
 const TRY_SENDS = "A try sends nothing outside Kira."
 const TRY_THINKS =
 	"A try sends nothing outside Kira. Its bot steps still act in Kira as its bot, and spend model time."
-
-/** Each kind of step as a person reads it: a bot works, not an agent. */
-const STEP_WORDS = {
-	agent: "bot",
-	tool: "tool",
-	web: "web request",
-	code: "code",
-	if: "if",
-	decide: "decide",
-	transform: "transform",
-	loop: "for each",
-	wait: "wait",
-	approve: "approval",
-	sub: "automation",
-	parallel: "at once",
-	end: "end",
-} as const satisfies Record<Step["kind"], string>
 
 /** "Step 1, Work" as a sentence starts. */
 const capitalized = (words: string) => `${words.charAt(0).toUpperCase()}${words.slice(1)}`
@@ -606,6 +645,10 @@ export const AutomationPage = Html.component({
 		archiving: Schema.Boolean,
 		/** the state's picker, while it is open, and what is typed in it */
 		picker: Schema.NullOr(Schema.Struct({ key: Schema.Literals(["state"]), query: Schema.String })),
+		/** whether Run now takes a press, held a moment after it was turned on */
+		press: RunPress,
+		/** a retry refused, and why, said under the run it was asked of until a retry is asked again */
+		refused: Schema.NullOr(Schema.Struct({ run: Schema.String, text: Schema.String })),
 	}),
 	message: AutomationPageMessage,
 	reads: { locale: localeSource, now: nowSource },
@@ -636,7 +679,10 @@ export const AutomationPage = Html.component({
 		title: null,
 		archiving: false,
 		picker: null,
+		press: OPEN,
+		refused: null,
 	}),
+	subscriptions: ($) => holding($.model.press),
 	update: ($, message) => {
 		const detail = Option.getOrUndefined(AsyncResult.value($.queries.detail))
 		const finished = (onDone: (error: string | null) => typeof AutomationPageMessage.Type) =>
@@ -668,7 +714,7 @@ export const AutomationPage = Html.component({
 					digest: latest.latestDigest,
 					policies: $.model.picked,
 					...(backlog === null ? {} : { backlog }),
-				}).pipe(finished((error) => AutomationPageMessage.Done({ error }))),
+				}).pipe(finished((error) => AutomationPageMessage.TurnedOn({ error }))),
 			)
 		}
 		const turnOff = () =>
@@ -683,6 +729,16 @@ export const AutomationPage = Html.component({
 			PickedPolicy: ({ step, policy }) =>
 				$.evolve({ picked: { ...$.model.picked, [step]: policy } }),
 			ClickedTurnOn: ({ backlog }) => turnOn(backlog),
+			TurnedOn: ({ error }) =>
+				error === null
+					? $.evolve({ asked: IDLE, press: { _tag: "Turned" } })
+					: $.evolve({ asked: ended(error) }),
+			HeldUntil: ({ until }) =>
+				$.model.press._tag === "Turned" ? $.evolve({ press: { _tag: "Held", until } }) : $.model,
+			Freed: ({ until }) =>
+				$.model.press._tag === "Held" && $.model.press.until === until
+					? $.evolve({ press: OPEN })
+					: $.model,
 			ClickedTurnOff: () => turnOff(),
 			OpenedState: () => $.evolve({ picker: { key: "state", query: "" } }),
 			ClosedState: () => $.evolve({ picker: null }),
@@ -696,7 +752,7 @@ export const AutomationPage = Html.component({
 						? turnOn(null)
 						: $.evolve({ picker: null }),
 			ClickedRun: () =>
-				detail === undefined
+				detail === undefined || $.model.press._tag !== "Open"
 					? $.model
 					: $.evolve({ asked: BUSY }).run(
 							RunAutomationNow.make({ id: detail.automation.id }).pipe(
@@ -721,7 +777,7 @@ export const AutomationPage = Html.component({
 			ClickedRetry: ({ run }) =>
 				detail === undefined
 					? $.model
-					: $.evolve({ asked: BUSY }).run(
+					: $.evolve({ asked: BUSY, refused: null }).run(
 							RetryAutomationRun.make({ id: detail.automation.id, was: run }).pipe(
 								Command.match({
 									onSuccess: (retried) =>
@@ -730,8 +786,9 @@ export const AutomationPage = Html.component({
 											about: { run: retried.run, until: "started" },
 											said: `Queued run ${retried.run.slice(retried.run.lastIndexOf(".") + 1)}, from the step that failed.`,
 										}),
+									// SEEN: refused while it was off, Retry did nothing to be seen by the run
 									onFailure: (failure: typeof Failure.Type) =>
-										AutomationPageMessage.Done({ error: failureText(failure) }),
+										AutomationPageMessage.RetryRefused({ run, text: failureText(failure) }),
 								}),
 							),
 						),
@@ -752,6 +809,7 @@ export const AutomationPage = Html.component({
 								}),
 							),
 						),
+			RetryRefused: ({ run, text }) => $.evolve({ asked: IDLE, refused: { run, text } }),
 			ClickedSteps: ({ run }) => $.evolve({ steps: $.model.steps === run ? null : run }),
 			AskedTest: ({ version, step }) =>
 				$.evolve({ testing: { version, step }, asked: withoutFailure($.model.asked) }),
@@ -908,15 +966,8 @@ export const AutomationPage = Html.component({
 								finished((error) => AutomationPageMessage.Archived({ error })),
 							),
 						),
-			// archived, it is not in the list it goes back to
-			Archived: ({ error }) =>
-				error !== null
-					? $.evolve({ asked: ended(error) })
-					: $.evolve({ asked: IDLE }).run(
-							Router.push(AppRoute, AppRoute.Automations()).pipe(
-								Command.as(AutomationPageMessage.Went()),
-							),
-						),
+			// archived, it stays here, as every record does: the notice says so, with Restore beside it
+			Archived: ({ error }) => $.evolve({ asked: error === null ? IDLE : ended(error) }),
 			ClickedRestore: () =>
 				isBusy($.model.asked)
 					? $.model
@@ -1174,7 +1225,7 @@ export const AutomationPage = Html.component({
 			? null
 			: automation.on
 				? Button(h, { size: "sm" })
-						.attrs({ disabled: busy ? "" : undefined })
+						.attrs({ disabled: busy || model.press._tag !== "Open" ? "" : undefined })
 						.on("click", AutomationPageMessage.ClickedRun())
 						.children("Run now")
 				: turnOn === undefined
@@ -1379,9 +1430,7 @@ export const AutomationPage = Html.component({
 															({ name, step, depth, via }, at) => {
 																// a step never named reads as its kind, once: "Bot", not "Bot" then "bot"
 																const bare = unnamed(name, step.kind)
-																const called = bare
-																	? capitalized(STEP_WORDS[step.kind])
-																	: nameWords(name)
+																const called = stepTitle(name, step.kind)
 																const wrong = latest.problems.filter(
 																	(problem) => problem.step === name,
 																)
@@ -1601,13 +1650,22 @@ export const AutomationPage = Html.component({
 																// why it failed, as the host said it, or why it never reached the host
 																run.endedHow === "failed" &&
 																	run.why !== null &&
-																	h.p.attrs(sx(styles.why)).children(run.why),
+																	RunFailure(h, run.why),
+																// a retry refused, said by the run it was asked of
+																model.refused?.run === run.id &&
+																	h.p
+																		.attrs({ role: "alert", ...sx(styles.why) })
+																		.children(model.refused.text),
 																// one asked for before it started opens once it has: until then it has none
 																model.steps === run.id &&
 																	run.startedAt !== null &&
 																	RunSteps(h, {
 																		key: `steps:${run.id}`,
-																		props: { run: run.id, going: run.state !== "ended" },
+																		props: {
+																			run: run.id,
+																			going: run.state !== "ended",
+																			began: run.startedAt,
+																		},
 																	}),
 															),
 													),
