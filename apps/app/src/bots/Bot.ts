@@ -38,7 +38,7 @@ import { FormField, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
-import { part, HOST_UNREACHABLE_BOTS, notRead } from "./parts.ts"
+import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
 import { Tasks } from "./Tasks.ts"
 import { Watches } from "./Watches.ts"
 import { HoldForNewChat } from "./Chat.ts"
@@ -82,6 +82,8 @@ const BotMessage = UiSchema.TaggedEnum({
 	ClickedSave: {},
 	CanceledEdit: {},
 	ClickedRetry: {},
+	PickedModel: { value: Schema.String },
+	ModelSaved: { reason: Schema.NullOr(Schema.String) },
 	ClickedOffer: { offered: Schema.Boolean },
 	ClickedShare: { shared: Schema.Boolean },
 	ClickedRemove: {},
@@ -188,6 +190,8 @@ export const BotHome = Html.component({
 		error: Schema.NullOr(Schema.String),
 		/** the first message being sent from the composer, which keeps it until the chat has started */
 		first: Send,
+		/** the model it is being changed to ("" the host's first), while that is on its way */
+		picking: Schema.NullOr(Schema.String),
 		/** the files picked in the composer, by its ids for them, until the chat starts */
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
@@ -207,7 +211,7 @@ export const BotHome = Html.component({
 		models: { query: CodeModels, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ mode: IDLE, error: null, first: NOT_SENT, held: [] }),
+	init: () => ({ mode: IDLE, error: null, first: NOT_SENT, picking: null, held: [] }),
 	head: ({ props, queries }) => {
 		const bot = [
 			...Option.getOrElse(AsyncResult.value(queries.bots), () => []),
@@ -293,6 +297,17 @@ export const BotHome = Html.component({
 							}).pipe(settledAs((reason) => BotMessage.Settled({ reason }))),
 						)
 			},
+			// one change of model at a time: the picker holds until the last is answered
+			PickedModel: ({ value }) =>
+				$.model.picking !== null
+					? $.model
+					: $.evolve({ picking: value, error: null }).run(
+							EditHostedBot.make({
+								id: $.props.id,
+								edit: { model: value === "" ? null : value },
+							}).pipe(settledAs((reason) => BotMessage.ModelSaved({ reason }))),
+						),
+			ModelSaved: ({ reason }) => $.evolve({ picking: null, error: reason }),
 			ClickedOffer: ({ offered }) =>
 				asking(mode).run(
 					EditHostedBot.make({ id: $.props.id, edit: { offered } }).pipe(
@@ -370,6 +385,7 @@ export const BotHome = Html.component({
 				(one) => one.email === bot.owner,
 			)?.name ?? "A teammate"
 		const draft = draftOf(model.mode)
+		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
 		const memory =
 			Option.getOrElse(AsyncResult.value(h.queries.connected), () => []).find(
 				(each) => each.id === h.props.id,
@@ -550,6 +566,19 @@ export const BotHome = Html.component({
 									),
 							],
 				),
+				// the host's models, once it has listed them: a change is heard by the host as instructions are
+				!teammate &&
+					models.length > 0 &&
+					h.section.attrs({ "aria-label": "Model", ...sx(styles.section) }).children(
+						ModelPicker(h, {
+							id: "bot-model",
+							picked: model.picking ?? bot.model ?? "",
+							models,
+							disabled: model.picking !== null,
+							onPick: (value) => BotMessage.PickedModel({ value }),
+						}),
+						model.picking !== null && h.p.attrs(sx(part.hint)).children("Changing its model…"),
+					),
 				!teammate &&
 					h.section
 						.attrs({ "aria-label": "What it may do", ...sx(styles.section) })

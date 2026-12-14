@@ -262,6 +262,36 @@ describe("a bot offered as a template", () => {
 	})
 })
 
+describe("a bot's model", () => {
+	const picker = HtmlLocator.role("combobox", { name: "Model" })
+
+	// SEEN: a bot's model was picked when it was made, and could not be changed after
+	it("is changed by its person on its page, one change at a time, and says why when it can't", () => {
+		scene((s) => {
+			s.loaded("models", ["anthropic/model-1", "anthropic/model-2"])
+				.change(picker, "anthropic/model-2")
+				.expectExact(
+					EditHostedBot.make({ id: MAX, edit: { model: "anthropic/model-2" } }).pipe(asked),
+				)
+				.expect(Locator.text("Changing its model…"))
+				.toExist()
+				.expect(picker)
+				.toBeDisabled()
+				.fail(EditHostedBot, new Refused({ tag: "Unavailable", message: "Not now." }))
+				.expect(Locator.text("Not now."))
+				.toExist()
+				.expect(picker)
+				.toBeDisabled(false)
+				// back to the usual one: the host's first, as when it was made with none picked
+				.change(picker, "")
+				.expectExact(EditHostedBot.make({ id: MAX, edit: { model: null } }).pipe(asked))
+				.resolve(EditHostedBot, hers()[0])
+				.expect(Locator.text("Changing its model…"))
+				.toBeAbsent()
+		})
+	})
+})
+
 describe("a bot shared with teammates", () => {
 	it("is shared by its person, saying teammates' chats act for them with its trust setting and read what it was told", () => {
 		scene((s) => {
@@ -320,6 +350,8 @@ describe("a bot shared with teammates", () => {
 						.expect(button("Share with teammates"))
 						.toBeAbsent()
 						.expect(HtmlLocator.role("region", { name: "On its own" }))
+						.toBeAbsent()
+						.expect(HtmlLocator.role("region", { name: "Model" }))
 						.toBeAbsent()
 				}),
 			),
