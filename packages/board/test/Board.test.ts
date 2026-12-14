@@ -4,7 +4,7 @@ import { backup, restore } from "../src/Backup.ts"
 import { DUPLICATE_NEEDS_ORIGINAL } from "../src/Issues.ts"
 import { makeBoard } from "../src/Board.ts"
 import { MOST_VAULTS, repoFrom, repoName, vaultsOf } from "../src/Projects.ts"
-import { migrate } from "../src/Sql.ts"
+import { MAX_COMPOUND_TERMS, migrate } from "../src/Sql.ts"
 import { StarredList } from "../src/Stars.ts"
 import { MIGRATIONS } from "../src/Tables.ts"
 import { updateType } from "../src/Updates.ts"
@@ -1750,6 +1750,18 @@ describe("a bot's session", () => {
 		made.channels.create({ id: "c", title: "general" }, next(), "c")
 		made.tables.create({ id: "t", title: "Hires" }, next(), "t")
 		made.automations.create({ id: "a", title: "Weekly notes" }, next(), "a")
+		made.machines.connect({ id: `machine_${"a".repeat(32)}`, name: "Studio" }, next())
+		made.code.start(
+			{
+				id: "s1",
+				title: "Fix it",
+				prompt: "Fix the login page",
+				machine: `machine_${"a".repeat(32)}`,
+				harness: "claude-code",
+			},
+			next(),
+			"s1",
+		)
 		for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
 			made.issues.file({ id: `i${n}`, title: `Issue ${n}` }, next(), `i${n}`)
 			made.messages.post(
@@ -1772,22 +1784,27 @@ describe("a bot's session", () => {
 		const types = new Set(lines.map((line) => line.type))
 		assert.isAtLeast(lines.length, 60)
 		assert.isAtLeast(types.size, 8)
+		// every one of the eight kinds of place is read
+		assert.sameMembers(
+			[...new Set(lines.flatMap((line) => (line.home === null ? [] : [line.home.type])))],
+			["issue", "project", "channel", "doc", "row", "table", "automation", "code_session"],
+		)
 		// every line has its place, or says truthfully why not: labels have none, and are not erased
 		assert.deepStrictEqual(
 			[...new Set(lines.flatMap((line) => (line.home === null ? [line.type] : [])))],
 			["label"],
 		)
 		assert.isFalse(lines.some((line) => line.gone))
-		// the Durable Object's SQLite allows only a few terms in a compound SELECT
-		const compound = (query: string) => query.match(/\bUNION\b/giu)?.length ?? 0
+		// the in-memory database does not enforce the Durable Object's cap: each statement is held to it here
+		const terms = (query: string) => (query.match(/\bUNION\b/giu)?.length ?? 0) + 1
 		assert.deepStrictEqual(
-			said.filter((query) => compound(query) > 1),
+			said.filter((query) => terms(query) > MAX_COMPOUND_TERMS),
 			[],
 		)
 		// a fixed handful of statements for the places, however many lines: one a kind, not one a
 		// line (the group's own check that the reader may see each line is one plain row apiece)
 		const places = said.filter((query) => !query.startsWith("SELECT 1 FROM changes WHERE seq = ?"))
-		assert.strictEqual(places.length, 11)
+		assert.strictEqual(places.length, 12)
 	})
 
 	it("stories 3 and 4: five issues changed, one edited since: four go back, one conflicts; then that undo is undone", () => {

@@ -168,7 +168,11 @@ export const UndoGroup = Schema.Union([
 export type UndoGroup = typeof UndoGroup.Type
 
 /** Group undo: planned first, then run; both answer the same lines. Only a person may. */
-/** How a record that sits on another is placed: the record it sits on, by its own kind. */
+/**
+ * How a record that sits on another is placed: the record it sits on, by its own kind. Each is
+ * its own statement, never a UNION of them: a compound SELECT may have at most
+ * MAX_COMPOUND_TERMS (5) terms on the Durable Object.
+ */
 const PLACED: ReadonlyArray<{ readonly kind: string; readonly select: string }> = [
 	{ kind: "message", select: "SELECT id, home_type AS type, home FROM messages" },
 	{ kind: "update", select: "SELECT id, 'project' AS type, project AS home FROM updates" },
@@ -180,7 +184,11 @@ const PLACED: ReadonlyArray<{ readonly kind: string; readonly select: string }> 
 	},
 ]
 
-/** How each place is read, by its type, up to the ids it is read for. */
+/**
+ * How each place is read, by its type, up to the ids it is read for. Each is its own statement,
+ * never a UNION of them: eight terms broke every session's changes on the Durable Object, whose
+ * cap is MAX_COMPOUND_TERMS (5).
+ */
 const HOMES: ReadonlyArray<{ readonly type: string; readonly select: string }> = [
 	{
 		type: "issue",
@@ -245,8 +253,8 @@ const linesWithHomes = (
 	lines: ReadonlyArray<Change>,
 	stands: (seq: number) => boolean,
 ): ReadonlyArray<SessionLine> => {
-	// one statement a type, and none for a type no line names: the Durable Object's SQLite allows
-	// only a few terms in a compound SELECT, so the types are never joined by UNION
+	// one statement a type, and none for a type no line names: a compound SELECT may have at most
+	// MAX_COMPOUND_TERMS (5) terms on the Durable Object, so the types are never joined by UNION
 	const idsOf = (
 		type: string,
 		of: ReadonlyArray<{ readonly type: string; readonly id: string }>,
