@@ -174,6 +174,8 @@ const CAPTIONS = {
 	"Min height": "Min H",
 	"Max width": "Max W",
 	"Max height": "Max H",
+	// under Border a lone W reads as the layer's own width
+	"Border width": "Width",
 } satisfies Readonly<Record<string, string>>
 
 // a length's number when it is in pixels
@@ -1423,7 +1425,7 @@ export const Inspector = <M>(
 			group(
 				"Border",
 				field(
-					"Width",
+					"Border width",
 					BORDER.map((side) => `${side}-width`),
 				),
 				choice(

@@ -763,7 +763,7 @@ describe("a design file's page", () => {
 			["card", null, "Corners", "50%", corners("50%")],
 			["card", null, "Opacity", "0.5", { opacity: "0.5" }],
 			["card", null, "Opacity", "50%", { opacity: "50%" }],
-			["card", "Border", "Width", "1", four("border-", "-width", "1px")],
+			["card", "Border", "Border width", "1", four("border-", "-width", "1px")],
 			["card", null, "Border color", "red", four("border-", "-color", "red")],
 			["title", null, "Font size", "56", { "font-size": "56px" }],
 			["title", null, "Line height", "1.5", { "line-height": "1.5" }],
@@ -1151,14 +1151,17 @@ describe("a design file's page", () => {
 			yield* page.change(HtmlLocator.label("Shadow 1 color"), "rgba(0, 0, 0, 0.2)")
 			yield* page.expect(HtmlLocator.label("Shadow 1 color")).toHaveValue("rgba(0, 0, 0, 0.2)")
 			yield* page.change(
-				Locator.inside(HtmlLocator.role("region", { name: "Border" }), HtmlLocator.label("Width")),
+				Locator.inside(
+					HtmlLocator.role("region", { name: "Border" }),
+					HtmlLocator.label("Border width"),
+				),
 				"2px",
 			)
 			yield* page
 				.expect(
 					Locator.inside(
 						HtmlLocator.role("region", { name: "Border" }),
-						HtmlLocator.label("Width"),
+						HtmlLocator.label("Border width"),
 					),
 				)
 				.toHaveValue("2")
