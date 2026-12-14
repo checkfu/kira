@@ -69,10 +69,19 @@ export interface PickerRow<K extends string> {
 	readonly set?: boolean
 }
 
+// a record's page too narrow for a column of properties: they read as chips, in a wrapping line
+const NARROW_PAGE = "@container page (max-width: 759px)"
+
 const styles = stylex.create({
 	pills: { display: "flex", flexWrap: "wrap", gap: space.xs, minWidth: 0 },
 	chips: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" },
-	rows: { display: "flex", flexDirection: "column" },
+	rows: {
+		display: "flex",
+		flexDirection: { default: "column", [NARROW_PAGE]: "row" },
+		flexWrap: { default: "nowrap", [NARROW_PAGE]: "wrap" },
+		alignItems: { default: "stretch", [NARROW_PAGE]: "center" },
+		gap: { default: 0, [NARROW_PAGE]: 6 },
+	},
 	button: {
 		display: "inline-flex",
 		alignItems: "center",
@@ -95,10 +104,14 @@ const styles = stylex.create({
 		borderColor: color.line,
 	},
 	row: {
-		width: "100%",
-		height: 32,
-		paddingInline: space.sm,
-		borderRadius: 6,
+		width: { default: "100%", [NARROW_PAGE]: "auto" },
+		maxWidth: "100%",
+		height: { default: 32, [NARROW_PAGE]: 28 },
+		paddingInline: { default: space.sm, [NARROW_PAGE]: 10 },
+		borderRadius: { default: 6, [NARROW_PAGE]: 999 },
+		borderWidth: { default: 0, [NARROW_PAGE]: 1 },
+		borderStyle: "solid",
+		borderColor: color.line,
 		textAlign: "start",
 		fontSize: text.base,
 	},
