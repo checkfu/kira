@@ -28,6 +28,9 @@ import {
 	earlierShown,
 	framedOnView,
 	Framing,
+	comingOf,
+	frameName,
+	withComing,
 } from "./DesignPageRead.ts"
 import type { Change } from "./DesignPageRead.ts"
 import { CanvasPoint, DesignPageMessage, TabPoint } from "./DesignPageMessages.ts"
@@ -38,6 +41,7 @@ import { ownerOf } from "@kira/board/Instances"
 import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
 import { actionOf, ALIGN_KEYS, heardOnRow, textKeyOf, textStyled } from "./Keys.ts"
+import { LayerTold } from "@kira/board/Designs"
 import type { CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Subscription } from "effect/ui"
 import { layerReact } from "@kira/board/CanvasReact"
@@ -201,9 +205,16 @@ const typingPaused = (layer: string, words: string) =>
  * A size or a color that was dragged, or a text's words typed on the canvas, is drawn, until the
  * board's answer is read, for as long as the layer still holds what it held before. An undo or a
  * redo is what makes a layer hold that again, so a step asked for draws none of them: the canvas
- * is the board's from there.
+ * is the board's from there. So too the layers on their way (`coming`): after a step, a refusal
+ * or a reload, the next add goes by the canvas read.
  */
-const NOT_DRAGGED = { sizing: null, tint: null, written: null } as const
+const NOT_DRAGGED = { sizing: null, tint: null, written: null, coming: [] } as const
+
+/**
+ * How long an add's answer waits for the canvas to be read again with what it added: until then
+ * the layers it added are on their way, and the next add counts them and goes into them.
+ */
+const READ_BACK = "5 seconds"
 
 /** The keys held for a waiting text beside the letters: a line, a letter taken back, giving up. */
 const HELD_KEYS: ReadonlySet<string> = new Set(["Enter", "Backspace", "Escape"])
@@ -355,6 +366,13 @@ const DesignPageMade = Html.component({
 		over: Schema.optional(Schema.NullOr(Schema.String)),
 		/** how many layers this page has made in a frame of their own, to name each anew */
 		made: Schema.optional(Schema.Finite),
+		/**
+		 * The layers this page asked the board to add whose answer it has not heard: the next add
+		 * goes by them as by the canvas read, so a frame added and a text added at once go
+		 * together. Each leaves with its add's answer, heard once the canvas is read again; all
+		 * leave on a refusal, an undo or a redo, a version brought back, and a reload.
+		 */
+		coming: Schema.optional(Schema.Array(LayerTold)),
 		/** what this page is dragging on the canvas, and what the others are told of it */
 		drag: Drag,
 		/** the box being drawn on the empty canvas to pick frames, in the stage's pixels */
@@ -532,22 +550,25 @@ const DesignPageMade = Html.component({
 			if (page === undefined) {
 				return $.model
 			}
-			const { tops, inside } = arranged(layers, page.id)
+			// the canvas as it will be: an add still on its way is counted and gone into as if read
+			const planned = withComing(layers, $.model.coming ?? [])
+			const { tops, inside } = arranged(planned, page.id)
+			const picked = planned.find((layer) => layer.id === $.model.selected)
 			// into the frame picked, or the one under the pointer; on empty canvas, a frame of its own
-			const frame = homeFor(layers, selected, $.model.over ?? null)
+			const frame = homeFor(planned, picked, $.model.over ?? null)
+			const made = ($.model.made ?? 0) + 1
 			if (frame === undefined && kind !== "frame") {
 				const start = STARTS[kind]
-				const made = ($.model.made ?? 0) + 1
 				const around = `around-${canvas?.seq ?? 0}-${made}`
 				const fresh = `${around}-${start.kind}`
-				return edit([
+				return adding([
 					{
 						_tag: "AddLayer",
 						layer: around,
 						kind: "frame",
 						home: { page: page.id },
 						place: placeBetween(tops.at(-1)?.place ?? "", null),
-						name: `Frame ${tops.length + 1}`,
+						name: frameName(tops),
 						styles: AROUND,
 					},
 					{
@@ -564,19 +585,22 @@ const DesignPageMade = Html.component({
 			}
 			if (frame === undefined) {
 				// only a frame sits straight on a page
-				return added({
-					id: $.props.id,
-					kind: "frame",
-					home: { page: page.id },
-					place: placeBetween(tops.at(-1)?.place ?? "", null),
-					name: `Frame ${tops.length + 1}`,
-					styles: SCREEN,
-				})
+				const fresh = `added-${canvas?.seq ?? 0}-${made}-frame`
+				return adding([
+					{
+						_tag: "AddLayer",
+						layer: fresh,
+						kind: "frame",
+						home: { page: page.id },
+						place: placeBetween(tops.at(-1)?.place ?? "", null),
+						name: frameName(tops),
+						styles: SCREEN,
+					},
+				]).evolve({ selected: fresh, made })
 			}
 			const start = STARTS[kind]
-			const made = ($.model.made ?? 0) + 1
 			const fresh = `added-${canvas?.seq ?? 0}-${made}-${start.kind}`
-			return edit([
+			return adding([
 				{
 					_tag: "AddLayer",
 					layer: fresh,
@@ -589,25 +613,42 @@ const DesignPageMade = Html.component({
 				},
 			]).evolve({ selected: fresh, made, ...writing(start.kind, fresh) })
 		}
-		const edit = (changes: ReadonlyArray<Change>) =>
-			$.evolve({ error: null, steps: cleared }).run(
-				EditCanvas.make({ id: $.props.id, changes }).pipe(
-					Command.match({
-						onSuccess: (outcomes) => {
-							const refused = outcomes.find(
-								(outcome) => outcome !== "applied" && outcome !== "nothing",
-							)
-							return DesignPageMessage.Edited({
-								reason:
-									refused === undefined
-										? null
-										: (REFUSED.get(refused) ?? "That could not be done."),
-							})
-						},
-						onFailure: (failure) => DesignPageMessage.Edited({ reason: failureText(failure) }),
-					}),
-				),
+		// an edit sent, and its answer: refused or not, and the layers it added, if any
+		const editing = (changes: ReadonlyArray<Change>, asked: ReadonlyArray<string>) =>
+			EditCanvas.make({ id: $.props.id, changes }).pipe(
+				Command.match({
+					onSuccess: (outcomes) => {
+						const refused = outcomes.find(
+							(outcome) => outcome !== "applied" && outcome !== "nothing",
+						)
+						return DesignPageMessage.Edited({
+							reason:
+								refused === undefined ? null : (REFUSED.get(refused) ?? "That could not be done."),
+							...(asked.length === 0 ? {} : { added: asked }),
+						})
+					},
+					onFailure: (failure) =>
+						DesignPageMessage.Edited({
+							reason: failureText(failure),
+							...(asked.length === 0 ? {} : { added: asked }),
+						}),
+				}),
 			)
+		const edit = (changes: ReadonlyArray<Change>) =>
+			$.evolve({ error: null, steps: cleared }).run(editing(changes, []))
+		// layers added: on their way until the answer, which waits for the canvas read to hold them
+		const adding = (changes: ReadonlyArray<Change>) => {
+			const coming = comingOf(changes)
+			const unread = ($.model.coming ?? []).filter(
+				(each) => !layers.some((layer) => layer.id === each.id),
+			)
+			return $.evolve({ error: null, steps: cleared, coming: [...unread, ...coming] }).run(
+				editing(
+					changes,
+					coming.map((each) => each.id),
+				).pipe(Command.afterRefetch(READ_BACK)),
+			)
+		}
 		// the selected layer one step back or forward among the layers beside it
 		// a press picks one layer; with shift it adds to the layers picked, or takes one away
 		// a drawing the pen could have drawn shows its points, to be carried
@@ -717,8 +758,8 @@ const DesignPageMade = Html.component({
 				if (page === undefined) {
 					return $.evolve({ mode: penAway })
 				}
-				const { tops } = arranged(layers, page.id)
-				const name = `Frame ${tops.length + 1}`
+				const { tops } = arranged(withComing(layers, $.model.coming ?? []), page.id)
+				const name = frameName(tops)
 				// a change of the page's own, as any paste is: nothing is left to redo
 				return paste({ page: page.id }, framedDrawingOf(pen.points, closed, name)).evolve({
 					mode: penAway,
@@ -1787,6 +1828,7 @@ const DesignPageMade = Html.component({
 					tint: null,
 					mode: (mode) => (mode._tag === "Typing" ? Mode.Idle() : mode),
 					steps: cleared,
+					coming: [],
 				}).run(
 					RestoreCanvas.make({ id: $.props.id, mark }).pipe(
 						Command.match({
@@ -2142,7 +2184,8 @@ const DesignPageMade = Html.component({
 						),
 			// a refused color, size or text's words are no longer shown: the board's are
 			// a text refused while it waited: the page leaves it, and says what was typed for it is gone
-			Edited: ({ reason }) =>
+			// an add's layers answered are read now: they are no longer on their way
+			Edited: ({ reason, added: heard = [] }) =>
 				reason !== null && waitingText($.model.mode, layers)
 					? $.evolve({
 							error: $.model.held === "" ? reason : `${reason} What was typed for it was not kept.`,
@@ -2150,7 +2193,14 @@ const DesignPageMade = Html.component({
 							mode: Mode.Idle(),
 							held: "",
 						})
-					: $.evolve(reason === null ? { error: null } : { error: reason, ...NOT_DRAGGED }),
+					: $.evolve(
+							reason === null
+								? {
+										error: null,
+										coming: ($.model.coming ?? []).filter((each) => !heard.includes(each.id)),
+									}
+								: { error: reason, ...NOT_DRAGGED },
+						),
 			HeldKey: ({ key }) => {
 				if (!waitingText($.model.mode, layers)) {
 					return $.model
