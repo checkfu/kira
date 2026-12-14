@@ -117,10 +117,18 @@ export const AppShellProps = /* @__PURE__ */ Schema.Struct({
 	headerToggle: Schema.optional(Schema.Boolean),
 	/**
 	 * false: no collapse button above the sidebar, so its first line sits level with the rail's
-	 * first item and the page's title. ⌘B still collapses it, and the rail's button shows while it is.
+	 * first item and the page's title. ⌘B still collapses it, and the rail's button (or the page's, with
+	 * `showSidebarAt: "page"`) shows while it is.
 	 */
 	sidebarToggle: Schema.optional(Schema.Boolean),
-	/** the sidebar's element id, for a `SidebarButton` the page draws; generated when left out */
+	/**
+	 * Where the button that brings a hidden sidebar back sits on a frame wide enough to have it beside
+	 * the page: "rail" (the default), on top of the rail; "page", at the start of the page's header
+	 * row, where `PageBar` draws it (`ShowSidebarButton`), so the rail's own items never move. A
+	 * phone's button stays where it was.
+	 */
+	showSidebarAt: Schema.optional(Schema.Literals(["rail", "page"])),
+	/** the sidebar's element id, for a `SidebarButton` the page draws; made from the frame's when left out */
 	sidebarId: Schema.optional(Schema.String),
 	/**
 	 * Which optional regions the app filled. `AppShell` sets it from the slots it's given; a scene of
@@ -162,8 +170,8 @@ type Kept = typeof Kept.Type
 const ShellMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** its buttons, ⌘B, ⌘\, or an agent */
 	RequestedToggleSidebar: {},
-	/** one of the two toggle buttons: the one on the rail, or the one in the sidebar's header */
-	ClickedSidebarToggle: { place: Schema.Literals(["rail", "sidebar"]) },
+	/** a toggle button: the one on the rail, the one in the sidebar's header, or a page's `ShowSidebarButton` */
+	ClickedSidebarToggle: { place: Schema.Literals(["rail", "sidebar", "page"]) },
 	ToggledDrawer: { open: Schema.Boolean },
 	ClickedSidebarLink: {},
 	MeasuredFrame: { size: Size },
@@ -183,6 +191,21 @@ const ShellMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	RestoredLayout: { kept: Schema.NullOr(Kept) },
 })
 type ShellMessage = typeof ShellMessage.Type
+
+/** What the shell tells the pages inside it about its sidebar, for a `ShowSidebarButton` in a page's header. */
+const ShellSidebar = /* @__PURE__ */ Schema.Struct({
+	/** the sidebar's element id */
+	id: Schema.String,
+	/** the sidebar's name: "Designs" */
+	name: Schema.String,
+	/** the page draws the button now: the sidebar is hidden on a wide frame, and `showSidebarAt` is "page" */
+	offered: Schema.Boolean,
+})
+
+type ShellSidebar = typeof ShellSidebar.Type
+
+/** The identity a page's `ShowSidebarButton` reads the shell's sidebar by. */
+const ShellSidebarKey = /* @__PURE__ */ Component.sharedKey({ name: "ShellSidebar", schema: ShellSidebar })
 
 export const AppShellEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** the sidebar was collapsed or expanded: save it to start from next time */
@@ -434,20 +457,26 @@ const FocusPanel = /* @__PURE__ */ Mount.make("AppShell.FocusPanel", {}, (node: 
 		node.focus({ preventScroll: true })
 	}).pipe(Effect.as(Component.noop)))
 
-/** A press on a `HelpButton` anywhere in the frame opens the shortcuts list. */
-const HearHelpButtons = /* @__PURE__ */ Mount.makeStream("AppShell.HearHelpButtons", {}, (node: HTMLElement) =>
-	Stream.callback<null>((queue) =>
+/**
+ * A press on a `HelpButton` anywhere in the frame opens the shortcuts list; one on a page's
+ * `ShowSidebarButton` brings the sidebar back. A page is the app's, not the shell's, so the shell
+ * hears its buttons where the press passes through the frame.
+ */
+export const HearFrameButtons = /* @__PURE__ */ Mount.makeStream("AppShell.HearFrameButtons", {}, (node: HTMLElement) =>
+	Stream.callback<ShellMessage>((queue) =>
 		Effect.acquireRelease(
 			Effect.sync(() => {
 				const click = (event: MouseEvent) => {
-					if (event.target instanceof Element && event.target.closest("[data-shell-help]") !== null) Queue.offerUnsafe(queue, null)
+					if (!(event.target instanceof Element)) return
+					if (event.target.closest("[data-shell-help]") !== null) Queue.offerUnsafe(queue, ShellMessage.RequestedOpenHelp())
+					else if (event.target.closest("[data-shell-sidebar]") !== null) Queue.offerUnsafe(queue, ShellMessage.ClickedSidebarToggle({ place: "page" }))
 				}
 				node.addEventListener("click", click)
 				return () => node.removeEventListener("click", click)
 			}),
 			(cleanup) => Effect.sync(cleanup),
 		),
-	).pipe(Stream.map(() => ShellMessage.RequestedOpenHelp())),
+	),
 )
 
 const ShellAgent = Agent.contract({
@@ -562,6 +591,8 @@ const styles = stylex.create({
 	toggleBarCollapsedNoBar: { display: { default: "flex", [narrowQuery]: "none" } },
 	// a page header's sidebar button: shown only while the sidebar is a drawer
 	headerToggle: { display: { default: "none", [narrowQuery]: "inline-flex" }, flexShrink: 0 },
+	// the hidden sidebar's button in a page's header: never on a phone, which keeps its own
+	pageToggle: { display: { default: "inline-flex", [narrowQuery]: "none" } },
 	// the rail: a column at the far start; a tab bar along the bottom of a narrow frame
 	rail: {
 		gridArea: "rail",
@@ -855,6 +886,40 @@ export const SidebarButton = <M>(h: Html.H<M>, options: { readonly sidebarId: st
 		.attrs({ type: "button", popovertarget: options.sidebarId, "aria-label": options.label, title: options.label, ...sx(styles.toggle, styles.headerToggle) })
 		.children(SidebarIcon(h))
 
+const ShowSidebarOwner = /* @__PURE__ */ Html.component({
+	name: "ShowSidebarButton",
+	model: Schema.Struct({}),
+	message: Schema.Never,
+	reads: { shell: { provider: ShellSidebarKey, optional: true } },
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => {
+		const shell = h.reads.shell
+		if (shell === undefined || !shell.offered) return h.span.attrs({ hidden: "" })
+		const label = toggleLabelOf(shell.name, false)
+		return h.button
+			.attrs({
+				type: "button",
+				"aria-label": label,
+				title: `${label} (⌘B)`,
+				"aria-controls": shell.id,
+				"aria-expanded": "false",
+				// the frame hears the press (`HearFrameButtons`), as it does a `HelpButton`'s
+				"data-shell-sidebar": "",
+				...sx(styles.toggle, styles.pageToggle),
+			})
+			.children(SidebarIcon(h))
+	},
+})
+
+/**
+ * The hidden sidebar's button, for the start of a page's header row (`PageBar` draws it), in a
+ * shell with `showSidebarAt: "page"`. It shows only while the sidebar is hidden on a wide frame,
+ * and the shell around it brings it back when it is pressed, as it does for the rail's button.
+ */
+export const ShowSidebarButton = <M>(h: Html.H<M>) => ShowSidebarOwner(h, { key: "show-sidebar" })
+
 /** Keys pressed together ("mod+k"), or one after another ("g b"): "G then B". */
 const KeySequence = <M>(h: Html.H<M>, keys: string) => {
 	const steps = keys.trim().split(/\s+/u)
@@ -906,6 +971,11 @@ export const shellKeys = (sidebar: boolean) => {
 }
 
 const frameId = (props: AppShellProps) => `shell-frame-${(props.agentId ?? props.label ?? "shell").replaceAll(/\s+/gu, "-")}`
+/** The sidebar's element id: the one given, or the frame's with "-sidebar", which a page's button can know too. */
+const sidebarIdOf = (props: AppShellProps) => props.sidebarId ?? `${frameId(props)}-sidebar`
+/** The sidebar's name, which its buttons say: "Show designs". */
+const sidebarNameOf = (props: AppShellProps) => props.label ?? "Sidebar"
+const toggleLabelOf = (name: string, shown: boolean) => `${shown ? "Hide" : "Show"} ${name.toLowerCase()}`
 
 /** Whether the sidebar is out of the way: a wide page's unless brought back, otherwise as kept. */
 const collapsedOf = (props: AppShellProps, model: ShellModel) =>
@@ -956,12 +1026,12 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 		// the button pressed disappears with what it hid, so focus moves to the one that brings it back
 		ClickedSidebarToggle: ($, { place }) => {
 			if ($.model.narrow) return $.evolve({ drawer: !$.model.drawer })
-			const focusOther = HtmlCommand.focus(place === "rail" ? SidebarToggle : RailToggle, () => Component.noop)
+			const focusOther = HtmlCommand.focus(place === "sidebar" ? RailToggle : SidebarToggle, () => Component.noop)
 			if ($.props.wide !== undefined) return $.evolve(summon($.props, $.model)).run(focusOther)
 			const collapsed = !$.model.collapsed
 			return $.evolve({ collapsed })
 				.emit(AppShellEvents.RequestedToggleSidebar({ collapsed }))
-				.run(HtmlCommand.focus(place === "rail" ? SidebarToggle : RailToggle, () => Component.noop), ...toggledSidebar($, collapsed))
+				.run(focusOther, ...toggledSidebar($, collapsed))
 		},
 		ToggledDrawer: ($, { open }) => $.evolve({ drawer: open && $.model.narrow }),
 		ClickedSidebarLink: ($) => ($.model.drawer ? $.evolve({ drawer: false }) : $.model),
@@ -1041,11 +1111,13 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 		const filled = props.filled ?? { rail: false, tabs: false, status: false }
 		const hasSidebar = filled.sidebar !== false
 		const page = [h.slots.banner, h.div.attrs(sx(styles.mainBody)).children(h.slots.main)]
-		const label = props.label ?? "Sidebar"
-		const sidebarId = props.sidebarId ?? h.id("sidebar")
+		const label = sidebarNameOf(props)
+		const sidebarId = sidebarIdOf(props)
 		const collapsed = collapsedOf(props, model)
 		const shown = model.narrow ? model.drawer : !collapsed
-		const toggleLabel = shown ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`
+		const toggleLabel = toggleLabelOf(label, shown)
+		// the page's header holds the hidden sidebar's button: nothing goes on top of the rail
+		const onRail = props.showSidebarAt !== "page"
 		const resizer = (side: "sidebar" | "panel", value: number, name: string, controls: string) =>
 			h.div
 				.attrs({
@@ -1092,13 +1164,14 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 			h.section.attrs({ "aria-label": props.statusLabel ?? t(h, "appShell.status"), "data-shell-region": "status", ...sx(style) }).children(h.slots.status)
 		const panelLabel = props.panelLabel ?? "Panel"
 		const panelOpen = props.panelOpen === true
-		// the collapsed sidebar's button goes on the rail when there is one; a phone's goes in the tab strip
+		// the collapsed sidebar's button goes on the rail when there is one, or in the page's header; a
+		// phone's goes in the tab strip
 		const ownBar = props.headerToggle === true || filled.tabs
 		const toggleBarStyle = ownBar
 				? collapsed
 					? styles.toggleBarCollapsedNoBar
 					: styles.toggleBarNoBar
-				: collapsed && styles.toggleBarShown
+				: onRail ? collapsed && styles.toggleBarShown : styles.toggleBarRail
 		const shortcuts = [...shellShortcuts.map((s) => ({ keys: s.keys, label: t(h, s.label) })), ...(props.shortcuts ?? [])]
 		const help = Dialog(h, {
 			key: "shell-help",
@@ -1128,7 +1201,7 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 			.on("keydown", hasSidebar ? () => undefined : HtmlKeyboard.shortcuts(shellKeys(false)), { preventDefault: true })
 			.onMount(MeasureFrame({}))
 			.children(
-				h.div.attrs(sx(styles.inner)).onMount(HearHelpButtons({})).children(
+				h.div.attrs(sx(styles.inner)).onMount(HearFrameButtons({})).children(
 					!hasSidebar
 						? null
 						: filled.rail
@@ -1136,7 +1209,7 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 							: h.div.attrs(sx(styles.toggleBar, toggleBarStyle)).children(toggle("rail"), barTitle),
 					filled.rail &&
 						h.div.attrs({ "data-shell-region": "rail", ...sx(styles.rail) }).children(
-							hasSidebar && h.div.attrs(sx(styles.railToggle, collapsed && styles.railToggleShown)).children(toggle("rail")),
+							hasSidebar && onRail && h.div.attrs(sx(styles.railToggle, collapsed && styles.railToggleShown)).children(toggle("rail")),
 							h.div.attrs(sx(styles.railBody)).children(h.slots.rail),
 						),
 					hasSidebar && h.aside
@@ -1243,11 +1316,30 @@ export interface AppShellSlots<M> {
 
 const isFilled = (slot: unknown) => slot !== undefined && slot !== null && slot !== false
 
+/** Shares the shell's sidebar with the pages inside it: what the shell's props and Model say, each update. */
+const ShellSidebarOwner = /* @__PURE__ */ Component.define({
+	name: "ShellSidebar",
+	props: ShellSidebar,
+	model: Schema.Struct({}),
+	message: Schema.Never,
+	shares: { key: ShellSidebarKey, value: ({ props }) => props, schema: ShellSidebar },
+}).make({ init: () => ({}), update: ($) => $.model })
+
+const sidebarOf = (props: AppShellProps, model: ShellModel): ShellSidebar => ({
+	id: sidebarIdOf(props),
+	name: sidebarNameOf(props),
+	offered: props.showSidebarAt === "page" && props.filled?.sidebar !== false && !model.narrow && collapsedOf(props, model),
+})
+
 /**
  * The component itself. Apps call `AppShell` below, which types the slots as `h.div.children` does;
- * this is for tests and scenes that name the component. It brings its own layout storage.
+ * this is for tests and scenes that name the component. It brings its own layout storage, and
+ * shares its sidebar with the pages inside it.
  */
-export const AppShellComponent = /* @__PURE__ */ AppShellNoDeps.pipe(Component.provide(Layer.mergeAll(ReadLayout.layer, SaveLayout.layer)))
+export const AppShellComponent = /* @__PURE__ */ AppShellNoDeps.pipe(
+	Component.provide([{ provider: ShellSidebarOwner, props: (props: AppShellProps, model: ShellModel) => sidebarOf(props, model) }]),
+	Component.provide(Layer.mergeAll(ReadLayout.layer, SaveLayout.layer)),
+)
 
 /**
  * The app shell in a parent's view. Slots take what `h.div.children` takes: a union of routed pages

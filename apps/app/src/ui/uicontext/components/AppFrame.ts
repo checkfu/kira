@@ -1,7 +1,7 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { AppShell, type ShellShortcut, SidebarButton } from "./AppShell.ts"
+import { AppShell, type ShellShortcut, ShowSidebarButton, SidebarButton } from "./AppShell.ts"
 import { sx } from "./Sx.ts"
 import { color, corner, density, elevation, font, motion, space, stroke, weight, typography } from "./tokens.stylex.ts"
 import { formatNumber } from "./domain/Format.ts"
@@ -69,6 +69,9 @@ export const frame = stylex.create({
 	crumbLast: { flexShrink: 1 },
 	// the sidebar's button and the trail, at the start of a page's header row on a phone
 	lead: { display: "flex", alignItems: "center", gap: space.sm, minWidth: "min(9rem, 50%)", flexShrink: 1 },
+	// the hidden sidebar's button and the trail on a wide frame: sized as the trail alone is, so the
+	// row does not move while the button is away
+	start: { display: "flex", alignItems: "center", gap: space.sm, minWidth: "min(7rem, 40%)", flexShrink: 1 },
 	// a phone's way back to the list a page came from: only while the sidebar is a drawer
 	back: {
 		display: { default: "none", "@container shell (max-width: 639px)": "inline-grid" }, placeItems: "center", flexShrink: 0,
@@ -401,15 +404,17 @@ export const PageBar = <M, const A extends View.Input<M, unknown> = never>(
 				)
 			}),
 		)
+	// the shell's hidden sidebar comes back from the row's start, when the shell puts its button here
 	return h.header.attrs(sx(frame.bar)).children(
 		options.back !== undefined
 			? h.div.attrs(sx(frame.lead)).children(
+				ShowSidebarButton(h),
 				h.a.attrs({ href: options.back.href, "aria-label": options.back.label, title: options.back.label, ...sx(frame.back) }).children(h.span.attrs(sx(frame.backIcon)).children(FrameIcon(h, "back", 18))),
 				trail,
 			)
 			: options.sidebarId === undefined
-			? trail
-			: h.div.attrs(sx(frame.lead)).children(SidebarButton(h, { sidebarId: options.sidebarId, label: t(h, "appFrame.showNavigation") }), trail),
+			? h.div.attrs(sx(frame.start)).children(ShowSidebarButton(h), trail)
+			: h.div.attrs(sx(frame.lead)).children(ShowSidebarButton(h), SidebarButton(h, { sidebarId: options.sidebarId, label: t(h, "appFrame.showNavigation") }), trail),
 		options.actions !== undefined && h.div.attrs(sx(frame.actions)).children(options.actions),
 	)
 }
