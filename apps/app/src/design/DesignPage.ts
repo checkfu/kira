@@ -97,8 +97,15 @@ import { SAID_LIMIT } from "@kira/board/LiveLine"
 import type { Gesture } from "./Layers.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
-import type { FrameIconName } from "../ui/uicontext/components/AppFrame.ts"
-import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
+import {
+	ToolButton,
+	ToolIsland,
+	toolSeparator,
+} from "../ui/uicontext/components/whiteboard/Toolbar.ts"
+import { Icon } from "../ui/uicontext/components/whiteboard/icons.ts"
+import type { IconName } from "../ui/uicontext/components/whiteboard/icons.ts"
+import { chrome } from "../ui/uicontext/components/whiteboard/chrome.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
 import { CopyButton } from "../ui/uicontext/components/CopyButton.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import {
@@ -1713,6 +1720,8 @@ const DesignPageMade = Html.component({
 					...(props.includes("position") && value === "absolute" ? anchors(layers, picked) : []),
 				])
 			},
+			// the pointer back in hand: the pen put away, if it was out
+			PickedSelect: () => ($.model.mode._tag === "Drawing" ? $.evolve({ mode: penAway }) : $.model),
 			ToggledPen: () =>
 				$.model.mode._tag === "Drawing"
 					? $.evolve({ mode: penAway })
@@ -2121,11 +2130,129 @@ const DesignPageMade = Html.component({
 				? []
 				: [{ layer: layer.id, comment: said[0].id, count: said.length, label: labelOf(layer) }]
 		})
-		const add = (kind: typeof Kind.Type, label: string, icon: FrameIconName, letter: string) =>
-			Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
-				.attrs({ "aria-label": label, title: `${label}  ${letter}` })
-				.on("click", DesignPageMessage.ClickedAdd({ kind }))
-				.children(FrameIcon(h, icon))
+		const add = (kind: typeof Kind.Type, label: string, icon: IconName, letter: string) =>
+			ToolButton(h, {
+				key: kind,
+				label,
+				icon,
+				keys: [letter],
+				keysInName: false,
+				message: DesignPageMessage.ClickedAdd({ kind }),
+			})
+		// the tools float over the canvas, at the bottom in the middle, as on every canvas here: the
+		// pointer and the pen are kept in hand; the rest each add their layer at once, with its letter
+		const tools =
+			!locked &&
+			page !== undefined &&
+			ToolIsland(h, { style: styles.tools }, [
+				ToolButton(h, {
+					key: "select",
+					label: "Select",
+					icon: "select",
+					keys: ["v"],
+					keysInName: false,
+					on: pen === null,
+					message: DesignPageMessage.PickedSelect(),
+				}),
+				ToolButton(h, {
+					key: "pen",
+					label: "Pen",
+					icon: "pen",
+					keys: ["p"],
+					keysInName: false,
+					on: pen !== null,
+					message: DesignPageMessage.ToggledPen(),
+				}),
+				toolSeparator(h, "adds"),
+				add("frame", "Add frame", "frame", "f"),
+				add("text", "Add text", "text", "t"),
+				add("box", "Add rectangle", "rect", "r"),
+				add("ellipse", "Add ellipse", "ellipse", "o"),
+				selected !== undefined &&
+					h.label
+						.key("image")
+						.attrs({ title: "Add a picture", ...sx(chrome.icon, styles.picker) })
+						.children(
+							h.input
+								.key("image")
+								.attrs({
+									type: "file",
+									accept: "image/*",
+									"aria-label": "Add a picture",
+									...sx(visuallyHidden),
+								})
+								.value("")
+								.on("change", ({ files }) => {
+									const [file] = files
+									return file === undefined
+										? undefined
+										: DesignPageMessage.PickedImage({
+												name: file.name,
+												type: file.type,
+												uri: URL.createObjectURL(file),
+											})
+								}),
+							Icon(h, "image"),
+						),
+				// what is done to the selected layer: copied, put forward or back, saved as a picture
+				selected !== undefined && toolSeparator(h, "layer"),
+				selected !== undefined &&
+					Menu(h, {
+						key: "layer-actions",
+						props: {
+							label: "Layer actions",
+							iconOnly: true,
+							emphasis: "ghost",
+							size: "sm",
+							align: "end",
+							entries: [
+								...(locked
+									? []
+									: [
+											{
+												_tag: "Item" as const,
+												value: "duplicate",
+												label: "Duplicate",
+												shortcut: "mod+d",
+											},
+											{
+												_tag: "Item" as const,
+												value: "forward",
+												label: "Bring forward",
+												shortcut: "]",
+											},
+											{
+												_tag: "Item" as const,
+												value: "back",
+												label: "Send back",
+												shortcut: "[",
+											},
+											{ _tag: "Separator" as const },
+										]),
+								{ _tag: "Item" as const, value: "react", label: "Copy as React" },
+								...SAVES.map((each) => ({
+									_tag: "Item" as const,
+									...each,
+									disabled: model.box === null,
+								})),
+							],
+						},
+						onEmit: only({
+							RequestedPick: ({ value }) =>
+								value === "duplicate"
+									? DesignPageMessage.ClickedDuplicate()
+									: value === "react"
+										? DesignPageMessage.ClickedCopyReact()
+										: value === "forward" || value === "back"
+											? DesignPageMessage.ClickedOrder({
+													direction: value === "forward" ? 1 : -1,
+												})
+											: DesignPageMessage.ClickedExport({
+													as: value === "svg" || value === "html" ? value : "png",
+												}),
+						}),
+					}),
+			])
 
 		return Page(
 			h,
@@ -2145,54 +2272,6 @@ const DesignPageMade = Html.component({
 									.attrs({ title: who.name })
 									.children(Avatar(h, who, 20)),
 							),
-						),
-					// the tools, as icons named by what they add, each with its letter
-					!locked &&
-						h.div.attrs({ role: "toolbar", "aria-label": "Tools", ...sx(styles.tools) }).children(
-							page !== undefined && add("frame", "Add frame", "panel", "F"),
-							page !== undefined && add("text", "Add text", "type", "T"),
-							page !== undefined && add("box", "Add rectangle", "square", "R"),
-							page !== undefined && add("ellipse", "Add ellipse", "circle", "O"),
-							page !== undefined &&
-								Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
-									.attrs({
-										"aria-label": "Pen",
-										title: "Pen  P",
-										"aria-pressed": pen === null ? "false" : "true",
-									})
-									.on("click", DesignPageMessage.ToggledPen())
-									.children(FrameIcon(h, "pencil")),
-							selected !== undefined &&
-								h.label
-									.attrs({
-										title: "Add a picture",
-										...sx(
-											...buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true }),
-											styles.picker,
-										),
-									})
-									.children(
-										h.input
-											.key("image")
-											.attrs({
-												type: "file",
-												accept: "image/*",
-												"aria-label": "Add a picture",
-												...sx(visuallyHidden),
-											})
-											.value("")
-											.on("change", ({ files }) => {
-												const [file] = files
-												return file === undefined
-													? undefined
-													: DesignPageMessage.PickedImage({
-															name: file.name,
-															type: file.type,
-															uri: URL.createObjectURL(file),
-														})
-											}),
-										FrameIcon(h, "image"),
-									),
 						),
 					file !== undefined &&
 						FileMenu(h, {
@@ -2228,67 +2307,12 @@ const DesignPageMade = Html.component({
 						.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
 						.on("click", DesignPageMessage.ClickedComments())
 						.children(commented.length > 0 ? `Comments ${commented.length}` : "Comments"),
-					// what is done to the selected layer: copied, put forward or back, saved as a picture.
-					// Not on a phone: its bar has no room, and the two ran over the file's name
+					// the selected layer's HTML to copy. Not on a phone: it ran over the file's name
 					selected !== undefined &&
 						h.span
 							.key("layer-tools")
 							.attrs(sx(styles.layerTools))
 							.children(
-								Menu(h, {
-									key: "layer-actions",
-									props: {
-										label: "Layer actions",
-										emphasis: "ghost",
-										size: "sm",
-										align: "end",
-										entries: [
-											...(locked
-												? []
-												: [
-														{
-															_tag: "Item" as const,
-															value: "duplicate",
-															label: "Duplicate",
-															shortcut: "mod+d",
-														},
-														{
-															_tag: "Item" as const,
-															value: "forward",
-															label: "Bring forward",
-															shortcut: "]",
-														},
-														{
-															_tag: "Item" as const,
-															value: "back",
-															label: "Send back",
-															shortcut: "[",
-														},
-														{ _tag: "Separator" as const },
-													]),
-											{ _tag: "Item" as const, value: "react", label: "Copy as React" },
-											...SAVES.map((each) => ({
-												_tag: "Item" as const,
-												...each,
-												disabled: model.box === null,
-											})),
-										],
-									},
-									onEmit: only({
-										RequestedPick: ({ value }) =>
-											value === "duplicate"
-												? DesignPageMessage.ClickedDuplicate()
-												: value === "react"
-													? DesignPageMessage.ClickedCopyReact()
-													: value === "forward" || value === "back"
-														? DesignPageMessage.ClickedOrder({
-																direction: value === "forward" ? 1 : -1,
-															})
-														: DesignPageMessage.ClickedExport({
-																as: value === "svg" || value === "html" ? value : "png",
-															}),
-									}),
-								}),
 								CopyButton(h, {
 									key: `copy:${selected.id}`,
 									props: {
@@ -2457,6 +2481,7 @@ const DesignPageMade = Html.component({
 										.children("Add a frame"),
 								),
 						),
+					tools,
 					h.div.attrs({ role: "group", "aria-label": "Zoom", ...sx(styles.zoom) }).children(
 						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true, style: styles.zoomStep })
 							.attrs({ "aria-label": "Zoom out" })

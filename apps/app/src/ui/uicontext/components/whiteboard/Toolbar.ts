@@ -1,3 +1,4 @@
+import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import type { CanvasTool } from "../canvas/Viewport.ts"
@@ -70,29 +71,59 @@ export interface ToolbarOptions<M> {
 	readonly style?: Style
 }
 
+/** One of a floating bar's tools: its icon, named with the keys that pick it, tinted while in hand. */
+export interface ToolButtonOptions<M> {
+	readonly key: string
+	readonly label: string
+	readonly icon: IconName
+	/** the keys that pick it, said with its name and shown on hover */
+	readonly keys?: ReadonlyArray<string>
+	/** in hand: tinted and pressed; left out, the button is an action, not a tool kept in hand */
+	readonly on?: boolean
+	/**
+	 * the keys said as part of its name ("Rectangle, r"), or its name alone with the keys given
+	 * as `aria-keyshortcuts`; in the name by default
+	 */
+	readonly keysInName?: boolean
+	readonly message: M
+}
+
+export const ToolButton = <M>(h: Html.H<M>, options: ToolButtonOptions<M>) => {
+	const keys = options.keys ?? []
+	return h.button.key(options.key).attrs({
+		type: "button",
+		...(options.on !== undefined && { "aria-pressed": options.on ? "true" : "false" }),
+		"aria-label": keys.length === 0 || options.keysInName === false ? options.label : `${options.label}, ${keys.map((k) => spokenKeys(k)).join(" or ")}`,
+		...(keys.length > 0 && options.keysInName === false && { "aria-keyshortcuts": keys.map((k) => (k.length === 1 ? k.toUpperCase() : k)).join(" ") }),
+		title: keys.length === 0 ? options.label : `${options.label} — ${keys.map((k) => formatKeys(k)).join(" or ")}`,
+		"data-tool": options.key,
+		...sx(chrome.icon, options.on === true && chrome.iconOn),
+	}).on("click", options.message).children(
+		// the keys live in the tooltip and the spoken name, not under every icon
+		Icon(h, options.icon),
+	)
+}
+
+/**
+ * The floating bar a canvas's tools sit in: one island over the drawing, the same on every canvas.
+ * Place it with `style`; fill it with `ToolButton`s, separators (`toolSeparator`) and any control.
+ */
+export const ToolIsland = <M>(h: Html.H<M>, options: { readonly label?: string; readonly style?: Style }, children: ReadonlyArray<View.Input<M, never>>) =>
+	h.div.attrs({ role: "toolbar", "aria-label": options.label ?? "Tools", ...sx(chrome.island, styles.bar, options.style) }).children(...children)
+
+/** A rule between groups of tools in a `ToolIsland`. */
+export const toolSeparator = <M>(h: Html.H<M>, key: string) => h.span.key(key).attrs({ "aria-hidden": "true", ...sx(chrome.sep) })
+
 export const BoardToolbar = <M>(h: Html.H<M>, options: ToolbarOptions<M>) => {
-	const button = (t: BoardTool) => {
-		const on = options.tool === t.tool
-		const keys = name(t)
-		return h.button.key(t.tool).attrs({
-			type: "button",
-			"aria-pressed": on ? "true" : "false",
-			"aria-label": keys.length === 0 ? t.label : `${t.label}, ${keys.map((k) => spokenKeys(k)).join(" or ")}`,
-			title: keys.length === 0 ? t.label : `${t.label} — ${keys.map((k) => formatKeys(k)).join(" or ")}`,
-			"data-tool": t.tool,
-			...sx(chrome.icon, on && chrome.iconOn),
-		}).on("click", options.onToolChange(t.tool)).children(
-			// the digit lives in the tooltip and the spoken name, not under every icon
-			Icon(h, t.icon),
-		)
-	}
+	const button = (t: BoardTool) =>
+		ToolButton(h, { key: t.tool, label: t.label, icon: t.icon, keys: name(t), on: options.tool === t.tool, message: options.onToolChange(t.tool) })
 	const compact = options.layout === "phone"
 	const offered = (t: BoardTool) => !(options.without ?? []).includes(t.tool)
 	const all = [...boardTools, ...extraTools].filter(offered)
 	const shown = compact ? all.filter((t) => phoneTools.has(t.tool)) : null
 	const hidden = compact ? all.filter((t) => !phoneTools.has(t.tool)) : []
 	const hiddenOn = hidden.find((t) => t.tool === options.tool)
-	return h.div.attrs({ role: "toolbar", "aria-label": "Tools", ...sx(chrome.island, styles.bar, options.style) }).children(
+	return ToolIsland(h, { ...(options.style !== undefined && { style: options.style }) }, [
 		!compact && h.button.key("lock").attrs({
 			type: "button",
 			"aria-pressed": options.locked ? "true" : "false",
@@ -125,5 +156,5 @@ export const BoardToolbar = <M>(h: Html.H<M>, options: ToolbarOptions<M>) => {
 			title: "Assistant: make a diagram, make a sketch real",
 			...sx(chrome.icon, !compact && styles.assistant, options.assistant.open && chrome.iconSoft),
 		}).on("click", options.assistant.onToggle).children(Icon(h, "sparkle"), !compact && h.span.children("AI")),
-	)
+	])
 }
