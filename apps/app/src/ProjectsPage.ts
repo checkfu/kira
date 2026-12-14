@@ -38,6 +38,7 @@ import {
 	pickProject,
 	ProjectDraftSchema,
 	writingProject,
+	toProjectDescription,
 } from "./NewProject.ts"
 import { projectHref } from "./routes.ts"
 import {
@@ -72,6 +73,9 @@ export const ProjectsPageMessage = UiSchema.TaggedEnum({
 	ComposedInGroup: { group: Schema.String },
 	UpdatedTitle: { title: Schema.String },
 	UpdatedDescription: { description: Schema.String },
+	EnteredNewTitle: {},
+	/** the description has the caret */
+	Focused: {},
 	OpenedPicker: { key: ProjectPickerKey },
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
@@ -215,6 +219,8 @@ export const ProjectsPage = Html.component({
 			},
 			UpdatedTitle: ({ title }) => draft((d) => ({ ...d, title })),
 			UpdatedDescription: ({ description }) => draft((d) => ({ ...d, description })),
+			EnteredNewTitle: () => $.run(toProjectDescription(() => ProjectsPageMessage.Focused())),
+			Focused: () => $.model,
 			OpenedPicker: ({ key }) => draft((d) => ({ ...d, picker: openProjectPicker(key) })),
 			ClosedPicker: () => draft((d) => ({ ...d, picker: null })),
 			TypedQuery: ({ query }) =>
@@ -287,6 +293,7 @@ export const ProjectsPage = Html.component({
 						typedTitle: (title) => ProjectsPageMessage.UpdatedTitle({ title }),
 						typedDescription: (description) =>
 							ProjectsPageMessage.UpdatedDescription({ description }),
+						enteredTitle: ProjectsPageMessage.EnteredNewTitle(),
 						openedPicker: (key) => ProjectsPageMessage.OpenedPicker({ key }),
 						closedPicker: ProjectsPageMessage.ClosedPicker(),
 						typedQuery: (query) => ProjectsPageMessage.TypedQuery({ query }),
