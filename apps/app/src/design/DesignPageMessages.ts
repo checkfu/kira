@@ -37,6 +37,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	/** add a layer of this kind where the selection says */
 	ClickedAdd: { kind: Kind },
 	ClickedAddFirst: {},
+	/** the stacking hint has been on screen long enough */
+	HintSaid: {},
 	/** a drawing's stroke width set in the inspector */
 	Stroked: { width: Schema.String },
 	/** the picked layers lined up on the outermost of them */

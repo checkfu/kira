@@ -167,7 +167,14 @@ export const stageMessages = {
 	 * with a shape's tool in hand, the canvas was pressed and let go: the box dragged out, in the
 	 * stage's pixels (no wider than the press when it was a click), and the layer pressed on
 	 */
-	Drew: { box: Box, over: Schema.NullOr(Schema.String) },
+	Drew: {
+		box: Box,
+		over: Schema.NullOr(Schema.String),
+		/** where that layer and each frame holding it start, in the stage's pixels */
+		homes: Schema.optional(
+			Schema.Array(Schema.Struct({ layer: Schema.String, x: Schema.Finite, y: Schema.Finite })),
+		),
+	},
 	/** a dragged layer was let go: before or after the layer it is over, or inside that frame */
 	DroppedLayer: { layer: Schema.String, over: Schema.String, where: Where },
 	/**
@@ -477,9 +484,31 @@ const isElement = (target: EventTarget | null): target is Element =>
  */
 const onCanvasAt = (layer: Element | null | undefined): { x: number; y: number } | null => {
 	const board = layer?.parentElement
-	return board instanceof HTMLElement && board.parentElement?.hasAttribute("data-plane") === true
+	return board !== null &&
+		board !== undefined &&
+		isHtml(board) &&
+		board.parentElement?.hasAttribute("data-plane") === true
 		? { x: board.offsetLeft, y: board.offsetTop }
 		: null
+}
+
+/** Where a layer and each layer holding it start on the stage: the corner inside its border. */
+const homesOf = (
+	layer: Element | null | undefined,
+	stage: DOMRect,
+): ReadonlyArray<{ layer: string; x: number; y: number }> => {
+	if (layer === null || layer === undefined) {
+		return []
+	}
+	const rect = layer.getBoundingClientRect()
+	return [
+		{
+			layer: layer.getAttribute("data-layer") ?? "",
+			x: Math.round(rect.left - stage.left),
+			y: Math.round(rect.top - stage.top),
+		},
+		...homesOf(layer.parentElement?.closest("[data-kind][data-layer]"), stage),
+	]
 }
 
 const placedAt = (layer: Element | null | undefined): { x: number; y: number } | null => {
@@ -538,6 +567,12 @@ const onCanvas = (styles: Readonly<Record<string, string>>): Record<string, stri
 	return left === undefined || top === undefined || left === "" || top === ""
 		? {}
 		: { position: "absolute", left, top }
+}
+
+/** A frame on the canvas as it is drawn on its board: without the left and top the board took. */
+const unplaced = <L extends { readonly styles: Readonly<Record<string, string>> }>(layer: L): L => {
+	const { left: _left, top: _top, ...styles } = layer.styles
+	return { ...layer, styles }
 }
 
 /** The stage's own gestures and readings: what it says as it is used and drawn. */
@@ -966,6 +1001,12 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 										.elementFromPoint(sweeping.x, sweeping.y)
 										?.closest("[data-plane] [data-layer]:not([data-locked])")
 										?.getAttribute("data-layer") ?? null,
+								homes: homesOf(
+									document
+										.elementFromPoint(sweeping.x, sweeping.y)
+										?.closest("[data-plane] [data-kind][data-layer]:not([data-locked])"),
+									stage,
+								),
 							}),
 						)
 						return
@@ -1787,7 +1828,9 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 										...sx(styles.label, layer.id === selected && styles.labelPicked),
 									})
 									.children(layer.name === "" ? "Frame" : layer.name),
-								draw(layer),
+								// its left and top are its board's: on the frame too they would move it twice
+								// once it is made the origin of what is placed in it
+								draw(onCanvas(layer.styles)["left"] === undefined ? layer : unplaced(layer)),
 							),
 					),
 				),
