@@ -39,7 +39,6 @@ import {
 	ArchivingField,
 	ArchivingManyField,
 	AS_READ,
-	MANY_AS_READ,
 	leaving,
 	READ_BACK,
 } from "./Archiving.ts"
@@ -608,7 +607,7 @@ export const TablePage = Html.component({
 		...model,
 		paste: pasteAtRest(model.paste),
 		archiving: AS_READ,
-		rowsArchiving: MANY_AS_READ,
+		rowsArchiving: AS_READ,
 	}),
 	queries: {
 		table: { query: TableOf, args: ({ props }) => ({ id: props.id }) },
@@ -634,7 +633,7 @@ export const TablePage = Html.component({
 		title: null,
 		leave: "alone",
 		archiving: AS_READ,
-		rowsArchiving: MANY_AS_READ,
+		rowsArchiving: AS_READ,
 		rowsShown: "live",
 	}),
 	subscriptions: ($) => {
@@ -903,7 +902,7 @@ export const TablePage = Html.component({
 							),
 						),
 			RowsArchived: ({ ids, archived, reason }) =>
-				$.evolve({ rowsArchiving: MANY_AS_READ }).send(
+				$.evolve({ rowsArchiving: AS_READ }).send(
 					ToastProvider,
 					showToast(rowsArchivedToast($.props.id, ids, archived, reason)),
 				),
