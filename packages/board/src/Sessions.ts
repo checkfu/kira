@@ -66,7 +66,6 @@ export const SessionLine = Schema.Struct({
 export type SessionLine = typeof SessionLine.Type
 
 const Placed = Schema.Struct({
-	kind: Schema.String,
 	id: Schema.String,
 	type: Schema.String,
 	home: Schema.String,
@@ -169,6 +168,60 @@ export const UndoGroup = Schema.Union([
 export type UndoGroup = typeof UndoGroup.Type
 
 /** Group undo: planned first, then run; both answer the same lines. Only a person may. */
+/** How a record that sits on another is placed: the record it sits on, by its own kind. */
+const PLACED: ReadonlyArray<{ readonly kind: string; readonly select: string }> = [
+	{ kind: "message", select: "SELECT id, home_type AS type, home FROM messages" },
+	{ kind: "update", select: "SELECT id, 'project' AS type, project AS home FROM updates" },
+	{ kind: "link", select: "SELECT id, source_type AS type, source AS home FROM links" },
+	{ kind: "attachment", select: "SELECT id, home_type AS type, home FROM attachments" },
+	{
+		kind: "automation_run",
+		select: "SELECT id, 'automation' AS type, automation AS home FROM automation_runs",
+	},
+]
+
+/** How each place is read, by its type, up to the ids it is read for. */
+const HOMES: ReadonlyArray<{ readonly type: string; readonly select: string }> = [
+	{
+		type: "issue",
+		select: "SELECT 'issue' AS type, id, number, title, 'issue' AS kind FROM issues WHERE id IN",
+	},
+	{
+		type: "project",
+		select:
+			"SELECT 'project' AS type, id, NULL AS number, title, 'project' AS kind FROM projects WHERE id IN",
+	},
+	{
+		type: "channel",
+		select:
+			"SELECT 'channel' AS type, id, NULL AS number, title, 'channel' AS kind FROM channels WHERE id IN",
+	},
+	{
+		type: "doc",
+		select: "SELECT 'doc' AS type, id, NULL AS number, title, kind FROM docs WHERE id IN",
+	},
+	{
+		type: "row",
+		select: `SELECT 'row' AS type, data_rows.id AS id, NULL AS number, data_tables.title AS title, 'row' AS kind
+			FROM data_rows JOIN data_tables ON data_tables.id = data_rows.table_id WHERE data_rows.id IN`,
+	},
+	{
+		type: "table",
+		select:
+			"SELECT 'table' AS type, id, NULL AS number, title, 'table' AS kind FROM data_tables WHERE id IN",
+	},
+	{
+		type: "automation",
+		select:
+			"SELECT 'automation' AS type, id, NULL AS number, title, 'automation' AS kind FROM automations WHERE id IN",
+	},
+	{
+		type: "code_session",
+		select:
+			"SELECT 'code_session' AS type, id, NULL AS number, title, 'code_session' AS kind FROM code_sessions WHERE id IN",
+	},
+]
+
 /** The records that are their own place: a change on one is under it. */
 const OWN_PLACE = new Set([
 	"issue",
@@ -192,26 +245,27 @@ const linesWithHomes = (
 	lines: ReadonlyArray<Change>,
 	stands: (seq: number) => boolean,
 ): ReadonlyArray<SessionLine> => {
-	const idsOf = (types: ReadonlyArray<string>) =>
-		JSON.stringify([
-			...new Set(lines.flatMap((line) => (types.includes(line.type) ? [line.record] : []))),
-		])
-	// a message's, an update's and a link's place: the issue or project it sits on
+	// one statement a type, and none for a type no line names: the Durable Object's SQLite allows
+	// only a few terms in a compound SELECT, so the types are never joined by UNION
+	const idsOf = (
+		type: string,
+		of: ReadonlyArray<{ readonly type: string; readonly id: string }>,
+	) => [...new Set(of.flatMap((each) => (each.type === type ? [each.id] : [])))]
+	const named = lines.map((line) => ({ type: line.type, id: line.record }))
+	// a message's, an update's, a link's, an attachment's place: the record it sits on; a run's
+	// is its automation
 	const placed = new Map(
-		rows(
-			sql,
-			Placed,
-			`SELECT 'message' AS kind, id, home_type AS type, home AS home FROM messages WHERE id IN (SELECT value FROM json_each(?1))
-			UNION ALL SELECT 'update', id, 'project', project FROM updates WHERE id IN (SELECT value FROM json_each(?2))
-			UNION ALL SELECT 'link', id, source_type, source FROM links WHERE id IN (SELECT value FROM json_each(?3))
-			UNION ALL SELECT 'attachment', id, home_type, home FROM attachments WHERE id IN (SELECT value FROM json_each(?4))
-			UNION ALL SELECT 'automation_run', id, 'automation', automation FROM automation_runs WHERE id IN (SELECT value FROM json_each(?5))`,
-			idsOf(["message"]),
-			idsOf(["update"]),
-			idsOf(["link"]),
-			idsOf(["attachment"]),
-			idsOf(["automation_run"]),
-		).map((row) => [`${row.kind}:${row.id}`, { type: row.type, id: row.home }] as const),
+		PLACED.flatMap(({ kind, select }) => {
+			const ids = idsOf(kind, named)
+			return ids.length === 0
+				? []
+				: rows(
+						sql,
+						Placed,
+						`${select} WHERE id IN (SELECT value FROM json_each(?))`,
+						JSON.stringify(ids),
+					).map((row) => [`${kind}:${row.id}`, { type: row.type, id: row.home }] as const)
+		}),
 	)
 	const placeOf = (type: string, id: string) =>
 		OWN_PLACE.has(type) ? { type, id } : placed.get(`${type}:${id}`)
@@ -219,31 +273,15 @@ const linesWithHomes = (
 		const place = placeOf(line.type, line.record)
 		return place === undefined ? [] : [place]
 	})
-	const wanted = (type: string) =>
-		JSON.stringify([...new Set(places.flatMap((place) => (place.type === type ? [place.id] : [])))])
 	const homes = new Map<string, Home>(
-		rows(
-			sql,
-			Home,
-			`SELECT 'issue' AS type, id, number, title, 'issue' AS kind FROM issues WHERE id IN (SELECT value FROM json_each(?1))
-			UNION ALL SELECT 'project', id, NULL, title, 'project' FROM projects WHERE id IN (SELECT value FROM json_each(?2))
-			UNION ALL SELECT 'channel', id, NULL, title, 'channel' FROM channels WHERE id IN (SELECT value FROM json_each(?3))
-			UNION ALL SELECT 'doc', id, NULL, title, kind FROM docs WHERE id IN (SELECT value FROM json_each(?4))
-			UNION ALL SELECT 'row', data_rows.id, NULL, data_tables.title, 'row' FROM data_rows
-				JOIN data_tables ON data_tables.id = data_rows.table_id
-				WHERE data_rows.id IN (SELECT value FROM json_each(?5))
-			UNION ALL SELECT 'table', id, NULL, title, 'table' FROM data_tables WHERE id IN (SELECT value FROM json_each(?6))
-			UNION ALL SELECT 'automation', id, NULL, title, 'automation' FROM automations WHERE id IN (SELECT value FROM json_each(?7))
-			UNION ALL SELECT 'code_session', id, NULL, title, 'code_session' FROM code_sessions WHERE id IN (SELECT value FROM json_each(?8))`,
-			wanted("issue"),
-			wanted("project"),
-			wanted("channel"),
-			wanted("doc"),
-			wanted("row"),
-			wanted("table"),
-			wanted("automation"),
-			wanted("code_session"),
-		).map((home) => [`${home.type}:${home.id}`, home] as const),
+		HOMES.flatMap(({ type, select }) => {
+			const ids = idsOf(type, places)
+			return ids.length === 0
+				? []
+				: rows(sql, Home, `${select} (SELECT value FROM json_each(?))`, JSON.stringify(ids)).map(
+						(home) => [`${home.type}:${home.id}`, home] as const,
+					)
+		}),
 	)
 	const homed = lines.map((line) => {
 		const place = placeOf(line.type, line.record)
