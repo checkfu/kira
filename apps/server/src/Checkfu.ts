@@ -44,6 +44,31 @@ export class CheckfuError extends Data.TaggedError("CheckfuError")<{
 	readonly message: string
 }> {}
 
+/** The host's own answer that it has no such thing, as it words one: its type, and what it names. */
+const HostNotFound = Schema.fromJsonString(
+	Schema.Struct({
+		error: Schema.Struct({ type: Schema.Literal("not_found_error"), message: Schema.String }),
+	}),
+)
+const readNotFound = Schema.decodeUnknownOption(HostNotFound)
+
+/**
+ * Whether the host answered that it doesn't know one of these, by name: "Agent agent_… not found."
+ * Only that answer says a host replaced or emptied. A 404 without it (a wrong address, a route that
+ * isn't there, a proxy, a host mid-deploy, or the host's own "Route … not found.") says nothing of
+ * what Kira made, and stays a failure to try again: else every bot in a workspace would let go of
+ * what it holds, and be made twice on a host that still had it.
+ */
+export const forgets = (
+	error: { readonly _tag: string; readonly status?: number; readonly message?: string },
+	ids: ReadonlyArray<string>,
+): boolean =>
+	error._tag === "CheckfuError" &&
+	error.status === 404 &&
+	Option.exists(readNotFound(error.message ?? ""), (answer) =>
+		ids.some((id) => id !== "" && answer.error.message.includes(id)),
+	)
+
 /**
  * How long the host has to answer any one request: to begin its answer, and, for an answer
  * read whole, to finish it. No tighter than the 45 seconds the longest callers (starting a run,
@@ -515,6 +540,12 @@ export interface BotOnHost {
 	readonly model: string | null
 	/** Its person's name, as Kira knows it. */
 	readonly person: string
+	/**
+	 * When its host was found to have forgotten it, if ever: a making after that has keys of its
+	 * own, since a host emptied, not replaced, still holds the first making's keys, and refuses
+	 * them for what is now a different request.
+	 */
+	readonly again?: number | null
 }
 
 /**
@@ -1231,8 +1262,10 @@ export const makeCheckfu = (
 			Effect.gen(function* () {
 				const url = `${door.replace(/\/+$/u, "")}${BOT_DOOR_PATH}`
 				const model = yield* modelOf(bot.model)
+				// SEEN: made again on a host that kept the first keys, it was refused as a key reused
+				const again = bot.again === undefined || bot.again === null ? "" : `-again-${bot.again}`
 				const vault = yield* doorVault({
-					idempotency: `kira-bot-vault-${bot.kiraId}`,
+					idempotency: `kira-bot-vault-${bot.kiraId}${again}`,
 					name: `Kira bot: ${bot.name}`,
 					metadata: { kira_bot: bot.kiraId },
 					url,
@@ -1244,7 +1277,7 @@ export const makeCheckfu = (
 						HttpClientRequest.post("/v1/agents").pipe(
 							HttpClientRequest.setHeader(
 								"idempotency-key",
-								`kira-bot-agent-${bot.kiraId}${doorOnly ? "-door" : ""}`,
+								`kira-bot-agent-${bot.kiraId}${doorOnly ? "-door" : ""}${again}`,
 							),
 							HttpClientRequest.bodyJsonUnsafe({
 								name: bot.name.slice(0, 200),
@@ -1385,13 +1418,22 @@ export const makeCheckfu = (
 								vault_ids: [options.as.vault],
 								environment_id: yield* botEnvironmentId,
 							}
+				// its copy replaced; one the host no longer knows (a host replaced) is made again below
 				if (options.checkfuId !== null) {
-					yield* send(
+					const replaced = yield* send(
 						HttpClientRequest.post(`/v1/automations/${options.checkfuId}`).pipe(
 							HttpClientRequest.bodyJsonUnsafe({ name, ...asBot, ...options.graph }),
 						),
+					).pipe(
+						Effect.as(true),
+						Effect.catchIf(
+							(error) => forgets(error, [options.checkfuId ?? ""]),
+							() => Effect.succeed(false),
+						),
 					)
-					return options.checkfuId
+					if (replaced) {
+						return options.checkfuId
+					}
 				}
 				// its bot's own agent, or the agent of the first model the host lists
 				const model = options.as === null ? (yield* models())[0] : undefined
@@ -1404,7 +1446,13 @@ export const makeCheckfu = (
 				const agent = options.as !== null ? options.as.agent : yield* agentFor(model ?? "")
 				// SEEN: what is sent is told by its version, its policies and its bot's agent, which
 				// together run past the host's 128 characters for a key: its SHA-256 says the same
-				const sent = yield* digestOf(options.digest)
+				// made again after its copy was forgotten: a key of its own, so a host that kept the first
+				// key's answer can't hand back the copy it forgot
+				const sent = yield* digestOf(
+					options.checkfuId === null
+						? options.digest
+						: `${options.digest}:again:${options.checkfuId}`,
+				)
 				const made = yield* json(
 					Created,
 					HttpClientRequest.post("/v1/automations").pipe(

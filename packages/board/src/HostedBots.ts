@@ -77,6 +77,8 @@ export const HostedBot = Schema.Struct({
 	offered: Schema.Boolean,
 	/** Whether its person shares it: every member chats with it in chats of their own. */
 	shared: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** When its host was found not to know it any more, and Kira made it there again; null if never. */
+	remadeAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type HostedBot = typeof HostedBot.Type
 
@@ -295,9 +297,11 @@ const BotRow = Schema.Struct({
 	offered: Flag,
 	paused: Flag,
 	shared: Flag,
+	remadeAt: Schema.NullOr(Schema.Int),
 })
 const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model, b.owner, h.agent, h.vault,
-	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, h.shared
+	h.door, h.failure, h.behind, h.created_at AS createdAt, h.updated_at AS updatedAt, b.may_write AS mayWrite, b.paused, h.offered, h.shared,
+	h.remade_at AS remadeAt
 	FROM hosted_bots h JOIN bots b ON b.id = h.bot`
 
 /**
@@ -371,6 +375,7 @@ const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	paused: row.paused === 1,
 	offered: row.offered === 1,
 	shared: row.shared === 1,
+	remadeAt: row.remadeAt,
 })
 
 const ChatRow = Schema.Struct({
@@ -384,6 +389,13 @@ const shownChat = (row: typeof ChatRow.Type): BotChat => ({
 	...row,
 	standing: Schema.is(ChatStanding)(row.standing) ? row.standing : null,
 })
+
+/** How long after a bot is made again that its host forgetting it again is a failure, not a host replaced. */
+export const REMADE_AGAIN_AFTER = 60 * 60 * 1000
+
+/** What a bot says when its host forgot it again, soon after it was made there again. */
+export const HOST_FORGOT_AGAIN =
+	"Its host doesn't know it, though Kira made it there again within the hour. Try again, or ask whoever runs this workspace whether the host is changing."
 
 export const makeHostedBots = (
 	sql: Sql,
@@ -623,6 +635,46 @@ export const makeHostedBots = (
 			)
 			beat()
 		},
+		/**
+		 * The host answered that it doesn't know this bot's agent, or its vault: a host replaced, or
+		 * emptied. In one write the bot lets go of what it held there (its agent, its vault, its door
+		 * key's digest, and every teammate's key), so it is made there again as if new, its teammates'
+		 * keys after it. Only while it still holds the agent the host forgot: one made again since is
+		 * kept. Made again within the hour and forgotten again, it fails instead, saying so, rather
+		 * than be made over and over. Answers whether it is to be made again.
+		 */
+		hostLost: (id: string, agent: string, at: number): boolean =>
+			sql.atomically(() => {
+				const found = row(id)
+				if (found === undefined || found.agent !== agent) {
+					return false
+				}
+				if (found.remadeAt !== null && at - found.remadeAt < REMADE_AGAIN_AFTER) {
+					sql.run(
+						"UPDATE hosted_bots SET failure = ?, updated_at = ? WHERE bot = ?",
+						HOST_FORGOT_AGAIN,
+						at,
+						id,
+					)
+					beat()
+					return false
+				}
+				sql.run(
+					`UPDATE hosted_bots SET agent = NULL, vault = NULL, key_digest = NULL, behind = 0,
+						failure = NULL, remade_at = ?, updated_at = ? WHERE bot = ?`,
+					at,
+					at,
+					id,
+				)
+				// teammates' keys were in vaults on that host too: each is made again, after the bot
+				sql.run(
+					"UPDATE hosted_bot_keys SET vault = NULL, key_digest = NULL, failure = NULL WHERE bot = ?",
+					id,
+				)
+				beat()
+				return true
+			}),
+
 		/** Its person asks for it to be made again, after a failure. */
 		retry: (id: string, actor: Actor) => {
 			personOnly("ChangeBot", actor)

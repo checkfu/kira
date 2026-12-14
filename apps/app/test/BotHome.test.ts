@@ -270,6 +270,50 @@ describe("a shared bot that failed", () => {
 	})
 })
 
+describe("a bot its host forgot", () => {
+	it("tells its person it was made again on the host, and a teammate nothing of it", () => {
+		const ADA = "ada@example.com"
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.people.invite(BEA, person(ADA, 1))
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(ADA, 3), null)
+		board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+		board.hosted.edit(MAX, { shared: true }, person(ADA, 5))
+		board.hosted.hostLost(MAX, "host-agent", 6)
+		board.hosted.made(MAX, { agent: "host-agent-2", vault: "host-vault-2", keyDigest: "d2" }, 7)
+		const said = Locator.text(
+			"The agents' host no longer knew it, as when a host is replaced, so Kira made it there again",
+		)
+		// its person is told; a teammate isn't
+		for (const [viewer, told] of [
+			[ADA, true],
+			[BEA, false],
+		] as const) {
+			Effect.runSync(
+				Effect.scoped(
+					Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) => {
+						const shown = s
+							.loaded("bots", board.hosted.of(viewer))
+							.loaded("shared", board.hosted.sharedWith(viewer))
+							.loaded("people", board.people.list())
+							.loaded("chats", [])
+							.loaded("connected", [])
+							.loaded("models", ["anthropic/model-1"])
+							.expectMount(DialogFrame({}))
+							.expect(said)
+						if (told) {
+							shown.toExist()
+						} else {
+							shown.toBeAbsent()
+						}
+					}),
+				),
+			)
+		}
+	})
+})
+
 describe("a chat started with files", () => {
 	it("sends them ahead of the chat, then starts it under their id, saying where they are", () => {
 		const file = new File(["%PDF"], "report.pdf", { type: "application/pdf" })

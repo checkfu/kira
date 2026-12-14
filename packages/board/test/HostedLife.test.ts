@@ -59,6 +59,7 @@ const MOVES = {
 	"its person pauses it": ({ bots }) => void bots.set(MAX, "paused", true, ada(30)),
 	"its person resumes it": ({ bots }) => void bots.set(MAX, "paused", false, ada(30)),
 	"its person disconnects it": ({ bots }) => void bots.disconnect(MAX, ada(30)),
+	"hostLost: the host forgot its agent": ({ hosted }) => void hosted.hostLost(MAX, HOST.agent, 30),
 } satisfies { readonly [name: string]: (board: Board) => void }
 type Move = keyof typeof MOVES
 
@@ -67,7 +68,7 @@ type Move = keyof typeof MOVES
  * here for not doing so. A new method fails to compile at `EVERY_METHOD` until it is placed.
  * (Pausing and disconnecting are moves of any bot, on the board's bots: they are in the table.)
  */
-const MOVED_BY = ["make", "edit", "made", "heard", "failed", "retry"] as const
+const MOVED_BY = ["make", "edit", "made", "heard", "failed", "retry", "hostLost"] as const
 const NOT_MOVES = {
 	get: "a read",
 	life: "a read: where a bot is",
@@ -150,6 +151,8 @@ const moved = (state: State, move: Move) => {
  *   Updating or Live again when resumed.
  * - Pausing or resuming a bot that is not Ready changes nothing a person sees until it is.
  * - Disconnected, it is gone from here.
+ * - The host forgetting the agent it made (a host replaced) makes a bot Making again, its failure
+ *   gone, whatever it was: it is made there again as new. One never made holds no agent to forget.
  * - The host making a bot that was marked failed makes it Ready: that it exists there outranks
  *   an older "couldn't". (A bot made before that failed since keeps its failure: `made` is once.)
  */
@@ -166,6 +169,7 @@ const TABLE = {
 		"its person pauses it": "Making",
 		"its person resumes it": "Making",
 		"its person disconnects it": "gone",
+		"hostLost: the host forgot its agent": "Making",
 	},
 	"Failed, never made": {
 		"make again": "Failed, never made",
@@ -179,6 +183,7 @@ const TABLE = {
 		"its person pauses it": "Failed, never made",
 		"its person resumes it": "Failed, never made",
 		"its person disconnects it": "gone",
+		"hostLost: the host forgot its agent": "Failed, never made",
 	},
 	"Failed, made before": {
 		"make again": "Failed, made before",
@@ -192,6 +197,7 @@ const TABLE = {
 		"its person pauses it": "Failed, made before",
 		"its person resumes it": "Failed, made before",
 		"its person disconnects it": "gone",
+		"hostLost: the host forgot its agent": "Making",
 	},
 	"Ready: Live": {
 		"make again": "Ready: Live",
@@ -205,6 +211,7 @@ const TABLE = {
 		"its person pauses it": "Ready: Paused",
 		"its person resumes it": "Ready: Live",
 		"its person disconnects it": "gone",
+		"hostLost: the host forgot its agent": "Making",
 	},
 	"Ready: Updating": {
 		"make again": "Ready: Updating",
@@ -218,6 +225,7 @@ const TABLE = {
 		"its person pauses it": "Ready: Paused",
 		"its person resumes it": "Ready: Updating",
 		"its person disconnects it": "gone",
+		"hostLost: the host forgot its agent": "Making",
 	},
 	"Ready: Paused": {
 		"make again": "Ready: Paused",
@@ -231,6 +239,7 @@ const TABLE = {
 		"its person pauses it": "Ready: Paused",
 		"its person resumes it": "Ready: Live",
 		"its person disconnects it": "gone",
+		"hostLost: the host forgot its agent": "Making",
 	},
 } satisfies {
 	readonly [S in State]: { readonly [M in Move]: State | "gone" | `refused: ${string}` }

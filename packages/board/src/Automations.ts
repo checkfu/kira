@@ -11,6 +11,7 @@ import type { Line, Notices } from "./Notices.ts"
 import type { Approvals } from "./Approvals.ts"
 import type { Records, RecordType } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
+import { REMADE_AGAIN_AFTER } from "./HostedBots.ts"
 import { compileIds, Filter, RECORD_VIEWS, RecordView } from "./Questions.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
@@ -2628,6 +2629,59 @@ export const makeAutomations = (
 				digest,
 				id,
 			),
+
+		/**
+		 * The host answered that it doesn't know this automation's copy: a host replaced, or emptied.
+		 * In one write it lets go of that copy (live or dry, whichever it was), so it is sent again as
+		 * if new and its queued run starts on the new one: the run waits, and nothing counts as an
+		 * error. Only while it still holds the copy the host forgot. Made again within the hour and
+		 * forgotten again, it is not: the caller fails the run, as a host that refuses.
+		 */
+		hostLost: (id: string, checkfuId: string, at: number): boolean =>
+			sql.atomically(() => {
+				const [found] = rows(
+					sql,
+					Schema.Struct({
+						live: Schema.NullOr(Schema.String),
+						dry: Schema.NullOr(Schema.String),
+						remadeAt: Schema.NullOr(Schema.Int),
+					}),
+					"SELECT checkfu_id AS live, dry_checkfu_id AS dry, remade_at AS remadeAt FROM automations WHERE id = ?",
+					id,
+				)
+				if (found === undefined || (found.live !== checkfuId && found.dry !== checkfuId)) {
+					return false
+				}
+				if (found.remadeAt !== null && at - found.remadeAt < REMADE_AGAIN_AFTER) {
+					return false
+				}
+				sql.run(
+					`UPDATE automations SET
+						checkfu_id = CASE WHEN checkfu_id = ?1 THEN NULL ELSE checkfu_id END,
+						checkfu_digest = CASE WHEN checkfu_id = ?1 THEN NULL ELSE checkfu_digest END,
+						dry_checkfu_id = CASE WHEN dry_checkfu_id = ?1 THEN NULL ELSE dry_checkfu_id END,
+						dry_sent = CASE WHEN dry_checkfu_id = ?1 THEN NULL ELSE dry_sent END,
+						remade_at = ?2
+					WHERE id = ?3`,
+					checkfuId,
+					at,
+					id,
+				)
+				return true
+			}),
+
+		/** When its copy on the host was last made again, the one before unknown there; null if never. */
+		remadeAt: (id: string): number | null =>
+			rows(
+				sql,
+				Schema.Struct({ at: Schema.NullOr(Schema.Int) }),
+				"SELECT remade_at AS at FROM automations WHERE id = ?",
+				id,
+			)[0]?.at ?? null,
+
+		/** Its copy on the host was made again, the one before being unknown there: its page says so. */
+		remade: (id: string, at: number) =>
+			sql.run("UPDATE automations SET remade_at = ? WHERE id = ?", at, id),
 
 		sent: (id: string, checkfuId: string, digest: string) =>
 			sql.run(

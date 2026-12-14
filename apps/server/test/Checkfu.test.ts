@@ -464,6 +464,49 @@ describe("a host that does not answer", () => {
 			}),
 	)
 
+	// SEEN on local dev: a bot made again on a host that kept the first making's keys was refused,
+	// "Idempotency-Key was already used for a different request"
+	it.effect("makes a bot its host forgot on keys of its own, not the first making's", () =>
+		Effect.gen(function* () {
+			const keys: Array<string> = []
+			const checkfu = yield* client(
+				slow((path, request) => {
+					if (request.method === "POST" && (path === "/v1/vaults" || path === "/v1/agents")) {
+						keys.push(`${path} ${request.headers["idempotency-key"] ?? ""}`)
+					}
+					if (request.method === "GET") {
+						return Effect.succeed(
+							Response.json({
+								data: path === "/v1/models" ? [{ id: "anthropic/model-1" }] : [],
+								next_page: null,
+							}),
+						)
+					}
+					return Effect.succeed(Response.json({ id: path === "/v1/vaults" ? "vlt_1" : "agent_1" }))
+				}),
+			)
+			const bot = {
+				kiraId: "bot_1",
+				name: "Max",
+				instructions: "Tidy.",
+				model: "anthropic/model-1",
+				person: "Ada",
+			}
+			yield* checkfu.makeBot(bot, "https://kira.test", "kbt_first")
+			yield* checkfu.makeBot(
+				{ ...bot, again: 1_700_000_000_000 },
+				"https://kira.test",
+				"kbt_second",
+			)
+			const [vault, agent, vaultAgain, agentAgain] = keys
+			assert.strictEqual(keys.length, 4, keys.join("\n"))
+			assert.notStrictEqual(vault, vaultAgain)
+			assert.notStrictEqual(agent, agentAgain)
+			// a bot never made again keeps the keys it always had
+			assert.strictEqual(vault, "/v1/vaults kira-bot-vault-bot_1")
+		}),
+	)
+
 	it.effect("stops following a list whose host always names a next page", () =>
 		Effect.gen(function* () {
 			let asked = 0
@@ -493,7 +536,11 @@ describe("a host that does not answer", () => {
 })
 
 /** A host that keeps the key each new automation was sent with. */
-const keeping = () => {
+/**
+ * A host that keeps each new automation's key, and knows no copy named in `unknown` (answering as
+ * the host does), nor one in `bare` (a 404 without the host's words: a route missing, a proxy).
+ */
+const keeping = (unknown: ReadonlyArray<string> = [], bare: ReadonlyArray<string> = []) => {
 	const keys: Array<string> = []
 	const layer = Layer.succeed(
 		HttpClient.HttpClient,
@@ -502,6 +549,22 @@ const keeping = () => {
 				const path = new URL(request.url).pathname
 				if (request.method === "POST" && path === "/v1/automations") {
 					keys.push(request.headers["idempotency-key"] ?? "")
+				}
+				const asked = unknown.find((id) => path === `/v1/automations/${id}`)
+				if (asked !== undefined) {
+					return HttpClientResponse.fromWeb(
+						request,
+						Response.json(
+							{
+								type: "error",
+								error: { type: "not_found_error", message: `Automation ${asked} not found.` },
+							},
+							{ status: 404 },
+						),
+					)
+				}
+				if (bare.some((id) => path === `/v1/automations/${id}`)) {
+					return HttpClientResponse.fromWeb(request, new Response("Not Found", { status: 404 }))
 				}
 				return HttpClientResponse.fromWeb(
 					request,
@@ -538,6 +601,58 @@ describe("sending an automation to the host", () => {
 			assert.isAtMost(keys[0]?.length ?? 999, 128)
 			assert.strictEqual(keys[0], keys[1])
 			assert.notInclude(keys[0] ?? "", "agent_")
+		}),
+	)
+
+	// a host replaced knows none of the copies Kira keeps the ids of
+	// a 404 without the host's own words says nothing of the copy: it is never made twice
+	it.effect("makes nothing on a 404 that isn't the host saying it doesn't know the copy", () =>
+		Effect.gen(function* () {
+			const { keys, layer } = keeping([], ["aut_known"])
+			const checkfu = yield* makeCheckfu(
+				{ url: "http://host.test", key: Redacted.make("k") },
+				layer,
+			)
+			const sent = yield* Effect.result(
+				checkfu.twin({
+					kiraId: `auto_${"0".repeat(32)}`,
+					title: "Every morning",
+					digest: "d".repeat(16),
+					checkfuId: "aut_known",
+					graph: { start: "a", nodes: {} },
+					as: { agent: "agent_host_1", vault: "vlt_1" },
+				}),
+			)
+			assert.strictEqual(sent._tag, "Failure")
+			assert.strictEqual(keys.length, 0)
+		}),
+	)
+
+	it.effect("makes a copy the host no longer knows again, on a key of its own", () =>
+		Effect.gen(function* () {
+			const { keys, layer } = keeping(["aut_gone"])
+			const checkfu = yield* makeCheckfu(
+				{ url: "http://host.test", key: Redacted.make("k") },
+				layer,
+			)
+			const sending = (checkfuId: string | null) =>
+				checkfu.twin({
+					kiraId: `auto_${"0".repeat(32)}`,
+					title: "Every morning",
+					digest: "d".repeat(16),
+					checkfuId,
+					graph: { start: "a", nodes: {} },
+					as: { agent: "agent_host_1", vault: "vlt_1" },
+				})
+			// a copy it knows is replaced in place, and nothing is made
+			assert.strictEqual(yield* sending("aut_known"), "aut_known")
+			assert.strictEqual(keys.length, 0)
+			assert.strictEqual(yield* sending("aut_gone"), "made_1")
+			yield* sending(null)
+			// not the first copy's key: a host that kept that answer could hand back the copy it forgot
+			assert.strictEqual(keys.length, 2)
+			assert.notStrictEqual(keys[0], keys[1])
+			assert.isAtMost(keys[0]?.length ?? 999, 128)
 		}),
 	)
 })

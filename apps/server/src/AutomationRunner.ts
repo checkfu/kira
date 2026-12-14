@@ -5,6 +5,7 @@ import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import { forgets } from "./Checkfu.ts"
 import type { Checkfu, CheckfuError, CheckfuRun } from "./Checkfu.ts"
 import { isGone } from "./CodeRuns.ts"
 
@@ -183,6 +184,7 @@ export const makeAutomationRunner = (
 				board.automations.unsendable(each.id, each.translated.problems, now())
 				continue
 			}
+			const as = board.hosted.onHost(each.bot)
 			const sent = yield* Effect.result(
 				checkfu.twin({
 					kiraId: each.id,
@@ -190,11 +192,19 @@ export const makeAutomationRunner = (
 					digest: each.digest,
 					checkfuId: each.checkfuId,
 					graph: each.translated.graph,
-					as: board.hosted.onHost(each.bot),
+					as,
 				}),
 			)
 			if (sent._tag === "Success") {
 				board.automations.sent(each.id, sent.success, each.digest)
+				// the copy the host had no longer known there, so it was made again
+				if (each.checkfuId !== null && sent.success !== each.checkfuId) {
+					board.automations.remade(each.id, now())
+				}
+			} else if (as !== null && forgets(sent.failure, [as.agent, as.vault])) {
+				// its bot's agent or vault the host no longer knows: the bot is made again, and this
+				// is sent once it is. Nothing is refused
+				board.hosted.hostLost(each.bot, as.agent, now())
 			} else {
 				yield* Effect.logWarning(
 					`automations: ${each.id} could not be sent: ${sent.failure.message}`,
@@ -221,6 +231,7 @@ export const makeAutomationRunner = (
 				)
 				continue
 			}
+			const as = board.hosted.onHost(each.bot)
 			const sent = yield* Effect.result(
 				checkfu.twin({
 					kiraId: `${each.id}-dry`,
@@ -228,11 +239,14 @@ export const makeAutomationRunner = (
 					digest: each.digest,
 					checkfuId: each.checkfuId,
 					graph: each.translated.graph,
-					as: board.hosted.onHost(each.bot),
+					as,
 				}),
 			)
 			if (sent._tag === "Success") {
 				board.automations.drySent(each.id, sent.success, each.digest)
+			} else if (as !== null && forgets(sent.failure, [as.agent, as.vault])) {
+				// as above: its bot is made again, and the try waits for it
+				board.hosted.hostLost(each.bot, as.agent, now())
 			} else if (refused(sent.failure)) {
 				board.automations.ended(
 					each.run,
@@ -262,6 +276,16 @@ export const makeAutomationRunner = (
 			)
 			if (queued._tag === "Success") {
 				board.automations.started(run.id, queued.success, now())
+			} else if (
+				retrying === null &&
+				forgets(queued.failure, [checkfuId]) &&
+				board.automations.hostLost(run.automation, checkfuId, now())
+			) {
+				// the host no longer knows its copy: it is sent again, as new, and this run waits for
+				// it, counted as nothing
+				yield* Effect.logWarning(
+					`automations: ${run.automation}'s copy is unknown to the host; it is made again`,
+				)
 			} else if (refused(queued.failure)) {
 				// it never started: counted as a failure, so a run that can never start turns it off
 				board.automations.ended(

@@ -143,7 +143,7 @@ describe("a backup", () => {
 			standing_uses: "standing, at, digest, summary",
 			// a bot's door keys are in vaults on the host: here only their digests
 			hosted_bots:
-				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared",
+				"bot, name, emoji, instructions, model, door, agent, vault, key_digest, failure, behind, created_at, updated_at, offered, shared, remade_at",
 			hosted_bot_keys: "bot, person, vault, key_digest, failure, created_at",
 		}
 		for (const [table, columns] of Object.entries(LOOKED_AT)) {

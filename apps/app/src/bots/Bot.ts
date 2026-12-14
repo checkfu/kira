@@ -1,6 +1,7 @@
 import type { BotChat } from "@kira/board/HostedBots"
 import { CodeModels } from "../CodeRun.ts"
 import { BOT_INSTRUCTIONS_MOST, chatLifeOf, chatWord } from "@kira/board/HostedBots"
+import { REMADE_SAID_FOR, remadeWords } from "../CodeStart.ts"
 import { ago } from "../Dates.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
@@ -371,6 +372,12 @@ export const BotHome = Html.component({
 							.on("click", BotMessage.ClickedRetry())
 							.children("Try again"),
 					}),
+				// its host forgot it, and Kira made it there again: said for a week, to its person, once made
+				!teammate &&
+					bot.state === "ready" &&
+					bot.remadeAt !== null &&
+					(nowOf(h) ?? 0) - bot.remadeAt < REMADE_SAID_FOR &&
+					InlineNotice(h, { tone: "info", text: remadeWords(bot.remadeAt, nowOf(h)) }),
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				AsyncResult.isFailure(h.queries.models) &&
 					InlineNotice(h, { tone: "warning", text: HOST_UNREACHABLE_BOTS }),

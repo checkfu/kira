@@ -116,6 +116,7 @@ const BOT: HostedBot = {
 	paused: false,
 	offered: false,
 	shared: false,
+	remadeAt: null,
 }
 const chat = (title: string, over: Partial<BotChat> = {}): BotChat => ({
 	id: `chat_${title}`,
