@@ -33,7 +33,8 @@ const TheBots = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => ConnectedBots(h, { key: "bots", props: {} }),
+							// in a main of the stage's own, so a test reads the list top to bottom
+							view: () => h.main.children(ConnectedBots(h, { key: "bots", props: {} })),
 						}),
 				}),
 		}),
@@ -72,8 +73,8 @@ describe("connected bots", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBots, {})
-			yield* page.expect(HtmlLocator.role("group", { name: "Claude" })).toExist()
-			yield* page.expect(HtmlLocator.role("group", { name: "Max" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("group", { name: /^Claude, connected /u })).toExist()
+			yield* page.expect(HtmlLocator.role("group", { name: /^Max/u })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Disconnect" })).toHaveCount(1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -91,6 +92,41 @@ describe("connected bots", () => {
 				.expect(HtmlLocator.role("link", { name: "Claude's memory" }))
 				.toHaveAttribute("href", `/doc/memory_${"c".repeat(32)}`)
 			yield* page.expect(HtmlLocator.role("link", { name: "Codex's memory" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: one coding app connected four times, four rows alike with nothing to tell them apart
+	it("lists an app connected more than once newest first, each by when it connected, the newest marked latest", async () => {
+		const older = `agent_${"e".repeat(32)}`
+		const { layer } = world((board) => {
+			board.bots.connect(older, "Codex", person(BEA, 2))
+			board.bots.connect(CLAUDE, "Claude", person(BEA, 3))
+			board.bots.connect(CODEX, "Codex", person(BEA, 4))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBots, {})
+			const rows = HtmlLocator.role("group")
+			// newest first: the second Codex, Claude, then the first Codex
+			yield* page.expect(rows).toHaveCount(3)
+			yield* page.expect(Locator.tag("main")).toHaveText(/Codex.*· latest.*Claude.*Codex/su)
+			// one row only is the latest: the newest Codex, listed first
+			yield* page.expect(Locator.tag("main")).toHaveText(/^(?!.*· latest.*· latest)/su)
+			// it says why they are told apart by when, and each can be disconnected from its row
+			yield* page.expect(Locator.text("connected more than once", { exact: false })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Disconnect" })).toHaveCount(3)
+			yield* page.expect(HtmlLocator.role("switch", { name: "Pause" })).toHaveCount(3)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says nothing of latest while each app is connected once", async () => {
+		const { layer } = world((board) => {
+			board.bots.connect(CLAUDE, "Claude", person(BEA, 2))
+			board.bots.connect(CODEX, "Codex", person(BEA, 3))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBots, {})
+			yield* page.expect(Locator.text("· latest", { exact: false })).toBeAbsent()
+			yield* page.expect(Locator.text("connected more than once", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
