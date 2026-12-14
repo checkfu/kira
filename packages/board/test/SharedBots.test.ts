@@ -432,6 +432,7 @@ const ROWS = {
 		expect: "NotYours",
 	},
 	AutomationTurnOff: { input: () => ({ automation: "auto_1" }), expect: "NotYours" },
+	AutomationArchive: { input: () => ({ automation: "auto_1" }), expect: "NotYours" },
 	AutomationRun: { input: () => ({ automation: "auto_1" }), expect: "NotYours" },
 	// more than 20 of its changes for the teammate: held for the teammate's own yes
 	UndoSession: { input: () => ({}), expect: "NeedsApproval" },

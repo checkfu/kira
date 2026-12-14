@@ -22,7 +22,7 @@ import { refusal } from "./Refused.ts"
 import type { Value } from "./Sql.ts"
 import { dayOf as utcDayOf, undoLines } from "./Sessions.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
-import type { Command, LinkWord, DoorCall, Done } from "./DoorSchemas.ts"
+import type { Command, LinkWord, DoorCall, Done, RunsAsLine } from "./DoorSchemas.ts"
 import { Acts, dayOf, decode } from "./DoorSchemas.ts"
 import { linksOwn, wasOwn } from "./DocLinks.ts"
 
@@ -47,6 +47,43 @@ const shapeSaid = (shape: Shape | undefined, label?: Shape): string | undefined 
 	return words !== "" ? words : name !== "" ? name : String(shape["kind"])
 }
 
+/** The bots of a person's that can run an automation now, as a save's answer offers them. */
+const runsAsOffered = (person: string, choices: ReadonlyArray<RunsAsLine>): string => {
+	const running = choices.filter((each) => each.runs)
+	return running.length === 0
+		? `None of ${person}'s bots can run one now: they make a bot in Kira under Bots.`
+		: `${person}'s bots that can run it: ${running
+				.map(
+					(each) =>
+						`${each.name} (${each.id}, ${each.inKira ? "lives in Kira" : "connected from outside Kira"})`,
+				)
+				.join(", ")}. whoami lists them as bots.`
+}
+
+/**
+ * What a saved draft's answer says of the bot it runs as, past its problems: what an agent step
+ * run as it can't do, or that it isn't the person's; with the bots that can run it, when one of
+ * these holds. Nothing when it is one of theirs that lives in Kira and can run it.
+ */
+const runsAsSaid = (
+	bot: string,
+	person: string,
+	choices: ReadonlyArray<RunsAsLine>,
+	acting: boolean,
+	known: boolean,
+): string => {
+	const offered = runsAsOffered(person, choices)
+	const named = choices.find((each) => each.id === bot)
+	if (named === undefined) {
+		// one this workspace doesn't have is among its problems; one of another person's is said here
+		return known ? ` Its bot ${bot} isn't one of ${person}'s. ${offered}` : ` ${offered}`
+	}
+	if (!named.inKira && acting) {
+		return ` Its bot, ${named.name}, is an app connected from outside Kira: Kira doesn't run it, so its agent steps run as Kira's own agent, which can't act in Kira (post a message, file or change an issue). ${offered}`
+	}
+	return named.runs ? "" : ` ${offered}`
+}
+
 /** A count of shapes, in words. */
 const shapesCounted = (count: number) => `${count} ${count === 1 ? "shape" : "shapes"}`
 
@@ -65,6 +102,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 		projectOrNone,
 		findDoc,
 		homeOfDoc,
+		runsAsOf,
 	} = finders
 	/** A design file, named by its id; a doc of text is not one. */
 	const findDesign = (id: string) => {
@@ -1510,10 +1548,25 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			}
 			case "AutomationSaveDraft": {
 				const given = decode(Acts.AutomationSaveDraft.input, input)
+				const person = call.actor.for ?? call.actor.by
+				const choices = runsAsOf(person)
+				// left out: the bot its newest version runs as, or the one a new draft starts as on its page
+				const automation = board.automations.get(given.automation)
+				const kept =
+					automation === undefined || automation.latest === 0
+						? undefined
+						: board.automations.version(automation.id, automation.latest)?.definition.bot
+				const bot = given.definition.bot ?? kept ?? choices.find((each) => each.runs)?.id
+				if (bot === undefined) {
+					throw refusal(
+						"BadInput",
+						`Its bot was left out, and there is none to take. ${runsAsOffered(person, choices)}`,
+					)
+				}
 				const saved = board.automations.saveDraft(
 					given.automation,
 					given.was,
-					given.definition,
+					{ ...given.definition, bot },
 					call.actor,
 					key,
 				)
@@ -1525,12 +1578,44 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 									problem.step === null ? problem.why : `${problem.step}: ${problem.why}`,
 								)
 								.join(" ")}`
-				return { done: `Saved version ${saved.to} of ${given.automation}. ${problems}` }
+				const picked =
+					given.definition.bot === undefined
+						? ` Its bot was left out: it runs as ${choices.find((each) => each.id === bot)?.name ?? bot} (${bot}).`
+						: ""
+				const said = runsAsSaid(
+					bot,
+					person,
+					choices,
+					Object.values(given.definition.steps).some((step) => step.kind === "agent"),
+					board.bots.get(bot) !== undefined,
+				)
+				return {
+					done: `Saved version ${saved.to} of ${given.automation}.${picked} ${problems}${said}`,
+				}
 			}
 			case "AutomationTurnOff": {
 				const given = decode(Acts.AutomationTurnOff.input, input)
 				const off = board.automations.turnOff(given.automation, call.actor, key)
 				return { done: `Turned off ${off.title}` }
+			}
+			case "AutomationArchive": {
+				const given = decode(Acts.AutomationArchive.input, input)
+				const automation = board.automations.get(given.automation)
+				if (automation === undefined) {
+					throw refusal("NotFound", "There is no automation with that id.")
+				}
+				if (automation.archived) {
+					return { done: `${automation.title} was archived already` }
+				}
+				const archived = board.automations.edit(
+					given.automation,
+					"archived",
+					false,
+					true,
+					call.actor,
+					key,
+				)
+				return { done: `Archived ${archived.title}, and it is off` }
 			}
 			case "AutomationRun": {
 				const given = decode(Acts.AutomationRun.input, input)

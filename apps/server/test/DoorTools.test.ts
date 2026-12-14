@@ -191,6 +191,38 @@ describe("the door's tools", () => {
 	)
 
 	it.effect(
+		"whoami tells an agent connected from outside the bots an automation may run as: the tool's answer keeps them",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				board.bots.connect(AGENT, "Claude", person(ADA, 2))
+				const max = `agent_${"a".repeat(32)}`
+				board.hosted.make(
+					{ id: max, name: "Max", emoji: "🦊", instructions: "" },
+					person(ADA, 3),
+					null,
+				)
+				board.hosted.made(max, { agent: "agt_max", vault: "vlt_max", keyDigest: "k" }, 4)
+				const tools = yield* DoorTools.pipe(Effect.provide(doorHandlers(board, PLAIN_HEADERS)))
+				const results = yield* tools.handle("whoami", {}).pipe(
+					Effect.flatMap(Stream.runCollect),
+					Effect.provideService(
+						HttpServerRequest.HttpServerRequest,
+						HttpServerRequest.fromWeb(
+							new Request("http://kira/mcp", {
+								headers: { [PLAIN_HEADERS.actor]: ADA, [PLAIN_HEADERS.bot]: AGENT },
+							}),
+						),
+					),
+				)
+				const said = JSON.stringify([...results].at(-1)?.encodedResult)
+				assert.include(said, `{"id":"${max}","name":"Max","inKira":true,"runs":true}`)
+				assert.include(said, `{"id":"${AGENT}","name":"Claude","inKira":false,"runs":true}`)
+			}),
+	)
+
+	it.effect(
 		"get reads a hosted session's turn and latest reply from the host, at most once in ten seconds",
 		() =>
 			Effect.gen(function* () {

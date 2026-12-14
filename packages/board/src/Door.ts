@@ -129,6 +129,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		onHost,
 		personNamed,
 		botNamed,
+		runsAsOf,
 
 		findDoc,
 	} = finders
@@ -571,6 +572,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 								call.actor.at,
 							),
 						),
+				// what an automation may run as for its person: AutomationSaveDraft's bot names one
+				bots: runsAsOf(person),
 				// a bot that lives in Kira: what it does on its own for its person, on a schedule
 				...(board.hosted.get(call.actor.by) === undefined
 					? {}
