@@ -3,8 +3,6 @@ import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Layer, Option, Queue, Schema, Stream } from "effect"
 import * as Agent from "./agent/Agent.ts"
-import { Dialog, DialogBody } from "./Dialog.ts"
-import { Kbd } from "./Kbd.ts"
 import { type Style, sx, varName } from "./Sx.ts"
 import { color, corner, density, elevation, font, icon, motion, space, stroke, weight, typography } from "./tokens.stylex.ts"
 import { shellTones, shellVars } from "./appShell.stylex.ts"
@@ -17,7 +15,7 @@ import { appShellLabels } from "./locale/en/appShell.ts"
 
 const english = appShellLabels
 const { t } = labels(english)
-type LabelKey = keyof typeof english
+export type ShellLabel = keyof typeof english
 
 // App Shell: the app frame, the anatomy most apps share. Six regions, each optional and each a named
 // landmark, so a chat app fills rail, sidebar and main while an editor fills all six:
@@ -31,8 +29,8 @@ type LabelKey = keyof typeof english
 //   └───────────────────────────────────────────────────────┘
 //
 // The shell owns the frame: the sidebar's width (drag its edge, or focus the edge and use the arrow
-// keys), whether it's collapsed (its button, ⌘B or ⌘\), the side panel's width, F6 between regions,
-// and a list of shortcuts on ⌘/. The app owns what goes inside, in slots (`rail`, `sidebarHeader`,
+// keys), whether it's collapsed (its button, ⌘B or ⌘\), the side panel's width and F6 between
+// regions, all bound from `SHELL_KEYS`, which the app's own list of keys reads. The app owns what goes inside, in slots (`rail`, `sidebarHeader`,
 // `sidebar`, `tabs`, `main`, `panel`, `status`, `banner`), and whether the side panel shows: ⌘.
 // asks it to toggle with `RequestedTogglePanel`.
 //
@@ -64,14 +62,6 @@ export const insetFree = stylex.createTheme(safeArea, { top: "0px", right: "0px"
 /** The regions F6 moves between, in order. */
 export const REGIONS = ["rail", "sidebar", "tabs", "main", "panel", "status"] as const
 export type ShellRegion = (typeof REGIONS)[number]
-
-export const ShellShortcut = /* @__PURE__ */ Schema.Struct({
-	/** "mod+k", "g i", "?" */
-	keys: Schema.String,
-	/** what the keys do: "Search" */
-	label: Schema.String,
-})
-export type ShellShortcut = typeof ShellShortcut.Type
 
 export const AppShellProps = /* @__PURE__ */ Schema.Struct({
 	/** the sidebar's accessible name: "Workspace" */
@@ -107,8 +97,6 @@ export const AppShellProps = /* @__PURE__ */ Schema.Struct({
 	wide: Schema.optional(Schema.String),
 	/** keeps the widths and whether the sidebar is collapsed in this browser, under this key */
 	storageKey: Schema.optional(Schema.String),
-	/** the app's own shortcuts, listed under the frame's in the ⌘/ list */
-	shortcuts: Schema.optional(Schema.Array(ShellShortcut)),
 	/** this shell's id for agents */
 	agentId: Schema.optional(Schema.String),
 	/**
@@ -154,8 +142,6 @@ const ShellModel = /* @__PURE__ */ Schema.Struct({
 	narrow: Schema.Boolean,
 	/** the panel floats over the page: a medium or narrow frame */
 	overlay: Schema.Boolean,
-	/** the shortcuts list shows */
-	help: Schema.Boolean,
 	/** what this browser kept is read: until then the frame shows the page's widths (layoutScript's, or the defaults) */
 	heard: Schema.Boolean,
 	/** the wide page the sidebar was brought back on */
@@ -163,7 +149,7 @@ const ShellModel = /* @__PURE__ */ Schema.Struct({
 })
 type ShellModel = typeof ShellModel.Type
 
-const Shortcut = /* @__PURE__ */ Schema.Literals(["sidebar", "panel", "help", "next-region", "previous-region"])
+const Shortcut = /* @__PURE__ */ Schema.Literals(["sidebar", "panel", "next-region", "previous-region"])
 
 const Kept = /* @__PURE__ */ Schema.Struct({ sidebar: Schema.Number, panel: Schema.Number, collapsed: Schema.Boolean })
 type Kept = typeof Kept.Type
@@ -184,10 +170,8 @@ const ShellMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	/** Escape inside a panel that floats over the page */
 	PressedPanelEscape: {},
 	PressedShortcut: { shortcut: Shortcut },
-	/** an agent, or the help button */
+	/** an agent */
 	RequestedTogglePanel: {},
-	RequestedOpenHelp: {},
-	DismissedHelp: {},
 	/** what this browser kept for `storageKey` (null: nothing), read once the frame is on the page */
 	RestoredLayout: { kept: Schema.NullOr(Kept) },
 })
@@ -459,8 +443,7 @@ const FocusPanel = /* @__PURE__ */ Mount.make("AppShell.FocusPanel", {}, (node: 
 	}).pipe(Effect.as(Component.noop)))
 
 /**
- * A press on a `HelpButton` anywhere in the frame opens the shortcuts list; one on a page's
- * `ShowSidebarButton` brings the sidebar back. A page is the app's, not the shell's, so the shell
+ * A press on a page's `ShowSidebarButton` brings the sidebar back. A page is the app's, not the shell's, so the shell
  * hears its buttons where the press passes through the frame.
  */
 export const HearFrameButtons = /* @__PURE__ */ Mount.makeStream("AppShell.HearFrameButtons", {}, (node: HTMLElement) =>
@@ -469,8 +452,7 @@ export const HearFrameButtons = /* @__PURE__ */ Mount.makeStream("AppShell.HearF
 			Effect.sync(() => {
 				const click = (event: MouseEvent) => {
 					if (!(event.target instanceof Element)) return
-					if (event.target.closest("[data-shell-help]") !== null) Queue.offerUnsafe(queue, ShellMessage.RequestedOpenHelp())
-					else if (event.target.closest("[data-shell-sidebar]") !== null) Queue.offerUnsafe(queue, ShellMessage.ClickedSidebarToggle({ place: "page" }))
+					if (event.target.closest("[data-shell-sidebar]") !== null) Queue.offerUnsafe(queue, ShellMessage.ClickedSidebarToggle({ place: "page" }))
 				}
 				node.addEventListener("click", click)
 				return () => node.removeEventListener("click", click)
@@ -491,7 +473,6 @@ const ShellAgent = Agent.contract({
 			sidebarWidth: Schema.Number,
 			panel: Schema.Boolean,
 			panelWidth: Schema.Number,
-			help: Schema.Boolean,
 		}),
 		from: (model, props) => ({
 			sidebar: model.narrow
@@ -504,14 +485,12 @@ const ShellAgent = Agent.contract({
 			sidebarWidth: model.sidebar,
 			panel: props.panelOpen === true,
 			panelWidth: model.panel,
-			help: model.help,
 		}),
 	},
 	actions: {
 		RequestedToggleSidebar: { description: "Show or hide the sidebar" },
 		RequestedTogglePanel: { description: "Show or hide the side panel" },
 		ClickedClosePanel: { description: "Close the side panel", enabled: (_model, props) => props.panelOpen === true },
-		RequestedOpenHelp: { description: "List the keyboard shortcuts" },
 	},
 })
 
@@ -864,12 +843,6 @@ const styles = stylex.create({
 	wideGlyph: { display: { default: "block", [narrowQuery]: "none" } },
 	// drawn on the icon set's 24 grid at 16px: its stroke scaled to read as the 16 grid's
 	narrowGlyph: { display: { default: "none", [narrowQuery]: "block" }, strokeWidth: `calc(${icon.stroke} * 1.5)`, strokeLinecap: "round" },
-	help: { display: "grid", gap: space.xl },
-	helpList: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", columnGap: space.xl, rowGap: space.md, margin: 0 },
-	helpTerm: { margin: 0, color: color.fg, fontSize: font.sm },
-	helpKeys: { margin: 0, justifySelf: "end" },
-	sequence: { display: "inline-flex", alignItems: "center", gap: space.xs },
-	then: { color: color.faint, fontSize: font.xs },
 })
 
 const SidebarIcon = <M>(h: Html.H<M>) => [
@@ -930,19 +903,6 @@ const ShowSidebarOwner = /* @__PURE__ */ Html.component({
  */
 export const ShowSidebarButton = <M>(h: Html.H<M>) => ShowSidebarOwner(h, { key: "show-sidebar" })
 
-/** Keys pressed together ("mod+k"), or one after another ("g b"): "G then B". */
-const KeySequence = <M>(h: Html.H<M>, keys: string) => {
-	const steps = keys.trim().split(/\s+/u)
-	return steps.length === 1
-		? Kbd(h, keys, { size: "sm" })
-		: h.span.attrs(sx(styles.sequence)).children(
-			...steps.flatMap((step, index) => [
-				index > 0 && h.span.key(`then${index}`).attrs(sx(styles.then)).children(t(h, "appShell.then")),
-				h.span.key(`step${index}`).children(Kbd(h, step, { size: "sm" })),
-			]),
-		)
-}
-
 const CloseIcon = <M>(h: Html.H<M>) =>
 	h.svg
 		.attrs({ viewBox: "0 0 16 16", "aria-hidden": "true", ...sx(styles.icon) })
@@ -951,34 +911,73 @@ const CloseIcon = <M>(h: Html.H<M>) =>
 const resize = (side: "sidebar" | "panel", width: number) =>
 	side === "sidebar" ? { sidebar: clamp(side, width) } : { panel: clamp(side, width) }
 
-/** What the frame's own keys do, listed first under ⌘/. */
-export const shellShortcuts: ReadonlyArray<{ readonly keys: string; readonly label: LabelKey }> = [
-	{ keys: "mod+b", label: "appShell.showOrHideTheSidebar" },
-	{ keys: "mod+.", label: "appShell.showOrHideTheSidePanel" },
-	{ keys: "F6", label: "appShell.moveToTheNextRegion" },
-	{ keys: "shift+F6", label: "appShell.moveToThePreviousRegion" },
-	{ keys: "mod+/", label: "appShell.showKeyboardShortcuts" },
+/** A key the frame binds: Mod is Cmd on a Mac and Ctrl elsewhere; `whileTyping`, it answers in a text field too. */
+export interface ShellPress {
+	readonly key: string
+	readonly mod?: boolean
+	readonly shift: boolean
+	readonly whileTyping?: boolean
+}
+
+/**
+ * The frame's keys, as one table: each row's presses are what the frame binds, and its `keys` and
+ * `label` are what an app's list of keys shows for them, so a key is not bound without being
+ * listed. The sidebar's rows need a sidebar. ⌘B is not heard in a text field, where it is the
+ * field's own (bold in an editor); ⌘\ is, so the sidebar has a key wherever focus is.
+ */
+export const SHELL_KEYS: ReadonlyArray<{
+	readonly shortcut: typeof Shortcut.Type
+	readonly label: ShellLabel
+	/** as a list of keys writes them: "mod+b" */
+	readonly keys: ReadonlyArray<string>
+	readonly needsSidebar: boolean
+	readonly presses: ReadonlyArray<ShellPress>
+}> = [
+	{
+		shortcut: "sidebar",
+		label: "appShell.showOrHideTheSidebar",
+		keys: ["mod+b"],
+		needsSidebar: true,
+		presses: [
+			{ key: "b", mod: true, shift: false },
+			{ key: "B", mod: true, shift: false },
+		],
+	},
+	{
+		shortcut: "sidebar",
+		label: "appShell.showOrHideTheSidebarFromAField",
+		keys: ["mod+\\"],
+		needsSidebar: true,
+		presses: [{ key: "\\", mod: true, shift: false, whileTyping: true }],
+	},
+	{
+		shortcut: "panel",
+		label: "appShell.showOrHideTheSidePanel",
+		keys: ["mod+."],
+		needsSidebar: false,
+		presses: [{ key: ".", mod: true, shift: false, whileTyping: true }],
+	},
+	{
+		shortcut: "next-region",
+		label: "appShell.moveToTheNextRegion",
+		keys: ["F6"],
+		needsSidebar: false,
+		presses: [{ key: "F6", shift: false, whileTyping: true }],
+	},
+	{
+		shortcut: "previous-region",
+		label: "appShell.moveToThePreviousRegion",
+		keys: ["shift+F6"],
+		needsSidebar: false,
+		presses: [{ key: "F6", shift: true, whileTyping: true }],
+	},
 ]
 
-/** The frame's keys, as one table: ⌘B and ⌘\ need a sidebar, and ⌘B is bold in a field. */
-export const shellKeys = (sidebar: boolean) => {
-	const press = (shortcut: typeof Shortcut.Type) => ShellMessage.PressedShortcut({ shortcut })
-	return [
-		...(sidebar
-			? [
-				{ key: "b", mod: true, shift: false, message: press("sidebar") },
-				{ key: "B", mod: true, shift: false, message: press("sidebar") },
-				{ key: "\\", mod: true, shift: false, whileTyping: true, message: press("sidebar") },
-			]
-			: []),
-		{ key: ".", mod: true, shift: false, whileTyping: true, message: press("panel") },
-		// ⌘/ is ⌘? on most layouts once Shift is down
-		{ key: "/", mod: true, whileTyping: true, message: press("help") },
-		{ key: "?", mod: true, whileTyping: true, message: press("help") },
-		{ key: "F6", shift: false, whileTyping: true, message: press("next-region") },
-		{ key: "F6", shift: true, whileTyping: true, message: press("previous-region") },
-	] as const
-}
+/** The frame's bindings, read from `SHELL_KEYS`: with a sidebar, or without one. */
+export const shellKeys = (sidebar: boolean) =>
+	SHELL_KEYS.filter((row) => sidebar || !row.needsSidebar).flatMap((row) =>
+		row.presses.map((press) => ({ ...press, message: ShellMessage.PressedShortcut({ shortcut: row.shortcut }) })),
+	)
 
 const frameId = (props: AppShellProps) => `shell-frame-${(props.agentId ?? props.label ?? "shell").replaceAll(/\s+/gu, "-")}`
 /** The sidebar's element id: the one given, or the frame's with "-sidebar", which a page's button can know too. */
@@ -1014,7 +1013,6 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 			drawer: false,
 			narrow: false,
 			overlay: false,
-			help: false,
 			heard: $.props.storageKey === undefined,
 		}
 		// a server runs no Command, so the kept layout is read once the shell runs in a browser
@@ -1099,16 +1097,12 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 				}
 				case "panel":
 					return $.emit(AppShellEvents.RequestedTogglePanel())
-				case "help":
-					return $.evolve({ help: !$.model.help })
 				case "next-region":
 				case "previous-region":
 					return $.run(FocusRegion.make({ frame: frameId($.props), back: shortcut === "previous-region" }))
 			}
 		},
 		RequestedTogglePanel: ($) => $.emit(AppShellEvents.RequestedTogglePanel()),
-		RequestedOpenHelp: ($) => $.evolve({ help: true }),
-		DismissedHelp: ($) => $.evolve({ help: false }),
 		RestoredLayout: ($, { kept }) => {
 			if (kept === null) return $.evolve({ heard: true })
 			const collapsed = kept.collapsed
@@ -1182,24 +1176,6 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 					? styles.toggleBarCollapsedNoBar
 					: styles.toggleBarNoBar
 				: onRail ? collapsed && styles.toggleBarShown : styles.toggleBarRail
-		const shortcuts = [...shellShortcuts.map((s) => ({ keys: s.keys, label: t(h, s.label) })), ...(props.shortcuts ?? [])]
-		const help = Dialog(h, {
-			key: "shell-help",
-			open: model.help,
-			title: t(h, "appShell.keyboardShortcuts2"),
-			size: "sm",
-			onOpenChange: () => ShellMessage.DismissedHelp(),
-			children: [
-				DialogBody(h, [h.div.attrs(sx(styles.help)).children(
-					h.dl.attrs(sx(styles.helpList)).children(
-						...shortcuts.flatMap((shortcut, index) => [
-							h.dt.key(`t${index}`).attrs(sx(styles.helpTerm)).children(shortcut.label),
-							h.dd.key(`k${index}`).attrs(sx(styles.helpKeys)).children(KeySequence(h, shortcut.keys)),
-						]),
-					),
-				)]),
-			],
-		})
 		return h.div
 			.attrs({ id: frameId(props), "data-shell-frame": "true", ...sx(styles.frame, model.heard && layout.frame(
 				// until someone sets a width, the theme's density says how wide the sidebar is
@@ -1279,7 +1255,6 @@ const AppShellNoDeps = /* @__PURE__ */ Html.component({
 							),
 					filled.status && !statusInDrawer && statusRegion(styles.status),
 				),
-				help,
 			)
 	},
 })
@@ -1444,12 +1419,6 @@ export const StatusItem = <M>(h: Html.H<M>, options: { readonly label: string; r
 		options.tone !== undefined && h.span.attrs({ "aria-hidden": "true", ...sx(statusStyles.dot, statusStyles[options.tone]) }),
 		options.label,
 	)
-
-/** A button that opens the frame's list of shortcuts, as ⌘/ does: for the status bar or a help menu. */
-export const HelpButton = <M>(h: Html.H<M>, options: { readonly label: string; readonly title?: string }) =>
-	h.button
-		.attrs({ type: "button", "data-shell-help": "", "aria-haspopup": "dialog", title: options.title ?? t(h, "appShell.keyboardShortcuts"), ...sx(statusStyles.item, statusStyles.action, statusStyles.keyboardOnly) })
-		.children(options.label)
 
 /** A quick action in the status bar: a small text button. */
 export const StatusAction = <M>(h: Html.H<M>, options: { readonly label: string; readonly title?: string }) =>

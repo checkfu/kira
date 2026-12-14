@@ -23,7 +23,7 @@ import { record, recordActions, recordButton, RecordLayout } from "./RecordPage.
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { BackOr } from "./ui/uicontext/components/app/FollowLink.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
-import { listFields, originalField, parentField, ISSUE_KEYS, today } from "./fields.ts"
+import { listFields, originalField, parentField, today } from "./fields.ts"
 import { CopyText } from "./Clipboard.ts"
 import { StarButton } from "./Stars.ts"
 import { recordMore } from "./RecordMore.ts"
@@ -89,13 +89,7 @@ import { NotLoaded } from "./NotLoaded.ts"
 import { IssueRemoval } from "./issue/Removal.ts"
 import { SubIssues } from "./issue/SubIssues.ts"
 import { EscapeFocus, escapeDoes } from "./issue/Escape.ts"
-
-/** What an issue in Triage can become, each with its key, in the order its bar offers them. */
-const TRIAGE_MOVES = [
-	{ key: "1", move: "accept", label: "Accept", does: "Into the backlog" },
-	{ key: "2", move: "decline", label: "Decline", does: "Canceled" },
-	{ key: "3", move: "duplicate", label: "Mark duplicate", does: "Of another issue" },
-] as const
+import { ISSUE_PAGE_KEYS, TRIAGE_MOVES } from "./issue/Keys.ts"
 
 /**
  * Back to where the issue was opened from: the list, the inbox, a doc. Opened straight from its
@@ -313,25 +307,27 @@ export const IssuePage = Html.component({
 			starts: 0,
 			making: noNewLabel,
 		}),
-		// the issue's field keys, as in the list, not while a picker is open; and Escape on the page
-		// itself (nothing focused), which `escapeDoes` reads with whether a picker is open
+		// the page's keys, from the table the keys sheet lists: the field and Triage keys not while a
+		// picker is open; Escape on the page itself (nothing focused), which `escapeDoes` reads with
+		// whether a picker is open
 		subscriptions: ($) => [
-			pageKeys([
-				...($.model.picker === null
-					? [
-							...ISSUE_KEYS.map(({ key, field }) => ({
-								key,
-								message: IssuePageMessage.OpenedPicker({ key: field }),
-							})),
-							// out of Triage, as its bar offers them; on an issue not in Triage they do nothing
-							...TRIAGE_MOVES.map(({ key, move }) => ({
-								key,
-								message: IssuePageMessage.Triaged({ move }),
-							})),
-						]
-					: []),
-				{ key: "Escape", message: IssuePageMessage.PressedEscape({ focus: "page" }) },
-			]),
+			pageKeys(
+				ISSUE_PAGE_KEYS.flatMap(({ key, act }) =>
+					act._tag === "Escape"
+						? [{ key, message: IssuePageMessage.PressedEscape({ focus: "page" }) }]
+						: $.model.picker !== null
+							? []
+							: [
+									{
+										key,
+										message:
+											act._tag === "Field"
+												? IssuePageMessage.OpenedPicker({ key: act.field })
+												: IssuePageMessage.Triaged({ move: act.move }),
+									},
+								],
+				),
+			),
 			// a title typed in is saved when typing pauses, not only when its field is left
 			...Object.entries($.model.typing).flatMap(([id, { title }]) =>
 				title?._tag === "Typing"

@@ -1,7 +1,7 @@
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { AppShell, type ShellShortcut, ShowSidebarButton, SidebarButton } from "./AppShell.ts"
+import { AppShell, ShowSidebarButton, SidebarButton } from "./AppShell.ts"
 import { sx } from "./Sx.ts"
 import { shellTones } from "./appShell.stylex.ts"
 import { color, corner, density, elevation, font, motion, space, stroke, weight, typography } from "./tokens.stylex.ts"
@@ -241,8 +241,6 @@ export interface AppFrameOptions<M, Main, Panel, Top, Rail = never, Tabs = never
 	readonly status?: Status
 	/** keeps the frame's widths and the sidebar's state in this browser, under this key */
 	readonly storageKey?: string | undefined
-	/** the app's own shortcuts, listed under the frame's on ⌘/ */
-	readonly shortcuts?: ReadonlyArray<ShellShortcut> | undefined
 	/**
 	 * the sidebar's id, when every page draws its button in its own header (PageBar's `sidebarId`): a
 	 * phone then gets no row of its own for the button
@@ -296,7 +294,6 @@ export const AppFrame = <
 			label: t(h, "appFrame.nameNavigation", { name: app.name }), title: app.name, agentId: options.agentId, panelOpen: panel?.open === true, panelLabel: panel?.label ?? "Panel",
 			...(options.mainLabel === undefined ? {} : { mainLabel: options.mainLabel }),
 			...(options.storageKey === undefined ? {} : { storageKey: options.storageKey }),
-			...(options.shortcuts === undefined ? {} : { shortcuts: options.shortcuts }),
 			...(panel?.header === false ? { panelHeader: false } : {}),
 			...(options.sidebarId === undefined ? {} : { sidebarId: options.sidebarId, headerToggle: true }),
 		},

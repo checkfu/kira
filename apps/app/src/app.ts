@@ -1,5 +1,4 @@
 import { LIST_ROW } from "./Density.ts"
-import { DESIGN_KEYS } from "./design/Keys.ts"
 import * as stylex from "@stylexjs/stylex"
 import type { Html } from "effect/ui/html"
 import { createApp } from "./ui/uicontext/components/app/createApp.ts"
@@ -162,7 +161,6 @@ const ISSUE_PAGES: ReadonlySet<string> = new Set([
 	"ProjectIssues",
 ])
 
-/** Which keys ? lists on a page: an open canvas's, the issues', or what works anywhere. */
 /** The issue whose page is open, by its number; none on any other page. */
 const openIssueNumber = (route: typeof AppRoute.Type): number | null =>
 	route._tag === "Issue" ||
@@ -172,18 +170,21 @@ const openIssueNumber = (route: typeof AppRoute.Type): number | null =>
 		? (numberOfKey(route.params.key) ?? null)
 		: null
 
+/** Which keys ? lists on a page: an open canvas's, the issues', a doc's, or what works anywhere. */
 const sheetOf = (tag: (typeof AppRoute.Type)["_tag"]) =>
-	tag === "Whiteboard"
-		? "whiteboard"
-		: tag === "Design"
-			? "design"
-			: ISSUE_PAGES.has(tag)
-				? "issues"
-				: tag === "Inbox" || tag === "InboxFilter" || tag === "InboxNotice"
-					? "inbox"
-					: tag === "Table"
-						? "table"
-						: tag
+	tag === "Doc"
+		? "doc"
+		: tag === "Whiteboard"
+			? "whiteboard"
+			: tag === "Design"
+				? "design"
+				: ISSUE_PAGES.has(tag)
+					? "issues"
+					: tag === "Inbox" || tag === "InboxFilter" || tag === "InboxNotice"
+						? "inbox"
+						: tag === "Table"
+							? "table"
+							: tag
 
 /** The section every page is in. A new route is given one here, or this doesn't compile. */
 const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
@@ -690,8 +691,6 @@ export const app = createApp({
 										panelLabel: "Notice",
 										panelHeader: false,
 										panelWidth: 640,
-										// ⌘/ lists the keys of the section shown under the frame's own
-										shortcuts: section === "designs" ? DESIGN_KEYS : undefined,
 									},
 									onEmit: {},
 									slots: {

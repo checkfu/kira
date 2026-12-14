@@ -159,12 +159,23 @@ export const descriptionFailed = (reason: string) => `Couldn't save the descript
 
 const FieldRef = Html.ref("DescriptionOn.field", "textarea")
 
-/** The mark keys of the field: Mod+B bold, Mod+I italic, Mod+K a link. */
-const markKeys = HtmlKeyboard.shortcuts([
-	{ key: "b", mod: true, whileTyping: true, message: "bold" },
-	{ key: "i", mod: true, whileTyping: true, message: "italic" },
-	{ key: "k", mod: true, whileTyping: true, message: "link" },
-])
+/**
+ * The mark keys of the field, as one table: the field binds each row and the keys sheet lists it.
+ * The field claims the key, so ⌘B does not hide the sidebar here and ⌘K does not open Search.
+ */
+export const DESCRIPTION_MARKS = [
+	{ key: "b", mark: "bold", does: "Bold" },
+	{ key: "i", mark: "italic", does: "Italic" },
+	{
+		key: "k",
+		mark: "link",
+		does: "Make a link of the words picked, or an empty one; Search stays closed",
+	},
+] as const
+
+const markKeys = HtmlKeyboard.shortcuts(
+	DESCRIPTION_MARKS.map(({ key, mark }) => ({ key, mod: true, whileTyping: true, message: mark })),
+)
 
 /** The write of a record's description, from the one the reader saw to what they typed. */
 const write = (home: DescribedRecord, was: string, to: string) => {
