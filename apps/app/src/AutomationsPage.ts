@@ -92,6 +92,12 @@ const FIELDS: ReadonlyArray<Property> = [
 
 const failing = (automation: Automation) => standing(automation)._tag === "Failing"
 
+/** Turned on, failing or not: what the sidebar's On lists. */
+const isOn = (automation: Automation) => {
+	const now = standing(automation)._tag
+	return now === "On" || now === "Failing"
+}
+
 /** Failing ones first, then the rest as the board lists them: newest first. */
 const failingFirst = (automations: ReadonlyArray<Automation>) => [
 	...automations.filter(failing),
@@ -140,11 +146,14 @@ const AutomationsMessage = UiSchema.TaggedEnum({
 	Went: {},
 })
 
-/** The automations, newest first. */
+/** The automations, newest first; with `on`, only the turned-on ones. */
 export const AutomationsPage = Html.component({
 	name: "AutomationsPage",
 	reads: { locale: localeSource, now: nowSource },
-	props: Schema.Struct({}),
+	props: Schema.Struct({
+		/** from the address (`?state=on`): only the automations that are turned on */
+		on: Schema.optional(Schema.Boolean),
+	}),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: AutomationsMessage,
 	queries: {
@@ -177,6 +186,8 @@ export const AutomationsPage = Html.component({
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const now = nowOf(h)
 		const botName = (id: string) => actorName(actors, { by: id, kind: "agent" })
+		const on = h.props.on === true
+		const all = AsyncResult.getOrElse(h.queries.automations, () => [])
 		return Page(
 			h,
 			{
@@ -195,9 +206,8 @@ export const AutomationsPage = Html.component({
 						rowHeight: LIST_ROW,
 						label: "Automations",
 						heads: "Automation",
-						records: failingFirst(AsyncResult.getOrElse(h.queries.automations, () => [])).map(
-							(automation) =>
-								itemOf(automation, glanceValues(glances.get(automation.id), botName, now)),
+						records: failingFirst(on ? all.filter(isOn) : all).map((automation) =>
+							itemOf(automation, glanceValues(glances.get(automation.id), botName, now)),
 						),
 						loading: AsyncResult.isInitial(h.queries.automations),
 						fields: FIELDS,
@@ -215,11 +225,17 @@ export const AutomationsPage = Html.component({
 						noun: { one: "automation", other: "automations" },
 						empty: failed
 							? { title: "Couldn't load the automations", hint: NOT_LOADED, art: "statuses" }
-							: {
-									title: "No automations yet",
-									hint: "An automation is a trigger and steps: a schedule, a webhook or something in Kira starts a run, and its bot does the rest. Start one with New automation.",
-									art: "statuses",
-								},
+							: on && all.length > 0
+								? {
+										title: "No automation is on",
+										hint: "One runs once it is turned on, from its own page.",
+										art: "statuses",
+									}
+								: {
+										title: "No automations yet",
+										hint: "An automation is a trigger and steps: a schedule, a webhook or something in Kira starts a run, and its bot does the rest. Start one with New automation.",
+										art: "statuses",
+									},
 					},
 					slots: {
 						empty: failed

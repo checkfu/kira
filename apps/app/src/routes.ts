@@ -67,7 +67,10 @@ export const AppRoute = Route.union(
 			params: { id: Schema.String },
 			search: { layout: Schema.optional(Schema.Literals(["grid", "board"])) },
 		}),
-		Automations: Route.make("/automations"),
+		// `?state=on` is the turned-on ones: the sidebar's On
+		Automations: Route.make("/automations", {
+			search: { state: Schema.optional(Schema.Literals(["on"])) },
+		}),
 		AutomationRuns: Route.make("/automations/runs"),
 		AutomationNew: Route.make("/automations/new"),
 		Automation: Route.make("/automation/:id", { params: { id: Schema.String } }),
@@ -208,6 +211,9 @@ export const errorsHref = () => AppRoute.print(AppRoute.Errors())
 export const deploysHref = () => AppRoute.print(AppRoute.Deploys())
 export const dashboardsHref = () => AppRoute.print(AppRoute.Dashboards())
 export const automationsHref = () => AppRoute.print(AppRoute.Automations())
+/** The automations that are turned on, failing or not. */
+export const automationsOnHref = () =>
+	AppRoute.print(AppRoute.Automations({ search: { state: "on" } }))
 export const automationRunsHref = () => AppRoute.print(AppRoute.AutomationRuns())
 export const automationNewHref = () => AppRoute.print(AppRoute.AutomationNew())
 export const automationHref = (id: string) =>
