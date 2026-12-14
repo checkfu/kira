@@ -33,6 +33,8 @@ const Stored = Schema.Struct({ id: Schema.String, name: Schema.String, type: Sch
 
 const DescriptionMessage = UiSchema.TaggedEnum({
 	Began: {},
+	/** the page sent the reader here from its title: the field opens with the caret at its start */
+	Started: {},
 	Typed: { text: Schema.String, caret: Schema.NullOr(Schema.Int) },
 	MovedCaret: { caret: Schema.NullOr(Schema.Int) },
 	Left: {},
@@ -104,6 +106,11 @@ export const DescriptionOn = Html.component({
 		text: Schema.String,
 		/** in a row of small controls: the text is a line of its own, the files one control until there are some */
 		quiet: Schema.optional(Schema.Boolean),
+		/**
+		 * How many times the page has sent the reader here from its title (Enter there). Each one
+		 * opens the description with the caret at its start.
+		 */
+		starts: Schema.optional(Schema.Int),
 	}),
 	model: Schema.Struct({ mode: Mode }),
 	message: DescriptionMessage,
@@ -116,8 +123,17 @@ export const DescriptionOn = Html.component({
 	},
 }).make({
 	init: () => ({ mode: VIEWING }),
+	onPropsChange: (props, previous) =>
+		(props.starts ?? 0) !== (previous.starts ?? 0) ? DescriptionMessage.Started() : undefined,
 	update: ($, message) =>
 		DescriptionMessage.match(message, {
+			Started: () =>
+				($.model.mode._tag === "Editing"
+					? $.evolve({})
+					: $.evolve({ mode: { _tag: "Editing", typed: null, caret: 0, from: $.props.text } })
+				)
+					.run(HtmlCommand.focus(Field, () => DescriptionMessage.Noop()))
+					.run(HtmlCommand.select(Field, () => DescriptionMessage.Noop(), { start: 0 })),
 			Began: () =>
 				$.model.mode._tag === "Editing"
 					? $.evolve({})

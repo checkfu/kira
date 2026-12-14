@@ -105,6 +105,8 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 	Left: {},
 	TypedTitle: { id: Schema.String, title: Schema.String },
 	ChangedTitle: { id: Schema.String, title: Schema.String },
+	/** Enter in the title: a title has one line, and the description is next */
+	EnteredTitle: {},
 	ChangedDescription: { id: Schema.String, description: Schema.String },
 	OpenedPicker: { key: PickerKey },
 	ClosedPicker: {},
@@ -199,6 +201,8 @@ export const IssuePage = Html.component({
 			}),
 		),
 		error: Schema.NullOr(Schema.String),
+		/** how many times Enter in the title has sent the reader on to the description */
+		starts: Schema.Int,
 	}),
 	message: IssuePageMessage,
 	queries: {
@@ -239,6 +243,7 @@ export const IssuePage = Html.component({
 			picker: closedPicker,
 			typing: {},
 			error: null,
+			starts: 0,
 		}),
 		// the issue's field keys, as in the list; not while a picker is open
 		subscriptions: ($) => [
@@ -297,6 +302,7 @@ export const IssuePage = Html.component({
 						? $.evolve({ typing: doneTyping(id, "title") })
 						: save(id, { title: line }).evolve({ typing: doneTyping(id, "title") })
 				},
+				EnteredTitle: () => $.evolve({ starts: (n) => n + 1 }),
 				ChangedDescription: ({ id, description }) =>
 					save(id, { description }).evolve({ typing: doneTyping(id, "description") }),
 				OpenedPicker: ({ key }) => $.evolve({ picker: openPicker(key) }),
@@ -516,6 +522,7 @@ const issueView = (
 	model: {
 		readonly picker: PickerState
 		readonly error: string | null
+		readonly starts: number
 		readonly typing: Readonly<
 			Record<
 				string,
@@ -574,7 +581,14 @@ const issueView = (
 				.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
 				.value(model.typing[issue.id]?.title ?? issue.title)
 				.on("input", ({ value }) => IssuePageMessage.TypedTitle({ id: issue.id, title: value }))
-				.on("change", ({ value }) => IssuePageMessage.ChangedTitle({ id: issue.id, title: value })),
+				.on("change", ({ value }) => IssuePageMessage.ChangedTitle({ id: issue.id, title: value }))
+				// Enter ends the title and goes on to the description; leaving the field keeps it
+				.on(
+					"keydown",
+					({ key, shift, composing }) =>
+						key === "Enter" && !shift && !composing ? IssuePageMessage.EnteredTitle() : undefined,
+					{ preventDefault: true },
+				),
 		],
 		main: [
 			// the description, then what is on the issue: each part a line of its own once it
@@ -582,7 +596,13 @@ const issueView = (
 			h.div.attrs(sx(quiet.row)).children(
 				DescriptionOn(h, {
 					key: `description:${issue.id}`,
-					props: { homeType: "issue", home: issue.id, text: issue.description, quiet: true },
+					props: {
+						homeType: "issue",
+						home: issue.id,
+						text: issue.description,
+						quiet: true,
+						starts: model.starts,
+					},
 					onEmit: ({ description }) =>
 						IssuePageMessage.ChangedDescription({ id: issue.id, description }),
 				}),
