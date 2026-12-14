@@ -8,6 +8,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ChatPage } from "../src/ChatPage.ts"
+import { ThreadsPage } from "../src/ThreadsPage.ts"
 import { ChatSidebar } from "../src/ChatSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { AppRoute } from "../src/routes.ts"
@@ -334,6 +335,32 @@ describe("a private channel's page", () => {
 				.expect(Locator.inside(start, HtmlLocator.role("img", { name: "Private" })))
 				.toExist()
 			yield* page.expect(Locator.text("# hiring")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	// SEEN: Threads named a private channel's thread "# hiring" where the sidebar shows its lock
+	it("Threads names a private channel's thread with its lock, as the sidebar does", async () => {
+		const { layer, board } = seeded()
+		board.messages.post(
+			{ id: "t1", homeType: "channel", home: OURS, body: "Who do we hire?" },
+			person(SAM, 4),
+			"t1",
+		)
+		board.messages.post(
+			{ id: "t2", homeType: "channel", home: OURS, body: "Ada", parent: "t1" },
+			person(BEA, 5),
+			"t2",
+		)
+		const TheThreads = staged("TheThreads", (h) => ThreadsPage(h, { key: "page", props: {} }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheThreads, {})
+			const thread = HtmlLocator.role("link", { name: /Who do we hire\?/u })
+			yield* page.expect(thread).toExist()
+			yield* page
+				.expect(Locator.inside(thread, HtmlLocator.role("img", { name: "Private" })))
+				.toExist()
+			yield* page.expect(Locator.inside(thread, Locator.text("# hiring"))).toBeAbsent()
+			yield* page.expect(Locator.inside(thread, Locator.text("hiring"))).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
