@@ -60,27 +60,42 @@ const Shell = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () => {
-								const route = routeAt(model.at)
-								return route?._tag === "InboxNotice"
-									? InboxSubject(h, {
-											key: `inbox-subject:${route.params.notice}`,
-											props: {
-												notice: route.params.notice,
-												shows: route.params.filter,
-												site: "https://kira.test",
-											},
-										})
-									: route?._tag === "Channel"
-										? ChatPage(h, {
-												key: `chat:${route.params.id}`,
-												props: { id: route.params.id, thread: route.search.thread ?? null },
-											})
-										: h.div
-							},
-						}),
+						// one screen at a time, as the address says; each under its own toasts, as a
+						// provider's view draws one page
+						h.div.children(
+							routeAt(model.at)?._tag === "InboxNotice" &&
+								ToastProvider(h, {
+									key: "toasts-inbox",
+									props: {},
+									view: () => {
+										const route = routeAt(model.at)
+										return route?._tag === "InboxNotice"
+											? InboxSubject(h, {
+													key: `inbox-subject:${route.params.notice}`,
+													props: {
+														notice: route.params.notice,
+														shows: route.params.filter,
+														site: "https://kira.test",
+													},
+												})
+											: h.div
+									},
+								}),
+							routeAt(model.at)?._tag === "Channel" &&
+								ToastProvider(h, {
+									key: "toasts-chat",
+									props: {},
+									view: () => {
+										const route = routeAt(model.at)
+										return route?._tag === "Channel"
+											? ChatPage(h, {
+													key: `chat:${route.params.id}`,
+													props: { id: route.params.id, thread: route.search.thread ?? null },
+												})
+											: h.div
+									},
+								}),
+						),
 				}),
 		}),
 })
