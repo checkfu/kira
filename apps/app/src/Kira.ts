@@ -88,6 +88,7 @@ export {
 	DownloadDoc,
 	ReadDocVersion,
 	DocEditsOf,
+	DocMentionsOf,
 	DocSuggestions,
 	AcceptHunk,
 	RejectHunk,

@@ -69,6 +69,27 @@ export const linksOwn = (markdown: string, link: (path: string) => string): stri
 	)
 }
 
+/** Where a doc opens in this app: the path a link to it keeps. */
+export const docPath = (id: string) => `/doc/${id}`
+
+/**
+ * Whether words name this app's page at `path` ("/doc/doc_a") whole: as a path, or at the end of a
+ * whole address; never the start of a longer path, nor the end of another one.
+ */
+export const namesPath = (words: string, path: string): boolean => {
+	for (let at = words.indexOf(path); at !== -1; at = words.indexOf(path, at + 1)) {
+		const before = words.slice(0, at)
+		const after = words.charAt(at + path.length)
+		if (
+			!/[\w-]/u.test(after) &&
+			(/(?:^|[^\w/#-])$/u.test(before) || /https?:\/\/[\w.:-]+$/u.test(before))
+		) {
+			return true
+		}
+	}
+	return false
+}
+
 /** A block's text as it was read, when one is given, with this app's addresses as paths again. */
 export const wasOwn = (
 	was: string | undefined,

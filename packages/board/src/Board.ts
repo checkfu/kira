@@ -70,6 +70,7 @@ import type { Backup } from "./Backup.ts"
 import { makeProjects, projectType, repoName } from "./Projects.ts"
 import { makeDesigns } from "./Designs.ts"
 import { makeWhiteboards } from "./Whiteboards.ts"
+import { docPath } from "./DocLinks.ts"
 import { docType, makeDocs } from "./Docs.ts"
 import { makeRecords, postedWith } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
@@ -829,6 +830,19 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				docs: docs.found(words).slice(0, take),
 				// what the reader may read: a direct conversation's only for its members
 				messages: messages.find(words, take, reader),
+			}
+		},
+
+		/**
+		 * Where a doc is linked from: the issues and docs whose text links to it, and the newest
+		 * fifty messages that do which the reader may read.
+		 */
+		mentionsOfDoc: (id: string, reader: string) => {
+			const path = docPath(id)
+			return {
+				issues: issues.linkingTo(path),
+				docs: docs.linkingTo(id),
+				messages: messages.naming(path, 50, reader),
 			}
 		},
 
