@@ -46,6 +46,7 @@ import { ProjectPage } from "./ProjectPage.ts"
 import { ProjectsPage } from "./ProjectsPage.ts"
 import { DocPage } from "./DocPage.ts"
 import { DesignPage } from "./design/DesignPage.ts"
+import { WhiteboardSaver } from "./whiteboard/Saver.ts"
 import { WhiteboardPage } from "./whiteboard/WhiteboardPage.ts"
 import { DocsPage } from "./DocsPage.ts"
 import { DocsSidebar } from "./DocsSidebar.ts"
@@ -730,7 +731,15 @@ export const app = createApp({
 								main: h.div.attrs(sx(styles.main)).children(
 									ForMembers(h, {
 										key: "members-page",
-										slots: { content: h.div.attrs(sx(styles.through)).children(page) },
+										slots: {
+											// a whiteboard's steps are sent from here, so leaving its page loses none
+											content: WhiteboardSaver(h, {
+												key: "whiteboard-saver",
+												open: route._tag === "Whiteboard" ? route.params.id : null,
+												style: styles.through,
+												children: page,
+											}),
+										},
 									}),
 									Welcome(h, { key: "welcome" }),
 								),
