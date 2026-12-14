@@ -42,7 +42,7 @@ import { placeBetween } from "@kira/board/Body"
 import { ownerOf } from "@kira/board/Instances"
 import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
-import { actionOf, ALIGN_KEYS, heardOnRow, textKeyOf, textStyled } from "./Keys.ts"
+import { actionOf, ALIGN_KEYS, heardOnRow, keysOf, textKeyOf, textStyled } from "./Keys.ts"
 import { LayerTold } from "@kira/board/Designs"
 import type { CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Subscription } from "effect/ui"
@@ -104,13 +104,13 @@ import {
 import type { Points } from "./Mode.ts"
 import { closed, openComment, opening, shown, Side, toggled } from "./Side.ts"
 import { FileMenu } from "./FileMenu.ts"
-import { panel, SidePanel } from "./SidePanel.ts"
+import { SidePanel } from "./SidePanel.ts"
 import { personColor } from "../PersonColor.ts"
 import { fontFaces, fromHtml } from "@kira/board/CanvasHtml"
 import { SAID_LIMIT } from "@kira/board/LiveLine"
 import type { Gesture } from "./Layers.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
-import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
+import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import {
 	ToolButton,
 	ToolIsland,
@@ -121,13 +121,8 @@ import type { IconName } from "../ui/uicontext/components/whiteboard/icons.ts"
 import { chrome } from "../ui/uicontext/components/whiteboard/chrome.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
-import {
-	Camera,
-	fitBounds,
-	stepZoom,
-	zoomAt,
-	zoomLabel,
-} from "../ui/uicontext/components/canvas/Camera.ts"
+import { Camera, fitBounds, stepZoom, zoomAt } from "../ui/uicontext/components/canvas/Camera.ts"
+import { ZoomControl } from "../ui/uicontext/components/canvas/Zoom.ts"
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { NotLoaded } from "../NotLoaded.ts"
@@ -1117,8 +1112,6 @@ const DesignPageMade = Html.component({
 					...framedOnView($.model.camera, $.model.framing, view.all, view, FIRST_VIEW),
 				}),
 			Pinned: ({ pins }) => $.evolve({ pins: [...pins] }),
-			// The selected layer, or with none everything on the page, brought to fill the stage.
-			ClickedFit: () => fit(selected === undefined),
 			// "Custom" changes nothing: the sizes stay as they are, to be typed over
 			// a screen's size may run past the page: the next measure brings the frame in
 			Screened: ({ width, height }) =>
@@ -1596,6 +1589,25 @@ const DesignPageMade = Html.component({
 			ScrolledWheel: (wheel) => $.evolve({ camera: scrolled($.model.camera, wheel) }),
 			Pinched: (pinch) => $.evolve({ camera: pinched($.model.camera, pinch) }),
 			ClickedZoom: ({ direction }) => zoom(direction),
+			// the zoom's menu does what its keys do; 50% and 200% are levels about the corner, as the steps
+			PickedZoom: ({ value }) => {
+				switch (value) {
+					case "in":
+						return zoom(1)
+					case "out":
+						return zoom(-1)
+					case "fit":
+						return fit(true)
+					case "selection":
+						return fit(false)
+					case "1":
+						return zoom(0)
+				}
+				const level = Number(value)
+				return Number.isFinite(level) && level > 0
+					? $.evolve({ camera: zoomAt($.model.camera, { x: 0, y: 0 }, level) })
+					: $.model
+			},
 			// as the toolbar offers them: a frame on a page; a text, rectangle or ellipse in a frame
 			// a tool's letter adds its layer wherever there is a page: into a frame, or in one of its own
 			PressedTool: ({ kind }) =>
@@ -2825,32 +2837,16 @@ const DesignPageMade = Html.component({
 										),
 								),
 							tools,
-							h.div.attrs({ role: "group", "aria-label": "Zoom", ...sx(styles.zoom) }).children(
-								Button(h, { size: "sm", emphasis: "ghost", iconOnly: true, style: styles.zoomStep })
-									.attrs({ "aria-label": "Zoom out" })
-									.on("click", DesignPageMessage.ClickedZoom({ direction: -1 }))
-									.children(FrameIcon(h, "minus")),
-								h.button
-									.attrs({
-										type: "button",
-										"aria-label": "Reset the view",
-										...sx(panel.row, styles.zoomLabel),
-									})
-									.on("click", DesignPageMessage.ClickedZoom({ direction: 0 }))
-									.children(zoomLabel(model.camera.zoom)),
-								Button(h, { size: "sm", emphasis: "ghost", iconOnly: true, style: styles.zoomStep })
-									.attrs({ "aria-label": "Zoom in" })
-									.on("click", DesignPageMessage.ClickedZoom({ direction: 1 }))
-									.children(FrameIcon(h, "plus")),
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({
-										title:
-											selected === undefined
-												? "Show everything on this page"
-												: "Show the selected layer",
-									})
-									.on("click", DesignPageMessage.ClickedFit())
-									.children("Fit"),
+							// the canvas kit's zoom: fit, the selection and 100% are in its level's menu
+							h.div.attrs(sx(styles.zoom)).children(
+								ZoomControl(h, {
+									zoom: model.camera.zoom,
+									selection: selected !== undefined,
+									actualSizeKey: keysOf("zoomReset"),
+									onZoomOut: DesignPageMessage.ClickedZoom({ direction: -1 }),
+									onZoomIn: DesignPageMessage.ClickedZoom({ direction: 1 }),
+									onPick: (value) => DesignPageMessage.PickedZoom({ value }),
+								}),
 							),
 						),
 						model.side._tag === "Comments"

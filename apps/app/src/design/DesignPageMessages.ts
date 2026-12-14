@@ -32,7 +32,7 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	...stageMessages,
 	PickedPage: { page: Schema.String },
 	PickedLayer: { layer: Schema.String, shift: Schema.Boolean },
-	ClickedZoom: { direction: Schema.Literals([1, -1, 0]) },
+	ClickedZoom: { direction: Schema.Literals([1, -1]) },
 	/** add a layer of this kind where the selection says */
 	ClickedAdd: { kind: Kind },
 	/** a drawing's stroke width set in the inspector */
@@ -102,8 +102,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	RenamedLayer: { layer: Schema.String, name: Schema.String },
 	/** a layer is shown or hidden, locked or unlocked: as it is now, turned over */
 	ToggledFlag: { layer: Schema.String, slot: Schema.Literals(["hidden", "locked"]) },
-	/** bring the selected layer, or everything on the page, to fill the stage */
-	ClickedFit: {},
+	/** an item of the zoom's menu: "in", "out", "fit", "selection", or a level such as "1" for 100% */
+	PickedZoom: { value: Schema.String },
 	Screened: { width: Schema.String, height: Schema.String },
 	/** delete the page shown, with what is on it */
 	RemovedPage: {},

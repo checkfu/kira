@@ -4,12 +4,12 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Queue, Schema, Stream } from "effect"
 import * as Agent from "../agent/Agent.ts"
-import { Menu } from "../Menu.ts"
 import { isTypingTarget } from "../PageKeys.ts"
 import { sx, visuallyHidden } from "../Sx.ts"
 import { color, corner, density, elevation, font, motion, space, weight, family, stroke, leading } from "../tokens.stylex.ts"
 import { touchArea } from "../touch.stylex.ts"
 import { boxToScreen, type Camera, gridSpacing, toScreen, toWorld, visibleBounds, zoomLabel } from "./Camera.ts"
+import { ZoomControl } from "./Zoom.ts"
 import { canvasColor } from "./canvas.stylex.ts"
 import { defaultInk, defaultSticky, inkOn, parseHex, toCss } from "./Color.ts"
 import { type Box, box, boxFromPoints, center, inkPath, intersects, type Point, round, union } from "./Geometry.ts"
@@ -713,37 +713,6 @@ const styles = stylex.create({
 		insetInlineEnd: { default: space.lg, "@container (max-width: 639px)": "auto" },
 		insetInlineStart: { default: "auto", "@container (max-width: 639px)": space.lg },
 		top: "auto",
-	},
-	zoom: {
-		display: "flex",
-		alignItems: "center",
-		height: density.control,
-		padding: space.xxs,
-		borderRadius: corner.control,
-		backgroundColor: color.overlay,
-		boxShadow: elevation.raised,
-		pointerEvents: "auto",
-	},
-	// the level keeps one width from 10% to 999%, so the buttons beside it stay under a pointer
-	// that presses them again and again
-	zoomLevel: { display: "flex", justifyContent: "center", minInlineSize: "4.5rem", fontVariantNumeric: "tabular-nums" },
-	// on a canvas as narrow as a phone the level's menu zooms, and fingers pinch: the steps go
-	zoomButton: {
-		display: { default: "grid", "@container (max-width: 560px)": "none" },
-		placeItems: "center",
-		width: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control },
-		height: { default: `calc(${density.control} - 4px)`, "@media (pointer: coarse)": density.control },
-		padding: 0,
-		borderWidth: 0,
-		borderRadius: corner.tag,
-		backgroundColor: { default: "transparent", "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover": color.hover } },
-		color: color.muted,
-		fontSize: font.base,
-		cursor: "pointer",
-		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
-		transitionProperty: "scale",
-		transitionDuration: motion.fast,
-		scale: { default: 1, ":active": motion.press },
 	},
 	minimap: {
 		display: { default: "block", "@container (max-width: 560px)": "none" },
@@ -1596,33 +1565,14 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 						}),
 						h.rect.key("view").attrs({ x: String((view.x - mini.x) * miniScale), y: String((view.y - mini.y) * miniScale), width: String(view.w * miniScale), height: String(view.h * miniScale), fill: "none", stroke: "currentColor", "stroke-width": "1.5", ...sx(overlayTone.selection) }),
 					),
-				h.div.key("zoom").attrs({ role: "group", "aria-label": t(h, "viewport.zoom"), ...sx(styles.zoom) }).children(
-					h.button.attrs({ type: "button", "aria-label": t(h, "viewport.zoomOut"), title: t(h, "viewport.zoomOut"), ...sx(styles.zoomButton) }).on("click", CanvasViewportMessage.ClickedZoomOut()).children("−"),
-					h.div.attrs(sx(styles.zoomLevel)).children(Menu(h, {
-						props: {
-							label: zoomLabel(camera.zoom),
-							emphasis: "ghost",
-							size: "sm",
-							align: "end",
-							entries: [
-								{ _tag: "Item", value: "in", label: t(h, "viewport.zoomIn"), shortcut: "mod+=" },
-								{ _tag: "Item", value: "out", label: t(h, "viewport.zoomOut"), shortcut: "mod+-" },
-								{ _tag: "Separator" },
-								{ _tag: "Item", value: "fit", label: t(h, "viewport.zoomToFit"), shortcut: "shift+1" },
-								{ _tag: "Item", value: "selection", label: t(h, "viewport.zoomToSelection"), shortcut: "shift+2", disabled: props.selection.length === 0 },
-								{ _tag: "Separator" },
-								{ _tag: "Item", value: "0.5", label: "50%" },
-								{ _tag: "Item", value: "1", label: "100%", shortcut: "shift+0" },
-								{ _tag: "Item", value: "2", label: "200%" },
-								...(props.gridChoice === true
-									? [{ _tag: "Separator" as const }, { _tag: "Item" as const, value: "grid", label: props.background === "plain" ? t(h, "viewport.showGrid") : t(h, "viewport.hideGrid"), shortcut: "mod+'" }]
-									: []),
-							],
-						},
-						onEmit: (event) => (event._tag === "RequestedPick" ? CanvasViewportMessage.PickedZoom({ value: event.value }) : undefined),
-					})),
-					h.button.attrs({ type: "button", "aria-label": t(h, "viewport.zoomIn"), title: t(h, "viewport.zoomIn"), ...sx(styles.zoomButton) }).on("click", CanvasViewportMessage.ClickedZoomIn()).children("+"),
-				),
+				ZoomControl(h, {
+					zoom: camera.zoom,
+					selection: props.selection.length > 0,
+					grid: props.gridChoice === true ? { shown: props.background !== "plain" } : undefined,
+					onZoomOut: CanvasViewportMessage.ClickedZoomOut(),
+					onZoomIn: CanvasViewportMessage.ClickedZoomIn(),
+					onPick: (value) => CanvasViewportMessage.PickedZoom({ value }),
+				}),
 			),
 			h.div.key("status").attrs({ role: "status", ...sx(visuallyHidden) }).children(announce),
 		))

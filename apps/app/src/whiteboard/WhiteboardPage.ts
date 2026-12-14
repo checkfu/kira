@@ -107,13 +107,7 @@ const styles = stylex.create({
 		borderInlineStartColor: color.line,
 	},
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
-	saving: {
-		color: color.muted,
-		fontSize: 12,
-		minWidth: 52,
-		marginInlineEnd: 8,
-		whiteSpace: "nowrap",
-	},
+	saving: { color: color.muted, fontSize: 12, whiteSpace: "nowrap" },
 	root: { position: "relative", display: "flex", flex: 1, minHeight: 0, height: "100%" },
 	notice: { position: "absolute", insetBlockEnd: 12, insetInlineEnd: 12, maxWidth: 360 },
 })
@@ -336,6 +330,12 @@ export const WhiteboardPage = Html.component({
 					{ label: file?.title ?? "Whiteboard" },
 				],
 				actions: [
+					// a step that has not reached the board yet: said, so nobody takes it for kept. First in
+					// the row, whose buttons sit at its end: the words grow away from them, so the row
+					// keeps no empty room for them while there is nothing to say, and nothing moves
+					h.span
+						.attrs({ role: "status", ...sx(styles.saving) })
+						.children(saving._tag === "Sending" ? "Saving…" : ""),
 					file !== undefined &&
 						FileMenu(h, {
 							key: `file:${file.id}`,
@@ -354,11 +354,6 @@ export const WhiteboardPage = Html.component({
 							},
 							onEmit: ({ value }) => WhiteboardPageMessage.PickedExport({ value }),
 						}),
-					// a step that has not reached the board yet: said, so nobody takes it for kept
-					// its room is kept while there is nothing to say, so the buttons beside it stay put
-					h.span
-						.attrs({ role: "status", ...sx(styles.saving) })
-						.children(saving._tag === "Sending" ? "Saving…" : ""),
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
 						.on("click", WhiteboardPageMessage.ClickedComments())

@@ -34,6 +34,7 @@ import { DESIGN_KEYS } from "../src/design/Keys.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { ariaShortcut } from "../src/ui/uicontext/components/Menu.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { CopyLayerPng, ExportLayer } from "../src/kira/Designs.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -2388,6 +2389,38 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text("75%")).toExist()
 			yield* page.keydown(canvas, "0", { meta: true })
 			yield* page.expect(Locator.text("100%")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// one zoom on every canvas: the kit's, whose level opens a menu; fitting is in it, not a button of its own
+	it("fits from the zoom level's menu, with no Fit button beside it", async () => {
+		const { layer } = seeded()
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		const zoom = HtmlLocator.role("group", { name: "Zoom" })
+		const level = (label: string) =>
+			Locator.inside(zoom, HtmlLocator.role("button", { name: label }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page
+				.expect(Locator.inside(zoom, HtmlLocator.role("button", { name: "Fit" })))
+				.toBeAbsent()
+			// the stage measured: everything on it fits at 100%
+			yield* page.mounted(Track, {
+				_tag: "Viewed",
+				width: 1000,
+				height: 800,
+				all: { x: 100, y: 100, width: 400, height: 300 },
+			})
+			yield* page.keydown(canvas, "=", { meta: true })
+			yield* page.click(level("150%"))
+			// the menu says the keys this canvas answers, as its keys sheet does: 100% is Mod+0 here
+			yield* page
+				.expect(HtmlLocator.role("menuitem", { name: "100%" }))
+				.toHaveAttribute("aria-keyshortcuts", ariaShortcut("mod+0"))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Zoom to fit" }))
+			yield* page.expect(level("100%")).toExist()
+			yield* page.expect(level("150%")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
