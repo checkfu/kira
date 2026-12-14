@@ -83,6 +83,26 @@ const words = (
 				? (names.get(value) ?? value)
 				: String(value)
 
+/**
+ * A row's name: its first live text field's words, or null while that holds nothing (or the
+ * table has no text field).
+ */
+export const rowName = (
+	row: { readonly cells: Readonly<Record<string, CellValue>> },
+	table: DataTable,
+	names: ReadonlyMap<string, string>,
+): string | null => {
+	const field = table.fields.find((each) => !each.retired && each.kind === "text")
+	return field === undefined ? null : words(row.cells[field.id], field, names)
+}
+
+/** The tab's title: the row's name, then its table's, so two rows of two tables tell apart. */
+export const rowTabTitle = (
+	row: { readonly cells: Readonly<Record<string, CellValue>> },
+	table: DataTable,
+	names: ReadonlyMap<string, string>,
+): string => `${rowName(row, table, names) || "Untitled"} · ${table.title}`
+
 /** Cells as a line of history holds them: the written cells only, and none from a line it can't read. */
 const cellsIn = (value: unknown): Readonly<Record<string, CellValue>> =>
 	typeof value === "string" ? Option.getOrElse(readCells(value), () => ({})) : {}
@@ -210,9 +230,11 @@ export const RowPage = Html.component({
 			},
 		})
 	},
-	head: ({ queries }) => [
-		Head.title(Option.getOrUndefined(AsyncResult.value(queries.row))?.table.title ?? "Row"),
-	],
+	head: ({ queries }) => {
+		const read = Option.getOrUndefined(AsyncResult.value(queries.row))
+		const names = new Map(peopleOf(queries.people).map((person) => [person.email, person.name]))
+		return [Head.title(read === undefined ? "Row" : rowTabTitle(read.row, read.table, names))]
+	},
 	view: (h, model) => {
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.row))
 		if (read === undefined && refusedAs(h.queries.row, "NotFound")) {
@@ -239,9 +261,7 @@ export const RowPage = Html.component({
 		const names = new Map(peopleOf(h.queries.people).map((person) => [person.email, person.name]))
 		const live = table.fields.filter((field) => !field.retired)
 		const titleField = live.find((field) => field.kind === "text")
-		const title =
-			(titleField === undefined ? null : words(row.cells[titleField.id], titleField, names)) ??
-			"Untitled row"
+		const title = rowName(row, table, names) || "Untitled row"
 		return Page(
 			h,
 			{

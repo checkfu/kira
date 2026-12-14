@@ -488,7 +488,7 @@ export const BotChatPage = Html.component({
 		},
 		head: ($) => {
 			const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
-			return [Head.title(chat === undefined ? "Chat" : chat.title)]
+			return [Head.title(chat?.title.trim() || "Chat")]
 		},
 		view: (h, model) => {
 			const chat = Option.getOrUndefined(AsyncResult.value(h.queries.chat))

@@ -1097,7 +1097,7 @@ export const AutomationPage = Html.component({
 		Head.title(
 			Option.match(AsyncResult.value(h.queries.detail), {
 				onNone: () => "Automation",
-				onSome: ({ automation }) => automation.title,
+				onSome: ({ automation }) => automation.title.trim() || "Automation",
 			}),
 		),
 	],
