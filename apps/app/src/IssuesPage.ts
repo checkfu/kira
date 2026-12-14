@@ -89,6 +89,7 @@ import {
 } from "./Kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
+import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 
 export const IssuesPageMessage = UiSchema.TaggedEnum({
@@ -134,6 +135,36 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChoseOrdering: { value: Schema.String },
 	Went: {},
 })
+
+/**
+ * What to say of the last change made to several issues at once, when the board refused any of
+ * it: how many were not changed, and why. Null when the last thing done was not such a change,
+ * is still on its way, or was all kept. The list says a refusal of an edit made in it; a change
+ * from the actions is not the list's, so the page says it.
+ */
+export const bulkRefusal = (outcomes: ReadonlyArray<Outcome>): string | null => {
+	const batch = /^bulk:.*:(\d+)$/u.exec(outcomes.at(-1)?.request ?? "")?.[1]
+	if (batch === undefined) {
+		return null
+	}
+	const made = outcomes.filter((outcome) =>
+		new RegExp(`^bulk:.*:${batch}$`, "u").test(outcome.request),
+	)
+	const refusedOnes = made.flatMap((outcome) =>
+		outcome._tag === "Refused" ? [outcome.reason] : [],
+	)
+	const first = refusedOnes[0]
+	if (first === undefined || made.some((outcome) => outcome._tag === "Pending")) {
+		return null
+	}
+	const count =
+		made.length === 1
+			? "This issue was not changed."
+			: `${refusedOnes.length} of ${made.length} issues were not changed.`
+	return refusedOnes.every((reason) => reason === first)
+		? `${count} ${first}`
+		: `${count} The first: ${first}`
+}
 
 /** How long a row the page just added stays tinted before it fades back. */
 const FRESH_FOR = "2 seconds"
@@ -702,6 +733,8 @@ const IssuesPageShown = Html.component({
 							},
 						})
 				: h.div.attrs(sx(styles.list)).children(
+						bulkRefusal(model.outcomes) !== null &&
+							InlineNotice(h, { tone: "danger", text: bulkRefusal(model.outcomes) ?? "" }),
 						RecordList(h, {
 							props: {
 								pageKeys: true,
