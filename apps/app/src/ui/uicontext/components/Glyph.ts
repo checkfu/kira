@@ -42,31 +42,12 @@ const styles = stylex.create({
 	dnd: { backgroundColor: color.danger },
 	offline: { backgroundColor: color.overlay, boxShadow: `inset 0 0 0 1.5px ${color.lineStrong}, 0 0 0 2px ${color.overlay}` },
 	swatch: { flexShrink: 0, width: 8, height: 8, margin: 3, borderRadius: corner.pill },
+	/** a face beside a name, large enough that its shape and eyes read: a pill is half as tall as wide */
+	persona: { width: 24, height: 24, marginBlock: -2 },
 	/** an icon in its color's tile */
 	tile: { flexShrink: 0, display: "inline-grid", placeItems: "center", width: 20, height: 20, borderRadius: corner.control },
 	tileIcon: { color: "inherit" },
 	tileTint: (tint: string) => ({ color: tint, backgroundColor: `color-mix(in srgb, ${tint} 12%, transparent)` }),
-	/** a switch's track and its knob, at the start when off and the end when on */
-	track: {
-		flexShrink: 0,
-		position: "relative",
-		boxSizing: "border-box",
-		width: 22,
-		height: 12,
-		borderRadius: corner.pill,
-		backgroundColor: color.lineStrong,
-	},
-	trackOn: (on: string) => ({ backgroundColor: on }),
-	knob: {
-		position: "absolute",
-		top: 2,
-		insetInlineStart: 2,
-		width: 8,
-		height: 8,
-		borderRadius: corner.pill,
-		backgroundColor: color.panel,
-	},
-	knobOn: { insetInlineStart: 12 },
 	text: { flexShrink: 0, width: 14, textAlign: "center", fontSize: font.sm, color: color.faint },
 	mark: {
 		display: "inline-flex",
@@ -286,11 +267,8 @@ export const GlyphView = <M>(h: Html.H<M>, glyph: Glyph, size = 16) =>
 				: glyph._tag === "Swatch"
 					? h.span.attrs(sx(styles.swatch, styles.swatchColor(glyph.color)))
 					: glyph._tag === "Face"
-						? PersonaAvatar(h, { persona: glyph.persona, size: "xs" })
-						: glyph._tag === "Switch"
-							? h.span.attrs({ "aria-hidden": "true", ...sx(styles.track, glyph.on && styles.trackOn(glyph.color ?? color.success)) })
-								.children(h.span.attrs(sx(styles.knob, glyph.on && styles.knobOn)))
-							: glyph.icon !== undefined
+						? PersonaAvatar(h, { persona: glyph.persona, style: styles.persona })
+						: glyph.icon !== undefined
 								? TextIcon(h, glyph.icon, glyph.tint)
 								: h.span.attrs(sx(styles.text)).children(glyph.text)
 
