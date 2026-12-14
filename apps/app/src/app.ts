@@ -655,7 +655,10 @@ export const app = createApp({
 							},
 							onEmit: {},
 							slots: {
-								rail: h.div.attrs(sx(styles.rail)).children(
+								// On a phone the rail is the bar along the bottom, where a notice also shows. The
+								// mark tells the notices to rise above it (they look for it only at the bottom of
+								// the screen, so the wide rail down the side moves nothing).
+								rail: h.div.attrs({ "data-toast-avoid": "", ...sx(styles.rail) }).children(
 									SECTIONS.map((to) =>
 										h.a
 											.key(to.id)
