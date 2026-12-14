@@ -1981,6 +1981,18 @@ describe("an automation that runs as someone else", () => {
 		)
 	})
 
+	it("archived, it is said so, with no Restore for anyone else", async () => {
+		const { layer } = world((made) => {
+			bens(made)
+			made.automations.edit("a1", "archived", false, true, person(BEN, 6), "ar")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.expect(Locator.text(ARCHIVED_SAYS)).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Restore" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("is the page it always was to the person it runs as", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
