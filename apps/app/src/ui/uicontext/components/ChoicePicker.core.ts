@@ -11,6 +11,8 @@ export interface ChoicePickerItem {
 	/** the current choice: a ✓, or a ticked box in a field that holds several */
 	readonly checked?: boolean | undefined
 	readonly glyph?: Glyph | undefined
+	/** dim words after the label that tell like-named choices apart: "3d ago"; none by default */
+	readonly hint?: string | undefined
 	/** the row that adds the typed name as a new choice: `label` is the name, `create` its lead-in */
 	readonly create?: string | undefined
 }

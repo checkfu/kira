@@ -30,6 +30,8 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { ConfirmDialog, Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
+import { ago } from "../Dates.ts"
+import { nowOf, nowSource } from "../Now.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -293,17 +295,19 @@ export const withinOf = (docs: ReadonlyArray<DocListed>, id: string): ReadonlySe
 /**
  * Where a doc can be moved: under any doc of words outside it, or to the top. Where it sits now
  * is an option too, listed or not (an issue it is on, or the docs not read yet), so the picker
- * names it.
+ * names it. Each doc says, dim beside its title, when it last changed (`clock` is the shell's
+ * shared time): what tells one "Untitled" from the next.
  */
 export const parentField = (
 	docs: ReadonlyArray<DocListed>,
 	id: string,
 	now: { readonly home: string; readonly label: string } | null,
+	clock: number | null,
 ): Property => {
 	const within = withinOf(docs, id)
 	const listed = docs.flatMap((doc) =>
 		doc.kind === "doc" && !doc.archived && !within.has(doc.id)
-			? [{ value: `doc:${doc.id}`, label: doc.title }]
+			? [{ value: `doc:${doc.id}`, label: doc.title, hint: ago(doc.updatedAt, clock) }]
 			: [],
 	)
 	const here =
@@ -321,7 +325,8 @@ export const parentField = (
 
 export const Details = Html.component({
 	name: "DocDetails",
-	reads: { locale: localeSource },
+	// the shell's clock: the Parent picker says when each doc last changed
+	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({
 		id: Schema.String,
 		/** the digest of the text the doc has now: every kept version but this one is earlier */
@@ -581,6 +586,7 @@ export const Details = Html.component({
 				props.home === null || props.under === null
 					? null
 					: { home: props.home, label: props.under.label },
+				nowOf(h),
 			),
 			value: props.home ?? "",
 			empty: "No parent",

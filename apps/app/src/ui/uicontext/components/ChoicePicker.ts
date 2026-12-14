@@ -107,6 +107,8 @@ const styles = stylex.create({
 	glyph: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, flexShrink: 0 },
 	text: { flexGrow: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	check: { width: 14, flexShrink: 0, textAlign: "center", color: color.fg, fontSize: font.sm },
+	// dim words after the label that tell like-named choices apart
+	hint: { flexShrink: 0, color: color.faint, fontSize: font.xs, whiteSpace: "nowrap" },
 	digit: { width: 12, flexShrink: 0, textAlign: "end", color: color.faint, fontSize: font.xs, fontVariantNumeric: "tabular-nums" },
 	// a choice in a field that holds several: a box, filled when the record has it
 	box: {
@@ -164,6 +166,7 @@ export const choicePickerStyle = { popup: styles.popup } as const
 export const ChoicePicker = <M>(h: Html.H<M>, menu: KitMenuParts<M>, options: ChoicePickerOptions) => {
 	const digits = choiceDigits(options.items, options.none)
 	const mark = (glyph: Glyph | undefined) => glyph !== undefined && h.span.attrs({ "aria-hidden": "true", ...sx(styles.glyph) }).children(GlyphView(h, glyph))
+	const hint = (words: string | undefined) => words !== undefined && words !== "" && h.span.attrs(sx(styles.hint)).children(words)
 	const digit = (value: string) => h.span.attrs({ "aria-hidden": "true", ...sx(styles.digit) }).children(digits.get(value) ?? "")
 	return [
 		h.div.attrs(sx(styles.search)).onMount(EnterAddsChoice({})).children(
@@ -195,6 +198,7 @@ export const ChoicePicker = <M>(h: Html.H<M>, menu: KitMenuParts<M>, options: Ch
 								h.span.attrs({ "aria-hidden": "true", ...sx(styles.box, item.checked === true && styles.boxOn) }).children("✓"),
 								mark(item.glyph),
 								h.span.attrs(sx(styles.text)).children(item.label),
+								hint(item.hint),
 								digit(item.value),
 							)
 					: menu
@@ -203,6 +207,7 @@ export const ChoicePicker = <M>(h: Html.H<M>, menu: KitMenuParts<M>, options: Ch
 							.children(
 								mark(item.glyph),
 								h.span.attrs(sx(styles.text)).children(item.label),
+								hint(item.hint),
 								h.span.attrs({ "aria-hidden": "true", ...sx(styles.check) }).children(item.checked === true ? "✓" : ""),
 								digit(item.value),
 							),
