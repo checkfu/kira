@@ -18,6 +18,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import {
+	anyChosen,
 	Chosen,
 	FilterBar,
 	FilterField,
@@ -91,6 +92,7 @@ import {
 } from "./Kira.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
+import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
@@ -133,6 +135,8 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	TypedFilter: { query: Schema.String },
 	PickedFilter: { value: Schema.String },
 	RemovedFilter: { field: FilterField },
+	/** every filter taken off at once: the way back from a list they leave empty */
+	ClearedFilters: {},
 	ChoseLayout: { layout: Schema.Literals(["list", "board"]) },
 	ChoseGrouping: { value: Schema.String },
 	ChoseOrdering: { value: Schema.String },
@@ -230,7 +234,16 @@ const EMPTY = {
 		title: "Nothing to triage",
 		hint: "Issues filed by a bot you don't trust wait here for a yes or a no.",
 	},
+	/** any list, saved view or not, once a filter leaves nothing: the way back is Clear filters */
+	filtered: { title: "No issues match these filters." },
 } as const
+
+/**
+ * Which words an empty list says: a filter that leaves nothing says so, whatever the list;
+ * otherwise the list's own words, and the first-run ones only on a list with nothing to narrow.
+ */
+const emptyOf = (list: IssueList, project: string | null, chosen: Chosen) =>
+	anyChosen(chosen) ? "filtered" : project === null ? list : "project"
 
 const TITLES: Record<IssueList, string> = { all: "Issues", mine: "My issues", triage: "Triage" }
 
@@ -438,6 +451,8 @@ const IssuesPageShown = Html.component({
 				const chosen = { ...$.model.chosen, [field]: [] }
 				return $.evolve({ chosen }).run(addressed($.props.layout, chosen))
 			},
+			ClearedFilters: () =>
+				$.evolve({ chosen: nothingChosen }).run(addressed($.props.layout, nothingChosen)),
 			ChangedComposer: ({ open }) =>
 				$.evolve({
 					draft: (d) =>
@@ -629,6 +644,7 @@ const IssuesPageShown = Html.component({
 							: IssuesPageMessage.ChoseOrdering({ value }),
 			})
 		const issues = loadedIssues(h.queries.issues)
+		const empty = emptyOf(h.props.list, inProject, model.chosen)
 		return Page(
 			h,
 			{
@@ -823,17 +839,22 @@ const IssuesPageShown = Html.component({
 								noun: { one: "issue", other: "issues" },
 								empty: readFailed(h.queries.issues)
 									? { title: "Couldn't load the issues", hint: NOT_LOADED, art: "statuses" }
-									: {
-											...EMPTY[inProject === null ? h.props.list : "project"],
-											art: "statuses",
-										},
+									: { ...EMPTY[empty], art: "statuses" },
 								fresh: model.fresh,
 								outcomes: model.outcomes,
 							},
 							slots: {
 								empty: readFailed(h.queries.issues)
 									? NotLoaded(h, { key: "not-loaded", props: { what: "the issues" } })
-									: null,
+									: empty === "filtered"
+										? EmptyState(h, {
+												title: EMPTY.filtered.title,
+												density: "compact",
+												actions: Button(h, { size: "sm" })
+													.on("click", IssuesPageMessage.ClearedFilters())
+													.children("Clear filters"),
+											})
+										: null,
 							},
 							onEmit: only({
 								RequestedEdit: (edit) => IssuesPageMessage.RequestedEdit(edit),
