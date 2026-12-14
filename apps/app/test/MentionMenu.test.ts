@@ -3,11 +3,13 @@ import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
-import { HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { DocPage } from "../src/DocPage.ts"
+import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
+import { ThreadPanel } from "../src/ThreadPanel.ts"
 import { AttachEditor } from "../src/ui/uicontext/components/EditorMount.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -35,6 +37,36 @@ const TheDoc = Html.component({
 							props: {},
 							view: () =>
 								DocPage(h, { key: "page", props: { id: "doc_a", site: "https://kira.test" } }),
+						}),
+				}),
+		}),
+})
+
+/** A channel's thread as the shell draws it, beside what listens for the pulse. */
+const TheChannel = Html.component({
+	name: "TheChannel",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								h.div.children(
+									LiveIssues(h, { key: "live" }),
+									ThreadPanel(h, {
+										key: "thread",
+										props: { homeType: "channel", home: "c1", archived: false },
+									}),
+								),
 						}),
 				}),
 		}),
@@ -74,5 +106,27 @@ describe("the @ menu in a doc", () => {
 			yield* page.expect(Locator.text("dee@example.com")).toExist()
 			yield* page.expect(Locator.text("dee@elsewhere.example")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
+
+describe("the @ menu in a message", () => {
+	// SEEN: one person's app, connected four times, was offered four times: "… 2", "… 3", "… 4"
+	it("offers a person's app once, however many times they connected it", async () => {
+		const { layer } = world((board) => {
+			board.bots.connect(`agent_${"a".repeat(32)}`, "Claude Code", person(BEA, 2))
+			board.bots.connect(`agent_${"b".repeat(32)}`, "Claude Code", person(BEA, 3))
+			board.bots.connect(`agent_${"c".repeat(32)}`, "Claude Code", person(BEA, 4))
+			board.bots.connect(`agent_${"d".repeat(32)}`, "Codex", person(BEA, 5))
+			board.channels.create({ id: "c1", title: "general" }, person(BEA, 6), "c1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChannel, {})
+			const box = HtmlLocator.role("combobox", { name: "Message the channel" })
+			yield* page.type(box, "@")
+			yield* page.expect(Locator.text("Codex · Bea's")).toExist()
+			yield* page.expect(Locator.text("Claude Code · Bea's")).toHaveCount(1)
+			yield* page.expect(Locator.text("Claude Code · Bea's 2")).toBeAbsent()
+			yield* page.expect(Locator.text("Claude Code · Bea's 3")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
