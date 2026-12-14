@@ -49,6 +49,33 @@ describe("C, from any page", () => {
 		)
 	})
 
+	// SEEN: Enter in the title filed the issue at once, with no description, and the description
+	// typed next went to the list behind as shortcut keys. One rule with an issue's own page
+	it("Enter in the title goes on to the description, and Cmd+Enter files from there", async () => {
+		const { layer, board } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(null), {})
+			yield* page.press("c")
+			const title = HtmlLocator.label("Issue title")
+			const description = HtmlLocator.label("Description")
+			yield* page.type(title, "Fix the login")
+			yield* page.keydown(title, "Enter")
+			yield* TestHost.settle
+			// nothing is filed yet, and the caret is in the description
+			assert.isUndefined(board.issues.byNumber(1))
+			yield* page.expect(description).toBeFocused()
+			yield* page.type(description, "It fails on a slow line")
+			yield* page.keydown(description, "Enter", { meta: true })
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			[board.issues.byNumber(1)?.title, board.issues.byNumber(1)?.description],
+			["Fix the login", "It fails on a slow line"],
+		)
+		// one issue, not two
+		assert.isUndefined(board.issues.byNumber(2))
+	})
+
 	it("files it in the project that is open", async () => {
 		const { layer, board } = world((made) => {
 			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")

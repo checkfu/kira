@@ -1,4 +1,4 @@
-import type { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
@@ -114,10 +114,21 @@ export const newIssueOf = (draft: Writing) => ({
 	...(draft.labels.length === 0 ? {} : { labels: draft.labels }),
 })
 
+const DescriptionField = Html.ref("NewIssue.description", "textarea")
+
+/**
+ * Puts the caret in the form's description: what its owner runs when Enter is pressed in the
+ * title. One rule with an issue's own page: Enter goes on from the title to the description,
+ * and Cmd/Ctrl+Enter files from either field (the dialog's own key).
+ */
+export const toDescription = <M>(done: () => M) => HtmlCommand.focus(DescriptionField, done)
+
 export interface DraftMessages<M> {
 	readonly opened: (open: boolean) => M
 	readonly typedTitle: (title: string) => M
 	readonly typedDescription: (description: string) => M
+	/** Enter in the title: the description is next. The owner answers with `toDescription`. */
+	readonly enteredTitle: M
 	readonly openedPicker: (key: PickerKey) => M
 	readonly closedPicker: M
 	readonly typedQuery: (query: string) => M
@@ -234,8 +245,18 @@ export const NewIssueDialog = <M>(
 				})
 				.attrs({ readonly: saving ? "" : undefined })
 				.value(form.title)
-				.on("input", ({ value }) => messages.typedTitle(value)),
+				.on("input", ({ value }) => messages.typedTitle(value))
+				// Enter goes on to the description; it does not file (Cmd/Ctrl+Enter does, anywhere)
+				.on(
+					"keydown",
+					({ key, shift, composing, meta, ctrl }) =>
+						key === "Enter" && !shift && !composing && !meta && !ctrl
+							? messages.enteredTitle
+							: undefined,
+					{ preventDefault: true },
+				),
 			h.textarea
+				.ref(DescriptionField)
 				.attrs({
 					name: "description",
 					placeholder: "Add description…",
