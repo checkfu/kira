@@ -6,13 +6,8 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import {
-	AutomationPage,
-	causeWords,
-	cronWords,
-	stepWords,
-	triggerWords,
-} from "../src/AutomationPage.ts"
+import { AutomationPage, causeWords, stepWords, triggerWords } from "../src/AutomationPage.ts"
+import { cronWords } from "../src/ScheduleWords.ts"
 import { hookAddress } from "../src/kira/Automations.ts"
 import { AutomationsPage, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
 import { draftAsk, draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
@@ -444,6 +439,7 @@ describe("an automation's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Edit as text" }))
 			yield* page.type(HtmlLocator.label("First draft"), "not a definition")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* page.expect(Locator.text(refusal, { exact: false })).toExist()
@@ -452,6 +448,99 @@ describe("an automation's page", () => {
 			yield* page.expect(Locator.text(refusal, { exact: false })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Write a draft" })).toExist()
 			assert.strictEqual(board.automations.get("a1")?.latest, 0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("writes a first draft in the builder: an issue filed with a label, a step taking the one before's words", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(BEA, 2), "l1")
+			made.automations.create({ id: "a1", title: "Bug triage" }, person(BEA, 3), "a1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
+			yield* page.change(HtmlLocator.label("What starts it"), "event")
+			yield* page.change(HtmlLocator.label("Which change"), "created")
+			yield* page.click(HtmlLocator.role("button", { name: "Only if…" }))
+			// a label is picked by its name
+			yield* page.expect(HtmlLocator.role("option", { name: "Bug" })).toExist()
+			yield* page.change(HtmlLocator.label("Label for condition 1"), "l_bug")
+			yield* page.type(HtmlLocator.label("What its bot is asked"), "Say what this bug is about.")
+			yield* page.click(HtmlLocator.role("button", { name: "Add a step: Web request" }))
+			yield* page.change(HtmlLocator.label("web's method"), "POST")
+			yield* page.type(HtmlLocator.label("Address"), "https://hooks.example.com/bugs")
+			yield* page.click(
+				HtmlLocator.role("button", { name: "Put what the step before gave in web's body" }),
+			)
+			yield* page.type(HtmlLocator.label("Spends at most, in dollars"), "0.50")
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
+			assert.deepStrictEqual(board.automations.versions("a1")[0]?.definition, {
+				trigger: {
+					kind: "event",
+					on: "issue",
+					when: { kind: "created" },
+					conditions: [{ field: "labels", has: "l_bug" }],
+				},
+				start: "work",
+				steps: {
+					work: { kind: "agent", prompt: "Say what this bug is about.", next: "web" },
+					web: {
+						kind: "web",
+						method: "POST",
+						url: "https://hooks.example.com/bugs",
+						body: "{{nodes.work.output.text}}",
+						next: null,
+					},
+				},
+				bot: BOT,
+				budget: 50,
+			})
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says at which step the builder can't write a draft, and moves between it and text", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Edit as a new draft" }))
+			// the version's schedule, read back in words
+			yield* page.expect(Locator.text("Runs every weekday at 9:00.")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add a step: Wait" }))
+			yield* page.type(HtmlLocator.label("Seconds to wait"), "soon")
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* page
+				.expect(Locator.text("At wait: Say how many seconds it waits", { exact: false }))
+				.toExist()
+			yield* page.type(HtmlLocator.label("Seconds to wait"), "30")
+			// what the builder says, as text, saves as it was
+			yield* page.click(HtmlLocator.role("button", { name: "Edit as text" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeAbsent()
+			const saved = board.automations.versions("a1").find((each) => each.number === 2)?.definition
+			assert.deepStrictEqual(saved?.steps["wait"], { kind: "wait", seconds: 30, next: null })
+			assert.strictEqual(saved?.start, "summarize")
+			// written to branch, the builder can't show it, and says so
+			yield* page.click(HtmlLocator.role("button", { name: "Edit as a new draft" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Edit as text" }))
+			const branching = JSON.stringify({
+				...morning,
+				steps: {
+					...morning.steps,
+					summarize: { kind: "approve", message: "Go?", yes: "post", no: null },
+				},
+			})
+			yield* page.type(HtmlLocator.label("Draft from version 2"), branching)
+			yield* page.click(HtmlLocator.role("button", { name: "Edit in the builder" }))
+			yield* page
+				.expect(Locator.text("The builder can't show this one.", { exact: false }))
+				.toExist()
+			assert.strictEqual(board.automations.get("a1")?.latest, 2)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

@@ -835,7 +835,7 @@ const EVENT_TABLES: ReadonlyMap<string, string> = new Map([
  * here. SEEN: an issue's whole row led with original, status_before, archived_with, old_key,
  * counter and two ranks.
  */
-const EVENT_FIELDS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+export const EVENT_FIELDS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 	[
 		"issue",
 		new Set([
