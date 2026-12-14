@@ -1,4 +1,5 @@
 import type { BotTask, TaskRunState } from "@kira/board/BotTasks"
+import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -218,8 +219,8 @@ export const Tasks = Html.component({
 		prompt: Schema.String,
 		time: Schema.String,
 		days: Schema.String,
-		adding: Schema.Boolean,
-		error: Schema.NullOr(Schema.String),
+		/** the add on its way, or the last thing asked here that did not happen */
+		asked: Asked,
 		/** the task whose history is shown, if any */
 		open: Schema.NullOr(Schema.String),
 		/** the task whose removal is being asked about, if any */
@@ -232,8 +233,7 @@ export const Tasks = Html.component({
 		prompt: "",
 		time: "09:00",
 		days: "1-5",
-		adding: false,
-		error: null,
+		asked: IDLE,
 		open: null,
 		removing: null,
 	}),
@@ -244,9 +244,9 @@ export const Tasks = Html.component({
 			PickedTime: ({ value }) => $.evolve({ time: value }),
 			PickedDays: ({ value }) => $.evolve({ days: value }),
 			ClickedAdd: () =>
-				$.model.adding || $.model.prompt.trim() === ""
+				isBusy($.model.asked) || $.model.prompt.trim() === ""
 					? $.model
-					: $.evolve({ adding: true, error: null }).run(
+					: $.evolve({ asked: BUSY }).run(
 							AddBotTask.make({
 								bot: $.props.bot,
 								prompt: $.model.prompt.trim(),
@@ -256,10 +256,12 @@ export const Tasks = Html.component({
 						),
 			Added: ({ reason }) =>
 				reason === null
-					? $.evolve({ adding: false, prompt: "" })
-					: $.evolve({ adding: false, error: reason }),
+					? $.evolve({ asked: IDLE, prompt: "" })
+					: $.evolve({ asked: ended(reason) }),
 			ClickedPause: ({ id, paused }) =>
-				$.evolve({ error: null }).run(EditBotTask.make({ id, edit: { paused } }).pipe(settled)),
+				$.evolve({ asked: withoutFailure($.model.asked) }).run(
+					EditBotTask.make({ id, edit: { paused } }).pipe(settled),
+				),
 			// asked first: a task removed is gone for good
 			ClickedRemove: ({ id }) => $.evolve({ removing: id }),
 			CanceledRemove: () => $.evolve({ removing: null }),
@@ -267,16 +269,22 @@ export const Tasks = Html.component({
 				const id = $.model.removing
 				return id === null
 					? $.model
-					: $.evolve({ removing: null, error: null }).run(RemoveBotTask.make({ id }).pipe(settled))
+					: $.evolve({ removing: null, asked: withoutFailure($.model.asked) }).run(
+							RemoveBotTask.make({ id }).pipe(settled),
+						)
 			},
 			// its history opens with it, so the run just asked for is seen starting
 			ClickedRun: ({ id }) =>
-				$.evolve({ error: null, open: id }).run(RunBotTask.make({ id }).pipe(settled)),
+				$.evolve({ asked: withoutFailure($.model.asked), open: id }).run(
+					RunBotTask.make({ id }).pipe(settled),
+				),
 			ClickedHistory: ({ id }) => $.evolve({ open: (open) => (open === id ? null : id) }),
-			Settled: ({ reason }) => $.evolve({ error: reason }),
+			// a failure is said; a thing that happened takes down none but its own
+			Settled: ({ reason }) => (reason === null ? $.model : $.evolve({ asked: ended(reason) })),
 		})
 	},
 	view: (h, model) => {
+		const failed = failureOf(model.asked)
 		const tasks: ReadonlyArray<BotTask> = Option.getOrElse(
 			AsyncResult.value(h.queries.tasks),
 			() => [],
@@ -335,7 +343,7 @@ export const Tasks = Html.component({
 								),
 						),
 					),
-			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 			ConfirmDialog(h, {
 				key: "remove-task",
 				open: model.removing !== null,
@@ -386,9 +394,9 @@ export const Tasks = Html.component({
 							Button(h, { size: "sm" })
 								.attrs({
 									type: "submit",
-									disabled: model.adding || model.prompt.trim() === "" ? "" : undefined,
+									disabled: isBusy(model.asked) || model.prompt.trim() === "" ? "" : undefined,
 								})
-								.children(model.adding ? "Setting…" : "Set task"),
+								.children(isBusy(model.asked) ? "Setting…" : "Set task"),
 						),
 					),
 				),

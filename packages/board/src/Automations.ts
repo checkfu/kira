@@ -536,10 +536,17 @@ export const Admitted = Schema.Union([
 ])
 export type Admitted = typeof Admitted.Type
 
+/** What became of a trigger that was kept: one that repeats, or meets an automation that is off, is not. */
+const KeptOutcome = Schema.Literals(["admitted", "dropped", "skipped"])
+
+/** How a run ended. Over its budget counts as failed. */
+export const EndedHow = Schema.Literals(["done", "failed", "stopped", "over_budget"])
+export type EndedHow = typeof EndedHow.Type
+
 /** A trigger as kept: its key and what became of it. */
 export const TriggerKept = Schema.Struct({
 	key: Schema.String,
-	outcome: Schema.String,
+	outcome: KeptOutcome,
 	why: Schema.NullOr(Schema.String),
 	run: Schema.NullOr(Schema.String),
 	at: Schema.Int,
@@ -627,7 +634,7 @@ export const AutomationRun = Schema.Struct({
 	spent: Schema.Int,
 	depth: Schema.Int,
 	state: Schema.Literals(["queued", "running", "waiting", "ended"]),
-	endedHow: Schema.NullOr(Schema.String),
+	endedHow: Schema.NullOr(EndedHow),
 	/** Why it failed, in words, when it did and Kira could tell. */
 	why: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	createdAt: Schema.Int,
@@ -727,9 +734,6 @@ export const STEP_HELD = "automation_step"
 /** How long an address just replaced still works, so a sender being changed drops nothing. */
 export const HOOK_OVERLAP = 10 * 60 * 1000
 
-/** How a run ended. Over its budget counts as failed. */
-export type EndedHow = "done" | "failed" | "stopped" | "over_budget"
-
 /**
  * Where a run is, each state its own variant, read off its columns here and nowhere else.
  *
@@ -769,7 +773,7 @@ export const isGoing = (life: RunLife): boolean =>
 
 const LifeRow = Schema.Struct({
 	state: AutomationRun.fields.state,
-	endedHow: Schema.NullOr(Schema.String),
+	endedHow: Schema.NullOr(EndedHow),
 	waitingOn: Schema.NullOr(Schema.String),
 	stopBy: Schema.NullOr(Schema.String),
 })
@@ -1052,9 +1056,7 @@ export const AutomationGlance = Schema.Struct({
 	/** the live version's bot, or the newest version's before one was on */
 	bot: Schema.NullOr(Schema.String),
 	/** its newest ended run that was not a try */
-	lastRun: Schema.NullOr(
-		Schema.Struct({ number: Schema.Int, endedHow: Schema.String, at: Schema.Int }),
-	),
+	lastRun: Schema.NullOr(Schema.Struct({ number: Schema.Int, endedHow: EndedHow, at: Schema.Int })),
 	/** on, when its schedule's next slot or its queue's next ask falls; null when nothing is planned */
 	nextRunAt: Schema.NullOr(Schema.Int),
 	/** cents its runs made since midnight UTC have spent */
@@ -1566,7 +1568,7 @@ export const makeAutomations = (
 					queueDue: Schema.NullOr(Schema.Int),
 					queueAsked: Schema.NullOr(Schema.Int),
 					lastNumber: Schema.NullOr(Schema.Int),
-					lastHow: Schema.NullOr(Schema.String),
+					lastHow: Schema.NullOr(EndedHow),
 					lastAt: Schema.NullOr(Schema.Int),
 					spentToday: Schema.Int,
 				}),
@@ -2121,7 +2123,7 @@ export const makeAutomations = (
 			const before = rows(
 				sql,
 				Schema.Struct({
-					outcome: Schema.String,
+					outcome: KeptOutcome,
 					run: Schema.NullOr(Schema.String),
 					why: Schema.NullOr(Schema.String),
 				}),
