@@ -2,6 +2,8 @@ import { standingOf } from "@kira/board/Automations"
 import type { Automation, EndedHow, Standing } from "@kira/board/Automations"
 import type { Actor } from "./Issue.ts"
 import { actorName } from "./kira/Selectors.ts"
+import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
+import { signal, status as statusColor } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // An automation's standing and a run's ending, in words: said the same on every screen.
 
@@ -41,3 +43,17 @@ export const ENDED: Readonly<Record<EndedHow, string>> = {
 /** The bot an automation runs as, and for whom: "Ben via Rex", the same on its row and its page. */
 export const runsAsWords = (actors: ReadonlyArray<Actor>, bot: string): string =>
 	actorName(actors, { by: bot, kind: "agent" })
+
+/** A state's mark, as an issue's status ring reads: on its page and in the list. */
+export const ringOf = (tag: Standing["_tag"], label: string): Glyph => {
+	switch (tag) {
+		case "On":
+			return { _tag: "Ring", color: signal.success, progress: 1, mark: "check", label }
+		case "Failing":
+			return { _tag: "Ring", color: signal.danger, progress: 1, mark: "cross", label }
+		case "Off":
+			return { _tag: "Ring", color: statusColor.backlog, progress: 0, dashed: true, label }
+		case "Archived":
+			return { _tag: "Ring", color: statusColor.canceled, progress: 1, mark: "slash", label }
+	}
+}

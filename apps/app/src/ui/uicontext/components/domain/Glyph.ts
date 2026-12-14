@@ -41,7 +41,5 @@ export const Glyph = /* @__PURE__ */ Schema.Union([
 	}),
 	/** an agent's face, as its own pages show it */
 	Schema.TaggedStruct("Face", { persona: Persona }),
-	/** whether a thing is on, as a small switch: on in `color`, off grey */
-	Schema.TaggedStruct("Switch", { on: Schema.Boolean, color: Schema.optional(Schema.String) }),
 ])
 export type Glyph = typeof Glyph.Type
