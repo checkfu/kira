@@ -23,6 +23,7 @@ import {
 	textStylesOf,
 	tokensOf,
 	SAVES,
+	saveOf,
 	TOOL_KEYS,
 	typeOf,
 	earlierShown,
@@ -184,6 +185,14 @@ import {
  * canvas, whose keys (Enter, Backspace, the arrows) are heard only while it has it.
  */
 const backToCanvas = () => HtmlCommand.focus(CanvasRef, () => Component.noop)
+
+/** The save a menu's pick asks for, if it names one. */
+const exportOf = (value: string) => {
+	const save = saveOf(value)
+	return save === undefined
+		? undefined
+		: DesignPageMessage.ClickedExport({ as: save.as, scale: save.scale })
+}
 
 /** The most letters held for a text while it waits to be made. */
 const HELD_MOST = 300
@@ -1016,7 +1025,7 @@ const DesignPageMade = Html.component({
 					: $.evolve({ error: NO_FRAME })
 			},
 			// at the size it is drawn at, whatever the zoom
-			ClickedExport: ({ as }) => {
+			ClickedExport: ({ as, scale }) => {
 				const { box, camera } = $.model
 				return selected === undefined || box === null
 					? $.model
@@ -1027,6 +1036,7 @@ const DesignPageMade = Html.component({
 								width: box.width / camera.zoom,
 								height: box.height / camera.zoom,
 								as,
+								scale,
 								fonts: fontsOf(canvas).map(({ family, file }) => ({ family, file })),
 							}).pipe(Command.map((saved) => DesignPageMessage.Exported({ saved }))),
 						)
@@ -2489,9 +2499,10 @@ const DesignPageMade = Html.component({
 											{ _tag: "Separator" as const },
 										]),
 								{ _tag: "Item" as const, value: "react", label: "Copy as React" },
-								...SAVES.map((each) => ({
+								...SAVES.map(({ value, label }) => ({
 									_tag: "Item" as const,
-									...each,
+									value,
+									label,
 									disabled: model.box === null,
 								})),
 							],
@@ -2506,9 +2517,7 @@ const DesignPageMade = Html.component({
 											? DesignPageMessage.ClickedOrder({
 													direction: value === "forward" ? 1 : -1,
 												})
-											: DesignPageMessage.ClickedExport({
-													as: value === "svg" || value === "html" ? value : "png",
-												}),
+											: exportOf(value),
 						}),
 					}),
 			])
@@ -2550,12 +2559,9 @@ const DesignPageMade = Html.component({
 													disabled: true,
 												},
 											]
-										: SAVES.map((each) => ({ ...each, disabled: false })),
+										: SAVES.map(({ value, label }) => ({ value, label, disabled: false })),
 							},
-							onEmit: ({ value }) =>
-								value === "png" || value === "svg" || value === "html"
-									? DesignPageMessage.ClickedExport({ as: value })
-									: undefined,
+							onEmit: ({ value }) => exportOf(value),
 						}),
 					tops.length > 0 &&
 						Button(h, { size: "sm", emphasis: "ghost" })

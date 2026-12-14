@@ -290,12 +290,19 @@ export const storedAs = <A>(
 	)
 
 /** The tools' letters, as the shortcuts list names them (Keys.ts). */
-/** The ways to save the layer picked as a file, as the File menu and the layer's actions offer them. */
+/**
+ * The ways to save the layer picked as a file, as the File menu and the layer's actions offer
+ * them: what each is saved as, and a PNG at its drawn size or at twice it.
+ */
 export const SAVES = [
-	{ value: "png", label: "Save as PNG" },
-	{ value: "svg", label: "Save as SVG" },
-	{ value: "html", label: "Save as HTML" },
+	{ value: "png-1x", label: "Save as PNG 1x", as: "png", scale: 1 },
+	{ value: "png-2x", label: "Save as PNG 2x", as: "png", scale: 2 },
+	{ value: "svg", label: "Save as SVG", as: "svg", scale: 1 },
+	{ value: "html", label: "Save as HTML", as: "html", scale: 1 },
 ] as const
+
+/** The save a menu's pick names, if it names one. */
+export const saveOf = (value: string) => SAVES.find((each) => each.value === value)
 
 export const TOOL_KEYS = [
 	{ key: "f", kind: "frame" },

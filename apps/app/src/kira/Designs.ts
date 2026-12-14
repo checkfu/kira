@@ -297,14 +297,21 @@ const asDataUrl = (type: string, bytes: Uint8Array) => {
 	return `data:${type};base64,${btoa(text)}`
 }
 
-/** An SVG drawn onto a canvas at twice its size, as a PNG. */
-const asPng = (picture: string, width: number, height: number) =>
+/** The pixels of a PNG of a layer drawn `width` by `height`, at `scale` times that size. */
+export const pngSize = (width: number, height: number, scale: number) => ({
+	width: Math.round(width * scale),
+	height: Math.round(height * scale),
+})
+
+/** An SVG drawn onto a canvas at `scale` times its size, as a PNG. */
+const asPng = (picture: string, width: number, height: number, scale: number) =>
 	new Promise<Blob>((resolve, reject) => {
 		const image = new Image()
 		image.addEventListener("load", () => {
 			const canvas = document.createElement("canvas")
-			canvas.width = Math.round(width * 2)
-			canvas.height = Math.round(height * 2)
+			const size = pngSize(width, height, scale)
+			canvas.width = size.width
+			canvas.height = size.height
 			const pen = canvas.getContext("2d")
 			if (pen === null) {
 				reject(new Error("undrawn"))
@@ -332,6 +339,8 @@ export class ExportLayer extends Command.Service<ExportLayer>()("kira/ExportLaye
 		width: Schema.Finite,
 		height: Schema.Finite,
 		as: Schema.Literals(["png", "svg", "html"]),
+		/** how many times its drawn size a PNG is: twice when not said */
+		scale: Schema.optional(Schema.Literals([1, 2])),
 		/** the fonts the design carries: those the HTML names are read and put in the picture */
 		fonts: Schema.Array(Schema.Struct({ family: Schema.String, file: Schema.String })),
 	},
@@ -354,7 +363,7 @@ export class ExportLayer extends Command.Service<ExportLayer>()("kira/ExportLaye
 					),
 					Effect.orElseSucceed((): ReadonlyArray<string> => []),
 				)
-			return ({ name, html, width, height, as, fonts }) =>
+			return ({ name, html, width, height, as, fonts, scale = 2 }) =>
 				Effect.gen(function* () {
 					const read = yield* Effect.forEach(storedIn(html), (src) =>
 						Effect.map(dataOf(src), (data) => data.map((each) => [src, each] as const)),
@@ -376,7 +385,7 @@ export class ExportLayer extends Command.Service<ExportLayer>()("kira/ExportLaye
 							: new File(
 									[
 										yield* Effect.tryPromise({
-											try: () => asPng(picture, width, height),
+											try: () => asPng(picture, width, height, scale),
 											catch: () => "undrawn" as const,
 										}),
 									],
