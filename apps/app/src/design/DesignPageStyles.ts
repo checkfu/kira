@@ -74,23 +74,6 @@ export const styles = stylex.create({
 		color: color.muted,
 		fontSize: text.base,
 	},
-	zoom: {
-		position: "absolute",
-		insetBlockEnd: 12,
-		insetInlineEnd: 12,
-		display: "flex",
-		alignItems: "center",
-		gap: 2,
-		padding: 2,
-		borderRadius: 8,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		backgroundColor: color.panel,
-		fontSize: text.base,
-		color: color.muted,
-	},
-	zoomLabel: { minWidth: 48, textAlign: "center", fontVariantNumeric: "tabular-nums" },
-	// a phone pinches to zoom: the bar keeps the level, which resets the view, and Fit
-	zoomStep: { display: { default: null, [NARROW]: "none" } },
+	// the canvas kit's zoom, in the stage's corner
+	zoom: { position: "absolute", insetBlockEnd: 12, insetInlineEnd: 12 },
 })
