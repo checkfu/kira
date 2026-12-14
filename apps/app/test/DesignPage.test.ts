@@ -7,7 +7,7 @@ import { Html } from "effect/ui/html"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { givenUp, LeaveOnEscape } from "../src/design/LeaveField.ts"
+import { givenUp, LeaveOnEscape, leftBy } from "../src/design/LeaveField.ts"
 import { assert, describe, it } from "vitest"
 import { anchors, centredOn, DesignPage, designTrail, nudged } from "../src/design/DesignPage.ts"
 import { familyOf } from "../src/design/Fonts.ts"
@@ -70,6 +70,9 @@ const File = Html.component({
 				}),
 		}),
 })
+
+/** A key pressed in a field, as leftBy reads one: taken when the field's own handler took it. */
+const press = (key: string, taken = false) => ({ key, taken })
 
 /** An element under a click, as linkAt reads one: its link, or none. */
 const linking = (link: string | null) => ({ getAttribute: () => link })
@@ -1792,6 +1795,69 @@ describe("a design file's page", () => {
 		)
 	})
 
+	// SEEN in a browser: Enter kept a path, and the next Enter and Backspace did nothing to it. The
+	// pen's sheet had the caret, and went; the caret was left on the page.
+	it("gives the canvas the caret back once the pen keeps a path", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			yield* page.click(HtmlLocator.role("button", { name: "Pen" }))
+			const frame = { id: "card", left: 0, top: 0, borderLeft: 0, borderTop: 0 }
+			for (const [x, y] of [
+				[10, 10],
+				[60, 40],
+				[20, 70],
+			] as const) {
+				yield* page.mounted(PenTrack, { _tag: "PenPressed", x, y, frame })
+				yield* page.mounted(PenTrack, { _tag: "PenReleased" })
+			}
+			yield* page.mounted(PenTrack, { _tag: "PenKey", key: "Enter" })
+			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Path")
+			yield* page.expect(canvas).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN in a browser: Escape closed a path's points, and Backspace then did nothing. The points'
+	// sheet had the caret, and went; the caret was left on the page.
+	it("gives the canvas the caret back once a path's points close", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "o9",
+					_tag: "AddLayer",
+					layer: "mark",
+					kind: "vector",
+					home: { parent: "card" },
+					place: "p",
+					name: "Path",
+					content:
+						'<svg viewBox="0 0 20 20" fill="none" stroke="#18181b"><path d="M2 2 L18 2 L18 18"/></svg>',
+				},
+			],
+			person(BEA, 12),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			const points = HtmlLocator.role("application", { name: "Points" })
+			yield* page.click(HtmlLocator.role("button", { name: "Path" }))
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 100, y: 100, width: 20, height: 20 },
+				lie: { width: 20, height: 20, turn: 0 },
+			})
+			yield* page.keydown(canvas, "Enter")
+			yield* page.expect(points).toExist()
+			yield* page.mounted(PointTrack, { _tag: "PointsDone" })
+			yield* page.expect(points).toBeAbsent()
+			yield* page.expect(canvas).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("moves a layer into another frame, and renames the page with nothing selected", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
@@ -2771,6 +2837,26 @@ describe("a design file's page", () => {
 		assert.strictEqual(givenUp({ drawn: "", now: "24" }), "")
 		// drawn with none said: left as it is
 		assert.strictEqual(givenUp({ drawn: null, now: "24" }), "24")
+	})
+
+	// SEEN in a browser: X typed and Enter kept it, and the arrows then moved nothing. The field was
+	// drawn anew with the value kept, and the caret was left on the page. Enter leaves the field for
+	// the canvas, as Escape does, keeping what was typed; the panel's LeaveOnEscape carries both, and
+	// a scene's host runs no mount, so what each key does is read here.
+	it("leaves an inspector field for the canvas on Enter as on Escape, keeping what was typed", () => {
+		const typed = { tagName: "INPUT", type: "text" }
+		assert.strictEqual(leftBy(press("Enter"), typed), "kept")
+		assert.strictEqual(leftBy(press("Enter"), { tagName: "INPUT", type: "number" }), "kept")
+		assert.strictEqual(leftBy(press("Escape"), typed), "gaveUp")
+		assert.strictEqual(leftBy(press("Escape"), { tagName: "SELECT" }), "gaveUp")
+		// Tab is the browser's: it goes on to the next field
+		assert.isNull(leftBy(press("Tab"), typed))
+		// a new line in a textarea, a choice in a list, a file to choose: theirs
+		assert.isNull(leftBy(press("Enter"), { tagName: "TEXTAREA" }))
+		assert.isNull(leftBy(press("Enter"), { tagName: "SELECT" }))
+		assert.isNull(leftBy(press("Enter"), { tagName: "INPUT", type: "file" }))
+		// an Enter a field's own handler took (a color's hex, kept in place) stays the field's
+		assert.isNull(leftBy(press("Enter", true), typed))
 	})
 
 	// A bookmark or a notice to a design that was erased: an empty canvas reads as an empty design.
