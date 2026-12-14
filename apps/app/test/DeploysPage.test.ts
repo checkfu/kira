@@ -47,9 +47,27 @@ describe("the deploys page", () => {
 			const page = yield* HtmlPlay.make(TheDeploys, {})
 			yield* page.expect(Locator.text("Deploy 2")).toExist()
 			yield* page.expect(Locator.text("Deploy 1")).toExist()
+			yield* page.expect(Locator.text("Commit")).toExist()
 			yield* page.expect(Locator.text("3f9a2c1")).toExist()
 			yield* page.expect(Locator.text("Deploy 3f9a2c1d from main")).toExist()
 			yield* page.expect(Locator.text("Now")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("leaves the commit out while no deploy names one, and keeps a long Worker's whole name", async () => {
+		const worker = "billing-reconciliation-worker-eu-west-production"
+		const { layer } = world((board) => {
+			board.deploys.seen([{ worker, version: "v1", tag: "", message: "", at: 10 }])
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDeploys, {})
+			yield* page.expect(Locator.text("Deploy 1")).toExist()
+			yield* page.expect(Locator.text("First seen")).toExist()
+			// nothing whoever deployed wrote names a commit: no column of empty cells
+			yield* page.expect(Locator.text("Commit")).toBeAbsent()
+			yield* page.expect(Locator.text("No commit")).toBeAbsent()
+			// a name too long for its slot ends in an ellipsis; its title holds the whole of it
+			yield* page.expect(Locator.attr("title", worker)).toHaveText(worker)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

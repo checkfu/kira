@@ -35,8 +35,33 @@ describe("bots: refused", () => {
 				.expect(Locator.text("That isn't here. It may have been removed."))
 				.toExist()
 				// the command in words, not as the board names it
-				.expect(Locator.text("Issue edit", { exact: false }))
+				.expect(Locator.text("Changing an issue"))
 				.toExist()
+		})
+	})
+
+	it("says which command each refusal stopped, before why", () => {
+		scene((s) => {
+			const line = {
+				at: 1,
+				by: "ada@example.com",
+				kind: "person" as const,
+				for: null,
+				door: null,
+				refused: "BadInput" as const,
+			}
+			s.loaded("refusals", [
+				{ ...line, seq: 2, command: "IssueSetStatus" },
+				{ ...line, seq: 1, command: "BotWatchPause" },
+			])
+				// the door's command in the words a chat says it with, naming the field it changes
+				.expect(Locator.text("Changing an issue's status"))
+				.toExist()
+				// any other command's name made into words
+				.expect(Locator.text("Bot watch pause"))
+				.toExist()
+				.expect(Locator.text("That value can't be used here.", { exact: false }))
+				.toHaveCount(2)
 		})
 	})
 })

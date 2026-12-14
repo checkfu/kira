@@ -616,6 +616,8 @@ const styles = stylex.create({
 	sized: (width: string) => ({ width: { default: width, [NARROW]: "auto" }, flexShrink: 0 }),
 	// a label's slot sized to its longest value, giving way before the title does
 	fits: (width: string) => ({ width: { default: width, [NARROW]: "auto" }, flexShrink: 1, minWidth: 44 }),
+	// under a row of column names, a slot is never narrower than its name, so a name is never cut
+	named: (width: number) => ({ minWidth: { default: width, [NARROW]: 0 } }),
 	w48: { width: { default: 48, [NARROW]: "auto" }, flexShrink: 0 },
 	w72: { width: { default: 72, [NARROW]: "auto" }, flexShrink: 0 },
 	w96: { width: { default: 96, [NARROW]: "auto" } },
@@ -964,6 +966,9 @@ const numericWidth = (column: RecordListColumn, property: Property, records: Rea
 	const beside = property.format?.ring === true ? 36 : 16
 	return styles.sized(`clamp(${least}px, calc(${chars}ch + ${beside}px), 200px)`)
 }
+
+/** A column name's width: about 7px a letter at the names' size, and the room before it. */
+const nameWidth = (label: string) => label.length * 7 + 4
 
 /** Kinds whose chip is a label of any length: their slot fits the longest one the records hold. */
 const LABELLED = new Set<PropertyKind>(["select", "person", "multiSelect", "relation", "text", "url", "email", "phone"])
@@ -1870,6 +1875,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 												: (numericWidth(column, property, props.records, localeOf(h, props.locale)) ??
 													contentWidth(column, property, props.records, localeOf(h, props.locale), props.heads !== undefined) ??
 													chipWidth(property.kind, compact)),
+											props.heads !== undefined && !compact && styles.named(nameWidth(property.label)),
 											column.wide && styles.wideOnly,
 											// a blank cell on a phone would leave its second line empty
 											!editing && emptyLook(property) === "blank" && (value === null || value === "" || (Array.isArray(value) && value.length === 0)) && styles.wideOnly,
@@ -2091,6 +2097,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 									: (numericWidth(c.column, c.property, props.records, localeOf(h, props.locale)) ??
 										contentWidth(c.column, c.property, props.records, localeOf(h, props.locale), true) ??
 										chipWidth(c.property.kind, iconOnly(c.column))),
+								!iconOnly(c.column) && styles.named(nameWidth(c.property.label)),
 								c.column.wide && styles.wideOnly,
 								styles.head,
 								!iconOnly(c.column) && styles.headOverChip,
