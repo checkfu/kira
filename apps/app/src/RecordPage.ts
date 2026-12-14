@@ -89,9 +89,8 @@ const styles = stylex.create({
 		height: 28,
 		padding: 0,
 		borderRadius: 999,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
+		// ghost, as the bar's other buttons: no ring at rest, the focus ring only on keyboard focus
+		borderWidth: 0,
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		color: { default: color.muted, ":hover": color.fg },
 		cursor: "pointer",

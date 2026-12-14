@@ -112,6 +112,21 @@ describe("a project's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 
+	// SEEN in a browser: no priority read "---" here and three faint bars on an issue's page
+	it("marks no priority as an issue's page does: faint bars, not dashes", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		const priority = HtmlLocator.role("button", { name: "Priority: Priority" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.expect(Locator.inside(priority, Locator.text("---"))).toBeAbsent()
+			yield* page
+				.expect(Locator.inside(priority, HtmlLocator.role("img", { name: "Priority" })))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("keeps the project's repository: a pasted address is tidied and saved, and what is not one is said", async () => {
 		const { board, layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")

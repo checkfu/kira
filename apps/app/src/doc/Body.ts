@@ -1137,6 +1137,7 @@ export const DocBody = Html.component({
 					iconOnly: true,
 					glyph: "link",
 					round: true,
+					emphasis: "ghost",
 				},
 			}),
 			!props.archived && recordButton(h, "chat", "Comments", DocBodyMessage.ClickedComment()),
