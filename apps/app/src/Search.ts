@@ -570,11 +570,14 @@ const SearchShown = Html.component({
 			children: h.div
 				.attrs(sx(styles.keys))
 				// Backspace with nothing typed goes back from a step to the commands, from the field or
-				// from a choice just picked
-				.on("keydown", ({ key }) =>
-					key === "Backspace" && stepping && model.query === ""
-						? SearchMessage.SteppedBack()
-						: undefined,
+				// from a choice just picked. A key goes to the nearest handler, so this one also answers
+				// the dialog's own Cmd/Ctrl+Enter, which would otherwise not be heard from in here.
+				.on("keydown", ({ key, meta, ctrl }) =>
+					key === "Enter" && (meta || ctrl)
+						? SearchMessage.Submitted()
+						: key === "Backspace" && stepping && model.query === ""
+							? SearchMessage.SteppedBack()
+							: undefined,
 				)
 				.children(
 					h.input
