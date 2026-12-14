@@ -36,6 +36,7 @@ import { isMember } from "./Members.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { Presence } from "./PulseLine.ts"
 import { NameFirst, record, recordActions } from "./RecordPage.ts"
+import { recordMore } from "./RecordMore.ts"
 import { AppRoute, docsHref, rowHref, tableHref } from "./routes.ts"
 import { RecordBoard } from "./ui/uicontext/components/RecordBoard.ts"
 import type { BoardCard, BoardColumn } from "./ui/uicontext/components/RecordBoard.ts"
@@ -43,7 +44,6 @@ import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
-import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { DataGrid } from "./ui/uicontext/components/DataGrid.ts"
 import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { pastedRows } from "./PastedRows.ts"
@@ -293,7 +293,7 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	EnteredTitle: { first: Schema.NullOr(Schema.String) },
 	LeftTitle: {},
 	/** an item of the bar's More menu, by its value */
-	PickedMore: { value: Schema.String },
+	ClickedArchive: {},
 	ClickedRestore: {},
 	/** the board answered an archive or a restore, and the page has read the table again: null when it took it */
 	Archived: { reason: Schema.NullOr(Schema.String) },
@@ -341,7 +341,6 @@ const NARROW_PAGE = "@container page (max-width: 759px)"
 const TitleField = Html.ref("TablePage.title", "textarea")
 
 /** The bar's More menu: what each item says. */
-const MORE = { archive: { _tag: "Item" as const, value: "archive", label: "Archive table" } }
 
 /** Why an archived table's cells take no typing. */
 const TABLE_READ_ONLY = "This table is archived. Restore it to change it."
@@ -678,7 +677,7 @@ export const TablePage = Html.component({
 					? $.run(HtmlCommand.blur(TitleField, () => TablePageMessage.LeftTitle()))
 					: $.evolve({ focus: first, focusAsks: (n) => n + 1 }),
 			LeftTitle: () => $.model,
-			PickedMore: ({ value }) => (value === MORE.archive.value ? archive(true) : $.model),
+			ClickedArchive: () => archive(true),
 			ClickedRestore: () => archive(false),
 			// archived or restored at once, and the reader stays: the page says which, as an issue's does
 			Archived: ({ reason }) => $.evolve({ archiving: AS_READ, error: reason }),
@@ -1020,21 +1019,26 @@ export const TablePage = Html.component({
 							emphasis: "ghost",
 						},
 					}),
-					!table.archived &&
-						Menu(h, {
-							key: "more",
-							props: {
-								label: "More",
-								iconOnly: true,
-								emphasis: "ghost",
-								size: "sm",
-								align: "end",
-								entries: [MORE.archive],
-							},
-							onEmit: only({
-								RequestedPick: ({ value }) => TablePageMessage.PickedMore({ value }),
-							}),
-						}),
+					// archived or not, as every record's bar: Archive, or Restore, is in More
+					recordMore(h, {
+						key: `more:${table.id}`,
+						follow: null,
+						groups: [
+							[
+								table.archived
+									? {
+											value: "restore",
+											label: "Restore table",
+											does: TablePageMessage.ClickedRestore(),
+										}
+									: {
+											value: "archive",
+											label: "Archive table",
+											does: TablePageMessage.ClickedArchive(),
+										},
+							],
+						],
+					}),
 				]),
 			},
 			h.div.attrs(sx(styles.body)).children(
