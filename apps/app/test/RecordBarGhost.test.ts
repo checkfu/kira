@@ -24,12 +24,11 @@ describe("a record bar's round buttons", () => {
 		assert.match(button, /":focus-visible": `2px solid \$\{color\.focusRing\}`/u)
 	})
 
-	// every record bar's round copy button: a doc's, a table's
+	// every record bar's copy button, round or saying Copy link in words: a doc's, a table's
 	for (const path of ["doc/Body.ts", "TablePage.ts"]) {
 		it(`the copy link in ${path} is ghost too, as the bar's other buttons`, () => {
-			const calls = [
-				...source(path).matchAll(/CopyButton\(h, \{[\s\S]*?round: true,[\s\S]*?\}\)/gu),
-			]
+			// each call to its own closing line
+			const calls = [...source(path).matchAll(/CopyButton\(h, \{[\s\S]*?^\t*\}\)/gmu)]
 			assert.isNotEmpty(calls)
 			for (const [call] of calls) {
 				assert.include(call, 'emphasis: "ghost"', call)
