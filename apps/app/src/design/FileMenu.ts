@@ -13,10 +13,15 @@ import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 // is archived or brought back. The menu gives way to a field while the name is typed: Enter or
 // leaving the field keeps the name, Escape leaves it as it was.
 
-/** The menu, or the name being typed in its place. */
+/**
+ * The menu, or the name being typed in its place. The typing holds the name the field opened
+ * on: that is the name the person saw and is replacing, whatever the file is called by the time
+ * they press Enter. Saved against it, a name someone else gave meanwhile is not written over:
+ * the board refuses the change and says so.
+ */
 const Naming = UiSchema.TaggedEnum({
 	Menu: {},
-	Typing: {},
+	Typing: { was: Schema.String },
 })
 
 /** The field the name is typed in: it is given the caret, its words picked, each time it opens. */
@@ -87,7 +92,7 @@ export const FileMenu = Html.component({
 					: value === "rename"
 						? // by a command, not the autofocus attribute: a page honours that once, so the second
 							// Rename would leave the caret on the page. The name is picked: typing replaces it
-							$.evolve({ naming: Naming.Typing() }).run(
+							$.evolve({ naming: Naming.Typing({ was: $.props.title }) }).run(
 								HtmlCommand.focus(NameField, () => FileMenuMessage.Opened()),
 								HtmlCommand.select(NameField, () => FileMenuMessage.Opened()),
 							)
@@ -109,13 +114,15 @@ export const FileMenu = Html.component({
 									)
 								: $.model,
 			Named: ({ name }) => {
-				const to = renamed($.props.title, name)
+				const naming = $.model.naming
+				if (naming._tag !== "Typing") {
+					return $.model
+				}
+				const to = renamed(naming.was, name)
 				return to === null
 					? $.evolve({ naming: Naming.Menu() })
 					: $.evolve({ naming: Naming.Menu() }).run(
-							EditDoc.make({ id: $.props.id, field: "title", was: $.props.title, to }).pipe(
-								settled,
-							),
+							EditDoc.make({ id: $.props.id, field: "title", was: naming.was, to }).pipe(settled),
 						)
 			},
 			Canceled: () => $.evolve({ naming: Naming.Menu() }),
@@ -138,11 +145,11 @@ export const FileMenu = Html.component({
 	},
 	view: (h, model) =>
 		Naming.match(model.naming, {
-			Typing: () =>
+			Typing: ({ was }) =>
 				Input(h, { style: styles.name })
 					.key("name")
 					.ref(NameField)
-					.attrs({ "aria-label": "Name", value: h.props.title, maxlength: "256" })
+					.attrs({ "aria-label": "Name", value: was, maxlength: "256" })
 					.on("change", ({ value }) => FileMenuMessage.Named({ name: value }))
 					.on("keydown", ({ key }) => (key === "Escape" ? FileMenuMessage.Canceled() : undefined)),
 			Menu: () =>
