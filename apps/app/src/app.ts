@@ -54,7 +54,7 @@ import { DocsSidebar } from "./DocsSidebar.ts"
 import { Search } from "./Search.ts"
 import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { Settings, settingsTitle } from "./Settings.ts"
-import { ForMembers, Welcome } from "./Welcome.ts"
+import { ForMembers } from "./Welcome.ts"
 import { UndoKey, workspaceUndoOn } from "./UndoKey.ts"
 import { TriageCount } from "./TriageCount.ts"
 import { InboxCount, InboxDot } from "./InboxCount.ts"
@@ -657,122 +657,117 @@ export const app = createApp({
 				NowProvider(h, {
 					key: "now",
 					view: () =>
-						AppShell(h, {
-							key: "shell",
-							props: {
-								label,
-								title: "Kira",
-								storageKey: "kira",
-								// the sidebar's heading lines up with the rail and the page title; ⌘B still hides it
-								sidebarToggle: false,
-								// a hidden sidebar's button leads the page's header, so the rail never moves
-								showSidebarAt: "page",
-								// a design or a whiteboard open: the canvas has the width, and the list steps
-								// aside until its button or ⌘B brings it back
-								...((route._tag === "Design" || route._tag === "Whiteboard") && {
-									wide: route.params.id,
-								}),
-								// an inbox row opens beside the list; the panel draws its own way back
-								panelOpen: notice !== null,
-								panelLabel: "Notice",
-								panelHeader: false,
-								panelWidth: 640,
-								// ⌘/ lists the keys of the section shown under the frame's own
-								shortcuts: section === "designs" ? DESIGN_KEYS : undefined,
-							},
-							onEmit: {},
+						// someone who has not joined meets the welcome alone: none of the frame is drawn
+						ForMembers(h, {
+							key: "for-members",
 							slots: {
-								// On a phone the rail is the bar along the bottom, where a notice also shows. The
-								// mark tells the notices to rise above it (they look for it only at the bottom of
-								// the screen, so the wide rail down the side moves nothing).
-								rail: h.div.attrs({ "data-toast-avoid": "", ...sx(styles.rail) }).children(
-									SECTIONS.map((to) =>
-										h.a
-											.key(to.id)
-											.attrs({
-												href: to.href,
-												"aria-label": to.label,
-												title: to.label,
-												"aria-current": to.id === section ? "page" : undefined,
-												...sx(
-													styles.railButton,
-													to.id === section && styles.railCurrent,
-													!ON_THE_BAR.has(to.id) && styles.offTheBar,
-												),
-											})
-											.children(
-												to.icon === "home" ? homeIcon(h) : FrameIcon(h, to.icon, 16),
-												// the inbox's dot sits on its button's corner
-												to.id === "inbox" && InboxDot(h, { key: "inbox-dot" }),
-											),
-									),
-									h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),
-									// on an issue's page, its commands come first
-									Search(h, { key: "search", props: { issue: openIssueNumber(route) } }),
-									// ? lists the keys the open page takes
-									KeysSheet(h, { key: "keys", props: { page: sheetOf(route._tag) } }),
-									// a phone's bar: the sections it has no room for, Settings and the account
-									RailMore(h, { key: "more", props: { current: section } }),
-									LiveIssues(h, { key: "live-issues" }),
-									// C starts a new issue from any page; inside a project, in that project. The
-									// whiteboard and design canvases keep their single keys.
-									route._tag !== "Whiteboard" &&
-										route._tag !== "Design" &&
-										NewIssueKey(h, {
-											key: "new-issue-key",
-											props: {
-												project:
-													route._tag === "Project" || route._tag === "ProjectIssues"
-														? route.params.id
-														: null,
-											},
+								content: AppShell(h, {
+									key: "shell",
+									props: {
+										label,
+										title: "Kira",
+										storageKey: "kira",
+										// the sidebar's heading lines up with the rail and the page title; ⌘B still hides it
+										sidebarToggle: false,
+										// a hidden sidebar's button leads the page's header, so the rail never moves
+										showSidebarAt: "page",
+										// a design or a whiteboard open: the canvas has the width, and the list steps
+										// aside until its button or ⌘B brings it back
+										...((route._tag === "Design" || route._tag === "Whiteboard") && {
+											wide: route.params.id,
 										}),
-									workspaceUndoOn(route._tag) && UndoKey(h, { key: "undo-key" }),
-									Settings(h, {
-										key: "settings",
-										props: {
-											at:
-												route._tag === "Settings"
-													? "appearance"
-													: route._tag === "SettingsSection"
-														? route.params.section
-														: null,
-										},
-									}),
-								),
-								sidebar: h.div.attrs(sx(sidebar.frame)).children(
-									ForMembers(h, {
-										key: "members-sidebar",
-										slots: { content: h.div.attrs(sx(styles.through)).children(sidebarOf()) },
-									}),
-								),
-								main: h.div.attrs(sx(styles.main)).children(
-									ForMembers(h, {
-										key: "members-page",
-										slots: {
+										// an inbox row opens beside the list; the panel draws its own way back
+										panelOpen: notice !== null,
+										panelLabel: "Notice",
+										panelHeader: false,
+										panelWidth: 640,
+										// ⌘/ lists the keys of the section shown under the frame's own
+										shortcuts: section === "designs" ? DESIGN_KEYS : undefined,
+									},
+									onEmit: {},
+									slots: {
+										// On a phone the rail is the bar along the bottom, where a notice also shows. The
+										// mark tells the notices to rise above it (they look for it only at the bottom of
+										// the screen, so the wide rail down the side moves nothing).
+										rail: h.div.attrs({ "data-toast-avoid": "", ...sx(styles.rail) }).children(
+											SECTIONS.map((to) =>
+												h.a
+													.key(to.id)
+													.attrs({
+														href: to.href,
+														"aria-label": to.label,
+														title: to.label,
+														"aria-current": to.id === section ? "page" : undefined,
+														...sx(
+															styles.railButton,
+															to.id === section && styles.railCurrent,
+															!ON_THE_BAR.has(to.id) && styles.offTheBar,
+														),
+													})
+													.children(
+														to.icon === "home" ? homeIcon(h) : FrameIcon(h, to.icon, 16),
+														// the inbox's dot sits on its button's corner
+														to.id === "inbox" && InboxDot(h, { key: "inbox-dot" }),
+													),
+											),
+											h.div.attrs({ "aria-hidden": "true", ...sx(styles.railGap) }),
+											// on an issue's page, its commands come first
+											Search(h, { key: "search", props: { issue: openIssueNumber(route) } }),
+											// ? lists the keys the open page takes
+											KeysSheet(h, { key: "keys", props: { page: sheetOf(route._tag) } }),
+											// a phone's bar: the sections it has no room for, Settings and the account
+											RailMore(h, { key: "more", props: { current: section } }),
+											LiveIssues(h, { key: "live-issues" }),
+											// C starts a new issue from any page; inside a project, in that project. The
+											// whiteboard and design canvases keep their single keys.
+											route._tag !== "Whiteboard" &&
+												route._tag !== "Design" &&
+												NewIssueKey(h, {
+													key: "new-issue-key",
+													props: {
+														project:
+															route._tag === "Project" || route._tag === "ProjectIssues"
+																? route.params.id
+																: null,
+													},
+												}),
+											workspaceUndoOn(route._tag) && UndoKey(h, { key: "undo-key" }),
+											Settings(h, {
+												key: "settings",
+												props: {
+													at:
+														route._tag === "Settings"
+															? "appearance"
+															: route._tag === "SettingsSection"
+																? route.params.section
+																: null,
+												},
+											}),
+										),
+										sidebar: h.div.attrs(sx(sidebar.frame)).children(sidebarOf()),
+										main: h.div.attrs(sx(styles.main)).children(
 											// a whiteboard's steps are sent from here, so leaving its page loses none
-											content: WhiteboardSaver(h, {
+											WhiteboardSaver(h, {
 												key: "whiteboard-saver",
 												open: route._tag === "Whiteboard" ? route.params.id : null,
 												style: styles.through,
 												children: page,
 											}),
-										},
-									}),
-									Welcome(h, { key: "welcome" }),
-								),
-								panel:
-									notice === null
-										? null
-										: InboxSubject(h, {
-												key: `inbox-subject:${notice}`,
-												// a notice is only ever open beside one of the notice lists
-												props: {
-													notice,
-													shows: shows === "approvals" ? "all" : shows,
-													site: location.origin,
-												},
-											}),
+										),
+										panel:
+											notice === null
+												? null
+												: InboxSubject(h, {
+														key: `inbox-subject:${notice}`,
+														// a notice is only ever open beside one of the notice lists
+														props: {
+															notice,
+															shows: shows === "approvals" ? "all" : shows,
+															site: location.origin,
+														},
+													}),
+									},
+								}),
 							},
 						}),
 				}),
