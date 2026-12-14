@@ -4,6 +4,7 @@ import type { DryStep, EndedHow, TraceStep } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
+import * as Schedule from "effect/Schedule"
 import * as Schema from "effect/Schema"
 import { forgets, hostWords } from "./Checkfu.ts"
 import type { Checkfu, CheckfuError, CheckfuRun } from "./Checkfu.ts"
@@ -265,10 +266,16 @@ export const makeAutomationRunner = (
 		}
 		/**
 		 * Asks the host to stop a run. True once it is stopped there, or the host no longer has it
-		 * (there is nothing left to stop). Otherwise false, and said: it is asked again next pass.
+		 * (there is nothing left to stop). A hiccup is asked again at once, a few times: a run left
+		 * going on the host spends for no one. Otherwise false, and said: it is asked again next pass.
 		 */
 		const cancel = (going: { readonly run: string; readonly checkfuRun: string }) =>
 			checkfu.cancelRun(going.checkfuRun).pipe(
+				Effect.retry({
+					while: (error) => !isGone(error),
+					schedule: Schedule.exponential("200 millis"),
+					times: 3,
+				}),
 				Effect.as(true),
 				Effect.catch((error) =>
 					isGone(error)

@@ -6,6 +6,8 @@ import { makeDoor } from "@kira/board/Door"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as Fiber from "effect/Fiber"
+import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
 import {
 	FOLLOW_EVERY,
@@ -82,6 +84,8 @@ const setUp = () => {
 	let down = false
 	/** What happens on the board while the host is being asked to start a run, before it answers. */
 	let onStart: ((run: string) => void) | null = null
+	/** How many cancels from now the host fails, as a hiccup: unreached, not "no such run". */
+	let cancelsFailing = 0
 	/** The host's answer for a run it no longer has, or when it cannot be reached. */
 	const unless = (checkfuRun: string) =>
 		down
@@ -145,8 +149,14 @@ const setUp = () => {
 		cancelRun: (checkfuRun: string) =>
 			Effect.andThen(
 				unless(checkfuRun),
-				Effect.sync(() => {
+				Effect.suspend(() => {
+					if (cancelsFailing > 0) {
+						cancelsFailing -= 1
+						asked.push(`cancel ${checkfuRun} failed`)
+						return Effect.fail(new CheckfuError({ status: 503, message: "hiccup" }))
+					}
 					asked.push(`cancel ${checkfuRun}`)
+					return Effect.void
 				}),
 			),
 		resolveApproval: (
@@ -176,6 +186,8 @@ const setUp = () => {
 		goes: (to: "down" | "up") => void (down = to === "down"),
 		/** Something lands on the board while the host is being asked to start a run. */
 		whileStarting: (then: (run: string) => void) => void (onStart = then),
+		/** The host fails the next `times` cancels with a hiccup. */
+		failsCancels: (times: number) => void (cancelsFailing = times),
 	}
 }
 
@@ -385,6 +397,25 @@ describe("running automations on Checkfu", () => {
 			// and once: the next pass has nothing left of it to stop
 			yield* runner.pass
 			assert.strictEqual(asked.filter((line) => line === "cancel cr_a1.1").length, 1)
+		}),
+	)
+
+	it.effect("asks the host again when its cancel of a run stopped while starting fails", () =>
+		Effect.gen(function* () {
+			const { board, runner, asked, whileStarting, failsCancels } = setUp()
+			whileStarting((run) => void board.automations.stop(run, person(ADA, 11), "s1"))
+			failsCancels(1)
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			const passing = yield* Effect.forkChild(runner.pass)
+			yield* TestClock.adjust("1 second")
+			yield* Fiber.join(passing)
+			// the first cancel failed with a hiccup; asked again, the host's run is stopped
+			assert.deepStrictEqual(
+				asked.filter((line) => line.startsWith("cancel cr_a1.1")),
+				["cancel cr_a1.1 failed", "cancel cr_a1.1"],
+			)
+			const run = board.automations.run("a1.1")
+			assert.deepStrictEqual([run?.state, run?.endedHow], ["ended", "stopped"])
 		}),
 	)
 
