@@ -10,9 +10,10 @@ import { assert, describe, it } from "vitest"
 import {
 	AutomationPage,
 	causeWords,
+	newerSaved,
 	stepWords,
-	triggerWords,
 	stillTrue,
+	triggerWords,
 } from "../src/AutomationPage.ts"
 import { cronWords } from "../src/ScheduleWords.ts"
 import { hookAddress } from "../src/kira/Automations.ts"
@@ -20,6 +21,7 @@ import { AutomationsPage, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPa
 import { AutomationNewPage } from "../src/AutomationNewPage.ts"
 import { automationHref, automationNewHref } from "../src/routes.ts"
 import { draftAsk, draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
+import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -98,6 +100,29 @@ const TheAutomation = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () => AutomationPage(h, { key: "page", props: { id: "a1" } }),
+				}),
+		}),
+})
+
+/** The same page beside what listens to the workspace's pulse, so it reads again as the app does. */
+const TheAutomationLive = Html.component({
+	name: "TheAutomationLive",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						h.div.children(
+							LiveIssues(h, { key: "live" }),
+							AutomationPage(h, { key: "page", props: { id: "a1" } }),
+						),
 				}),
 		}),
 })
@@ -833,6 +858,44 @@ describe("an automation's page", () => {
 			})
 			assert.strictEqual(board.automations.version("a1", 2)?.definition.start, "read_up")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN in the code: the page sent the newest version it had read as the one a save replaces,
+	// so a draft opened on version 1 replaced a version 2 saved meanwhile without a word.
+	it("does not save a draft over a version saved while it was open, and says which", async () => {
+		const { board, layer, pulse } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomationLive, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Edit as a new draft" }))
+			yield* page.expect(Locator.text("Draft from version 1")).toExist()
+			// someone saves version 2, and the page reads it
+			board.automations.saveDraft(
+				"a1",
+				1,
+				{ ...morning, trigger: { kind: "manual" } },
+				person(BEA, 5),
+				"d2",
+			)
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			// the draft is still the one from version 1, and says what happened
+			yield* page.expect(Locator.text("Draft from version 1")).toExist()
+			yield* page.expect(Locator.text(newerSaved(2))).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeDisabled()
+			assert.deepStrictEqual(
+				board.automations
+					.versions("a1")
+					.map((each) => each.number)
+					.toSorted(),
+				[1, 2],
+			)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
 	it("says at which step the builder can't write a draft, and moves between it and text", async () => {
