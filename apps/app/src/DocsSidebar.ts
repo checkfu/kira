@@ -16,6 +16,7 @@ import {
 	UNTITLED,
 	UNTITLED_TABLE,
 } from "./Kira.ts"
+import { failedRead } from "./NotLoaded.ts"
 import { docsAbove } from "./doc/Above.ts"
 import { docBranch } from "./docBranch.stylex.ts"
 import { AppRoute, designHref, docHref, tableHref, whiteboardHref } from "./routes.ts"
@@ -46,6 +47,7 @@ const KINDS = {
 		heading: "Docs",
 		create: "New doc",
 		none: "No docs yet.",
+		failed: "the docs",
 		icon: "doc",
 		href: docHref,
 		route: (id: string) => AppRoute.Doc({ params: { id } }),
@@ -54,6 +56,7 @@ const KINDS = {
 		heading: "Designs",
 		create: "New design",
 		none: "No designs yet.",
+		failed: "the designs",
 		icon: "pencil",
 		href: designHref,
 		route: (id: string) => AppRoute.Design({ params: { id } }),
@@ -62,6 +65,7 @@ const KINDS = {
 		heading: "Whiteboards",
 		create: "New whiteboard",
 		none: "No whiteboards yet.",
+		failed: "the whiteboards",
 		icon: "shapes",
 		href: whiteboardHref,
 		route: (id: string) => AppRoute.Whiteboard({ params: { id } }),
@@ -364,6 +368,7 @@ export const DocsSidebar = Html.component({
 				.children(FrameIcon(h, "plus"), kind.create),
 			model.error !== null &&
 				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+			failedRead(h, kind.failed, h.queries.docs),
 			tops.length === 0 && AsyncResult.isSuccess(h.queries.docs)
 				? h.p.attrs(sx(styles.empty)).children(kind.none)
 				: loose.map(row),

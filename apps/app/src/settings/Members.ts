@@ -12,7 +12,9 @@ import {
 	peopleOf,
 	RemovePerson,
 	WithdrawInvite,
+	nothingRead,
 } from "../Kira.ts"
+import { NotLoaded } from "../NotLoaded.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { changesSinceHref } from "../routes.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
@@ -187,19 +189,21 @@ export const Members = Html.component({
 				.attrs(sx(part.heading))
 				.children(members.length === 1 ? "1 person" : `${members.length} people`),
 			h.div.attrs(sx(part.card, part.cardAfterHeading)).children(
-				members.length === 0
-					? h.p.attrs(sx(part.empty)).children("No one has joined yet.")
-					: members.map((person) =>
-							personRow(
-								person,
-								person.email === me?.email
-									? null
-									: Button(h, { size: "sm", emphasis: "outline" })
-											.on("click", MembersMessage.ClickedRemove({ email: person.email }))
-											.children("Remove"),
-								person.email === me?.email ? `${person.email} · you` : person.email,
+				nothingRead(h.queries.directory)
+					? NotLoaded(h, { key: "not-loaded", props: { what: "the people" } })
+					: members.length === 0
+						? h.p.attrs(sx(part.empty)).children("No one has joined yet.")
+						: members.map((person) =>
+								personRow(
+									person,
+									person.email === me?.email
+										? null
+										: Button(h, { size: "sm", emphasis: "outline" })
+												.on("click", MembersMessage.ClickedRemove({ email: person.email }))
+												.children("Remove"),
+									person.email === me?.email ? `${person.email} · you` : person.email,
+								),
 							),
-						),
 			),
 			ConfirmDialog(h, {
 				key: "remove-member",
