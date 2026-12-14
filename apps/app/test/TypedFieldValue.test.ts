@@ -35,13 +35,6 @@ const fieldAttrs = (source: string): ReadonlyArray<string> =>
 const setsTypedValue = (attrs: string) =>
 	/(?:^|[\s,{])value:/u.test(attrs) && !/type:\s*"(?:checkbox|radio|hidden)"/u.test(attrs)
 
-/**
- * Pages that still give a typed value as an attribute, to be moved to `.value(…)` by their owners.
- * Listed so the guard holds everywhere else today; a page fixed must come off this list, and no
- * page may be added to it.
- */
-const NOT_YET = ["AutomationBuilder.ts", "AutomationNewPage.ts", "AutomationPage.ts"]
-
 describe("a text field that shows a value from the page's state", () => {
 	it("is given it as the field's own value, not as an attribute", () => {
 		const wrong = files().flatMap((path) =>
@@ -49,7 +42,7 @@ describe("a text field that shows a value from the page's state", () => {
 		)
 		assert.deepStrictEqual(
 			wrong,
-			NOT_YET,
+			[],
 			"A browser stops reading a field's value attribute once the field has been typed in, so the field keeps old words the page has let go. Give it with .value(…) after .attrs({…}).",
 		)
 	})
