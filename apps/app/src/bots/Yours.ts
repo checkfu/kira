@@ -225,13 +225,12 @@ export const Yours = Html.component({
 							.value(model.instructions)
 							.on("input", ({ value }) => YoursMessage.TypedInstructions({ value })),
 				),
-				models.length > 0 &&
-					ModelPicker(h, {
-						id: "bot-model",
-						picked: model.model,
-						models,
-						onPick: (value) => YoursMessage.PickedModel({ value }),
-					}),
+				ModelPicker(h, {
+					id: "bot-model",
+					picked: model.model,
+					models,
+					onPick: (value) => YoursMessage.PickedModel({ value }),
+				}),
 				failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 				h.div.attrs(sx(styles.actions)).children(
 					Button(h, { size: "sm" })
