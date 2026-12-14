@@ -74,6 +74,10 @@ const File = Html.component({
 		}),
 })
 
+/** What is in the page header's trail, where the design's name stands. */
+const inTrail = (locator: Locator.Locator) =>
+	Locator.inside(HtmlLocator.role("navigation", { name: "Breadcrumb" }), locator)
+
 /** A key pressed in a field, as leftBy reads one: taken when the field's own handler took it. */
 const press = (key: string, taken = false) => ({ key, taken })
 
@@ -3138,8 +3142,6 @@ describe("a design file's page", () => {
 	// header's far end, away from the name it renamed
 	it("is renamed where its name stands, by a click on it or from File", async () => {
 		const { board, layer } = seeded()
-		const inTrail = (locator: Locator.Locator) =>
-			Locator.inside(HtmlLocator.role("navigation", { name: "Breadcrumb" }), locator)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(inTrail(HtmlLocator.role("button", { name: "Home screen" })))
