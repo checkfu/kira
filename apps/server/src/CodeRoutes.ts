@@ -12,7 +12,7 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { Answered, askBoard } from "./Answered.ts"
 import type { CodeFeedItem } from "@kira/board/CodeFeed"
-import { CheckfuError, feedBody } from "./Checkfu.ts"
+import { CheckfuError, feedBody, hostSaid } from "./Checkfu.ts"
 import { stand, standingAfter } from "./CodeRuns.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
@@ -53,8 +53,7 @@ const MessageRequest = Schema.Struct({
 const SESSION_ROUTE =
 	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|interrupt|end|asks)$/u
 /** One thing a session's turn waits on: its id is the host's, as the host's events name it. */
-/** The host's code for a session whose turn waits on a yes, and what Kira says of it. */
-const AWAITING_ACTION = "session_awaiting_action"
+/** What Kira says of a session whose turn waits on a yes. */
 export const WAITS_ON_A_YES =
 	"It waits on a yes first: allow or deny what it asks, then send your message."
 
@@ -212,7 +211,7 @@ export const makeCodeRoutes = (
 				.message(run, body.text)
 				.pipe(
 					Effect.mapError((failed) =>
-						failed.status === 409 && failed.message.includes(AWAITING_ACTION)
+						hostSaid(failed)._tag === "AwaitsAction"
 							? new Answered({ status: 409, message: WAITS_ON_A_YES })
 							: failed,
 					),
