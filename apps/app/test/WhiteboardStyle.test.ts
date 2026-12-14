@@ -158,64 +158,66 @@ describe("the rows the panel shows", () => {
 	})
 })
 
-describe("a new note's font size", () => {
-	// a note drawn with the sticky tool on a board, as the page draws it
-	const drawnNote = () => {
-		let state = canvasState([])
-		let model: CanvasViewportModel = {
-			camera: { x: 0, y: 0, zoom: 1 },
-			size: { w: 1000, h: 800 },
-			gesture: { _tag: "Idle" },
-			hover: null,
-			pointer: null,
-			space: false,
-			alt: false,
-			scope: null,
-			editing: null,
-			draft: "",
-			holdDraft: false,
-			revealed: null,
-			pendingReveal: null,
-			trail: [],
-			nonce: "t",
-			counter: 0,
-		}
-		const keys = { shift: false, alt: false, mod: false }
-		const send = (message: CanvasViewportMessage) => {
-			const props: CanvasViewportProps = {
-				label: "Board",
-				shapes: state.shapes,
-				selection: state.selection,
-				tool: "sticky",
-				sketch: true,
-				drawStyle: boardStyle,
-				idPrefix: "t",
-			}
-			const result = reduce(props, model, message)
-			model = result.model
-			for (const event of result.events) state = answerCanvas(state, event, "t")
-		}
-		send({
-			_tag: "PressedPointer",
-			x: 100,
-			y: 100,
-			button: 0,
-			clicks: 1,
-			target: null,
-			handle: null,
-			label: false,
-			...keys,
-		})
-		send({ _tag: "MovedPointer", x: 220, y: 180, target: null, pressed: true, ...keys })
-		send({ _tag: "ReleasedPointer", x: 220, y: 180, target: null, ...keys })
-		return state.shapes.find((each) => each.kind === "sticky")
+// a note drawn with the sticky tool on a board, as the page draws it
+const drawnNote = () => {
+	let state = canvasState([])
+	let model: CanvasViewportModel = {
+		camera: { x: 0, y: 0, zoom: 1 },
+		size: { w: 1000, h: 800 },
+		gesture: { _tag: "Idle" },
+		hover: null,
+		pointer: null,
+		space: false,
+		alt: false,
+		scope: null,
+		editing: null,
+		draft: "",
+		holdDraft: false,
+		revealed: null,
+		pendingReveal: null,
+		trail: [],
+		nonce: "t",
+		counter: 0,
 	}
+	const keys = { shift: false, alt: false, mod: false }
+	const send = (message: CanvasViewportMessage) => {
+		const props: CanvasViewportProps = {
+			label: "Board",
+			shapes: state.shapes,
+			selection: state.selection,
+			tool: "sticky",
+			sketch: true,
+			drawStyle: boardStyle,
+			idPrefix: "t",
+		}
+		const result = reduce(props, model, message)
+		model = result.model
+		for (const event of result.events) {
+			state = answerCanvas(state, event, "t")
+		}
+	}
+	send({
+		_tag: "PressedPointer",
+		x: 100,
+		y: 100,
+		button: 0,
+		clicks: 1,
+		target: null,
+		handle: null,
+		label: false,
+		...keys,
+	})
+	send({ _tag: "MovedPointer", x: 220, y: 180, target: null, pressed: true, ...keys })
+	send({ _tag: "ReleasedPointer", x: 220, y: 180, target: null, ...keys })
+	return state.shapes.find((each) => each.kind === "sticky")
+}
 
+describe("a new note's font size", () => {
 	// a new note's size was none of the offered ones, so with it picked no size showed as picked
 	it("is one of the sizes the panel offers", () => {
 		const note = drawnNote()
 		assert.isDefined(note)
-		const shown = styleOf(boardStyle, [note!]).fontSize
+		const shown = styleOf(boardStyle, note === undefined ? [] : [note]).fontSize
 		assert.include(
 			fontSizes.map((each) => each.value),
 			shown,
