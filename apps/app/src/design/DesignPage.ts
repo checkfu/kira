@@ -104,6 +104,7 @@ import {
 import type { Points } from "./Mode.ts"
 import { closed, openComment, opening, shown, Side, toggled } from "./Side.ts"
 import { FileMenu } from "./FileMenu.ts"
+import { FileTitle, NAME_SHOWN, Naming, NameStep, stepNaming } from "./FileTitle.ts"
 import { SidePanel } from "./SidePanel.ts"
 import { personColor } from "../PersonColor.ts"
 import { fontFaces, fromHtml } from "@kira/board/CanvasHtml"
@@ -369,6 +370,8 @@ const DesignPageMade = Html.component({
 		),
 		/** the layer whose row is open to rename it */
 		renaming: Schema.NullOr(Schema.String),
+		/** the design's name in the header: shown, or being typed in its place */
+		naming: Schema.optional(Naming),
 		/** whether the view still owes what is drawn a framing */
 		framing: Framing,
 		/** how large the stage is and where everything drawn is, as the stage measured it */
@@ -430,6 +433,8 @@ const DesignPageMade = Html.component({
 		...NOT_DRAGGED,
 		// a text typed in opens again with the board's words, and owes none kept
 		mode: model.mode._tag === "Typing" ? Mode.Typing({ layer: model.mode.layer }) : model.mode,
+		// the name is shown, not a field without the caret
+		naming: NAME_SHOWN,
 		drag: Drag.None(),
 		marquee: null,
 		guides: [],
@@ -1143,6 +1148,18 @@ const DesignPageMade = Html.component({
 					: edit([{ _tag: "SetLayer", layer, slot: "name", value: named }]).evolve({
 							renaming: null,
 						})
+			},
+			Naming: ({ step }) => {
+				const next = stepNaming($.model.naming ?? NAME_SHOWN, step, $.props.id, (step) =>
+					DesignPageMessage.Naming({ step }),
+				)
+				const named = $.evolve({ naming: next.naming }).run(...next.commands)
+				return next.said === null
+					? named
+					: named.send(
+							ToastProvider,
+							showToast({ id: "file:refused", title: next.said, variant: "danger" }),
+						)
 			},
 			ToggledFlag: ({ layer, slot }) => {
 				const held = layers.find((each) => each.id === layer)
@@ -2610,6 +2627,16 @@ const DesignPageMade = Html.component({
 					under: Option.getOrUndefined(AsyncResult.value(h.queries.file))?.under ?? null,
 					prefix: prefixShown(h.queries.me),
 				}),
+				// the name is renamed where it stands
+				current:
+					file === undefined
+						? undefined
+						: FileTitle(h, {
+								title: file.title,
+								archived: locked,
+								naming: model.naming ?? NAME_SHOWN,
+								wrap: (step) => DesignPageMessage.Naming({ step }),
+							}),
 				actions: [
 					others.length > 0 &&
 						h.div.attrs({ role: "group", "aria-label": "Also here", ...sx(styles.here) }).children(
@@ -2640,7 +2667,10 @@ const DesignPageMade = Html.component({
 											]
 										: SAVES.map(({ value, label }) => ({ value, label, disabled: false })),
 							},
-							onEmit: ({ value }) => exportOf(value),
+							onEmit: (event) =>
+								event._tag === "PickedRename"
+									? DesignPageMessage.Naming({ step: NameStep.Opened({ was: event.was }) })
+									: exportOf(event.value),
 						}),
 					// the header's actions keep their places too: one that does not apply is off, and
 					// its title says what it waits for
