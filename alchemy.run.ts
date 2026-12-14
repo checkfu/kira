@@ -50,6 +50,9 @@ export default Alchemy.Stack(
 		const signIn = dev
 			? undefined
 			: yield* Cloudflare.Access.Application("SignIn", {
+					// what the sign-in page says it logs in to: without it the page names the
+					// resource ("Kira-SignIn-<stage>-<letters>"), which reads as nothing a person knows
+					name: "Kira",
 					type: "self_hosted",
 					policies: [{ decision: "allow", include: [...signInRules(owner, allow)] }],
 					// A deployment made before this was its own resource keeps its application.
