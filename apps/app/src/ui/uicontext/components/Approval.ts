@@ -171,13 +171,11 @@ const styles = stylex.create({
 	dot: { flexShrink: 0, width: 6, height: 6, borderRadius: corner.pill, backgroundColor: color.faint, transform: "translateY(-1px)" },
 	approved: { backgroundColor: color.success },
 	buttons: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: space.sm, marginInlineStart: "auto", width: { default: "auto", [narrow]: "100%" } },
-	choice: { gap: space.sm, flexGrow: { default: 0, [narrow]: 1 }, minBlockSize: { default: null, "@media (pointer: coarse)": density.control } },
+	// each button its word's width, at every width: on a narrow card they take a line of their own, at
+	// its right, not a bar across it (SEEN: a full-width filled Approve read as a banner, not a button)
+	choice: { gap: space.sm, minBlockSize: { default: null, "@media (pointer: coarse)": density.control } },
 	// a keycap inside a button: quieter than the label, and gone where there's no keyboard
 	cap: { opacity: 0.75, display: { default: "inline-flex", "@media (hover: none)": "none" } },
-	// hidden, not gone, until the card has focus: a press that moves focus into the card must not
-	// move its buttons. SEEN: a Deny pressed after typing a reason grew under the pointer, and the
-	// press let go over Allow, so neither took it
-	capListed: { visibility: { default: "hidden", [stylex.when.ancestor(":focus-within")]: "visible" } },
 })
 
 const AlertIcon = <M>(h: Html.H<M>) =>
@@ -254,6 +252,10 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 		const mac = h.props.mac ?? true
 		const modEnter = mac ? "Meta+Enter" : "Control+Enter"
 		const answered = answeredLabel(h.props)
+		// one of several cards draws no keycap: one shown only with focus held its room empty beside the
+		// word, and one that came with focus moved the buttons under a press (SEEN: a Deny pressed after
+		// typing a reason grew under the pointer, the press let go over Allow, so neither took it). The
+		// keys still work while the card has focus, and the card says so to assistive tech
 		const shortcutOf = (c: ApprovalChoice) => (c.id === primary?.id ? "mod+enter" : null)
 		const detailsOpen = model.details === "Open"
 		return h.section
@@ -351,7 +353,7 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 									.attrs({ "aria-busy": busy && model.chosen === c.id ? "true" : undefined })
 									.disabled(busy)
 									.on("click", ApprovalMessage.ClickedChoice({ choice: c.id }))
-									.children(busy && model.chosen === c.id ? `${c.label}…` : c.label, !busy && shortcut !== null && h.span.attrs({ "aria-hidden": "true", ...sx(styles.cap, h.props.listed === true && styles.capListed) }).children(Kbd(h, shortcut, { size: "sm", mac, tone: "inherit" })))
+									.children(busy && model.chosen === c.id ? `${c.label}…` : c.label, !busy && shortcut !== null && h.props.listed !== true && h.span.attrs({ "aria-hidden": "true", ...sx(styles.cap) }).children(Kbd(h, shortcut, { size: "sm", mac, tone: "inherit" })))
 							}),
 						),
 				),
