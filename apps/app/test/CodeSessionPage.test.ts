@@ -1009,6 +1009,18 @@ const ASKED = [
 ]
 const shell = { id: "sevt_1", tool: "bash", input: '{"command":"rm -rf build"}' }
 
+/** One of a session's events as its feed sends it, this many minutes past ten on a day. */
+const minutesIn = (
+	seq: number,
+	minutes: number,
+	type: string,
+	text = "",
+	tool: string | null = null,
+) => ({
+	...raw(seq, type, text, tool),
+	at: new Date(Date.UTC(2026, 11, 13, 10, minutes)).toISOString(),
+})
+
 /** The agents' host as the card asks it: what waits, whose yes it is, and each answer given. */
 const asksOf = (owner: string, answerable: boolean, waiting = [shell]) => {
 	const reads: Array<string> = []
@@ -1280,6 +1292,46 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 			Effect.runPromise,
 		)
 	})
+
+	// SEEN on a dev stage: a session whose agent asked for a yes to write a file, and never got
+	// one, read "Finished" in its header and "This session finished." at its foot, and its turn
+	// "Stopped after 1h 1m": a minute of work, then the hour the agent service waited on the yes
+	// before it stopped the turn, and the session ended as one at rest an hour after that.
+	it("says a session over with no yes ever given stopped waiting for one, and counts none of the wait as work", async () => {
+		const { layer } = hosted(BEA, false, "ended")
+		const { host } = asksOf(BEA, true, [])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("It stopped to ask for a yes")).toExist()
+			yield* page.expect(Locator.text("Stopped after 1m")).toExist()
+			yield* page.expect(Locator.text("Stopped after 1h")).toBeAbsent()
+			yield* page.expect(Locator.text("stopped waiting for a yes")).toExist()
+			yield* page
+				.expect(HtmlLocator.role("status", { name: "Ended" }))
+				.toHaveText(/This session stopped waiting for a yes that never came\./u)
+			yield* page.expect(Locator.text("finished")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([
+				layer,
+				host,
+				Layer.succeed(
+					HttpClient.HttpClient,
+					serving([
+						minutesIn(1, 0, "user.message", "Fix the login bug"),
+						minutesIn(2, 0, "session.status_running"),
+						minutesIn(3, 1, "agent.tool_use", "src/login.ts", "write"),
+						minutesIn(4, 1, "session.status_idle", "requires_action"),
+						// no yes came: the agent service stopped it an hour on, and ended it an hour after
+						minutesIn(5, 61, "user.interrupt"),
+						minutesIn(6, 61, "session.status_idle", "end_turn"),
+						minutesIn(7, 121, "session.status_terminated"),
+					]),
+				),
+			]),
+			Effect.runPromise,
+		)
+	})
 })
 
 describe("a turn's calls", () => {
@@ -1452,21 +1504,21 @@ describe("a turn's calls", () => {
 			again?.items.filter((item) => item._tag === "Text").map((item) => item.body),
 			["**It stopped to ask for a yes** (to use bash)."],
 		)
-		// no answer came and it was stopped on the host, or its run went: it stopped
+		// no answer came and it was stopped on the host, or its run went: none came
 		const [stopped] = turnsOf(
 			[...asked, event(5, "session.status_idle", "end_turn", null, null)],
 			null,
 			undefined,
 			"its person",
 		)
-		assert.strictEqual(stopped?.state, "stopped")
+		assert.strictEqual(stopped?.state, "unanswered")
 		const [over] = turnsOf(
 			[...asked, event(5, "session.status_terminated", "", null, null)],
 			null,
 			undefined,
 			"its person",
 		)
-		assert.strictEqual(over?.state, "stopped")
+		assert.strictEqual(over?.state, "unanswered")
 		// where nobody gives a yes (a bot's chat), such a turn is stopped, as before
 		assert.strictEqual(turnsOf(asked, null)[0]?.state, "stopped")
 	})
@@ -1512,6 +1564,28 @@ describe("a turn's calls", () => {
 			"its person",
 		)
 		assert.strictEqual(resting?.waited, 0)
+		// one stopped where it rested, no yes having come, worked until it asked: its end is then
+		for (const stop of [
+			[timed(4, 50, "user.interrupt"), timed(5, 50, "session.status_idle", "end_turn")],
+			[timed(4, 50, "user.interrupt"), timed(5, 50, "session.status_idle", "interrupted")],
+			[timed(4, 50, "session.status_terminated")],
+		]) {
+			const [unanswered] = turnsOf(
+				[
+					timed(1, 0, "user.message", "Clean the build"),
+					timed(2, 0, "session.status_running"),
+					timed(3, 5, "session.status_idle", "requires_action"),
+					...stop,
+				],
+				null,
+				undefined,
+				"its person",
+			)
+			assert.deepStrictEqual(
+				[unanswered?.state, unanswered?.endedAt, unanswered?.waited],
+				["unanswered", "2026-12-13T10:00:05.000Z", 0],
+			)
+		}
 	})
 
 	it("says a turn failed, with what the host said went wrong, when the host gave up on it", () => {
