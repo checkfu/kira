@@ -125,6 +125,9 @@ const styles = stylex.create({
 		fontSize: text.base,
 		fontVariantNumeric: "tabular-nums",
 	},
+	// an axis's sizing: its letter at the start, the segments filling the rest of the row
+	sizingRow: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 },
+	sizingCaption: { width: 12, flexShrink: 0, fontSize: text.base, color: color.muted },
 	// a caption dragged to scrub, on its value's line inside the frame
 	inFrame: { alignSelf: "center" },
 	// a field's frame: its caption, its value and its unit in one line at the panel's one size
@@ -993,37 +996,45 @@ export const Inspector = <M>(
 		)
 	}
 	// how the layer is sized along an axis: fixed, as its content, or as its frame allows
+	// one row an axis: its letter, then the three ways it can be sized
 	const sizing = (axis: "width" | "height") =>
-		h.div.attrs(sx(styles.field, styles.wide)).children(
-			h.span.children(axis === "width" ? "Width sizing" : "Height sizing"),
-			SegmentedControl(h, {
-				key: `${layer.id}:sizing:${axis}`,
-				label: axis === "width" ? "Width sizing" : "Height sizing",
-				fullWidth: true,
-				disabled: locked,
-				value: sizingOf(layer, options.parent, axis),
-				options: [
-					{ value: "fixed", label: "Fixed" },
-					{ value: "hug", label: "Hug" },
-					{ value: "fill", label: "Fill" },
-				],
-				onChange: (value) =>
-					to.restyled(
-						sizedAs(
-							layer,
-							options.parent,
-							axis,
-							SIZINGS.find((each) => each === value) ?? "fixed",
-							options.drawn === null ? null : options.drawn[axis],
+		h.div
+			.attrs({
+				title: axis === "width" ? "Width sizing" : "Height sizing",
+				...sx(styles.wide, styles.sizingRow),
+			})
+			.children(
+				h.span
+					.attrs({ "aria-hidden": "true", ...sx(styles.sizingCaption) })
+					.children(axis === "width" ? "W" : "H"),
+				SegmentedControl(h, {
+					key: `${layer.id}:sizing:${axis}`,
+					label: axis === "width" ? "Width sizing" : "Height sizing",
+					fullWidth: true,
+					style: styles.grow,
+					disabled: locked,
+					value: sizingOf(layer, options.parent, axis),
+					options: [
+						{ value: "fixed", label: "Fixed" },
+						{ value: "hug", label: "Hug" },
+						{ value: "fill", label: "Fill" },
+					],
+					onChange: (value) =>
+						to.restyled(
+							sizedAs(
+								layer,
+								options.parent,
+								axis,
+								SIZINGS.find((each) => each === value) ?? "fixed",
+								options.drawn === null ? null : options.drawn[axis],
+							),
 						),
-					),
-			}),
-		)
+				}),
+			)
 	const choice = (
 		label: string,
 		over: string | ReadonlyArray<string>,
 		given: ReadonlyArray<string>,
-		wide = false,
 	) => {
 		const props = typeof over === "string" ? [over] : over
 		const prop = props[0] ?? label
@@ -1032,21 +1043,26 @@ export const Inspector = <M>(
 		const values = now === "" || given.includes(now) ? given : [now, ...given]
 		// nothing stored: the choice left empty says, greyed, what the layer is drawn with
 		const drawn = now === "" ? drawnAs(props) : ""
-		return h.label.attrs(sx(styles.field, wide && styles.wide)).children(
-			label,
-			Select(h, { size: "sm", style: [styles.control, drawn !== "" && styles.drawn] })
-				.key(`${layer.id}:${prop}:${now}`)
-				// named by its caption alone: the label around it would also say every option
-				.attrs({ "aria-label": label, disabled: locked ? "" : undefined })
-				.on("change", ({ value }) => to.styled(props, value))
-				.children(
-					["", ...values].map((value) =>
-						h.option
-							.key(value)
-							.attrs({ value, selected: now === value ? "" : undefined })
-							.children(value === "" ? drawn || "—" : value),
+		// its caption inside the frame before the choice, as every field here has it; a caption and a
+		// word chosen need the panel's width, so a choice has a row of its own
+		return h.label.attrs({ title: label, ...sx(styles.field, styles.wide) }).children(
+			InputGroup(
+				h,
+				{ quiet: true, start: captionOf(label), style: styles.frame },
+				Select(h, { size: "sm", style: [styles.control, drawn !== "" && styles.drawn] })
+					.key(`${layer.id}:${prop}:${now}`)
+					// named by its caption alone: the label around it would also say every option
+					.attrs({ "aria-label": label, disabled: locked ? "" : undefined })
+					.on("change", ({ value }) => to.styled(props, value))
+					.children(
+						["", ...values].map((value) =>
+							h.option
+								.key(value)
+								.attrs({ value, selected: now === value ? "" : undefined })
+								.children(value === "" ? drawn || "—" : value),
+						),
 					),
-				),
+			),
 		)
 	}
 	const group = <const C extends ReadonlyArray<View.Input<M, unknown>>>(
@@ -1433,18 +1449,16 @@ export const Inspector = <M>(
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.on("click", to.textStyleMade())
 						.children("Make a text style"),
-				choice(
-					"Font",
-					"font-family",
-					[...options.fonts.map((font) => fontStack(font.family)), ...FONTS],
-					true,
-				),
+				choice("Font", "font-family", [
+					...options.fonts.map((font) => fontStack(font.family)),
+					...FONTS,
+				]),
 				field("Font size", ["font-size"]),
 				choice("Weight", "font-weight", ["300", "400", "500", "600", "700", "800"]),
 				choice("Slant", "font-style", ["normal", "italic"]),
 				field("Line height", ["line-height"]),
 				field("Spacing", ["letter-spacing"]),
-				choice("Align", "text-align", ["left", "center", "right", "justify"], true),
+				choice("Align", "text-align", ["left", "center", "right", "justify"]),
 				choice("Case", "text-transform", ["none", "uppercase", "lowercase", "capitalize"]),
 				choice("Line", "text-decoration-line", ["none", "underline", "line-through"]),
 				// how its lines break: balanced for a heading, pretty for a paragraph, or not at all

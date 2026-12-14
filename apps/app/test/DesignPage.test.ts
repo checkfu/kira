@@ -265,6 +265,8 @@ describe("a design file's page", () => {
 				["Add ellipse", "O"],
 			] as const) {
 				yield* page.expect(tool(name)).toHaveAttribute("aria-keyshortcuts", key)
+				// its name no longer says it: the tooltip shows the key to a sighted person
+				yield* page.expect(tool(name)).toHaveAttribute("title", `${name} — ${key}`)
 			}
 			yield* page.expect(tool("Select")).toHaveAttribute("aria-pressed", "true")
 			yield* page.expect(tool("Pen")).toHaveAttribute("aria-pressed", "false")
@@ -482,6 +484,19 @@ describe("a design file's page", () => {
 				.expect(Locator.inside(size, HtmlLocator.label("Width", { exact: true })))
 				.toHaveValue("240")
 			yield* page.expect(Locator.inside(size, Locator.text("px", { exact: true }))).toExist()
+			// each axis's sizing is one row, its letter before it, and still named in full
+			for (const name of ["Width sizing", "Height sizing"]) {
+				yield* page.expect(Locator.inside(size, HtmlLocator.role("radiogroup", { name }))).toExist()
+			}
+			yield* page
+				.expect(Locator.inside(size, Locator.text("Width sizing", { exact: true })))
+				.toBeAbsent()
+			// a choice has its caption inside its frame too, and is named by it
+			const layout = HtmlLocator.role("region", { name: "Layout" })
+			for (const name of ["Display", "In its frame"]) {
+				yield* page.expect(HtmlLocator.role("combobox", { name })).toExist()
+			}
+			yield* page.expect(Locator.inside(layout, Locator.text("Display", { exact: true }))).toExist()
 			// every field is reached by its whole name, whatever its caption says
 			for (const name of ["Width", "Height", "Rotation", "Grow", "Opacity"]) {
 				yield* page.expect(HtmlLocator.label(name, { exact: true })).toExist()
