@@ -2026,4 +2026,58 @@ describe("an automation that runs as someone else", () => {
 		assert.strictEqual(board.automations.version(copy?.id ?? "", 1)?.definition.bot, BOT)
 		assert.strictEqual(copy === undefined ? null : board.automations.runsAs(copy), BEA)
 	})
+
+	// SEEN in a browser: her copy form held Ben's bot, preselected and named by its id
+	// ("agent_… (not a bot of yours)"), so her first save was refused
+	it("her copy form names neither his bot nor any id: Runs as starts on her own", async () => {
+		const { layer } = world(bens)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCopy, {})
+			yield* page.expect(HtmlLocator.role("option", { name: /^Claude · connected/u })).toExist()
+			yield* page.expect(HtmlLocator.role("option", { name: /agent_/u })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("option", { name: /^Rex/u })).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("option", { name: "A bot that isn't yours" }))
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("with no bot of hers that can run it, her copy starts on none, as a new one does", async () => {
+		const { board, layer } = world((made) => {
+			bens(made)
+			made.bots.set(BOT, "paused", true, person(BEA, 6))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCopy, {})
+			yield* page.expect(HtmlLocator.role("option", { name: "No bot can run it" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Make or resume one under Bots" }))
+				.toHaveAttribute("href", "/bots/yours")
+			yield* page.expect(HtmlLocator.role("option", { name: /agent_/u })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// said before the save, so nothing is made
+		assert.deepStrictEqual(
+			board.automations.list().map((each) => each.id),
+			["a1"],
+		)
+	})
+
+	it("the person it runs as copies it on the same bot, though another of theirs comes first", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			// connected later, so listed first, and what a new one starts on
+			made.bots.connect(BOT_AGAIN, "Codex", person(BEA, 3))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 4), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 5), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCopy, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const copy = board.automations.list().find((each) => each.id !== "a1")
+		assert.strictEqual(board.automations.version(copy?.id ?? "", 1)?.definition.bot, BOT)
+	})
 })
