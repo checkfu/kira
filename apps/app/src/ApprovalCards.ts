@@ -1,4 +1,6 @@
-import type { Approval as HeldCommand } from "@kira/board/Approvals"
+import { HOLDABLE } from "@kira/board/Approvals"
+import type { Approval as HeldCommand, Holdable } from "@kira/board/Approvals"
+import { Priority } from "@kira/board/Values"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
@@ -17,6 +19,7 @@ import {
 	RefreshAll,
 } from "./Kira.ts"
 import type { Actor } from "./Issue.ts"
+import { priorityLabel } from "./Issue.ts"
 import { Approval } from "./ui/uicontext/components/Approval.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -40,6 +43,186 @@ const CHOICES = [
 	{ id: "yes", label: "Approve", answered: "Approved", primary: true },
 	{ id: "no", label: "Deny", answered: "Denied", dismiss: true },
 ] as const
+
+/**
+ * What each command the board can hold does, in plain words: `does` for one, `many` for a count
+ * of them in a batch. A card names a held command only through this; ApprovalWords.test.ts pins
+ * that every command the board can hold has words here.
+ */
+export const HELD_WORDS: Readonly<
+	Record<Holdable, { readonly does: string; readonly many: (n: number) => string }>
+> = {
+	IssueFile: { does: "file an issue", many: (n) => `file ${n} issues` },
+	IssueArchive: { does: "archive an issue", many: (n) => `archive ${n} issues` },
+	ProjectCreate: { does: "create a project", many: (n) => `create ${n} projects` },
+	ProjectArchive: { does: "archive a project", many: (n) => `archive ${n} projects` },
+	UndoSession: { does: "undo its changes from today", many: () => "undo its changes from today" },
+	CodeStart: { does: "start a coding session", many: (n) => `start ${n} coding sessions` },
+	CodeSay: {
+		does: "say more to a coding session",
+		many: (n) => `say more to ${n} coding sessions`,
+	},
+	act_many: { does: "do several things at once", many: () => "do several things at once" },
+	automation_step: { does: "run an automation's step", many: (n) => `run ${n} automation steps` },
+}
+
+const isHoldable = (command: string): command is Holdable =>
+	HOLDABLE.some((each) => each === command)
+
+/** One fact a card gives to decide by: "Project: Launch". */
+interface Fact {
+	readonly label: string
+	readonly value: string
+}
+
+/** What a card says on its face: the sentence, the facts, and what to watch for. */
+interface Said {
+	readonly sentence: string
+	readonly facts: ReadonlyArray<Fact>
+	readonly warnings: ReadonlyArray<string>
+}
+
+/**
+ * A held command's lines, as the board writes them on its card (Approvals.ts `shownOf`, and the
+ * door's own for a coding session): `name: value` fields, then after an empty line, words given
+ * whole (a prompt). A value that ran over several lines keeps its first.
+ */
+const linesOf = (shown: string) => {
+	const lines = shown.split("\n")
+	const blank = lines.indexOf("")
+	const head = blank < 0 ? lines : lines.slice(0, blank)
+	const fields = new Map<string, string>()
+	for (const line of head) {
+		const at = line.indexOf(": ")
+		if (at > 0 && !fields.has(line.slice(0, at))) {
+			fields.set(line.slice(0, at), line.slice(at + 2))
+		}
+	}
+	return { head, fields, said: blank < 0 ? "" : lines.slice(blank + 1).join("\n") }
+}
+
+/** A text's first line, as a sentence's end: "Fix the flaky test" from a prompt of several lines. */
+const firstLine = (text: string) =>
+	(text.split("\n").find((line) => line.trim() !== "") ?? "").trim().replace(/[.:;,]+$/u, "")
+
+const facts = (
+	...pairs: ReadonlyArray<readonly [string, string | undefined]>
+): ReadonlyArray<Fact> =>
+	pairs.flatMap(([label, value]) => (value === undefined || value === "" ? [] : [{ label, value }]))
+
+const decodePriority = Schema.decodeUnknownOption(Priority)
+const priorityOf = (value: string | undefined) =>
+	Option.getOrUndefined(Option.map(decodePriority(value), (priority) => priorityLabel[priority]))
+
+/** The repository a session on the agent service works on, from the card's line that says it may push there. */
+const repositoryOf = (head: ReadonlyArray<string>) =>
+	head.flatMap((line) => /^It works on a copy of (\S+?),/u.exec(line)?.[1] ?? []).at(0)
+
+/**
+ * What a held command is, as one plain sentence and the facts a person needs to decide, read from
+ * the card the board wrote. `who` is the app or bot that asks.
+ */
+export const saidOf = (approval: HeldCommand, who: string): Said => {
+	const { head, fields, said } = linesOf(approval.shown)
+	const plain = (
+		does: string,
+		more: ReadonlyArray<Fact> = [],
+		warnings: ReadonlyArray<string> = [],
+	): Said => ({
+		sentence: `${who} wants to ${does}`,
+		facts: more,
+		warnings,
+	})
+	const command = approval.command
+	if (!isHoldable(command)) {
+		// from a board newer than this page: its words aren't known here, its details are
+		return plain("do something that waits for your answer: see Details")
+	}
+	switch (command) {
+		case "IssueFile": {
+			const title = fields.get("title")
+			return plain(
+				title === undefined ? HELD_WORDS.IssueFile.does : `file an issue: ${title}`,
+				facts(["Project", fields.get("project")], ["Priority", priorityOf(fields.get("priority"))]),
+			)
+		}
+		case "IssueArchive": {
+			const issue = fields.get("issue")
+			return plain(
+				issue === undefined ? HELD_WORDS.IssueArchive.does : `archive the issue ${issue}`,
+			)
+		}
+		case "ProjectCreate": {
+			const name = fields.get("name")
+			return plain(name === undefined ? HELD_WORDS.ProjectCreate.does : `create a project: ${name}`)
+		}
+		case "ProjectArchive": {
+			const project = fields.get("project")
+			return plain(
+				project === undefined ? HELD_WORDS.ProjectArchive.does : `archive the project ${project}`,
+			)
+		}
+		case "UndoSession": {
+			const count = /^Undo (\d+) /u.exec(head[0] ?? "")?.[1]
+			return plain(
+				count === undefined
+					? HELD_WORDS.UndoSession.does
+					: `undo the ${count} changes it made today`,
+			)
+		}
+		case "CodeStart": {
+			const asked = firstLine(said)
+			const machine = fields.get("Machine")
+			const project = facts(["Project", fields.get("Project")], ["Issue", fields.get("Issue")])
+			if (machine !== undefined) {
+				return plain(`start a coding session on ${machine}${asked === "" ? "" : `: ${asked}`}.`, [
+					...project,
+					...facts(["Tool", fields.get("Tool")]),
+				])
+			}
+			const model = fields.get("Model")
+			return plain(
+				`${HELD_WORDS.CodeStart.does}${asked === "" ? "" : `: ${asked}`}. It spends model time on this workspace's key.`,
+				[
+					...project,
+					...facts(
+						["Repository", repositoryOf(head)],
+						// the service's own first model is no fact to decide by; one named is
+						["Model", model === undefined || model.endsWith("'s first") ? undefined : model],
+					),
+				],
+				// secrets handed to it are worth a look before the yes
+				head.filter((line) => line.startsWith("It gets the secrets")),
+			)
+		}
+		case "CodeSay": {
+			const asked = firstLine(said)
+			return plain(
+				`${HELD_WORDS.CodeSay.does}${asked === "" ? "" : `: ${asked}`}`,
+				facts(["Session", fields.get("Session")]),
+			)
+		}
+		case "act_many": {
+			// each command of the batch heads its own block
+			const counts = new Map<Holdable, number>()
+			approval.shown.split("\n\n").forEach((block) => {
+				const name = block.split("\n")[0] ?? ""
+				if (isHoldable(name)) {
+					counts.set(name, (counts.get(name) ?? 0) + 1)
+				}
+			})
+			const parts = [...counts].map(([name, n]) =>
+				n === 1 ? HELD_WORDS[name].does : HELD_WORDS[name].many(n),
+			)
+			return plain(parts.length === 0 ? HELD_WORDS.act_many.does : parts.join(" and "))
+		}
+		case "automation_step":
+			return plain(
+				`${HELD_WORDS.automation_step.does}: ${head[0] ?? ""}`,
+				facts(["Step", fields.get("step")]),
+			)
+	}
+}
 
 /** Who asks: "Ada via Claude", or "Ada via a bot" when the app gave no name. */
 const askerOf = (approval: HeldCommand, actors: ReadonlyArray<Actor>) =>
@@ -174,6 +357,8 @@ export const ApprovalCards = Html.component({
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
 		const chat = h.props.chat
+		const said = (approval: HeldCommand) =>
+			saidOf(approval, approval.client ?? nameOf(actors, approval.bot))
 		// a chat's: its bot's, for the person signed in, who answers them here
 		const shown =
 			chat === undefined
@@ -194,7 +379,7 @@ export const ApprovalCards = Html.component({
 								key: `approval:${approval.id}`,
 								props: {
 									id: approval.id,
-									title: approval.why,
+									title: said(approval).sentence,
 									fields: [
 										// who asked the bot for it, read from their message as this card is read
 										...(approval.asked === undefined
@@ -206,15 +391,13 @@ export const ApprovalCards = Html.component({
 														...(approval.asked.path === null ? {} : { href: approval.asked.path }),
 													},
 												]),
-										{
-											label: theirsAlone(approval) ? "Starts" : "Command",
-											value: approval.shown,
-											kind: "code",
-										},
+										...said(approval).facts,
 									],
+									warnings: said(approval).warnings,
+									// why it waits and what will run, word for word, for whoever checks it
+									details: `${approval.why}\n\n${approval.shown}`,
 									digest: approval.id,
 									actor: { id: approval.bot, name: askerOf(approval, actors), kind: "agent" },
-									tool: approval.command,
 									choices: CHOICES,
 									can: !theirsAlone(approval) || approval.for === me ? ["answer"] : [],
 									whoMayAnswer:

@@ -1,0 +1,178 @@
+import { answering, makeDoor } from "@kira/board/Door"
+import type { DoorCall } from "@kira/board/Door"
+import { HOLDABLE, MANY_HELD, shownOf } from "@kira/board/Approvals"
+import type { Approval } from "@kira/board/Approvals"
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { ApprovalCards, HELD_WORDS, saidOf } from "../src/ApprovalCards.ts"
+import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// What waits for a person's yes, as that person reads it in the inbox: one plain sentence of what
+// the bot wants, and the facts to decide by; the command as the board holds it is behind Details.
+
+const CLAUDE = `agent_${"c".repeat(32)}`
+
+/** The inbox's cards, under the toasts the app puts above every page. */
+const TheCards = Html.component({
+	name: "TheCards",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		ToastProvider(h, {
+			props: {},
+			view: () => ApprovalCards(h, { key: "cards", props: { whenNone: null } }),
+		}),
+})
+
+/**
+ * Where `words` show on a card's face: in any element outside its Details, which holds the command
+ * word for word. The Details' own text is left out, so a match is the face's.
+ */
+const onFace = (words: string) =>
+	Locator.make(`"${words}" on a card's face`, (root) => {
+		const all = Locator.elements(root)
+		const behind = new Set(
+			all.flatMap((node) => (node.tag === "details" ? Locator.elements(node) : [])),
+		)
+		return all.filter(
+			(node) =>
+				!behind.has(node) &&
+				node.tag !== "details" &&
+				(node.children ?? []).some((child) => child.text?.includes(words) === true),
+		)
+	})
+
+/** A fact's label on a card: "Project", as the facts list names it. */
+const fact = (label: string) =>
+	Locator.make(`the fact "${label}"`, (root) =>
+		Locator.elements(root).filter((node) => node.tag === "dt" && Locator.textOf(node) === label),
+	)
+
+/** A board whose bot, acting for Bea, holds a 21st new issue of the day and a coding session. */
+const held = () =>
+	world((board) => {
+		board.bots.connect(CLAUDE, "Claude", person(BEA, 1))
+		board.projects.create({ id: "p", title: "Launch" }, person(BEA, 2), "p")
+		board.projects.edit("p", "repo", null, "https://github.com/acme/api", person(BEA, 3), "r")
+		const door = makeDoor(board, true)
+		let ids = 0
+		const call: DoorCall = {
+			actor: { by: CLAUDE, kind: "agent", for: BEA, door: "mcp", at: Date.now() },
+			link: (path) => `https://app.example${path}`,
+			newId: (type) => `${type}_${(ids += 1)}`,
+		}
+		for (let n = 1; n <= 20; n += 1) {
+			door.act({ command: "IssueFile", input: { title: `Issue ${n}` }, key: `f${n}` }, call)
+		}
+		answering(() =>
+			door.act(
+				{
+					command: "IssueFile",
+					input: { title: "Fix the login page", project: "Launch", priority: "high" },
+					key: "f21",
+				},
+				call,
+			),
+		)
+		answering(() =>
+			door.act(
+				{
+					command: "CodeStart",
+					input: {
+						prompt: "Fix the flaky test\nIt fails one run in ten.",
+						harness: "pi",
+						project: "Launch",
+					},
+					key: "s",
+				},
+				call,
+			),
+		)
+	})
+
+/** A held command as the board lists it, with what its card shows. */
+const asking = (command: string, shown: string): Approval => ({
+	id: "approval_1",
+	bot: CLAUDE,
+	client: "Claude",
+	for: BEA,
+	day: "2026-12-14",
+	command,
+	why: "It waits.",
+	shown,
+	askedIn: null,
+	state: "asked",
+	askedAt: 1,
+	answeredBy: null,
+	answeredAt: null,
+	result: null,
+})
+
+describe("a card waiting for a yes", () => {
+	it("says what a held new issue is, in a sentence, with its project and priority", async () => {
+		const { layer } = held()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCards, {})
+			yield* page
+				.expect(Locator.text("Claude wants to file an issue: Fix the login page"))
+				.toExist()
+			yield* page.expect(Locator.text("Launch")).toExist()
+			yield* page.expect(Locator.text("High")).toExist()
+			// the command's own name is not on the face
+			yield* page.expect(Locator.text("Fix the login page", { exact: false })).toExist()
+			// the matcher finds what is on the face; the command's own name is not there
+			yield* page.expect(onFace("Fix the login page")).toExist()
+			yield* page.expect(onFace("IssueFile")).toBeAbsent()
+			yield* page.expect(fact("Command")).toBeAbsent()
+			yield* page.expect(fact("Project")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says what a held coding session is asked and what it spends, with its repository", async () => {
+		const { layer } = held()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCards, {})
+			yield* page
+				.expect(
+					Locator.text(
+						"Claude wants to start a coding session: Fix the flaky test. It spends model time on this workspace's key.",
+					),
+				)
+				.toExist()
+			yield* page.expect(Locator.text("acme/api")).toExist()
+			yield* page.expect(onFace("CodeStart")).toBeAbsent()
+			yield* page.expect(fact("Starts")).toBeAbsent()
+			yield* page.expect(fact("Repository")).toExist()
+			yield* page.expect(onFace("Runs on")).toBeAbsent()
+			yield* page.expect(onFace("model keys")).toBeAbsent()
+			// what was held, word for word, is still there for whoever opens it
+			yield* page.expect(Locator.text("Details")).toHaveCount(2)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("counts what a held batch would do, by kind", () => {
+		const shown = [
+			...Array.from({ length: 24 }, (_, n) => shownOf("IssueArchive", { issue: `KIR-${n + 1}` })),
+			shownOf("ProjectArchive", { project: "Old" }),
+		].join("\n\n")
+		assert.strictEqual(
+			saidOf(asking(MANY_HELD, shown), "Claude").sentence,
+			"Claude wants to archive 24 issues and archive a project",
+		)
+	})
+
+	it("has plain words for every command the board can hold", () => {
+		for (const command of HOLDABLE) {
+			assert.isDefined(HELD_WORDS[command], command)
+			assert.notInclude(HELD_WORDS[command].does, command)
+		}
+	})
+})
