@@ -118,6 +118,14 @@ const taskLine = (task: BotTask) => ({
 /** The held commands only the person they are for may answer: their inbox alone shows them. */
 const PERSONS_OWN: ReadonlySet<string> = new Set([STEP_HELD, "CodeStart", "CodeSay"])
 
+/**
+ * Whether a reader sees an approval, open or settled: one only its person can answer (a run's
+ * step, a coding session's start or word) is theirs and an agent's acting for them, as what it
+ * shows can be their input word for word; every other is every member's.
+ */
+export const seesApproval = (approval: Approval, actor: Actor): boolean =>
+	!PERSONS_OWN.has(approval.command) || emailOf(approval.for) === emailOf(actor.for ?? actor.by)
+
 export const makeDoor = (board: Board, hosted = false) => {
 	const finders = makeDoorFinders(board, hosted)
 	const {
@@ -485,13 +493,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		 */
 		inbox: (actor: Actor): ReadonlyArray<Approval> =>
 			door.cards(
-				board.approvals
-					.open(actor.at)
-					.filter(
-						(approval) =>
-							!PERSONS_OWN.has(approval.command) ||
-							emailOf(approval.for) === emailOf(actor.for ?? actor.by),
-					),
+				board.approvals.open(actor.at).filter((approval) => seesApproval(approval, actor)),
 			),
 
 		/** Who asked for a coding session in a message, as its page says it; null if nobody did. */

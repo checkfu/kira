@@ -48,6 +48,7 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import { hostNotice } from "./AutomationsPage.ts"
 import { ENDED, runsAsWords, standing, standingWords } from "./AutomationWords.ts"
 import { RunFailure, RunSteps } from "./RunSteps.ts"
+import { RunStepsUnread } from "./RunStepsUnread.ts"
 import { Builder } from "./AutomationBuilder.ts"
 import type { Draft } from "./AutomationForm.ts"
 import {
@@ -1658,14 +1659,23 @@ export const AutomationPage = Html.component({
 																// one asked for before it started opens once it has: until then it has none
 																model.steps === run.id &&
 																	run.startedAt !== null &&
-																	RunSteps(h, {
-																		key: `steps:${run.id}`,
-																		props: {
-																			run: run.id,
-																			going: run.state !== "ended",
-																			began: run.startedAt,
-																		},
-																	}),
+																	(mine
+																		? RunSteps(h, {
+																				key: `steps:${run.id}`,
+																				props: {
+																					run: run.id,
+																					going: run.state !== "ended",
+																					began: run.startedAt,
+																				},
+																			})
+																		: RunStepsUnread(
+																				h,
+																				(
+																					versions.find((each) => each.number === run.version) ??
+																					latest
+																				).definition,
+																				nameOf(actors, detail.runsAs ?? ""),
+																			)),
 															),
 													),
 												),

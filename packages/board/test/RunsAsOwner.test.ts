@@ -11,6 +11,7 @@ import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS } from "../src/Hand
 import { isRefused } from "../src/Refused.ts"
 import type { Refused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
+import type { Actor } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
 // SEEN on a dev stage: Cara opened an automation of Ben's that "Runs as Ben via Rex", turned it
@@ -345,6 +346,47 @@ describe("an automation acts and spends as one person: only they make it act or 
 				assert.deepStrictEqual(yield* inbox(AS(CARA)), ["IssueDelete"])
 				assert.deepStrictEqual(yield* inbox(AS(CARA, CARAS_APP)), ["IssueDelete"])
 			}),
+	)
+
+	// the past answers held the open step's input word for word: they are the inbox's, to a reader
+	it.effect(
+		"the latest approvals hold Ben's held step for Ben and his agent, and not for Cara",
+		() =>
+			Effect.gen(function* () {
+				const board = world({ queued: true })
+				board.automations.started("a1.2", "cr_2", 20)
+				board.automations.yesFor("a1.2", { node: "post__ask", visit: 1, message: "Post it" }, 21)
+				const api = yield* clientOf(board)
+				const past = (as: As) =>
+					Effect.map(api.ApprovalsPast({ take: 50 }, as), (all) => all.map((each) => each.for))
+				assert.deepStrictEqual(yield* past(AS(BEN)), [BEN])
+				assert.deepStrictEqual(yield* past(AS(BEN, BENS_APP)), [BEN])
+				assert.deepStrictEqual(yield* past(AS(CARA)), [])
+				assert.deepStrictEqual(yield* past(AS(CARA, CARAS_APP)), [])
+			}),
+	)
+
+	// what a run's steps took in and gave back can be what Ben's connections gave back
+	it.effect("a run's trace is read by Ben and his agent, and refused to Cara and hers", () =>
+		Effect.gen(function* () {
+			const board = world()
+			const traced = (actor: Actor) => board.automations.traced("a1.1", actor).checkfuRun
+			assert.strictEqual(traced(person(BEN, 20)), "cr_1")
+			assert.strictEqual(traced(doorCall(BENS_APP, BEN).actor), "cr_1")
+			// through the screens' RPC: Ben is let through, to a host there is none of here
+			const api = yield* clientOf(board)
+			const trace = (as: As) => Effect.flip(api.AutomationRunTrace({ run: "a1.1" }, as))
+			for (const as of [AS(BEN), AS(BEN, BENS_APP)]) {
+				assert.strictEqual((yield* trace(as)).tag, "Unavailable")
+			}
+			for (const as of [AS(CARA), AS(CARA, CARAS_APP)]) {
+				const refused = yield* trace(as)
+				assert.deepStrictEqual(
+					[refused.tag, refused.message],
+					["NotYours", "Only Ben can read what this run's steps took in and gave back."],
+				)
+			}
+		}),
 	)
 
 	it.effect("everyone reads it and its runs", () =>

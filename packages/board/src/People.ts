@@ -104,7 +104,6 @@ export const PERSON_ONLY = [
 	"PauseAutomations",
 	"RetryRun",
 	"StopRun",
-	"ReadRunSteps",
 	"RunDry",
 	"MakeBot",
 	"ChatWithBot",

@@ -2183,6 +2183,36 @@ describe("an automation that runs as someone else", () => {
 		)
 	})
 
+	it("a run's steps are titles alone for her, with whose they are to read", async () => {
+		const held = [{ step: "summarize", failed: null, output: "Ben's private notes." }]
+		const { layer } = world(
+			(made) => {
+				bens(made)
+				made.automations.runNow("a1", person(BEN, 6), "k1")
+				made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+				made.automations.started("a1.1", "run_1", 7)
+			},
+			[],
+			undefined,
+			null,
+			[],
+			() => held,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
+			yield* page
+				.expect(Locator.text("Only Ben can read what this run's steps took in and gave back."))
+				.toExist()
+			// each step of the run by its title, inside the run's own steps
+			const ran = HtmlLocator.role("list", { name: "Steps run" })
+			for (const title of ["Step 1, Summarize", "Step 2, Post"]) {
+				yield* page.expect(Locator.inside(ran, Locator.text(title))).toExist()
+			}
+			yield* page.expect(Locator.text("Ben's private notes.", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("archived, it is said so, with no Restore for anyone else", async () => {
 		const { layer } = world((made) => {
 			bens(made)

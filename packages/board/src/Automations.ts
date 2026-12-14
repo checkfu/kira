@@ -1217,6 +1217,14 @@ export interface Whose {
 	readonly nameOf: (person: string) => string
 }
 
+/** Why someone else is refused acting on an automation: it runs as the person named. */
+const runsAsWords = (name: string): string =>
+	`This automation runs as ${name}: only ${name} can turn it on, run it or change it. Duplicate it to make your own.`
+
+/** Why someone else is refused a run's trace. */
+const traceWords = (name: string): string =>
+	`Only ${name} can read what this run's steps took in and gave back.`
+
 export const makeAutomations = (
 	sql: Sql,
 	records: Records,
@@ -1250,14 +1258,10 @@ export const makeAutomations = (
 	 * The one rule for every command that makes an automation act or changes what it does: only
 	 * the person it runs as, or an agent acting for them. Everyone may read it, and duplicate it.
 	 */
-	const mustRunAs = (automation: Automation, actor: Actor): void => {
+	const mustRunAs = (automation: Automation, actor: Actor, words = runsAsWords): void => {
 		const person = runsAsPerson(automation)
 		if (emailOf(actor.for ?? actor.by) !== person) {
-			const name = whose.nameOf(person)
-			throw refusal(
-				"NotYours",
-				`This automation runs as ${name}: only ${name} can turn it on, run it or change it. Duplicate it to make your own.`,
-			)
+			throw refusal("NotYours", words(whose.nameOf(person)))
 		}
 	}
 	/** The automations that are on with a schedule: each with its line read, and its last slot. */
@@ -2455,19 +2459,20 @@ export const makeAutomations = (
 		},
 
 		/**
-		 * The Checkfu run behind a run, for a person to read its steps: a step's output can hold what
-		 * their connections gave back, so a bot does not read other people's runs this way.
+		 * The Checkfu run behind a run, to read what its steps took in and gave back: a step's output
+		 * can hold what the connections of the person it runs as gave back, so that person and their
+		 * agents read it, and nobody else. Everyone reads the run itself (`runs`).
 		 */
 		traced: (run: string, actor: Actor): Traced => {
-			personOnly("ReadRunSteps", actor)
 			const found = rows(
 				sql,
 				Schema.Struct({
+					automation: Schema.String,
 					checkfuRun: Schema.NullOr(Schema.String),
 					input: Schema.NullOr(Schema.String),
 					definition: Schema.NullOr(Schema.fromJsonString(Definition)),
 				}),
-				`SELECT run.checkfu_run AS checkfuRun, run.input,
+				`SELECT run.automation, run.checkfu_run AS checkfuRun, run.input,
 					(SELECT ran.definition FROM automation_versions AS ran
 						WHERE ran.automation = run.automation AND ran.number = run.version) AS definition
 				FROM automation_runs AS run WHERE run.id = ?`,
@@ -2476,6 +2481,7 @@ export const makeAutomations = (
 			if (found === undefined) {
 				throw refusal("NotFound")
 			}
+			mustRunAs(existing(found.automation), actor, traceWords)
 			if (found.checkfuRun === null) {
 				throw refusal("NotAllowedHere", "It hasn't started, so it has no steps yet.")
 			}
@@ -2896,7 +2902,9 @@ export const makeAutomations = (
 
 		/**
 		 * Pauses every automation, or lets them go again, by a person. It turns none on or off. While
-		 * paused nothing is admitted, runs going are stopped, uncounted, and queued ones wait.
+		 * paused nothing is admitted, runs going are stopped, uncounted, and queued ones wait. Any
+		 * member may: it is a stop button, so unlike acting on one automation (`mustRunAs`) it is not
+		 * kept to the person each runs as.
 		 */
 		pause: (on: boolean, actor: Actor, key: string): boolean => {
 			records.once(key, () => {
