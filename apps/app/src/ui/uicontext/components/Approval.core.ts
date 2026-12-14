@@ -1,5 +1,5 @@
 import { Component, UiSchema } from "effect/ui"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Actor } from "./domain/Actor.ts"
 import { ApprovalChoice, ApprovalField, ApprovalState, dismissChoice, primaryChoice } from "./domain/Approval.ts"
 import { Outcome } from "./domain/Outcome.ts"
@@ -60,13 +60,24 @@ export const ApprovalProps = /* @__PURE__ */ Schema.Struct({
 })
 export type ApprovalProps = typeof ApprovalProps.Type
 
-/** the choice last sent, to mark while it travels */
-export const ApprovalModel = /* @__PURE__ */ Schema.Struct({ chosen: Schema.NullOr(Schema.String) })
+/** The request word for word, behind the card's Details: shut, or open to read. */
+export const DetailsShown = /* @__PURE__ */ Schema.Literals(["Shut", "Open"])
+
+export const ApprovalModel = /* @__PURE__ */ Schema.Struct({
+	/** the choice last sent, to mark while it travels */
+	chosen: Schema.NullOr(Schema.String),
+	details: DetailsShown.pipe(Schema.withDecodingDefaultKey(Effect.succeed("Shut" as const))),
+})
 export type ApprovalModel = typeof ApprovalModel.Type
 
 export const ApprovalMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ClickedChoice: { choice: Schema.String },
-	PressedShortcut: { key: Schema.Literals(["escape", "mod+enter"]) },
+	/** ⌘↵ (Ctrl+↵) inside the card: the main choice */
+	PressedApprove: {},
+	/** the Details line, pressed: it opens or shuts */
+	ClickedDetails: {},
+	/** Escape inside the card while Details is open: it shuts, and nothing is answered */
+	PressedEscape: {},
 })
 export type ApprovalMessage = typeof ApprovalMessage.Type
 
@@ -111,7 +122,7 @@ const ApprovalDefinition = /* @__PURE__ */ Component.define({
  * `Native.component(ApprovalLogic)`.
  */
 export const ApprovalLogic = ApprovalDefinition.logic({
-	init: () => ({ chosen: null }),
+	init: () => ({ chosen: null, details: "Shut" as const }),
 	update: ($, message) =>
 		ApprovalMessage.match(message, {
 			// a second press while the first answer travels does nothing
@@ -119,10 +130,13 @@ export const ApprovalLogic = ApprovalDefinition.logic({
 				answerable($.props) && $.props.choices.some((c) => c.id === choice)
 					? $.evolve({ chosen: choice }).emit(ApprovalEvents.RequestedPick({ choice }))
 					: $.model,
-			PressedShortcut: ({ key }) => {
+			PressedApprove: () => {
 				if (!answerable($.props)) return $.model
-				const choice = key === "escape" ? dismissChoice($.props.choices) : primaryChoice($.props.choices)
+				const choice = primaryChoice($.props.choices)
 				return choice === undefined ? $.model : $.evolve({ chosen: choice.id }).emit(ApprovalEvents.RequestedPick({ choice: choice.id }))
 			},
+			ClickedDetails: () => $.evolve({ details: $.model.details === "Open" ? "Shut" : "Open" }),
+			// Escape never answers: it is what everyone presses to close a menu or a dialog
+			PressedEscape: () => $.evolve({ details: "Shut" }),
 		}),
 })

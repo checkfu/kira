@@ -3,4 +3,4 @@
  * (`density.listRow`) and each list tells its scroller the same number, so
  * the two can't disagree.
  */
-export const LIST_ROW = 44
+export const LIST_ROW = 40

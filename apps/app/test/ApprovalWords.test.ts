@@ -8,7 +8,7 @@ import { Html } from "effect/ui/html"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { ApprovalCards, HELD_WORDS, saidOf } from "../src/ApprovalCards.ts"
+import { ApprovalCards, ASKED_QUOTE, detailsOf, HELD_WORDS, saidOf } from "../src/ApprovalCards.ts"
 import { ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -143,7 +143,7 @@ describe("a card waiting for a yes", () => {
 			yield* page
 				.expect(
 					Locator.text(
-						"Claude wants to start a coding session: Fix the flaky test. It spends model time on this workspace's key.",
+						"Claude wants to start a coding session, asking it: \u201cFix the flaky test\u201d. It spends model time on this workspace's key.",
 					),
 				)
 				.toExist()
@@ -156,6 +156,33 @@ describe("a card waiting for a yes", () => {
 			// what was held, word for word, is still there for whoever opens it
 			yield* page.expect(Locator.text("Details")).toHaveCount(2)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("quotes what a session is asked, cut at its first line and 140 characters", () => {
+		const long = `Reply with the single word ready. ${"Do not run anything else. ".repeat(8)}`
+		const sentence = saidOf(
+			asking("CodeStart", `CodeStart\nRuns on: the agent service\n\n${long}\nA second line.`),
+			"Claude",
+		).sentence
+		assert.include(
+			sentence,
+			"Claude wants to start a coding session, asking it: \u201cReply with the single word ready.",
+		)
+		const quoted = /\u201c(.*)\u201d/u.exec(sentence)?.[1] ?? ""
+		assert.strictEqual(quoted.length, ASKED_QUOTE)
+		assert.isTrue(quoted.endsWith("…"))
+		assert.notInclude(sentence, "A second line")
+	})
+
+	it("leaves the command's own name out of Details, and keeps its fields", () => {
+		const one = asking("IssueFile", shownOf("IssueFile", { title: "Fix the login page" }))
+		assert.strictEqual(detailsOf(one), "title: Fix the login page")
+		// a batch's blocks keep the names that tell them apart
+		const batch = [
+			shownOf("IssueArchive", { issue: "KIR-1" }),
+			shownOf("ProjectArchive", { project: "Old" }),
+		].join("\n\n")
+		assert.strictEqual(detailsOf(asking(MANY_HELD, batch)), batch)
 	})
 
 	it("counts what a held batch would do, by kind", () => {
