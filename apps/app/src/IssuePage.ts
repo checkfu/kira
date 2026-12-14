@@ -64,7 +64,6 @@ import {
 	readFailed,
 	prefixShown,
 	refusedAs,
-	Thread,
 	SetLink,
 	botsOf,
 	settledAs,
@@ -75,7 +74,6 @@ import type { BotChoice, Label } from "./Kira.ts"
 import { NEW_CHOICE } from "./ui/uicontext/components/ChoicePicker.core.ts"
 import type { LinkShown, NewLink } from "@kira/board/Links"
 import { LinksPanel, linkFrom, linkOf } from "./LinksPanel.ts"
-import type { Message } from "@kira/board/Messages"
 import type { Project } from "./Project.ts"
 import type { SubIssue, IssueRef } from "@kira/board/Issues"
 import { activityLines } from "./ActivityFeed.ts"
@@ -211,10 +209,6 @@ const choiceOf = (prefix: string, issue: IssueRef) => ({
 	label: `${issueKey(prefix, issue)} ${issue.title}`,
 })
 
-/** How many messages the thread holds, leaving out retracted ones. */
-const liveMessages = (thread: AsyncResult.AsyncResult<ReadonlyArray<Message>, unknown>) =>
-	AsyncResult.isSuccess(thread) ? thread.value.filter((m) => !m.archived).length : 0
-
 const refLink = (h: Html.H<IssuePageMessage>, prefix: string, issue: IssueRef, inset = false) =>
 	h.a
 		.attrs({ href: issueHref(prefix, issue), ...sx(styles.link, inset && styles.inset) })
@@ -260,14 +254,6 @@ export const IssuePage = Html.component({
 		named: { query: BotNames, args: () => ({}) },
 		// the people outside the team, by name: who wrote what an import brought in
 		contacts: { query: Contacts, args: () => ({ take: CONTACTS_A_READ }) },
-		// the thread's count, in the side panel (the thread itself reads the same)
-		thread: {
-			query: Thread,
-			args: ({ queries }) =>
-				AsyncResult.isSuccess(queries.detail)
-					? { homeType: "issue" as const, home: queries.detail.value.issue.id }
-					: undefined,
-		},
 		// what "Parent" and "Duplicate of" offer: issues whose title or key holds what was typed
 		candidates: {
 			query: Issues,
@@ -523,7 +509,6 @@ export const IssuePage = Html.component({
 							projectsOf(h.queries.projects),
 							linksOf(h.queries.detail),
 							loadedIssues(h.queries.candidates).filter((other) => other.id !== loaded.id),
-							liveMessages(h.queries.thread),
 							botsOf(h.queries.bots),
 							AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
 							nowOf(h),
@@ -637,7 +622,6 @@ const issueView = (
 	projects: ReadonlyArray<Project>,
 	links: Links,
 	candidates: ReadonlyArray<IssueRef>,
-	messages: number,
 	bots: ReadonlyArray<BotChoice>,
 	labels: ReadonlyArray<Label>,
 	/** the shell's shared time, for "5m ago" */
@@ -807,10 +791,6 @@ const issueView = (
 				},
 				look: "rows",
 			}),
-			messages > 0 &&
-				h.a
-					.attrs({ href: "#thread", ...sx(styles.link, styles.inset) })
-					.children(`${messages} ${messages === 1 ? "message" : "messages"}`),
 			links.duplicates.length > 0 &&
 				h.div
 					.attrs(sx(styles.related))

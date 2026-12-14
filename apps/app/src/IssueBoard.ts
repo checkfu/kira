@@ -1,4 +1,4 @@
-import { IssueFilter } from "@kira/board/Issues"
+import { IssueFilter, IssueOrder } from "@kira/board/Issues"
 import type { IssueListed } from "@kira/board/Issues"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
@@ -55,10 +55,14 @@ const column = (status: Column) => ({
 	args: ({
 		props,
 	}: {
-		readonly props: { readonly filter: IssueFilter; readonly statuses: ReadonlyArray<string> }
+		readonly props: {
+			readonly filter: IssueFilter
+			readonly statuses: ReadonlyArray<string>
+			readonly order?: IssueOrder | undefined
+		}
 	}) =>
 		props.statuses.includes(status)
-			? { order: "board" as const, filter: { ...props.filter, statuses: [status] } }
+			? { order: props.order ?? "board", filter: { ...props.filter, statuses: [status] } }
 			: undefined,
 })
 
@@ -92,7 +96,12 @@ const cardOf =
 
 export const IssueBoard = Html.component({
 	name: "IssueBoard",
-	props: Schema.Struct({ filter: IssueFilter, statuses: Schema.Array(Status) }),
+	props: Schema.Struct({
+		filter: IssueFilter,
+		statuses: Schema.Array(Status),
+		/** the order each column reads in, from Display: its own (by priority) when absent */
+		order: Schema.optional(IssueOrder),
+	}),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: IssueBoardMessage,
 	queries: {
