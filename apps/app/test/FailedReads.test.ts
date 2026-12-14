@@ -136,7 +136,11 @@ const TheTable = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => TablePage(h, { key: "page", props: { id: "t1", layout: null } }),
+							view: () =>
+								TablePage(h, {
+									key: "page",
+									props: { id: "t1", layout: null, site: "https://kira.test" },
+								}),
 						}),
 				}),
 		}),

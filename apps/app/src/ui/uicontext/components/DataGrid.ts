@@ -1449,6 +1449,7 @@ const styles = stylex.create({
 		fontSize: font.sm,
 	},
 	titleText: { fontWeight: weight.medium, overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 },
+	titleEmpty: { color: color.faint, fontWeight: weight.regular },
 	// a level is narrower on a phone, so a nested title keeps its words
 	indent: (depth: number) => ({ flexShrink: 0, width: { default: `${depth * 20}px`, "@container (max-width: 559px)": `${depth * 12}px` } }),
 	// a parent's fold button, or the room it takes beside a row with none, so nested titles line up
@@ -2965,9 +2966,10 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 									.on("click", DataGridMessage.ToggledGroup({ group: `r:${item.id}` }))
 									.children(FoldGlyph(h))),
 					item.prefix !== undefined && h.span.attrs(sx(styles.prefix)).children(item.prefix),
-					h.span
-						.attrs({ dir: "auto", ...sx(styles.titleText) })
-						.children(String(value ?? "") === "" ? (property.empty ?? "") : String(value)),
+					// a row with no name shows the word for none, dim: it is not the row's text
+					String(value ?? "") === ""
+						? h.span.attrs(sx(styles.titleText, styles.titleEmpty)).children(property.empty ?? "")
+						: h.span.attrs({ dir: "auto", ...sx(styles.titleText) }).children(String(value)),
 					item.busy !== undefined && BusyMark(h, item.busy),
 				]
 			}

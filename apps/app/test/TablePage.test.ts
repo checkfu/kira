@@ -6,7 +6,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { OVERTAKEN, TablePage } from "../src/TablePage.ts"
+import { OVERTAKEN, TABLE_ARCHIVED, TablePage } from "../src/TablePage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -33,7 +33,11 @@ const tableIn = (layout: "grid" | "board" | null) =>
 						view: () =>
 							ToastProvider(h, {
 								props: {},
-								view: () => TablePage(h, { key: "page", props: { id: "t1", layout } }),
+								view: () =>
+									TablePage(h, {
+										key: "page",
+										props: { id: "t1", layout, site: "https://kira.test" },
+									}),
 							}),
 					}),
 			}),
@@ -142,19 +146,60 @@ describe("a table's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("Enter in the name of a table with no rows makes its first row", async () => {
+	// SEEN on live: typing the table's name and pressing Enter made a row nobody asked for
+	it("Enter in the name of a table with no rows leaves the field, keeps the name, and makes no row", async () => {
 		const { board, layer } = asMade()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
 			const title = HtmlLocator.role("textbox", { name: "Title" })
-			yield* page.expect(title).toExist()
+			yield* page.focus(title)
+			yield* page.type(title, "Vendors")
 			yield* page.keydown(title, "Enter")
 			yield* TestHost.settle
-			// SEEN: the row with no name yet had a button read out as "Open " beside "Peek at Untitled"
-			yield* page.expect(HtmlLocator.role("button", { name: "Open Untitled" })).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: "Peek at Untitled" })).toExist()
+			yield* page.expect(title).toBeFocused(false)
+			// leaving a field commits it: its change keeps the name
+			yield* page.change(title, "Vendors")
+			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		assert.strictEqual(board.tables.rows("t1", { take: 10 }).rows.length, 1)
+		assert.strictEqual(board.tables.get("t1")?.title, "Vendors")
+		assert.lengthOf(board.tables.rows("t1", { take: 10 }).rows, 0)
+	})
+
+	// SEEN on live: a new row read "Untitled" as bright as a name, as if it were its text
+	it("shows a row with no name as a dim Untitled, and the row holds no text", async () => {
+		const { board, layer } = asMade()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("button", { name: "New row" }))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "Open Untitled" })).toExist()
+			yield* page.expect(Locator.text("Untitled")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const rows = board.tables.rows("t1", { take: 10 }).rows
+		assert.lengthOf(rows, 1)
+		assert.deepStrictEqual(rows[0]?.cells, {})
+	})
+
+	// the grid's rule: Enter goes down to the next row there is; only the last row makes one
+	it("Enter on a row's name above the last saves it and moves down, making no row", async () => {
+		const { board, layer } = launch()
+		board.tables.addRow(
+			{ id: "r2", table: "t1", cells: { f_name: "Book the room" } },
+			person(BEA, 6),
+			"k-r2",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("rowheader", { name: /Write the post/u }))
+			yield* page.press("Enter")
+			const editor = HtmlLocator.role("textbox", { name: /Name/u })
+			yield* page.type(editor, "Write the launch post")
+			yield* page.submit(editor)
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("rowheader", { name: /Book the room/u })).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.lengthOf(board.tables.rows("t1", { take: 10 }).rows, 2)
+		assert.strictEqual(board.tables.row("r1")?.cells["f_name"], "Write the launch post")
 	})
 
 	// SEEN: on the last row "Acme", Enter, "Birch", Enter ended as one row, "Birch": Enter saved and
@@ -429,6 +474,35 @@ describe("a table's page", () => {
 			yield* page.expect(Locator.inside(none, Locator.text("Plan the launch"))).toExist()
 			yield* page.expect(HtmlLocator.role("region", { name: /^Not started/u })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("archives the table from More, and goes to the docs", async () => {
+		const { board, layer } = launch()
+		const went = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Copy table link" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive table" }))
+			yield* TestHost.settle
+			return (yield* Router.Router).location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.isTrue(board.tables.get("t1")?.archived)
+		assert.strictEqual(went, "/docs")
+	})
+
+	it("says an archived table is archived, and Restore brings it back", async () => {
+		const { board, layer } = launch()
+		board.tables.edit("t1", "archived", false, true, person(BEA, 9), "k-arch")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text(TABLE_ARCHIVED.trim())).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "More" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(TABLE_ARCHIVED.trim())).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "More" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.isFalse(board.tables.get("t1")?.archived)
 	})
 
 	it("says so when there is no such table", async () => {

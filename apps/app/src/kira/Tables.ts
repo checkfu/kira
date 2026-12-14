@@ -259,6 +259,28 @@ export class ArchiveRow extends Command.Service<ArchiveRow>()("kira/ArchiveRow",
 	)
 }
 
+/** Archives a table, or restores it: its rows go and come back with it. */
+export class ArchiveTable extends Command.Service<ArchiveTable>()("kira/ArchiveTable", {
+	args: { id: Id, archived: Schema.Boolean },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ id }) => [TableOf.entry({ id }), TablesOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, archived }) =>
+					Effect.asVoid(
+						UiRpc.wrap(
+							keyed((key) =>
+								client.TableEdit({ id, field: "archived", was: !archived, to: archived, key }),
+							),
+						),
+					),
+		),
+	)
+}
+
 /** Everything tables need, read and changed. */
 export const TablesData = pipe(
 	refreshed(TablesOf),
@@ -276,4 +298,5 @@ export const TablesData = pipe(
 	and(held(SetCells)),
 	and(held(RereadRows)),
 	and(held(ArchiveRow)),
+	and(held(ArchiveTable)),
 )
