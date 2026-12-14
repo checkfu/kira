@@ -94,6 +94,14 @@ const headerNew = Locator.make("the header's New issue", (root) =>
 	),
 )
 
+/** A list row by its title. */
+const rowOf = (title: string) =>
+	Locator.make(`the row of ${title}`, (root) =>
+		Locator.elements(root).filter(
+			(node) => node.attrs?.["role"] === "row" && Locator.textOf(node).includes(title),
+		),
+	)
+
 describe("the issue list", () => {
 	it("shows an issue someone else filed once the workspace's pulse moves", async () => {
 		const { board, layer, pulse } = world()
@@ -128,6 +136,27 @@ describe("the issue list", () => {
 				.sort(),
 			["Already here", "Ship it"],
 		)
+	})
+
+	// SEEN: after filing, nothing showed where the issue went: its row's tint was gone in two seconds
+	it("keeps the row it just filed marked, as the projects list does", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Already here" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Already here")).toExist()
+			yield* page.click(headerNew)
+			yield* page.type(HtmlLocator.label("Issue title"), "Ship it")
+			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+			yield* page.expect(Locator.text("Ship it")).toExist()
+			yield* TestClock.adjust("10 seconds")
+			yield* TestHost.settle
+			assert.notStrictEqual(
+				page.root.get(rowOf("Ship it")).attrs?.["class"],
+				page.root.get(rowOf("Already here")).attrs?.["class"],
+			)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
 	// under deploy skew a board from before labels-on-filing takes the issue and drops its labels

@@ -4,7 +4,7 @@ import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Schema } from "effect"
+import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { IssueFilter } from "@kira/board/Issues"
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
@@ -115,7 +115,6 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	},
 	/** the picked labels, put on an issue that was filed without them; why not, or null */
 	LabelsPut: { key: Schema.String, reason: Schema.NullOr(Schema.String) },
-	FreshFaded: { id: Schema.String },
 	FailedCreateIssue: { reason: Schema.String },
 	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value },
 	RequestedAction: { action: Schema.String, items: Schema.Array(Schema.String) },
@@ -166,14 +165,6 @@ export const bulkRefusal = (outcomes: ReadonlyArray<Outcome>): string | null => 
 		? `${count} ${first}`
 		: `${count} The first: ${first}`
 }
-
-/** How long a row the page just added stays tinted before it fades back. */
-const FRESH_FOR = "2 seconds"
-
-/** Lets go of a just-added row after a moment, so only the newest stands out. */
-const FadeFresh = Command.make("FadeFresh", { args: { id: Schema.String } }, ({ id }) =>
-	Effect.sleep(FRESH_FOR).pipe(Effect.as(IssuesPageMessage.FreshFaded({ id }))),
-)
 
 const fileIssue = (draft: Writing) => {
 	return FileIssue.make({
@@ -471,17 +462,17 @@ const IssuesPageShown = Html.component({
 			CreatedIssue: ({ id, number, title, labels }) => {
 				const key = issueKey(prefixShown($.queries.me), { number })
 				const picked = $.model.draft._tag === "Saving" ? $.model.draft.labels : []
-				const filed = $.evolve({ draft: afterFiled, fresh: (fresh) => [...fresh, id] })
-					.send(
-						ToastProvider,
-						showToast({
-							id: `filed:${id}`,
-							title: `Filed ${key}`,
-							description: title,
-							variant: "success",
-						}),
-					)
-					.run(FadeFresh.make({ id }))
+				// the row stays marked, as a new project's does, so it can be found once the toast is
+				// gone; only the newest
+				const filed = $.evolve({ draft: afterFiled, fresh: [id] }).send(
+					ToastProvider,
+					showToast({
+						id: `filed:${id}`,
+						title: `Filed ${key}`,
+						description: title,
+						variant: "success",
+					}),
+				)
 				// filed without the labels picked: they go on now, or it says so
 				return labelsMissed(picked, labels)
 					? filed.run(
@@ -503,7 +494,6 @@ const IssuesPageShown = Html.component({
 								variant: "danger",
 							}),
 						),
-			FreshFaded: ({ id }) => $.evolve({ fresh: (fresh) => fresh.filter((f) => f !== id) }),
 			FailedCreateIssue: ({ reason }) =>
 				$.evolve({
 					draft: (d) =>
