@@ -146,4 +146,40 @@ describe("C, from any page", () => {
 			["created"],
 		)
 	})
+
+	// under deploy skew a board from before labels-on-filing takes the issue and drops its labels
+	it("puts the labels picked on an issue a board filed without them", async () => {
+		const { layer, board } = world((made) => {
+			made.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(BEA, 1), "l1")
+			// the board as it was before: it files the issue and says nothing of labels
+			const file = made.issues.file
+			Object.assign(made.issues, {
+				file: (
+					issue: Parameters<typeof file>[0],
+					actor: Parameters<typeof file>[1],
+					key: string,
+				) => {
+					const { labels: _, ...without } = issue
+					return file(without, actor, key)
+				},
+			})
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(null), {})
+			yield* page.press("c")
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
+			yield* page.type(HtmlLocator.label("Issue title"), "Crash on save")
+			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const filed = board.issues.byNumber(1)
+		assert.deepStrictEqual(filed?.labels, ["l_bug"])
+		// filed, then its labels: a second change, sent by the page
+		assert.deepStrictEqual(
+			board.history("issue", filed?.id ?? "").map((line) => line.field),
+			["created", "labels"],
+		)
+	})
 })

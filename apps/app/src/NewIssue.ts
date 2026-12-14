@@ -1,6 +1,7 @@
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
+import { Command } from "effect/ui"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import type { DialogOptions } from "./ui/uicontext/components/Dialog.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
@@ -11,6 +12,7 @@ import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Person } from "./Issue.ts"
 import { Priority, Status, Email, ProjectId } from "./Issue.ts"
 import type { Label } from "./Kira.ts"
+import { failureText, SetIssueLabels } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import { NEW_CHOICE } from "./ui/uicontext/components/ChoicePicker.core.ts"
 import type { PickerKey } from "./IssuePickers.ts"
@@ -77,6 +79,31 @@ export const afterFiled = (draft: Draft): Draft =>
 		: closedDraft
 
 /** What the board files from the dialog: its labels go on in the same change that files it. */
+/**
+ * Whether labels picked for a new issue are missing from the issue the board answered with. A
+ * board from before labels went on with the issue (a page meeting one mid-deploy) files the issue
+ * and drops them, saying nothing.
+ */
+export const labelsMissed = (
+	picked: ReadonlyArray<string>,
+	answered: ReadonlyArray<string>,
+): boolean =>
+	picked.length > 0 &&
+	(picked.length !== answered.length || picked.some((label) => !answered.includes(label)))
+
+/** Puts the picked labels on an issue just filed without them; `done` hears why not, or null. */
+export const putPickedLabels = <M>(
+	issue: { readonly id: string; readonly number: number; readonly labels: ReadonlyArray<string> },
+	picked: ReadonlyArray<string>,
+	done: (reason: string | null) => M,
+) =>
+	SetIssueLabels.make({ id: issue.id, number: issue.number, was: issue.labels, to: picked }).pipe(
+		Command.match({
+			onSuccess: () => done(null),
+			onFailure: (failure) => done(failureText(failure)),
+		}),
+	)
+
 export const newIssueOf = (draft: Writing) => ({
 	title: draft.title.trim(),
 	description: draft.description,

@@ -34,6 +34,8 @@ import { Status, issueKey } from "./Issue.ts"
 import type { Writing } from "./NewIssue.ts"
 import {
 	afterFiled,
+	labelsMissed,
+	putPickedLabels,
 	closedDraft,
 	DraftSchema,
 	NewIssueDialog,
@@ -99,7 +101,15 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	PickedChoice: { value: Schema.String },
 	SubmittedNewIssue: {},
 	ToggledCreateMore: { on: Schema.Boolean },
-	CreatedIssue: { id: Schema.String, number: Schema.Int, title: Schema.String },
+	CreatedIssue: {
+		id: Schema.String,
+		number: Schema.Int,
+		title: Schema.String,
+		/** the labels the issue was answered with */
+		labels: Schema.Array(Schema.String),
+	},
+	/** the picked labels, put on an issue that was filed without them; why not, or null */
+	LabelsPut: { key: Schema.String, reason: Schema.NullOr(Schema.String) },
 	FreshFaded: { id: Schema.String },
 	FailedCreateIssue: { reason: Schema.String },
 	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value },
@@ -136,7 +146,12 @@ const fileIssue = (draft: Writing) => {
 	}).pipe(
 		Command.match({
 			onSuccess: (issue) =>
-				IssuesPageMessage.CreatedIssue({ id: issue.id, number: issue.number, title: issue.title }),
+				IssuesPageMessage.CreatedIssue({
+					id: issue.id,
+					number: issue.number,
+					title: issue.title,
+					labels: issue.labels,
+				}),
 			onFailure: (failure) => IssuesPageMessage.FailedCreateIssue({ reason: failureText(failure) }),
 		}),
 	)
@@ -399,18 +414,41 @@ const IssuesPageShown = Html.component({
 				const { picker: _, error: __, ...form } = d
 				return $.evolve({ draft: { ...form, _tag: "Saving" } }).run(fileIssue(d))
 			},
-			CreatedIssue: ({ id, number, title }) =>
-				$.evolve({ draft: afterFiled, fresh: (fresh) => [...fresh, id] })
+			CreatedIssue: ({ id, number, title, labels }) => {
+				const key = issueKey(prefixShown($.queries.me), { number })
+				const picked = $.model.draft._tag === "Saving" ? $.model.draft.labels : []
+				const filed = $.evolve({ draft: afterFiled, fresh: (fresh) => [...fresh, id] })
 					.send(
 						ToastProvider,
 						showToast({
 							id: `filed:${id}`,
-							title: `Filed ${issueKey(prefixShown($.queries.me), { number })}`,
+							title: `Filed ${key}`,
 							description: title,
 							variant: "success",
 						}),
 					)
-					.run(FadeFresh.make({ id })),
+					.run(FadeFresh.make({ id }))
+				// filed without the labels picked: they go on now, or it says so
+				return labelsMissed(picked, labels)
+					? filed.run(
+							putPickedLabels({ id, number, labels }, picked, (reason) =>
+								IssuesPageMessage.LabelsPut({ key, reason }),
+							),
+						)
+					: filed
+			},
+			LabelsPut: ({ key, reason }) =>
+				reason === null
+					? $.model
+					: $.send(
+							ToastProvider,
+							showToast({
+								id: `labels:${key}`,
+								title: `Filed ${key} without its labels`,
+								description: reason,
+								variant: "danger",
+							}),
+						),
 			FreshFaded: ({ id }) => $.evolve({ fresh: (fresh) => fresh.filter((f) => f !== id) }),
 			FailedCreateIssue: ({ reason }) =>
 				$.evolve({
