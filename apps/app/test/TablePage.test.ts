@@ -930,3 +930,37 @@ describe("Enter on a column form's Type", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
+
+// SEEN in a browser: right after Add a column, a column already there was drawn as a blank sliver,
+// header and values gone, until the table was opened again. The grid's columns were given their
+// widths by place: the add column's own was handed the new column's width, and a new one made
+// for it. Each column keeps its own, by its key, as its cells do
+describe("a table's columns, as one is added", () => {
+	const cols = (root: Parameters<typeof Locator.elements>[0]) =>
+		Locator.elements(root).filter((node) => node.tag === "col")
+
+	it("keep each its own width, and the new one comes in with its own", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			const before = cols(page.root.get(HtmlLocator.role("grid")))
+			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
+			yield* page.type(HtmlLocator.label("Column name"), "Kind")
+			yield* page.click(HtmlLocator.role("button", { name: "Add column" }))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("columnheader", { name: /Kind/u })).toExist()
+			const after = cols(page.root.get(HtmlLocator.role("grid")))
+			assert.lengthOf(after, before.length + 1)
+			// the lead, the title and Size are the columns they were, and so is the add column at the end
+			before.slice(0, -1).forEach((col, n) => assert.strictEqual(after[n], col))
+			assert.strictEqual(after.at(-1), before.at(-1))
+			assert.deepStrictEqual(
+				after.map((col) => col.attrs?.["style"]),
+				[...before.slice(0, -1), after.at(-2)!, before.at(-1)!].map((col) => col.attrs?.["style"]),
+			)
+			// the new column's place is a new one, not the add column's
+			assert.isFalse(before.includes(after.at(-2)!))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
