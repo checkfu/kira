@@ -747,3 +747,29 @@ describe("a table's name, as its page opens", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
+
+// SEEN in a whole-app run: Add a column and Rename column opened with the caret nowhere
+describe("a table's column form, as it opens", () => {
+	it("puts the caret in Column name, for a new column and for a rename, each time it opens", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			const name = HtmlLocator.label("Column name")
+			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
+			yield* TestHost.settle
+			yield* page.expect(name).toBeFocused()
+			yield* page.click(
+				Locator.inside(
+					HtmlLocator.role("dialog", { name: "Add a column" }),
+					HtmlLocator.role("button", { name: "Cancel" }),
+				),
+			)
+			yield* page.click(HtmlLocator.role("button", { name: /Size.*menu|menu.*Size/u }))
+			yield* page.click(HtmlLocator.role("button", { name: "Rename column" }))
+			yield* TestHost.settle
+			yield* page.expect(name).toHaveValue("Size")
+			yield* page.expect(name).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

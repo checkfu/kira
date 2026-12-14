@@ -327,6 +327,8 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	MadeRow: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	AskedField: {},
 	ColumnAction: { key: Schema.String, action: Schema.String },
+	/** the column form's name has the caret (and, for a rename, the name selected) */
+	ReadiedName: {},
 	TypedName: { value: Schema.String },
 	PickedKind: { value: Schema.String },
 	TypedChoices: { value: Schema.String },
@@ -361,6 +363,9 @@ const NARROW_PAGE = "@container page (max-width: 759px)"
 
 /** The table's name, where Enter leaves it when there is no row to go on to. */
 const TitleField = Html.ref("TablePage.title", "textarea")
+
+/** The column form's name, which takes the caret each time the form opens. */
+const ColumnName = Html.ref("TablePage.columnName", "input")
 
 /**
  * Which rows the grid draws: the live ones, or the archived ones after them as well, dimmed and
@@ -783,7 +788,7 @@ export const TablePage = Html.component({
 					? $.evolve({
 							form: { _tag: "Adding", name: "", kind: "text", choices: "" },
 							error: null,
-						})
+						}).run(HtmlCommand.focus(ColumnName, () => TablePageMessage.ReadiedName()))
 					: $.model,
 			ColumnAction: ({ key, action }) => {
 				const field =
@@ -800,7 +805,11 @@ export const TablePage = Html.component({
 						? $.evolve({
 								form: { _tag: "Renaming", field: field.id, name: field.name },
 								error: null,
-							})
+							}).run(
+								// the caret in the name, all of it selected, so typing replaces it
+								HtmlCommand.focus(ColumnName, () => TablePageMessage.ReadiedName()),
+								HtmlCommand.select(ColumnName, () => TablePageMessage.ReadiedName()),
+							)
 						: $.model
 				}
 				return $.evolve({ error: null }).run(
@@ -811,6 +820,7 @@ export const TablePage = Html.component({
 					}).pipe(fieldDone),
 				)
 			},
+			ReadiedName: () => $.model,
 			TypedName: ({ value }) =>
 				$.model.form._tag === "Shut"
 					? $.model
@@ -1380,6 +1390,7 @@ export const TablePage = Html.component({
 						h.label.attrs(sx(styles.label)).children(
 							"Name",
 							Input(h)
+								.ref(ColumnName)
 								.attrs({
 									name: "field-name",
 									"aria-label": "Column name",
