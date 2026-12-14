@@ -1224,6 +1224,34 @@ describe("retrying a failed run", () => {
 })
 
 describe("a dry run", () => {
+	// SEEN: a failed test offered Retry, and the retry was admitted as a plain run of the live version
+	it("is retried as it was tried: dry, of its version, stopping where it stopped, on or off", () => {
+		const made = board()
+		made.automations.saveDraft("a1", 0, morning, ada(11), "d1")
+		// off, and never turned on: a test of its draft fails
+		const test = made.automations.runNow("a1", ada(12), "k1", { version: 1, step: "summarize" })
+		assert.strictEqual(test.outcome, "admitted")
+		const failed = test.outcome === "admitted" ? test.run : ""
+		made.automations.ended(failed, "failed", 0, 13)
+		const again = made.automations.run(made.automations.retry(failed, ada(14), "r1"))
+		assert.deepStrictEqual(
+			[again?.dry, again?.version, again?.only, again?.triggerKey],
+			[true, 1, "summarize", `retry:${failed}`],
+		)
+		// on, with a later version live: a whole try of the first is retried as a try of the first
+		made.automations.ended(again?.id ?? "", "done", 0, 15)
+		const second = made.automations.saveDraft("a1", 1, morning, ada(16), "d2")
+		made.automations.turnOn("a1", 2, second.digest, {}, ada(17), "on")
+		const tried = made.automations.runNow("a1", ada(18), "k2", { dry: true, version: 1 })
+		const whole = tried.outcome === "admitted" ? tried.run : ""
+		made.automations.ended(whole, "failed", 0, 19)
+		const wholeAgain = made.automations.run(made.automations.retry(whole, ada(20), "r2"))
+		assert.deepStrictEqual(
+			[wholeAgain?.dry, wholeAgain?.version, wholeAgain?.only],
+			[true, 1, null],
+		)
+	})
+
 	it("tests a draft up to one step: a try that stops after it, one at a time", () => {
 		const made = board()
 		made.automations.saveDraft("a1", 0, morning, ada(11), "d1")

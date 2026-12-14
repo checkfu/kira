@@ -2412,7 +2412,8 @@ export const makeAutomations = (
 						throw refusal("NotAllowedHere", PAUSED)
 					}
 					const automation = existing(failed.automation)
-					if (!automation.on) {
+					// a try is retried while it is off, as it was tried: it sends nothing
+					if (!automation.on && !failed.dry) {
 						throw refusal("NotAllowedHere", "Turn it on to retry a run.")
 					}
 					if (
@@ -2443,6 +2444,10 @@ export const makeAutomations = (
 							forPerson: actor.by,
 							budget: failed.budget,
 							by: { actor, key },
+							// a try stays a try, of the version it tried, stopping where it stopped. Without
+							// these a failed try's retry was a real run of the live version, sending for real
+							...(failed.dry ? { dry: true, version: failed.version } : {}),
+							...(failed.only === null ? {} : { only: failed.only }),
 							...(kept?.before === undefined ? {} : { before: kept.before }),
 							...(kept?.input === null || kept?.input === undefined ? {} : { input: kept.input }),
 						},
