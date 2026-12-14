@@ -8,8 +8,8 @@ import { CLOSED, pictureViewer, picturesOf, viewingField } from "./thread/Pictur
 import { messageView, namedIn } from "./thread/MessageView.ts"
 import type { Shown } from "./thread/MessageView.ts"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Schema, Stream } from "effect"
-import { Command, Router, Subscription, UiSchema } from "effect/ui"
+import { Effect, Option, Queue, Schema, Stream } from "effect"
+import { Command, Mount, Router, Subscription, UiSchema } from "effect/ui"
 import { AppRoute } from "./routes.ts"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
@@ -228,6 +228,54 @@ const styles = stylex.create({
 	goneMark: { fontStyle: "italic" },
 })
 
+/**
+ * Whether a press landed on the message list's own background: the list, the region that scrolls
+ * it, or the box that holds it, and not anything in a message (its words, a link, a button).
+ */
+const onListSpace = (node: HTMLElement, target: EventTarget | null) =>
+	target === node ||
+	(target instanceof HTMLElement &&
+		node.contains(target) &&
+		(target.hasAttribute("data-list-space") ||
+			target.getAttribute("role") === "region" ||
+			target.parentElement?.getAttribute("role") === "region"))
+
+/**
+ * A press of a mouse or a pen on the message list's empty space: it gives the caret back to the
+ * box, so the next keys are a message, not the page's keys. A press on a message, or a drag to
+ * select its words, is the list's own; a finger's is too (the keyboard would cover the list).
+ */
+export const PressedListSpace = Mount.makeStream(
+	"ThreadPanel.PressedListSpace",
+	{},
+	(node: HTMLElement) =>
+		Stream.callback<void>((queue) =>
+			Effect.acquireRelease(
+				Effect.sync(() => {
+					const down = (event: PointerEvent) => {
+						if (
+							event.button === 0 &&
+							event.pointerType !== "touch" &&
+							onListSpace(node, event.target)
+						) {
+							Queue.offerUnsafe(queue, undefined)
+						}
+					}
+					node.addEventListener("pointerdown", down)
+					return () => node.removeEventListener("pointerdown", down)
+				}),
+				(stop) => Effect.sync(stop),
+			),
+		),
+)
+
+/**
+ * When the composer takes the caret, in view: each time `asked` changes (a quote to comment on, the
+ * page's bar) and each time the list's empty space is pressed (`again`).
+ */
+const revealOf = (asked: string | undefined, again: number) =>
+	asked === undefined && again === 0 ? {} : { reveal: `${asked ?? ""}|${again}` }
+
 /** A channel's first page while nobody has written in it: what this is, ending with the channel's marked name, and who reads it. */
 const opening = <M>(
 	h: Html.H<M>,
@@ -430,6 +478,8 @@ export const ThreadPanel = Html.component({
 		resolvedShown: Schema.Boolean,
 		/** how many messages the reader has sent here this visit: each one, the view follows */
 		sends: Schema.Int,
+		/** how many times a press on the list's empty space gave the caret back to the box */
+		refocused: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 		/** the posted picture open in the viewer, if any */
 		viewing: viewingField,
 	}),
@@ -460,6 +510,7 @@ export const ThreadPanel = Html.component({
 		picking: null,
 		resolvedShown: false,
 		sends: 0,
+		refocused: 0,
 		viewing: CLOSED,
 	}),
 	subscriptions: ($) => {
@@ -606,6 +657,11 @@ export const ThreadPanel = Html.component({
 					),
 				),
 			ClickedEdit: ({ id, body }) => $.evolve({ editing: { id, body }, error: null }),
+			// not while the box takes nothing, or there is only the open thread's
+			PressedListSpace: () =>
+				$.props.archived || $.props.repliesOnly === true
+					? $.model
+					: $.evolve({ refocused: (refocused) => refocused + 1 }),
 			PressedEditLast: ({ parent }) => {
 				const me = Option.getOrUndefined(AsyncResult.value($.queries.me))?.email
 				const last = Option.getOrElse(AsyncResult.value($.queries.thread), () => [])
@@ -781,11 +837,15 @@ export const ThreadPanel = Html.component({
 					// a channel nobody has written in: the only thing to do there is say the first thing
 					// words just chosen to comment on: the field takes the cursor, in view, under their quote
 					// asked for from the page's bar: the same, each time it is asked
-					...(where !== "reply" && h.props.spot !== undefined && h.props.spot !== null
-						? { reveal: `${h.props.spot.at}:${h.props.spot.quote}` }
-						: where !== "reply" && h.props.asked !== undefined && h.props.asked > 0
-							? { reveal: `asked:${h.props.asked}` }
-							: {}),
+					// and a press on the list's empty space gives a channel's own box the caret again
+					...revealOf(
+						where !== "reply" && h.props.spot !== undefined && h.props.spot !== null
+							? `${h.props.spot.at}:${h.props.spot.quote}`
+							: where !== "reply" && h.props.asked !== undefined && h.props.asked > 0
+								? `asked:${h.props.asked}`
+								: undefined,
+						where === "top" ? model.refocused : 0,
+					),
 					// A channel or a direct message with words in it takes the cursor too, where the
 					// pointer is fine: the first letters typed are a message, not the page's keys. On a
 					// touch screen it does not (the keyboard would cover what was said), and never while
@@ -1081,36 +1141,44 @@ export const ThreadPanel = Html.component({
 					.attrs({ id: "thread", "aria-label": label, ...sx(styles.thread, styles.chat) })
 					.children(
 						h.div.attrs(sx(styles.chatMain, pane !== false && styles.chatMainCovered)).children(
-							h.div.attrs(sx(styles.chatViewport)).children(
-								ConversationViewport(h, {
-									key: `messages:${h.props.home}`,
-									props: {
-										label: "Messages in the channel",
-										bottom: true,
-										// each message the reader sends: the view follows it down; loading is not one
-										...(model.sends === 0 ? {} : { latest: String(model.sends) }),
-										...(firstNew === undefined
-											? {}
-											: {
-													unread: UNREAD_LINE,
-													unreadLabel: `${fresh.length} new ${fresh.length === 1 ? "message" : "messages"}`,
-												}),
-									},
-									slots: {
-										content: h.div.attrs(sx(styles.chatList)).children(
-											// a read that failed says so, in the messages' own place
-											failedRead(h, "the messages", h.queries.thread),
-											// a channel nobody has written in says so, not nothing
-											AsyncResult.isSuccess(h.queries.thread) &&
-												messages.length === 0 &&
-												(h.props.opening === undefined
-													? h.p.attrs(sx(styles.nobody)).children("Nobody has written here yet.")
-													: opening(h, h.props.opening)),
-											...said,
-										),
-									},
-								}),
-							),
+							h.div
+								.attrs(sx(styles.chatViewport))
+								// the list's own empty space, pressed, gives the caret back to the box
+								.onMount(PressedListSpace().pipe(Mount.map(() => ThreadMessage.PressedListSpace())))
+								.children(
+									ConversationViewport(h, {
+										key: `messages:${h.props.home}`,
+										props: {
+											label: "Messages in the channel",
+											bottom: true,
+											// each message the reader sends: the view follows it down; loading is not one
+											...(model.sends === 0 ? {} : { latest: String(model.sends) }),
+											...(firstNew === undefined
+												? {}
+												: {
+														unread: UNREAD_LINE,
+														unreadLabel: `${fresh.length} new ${fresh.length === 1 ? "message" : "messages"}`,
+													}),
+										},
+										slots: {
+											content: h.div
+												.attrs({ "data-list-space": "", ...sx(styles.chatList) })
+												.children(
+													// a read that failed says so, in the messages' own place
+													failedRead(h, "the messages", h.queries.thread),
+													// a channel nobody has written in says so, not nothing
+													AsyncResult.isSuccess(h.queries.thread) &&
+														messages.length === 0 &&
+														(h.props.opening === undefined
+															? h.p
+																	.attrs(sx(styles.nobody))
+																	.children("Nobody has written here yet.")
+															: opening(h, h.props.opening)),
+													...said,
+												),
+										},
+									}),
+								),
 							h.div
 								.attrs(sx(styles.chatDock))
 								.children(

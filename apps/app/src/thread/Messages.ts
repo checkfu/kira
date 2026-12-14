@@ -65,6 +65,8 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	CanceledSpot: {},
 	ClickedQuote: { id: Schema.String },
 	PressedLine: { line: Schema.String, action: Schema.String },
+	/** a press on the message list's own empty space: the caret goes back to the box */
+	PressedListSpace: {},
 	/** the workspace says a message here was saved: the thread is read again now */
 	Nudged: {},
 	Reread: {},

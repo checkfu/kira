@@ -1,0 +1,97 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { ToastProvider } from "effect/ui/kit"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { ChatPage } from "../src/ChatPage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { PressedListSpace } from "../src/ThreadPanel.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// SEEN in Chat: with a picture attached the message box grew, a click where it had been landed on
+// the list of messages, and the next keys ran the page's shortcuts ("C" opened New issue). The box
+// keeps the caret when a file is attached, and a press on the list's own empty space gives the
+// caret back to the box.
+
+const General = Html.component({
+	name: "General",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => ChatPage(h, { key: "page", props: { id: "c1" } }),
+						}),
+				}),
+		}),
+})
+
+const seeded = () =>
+	world((board) => {
+		board.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
+		board.messages.post(
+			{ id: "m1", homeType: "channel", home: "c1", body: "Hello" },
+			person(BEA, 3),
+			"m1",
+		)
+	})
+
+/** What the channel's box asks its field to reveal: the caret, in view, each time this changes. */
+const reveals = Effect.gen(function* () {
+	const { host } = yield* TestHost.TestHost
+	return host
+		.mounts()
+		.filter((m) => m.mount.name === "Composer.FocusDraft")
+		.map((m) => m.mount.args.reveal)
+})
+
+const box = HtmlLocator.role("combobox", { name: "Message the channel" })
+
+describe("the channel's message box", () => {
+	it("keeps the caret when a file is attached", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(General, {})
+			yield* page.expect(Locator.text("Hello")).toExist()
+			yield* page.expect(box).toBeFocused(false)
+			yield* page.change(HtmlLocator.label("Attach files"), {
+				files: [new File(["notes"], "notes.txt", { type: "text/plain" })],
+			})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("notes.txt")).toExist()
+			yield* page.expect(box).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("takes the caret back on a press on the list's empty space", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(General, {})
+			yield* page.expect(Locator.text("Hello")).toExist()
+			yield* page.expect(box).toBeFocused(false)
+			const before = yield* reveals
+			// what the list's own listener sends for a press on its background, not on a message
+			yield* page.mounted(PressedListSpace, undefined)
+			yield* TestHost.settle
+			// the box is asked to take the caret, in view, anew: once per press
+			const once = yield* reveals
+			assert.notDeepEqual(once, before)
+			yield* page.mounted(PressedListSpace, undefined)
+			yield* TestHost.settle
+			assert.notDeepEqual(yield* reveals, once)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
