@@ -4,7 +4,7 @@ import { MachineHarness } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
 import { Effect, Layer } from "effect"
-import { Headers } from "effect/http"
+import { FetchHttpClient, Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
 import { MessageLog, Router } from "effect/ui"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -139,15 +139,66 @@ const clientOver = (board: ReturnType<typeof makeBoard>) =>
 		),
 	)
 
+/**
+ * What the server answers besides the board's calls, as one with an agents' host set up: a model
+ * to run, no environments or vaults, no door. The other edge the app reaches over the network.
+ */
+const SERVER: Readonly<Record<string, unknown>> = {
+	"/api/code/models": { models: ["model-one"] },
+	"/api/code/environments": { environments: [] },
+	"/api/code/vaults": { vaults: [] },
+	"/api/door": { url: null },
+}
+
+/**
+ * The server's answers over a board: the ones above; a file sent up (PUT /api/files/:id), which
+ * the board begins as the server does, its bytes kept nowhere; and an import started (POST
+ * /api/imports/start), which the board records as the server does, with no job behind it to write
+ * the rows.
+ */
+const serverOver =
+	(board: ReturnType<typeof makeBoard>): typeof globalThis.fetch =>
+	async (input, init) => {
+		const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost/")
+		const file = /^\/api\/files\/([^/]+)$/u.exec(url.pathname)
+		if (file !== null && init?.method === "PUT") {
+			const id = file[1] ?? ""
+			const size = (await new Response(init.body).arrayBuffer()).byteLength
+			const asked = url.searchParams
+			board.files.begin(
+				{
+					id,
+					name: asked.get("name") ?? "",
+					kind: asked.get("kind") ?? "",
+					size,
+					digest: asked.get("digest") ?? "",
+				},
+				`files/${id}`,
+				person(BEA, Date.now()),
+			)
+			return Response.json(board.files.get(id), { status: 201 })
+		}
+		if (url.pathname === "/api/imports/start" && init?.method === "POST") {
+			const { id, source, key, target } = await new Response(init.body).json()
+			board.imports.start(id, source, person(BEA, Date.now()), key, target)
+			return Response.json(board.imports.get(id))
+		}
+		const body = SERVER[url.pathname]
+		return body === undefined ? new Response(null, { status: 404 }) : Response.json(body)
+	}
+
 /** The app's services as `entry.ts` gives them, over the board; the router and host a test's. */
-const appLayer = (at: string) =>
-	servicesOver(clientOver(seeded())).pipe(
+const appLayer = (at: string) => {
+	const board = seeded()
+	return servicesOver(clientOver(board)).pipe(
+		Layer.provide(Layer.succeed(FetchHttpClient.Fetch, serverOver(board))),
 		Layer.provideMerge(FollowLink.layer),
 		Layer.provideMerge(BackOr.layer),
 		Layer.provideMerge(Router.memory({ routes: AppRoute, url: at })),
 		// every entry kept, so no failure early in a mount scrolls out before it is read
 		Layer.provideMerge(TestHost.layer({ logSize: 100_000 })),
 	)
+}
 
 /**
  * What failed while the app mounted, as its log says: a component, or a layer one was given. A
@@ -169,23 +220,30 @@ class ClosedSocket extends EventTarget {
 
 const main = HtmlLocator.role("main")
 
-describe("every page mounts in the app as the browser has it", () => {
-	// What the app takes from the browser beyond the DOM the test host draws: the true list of
-	// browser needs, each given here as the smallest real stand-in.
-	//   location: the page's own address (the live line's URL, starred links, a notice's site)
-	//   WebSocket: the live line (pulse, who is here, thread nudges), here one that never opens
-	//   window: its pagehide, which closes the live line as the page goes
-	// Not reached by a mount, so not given: document.visibilityState, read by the pulse's poll
-	// only after its first wait while the line is down.
-	beforeEach(() => {
-		vi.stubGlobal("location", new URL("http://localhost/"))
-		vi.stubGlobal("WebSocket", ClosedSocket)
-		vi.stubGlobal("window", new EventTarget())
+// What the app takes from the browser beyond the DOM the test host draws: the true list of
+// browser needs, each given here as the smallest real stand-in.
+//   location: the page's own address (the live line's URL, starred links, a notice's site)
+//   WebSocket: the live line (pulse, who is here, thread nudges), here one that never opens
+//   window: its pagehide, which closes the live line as the page goes
+//   navigator: its clipboard (Copy link and the like, here one that takes the text and keeps
+//     nothing), and its platform and userAgent, which say which keys to show (here a Mac's)
+// Not reached by a mount, so not given: document.visibilityState, read by the pulse's poll
+// only after its first wait while the line is down.
+beforeEach(() => {
+	vi.stubGlobal("location", new URL("http://localhost/"))
+	vi.stubGlobal("WebSocket", ClosedSocket)
+	vi.stubGlobal("window", new EventTarget())
+	vi.stubGlobal("navigator", {
+		platform: "MacIntel",
+		userAgent: "Mozilla/5.0 (Macintosh)",
+		clipboard: { writeText: () => Promise.resolve(), readText: () => Promise.resolve("") },
 	})
-	afterEach(() => {
-		vi.unstubAllGlobals()
-	})
+})
+afterEach(() => {
+	vi.unstubAllGlobals()
+})
 
+describe("every page mounts in the app as the browser has it", () => {
 	it("reaches every route in the router's table by the address it builds", () => {
 		for (const [tag, at] of ROUTES) {
 			const parsed = AppRoute.parse(at)
@@ -203,6 +261,193 @@ describe("every page mounts in the app as the browser has it", () => {
 				assert.strictEqual(failuresIn(log.entries()), "", `${at}: something failed`)
 				const region = page.root.get(main)
 				assert.notStrictEqual(Locator.textOf(region).trim(), "", `${at}: the main region is empty`)
+			}).pipe(Effect.scoped, Effect.provide(appLayer(at)), Effect.runPromise)
+		})
+	}
+})
+
+/** One thing a person does on a page: press, type, choose from a list, or send a form with Enter. */
+type Step =
+	| { readonly _tag: "Press"; readonly what: Locator.Locator }
+	| { readonly _tag: "Type"; readonly what: Locator.Locator; readonly text: string }
+	| { readonly _tag: "Choose"; readonly what: Locator.Locator; readonly value: string }
+	| { readonly _tag: "Submit"; readonly what: Locator.Locator }
+
+/** The first of what a locator finds: a page may draw the same button twice (a header's, an empty list's). */
+const firstOf = (locator: Locator.Locator) =>
+	Locator.make(locator.description, (root) => Locator.all(root, locator).slice(0, 1))
+
+const within = (inside: Locator.Locator | undefined, locator: Locator.Locator) =>
+	firstOf(inside === undefined ? locator : Locator.inside(inside, locator))
+
+/** Presses the button of that name, inside `inside` when given. */
+const press = (name: string, inside?: Locator.Locator): Step => ({
+	_tag: "Press",
+	what: within(inside, HtmlLocator.role("button", { name })),
+})
+
+/** Chooses the item of that name in the menu open. */
+const pick = (name: string): Step => ({
+	_tag: "Press",
+	what: within(HtmlLocator.role("menu"), HtmlLocator.role("menuitem", { name })),
+})
+
+/** Types into the field of that name (a composer is a combobox), inside `inside` when given. */
+const fill = (
+	name: string,
+	text: string,
+	inside?: Locator.Locator,
+	role: "textbox" | "combobox" = "textbox",
+): Step => ({ _tag: "Type", what: within(inside, HtmlLocator.role(role, { name })), text })
+
+const region = (name: string) => HtmlLocator.role("region", { name })
+
+/** Archives the record from its More menu, then restores it from the banner that says so. */
+const archiveAndRestore = (item: string): ReadonlyArray<Step> => [
+	press("More", main),
+	pick(item),
+	press("Restore", main),
+]
+
+/** Writes one word in a thread's composer and sends it. */
+const sendInThread = (field: string): ReadonlyArray<Step> => [
+	fill(field, "hello", main, "combobox"),
+	press("Send", main),
+]
+
+/**
+ * Each page's main actions, done as a person would: a command reaches its services only when it
+ * runs, so a page that mounts may still fail on its first press.
+ */
+const ACTS: ReadonlyArray<readonly [name: string, at: string, steps: ReadonlyArray<Step>]> = [
+	[
+		"a bot's task",
+		`/bots/yours/${BOT}`,
+		[fill("What to do", "Sum up the day", region("On its own")), press("Set task")],
+	],
+	[
+		"a bot's watch",
+		`/bots/yours/${BOT}`,
+		[
+			fill("When a message says", "deploy", region("When someone says")),
+			fill("What to do", "Say what shipped", region("When someone says")),
+			press("Set watch"),
+		],
+	],
+	["a new bot", "/bots/yours", [press("New bot"), fill("Name", "Ada"), press("Make bot")]],
+	[
+		"a new issue",
+		"/",
+		[press("New issue", main), fill("Issue title", "Ship the launch"), press("Create issue")],
+	],
+	[
+		"a new project",
+		"/projects",
+		[press("New project", main), fill("Project name", "Beta"), press("Create project")],
+	],
+	["a new doc", "/docs", [press("New doc", main)]],
+	["a new table", "/docs", [press("New table", main)]],
+	["a new row", "/table/t1", [press("New row", main)]],
+	[
+		"pasted rows",
+		"/table/t1",
+		[press("Paste rows", main), fill("Rows", "One\nTwo"), press("Bring them in")],
+	],
+	[
+		"a new channel",
+		"/chat",
+		[
+			press("New channel"),
+			fill("New channel's name", "launch"),
+			{ _tag: "Submit", what: HtmlLocator.role("textbox", { name: "New channel's name" }) },
+		],
+	],
+	["a new message", "/chat", [press("New message")]],
+	[
+		"a private channel's people",
+		"/chat/c2",
+		[
+			press("Details", main),
+			{ _tag: "Choose", what: HtmlLocator.role("combobox", { name: "Add a person" }), value: SAM },
+			press("Leave channel"),
+			press("Leave", HtmlLocator.role("dialog", { name: "Leave leads?" })),
+		],
+	],
+	["a message in a channel", "/chat/c1", sendInThread("Message the channel")],
+	["a new automation", "/automations", [press("New automation", main)]],
+	[
+		"an automation's draft",
+		"/automations/new",
+		[
+			fill("Name", "Daily", main),
+			fill("What its bot is asked", "Sum up", main),
+			press("Save draft"),
+			press("Turn on version 1", main),
+		],
+	],
+	["a project's star", "/project/p1", [press("Star", main)]],
+	["an issue's star", "/issue/KIR-1", [press("Star", main)]],
+	["a doc's star", "/doc/d1", [press("Star", main)]],
+	["a project's link", "/project/p1", [press("Copy project link", main)]],
+	["an issue's link", "/issue/KIR-1", [press("Copy issue link", main)]],
+	["a doc's link", "/doc/d1", [press("Copy doc link", main)]],
+	["a table's link", "/table/t1", [press("Copy table link", main)]],
+	["a project archived and restored", "/project/p1", archiveAndRestore("Archive project")],
+	["an issue archived and restored", "/issue/KIR-1", archiveAndRestore("Archive issue")],
+	["a doc archived and restored", "/doc/d1", archiveAndRestore("Archive doc")],
+	["a table archived and restored", "/table/t1", archiveAndRestore("Archive table")],
+	["a row archived and restored", "/row/r1", archiveAndRestore("Archive row")],
+	["a channel archived and restored", "/chat/c1", archiveAndRestore("Archive")],
+	[
+		"an automation archived and restored",
+		"/automation/a1",
+		[
+			press("More", main),
+			pick("Archive"),
+			press("Archive", HtmlLocator.role("dialog", { name: "Archive Triage?" })),
+			press("Restore", main),
+		],
+	],
+	["a comment on an issue", "/issue/KIR-1", sendInThread("Write in the thread")],
+	["a comment on a project", "/project/p1", sendInThread("Write in the thread")],
+	["a comment on a row", "/row/r1", sendInThread("Write in the thread")],
+	["a new design", "/designs", [press("New design", main)]],
+	["a new whiteboard", "/whiteboards", [press("New whiteboard", main)]],
+]
+
+/** One step, as the play does it. */
+const run = (page: HtmlPlay.HtmlPlay<unknown, unknown, unknown, unknown>, step: Step) => {
+	switch (step._tag) {
+		case "Press":
+			return page.click(step.what)
+		case "Type":
+			return page.type(step.what, step.text)
+		case "Choose":
+			return page.change(step.what, step.value)
+		case "Submit":
+			return page.submit(step.what)
+	}
+}
+
+describe("every page's main actions run in the app as the browser has it", () => {
+	for (const [name, at, steps] of ACTS) {
+		it(`${name} at ${at}: each step settles with nothing failed and the page drawn`, async () => {
+			await Effect.gen(function* () {
+				const props = yield* Router.props(AppRoute)
+				const page = yield* closed(HtmlPlay.make(app.App, props))
+				yield* TestHost.settle
+				const { log } = yield* TestHost.TestHost
+				for (const step of steps) {
+					const said = `${step._tag} ${step.what.description}`
+					yield* run(page, step)
+					yield* TestHost.settle
+					assert.strictEqual(failuresIn(log.entries()), "", `${at}: ${said}`)
+					assert.notStrictEqual(
+						Locator.textOf(page.root.get(main)).trim(),
+						"",
+						`${at}: the main region is empty after ${said}`,
+					)
+				}
 			}).pipe(Effect.scoped, Effect.provide(appLayer(at)), Effect.runPromise)
 		})
 	}

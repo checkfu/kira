@@ -20,10 +20,13 @@ import { BEA, StageMessage, world } from "./world.ts"
 // page, from the one place the shared layout gives it.
 
 const PAGES = {
-	issue: (h: Html.H<StageMessage>) => IssuePage(h, { key: "page", props: { number: 1 } }),
-	project: (h: Html.H<StageMessage>) => ProjectPage(h, { key: "page", props: { id: "p1" } }),
-	updates: (h: Html.H<StageMessage>) => ProjectUpdates(h, { key: "page", props: { id: "p1" } }),
-	row: (h: Html.H<StageMessage>) => RowPage(h, { key: "page", props: { id: "r1" } }),
+	issue: (h: Html.H<typeof StageMessage.Type>) =>
+		IssuePage(h, { key: "page", props: { number: 1 } }),
+	project: (h: Html.H<typeof StageMessage.Type>) =>
+		ProjectPage(h, { key: "page", props: { id: "p1" } }),
+	updates: (h: Html.H<typeof StageMessage.Type>) =>
+		ProjectUpdates(h, { key: "page", props: { id: "p1" } }),
+	row: (h: Html.H<typeof StageMessage.Type>) => RowPage(h, { key: "page", props: { id: "r1" } }),
 }
 type Shown = keyof typeof PAGES
 

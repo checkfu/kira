@@ -19,9 +19,11 @@ import { BEA, StageMessage, world } from "./world.ts"
 // says why it is shut, and Restore in the banner brings it back.
 
 const PAGES = {
-	issue: (h: Html.H<StageMessage>) => IssuePage(h, { key: "page", props: { number: 1 } }),
-	project: (h: Html.H<StageMessage>) => ProjectPage(h, { key: "page", props: { id: "p1" } }),
-	row: (h: Html.H<StageMessage>) => RowPage(h, { key: "page", props: { id: "r1" } }),
+	issue: (h: Html.H<typeof StageMessage.Type>) =>
+		IssuePage(h, { key: "page", props: { number: 1 } }),
+	project: (h: Html.H<typeof StageMessage.Type>) =>
+		ProjectPage(h, { key: "page", props: { id: "p1" } }),
+	row: (h: Html.H<typeof StageMessage.Type>) => RowPage(h, { key: "page", props: { id: "r1" } }),
 }
 
 /** A record's page as the shell draws it: under the words, the clock and the toasts. */
