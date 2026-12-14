@@ -1,0 +1,116 @@
+import { Api } from "@kira/board/Api"
+import { makeBoard } from "@kira/board/Board"
+import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
+import { person } from "@kira/board/Values"
+import { Effect, Layer } from "effect"
+import { Headers } from "effect/http"
+import { RpcClient, RpcTest } from "effect/rpc"
+import { Router } from "effect/ui"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { TestHost } from "effect/ui/testing"
+import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { app } from "../src/app.ts"
+import { KiraClient } from "../src/kira/Client.ts"
+import { AppRoute } from "../src/routes.ts"
+import { servicesOver } from "../src/services.ts"
+import { closed } from "../src/ui/uicontext/components/app/closed.ts"
+import { BackOr, FollowLink } from "../src/ui/uicontext/components/app/FollowLink.ts"
+import { BEA } from "./world.ts"
+
+// SEEN by a tester: the Filter menu open, Escape, then C and a title typed at once. C did not open
+// New issue, the title's letters ran as the list's keys (a peek opened), and a later "c" opened the
+// dialog: the issue was filed as "heck". Issues titled "heck, add a blue…" and "alled Flow…" on a
+// stage are the same loss without a menu: between C and the title taking focus, keys go to the
+// page. Played in the whole app, as the browser has it: here the dialog's own focus (a frame after
+// it opens, in the browser) never comes, so the window between C and the field stays open, and
+// every letter typed after C shows where it would go.
+
+/** Bea's board: two issues on the list, so the list's keys have rows to move over. */
+const seeded = () => {
+	const board = makeBoard(memory())
+	board.people.join(BEA, "Bea", person(BEA, 1))
+	board.issues.file({ id: "issue_a", title: "Ship it", status: "todo" }, person(BEA, 2), "k-a")
+	board.issues.file({ id: "issue_b", title: "Fix it", status: "todo" }, person(BEA, 3), "k-b")
+	return board
+}
+
+/** The board over the RPC protocol in memory, reached as Bea: the one edge replaced. */
+const clientOver = (board: ReturnType<typeof makeBoard>) =>
+	Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
+		Layer.provide(Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
+		Layer.provideMerge(
+			Layer.succeed(RpcClient.CurrentHeaders, Headers.fromInput({ [ACTOR_HEADER]: BEA })),
+		),
+	)
+
+/** The app's services as `entry.ts` gives them, over the board, opened on the issue list. */
+const appLayer = (board: ReturnType<typeof makeBoard>) =>
+	servicesOver(clientOver(board)).pipe(
+		Layer.provideMerge(FollowLink.layer),
+		Layer.provideMerge(BackOr.layer),
+		Layer.provideMerge(Router.memory({ routes: AppRoute, url: "/" })),
+		Layer.provideMerge(TestHost.layer({ logSize: 100_000 })),
+	)
+
+/** A WebSocket that never opens: the live line is down, so the page asks the board instead. */
+class ClosedSocket extends EventTarget {
+	readonly readyState = 3
+	send() {}
+	close() {}
+}
+
+const titleField = HtmlLocator.role("textbox", { name: "Issue title" })
+const filterButton = HtmlLocator.role("button", { name: "Filter" })
+
+describe("C, then a title typed at once", () => {
+	beforeEach(() => {
+		vi.stubGlobal("location", new URL("http://localhost/"))
+		vi.stubGlobal("WebSocket", ClosedSocket)
+		vi.stubGlobal("window", new EventTarget())
+	})
+	afterEach(() => {
+		vi.unstubAllGlobals()
+	})
+
+	it("puts every letter in the title: none runs as the page's keys", async () => {
+		const { ran, inTitle, popupId, finalFocus } = await Effect.gen(function* () {
+			const props = yield* Router.props(AppRoute)
+			const page = yield* closed(HtmlPlay.make(app.App, props))
+			yield* TestHost.settle
+			const { log } = yield* TestHost.TestHost
+			// a row of the list has focus, as after j: its keys are j, k, x and Space (the peek)
+			yield* page.press("j")
+			// the Filter menu, opened (its button names the menu it opens) and closed by Escape
+			yield* page.click(filterButton)
+			const popupId = page.root.get(filterButton).attrs?.["data-menu-trigger"]
+			yield* page.keydown(HtmlLocator.role("searchbox"), "Escape")
+			const finalFocus = page.root.get(filterButton).attrs?.["data-final-focus"]
+			// focus back on the list's row, then C and the title, with no pause between
+			yield* page.press("j")
+			yield* page.press("c")
+			const before = log.entries().length
+			for (const key of ["C", "h", "e", "c", "k", " ", "x", "j", "k"]) {
+				yield* page.press(key)
+				// a letter typed into the title sends nothing here: the field takes it as text
+				yield* Effect.exit(page.expectIgnored())
+			}
+			const inTitle = (yield* Effect.exit(page.expect(titleField).toBeFocused()))._tag === "Success"
+			const ran = log
+				.entries()
+				.slice(before)
+				.flatMap((entry) =>
+					entry._tag === "Update"
+						? [`${entry.path}: ${String((entry.message as { _tag?: string })._tag)}`]
+						: [],
+				)
+			return { ran, inTitle, popupId, finalFocus }
+		}).pipe(Effect.scoped, Effect.provide(appLayer(seeded())), Effect.runPromise)
+		// the letters went to the title, which takes them as text: no key of the page or the list ran
+		assert.deepStrictEqual(ran, [])
+		assert.isTrue(inTitle, "the title has focus from the turn C opened it")
+		// and as the Filter menu closes, focus comes back to its button, so C is heard at once
+		assert.isString(popupId)
+		assert.strictEqual(finalFocus, popupId)
+	}, 60_000)
+})

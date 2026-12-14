@@ -54,6 +54,8 @@ import {
 	NewIssueDialog,
 	newIssueOf,
 	pick,
+	draftShown,
+	toTitle,
 	writing,
 	toDescription,
 } from "./NewIssue.ts"
@@ -428,6 +430,19 @@ const IssuesPageShown = Html.component({
 			$.evolve({ palette: (p) => (p === null ? null : { ...p, ...part }) })
 		const draft = (change: (d: Writing) => Writing) =>
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
+		// the dialog opens with the caret in its title, in this same turn (`toTitle`); a group's own
+		// New issue files in that group's status, kept text or not
+		const opens = (fresh: Writing, status?: StatusType) => {
+			const opened = $.evolve({
+				draft: (d) => {
+					const next = openDraft(d, fresh)
+					return status !== undefined && next._tag === "Writing" ? { ...next, status } : next
+				},
+			})
+			return draftShown($.model.draft)
+				? opened
+				: opened.run(toTitle(() => IssuesPageMessage.Went()))
+		}
 		/**
 		 * The list's address for a layout and a filter, put in place of the one there: replaced, never
 		 * pushed, so choosing filters leaves one step in the history. A saved view keeps its own
@@ -480,19 +495,12 @@ const IssuesPageShown = Html.component({
 			ClearedFilters: () =>
 				$.evolve({ chosen: nothingChosen }).run(addressed($.props.layout, nothingChosen)),
 			ChangedComposer: ({ open }) =>
-				$.evolve({
-					draft: (d) => (open ? openDraft(d, writing("backlog", inProject)) : closeDraft(d)),
-				}),
+				open ? opens(writing("backlog", inProject)) : $.evolve({ draft: closeDraft }),
 			// a group's own New issue: what was kept is taken up again, in that group's status
 			ComposedInGroup: ({ group }) => {
 				const decoded = Schema.decodeUnknownOption(Status)(group)
 				const status = decoded._tag === "Some" ? decoded.value : "backlog"
-				return $.evolve({
-					draft: (d) => {
-						const opened = openDraft(d, writing(status, inProject))
-						return opened._tag === "Writing" ? { ...opened, status } : opened
-					},
-				})
+				return opens(writing(status, inProject), status)
 			},
 			Discarded: () => $.evolve({ draft: discardDraft }),
 			UpdatedTitle: ({ title }) => draft((d) => ({ ...d, title })),
