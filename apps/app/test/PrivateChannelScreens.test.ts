@@ -233,10 +233,10 @@ describe("a private channel's page", () => {
 			yield* page.expect(Locator.inside(add, HtmlLocator.role("option", { name: "Cy" }))).toExist()
 			// SEEN: Arrow down and Enter on the closed list chose nobody: the list opened on its
 			// "Choose a person" line, and Enter chose that. The line is a placeholder now, not a
-			// choice: the list holds only people, and the keys reach the first of them
+			// choice: hidden, the list holds only people, and the keys reach the first of them
 			const placeholder = Locator.inside(add, Locator.text("Choose a person"))
-			yield* page.expect(placeholder).toHaveAttribute("disabled", "")
 			yield* page.expect(placeholder).toHaveAttribute("hidden", "")
+			yield* page.expect(add).toHaveValue("")
 			yield* page.change(add, CY)
 			yield* TestHost.settle
 			assert.deepStrictEqual(board.channels.get(OURS)?.members, [BEA, CY, SAM])
@@ -246,6 +246,30 @@ describe("a private channel's page", () => {
 			yield* page
 				.expect(Locator.inside(add, HtmlLocator.role("option", { name: "Cy" })))
 				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	// SEEN: after Cy was added the field read the next person, Dee, who was not added; choosing
+	// Dee then sent nothing, as the field's value did not change. The field is the page's: it reads
+	// "Choose a person" again after each add, and the next person is added as the first was.
+	it("reads Choose a person again after each add, and adds the next one picked", async () => {
+		const { layer, board } = seeded()
+		const DEE = "dee@example.com"
+		board.people.invite(DEE, person(BEA, 1))
+		board.people.join(DEE, "Dee", person(DEE, 1))
+		const Ours = staged("Ours", (h) => ChatPage(h, { key: "page", props: { id: OURS } }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Ours, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
+			const add = HtmlLocator.label("Add a person")
+			yield* page.expect(Locator.inside(add, HtmlLocator.role("option", { name: "Dee" }))).toExist()
+			yield* page.change(add, CY)
+			yield* TestHost.settle
+			yield* page.expect(add).toHaveValue("")
+			yield* page.change(add, DEE)
+			yield* TestHost.settle
+			yield* page.expect(add).toHaveValue("")
+			assert.deepStrictEqual(board.channels.get(OURS)?.members, [BEA, CY, DEE, SAM])
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 

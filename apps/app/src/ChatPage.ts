@@ -1128,15 +1128,21 @@ export const ChatPage = Html.component({
 																	disabled:
 																		channel.archived || addable.length === 0 ? "" : undefined,
 																})
+																// the page's to say, not the last pick's: the host puts "" back
+																// after each pick, so it reads "Choose a person" again and any
+																// person is picked next
+																.value("")
 																.on("change", ({ value }) =>
 																	ChatPageMessage.PickedMember({ person: value }),
 																)
 																.children(
-																	// a placeholder, not a choice: the list opened by the keys holds
-																	// only people, so Arrow down and Enter choose one
+																	// a placeholder, not a choice: hidden, the list opened by the
+																	// keys holds only people, so Arrow down and Enter choose one. Not
+																	// disabled: when a chosen option leaves the list the browser
+																	// falls back to the first one that is not, a person nobody added
 																	h.option
 																		.key("none")
-																		.attrs({ value: "", selected: "", disabled: "", hidden: "" })
+																		.attrs({ value: "", selected: "", hidden: "" })
 																		.children(
 																			addable.length === 0
 																				? "Everyone is in it"
