@@ -83,6 +83,19 @@ describe("a bot's watches", () => {
 		)
 	})
 
+	// a phrase may be 80 characters: as one LIKE pattern it passed the 50 bytes a deployed board takes
+	it("is started by a long phrase, said as itself: a % in it is a character, not a wildcard", () => {
+		const { b, say } = board()
+		const phrase = "the deploy to the eu region failed at 100% of the canary hosts again"
+		assert.isAbove(phrase.length, 50)
+		b.watches.add({ ...OUTAGE, phrase }, person(ADA, T0))
+		say("The deploy to the EU region failed at 1000 of the canary hosts again", person(BOB, T0 + 1))
+		assert.isNull(b.watches.due(T0 + 2))
+		say(`Heads up: ${phrase.toUpperCase()}.`, person(BOB, T0 + 3))
+		assert.isAtMost(b.watches.due(T0 + 4) ?? Infinity, T0 + 4)
+		assert.lengthOf(b.watches.wake(T0 + 4), 1)
+	})
+
 	it("is not started by what a bot wrote, so it can't feed itself", () => {
 		const { b, say } = board()
 		b.watches.add(OUTAGE, person(ADA, T0))
