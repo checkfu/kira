@@ -223,7 +223,9 @@ const FIELD_NAME_MAX = 100
 
 /**
  * The field form: shut, adding a field (its name, its kind, and a choice field's choices,
- * separated by commas), or renaming one. A rename has a name and nothing else to choose.
+ * separated by commas), renaming one, or either sent to the board and not answered yet. A rename
+ * has a name and nothing else to choose. A sent form sends nothing more, and closing it drops
+ * nothing: what it sent is on its way.
  */
 const AddingField = Schema.TaggedStruct("Adding", {
 	name: Schema.String,
@@ -231,7 +233,12 @@ const AddingField = Schema.TaggedStruct("Adding", {
 	choices: Schema.String,
 })
 const RenamingField = Schema.TaggedStruct("Renaming", { field: Schema.String, name: Schema.String })
-const FieldForm = Schema.Union([Schema.TaggedStruct("Shut", {}), AddingField, RenamingField])
+const FieldForm = Schema.Union([
+	Schema.TaggedStruct("Shut", {}),
+	AddingField,
+	RenamingField,
+	Schema.TaggedStruct("Sending", { sent: Schema.Union([AddingField, RenamingField]) }),
+])
 type FieldForm = typeof FieldForm.Type
 
 /**
@@ -854,9 +861,9 @@ export const TablePage = Html.component({
 			},
 			ReadiedName: () => $.model,
 			TypedName: ({ value }) =>
-				$.model.form._tag === "Shut"
-					? $.model
-					: $.evolve({ form: { ...$.model.form, name: value } }),
+				$.model.form._tag === "Adding" || $.model.form._tag === "Renaming"
+					? $.evolve({ form: { ...$.model.form, name: value } })
+					: $.model,
 			PickedKind: ({ value }) =>
 				$.model.form._tag !== "Adding" || !Schema.is(AddedKind)(value)
 					? $.model
@@ -867,12 +874,13 @@ export const TablePage = Html.component({
 					: $.model,
 			SubmittedField: () => {
 				const form = $.model.form
-				if (form._tag === "Shut" || form.name.trim() === "") {
+				if (form._tag === "Shut" || form._tag === "Sending" || form.name.trim() === "") {
 					return $.model
 				}
 				const name = form.name.trim()
+				const sending = $.evolve({ form: { _tag: "Sending" as const, sent: form } })
 				if (form._tag === "Renaming") {
-					return $.run(
+					return sending.run(
 						EditField.make({ table: $.props.id, field: form.field, change: { name } }).pipe(
 							fieldDone,
 						),
@@ -884,7 +892,7 @@ export const TablePage = Html.component({
 						: form.kind === "choice"
 							? choicesOf(form.choices)
 							: []
-				return $.run(
+				return sending.run(
 					AddField.make({
 						table: $.props.id,
 						field: { name, kind: form.kind, ...(choices.length === 0 ? {} : { choices }) },
@@ -895,7 +903,9 @@ export const TablePage = Html.component({
 			// the form; when something is, said in a toast whose Undo opens it again as it was
 			ClosedField: () => {
 				const form = $.model.form
-				return form._tag === "Shut" || !formChanged(form, table?.fields ?? [])
+				return form._tag === "Shut" ||
+					form._tag === "Sending" ||
+					!formChanged(form, table?.fields ?? [])
 					? $.evolve({ form: SHUT })
 					: $.evolve({ form: SHUT }).send(
 							ToastProvider,
@@ -910,8 +920,16 @@ export const TablePage = Html.component({
 				$.evolve({ error: null }).run(
 					EditField.make({ table: $.props.id, field, change: { retired: false } }).pipe(fieldDone),
 				),
-			FieldDone: ({ reason }) =>
-				$.evolve(reason === null ? { form: SHUT, error: null } : { error: reason }),
+			// the sent form shuts once the board takes it, and opens again as sent when it refuses; a
+			// form closed or opened anew since is left as it is, and a refusal is said on the page
+			FieldDone: ({ reason }) => {
+				const form = $.model.form
+				return form._tag !== "Sending"
+					? $.evolve({ error: reason })
+					: $.evolve(
+							reason === null ? { form: SHUT, error: null } : { form: form.sent, error: reason },
+						)
+			},
 			ChangedView: ({ view }) => $.evolve({ view }),
 			ChoseLayout: ({ layout }) =>
 				$.run(
@@ -1151,7 +1169,8 @@ export const TablePage = Html.component({
 				: (Option.getOrUndefined(AsyncResult.value(h.queries.archivedRows))?.items ?? []).filter(
 						(row) => !leaving(model.rowsArchiving, row.id),
 					)
-		const form = model.form
+		// a sent form shows what it sent until the board answers
+		const form = model.form._tag === "Sending" ? model.form.sent : model.form
 		const retired = table.fields.filter((field) => field.retired)
 		const written = pasteText(model.paste)
 		const pasted =
