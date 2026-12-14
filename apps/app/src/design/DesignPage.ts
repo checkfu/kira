@@ -182,6 +182,10 @@ import {
  * A sheet over the canvas ended (the pen's, a path's points): the caret it had goes back to the
  * canvas, whose keys (Enter, Backspace, the arrows) are heard only while it has it.
  */
+/** The stacking hint after the next press: no longer said, and remembered as said. */
+const hintRested = (stacking: "saying" | "said" | undefined) =>
+	stacking === undefined ? {} : { stacking: "said" as const }
+
 const backToCanvas = () => HtmlCommand.focus(CanvasRef, () => Component.noop)
 
 /**
@@ -410,8 +414,12 @@ const DesignPageMade = Html.component({
 		/** the distances shown while alt is held over a layer, in the stage's pixels */
 		measures: Schema.Array(Schema.Struct({ ...GuideLine.fields, label: Schema.String })),
 		error: Schema.NullOr(Schema.String),
-		/** a layer was carried and stayed where it was: the canvas says why until the next press */
-		stacked: Schema.Boolean,
+		/**
+		 * How a stacking frame places its layers, said on the canvas: being said until the next
+		 * press, or said already on this visit. Absent until it is first said. A layer added says
+		 * it once a visit; one carried that stays where it was says it every time
+		 */
+		stacking: Schema.optional(Schema.Literals(["saying", "said"])),
 		/** the lines ⌘Z and ⌘⇧Z go by on this visit: see Steps.ts */
 		steps: Steps,
 		/**
@@ -531,7 +539,6 @@ const DesignPageMade = Html.component({
 			camera: FIRST_VIEW,
 			framing: "waiting",
 			error: null,
-			stacked: false,
 			steps: NO_STEPS,
 		}).run(PickMint.make()),
 	update: ($, message) => {
@@ -646,7 +653,12 @@ const DesignPageMade = Html.component({
 				},
 				// SEEN: a layer added to a frame went to the end of its stack, not where the person
 				// was looking, and nothing said why: said as it lands
-			]).evolve({ selected: fresh, made, stacked: true, ...writing(start.kind, fresh) })
+			]).evolve({
+				selected: fresh,
+				made,
+				stacking: $.model.stacking ?? "saying",
+				...writing(start.kind, fresh),
+			})
 		}
 		// an edit sent, and its answer: refused or not, and the layers it added, if any
 		const editing = (changes: ReadonlyArray<Change>, asked: ReadonlyArray<string>) =>
@@ -731,6 +743,8 @@ const DesignPageMade = Html.component({
 				picking: null,
 				tint: null,
 				sizing: null,
+				// a pick, on the canvas or in the list, is the press that puts the stacking hint away
+				...hintRested($.model.stacking),
 			})
 		}
 		const order = (direction: 1 | -1) => {
@@ -1182,7 +1196,7 @@ const DesignPageMade = Html.component({
 			// so say how one is placed freely instead of leaving the person to guess
 			LetGo: ({ layer, over, where }) =>
 				stays(layers, ownerOf(layer), over === null ? null : ownerOf(over), where)
-					? $.evolve({ stacked: true })
+					? $.evolve({ stacking: "saying" })
 					: $.model,
 			PressedDuplicate: duplicate,
 			// every layer picked goes, as with delete, but not a locked one
@@ -1239,17 +1253,16 @@ const DesignPageMade = Html.component({
 			PressedLayer: ({ layer, shift }) => {
 				const owner = layer === null ? null : ownerOf(layer)
 				const group = [$.model.selected, ...alsoOf($.model)]
-				return (
-					!shift && owner !== null && group.length > 1 && group.includes(owner)
-						? $.evolve({
-								selected: owner,
-								also: {
-									with: owner,
-									layers: group.flatMap((each) => (each === null || each === owner ? [] : [each])),
-								},
-							})
-						: pick(owner, shift)
-				).evolve({ stacked: false })
+				return !shift && owner !== null && group.length > 1 && group.includes(owner)
+					? $.evolve({
+							selected: owner,
+							also: {
+								with: owner,
+								layers: group.flatMap((each) => (each === null || each === owner ? [] : [each])),
+							},
+							...hintRested($.model.stacking),
+						})
+					: pick(owner, shift)
 			},
 			TappedLayer: ({ layer }) => {
 				const owner = ownerOf(layer)
@@ -1407,8 +1420,7 @@ const DesignPageMade = Html.component({
 				})
 			},
 			ToggledVersions: ({ open }) => $.evolve({ versionsOpen: open }),
-			SteppedRow: ({ layer, shift }) =>
-				pick(layer, shift).evolve({ stepped: layer, stacked: false }),
+			SteppedRow: ({ layer, shift }) => pick(layer, shift).evolve({ stepped: layer }),
 			TogglePicker: ({ prop }) =>
 				$.evolve({ picking: prop, tint: null, drag: released }).run(...untold()),
 			Tinted: ({ props, value, live }) => {
@@ -2841,7 +2853,7 @@ const DesignPageMade = Html.component({
 											: "Click to add a point. Enter keeps the path, Escape puts the pen away.",
 									),
 							pen === null &&
-								model.stacked &&
+								model.stacking === "saying" &&
 								h.p
 									.attrs({ role: "status", ...sx(styles.hint) })
 									.children(
@@ -2850,7 +2862,7 @@ const DesignPageMade = Html.component({
 							// someone brought an earlier version back: said to everyone on the design, since
 							// what they made after it has left the canvas without a word otherwise
 							pen === null &&
-								!model.stacked &&
+								model.stacking !== "saying" &&
 								earlierShown(versions) &&
 								h.p
 									.attrs({ role: "status", ...sx(styles.hint) })
@@ -2860,7 +2872,7 @@ const DesignPageMade = Html.component({
 							// a phone looks, presents and comments. Said while there is something to look at, or
 							// a person would press on a layer and take the page for broken
 							pen === null &&
-								!model.stacked &&
+								model.stacking !== "saying" &&
 								!earlierShown(versions) &&
 								!locked &&
 								tops.length > 0 &&

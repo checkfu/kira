@@ -3786,6 +3786,14 @@ describe("a design file's page", () => {
 			yield* page.expect(hint).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
 			yield* page.expect(hint).toExist()
+			// said once a visit: the next press puts it away, and the next add does not say it again
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.expect(hint).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Add ellipse" }))
+			yield* page.expect(hint).toBeAbsent()
+			// a carry that goes nowhere still says why, every time
+			yield* page.mounted(Track, { _tag: "LetGo", layer: "title", over: null, where: "inside" })
+			yield* page.expect(hint).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
