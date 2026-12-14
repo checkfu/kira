@@ -338,6 +338,28 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	Saved: { error: Schema.NullOr(Schema.String) },
 })
 
+/** What a try is, beside the button that starts one. */
+const TRY_SENDS = "A try sends nothing outside Kira."
+const TRY_THINKS =
+	"A try sends nothing outside Kira. Its bot steps still act in Kira as its bot, and spend model time."
+
+/** Each kind of step as a person reads it: a bot works, not an agent. */
+const STEP_WORDS = {
+	agent: "bot",
+	tool: "tool",
+	web: "web request",
+	code: "code",
+	if: "if",
+	decide: "decide",
+	transform: "transform",
+	loop: "for each",
+	wait: "wait",
+	approve: "approval",
+	sub: "automation",
+	parallel: "at once",
+	end: "end",
+} as const satisfies Record<Step["kind"], string>
+
 /** What a try's outward step would have done, in a line: "POST https://hooks.example.com/x". */
 const wouldWords = (would: Schema.Json): string => {
 	if (typeof would === "string") {
@@ -678,7 +700,7 @@ export const AutomationPage = Html.component({
 		)
 		const tryButton = (label: string, version: number | null) =>
 			Button(h, { size: "sm", emphasis: "ghost" })
-				.attrs({ disabled: busy ? "" : undefined })
+				.attrs({ disabled: busy ? "" : undefined, title: thinks ? TRY_THINKS : TRY_SENDS })
 				.on("click", AutomationPageMessage.ClickedTry({ version }))
 				.children(label)
 		const policyOf = (step: string, fixed: boolean) =>
@@ -716,13 +738,6 @@ export const AutomationPage = Html.component({
 				detail.remadeAt !== null &&
 					(now ?? 0) - detail.remadeAt < REMADE_SAID_FOR &&
 					InlineNotice(h, { tone: "info", text: remadeWords(detail.remadeAt, now) }),
-				thinks &&
-					(automation.on || draft !== undefined) &&
-					h.p
-						.attrs(sx(styles.state))
-						.children(
-							"A try sends nothing outside Kira. Its agent steps still act in Kira as its bot, and spend model time.",
-						),
 				automation.description !== "" &&
 					h.p.attrs(sx(styles.note)).children(automation.description),
 				hostNotice(h.queries.models) !== null &&
@@ -860,7 +875,7 @@ export const AutomationPage = Html.component({
 															.children(
 																via !== null && h.span.attrs(sx(styles.via)).children(`${via} →`),
 																h.span.attrs(sx(styles.name)).children(name),
-																h.span.attrs(sx(styles.kind)).children(step.kind),
+																h.span.attrs(sx(styles.kind)).children(STEP_WORDS[step.kind]),
 																h.span.attrs(sx(styles.summary)).children(stepWords(step)),
 															),
 														h.span
