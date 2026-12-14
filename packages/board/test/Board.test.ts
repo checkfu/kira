@@ -1452,6 +1452,26 @@ describe("lists", () => {
 })
 
 describe("undo your last change", () => {
+	it("puts a project's dates back one at a time without ever ending it before it starts", () => {
+		const { projects, undoLast } = board()
+		projects.create({ id: "p", title: "Dates" }, ada(1), "p0")
+		projects.edit("p", "start", null, 20_270_105, ada(2), "p1")
+		projects.edit("p", "target", null, 20_270_110, ada(3), "p2")
+		// the start moved past the target takes the target along
+		const moved = projects.edit("p", "start", 20_270_105, 20_270_120, ada(10), "p3")
+		assert.deepStrictEqual([moved.start, moved.target], [20_270_120, 20_270_120])
+		const dates = () => [projects.get("p")?.start, projects.get("p")?.target]
+		undoLast(ada(20), 5, "u1")
+		assert.deepStrictEqual(dates(), [20_270_105, 20_270_120])
+		undoLast(ada(21), 5, "u2")
+		assert.deepStrictEqual(dates(), [20_270_105, 20_270_110])
+		// and the target moved before the start takes the start along
+		const back = projects.edit("p", "target", 20_270_110, 20_270_101, ada(30), "p4")
+		assert.deepStrictEqual([back.start, back.target], [20_270_101, 20_270_101])
+		undoLast(ada(40), 25, "u3")
+		assert.deepStrictEqual(dates(), [20_270_101, 20_270_110])
+	})
+
 	it("walks back through the person's own changes since the page opened", () => {
 		const { issues, undoLast, undo, history } = board()
 		issues.file({ id: "old", title: "Before the page opened" }, ada(1), "k0")
