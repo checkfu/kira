@@ -26,7 +26,7 @@ import { text } from "./text.stylex.ts"
 import { OpenedByKey } from "./doc/OpenedByKey.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
-import { sidebar, sidebarHeading } from "./Sidebar.ts"
+import { sidebar, sidebarHeading, sidebarIcon } from "./Sidebar.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -405,8 +405,8 @@ export const DocsSidebar = Html.component({
 				)
 				.children(
 					branch
-						? h.span.attrs(sx(styles.icon)).children(FrameIcon(h, kind.icon))
-						: FrameIcon(h, kind.icon),
+						? h.span.attrs(sx(styles.icon, sidebar.icon)).children(FrameIcon(h, kind.icon))
+						: sidebarIcon(h, kind.icon),
 					h.span.attrs(sx(styles.title)).children(doc.title),
 					// not part of the row's name: a row is found and spoken by its title alone
 					h.span
@@ -440,7 +440,7 @@ export const DocsSidebar = Html.component({
 			h.button
 				.attrs({ type: "button", ...sx(sidebar.link, indent.l0) })
 				.on("click", DocsSidebarMessage.ClickedNew())
-				.children(FrameIcon(h, "plus"), kind.create),
+				.children(sidebarIcon(h, "plus"), kind.create),
 			model.error !== null &&
 				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 			failedRead(h, kind.failed, h.queries.docs),
@@ -476,7 +476,7 @@ export const DocsSidebar = Html.component({
 												),
 											})
 											.children(
-												FrameIcon(h, "grid"),
+												sidebarIcon(h, "grid"),
 												h.span.attrs(sx(styles.title)).children(table.title),
 												// as a doc's row: dim, and not part of the row's name
 												h.span
@@ -488,7 +488,7 @@ export const DocsSidebar = Html.component({
 						h.button
 							.attrs({ type: "button", ...sx(sidebar.link, indent.l0) })
 							.on("click", DocsSidebarMessage.ClickedNewTable())
-							.children(FrameIcon(h, "plus"), "New table"),
+							.children(sidebarIcon(h, "plus"), "New table"),
 					),
 			archived.length > 0 &&
 				h.section
@@ -520,7 +520,7 @@ export const DocsSidebar = Html.component({
 										...sx(sidebar.link, indent.l0, props.current === shelved.id && sidebar.current),
 									})
 									.children(
-										FrameIcon(h, shelved.icon),
+										sidebarIcon(h, shelved.icon),
 										h.span.attrs(sx(styles.title)).children(shelved.title),
 									),
 							),

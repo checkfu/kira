@@ -38,7 +38,7 @@ import {
 } from "./routes.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { Switch } from "./ui/uicontext/components/Switch.ts"
-import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
+import { sidebar, sidebarHeading, sidebarIcon, sidebarLink } from "./Sidebar.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -395,7 +395,7 @@ const directGroup = <M>(
 				.key("write")
 				.attrs({ type: "button", ...sx(sidebar.link) })
 				.on("click", ChatSidebarMessage.ClickedWrite())
-				.children(FrameIcon(h, "plus"), "New message"),
+				.children(sidebarIcon(h, "plus"), "New message"),
 	)
 }
 
@@ -685,7 +685,7 @@ export const ChatSidebar = Html.component({
 						: h.button
 								.attrs({ type: "button", ...sx(sidebar.link) })
 								.on("click", ChatSidebarMessage.ClickedNew())
-								.children(FrameIcon(h, "plus"), "New channel"),
+								.children(sidebarIcon(h, "plus"), "New channel"),
 				),
 				failed !== null &&
 					model.form._tag !== "Message" &&
