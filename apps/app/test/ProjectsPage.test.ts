@@ -40,6 +40,11 @@ const AllProjects = Html.component({
 })
 
 /** A list row by its title. */
+const linkTo = (href: string) =>
+	Locator.make(`a link to ${href}`, (root) =>
+		Locator.elements(root).filter((node) => node.attrs?.["href"] === href),
+	)
+
 const rowOf = (title: string) =>
 	Locator.make(`the row of ${title}`, (root) =>
 		Locator.elements(root).filter(
@@ -286,10 +291,6 @@ describe("the projects list's Archived tab", () => {
 			board.projects.create({ id: "p2", title: "Old plan" }, person(BEA, 2), "k2")
 			board.projects.edit("p2", "archived", false, true, person(BEA, 3), "a1")
 		})
-		const linkTo = (href: string) =>
-			Locator.make(`a link to ${href}`, (root) =>
-				Locator.elements(root).filter((node) => node.attrs?.["href"] === href),
-			)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(AllProjects, {})
 			yield* page.expect(Locator.text("Launch")).toExist()
