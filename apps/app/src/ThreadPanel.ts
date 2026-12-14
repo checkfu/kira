@@ -80,7 +80,8 @@ const styles = stylex.create({
 		borderRadius: 6,
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		font: "inherit",
-		fontSize: text.body,
+		// secondary to the message above it: the size of the time beside a name, never its words
+		fontSize: text.base,
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
