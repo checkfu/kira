@@ -6,17 +6,17 @@ import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import { Builder } from "./AutomationBuilder.ts"
-import type { Form as FormType } from "./AutomationForm.ts"
+import type { Draft } from "./AutomationForm.ts"
 import {
+	Building,
 	definitionOf,
 	edited,
-	Form,
 	FormEdit,
 	formOf,
-	NOT_A_DEFINITION,
-	readDefinition,
+	savedOf,
 	STARTER,
-	unwrittenWords,
+	turned,
+	Writing,
 } from "./AutomationForm.ts"
 import {
 	actorsOf,
@@ -67,6 +67,8 @@ const NewAutomationMessage = UiSchema.TaggedEnum({
 		id: Schema.NullOr(Schema.String),
 		/** its newest version as made: 0 from a board that took it without its draft */
 		latest: Schema.Int,
+		/** the draft that went with it, to save to one made without it */
+		definition: Definition,
 		error: Schema.NullOr(Schema.String),
 	},
 	Saved: { id: Schema.String, error: Schema.NullOr(Schema.String) },
@@ -79,18 +81,21 @@ export const AutomationNewPage = Html.component({
 	props: Schema.Struct({}),
 	model: Schema.Struct({
 		title: Schema.String,
-		/** the draft in the builder; null until it is first changed, the starter until then */
-		building: Schema.NullOr(Form),
-		/** the draft as text, while it is written as text */
-		editing: Schema.NullOr(Schema.String),
-		asked: Asked,
-		/** the draft sent with the save, to save again on one made without it */
-		sent: Schema.NullOr(Definition),
 		/**
-		 * one made here whose draft didn't go with it, as can happen while a deploy is under way,
-		 * when a board from before takes the automation and drops its draft. A save goes to it.
+		 * The draft, one way at a time: the starter until it is first changed, then in the builder
+		 * or as text.
 		 */
-		made: Schema.NullOr(Schema.String),
+		draft: Schema.Union([Schema.TaggedStruct("Starter", {}), Building, Writing]),
+		asked: Asked,
+		/**
+		 * Whether a save here has made one yet. WithoutItsDraft: made, but its draft didn't go with
+		 * it, as can happen while a deploy is under way, when a board from before takes the
+		 * automation and drops its draft. A save goes to that one rather than make another.
+		 */
+		made: Schema.Union([
+			Schema.TaggedStruct("NotYet", {}),
+			Schema.TaggedStruct("WithoutItsDraft", { id: Schema.String }),
+		]),
 	}),
 	message: NewAutomationMessage,
 	queries: {
@@ -102,24 +107,33 @@ export const AutomationNewPage = Html.component({
 }).make({
 	init: () => ({
 		title: "",
-		building: null,
-		editing: null,
+		draft: { _tag: "Starter" as const },
 		asked: IDLE,
-		sent: null,
-		made: null,
+		made: { _tag: "NotYet" as const },
 	}),
 	update: ($, message) => {
 		/** The draft as it stands: the starter, on the first bot, until it is changed. */
-		const form = (): FormType => {
-			if ($.model.building !== null) {
-				return $.model.building
+		const draft = (): Draft => {
+			if ($.model.draft._tag !== "Starter") {
+				return $.model.draft
 			}
 			const bot = Option.getOrElse(AsyncResult.value($.queries.bots), () => [])[0]?.id ?? ""
 			const shown = formOf(STARTER(bot))
 			if (!("form" in shown)) {
 				throw new Error(shown.why)
 			}
-			return shown.form
+			return { _tag: "Building", form: shown.form }
+		}
+		/** Turns the draft to the other way of writing it, when it is written this way. */
+		const turn = (from: Draft["_tag"]) => {
+			const now = draft()
+			if (now._tag !== from) {
+				return $.model
+			}
+			const other = turned(now)
+			return "draft" in other
+				? $.evolve({ draft: other.draft, asked: IDLE })
+				: $.evolve({ asked: ended(other.refused) })
 		}
 		/** Saves the draft as the first version of one already made. */
 		const saveTo = (id: string, definition: Definition) =>
@@ -138,47 +152,30 @@ export const AutomationNewPage = Html.component({
 			)
 		return NewAutomationMessage.match(message, {
 			TypedTitle: ({ value }) => $.evolve({ title: value }),
-			EditedForm: ({ edit }) => $.evolve({ building: edited(form(), edit), asked: IDLE }),
-			TypedDefinition: ({ text }) => $.evolve({ editing: text }),
-			ClickedAsText: () => {
-				const written = definitionOf(form())
-				return "definition" in written
-					? $.evolve({ editing: JSON.stringify(written.definition, null, 2), asked: IDLE })
-					: $.evolve({ asked: ended(unwrittenWords(written)) })
+			EditedForm: ({ edit }) => {
+				const now = draft()
+				return now._tag === "Building"
+					? $.evolve({ draft: { _tag: "Building", form: edited(now.form, edit) }, asked: IDLE })
+					: $.model
 			},
-			ClickedAsForm: () => {
-				const read = readDefinition($.model.editing ?? "")
-				if (Option.isNone(read)) {
-					return $.evolve({ asked: ended(NOT_A_DEFINITION) })
-				}
-				const shown = formOf(read.value)
-				return "form" in shown
-					? $.evolve({ building: shown.form, editing: null, asked: IDLE })
-					: $.evolve({ asked: ended(`The builder can't show this one. ${shown.why}`) })
-			},
+			TypedDefinition: ({ text }) =>
+				$.model.draft._tag === "Writing" ? $.evolve({ draft: { _tag: "Writing", text } }) : $.model,
+			ClickedAsText: () => turn("Building"),
+			ClickedAsForm: () => turn("Writing"),
 			ClickedSave: () => {
 				if (isBusy($.model.asked)) {
 					return $.model
 				}
-				let definition
-				if ($.model.editing === null) {
-					const written = definitionOf(form())
-					if (!("definition" in written)) {
-						return $.evolve({ asked: ended(unwrittenWords(written)) })
-					}
-					definition = written.definition
-				} else {
-					const read = readDefinition($.model.editing)
-					if (Option.isNone(read)) {
-						return $.evolve({ asked: ended(NOT_A_DEFINITION) })
-					}
-					definition = read.value
+				const saved = savedOf(draft())
+				if ("refused" in saved) {
+					return $.evolve({ asked: ended(saved.refused) })
 				}
-				if ($.model.made !== null) {
-					return $.evolve({ asked: BUSY, sent: definition }).run(saveTo($.model.made, definition))
+				const { definition } = saved
+				if ($.model.made._tag === "WithoutItsDraft") {
+					return $.evolve({ asked: BUSY }).run(saveTo($.model.made.id, definition))
 				}
 				// made by its first save, with that save as its first version, in one change
-				return $.evolve({ asked: BUSY, sent: definition }).run(
+				return $.evolve({ asked: BUSY }).run(
 					CreateAutomation.make({
 						automation: {
 							title: $.model.title.trim() === "" ? UNTITLED : $.model.title.trim(),
@@ -187,20 +184,30 @@ export const AutomationNewPage = Html.component({
 					}).pipe(
 						Command.match({
 							onSuccess: (made) =>
-								NewAutomationMessage.Created({ id: made.id, latest: made.latest, error: null }),
+								NewAutomationMessage.Created({
+									id: made.id,
+									latest: made.latest,
+									definition,
+									error: null,
+								}),
 							onFailure: (failure) =>
-								NewAutomationMessage.Created({ id: null, latest: 0, error: failureText(failure) }),
+								NewAutomationMessage.Created({
+									id: null,
+									latest: 0,
+									definition,
+									error: failureText(failure),
+								}),
 						}),
 					),
 				)
 			},
-			Created: ({ id, latest, error }) => {
+			Created: ({ id, latest, definition, error }) => {
 				if (id === null) {
 					return $.evolve({ asked: ended(error) })
 				}
 				// made without its draft, by a board from before: the draft is saved to it here
-				if (latest === 0 && $.model.sent !== null) {
-					return $.evolve({ made: id }).run(saveTo(id, $.model.sent))
+				if (latest === 0) {
+					return $.evolve({ made: { _tag: "WithoutItsDraft", id } }).run(saveTo(id, definition))
 				}
 				return opened(id)
 			},
@@ -219,12 +226,15 @@ export const AutomationNewPage = Html.component({
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const labels = Option.getOrElse(AsyncResult.value(h.queries.labels), () => [])
+		const starter = formOf(STARTER(bots[0]?.id ?? ""))
+		// the form in the builder: the starter until the draft is first changed; none while it is text
 		const shown =
-			model.building ??
-			(() => {
-				const starter = formOf(STARTER(bots[0]?.id ?? ""))
-				return "form" in starter ? starter.form : null
-			})()
+			model.draft._tag === "Building"
+				? model.draft.form
+				: model.draft._tag === "Starter" && "form" in starter
+					? starter.form
+					: null
+		const writing = model.draft._tag === "Writing" ? model.draft.text : null
 		const failed = failureOf(model.asked)
 		const unwritten = shown !== null && failed !== null ? definitionOf(shown) : null
 		const busy = isBusy(model.asked)
@@ -241,12 +251,12 @@ export const AutomationNewPage = Html.component({
 						.on("input", ({ value }) => NewAutomationMessage.TypedTitle({ value })),
 				),
 				failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
-				model.editing === null &&
+				writing === null &&
 					PlainWordsDraft(h, {
 						key: "plain-words",
 						props: { id: null, title: UNTITLED, was: 0 },
 					}),
-				model.editing === null && shown !== null
+				shown !== null
 					? h.section
 							.attrs({ "aria-labelledby": "automation-builder", ...sx(styles.section) })
 							.children(
@@ -267,7 +277,7 @@ export const AutomationNewPage = Html.component({
 								.children("First draft"),
 							Textarea(h)
 								.attrs({ id: "automation-definition", spellcheck: "false", ...sx(styles.editor) })
-								.value(model.editing ?? "")
+								.value(writing ?? "")
 								.on("input", ({ value }) => NewAutomationMessage.TypedDefinition({ text: value })),
 						),
 				h.div.attrs(sx(styles.actions)).children(
@@ -275,7 +285,7 @@ export const AutomationNewPage = Html.component({
 						.attrs({ disabled: busy ? "" : undefined })
 						.on("click", NewAutomationMessage.ClickedSave())
 						.children("Save draft"),
-					model.editing === null
+					writing === null
 						? Button(h, { size: "sm", emphasis: "ghost" })
 								.on("click", NewAutomationMessage.ClickedAsText())
 								.children("Edit as text")
