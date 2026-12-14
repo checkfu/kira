@@ -161,7 +161,8 @@ export interface Shown {
 	readonly now: number | null
 	/**
 	 * Whether a message offers to start a Code session with its words. A comment on a doc, a
-	 * design or a whiteboard does not: it is about what is on the page, not work for the code.
+	 * design or a whiteboard does not: it is about what is on the page, not work for the code. Nor
+	 * does a message only its channel's people read: a session is the whole workspace's to read.
 	 */
 	readonly offersCode: boolean
 }
