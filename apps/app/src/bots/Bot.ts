@@ -8,7 +8,7 @@ import { REMADE_SAID_FOR, remadeWords } from "../CodeStart.ts"
 import { ago } from "../Dates.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
-import { Command, Head, Router, UiSchema } from "effect/ui"
+import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -48,6 +48,7 @@ import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { Tasks } from "./Tasks.ts"
 import { Watches } from "./Watches.ts"
 import { HoldForNewChat } from "./Chat.ts"
+import { leavePrompt } from "../SaveAfterPause.ts"
 import { standingOf } from "./Yours.ts"
 
 // One of a person's bots: start a chat with it, go back to an earlier one, change what it was
@@ -101,6 +102,10 @@ const BotMessage = UiSchema.TaggedEnum({
 	Removed: { error: Schema.NullOr(Schema.String) },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	Navigated: {},
+	/** a move away while its instructions hold a change not saved: held, to ask first */
+	Leaving: { attempt: Router.Attempt },
+	StayedOnInstructions: {},
+	LeftInstructions: {},
 })
 
 const styles = stylex.create({
@@ -227,6 +232,8 @@ export const BotHome = Html.component({
 		picking: Schema.NullOr(Schema.String),
 		/** words a chat's title has, to find it among those listed: "" lists them all */
 		find: Schema.String,
+		/** a move away held while its instructions hold a change, until its person says to leave or stay */
+		leaving: Schema.NullOr(Router.Attempt),
 		/** the files picked in the composer, by its ids for them, until the chat starts */
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
@@ -248,7 +255,30 @@ export const BotHome = Html.component({
 		models: { query: CodeModels, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ mode: IDLE, error: null, first: NOT_SENT, picking: null, find: "", held: [] }),
+	init: () => ({
+		mode: IDLE,
+		error: null,
+		first: NOT_SENT,
+		picking: null,
+		find: "",
+		leaving: null,
+		held: [],
+	}),
+	// instructions changed and not saved ask before they are left, in the app and in the browser
+	subscriptions: ($) => {
+		const draft = draftOf($.model.mode)
+		const told = Option.getOrElse(AsyncResult.value($.queries.bots), () => []).find(
+			(each) => each.id === $.props.id,
+		)?.instructions
+		return draft !== null && told !== undefined && draft.trim() !== told.trim()
+			? [
+					Router.blocked(`bot-instructions:${$.props.id}`, (attempt) =>
+						BotMessage.Leaving({ attempt }),
+					),
+					Subscription.make("bot-instructions-leave", $.props.id, () => leavePrompt),
+				]
+			: []
+	},
 	head: ({ props, queries }) => {
 		const bot = [
 			...Option.getOrElse(AsyncResult.value(queries.bots), () => []),
@@ -383,11 +413,21 @@ export const BotHome = Html.component({
 			Removed: ({ error }) =>
 				error !== null
 					? $.evolve({ error })
-					: $.run(
+					: // gone, its unsaved instructions go with it: the move away is not held
+						$.evolve({ mode: IDLE }).run(
 							Router.push(AppRoute, AppRoute.BotsYours()).pipe(Command.as(BotMessage.Navigated())),
 						),
 			Settled: ({ reason }) => $.evolve({ error: reason }),
 			Navigated: () => $.model,
+			Leaving: ({ attempt }) => $.evolve({ leaving: attempt }),
+			StayedOnInstructions: () => $.evolve({ leaving: null }),
+			// let go of, the change no longer holds the move, and it goes on
+			LeftInstructions: () =>
+				$.model.leaving === null
+					? $.model
+					: $.evolve({ mode: withDraft(mode, null), leaving: null }).run(
+							Router.Retry.make({ attempt: $.model.leaving }).pipe(Command.asNoop),
+						),
 		})
 	},
 	view: (h, model) => {
@@ -740,6 +780,17 @@ export const BotHome = Html.component({
 									.children("Read its memory"),
 							),
 					),
+				// mounted only while asked, so a page at rest holds no more than its one dialog
+				model.leaving !== null &&
+					ConfirmDialog(h, {
+						key: "leave-instructions",
+						open: true,
+						title: "Leave without saving its instructions?",
+						description: `What you changed in ${bot.name}'s instructions goes if you leave. It keeps what it was told.`,
+						confirmLabel: "Leave",
+						onCancel: BotMessage.StayedOnInstructions(),
+						onConfirm: BotMessage.LeftInstructions(),
+					}),
 				ConfirmDialog(h, {
 					key: "remove-bot",
 					open: model.mode._tag === "ConfirmingRemove",

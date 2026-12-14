@@ -3,8 +3,8 @@ import { Effect, Option, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
-import { Command } from "effect/ui"
+import { Locator, TestHost } from "effect/ui/testing"
+import { Command, Router } from "effect/ui"
 import { makeBoard } from "@kira/board/Board"
 import { Refused } from "@kira/board/Refused"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -184,6 +184,7 @@ it("says a bot has no chats only once its chats have been read", () => {
 		Effect.scoped(
 			Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) => {
 				s.loaded("bots", bots)
+					.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 					.loaded("shared", [])
 					.loaded("people", [])
 					.loaded("connected", [])
@@ -208,6 +209,7 @@ const home = () => {
 	return Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) =>
 		s
 			.loaded("bots", bots)
+			.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 			.loaded("shared", [])
 			.loaded("people", [])
 			.loaded("chats", [])
@@ -254,6 +256,7 @@ describe("finding one of a bot's chats", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) => {
 					s.loaded("bots", board.hosted.of(BEA))
+						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.loaded("shared", [])
 						.loaded("people", [])
 						.loaded("connected", [])
@@ -306,6 +309,7 @@ describe("what a bot remembers", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) => {
 					s.loaded("bots", board.hosted.of(BEA))
+						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.loaded("shared", [])
 						.loaded("people", [])
 						.loaded("chats", [])
@@ -424,6 +428,7 @@ describe("a bot shared with teammates", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) => {
 					s.loaded("bots", board.hosted.of(BEA))
+						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.loaded("shared", board.hosted.sharedWith(BEA))
 						.loaded("people", board.people.list())
 						.loaded("chats", [])
@@ -472,6 +477,7 @@ describe("a shared bot that failed", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) => {
 					s.loaded("bots", board.hosted.of(BEA))
+						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.loaded("shared", board.hosted.sharedWith(BEA))
 						.loaded("people", board.people.list())
 						.loaded("chats", [])
@@ -515,6 +521,7 @@ describe("a bot its host forgot", () => {
 					Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) => {
 						const shown = s
 							.loaded("bots", board.hosted.of(viewer))
+							.loaded("me", { email: viewer, name: "Viewer", prefix: "KIR" })
 							.loaded("shared", board.hosted.sharedWith(viewer))
 							.loaded("people", board.people.list())
 							.loaded("chats", [])
@@ -695,6 +702,90 @@ describe("what the page is doing with its bot", () => {
 				.expect(question)
 				.toExist()
 		})
+	})
+})
+
+describe("instructions changed and not saved", () => {
+	const told = () =>
+		world(
+			(made) => {
+				made.hosted.make(
+					{ id: MAX, name: "Max", emoji: "🦊", instructions: "Keep the board tidy." },
+					person(BEA, 3),
+					null,
+				)
+				made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			},
+			["anthropic/model-1"],
+		)
+	const leave = HtmlLocator.role("dialog", { name: "Leave without saving its instructions?" })
+	const instructions = HtmlLocator.role("textbox", { name: "Instructions" })
+	const message = HtmlLocator.role("textbox", { name: "Message Max" })
+
+	it("ask before a move away, and stay on a no", async () => {
+		const { layer } = told()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			const router = yield* Router.Router
+			const before = router.location().url
+			yield* page.click(HtmlLocator.role("button", { name: "Change" }))
+			yield* page.type(instructions, "Close what is done.")
+			// a chat started opens it: a move away, held while the change is not saved
+			yield* page.type(message, "What is stuck?")
+			yield* page.keydown(message, "Enter")
+			yield* TestHost.settle
+			yield* page.expect(leave).toExist()
+			assert.strictEqual(router.location().url, before)
+			yield* page.click(Locator.inside(leave, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* page.expect(leave).toBeAbsent()
+			yield* page.expect(instructions).toHaveValue("Close what is done.")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("let a move go on a yes, and hold none once saved or opened unchanged", async () => {
+		const { layer } = told()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			const router = yield* Router.Router
+			// opened and unchanged: nothing is held
+			yield* page.click(HtmlLocator.role("button", { name: "Change" }))
+			yield* page.type(message, "What is stuck?")
+			yield* page.keydown(message, "Enter")
+			yield* TestHost.settle
+			yield* page.expect(leave).toBeAbsent()
+			assert.match(router.location().url, /^\/bots\/chats\//u)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const second = told()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			const router = yield* Router.Router
+			yield* page.click(HtmlLocator.role("button", { name: "Change" }))
+			yield* page.type(instructions, "Close what is done.")
+			yield* page.type(message, "What is stuck?")
+			yield* page.keydown(message, "Enter")
+			yield* TestHost.settle
+			yield* page.click(Locator.inside(leave, HtmlLocator.role("button", { name: "Leave" })))
+			yield* TestHost.settle
+			assert.match(router.location().url, /^\/bots\/chats\//u)
+		}).pipe(Effect.scoped, Effect.provide(second.layer), Effect.runPromise)
+		const third = told()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			const router = yield* Router.Router
+			yield* page.click(HtmlLocator.role("button", { name: "Change" }))
+			yield* page.type(instructions, "Close what is done.")
+			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
+			yield* TestHost.settle
+			yield* page.type(message, "What is stuck?")
+			yield* page.keydown(message, "Enter")
+			yield* TestHost.settle
+			yield* page.expect(leave).toBeAbsent()
+			assert.match(router.location().url, /^\/bots\/chats\//u)
+		}).pipe(Effect.scoped, Effect.provide(third.layer), Effect.runPromise)
+		assert.strictEqual(
+			third.board.hosted.of(BEA).find((bot) => bot.id === MAX)?.instructions,
+			"Close what is done.",
+		)
 	})
 })
 
