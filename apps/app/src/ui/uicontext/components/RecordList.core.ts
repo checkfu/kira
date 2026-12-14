@@ -117,7 +117,10 @@ export const RecordListProps = /* @__PURE__ */ Schema.Struct({
 	barFields: Schema.optional(Schema.Boolean),
 	/** rows have no peek button: the row's link opens the record */
 	noPeekButton: Schema.optional(Schema.Boolean),
-	/** the page's main list: with nothing focused, j, k, ↓ and ↑ move focus into it */
+	/**
+	 * the page's main list: j, k, ↓, ↑ and x pressed outside it, where the page keys' rule lets a
+	 * single key through, bring focus into it at its current row (x also selects the row)
+	 */
 	pageKeys: Schema.optional(Schema.Boolean),
 	/**
 	 * how many start columns come before the record's id: priority, id, status. The id then

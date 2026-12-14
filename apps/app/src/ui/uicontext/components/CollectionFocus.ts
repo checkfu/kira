@@ -89,21 +89,6 @@ const pageKeys = (node: HTMLElement, find: (node: HTMLElement) => HTMLElement | 
 		),
 	)
 
-/** `RestoreCollectionFocus`, for the page's main list: it also takes the list keys while nothing has focus. */
-export const RestoreCollectionFocusWithPageKeys = /* @__PURE__ */ Mount.makeStream(
-	"Collection.RestoreFocusWithPageKeys",
-	{},
-	(node: HTMLElement) =>
-		Stream.merge(
-			restoreFocus(node),
-			pageKeys(node, (grid) =>
-				[...grid.querySelectorAll<HTMLElement>(`${cell}[tabindex="0"]`)].find(
-					(each) => each.closest(collection) === grid,
-				),
-			),
-		),
-)
-
 /**
  * The list keys for a page whose main list keeps one tab stop of its own (a roving
  * `tabindex="0"`, as the inbox's rows do): j, k, ↓ or ↑ on a fresh page move focus to it.
