@@ -592,6 +592,31 @@ describe("a doc's edits", () => {
 		assert.strictEqual(docs.edits("d")[0]?.restores, start.createdAt)
 	})
 
+	// a deployed board binds at most 100 values in one statement: the versions of the 50 lines
+	// shown are read with one, however many texts the lines name
+	it("read the texts of fifty lines that each name two of their own", () => {
+		const sql = memory()
+		const made = makeBoard(sql)
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.docs.create({ id: "d", title: "Plan", text: "One.\n" }, ada(), key())
+		// lines that do not follow one another, as no typing makes them: each its own pair of texts
+		for (let n = 0; n < 50; n++) {
+			sql.run(
+				`INSERT INTO changes (key, type, record, field, was, now, by, kind, door, at)
+				VALUES (?, 'doc', 'd', 'body', ?, ?, ?, 'person', 'app', ?)`,
+				`pair-${n}`,
+				JSON.stringify(`was-${n}`),
+				JSON.stringify(`now-${n}`),
+				ADA,
+				2000 + n,
+			)
+		}
+		const edits = made.docs.edits("d")
+		assert.strictEqual(edits.length, 50)
+		// texts no longer kept: what each added and removed is not known
+		assert.strictEqual(edits[0]?.added, null)
+	})
+
 	it("count up through a revert, though its text is back to one a page had", () => {
 		const made = board()
 		const { docs } = made

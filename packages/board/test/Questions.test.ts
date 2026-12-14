@@ -81,7 +81,31 @@ describe("saved questions", () => {
 			NOW,
 		)
 		assert.notInclude(query, "DROP")
-		assert.deepStrictEqual(binds, ["todo'; DROP TABLE issues; --", "high", "urgent", 100])
+		assert.deepStrictEqual(binds, [
+			"todo'; DROP TABLE issues; --",
+			JSON.stringify(["high", "urgent"]),
+			100,
+		])
+	})
+
+	// a deployed board binds at most 100 values in one statement: the most a question may send
+	// (10 filters of 50 values) is one bound value a filter
+	it("answer the most values a question may send in one statement", () => {
+		const made = board()
+		made.issues.file({ id: "a", title: "One", priority: "high" }, ada(NOW - DAY), "k1")
+		const many = (first: string) => [
+			first,
+			...Array.from({ length: 49 }, (_, index) => `other ${index}`),
+		]
+		const filters = Array.from({ length: 10 }, (_, index) => ({
+			column: index % 2 === 0 ? "priority" : "status",
+			op: "in" as const,
+			value: many(index % 2 === 0 ? "high" : "backlog"),
+		}))
+		assert.deepStrictEqual(
+			made.ask(question({ filters, shape: "number" }), NOW).map((row) => row.value),
+			[1],
+		)
 	})
 
 	it("answer counts by a group, and by day", () => {
