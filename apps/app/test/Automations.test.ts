@@ -520,7 +520,9 @@ describe("an automation's page", () => {
 			const summarize = HtmlLocator.role("listitem", { name: "summarize" })
 			const post = HtmlLocator.role("listitem", { name: "post" })
 			const send = HtmlLocator.role("listitem", { name: "send" })
-			yield* page.expect(Locator.inside(summarize, Locator.text("Every input is fixed"))).toExist()
+			yield* page
+				.expect(Locator.inside(summarize, Locator.text("Nothing is filled in at run time")))
+				.toExist()
 			yield* page
 				.expect(Locator.inside(post, Locator.text("Filled in at run time: trigger.day")))
 				.toExist()
