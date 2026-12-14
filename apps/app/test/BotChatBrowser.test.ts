@@ -19,6 +19,8 @@ const CHAT = `chat_${"1".repeat(32)}`
 /** The feed the page follows once the chat has its run: keyed by the chat. */
 const FEED = `bot-chat-feed:${JSON.stringify(CHAT)}`
 const LINK = "https://live.example/one"
+/** The person signed in: the workspace's key prefix comes with them. */
+const ME = { email: BEA, name: "Bea", prefix: "KIR" }
 
 /** The ask for a link, with what comes back left aside: a scene matches it by its arguments. */
 const asked = Command.match({ onSuccess: () => "got", onFailure: () => "failed" })
@@ -55,7 +57,12 @@ const frame = Locator.tag("iframe")
 const page = () => {
 	const { chat, bots } = chatOf()
 	return Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
-		s.loaded("chat", chat).loaded("bots", bots).loaded("shared", []).loaded("files", []),
+		s
+			.loaded("chat", chat)
+			.loaded("bots", bots)
+			.loaded("shared", [])
+			.loaded("files", [])
+			.loaded("me", ME),
 	)
 }
 
@@ -69,8 +76,35 @@ describe("the files a chat's bot made", () => {
 						.loaded("bots", bots)
 						.loaded("shared", [])
 						.loaded("files", [{ id: "file_1", name: "report.csv", size: 2048 }])
+						.loaded("me", ME)
 						.expect(HtmlLocator.role("link", { name: "Download report.csv, 2 KB" }))
 						.toHaveAttribute("href", `/api/bots/chats/${CHAT}/files/file_1`)
+				}),
+			),
+		)
+	})
+})
+
+describe("what a chat's bot wrote", () => {
+	it("links an issue it names by the workspace's key, and leaves other keys as words", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(page(), (s) => {
+					s.subscription(FEED, {
+						_tag: "GotEvent",
+						event: { ...event(1, null), type: "user.message", text: "File it." },
+					})
+						.subscription(FEED, {
+							_tag: "GotEvent",
+							event: { ...event(2, null), text: "Filed **KIR-10** for the door. ISO-8601 dates." },
+						})
+						.expect(HtmlLocator.role("link", { name: "KIR-10" }))
+						.toHaveAttribute("href", "/issue/KIR-10")
+						// not this workspace's prefix: words, as written
+						.expect(HtmlLocator.role("link", { name: "ISO-8601" }))
+						.toBeAbsent()
+						.expect(Locator.text("ISO-8601 dates.", { exact: false }))
+						.toExist()
 				}),
 			),
 		)

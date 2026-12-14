@@ -17,6 +17,7 @@ import { BEA } from "./world.ts"
 const MAX = `agent_${"d".repeat(32)}`
 const CHAT = `chat_${"1".repeat(32)}`
 const WHY = "The host could not be reached."
+const ME = { email: BEA, name: "Bea", prefix: "KIR" }
 
 const asked = Command.match({ onSuccess: () => "settled", onFailure: () => "failed" })
 const again = HtmlLocator.role("button", { name: "Try again" })
@@ -38,7 +39,7 @@ const page = (failed: boolean) => {
 	const { chat, bots } = chatOf(failed)
 	return Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
 		// with no run yet there are no files to read
-		s.loaded("chat", chat).loaded("bots", bots).loaded("shared", []),
+		s.loaded("chat", chat).loaded("bots", bots).loaded("shared", []).loaded("me", ME),
 	)
 }
 
@@ -105,6 +106,7 @@ describe("a chat's feed", () => {
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("files", [])
+						.loaded("me", ME)
 						.subscription(FEED, broke)
 						.expect(Locator.text(CHAT_FEED_BROKEN))
 						.toExist()

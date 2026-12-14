@@ -9,6 +9,8 @@ import { isWorking, turnsOf } from "../CodeRun.ts"
 import type { Turn } from "../CodeRun.ts"
 import {
 	BotChatGet,
+	GetMe,
+	prefixShown,
 	HostedBots,
 	HostedBotsShared,
 	readFailed,
@@ -17,6 +19,7 @@ import {
 	settledAs,
 } from "../Kira.ts"
 import { ApprovalCards } from "../ApprovalCards.ts"
+import { withLinks } from "../KeyLinks.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { botsYoursHref, hostedBotHref } from "../routes.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
@@ -260,6 +263,8 @@ export const BotChatPage = Html.component({
 	message: ChatMessage,
 	queries: {
 		chat: { query: BotChatGet, args: ({ props }) => ({ id: props.id }) },
+		// the workspace's key prefix: an issue a reply names by its key is a link to it
+		me: { query: GetMe, args: () => ({}) },
 		bots: { query: HostedBots, args: () => ({}) },
 		// a teammate's chat is with a bot shared with them: its name and face are there
 		shared: { query: HostedBotsShared, args: () => ({}) },
@@ -460,7 +465,9 @@ export const BotChatPage = Html.component({
 													: `Starting ${name}…`
 												: "Reading the chat…",
 										),
-								turns.map((turn, index) => turnView(h, chat.id, turn, index === turns.length - 1)),
+								turns.map((turn, index) =>
+									turnView(h, chat.id, turn, index === turns.length - 1, prefixShown(h.queries.me)),
+								),
 								model.lost !== null && h.p.attrs(sx(styles.error)).children(model.lost),
 							),
 						},
@@ -538,7 +545,16 @@ export const BotChatPage = Html.component({
 	})
 	.pipe(Component.provide(ChatFeed.layer))
 
-const turnView = <M>(h: Html.H<M>, chat: string, turn: Turn, last: boolean) => {
+/**
+ * What a bot wrote, as Markdown, with each issue key and web address in its words a link: the
+ * same links a thread's messages have.
+ */
+const written = <M>(h: Html.H<M>, body: string, prefix: string) => {
+	const linked = (text: string) => h.span.children(...withLinks(h, text, prefix))
+	return Prose(h, body, { views: { Text: (_h, node) => linked(node.value) }, plain: linked })
+}
+
+const turnView = <M>(h: Html.H<M>, chat: string, turn: Turn, last: boolean, prefix: string) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
 	return h.article
@@ -548,7 +564,10 @@ const turnView = <M>(h: Html.H<M>, chat: string, turn: Turn, last: boolean) => {
 			h.div.attrs(sx(styles.prompt)).children(turn.prompt),
 			turn.items.map((item) =>
 				item._tag === "Text"
-					? h.div.key(item.id).attrs(sx(styles.text)).children(Prose(h, item.body))
+					? h.div
+							.key(item.id)
+							.attrs(sx(styles.text))
+							.children(written(h, item.body, prefix))
 					: ToolCallGroup(h, {
 							key: `${turn.id}:${item.id}`,
 							props: {
