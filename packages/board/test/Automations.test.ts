@@ -5,6 +5,7 @@ import {
 	NO_APPS,
 	standingOf,
 	TRIGGER_KEPT,
+	upTo,
 	WAITING_MOST,
 } from "../src/Automations.ts"
 import type { Definition } from "../src/Automations.ts"
@@ -1204,6 +1205,110 @@ describe("retrying a failed run", () => {
 })
 
 describe("a dry run", () => {
+	it("tests a draft up to one step: a try that stops after it, one at a time", () => {
+		const made = board()
+		made.automations.saveDraft("a1", 0, morning, ada(11), "d1")
+		// by a person, of a version named, at a step that is there and has one way on
+		refused("PeopleOnly", () =>
+			made.automations.runNow("a1", claude(12), "k0", { version: 1, step: "summarize" }),
+		)
+		refused("BadInput", () => made.automations.runNow("a1", ada(12), "k1", { step: "summarize" }))
+		refused("BadInput", () =>
+			made.automations.runNow("a1", ada(12), "k2", { version: 1, step: "no_such" }),
+		)
+		const tested = made.automations.runNow("a1", ada(13), "k3", { version: 1, step: "summarize" })
+		assert.deepStrictEqual(tested, { outcome: "admitted", run: "a1.1" })
+		assert.deepStrictEqual(
+			[made.automations.run("a1.1")?.dry, made.automations.run("a1.1")?.only],
+			[true, "summarize"],
+		)
+		// while it goes, no other test of it starts; a whole try still queues behind it
+		refused("NotAllowedHere", () =>
+			made.automations.runNow("a1", ada(14), "k4", { version: 1, step: "post" }),
+		)
+		// its twin holds the draft cut after the step: the step leads nowhere, what follows is left
+		const sending = made.automations.work().drySend
+		const sent = sending[0]
+		assert.deepStrictEqual(
+			sending.map((each) => [each.id, each.run]),
+			[["a1", "a1.1"]],
+		)
+		const whole = upTo(morning, "post")
+		assert.strictEqual(upTo(morning, "summarize").steps["summarize"]?.kind, "agent")
+		assert.deepStrictEqual(
+			[
+				"next" in (upTo(morning, "summarize").steps["summarize"] ?? {}) &&
+					upTo(morning, "summarize").steps["summarize"],
+				whole.steps["summarize"],
+			],
+			[
+				{ kind: "agent", prompt: "Summarize yesterday's issues.", next: null },
+				{ kind: "agent", prompt: "Summarize yesterday's issues.", next: "post" },
+			],
+		)
+		// what nothing leads to any more is left out: the host refuses a step nothing leads to
+		assert.deepStrictEqual(Object.keys(upTo(morning, "summarize").steps), ["summarize"])
+		assert.deepStrictEqual(Object.keys(upTo(morning, "post").steps), ["summarize", "post"])
+		assert.deepStrictEqual(
+			Object.keys(
+				sent !== undefined && "graph" in sent.translated ? sent.translated.graph.nodes : {},
+			).includes("post"),
+			false,
+		)
+		// a step of a kind with more than one way on is left whole
+		assert.deepStrictEqual(upTo(morning, "no_such"), morning)
+		made.automations.drySent("a1", "aut_dry", sent?.digest ?? "")
+		assert.deepStrictEqual(
+			made.automations.work().start.map((each) => [each.run.id, each.run.only, each.checkfuId]),
+			[["a1.1", "summarize", "aut_dry"]],
+		)
+		// ended, a whole try of the same version takes a twin of its own: the cut one is not it
+		made.automations.started("a1.1", "cr_1", 15)
+		made.automations.ended("a1.1", "done", 0, 16)
+		made.automations.runNow("a1", ada(17), "k5", { dry: true, version: 1 })
+		const next = made.automations.work().drySend
+		assert.deepStrictEqual(
+			next.map((each) => [each.run, each.digest !== sent?.digest]),
+			[["a1.2", true]],
+		)
+		// and a test may start again
+		made.automations.drySent("a1", "aut_dry", next[0]?.digest ?? "")
+		made.automations.started("a1.2", "cr_2", 18)
+		made.automations.ended("a1.2", "done", 0, 19)
+		assert.deepStrictEqual(
+			made.automations.runNow("a1", ada(20), "k6", { version: 1, step: "post" }),
+			{ outcome: "admitted", run: "a1.3" },
+		)
+	})
+
+	it("starts a try of an event's draft with the newest record that would start it", () => {
+		const made = board()
+		made.labels.create({ id: "l_bug", name: "Bug", color: "red" }, ada(3), "l1")
+		made.issues.file({ id: "old", title: "Filed before", labels: ["l_bug"] }, ada(4), "old")
+		made.issues.file({ id: "bare", title: "No labels" }, ada(5), "bare")
+		made.automations.saveDraft(
+			"a1",
+			0,
+			{
+				...morning,
+				trigger: { kind: "event", on: "issue", when: { kind: "created" }, conditions: BUG },
+			},
+			ada(11),
+			"d1",
+		)
+		made.automations.runNow("a1", ada(13), "k1", { dry: true, version: 1 })
+		made.automations.drySent("a1", "aut_dry", made.automations.work().drySend[0]?.digest ?? "")
+		const input: unknown = JSON.parse(made.automations.work().start[0]?.input ?? "null")
+		// the newer issue has no such label: the one that meets the conditions is the sample
+		assert.deepInclude(input, { type: "issue", title: "Filed before", labels: ["Bug"] })
+		// one that starts by hand has nothing delivered, tried or not
+		const plain = board()
+		plain.automations.saveDraft("a1", 0, { ...morning, trigger: { kind: "manual" } }, ada(11), "d1")
+		plain.automations.runNow("a1", ada(13), "k1", { dry: true, version: 1 })
+		plain.automations.drySent("a1", "aut_dry", plain.automations.work().drySend[0]?.digest ?? "")
+		assert.strictEqual(plain.automations.work().start[0]?.input, null)
+	})
+
 	it("tries a draft while the automation is off, on its dry twin, and counts toward nothing", () => {
 		const made = board()
 		made.automations.saveDraft("a1", 0, morning, ada(11), "d1")

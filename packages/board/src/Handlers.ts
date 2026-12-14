@@ -778,11 +778,12 @@ export const handlers = (
 				board.automations.stop(run, actor, key)
 				return {}
 			}),
-		AutomationRunNow: ({ id, key, dry, version }, { headers }) =>
+		AutomationRunNow: ({ id, key, dry, version, step }, { headers }) =>
 			change("AutomationRunNow", headers, (actor) =>
 				board.automations.runNow(id, actor, key, {
 					...(dry === undefined ? {} : { dry }),
 					...(version === undefined ? {} : { version }),
+					...(step === undefined ? {} : { step }),
 				}),
 			),
 		QuestionAsk: ({ question }, { headers }) =>

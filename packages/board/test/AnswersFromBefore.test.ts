@@ -178,6 +178,13 @@ describe("an answer from the version before", () => {
 		})
 	})
 
+	it("reads a run from before a test could stop after a step as a run of the whole", () => {
+		const { only } = AutomationRun.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ only }))
+		assert.deepStrictEqual(read({}), { only: null })
+		assert.deepStrictEqual(read({ only: "summarize" }), { only: "summarize" })
+	})
+
 	it("reads an automation from before its runs and triggers", () => {
 		const { runs, triggers } = AutomationGet.successSchema.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ runs, triggers }))
