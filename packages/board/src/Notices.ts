@@ -91,6 +91,13 @@ export const InboxNotice = Schema.Struct({
 	 */
 	path: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/**
+	 * A doc subject's kind (a doc, a design or a whiteboard), whose own page it opens on; null for
+	 * a subject that isn't a doc, and from a server before it.
+	 */
+	subjectKind: Schema.NullOr(Schema.String).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
+	/**
 	 * The reason of the latest cause, the one `by` and `excerpt` are of: what its row says happened.
 	 * `reason` is the strongest, which the tabs and counts go by. Null from a server before it.
 	 */
@@ -820,7 +827,7 @@ export const makeNotices = (sql: Sql) => {
 				sql,
 				InboxRow,
 				`SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject,
-					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, error_groups.title, automations.title, told_by.name, told_sessions.title) AS title, issues.number AS number, n.state,
+					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, error_groups.title, automations.title, told_by.name, told_sessions.title) AS title, issues.number AS number, docs.kind AS subjectKind, n.state,
 					MIN(${rankOf("c")}) AS reason, ${rankOf("last")} AS latest, COUNT(*) AS count,
 					-- what an automation told them is by Automations, when it told them, in its own words
 					-- and what a bot said on its own is by the bot

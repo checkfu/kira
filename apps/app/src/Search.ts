@@ -48,7 +48,8 @@ import { channelName, directName } from "./Chat.ts"
 import type { ChannelListed } from "@kira/board/Channels"
 import { saidIn } from "./Mentions.ts"
 import { projectRing } from "./Project.ts"
-import { AppRoute, issueRoute } from "./routes.ts"
+import { AppRoute, placeRoute } from "./routes.ts"
+import type { PlaceRoute } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -79,15 +80,8 @@ const ASKS = "Search everything…"
 /** One line of the palette: where it opens, and what it shows. */
 interface Hit {
 	readonly id: string
-	readonly route:
-		| ReturnType<typeof issueRoute>
-		| ReturnType<typeof AppRoute.Project>
-		| ReturnType<typeof AppRoute.Doc>
-		| ReturnType<typeof AppRoute.Design>
-		| ReturnType<typeof AppRoute.Whiteboard>
-		| ReturnType<typeof AppRoute.Channel>
-		| ReturnType<typeof AppRoute.Row>
-		| ReturnType<typeof AppRoute.Automation>
+	/** the record's own page; a message's, where it was said */
+	readonly route: PlaceRoute
 	/** An issue's key, which Enter opens when the words name it; empty for the rest. */
 	readonly key: string
 	/** What kind of thing it is, first on every row: an issue's status, a project's ring, an icon. */
@@ -170,116 +164,156 @@ const groupsOf = (
 	const groups: ReadonlyArray<Group> = [
 		{
 			name: "Issues",
-			hits: found.issues.map((issue) => ({
-				id: issue.id,
-				route: issueRoute(prefix, issue),
-				key: issueKey(prefix, issue),
-				lead: issueLead(issue),
-				title: issue.title,
-				context: issueKey(prefix, issue),
-				archived: issue.archived,
-				rank: issue.number === named ? -1 : searchRank(issue, query),
-			})),
+			hits: found.issues.flatMap((issue) =>
+				placed(
+					placeRoute(prefix, {
+						type: "issue",
+						id: issue.id,
+						number: issue.number,
+						title: issue.title,
+					}),
+					{
+						id: issue.id,
+						key: issueKey(prefix, issue),
+						lead: issueLead(issue),
+						title: issue.title,
+						context: issueKey(prefix, issue),
+						archived: issue.archived,
+						rank: issue.number === named ? -1 : searchRank(issue, query),
+					},
+				),
+			),
 		},
 		{
 			name: "Projects",
-			hits: found.projects.map((project) => ({
-				id: project.id,
-				route: AppRoute.Project({ params: { id: project.id } }),
-				key: "",
-				lead: { glyph: projectRing(project.status) },
-				title: project.title,
-				context: undefined,
-				archived: project.archived,
-				rank: searchRank(project, query),
-			})),
+			hits: found.projects.flatMap((project) =>
+				placed(
+					placeRoute(prefix, {
+						type: "project",
+						id: project.id,
+						number: null,
+						title: project.title,
+					}),
+					{
+						id: project.id,
+						key: "",
+						lead: { glyph: projectRing(project.status) },
+						title: project.title,
+						context: undefined,
+						archived: project.archived,
+						rank: searchRank(project, query),
+					},
+				),
+			),
 		},
 		{
 			name: "Docs",
-			hits: found.docs.map((doc) => ({
-				id: doc.id,
-				route:
-					doc.kind === "design"
-						? AppRoute.Design({ params: { id: doc.id } })
-						: doc.kind === "whiteboard"
-							? AppRoute.Whiteboard({ params: { id: doc.id } })
-							: AppRoute.Doc({ params: { id: doc.id } }),
-				key: "",
-				lead: { icon: docIcon[doc.kind] },
-				title: doc.title,
-				// a design file and a doc may share a title: the kind tells them apart
-				context:
-					doc.kind === "design" ? "Design" : doc.kind === "whiteboard" ? "Whiteboard" : undefined,
-				archived: doc.archived,
-				rank: searchRank(doc, query),
-			})),
+			hits: found.docs.flatMap((doc) =>
+				placed(
+					placeRoute(prefix, {
+						type: "doc",
+						id: doc.id,
+						number: null,
+						title: doc.title,
+						kind: doc.kind,
+					}),
+					{
+						id: doc.id,
+						key: "",
+						lead: { icon: docIcon[doc.kind] },
+						title: doc.title,
+						// a design file and a doc may share a title: the kind tells them apart
+						context:
+							doc.kind === "design"
+								? "Design"
+								: doc.kind === "whiteboard"
+									? "Whiteboard"
+									: undefined,
+						archived: doc.archived,
+						rank: searchRank(doc, query),
+					},
+				),
+			),
 		},
 		{
 			name: "Rows",
-			hits: found.rows.map((row) => ({
-				id: row.id,
-				route: AppRoute.Row({ params: { id: row.id } }),
-				key: "",
-				lead: { icon: "grid" },
-				title: row.title,
-				// rows of two tables may share a name: the table tells them apart
-				context: `in ${row.tableTitle}`,
-				archived: row.archived,
-				rank: searchRank(row, query),
-			})),
+			hits: found.rows.flatMap((row) =>
+				placed(placeRoute(prefix, { type: "row", id: row.id, number: null, title: row.title }), {
+					id: row.id,
+					key: "",
+					lead: { icon: "grid" },
+					title: row.title,
+					// rows of two tables may share a name: the table tells them apart
+					context: `in ${row.tableTitle}`,
+					archived: row.archived,
+					rank: searchRank(row, query),
+				}),
+			),
 		},
 		{
 			name: "Automations",
-			hits: found.automations.map((automation) => ({
-				id: automation.id,
-				route: AppRoute.Automation({ params: { id: automation.id } }),
-				key: "",
-				lead: { icon: "flow" },
-				title: automation.title,
-				context: undefined,
-				archived: automation.archived,
-				rank: searchRank(automation, query),
-			})),
+			hits: found.automations.flatMap((automation) =>
+				placed(
+					placeRoute(prefix, {
+						type: "automation",
+						id: automation.id,
+						number: null,
+						title: automation.title,
+					}),
+					{
+						id: automation.id,
+						key: "",
+						lead: { icon: "flow" },
+						title: automation.title,
+						context: undefined,
+						archived: automation.archived,
+						rank: searchRank(automation, query),
+					},
+				),
+			),
 		},
 		{
 			name: "Messages",
-			hits: found.messages.map((message) => ({
-				id: message.id,
-				// where it was said: on an issue, a project, a doc, or in a channel
-				route:
-					message.homeNumber !== null
-						? issueRoute(prefix, { number: message.homeNumber, title: message.homeTitle })
-						: message.homeType === "doc"
-							? AppRoute.Doc({ params: { id: message.home } })
-							: message.homeType === "channel"
-								? // with the message's thread beside the channel
-									AppRoute.Channel({
-										params: { id: message.home },
-										search: { thread: message.id },
-									})
-								: message.homeType === "row"
-									? AppRoute.Row({ params: { id: message.home } })
-									: AppRoute.Project({ params: { id: message.home } }),
-				key: "",
-				lead: { icon: "chat" },
-				title: excerpt(message.body, query, people),
-				context:
-					message.homeNumber !== null
-						? `on ${prefix}-${message.homeNumber}`
-						: message.homeType === "channel"
-							? saidWhere({ id: message.home, title: message.homeTitle })
-							: message.homeType === "project"
-								? `on ${message.homeTitle}`
-								: `in ${message.homeTitle}`,
-				archived: false,
-				// found by its words, never by a title
-				rank: BY_WORDS,
-			})),
+			hits: found.messages.flatMap((message) =>
+				// where it was said: on an issue, a project, a doc or a row, or in a channel with the
+				// message's thread beside it
+				placed(
+					message.homeNumber === null && message.homeType === "channel"
+						? AppRoute.Channel({ params: { id: message.home }, search: { thread: message.id } })
+						: placeRoute(prefix, {
+								type: message.homeNumber === null ? message.homeType : "issue",
+								id: message.home,
+								number: message.homeNumber,
+								title: message.homeTitle,
+							}),
+					{
+						id: message.id,
+						key: "",
+						lead: { icon: "chat" },
+						title: excerpt(message.body, query, people),
+						context:
+							message.homeNumber !== null
+								? `on ${prefix}-${message.homeNumber}`
+								: message.homeType === "channel"
+									? saidWhere({ id: message.home, title: message.homeTitle })
+									: message.homeType === "project"
+										? `on ${message.homeTitle}`
+										: `in ${message.homeTitle}`,
+						archived: false,
+						// found by its words, never by a title
+						rank: BY_WORDS,
+					},
+				),
+			),
 		},
 	]
 	// each group as high as its best hit; the board gives each kind in its order already
 	return groups.filter((group) => group.hits.length > 0).toSorted((a, b) => bestOf(a) - bestOf(b))
 }
+
+/** A hit where its record opens; none for a record with no page of its own. */
+const placed = (route: PlaceRoute | undefined, hit: Omit<Hit, "route">): ReadonlyArray<Hit> =>
+	route === undefined ? [] : [{ ...hit, route }]
 
 const bestOf = (group: Group) => Math.min(...group.hits.map((hit) => hit.rank))
 

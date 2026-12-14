@@ -12,7 +12,7 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 import { GetMe, prefixShown, SetStar, StarsOf, settledAs } from "./Kira.ts"
 import { projectStatusField } from "./ProjectPickers.ts"
-import { docHref, projectHref, issueHref } from "./routes.ts"
+import { placeHref } from "./routes.ts"
 import { issueKey } from "./Issue.ts"
 import { statusField } from "./fields.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -122,12 +122,8 @@ export const StarredLinks = Html.component({
 		const stars = starredOf(h.queries.stars).filter((star) => !star.archived)
 		const linkOf = (star: Starred) => {
 			const { number } = star
-			const href =
-				star.type === "doc"
-					? docHref(star.id)
-					: number === null
-						? projectHref(star.id)
-						: issueHref(prefix, { number, title: star.title })
+			// a starred issue, project or doc: no other kind of record takes a star
+			const href = placeHref(prefix, star)
 			// a status mark from the record's own status field, a ring for either type; a doc has none
 			const glyph =
 				star.type === "doc"

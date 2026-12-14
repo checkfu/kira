@@ -22,7 +22,16 @@ import {
 import { NotLoaded } from "./NotLoaded.ts"
 import { Presence } from "./PulseLine.ts"
 import { record } from "./RecordPage.ts"
-import { designHref, designsHref, docHref, docsHref, issueHref, projectHref } from "./routes.ts"
+import {
+	designHref,
+	designsHref,
+	docHref,
+	docsHref,
+	issueHref,
+	projectHref,
+	whiteboardHref,
+	whiteboardsHref,
+} from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { issueKey } from "./Issue.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -91,20 +100,27 @@ export const DocPage = Html.component({
 		if (doc === undefined && refusedAs(h.queries.detail, "NotFound")) {
 			return NoSuchPage(h, { key: "no-such-doc", props: { what: "doc" } })
 		}
-		// a design file has its own page: a notice about one, opened here, leads to it
-		if (doc?.kind === "design") {
+		// a design file and a whiteboard each have their own page: a notice about one, or an old
+		// link, opened here leads to it rather than drawing its contents as a doc's text
+		const own =
+			doc?.kind === "design"
+				? { list: "Designs", listHref: designsHref(), href: designHref(doc.id) }
+				: doc?.kind === "whiteboard"
+					? { list: "Whiteboards", listHref: whiteboardsHref(), href: whiteboardHref(doc.id) }
+					: undefined
+		if (doc !== undefined && own !== undefined) {
 			return Page(
 				h,
 				{
 					trail: [
-						{ label: "Designs", href: designsHref() },
-						{ label: doc.title, href: designHref(doc.id) },
+						{ label: own.list, href: own.listHref },
+						{ label: doc.title, href: own.href },
 					],
 				},
 				PageColumn(
 					h,
 					{ width: "reading" },
-					h.p.children(h.a.attrs({ href: designHref(doc.id) }).children(`Open ${doc.title}`)),
+					h.p.children(h.a.attrs({ href: own.href }).children(`Open ${doc.title}`)),
 				),
 			)
 		}
