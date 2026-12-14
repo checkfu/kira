@@ -401,7 +401,7 @@ const saidWhereBy =
 					Option.getOrUndefined(AsyncResult.value(queries.me))?.email ?? null,
 					peopleOf(queries.people),
 				)}`
-			: `in ${channelName(home.title)}`
+			: `in ${channelName({ title: home.title, private: channel?.private === true })}`
 	}
 
 type Read<A> = AsyncResult.AsyncResult<A, unknown>
