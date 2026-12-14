@@ -1009,6 +1009,18 @@ const ASKED = [
 ]
 const shell = { id: "sevt_1", tool: "bash", input: '{"command":"rm -rf build"}' }
 
+/** One of a session's events as its feed sends it, this many minutes past ten on a day. */
+const minutesIn = (
+	seq: number,
+	minutes: number,
+	type: string,
+	text = "",
+	tool: string | null = null,
+) => ({
+	...raw(seq, type, text, tool),
+	at: new Date(Date.UTC(2026, 11, 13, 10, minutes)).toISOString(),
+})
+
 /** The agents' host as the card asks it: what waits, whose yes it is, and each answer given. */
 const asksOf = (owner: string, answerable: boolean, waiting = [shell]) => {
 	const reads: Array<string> = []
@@ -1288,16 +1300,6 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 	it("says a session over with no yes ever given stopped waiting for one, and counts none of the wait as work", async () => {
 		const { layer } = hosted(BEA, false, "ended")
 		const { host } = asksOf(BEA, true, [])
-		const at = (
-			seq: number,
-			minutes: number,
-			type: string,
-			text = "",
-			tool: string | null = null,
-		) => ({
-			...raw(seq, type, text, tool),
-			at: new Date(Date.UTC(2026, 11, 13, 10, minutes)).toISOString(),
-		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(Locator.text("It stopped to ask for a yes")).toExist()
@@ -1316,14 +1318,14 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 				Layer.succeed(
 					HttpClient.HttpClient,
 					serving([
-						at(1, 0, "user.message", "Fix the login bug"),
-						at(2, 0, "session.status_running"),
-						at(3, 1, "agent.tool_use", "src/login.ts", "write"),
-						at(4, 1, "session.status_idle", "requires_action"),
+						minutesIn(1, 0, "user.message", "Fix the login bug"),
+						minutesIn(2, 0, "session.status_running"),
+						minutesIn(3, 1, "agent.tool_use", "src/login.ts", "write"),
+						minutesIn(4, 1, "session.status_idle", "requires_action"),
 						// no yes came: the agent service stopped it an hour on, and ended it an hour after
-						at(5, 61, "user.interrupt"),
-						at(6, 61, "session.status_idle", "end_turn"),
-						at(7, 121, "session.status_terminated"),
+						minutesIn(5, 61, "user.interrupt"),
+						minutesIn(6, 61, "session.status_idle", "end_turn"),
+						minutesIn(7, 121, "session.status_terminated"),
 					]),
 				),
 			]),
