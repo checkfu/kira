@@ -389,7 +389,7 @@ export const Toaster = <M, C extends View.Input<M, unknown>>(h: Html.H<M>, optio
 	})
 
 /** One toast in a `ToastPreview`: what `showToast` takes, and the label of its action, if it has one. */
-export interface ToastPreviewItem extends Omit<ToastInput, "timeout"> {
+export interface ToastPreviewItem extends Omit<ToastInput, "timeout" | "action"> {
 	readonly action?: string
 }
 

@@ -1,5 +1,5 @@
 import { person } from "@kira/board/Values"
-import { Effect, Exit, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
