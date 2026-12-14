@@ -10,7 +10,10 @@ import { Refused } from "@kira/board/Refused"
 import { EditDoc, ReadDocVersion, UndoChange } from "../src/Kira.ts"
 import { NONE } from "../src/PropertyPickers.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
-import { EnterAddsChoice } from "../src/ui/uicontext/components/ChoicePicker.ts"
+import {
+	EnterAddsChoice,
+	LastTriggerTakesFocusBack,
+} from "../src/ui/uicontext/components/ChoicePicker.ts"
 
 // The side of a doc's page: where the doc sits, and the edits of its text.
 
@@ -100,7 +103,8 @@ const scene = (
 						.loaded("bots", [])
 						.loaded("named", [])
 						.expectMount(DialogFrame({}))
-						.expectMount(EnterAddsChoice({})),
+						.expectMount(EnterAddsChoice({}))
+						.expectMount(LastTriggerTakesFocusBack({})),
 				),
 			),
 		),
@@ -134,7 +138,8 @@ const withEdits = (
 						.loaded("bots", [])
 						.loaded("named", [])
 						.expectMount(DialogFrame({}))
-						.expectMount(EnterAddsChoice({})),
+						.expectMount(EnterAddsChoice({}))
+						.expectMount(LastTriggerTakesFocusBack({})),
 				),
 			),
 		),
@@ -376,6 +381,7 @@ describe("a doc's details", () => {
 						.loaded("named", [])
 						.expectMount(DialogFrame({}))
 						.expectMount(EnterAddsChoice({}))
+						.expectMount(LastTriggerTakesFocusBack({}))
 						.expect(Locator.text("Reverted an edit"))
 						.toExist()
 						.expect(Locator.text("Reverted since"))
@@ -400,6 +406,7 @@ describe("a doc's details", () => {
 						.loaded("named", [])
 						.expectMount(DialogFrame({}))
 						.expectMount(EnterAddsChoice({}))
+						.expectMount(LastTriggerTakesFocusBack({}))
 						.click(HtmlLocator.role("button", { name: /· Ben$/u }))
 						.expectExact(ReadDocVersion.make({ id: "doc_a", digest: "then" }).pipe(asked))
 						.resolve(ReadDocVersion, "One.\n\nTwo.\n")
