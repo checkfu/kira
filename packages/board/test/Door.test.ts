@@ -830,6 +830,43 @@ describe("the door", () => {
 		)
 	})
 
+	// An agent's first try at an update sent its words as body, as every message-like command takes
+	// them, and was refused: body is another name for description, and the command says so.
+	it("posts an update whose words come as body, as a message's do", () => {
+		const { act, board, call, get } = door()
+		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 1), "k0")
+		assert.include(Acts.ProjectPostUpdate.does, "body")
+		const posted = act(
+			{
+				command: "ProjectPostUpdate",
+				input: { project: "Launch", health: "on_track", body: " Shipped the beta " },
+				key: "u1",
+			},
+			call,
+		)
+		assert.strictEqual(posted.done, "Posted an update on Launch")
+		assert.strictEqual(
+			get({ project: "Launch" }, call).project?.updates[0]?.said,
+			"Shipped the beta",
+		)
+		// given both, description is the one kept
+		act(
+			{
+				command: "ProjectPostUpdate",
+				input: { project: "Launch", health: "on_track", description: "Kept", body: "Dropped" },
+				key: "u2",
+			},
+			call,
+		)
+		assert.strictEqual(get({ project: "Launch" }, call).project?.updates[0]?.said, "Kept")
+		// neither is refused, naming both
+		const refused = refusedBy(() =>
+			act({ command: "ProjectPostUpdate", input: { project: "Launch", health: "on_track" } }, call),
+		)
+		assert.strictEqual(refused?.tag, "BadInput")
+		assert.include(refused?.message ?? "", "body")
+	})
+
 	it("writes once for an agent's key, sent alone or in a list; another agent's same key is its own", () => {
 		const { act, actMany, board, call } = door()
 		const filed = { command: "IssueFile", input: { title: "Login fails" }, key: "same" } as const
@@ -2536,6 +2573,82 @@ describe("the door", () => {
 		)
 	})
 
+	// An agent guessed a channel's name and was told only that there was none: nothing listed the
+	// channels. The refusal names those it may read, and search lists them; never a direct
+	// conversation (its own included), an archived channel, or one it may not read.
+	describe("which channels there are", () => {
+		const BOB = "bob@example.com"
+		const CY = "cy@example.com"
+		const setup = () => {
+			const made = door()
+			const { board } = made
+			for (const [email, name] of [
+				[BOB, "Bob"],
+				[CY, "Cy"],
+			] as const) {
+				board.people.invite(email, person(ADA, 1))
+				board.people.join(email, name, person(email, 2))
+			}
+			board.channels.create(
+				{ id: "c1", title: "general", description: "Say hello" },
+				person(ADA, 3),
+				"c1",
+			)
+			board.channels.create({ id: "c2", title: "design-reviews" }, person(ADA, 3), "c2")
+			board.channels.create({ id: "c3", title: "old-launch" }, person(ADA, 3), "c3")
+			board.channels.edit("c3", "archived", false, true, person(ADA, 4), "away")
+			board.channels.start({ id: "dm-ada-bob", with: [BOB] }, person(ADA, 5), "d1")
+			board.channels.start({ id: "dm-bob-cy", with: [CY] }, person(BOB, 5), "d2")
+			return made
+		}
+
+		it("a channel it can't find names the channels it may read", () => {
+			const { act, board, call, get } = setup()
+			const said =
+				"There is no channel with that name. There are: # design-reviews, # general. A person makes one in Chat."
+			assert.deepStrictEqual(
+				refusedBy(() => get({ channel: "bots" }, call)),
+				{ tag: "NotFound", message: said },
+			)
+			assert.deepStrictEqual(
+				refusedBy(() =>
+					act({ command: "MessagePost", input: { channel: "#bots", body: "Hi" } }, call),
+				),
+				{ tag: "NotFound", message: said },
+			)
+			// ten at most, and how many more
+			for (let n = 1; n <= 10; n += 1) {
+				const id = `n${String(n).padStart(2, "0")}`
+				board.channels.create({ id, title: `a-${id}` }, person(ADA, 6), id)
+			}
+			const many = refusedBy(() => get({ channel: "bots" }, call))?.message ?? ""
+			assert.include(many, "# a-n10, and 2 more.")
+			assert.notInclude(many, "# general")
+			// with no channel at all, the words are as they were
+			const empty = door()
+			assert.strictEqual(
+				refusedBy(() => empty.get({ channel: "bots" }, empty.call))?.message,
+				"There is no channel with that name. A person makes one in Chat.",
+			)
+		})
+
+		it("search lists the channels whose names match, and every one with no words", () => {
+			const { call, search } = setup()
+			const names = (given: Parameters<typeof search>[0]) =>
+				search(given, call).channels.map((channel) => channel.name)
+			assert.deepStrictEqual(names({}), ["design-reviews", "general"])
+			assert.deepStrictEqual(search({ text: "GEN" }, call).channels, [
+				{ name: "general", topic: "Say hello", url: "https://app.example/chat/c1" },
+			])
+			// a direct conversation's name is its id, and an archived channel stays put away
+			assert.deepStrictEqual(names({ text: "dm" }), [])
+			assert.deepStrictEqual(names({ text: "old", archived: true }), [])
+			// a question about issues, or a later page, is not about channels
+			assert.deepStrictEqual(names({ status: "open" }), [])
+			assert.deepStrictEqual(names({ after: "x" }), [])
+		})
+	})
+
 	it("marks an untrusted agent's words in a channel as from outside, and reading them marks a trusted agent", () => {
 		const { act, get, board, call } = door()
 		board.channels.create({ id: "c1", title: "general" }, person(ADA, 2), "c")
@@ -2937,6 +3050,39 @@ describe("the door", () => {
 			[board.changesSince(undefined, 100, ADA).length, board.pulse()],
 			[changes, pulse],
 		)
+	})
+
+	// An untrusted agent filed with status todo, was answered "Filed KIR-1", and took its status as
+	// set: the issue was in triage. Its done line says so, and why.
+	it("tells an untrusted agent that its new issue waits in triage, whatever status it asked for", () => {
+		const { act, board, call } = door()
+		const untrusted: DoorCall = { ...call, actor: board.bots.admit(ADA, CLAUDE, "mcp", 5) }
+		const filed = act(
+			{ command: "IssueFile", input: { title: "Flaky login", status: "todo" }, key: "f1" },
+			untrusted,
+		)
+		assert.strictEqual(filed.issue?.status, "triage")
+		assert.strictEqual(
+			filed.done,
+			"Filed KIR-1 in triage, not todo: your person doesn't trust this agent, so its new issues wait in triage for a person to sort.",
+		)
+		// with no status asked, it still says where the issue is
+		const plain = act({ command: "IssueFile", input: { title: "Slow page" }, key: "f2" }, untrusted)
+		assert.strictEqual(
+			plain.done,
+			"Filed KIR-2 in triage: your person doesn't trust this agent, so its new issues wait in triage for a person to sort.",
+		)
+		// asking for triage, or a trusted agent's todo, is taken as asked: nothing more to say
+		const asked = act(
+			{ command: "IssueFile", input: { title: "Typo", status: "triage" }, key: "f3" },
+			untrusted,
+		)
+		assert.strictEqual(asked.done, "Filed KIR-3")
+		const trusted = act(
+			{ command: "IssueFile", input: { title: "Docs", status: "todo" }, key: "f4" },
+			call,
+		)
+		assert.deepStrictEqual([trusted.done, trusted.issue?.status], ["Filed KIR-4", "todo"])
 	})
 
 	it("marks what an untrusted agent writes as from outside, until a person takes it over", () => {

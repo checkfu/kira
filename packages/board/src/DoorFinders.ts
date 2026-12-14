@@ -9,6 +9,9 @@ import { refusal } from "./Refused.ts"
 import type { IssueListed } from "./Issues.ts"
 import type { DoorCall } from "./DoorSchemas.ts"
 
+/** How many channels a refusal for a name it can't find names. */
+const CHANNELS_NAMED = 10
+
 /** How the door finds what an agent names: an issue by its key, a project, a channel or a machine by its name, a person by "me", an email or a name. */
 export const makeDoorFinders = (board: Board, hosted = false) => {
 	const keyOf = (number: number) => `${board.settings.prefix()}-${number}`
@@ -49,11 +52,28 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		}
 		return only
 	}
-	/** The live channel an agent names, with or without its "#", any case. */
-	const findChannel = (name: string) => {
+	/**
+	 * The channels a caller can name: those its reader reads, as their sidebar lists them, live, and
+	 * never a direct conversation, which has no name to be found by (`named` finds none either).
+	 */
+	const channelsFor = (call: DoorCall) =>
+		board.channels.list(board.readerOf(call.actor)).filter((channel) => !channel.direct)
+	/**
+	 * The live channel an agent names, with or without its "#", any case. A name that finds none
+	 * is answered with the channels the caller can name, ten at most, so it need not guess again.
+	 */
+	const findChannel = (name: string, call: DoorCall) => {
 		const found = board.channels.named(name)
 		if (found === undefined) {
-			throw refusal("NotFound", "There is no channel with that name. A person makes one in Chat.")
+			const there = channelsFor(call).map((channel) => `# ${channel.title}`)
+			const named =
+				there.length === 0
+					? ""
+					: ` There are: ${there.slice(0, CHANNELS_NAMED).join(", ")}${there.length > CHANNELS_NAMED ? `, and ${there.length - CHANNELS_NAMED} more` : ""}.`
+			throw refusal(
+				"NotFound",
+				`There is no channel with that name.${named} A person makes one in Chat.`,
+			)
 		}
 		return found
 	}
@@ -220,6 +240,7 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		findIssue,
 		findProject,
 		findChannel,
+		channelsFor,
 		machineFor,
 		onHost,
 		personNamed,

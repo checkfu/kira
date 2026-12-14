@@ -414,6 +414,16 @@ export const DocHit = Schema.Struct({
 })
 export type DocHit = typeof DocHit.Type
 
+/** A channel search lists: one the caller may read and name, never a direct conversation. */
+export const ChannelHit = Schema.Struct({
+	name: Schema.String.annotate({
+		description: "Its name: get with channel reads it, MessagePost with channel posts there",
+	}),
+	topic: Schema.String,
+	url: Schema.String.annotate({ description: "Where a person opens it in the app" }),
+})
+export type ChannelHit = typeof ChannelHit.Type
+
 export const DocId = Schema.String.annotate({
 	description: "A doc's id, as search and get show it",
 })
@@ -847,8 +857,15 @@ export const Acts = {
 		input: Schema.Struct({ project: ProjectName, target: Schema.NullOr(DayText) }),
 	},
 	ProjectPostUpdate: {
-		does: 'Post an update on a project: its health ("on_track", "at_risk" or "off_track") and what to say. An update never changes; post a new one to correct it. An agent posts it for its person, shown as theirs via the agent.',
-		input: Schema.Struct({ project: ProjectName, health: Health, description: Schema.String }),
+		does: 'Post an update on a project: its health ("on_track", "at_risk" or "off_track") and what to say, as description or as body (another name for it, as messages take their words). An update never changes; post a new one to correct it. An agent posts it for its person, shown as theirs via the agent.',
+		input: Schema.Struct({
+			project: ProjectName,
+			health: Health,
+			description: Schema.optional(Schema.String),
+			body: Schema.optional(Schema.String).annotate({
+				description: "Another name for description; given both, description is the one kept",
+			}),
+		}),
 	},
 	UpdateRetract: {
 		does: "Take back a project update this agent posted for its person, or its person posted. The project's health goes back to the update before it. Undone by UpdateRestore.",

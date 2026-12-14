@@ -601,7 +601,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			}
 		}
 		if (given.channel !== undefined) {
-			const channel = findChannel(given.channel)
+			const channel = findChannel(given.channel, call)
 			return {
 				channel: {
 					name: channel.title,
