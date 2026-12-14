@@ -1,4 +1,4 @@
-import type { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { Email, Priority } from "./Issue.ts"
@@ -85,10 +85,21 @@ export const dateProject = (
 				start: day !== null && draft.start !== null && day < draft.start ? day : draft.start,
 			}
 
+const DescriptionField = Html.ref("NewProject.description", "textarea")
+
+/**
+ * Puts the caret in the form's description: what its owner runs when Enter is pressed in the
+ * name. The rule a new issue and every record's page keep: Enter goes on from the name to the
+ * description, and Cmd/Ctrl+Enter makes it from either field (the dialog's own key).
+ */
+export const toProjectDescription = <M>(done: () => M) => HtmlCommand.focus(DescriptionField, done)
+
 export interface ProjectDraftMessages<M> {
 	readonly opened: (open: boolean) => M
 	readonly typedTitle: (title: string) => M
 	readonly typedDescription: (description: string) => M
+	/** Enter in the name: the description is next. The owner answers with `toProjectDescription`. */
+	readonly enteredTitle: M
 	readonly openedPicker: (key: ProjectPickerKey) => M
 	readonly closedPicker: M
 	readonly typedQuery: (query: string) => M
@@ -165,8 +176,18 @@ export const NewProjectDialog = <M>(
 				})
 				.attrs({ readonly: saving ? "" : undefined })
 				.value(form.title)
-				.on("input", ({ value }) => messages.typedTitle(value)),
+				.on("input", ({ value }) => messages.typedTitle(value))
+				// Enter goes on to the description; it does not make the project (Cmd/Ctrl+Enter does)
+				.on(
+					"keydown",
+					({ key, shift, composing, meta, ctrl }) =>
+						key === "Enter" && !shift && !composing && !meta && !ctrl
+							? messages.enteredTitle
+							: undefined,
+					{ preventDefault: true },
+				),
 			h.textarea
+				.ref(DescriptionField)
 				.attrs({
 					name: "description",
 					placeholder: "Write a description, a project brief, or collect ideas…",
