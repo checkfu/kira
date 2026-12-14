@@ -4,7 +4,7 @@ import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { IssueFilter } from "@kira/board/Issues"
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
@@ -93,6 +93,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
+import { onNarrow } from "./Narrow.ts"
 
 export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChoseTab: { tab: Schema.Literals(["all", "active", "backlog"]) },
@@ -135,6 +136,8 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChoseGrouping: { value: Schema.String },
 	ChoseOrdering: { value: Schema.String },
 	Went: {},
+	/** the window turned as narrow as the frame's phone layout, or wide again */
+	ChangedWidth: { narrow: Schema.Boolean },
 })
 
 /**
@@ -310,6 +313,8 @@ const IssuesPageShown = Html.component({
 		/** how the rows show: null is the list's own (by status; by priority, then number) */
 		grouping: Schema.NullOr(ViewGrouping),
 		ordering: Schema.NullOr(ViewOrdering),
+		/** the frame is narrow: the toolbar's Filter and Display are icons, and Display holds the layout (Narrow.ts) */
+		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	message: IssuesPageMessage,
 	restore: (model) => ({ ...model, draft: draftAtRest(model.draft) }),
@@ -363,7 +368,9 @@ const IssuesPageShown = Html.component({
 		filterMenu: null,
 		grouping: $.props.view?.grouping ?? null,
 		ordering: $.props.view?.ordering ?? null,
+		narrow: false,
 	}),
+	subscriptions: () => [onNarrow((narrow) => IssuesPageMessage.ChangedWidth({ narrow }))],
 	update: ($, message) => {
 		const inProject = projectOf($.props.project)
 		const loaded = () => loadedIssues($.queries.issues)
@@ -407,6 +414,7 @@ const IssuesPageShown = Html.component({
 			ChoseGrouping: ({ value }) => $.evolve({ grouping: groupingOf(value) ?? null }),
 			ChoseOrdering: ({ value }) => $.evolve({ ordering: orderingOf(value) ?? null }),
 			Went: () => $.model,
+			ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
 			OpenedFilter: () => $.evolve({ filterMenu: { step: "fields", query: "" } }),
 			ClosedFilter: () => $.evolve({ filterMenu: null }),
 			TypedFilter: ({ query }) =>
@@ -682,6 +690,7 @@ const IssuesPageShown = Html.component({
 								value: issue.id,
 								label: `${issueKey(prefixShown(h.queries.me), issue)} ${issue.title}`,
 							})),
+						iconOnly: model.narrow,
 						fixed: [
 							...(h.props.list === "triage" ? (["status"] as const) : []),
 							...(h.props.list === "mine" ? (["assignee"] as const) : []),
@@ -706,8 +715,16 @@ const IssuesPageShown = Html.component({
 									: { grouping: (value: string) => IssuesPageMessage.ChoseGrouping({ value }) }),
 								ordering: (value) => IssuesPageMessage.ChoseOrdering({ value }),
 							},
+							// a narrow frame has no room for the layout's switch: Display holds it
+							model.narrow
+								? {
+										layout: h.props.layout,
+										chose: (layout) => IssuesPageMessage.ChoseLayout({ layout }),
+									}
+								: undefined,
 						),
 					h.props.list !== "triage" &&
+						!model.narrow &&
 						SegmentedControl(h, {
 							key: "layout",
 							label: "Layout",
