@@ -1,14 +1,13 @@
 import type { Html } from "effect/ui/html"
 import { Schema } from "effect"
 import {
-	type Persona,
 	PersonaAvatar,
 	PersonaColor,
 	personaFor,
 	PersonaShape,
-	type PersonaState,
 	personaWords,
 } from "../ui/uicontext/components/Persona.ts"
+import type { Persona, PersonaState } from "../ui/uicontext/components/Persona.ts"
 import type { Style } from "../ui/uicontext/components/Sx.ts"
 
 // A bot's face: the kit's persona, a flat shape in one color with two eyes, so a list of bots is

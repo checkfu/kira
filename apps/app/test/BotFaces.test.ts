@@ -3,6 +3,10 @@ import { FACES, faceIn, faceMark, faceOf, faceWords } from "../src/bots/Face.ts"
 
 // A bot's face is the kit's persona: a shape in a color. It is kept in the bot's stored mark, and a
 // bot whose mark is not a face (one made when a mark was an emoji) gets one fixed by its id.
+
+/** The face of a bot made when a mark was an emoji. */
+const old = (id: string) => faceOf({ id, emoji: "🦊" })
+
 describe("a bot's face", () => {
 	it("is kept in its mark, which the board takes: sixteen characters at most", () => {
 		for (const face of FACES) {
@@ -26,7 +30,6 @@ describe("a bot's face", () => {
 	})
 
 	it("is fixed by its id when its mark is not a face, the same each time and not one for all", () => {
-		const old = (id: string) => faceOf({ id, emoji: "🦊" })
 		assert.deepStrictEqual(old("bot_1"), old("bot_1"))
 		const seen = new Set(
 			["bot_a", "bot_b", "bot_c", "bot_d", "bot_e", "bot_f"].map((id) => faceMark(old(id))),
