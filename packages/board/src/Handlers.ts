@@ -8,7 +8,7 @@ import { Headers } from "effect/http"
 import { actorOf } from "./Bots.ts"
 import { Api } from "./Api.ts"
 import type { Board } from "./Board.ts"
-import { makeDoor, seesApproval } from "./Door.ts"
+import { makeDoor, personsOwn } from "./Door.ts"
 import { automationHookPath, newHookSecret } from "./HookSecret.ts"
 import { personOnly } from "./People.ts"
 import { isRefused, refusal } from "./Refused.ts"
@@ -582,7 +582,7 @@ export const handlers = (
 		Approvals: (_, { headers }) => read("Approvals", headers, (actor) => door.inbox(actor)),
 		ApprovalsPast: ({ take }, { headers }) =>
 			read("ApprovalsPast", headers, (actor) =>
-				board.approvals.list(actor.at, take).filter((approval) => seesApproval(approval, actor)),
+				board.approvals.list(actor.at, take).filter((approval) => personsOwn(approval, actor)),
 			),
 		ApprovalAnswer: ({ id, yes }, { headers }) =>
 			change("ApprovalAnswer", headers, (actor) => door.answer(id, yes, actor)),

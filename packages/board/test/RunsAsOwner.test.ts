@@ -345,6 +345,16 @@ describe("an automation acts and spends as one person: only they make it act or 
 				assert.deepStrictEqual(yield* inbox(AS(BEN, BENS_APP)), all)
 				assert.deepStrictEqual(yield* inbox(AS(CARA)), ["IssueDelete"])
 				assert.deepStrictEqual(yield* inbox(AS(CARA, CARAS_APP)), ["IssueDelete"])
+				// and the latest approvals, whatever became of them, the same
+				const past = (as: As) =>
+					Effect.map(api.ApprovalsPast({ take: 50 }, as), (all) =>
+						all.map((each) => each.command).toSorted((one, other) => one.localeCompare(other)),
+					)
+				const sorted = all.toSorted((one, other) => one.localeCompare(other))
+				assert.deepStrictEqual(yield* past(AS(BEN)), sorted)
+				assert.deepStrictEqual(yield* past(AS(BEN, BENS_APP)), sorted)
+				assert.deepStrictEqual(yield* past(AS(CARA)), ["IssueDelete"])
+				assert.deepStrictEqual(yield* past(AS(CARA, CARAS_APP)), ["IssueDelete"])
 			}),
 	)
 
