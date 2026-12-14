@@ -38,6 +38,7 @@ import { Inbox } from "./ui/uicontext/components/Inbox.ts"
 import { saidIn } from "./Mentions.ts"
 import type { InboxItem, InboxProps } from "./ui/uicontext/components/Inbox.core.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
 	body: {
@@ -49,6 +50,8 @@ const styles = stylex.create({
 		boxSizing: "border-box",
 		paddingBlock: 8,
 	},
+	// the cards sit in the page's column, inset as the list's head is, not edge to edge
+	cards: { paddingInline: space.md },
 })
 
 /** What happened, in the words a row says it: "Ada mentioned you". */
@@ -263,15 +266,19 @@ export const InboxPage = Html.component({
 			},
 			h.div.attrs(sx(styles.body)).children(
 				h.props.shows === "all" &&
-					ApprovalCards(h, { key: "approvals", props: { whenNone: null } }),
+					h.div
+						.attrs(sx(styles.cards))
+						.children(ApprovalCards(h, { key: "approvals", props: { whenNone: null } })),
 				shows === "approvals"
-					? ApprovalCards(h, {
-							key: "approvals",
-							props: {
-								whenNone:
-									"Nothing waits for a yes. A command a bot sends that is too big to run by itself shows here.",
-							},
-						})
+					? h.div.attrs(sx(styles.cards)).children(
+							ApprovalCards(h, {
+								key: "approvals",
+								props: {
+									whenNone:
+										"Nothing waits for a yes. A command a bot sends that is too big to run by itself shows here.",
+								},
+							}),
+						)
 					: failed
 						? NotLoaded(h, { key: "inbox-failed", props: { what: "your inbox" } })
 						: Inbox(h, {
