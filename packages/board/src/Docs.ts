@@ -1066,9 +1066,11 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 					: rows(
 							sql,
 							Schema.Struct({ digest: Schema.String, body: Schema.String, at: Schema.Int }),
-							`SELECT digest, body, at FROM doc_versions WHERE doc = ? AND digest IN (${digests.map(() => "?").join(", ")})`,
+							// one bound value for them all: 50 lines name up to 100 texts, and a deployed
+							// board binds at most 100 values in one statement
+							"SELECT digest, body, at FROM doc_versions WHERE doc = ? AND digest IN (SELECT value FROM json_each(?))",
 							id,
-							...digests,
+							JSON.stringify(digests),
 						).map((version) => [version.digest, version]),
 			)
 			return shownLines.map((line) => {

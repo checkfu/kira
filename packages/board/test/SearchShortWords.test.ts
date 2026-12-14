@@ -1,0 +1,41 @@
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+const ADA = "ada@example.com"
+
+// A word shorter than three letters is looked for in the title itself, not the index. A deployed
+// board binds at most 100 values in one statement: the 200 letters a search may send hold 100 such
+// words, and they are bound as one value.
+
+describe("a search of many short words", () => {
+	it("finds what holds them all, in one statement each", () => {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.issues.file({ id: "i1", title: "x marks it" }, person(ADA, 2), "k-i1")
+		board.issues.file({ id: "i2", title: "nothing here" }, person(ADA, 3), "k-i2")
+		board.issues.file({ id: "i3", title: "up 5% today" }, person(ADA, 4), "k-i3")
+		board.issues.file({ id: "i4", title: "up 50 today" }, person(ADA, 5), "k-i4")
+		// a % asked is a character, not a pattern; every short word must be there
+		assert.deepStrictEqual(
+			board.issues.list({ text: "5%" }, { take: 10 }).entries.map((issue) => issue.id),
+			["i3"],
+		)
+		assert.deepStrictEqual(
+			board.issues.list({ text: "x it" }, { take: 10 }).entries.map((issue) => issue.id),
+			["i1"],
+		)
+		const words = Array.from({ length: 100 }, () => "x").join(" ")
+		assert.strictEqual(words.length, 199)
+		const found = board.search(words, 5, ADA)
+		assert.deepStrictEqual(
+			found.issues.map((issue) => issue.id),
+			["i1"],
+		)
+		assert.deepStrictEqual(
+			board.issues.list({ text: words }, { take: 10 }).entries.map((issue) => issue.id),
+			["i1"],
+		)
+	})
+})

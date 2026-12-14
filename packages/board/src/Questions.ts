@@ -148,8 +148,10 @@ const whereOf = (
 			if (values.length === 0) {
 				throw refusal("BadInput", "in takes at least one value.")
 			}
-			binds.push(...values)
-			return `${column} IN (${values.map(() => "?").join(", ")})`
+			// one bound value however many there are, read back as a set: a deployed board binds at
+			// most 100 values in one statement, and a question may send 500
+			binds.push(JSON.stringify(values))
+			return `${column} IN (SELECT value FROM json_each(?))`
 		}
 		const one = filter.value
 		if (typeof one === "object") {
