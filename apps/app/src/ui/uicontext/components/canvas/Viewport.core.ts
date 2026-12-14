@@ -486,6 +486,22 @@ export const SNAP_PX = 5
 export const DRAG_PX = 3
 /** how near the first node, in screen pixels, a press closes the pen's path */
 export const PEN_CLOSE_PX = 8
+
+/**
+ * Where the keyboard's focus is, as the canvas sees it: in the canvas itself, on a panel of the
+ * region an app marked around the canvas (`data-canvas-keys`), on nothing at all (the page just
+ * opened, or what had focus is gone), or somewhere else on the page.
+ */
+export type KeyFocus = "canvas" | "panel" | "nothing" | "elsewhere"
+
+/**
+ * Whether a key pressed reaches the canvas. With focus in it, or on one of its panels: yes. With
+ * focus on nothing, in an app that marked the canvas's region the page is the canvas's, so yes: a
+ * tool's key works on a page just opened, before the pointer has moved. Otherwise only while the
+ * pointer is over the canvas.
+ */
+export const keysReach = (at: { readonly focus: KeyFocus; readonly hovered: boolean; readonly marked: boolean }): boolean =>
+	at.focus === "canvas" || at.focus === "panel" || (at.focus === "nothing" && at.marked) || at.hovered
 /** A world point on the pixel grid: everything drawn lands on whole pixels. */
 export const whole = (p: Point): Point => ({ x: Math.round(p.x), y: Math.round(p.y) })
 
