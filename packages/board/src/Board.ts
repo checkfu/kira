@@ -81,6 +81,7 @@ import { MIGRATIONS } from "./Tables.ts"
 import type { Actor, Change } from "./Values.ts"
 import { issueType, makeIssues, namedIssue } from "./Issues.ts"
 import type { Issue } from "./Issues.ts"
+import { inSearchOrder, SEARCH_READS } from "./SearchOrder.ts"
 
 export { FIRST_PREFIX } from "./Values.ts"
 import { FIRST_PREFIX } from "./Values.ts"
@@ -835,16 +836,23 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			// a number or this workspace's key puts the issue it names first; everything that holds
 			// the words follows, so a year, a status code or a build number is found where it is said
 			const named = namedIssue(issues, words, {}, prefix())
-			const listed = issues.list({ text: words }, { take }).entries
+			// archived ones too, after the rest: a search that leaves them out says nothing of them
+			const listed = issues.list({ text: words, archived: true }, { take: SEARCH_READS }).entries
 			return {
 				// read by itself: a page of what holds the words may not reach it
 				issues: [
 					...(named === undefined ? [] : [named]),
-					...listed.filter((issue) => issue.id !== named?.id),
+					...inSearchOrder(
+						listed.filter((issue) => issue.id !== named?.id),
+						words,
+					),
 				].slice(0, take),
-				projects: projects.list({ text: words }, { take }).entries,
-				// by their titles and their text; the newest first, as messages are
-				docs: docs.found(words).slice(0, take),
+				projects: inSearchOrder(
+					projects.list({ text: words, archived: true }, { take: SEARCH_READS }).entries,
+					words,
+				).slice(0, take),
+				// by their titles and their text; the newest first among equals, as messages are
+				docs: inSearchOrder(docs.found(words, true), words).slice(0, take),
 				// what the reader may read: a direct conversation's only for its members
 				messages: messages.find(words, take, reader),
 			}

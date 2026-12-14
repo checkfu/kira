@@ -587,8 +587,9 @@ describe("searching everything", () => {
 		docs.edit("away", "archived", false, true, ada(31), "k4")
 		messages.post({ id: "m", homeType: "doc", home: "old", body: "Which canary?" }, ada(40), "k5")
 		const found = (text: string) => search(text, 10, ADA).docs.map((doc) => doc.id)
-		// a design file is found by its title, among the docs
-		assert.deepStrictEqual(found("rollout"), ["screen", "new", "old"])
+		// a design file is found by its title, among the docs; titles that start with the word
+		// first, and the archived doc last
+		assert.deepStrictEqual(found("rollout"), ["screen", "old", "new", "away"])
 		assert.deepStrictEqual(found("canary"), ["new", "old"])
 		assert.deepStrictEqual(found("plan"), ["old"])
 		assert.deepStrictEqual(search("rollout", 1, ADA).docs.length, 1)
@@ -661,6 +662,41 @@ describe("searching everything", () => {
 		issues.edit("t", "archived", false, true, ada(), "k8")
 		assert.deepStrictEqual(ids("firefox").messages, [])
 		assert.deepStrictEqual(ids("safari").messages, [])
+	})
+
+	it("puts a title that is the words first, then one that starts with them, and archived ones last", () => {
+		const { issues, projects, docs, search } = board()
+		issues.file({ id: "exact", title: "Roadmap" }, ada(1), "k1")
+		issues.file({ id: "starts", title: "Roadmap for spring" }, ada(2), "k2")
+		issues.file({ id: "holds", title: "Plan the roadmap" }, ada(3), "k3")
+		issues.file({ id: "away", title: "Roadmap" }, ada(4), "k4")
+		issues.edit("away", "archived", false, true, ada(5), "k5")
+		projects.create({ id: "p1", title: "Spring roadmap" }, ada(6), "k6")
+		projects.create({ id: "p2", title: "roadmap" }, ada(7), "k7")
+		docs.create({ id: "d1", title: "Notes", text: "The roadmap moved." }, ada(8), "k8")
+		docs.create({ id: "d2", title: "ROADMAP" }, ada(1), "k9")
+		const found = search("roadmap", 10, ADA)
+		// newest first among equals, as before; the case of the letters does not matter
+		assert.deepStrictEqual(
+			found.issues.map((issue) => issue.id),
+			["exact", "starts", "holds", "away"],
+		)
+		assert.deepStrictEqual(
+			found.projects.map((project) => project.id),
+			["p2", "p1"],
+		)
+		assert.deepStrictEqual(
+			found.docs.map((doc) => doc.id),
+			["d2", "d1"],
+		)
+		// read past the few shown: the exact title is kept though newer issues only hold the word
+		for (const n of [1, 2, 3, 4, 5, 6, 7, 8]) {
+			issues.file({ id: `n${n}`, title: `More roadmap ${n}` }, ada(20 + n), `n${n}`)
+		}
+		assert.deepStrictEqual(
+			search("roadmap", 2, ADA).issues.map((issue) => issue.id),
+			["exact", "starts"],
+		)
 	})
 
 	it("puts the issue a number or key names first, and drops nothing else that holds it", () => {
