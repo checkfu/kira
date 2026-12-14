@@ -23,8 +23,8 @@ export const SubjectType = Schema.Literals([
 export type SubjectType = typeof SubjectType.Type
 
 /**
- * Why a person got a notice, strongest first: a notice shows the strongest
- * reason among the causes it still has.
+ * Why a person got a notice, strongest first: one line tells each person its strongest reason,
+ * and a notice shows the reason of its latest cause, the one whose writer and words it shows.
  */
 export const NoticeReason = Schema.Literals([
 	"mention",
@@ -157,7 +157,7 @@ const CODE_BY = "code"
 /** What causes a session's own notice: how it came to stand. */
 const CODE_STANDS = "code_stands"
 const RANK = NoticeReason.literals
-const rankSql = `CASE c.reason ${RANK.map((reason, rank) => `WHEN '${reason}' THEN ${rank}`).join(" ")} END`
+const lastRankSql = `CASE last.reason ${RANK.map((reason, rank) => `WHEN '${reason}' THEN ${rank}`).join(" ")} END`
 const MENTION = /@([^\s@]+@[^\s@]+\.[^\s@,;:!?)\]]+)/gu
 const EXCERPT = 140
 const INBOX_TAKE = 200
@@ -814,7 +814,8 @@ export const makeNotices = (sql: Sql) => {
 				InboxRow,
 				`SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject,
 					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, error_groups.title, automations.title, told_by.name, told_sessions.title) AS title, issues.number AS number, n.state,
-					MIN(${rankSql}) AS reason, COUNT(*) AS count,
+					-- what came last, so the row's words go with whoever did it: a reply after a mention is a reply
+					MIN(${lastRankSql}) AS reason, COUNT(*) AS count,
 					-- what an automation told them is by Automations, when it told them, in its own words
 					-- and what a bot said on its own is by the bot
 					CASE WHEN last.source_type = 'automation' THEN '${AUTOMATIONS_BY}' WHEN last.source_type IN ('bot_chat', 'bot_task') THEN n.subject WHEN last.source_type = '${CODE_STANDS}' THEN '${CODE_BY}' ELSE COALESCE(latest.on_behalf, latest.by) END AS by,

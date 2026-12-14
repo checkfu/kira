@@ -133,7 +133,9 @@ describe("channels", () => {
 		assert.deepStrictEqual(heard(made, BOB), [])
 		// and the next reply tells both who are in the thread, but not its own writer
 		post("m5", "Thanks", ada(15), "m1")
-		assert.deepStrictEqual(heard(made, CAT), ["channel:general:mention"])
+		// the row says what came last, by whom: Ada replied, though she mentioned Cat before
+		assert.deepStrictEqual(heard(made, CAT), ["channel:general:reply"])
+		assert.strictEqual(made.notices.inbox(CAT).entries[0]?.by, ADA)
 		assert.strictEqual(made.notices.inbox(CAT).entries[0]?.count, 2)
 		// a channel is not followed whole
 		refused("BadInput", () => made.notices.follow("channel", "c1", true, bob()))
@@ -171,7 +173,9 @@ describe("channels", () => {
 		)
 		made.channels.mute("c1", false, ada(15))
 		post("m4", "Again", cat(16), "m1")
-		assert.deepStrictEqual(heard(made, ADA), ["channel:general:mention"])
+		// Cat replied in Ada's thread and named nobody: Bob's mention before does not make it Cat's
+		assert.deepStrictEqual(heard(made, ADA), ["channel:general:reply"])
+		assert.strictEqual(made.notices.inbox(ADA).entries[0]?.by, CAT)
 		assert.strictEqual(made.notices.inbox(ADA).entries[0]?.count, 2)
 	})
 
@@ -185,11 +189,9 @@ describe("channels", () => {
 			)
 		post("m1", "Shipping today", ada(11))
 		post("m2", "Who has the release notes?", bob(12))
-		// nobody replied: a thread Ada started is hers, with nothing new
-		assert.deepStrictEqual(
-			made.channels.threads(ADA).map((each) => [each.top, each.replies, each.unread]),
-			[["m1", 0, 0]],
-		)
+		// nobody replied: a plain message is no thread, so neither is listed yet
+		assert.deepStrictEqual(made.channels.threads(ADA), [])
+		assert.deepStrictEqual(made.channels.threads(BOB), [])
 		post("r1", "Nice", bob(13), "m1")
 		post("r2", "Me", ada(14), "m2")
 		post("r3", "Thanks", cat(15), "m1")
