@@ -90,7 +90,7 @@ import { quietList } from "./QuietRow.ts"
 import { record, RecordLayout } from "./RecordPage.ts"
 import { AppRoute, automationsHref, botsYoursHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { Button, ButtonLabel } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
@@ -410,6 +410,7 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ClickedTurnOn: { backlog: Schema.NullOr(Backlog) },
 	/** turning it on came back: Run now, just shown, waits a moment before a press */
 	TurnedOn: { error: Schema.NullOr(Schema.String) },
+	TurnedOff: { error: Schema.NullOr(Schema.String) },
 	HeldUntil: { until: Schema.Int },
 	Freed: { until: Schema.Int },
 	ClickedTurnOff: {},
@@ -672,6 +673,8 @@ export const AutomationPage = Html.component({
 		picker: Schema.NullOr(Schema.Struct({ key: Schema.Literals(["state"]), query: Schema.String })),
 		/** whether Run now takes a press, held a moment after it was turned on */
 		press: RunPress,
+		/** turning it on or off, asked and not yet read back: its button says so, not taking a second press */
+		turning: Schema.NullOr(Schema.Literals(["on", "off"])),
 		/** a retry refused, and why, said under the run it was asked of until a retry is asked again */
 		refused: Schema.NullOr(Schema.Struct({ run: Schema.String, text: Schema.String })),
 	}),
@@ -707,6 +710,7 @@ export const AutomationPage = Html.component({
 		archiving: false,
 		picker: null,
 		press: OPEN,
+		turning: null,
 		refused: null,
 	}),
 	subscriptions: ($) => {
@@ -758,7 +762,7 @@ export const AutomationPage = Html.component({
 			if (latest === undefined || latest.latestDigest === null) {
 				return $.evolve({ picker: null })
 			}
-			return $.evolve({ asked: BUSY, picker: null }).run(
+			return $.evolve({ asked: BUSY, picker: null, turning: "on" }).run(
 				TurnOnAutomation.make({
 					id: latest.id,
 					was: latest.latest,
@@ -775,9 +779,12 @@ export const AutomationPage = Html.component({
 		const turnOff = () =>
 			detail === undefined
 				? $.evolve({ picker: null })
-				: $.evolve({ asked: BUSY, picker: null }).run(
+				: $.evolve({ asked: BUSY, picker: null, turning: "off" }).run(
 						TurnOffAutomation.make({ id: detail.automation.id }).pipe(
-							finished((error) => AutomationPageMessage.Done({ error })),
+							finished((error) => AutomationPageMessage.TurnedOff({ error })),
+							// with the page read off, so the header never offers Turn off again for one
+							// already off. SEEN: a press seemed to change nothing for seconds
+							Command.afterRefetch("5 seconds"),
 						),
 					)
 		return AutomationPageMessage.match(message, {
@@ -786,8 +793,9 @@ export const AutomationPage = Html.component({
 			ClickedTurnOn: ({ backlog }) => turnOn(backlog),
 			TurnedOn: ({ error }) =>
 				error === null
-					? $.evolve({ asked: IDLE, press: { _tag: "Turned" } })
-					: $.evolve({ asked: ended(error) }),
+					? $.evolve({ asked: IDLE, press: { _tag: "Turned" }, turning: null })
+					: $.evolve({ asked: ended(error), turning: null }),
+			TurnedOff: ({ error }) => $.evolve({ asked: ended(error), turning: null }),
 			HeldUntil: ({ until }) =>
 				$.model.press._tag === "Turned" ? $.evolve({ press: { _tag: "Held", until } }) : $.model,
 			Freed: ({ until }) =>
@@ -1339,7 +1347,7 @@ export const AutomationPage = Html.component({
 						Button(h, { size: "sm", emphasis: "outline" })
 							.attrs({ disabled: busy ? "" : undefined })
 							.on("click", AutomationPageMessage.ClickedTurnOff())
-							.children("Turn off"),
+							.children(ButtonLabel(h, model.turning === "off", "Turn off", "Turning off…")),
 					]
 				: turnOn === undefined
 					? []
@@ -1347,7 +1355,14 @@ export const AutomationPage = Html.component({
 							Button(h, { size: "sm" })
 								.attrs({ disabled: busy ? "" : undefined })
 								.on("click", AutomationPageMessage.ClickedTurnOn({ backlog: null }))
-								.children(`Turn on version ${turnOn.number}`),
+								.children(
+									ButtonLabel(
+										h,
+										model.turning === "on",
+										`Turn on version ${turnOn.number}`,
+										"Turning on…",
+									),
+								),
 						]
 		return Page(
 			h,

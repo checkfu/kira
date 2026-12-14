@@ -1,8 +1,8 @@
 import type { HostedBot } from "@kira/board/HostedBots"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Option, Schema } from "effect"
-import { Command, Router, UiSchema } from "effect/ui"
+import { Effect, Option, Schema, Stream } from "effect"
+import { Command, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -85,6 +85,9 @@ const PlainWordsMessage = UiSchema.TaggedEnum({
 	Discarded: {},
 	Picked: { bot: Schema.String },
 	Clicked: {},
+	/** the move to the one made here was held by a block on leaving: tried again, once */
+	Held: { id: Schema.String },
+	Open: { id: Schema.String },
 	Started: { chat: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	Named: {},
 	/** an automation not yet made, made by being asked for: its id, or why it wasn't */
@@ -112,6 +115,11 @@ export const PlainWordsDraft = Html.component({
 		made: Schema.NullOr(Schema.String),
 		/** the words a bot was last asked to draft from: what the box holds beyond them is not used yet */
 		drafted: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/**
+		 * The one made here, while the move to its page waits for the box's own block on unsaved
+		 * words to go: that block is the box's, let go only as the box is drawn again
+		 */
+		opening: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	message: PlainWordsMessage,
 	queries: {
@@ -129,7 +137,17 @@ export const PlainWordsDraft = Html.component({
 		naming: null,
 		made: null,
 		drafted: null,
+		opening: null,
 	}),
+	// the move again, a turn later: by then the box is drawn with the words asked, and holds no block
+	subscriptions: ($) =>
+		$.model.opening === null
+			? []
+			: [
+					Subscription.make("open-made", $.model.opening, (id) =>
+						Stream.fromEffect(Effect.as(Effect.yieldNow, PlainWordsMessage.Open({ id }))),
+					),
+				],
 	update: ($, message) => {
 		/** Asks the bot to draft one just made here, from the words, as its first version. */
 		const draftNew = (id: string) => {
@@ -138,7 +156,9 @@ export const PlainWordsDraft = Html.component({
 			if (bot === undefined) {
 				return $.evolve({ asked: ended("No bot can draft it now."), made: id })
 			}
-			return $.evolve({ asked: BUSY, made: id, from: 0 }).run(
+			// the words are taken as asked now, so the box's block on unsaved words is down, as a rule,
+			// before the page moves
+			return $.evolve({ asked: BUSY, made: id, from: 0, drafted: $.model.words }).run(
 				StartBotChat.make({
 					bot: bot.id,
 					text: draftAsk({ id, title: titleFrom($.model.words), was: 0, words: $.model.words }),
@@ -202,16 +222,34 @@ export const PlainWordsDraft = Html.component({
 			},
 			Made: ({ id, error }) => (id === null ? $.evolve({ asked: ended(error) }) : draftNew(id)),
 			Went: () => $.model,
+			// the box's own block on unsaved words goes only as the box is drawn with the words asked:
+			// the move goes again a turn later, once. Another block (the page's own draft) hears it and
+			// asks. SEEN: the words let go in the update that moved, the move was held and the new one
+			// never opened
+			Held: ({ id }) => $.evolve({ opening: id }),
+			Open: ({ id }) =>
+				$.model.opening !== id
+					? $.model
+					: $.evolve({ opening: null }).run(
+							Router.push(AppRoute, AppRoute.Automation({ params: { id } })).pipe(
+								Command.as(PlainWordsMessage.Went()),
+							),
+						),
 			Started: ({ chat, error }) => {
 				const made = $.model.made
 				if (made !== null) {
 					if (chat === null) {
-						return $.evolve({ asked: ended(error) })
+						// not asked after all: the words are unsaved again
+						return $.evolve({ asked: ended(error), drafted: null })
 					}
 					// made here: its page, where the draft shows once it's saved
-					return $.evolve({ asked: IDLE, chat, drafted: $.model.words }).run(
+					return $.evolve({ asked: IDLE, chat }).run(
 						Router.push(AppRoute, AppRoute.Automation({ params: { id: made } })).pipe(
-							Command.as(PlainWordsMessage.Went()),
+							Command.map((outcome) =>
+								outcome === "blocked"
+									? PlainWordsMessage.Held({ id: made })
+									: PlainWordsMessage.Went(),
+							),
 						),
 					)
 				}
