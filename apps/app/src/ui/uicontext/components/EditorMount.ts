@@ -1093,7 +1093,7 @@ export const goesToPage = (event: HeldKey, mod: boolean, own: ReadonlySet<string
 	/^F\d{1,2}$/u.test(event.key) || ((event.ctrlKey || event.metaKey) && !(mod && own.has(event.key.toLowerCase())))
 
 /** The mark a key held with Mod puts on the selection: Mod+B bold, Mod+I italic, Mod+U, Mod+E, Mod+Shift+S or X. */
-const MARK_KEYS: ReadonlyArray<readonly [key: string, shift: boolean, mark: Mark]> = [
+export const MARK_KEYS: ReadonlyArray<readonly [key: string, shift: boolean, mark: Mark]> = [
 	["b", false, "bold"],
 	["i", false, "italic"],
 	["u", false, "underline"],
@@ -1101,6 +1101,9 @@ const MARK_KEYS: ReadonlyArray<readonly [key: string, shift: boolean, mark: Mark
 	["s", true, "strike"],
 	["x", true, "strike"],
 ]
+
+/** The key that, held with Mod, links the words picked or edits the link at the caret; with neither, it is the page's (Search). */
+export const LINK_KEY = "k"
 
 /** The mark a key asks for: Mod is Cmd on a Mac and Ctrl elsewhere; with Alt held it is no mark key. */
 export const markKey = (event: HeldKey, mac: boolean): Mark | undefined => {
@@ -3291,7 +3294,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		// Mod+K links a selection or edits the link at the caret. Then the editor claims the key with
 		// preventDefault, and the page's global shortcuts (a command menu) skip a claimed key; anywhere
 		// else Mod+K is the page's. (Stopping propagation here would also stop the runtime's own events.)
-		const linking = lower === "k" && !event.shiftKey ? read() : null
+		const linking = lower === LINK_KEY && !event.shiftKey ? read() : null
 		if (linking !== null && (!isCollapsed(linking) || linkAt(doc, linking.focus) !== undefined)) {
 			event.preventDefault()
 			syncSelection()

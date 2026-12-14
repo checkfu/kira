@@ -2,7 +2,7 @@ import { assert, describe, it } from "vitest"
 import { actionOf, DESIGN_KEYS, heardOnRow, TEXT_KEYS, textStyled } from "../src/design/Keys.ts"
 import type { Pressed } from "../src/design/Keys.ts"
 
-// The keys ⌘/ lists on a design: each once, each written as the frame's list reads them.
+// Every key a design binds: each once, each written as the keys sheet reads them.
 
 /** A key pressed with these modifiers held. */
 const press = (key: string, code: string, held: Partial<Pressed> = {}): Pressed => ({

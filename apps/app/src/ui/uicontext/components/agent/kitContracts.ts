@@ -9,7 +9,7 @@ export interface KitContracts {
 	readonly AgentCreate: "RequestedCreate"
 	readonly AgentEditor: "ClickedAddKnowledge" | "ClickedDelete" | "ClickedDiscard" | "ClickedEdit" | "ClickedPublish" | "ClickedRemoveKnowledge" | "ConfirmedDelete" | "PickedModel" | "PickedOption" | "PickedToken" | "SubmittedSave" | "ToggledTool" | "UpdatedConfirmName" | "UpdatedDescription" | "UpdatedInstructions" | "UpdatedName"
 	readonly Approval: "ClickedChoice"
-	readonly AppShell: "ClickedClosePanel" | "RequestedOpenHelp" | "RequestedTogglePanel" | "RequestedToggleSidebar"
+	readonly AppShell: "ClickedClosePanel" | "RequestedTogglePanel" | "RequestedToggleSidebar"
 	readonly Artifact: "ClickedAction" | "ClickedOpen"
 	readonly ArtifactPanel: "ClickedClose" | "ClickedVersion" | "ClickedView"
 	readonly ArtifactViewer: "ClickedAction" | "PickedVersion"

@@ -5,6 +5,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DESIGN_KEYS, DESIGN_PARTS } from "../src/design/Keys.ts"
 import { ANYWHERE, KeysSheet } from "../src/KeysSheet.ts"
+import { appShellLabels } from "../src/ui/uicontext/components/locale/en/appShell.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { INBOX_KEYS, MOVE_KEYS, toolsOf } from "../src/ui/uicontext/components/Inbox.core.ts"
 import { gridKeymap } from "../src/ui/uicontext/components/RecordKeys.ts"
@@ -159,7 +160,7 @@ describe("?, on a page with no keys of its own", () => {
 })
 
 describe("?, the frame's own keys", () => {
-	it("lists ⌘B among them, in the words the frame's ⌘/ list uses", async () => {
+	it("lists ⌘B among them, in the frame's own words", async () => {
 		const { layer } = world()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Stage, { page: "Doc" })
@@ -169,8 +170,8 @@ describe("?, the frame's own keys", () => {
 			yield* page.expect(Locator.text("Show or hide the sidebar; in a text editor, bold")).toExist()
 			yield* page.expect(Locator.text("Show or hide the side panel")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		// one source: the sheet's line is the frame's own, as the app's words give it
-		assert.deepStrictEqual(of(KIRA_WORDS["appShell.showOrHideTheSidebar"], ANYWHERE), ["mod+b"])
+		// one source: the sheet's line is the frame's own, in the frame's words
+		assert.deepStrictEqual(of(appShellLabels["appShell.showOrHideTheSidebar"], ANYWHERE), ["mod+b"])
 	})
 })
 

@@ -1,4 +1,3 @@
-import type { ShellShortcut } from "../ui/uicontext/components/AppShell.ts"
 import type { KeymapEntry } from "../ui/uicontext/components/RecordKeys.ts"
 
 /** A key pressed on the canvas, as the stage tells of it. */
@@ -375,11 +374,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 	{ keys: "f2", label: "On a layer's row in Layers: rename it" },
 ]
 
-/** What the keys do on a design, as ⌘/ lists them under the frame's own. */
-export const DESIGN_KEYS: ReadonlyArray<ShellShortcut> = BINDINGS.map(({ keys, label }) => ({
-	keys,
-	label,
-}))
+/** Every key a design binds, each with what it does, as one list: the keys sheet shows them in parts. */
+export const DESIGN_KEYS: ReadonlyArray<{ readonly keys: string; readonly label: string }> =
+	BINDINGS.map(({ keys, label }) => ({
+		keys,
+		label,
+	}))
 
 /** The actions of the tools' letters: the page answers them, wherever focus is but a field. */
 const TOOL_ACTIONS: ReadonlySet<string> = new Set(["addFrame", "addText", "addBox", "addEllipse"])
