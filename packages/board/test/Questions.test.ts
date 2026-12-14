@@ -48,6 +48,12 @@ const refusedFor = (given: unknown) =>
 
 const ada = (at: number): Actor => person(ADA, at)
 
+/** One value a question's "in" filter may hold, then forty-nine others: fifty in all. */
+const many = (first: string) => [
+	first,
+	...Array.from({ length: 49 }, (_, index) => `other ${index}`),
+]
+
 describe("saved questions", () => {
 	it("refuse an unknown view, an unknown column, a bad op and more than a thousand rows", () => {
 		assert.strictEqual(refusedFor({ ...question(), view: "issues" }), "BadInput")
@@ -93,10 +99,6 @@ describe("saved questions", () => {
 	it("answer the most values a question may send in one statement", () => {
 		const made = board()
 		made.issues.file({ id: "a", title: "One", priority: "high" }, ada(NOW - DAY), "k1")
-		const many = (first: string) => [
-			first,
-			...Array.from({ length: 49 }, (_, index) => `other ${index}`),
-		]
 		const filters = Array.from({ length: 10 }, (_, index) => ({
 			column: index % 2 === 0 ? "priority" : "status",
 			op: "in" as const,
