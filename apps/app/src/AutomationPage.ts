@@ -916,7 +916,7 @@ export const AutomationPage = Html.component({
 															.attrs(sx(styles.note))
 															.children(
 																filled.length === 0
-																	? "Every input is fixed"
+																	? "Nothing is filled in at run time"
 																	: `Filled in at run time: ${filled.join(", ")}`,
 															),
 														wrong.map((problem, at) =>
@@ -1017,7 +1017,7 @@ export const AutomationPage = Html.component({
 																		.attrs(sx(styles.note))
 																		.children(
 																			each.fixed
-																				? "Every input is fixed"
+																				? "Nothing is filled in at run time"
 																				: "Some inputs are filled in at run time",
 																		),
 																),
@@ -1218,7 +1218,7 @@ export const AutomationPage = Html.component({
 															h.span
 																.attrs(sx(styles.summary))
 																.children(
-																	`${nameOf(actors, version.by)} · ${ago(version.at, now)}${version.number === automation.live ? " · live" : ""}${version.problems.length > 0 ? ` · ${version.problems.length} to fix` : ""}`,
+																	`${nameOf(actors, version.by)} · ${ago(version.at, now)}${version.number === automation.live ? " · on" : ""}${version.problems.length > 0 ? ` · ${version.problems.length} to fix` : ""}`,
 																),
 														),
 												),
