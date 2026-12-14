@@ -845,12 +845,14 @@ describe("a table's column form, let go", () => {
 // SEEN by a tester: a table gained a column although its form was let go, by Escape on one and
 // Cancel on another. Closing never sends an add, and Undo only opens the form again; an add sent
 // before the form was closed is on its way, and is not said to be dropped
+/** The names of table t1's columns, in order. */
+const names = (board: ReturnType<typeof launch>["board"]) =>
+	board.tables.get("t1")?.fields.map((field) => field.name)
+
 describe("a table's column form, closed, adds nothing", () => {
 	const toast = HtmlLocator.role("region", { name: "Notifications" })
 	const adding = HtmlLocator.role("dialog", { name: "Add a column" })
 	const cancel = Locator.inside(adding, HtmlLocator.role("button", { name: "Cancel" }))
-	const names = (board: ReturnType<typeof launch>["board"]) =>
-		board.tables.get("t1")?.fields.map((field) => field.name)
 
 	it("on Cancel, on Undo, and on Cancel again", async () => {
 		const { board, layer } = launch()

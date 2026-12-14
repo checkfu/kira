@@ -70,7 +70,12 @@ const hostedApp = (at: string, board: Board) =>
 
 /** Longer than words rest before they are kept (KeptDraft), on the clock the whole app runs on. */
 const rested = Effect.andThen(
-	Effect.promise(() => new Promise((done) => setTimeout(done, 400))),
+	Effect.promise(
+		() =>
+			new Promise((done) => {
+				setTimeout(done, 400)
+			}),
+	),
 	TestHost.settle,
 )
 
