@@ -1139,6 +1139,59 @@ describe("the door", () => {
 		)
 	})
 
+	it("docs: links to this app's pages are answered whole, and kept as paths when written back", () => {
+		const { act, get, board, call: bots } = door()
+		const call: DoorCall = { ...bots, actor: person(ADA, bots.actor.at, "mcp") }
+		const id =
+			act(
+				{
+					command: "DocCreate",
+					input: {
+						title: "Plan",
+						markdown:
+							"Blocked by [KIR-2](https://app.example/issue/KIR-2).\n\n[elsewhere](https://other.example/x)\n",
+					},
+				},
+				call,
+			).doc?.id ?? ""
+		// the doc keeps this app's address as a path, and anyone else's as written
+		assert.strictEqual(
+			board.docs.get(id)?.text,
+			"Blocked by [KIR-2](/issue/KIR-2).\n\n[elsewhere](https://other.example/x)\n",
+		)
+		// read, it is a link a reader of markdown follows, in the whole text and block by block
+		const read = get({ doc: id }, call).doc
+		assert.include(read?.markdown, "[KIR-2](https://app.example/issue/KIR-2)")
+		assert.strictEqual(
+			read?.blocks?.[0]?.markdown,
+			"Blocked by [KIR-2](https://app.example/issue/KIR-2).",
+		)
+		// written back as read, nothing changed
+		const again = act(
+			{ command: "DocWrite", input: { doc: id, base: read?.base, markdown: read?.markdown } },
+			call,
+		)
+		assert.strictEqual(again.done, "Plan already reads so")
+		// a block replaced, named by the words it was read with
+		act(
+			{
+				command: "DocEditBlocks",
+				input: {
+					doc: id,
+					edits: [
+						{
+							replace: read?.blocks?.[0]?.id,
+							markdown: "Now [KIR-3](https://app.example/issue/KIR-3).",
+							was: read?.blocks?.[0]?.markdown,
+						},
+					],
+				},
+			},
+			call,
+		)
+		assert.include(board.docs.get(id)?.text, "Now [KIR-3](/issue/KIR-3).")
+	})
+
 	it("docs: a writer edits a doc block by block, beside a person typing in another block", () => {
 		const { act, get, board, call: bots } = door()
 		// a person through the door: once a person types in it, a bot only suggests in a doc

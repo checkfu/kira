@@ -52,25 +52,62 @@ const docMention = (inline: Inline): Inline | undefined => {
 	return { text: label, mention: { kind: "page", id, label, href: inline.href } }
 }
 
+// An issue named in a doc's text. The doc keeps it as a link by its key, "[KIR-2](/issue/KIR-2)":
+// a path, so the doc means the same under any address, and the door answers it whole for a reader
+// of markdown. A line that is that link and nothing else stays the link: it is drawn as the
+// issue's card.
+
+const ISSUE_ADDRESS = /^\/issue\/([A-Za-z][A-Za-z0-9]*-[1-9][0-9]{0,8})$/u
+
+/** An issue's link in this app, by its key. */
+export const issuePath = (key: string) => `/issue/${key}`
+
+/** A link a doc wrote for an issue it names, as that mention; undefined for any other inline. */
+const issueMention = (inline: Inline): Inline | undefined => {
+	const key =
+		inline.mention === undefined && inline.href !== undefined
+			? ISSUE_ADDRESS.exec(inline.href)?.[1]
+			: undefined
+	return key === undefined || inline.text !== key || inline.href === undefined
+		? undefined
+		: { text: key, mention: { kind: "issue", id: key, label: key, href: inline.href } }
+}
+
+/** A line that is one link and nothing more: a card's, left as it is. */
+const soleLinkLine = (block: Block) =>
+	block.content.length === 1 && block.content[0]?.href !== undefined
+
 /**
  * Blocks read from a doc's markdown: each "@email" in its words is a person, each "[@Title](/doc/…)"
- * a doc. Code stays as typed.
+ * a doc, each "[KIR-2](/issue/KIR-2)" among other words an issue. Code stays as typed.
  */
 export const readMentions = (blocks: ReadonlyArray<Block>): ReadonlyArray<Block> =>
 	blocks.map((block) =>
-		block.type === "code" || !block.content.some((inline) => inline.text.includes("@"))
+		block.type === "code" ||
+		!block.content.some((inline) => inline.text.includes("@") || inline.href !== undefined)
 			? block
 			: {
 					...block,
-					content: block.content.flatMap((inline) => docMention(inline) ?? split(inline)),
+					content: block.content.flatMap(
+						(inline) =>
+							docMention(inline) ??
+							(soleLinkLine(block) ? undefined : issueMention(inline)) ??
+							split(inline),
+					),
 				},
 	)
 
-/** Blocks as a doc's markdown says them: a person's mention is "@email" again, a doc's its link. */
+/**
+ * Blocks as a doc's markdown says them: a person's mention is "@email" again, a doc's and an
+ * issue's their links.
+ */
 export const writtenMentions = (blocks: ReadonlyArray<Block>): ReadonlyArray<Block> =>
 	blocks.map((block) =>
 		block.content.some(
-			(inline) => inline.mention?.kind === "person" || inline.mention?.kind === "page",
+			(inline) =>
+				inline.mention?.kind === "person" ||
+				inline.mention?.kind === "page" ||
+				inline.mention?.kind === "issue",
 		)
 			? {
 					...block,
@@ -79,7 +116,9 @@ export const writtenMentions = (blocks: ReadonlyArray<Block>): ReadonlyArray<Blo
 							? { text: `@${inline.mention.id}` }
 							: inline.mention?.kind === "page" && inline.mention.href !== undefined
 								? { text: `@${inline.mention.label}`, href: inline.mention.href }
-								: inline,
+								: inline.mention?.kind === "issue"
+									? { text: inline.mention.id, href: issuePath(inline.mention.id) }
+									: inline,
 					),
 				}
 			: block,
@@ -91,21 +130,25 @@ export const namedMentions = (
 	people: ReadonlyArray<{ readonly email: string; readonly name: string }>,
 	/** each doc's title as it is now, by id: a doc named in the text is drawn by it */
 	docs: ReadonlyMap<string, string> = new Map(),
+	/** each named issue's title as it is now, by key: an issue is drawn as its key and title */
+	issues: ReadonlyMap<string, string> = new Map(),
 ): ReadonlyArray<Block> => {
 	const names = new Map(people.map((person) => [person.email, person.name]))
 	return blocks.map((block) =>
-		block.content.some(
-			(inline) => inline.mention?.kind === "person" || inline.mention?.kind === "page",
-		)
+		block.content.some((inline) => inline.mention !== undefined)
 			? {
 					...block,
 					content: block.content.map((inline): Inline => {
+						const title =
+							inline.mention?.kind === "issue" ? issues.get(inline.mention.id) : undefined
 						const name =
 							inline.mention?.kind === "person"
 								? names.get(inline.mention.id)
 								: inline.mention?.kind === "page"
 									? docs.get(inline.mention.id)
-									: undefined
+									: title === undefined
+										? undefined
+										: `${inline.mention?.id ?? ""} ${title}`
 						return inline.mention === undefined || name === undefined
 							? inline
 							: { ...inline, text: name, mention: { ...inline.mention, label: name } }

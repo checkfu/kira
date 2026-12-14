@@ -19,6 +19,7 @@ import {
 	EditDocBody,
 	EditIssue,
 	SaveDoc,
+	Everything,
 	GetMe,
 	meOf,
 	loadedIssues,
@@ -54,6 +55,8 @@ import {
 	cardIssueOf,
 	cardNumbers,
 	cardRowIds,
+	mentionedNumbers,
+	ownPaths,
 	withCards,
 	withoutCards,
 } from "../DocCards.ts"
@@ -68,7 +71,7 @@ import { Suggestions } from "./Suggestions.ts"
 import { Details } from "./Details.ts"
 import { fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pictures.ts"
 import { docsAbove } from "./Above.ts"
-import { namedMentions, readMentions, writtenMentions } from "./Mentions.ts"
+import { issuePath, namedMentions, readMentions, writtenMentions } from "./Mentions.ts"
 import {
 	drawn,
 	Held,
@@ -225,6 +228,8 @@ const leavePrompt: Stream.Stream<never> = Stream.callback<never>(() =>
 
 export const DocBodyMessage = UiSchema.TaggedEnum({
 	ChangedBlocks: { blocks: Schema.Array(Block) },
+	/** what was typed after `@`: the issues it names are offered with the people and docs */
+	QueriedMention: { query: Schema.String },
 	SaveDue: {},
 	LeftEditor: {},
 	Leaving: { attempt: Router.Attempt },
@@ -330,6 +335,8 @@ export const DocBody = Html.component({
 	}),
 	model: Schema.Struct({
 		blocks: Schema.Array(Block),
+		/** what was last typed after `@` */
+		mentionQuery: Schema.String,
 		/** what this page holds of the board's items; null until they are first read */
 		held: Schema.NullOr(Held),
 		/** which item each block belongs to; a block not here is new */
@@ -393,11 +400,21 @@ export const DocBody = Html.component({
 				return ids.length === 0 ? undefined : { ids: ids.slice(0, ROW_CARDS_A_READ) }
 			},
 		},
+		// the issues `@` offers for what was typed after it
+		mentionHits: {
+			query: Everything,
+			args: ({ model }) =>
+				model.mentionQuery.trim() === "" ? undefined : { text: model.mentionQuery.trim(), take: 8 },
+			debounce: "150 millis",
+		},
 		// the issues the text names as cards, all in one read; none named, nothing read
 		cards: {
 			query: Issues,
 			args: ({ props, model }) => {
-				const numbers = cardNumbers(model.blocks, props.site).toSorted((a, b) => a - b)
+				// and those named in its words, for their titles
+				const numbers = [
+					...new Set([...cardNumbers(model.blocks, props.site), ...mentionedNumbers(model.blocks)]),
+				].toSorted((a, b) => a - b)
 				return numbers.length === 0
 					? undefined
 					: { filter: { numbers: numbers.slice(0, 100), archived: true } }
@@ -407,6 +424,7 @@ export const DocBody = Html.component({
 }).make({
 	init: ($) => ({
 		blocks: readMentions(fromMarkdown($.props.text)),
+		mentionQuery: "",
 		held: null,
 		owners: {},
 		agreed: {},
@@ -569,9 +587,14 @@ export const DocBody = Html.component({
 		return DocBodyMessage.match(message, {
 			// a card is drawn, never kept: the model holds the line it was drawn from
 			// (nor is the link that stands in for a picture this doc does not hold)
+			QueriedMention: ({ query }) => $.evolve({ mentionQuery: query }),
 			ChangedBlocks: ({ blocks }) =>
 				$.evolve({
-					blocks: withoutCards(withoutLinks(blocks, $.model.blocks)),
+					blocks: ownPaths(
+						withoutCards(withoutLinks(blocks, $.model.blocks)),
+						$.model.blocks,
+						$.props.site,
+					),
 					sync: (sync) => moved(sync, { _tag: "Typed" }),
 					wait: SAVE_AFTER,
 					stopped: false,
@@ -927,6 +950,12 @@ export const DocBody = Html.component({
 		const prefix = prefixShown(h.queries.me)
 		const people = peopleOf(h.queries.people)
 		// the named issues as they are now; undefined until the read answers, and with no card to draw
+		// each issue named in the words, by key: drawn with its title
+		const issueTitles = new Map(
+			h.queries.cards._tag === "Success"
+				? loadedIssues(h.queries.cards).map((issue) => [issueKey(prefix, issue), issue.title])
+				: [],
+		)
 		const cards =
 			h.queries.cards._tag === "Success"
 				? new Map(
@@ -1085,6 +1114,7 @@ export const DocBody = Html.component({
 						),
 						people,
 						titles,
+						issueTitles,
 					),
 					// @ names a member: the text keeps their address, and the board tells them. @ and [[
 					// name another doc: the text keeps a link to it
@@ -1098,6 +1128,18 @@ export const DocBody = Html.component({
 								label: person.name,
 								detail: person.email,
 							})),
+						...AsyncResult.getOrElse(h.queries.mentionHits, () => ({ issues: [] })).issues.map(
+							(issue) => {
+								const key = issueKey(prefix, issue)
+								return {
+									kind: "issue",
+									id: key,
+									label: `${key} ${issue.title}`,
+									href: issuePath(key),
+									detail: "Issue",
+								}
+							},
+						),
 						...listed
 							.filter((doc) => doc.kind === "doc" && !doc.archived && doc.id !== props.id)
 							.map((doc) => ({
@@ -1152,6 +1194,7 @@ export const DocBody = Html.component({
 				},
 				onEmit: only({
 					RequestedChange: ({ blocks }) => DocBodyMessage.ChangedBlocks({ blocks }),
+					RequestedQueryMention: ({ query }) => DocBodyMessage.QueriedMention({ query }),
 					ChangedSelection: ({ range }) => DocBodyMessage.MovedCaret({ range }),
 					RequestedEmbedAction: ({ block, action }) => {
 						const at = model.blocks.find((each) => each.id === block)

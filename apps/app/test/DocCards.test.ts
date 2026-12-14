@@ -6,6 +6,7 @@ import {
 	cardRowIds,
 	docIdOf,
 	issueNumberOf,
+	ownPaths,
 	rowIdOf,
 	withCards,
 	withoutCards,
@@ -209,5 +210,35 @@ describe("a row's card in a doc", () => {
 			],
 		)
 		assert.strictEqual(toMarkdown(withoutCards(drawn)), toMarkdown(blocks))
+	})
+})
+
+describe("a link to this app's own page in a doc", () => {
+	// SEEN: an issue's address pasted into a doc was kept whole, so under another address it was a
+	// bare link and no card
+	it("is kept as its path where the person just wrote it, and left as it was elsewhere", () => {
+		const kept = fromMarkdown("Old [launch](https://kira.example/issue/KIR-7)\n\nFirst line.")
+		const [old, first] = kept
+		if (old === undefined || first === undefined) {
+			throw new Error("two blocks")
+		}
+		const pasted = {
+			...first,
+			content: [
+				{ text: "https://kira.example/issue/KIR-12", href: "https://kira.example/issue/KIR-12" },
+			],
+		}
+		const outside = {
+			...first,
+			id: "b3",
+			content: [{ text: "x", href: "https://other.example/issue/KIR-1" }],
+		}
+		const blocks = ownPaths([old, pasted, outside], kept, ORIGIN)
+		// the block nobody touched keeps its whole address: reading never rewrites a doc
+		assert.deepStrictEqual(blocks[0], old)
+		assert.deepStrictEqual(blocks[1]?.content, [{ text: "/issue/KIR-12", href: "/issue/KIR-12" }])
+		assert.deepStrictEqual(blocks[2], outside)
+		// and the pasted line, a path now, is still the issue's card
+		assert.deepStrictEqual(cardNumbers(blocks, ORIGIN), [12])
 	})
 })

@@ -24,6 +24,7 @@ import { dayOf as utcDayOf, undoLines } from "./Sessions.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
 import type { Command, LinkWord, DoorCall, Done } from "./DoorSchemas.ts"
 import { Acts, dayOf, decode } from "./DoorSchemas.ts"
+import { linksOwn, wasOwn } from "./DocLinks.ts"
 
 /** A session's title when the agent gave none: the prompt's first line. */
 const titleOfPrompt = (prompt: string): string => {
@@ -730,12 +731,14 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					)
 				}
 				// a marked session starts it empty, and its text waits as a suggestion for a person
-				const held = marked(call.actor) ? (given.markdown ?? "") : ""
+				// the doc keeps this app's addresses as paths
+				const markdown = linksOwn(given.markdown ?? "", call.link)
+				const held = marked(call.actor) ? markdown : ""
 				const created = board.docs.create(
 					{
 						id: call.newId("doc"),
 						title: given.title,
-						text: held === "" ? (given.markdown ?? "") : "",
+						text: held === "" ? markdown : "",
 						home: homeOfDoc(given),
 						project: given.project === undefined ? null : findProject(given.project).id,
 					},
@@ -1225,7 +1228,13 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						`The doc changed since you read it, so nothing was written. Its base is now ${doc.body}: read it again with get, then write.`,
 					)
 				}
-				const saved = board.docs.save(doc.id, given.base, given.markdown, call.actor, key)
+				const saved = board.docs.save(
+					doc.id,
+					given.base,
+					linksOwn(given.markdown, call.link),
+					call.actor,
+					key,
+				)
 				return {
 					done: saved.body === doc.body ? `${doc.title} already reads so` : `Wrote ${doc.title}`,
 					doc: doc.id,
@@ -1238,11 +1247,16 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					doc.id,
 					given.edits.map((edit): Edit =>
 						"replace" in edit
-							? { _tag: "Replace", block: edit.replace, markdown: edit.markdown, was: edit.was }
+							? {
+									_tag: "Replace",
+									block: edit.replace,
+									markdown: linksOwn(edit.markdown, call.link),
+									was: wasOwn(edit.was, call.link),
+								}
 							: "insert" in edit
-								? { _tag: "Insert", markdown: edit.insert, after: edit.after }
+								? { _tag: "Insert", markdown: linksOwn(edit.insert, call.link), after: edit.after }
 								: "delete" in edit
-									? { _tag: "Delete", block: edit.delete, was: edit.was }
+									? { _tag: "Delete", block: edit.delete, was: wasOwn(edit.was, call.link) }
 									: { _tag: "Move", block: edit.move, after: edit.after },
 					),
 					call.actor,
@@ -1266,13 +1280,22 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						id: `suggestion_${digestOf(key)}`,
 						doc: doc.id,
 						summary: given.summary,
-						edits: given.edits.map((edit): Proposed =>
-							"replace" in edit
-								? { _tag: "Replace", block: edit.replace, markdown: edit.markdown, was: edit.was }
+						edits: given.edits.map((edit): Proposed => {
+							return "replace" in edit
+								? {
+										_tag: "Replace",
+										block: edit.replace,
+										markdown: linksOwn(edit.markdown, call.link),
+										was: wasOwn(edit.was, call.link),
+									}
 								: "insert" in edit
-									? { _tag: "Insert", markdown: edit.insert, after: edit.after }
-									: { _tag: "Delete", block: edit.delete, was: edit.was },
-						),
+									? {
+											_tag: "Insert",
+											markdown: linksOwn(edit.insert, call.link),
+											after: edit.after,
+										}
+									: { _tag: "Delete", block: edit.delete, was: wasOwn(edit.was, call.link) }
+						}),
 					},
 					call.actor,
 				)
