@@ -14,9 +14,40 @@
 				if (s === "light" || s === "dark") document.documentElement.dataset.scheme = s
 			} catch (e) {}
 		</script>
+		<!--
+			What shows before the app has loaded: its background and its name, so a cold load is
+			never a white page. src/entry.ts takes it away as the app starts. The colours
+			are the theme's `app` and `muted` (test/BootPlaceholder.test.ts holds them equal).
+		-->
+		<style>
+			:root {
+				color-scheme: light dark;
+			}
+			:root[data-scheme="light"] {
+				color-scheme: light;
+			}
+			:root[data-scheme="dark"] {
+				color-scheme: dark;
+			}
+			body {
+				margin: 0;
+				background: light-dark(#fafafa, #09090b);
+			}
+			.boot {
+				display: grid;
+				place-items: center;
+				min-height: 100dvh;
+				color: light-dark(#5c5c66, #a1a1aa);
+				font:
+					500 14px/1.5 ui-sans-serif,
+					system-ui,
+					-apple-system,
+					sans-serif;
+			}
+		</style>
 	</head>
 	<body>
-		<div id="app"></div>
+		<div id="app"><div class="boot" aria-hidden="true">Kira</div></div>
 		<script type="module" src="/src/entry.ts"></script>
 	</body>
 </html>
