@@ -143,10 +143,13 @@ const styles = stylex.create({
 		padding: { default: 12, [NARROW]: 8 },
 		paddingBlockStart: { default: 16, [NARROW]: 8 },
 		borderInlineEndWidth: { default: 1, [NARROW]: 0 },
-		borderBlockEndWidth: { default: 0, [NARROW]: 1 },
+		borderBlockEndWidth: 0,
 		borderStyle: "solid",
 		borderColor: color.line,
 		overflow: "auto",
+		// on a phone the row stops short of the close button (12 from the edge, 44 wide), so no
+		// section slides under it; the line under the row is the content's, across the full width
+		marginInlineEnd: { default: 0, [NARROW]: 56 },
 	},
 	group: {
 		display: { default: null, [NARROW]: "none" },
@@ -184,6 +187,9 @@ const styles = stylex.create({
 	frame: { position: "relative", height: "100%" },
 	content: {
 		overflow: "auto",
+		borderBlockStartWidth: { default: 0, [NARROW]: 1 },
+		borderBlockStartStyle: "solid",
+		borderBlockStartColor: color.line,
 		paddingBlock: { default: "56px 48px", [NARROW]: "20px 32px" },
 		paddingInline: { default: 64, [NARROW]: 16 },
 	},
