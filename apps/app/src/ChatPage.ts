@@ -244,14 +244,41 @@ export const ANSWERS_HINT = "A bot set here reads each message and may answer."
  * The question the page is asking before a step the reader cannot take back alone.
  *
  * `None`: it asks nothing. `Leave`: whether to leave private channel `id`, which only its people can
- * add the reader to again. An open channel is left at once: anyone may join it again.
+ * add the reader to again. `ArchiveInstead`: the reader is the last one in private channel `id` who
+ * can open it, whose leave the board refuses (`leave` in Channels.ts), so it offers to archive it.
+ * An open channel is left at once: anyone may join it again.
  */
 const Asking = Schema.Union([
 	Schema.TaggedStruct("None", {}),
 	Schema.TaggedStruct("Leave", { id: Schema.String }),
+	Schema.TaggedStruct("ArchiveInstead", { id: Schema.String }),
 ])
 type Asking = typeof Asking.Type
 const ASKS_NOTHING: Asking = { _tag: "None" }
+
+/**
+ * Whether anyone in a channel besides `me` can still open it: a member whose sign-in stands, as the
+ * board counts them before it lets someone leave.
+ */
+const othersCanOpen = (
+	members: ReadonlyArray<string>,
+	me: string | null,
+	people: ReadonlyArray<Pick<Person, "email" | "state">>,
+) =>
+	members.some(
+		(member) =>
+			member !== me &&
+			people.some((person) => person.email === member && (person.state ?? "active") === "active"),
+	)
+
+/** The Leave question's words, by what it asks. */
+const leaveWords = (asking: Asking) =>
+	asking._tag === "ArchiveInstead"
+		? {
+				description: "You are the only one here. Archive the channel instead.",
+				confirmLabel: "Archive",
+			}
+		: { description: "You will need someone to add you back.", confirmLabel: "Leave" }
 
 /** The values of a conversation's More menu's items. */
 /**
@@ -527,6 +554,28 @@ export const ChatPage = Html.component({
 						}),
 					),
 				)
+			// shown at once, sent once: see Archiving.ts. It answers any question the page was asking.
+			const archive = (archived: boolean) => {
+				const to =
+					channel === undefined ? null : archivingTo($.model.archiving, channel.id, archived)
+				return channel === undefined || to === null
+					? $.evolve({ asking: ASKS_NOTHING })
+					: $.evolve({ error: null, archiving: to, asking: ASKS_NOTHING }).run(
+							EditChannel.make({
+								id: channel.id,
+								field: "archived",
+								was: channel.archived,
+								to: archived,
+							}).pipe(
+								Command.match({
+									onSuccess: () => ChatPageMessage.ArchiveAnswered({ error: null }),
+									onFailure: (failure: typeof Failure.Type) =>
+										ChatPageMessage.ArchiveAnswered({ error: failureText(failure) }),
+								}),
+								Command.afterRefetch(READ_BACK),
+							),
+						)
+			}
 			/**
 			 * Writes a name or what the channel is for, typed in its field: against what the page
 			 * showed as the typing began, so someone else's newer words are not replaced unseen.
@@ -668,28 +717,7 @@ export const ChatPage = Html.component({
 					return first === undefined ? kept : $.set(kept).run(first, ...rest)
 				},
 				Seen: () => $.model,
-				// shown at once, sent once: see Archiving.ts
-				ClickedArchive: ({ archived }) => {
-					const to =
-						channel === undefined ? null : archivingTo($.model.archiving, channel.id, archived)
-					return channel === undefined || to === null
-						? $.model
-						: $.evolve({ error: null, archiving: to }).run(
-								EditChannel.make({
-									id: channel.id,
-									field: "archived",
-									was: channel.archived,
-									to: archived,
-								}).pipe(
-									Command.match({
-										onSuccess: () => ChatPageMessage.ArchiveAnswered({ error: null }),
-										onFailure: (failure: typeof Failure.Type) =>
-											ChatPageMessage.ArchiveAnswered({ error: failureText(failure) }),
-									}),
-									Command.afterRefetch(READ_BACK),
-								),
-							)
-				},
+				ClickedArchive: ({ archived }) => archive(archived),
 				ArchiveAnswered: ({ error }) => $.evolve({ archiving: AS_READ, error }),
 				ClickedMute: ({ on }) =>
 					channel === undefined
@@ -749,19 +777,37 @@ export const ChatPage = Html.component({
 									}),
 								),
 							),
-				// a private channel asks first: only its people can add the reader back
-				ClickedLeave: () =>
-					channel === undefined
-						? $.model
-						: channel.private
-							? $.evolve({ error: null, details: false, asking: { _tag: "Leave", id: channel.id } })
-							: leave(channel.id),
-				ConfirmedLeave: () =>
-					channel !== undefined &&
-					$.model.asking._tag === "Leave" &&
-					$.model.asking.id === channel.id
-						? leave(channel.id)
-						: $.evolve({ asking: ASKS_NOTHING }),
+				// a private channel asks first: only its people can add the reader back, and the last one
+				// who can open it is offered Archive, as the board refuses their leave
+				ClickedLeave: () => {
+					if (channel === undefined) {
+						return $.model
+					}
+					if (!channel.private) {
+						return leave(channel.id)
+					}
+					const people = AsyncResult.value($.queries.people)
+					const alone =
+						Option.isSome(people) &&
+						!othersCanOpen(
+							channel.members,
+							Option.getOrUndefined(AsyncResult.value($.queries.me))?.email ?? null,
+							people.value,
+						)
+					return $.evolve({
+						error: null,
+						details: false,
+						asking: { _tag: alone ? "ArchiveInstead" : "Leave", id: channel.id },
+					})
+				},
+				ConfirmedLeave: () => {
+					const asked = $.model.asking
+					return channel === undefined || asked._tag === "None" || asked.id !== channel.id
+						? $.evolve({ asking: ASKS_NOTHING })
+						: asked._tag === "Leave"
+							? leave(channel.id)
+							: archive(true)
+				},
 				CanceledLeave: () => $.evolve({ asking: ASKS_NOTHING }),
 				// what is left of it to the reader is nothing: Chat's own page
 				Left: () =>
@@ -1140,10 +1186,9 @@ export const ChatPage = Html.component({
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 					ConfirmDialog(h, {
 						key: "leave",
-						open: model.asking._tag === "Leave" && model.asking.id === channel.id,
+						open: model.asking._tag !== "None" && model.asking.id === channel.id,
 						title: `Leave ${channel.title}?`,
-						description: "You will need someone to add you back.",
-						confirmLabel: "Leave",
+						...leaveWords(model.asking),
 						onCancel: ChatPageMessage.CanceledLeave(),
 						onConfirm: ChatPageMessage.ConfirmedLeave(),
 					}),
