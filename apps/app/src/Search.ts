@@ -42,6 +42,7 @@ import {
 } from "./ActionsPalette.ts"
 import { CopyText } from "./Clipboard.ts"
 import { Kbd } from "./ui/uicontext/components/Kbd.ts"
+import type { KeymapEntry } from "./ui/uicontext/components/RecordKeys.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { channelName, directName } from "./Chat.ts"
 import type { ChannelListed } from "@kira/board/Channels"
@@ -423,19 +424,36 @@ const rowsOf = (
 /** The active row's place among `count` rows: the last when the rows grew fewer. */
 const activeOf = (active: number, count: number) => Math.max(0, Math.min(active, count - 1))
 
-/** Where a key moves the active row among `count`, round at the ends; undefined for any other key. */
+/**
+ * The keys that move the active row among `count`, round at the ends: what Search moves by, and
+ * what the keys sheet lists (`IN_SEARCH`).
+ */
+const ROW_KEYS: ReadonlyArray<{
+	readonly key: string
+	readonly does: string
+	readonly to: (active: number, count: number) => number
+}> = [
+	{ key: "ArrowDown", does: "The next in the list", to: (active, count) => (active + 1) % count },
+	{
+		key: "ArrowUp",
+		does: "The one before in the list",
+		to: (active, count) => (active - 1 + count) % count,
+	},
+	{ key: "Home", does: "The first in the list", to: () => 0 },
+	{ key: "End", does: "The last in the list", to: (_active, count) => count - 1 },
+]
+
+/** Where a key moves the active row among `count`; undefined for any other key. */
 const movedBy = (key: string, active: number, count: number): number | undefined =>
-	count === 0
-		? undefined
-		: key === "ArrowDown"
-			? (active + 1) % count
-			: key === "ArrowUp"
-				? (active - 1 + count) % count
-				: key === "Home"
-					? 0
-					: key === "End"
-						? count - 1
-						: undefined
+	count === 0 ? undefined : ROW_KEYS.find((row) => row.key === key)?.to(active, count)
+
+/** Search's own keys while it is open, for the keys sheet: its moves, and what Enter, Backspace and Escape do. */
+export const IN_SEARCH: ReadonlyArray<KeymapEntry> = [
+	...ROW_KEYS.map(({ key, does }) => ({ keys: [key.toLowerCase()], does })),
+	{ keys: ["enter"], does: "Open the one highlighted" },
+	{ keys: ["backspace"], does: "In a command's step, with nothing typed: back to the commands" },
+	{ keys: ["escape"], does: "Close Search" },
+]
 
 /** The active row is in sight: the list scrolls to it as the keys move past its edge. */
 const ActiveInView = Mount.make(

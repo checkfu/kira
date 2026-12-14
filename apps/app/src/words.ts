@@ -17,6 +17,4 @@ export const KIRA_WORDS = {
 	"environmentPicker.noneHint": "A session on its own",
 	"environmentPicker.find": "Find a project…",
 	"environmentPicker.noMatch": "No project matches",
-	// the frame's ⌘B, as its ⌘/ list and the ? sheet both say it: in a text editor, the editor's bold
-	"appShell.showOrHideTheSidebar": "Show or hide the sidebar; in a text editor, bold",
 } satisfies Readonly<Record<string, string>>
