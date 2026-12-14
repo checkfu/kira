@@ -207,7 +207,7 @@ export const CodeSidebar = Html.component({
 		if (unseen.length > 0) {
 			groups.push({
 				id: UNSEEN,
-				name: "Unread",
+				name: "To review",
 				workspaces: unseen.map((s) => row(s)),
 				collapsed: model.collapsed.includes(UNSEEN),
 				readOnly: true,

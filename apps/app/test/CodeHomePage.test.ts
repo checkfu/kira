@@ -348,17 +348,22 @@ describe("Code's home", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
 			yield* page.expect(HtmlLocator.role("heading", { name: "Getting started" })).toExist()
+			// SEEN on a fresh install: the step and the note under the card each said how to connect a
+			// machine and set up the host, with a "Connect a machine" each. The step names what to
+			// do and is numbered as a step; how, and the one way there, are the note's under it.
+			const where = steps("Connect a machine of your own, or set up the agents' host: to do")
 			yield* page
-				.expect(steps("Connect a machine of your own, or set up the agents' host: to do"))
-				.toHaveText(/CHECKFU_URL and CHECKFU_API_KEY and deploys again; the README says how/u)
+				.expect(where)
+				.toHaveText(/^1Connect a machine of your own, or set up the agents' host$/u)
 			yield* page
-				.expect(
-					Locator.inside(
-						steps("Connect a machine of your own, or set up the agents' host: to do"),
-						HtmlLocator.role("link", { name: "Connect a machine" }),
-					),
-				)
+				.expect(Locator.inside(where, HtmlLocator.role("link", { name: "Connect a machine" })))
+				.toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Connect a machine" }))
 				.toHaveAttribute("href", codeMachinesHref())
+			yield* page
+				.expect(HtmlLocator.role("status"))
+				.toHaveText(/Nothing here can run a session yet.*CHECKFU_URL and CHECKFU_API_KEY/u)
 			yield* page.expect(steps("Give a project its repository (optional): to do")).toExist()
 			yield* page
 				.expect(steps("Let GitHub tell Kira about pull requests (optional): to do"))

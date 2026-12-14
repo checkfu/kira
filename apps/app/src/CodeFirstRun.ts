@@ -1,6 +1,6 @@
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { AppRoute, codeMachinesHref, projectHref } from "./routes.ts"
+import { AppRoute, projectHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -27,15 +27,12 @@ const styles = stylex.create({
 		columnGap: space.md,
 		alignItems: "start",
 	},
+	// a step's number: these are steps in order, not choices to pick
 	mark: {
-		inlineSize: 14,
-		blockSize: 14,
-		marginBlockStart: 2,
-		borderRadius: "50%",
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.muted,
-		boxSizing: "border-box",
+		fontSize: font.sm,
+		fontVariantNumeric: "tabular-nums",
+		color: color.muted,
+		textAlign: "center",
 	},
 	done: { color: color.muted, marginBlockStart: 1 },
 	title: { margin: 0, fontSize: font.sm, color: color.fg },
@@ -67,9 +64,11 @@ export const FIRST_PROMPT = "Read the README and tell me how to run the tests."
 export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 	const step = (
 		key: string,
+		number: number,
 		done: boolean,
 		title: string,
-		detail: string,
+		/** what it takes, when the page does not say so elsewhere */
+		detail: string | null,
 		link?: { readonly href: string; readonly label: string },
 	) =>
 		h.li
@@ -78,10 +77,11 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 			.children(
 				done
 					? h.span.attrs(sx(styles.done)).children(FrameIcon(h, "check", 14))
-					: h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }),
+					: h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children(String(number)),
 				h.div.children(
 					h.p.attrs(sx(styles.title, done && styles.titleDone)).children(title),
 					!done &&
+						detail !== null &&
 						h.p
 							.attrs(sx(styles.detail))
 							.children(
@@ -98,19 +98,22 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 			h.h2.attrs({ id: h.id("code-first-run"), ...sx(styles.heading) }).children("Getting started"),
 			h.ol.attrs(sx(styles.steps)).children(
 				// somewhere to run a session: a machine of your own is the nearest, the host the other
+				// Until there is one, the note under this card says how and holds the way to Machines:
+				// the step names what to do, once.
 				step(
 					"where",
+					1,
 					run.host || run.machine,
 					run.host
 						? "Connect the agents' host"
 						: run.machine
 							? "Connect a machine of your own"
 							: "Connect a machine of your own, or set up the agents' host",
-					"Sessions run on a machine you connect: your computer, or any machine or container that runs the Kira connector. Or on the agents' host, for the whole workspace: whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again; the README says how. ",
-					{ href: codeMachinesHref(), label: "Connect a machine" },
+					null,
 				),
 				step(
 					"repo",
+					2,
 					run.repoProject !== undefined,
 					run.repoProject === undefined
 						? "Give a project its repository (optional)"
@@ -120,12 +123,14 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 				),
 				step(
 					"github",
+					3,
 					run.github,
 					"Let GitHub tell Kira about pull requests (optional)",
 					`Whoever runs this workspace adds a webhook to the repository, for pull requests and check runs. A pull request that says "Fixes ${run.prefix}-12" then moves that issue along, and its checks show on the issue and in Reviews.`,
 				),
 				step(
 					"first",
+					4,
 					false,
 					"Start your first session",
 					`Ask for something below. Try: "${FIRST_PROMPT}"`,

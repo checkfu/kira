@@ -1,6 +1,7 @@
 import { Command, Query, UiRpc } from "effect/ui"
 import { Context, Data, Effect, Layer, Ref, Schema, Stream } from "effect"
 import * as Sse from "effect/encoding/Sse"
+import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import type { CallState, CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
 import { callStates, CodeFeedLine, pathIn } from "@kira/board/CodeFeed"
@@ -205,6 +206,11 @@ export const CodeAsk = Schema.Struct({
 })
 export type CodeAsk = typeof CodeAsk.Type
 
+/** How soon what a turn waits on is read again while its card is up and nothing is listed yet. */
+const ASKS_AWAITED = "1 second"
+/** How often it is read again once something is listed: someone may answer it elsewhere. */
+const ASKS_HELD = "5 seconds"
+
 /** What a session's turn waits on a yes for, whose session it is, and whether the reader answers. */
 export class CodeAsks extends Query.Service<CodeAsks>()("kira/CodeAsks", {
 	args: { id: Schema.String },
@@ -215,7 +221,14 @@ export class CodeAsks extends Query.Service<CodeAsks>()("kira/CodeAsks", {
 	}),
 	/** the server's words for why not */
 	error: Schema.String,
-	staleTime: "5 seconds",
+	// read afresh whenever the card comes up: what waited a moment ago says nothing of now
+	staleTime: 0,
+	// Its card is up only while the turn's feed says it asks, and the feed says so a moment before
+	// the host lists what it waits on. So while it is watched and nothing is listed, or the read
+	// failed, it is read again soon; once something is listed, now and then, for an answer given
+	// elsewhere.
+	refetchInterval: (result) =>
+		AsyncResult.isSuccess(result) && result.value.asks.length > 0 ? ASKS_HELD : ASKS_AWAITED,
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
@@ -497,6 +510,8 @@ export interface Turn {
 	readonly state: "running" | "done" | "stopped" | "failed" | "asked"
 	readonly items: ReadonlyArray<TurnItem>
 	readonly tokens: number
+	/** how long it rested on a yes that then came, in ms: not time it worked */
+	readonly waited: number
 }
 
 /** The words a tool call reads with: what it is, by its name first and Checkfu's category second. */
@@ -566,8 +581,9 @@ export type YesFrom = "nobody" | "its person"
 
 /**
  * What a turn that stopped to ask for a yes says in its place: what it wanted the yes for, when
- * the host named it. Where its person gives the yes it says only that it stopped to ask, which
- * stays true once it was answered: the way to answer is under the conversation.
+ * the host named it. Where its person gives the yes it says only that it stopped to ask, while it
+ * rests on it: the way to answer is under the conversation, and once it is answered the call's
+ * own line says how it went.
  */
 const askedWords = (tool: string | undefined, yes: YesFrom) => {
 	const what = tool === undefined ? "" : ` (to use ${tool.slice(0, 40)})`
@@ -654,11 +670,14 @@ export const turnsOf = (
 			| { _tag: "Tools"; id: string; calls: Array<ToolCall> }
 		>
 		tokens: number
+		waited: number
 	}> = []
 	/** the turns their person stopped, by id */
 	const stopped = new Set<string>()
 	/** the turns that rest on a yes, or were stopped for it, by id: one that goes on working no longer does */
 	const asked = new Set<string>()
+	/** the lines that say a turn stopped to ask, by the id of the event that said so */
+	const saidAsked = new Set<string>()
 	/** the tool each turn's agent called last, by the turn's id */
 	const called = new Map<string, string>()
 	const stateOf = callStates(events)
@@ -673,6 +692,7 @@ export const turnsOf = (
 				state: "running",
 				items: [],
 				tokens: 0,
+				waited: 0,
 			})
 			continue
 		}
@@ -683,9 +703,17 @@ export const turnsOf = (
 		turn.lastAt = event.at || turn.lastAt
 		switch (event.type) {
 			case "session.status_running":
+				// it rested from when it stopped to ask until now: that was its person's time
+				if (asked.has(turn.id) && turn.endedAt !== null) {
+					const rested = Date.parse(event.at) - Date.parse(turn.endedAt)
+					turn.waited += Number.isNaN(rested) ? 0 : Math.max(0, rested)
+				}
 				turn.state = "running"
 				turn.endedAt = null
-				asked.delete(turn.id)
+				// answered by its person, so it goes on: it no longer says it stopped to ask
+				if (asked.delete(turn.id) && yes === "its person") {
+					turn.items = turn.items.filter((item) => !saidAsked.has(item.id))
+				}
 				break
 			// its person pressed Stop: however the host says the turn ended, it was stopped
 			case "user.interrupt":
@@ -697,6 +725,7 @@ export const turnsOf = (
 				// it on the host (which is how it then ends), so its person can tell it another way.
 				if (event.text === "requires_action") {
 					asked.add(turn.id)
+					saidAsked.add(event.id)
 					turn.state = yes === "nobody" ? "stopped" : "asked"
 					turn.endedAt = event.at
 					turn.items.push({

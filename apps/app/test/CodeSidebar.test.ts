@@ -170,8 +170,10 @@ describe("Code's sidebar", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Sidebar, {})
 			yield* page.expect(Locator.text("Live one")).toExist()
-			// one not looked over yet is in its own open group above, marked unread
-			const unseen = HtmlLocator.role("button", { name: /Unread/u })
+			// one not looked over yet is in its own open group above, named for what its page offers
+			// ("Mark reviewed"). SEEN: a session its person watched and ended themself was "Unread".
+			const unseen = HtmlLocator.role("button", { name: /To review/u })
+			yield* page.expect(HtmlLocator.role("button", { name: /Unread/u })).toBeAbsent()
 			yield* page.expect(unseen).toHaveAttribute("aria-expanded", "true")
 			yield* page.expect(Locator.text("Unseen one")).toExist()
 			const ended = HtmlLocator.role("button", { name: /Ended/u })
