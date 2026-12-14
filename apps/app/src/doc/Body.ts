@@ -4,7 +4,7 @@ import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { leavePrompt, SAVE_AFTER, SAVED, SAVED_FOR } from "../SaveAfterPause.ts"
+import { leavePrompt, SAVE_AFTER, SAVED, saveAfterPause, savedFades } from "../SaveAfterPause.ts"
 import {
 	AttachFiles,
 	CreateDoc,
@@ -605,19 +605,11 @@ export const DocBody = Html.component({
 				),
 			// "Saved" fades a moment after the save it says landed; another save starts the moment over
 			$.model.said._tag === "Saved" &&
-				Subscription.make("doc-saved", String($.model.said.n), () =>
-					Stream.fromEffect(Effect.sleep(`${SAVED_FOR} millis`)).pipe(
-						Stream.map(() => DocBodyMessage.SavedFaded()),
-					),
-				),
+				savedFades(`doc-saved:${$.model.said.n}`, () => DocBodyMessage.SavedFaded()),
 			// the title, the same: saved when typing in it stops
 			// (not words the board refused: those wait for the person)
 			$.model.title?._tag === "Typing" &&
-				Subscription.make("doc-title", $.model.title.words, () =>
-					Stream.fromEffect(Effect.sleep(`${SAVE_AFTER} millis`)).pipe(
-						Stream.map(() => DocBodyMessage.TitleDue()),
-					),
-				),
+				saveAfterPause("doc-title", $.model.title.words, () => DocBodyMessage.TitleDue()),
 			// one wait, started over at each change to the text: the save goes when typing stops
 			// (not while the board refuses it for good: that waits for the reader)
 			// (nor while some of it waits on the reader's choice: that goes when they choose)

@@ -1,6 +1,7 @@
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
+import { leavePrompt, saveAfterPause } from "./SaveAfterPause.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
@@ -146,6 +147,11 @@ export const typedOver = (naming: Naming | null, words: string, held: string): N
 /** What a rename says the name was; see `Naming`. */
 export const nameWas = (naming: Naming | null, held: string): string =>
 	naming?._tag === "Typing" ? naming.saw : held
+
+/** Whether a name typed would be lost to a reload: typed and not sent, on its way, or refused. */
+const nameUnsent = (naming: Naming | null): boolean =>
+	naming !== null &&
+	(naming._tag !== "Typing" || (naming.words.trim() !== "" && naming.words.trim() !== naming.saw))
 
 /** Said while a name the board refused is still in the field. */
 export const NAME_NOT_SAVED =
@@ -296,6 +302,10 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	Renamed: { reason: Schema.NullOr(Schema.String) },
 	/** the board kept someone else's name over the one sent: `words` is the one it did not take */
 	NameOvertaken: { words: Schema.String },
+	/** typing in the name paused: what is typed is saved, and stays in the field as typed */
+	TitlePaused: {},
+	/** the rename a pause sent was not kept: `was` is the name it was typed over again */
+	TitleNotKept: { was: Schema.String, reason: Schema.String },
 	/** who has the table open now, this person among them */
 	Here: { people: Schema.Array(Schema.String) },
 	/** a move away while the table is as it was made: it is removed first */
@@ -549,6 +559,11 @@ export const TablePage = Html.component({
 				rows !== undefined &&
 				asMade(table, rows.items.length, $.model) &&
 				Router.blocked(`table:${table.id}`, (attempt) => TablePageMessage.Leaving({ attempt })),
+			// a name typed in is saved when typing pauses, not only when its field is left
+			$.model.title?._tag === "Typing" &&
+				saveAfterPause("table-title", $.model.title.words, () => TablePageMessage.TitlePaused()),
+			// and a reload or a closed tab is asked about while it is not kept
+			nameUnsent($.model.title) && Subscription.make("table-title-leave", "", () => leavePrompt),
 		]
 	},
 	update: ($, message) => {
@@ -822,7 +837,14 @@ export const TablePage = Html.component({
 			// the name is kept as the field is left: shown as typed until the board has it
 			ChangedTitle: ({ title }) => {
 				const to = title.trim()
-				if (table === undefined || to === "" || to === table.title) {
+				const naming = $.model.title
+				// nothing, the name it has, or the one this page already sent: nothing more to send
+				if (
+					table === undefined ||
+					to === "" ||
+					to === table.title ||
+					(naming?._tag === "Typing" && to === naming.saw)
+				) {
 					return $.evolve({ title: null })
 				}
 				return $.evolve({ title: { _tag: "Sent", words: to }, error: null }).run(
@@ -841,6 +863,34 @@ export const TablePage = Html.component({
 					),
 				)
 			},
+			// a pause in typing saves the name too, and leaves the field as the person has it
+			TitlePaused: () => {
+				const naming = $.model.title
+				if (naming?._tag !== "Typing" || table === undefined) {
+					return $.model
+				}
+				const to = naming.words.trim()
+				const was = naming.saw
+				// not over someone else's newer name: leaving the field asks the board, which says so
+				return to === "" || to === was || table.title !== was
+					? $.model
+					: $.evolve({ title: { ...naming, saw: to }, error: null }).run(
+							RenameTable.make({ id: table.id, was, title: to }).pipe(
+								Command.match({
+									onSuccess: () => TablePageMessage.Renamed({ reason: null }),
+									onFailure: (failure) =>
+										failure._tag === "Refused" && failure.tag === "Changed"
+											? TablePageMessage.NameOvertaken({ words: to })
+											: TablePageMessage.TitleNotKept({ was, reason: failureText(failure) }),
+								}),
+							),
+						)
+			},
+			TitleNotKept: ({ was, reason }) =>
+				$.evolve({
+					title: (naming) => (naming?._tag === "Typing" ? { ...naming, saw: was } : naming),
+					error: `The table's name was not kept: ${reason}`,
+				}),
 			// kept: the table's own name is shown again, unless the person is typing on already
 			Renamed: ({ reason }) =>
 				$.evolve({

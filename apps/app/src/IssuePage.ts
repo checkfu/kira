@@ -2,13 +2,14 @@ import { nowOf, nowSource } from "./Now.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
+import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
 import { DocsOn } from "./DocsOn.ts"
 import { IssueCodeSessions } from "./IssueCodeSessions.ts"
 import { IssuePullRequests } from "./IssuePullRequests.ts"
 import type { PullRequest } from "@kira/board/PullRequests"
 import { MentionedIn } from "./MentionedIn.ts"
 import { REFUSALS } from "@kira/board/Refused"
-import { Command, Component, Head, UiSchema } from "effect/ui"
+import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -116,6 +117,10 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 	ChangedTitle: { id: Schema.String, title: Schema.String },
 	/** the board kept someone else's title over the one sent: `words` is the one it did not take */
 	TitleOvertaken: { id: Schema.String, words: Schema.String },
+	/** typing in the title paused: what is typed is saved, and stays in the field as typed */
+	TitlePaused: { id: Schema.String },
+	/** the save a pause sent was not kept: `was` is the title it was typed over again */
+	TitleNotKept: { id: Schema.String, was: Schema.String, reason: Schema.String },
 	/** Enter in the title: a title has one line, and the description is next */
 	EnteredTitle: {},
 	OpenedPicker: { key: PickerKey },
@@ -175,6 +180,11 @@ export const typedOver = (typed: TitleTyped | undefined, words: string, held: st
 /** What a save of the title says it was; see `TitleTyped`. */
 export const titleWas = (typed: TitleTyped | undefined, held: string): string =>
 	typed?._tag === "Typing" ? typed.saw : held
+
+/** Whether a title typed would be lost to a reload: typed and not sent, or refused. */
+export const titleUnsent = (typed: TitleTyped | undefined): boolean =>
+	typed !== undefined &&
+	(typed._tag === "NotSaved" || (oneLine(typed.words) !== "" && oneLine(typed.words) !== typed.saw))
 
 /** Said while a title the board refused is still in the field. */
 export const TITLE_NOT_SAVED =
@@ -304,6 +314,19 @@ export const IssuePage = Html.component({
 					: []),
 				{ key: "Escape", message: IssuePageMessage.PressedEscape({ focus: "page" }) },
 			]),
+			// a title typed in is saved when typing pauses, not only when its field is left
+			...Object.entries($.model.typing).flatMap(([id, { title }]) =>
+				title?._tag === "Typing"
+					? [
+							saveAfterPause(`issue-title:${id}`, title.words, () =>
+								IssuePageMessage.TitlePaused({ id }),
+							),
+						]
+					: [],
+			),
+			// and a reload or a closed tab is asked about while a title typed is not kept
+			Object.values($.model.typing).some(({ title }) => titleUnsent(title)) &&
+				Subscription.make("issue-title-leave", "", () => leavePrompt),
 		],
 		update: ($, message) => {
 			const save = (_id: string, change: IssueChange) => {
@@ -322,6 +345,50 @@ export const IssuePage = Html.component({
 			const doneTyping = (id: string, key: "title") => (t: typeof $.model.typing) => {
 				const { [key]: _, ...rest } = t[id] ?? {}
 				return { ...t, [id]: rest }
+			}
+			/**
+			 * Saves the title typed, as one line, against the title it was typed over. Leaving the
+			 * field (`stay` false) shows the issue's own title again; a pause in typing (`stay` true)
+			 * keeps the words as typed, now typed over the title just sent. A title already sent, or
+			 * an empty one, sends nothing.
+			 */
+			const sendTitle = (id: string, words: string, stay: boolean) => {
+				const line = oneLine(words)
+				const typed = $.model.typing[id]?.title
+				const left = stay ? $.evolve({}) : $.evolve({ typing: doneTyping(id, "title") })
+				if (line === "" || (typed?._tag === "Typing" && line === typed.saw)) {
+					return left
+				}
+				const shown = Option.getOrUndefined(issueOf($.queries.detail))
+				if (shown === undefined) {
+					return left.evolve({ error: REFUSALS.NotFound })
+				}
+				const was = titleWas(typed, shown.title)
+				return (stay ? titled(id, { _tag: "Typing", words, saw: line }) : left)
+					.evolve({ picker: closedPicker, error: null })
+					.run(
+						EditIssue.make({
+							id: shown.id,
+							number: shown.number,
+							field: "title",
+							was,
+							to: line,
+						}).pipe(
+							Command.match({
+								onSuccess: () =>
+									IssuePageMessage.EditSettled({ request: ON_ITS_PAGE, reason: null }),
+								onFailure: (failure) =>
+									failure._tag === "Refused" && failure.tag === "Changed"
+										? IssuePageMessage.TitleOvertaken({ id, words: line })
+										: stay
+											? IssuePageMessage.TitleNotKept({ id, was, reason: failureText(failure) })
+											: IssuePageMessage.EditSettled({
+													request: ON_ITS_PAGE,
+													reason: failureText(failure),
+												}),
+							}),
+						),
+					)
 			}
 			return IssuePageMessage.match(message, {
 				Triaged: ({ move }) => {
@@ -353,40 +420,22 @@ export const IssuePage = Html.component({
 						? $.model
 						: titled(id, typedOver($.model.typing[id]?.title, title, shown.title))
 				},
-				ChangedTitle: ({ id, title }) => {
-					const line = title.replaceAll(/\s+/gu, " ").trim()
-					if (line === "") {
-						return $.evolve({ typing: doneTyping(id, "title") })
-					}
-					const shown = Option.getOrUndefined(issueOf($.queries.detail))
-					if (shown === undefined) {
-						return $.evolve({ error: REFUSALS.NotFound, typing: doneTyping(id, "title") })
-					}
-					return $.evolve({
-						picker: closedPicker,
-						error: null,
-						typing: doneTyping(id, "title"),
-					}).run(
-						EditIssue.make({
-							id: shown.id,
-							number: shown.number,
-							field: "title",
-							was: titleWas($.model.typing[id]?.title, shown.title),
-							to: line,
-						}).pipe(
-							Command.match({
-								onSuccess: () =>
-									IssuePageMessage.EditSettled({ request: ON_ITS_PAGE, reason: null }),
-								onFailure: (failure) =>
-									failure._tag === "Refused" && failure.tag === "Changed"
-										? IssuePageMessage.TitleOvertaken({ id, words: line })
-										: IssuePageMessage.EditSettled({
-												request: ON_ITS_PAGE,
-												reason: failureText(failure),
-											}),
-							}),
-						),
-					)
+				// leaving the title saves it and shows the issue's own again
+				ChangedTitle: ({ id, title }) => sendTitle(id, title, false),
+				// a pause in typing saves it too, and leaves the field as the person has it
+				// (not over someone else's newer title: leaving the field asks the board, which says so)
+				TitlePaused: ({ id }) => {
+					const typed = $.model.typing[id]?.title
+					const held = Option.getOrUndefined(issueOf($.queries.detail))?.title
+					return typed?._tag === "Typing" && held === typed.saw
+						? sendTitle(id, typed.words, true)
+						: $.model
+				},
+				TitleNotKept: ({ id, was, reason }) => {
+					const typed = $.model.typing[id]?.title
+					return (
+						typed?._tag === "Typing" ? titled(id, { ...typed, saw: was }) : $.evolve({})
+					).evolve({ error: reason })
 				},
 				// theirs is kept and shown; the words refused go back in the field, or the newer
 				// ones if the person has typed on since

@@ -46,7 +46,8 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { hostNotice } from "./AutomationsPage.ts"
-import { leavePrompt } from "./SaveAfterPause.ts"
+import { leavePrompt, saveAfterPause } from "./SaveAfterPause.ts"
+import { whenHidden } from "./WhenHidden.ts"
 import { ENDED, runsAsWords, standing, standingWords } from "./AutomationWords.ts"
 import { RunFailure, RunSteps } from "./RunSteps.ts"
 import { RunStepsUnread } from "./RunStepsUnread.ts"
@@ -451,6 +452,12 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	Done: { error: Schema.NullOr(Schema.String) },
 	Saved: { error: Schema.NullOr(Schema.String) },
 	TypedTitle: { title: Schema.String },
+	/** typing in the title paused: what is typed is saved, and stays in the field as typed */
+	TitlePaused: {},
+	/** the save a pause sent was not kept: `was` is the title it was typed over again */
+	TitleNotKept: { was: Schema.String, error: Schema.String },
+	/** the save a pause sent was kept */
+	TitleKept: {},
 	ChangedTitle: { title: Schema.String },
 	ClickedArchive: {},
 	/** a new one begun from this one's newest draft */
@@ -651,8 +658,14 @@ export const AutomationPage = Html.component({
 		address: Schema.NullOr(Schema.String),
 		/** the run whose steps are shown, if one's are */
 		steps: Schema.NullOr(Schema.String),
-		/** what is typed in its title, until it is kept; null when nothing is */
-		title: Schema.NullOr(Schema.String),
+		/**
+		 * What is typed in its title, until it is kept; null when nothing is. `saw` is the title
+		 * it was typed over: the one shown as the typing began, then each one a pause saved.
+		 */
+		// a page kept in the browser's history by an earlier build has none: nothing typed
+		naming: Schema.NullOr(Schema.Struct({ words: Schema.String, saw: Schema.String })).pipe(
+			Schema.withDecodingDefaultKey(Effect.succeed(null)),
+		),
 		/** whether archiving it is being asked about before it is done */
 		archiving: Schema.Boolean,
 		/** the state's picker, while it is open, and what is typed in it */
@@ -690,24 +703,37 @@ export const AutomationPage = Html.component({
 		leaving: null,
 		address: null,
 		steps: null,
-		title: null,
+		naming: null,
 		archiving: false,
 		picker: null,
 		press: OPEN,
 		refused: null,
 	}),
-	subscriptions: ($) => [
-		...holding($.model.press),
-		// a changed draft asks before it is left, in the app and in the browser (a reload, a closed tab)
-		...($.model.changed
-			? [
-					Router.blocked(`automation-draft:${$.props.id}`, (attempt) =>
-						AutomationPageMessage.Leaving({ attempt }),
-					),
-					Subscription.make("automation-draft-leave", $.props.id, () => leavePrompt),
-				]
-			: []),
-	],
+	subscriptions: ($) => {
+		const naming = $.model.naming
+		return [
+			...holding($.model.press),
+			// a changed draft asks before it is left, in the app and in the browser (a reload, a closed tab)
+			...($.model.changed
+				? [
+						Router.blocked(`automation-draft:${$.props.id}`, (attempt) =>
+							AutomationPageMessage.Leaving({ attempt }),
+						),
+						Subscription.make("automation-draft-leave", $.props.id, () => leavePrompt),
+					]
+				: []),
+			// a title typed in is saved when typing pauses, not only when its field is left, and at
+			// once when the page is hidden
+			naming !== null &&
+				saveAfterPause("automation-title", naming.words, () => AutomationPageMessage.TitlePaused()),
+			naming !== null && whenHidden(AutomationPageMessage.TitlePaused()),
+			// and a reload or a closed tab is asked about while it is not kept
+			naming !== null &&
+				naming.words.trim() !== "" &&
+				naming.words.trim() !== naming.saw &&
+				Subscription.make("automation-title-leave", "", () => leavePrompt),
+		]
+	},
 	update: ($, message) => {
 		const detail = Option.getOrUndefined(AsyncResult.value($.queries.detail))
 		const finished = (onDone: (error: string | null) => typeof AutomationPageMessage.Type) =>
@@ -969,18 +995,51 @@ export const AutomationPage = Html.component({
 				error === null
 					? $.evolve({ asked: IDLE, draft: CLOSED, changed: false, picked: {} })
 					: $.evolve({ asked: ended(error) }),
-			TypedTitle: ({ title }) => $.evolve({ title }),
+			TypedTitle: ({ title }) =>
+				detail === undefined
+					? $.model
+					: $.evolve({
+							naming: { words: title, saw: $.model.naming?.saw ?? detail.automation.title },
+						}),
 			ChangedTitle: ({ title }) => {
-				const was = detail?.automation.title
+				const was = $.model.naming?.saw ?? detail?.automation.title
 				const to = title.trim()
 				return was === undefined || to === "" || to === was
-					? $.evolve({ title: null })
-					: $.evolve({ title: null, asked: BUSY }).run(
+					? $.evolve({ naming: null })
+					: $.evolve({ naming: null, asked: BUSY }).run(
 							EditAutomation.make({ id: $.props.id, field: "title", was, to }).pipe(
 								finished((error) => AutomationPageMessage.Done({ error })),
 							),
 						)
 			},
+			// a pause in typing saves it too, and leaves the field as the person has it (not over
+			// someone else's newer title, nor while something else is asked: leaving the field
+			// sends it then)
+			TitlePaused: () => {
+				const naming = $.model.naming
+				if (naming === null || detail === undefined || isBusy($.model.asked)) {
+					return $.model
+				}
+				const to = naming.words.trim()
+				const was = naming.saw
+				return to === "" || to === was || detail.automation.title !== was
+					? $.model
+					: $.evolve({ naming: { ...naming, saw: to } }).run(
+							EditAutomation.make({ id: $.props.id, field: "title", was, to }).pipe(
+								Command.match({
+									onSuccess: () => AutomationPageMessage.TitleKept(),
+									onFailure: (failure: typeof Failure.Type) =>
+										AutomationPageMessage.TitleNotKept({ was, error: failureText(failure) }),
+								}),
+							),
+						)
+			},
+			TitleKept: () => $.model,
+			TitleNotKept: ({ was, error }) =>
+				$.evolve({
+					naming: (naming) => (naming === null ? null : { ...naming, saw: was }),
+					asked: ended(error),
+				}),
 			ClickedDuplicate: () =>
 				$.run(
 					Router.push(AppRoute, AppRoute.AutomationCopy({ params: { id: $.props.id } })).pipe(
@@ -1015,7 +1074,7 @@ export const AutomationPage = Html.component({
 				$.run(HtmlCommand.blur(TitleField, () => AutomationPageMessage.LeftTitle())),
 			// put back before the field is left, so leaving it keeps nothing
 			EscapedTitle: () =>
-				$.evolve({ title: null }).run(
+				$.evolve({ naming: null }).run(
 					HtmlCommand.blur(TitleField, () => AutomationPageMessage.LeftTitle()),
 				),
 			Leaving: ({ attempt }) => $.evolve({ leaving: attempt }),
@@ -1314,7 +1373,7 @@ export const AutomationPage = Html.component({
 					mine
 						? h.textarea
 								.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
-								.value(model.title ?? automation.title)
+								.value(model.naming?.words ?? automation.title)
 								.ref(TitleField)
 								.on("input", ({ value }) => AutomationPageMessage.TypedTitle({ title: value }))
 								.on("change", ({ value }) => AutomationPageMessage.ChangedTitle({ title: value }))
