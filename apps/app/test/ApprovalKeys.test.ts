@@ -1,6 +1,5 @@
 import { Effect } from "effect"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { Approval, ApprovalEvents } from "../src/ui/uicontext/components/Approval.ts"
 
@@ -28,21 +27,19 @@ const props = {
 const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 	Effect.runSync(Effect.scoped(Effect.map(start(), work)))
 const start = () => HtmlScene.make(Approval, props)
-const details = Locator.make("the card's Details", (root) =>
-	Locator.elements(root).filter((node) => node.tag === "details"),
-)
+const details = HtmlLocator.role("button", { name: "Details" })
 
 describe("an approval card's keys", () => {
 	// SEEN by a tester on live: with Details open, Deny showed an Esc keycap, and Escape denied
 	it("closes an open Details on Escape, and the approval still waits", () => {
 		scene((s) => {
-			s.click(Locator.text("Details"))
+			s.click(details)
 				.expect(details)
-				.toHaveAttribute("open", "")
+				.toHaveAttribute("aria-expanded", "true")
 				.keydown(CARD, "Escape")
 				.expectDefaultPrevented()
 				.expect(details)
-				.toHaveAttribute("open", false)
+				.toHaveAttribute("aria-expanded", "false")
 				// Deny has no key, and says none
 				.expect(DENY)
 				.toHaveAttribute("aria-keyshortcuts", false)
