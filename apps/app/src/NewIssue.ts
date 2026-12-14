@@ -121,7 +121,7 @@ export const openDraft = (draft: Draft, fresh: Writing): Draft =>
 			: draft
 
 /** Whether the dialog shows: its draft is being written or saved. */
-export const draftShown = (draft: Draft): boolean =>
+export const draftShown = (draft: Draft): draft is Writing | Saving =>
 	draft._tag === "Writing" || draft._tag === "Saving"
 
 /** The draft once the dialog's Discard is pressed: let go, and the dialog closes. */
