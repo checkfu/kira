@@ -1072,7 +1072,7 @@ export const TablePage = Html.component({
 		if (table === undefined) {
 			return Page(
 				h,
-				{ trail: [{ label: "Docs", href: docsHref() }, { label: "Table" }] },
+				{ contained: true, trail: [{ label: "Docs", href: docsHref() }, { label: "Table" }] },
 				h.div
 					.attrs(sx(styles.body))
 					.children(
@@ -1113,6 +1113,8 @@ export const TablePage = Html.component({
 		return Page(
 			h,
 			{
+				// its gutter answers the page's own width (NARROW_PAGE): the page is that container
+				contained: true,
 				trail: [
 					{ label: "Docs", href: docsHref() },
 					{
