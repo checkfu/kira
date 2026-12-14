@@ -38,6 +38,24 @@ const TheBots = Html.component({
 })
 
 describe("connected bots", () => {
+	it("lists the apps a person connected, and not a bot they made here", async () => {
+		const { layer } = world((board) => {
+			board.bots.connect(CLAUDE, "Claude", person(BEA, 2))
+			board.hosted.make(
+				{ id: CODEX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			board.hosted.made(CODEX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBots, {})
+			yield* page.expect(HtmlLocator.role("group", { name: "Claude" })).toExist()
+			yield* page.expect(HtmlLocator.role("group", { name: "Max" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Disconnect" })).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("links to a bot's memory once it has one: the doc it keeps from one session to the next", async () => {
 		const { layer } = world((board) => {
 			board.bots.connect(CLAUDE, "Claude", person(BEA, 2))

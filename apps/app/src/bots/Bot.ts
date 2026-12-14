@@ -1,4 +1,5 @@
 import type { BotChat } from "@kira/board/HostedBots"
+import { BotChoices } from "./Choices.ts"
 import { CodeModels } from "../CodeRun.ts"
 import { BOT_INSTRUCTIONS_MOST, chatLifeOf, chatWord } from "@kira/board/HostedBots"
 import { REMADE_SAID_FOR, remadeWords } from "../CodeStart.ts"
@@ -394,7 +395,7 @@ export const BotHome = Html.component({
 								bot.state === "failed"
 									? "This bot couldn't be made yet."
 									: bot.paused
-										? "This bot is paused. Turn it back on under Connected."
+										? "This bot is paused. Resume it below, under What it may do."
 										: null,
 							hints: false,
 							// files picked, pasted or dropped go ahead of the chat, for the bot to read
@@ -490,6 +491,13 @@ export const BotHome = Html.component({
 									),
 							],
 				),
+				!teammate &&
+					h.section
+						.attrs({ "aria-label": "What it may do", ...sx(styles.section) })
+						.children(
+							h.h2.attrs(sx(styles.sectionTitle)).children("What it may do"),
+							BotChoices(h, { key: `choices:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
+						),
 				!teammate &&
 					h.section.attrs({ "aria-label": "Sharing", ...sx(styles.section) }).children(
 						h.h2.attrs(sx(styles.sectionTitle)).children("Shared with teammates"),

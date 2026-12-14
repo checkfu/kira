@@ -7,7 +7,17 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Bots, DisconnectBot, GetMe, People, peopleOf, SetBot, nameOf, settledAs } from "./Kira.ts"
+import {
+	Bots,
+	DisconnectBot,
+	GetMe,
+	HostedBots,
+	People,
+	peopleOf,
+	SetBot,
+	nameOf,
+	settledAs,
+} from "./Kira.ts"
 import { text } from "./text.stylex.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
@@ -83,6 +93,7 @@ export const ConnectedBots = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
+		hosted: { query: HostedBots, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ disconnecting: null, error: null }),
@@ -106,10 +117,13 @@ export const ConnectedBots = Html.component({
 	},
 	view: (h, model) => {
 		const people = peopleOf(h.queries.people)
-		const bots: ReadonlyArray<Bot> = Option.getOrElse(
-			AsyncResult.value(h.queries.bots),
-			() => [],
-		).filter((bot) => bot.connected)
+		const made = new Set(
+			Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []).map((bot) => bot.id),
+		)
+		const bots: ReadonlyArray<Bot> = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
+			// a bot made here is not an app that signed in: its choices are on its own page, and
+			// disconnecting it here would leave it on the host with nothing able to reach it
+			.filter((bot) => bot.connected && !made.has(bot.id))
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
 		const choice = (
 			bot: Bot,
@@ -131,7 +145,7 @@ export const ConnectedBots = Html.component({
 					? h.p
 							.attrs(sx(styles.empty))
 							.children(
-								"No bots yet. Add Kira's MCP server to your bot (Settings has its address); its first call opens a page to sign in and allow it.",
+								"No apps connected yet. Add Kira's MCP server to your app (Settings has its address); its first call opens a page to sign in and allow it.",
 							)
 					: bots.map((bot) =>
 							h.div

@@ -62,6 +62,30 @@ describe("one of your bots", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN: these were only in the list of connected apps, where a bot made here does not belong
+	it("is paused and resumed, and let change things or only read, on its own page", async () => {
+		const { board, layer } = world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page.click(HtmlLocator.role("switch", { name: "Pause" }))
+			yield* page.expect(Locator.text("Max is paused: it answers no chat")).toExist()
+			assert.strictEqual(board.bots.get(MAX)?.paused, true)
+			yield* page.click(HtmlLocator.role("switch", { name: "Pause" }))
+			yield* page.expect(Locator.text("Max is paused: it answers no chat")).toBeAbsent()
+			assert.strictEqual(board.bots.get(MAX)?.paused, false)
+			yield* page.click(HtmlLocator.role("switch", { name: "Let it change things" }))
+			yield* page.expect(Locator.text("Max may only read")).toExist()
+			assert.strictEqual(board.bots.get(MAX)?.mayWrite, false)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("lists its chats, each a link saying how it stands and when it last moved", async () => {
 		const { layer } = world((made) => {
 			made.hosted.make(
