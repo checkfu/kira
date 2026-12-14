@@ -32,6 +32,24 @@ const memory = (): Sql => {
 	}
 }
 
+/** A store that cannot mark a machine seen while `failing.on`: a passing fault, not a refusal. */
+const failingMemory = () => {
+	const sql = memory()
+	const failing = { on: false }
+	return {
+		failing,
+		sql: {
+			...sql,
+			run: (query, ...binds) => {
+				if (failing.on && query.startsWith("UPDATE machines SET last_seen_at")) {
+					throw new Error("disk is busy")
+				}
+				sql.run(query, ...binds)
+			},
+		} satisfies Sql,
+	}
+}
+
 /** A bucket held in memory: what is kept under each key, and whether it answers at all. */
 const bucketOf = () => {
 	const kept = new Map<string, string>()
@@ -93,6 +111,19 @@ describe("the gates in front of a machine", () => {
 		assert.isFalse(gate.admit(MINI, BEN, "Ben's now", 6))
 		board.machines.revoke(MINI, person(ADA, 7))
 		assert.isFalse(gate.admit(MINI, ADA, "Studio Mac mini", 8))
+	})
+
+	it("a fault while admitting is no sign-out: it is thrown, and the machine stays connected", () => {
+		const { sql, failing } = failingMemory()
+		const board = makeBoard(sql)
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		const gate = makeMachineRoutes<string, never, never>(board, bucketOf().bucket)
+		assert.isTrue(gate.admit(MINI, ADA, "Studio Mac mini", 5))
+		failing.on = true
+		assert.throws(() => gate.admit(MINI, ADA, "Studio Mac mini", 6), /disk is busy/u)
+		// the fault passed: it was never revoked, and no refusal was made of it
+		failing.on = false
+		assert.isTrue(gate.admit(MINI, ADA, "Studio Mac mini", 7))
 	})
 
 	it("answers where a session's terminal is: its owner steers, another member watches", () => {
