@@ -2531,7 +2531,7 @@ describe("a design file's page", () => {
 			// each add is a + at the end of its section's heading, named for those who cannot see it,
 			// not a row of its own words under an empty section
 			for (const [section, name] of [
-				["Tokens", "New color token"],
+				["Color tokens", "New color token"],
 				["Text styles", "New text style"],
 			] as const) {
 				yield* page

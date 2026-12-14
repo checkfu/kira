@@ -364,11 +364,11 @@ export const Inspector = <M>(
 	const { layer, to, locked } = options
 	// the file's color tokens: made, changed and deleted here, with a layer selected or none, so a
 	// token can be made at the moment a layer wants one
-	const tokens = h.section.attrs({ "aria-label": "Tokens", ...sx(styles.group) }).children(
+	const tokens = h.section.attrs({ "aria-label": "Color tokens", ...sx(styles.group) }).children(
 		h.div
 			.attrs(sx(styles.headed))
 			.children(
-				h.h3.attrs(sx(styles.heading)).children("Tokens"),
+				h.h3.attrs(sx(styles.heading)).children("Color tokens"),
 				!locked &&
 					Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
 						.attrs({ "aria-label": "New color token", title: "New color token" })
