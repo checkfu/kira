@@ -390,10 +390,18 @@ const directGroup = <M>(
 										.attrs({
 											type: "button",
 											"aria-pressed": chosen.includes(person.email) ? "true" : "false",
+											title: chosen.length > 0 ? undefined : "Shift-click to add to a group",
 											disabled: given.busy ? "" : undefined,
 											...sx(sidebar.link, styles.pickRow),
 										})
-										.on("click", ChatSidebarMessage.ToggledPerson({ email: person.email }))
+										// one person is one press: their conversation opens. Shift or Cmd (Ctrl) adds
+										// them to a group instead, and once one is chosen every press adds or takes out,
+										// opened with Message … below
+										.on("click", ({ shift, ctrl, meta }) =>
+											shift || ctrl || meta || chosen.length > 0
+												? ChatSidebarMessage.ToggledPerson({ email: person.email })
+												: ChatSidebarMessage.Opened({ first: person.email }),
+										)
 										.children(
 											h.span
 												.attrs({ "aria-hidden": "true", ...sx(styles.mark) })

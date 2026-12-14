@@ -249,13 +249,11 @@ describe("direct conversations in Chat's sidebar", () => {
 			yield* page.expect(Locator.inside(offered, HtmlLocator.role("button"))).toHaveCount(2)
 			yield* page.type(who, "sa")
 			yield* page.expect(Locator.inside(offered, HtmlLocator.role("button"))).toHaveCount(1)
-			// a person is chosen with a press; the button under them opens it
+			// SEEN: a press only ticked the person, the conversation waited behind a second button,
+			// and the words typed meanwhile went to the channel still open. One press opens it.
 			yield* page.click(HtmlLocator.role("button", { name: "Sam" }))
-			yield* page
-				.expect(HtmlLocator.role("button", { name: "Sam" }))
-				.toHaveAttribute("aria-pressed", "true")
-			yield* page.click(HtmlLocator.role("button", { name: "Message Sam" }))
 			yield* TestHost.settle
+			yield* page.expect(who).toBeAbsent()
 			const opened = yield* Router.currentRoute(AppRoute)
 			assert.strictEqual(opened._tag, "Channel")
 			assert.deepStrictEqual(opened._tag === "Channel" ? opened.params.id : null, OURS)
@@ -294,7 +292,8 @@ describe("New message's open button", () => {
 			const nobody = HtmlLocator.role("button", { name: "Choose who to write to" })
 			yield* page.expect(nobody).toHaveAttributes({ "data-look": "quiet", disabled: /^/u })
 			yield* page.expect(Locator.text("To talk to a bot, open Bots.")).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Cy" }))
+			// chosen for a group with Shift: the press alone would open the conversation
+			yield* page.fire(HtmlLocator.role("button", { name: "Cy" }), "click", { shift: true })
 			yield* page
 				.expect(HtmlLocator.role("button", { name: "Message Cy" }))
 				.toHaveAttributes({ "data-look": "filled", disabled: false })
@@ -531,7 +530,11 @@ describe("a group conversation", () => {
 			const open = HtmlLocator.role("button", { name: /^(Message|Choose)/u })
 			// nobody chosen yet: nothing to open
 			yield* page.expect(open).toHaveAttribute("disabled", "")
-			yield* page.click(HtmlLocator.role("button", { name: "Sam" }))
+			// Shift adds the first to a group without opening; once one is chosen, a press adds
+			yield* page.fire(HtmlLocator.role("button", { name: "Sam" }), "click", { shift: true })
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Sam" }))
+				.toHaveAttribute("aria-pressed", "true")
 			yield* page.click(HtmlLocator.role("button", { name: "Cy" }))
 			// a press again takes them out; and back in
 			yield* page.click(HtmlLocator.role("button", { name: "Cy" }))
@@ -557,7 +560,7 @@ describe("a group conversation", () => {
 				.toHaveAttribute("href", `/chat/${id}`)
 			// the same set again opens the same conversation
 			yield* page.click(HtmlLocator.role("button", { name: "New message" }))
-			yield* page.click(HtmlLocator.role("button", { name: "Cy" }))
+			yield* page.fire(HtmlLocator.role("button", { name: "Cy" }), "click", { shift: true })
 			yield* page.click(HtmlLocator.role("button", { name: "Sam" }))
 			yield* page.click(open)
 			yield* TestHost.settle
@@ -587,7 +590,7 @@ describe("a group conversation", () => {
 			for (const each of others.slice(0, DIRECT_MOST - 1)) {
 				yield* page.expect(full).toBeAbsent()
 				yield* page.type(who, each.name)
-				yield* page.click(HtmlLocator.role("button", { name: each.name }))
+				yield* page.fire(HtmlLocator.role("button", { name: each.name }), "click", { shift: true })
 			}
 			const chosen = `Message ${others
 				.slice(0, DIRECT_MOST - 1)
