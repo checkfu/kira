@@ -1824,6 +1824,26 @@ describe("a design file's page", () => {
 		assert.isUndefined(read(board).find((each) => each.id === "card")?.styles["width"])
 	})
 
+	// The same by the field: a Height typed under the layer's least height changed nothing drawn.
+	it("types a size past the layer's own least size: the least size goes with it", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Min and max sizes" }))
+			yield* page.change(HtmlLocator.label("Min height"), "300")
+			yield* TestHost.settle
+			yield* page.change(
+				Locator.inside(HtmlLocator.role("region", { name: "Size" }), HtmlLocator.label("Height")),
+				"200",
+			)
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const card = read(board).find((each) => each.id === "card")?.styles
+		assert.strictEqual(card?.["height"], "200px")
+		assert.strictEqual(card?.["min-height"], "200px")
+	})
+
 	it("drags a side past the layer's own least size: the least size goes with it", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

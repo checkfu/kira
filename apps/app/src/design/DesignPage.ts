@@ -1746,6 +1746,24 @@ const DesignPageMade = Html.component({
 							}
 						}),
 					),
+					// a width or a height typed past the layer's own least or most size takes it along,
+					// as one dragged does: see draggedSize
+					...picked.flatMap((id) => {
+						const [prop] = props
+						const to = /^(\d+(?:\.\d+)?)px$/u.exec(withUnit(prop ?? "", value))?.[1]
+						if (props.length !== 1 || (prop !== "width" && prop !== "height") || to === undefined) {
+							return []
+						}
+						const styles = layers.find((each) => each.id === id)?.styles ?? {}
+						const size = Number(to)
+						return Object.entries(
+							draggedSize(styles, prop === "width" ? size : null, prop === "height" ? size : null),
+						).flatMap(([limit, moved]) =>
+							limit === prop
+								? []
+								: [{ _tag: "SetStyle" as const, layer: id, prop: limit, value: moved }],
+						)
+					}),
 					// a border given a width or a color and no style is drawn: solid, as a stroke is
 					...(value === ""
 						? []
