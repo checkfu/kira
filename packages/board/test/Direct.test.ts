@@ -64,6 +64,8 @@ const world = () => {
 	)
 	board.files.attach("file1", "message", "said1", person(ADA, 8), "f1")
 	board.emoji.set("said1", "👍", true, person(BOB, 9))
+	// bob has read the thread under said1: a mark of his, on a message of a conversation cy is not in
+	board.channels.threadSeen("said1", person(BOB, 10))
 	return { sql, board }
 }
 
@@ -422,6 +424,16 @@ describe("direct conversations", () => {
 			"the history a person's own backup holds",
 			(board) =>
 				(board.backup(CY).tables["changes"] ?? []).filter((line) => line["type"] !== "person"),
+		],
+		[
+			"everything a person's own backup holds",
+			(board) => {
+				const { tables } = board.backup(CY)
+				return {
+					...tables,
+					changes: (tables["changes"] ?? []).filter((line) => line["type"] !== "person"),
+				}
+			},
 		],
 	]
 	for (const [name, read] of OTHER_READS) {
