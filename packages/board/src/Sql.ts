@@ -24,6 +24,13 @@ export const stored = (value: Value): Bind => (typeof value === "boolean" ? (val
 export const Flag = Schema.Literals([0, 1])
 
 /** Reads rows, each checked against what the caller expects of it. */
+/**
+ * The most terms one compound SELECT may have (its UNION / UNION ALL parts, a multi-row VALUES
+ * list's rows): the Durable Object's SQLite allows five, far fewer than the in-memory database
+ * the tests run on, which never says so. Board reads are written against this.
+ */
+export const MAX_COMPOUND_TERMS = 5
+
 export const rows = <A>(
 	sql: Sql,
 	row: Schema.Codec<A, unknown>,
