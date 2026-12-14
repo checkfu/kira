@@ -149,6 +149,23 @@ export const OPEN: Shelf = { _tag: "Open" }
 export const toggledShelf = (shelf: Shelf): Shelf => (shelf._tag === "Shut" ? OPEN : SHUT)
 
 /**
+ * A shelf as it shows: as its person last set it, or, until they do, open while one of its pages
+ * is the one open and shut otherwise.
+ */
+export const shelfShown = (set: Shelf | null, holdsCurrent: boolean): Shelf =>
+	set ?? (holdsCurrent ? OPEN : SHUT)
+
+/** A row of a shelf: a page, with what stands where a row has its icon. */
+export interface ShelfRow<M, R = never> {
+	readonly id: string
+	readonly title: string
+	readonly href: string
+	readonly current: boolean
+	/** what stands where a row has its icon */
+	readonly mark: View.Input<M, R>
+}
+
+/**
  * The archived list at a sidebar's foot, there only while something is archived: its name is the
  * button that folds it, and while open each row opens the thing's page, which offers Restore.
  */
@@ -158,22 +175,30 @@ export const archivedShelf = <M, R = never>(
 		readonly shelf: Shelf
 		/** what pressing its name sends: the shelf the other way */
 		readonly onToggle: M
-		readonly rows: ReadonlyArray<{
-			readonly id: string
-			readonly title: string
-			readonly href: string
-			readonly current: boolean
-			/** what stands where a row has its icon */
-			readonly mark: View.Input<M, R>
-		}>
+		readonly rows: ReadonlyArray<ShelfRow<M, R>>
+	},
+) => sidebarShelf(h, { ...given, name: "Archived" })
+
+/**
+ * A named group of rows at a sidebar's foot that folds away: its name is the button that folds
+ * it, and there is nothing to show while it has no rows.
+ */
+export const sidebarShelf = <M, R = never>(
+	h: Html.H<M>,
+	given: {
+		readonly name: string
+		readonly shelf: Shelf
+		/** what pressing its name sends: the shelf the other way */
+		readonly onToggle: M
+		readonly rows: ReadonlyArray<ShelfRow<M, R>>
 	},
 ) => {
 	const open = given.shelf._tag === "Open"
 	return (
 		given.rows.length > 0 &&
 		h.section
-			.key("archived")
-			.attrs({ "aria-label": "Archived", ...sx(sidebar.group) })
+			.key(given.name)
+			.attrs({ "aria-label": given.name, ...sx(sidebar.group) })
 			.children(
 				h.h3.attrs(sx(sidebar.headingWords)).children(
 					h.button
@@ -184,7 +209,7 @@ export const archivedShelf = <M, R = never>(
 						})
 						.on("click", given.onToggle)
 						.children(
-							"Archived",
+							given.name,
 							h.span
 								.attrs(sx(shelfStyles.chevron, !open && shelfStyles.folded))
 								.children(FrameIcon(h, "chevronDown", 14)),

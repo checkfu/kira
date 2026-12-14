@@ -1,7 +1,7 @@
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { isOver } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
@@ -27,7 +27,15 @@ import {
 	errorsHref,
 } from "./routes.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
-import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
+import {
+	Shelf,
+	shelfShown,
+	sidebarHeading,
+	sidebarIcon,
+	sidebarLink,
+	sidebarShelf,
+	toggledShelf,
+} from "./Sidebar.ts"
 import { text } from "./text.stylex.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -66,6 +74,8 @@ const CodeSidebarMessage = UiSchema.TaggedEnum({
 	Archived: { reason: Schema.NullOr(Schema.String) },
 	Navigated: {},
 	ChangedDisplay: { display: WorkspaceDisplay },
+	/** Operator's name pressed: its pages shown, or folded away */
+	ToggledOperator: {},
 })
 
 export const CodeSidebar = Html.component({
@@ -88,6 +98,11 @@ export const CodeSidebar = Html.component({
 		error: Schema.NullOr(Schema.String),
 		/** whose sessions show, and whether working ones fold: the Display menu's */
 		display: WorkspaceDisplay,
+		/**
+		 * Operator as its person last set it: null until they press it. A sidebar kept in the
+		 * browser's history by an earlier build has none: as if never pressed
+		 */
+		operator: Schema.NullOr(Shelf).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	message: CodeSidebarMessage,
 	queries: {
@@ -101,11 +116,22 @@ export const CodeSidebar = Html.component({
 		reviews: { query: CodeReviews, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ collapsed: [], error: null, display: { ...DISPLAY, whose: "everyone" } }),
+	init: () => ({
+		collapsed: [],
+		error: null,
+		display: { ...DISPLAY, whose: "everyone" },
+		operator: null,
+	}),
 	update: ($, message) => {
 		const go = (route: typeof AppRoute.Type) =>
 			Router.push(AppRoute, route).pipe(Command.as(CodeSidebarMessage.Navigated()))
 		return CodeSidebarMessage.match(message, {
+			ToggledOperator: () =>
+				$.evolve({
+					operator: toggledShelf(
+						shelfShown($.model.operator, $.props.errors === true || $.props.deploys === true),
+					),
+				}),
 			ToggledGroup: ({ group, collapsed: asked }) => {
 				// the Ended group is closed until opened: listed, it is open
 				const collapsed = group === ENDED ? !asked : asked
@@ -254,18 +280,6 @@ export const CodeSidebar = Html.component({
 				icon: "terminal",
 				label: "Machines",
 			}),
-			sidebarLink(h, {
-				href: errorsHref(),
-				current: h.props.errors === true,
-				icon: "alert",
-				label: "Errors",
-			}),
-			sidebarLink(h, {
-				href: deploysHref(),
-				current: h.props.deploys === true,
-				icon: "upload",
-				label: "Deploys",
-			}),
 			model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
 			groups.length === 0 &&
 				AsyncResult.isSuccess(h.queries.sessions) &&
@@ -288,6 +302,28 @@ export const CodeSidebar = Html.component({
 					RequestedToggleGroup: ({ group, collapsed }) =>
 						CodeSidebarMessage.ToggledGroup({ group, collapsed }),
 				}),
+			}),
+			// what the workspace's operator reads, not every member: folded until wanted
+			sidebarShelf(h, {
+				name: "Operator",
+				shelf: shelfShown(model.operator, h.props.errors === true || h.props.deploys === true),
+				onToggle: CodeSidebarMessage.ToggledOperator(),
+				rows: [
+					{
+						id: "errors",
+						title: "Errors",
+						href: errorsHref(),
+						current: h.props.errors === true,
+						mark: sidebarIcon(h, "alert"),
+					},
+					{
+						id: "deploys",
+						title: "Deploys",
+						href: deploysHref(),
+						current: h.props.deploys === true,
+						mark: sidebarIcon(h, "upload"),
+					},
+				],
 			}),
 		)
 	},
