@@ -1,3 +1,4 @@
+import { whenHidden } from "../WhenHidden.ts"
 import {
 	anchors,
 	alsoOf,
@@ -491,6 +492,12 @@ const DesignPageMade = Html.component({
 		$.model.mode._tag === "Typing" &&
 			$.model.mode.words !== undefined &&
 			typingPaused($.model.mode.layer, $.model.mode.words),
+		// and at once when the page hides, which may be the last the page knows of: as a pause keeps them
+		$.model.mode._tag === "Typing" &&
+			$.model.mode.words !== undefined &&
+			whenHidden(
+				DesignPageMessage.TypingPaused({ layer: $.model.mode.layer, words: $.model.mode.words }),
+			),
 		Subscription.make("points", $.props.id, () =>
 			Stream.unwrap(
 				Effect.map(Effect.service(Presence), (presence) => presence.points($.props.id)),
