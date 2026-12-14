@@ -3689,6 +3689,38 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN: the bar and the header drew some of their buttons only with a layer picked, so the
+	// rest slid sideways under the pointer and a click meant for one tool landed on another
+	it("keeps every tool and header action in its place, off while it does not apply", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const actions = HtmlLocator.role("button", { name: "Layer actions" })
+			const copy = HtmlLocator.role("button", { name: "Copy HTML" })
+			// nothing picked: there, and off
+			yield* page.expect(actions).toBeDisabled()
+			yield* page.expect(copy).toBeDisabled()
+			yield* page.expect(HtmlLocator.label("Add a picture")).toBeDisabled()
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			// picked: they answer
+			yield* page.click(actions)
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Duplicate" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: a layer added to a frame went to the end of its stack, and nothing said why
+	it("says how a layer is placed freely when one is added to a frame", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const hint = Locator.text("This frame stacks its layers")
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.expect(hint).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
+			yield* page.expect(hint).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// What a stranger cannot guess: said on the screen where it happens.
 	it("says how a layer is placed freely when one carried in a stacking frame goes nowhere", async () => {
 		const { layer } = seeded()

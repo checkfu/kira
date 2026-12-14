@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import { text } from "../text.stylex.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, state } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // How a design's page is laid out: its bars, its sides and the foot of its canvas.
 
@@ -10,6 +10,8 @@ const NARROW = "@media (max-width: 639px)"
 export const styles = stylex.create({
 	root: { display: "flex", minHeight: 0, flex: 1, height: "100%", position: "relative" },
 	picker: { cursor: "pointer" },
+	// the picture tool with no layer to put one in: in its place, and plainly off
+	pickerOff: { cursor: "not-allowed", opacity: state.disabled },
 	// what only a phone says, and what only a wider screen offers
 	phoneOnly: { display: { default: "none", [NARROW]: "block" } },
 	wideOnly: { display: { default: "contents", [NARROW]: "none" } },
@@ -46,10 +48,12 @@ export const styles = stylex.create({
 	// there is room, and on a phone above it, as wide as the canvas
 	hint: {
 		position: "absolute",
-		insetBlockEnd: { default: 12, [NARROW]: 72 },
+		// above the tools, which float in the middle of the canvas's foot: beside them a line
+		// of any length ran under the bar and was cut off
+		insetBlockEnd: { default: 64, [NARROW]: 72 },
 		insetInlineStart: 12,
 		insetInlineEnd: { default: "auto", [NARROW]: 12 },
-		maxWidth: { default: "calc(100% - 248px)", [NARROW]: "none" },
+		maxWidth: { default: "calc(100% - 24px)", [NARROW]: "none" },
 		margin: 0,
 		paddingBlock: 6,
 		paddingInline: 10,

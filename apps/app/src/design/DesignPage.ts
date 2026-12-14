@@ -639,7 +639,9 @@ const DesignPageMade = Html.component({
 					content: start.content,
 					styles: start.styles,
 				},
-			]).evolve({ selected: fresh, made, ...writing(start.kind, fresh) })
+				// SEEN: a layer added to a frame went to the end of its stack, not where the person
+				// was looking, and nothing said why: said as it lands
+			]).evolve({ selected: fresh, made, stacked: true, ...writing(start.kind, fresh) })
 		}
 		// an edit sent, and its answer: refused or not, and the layers it added, if any
 		const editing = (changes: ReadonlyArray<Change>, asked: ReadonlyArray<string>) =>
@@ -2500,97 +2502,103 @@ const DesignPageMade = Html.component({
 				add("text", "Add text", "text", "t"),
 				add("box", "Add rectangle", "rect", "r"),
 				add("ellipse", "Add ellipse", "ellipse", "o"),
-				selected !== undefined &&
-					h.label
-						.key("image")
-						.attrs({ title: "Add a picture", ...sx(chrome.icon, styles.picker) })
-						.children(
-							h.input
-								.key("image")
-								.attrs({
-									type: "file",
-									accept: "image/*",
-									"aria-label": "Add a picture",
-									...sx(visuallyHidden),
-								})
-								.value("")
-								.on("change", ({ files }) => {
-									const [file] = files
-									return file === undefined
-										? undefined
-										: DesignPageMessage.PickedImage({
-												name: file.name,
-												type: file.type,
-												uri: URL.createObjectURL(file),
-											})
-								}),
-							Icon(h, "image"),
-						),
+				// SEEN: the bar drew these two only with a layer picked, so every tool slid sideways
+				// under the pointer when one was. Each tool keeps its place: with nothing picked these
+				// are off, and say why
+				h.label
+					.key("image")
+					.attrs({
+						title: selected === undefined ? "Pick a frame to add a picture to it" : "Add a picture",
+						...sx(chrome.icon, selected === undefined ? styles.pickerOff : styles.picker),
+					})
+					.children(
+						h.input
+							.key("image")
+							.attrs({
+								type: "file",
+								accept: "image/*",
+								"aria-label": "Add a picture",
+								...sx(visuallyHidden),
+							})
+							.disabled(selected === undefined)
+							.value("")
+							.on("change", ({ files }) => {
+								const [file] = files
+								return file === undefined
+									? undefined
+									: DesignPageMessage.PickedImage({
+											name: file.name,
+											type: file.type,
+											uri: URL.createObjectURL(file),
+										})
+							}),
+						Icon(h, "image"),
+					),
 				// what is done to the selected layer: copied, put forward or back, saved as a picture
-				selected !== undefined && toolSeparator(h, "layer"),
-				selected !== undefined &&
-					Menu(h, {
-						key: "layer-actions",
-						props: {
-							label: "Layer actions",
-							iconOnly: true,
-							emphasis: "ghost",
-							size: "sm",
-							align: "end",
-							entries: [
-								...(locked
-									? []
-									: [
-											{
-												_tag: "Item" as const,
-												value: "duplicate",
-												label: "Duplicate",
-												shortcut: "mod+d",
-											},
-											{
-												_tag: "Item" as const,
-												value: "forward",
-												label: "Bring forward",
-												shortcut: "]",
-											},
-											{
-												_tag: "Item" as const,
-												value: "back",
-												label: "Send back",
-												shortcut: "[",
-											},
-											{ _tag: "Separator" as const },
-										]),
-								{ _tag: "Item" as const, value: "react", label: "Copy as React" },
-								{
-									_tag: "Item" as const,
-									value: "copy-png",
-									label: "Copy as PNG",
-									disabled: model.box === null,
-								},
-								...SAVES.map(({ value, label }) => ({
-									_tag: "Item" as const,
-									value,
-									label,
-									disabled: model.box === null,
-								})),
-							],
-						},
-						onEmit: only({
-							RequestedPick: ({ value }) =>
-								value === "duplicate"
-									? DesignPageMessage.ClickedDuplicate()
-									: value === "react"
-										? DesignPageMessage.ClickedCopyReact()
-										: value === "copy-png"
-											? DesignPageMessage.ClickedCopyPng()
-											: value === "forward" || value === "back"
-												? DesignPageMessage.ClickedOrder({
-														direction: value === "forward" ? 1 : -1,
-													})
-												: exportOf(value),
-						}),
+				toolSeparator(h, "layer"),
+				Menu(h, {
+					key: "layer-actions",
+					props: {
+						label: "Layer actions",
+						disabled: selected === undefined,
+						iconOnly: true,
+						emphasis: "ghost",
+						size: "sm",
+						align: "end",
+						entries: [
+							...(locked
+								? []
+								: [
+										{
+											_tag: "Item" as const,
+											value: "duplicate",
+											label: "Duplicate",
+											shortcut: "mod+d",
+										},
+										{
+											_tag: "Item" as const,
+											value: "forward",
+											label: "Bring forward",
+											shortcut: "]",
+										},
+										{
+											_tag: "Item" as const,
+											value: "back",
+											label: "Send back",
+											shortcut: "[",
+										},
+										{ _tag: "Separator" as const },
+									]),
+							{ _tag: "Item" as const, value: "react", label: "Copy as React" },
+							{
+								_tag: "Item" as const,
+								value: "copy-png",
+								label: "Copy as PNG",
+								disabled: model.box === null,
+							},
+							...SAVES.map(({ value, label }) => ({
+								_tag: "Item" as const,
+								value,
+								label,
+								disabled: model.box === null,
+							})),
+						],
+					},
+					onEmit: only({
+						RequestedPick: ({ value }) =>
+							value === "duplicate"
+								? DesignPageMessage.ClickedDuplicate()
+								: value === "react"
+									? DesignPageMessage.ClickedCopyReact()
+									: value === "copy-png"
+										? DesignPageMessage.ClickedCopyPng()
+										: value === "forward" || value === "back"
+											? DesignPageMessage.ClickedOrder({
+													direction: value === "forward" ? 1 : -1,
+												})
+											: exportOf(value),
 					}),
+				}),
 			])
 
 		return Page(
@@ -2634,27 +2642,40 @@ const DesignPageMade = Html.component({
 							},
 							onEmit: ({ value }) => exportOf(value),
 						}),
-					tops.length > 0 &&
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ title: "Show the frames of this page one at a time" })
-							.on("click", DesignPageMessage.ClickedPresent())
-							.children("Present"),
+					// the header's actions keep their places too: one that does not apply is off, and
+					// its title says what it waits for
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.attrs({
+							title:
+								tops.length > 0
+									? "Show the frames of this page one at a time"
+									: "Add a frame to present it",
+						})
+						.disabled(tops.length === 0)
+						.on("click", DesignPageMessage.ClickedPresent())
+						.children("Present"),
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
 						.on("click", DesignPageMessage.ClickedComments())
 						.children(commented.length > 0 ? `Comments ${commented.length}` : "Comments"),
 					// the selected layer's HTML to copy. Not on a phone: it ran over the file's name
-					selected !== undefined &&
-						h.span
-							.key("layer-tools")
-							.attrs(sx(styles.layerTools))
-							.children(
-								// one weight with File, Present and Comments beside it
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.key("copy-html")
-									.on("click", DesignPageMessage.ClickedCopyHtml())
-									.children("Copy HTML"),
-							),
+					h.span
+						.key("layer-tools")
+						.attrs(sx(styles.layerTools))
+						.children(
+							// one weight with File, Present and Comments beside it
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.key("copy-html")
+								.attrs({
+									title:
+										selected === undefined
+											? "Pick a layer to copy its HTML"
+											: "Copy the picked layer's HTML",
+								})
+								.disabled(selected === undefined)
+								.on("click", DesignPageMessage.ClickedCopyHtml())
+								.children("Copy HTML"),
+						),
 				],
 			},
 			// no canvas to draw: said in words, in place of panels and a stage nobody could use
