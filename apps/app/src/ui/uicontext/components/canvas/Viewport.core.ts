@@ -1349,7 +1349,11 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			if (!edit) return none
 			// layers from outside a canvas (an SVG) land in the middle of what's in view
 			const at = message.x !== undefined && message.y !== undefined ? world(message.x, message.y) : { x: view.x + view.w / 2, y: view.y + view.h / 2 }
-			const shapes = message.outside === true ? centeredOn(message.shapes, at) : message.shapes
+			// layers copied on a canvas keep their place, unless that place is out of view here (copied
+			// on another board, or this one has moved on): then they land in the middle too, in sight
+			const pasted = new Set(message.shapes.map((s) => s.id))
+			const area = union(message.shapes.filter((s) => !pasted.has(s.parent ?? "")).map((s) => box(s.x, s.y, s.w, s.h)))
+			const shapes = message.outside === true || (area !== null && !intersects(area, view)) ? centeredOn(message.shapes, at) : message.shapes
 			return { model: m, events: [CanvasViewportEvents.RequestedPaste({ shapes, ...(message.source !== undefined && { source: message.source }) })] }
 		}
 		case "PastedText": {
