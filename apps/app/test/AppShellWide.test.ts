@@ -5,6 +5,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { describe, expect, it } from "vitest"
 import { Page } from "../src/ui/uicontext/components/AppFrame.ts"
 import { AppShell, HearFrameButtons } from "../src/ui/uicontext/components/AppShell.ts"
+import { iconPaths } from "../src/ui/uicontext/components/icons/paths.ts"
 import { world } from "./world.ts"
 
 // A page that is a canvas has the width: the sidebar steps aside while it shows, comes back when
@@ -56,6 +57,24 @@ describe("a wide page in the frame", () => {
 			page.root.setProps({ wide: "design-b" })
 			yield* TestHost.settle
 			yield* page.expect(hide).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: a phone's top bar drew the wide frame's panel mark on the button that opens its menu
+	it("draws the sidebar's button with the menu's three lines for a phone, from the icon set", async () => {
+		const { layer } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Frame, { wide: "design-a" })
+			const button = page.root.get(showOnRail)
+			// both marks are drawn: the shell's width picks one, by a container query the host cannot run
+			const glyphs = Locator.elements(button).flatMap((node) =>
+				node.tag === "svg" ? [node.attrs?.["data-glyph"]] : [],
+			)
+			expect(glyphs).toEqual(["panel", "menu"])
+			const lines = Locator.elements(button).find(
+				(node) => node.tag === "path" && node.attrs?.["d"] === iconPaths.menu,
+			)
+			expect(lines).toBeDefined()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

@@ -49,6 +49,8 @@ export const iconPaths = {
 	back: "M15 18l-6-6 6-6",
 	forward: "M9 18l6-6-6-6",
 	panel: "M3 4h18v16H3zM15 4v16",
+	/** three lines: the menu a phone opens its navigation from */
+	menu: "M4 6h16M4 12h16M4 18h16",
 	flag: "M5 21V4m0 0h11l-2 4 2 4H5",
 	more: "M4 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0Zm7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0Zm7 0a1 1 0 1 0 2 0 1 1 0 1 0-2 0Z",
 	chevronDown: "m6 9 6 6 6-6",
