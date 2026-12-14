@@ -185,6 +185,9 @@ import {
  * A sheet over the canvas ended (the pen's, a path's points): the caret it had goes back to the
  * canvas, whose keys (Enter, Backspace, the arrows) are heard only while it has it.
  */
+/** How long the stacking hint is on screen when nothing puts it away sooner. */
+const HINT_STAYS = "6 seconds"
+
 /** The stacking hint after the next press: no longer said, and remembered as said. */
 const hintRested = (stacking: "saying" | "said" | undefined) =>
 	stacking === undefined ? {} : { stacking: "said" as const }
@@ -501,6 +504,13 @@ const DesignPageMade = Html.component({
 		$.model.mode._tag === "Typing" &&
 			$.model.mode.words !== undefined &&
 			typingPaused($.model.mode.layer, $.model.mode.words),
+		// SEEN: the stacking hint stayed for good, over the foot of a low frame. Said, it goes
+		$.model.stacking === "saying" &&
+			Subscription.make("stacking-said", $.model.selected ?? "", () =>
+				Stream.fromEffect(Effect.sleep(HINT_STAYS)).pipe(
+					Stream.map(() => DesignPageMessage.HintSaid()),
+				),
+			),
 		// and at once when the page hides, which may be the last the page knows of: as a pause keeps them
 		$.model.mode._tag === "Typing" &&
 			$.model.mode.words !== undefined &&
@@ -603,7 +613,11 @@ const DesignPageMade = Html.component({
 				: {}
 		const addLayer = (
 			kind: typeof Kind.Type,
-			drawn?: { readonly box: Box; readonly over: string | null },
+			drawn?: {
+				readonly box: Box
+				readonly over: string | null
+				readonly homes?: ReadonlyArray<{ layer: string; x: number; y: number }> | undefined
+			},
 			// what else the page holds once it is added: the tool put down
 			also: { readonly mode?: Mode; readonly marquee?: null } = {},
 		) => {
@@ -706,6 +720,18 @@ const DesignPageMade = Html.component({
 			}
 			const start = STARTS[kind]
 			const fresh = `added-${minted}-${start.kind}`
+			// SEEN by a new person: a shape dragged out over a frame joined the end of its stack, not
+			// where it was dragged. The person said where: it is placed there by its offsets, from
+			// the frame's corner, and the frame is made the origin of them
+			const home = drawn?.homes?.find((each) => each.layer === frame)
+			const within =
+				drawn === undefined || home === undefined
+					? {}
+					: {
+							position: "absolute",
+							left: `${Math.round((drawn.box.x - home.x) / zoom - (dragged ? 0 : SHAPE_HALF.x))}px`,
+							top: `${Math.round((drawn.box.y - home.y) / zoom - (dragged ? 0 : SHAPE_HALF.y))}px`,
+						}
 			return adding([
 				{
 					_tag: "AddLayer",
@@ -715,14 +741,17 @@ const DesignPageMade = Html.component({
 					place: placeBetween(inside(frame).at(-1)?.place ?? "", null),
 					...(start.name === "" ? {} : { name: start.name }),
 					content: start.content,
-					styles: { ...start.styles, ...size(start.styles) },
+					styles: { ...start.styles, ...size(start.styles), ...within },
 				},
+				...(home === undefined
+					? []
+					: anchors([...planned, { id: fresh, parent: frame, styles: {} }], [fresh])),
 				// SEEN: a layer added to a frame went to the end of its stack, not where the person
 				// was looking, and nothing said why: said as it lands
 			]).evolve({
 				selected: fresh,
 				made,
-				stacking: $.model.stacking ?? "saying",
+				...(home === undefined ? { stacking: $.model.stacking ?? "saying" } : {}),
 				...writing(start.kind, fresh),
 				...also,
 			})
@@ -730,9 +759,19 @@ const DesignPageMade = Html.component({
 		// A tool pressed. A text is added at once and written in. A shape's tool is taken in hand,
 		// to be dragged out on the canvas; pressed again while in hand it adds its shape at once
 		// at its starting size, as it always did, so a shape is still made without a pointer
+		const unwritten = () => {
+			const picked = withComing(layers, $.model.coming ?? []).find(
+				(each) => each.id === $.model.selected,
+			)
+			return picked?.kind === "text" && picked.content === STARTS.text.content
+		}
 		const take = (kind: typeof Kind.Type) =>
 			kind === "text"
-				? addLayer(kind)
+				? // SEEN: the text tool pressed twice made two texts. One still holding its first
+					// word, just made and picked, is the text the press asked for
+					unwritten()
+					? $.model
+					: addLayer(kind)
 				: armedOf($.model.mode) === kind
 					? addLayer(kind, undefined, { mode: Mode.Idle() })
 					: enter(Mode.Armed({ shape: kind }))
@@ -1357,11 +1396,11 @@ const DesignPageMade = Html.component({
 						})
 			},
 			// let go: the shape is made, and the tool is put down, the pointer in hand again
-			Drew: ({ box, over }) => {
+			Drew: ({ box, over, homes }) => {
 				const shape = armedOf($.model.mode)
 				return shape === null
 					? $.model
-					: addLayer(shape, { box, over }, { mode: Mode.Idle(), marquee: null })
+					: addLayer(shape, { box, over, homes }, { mode: Mode.Idle(), marquee: null })
 			},
 			Guided: ({ lines }) => $.evolve({ guides: [...lines] }),
 			Measuring: ({ lines }) => $.evolve({ measures: [...lines] }),
@@ -2079,6 +2118,7 @@ const DesignPageMade = Html.component({
 					? $.evolve({ error: reason })
 					: $.evolve({ page, selected: null, camera: FIRST_VIEW, error: null }),
 			ClickedAdd: ({ kind }) => take(kind),
+			HintSaid: () => $.evolve(hintRested($.model.stacking)),
 			// the empty page's own offer: a frame at once, in the middle of what is shown
 			ClickedAddFirst: () => addLayer("frame", undefined, { mode: Mode.Idle() }),
 			Added: ({ layer, reason }) =>
@@ -2506,7 +2546,9 @@ const DesignPageMade = Html.component({
 		const theirs = model.points.flatMap((point) =>
 			point.gesture === undefined || point.gesture === null ? [] : [point.gesture],
 		)
-		const layers = (canvas?.layers ?? [])
+		// SEEN by a new person: a shape drawn showed up seconds later, once the board had answered,
+		// and the drag looked as if it had done nothing. What this page asked for is drawn at once
+		const layers = withComing(canvas?.layers ?? [], model.coming ?? [])
 			.map(gesturedBy([...theirs, ...shownBy(model.drag)]))
 			.map(sizedBy(sizing))
 			.map(writtenBy(model.written ?? null))
