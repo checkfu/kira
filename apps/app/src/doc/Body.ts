@@ -184,6 +184,18 @@ const OPS_A_CALL = 200
 /** Duplicate pressed while typed words are still on their way: the copy would miss them. */
 export const DUPLICATE_UNSAVED = "Wait until your text is saved, then duplicate it."
 
+/** Said under the text, dim, for a moment after a save lands. */
+export const SAVED = "Saved"
+/** How long "Saved" is said, in milliseconds. */
+const SAVED_FOR = 2000
+
+/** Whether "Saved" is said now: quiet, or saved (`n` counts the saves, so each one's moment starts over). */
+const Said = Schema.Union([
+	Schema.TaggedStruct("Quiet", {}),
+	Schema.TaggedStruct("Saved", { n: Schema.Int }),
+])
+const QUIET: typeof Said.Type = { _tag: "Quiet" }
+
 const styles = stylex.create({
 	// the comments, set apart from the text above them
 	comments: {
@@ -285,7 +297,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	TitleOvertaken: { words: Schema.String },
 	/** the page read the doc's title again: `title` is the one it holds now */
 	TitleRead: { title: Schema.String },
-	Went: {},
+	/** the dim "Saved" under the text has been said long enough */
+	SavedFaded: {},
 	/** "Comment" on the words selected: the next new comment is about them */
 	ChoseWords: { range: Range },
 	ClearedWords: {},
@@ -432,6 +445,8 @@ export const DocBody = Html.component({
 		met: Schema.Boolean,
 		/** where the text here stands against the board: clean, unsent, or with one ask on its way */
 		sync: Sync,
+		/** whether a save just landed: "Saved" is said, dim, for a moment after (`n` counts saves) */
+		said: Said.pipe(Schema.withDecodingDefaultKey(Effect.succeed(QUIET))),
 		/** counts changes to the text: the wait before a save starts over at each */
 		tick: Schema.Int,
 		/** how long the save waits, in milliseconds: longer after each try that did not get through */
@@ -475,6 +490,7 @@ export const DocBody = Html.component({
 	restore: (model) => ({
 		...model,
 		sync: syncAtRest(model.sync),
+		said: QUIET,
 		leaving: null,
 		here: [],
 		carets: [],
@@ -531,6 +547,7 @@ export const DocBody = Html.component({
 			asked: 0,
 			met: false,
 			sync: CLEAN,
+			said: QUIET,
 			tick: 0,
 			wait: SAVE_AFTER,
 			stopped: false,
@@ -579,6 +596,13 @@ export const DocBody = Html.component({
 					"doc-read",
 					`${$.model.held === null}:${$.props.body}:${$.props.edits ?? 0}`,
 					() => Stream.succeed(DocBodyMessage.ReadDue()),
+				),
+			// "Saved" fades a moment after the save it says landed; another save starts the moment over
+			$.model.said._tag === "Saved" &&
+				Subscription.make("doc-saved", String($.model.said.n), () =>
+					Stream.fromEffect(Effect.sleep(`${SAVED_FOR} millis`)).pipe(
+						Stream.map(() => DocBodyMessage.SavedFaded()),
+					),
 				),
 			// the title, the same: saved when typing in it stops
 			// (not words the board refused: those wait for the person)
@@ -930,8 +954,12 @@ export const DocBody = Html.component({
 				const met = answer.outcomes.includes("Changed")
 				const refused = answer.outcomes.includes("Refused")
 				const sync = moved($.model.sync, { _tag: "Answered", met, clash: clashing })
+				// a save that leaves nothing unsent is said, for a moment
+				const landed = $.model.sync._tag === "Saving" && sync._tag === "Clean"
 				const next = $.evolve({
 					sync,
+					said: (said) =>
+						landed ? { _tag: "Saved", n: said._tag === "Saved" ? said.n + 1 : 1 } : said,
 					held: now,
 					blocks: page.blocks,
 					owners: page.owners,
@@ -1017,14 +1045,10 @@ export const DocBody = Html.component({
 				}),
 			// the title this page sent is the one it holds: the next save is against what it holds
 			TitleRead: ({ title }) => $.evolve({ titleSent: (sent) => (sent === title ? null : sent) }),
+			// archived at once, and the reader stays: the page says so and offers Restore, as an issue's does
 			ClickedArchive: () =>
 				$.evolve({ error: null }).run(
-					EditDoc.make({ id: $.props.id, field: "archived", was: false, to: true }).pipe(
-						Command.match({
-							onSuccess: () => DocBodyMessage.Went(),
-							onFailure: (failure) => DocBodyMessage.Settled({ reason: failureText(failure) }),
-						}),
-					),
+					EditDoc.make({ id: $.props.id, field: "archived", was: false, to: true }).pipe(settled),
 				),
 			ClickedNewInside: () =>
 				$.evolve({ error: null }).run(
@@ -1076,13 +1100,8 @@ export const DocBody = Html.component({
 				$.evolve({ error: null }).run(
 					EditDoc.make({ id: $.props.id, field: "archived", was: true, to: false }).pipe(settled),
 				),
-			Went: () =>
-				$.run(
-					Router.push(AppRoute, AppRoute.Docs()).pipe(
-						Command.as(DocBodyMessage.Settled({ reason: null })),
-					),
-				),
 			Settled: ({ reason }) => $.evolve({ error: reason }),
+			SavedFaded: () => $.evolve({ said: QUIET }),
 		})
 	},
 	view: (h, model) => {
@@ -1228,7 +1247,13 @@ export const DocBody = Html.component({
 		const body = [
 			h.textarea
 				.ref(TitleField)
-				.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
+				.attrs({
+					"aria-label": "Title",
+					rows: "1",
+					// an archived doc is read, not written: Restore first
+					readonly: props.archived ? "" : undefined,
+					...sx(record.field, record.title),
+				})
 				.onMount(NameFirst({ unnamed: unnamed(props) }))
 				.value(model.title?.words ?? props.title)
 				.on("input", ({ value }) => DocBodyMessage.TypedTitle({ title: value }))
@@ -1447,7 +1472,9 @@ export const DocBody = Html.component({
 								: DocBodyMessage.ClearedWords(),
 					}),
 				),
-			h.p.attrs({ role: "status", ...sx(styles.saved) }).children(savedWords(model.sync)),
+			h.p
+				.attrs({ role: "status", ...sx(styles.saved) })
+				.children(savedWords(model.sync) || (model.said._tag === "Saved" ? SAVED : "")),
 		]
 		const side = [
 			Details(h, {
