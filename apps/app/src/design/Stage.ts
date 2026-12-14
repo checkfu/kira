@@ -463,6 +463,20 @@ const isElement = (target: EventTarget | null): target is Element =>
  * Where a layer placed by its offsets sits in its frame, as its left and top would say it; null
  * for a layer in the frame's flow.
  */
+/**
+ * Where a frame that sits on the canvas itself is, in the canvas's own pixels: its frame or its
+ * label was pressed. Null for a layer inside a frame.
+ *
+ * SEEN by a new person: a frame on the canvas was picked by a drag and did not move, and the
+ * only word was that its frame stacks its layers. Frames sit on the canvas freely
+ */
+const onCanvasAt = (layer: Element | null | undefined): { x: number; y: number } | null => {
+	const board = layer?.parentElement
+	return board instanceof HTMLElement && board.parentElement?.hasAttribute("data-plane") === true
+		? { x: board.offsetLeft, y: board.offsetTop }
+		: null
+}
+
 const placedAt = (layer: Element | null | undefined): { x: number; y: number } | null => {
 	if (layer === null || layer === undefined) {
 		return null
@@ -512,6 +526,14 @@ export const onNothing = (pointer: string): "pan" | "sweep" =>
 
 /** The browser's own pinch would zoom the whole page. */
 const onGesture = (event: Event) => event.preventDefault()
+
+/** Where on the canvas a frame was put, as its left and top say: nothing for one never moved. */
+const onCanvas = (styles: Readonly<Record<string, string>>): Record<string, string> => {
+	const { left, top } = styles
+	return left === undefined || top === undefined || left === "" || top === ""
+		? {}
+		: { position: "absolute", left, top }
+}
 
 /** The stage's own gestures and readings: what it says as it is used and drawn. */
 export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
@@ -714,8 +736,13 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 							x: event.clientX,
 							y: event.clientY,
 							far: false,
-							from: placedAt(layer),
-							snap: layer === null || placedAt(layer) === null ? null : snapsOf(layer),
+							// a frame on the canvas itself is carried too: the canvas stacks nothing
+							// (asked first: a frame's label is itself placed by offsets, over its frame)
+							from: onCanvasAt(layer) ?? placedAt(layer),
+							snap:
+								layer === null || onCanvasAt(layer) !== null || placedAt(layer) === null
+									? null
+									: snapsOf(layer),
 						}
 					}
 				}
@@ -1714,6 +1741,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 						h.div
 							.key(layer.id)
 							.attrs(sx(styles.artboard))
+							// a frame that has been put somewhere is there; one never moved waits in the row
+							.style(onCanvas(layer.styles))
 							.children(
 								h.p
 									.attrs({
