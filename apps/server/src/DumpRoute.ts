@@ -70,7 +70,7 @@ export const dumpsToDrop = (keys: ReadonlyArray<string>, now: number): ReadonlyA
 			keep.add(key)
 		}
 	}
-	return newestFirst.filter(({ key }) => !keep.has(key)).map(({ key }) => key)
+	return newestFirst.flatMap(({ key }) => (keep.has(key) ? [] : [key]))
 }
 
 /** One page of a bucket's keys, as the bucket lists them. */

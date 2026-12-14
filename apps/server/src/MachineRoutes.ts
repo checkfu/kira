@@ -186,7 +186,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			if (!isRefused(error) || error.tag !== "NotFound") {
 				throw error
 			}
-			const made = Schema.decodeUnknownOption(NewMachine)({ id: machine, name })
+			const made = Schema.decodeOption(NewMachine)({ id: machine, name })
 			if (Option.isNone(made)) {
 				// what the door named is no machine of Kira's: refused, as a machine that is not there is
 				throw refusal("BadInput")
