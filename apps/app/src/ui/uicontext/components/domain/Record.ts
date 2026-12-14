@@ -72,6 +72,8 @@ export const PropertyOption = /* @__PURE__ */ Schema.Struct({
 	tone: Schema.optional(OptionTone),
 	/** false: a value a record may hold (it comes with another change) that no picker offers; still shown, grouped and filtered by */
 	offered: Schema.optional(Schema.Boolean),
+	/** dim words after the label in a picker, telling like-named choices apart: "3d ago" */
+	hint: Schema.optional(Schema.String),
 })
 export type PropertyOption = typeof PropertyOption.Type
 
