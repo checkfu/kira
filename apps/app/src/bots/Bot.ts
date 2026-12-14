@@ -34,11 +34,12 @@ import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { Composer } from "../ui/uicontext/components/Composer.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
-import { FormField, Textarea } from "../ui/uicontext/components/FormControls.ts"
+import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
+import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { Tasks } from "./Tasks.ts"
 import { Watches } from "./Watches.ts"
 import { HoldForNewChat } from "./Chat.ts"
@@ -84,6 +85,7 @@ const BotMessage = UiSchema.TaggedEnum({
 	ClickedRetry: {},
 	PickedModel: { value: Schema.String },
 	ModelSaved: { reason: Schema.NullOr(Schema.String) },
+	TypedFind: { value: Schema.String },
 	ClickedOffer: { offered: Schema.Boolean },
 	ClickedShare: { shared: Schema.Boolean },
 	ClickedRemove: {},
@@ -114,6 +116,7 @@ const styles = stylex.create({
 	},
 	actions: { display: "flex", justifyContent: "flex-end", gap: 8, marginBlockStart: 8 },
 	composer: { marginBlockStart: 8 },
+	find: { marginBlockEnd: 8 },
 })
 
 /** How a chat stands, in a word: as the server last saw it. */
@@ -192,6 +195,8 @@ export const BotHome = Html.component({
 		first: Send,
 		/** the model it is being changed to ("" the host's first), while that is on its way */
 		picking: Schema.NullOr(Schema.String),
+		/** words a chat's title has, to find it among those listed: "" lists them all */
+		find: Schema.String,
 		/** the files picked in the composer, by its ids for them, until the chat starts */
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
@@ -211,7 +216,7 @@ export const BotHome = Html.component({
 		models: { query: CodeModels, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ mode: IDLE, error: null, first: NOT_SENT, picking: null, held: [] }),
+	init: () => ({ mode: IDLE, error: null, first: NOT_SENT, picking: null, find: "", held: [] }),
 	head: ({ props, queries }) => {
 		const bot = [
 			...Option.getOrElse(AsyncResult.value(queries.bots), () => []),
@@ -308,6 +313,7 @@ export const BotHome = Html.component({
 							}).pipe(settledAs((reason) => BotMessage.ModelSaved({ reason }))),
 						),
 			ModelSaved: ({ reason }) => $.evolve({ picking: null, error: reason }),
+			TypedFind: ({ value }) => $.evolve({ find: value }),
 			ClickedOffer: ({ offered }) =>
 				asking(mode).run(
 					EditHostedBot.make({ id: $.props.id, edit: { offered } }).pipe(
@@ -360,6 +366,10 @@ export const BotHome = Html.component({
 		)
 		const bot = own ?? theirs
 		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
+		// found among the chats read, by title: a few more letters narrow it, nothing is asked again
+		const finding = model.find.trim().toLowerCase()
+		const found =
+			finding === "" ? chats : chats.filter((chat) => chat.title.toLowerCase().includes(finding))
 		if (bot === undefined) {
 			return Page(
 				h,
@@ -494,27 +504,49 @@ export const BotHome = Html.component({
 						h.p
 							.attrs({ role: "note", "aria-label": `What ${bot.name} has used`, ...sx(part.hint) })
 							.children(usedWords(chats)),
+					// more than the sidebar lists: a field to find one by its title
+					chats.length > SESSIONS_SHOWN &&
+						h.div.attrs(sx(styles.find)).children(
+							Input(h, { size: "sm" })
+								.attrs({
+									type: "search",
+									"aria-label": `Find a chat with ${bot.name}`,
+									placeholder: "Find a chat by its title…",
+									autocomplete: "off",
+								})
+								.value(model.find)
+								.on("input", ({ value }) => BotMessage.TypedFind({ value }))
+								.on("keydown", ({ key }) =>
+									key === "Escape" ? BotMessage.TypedFind({ value: "" }) : undefined,
+								),
+						),
 					// "No chats yet" only once the read says so: while it is being read, that is not known
 					notRead(h, h.queries.chats) ??
 						(chats.length === 0
 							? h.p.attrs(sx(part.empty)).children(`No chats with ${bot.name} yet.`)
-							: h.ul.attrs(sx(part.list)).children(
-									chats.map((chat) =>
-										h.li.key(chat.id).children(
-											h.a.attrs({ href: botChatHref(chat.id), ...sx(part.row) }).children(
-												h.span.attrs(sx(part.rowText)).children(
-													h.span.attrs(sx(part.label)).children(chat.title),
-													// how it stands and when it last moved: the newest is first
-													h.span
-														.attrs(sx(part.hint))
-														.children(
-															`${chatState(chat)} · ${ago(chat.updatedAt, nowOf(h))}${chat.tokens > 0 ? ` · ${formatTokenCount(chat.tokens)} tokens` : ""}`,
-														),
+							: found.length === 0
+								? h.p
+										.attrs(sx(part.empty))
+										.children(
+											`None of ${bot.name}'s chats has "${model.find.trim()}" in its title.`,
+										)
+								: h.ul.attrs(sx(part.list)).children(
+										found.map((chat) =>
+											h.li.key(chat.id).children(
+												h.a.attrs({ href: botChatHref(chat.id), ...sx(part.row) }).children(
+													h.span.attrs(sx(part.rowText)).children(
+														h.span.attrs(sx(part.label)).children(chat.title),
+														// how it stands and when it last moved: the newest is first
+														h.span
+															.attrs(sx(part.hint))
+															.children(
+																`${chatState(chat)} · ${ago(chat.updatedAt, nowOf(h))}${chat.tokens > 0 ? ` · ${formatTokenCount(chat.tokens)} tokens` : ""}`,
+															),
+													),
 												),
 											),
 										),
-									),
-								)),
+									)),
 				),
 				!teammate &&
 					h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(
