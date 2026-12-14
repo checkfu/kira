@@ -176,4 +176,25 @@ describe("an issue's labels on its page", () => {
 		)
 		assert.deepStrictEqual(board.issues.get("issue_a")?.labels, [])
 	})
+
+	it("with no labels in the workspace yet, the menu says how one is made", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Login breaks" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
+			yield* page
+				.expect(Locator.text("No labels yet. Type to make one.", { exact: true }))
+				.toExist()
+			// a name typed is the row that makes it: the words have done their work
+			yield* page.type(HtmlLocator.role("searchbox"), "Perf")
+			yield* page.expect(Locator.text("No labels yet. Type to make one.")).toBeAbsent()
+			yield* page.expect(newLabelRow).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(layer, sampleFilePicker())),
+			Effect.runPromise,
+		)
+	})
 })

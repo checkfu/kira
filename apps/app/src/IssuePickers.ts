@@ -187,6 +187,8 @@ export const IssuePickers = <M>(
 				.filter((id) => options.labelling?.held.includes(id) === true),
 			empty: "Add label",
 			unset: { _tag: "Icon", name: "tag" },
+			nothing:
+				options.labelling.makes === false ? "No labels yet." : "No labels yet. Type to make one.",
 		},
 		{
 			key: "project",

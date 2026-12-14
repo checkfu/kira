@@ -21,7 +21,7 @@ import { dayLabel, todayIso } from "./Dates.ts"
 import { dayFromIso, dayToIso } from "./Project.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
-import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A record's properties as menus: one trigger a property, one menu that the open one fills.
 // The page owns which picker is open and what was typed into it; this draws them and says
@@ -78,6 +78,8 @@ export interface PickerRow<K extends string> {
 	readonly lead?: string
 	/** what the property is, said on hover */
 	readonly tip?: string
+	/** what its open menu says, dim, while it has no choices at all and nothing is typed */
+	readonly nothing?: string
 }
 
 // a record's page too narrow for a column of properties: they read as chips, in a wrapping line
@@ -142,6 +144,8 @@ const styles = stylex.create({
 		color: "inherit",
 	},
 	popup: { outline: { default: "none", ":focus": "none", ":focus-visible": "none" } },
+	// as the menu's own "No matches"
+	nothing: { margin: 0, padding: space.md, color: color.faint, fontSize: font.sm },
 })
 
 /** A property a page shows but doesn't change from there: its mark and its words. */
@@ -261,6 +265,9 @@ export const PropertyPickers = <K extends string, M>(
 					)
 	const triggerId = h.id("picker")
 	const open = adding || picking !== undefined
+	// a menu with nothing to offer and nothing typed says why, where its row has words for that
+	const nothing =
+		items.length === 0 && (state?.query ?? "").trim() === "" ? picking?.nothing : undefined
 
 	return Menu(h, {
 		key: "pickers-menu",
@@ -396,6 +403,7 @@ export const PropertyPickers = <K extends string, M>(
 									multi: picking?.values !== undefined,
 									empty: "No matches",
 								}),
+								nothing !== undefined && h.p.attrs(sx(styles.nothing)).children(nothing),
 							),
 					),
 			)
