@@ -1103,10 +1103,14 @@ export const TablePage = Html.component({
 									openable: true,
 									resizable: true,
 									loading: loaded === undefined && !readFailed(h.queries.rows),
-									empty: emptyWords(h.queries.rows, "the rows", {
-										title: "No rows yet",
-										hint: "Add one with New row.",
-									}),
+									// an archived table offers no New row, so its words do not send a person to one
+									empty: emptyWords(
+										h.queries.rows,
+										"the rows",
+										table.archived
+											? { title: "This table has no rows." }
+											: { title: "No rows yet", hint: "Add one with New row." },
+									),
 									outcomes: model.outcomes,
 									...(table.archived ? { readOnly: TABLE_READ_ONLY } : {}),
 								},
