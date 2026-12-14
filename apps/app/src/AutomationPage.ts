@@ -6,6 +6,7 @@ import {
 	AutomationOf,
 	BotNames,
 	Bots,
+	EditAutomation,
 	failureText,
 	nameOf,
 	MakeAutomationHook,
@@ -38,7 +39,7 @@ import {
 } from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Head, UiSchema } from "effect/ui"
+import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { hostNotice } from "./AutomationsPage.ts"
 import { standingWords } from "./AutomationWords.ts"
@@ -65,9 +66,11 @@ import { cronWords, listed } from "./ScheduleWords.ts"
 import type { Failure } from "./kira/Client.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
-import { automationsHref, botsYoursHref } from "./routes.ts"
+import { record } from "./RecordPage.ts"
+import { AppRoute, automationsHref, botsYoursHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -386,7 +389,18 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ClosedEditor: {},
 	Done: { error: Schema.NullOr(Schema.String) },
 	Saved: { error: Schema.NullOr(Schema.String) },
+	TypedTitle: { title: Schema.String },
+	ChangedTitle: { title: Schema.String },
+	ClickedArchive: {},
+	CanceledArchive: {},
+	ConfirmedArchive: {},
+	Archived: { error: Schema.NullOr(Schema.String) },
+	Went: {},
 })
+
+/** What archiving an automation does, asked before it is done. */
+export const ARCHIVE_MEANS =
+	"It is turned off and leaves the automations list, so nothing starts it again. Its versions and runs are kept."
 
 /** What a test of a draft up to one step is, on the button that starts one. */
 const TEST_TO_HERE =
@@ -488,6 +502,10 @@ export const AutomationPage = Html.component({
 		address: Schema.NullOr(Schema.String),
 		/** the run whose steps are shown, if one's are */
 		steps: Schema.NullOr(Schema.String),
+		/** what is typed in its title, until it is kept; null when nothing is */
+		title: Schema.NullOr(Schema.String),
+		/** whether archiving it is being asked about before it is done */
+		archiving: Schema.Boolean,
 	}),
 	message: AutomationPageMessage,
 	reads: { locale: localeSource, now: nowSource },
@@ -513,6 +531,8 @@ export const AutomationPage = Html.component({
 		draft: CLOSED,
 		address: null,
 		steps: null,
+		title: null,
+		archiving: false,
 	}),
 	update: ($, message) => {
 		const detail = Option.getOrUndefined(AsyncResult.value($.queries.detail))
@@ -743,6 +763,38 @@ export const AutomationPage = Html.component({
 				error === null
 					? $.evolve({ asked: IDLE, draft: CLOSED, picked: {} })
 					: $.evolve({ asked: ended(error) }),
+			TypedTitle: ({ title }) => $.evolve({ title }),
+			ChangedTitle: ({ title }) => {
+				const was = detail?.automation.title
+				const to = title.trim()
+				return was === undefined || to === "" || to === was
+					? $.evolve({ title: null })
+					: $.evolve({ title: null, asked: BUSY }).run(
+							EditAutomation.make({ id: $.props.id, field: "title", was, to }).pipe(
+								finished((error) => AutomationPageMessage.Done({ error })),
+							),
+						)
+			},
+			ClickedArchive: () => $.evolve({ archiving: true, asked: withoutFailure($.model.asked) }),
+			CanceledArchive: () => $.evolve({ archiving: false }),
+			ConfirmedArchive: () =>
+				!$.model.archiving || isBusy($.model.asked)
+					? $.model
+					: $.evolve({ archiving: false, asked: BUSY }).run(
+							EditAutomation.make({ id: $.props.id, field: "archived", was: false, to: true }).pipe(
+								finished((error) => AutomationPageMessage.Archived({ error })),
+							),
+						),
+			// archived, it is not in the list it goes back to
+			Archived: ({ error }) =>
+				error !== null
+					? $.evolve({ asked: ended(error) })
+					: $.evolve({ asked: IDLE }).run(
+							Router.push(AppRoute, AppRoute.Automations()).pipe(
+								Command.as(AutomationPageMessage.Went()),
+							),
+						),
+			Went: () => $.model,
 		})
 	},
 	head: (h) => [
@@ -839,26 +891,43 @@ export const AutomationPage = Html.component({
 			h,
 			{
 				trail: [{ label: "Automations", href: automationsHref() }, { label: automation.title }],
-				actions: automation.on
-					? [
-							...(draft === undefined ? [] : [tryButton("Try this draft", draft.number)]),
-							tryButton("Try it", null),
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ disabled: busy ? "" : undefined })
-								.on("click", AutomationPageMessage.ClickedRun())
-								.children("Run now"),
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ disabled: busy ? "" : undefined })
-								.on("click", AutomationPageMessage.ClickedTurnOff())
-								.children("Turn off"),
-						]
-					: draft === undefined
-						? null
-						: [tryButton("Try this draft", draft.number)],
+				// the title below is the page's heading, typed into to rename it
+				heading: false,
+				actions: [
+					...(automation.on
+						? [
+								...(draft === undefined ? [] : [tryButton("Try this draft", draft.number)]),
+								tryButton("Try it", null),
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ disabled: busy ? "" : undefined })
+									.on("click", AutomationPageMessage.ClickedRun())
+									.children("Run now"),
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ disabled: busy ? "" : undefined })
+									.on("click", AutomationPageMessage.ClickedTurnOff())
+									.children("Turn off"),
+							]
+						: draft === undefined
+							? []
+							: [tryButton("Try this draft", draft.number)]),
+					...(automation.archived
+						? []
+						: [
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.attrs({ disabled: busy ? "" : undefined })
+									.on("click", AutomationPageMessage.ClickedArchive())
+									.children("Archive"),
+							]),
+				],
 			},
 			PageColumn(
 				h,
 				{ width: "reading", style: styles.column },
+				h.textarea
+					.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
+					.value(model.title ?? automation.title)
+					.on("input", ({ value }) => AutomationPageMessage.TypedTitle({ title: value }))
+					.on("change", ({ value }) => AutomationPageMessage.ChangedTitle({ title: value })),
 				h.p.attrs(sx(styles.state)).children(standingWords(automation)),
 				// SEEN: one the host refused turned itself off at once, and the page said only "Off"
 				detail.offWhy !== null && InlineNotice(h, { tone: "danger", text: detail.offWhy }),
@@ -1314,6 +1383,15 @@ export const AutomationPage = Html.component({
 											),
 										),
 								],
+				ConfirmDialog(h, {
+					key: "archive-automation",
+					open: model.archiving,
+					title: `Archive ${automation.title}?`,
+					description: ARCHIVE_MEANS,
+					confirmLabel: "Archive",
+					onCancel: AutomationPageMessage.CanceledArchive(),
+					onConfirm: AutomationPageMessage.ConfirmedArchive(),
+				}),
 			),
 		)
 	},

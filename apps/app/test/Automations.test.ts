@@ -8,6 +8,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
+	ARCHIVE_MEANS,
 	AutomationPage,
 	causeWords,
 	newerSaved,
@@ -19,7 +20,7 @@ import { cronWords } from "../src/ScheduleWords.ts"
 import { hookAddress } from "../src/kira/Automations.ts"
 import { AutomationsPage, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
 import { AutomationNewPage } from "../src/AutomationNewPage.ts"
-import { automationHref, automationNewHref } from "../src/routes.ts"
+import { automationHref, automationNewHref, automationsHref } from "../src/routes.ts"
 import { draftAsk, draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -466,6 +467,62 @@ describe("a new automation", () => {
 })
 
 describe("an automation's page", () => {
+	it("renames it from its title, and keeps the name when the title is left empty", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const title = HtmlLocator.label("Title")
+			yield* page.expect(title).toHaveValue("Morning summary")
+			yield* page.change(title, "  Weekday summary ")
+			yield* TestHost.settle
+			assert.strictEqual(board.automations.get("a1")?.title, "Weekday summary")
+			yield* page.expect(title).toHaveValue("Weekday summary")
+			// an empty title is not a name: the one it has stays
+			yield* page.change(title, "")
+			yield* TestHost.settle
+			assert.strictEqual(board.automations.get("a1")?.title, "Weekday summary")
+			yield* page.expect(title).toHaveValue("Weekday summary")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("asks before archiving it, then goes to the list, where it is no longer", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+		})
+		const question = HtmlLocator.role("dialog", { name: "Archive Morning summary?" })
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Archive" }))
+			yield* page.expect(Locator.inside(question, Locator.text(ARCHIVE_MEANS))).toExist()
+			// a cancel archives nothing
+			yield* page.click(Locator.inside(question, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* page.expect(question).toBeAbsent()
+			yield* TestHost.settle
+			assert.isFalse(board.automations.get("a1")?.archived)
+			yield* page.click(HtmlLocator.role("button", { name: "Archive" }))
+			yield* page.click(Locator.inside(question, HtmlLocator.role("button", { name: "Archive" })))
+			yield* TestHost.settle
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(at, automationsHref())
+		// archived, it is off too
+		assert.isTrue(board.automations.get("a1")?.archived)
+		assert.isFalse(board.automations.get("a1")?.on)
+		await Effect.gen(function* () {
+			const list = yield* HtmlPlay.make(TheList, {})
+			yield* list.expect(Locator.text("No automations yet")).toExist()
+			yield* list.expect(Locator.text("Morning summary")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("turns on the version shown, with the policy picked for each outward step", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
