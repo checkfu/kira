@@ -161,6 +161,16 @@ describe("when a session's person is told of it", () => {
 	})
 })
 
+/** A hosted session that worked, waited for a yes, rested, and ended for this reason. */
+const endedAs = (why: "finished" | "unanswered") => {
+	const made = hosted()
+	made.code.stood("h1", "working", 100)
+	made.code.stood("h1", "waiting", 200)
+	made.code.stood("h1", "idle", 300)
+	made.code.finished("h1", 4000, why)
+	return made
+}
+
 describe("a session tells its person", () => {
 	it("once when it comes to rest after working, with its title, in words, opening the session", () => {
 		const made = hosted()
@@ -209,14 +219,6 @@ describe("a session tells its person", () => {
 	})
 
 	it("of one that ended waiting on a yes that never came, as it is of one that finished", () => {
-		const endedAs = (why: "finished" | "unanswered") => {
-			const made = hosted()
-			made.code.stood("h1", "working", 100)
-			made.code.stood("h1", "waiting", 200)
-			made.code.stood("h1", "idle", 300)
-			made.code.finished("h1", 4000, why)
-			return made
-		}
 		const unanswered = endedAs("unanswered")
 		assert.strictEqual(unanswered.code.get("h1")?.endedWhy, "unanswered")
 		assert.deepStrictEqual(toldTo(unanswered), toldTo(endedAs("finished")))
