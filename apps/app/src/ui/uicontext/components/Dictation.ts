@@ -36,13 +36,14 @@ interface RecognitionResults {
 
 type RecognitionMaker = new () => Recognition
 
-const maker = (): RecognitionMaker | undefined => {
-	const scope: {
-		readonly SpeechRecognition?: RecognitionMaker
-		readonly webkitSpeechRecognition?: RecognitionMaker
-	} = globalThis
-	return scope.SpeechRecognition ?? scope.webkitSpeechRecognition
-}
+const isMaker = (value: unknown): value is RecognitionMaker => typeof value === "function"
+
+/** The browser's recognizer, under its own name or the prefixed one. */
+const maker = (): RecognitionMaker | undefined =>
+	[
+		Reflect.get(globalThis, "SpeechRecognition"),
+		Reflect.get(globalThis, "webkitSpeechRecognition"),
+	].find(isMaker)
 
 /** Whether this browser can take dictation. */
 export const canDictate = (): boolean => maker() !== undefined

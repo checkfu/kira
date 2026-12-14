@@ -35,14 +35,13 @@ class Hearing {
 
 /** Runs with a browser that can hear, or one that cannot. */
 const withBrowser = async (hears: boolean, body: () => Promise<void>) => {
-	const scope: { SpeechRecognition?: unknown } = globalThis
 	if (hears) {
-		scope.SpeechRecognition = Hearing
+		Reflect.set(globalThis, "SpeechRecognition", Hearing)
 	}
 	try {
 		await body()
 	} finally {
-		delete scope.SpeechRecognition
+		Reflect.deleteProperty(globalThis, "SpeechRecognition")
 		Hearing.now = null
 	}
 }
