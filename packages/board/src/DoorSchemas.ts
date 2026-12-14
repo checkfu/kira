@@ -405,6 +405,16 @@ export const DocHit = Schema.Struct({
 })
 export type DocHit = typeof DocHit.Type
 
+/** A channel search lists: one the caller may read and name, never a direct conversation. */
+export const ChannelHit = Schema.Struct({
+	name: Schema.String.annotate({
+		description: "Its name: get with channel reads it, MessagePost with channel posts there",
+	}),
+	topic: Schema.String,
+	url: Schema.String.annotate({ description: "Where a person opens it in the app" }),
+})
+export type ChannelHit = typeof ChannelHit.Type
+
 export const DocId = Schema.String.annotate({
 	description: "A doc's id, as search and get show it",
 })

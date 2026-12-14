@@ -45,6 +45,8 @@ export * from "./DoorSchemas.ts"
 
 /** How many docs a search lists. */
 const DOCS_FOUND = 20
+/** The most channels one search answers, as many as the projects it answers. */
+const CHANNELS_FOUND = 50
 
 /** The answer to a key that ran before: nothing new runs. */
 const again = (where: WhereItIs): Done =>
@@ -121,6 +123,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 
 		findIssue,
 		findProject,
+		channelsFor,
 
 		machineFor,
 		onHost,
@@ -661,6 +664,23 @@ export const makeDoor = (board: Board, hosted = false) => {
 								{ take: 50 },
 							)
 							.entries.map((project) => projectSummaryOf(project, call))
+					: [],
+				// with the projects, and as they are: the channels the caller can name whose names
+				// hold the words, or every one with no words
+				channels: onlyWords
+					? channelsFor(call)
+							.flatMap((channel) =>
+								channel.title.toLowerCase().includes(words.toLowerCase())
+									? [
+											{
+												name: channel.title,
+												topic: channel.description,
+												url: call.link(`/chat/${channel.id}`),
+											},
+										]
+									: [],
+							)
+							.slice(0, CHANNELS_FOUND)
 					: [],
 				messages,
 				docs: docs.map((doc) => ({

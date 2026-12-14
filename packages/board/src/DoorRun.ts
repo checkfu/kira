@@ -389,7 +389,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						: given.project !== undefined
 							? { homeType: "project" as const, project: findProject(given.project) }
 							: given.channel !== undefined
-								? { homeType: "channel" as const, channel: findChannel(given.channel) }
+								? { homeType: "channel" as const, channel: findChannel(given.channel, call) }
 								: given.doc !== undefined
 									? { homeType: "doc" as const, doc: findDoc(given.doc) }
 									: undefined

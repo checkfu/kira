@@ -2467,6 +2467,82 @@ describe("the door", () => {
 		)
 	})
 
+	// An agent guessed a channel's name and was told only that there was none: nothing listed the
+	// channels. The refusal names those it may read, and search lists them; never a direct
+	// conversation (its own included), an archived channel, or one it may not read.
+	describe("which channels there are", () => {
+		const BOB = "bob@example.com"
+		const CY = "cy@example.com"
+		const setup = () => {
+			const made = door()
+			const { board } = made
+			for (const [email, name] of [
+				[BOB, "Bob"],
+				[CY, "Cy"],
+			] as const) {
+				board.people.invite(email, person(ADA, 1))
+				board.people.join(email, name, person(email, 2))
+			}
+			board.channels.create(
+				{ id: "c1", title: "general", description: "Say hello" },
+				person(ADA, 3),
+				"c1",
+			)
+			board.channels.create({ id: "c2", title: "design-reviews" }, person(ADA, 3), "c2")
+			board.channels.create({ id: "c3", title: "old-launch" }, person(ADA, 3), "c3")
+			board.channels.edit("c3", "archived", false, true, person(ADA, 4), "away")
+			board.channels.start({ id: "dm-ada-bob", with: [BOB] }, person(ADA, 5), "d1")
+			board.channels.start({ id: "dm-bob-cy", with: [CY] }, person(BOB, 5), "d2")
+			return made
+		}
+
+		it("a channel it can't find names the channels it may read", () => {
+			const { act, board, call, get } = setup()
+			const said =
+				"There is no channel with that name. There are: # design-reviews, # general. A person makes one in Chat."
+			assert.deepStrictEqual(
+				refusedBy(() => get({ channel: "bots" }, call)),
+				{ tag: "NotFound", message: said },
+			)
+			assert.deepStrictEqual(
+				refusedBy(() =>
+					act({ command: "MessagePost", input: { channel: "#bots", body: "Hi" } }, call),
+				),
+				{ tag: "NotFound", message: said },
+			)
+			// ten at most, and how many more
+			for (let n = 1; n <= 10; n += 1) {
+				const id = `n${String(n).padStart(2, "0")}`
+				board.channels.create({ id, title: `a-${id}` }, person(ADA, 6), id)
+			}
+			const many = refusedBy(() => get({ channel: "bots" }, call))?.message ?? ""
+			assert.include(many, "# a-n10, and 2 more.")
+			assert.notInclude(many, "# general")
+			// with no channel at all, the words are as they were
+			const empty = door()
+			assert.strictEqual(
+				refusedBy(() => empty.get({ channel: "bots" }, empty.call))?.message,
+				"There is no channel with that name. A person makes one in Chat.",
+			)
+		})
+
+		it("search lists the channels whose names match, and every one with no words", () => {
+			const { call, search } = setup()
+			const names = (given: Parameters<typeof search>[0]) =>
+				search(given, call).channels.map((channel) => channel.name)
+			assert.deepStrictEqual(names({}), ["design-reviews", "general"])
+			assert.deepStrictEqual(search({ text: "GEN" }, call).channels, [
+				{ name: "general", topic: "Say hello", url: "https://app.example/chat/c1" },
+			])
+			// a direct conversation's name is its id, and an archived channel stays put away
+			assert.deepStrictEqual(names({ text: "dm" }), [])
+			assert.deepStrictEqual(names({ text: "old", archived: true }), [])
+			// a question about issues, or a later page, is not about channels
+			assert.deepStrictEqual(names({ status: "open" }), [])
+			assert.deepStrictEqual(names({ after: "x" }), [])
+		})
+	})
+
 	it("marks an untrusted agent's words in a channel as from outside, and reading them marks a trusted agent", () => {
 		const { act, get, board, call } = door()
 		board.channels.create({ id: "c1", title: "general" }, person(ADA, 2), "c")
