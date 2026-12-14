@@ -414,7 +414,7 @@ export const app = createApp({
 			case "Automation":
 				return AutomationPage(h, {
 					key: `automation:${route.params.id}`,
-					props: { id: route.params.id },
+					props: { id: route.params.id, drafting: route.search.drafting ?? null },
 				})
 			case "Dashboards":
 				return DashboardsPage(h, { key: "dashboards", props: {} })
