@@ -284,6 +284,10 @@ export const Trigger = Schema.Union([
 ])
 export type Trigger = typeof Trigger.Type
 
+/** A trigger's kind alone, as each kind of `Trigger` names itself. */
+export const TriggerKind = Schema.Union(Trigger.members.map((member) => member.fields.kind))
+export type TriggerKind = typeof TriggerKind.Type
+
 /** What an automation does: one version of it. */
 export const Definition = Schema.Struct({
 	trigger: Trigger,
@@ -1180,6 +1184,12 @@ export const AutomationGlance = Schema.Struct({
 	nextRunAt: Schema.NullOr(Schema.Int),
 	/** cents its runs made since midnight UTC have spent */
 	spentToday: Schema.Int,
+	/**
+	 * the kind of trigger of the version `bot` is read from: the live version's, or the newest
+	 * version's before one was on; null before any version. Defaults to null when absent, so an app
+	 * newer than its server reads a glance without it
+	 */
+	trigger: Schema.NullOr(TriggerKind).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type AutomationGlance = typeof AutomationGlance.Type
 
@@ -1817,6 +1827,7 @@ export const makeAutomations = (
 							: { number: row.lastNumber, endedHow: row.lastHow, at: row.lastAt },
 					nextRunAt,
 					spentToday: row.spentToday,
+					trigger: trigger?.kind ?? null,
 				}
 			})
 		},

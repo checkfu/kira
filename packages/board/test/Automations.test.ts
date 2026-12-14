@@ -1,6 +1,8 @@
 import { assert, describe, it } from "vitest"
 import { APPROVAL_LASTS } from "../src/Approvals.ts"
+import { Schema } from "effect"
 import {
+	AutomationGlance,
 	EVENT_TEXT_MOST,
 	NO_APPS,
 	standingOf,
@@ -8,7 +10,7 @@ import {
 	upTo,
 	WAITING_MOST,
 } from "../src/Automations.ts"
-import type { Definition } from "../src/Automations.ts"
+import type { Definition, Trigger } from "../src/Automations.ts"
 import { actorOf } from "../src/Bots.ts"
 import { makeDoor } from "../src/Door.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -1769,8 +1771,60 @@ describe("an automation at a glance", () => {
 		const made = board()
 		made.automations.saveDraft("a1", 0, morning, ada(11), "d1")
 		assert.deepStrictEqual(made.automations.glances(100), [
-			{ id: "a1", bot: BOT, lastRun: null, nextRunAt: null, spentToday: 0 },
+			{ id: "a1", bot: BOT, lastRun: null, nextRunAt: null, spentToday: 0, trigger: "schedule" },
 		])
+	})
+
+	it("says the kind of its trigger: the live version's, the newest before one is on, none before any", () => {
+		const made = board()
+		const triggers: ReadonlyArray<Trigger> = [
+			{ kind: "manual" },
+			morning.trigger,
+			{ kind: "event", on: "issue" },
+			{ kind: "queue", view: "lake_issues", filters: [], on: ["issue"] },
+			{ kind: "webhook" },
+			{ kind: "email" },
+		]
+		triggers.forEach((trigger, index) => {
+			const id = `t${index}`
+			made.automations.create({ id, title: trigger.kind }, ada(20 + index), id)
+			made.automations.saveDraft(id, 0, { ...morning, trigger }, ada(30 + index), `d${id}`)
+		})
+		// on with a schedule, then a webhook drafted after it: the live one's is said
+		const saved = made.automations.saveDraft("a1", 0, morning, ada(40), "a1-1")
+		made.automations.turnOn("a1", 1, saved.digest, {}, ada(41), "a1-on")
+		made.automations.saveDraft(
+			"a1",
+			1,
+			{ ...morning, trigger: { kind: "webhook" } },
+			ada(42),
+			"a1-2",
+		)
+		made.automations.create({ id: "none", title: "Nothing yet" }, ada(50), "none")
+		const kinds = Object.fromEntries(
+			made.automations.glances(100).map((glance) => [glance.id, glance.trigger]),
+		)
+		assert.deepStrictEqual(kinds, {
+			t0: "manual",
+			t1: "schedule",
+			t2: "event",
+			t3: "queue",
+			t4: "webhook",
+			t5: "email",
+			a1: "schedule",
+			none: null,
+		})
+		// a glance from a server without the field reads as none
+		assert.strictEqual(
+			Schema.decodeUnknownSync(AutomationGlance)({
+				id: "a1",
+				bot: null,
+				lastRun: null,
+				nextRunAt: null,
+				spentToday: 0,
+			}).trigger,
+			null,
+		)
 	})
 })
 
