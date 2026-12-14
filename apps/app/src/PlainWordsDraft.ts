@@ -15,7 +15,7 @@ import {
 } from "./Kira.ts"
 import { notSavedYet, UnsavedText, unsavedKey, unsavedOf } from "./UnsavedText.ts"
 import { AppRoute, botChatHref, botsYoursHref } from "./routes.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { Button, ButtonLabel } from "./ui/uicontext/components/Button.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { FormField, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -156,9 +156,7 @@ export const PlainWordsDraft = Html.component({
 			if (bot === undefined) {
 				return $.evolve({ asked: ended("No bot can draft it now."), made: id })
 			}
-			// the words are taken as asked now, so the box's block on unsaved words is down, as a rule,
-			// before the page moves
-			return $.evolve({ asked: BUSY, made: id, from: 0, drafted: $.model.words }).run(
+			return $.evolve({ asked: BUSY, made: id, from: 0 }).run(
 				StartBotChat.make({
 					bot: bot.id,
 					text: draftAsk({ id, title: titleFrom($.model.words), was: 0, words: $.model.words }),
@@ -238,12 +236,13 @@ export const PlainWordsDraft = Html.component({
 			Started: ({ chat, error }) => {
 				const made = $.model.made
 				if (made !== null) {
+					// not asked: the words stay in the box, unsaved, with why beside them
 					if (chat === null) {
-						// not asked after all: the words are unsaved again
-						return $.evolve({ asked: ended(error), drafted: null })
+						return $.evolve({ asked: ended(error) })
 					}
-					// made here: its page, where the draft shows once it's saved
-					return $.evolve({ asked: IDLE, chat }).run(
+					// made here: the words are let go only now the ask is taken; its page, where the
+					// draft shows once it's saved
+					return $.evolve({ asked: IDLE, chat, drafted: $.model.words }).run(
 						Router.push(AppRoute, AppRoute.Automation({ params: { id: made } })).pipe(
 							Command.map((outcome) =>
 								outcome === "blocked"
@@ -334,12 +333,21 @@ export const PlainWordsDraft = Html.component({
 									.on("click", PlainWordsMessage.Discarded())
 									.children("Discard"),
 							notSavedYet(h, unsaved),
+							// while the ask is on its way it says so, in its place; another press sends nothing
 							Button(h, { size: "sm" })
 								.attrs({
-									disabled: isBusy(model.asked) || model.words.trim() === "" ? "" : undefined,
+									disabled: !isBusy(model.asked) && model.words.trim() === "" ? "" : undefined,
+									"aria-busy": isBusy(model.asked) ? "true" : undefined,
 								})
 								.on("click", PlainWordsMessage.Clicked())
-								.children(`Draft it with ${bot?.name ?? "your bot"}`),
+								.children(
+									ButtonLabel(
+										h,
+										isBusy(model.asked),
+										`Draft it with ${bot?.name ?? "your bot"}`,
+										`Asking ${bot?.name ?? "your bot"}…`,
+									),
+								),
 						),
 					],
 			model.chat !== null &&
