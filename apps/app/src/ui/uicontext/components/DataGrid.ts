@@ -3210,7 +3210,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 														.attrs({
 															type: "button",
 															tabindex: "-1",
-															"aria-label": t(h, "table.openTitle", { title: item.title }),
+															// a row with no name yet is named as the peek beside it names it, not left as "Open "
+															"aria-label": t(h, "table.openTitle", { title: (item.title === "" ? t(h, "table.untitled") : item.title) }),
 															title: t(h, "table.open"),
 															...sx(styles.open, styles.revealed),
 														})

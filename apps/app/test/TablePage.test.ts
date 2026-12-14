@@ -150,6 +150,9 @@ describe("a table's page", () => {
 			yield* page.expect(title).toExist()
 			yield* page.keydown(title, "Enter")
 			yield* TestHost.settle
+			// SEEN: the row with no name yet had a button read out as "Open " beside "Peek at Untitled"
+			yield* page.expect(HtmlLocator.role("button", { name: "Open Untitled" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Peek at Untitled" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.tables.rows("t1", { take: 10 }).rows.length, 1)
 	})
