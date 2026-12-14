@@ -289,6 +289,8 @@ describe("Code's sidebar's Operator group", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Sidebar, {})
 			yield* page.expect(operator).toHaveAttribute("aria-expanded", "false")
+			// with no sessions it holds rows only: the Code home says what starting one takes
+			yield* page.expect(Locator.text("No sessions yet", { exact: false })).toBeAbsent()
 			yield* page.expect(errors).toBeAbsent()
 			yield* page.expect(deploys).toBeAbsent()
 			yield* page.click(operator)
