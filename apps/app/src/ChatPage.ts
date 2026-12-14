@@ -33,8 +33,11 @@ import type { Failure } from "./kira/Client.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
 import { channelHref, chatHref } from "./routes.ts"
-import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
-import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
+import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
+import { buttonStyle } from "./ui/uicontext/components/Button.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { Menu } from "./ui/uicontext/components/Menu.ts"
+import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
@@ -78,6 +81,23 @@ const styles = stylex.create({
 		// (the wide values are the placement's own, said again so the narrow ones can stand beside them)
 		insetInlineStart: { default: "auto", "@media (max-width: 480px)": space.sm },
 		insetInlineEnd: { default: "anchor(self-end)", "@media (max-width: 480px)": space.sm },
+	},
+	// the size of a header.s round buttons, as other pages draw theirs, with no ring at rest;
+	// drawn 28px, a finger gets 44px around its middle
+	round: {
+		width: 28,
+		height: 28,
+		minWidth: 28,
+		padding: 0,
+		borderRadius: 999,
+		color: { default: color.muted, ":hover": color.fg },
+		position: "relative",
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: touchArea.reach,
+			insetBlock: touchArea.reach,
+		},
 	},
 	settings: { display: "flex", flexDirection: "column", gap: space.md },
 	about: { display: "flex", flexDirection: "column", gap: space.xs, minInlineSize: 0 },
@@ -166,9 +186,62 @@ export const mirroredFrom = (bridged: string): string => {
 	return system === "" ? "outside" : system.charAt(0).toUpperCase() + system.slice(1)
 }
 
+/** The round button in the header that opens a conversation's details, named by its words. */
+const detailsButton = <M>(h: Html.H<M>, icon: "settings" | "people") =>
+	PopoverTrigger(h, {
+		target: "channel-details",
+		style: buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true, style: styles.round }),
+	})
+		.attrs({ "aria-label": "Details", title: "Details" })
+		.children(FrameIcon(h, icon, 15))
+
+/** The values of a conversation's More menu's items. */
+const MORE = { mute: "mute", archive: "archive" } as const
+
+/**
+ * What is not done every minute, behind one quiet button last in the header: mute (muted, it tells
+ * you only of a mention), then archive. Each item's words follow the channel, as its message does.
+ */
+const moreMenu = <M>(
+	h: Html.H<M>,
+	given: {
+		readonly channel: Pick<Channel, "muted" | "archived">
+		readonly mute: M
+		readonly archive: M
+	},
+) =>
+	Menu(h, {
+		key: "more",
+		props: {
+			label: "More",
+			iconOnly: true,
+			emphasis: "ghost",
+			size: "sm",
+			align: "end",
+			entries: [
+				{
+					_tag: "Item" as const,
+					value: MORE.mute,
+					label: given.channel.muted ? "Unmute" : "Mute",
+				},
+				{ _tag: "Separator" as const },
+				{
+					_tag: "Item" as const,
+					value: MORE.archive,
+					label: given.channel.archived ? "Restore" : "Archive",
+				},
+			],
+		},
+		onEmit: only({
+			RequestedPick: ({ value }) =>
+				value === MORE.mute ? given.mute : value === MORE.archive ? given.archive : undefined,
+		}),
+	})
+
 /**
  * A direct conversation's actions: who is in it, behind Details, said to be theirs alone; then
- * mute and archive. It has no topic, project or listener: a direct conversation is its people's.
+ * mute and archive, behind More. It has no topic, project or listener: a direct conversation is
+ * its people's.
  */
 const directActions = <M>(
 	h: Html.H<M>,
@@ -182,10 +255,7 @@ const directActions = <M>(
 		readonly archive: M
 	},
 ) => [
-	PopoverTrigger(h, {
-		target: "channel-details",
-		style: buttonStyle({ size: "sm", emphasis: "ghost" }),
-	}).children("Details"),
+	detailsButton(h, "people"),
 	Popover(h, {
 		id: "channel-details",
 		open: given.open,
@@ -209,14 +279,7 @@ const directActions = <M>(
 			),
 		],
 	}),
-	// muted, it tells you only of a mention
-	Button(h, { size: "sm", emphasis: "ghost" })
-		.attrs({ "aria-pressed": given.channel.muted ? "true" : "false" })
-		.on("click", given.mute)
-		.children(given.channel.muted ? "Unmute" : "Mute"),
-	Button(h, { size: "sm", emphasis: "ghost" })
-		.on("click", given.archive)
-		.children(given.channel.archived ? "Restore" : "Archive"),
+	moreMenu(h, given),
 ]
 
 /**
@@ -652,10 +715,7 @@ export const ChatPage = Html.component({
 							})
 						: [
 								// what the channel is for and its settings, a press away: the page is for what was said
-								PopoverTrigger(h, {
-									target: "channel-details",
-									style: buttonStyle({ size: "sm", emphasis: "ghost" }),
-								}).children("Details"),
+								detailsButton(h, "settings"),
 								Popover(h, {
 									id: "channel-details",
 									open: model.details,
@@ -785,14 +845,11 @@ export const ChatPage = Html.component({
 												),
 									],
 								}),
-								// muted, it tells you only of a mention
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ "aria-pressed": channel.muted ? "true" : "false" })
-									.on("click", ChatPageMessage.ClickedMute({ on: !channel.muted }))
-									.children(channel.muted ? "Unmute" : "Mute"),
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.on("click", ChatPageMessage.ClickedArchive({ archived: !channel.archived }))
-									.children(channel.archived ? "Restore" : "Archive"),
+								moreMenu(h, {
+									channel,
+									mute: ChatPageMessage.ClickedMute({ on: !channel.muted }),
+									archive: ChatPageMessage.ClickedArchive({ archived: !channel.archived }),
+								}),
 							],
 				},
 				// the conversation takes the height that is left, and scrolls itself above its composer
