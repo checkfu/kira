@@ -3,6 +3,7 @@ import {
 	CAP_ALL,
 	CAP_EACH,
 	copiedTitle,
+	declared,
 	inside,
 	standalone,
 	storedIn,
@@ -58,15 +59,26 @@ describe("HTML copied out of a design", () => {
 		assert.deepStrictEqual(inside(four), ["a", "b", "c"])
 	})
 
-	it("says so when pictures were left as addresses", () => {
+	// a picture or a font: the toast names neither, and does not blame the size for a file it
+	// could not read
+	it("says so when files were left as addresses", () => {
 		assert.strictEqual(copiedTitle(0), "Copied HTML")
 		assert.strictEqual(
 			copiedTitle(1),
-			"Copied HTML. 1 picture is too large to copy inside the HTML",
+			"Copied HTML. 1 file is linked, not inside it: too large, or not read",
 		)
 		assert.strictEqual(
 			copiedTitle(2),
-			"Copied HTML. 2 pictures are too large to copy inside the HTML",
+			"Copied HTML. 2 files are linked, not inside it: too large, or not read",
 		)
+	})
+
+	it("reads a file's weight from what the answer says of it, before its bytes", () => {
+		assert.strictEqual(declared({ "content-length": "2048" }), 2048)
+		// not said, or not a count: unknown, and the bytes are read to find out
+		assert.isNull(declared({}))
+		assert.isNull(declared({ "content-length": "" }))
+		assert.isNull(declared({ "content-length": "many" }))
+		assert.isNull(declared({ "content-length": "-1" }))
 	})
 })

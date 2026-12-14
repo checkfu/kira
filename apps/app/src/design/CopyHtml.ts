@@ -44,13 +44,22 @@ export const standalone = (
 export const copiedTitle = (left: number): string =>
 	left === 0
 		? "Copied HTML"
-		: `Copied HTML. ${left} ${left === 1 ? "picture is" : "pictures are"} too large to copy inside the HTML`
+		: `Copied HTML. ${left} ${left === 1 ? "file is" : "files are"} linked, not inside it: too large, or not read`
 
-/** A stored file as the browser holds it: its kind and bytes; null when it could not be read. */
+/** How many bytes an answer says its file weighs, before any is read; null when it does not say. */
+export const declared = (headers: Readonly<Record<string, string | undefined>>): number | null => {
+	const said = headers["content-length"] ?? ""
+	return /^\d+$/u.test(said) ? Number(said) : null
+}
+
+/**
+ * A stored file as the browser holds it: its kind and bytes; null when it could not be read, or
+ * when its answer says it weighs more than one file may: its bytes are then not read at all.
+ */
 const read = (http: HttpClient.HttpClient, path: string) =>
 	http.get(path).pipe(
 		Effect.flatMap((answer) =>
-			answer.status === 200
+			answer.status === 200 && (declared(answer.headers) ?? 0) <= CAP_EACH
 				? Effect.map(answer.arrayBuffer, (bytes) => ({
 						kind: answer.headers["content-type"] ?? "application/octet-stream",
 						bytes: new Uint8Array(bytes),
