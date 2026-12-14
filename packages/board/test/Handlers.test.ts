@@ -134,9 +134,11 @@ describe("the server's answers", () => {
 			Effect.gen(function* () {
 				const api = yield* clientOf(makeBoard(memory()))
 				const stranger = { headers: { [ACTOR_HEADER]: "new@example.com" } }
-				const [list, bots, code, stars, me] = yield* Effect.all(
+				const [list, backup, bots, code, stars, me] = yield* Effect.all(
 					[
 						Effect.flip(api.IssueList({ filter: {}, order: "board", take: 10 }, stranger)),
+						// the one that would hand over everything: Settings draws its button for anyone
+						Effect.flip(api.BackupTake(undefined, stranger)),
 						Effect.flip(api.Bots(undefined, stranger)),
 						Effect.flip(api.CodeList({ filter: {}, take: 10 }, stranger)),
 						Effect.flip(api.Stars(undefined, stranger)),
@@ -144,7 +146,7 @@ describe("the server's answers", () => {
 					],
 					{ concurrency: "unbounded" },
 				)
-				for (const refused of [list, bots, code, stars]) {
+				for (const refused of [list, backup, bots, code, stars]) {
 					assert.strictEqual(refused._tag === "Refused" ? refused.tag : refused._tag, "NotAMember")
 				}
 				// nobody has joined this board: the first to sign in may start it
