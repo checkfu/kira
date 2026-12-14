@@ -485,6 +485,10 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	Drafted: {},
 })
 
+/** Discard, and its Undo: the two messages that leave Undo where it is (every other lets it go). */
+const undoesOrDiscards = (message: typeof AutomationPageMessage.Type) =>
+	message._tag === "ClosedEditor" || message._tag === "UndidDiscard"
+
 /**
  * A bot asked to draft it, as the chat the address names stands: at work on it, stopped to wait
  * for its person, or never started, and why. None with no such chat of the reader's, or once it
@@ -947,7 +951,7 @@ export const AutomationPage = Html.component({
 						),
 					)
 		}
-		return AutomationPageMessage.match(message, {
+		const handled = AutomationPageMessage.match(message, {
 			PickedPolicy: ({ step, policy }) =>
 				$.evolve({ picked: { ...$.model.picked, [step]: policy } }),
 			ClickedTurnOn: ({ backlog }) => turnOn(backlog),
@@ -1296,6 +1300,14 @@ export const AutomationPage = Html.component({
 					),
 				),
 		})
+		// Undo after Discard lasts until the person does anything else here: then it is gone, so it
+		// never brings a draft back into a page that has moved on
+		return undoesOrDiscards(message)
+			? handled
+			: $.combine(
+					() => handled,
+					(at) => at.evolve({ letGo: KEPT }),
+				)
 	},
 	head: (h) => [
 		Head.title(
