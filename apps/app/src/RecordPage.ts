@@ -224,7 +224,8 @@ export const recordActions = <M, const A extends ReadonlyArray<View.Input<M, unk
 export const RecordLayout = <
 	M,
 	const Main extends ReadonlyArray<View.Input<M, unknown>>,
-	const Side extends ReadonlyArray<View.Input<M, unknown>>,
+	// left out, no side: nothing it draws asks for anything
+	const Side extends ReadonlyArray<View.Input<M, unknown>> = [],
 	const Head extends ReadonlyArray<View.Input<M, unknown>> = [],
 >(
 	h: Html.H<M>,

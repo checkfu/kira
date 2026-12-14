@@ -1,6 +1,7 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -17,7 +18,12 @@ const stage = Html.component({
 }).make({
 	init: () => ({}),
 	update: ($) => $.model,
-	view: (h) => ProjectDocs(h, { key: "docs", props: { id: "p1" } }),
+	// under the toasts, as the shell draws it: the project's bar says what its actions did there
+	view: (h) =>
+		ToastProvider(h, {
+			props: {},
+			view: () => ProjectDocs(h, { key: "docs", props: { id: "p1" } }),
+		}),
 })
 
 const seeded = () =>
