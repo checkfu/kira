@@ -151,6 +151,11 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	create: Schema.optional(Schema.String),
 	/** a record the app just added: its first cell takes focus as its row appears, ready to edit */
 	focusRecord: Schema.optional(Schema.String),
+	/**
+	 * How many times the app has sent the reader to `focusRecord` (Enter in the name above the
+	 * grid): each one puts focus on that row's first cell, though its row is already there.
+	 */
+	focusAsks: Schema.optional(Schema.Int),
 	/** each row gets an open button, and Enter on a read-only title opens it */
 	openable: Schema.optional(Schema.Boolean),
 	/**
@@ -307,6 +312,8 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	OpenedPeekRecord: {},
 	RefusedEdits: { requests: Schema.Array(Schema.String) },
 	CompletedFocus: { found: Schema.Boolean, item: Schema.String, key: Schema.String, retry: Schema.Number },
+	/** the app sent the reader to a row that is already there */
+	AskedFocus: { item: Schema.String },
 	CompletedWaitForPaint: { item: Schema.String, key: Schema.String, retry: Schema.Number },
 })
 export type DataGridMessage = typeof DataGridMessage.Type
@@ -1676,6 +1683,10 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 		said: "",
 		coarse: false,
 	}),
+	onPropsChange: (props, previous) =>
+		props.focusRecord !== undefined && (props.focusAsks ?? 0) !== (previous.focusAsks ?? 0)
+			? DataGridMessage.AskedFocus({ item: props.focusRecord })
+			: undefined,
 	subscriptions: ($) => [
 		DataGridAgent($),
 		RefusalToasts(untoasted($.model.pending, $.props.records, $.props.outcomes, $.model.toasted), (requests) =>
@@ -2247,11 +2258,16 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				if (key !== TITLE && invalidValue(property, parseInput(property, model.draft)) !== undefined) {
 					return $.evolve({ said: takesText(property) })
 				}
-				// Enter saves and moves down a row, as a spreadsheet does; the last row keeps focus
+				// Enter saves and moves down a row, as a spreadsheet does. On the last row there is none
+				// below: a name typed there asks for the next row, so a list is typed name after name;
+				// any other cell keeps focus
 				const below = layout.visible[(layout.row.get(item) ?? -2) + 1]
 				const saved = commit(item, key, parseInput(property, model.draft), below === undefined)
+				const next = key === TITLE && props.create !== undefined && model.draft.trim() !== ""
 				return below === undefined
-					? saved
+					? next
+						? saved.emit(DataGridEvents.RequestedCreate({}))
+						: saved
 					: saved
 							.evolve({
 								focus: { item: below.id, key },
@@ -2454,6 +2470,12 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				let step = remembered.send(ToastProvider, first)
 				for (const toast of rest) step = step.send(ToastProvider, toast)
 				return step
+			},
+			AskedFocus: ({ item }) => {
+				const first = layout.cells[0]
+				return first === undefined || !layout.byId.has(item)
+					? $.model
+					: $.evolve({ focus: { item, key: first }, range: null }).run(focusCell(item, first))
 			},
 			CompletedFocus: ({ found, item, key, retry }) =>
 				found || retry >= 3
