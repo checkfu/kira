@@ -144,6 +144,16 @@ describe("The Machines screen", () => {
 			)
 			const name = HtmlLocator.role("textbox", { name: "Name of Studio" })
 			yield* page.expect(name).toHaveValue("Studio")
+			// the field has the caret each time it opens, not only the first on a page
+			yield* page.expect(name).toBeFocused()
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* page.click(
+				Locator.inside(
+					HtmlLocator.role("region", { name: "Studio" }),
+					HtmlLocator.role("button", { name: "Rename" }),
+				),
+			)
+			yield* page.expect(name).toBeFocused()
 			yield* page.type(name, "Desk")
 			yield* page.click(HtmlLocator.role("button", { name: "Save" }))
 			yield* page.expect(HtmlLocator.role("region", { name: "Desk" })).toExist()
