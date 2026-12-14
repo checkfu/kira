@@ -9,6 +9,7 @@ import {
 	pressed,
 	readsNow,
 	Saving,
+	savingAtRest,
 	Side,
 	stepped,
 	toggled,
@@ -72,6 +73,15 @@ describe("saving a whiteboard's steps", () => {
 		assert.strictEqual(holdsBack(Saving.Sending({ queued: [], taken: 3 }), 9), true)
 		assert.strictEqual(holdsBack(Saving.Saved({ taken: 3 }), 2), true)
 		assert.strictEqual(holdsBack(Saving.Saved({ taken: 3 }), 3), false)
+	})
+
+	it("comes back from history with nothing on its way", () => {
+		// what was queued was never sent: it is let go, and the board's count is kept
+		assert.deepStrictEqual(
+			savingAtRest(Saving.Sending({ queued: [...a], taken: 4 })),
+			Saving.Saved({ taken: 4 }),
+		)
+		assert.deepStrictEqual(savingAtRest(Saving.Saved({ taken: 4 })), Saving.Saved({ taken: 4 }))
 	})
 })
 

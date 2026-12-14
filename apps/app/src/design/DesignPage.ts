@@ -75,7 +75,7 @@ import {
 	undoToast,
 } from "../Kira.ts"
 import type { UndoSettled } from "../Kira.ts"
-import { afterStep, cleared, NO_STEPS, redoStep, Steps, undoStep } from "./Steps.ts"
+import { afterStep, cleared, NO_STEPS, redoStep, Steps, stepsAtRest, undoStep } from "./Steps.ts"
 import { AgentEdits } from "./AgentEdits.ts"
 import { Drag, dragging, released, saidOf, shownBy, turnBegan } from "./Drag.ts"
 import {
@@ -335,6 +335,20 @@ const DesignPageMade = Html.component({
 		held: Schema.String,
 	}),
 	message: DesignPageMessage,
+	// Back, forward and a reload start no call again and hold no pointer: nothing is dragged,
+	// no undo is on its way, and who is here is heard afresh
+	restore: (model) => ({
+		...model,
+		...NOT_DRAGGED,
+		drag: Drag.None(),
+		marquee: null,
+		guides: [],
+		measures: [],
+		here: [],
+		points: [],
+		aim: null,
+		steps: stepsAtRest(model.steps),
+	}),
 	queries: {
 		file: { query: DocGet, args: ({ props }) => ({ id: props.id }) },
 		projects: { query: Projects, args: () => ({}) },
