@@ -330,6 +330,15 @@ const opening = (definition: Definition) => {
 
 const Policy = OutwardPolicy
 
+/**
+ * The run a line is about, and until when the line holds: "Queued run 2." until it starts,
+ * "Stopping run 2." until it has ended.
+ */
+const SaidAbout = Schema.Struct({
+	run: Schema.String,
+	until: Schema.Literals(["started", "ended"]),
+})
+
 const AutomationPageMessage = UiSchema.TaggedEnum({
 	PickedPolicy: { step: Schema.String, policy: Policy },
 	ClickedTurnOn: { backlog: Schema.NullOr(Backlog) },
@@ -343,8 +352,15 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ClickedRetry: { run: Schema.String },
 	ClickedStop: { run: Schema.String, number: Schema.Int },
 	ClickedSteps: { run: Schema.String },
-	/** `opens`: the run whose steps open under it, a try or a test just asked for */
-	Ran: { said: Schema.String, opens: Schema.NullOr(Schema.String) },
+	/**
+	 * `opens`: the run whose steps open under it, a try or a test just asked for. `about`: the run
+	 * `said` speaks of and until when it holds, so the line goes when the run has moved past it.
+	 */
+	Ran: {
+		said: Schema.String,
+		opens: Schema.NullOr(Schema.String),
+		about: Schema.NullOr(SaidAbout),
+	},
 	ClickedMakeHook: {},
 	MadeHook: { address: Schema.NullOr(Schema.String) },
 	OpenedEditor: { text: Schema.String },
@@ -416,12 +432,34 @@ const retryWords = (triggerKey: string) =>
 		? `Retry of #${triggerKey.slice(triggerKey.lastIndexOf(".") + 1)} · `
 		: ""
 
+/**
+ * Whether what was said of a run still holds: while the run has not moved past what was said of
+ * it, and while the page has not read the run yet. What was said of no run holds until the next ask.
+ */
+export const stillTrue = (
+	about: typeof SaidAbout.Type | null,
+	runs: ReadonlyArray<{ readonly id: string; readonly state: string }>,
+): boolean => {
+	const run = about === null ? undefined : runs.find((each) => each.id === about.run)
+	return (
+		about === null ||
+		run === undefined ||
+		(about.until === "started" ? run.state === "queued" : run.state !== "ended")
+	)
+}
+
 export const AutomationPage = Html.component({
 	name: "AutomationPage",
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
 		/** what was last asked of the board from here; the next ask takes down what the last came to */
 		asked: AskedSaid,
+		/**
+		 * The run that what was last said is about ("Queued try 1…", "Stopping run 3."), and until
+		 * when it holds. The line goes once the run has moved past that, and its row says the rest.
+		 * Null when what was said is about no run.
+		 */
+		about: Schema.NullOr(SaidAbout),
 		/** the policies picked here, over each step's starting one */
 		picked: Schema.Record(Schema.String, Policy),
 		/** the test being asked about before it runs, since it would spend; null when none is */
@@ -450,6 +488,7 @@ export const AutomationPage = Html.component({
 }).make({
 	init: () => ({
 		asked: IDLE,
+		about: null,
 		picked: {},
 		testing: null,
 		draft: CLOSED,
@@ -510,6 +549,7 @@ export const AutomationPage = Html.component({
 										AutomationPageMessage.Ran({
 											// run by hand to see it go, as a try is
 											opens: ran.outcome === "admitted" ? ran.run : null,
+											about: ran.outcome === "admitted" ? { run: ran.run, until: "started" } : null,
 											said:
 												ran.outcome === "admitted"
 													? `Queued run ${ran.run.slice(ran.run.lastIndexOf(".") + 1)}.`
@@ -531,6 +571,7 @@ export const AutomationPage = Html.component({
 									onSuccess: (retried) =>
 										AutomationPageMessage.Ran({
 											opens: null,
+											about: { run: retried.run, until: "started" },
 											said: `Queued run ${retried.run.slice(retried.run.lastIndexOf(".") + 1)}, from the step that failed.`,
 										}),
 									onFailure: (failure: typeof Failure.Type) =>
@@ -545,7 +586,11 @@ export const AutomationPage = Html.component({
 							StopAutomationRun.make({ id: detail.automation.id, run }).pipe(
 								Command.match({
 									onSuccess: () =>
-										AutomationPageMessage.Ran({ opens: null, said: `Stopping run ${number}.` }),
+										AutomationPageMessage.Ran({
+											opens: null,
+											about: { run, until: "ended" },
+											said: `Stopping run ${number}.`,
+										}),
 									onFailure: (failure: typeof Failure.Type) =>
 										AutomationPageMessage.Done({ error: failureText(failure) }),
 								}),
@@ -564,6 +609,7 @@ export const AutomationPage = Html.component({
 									onSuccess: (ran) =>
 										AutomationPageMessage.Ran({
 											opens: ran.outcome === "admitted" ? ran.run : null,
+											about: ran.outcome === "admitted" ? { run: ran.run, until: "started" } : null,
 											said:
 												ran.outcome === "admitted"
 													? `Queued test ${ran.run.slice(ran.run.lastIndexOf(".") + 1)}: it stops after ${step} and sends nothing outside.`
@@ -589,6 +635,7 @@ export const AutomationPage = Html.component({
 									onSuccess: (ran) =>
 										AutomationPageMessage.Ran({
 											opens: ran.outcome === "admitted" ? ran.run : null,
+											about: ran.outcome === "admitted" ? { run: ran.run, until: "started" } : null,
 											said:
 												ran.outcome === "admitted"
 													? `Queued try ${ran.run.slice(ran.run.lastIndexOf(".") + 1)}: it sends nothing outside.`
@@ -602,8 +649,8 @@ export const AutomationPage = Html.component({
 							),
 						),
 			// a try is asked to see what it does: its steps open as it goes, with what its bot said
-			Ran: ({ said, opens }) =>
-				$.evolve({ asked: { _tag: "Said", text: said }, steps: opens ?? $.model.steps }),
+			Ran: ({ said, opens, about }) =>
+				$.evolve({ asked: { _tag: "Said", text: said }, about, steps: opens ?? $.model.steps }),
 			ClickedMakeHook: () =>
 				detail === undefined
 					? $.model
@@ -783,7 +830,10 @@ export const AutomationPage = Html.component({
 					InlineNotice(h, { tone: "info", text: hostNotice(h.queries.models) ?? "" }),
 				model.asked._tag === "Failed" &&
 					InlineNotice(h, { tone: "danger", text: model.asked.text }),
-				model.asked._tag === "Said" && InlineNotice(h, { tone: "info", text: model.asked.text }),
+				// a line about a queued run follows the run: once it starts, its row says how it goes
+				model.asked._tag === "Said" &&
+					stillTrue(model.about, runs) &&
+					InlineNotice(h, { tone: "info", text: model.asked.text }),
 				written._tag === "Closed" &&
 					PlainWordsDraft(h, {
 						key: "plain-words",

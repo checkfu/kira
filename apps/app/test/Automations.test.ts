@@ -7,7 +7,13 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { AutomationPage, causeWords, stepWords, triggerWords } from "../src/AutomationPage.ts"
+import {
+	AutomationPage,
+	causeWords,
+	stepWords,
+	triggerWords,
+	stillTrue,
+} from "../src/AutomationPage.ts"
 import { cronWords } from "../src/ScheduleWords.ts"
 import { hookAddress } from "../src/kira/Automations.ts"
 import { AutomationsPage, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
@@ -95,6 +101,9 @@ const TheAutomation = Html.component({
 				}),
 		}),
 })
+
+/** The runs a page has read: one, standing as told. */
+const oneRun = (state: string) => [{ id: "a1.1", state }]
 
 describe("automations on a workspace with no agents' host", () => {
 	it("says on the list that runs will not start, and what to set", async () => {
@@ -657,6 +666,24 @@ describe("an automation's page", () => {
 			yield* page.expect(HtmlLocator.role("list", { name: "Runs" })).toExist()
 			assert.strictEqual(board.automations.runs("a1")[0]?.forPerson, BEA)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says a thing of a run only while it is so: its row says the rest", () => {
+		const queued = { run: "a1.1", until: "started" } as const
+		const stopping = { run: "a1.1", until: "ended" } as const
+		// "Queued run 1.": while it waits, and before the page has read the run at all
+		assert.isTrue(stillTrue(queued, oneRun("queued")))
+		assert.isTrue(stillTrue(queued, []))
+		for (const state of ["running", "waiting", "ended"]) {
+			assert.isFalse(stillTrue(queued, oneRun(state)), state)
+		}
+		// "Stopping run 1.": until it has ended
+		for (const state of ["queued", "running", "waiting"]) {
+			assert.isTrue(stillTrue(stopping, oneRun(state)), state)
+		}
+		assert.isFalse(stillTrue(stopping, oneRun("ended")))
+		// what was said of no run ("No run started.") holds until the next ask
+		assert.isTrue(stillTrue(null, oneRun("ended")))
 	})
 
 	it("what the last ask came to is taken down by the next one", async () => {
