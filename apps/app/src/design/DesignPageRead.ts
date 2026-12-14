@@ -42,12 +42,26 @@ export const holderFor = (
 	return holds ? selected.id : (selected.parent ?? undefined)
 }
 
-/** A new top frame: a phone's screen, laid out as a column, so what is put in it stacks. */
+/** The room a frame starts with: what is put in it sits off its edges, and apart. */
+const ROOM = {
+	"row-gap": "8px",
+	"column-gap": "8px",
+	"padding-top": "16px",
+	"padding-right": "16px",
+	"padding-bottom": "16px",
+	"padding-left": "16px",
+}
+
+/**
+ * A new top frame: a phone's screen, laid out as a column, so what is put in it stacks, with the
+ * room every frame starts with: words put in it are not flush to its edge.
+ */
 export const SCREEN = {
 	width: "390px",
 	"min-height": "844px",
 	display: "flex",
 	"flex-direction": "column",
+	...ROOM,
 	"background-color": "#ffffff",
 	color: "#111111",
 	"font-family": "Inter, system-ui, sans-serif",
@@ -65,12 +79,7 @@ export const STARTS = {
 		styles: {
 			display: "flex",
 			"flex-direction": "column",
-			"row-gap": "8px",
-			"column-gap": "8px",
-			"padding-top": "16px",
-			"padding-right": "16px",
-			"padding-bottom": "16px",
-			"padding-left": "16px",
+			...ROOM,
 			// it hugs what it holds, as a button holds its words; empty, its padding shows it
 			"box-sizing": "border-box",
 			"background-color": "#f4f4f5",
@@ -133,12 +142,7 @@ export const homeFor = (
 export const AROUND = {
 	display: "flex",
 	"flex-direction": "column",
-	"row-gap": "8px",
-	"column-gap": "8px",
-	"padding-top": "16px",
-	"padding-right": "16px",
-	"padding-bottom": "16px",
-	"padding-left": "16px",
+	...ROOM,
 	width: "fit-content",
 	"box-sizing": "border-box",
 	"background-color": "#ffffff",
