@@ -56,6 +56,14 @@ describe("settings: members", () => {
 		})
 	})
 
+	it("says an invitation does not open sign-in by itself", () => {
+		scene((s) => {
+			loaded(s)
+				.expect(Locator.text("An invitation does not open sign-in by itself", { exact: false }))
+				.toExist()
+		})
+	})
+
 	it("offers Remove for everyone but the reader", () => {
 		scene((s) => {
 			loaded(s)
