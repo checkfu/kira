@@ -84,6 +84,7 @@ interface Hit {
 		| ReturnType<typeof AppRoute.Whiteboard>
 		| ReturnType<typeof AppRoute.Channel>
 		| ReturnType<typeof AppRoute.Row>
+		| ReturnType<typeof AppRoute.Automation>
 	/** An issue's key, which Enter opens when the words name it; empty for the rest. */
 	readonly key: string
 	/** What kind of thing it is, first on every row: an issue's status, a project's ring, an icon. */
@@ -208,6 +209,33 @@ const groupsOf = (
 					doc.kind === "design" ? "Design" : doc.kind === "whiteboard" ? "Whiteboard" : undefined,
 				archived: doc.archived,
 				rank: searchRank(doc, query),
+			})),
+		},
+		{
+			name: "Rows",
+			hits: found.rows.map((row) => ({
+				id: row.id,
+				route: AppRoute.Row({ params: { id: row.id } }),
+				key: "",
+				lead: { icon: "grid" },
+				title: row.title,
+				// rows of two tables may share a name: the table tells them apart
+				context: `in ${row.tableTitle}`,
+				archived: row.archived,
+				rank: searchRank(row, query),
+			})),
+		},
+		{
+			name: "Automations",
+			hits: found.automations.map((automation) => ({
+				id: automation.id,
+				route: AppRoute.Automation({ params: { id: automation.id } }),
+				key: "",
+				lead: { icon: "flow" },
+				title: automation.title,
+				context: undefined,
+				archived: automation.archived,
+				rank: searchRank(automation, query),
 			})),
 		},
 		{
