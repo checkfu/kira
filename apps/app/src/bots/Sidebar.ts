@@ -255,8 +255,8 @@ export const BotsSidebar = Html.component({
 		const now = nowOf(h)
 		// the open bot: the one whose page is open, or the one the open session is with
 		const open = h.props.bot ?? chats.find((chat) => chat.id === h.props.chat)?.bot ?? null
-		/** A bot's row, and the sessions under it when it is the open one. */
-		const row = ({ bot, sessions, preview, tone, at }: BotListed) =>
+		/** A bot's row, named as given, and the sessions under it when it is the open one. */
+		const row = ({ bot, sessions, preview, tone, at }: BotListed, title: string) =>
 			h.li
 				.key(bot.id)
 				.attrs(sx(styles.bot))
@@ -275,7 +275,7 @@ export const BotsSidebar = Html.component({
 									h.span
 										.attrs(sx(styles.line))
 										.children(
-											h.span.attrs(sx(styles.name)).children(bot.name),
+											h.span.attrs(sx(styles.name)).children(title),
 											at !== null && h.span.attrs(sx(styles.age)).children(ageOf(at, now)),
 										),
 									h.span
@@ -355,18 +355,23 @@ export const BotsSidebar = Html.component({
 				bots.length === 0 &&
 					AsyncResult.isSuccess(h.queries.bots) &&
 					h.p.attrs(sx(styles.empty)).children("No bots that live in Kira yet. Make one to start."),
-				h.ul.attrs(sx(styles.list)).children(botsListed(bots, chats).map(row)),
-				// a teammate's bot is theirs to change: here to chat with, under whose it is
+				h.ul
+					.attrs(sx(styles.list))
+					.children(botsListed(bots, chats).map((listed) => row(listed, listed.bot.name))),
+				// a teammate's bot is theirs to change: here to chat with, named as whose it is ("Ben's
+				// Rex"), so it is not read as one of the reader's own of the same name
 				shared.length > 0 && h.h3.attrs(sx(sidebar.groupName)).children("Shared with you"),
 				shared.length > 0 &&
-					h.ul.attrs({ "aria-label": "Shared with you", ...sx(styles.list) }).children(
-						botsListed(shared, chats).map((listed) =>
-							row({
-								...listed,
-								preview: `${people.find((one) => one.email === listed.bot.owner)?.name ?? "A teammate"}'s · ${listed.preview}`,
-							}),
+					h.ul
+						.attrs({ "aria-label": "Shared with you", ...sx(styles.list) })
+						.children(
+							botsListed(shared, chats).map((listed) =>
+								row(
+									listed,
+									`${people.find((one) => one.email === listed.bot.owner)?.name ?? "A teammate"}'s ${listed.bot.name}`,
+								),
+							),
 						),
-					),
 			),
 			h.nav.attrs({ "aria-label": "All bots", ...sx(styles.foot) }).children(
 				sidebarLink(h, {
@@ -385,14 +390,14 @@ export const BotsSidebar = Html.component({
 					href: AppRoute.print(AppRoute.BotsConnected()),
 					current: h.props.page === "connected",
 					icon: "plug",
-					// the two are named for what each lists: apps that act here as bots, and servers bots call
+					// the two are named for what each lists: apps that act here as bots, and the tools bots call in other apps
 					label: "Connected apps",
 				}),
 				sidebarLink(h, {
 					href: AppRoute.print(AppRoute.BotsConnections()),
 					current: h.props.page === "connections",
 					icon: "link",
-					label: "Bot tools",
+					label: "Tools from other apps",
 				}),
 			),
 		)

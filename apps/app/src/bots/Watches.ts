@@ -66,6 +66,7 @@ const styles = stylex.create({
 	buttons: { display: "flex", alignItems: "center", flexShrink: 0 },
 	form: { display: "flex", flexDirection: "column", gap: 8, marginBlockStart: 12 },
 	actions: { display: "flex", justifyContent: "flex-end" },
+	said: { marginBlock: 0, marginBlockEnd: 12 },
 })
 
 /** One bot's watches, and a form to set another. */
@@ -131,14 +132,18 @@ export const Watches = Html.component({
 		const ready = model.prompt.trim() !== "" && model.phrase.trim().length >= 2
 		const unread = notRead(h, h.queries.watches)
 		return h.div.children(
+			// what a watch is, said once where the word first comes on a bot's page
+			h.p
+				.attrs(sx(part.hint, styles.said))
+				.children(
+					`A watch starts a chat with ${h.props.name} when someone writes words you choose in a channel ${h.props.name} can read. You hear its answer in your inbox.`,
+				),
 			unread !== null
 				? unread
 				: watches.length === 0
 					? h.p
 							.attrs(sx(part.hint))
-							.children(
-								`Nothing yet. Have ${h.props.name} start on something when a message in a channel says a word or phrase, such as "outage" or "invoice overdue".`,
-							)
+							.children(`Nothing yet. Try a word or phrase such as "outage" or "invoice overdue".`)
 					: h.ul.attrs(sx(styles.list)).children(
 							watches.map((watch) =>
 								h.li
