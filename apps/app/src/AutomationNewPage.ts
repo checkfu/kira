@@ -68,19 +68,16 @@ const styles = stylex.create({
 })
 
 /**
- * A draft in the builder that names no bot of the person's, on the first of theirs that can run
- * one. SEEN: a person who typed before their bots were read was left on "Pick a bot", though one
- * of theirs could run it; and a copy of a teammate's automation kept the teammate's bot, so it
- * would have acted and spent as them (the board refuses that save).
+ * A draft in the builder that names no bot of the person's starts as a new one does: on the first
+ * of theirs that can run one, or on none ("No bot can run it") when none can. Nothing moves before
+ * their bots are read (`read`). SEEN: a person who typed before their bots were read was left on
+ * "Pick a bot", though one of theirs could run it; and a copy of a teammate's automation kept the
+ * teammate's bot, shown by its id, so her first save was refused.
  */
-const onBot = <D extends Draft>(draft: D, choices: ReadonlyArray<RunsAsChoice>): D => {
-	const bot = firstRunsAs(choices)
-	return draft._tag === "Building" &&
-		bot !== "" &&
-		!choices.some((each) => each.id === draft.form.bot)
-		? { ...draft, form: { ...draft.form, bot } }
+const onBot = <D extends Draft>(draft: D, choices: ReadonlyArray<RunsAsChoice>, read: boolean): D =>
+	draft._tag === "Building" && read && !choices.some((each) => each.id === draft.form.bot)
+		? { ...draft, form: { ...draft.form, bot: firstRunsAs(choices) } }
 		: draft
-}
 
 /** A copied draft as it opens: in the builder, or as text when the builder can't show it. */
 const copied = (definition: Definition): Draft => {
@@ -161,7 +158,7 @@ export const AutomationNewPage = Html.component({
 		/** The draft as it stands: the starter, on the first bot, until it is changed. */
 		const draft = (): Draft => {
 			if ($.model.draft._tag !== "Starter") {
-				return onBot($.model.draft, theirs())
+				return onBot($.model.draft, theirs(), Option.isSome(AsyncResult.value($.queries.bots)))
 			}
 			const shown = formOf(STARTER(firstBot()))
 			if (!("form" in shown)) {
@@ -294,7 +291,7 @@ export const AutomationNewPage = Html.component({
 		// the form in the builder: the starter until the draft is first changed; none while it is text
 		const shown =
 			model.draft._tag === "Building"
-				? onBot(model.draft, choices).form
+				? onBot(model.draft, choices, Option.isSome(AsyncResult.value(h.queries.bots))).form
 				: model.draft._tag === "Starter" && "form" in starter
 					? starter.form
 					: null
