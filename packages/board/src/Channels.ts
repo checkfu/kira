@@ -618,15 +618,25 @@ export const makeChannels = (sql: Sql, records: Records) => {
 
 		/**
 		 * The person leaves a private channel: they read nothing of it from now on, and it tells
-		 * them nothing. The last one in it archives it instead, so no channel is left with nobody.
+		 * them nothing. The last one in it who can still sign in archives it instead, so no channel
+		 * is left that nobody can open: one removed from the workspace stays listed in it, and opens
+		 * nothing.
 		 */
 		leave: (id: string, actor: Actor): void =>
 			sql.atomically(() => {
-				const channel = privateOf(id, actor)
-				if (channel.members.length <= 1) {
+				privateOf(id, actor)
+				if (
+					!any(
+						sql,
+						`SELECT 1 FROM channel_members AS member JOIN people ON people.email = member.person
+						WHERE member.channel = ? AND member.person <> ? AND people.state = 'active'`,
+						id,
+						actor.by,
+					)
+				) {
 					throw refusal(
 						"BadInput",
-						"You are the only one in this channel: add someone before you leave, or archive it.",
+						"Nobody else in this channel can open it: add someone before you leave, or archive it.",
 					)
 				}
 				sql.run("DELETE FROM channel_members WHERE channel = ? AND person = ?", id, actor.by)
