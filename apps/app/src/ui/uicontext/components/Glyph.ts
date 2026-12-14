@@ -5,6 +5,7 @@ import { initials } from "./domain/Format.ts"
 import { Glyph } from "./domain/Glyph.ts"
 import { color, corner, font, stroke, weight } from "./tokens.stylex.ts"
 import { iconStroke } from "./IconStroke.ts"
+import { PersonaAvatar } from "./Persona.ts"
 import { agentMark, agentSpark } from "./icons/agent.ts"
 
 const styles = stylex.create({
@@ -41,6 +42,31 @@ const styles = stylex.create({
 	dnd: { backgroundColor: color.danger },
 	offline: { backgroundColor: color.overlay, boxShadow: `inset 0 0 0 1.5px ${color.lineStrong}, 0 0 0 2px ${color.overlay}` },
 	swatch: { flexShrink: 0, width: 8, height: 8, margin: 3, borderRadius: corner.pill },
+	/** an icon in its color's tile */
+	tile: { flexShrink: 0, display: "inline-grid", placeItems: "center", width: 20, height: 20, borderRadius: corner.control },
+	tileIcon: { color: "inherit" },
+	tileTint: (tint: string) => ({ color: tint, backgroundColor: `color-mix(in srgb, ${tint} 12%, transparent)` }),
+	/** a switch's track and its knob, at the start when off and the end when on */
+	track: {
+		flexShrink: 0,
+		position: "relative",
+		boxSizing: "border-box",
+		width: 22,
+		height: 12,
+		borderRadius: corner.pill,
+		backgroundColor: color.lineStrong,
+	},
+	trackOn: (on: string) => ({ backgroundColor: on }),
+	knob: {
+		position: "absolute",
+		top: 2,
+		insetInlineStart: 2,
+		width: 8,
+		height: 8,
+		borderRadius: corner.pill,
+		backgroundColor: color.panel,
+	},
+	knobOn: { insetInlineStart: 12 },
 	text: { flexShrink: 0, width: 14, textAlign: "center", fontSize: font.sm, color: color.faint },
 	mark: {
 		display: "inline-flex",
@@ -240,6 +266,13 @@ const TEXT_ICONS = {
 	inbox: "M2.5 9 4 3.5h8L13.5 9v3.5h-11zM2.5 9h3l1 1.5h3l1-1.5h3",
 } as const
 
+/** A line icon; with a tint, in a small tile of its color. */
+const TextIcon = <M>(h: Html.H<M>, icon: keyof typeof TEXT_ICONS, tint: string | undefined) => {
+	const drawn = h.svg.attrs({ width: "14", height: "14", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true", ...sx(styles.text, tint !== undefined && styles.tileIcon) })
+		.children(h.path.attrs({ d: TEXT_ICONS[icon], stroke: "currentColor", "stroke-width": "1.5", "stroke-linejoin": "round", "stroke-linecap": "round", ...sx(iconStroke.w150) }))
+	return tint === undefined ? drawn : h.span.attrs({ "aria-hidden": "true", ...sx(styles.tile, styles.tileTint(tint)) }).children(drawn)
+}
+
 /** Any glyph. */
 export const GlyphView = <M>(h: Html.H<M>, glyph: Glyph, size = 16) =>
 	glyph._tag === "Ring"
@@ -252,10 +285,14 @@ export const GlyphView = <M>(h: Html.H<M>, glyph: Glyph, size = 16) =>
 					: h.span.attrs(sx(styles.face)).children(Avatar(h, glyph, size), h.span.attrs({ "aria-hidden": "true", ...sx(styles.presence, styles[glyph.presence]) }))
 				: glyph._tag === "Swatch"
 					? h.span.attrs(sx(styles.swatch, styles.swatchColor(glyph.color)))
-					: glyph.icon !== undefined
-						? h.svg.attrs({ width: "14", height: "14", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true", ...sx(styles.text) })
-							.children(h.path.attrs({ d: TEXT_ICONS[glyph.icon], stroke: "currentColor", "stroke-width": "1.5", "stroke-linejoin": "round", "stroke-linecap": "round", ...sx(iconStroke.w150) }))
-						: h.span.attrs(sx(styles.text)).children(glyph.text)
+					: glyph._tag === "Face"
+						? PersonaAvatar(h, { persona: glyph.persona, size: "xs" })
+						: glyph._tag === "Switch"
+							? h.span.attrs({ "aria-hidden": "true", ...sx(styles.track, glyph.on && styles.trackOn(glyph.color ?? color.success)) })
+								.children(h.span.attrs(sx(styles.knob, glyph.on && styles.knobOn)))
+							: glyph.icon !== undefined
+								? TextIcon(h, glyph.icon, glyph.tint)
+								: h.span.attrs(sx(styles.text)).children(glyph.text)
 
 /** An app's mark: one letter on the accent, drawn rather than text, so it never joins a name. */
 export const Mark = <M>(h: Html.H<M>, letter: string, size = 18) =>

@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { Persona } from "./Persona.ts"
 
 /**
  * Small 14px marks that say a lot: how far along something is, how much it matters, who owns it.
@@ -32,6 +33,15 @@ export const Glyph = /* @__PURE__ */ Schema.Union([
 	 * one character, as an icon; `icon` draws a line icon instead: a padlock (a private channel's), or
 	 * where a message came from (mail, chat, a web form, a phone call)
 	 */
-	Schema.TaggedStruct("Text", { text: Schema.String, icon: Schema.optional(Schema.Literals(["lock", "mail", "chat", "form", "phone", "calendar", "link", "pulse", "person", "inbox"])) }),
+	Schema.TaggedStruct("Text", {
+		text: Schema.String,
+		icon: Schema.optional(Schema.Literals(["lock", "mail", "chat", "form", "phone", "calendar", "link", "pulse", "person", "inbox"])),
+		/** an icon's color: it is drawn in a small tile of that color, as an app's mark */
+		tint: Schema.optional(Schema.String),
+	}),
+	/** an agent's face, as its own pages show it */
+	Schema.TaggedStruct("Face", { persona: Persona }),
+	/** whether a thing is on, as a small switch: on in `color`, off grey */
+	Schema.TaggedStruct("Switch", { on: Schema.Boolean, color: Schema.optional(Schema.String) }),
 ])
 export type Glyph = typeof Glyph.Type

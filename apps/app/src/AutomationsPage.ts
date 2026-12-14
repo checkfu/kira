@@ -10,6 +10,8 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { LIST_ROW } from "./Density.ts"
+import { faceOf } from "./bots/Face.ts"
+import type { Faced } from "./bots/Face.ts"
 import { ago, ahead } from "./Dates.ts"
 import {
 	actorsOf,
@@ -17,6 +19,7 @@ import {
 	AutomationsOf,
 	BotNames,
 	Bots,
+	HostedBots,
 	NOT_LOADED,
 	People,
 	readFailed,
@@ -76,33 +79,42 @@ const STARTS: ReadonlyArray<{
 	value: string
 	label: string
 	icon: "person" | "calendar" | "pulse" | "inbox" | "link" | "mail"
+	tint: string
 }> = [
-	{ value: "manual", label: "By hand", icon: "person" },
-	{ value: "schedule", label: "Schedule", icon: "calendar" },
-	{ value: "event", label: "Change in Kira", icon: "pulse" },
-	{ value: "queue", label: "Queue", icon: "inbox" },
-	{ value: "webhook", label: "Webhook", icon: "link" },
-	{ value: "email", label: "Email", icon: "mail" },
+	{ value: "manual", label: "By hand", icon: "person", tint: color.neutral },
+	{ value: "schedule", label: "Schedule", icon: "calendar", tint: color.info },
+	{ value: "event", label: "Change in Kira", icon: "pulse", tint: color.agent },
+	{ value: "queue", label: "Queue", icon: "inbox", tint: color.warning },
+	{ value: "webhook", label: "Webhook", icon: "link", tint: color.done },
+	{ value: "email", label: "Email", icon: "mail", tint: color.caution },
 ]
 
-/** Where it stands as a dot: on, failing, or neither. */
-const DOTS = { on: color.success, failing: color.danger, off: color.faint } as const
+/** Where it stands as a switch: on, on and failing, or off. */
+const SWITCHES = {
+	on: { _tag: "Switch", on: true },
+	failing: { _tag: "Switch", on: true, color: color.danger },
+	off: { _tag: "Switch", on: false },
+} as const
 
 /**
  * The list's fields. SEEN by the owner: rows of words, nothing saying at a glance how each
  * starts or whether it is on. Each row now leads with what starts it, by its mark, and says
  * where it stands by a dot, as a label's colour is shown
  */
-const fieldsFor = (automations: ReadonlyArray<Automation>): ReadonlyArray<Property> => [
+const fieldsFor = (
+	automations: ReadonlyArray<Automation>,
+	// each bot shown, by the words its column says, with whose face it has
+	bots: ReadonlyArray<readonly [string, Faced]>,
+): ReadonlyArray<Property> => [
 	{
 		key: "starts",
 		label: "Starts",
 		kind: "select",
 		readOnly: "What starts its runs",
-		options: STARTS.map(({ value, label, icon }) => ({
+		options: STARTS.map(({ value, label, icon, tint }) => ({
 			value,
 			label,
-			glyph: { _tag: "Text" as const, text: label, icon },
+			glyph: { _tag: "Text" as const, text: label, icon, tint },
 		})),
 	},
 	{
@@ -115,10 +127,20 @@ const fieldsFor = (automations: ReadonlyArray<Automation>): ReadonlyArray<Proper
 		].map(([words, dot]) => ({
 			value: words,
 			label: words,
-			glyph: { _tag: "Swatch" as const, color: DOTS[dot] },
+			glyph: SWITCHES[dot],
 		})),
 	},
-	{ key: "bot", label: "Bot", kind: "text", readOnly: "The bot its runs work as" },
+	{
+		key: "bot",
+		label: "Bot",
+		kind: "select",
+		readOnly: "The bot its runs work as",
+		options: [...new Map(bots).entries()].map(([words, bot]) => ({
+			value: words,
+			label: words,
+			glyph: { _tag: "Face" as const, persona: faceOf(bot) },
+		})),
+	},
 	{ key: "last", label: "Last run", kind: "text", readOnly: "How its newest run ended" },
 	{
 		key: "next",
@@ -233,6 +255,8 @@ export const AutomationsPage = Html.component({
 		},
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
+		// a hosted bot's face is its own mark
+		hosted: { query: HostedBots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
 	},
@@ -258,6 +282,7 @@ export const AutomationsPage = Html.component({
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const now = nowOf(h)
 		const botName = (id: string) => runsAsWords(actors, id)
+		const hosted = AsyncResult.getOrElse(h.queries.hosted, () => [])
 		const on = h.props.on === true
 		const archived = h.props.archived === true
 		const all = AsyncResult.getOrElse(h.queries.automations, () => [])
@@ -286,9 +311,25 @@ export const AutomationsPage = Html.component({
 							itemOf(automation, glanceValues(glances.get(automation.id), botName, now)),
 						),
 						loading: AsyncResult.isInitial(h.queries.automations),
-						fields: fieldsFor(all),
+						fields: fieldsFor(
+							all,
+							[...glances.values()].flatMap((glance) =>
+								glance.bot === null
+									? []
+									: [
+											[
+												botName(glance.bot),
+												{
+													id: glance.bot,
+													emoji: hosted.find((bot) => bot.id === glance.bot)?.emoji ?? "",
+												},
+											] as const,
+										],
+							),
+						),
 						columns: [
-							{ key: "starts" },
+							// what starts it, by its mark, before its name
+							{ key: "starts", at: "start", iconOnly: true },
 							{ key: "state" },
 							{ key: "bot" },
 							{ key: "last" },
