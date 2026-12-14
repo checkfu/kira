@@ -22,7 +22,6 @@ import {
 	EditDocBody,
 	EditIssue,
 	SaveDoc,
-	Everything,
 	GetMe,
 	meOf,
 	loadedIssues,
@@ -188,6 +187,9 @@ const unnamed = (doc: {
 
 /** The most ops one call carries; the board takes no more. */
 const OPS_A_CALL = 200
+
+/** The most issues `@` offers for what was typed. */
+const MENTIONED_ISSUES = 8
 
 /** Duplicate pressed while typed words are still on their way: the copy would miss them. */
 export const DUPLICATE_UNSAVED = "Wait until your text is saved, then duplicate it."
@@ -517,11 +519,14 @@ export const DocBody = Html.component({
 				return ids.length === 0 ? undefined : { ids: ids.slice(0, ROW_CARDS_A_READ) }
 			},
 		},
-		// the issues `@` offers for what was typed after it
+		// the issues `@` offers for what was typed after it, by key or words: archived ones too, so
+		// one named is found and can say it is archived
 		mentionHits: {
-			query: Everything,
+			query: Issues,
 			args: ({ model }) =>
-				model.mentionQuery.trim() === "" ? undefined : { text: model.mentionQuery.trim(), take: 8 },
+				model.mentionQuery.trim() === ""
+					? undefined
+					: { filter: { text: model.mentionQuery.trim(), archived: true } },
 			debounce: "150 millis",
 		},
 		// the issues the text names as cards, all in one read; none named, nothing read
@@ -1386,6 +1391,11 @@ export const DocBody = Html.component({
 					// @ names a member: the text keeps their address, and the board tells them. @ and [[
 					// name another doc: the text keeps a link to it
 					mentions: !props.archived,
+					// while the issues for what was typed are on their way, the menu says so, not "No results"
+					mentionsLoading:
+						model.mentionQuery.trim() !== "" &&
+						(AsyncResult.isInitial(h.queries.mentionHits) ||
+							AsyncResult.isWaiting(h.queries.mentionHits)),
 					mentionOptions: [
 						...members.map((person) => {
 							const detail = addressToTellApart(person, members)
@@ -1396,18 +1406,20 @@ export const DocBody = Html.component({
 								...(detail === undefined ? {} : { detail }),
 							}
 						}),
-						...AsyncResult.getOrElse(h.queries.mentionHits, () => ({ issues: [] })).issues.map(
-							(issue) => {
+						...(h.queries.mentionHits._tag === "Success" ? loadedIssues(h.queries.mentionHits) : [])
+							// those not archived first
+							.toSorted((a, b) => Number(a.archived) - Number(b.archived))
+							.slice(0, MENTIONED_ISSUES)
+							.map((issue) => {
 								const key = issueKey(prefix, issue)
 								return {
 									kind: "issue",
 									id: key,
 									label: `${key} ${issue.title}`,
 									href: issuePath(key),
-									detail: "Issue",
+									detail: issue.archived ? "Archived issue" : "Issue",
 								}
-							},
-						),
+							}),
 						...listed
 							.filter((doc) => doc.kind === "doc" && !doc.archived && doc.id !== props.id)
 							.map((doc) => ({
