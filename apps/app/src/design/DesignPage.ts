@@ -42,7 +42,7 @@ import { placeBetween } from "@kira/board/Body"
 import { ownerOf } from "@kira/board/Instances"
 import { detached, drawn, instanced, keptPart, textsOf, worded } from "./Components.ts"
 import { Present, presentKey, stepped } from "./Present.ts"
-import { actionOf, ALIGN_KEYS, heardOnRow, keysOf, textKeyOf, textStyled } from "./Keys.ts"
+import { actionOf, ALIGN_KEYS, heardOnRow, textKeyOf, textStyled } from "./Keys.ts"
 import { LayerTold } from "@kira/board/Designs"
 import type { CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Subscription } from "effect/ui"
@@ -1600,9 +1600,9 @@ const DesignPageMade = Html.component({
 						return fit(true)
 					case "selection":
 						return fit(false)
-					case "1":
-						return zoom(0)
 				}
+				// a level by its number is that level: 100% is the design at its own size, which is
+				// not what Mod+0 goes back to (the view the design opened at)
 				const level = Number(value)
 				return Number.isFinite(level) && level > 0
 					? $.evolve({ camera: zoomAt($.model.camera, { x: 0, y: 0 }, level) })
@@ -2842,7 +2842,8 @@ const DesignPageMade = Html.component({
 								ZoomControl(h, {
 									zoom: model.camera.zoom,
 									selection: selected !== undefined,
-									actualSizeKey: keysOf("zoomReset"),
+									// no key sets 100% here: Mod+0 goes back to the first view
+									actualSizeKey: null,
 									onZoomOut: DesignPageMessage.ClickedZoom({ direction: -1 }),
 									onZoomIn: DesignPageMessage.ClickedZoom({ direction: 1 }),
 									onPick: (value) => DesignPageMessage.PickedZoom({ value }),
