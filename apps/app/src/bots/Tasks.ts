@@ -45,9 +45,12 @@ const DAYS = [
 /** The browser's own time zone: where its person's "nine o'clock" is. */
 const zoneHere = () => Intl.DateTimeFormat().resolvedOptions().timeZone
 
+/** A cron line the form makes: a minute, an hour, and one of its days. */
+const FORM_CRON = /^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5|[0-6])$/u
+
 /** A schedule in words where it is one the form makes, else the line itself. */
 export const scheduleWords = (cron: string) => {
-	const found = /^(\d{1,2}) (\d{1,2}) \* \* (\*|1-5|[0-6])$/u.exec(cron.trim())
+	const found = FORM_CRON.exec(cron.trim())
 	if (found === null) {
 		return cron
 	}
@@ -99,11 +102,33 @@ export const cronOf = (time: string, days: string) => {
 	return `${Number(minute)} ${Number(hour)} * * ${days}`
 }
 
+interface FormWhen {
+	readonly time: string
+	readonly days: string
+}
+
+/** A cron line back as the form's time and days; null when it is one the form doesn't make. */
+const whenOf = (cron: string): FormWhen | null => {
+	const found = FORM_CRON.exec(cron.trim())
+	if (found === null) {
+		return null
+	}
+	const [, minute = "0", hour = "0", days = "*"] = found
+	return { time: `${hour.padStart(2, "0")}:${minute.padStart(2, "0")}`, days }
+}
+
+/** The form as it opens: nothing written, weekdays at nine. */
+const BLANK = { prompt: "", time: "09:00", days: "1-5" }
+
 const TasksMessage = UiSchema.TaggedEnum({
 	TypedPrompt: { value: Schema.String },
 	PickedTime: { value: Schema.String },
 	PickedDays: { value: Schema.String },
 	ClickedAdd: {},
+	/** a task's row opened in the form, to change its words or when it runs */
+	ClickedEdit: { id: Schema.String, prompt: Schema.String, cron: Schema.String },
+	CanceledEdit: {},
+	ClickedSave: {},
 	ClickedPause: { id: Schema.String, paused: Schema.Boolean },
 	ClickedRemove: { id: Schema.String },
 	CanceledRemove: {},
@@ -114,7 +139,14 @@ const TasksMessage = UiSchema.TaggedEnum({
 	/** a run asked for by hand was answered: started, or not, with why */
 	Ran: { reason: Schema.NullOr(Schema.String) },
 	Added: { reason: Schema.NullOr(Schema.String) },
+	Saved: { reason: Schema.NullOr(Schema.String) },
 })
+
+/**
+ * The task the form is changing, in place of setting a new one. `schedule`: its schedule is one
+ * the form makes, so the form shows it; else (one set in a chat) the form changes its words only.
+ */
+const Editing = Schema.Struct({ id: Schema.String, schedule: Schema.Boolean })
 
 const styles = stylex.create({
 	list: {
@@ -164,6 +196,8 @@ const styles = stylex.create({
 		listStyle: "none",
 	},
 	form: { display: "flex", flexDirection: "column", gap: 8, marginBlockStart: 12 },
+	// in a task's row, in place of its words: the row's whole width
+	formInRow: { flexBasis: "100%", marginBlockStart: 0 },
 	when: { display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" },
 	actions: { display: "flex", justifyContent: "flex-end" },
 })
@@ -238,8 +272,10 @@ export const Tasks = Html.component({
 		prompt: Schema.String,
 		time: Schema.String,
 		days: Schema.String,
-		/** the add on its way, or the last thing asked here that did not happen */
+		/** the add or change on its way, or the last thing asked here that did not happen */
 		asked: Asked,
+		/** the task the form is changing; null while it sets a new one */
+		editing: Schema.NullOr(Editing),
 		/** the task whose history is shown, if any */
 		open: Schema.NullOr(Schema.String),
 		/** the task whose removal is being asked about, if any */
@@ -251,10 +287,9 @@ export const Tasks = Html.component({
 	queries: { tasks: { query: BotTasks, args: ({ props }) => ({ bot: props.bot }) } },
 }).make({
 	init: () => ({
-		prompt: "",
-		time: "09:00",
-		days: "1-5",
+		...BLANK,
 		asked: IDLE,
+		editing: null,
 		open: null,
 		removing: null,
 		starting: null,
@@ -279,6 +314,41 @@ export const Tasks = Html.component({
 			Added: ({ reason }) =>
 				reason === null
 					? $.evolve({ asked: IDLE, prompt: "" })
+					: $.evolve({ asked: ended(reason) }),
+			// the form takes the task's words and time, in place of a new one half written
+			ClickedEdit: ({ id, prompt, cron }) => {
+				if (isBusy($.model.asked)) {
+					return $.model
+				}
+				const when = whenOf(cron)
+				return $.evolve({
+					...(when ?? BLANK),
+					prompt,
+					editing: { id, schedule: when !== null },
+					asked: withoutFailure($.model.asked),
+				})
+			},
+			CanceledEdit: () =>
+				isBusy($.model.asked)
+					? $.model
+					: $.evolve({ ...BLANK, editing: null, asked: withoutFailure($.model.asked) }),
+			ClickedSave: () => {
+				const editing = $.model.editing
+				const prompt = $.model.prompt.trim()
+				return editing === null || isBusy($.model.asked) || prompt === ""
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							EditBotTask.make({
+								id: editing.id,
+								edit: editing.schedule
+									? { prompt, cron: cronOf($.model.time, $.model.days) }
+									: { prompt },
+							}).pipe(settledAs((reason) => TasksMessage.Saved({ reason }))),
+						)
+			},
+			Saved: ({ reason }) =>
+				reason === null
+					? $.evolve({ ...BLANK, editing: null, asked: IDLE })
 					: $.evolve({ asked: ended(reason) }),
 			ClickedPause: ({ id, paused }) =>
 				$.evolve({ asked: withoutFailure($.model.asked) }).run(
@@ -317,100 +387,36 @@ export const Tasks = Html.component({
 			() => [],
 		)
 		const unread = notRead(h, h.queries.tasks)
-		return h.div.children(
-			unread !== null
-				? unread
-				: tasks.length === 0
-					? h.p
-							.attrs(sx(part.hint))
-							.children(
-								`Nothing yet. Set ${h.props.name} something to do on its own, or ask it in a chat ("every Monday at nine, tell me what's stuck").`,
-							)
-					: h.ul.attrs(sx(styles.list)).children(
-							tasks.map((task) =>
-								h.li
-									.key(task.id)
-									.attrs(sx(styles.task))
-									.children(
-										h.div
-											.attrs(sx(styles.words))
-											.children(
-												h.span.attrs(sx(styles.prompt)).children(task.prompt),
-												h.span
-													.attrs(sx(part.hint))
-													.children(
-														`${scheduleWords(task.cron)} (${task.timezone})`,
-														task.paused
-															? " · paused"
-															: h.props.botPaused === true
-																? ` · waits while ${h.props.name} is paused`
-																: task.nextAt === null
-																	? ""
-																	: ` · next ${whenWords(task.nextAt, nowOf(h) ?? task.nextAt)}${readersZone(task.timezone) ? "" : " your time"}`,
-														task.runs > 0
-															? ` · ran ${task.runs} ${task.runs === 1 ? "time" : "times"}`
-															: "",
-													),
-											),
-										h.div.attrs(sx(styles.buttons)).children(
-											task.runs > 0 &&
-												Button(h, { size: "sm", emphasis: "ghost" })
-													.attrs({ "aria-expanded": model.open === task.id ? "true" : "false" })
-													.on("click", TasksMessage.ClickedHistory({ id: task.id }))
-													.children(model.open === task.id ? "Hide history" : "History"),
-											Button(h, { size: "sm", emphasis: "ghost" })
-												.attrs({
-													"aria-label": `Run now: ${task.prompt}`,
-													// a paused bot answers nothing: said, not offered
-													disabled:
-														h.props.botPaused === true || model.starting !== null ? "" : undefined,
-													"aria-busy": model.starting === task.id ? "true" : undefined,
-													title:
-														h.props.botPaused === true ? `${h.props.name} is paused.` : undefined,
-												})
-												.on("click", TasksMessage.ClickedRun({ id: task.id }))
-												.children(model.starting === task.id ? "Starting…" : "Run now"),
-											Button(h, { size: "sm", emphasis: "ghost" })
-												.on(
-													"click",
-													TasksMessage.ClickedPause({ id: task.id, paused: !task.paused }),
-												)
-												.children(task.paused ? "Resume" : "Pause"),
-											Button(h, { size: "sm", emphasis: "ghost" })
-												.attrs({ "aria-label": `Remove the task: ${task.prompt}` })
-												.on("click", TasksMessage.ClickedRemove({ id: task.id }))
-												.children("Remove"),
-										),
-										model.open === task.id &&
-											TaskRuns(h, { key: `runs:${task.id}`, props: { task: task.id } }),
-									),
-							),
+		const editing = model.editing
+		const changing = editing === null ? undefined : tasks.find((task) => task.id === editing.id)
+		const busy = isBusy(model.asked)
+		// one form: it sets a new task, or, in a task's row, changes that one
+		const form = h.form
+			.attrs({
+				"aria-label": editing === null ? "Set a task" : "Change the task",
+				...sx(styles.form, editing !== null && styles.formInRow),
+			})
+			.on("submit", editing === null ? TasksMessage.ClickedAdd() : TasksMessage.ClickedSave())
+			.children(
+				FormField(h, { id: `task-prompt-${h.props.bot}`, label: "What to do" }, (attrs) =>
+					Textarea(h, { size: "sm" })
+						.attrs({
+							...attrs,
+							rows: "2",
+							placeholder: "Tell me what's due this week and what's stuck.",
+						})
+						.value(model.prompt)
+						.on("input", ({ value }) => TasksMessage.TypedPrompt({ value })),
+				),
+				editing !== null &&
+					!editing.schedule &&
+					h.p
+						.attrs(sx(part.hint))
+						.children(
+							`It runs ${changing === undefined ? "as it was set" : scheduleWords(changing.cron)}, as set in a chat: ask ${h.props.name} there to change when.`,
 						),
-			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
-			ConfirmDialog(h, {
-				key: "remove-task",
-				open: model.removing !== null,
-				title: "Remove this task?",
-				description: `It stops for good: "${cut(tasks.find((task) => task.id === model.removing)?.prompt ?? "", 80)}" won't run again. The chats it started stay.`,
-				confirmLabel: "Remove task",
-				onCancel: TasksMessage.CanceledRemove(),
-				onConfirm: TasksMessage.ConfirmedRemove(),
-			}),
-			h.form
-				.attrs({ "aria-label": "Set a task", ...sx(styles.form) })
-				.on("submit", TasksMessage.ClickedAdd())
-				.children(
-					FormField(h, { id: `task-prompt-${h.props.bot}`, label: "What to do" }, (attrs) =>
-						Textarea(h, { size: "sm" })
-							.attrs({
-								...attrs,
-								rows: "2",
-								placeholder: "Tell me what's due this week and what's stuck.",
-							})
-							.value(model.prompt)
-							.on("input", ({ value }) => TasksMessage.TypedPrompt({ value })),
-					),
-					h.div.attrs(sx(styles.when)).children(
+				h.div.attrs(sx(styles.when)).children(
+					(editing === null || editing.schedule) && [
 						FormField(h, { id: `task-days-${h.props.bot}`, label: "When" }, (attrs) =>
 							Select(h, { size: "sm" })
 								.attrs(attrs)
@@ -433,16 +439,129 @@ export const Tasks = Html.component({
 								.value(model.time)
 								.on("input", ({ value }) => TasksMessage.PickedTime({ value })),
 						),
-						h.div.attrs(sx(styles.actions)).children(
-							Button(h, { size: "sm" })
-								.attrs({
-									type: "submit",
-									disabled: isBusy(model.asked) || model.prompt.trim() === "" ? "" : undefined,
-								})
-								.children(isBusy(model.asked) ? "Setting…" : "Set task"),
-						),
+					],
+					h.div.attrs(sx(styles.actions)).children(
+						editing !== null &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ type: "button", disabled: busy ? "" : undefined })
+								.on("click", TasksMessage.CanceledEdit())
+								.children("Cancel"),
+						Button(h, { size: "sm" })
+							.attrs({
+								type: "submit",
+								disabled: busy || model.prompt.trim() === "" ? "" : undefined,
+							})
+							.children(
+								editing === null ? (busy ? "Setting…" : "Set task") : busy ? "Saving…" : "Save",
+							),
 					),
 				),
+			)
+		return h.div.children(
+			unread !== null
+				? unread
+				: tasks.length === 0
+					? h.p
+							.attrs(sx(part.hint))
+							.children(
+								`Nothing yet. Set ${h.props.name} something to do on its own, or ask it in a chat ("every Monday at nine, tell me what's stuck").`,
+							)
+					: h.ul.attrs(sx(styles.list)).children(
+							tasks.map((task) =>
+								h.li
+									.key(task.id)
+									.attrs(sx(styles.task))
+									.children(
+										editing?.id === task.id
+											? form
+											: [
+													h.div
+														.attrs(sx(styles.words))
+														.children(
+															h.span.attrs(sx(styles.prompt)).children(task.prompt),
+															h.span
+																.attrs(sx(part.hint))
+																.children(
+																	`${scheduleWords(task.cron)} (${task.timezone})`,
+																	task.paused
+																		? " · paused"
+																		: h.props.botPaused === true
+																			? ` · waits while ${h.props.name} is paused`
+																			: task.nextAt === null
+																				? ""
+																				: ` · next ${whenWords(task.nextAt, nowOf(h) ?? task.nextAt)}${readersZone(task.timezone) ? "" : " your time"}`,
+																	task.runs > 0
+																		? ` · ran ${task.runs} ${task.runs === 1 ? "time" : "times"}`
+																		: "",
+																),
+														),
+													h.div.attrs(sx(styles.buttons)).children(
+														task.runs > 0 &&
+															Button(h, { size: "sm", emphasis: "ghost" })
+																.attrs({
+																	"aria-expanded": model.open === task.id ? "true" : "false",
+																})
+																.on("click", TasksMessage.ClickedHistory({ id: task.id }))
+																.children(model.open === task.id ? "Hide history" : "History"),
+														Button(h, { size: "sm", emphasis: "ghost" })
+															.attrs({
+																"aria-label": `Run now: ${task.prompt}`,
+																// a paused bot answers nothing: said, not offered
+																disabled:
+																	h.props.botPaused === true || model.starting !== null
+																		? ""
+																		: undefined,
+																"aria-busy": model.starting === task.id ? "true" : undefined,
+																title:
+																	h.props.botPaused === true
+																		? `${h.props.name} is paused.`
+																		: undefined,
+															})
+															.on("click", TasksMessage.ClickedRun({ id: task.id }))
+															.children(model.starting === task.id ? "Starting…" : "Run now"),
+														Button(h, { size: "sm", emphasis: "ghost" })
+															.attrs({
+																"aria-label": `Change the task: ${task.prompt}`,
+																disabled: busy ? "" : undefined,
+															})
+															.on(
+																"click",
+																TasksMessage.ClickedEdit({
+																	id: task.id,
+																	prompt: task.prompt,
+																	cron: task.cron,
+																}),
+															)
+															.children("Change"),
+														Button(h, { size: "sm", emphasis: "ghost" })
+															.on(
+																"click",
+																TasksMessage.ClickedPause({ id: task.id, paused: !task.paused }),
+															)
+															.children(task.paused ? "Resume" : "Pause"),
+														Button(h, { size: "sm", emphasis: "ghost" })
+															.attrs({ "aria-label": `Remove the task: ${task.prompt}` })
+															.on("click", TasksMessage.ClickedRemove({ id: task.id }))
+															.children("Remove"),
+													),
+													model.open === task.id &&
+														TaskRuns(h, { key: `runs:${task.id}`, props: { task: task.id } }),
+												],
+									),
+							),
+						),
+			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+			ConfirmDialog(h, {
+				key: "remove-task",
+				open: model.removing !== null,
+				title: "Remove this task?",
+				description: `It stops for good: "${cut(tasks.find((task) => task.id === model.removing)?.prompt ?? "", 80)}" won't run again. The chats it started stay.`,
+				confirmLabel: "Remove task",
+				onCancel: TasksMessage.CanceledRemove(),
+				onConfirm: TasksMessage.ConfirmedRemove(),
+			}),
+			// the task being changed has a row to hold the form, unless it went while it was open
+			(editing === null || changing === undefined) && form,
 		)
 	},
 })

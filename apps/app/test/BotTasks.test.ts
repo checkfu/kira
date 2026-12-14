@@ -7,7 +7,7 @@ import { Refused } from "@kira/board/Refused"
 import { assert, describe, it } from "vitest"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { scheduleWords, Tasks, whenWords } from "../src/bots/Tasks.ts"
-import { RemoveBotTask, RunBotTask } from "../src/Kira.ts"
+import { EditBotTask, RemoveBotTask, RunBotTask } from "../src/Kira.ts"
 
 // What a bot does on its own, on its page: each task can be run now, and shows the times it ran.
 
@@ -119,6 +119,103 @@ describe("a bot's tasks on its page", () => {
 						.click(HtmlLocator.role("button", { name: "Remove task" }))
 						.expectExact(RemoveBotTask.make({ id: TASK }).pipe(asked))
 						.resolve(RemoveBotTask, undefined)
+				}),
+			),
+		)
+	})
+})
+
+describe("changing a task from its row", () => {
+	const change = HtmlLocator.role("button", { name: "Change the task: What is due?" })
+	const words = HtmlLocator.label("What to do")
+	const at = HtmlLocator.label("At")
+	const save = HtmlLocator.role("button", { name: /^Sav/u })
+	const setForm = HtmlLocator.role("form", { name: "Set a task" })
+
+	// SEEN: a task could be paused or removed, but its words and time not changed
+	it("opens the form with its words and time, saves what was changed, and says why when it can't", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+					s.loaded("tasks", [task(0)])
+						.expectMount(DialogFrame({}))
+						.click(change)
+						.expect(HtmlLocator.role("form", { name: "Change the task" }))
+						.toExist()
+						.expect(setForm)
+						.toBeAbsent()
+						.expect(words)
+						.toHaveValue("What is due?")
+						.expect(at)
+						.toHaveValue("09:00")
+						.type(words, "What is stuck?")
+						.type(at, "10:30")
+						.click(save)
+						.expectExact(
+							EditBotTask.make({
+								id: TASK,
+								edit: { prompt: "What is stuck?", cron: "30 10 * * 1-5" },
+							}).pipe(asked),
+						)
+						.expect(save)
+						.toHaveText("Saving…")
+						.expect(save)
+						.toBeDisabled()
+						// what the server says is shown, and what was written stays to try again
+						.fail(EditBotTask, new Refused({ tag: "BadInput", message: "That is too often." }))
+						.expect(Locator.text("That is too often."))
+						.toExist()
+						.expect(words)
+						.toHaveValue("What is stuck?")
+						.click(save)
+						.resolve(EditBotTask, { ...task(0), prompt: "What is stuck?", cron: "30 10 * * 1-5" })
+						.expect(setForm)
+						.toExist()
+						.expect(words)
+						.toHaveValue("")
+				}),
+			),
+		)
+	})
+
+	it("changes only the words of one whose schedule was set in a chat, and says so", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+					s.loaded("tasks", [{ ...task(0), cron: "0 9 1 * *" }])
+						.expectMount(DialogFrame({}))
+						.click(change)
+						.expect(at)
+						.toBeAbsent()
+						.expect(
+							Locator.text("It runs 0 9 1 * *, as set in a chat: ask Max there to change when."),
+						)
+						.toExist()
+						.type(words, "What is stuck?")
+						.click(save)
+						.expectExact(
+							EditBotTask.make({ id: TASK, edit: { prompt: "What is stuck?" } }).pipe(asked),
+						)
+						.resolve(EditBotTask, { ...task(0), prompt: "What is stuck?", cron: "0 9 1 * *" })
+				}),
+			),
+		)
+	})
+
+	it("puts the form back as it was on a cancel", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+					s.loaded("tasks", [task(0)])
+						.expectMount(DialogFrame({}))
+						.click(change)
+						.click(HtmlLocator.role("button", { name: "Cancel" }))
+						.expect(setForm)
+						.toExist()
+						.expect(words)
+						.toHaveValue("")
+						.expect(change)
+						.toExist()
 				}),
 			),
 		)
