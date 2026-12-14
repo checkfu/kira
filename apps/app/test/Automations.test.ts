@@ -36,7 +36,7 @@ import {
 	botChatHref,
 } from "../src/routes.ts"
 import { draftAsk, draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
-import { NOT_SAVED_YET } from "../src/UnsavedText.ts"
+import { DISCARDED, NOT_SAVED_YET } from "../src/UnsavedText.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { ago } from "../src/Dates.ts"
@@ -1701,10 +1701,21 @@ describe("an automation's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* page.expect(Locator.text(refusal, { exact: false })).toExist()
 			// nothing was asked of the board, so nothing is held: the editor shuts, and the failure with it
-			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Discard" }))
 			yield* page.expect(Locator.text(refusal, { exact: false })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Write a draft" })).toExist()
 			assert.strictEqual(board.automations.get("a1")?.latest, 0)
+			// what was typed is let go, and Undo opens it again as it was. SEEN: Cancel dropped a
+			// changed draft with one press, and nothing brought it back
+			yield* page.expect(Locator.text(DISCARDED)).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
+			yield* page.expect(HtmlLocator.label("First draft")).toHaveValue("not a definition")
+			yield* page.expect(Locator.text(DISCARDED)).toBeAbsent()
+			// unchanged, it closes as Cancel, with nothing to bring back
+			yield* page.click(HtmlLocator.role("button", { name: "Discard" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Write a draft" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* page.expect(Locator.text(DISCARDED)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
