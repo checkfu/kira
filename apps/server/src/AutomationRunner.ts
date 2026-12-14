@@ -263,6 +263,24 @@ export const makeAutomationRunner = (
 				)
 			}
 		}
+		/**
+		 * Asks the host to stop a run. True once it is stopped there, or the host no longer has it
+		 * (there is nothing left to stop). Otherwise false, and said: it is asked again next pass.
+		 */
+		const cancel = (going: { readonly run: string; readonly checkfuRun: string }) =>
+			checkfu.cancelRun(going.checkfuRun).pipe(
+				Effect.as(true),
+				Effect.catch((error) =>
+					isGone(error)
+						? Effect.succeed(true)
+						: Effect.as(
+								Effect.logWarning(
+									`automations: ${going.run} could not be stopped: ${error.message}`,
+								),
+								false,
+							),
+				),
+			)
 		for (const { run, checkfuId, input: delivered, retrying } of board.automations.work().start) {
 			// SEEN: a run on a new bug read its title as {{trigger.body.title}}, and found nothing
 			const input = runInput(run, delivered)
@@ -275,7 +293,11 @@ export const makeAutomationRunner = (
 						),
 			)
 			if (queued._tag === "Success") {
-				board.automations.started(run.id, queued.success, now())
+				if (!board.automations.started(run.id, queued.success, now())) {
+					// stopped while it was being started: the board has ended it, so no later pass
+					// follows it, and the host's run would go on for no one. It stops there too.
+					yield* cancel({ run: run.id, checkfuRun: queued.success })
+				}
 			} else if (
 				retrying === null &&
 				forgets(queued.failure, [checkfuId]) &&
@@ -303,24 +325,6 @@ export const makeAutomationRunner = (
 				)
 			}
 		}
-		/**
-		 * Asks the host to stop a run. True once it is stopped there, or the host no longer has it
-		 * (there is nothing left to stop). Otherwise false, and said: it is asked again next pass.
-		 */
-		const cancel = (going: { readonly run: string; readonly checkfuRun: string }) =>
-			checkfu.cancelRun(going.checkfuRun).pipe(
-				Effect.as(true),
-				Effect.catch((error) =>
-					isGone(error)
-						? Effect.succeed(true)
-						: Effect.as(
-								Effect.logWarning(
-									`automations: ${going.run} could not be stopped: ${error.message}`,
-								),
-								false,
-							),
-				),
-			)
 		const following = board.automations.work()
 		for (const going of following.follow) {
 			// turned off, every automation paused, or a person stopped it: it stops, and a stop is not
