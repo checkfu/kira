@@ -1,4 +1,5 @@
 import { Command, Router, Subscription, UiSchema } from "effect/ui"
+import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "../Archiving.ts"
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
@@ -296,6 +297,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	ClickedComment: {},
 	ClickedArchive: {},
 	ClickedRestore: {},
+	/** the board answered the page's archive or restore, and the page has read the doc again */
+	ArchiveAnswered: { reason: Schema.NullOr(Schema.String) },
 	ClickedNewInside: {},
 	/** a new doc with this one's title and text, beside it */
 	ClickedDuplicate: {},
@@ -496,6 +499,8 @@ export const DocBody = Html.component({
 		leave: Leave,
 		/** where the others on this doc are in its text: one for each of their tabs */
 		carets: Schema.Array(Caret),
+		/** the page's own archive or restore, while it is on its way */
+		archiving: ArchivingField,
 	}),
 	message: DocBodyMessage,
 	// Back, forward and a reload start no call again: nothing is on its way, no move away waits
@@ -507,6 +512,7 @@ export const DocBody = Html.component({
 		leaving: null,
 		here: [],
 		carets: [],
+		archiving: AS_READ,
 	}),
 	queries: {
 		// the doc's comments (the panel under the text reads the same)
@@ -578,6 +584,7 @@ export const DocBody = Html.component({
 			here: [],
 			leave: "alone",
 			carets: [],
+			archiving: AS_READ,
 		}).run(AskOpened.make({ id: $.props.id })),
 	subscriptions: ($) => {
 		const sync = $.model.sync
@@ -653,6 +660,18 @@ export const DocBody = Html.component({
 	},
 	update: ($, message) => {
 		const settled = settledAs((reason) => DocBodyMessage.Settled({ reason }))
+		// shown at once, sent once: see Archiving.ts
+		const archive = (archived: boolean) => {
+			const to = archivingTo($.model.archiving, $.props.id, archived)
+			return to === null
+				? $.model
+				: $.evolve({ error: null, archiving: to }).run(
+						EditDoc.make({ id: $.props.id, field: "archived", was: !archived, to: archived }).pipe(
+							settledAs((reason) => DocBodyMessage.ArchiveAnswered({ reason })),
+							Command.afterRefetch(READ_BACK),
+						),
+					)
+		}
 		const toldOf = (sent: Sent | null) =>
 			Command.match({
 				onSuccess: (answer: BodyEdited) =>
@@ -1069,10 +1088,7 @@ export const DocBody = Html.component({
 			// the title this page sent is the one it holds: the next save is against what it holds
 			TitleRead: ({ title }) => $.evolve({ titleSent: (sent) => (sent === title ? null : sent) }),
 			// archived at once, and the reader stays: the page says so and offers Restore, as an issue's does
-			ClickedArchive: () =>
-				$.evolve({ error: null }).run(
-					EditDoc.make({ id: $.props.id, field: "archived", was: false, to: true }).pipe(settled),
-				),
+			ClickedArchive: () => archive(true),
 			ClickedNewInside: () =>
 				$.evolve({ error: null }).run(
 					CreateDoc.make({
@@ -1119,16 +1135,21 @@ export const DocBody = Html.component({
 								Command.as(DocBodyMessage.Settled({ reason: null })),
 							),
 						),
-			ClickedRestore: () =>
-				$.evolve({ error: null }).run(
-					EditDoc.make({ id: $.props.id, field: "archived", was: true, to: false }).pipe(settled),
-				),
+			ClickedRestore: () => archive(false),
+			ArchiveAnswered: ({ reason }) => $.evolve({ archiving: AS_READ, error: reason }),
 			Settled: ({ reason }) => $.evolve({ error: reason }),
 			SavedFaded: () => $.evolve({ said: QUIET }),
 		})
 	},
 	view: (h, model) => {
-		const props = h.props
+		// as the page shows it: archived at once, while its own archive is on its way (and so
+		// archived itself, restorable here)
+		const archived = archivedShown(model.archiving, h.props.id, h.props.archived)
+		const props = {
+			...h.props,
+			archived,
+			restorable: archived && (h.props.archived ? h.props.restorable : true),
+		}
 		// its actions sit at the end of the page's bar, as an issue's and a project's do
 		// the others who have this doc open, by name; this person's own tabs are not others
 		const mine = meOf(h.queries.me)?.email
