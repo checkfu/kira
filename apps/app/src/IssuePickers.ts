@@ -7,6 +7,9 @@ import { Priority } from "@kira/board/Values"
 import type { Day } from "@kira/board/Values"
 import type { DueStanding, IssueChange, Person } from "./Issue.ts"
 import type { BotChoice, Label } from "./Kira.ts"
+import { nextLabelColor } from "./Kira.ts"
+import type { LabelColor } from "@kira/board/Labels"
+import { NEW_CHOICE } from "./ui/uicontext/components/ChoicePicker.core.ts"
 import {
 	assigneeField,
 	delegateField,
@@ -81,6 +84,44 @@ export const pickedChange = (picking: PickerKey | null, value: string): IssueCha
 	return undefined
 }
 
+/** A name typed into the labels menu, to be made a label: the name, and the colour it takes. */
+export interface LabelToMake {
+	readonly name: string
+	readonly color: LabelColor
+}
+
+/**
+ * What a pick in the labels menu does, one rule wherever the menu is (an issue's page, the New
+ * issue dialog): a label picked goes on, or comes off when it was there; the new-label row makes
+ * the name typed, in the colour the fewest labels have; a blank name makes nothing.
+ */
+export type LabelPick =
+	| { readonly _tag: "Toggled"; readonly to: ReadonlyArray<string> }
+	| { readonly _tag: "Make"; readonly label: LabelToMake }
+	| { readonly _tag: "Nothing" }
+
+export const labelPick = (
+	held: ReadonlyArray<string>,
+	value: string,
+	picker: PickerState,
+	labels: ReadonlyArray<Label>,
+): LabelPick => {
+	if (value !== NEW_CHOICE) {
+		return {
+			_tag: "Toggled",
+			to: held.includes(value) ? held.filter((each) => each !== value) : [...held, value],
+		}
+	}
+	const name = picker?.key === "labels" ? picker.query.trim() : ""
+	return name === ""
+		? { _tag: "Nothing" }
+		: { _tag: "Make", label: { name, color: nextLabelColor(labels) } }
+}
+
+/** The labels menu once a label typed into it is kept: its search is let go, for the next. */
+export const labelKept = (picker: PickerState): PickerState =>
+	picker === null || picker.key !== "labels" ? picker : { ...picker, query: "" }
+
 /** An issue a picker offers: its id, and its key and title as shown. */
 export interface IssueChoice {
 	readonly id: string
@@ -111,12 +152,13 @@ export const IssuePickers = <M>(
 			readonly standing: DueStanding
 			readonly picked: (day: Day | null) => M
 		}
-		/** Where the page offers labels: the ones it carries, and the workspace's. */
+		/**
+		 * Where the page offers labels: the ones it carries, and the workspace's. A name typed that no
+		 * label has is offered as a new label (`labelPick` says what picking it does).
+		 */
 		readonly labelling?: {
 			readonly held: ReadonlyArray<string>
 			readonly labels: ReadonlyArray<Label>
-			/** whether a name typed that no label has is offered as a new label: yes, unless false */
-			readonly makes?: boolean
 		}
 		/**
 		 * Where the page offers "Parent" and "Duplicate of": the issues named
@@ -179,7 +221,7 @@ export const IssuePickers = <M>(
 		},
 		options.labelling && {
 			key: "labels",
-			field: labelsField(options.labelling.labels, options.labelling.makes !== false),
+			field: labelsField(options.labelling.labels),
 			value: options.labelling.held[0] ?? "",
 			// in the workspace's order, by name, not the order the ids are kept in
 			values: options.labelling.labels
@@ -187,8 +229,7 @@ export const IssuePickers = <M>(
 				.filter((id) => options.labelling?.held.includes(id) === true),
 			empty: "Add label",
 			unset: { _tag: "Icon", name: "tag" },
-			nothing:
-				options.labelling.makes === false ? "No labels yet." : "No labels yet. Type to make one.",
+			nothing: "No labels yet. Type to make one.",
 		},
 		{
 			key: "project",

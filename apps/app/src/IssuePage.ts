@@ -33,6 +33,8 @@ import { Day, dueStanding, issueKey } from "./Issue.ts"
 import {
 	closedPicker,
 	IssuePickers,
+	labelKept,
+	labelPick,
 	openPicker,
 	PickerKey,
 	PickerState,
@@ -46,7 +48,6 @@ import {
 	Bots,
 	ALL_LABELS,
 	LabelsOf,
-	nextLabelColor,
 	BotNames,
 	CONTACTS_A_READ,
 	Contacts,
@@ -73,7 +74,6 @@ import {
 	OF_ITS_DESCRIPTION,
 } from "./Kira.ts"
 import type { BotChoice, Label } from "./Kira.ts"
-import { NEW_CHOICE } from "./ui/uicontext/components/ChoicePicker.core.ts"
 import type { LinkShown, NewLink } from "@kira/board/Links"
 import { LinksPanel, linkFrom, linkOf } from "./LinksPanel.ts"
 import type { Project } from "./Project.ts"
@@ -447,23 +447,19 @@ export const IssuePage = Html.component({
 						if (shown === undefined) {
 							return $.evolve({ error: REFUSALS.NotFound })
 						}
-						if (value === NEW_CHOICE) {
-							const name = $.model.picker?.query.trim() ?? ""
-							return name === ""
-								? $.model
-								: $.evolve({ error: null }).run(
-										setIssueLabels(OF_A_NEW_LABEL, shown, shown.labels, {
-											name,
-											color: nextLabelColor(
-												AsyncResult.isSuccess($.queries.labels) ? $.queries.labels.value : [],
-											),
-										}),
-									)
-						}
-						const to = shown.labels.includes(value)
-							? shown.labels.filter((each) => each !== value)
-							: [...shown.labels, value]
-						return $.evolve({ error: null }).run(setIssueLabels(ON_ITS_PAGE, shown, to))
+						const pick = labelPick(
+							shown.labels,
+							value,
+							$.model.picker,
+							AsyncResult.isSuccess($.queries.labels) ? $.queries.labels.value : [],
+						)
+						return pick._tag === "Nothing"
+							? $.model
+							: $.evolve({ error: null }).run(
+									pick._tag === "Make"
+										? setIssueLabels(OF_A_NEW_LABEL, shown, shown.labels, pick.label)
+										: setIssueLabels(ON_ITS_PAGE, shown, pick.to),
+								)
 					}
 					const change = pickedChange($.model.picker?.key ?? null, value)
 					return change === undefined ? $.evolve({ picker: closedPicker }) : save(id, change)
@@ -492,9 +488,7 @@ export const IssuePage = Html.component({
 						request === OF_ITS_DESCRIPTION
 							? $.evolve({ described: (saves) => settledSave(saves, reason === null) })
 							: request === OF_A_NEW_LABEL && reason === null
-								? $.evolve({
-										picker: (p) => (p === null || p.key !== "labels" ? p : { ...p, query: "" }),
-									})
+								? $.evolve({ picker: labelKept })
 								: $.evolve({})
 					return reason === null ? told : told.evolve({ error: reason })
 				},

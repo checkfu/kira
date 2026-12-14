@@ -270,6 +270,8 @@ describe("the issue list", () => {
 			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
+			// the menu is closed before the form goes on: a press outside it only closes it
+			yield* page.keydown(HtmlLocator.role("searchbox"), "Escape")
 			yield* page.type(HtmlLocator.label("Issue title"), "Crash on save")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
 			yield* TestHost.settle

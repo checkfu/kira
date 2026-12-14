@@ -18,24 +18,33 @@ import {
 } from "./Kira.ts"
 import {
 	afterFiled,
+	fileable,
 	filedToast,
+	LabelAnswer,
+	labelAnswered,
 	labelsMissed,
 	putPickedLabels,
 	closedDraft,
 	DraftSchema,
 	NewIssueDialog,
+	makeLabel,
 	newIssueOf,
 	pick,
 	writing,
 	toDescription,
 } from "./NewIssue.ts"
 import type { Writing } from "./NewIssue.ts"
+import type { Label } from "./Kira.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import type { AppRoute } from "./routes.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
 // C, pressed anywhere outside a text field, starts a new issue over the page that is open, as the
 // New issue button does on the issue list. Inside a project, the issue goes in that project.
+
+/** The labels a read gave, none while it's on its way. */
+const labelsOf = (labels: AsyncResult.AsyncResult<ReadonlyArray<Label>, unknown>) =>
+	AsyncResult.isSuccess(labels) ? labels.value : []
 
 const NewIssueKeyMessage = UiSchema.TaggedEnum({
 	Pressed: {},
@@ -48,6 +57,8 @@ const NewIssueKeyMessage = UiSchema.TaggedEnum({
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
 	Picked: { value: Schema.String },
+	/** the board's answer to a label typed into the labels menu and made for the draft */
+	AnsweredLabel: { answer: LabelAnswer },
 	Submitted: {},
 	ToggledMore: { on: Schema.Boolean },
 	Filed: {
@@ -129,11 +140,24 @@ export const NewIssueKey = Html.component({
 			ClosedPicker: () => writes((d) => ({ ...d, picker: closedPicker })),
 			TypedQuery: ({ query }) =>
 				writes((d) => ({ ...d, picker: d.picker === null ? null : { ...d.picker, query } })),
-			Picked: ({ value }) => writes((d) => pick(d, value)),
+			Picked: ({ value }) => {
+				const d = $.model.draft
+				if (d._tag !== "Writing") {
+					return $.model
+				}
+				const picked = pick(d, value, labelsOf($.queries.labels))
+				const drafted = $.evolve({ draft: picked.draft })
+				return picked._tag === "Make"
+					? drafted.run(
+							makeLabel(picked.label, (answer) => NewIssueKeyMessage.AnsweredLabel({ answer })),
+						)
+					: drafted
+			},
+			AnsweredLabel: ({ answer }) => $.evolve({ draft: (d) => labelAnswered(d, answer) }),
 			ToggledMore: ({ on }) => writes((d) => ({ ...d, more: on })),
 			Submitted: () => {
-				const d = $.model.draft
-				if (d._tag !== "Writing" || d.title.trim() === "") {
+				const d = fileable($.model.draft)
+				if (d === undefined) {
 					return $.model
 				}
 				const { picker: _, error: __, ...form } = d
@@ -199,7 +223,7 @@ export const NewIssueKey = Html.component({
 					model.draft,
 					peopleOf(h.queries.people),
 					liveProjectsOf(h.queries.projects),
-					AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
+					labelsOf(h.queries.labels),
 					{
 						opened: (open) => NewIssueKeyMessage.ChangedOpen({ open }),
 						typedTitle: (title) => NewIssueKeyMessage.TypedTitle({ title }),

@@ -13,12 +13,18 @@ import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Person } from "./Issue.ts"
 import { Priority, Status, Email, ProjectId } from "./Issue.ts"
 import type { Label } from "./Kira.ts"
-import { failureText, SetIssueLabels } from "./Kira.ts"
+import { CreateLabel, failureText, SetIssueLabels } from "./Kira.ts"
 import type { Project } from "./Project.ts"
-import { NEW_CHOICE } from "./ui/uicontext/components/ChoicePicker.core.ts"
 import { showToast } from "./ui/uicontext/components/Toast.ts"
-import type { PickerKey } from "./IssuePickers.ts"
-import { closedPicker, IssuePickers, PickerState, pickedChange } from "./IssuePickers.ts"
+import type { LabelToMake, PickerKey } from "./IssuePickers.ts"
+import {
+	closedPicker,
+	IssuePickers,
+	labelKept,
+	labelPick,
+	PickerState,
+	pickedChange,
+} from "./IssuePickers.ts"
 
 const Form = {
 	title: Schema.String,
@@ -173,28 +179,81 @@ export interface DraftMessages<M> {
 	readonly toggledMore: (on: boolean) => M
 }
 
-export const pick = (draft: Writing, value: string): Writing => {
-	// a label picked goes on, or comes off when it was there, and the list stays open for more
+/**
+ * Whether the draft is filed now, by the button, by Enter in a field or by Cmd/Ctrl+Enter: a draft
+ * with a title, and no picker open. Enter in an open picker's search is the picker's, though the
+ * browser sends the form around it too (a field's Enter submits its form): it never files.
+ */
+export const fileable = (draft: Draft): Writing | undefined =>
+	draft._tag === "Writing" && draft.title.trim() !== "" && draft.picker === null ? draft : undefined
+
+/** What a pick in the dialog's pickers leaves: the draft, and a new label to make for it first. */
+export type Picked =
+	| { readonly _tag: "Drafted"; readonly draft: Writing }
+	| { readonly _tag: "Make"; readonly draft: Writing; readonly label: LabelToMake }
+
+export const pick = (draft: Writing, value: string, labels: ReadonlyArray<Label>): Picked => {
+	// the labels menu is an issue's page's: a label picked goes on, or comes off when it was there,
+	// a name typed is made; the list stays open for more
 	if (draft.picker?.key === "labels") {
-		return value === NEW_CHOICE
-			? draft
+		const picked = labelPick(draft.labels, value, draft.picker, labels)
+		return picked._tag === "Make"
+			? { _tag: "Make", draft, label: picked.label }
 			: {
-					...draft,
-					labels: draft.labels.includes(value)
-						? draft.labels.filter((each) => each !== value)
-						: [...draft.labels, value],
+					_tag: "Drafted",
+					draft: picked._tag === "Toggled" ? { ...draft, labels: picked.to } : draft,
 				}
 	}
 	const change = pickedChange(draft.picker?.key ?? null, value)
 	return {
-		...draft,
-		status: change?.status ?? draft.status,
-		priority: change?.priority ?? draft.priority,
-		assignee: change?.assignee === undefined ? draft.assignee : change.assignee,
-		project: change?.project === undefined ? draft.project : change.project,
-		picker: closedPicker,
+		_tag: "Drafted",
+		draft: {
+			...draft,
+			status: change?.status ?? draft.status,
+			priority: change?.priority ?? draft.priority,
+			assignee: change?.assignee === undefined ? draft.assignee : change.assignee,
+			project: change?.project === undefined ? draft.project : change.project,
+			picker: closedPicker,
+		},
 	}
 }
+
+/** The board's answer to a label made for a draft: the label it kept, or why it did not. */
+export const LabelAnswer = Schema.Union([
+	Schema.TaggedStruct("Kept", { id: Schema.String }),
+	Schema.TaggedStruct("Refused", { reason: Schema.String }),
+])
+export type LabelAnswer = typeof LabelAnswer.Type
+
+/**
+ * Makes a label typed into the dialog's labels menu: the issue is not filed yet, so the label is
+ * made on its own and then picked. Its answer waits for the workspace's labels to be read again, so
+ * the label is there by name when the draft picks it.
+ */
+export const makeLabel = <M>(label: LabelToMake, done: (answer: LabelAnswer) => M) =>
+	CreateLabel.make(label).pipe(
+		Command.match({
+			onSuccess: (made) => done({ _tag: "Kept", id: made.id }),
+			onFailure: (failure) => done({ _tag: "Refused", reason: failureText(failure) }),
+		}),
+		Command.afterRefetch("5 seconds"),
+	)
+
+/**
+ * The draft once its new label is answered: kept, it is picked and the menu's search is let go
+ * for the next; refused, the name stays in the search, with why.
+ */
+export const labelAnswered = (draft: Draft, answer: LabelAnswer): Draft =>
+	draft._tag !== "Writing"
+		? draft
+		: answer._tag === "Kept"
+			? {
+					...draft,
+					labels: draft.labels.includes(answer.id) ? draft.labels : [...draft.labels, answer.id],
+					picker: labelKept(draft.picker),
+					error: null,
+				}
+			: { ...draft, error: answer.reason }
 
 const styles = stylex.create({
 	body: {
@@ -313,8 +372,7 @@ export const NewIssueDialog = <M>(
 						priority: form.priority,
 						assignee: form.assignee,
 						project: form.project,
-						// labels are made in Settings: here they are only picked
-						labelling: { held: form.labels, labels, makes: false },
+						labelling: { held: form.labels, labels },
 						people,
 						projects,
 						state: form._tag === "Writing" ? form.picker : closedPicker,
