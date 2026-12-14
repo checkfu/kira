@@ -658,13 +658,13 @@ const askedWords = (tool: string | undefined, yes: YesFrom) => {
 const HELD = /"refused"\s*:\s*"NeedsApproval"/u
 
 /** Whether a call's result says Kira held its command for approval. */
-export const isHeld = (went: CallState) =>
+const isHeld = (went: CallState) =>
 	(went._tag === "Failed" || went._tag === "Succeeded") && HELD.test(went.result.text)
 
 /**
- * How a call went, as its row says it: one that waits on a yes has not run, and one its person
- * denied never did, which is not a failure. One Kira held for approval waits too, its turn going
- * on. A denial's reason, when they gave one, is under it.
+ * How a call went, as its row says it: one that waits on its session's ask has not run, and one
+ * its person denied never did, which is not a failure. One Kira's door held for approval has not
+ * run either: it is held, past its turn, until someone answers. A denial's reason is under it.
  */
 const callWent = (
 	went: CallState,
@@ -680,7 +680,7 @@ const callWent = (
 		case "Failed":
 		case "Succeeded": {
 			if (isHeld(went)) {
-				return { status: "waiting" }
+				return { status: "held" }
 			}
 			const text = went.result.text
 			return {
@@ -750,8 +750,6 @@ export const turnsOf = (
 	const saidAsked = new Set<string>()
 	/** the tool each turn's agent called last, by the turn's id */
 	const called = new Map<string, string>()
-	// the calls Kira held for approval: they wait past their turn, until someone answers
-	const held = new Set<string>()
 	const stateOf = callStates(events)
 	for (const event of events) {
 		if (event.type === "user.message") {
@@ -853,9 +851,6 @@ export const turnsOf = (
 					called.set(turn.id, event.tool)
 				}
 				const went = stateOf(event)
-				if (isHeld(went)) {
-					held.add(event.id)
-				}
 				const kind = kindOf(event.tool, event.kind)
 				// a file it read or wrote, from the repository's top; a command stays as it ran
 				const target = FILE_KINDS.has(kind) ? pathIn(event.text, root) : event.text
@@ -892,7 +887,7 @@ export const turnsOf = (
 				for (const [i, call] of item.calls.entries()) {
 					if (call.status === "running" && turn === turns.at(-1)) {
 						item.calls[i] = { ...call, status: "stopped" }
-					} else if (call.status === "waiting" && turn.state !== "asked" && !held.has(call.id)) {
+					} else if (call.status === "waiting" && turn.state !== "asked") {
 						item.calls[i] = { ...call, status: "skipped" }
 					}
 				}
