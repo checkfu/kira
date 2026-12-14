@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { aligned, spread } from "../src/design/Align.ts"
+import { aligned, heldByFrame, spread } from "../src/design/Align.ts"
 
 const placed = (
 	id: string,
@@ -79,5 +79,24 @@ describe("spreading layers out", () => {
 		assert.deepStrictEqual(spread(layers, "down", 0.5), [
 			{ _tag: "SetStyle", layer: "b", prop: "top", value: "40px" },
 		])
+	})
+})
+
+const flowing = (id: string) => ({ ...placed(id, 0, 0, 10, 10), styles: {} })
+
+// SEEN in a browser: two texts in a frame that lays them out, picked together; every Align button
+// did nothing and said nothing.
+describe("layers their frame lays out", () => {
+	it("are held by it: none of them can be moved by an offset", () => {
+		assert.isTrue(heldByFrame([flowing("a"), flowing("b")], "left"))
+		assert.isTrue(heldByFrame([flowing("a"), flowing("b")], "down"))
+		// one placed by offsets can move, so lining up is not held
+		assert.isFalse(heldByFrame([flowing("a"), placed("b", 50, 40, 40, 10)], "top"))
+		// locked layers are not held by their frame: they are locked
+		assert.isFalse(
+			heldByFrame([{ ...placed("a", 0, 0, 10, 10), locked: true }, flowing("b")], "left"),
+		)
+		// already lined up is not held either
+		assert.isFalse(heldByFrame([placed("a", 0, 0, 10, 10), placed("b", 0, 40, 10, 10)], "left"))
 	})
 })

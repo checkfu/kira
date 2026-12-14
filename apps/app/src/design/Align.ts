@@ -95,6 +95,25 @@ export const spread = (
 	})
 }
 
+/** What a person is told when the layers they would line up are laid out by their frame. */
+export const HELD_BY_FRAME =
+	"Their frame lays these out. Pick the frame and set how it lines them up."
+
+/** Whether a layer is placed by an offset in pixels along the axis `how` moves it on. */
+const offsetOn = (each: Drawn, how: Alignment | Spread) => {
+	const across = how === "left" || how === "center" || how === "right" || how === "across"
+	const placed = each.styles.position === "absolute" || each.styles.position === "fixed"
+	return placed && px(each.styles[across ? "left" : "top"]) !== undefined
+}
+
+/**
+ * Whether lining these up can move none of them because their frame lays them out: no layer of
+ * them is locked, and none is placed by an offset on that axis. Then the buttons do nothing, and
+ * the page says where the lining up is set instead.
+ */
+export const heldByFrame = (layers: ReadonlyArray<Drawn>, how: Alignment | Spread): boolean =>
+	layers.length > 1 && layers.every((each) => !each.locked && !offsetOn(each, how))
+
 /** A layer moved `by` stage pixels along one axis, by its offset: none unless placed by one. */
 const moved = (each: Drawn, across: boolean, by: number, zoom: number): ReadonlyArray<SetStyle> => {
 	const prop = across ? "left" : "top"
