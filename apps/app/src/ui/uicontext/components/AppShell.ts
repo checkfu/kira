@@ -396,17 +396,19 @@ const CloseOnLink = /* @__PURE__ */ Mount.makeStream("AppShell.CloseOnLink", {},
 					}
 				}
 				// the app put the caret in a field on the page (a page made from the sidebar, named first): the
-				// drawer gets out of the way, as it does for a link
-				const focusout = (event: FocusEvent) => {
-					const to = event.relatedTarget
-					if (!(to instanceof HTMLElement) || node.contains(to)) return
+				// drawer gets out of the way, as it does for a link. Heard as the page's field taking focus,
+				// not as the drawer losing it: a field in the drawer that is taken away as the page opens (a
+				// new channel's name) leaves focus on nothing first, and the drawer then loses none.
+				const focusin = (event: FocusEvent) => {
+					const to = event.target
+					if (!(to instanceof HTMLElement) || node.contains(to) || !node.matches(":popover-open")) return
 					if (to.isContentEditable || to.matches("input, textarea")) Queue.offerUnsafe(queue, null)
 				}
 				node.addEventListener("click", click)
-				node.addEventListener("focusout", focusout)
+				node.ownerDocument.addEventListener("focusin", focusin)
 				return () => {
 					node.removeEventListener("click", click)
-					node.removeEventListener("focusout", focusout)
+					node.ownerDocument.removeEventListener("focusin", focusin)
 				}
 			}),
 			(cleanup) => Effect.sync(cleanup),
