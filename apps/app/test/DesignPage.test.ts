@@ -1610,6 +1610,34 @@ describe("a design file's page", () => {
 		assert.strictEqual(vectors().length, 1)
 	})
 
+	// SEEN in a browser: a path drawn in a frame took two presses of undo, one of which changed
+	// nothing to see. The path and the frame's becoming its origin went as two edits.
+	it("keeps a path drawn in a frame as one change: one undo takes all of it back", async () => {
+		const { board, layer } = seeded()
+		const lines = () => board.history("doc", "f").filter((each) => each.field === "canvas").length
+		const card = () => read(board).find((each) => each.id === "card")?.styles["position"]
+		const vectors = () => read(board).filter((each) => each.kind === "vector" && !each.deleted)
+		const before = lines()
+		assert.isUndefined(card())
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Pen" }))
+			const frame = { id: "card", left: 0, top: 0, borderLeft: 0, borderTop: 0 }
+			yield* page.mounted(PenTrack, { _tag: "PenPressed", x: 10, y: 10, frame })
+			yield* page.mounted(PenTrack, { _tag: "PenReleased" })
+			yield* page.mounted(PenTrack, { _tag: "PenPressed", x: 60, y: 40, frame })
+			yield* page.mounted(PenTrack, { _tag: "PenReleased" })
+			yield* page.mounted(PenTrack, { _tag: "PenKey", key: "Enter" })
+			yield* TestHost.settle
+			// what is drawn is selected, as anything added is
+			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Path")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(vectors().length, 1)
+		assert.strictEqual(vectors()[0]?.parent, "card")
+		assert.strictEqual(card(), "relative")
+		assert.strictEqual(lines(), before + 1)
+	})
+
 	// as a text or a rectangle does: on empty canvas, what the pen draws comes in a frame of its own
 	it("keeps a path drawn where no frame is, in a frame of its own around it", async () => {
 		const { board, layer } = seeded()

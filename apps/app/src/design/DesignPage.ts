@@ -96,7 +96,7 @@ import { closed, openComment, opening, shown, Side, toggled } from "./Side.ts"
 import { FileMenu } from "./FileMenu.ts"
 import { panel, SidePanel } from "./SidePanel.ts"
 import { personColor } from "../PersonColor.ts"
-import { fontFaces } from "@kira/board/CanvasHtml"
+import { fontFaces, fromHtml } from "@kira/board/CanvasHtml"
 import { SAID_LIMIT } from "@kira/board/LiveLine"
 import type { Gesture } from "./Layers.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
@@ -655,16 +655,33 @@ const DesignPageMade = Html.component({
 					pasting({ page: page.id }, framedDrawingOf(pen.points, closed, name)),
 				)
 			}
-			const frame = layers.find((each) => each.id === pen.frame?.id)
-			const drawn = pasting({ parent: pen.frame.id }, drawingOf(pen.points, closed, pen.frame))
-			// what is placed by offsets in a frame is placed from its corner
-			return (
-				frame !== undefined && (frame.styles.position ?? "static") === "static"
-					? edit([{ _tag: "SetStyle", layer: frame.id, prop: "position", value: "relative" }]).run(
-							drawn,
-						)
-					: $.evolve({ error: null }).run(drawn)
-			).evolve({ mode: penAway })
+			// One edit, so one undo takes all of it back: the drawing, read as the board reads it, and
+			// with it the frame made the origin of what is placed in it by offsets, when it was not.
+			const held = pen.frame
+			const frame = layers.find((each) => each.id === held.id)
+			const read = fromHtml(drawingOf(pen.points, closed, held))
+			const [drawing] = typeof read === "string" ? [] : read.layers
+			if (drawing === undefined) {
+				return $.evolve({ mode: penAway })
+			}
+			const { inside } = arranged(layers, frame?.page ?? undefined)
+			const made = ($.model.made ?? 0) + 1
+			const fresh = `added-${canvas?.seq ?? 0}-${made}-${drawing.kind}`
+			return edit([
+				...(frame !== undefined && (frame.styles.position ?? "static") === "static"
+					? [{ _tag: "SetStyle" as const, layer: frame.id, prop: "position", value: "relative" }]
+					: []),
+				{
+					_tag: "AddLayer",
+					layer: fresh,
+					kind: drawing.kind,
+					home: { parent: held.id },
+					place: placeBetween(inside(held.id).at(-1)?.place ?? "", null),
+					name: drawing.name,
+					content: drawing.content,
+					styles: Object.fromEntries(drawing.styles),
+				},
+			]).evolve({ selected: fresh, made, mode: penAway })
 		}
 		// another use of the canvas starts: what the one left holds is kept or let go as
 		// `leaving` says, in this one place
