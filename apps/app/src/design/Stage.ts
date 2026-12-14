@@ -163,6 +163,11 @@ export const stageMessages = {
 	Marquee: { box: Schema.NullOr(Box) },
 	/** the drag on the empty canvas was let go: the frames on the page it touched, in their order */
 	Marqueed: { layers: Schema.Array(Schema.String) },
+	/**
+	 * with a shape's tool in hand, the canvas was pressed and let go: the box dragged out, in the
+	 * stage's pixels (no wider than the press when it was a click), and the layer pressed on
+	 */
+	Drew: { box: Box, over: Schema.NullOr(Schema.String) },
 	/** a dragged layer was let go: before or after the layer it is over, or inside that frame */
 	DroppedLayer: { layer: Schema.String, over: Schema.String, where: Where },
 	/**
@@ -721,6 +726,11 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					// a locked layer is not picked here: what holds it is, or nothing
 					const layer = under.closest("[data-layer]:not([data-locked])")
 					const id = layer?.getAttribute("data-layer") ?? null
+					// with a shape's tool in hand every press starts its box, on a layer or on nothing
+					if (node.hasAttribute("data-armed")) {
+						sweep = { x: event.clientX, y: event.clientY, far: false }
+						return
+					}
 					offer(StageMessage.PressedLayer({ layer: id, shift: event.shiftKey }))
 					// a press on nothing may become a box drawn around frames, to pick them all; a
 					// finger's moves the canvas instead, as a finger does everywhere else
@@ -936,6 +946,30 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					}
 					const sweeping = sweep
 					sweep = null
+					if (sweeping !== null && node.hasAttribute("data-armed")) {
+						const stage = node.getBoundingClientRect()
+						if (sweeping.far) {
+							offer(StageMessage.Marquee({ box: null }))
+						}
+						offer(
+							StageMessage.Drew({
+								box: sweeping.far
+									? swept(event, sweeping).box
+									: {
+											x: Math.round(sweeping.x - stage.left),
+											y: Math.round(sweeping.y - stage.top),
+											width: 0,
+											height: 0,
+										},
+								over:
+									document
+										.elementFromPoint(sweeping.x, sweeping.y)
+										?.closest("[data-plane] [data-layer]:not([data-locked])")
+										?.getAttribute("data-layer") ?? null,
+							}),
+						)
+						return
+					}
 					if (sweeping?.far === true) {
 						offer(StageMessage.Marquee({ box: null }))
 						offer(StageMessage.Marqueed({ layers: swept(event, sweeping).layers }))
@@ -993,8 +1027,8 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					}
 				}
 				const onEscape = (event: KeyboardEvent) => {
-					if (event.key === "Escape" && press?.far === true) {
-						// this Escape ends the carry, and nothing else
+					if (event.key === "Escape" && (press?.far === true || sweep?.far === true)) {
+						// this Escape ends the carry, or the box being dragged out, and nothing else
 						event.stopPropagation()
 						onTaken()
 					}
@@ -1615,6 +1649,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly pins: ReadonlyArray<{ readonly layer: string; readonly x: number; readonly y: number }>
 		/** the box being drawn around frames to pick them; null when none is */
 		readonly marquee: Box | null
+		/** whether a shape's tool is in hand: a press then starts its box, and picks nothing */
+		readonly armed: boolean
 		/** where the layer being carried snapped, in the stage's pixels */
 		readonly guides: ReadonlyArray<Guide>
 		/** the distances shown while alt is held over a layer, in the stage's pixels */
@@ -1712,6 +1748,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 	return h.div
 		.ref(CanvasRef)
 		.attrs({
+			"data-armed": options.armed ? "" : undefined,
 			role: "application",
 			"aria-label": "Canvas",
 			tabindex: "0",
