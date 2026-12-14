@@ -955,18 +955,23 @@ const ComposerShown = Html.component({
 				...(command === undefined ? {} : { command }),
 				...($.props.broadcast === undefined ? {} : { broadcast: $.model.broadcast === true }),
 			}
+			// sent by Send as by Enter, the caret is in the box for what comes next: Send goes quiet
+			// (disabled) once nothing is left to send, and the focus on it would fall to the page,
+			// where letters run the page's keys
 			if (submission === undefined) {
 				return $.evolve({ draft: "", caret: null, files: [], broadcast: false, hearing: undefined })
 					.emit(ComposerEvents.Sent(sent))
 					.emit(ComposerEvents.Drafted({ text: "" }))
 				.run(...kept($.props, ""))
+				.run(HtmlCommand.focus(Draft, silent))
 			}
 			const request = `${submission.nonce}.${submission.sequence}`
-			// sent: the microphone is let go of
+			// sent: the microphone is let go of; the box is read-only until the send settles, and keeps the caret
 			return $.evolve({
 				hearing: undefined,
 				submission: { ...submission, sequence: submission.sequence + 1, request, refusal: null },
 			}).emit(ComposerEvents.Sent({ ...sent, request }))
+				.run(HtmlCommand.focus(Draft, silent))
 		},
 		SettledSubmission: ($, { outcome }) => {
 			const { submission } = $.model

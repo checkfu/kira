@@ -794,7 +794,6 @@ const LEFT_FOCUS: ReadonlyArray<
 		"/chat/c1",
 		[...writeIn("Message the channel"), press("Send", main)],
 		"cat",
-		"Board: after Send the focus is nowhere (the composer does not take it back), and c opens New issue",
 	],
 	[
 		"a message sent with Enter",
@@ -810,7 +809,6 @@ const LEFT_FOCUS: ReadonlyArray<
 		"/issue/KIR-1",
 		[...writeIn("Write in the thread"), press("Send", main)],
 		"cat",
-		"Board: after Send the focus is nowhere (the composer does not take it back), and c opens New issue",
 	],
 ]
 
