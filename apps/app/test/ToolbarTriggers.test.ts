@@ -1,0 +1,92 @@
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { IssuesPage } from "../src/IssuesPage.ts"
+import { toolbarTrigger } from "../src/ListToolbar.ts"
+import { NowProvider } from "../src/Now.ts"
+import { buttonStyle } from "../src/ui/uicontext/components/Button.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { sx } from "../src/ui/uicontext/components/Sx.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { StageMessage, world } from "./world.ts"
+
+// SEEN: in the list's toolbar Views and Display were bright 14px buttons and Filter a dim 13px
+// one of its own, so one strip spoke in several voices. The three are now the same trigger.
+
+/** The issue list as the shell draws it, at a wide window. */
+const AllIssues = Html.component({
+	name: "AllIssues",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								IssuesPage(h, {
+									key: "page",
+									props: { project: null, list: "all", layout: "list" },
+								}),
+						}),
+				}),
+		}),
+})
+
+const classesOf = (node: Locator.Node) => new Set(String(node.attrs?.["class"] ?? "").split(/\s+/u))
+
+/** The classes the one toolbar trigger carries at rest. */
+const trigger = String(sx(...buttonStyle(toolbarTrigger)).class ?? "")
+	.split(/\s+/u)
+	.filter((one) => one !== "")
+
+/** The toolbar's button whose words are `name`. */
+const buttonOf = (name: string) =>
+	Locator.make(`the ${name} button`, (root) =>
+		Locator.elements(root).filter(
+			(node) => node.tag === "button" && Locator.textOf(node).trim() === name,
+		),
+	)
+
+describe("the issue list's toolbar", () => {
+	it("draws Views, Filter and Display as the same kind of trigger", async () => {
+		assert.isAbove(trigger.length, 0)
+		const found = new Map<string, Locator.Node>()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			for (const name of ["Views", "Filter", "Display"]) {
+				yield* page
+					.expect(
+						Locator.make(`the ${name} trigger`, (root) => {
+							const all = Locator.all(root, buttonOf(name))
+							all.forEach((node) => found.set(name, node))
+							return all
+						}),
+					)
+					.toHaveCount(1)
+			}
+		}).pipe(Effect.scoped, Effect.provide(world(() => {}).layer), Effect.runPromise)
+		const named = ["Views", "Filter", "Display"].map((name) => {
+			const node = found.get(name)
+			return {
+				name,
+				missing: node === undefined ? trigger : trigger.filter((one) => !classesOf(node).has(one)),
+			}
+		})
+		assert.deepEqual(named, [
+			{ name: "Views", missing: [] },
+			{ name: "Filter", missing: [] },
+			{ name: "Display", missing: [] },
+		])
+	})
+})

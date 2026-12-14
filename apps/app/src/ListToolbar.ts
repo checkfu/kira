@@ -39,3 +39,9 @@ export const listToolbar = stylex.create({
 	},
 	endNarrow: { flexWrap: "nowrap", flexShrink: 0, gap: 2 },
 })
+
+/**
+ * Every menu trigger in that row (the saved views, Filter, Display) is this one kind of button:
+ * the same size and emphasis, so the row speaks in one voice. A test holds the three to it.
+ */
+export const toolbarTrigger = { size: "sm", emphasis: "ghost" } as const
