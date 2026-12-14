@@ -1,6 +1,7 @@
 import { nameOf } from "./Kira.ts"
 import { dayLabel } from "./Dates.ts"
-import type { StreamLine } from "./StreamLines.ts"
+import { saidText } from "./StreamLines.ts"
+import type { Said, StreamLine } from "./StreamLines.ts"
 import type { LinkShown } from "@kira/board/Links"
 import type { ActivityLine, Actor } from "./Issue.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
@@ -32,29 +33,45 @@ const valueText = (
 	return plain
 }
 
+/** A value a line names, drawn to stand out from the words around it. */
+const fact = (value: string): Said[number] => ({ fact: value })
+
+/** A line's words with its values in them: words`set the ${label} to ${fact(to)}`. */
+const words = (
+	strings: TemplateStringsArray,
+	...parts: ReadonlyArray<string | Said[number]>
+): Said =>
+	strings.flatMap((each, index) => {
+		const part = index < parts.length ? parts[index] : undefined
+		return [each, ...(part === undefined ? [] : [part])].filter((one) => one !== "")
+	})
+
+const both = new Intl.ListFormat("en", { type: "conjunction" })
+
+/** Names in a list, each a value: "Bug and Old", "A, B, and C". */
+const factsListed = (names: ReadonlyArray<string>): Said =>
+	both.formatToParts(names).map((part) => (part.type === "element" ? fact(part.value) : part.value))
+
 /**
  * What a line says, worded from the record's own field descriptions: the
- * same for an issue, a project or any record that describes its fields.
+ * same for an issue, a project or any record that describes its fields. The
+ * values it names are marked: a status, a person, a label.
  */
-export const saidOf = (
-	line: ActivityLine,
-	record: Described,
-	actors: ReadonlyArray<Actor>,
-): string => {
+const wordsOf = (line: ActivityLine, record: Described, actors: ReadonlyArray<Actor>): Said => {
 	const { what } = record
 	switch (line.field) {
 		case "created":
 			// what an import brought in was made somewhere else, by whoever made it there: the
 			// line is the importing person's, and its time is when it was filed there
-			return line.door === "import" ? `brought in the ${what} as filed` : `created the ${what}`
+			return [line.door === "import" ? `brought in the ${what} as filed` : `created the ${what}`]
 		case "purged":
-			return `erased the ${what}`
+			return [`erased the ${what}`]
 		case "archived":
-			return line.now === true ? `archived the ${what}` : `restored the ${what}`
+			return [line.now === true ? `archived the ${what}` : `restored the ${what}`]
 		case "title":
-			return `renamed the ${what} to “${typeof line.now === "string" ? line.now : ""}”`
+			return words`renamed the ${what} to “${fact(typeof line.now === "string" ? line.now : "")}”`
 		case "description":
-			return "changed the description"
+			return ["changed the description"]
 	}
 	const field = record.fields.find((each) => each.key === line.field)
 	const label = (field?.label ?? line.field).toLowerCase()
@@ -67,33 +84,44 @@ export const saidOf = (
 	if (to === null) {
 		if (label.endsWith(" of")) {
 			return from === null || from === ""
-				? `unmarked it as a ${label}`
-				: `unmarked it as a ${label} ${from}`
+				? [`unmarked it as a ${label}`]
+				: words`unmarked it as a ${label} ${fact(from)}`
 		}
-		return from === null || from === "" ? `removed the ${label}` : `removed ${from} as the ${label}`
+		return from === null || from === ""
+			? [`removed the ${label}`]
+			: words`removed ${fact(from)} as the ${label}`
 	}
 	if (field?.kind === "person") {
-		return line.now === line.for ? `made themselves the ${label}` : `made ${to} the ${label}`
+		return line.now === line.for
+			? [`made themselves the ${label}`]
+			: words`made ${fact(to)} the ${label}`
 	}
 	if (to === "") {
-		return `changed the ${label}`
+		return [`changed the ${label}`]
 	}
 	// a change made only because another was (a start taken to a target picked before it) is
 	// that one's consequence, not a second thing the person did
 	if (line.along !== null) {
 		const by = record.fields.find((each) => each.key === line.along)
-		return `moved the ${label} to ${to} to match the ${(by?.label ?? line.along).toLowerCase()}`
+		return words`moved the ${label} to ${fact(to)} to match the ${(by?.label ?? line.along).toLowerCase()}`
 	}
 	// a field named for what the record is of another ("Duplicate of") reads as that
 	if (label.endsWith(" of")) {
 		return from === null || from === ""
-			? `made it a ${label} ${to}`
-			: `made it a ${label} ${to} instead of ${from}`
+			? words`made it a ${label} ${fact(to)}`
+			: words`made it a ${label} ${fact(to)} instead of ${fact(from)}`
 	}
 	return from === null || from === ""
-		? `set the ${label} to ${to}`
-		: `changed the ${label} from ${from} to ${to}`
+		? words`set the ${label} to ${fact(to)}`
+		: words`changed the ${label} from ${fact(from)} to ${fact(to)}`
 }
+
+/** The same as one sentence. */
+export const saidOf = (
+	line: ActivityLine,
+	record: Described,
+	actors: ReadonlyArray<Actor>,
+): string => saidText(wordsOf(line, record, actors))
 
 /** A field of several's values in a line: a list, or the JSON text of one as an issue's labels are kept. */
 const severalOf = (value: unknown): ReadonlyArray<string> => {
@@ -110,25 +138,25 @@ const severalOf = (value: unknown): ReadonlyArray<string> => {
 	return []
 }
 
-const both = new Intl.ListFormat("en", { type: "conjunction" })
-
 /** "added the label Perf", "removed the labels Bug and Old", "added Perf and removed Bug". */
-const severalSaid = (field: Property, label: string, was: unknown, now: unknown) => {
+const severalSaid = (field: Property, label: string, was: unknown, now: unknown): Said => {
 	const before = severalOf(was)
 	const after = severalOf(now)
 	const name = (value: string) => field.options?.find((o) => o.value === value)?.label ?? value
 	const added = after.filter((value) => !before.includes(value)).map(name)
 	const removed = before.filter((value) => !after.includes(value)).map(name)
 	const one = label.endsWith("s") ? label.slice(0, -1) : label
-	const these = (names: ReadonlyArray<string>) =>
-		`the ${names.length === 1 ? one : label} ${both.format(names)}`
+	const these = (names: ReadonlyArray<string>): Said => [
+		`the ${names.length === 1 ? one : label} `,
+		...factsListed(names),
+	]
 	if (added.length > 0 && removed.length > 0) {
-		return `added ${both.format(added)} and removed ${both.format(removed)}`
+		return ["added ", ...factsListed(added), " and removed ", ...factsListed(removed)]
 	}
 	if (added.length > 0) {
-		return `added ${these(added)}`
+		return ["added ", ...these(added)]
 	}
-	return removed.length > 0 ? `removed ${these(removed)}` : `changed the ${label}`
+	return removed.length > 0 ? ["removed ", ...these(removed)] : [`changed the ${label}`]
 }
 
 /** A record as its activity needs it: what to call it, and its fields. */
@@ -139,13 +167,15 @@ export interface Described {
 }
 
 /** What a link reads as from one of its ends: "blocks KIR-5", "blocked by KIR-3", "relates to Launch". */
-export const linkPhrase = (link: LinkShown, prefix: string) => {
-	const other = link.other.number === null ? link.other.title : `${prefix}-${link.other.number}`
+export const linkPhrase = (link: LinkShown, prefix: string): Said => {
+	const other = fact(
+		link.other.number === null ? link.other.title : `${prefix}-${link.other.number}`,
+	)
 	return link.kind === "refs"
-		? `relates to ${other}`
+		? words`relates to ${other}`
 		: link.direction === "out"
-			? `blocks ${other}`
-			: `blocked by ${other}`
+			? words`blocks ${other}`
+			: words`blocked by ${other}`
 }
 
 /**
@@ -156,12 +186,10 @@ export const linkSaid = (
 	line: ActivityLine,
 	links: ReadonlyArray<LinkShown>,
 	prefix: string,
-): string => {
+): Said => {
 	const link = links.find((each) => each.id === line.record)
-	const phrase = link === undefined ? "a link" : linkPhrase(link, prefix)
-	return line.field === "archived" && line.now === true
-		? `unlinked: ${phrase}`
-		: `linked: ${phrase}`
+	const phrase = link === undefined ? ["a link"] : linkPhrase(link, prefix)
+	return [line.field === "archived" && line.now === true ? "unlinked: " : "linked: ", ...phrase]
 }
 
 /** The mark a line shows: the glyph of the option the field now holds, such as a status ring. */
@@ -236,11 +264,12 @@ export const foldedDescriptions = (
 export const activityLines = (options: Told): ReadonlyArray<StreamLine> => {
 	const activity = foldedDescriptions(options.activity)
 	return activity.map((line, index) => {
-		const words =
+		const told =
 			line.type === "link"
 				? linkSaid(line, options.links ?? [], options.prefix ?? "")
-				: saidOf(line, options.record, options.actors)
-		const said = line.undoes === null ? words : `${words}, undoing an earlier change`
+				: wordsOf(line, options.record, options.actors)
+		const shown: Said = line.undoes === null ? told : [...told, ", undoing an earlier change"]
+		const said = saidText(shown)
 		const glyph = line.type === "link" ? undefined : glyphOf(line, options.record)
 		const undoable = line.field !== "purged"
 		return {
@@ -248,7 +277,7 @@ export const activityLines = (options: Told): ReadonlyArray<StreamLine> => {
 			at: line.at,
 			by: byOf(line, options.actors),
 			...(line.for === null ? {} : { for: line.for }),
-			said,
+			said: shown,
 			...(glyph === undefined ? {} : { glyph }),
 			...(line.outside === undefined ? {} : { outside: line.outside }),
 			actions: [
