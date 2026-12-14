@@ -40,7 +40,10 @@ const TheTable = Html.component({
 					view: () =>
 						// the app's toasts, drawn, so what they say can be read
 						Toaster(h, {
-							children: TablePage(h, { key: "page", props: { id: "t1", layout: null } }),
+							children: TablePage(h, {
+								key: "page",
+								props: { id: "t1", layout: null, site: "https://kira.test" },
+							}),
 						}),
 				}),
 		}),

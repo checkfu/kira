@@ -1,5 +1,5 @@
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -8,6 +8,7 @@ import type { CellValue, Choice, DataRow, DataTable, TableField } from "@kira/bo
 import {
 	AddField,
 	AddRow,
+	ArchiveTable,
 	DiscardTable,
 	EditField,
 	failureText,
@@ -29,13 +30,15 @@ import {
 import { isMember } from "./Members.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { Presence } from "./PulseLine.ts"
-import { NameFirst, record } from "./RecordPage.ts"
-import { AppRoute, docsHref, rowHref } from "./routes.ts"
+import { NameFirst, record, recordActions } from "./RecordPage.ts"
+import { AppRoute, docsHref, rowHref, tableHref } from "./routes.ts"
 import { RecordBoard } from "./ui/uicontext/components/RecordBoard.ts"
 import type { BoardCard, BoardColumn } from "./ui/uicontext/components/RecordBoard.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
+import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { DataGrid } from "./ui/uicontext/components/DataGrid.ts"
 import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { pastedRows } from "./PastedRows.ts"
@@ -273,8 +276,17 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	/** `yours`: what this person had written, which the board did not take */
 	Overtaken: { request: Schema.String, yours: Schema.Unknown },
 	AskedRow: { title: Schema.optional(Schema.String) },
-	/** Enter in the table's name: a name has one line, and its first row is next */
-	EnteredTitle: { first: Schema.String },
+	/**
+	 * Enter in the table's name: a name has one line, and Enter never makes a row. The first row's
+	 * first cell is next; with no rows the field is left, which keeps the name.
+	 */
+	EnteredTitle: { first: Schema.NullOr(Schema.String) },
+	LeftTitle: {},
+	/** an item of the bar's More menu, by its value */
+	PickedMore: { value: Schema.String },
+	ClickedRestore: {},
+	/** the board answered an archive (`archived`) or a restore: null when it took it */
+	Archived: { archived: Schema.Boolean, reason: Schema.NullOr(Schema.String) },
 	/** the table's name as it is being typed, and as it is left */
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
@@ -309,15 +321,27 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	PasteStarted: { count: Schema.Int, error: Schema.NullOr(Schema.String) },
 })
 
+const NARROW_PAGE = "@container page (max-width: 759px)"
+
+/** The table's name, where Enter leaves it when there is no row to go on to. */
+const TitleField = Html.ref("TablePage.title", "textarea")
+
+/** The bar's More menu: what each item says. */
+const MORE = { archive: { _tag: "Item" as const, value: "archive", label: "Archive table" } }
+
+/** Said on an archived table's page, beside Restore. */
+export const TABLE_ARCHIVED = "This table is archived. "
+
 const styles = stylex.create({
+	// the gutter a record's page has (RecordPage.ts): the grid takes the page's full width inside it
 	body: {
 		display: "flex",
 		flexDirection: "column",
 		gap: space.md,
 		flexGrow: 1,
 		minHeight: 0,
-		paddingBlock: space.md,
-		paddingInline: space.lg,
+		paddingBlock: { default: "40px 16px", [NARROW_PAGE]: "24px 12px" },
+		paddingInline: { default: 56, [NARROW_PAGE]: 16 },
 	},
 	grid: { flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 	foot: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: space.sm },
@@ -460,6 +484,8 @@ export const TablePage = Html.component({
 		id: Schema.String,
 		/** the layout in the address (`?layout=`); a grid when absent */
 		layout: Schema.NullOr(Layout),
+		/** this site's address: the table's link is copied with it */
+		site: Schema.String,
 	}),
 	model: Schema.Struct({
 		view: Schema.NullOr(View),
@@ -526,6 +552,16 @@ export const TablePage = Html.component({
 			onFailure: (failure: Parameters<typeof failureText>[0]) =>
 				TablePageMessage.FieldDone({ reason: failureText(failure) }),
 		})
+		const archive = (archived: boolean) =>
+			$.evolve({ error: null }).run(
+				ArchiveTable.make({ id: $.props.id, archived }).pipe(
+					Command.match({
+						onSuccess: () => TablePageMessage.Archived({ archived, reason: null }),
+						onFailure: (failure) =>
+							TablePageMessage.Archived({ archived, reason: failureText(failure) }),
+					}),
+				),
+			)
 		return TablePageMessage.match(message, {
 			Edited: ({ request, item, key, value, before }) => {
 				const field =
@@ -604,7 +640,22 @@ export const TablePage = Html.component({
 				)
 			},
 			MadeRow: ({ id, reason }) => $.evolve(id === null ? { error: reason } : { focus: id }),
-			EnteredTitle: ({ first }) => $.evolve({ focus: first, focusAsks: (n) => n + 1 }),
+			EnteredTitle: ({ first }) =>
+				first === null
+					? $.run(HtmlCommand.blur(TitleField, () => TablePageMessage.LeftTitle()))
+					: $.evolve({ focus: first, focusAsks: (n) => n + 1 }),
+			LeftTitle: () => $.model,
+			PickedMore: ({ value }) => (value === MORE.archive.value ? archive(true) : $.model),
+			ClickedRestore: () => archive(false),
+			// archived, it is not in the list the page goes back to; restored, it stays here
+			Archived: ({ archived, reason }) =>
+				reason !== null
+					? $.evolve({ error: reason })
+					: archived
+						? $.run(
+								Router.push(AppRoute, AppRoute.Docs()).pipe(Command.as(TablePageMessage.Went())),
+							)
+						: $.model,
 			AskedField: () =>
 				pasteText($.model.paste) === null
 					? $.evolve({
@@ -872,43 +923,76 @@ export const TablePage = Html.component({
 								: model.title.words,
 					},
 				],
-				...(status === undefined
-					? {}
-					: {
-							actions: SegmentedControl(h, {
-								key: "layout",
-								label: "Layout",
+				// as a doc's bar: its link, and the rest behind one quiet More
+				actions: recordActions(h, "Table", [
+					status !== undefined &&
+						SegmentedControl(h, {
+							key: "layout",
+							label: "Layout",
+							size: "sm",
+							value: layout,
+							options: [
+								{ value: "grid", label: "Grid" },
+								{ value: "board", label: "Board" },
+							],
+							onChange: (value) =>
+								TablePageMessage.ChoseLayout({ layout: value === "board" ? "board" : "grid" }),
+						}),
+					CopyButton(h, {
+						key: `copy:${table.id}`,
+						props: {
+							value: `${h.props.site}${tableHref(table.id)}`,
+							label: "Copy table link",
+							iconOnly: true,
+							glyph: "link",
+							round: true,
+						},
+					}),
+					!table.archived &&
+						Menu(h, {
+							key: "more",
+							props: {
+								label: "More",
+								iconOnly: true,
+								emphasis: "ghost",
 								size: "sm",
-								value: layout,
-								options: [
-									{ value: "grid", label: "Grid" },
-									{ value: "board", label: "Board" },
-								],
-								onChange: (value) =>
-									TablePageMessage.ChoseLayout({ layout: value === "board" ? "board" : "grid" }),
+								align: "end",
+								entries: [MORE.archive],
+							},
+							onEmit: only({
+								RequestedPick: ({ value }) => TablePageMessage.PickedMore({ value }),
 							}),
 						}),
+				]),
 			},
 			h.div.attrs(sx(styles.body)).children(
 				// its name, written in place: a table just made waits for one
 				h.textarea
+					.ref(TitleField)
 					.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
 					.onMount(NameFirst({ unnamed: table.title === UNTITLED_TABLE && rows.length === 0 }))
 					.value(model.title?.words ?? table.title)
 					.on("input", ({ value }) => TablePageMessage.TypedTitle({ title: value }))
 					.on("change", ({ value }) => TablePageMessage.ChangedTitle({ title: value }))
-					// Enter ends the name and goes on to the work: the first row's first cell, or a
-					// new row where there is none
+					// Enter ends the name and goes on to the work: the first row's first cell, or out of
+					// the field where there is none. A row is made by New row, never by Enter here
 					.on(
 						"keydown",
 						({ key, shift, composing }) =>
 							key !== "Enter" || shift || composing
 								? undefined
-								: rows[0] === undefined
-									? TablePageMessage.AskedRow({})
-									: TablePageMessage.EnteredTitle({ first: rows[0].id }),
+								: TablePageMessage.EnteredTitle({ first: rows[0]?.id ?? null }),
 						{ preventDefault: true },
 					),
+				table.archived &&
+					h.p
+						.attrs({ role: "status", ...sx(record.archived) })
+						.children(
+							TABLE_ARCHIVED,
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", TablePageMessage.ClickedRestore())
+								.children("Restore"),
+						),
 				// while the field form is open a refusal is said in the form, which covers this line
 				model.error !== null &&
 					form._tag === "Shut" &&

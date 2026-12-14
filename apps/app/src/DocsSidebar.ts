@@ -439,21 +439,31 @@ export const DocsSidebar = Html.component({
 					.attrs({ "aria-label": "Tables", ...sx(sidebar.group) })
 					.children(
 						h.h3.attrs(sx(sidebar.groupName)).children("Tables"),
-						Option.getOrElse(AsyncResult.value(h.queries.tables), () => [])
-							.filter((table) => !table.archived)
-							.map((table) =>
-								h.a
-									.key(table.id)
-									.attrs({
-										href: tableHref(table.id),
-										"aria-current": props.current === table.id ? "page" : undefined,
-										...sx(sidebar.link, indent.l0, props.current === table.id && sidebar.current),
-									})
-									.children(
-										FrameIcon(h, "grid"),
-										h.span.attrs(sx(styles.title)).children(table.title),
-									),
-							),
+						Option.getOrElse(AsyncResult.value(h.queries.tables), () => []).flatMap((table) =>
+							table.archived
+								? []
+								: [
+										h.a
+											.key(table.id)
+											.attrs({
+												href: tableHref(table.id),
+												"aria-current": props.current === table.id ? "page" : undefined,
+												...sx(
+													sidebar.link,
+													indent.l0,
+													props.current === table.id && sidebar.current,
+												),
+											})
+											.children(
+												FrameIcon(h, "grid"),
+												h.span.attrs(sx(styles.title)).children(table.title),
+												// as a doc's row: dim, and not part of the row's name
+												h.span
+													.attrs({ "aria-hidden": "true", ...sx(styles.when) })
+													.children(ago(table.updatedAt, now)),
+											),
+									],
+						),
 						h.button
 							.attrs({ type: "button", ...sx(sidebar.link, indent.l0) })
 							.on("click", DocsSidebarMessage.ClickedNewTable())

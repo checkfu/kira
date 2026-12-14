@@ -257,6 +257,7 @@ export {
 	SetCells,
 	RereadRows,
 	ArchiveRow,
+	ArchiveTable,
 	TablesData,
 	ROWS_A_PAGE,
 } from "./kira/Tables.ts"
