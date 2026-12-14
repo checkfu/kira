@@ -10,9 +10,9 @@ import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { DOOR_UNREAD, GetDoor } from "./Door.ts"
 import { header, part, row } from "./parts.ts"
 
-/** What the page says where this Kira has not said where AI apps connect. */
+/** What the page says where this workspace has not said where AI apps connect: nothing to run or read. */
 export const DOOR_UNKNOWN =
-	"This Kira has not said where AI apps connect. Whoever set it up can find the address in its README."
+	"This workspace hasn't said where AI apps connect. Ask whoever set it up for the address."
 
 /**
  * Where an AI app connects, as far as the page knows: still reading; the read failed; the door's
