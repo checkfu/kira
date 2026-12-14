@@ -68,6 +68,25 @@ export class EditDoc extends Command.Service<EditDoc>()("kira/EditDoc", {
 	)
 }
 
+/** The title a new doc is made with, before its person names it. */
+export const UNTITLED = "Untitled"
+
+/** Removes a doc its maker opened and left untouched; the board keeps one anything was done in. */
+export class DiscardDoc extends Command.Service<DiscardDoc>()("kira/DiscardDoc", {
+	args: { id: Id },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: () => [Docs],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id }) =>
+					UiRpc.wrap(keyed((key) => client.DocDiscard({ id, key }))),
+		),
+	)
+}
+
 /** Saves a doc's text whole, against the digest of the text the writer has. */
 export class SaveDoc extends Command.Service<SaveDoc>()("kira/SaveDoc", {
 	args: {
@@ -242,6 +261,7 @@ export const DocsData = pipe(
 	and(held(RereadDoc)),
 	and(held(CreateDoc)),
 	and(held(EditDoc)),
+	and(held(DiscardDoc)),
 	and(held(SaveDoc)),
 	and(held(EditDocBody)),
 	and(held(ReadDoc)),

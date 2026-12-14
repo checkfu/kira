@@ -29,6 +29,8 @@ import type { Actor } from "./Values.ts"
 
 /** The most a body holds, in bytes. */
 export const BODY_LIMIT = 512 * 1024
+/** The title a new doc is made with, before its person names it. */
+export const UNTITLED = "Untitled"
 /** How deep docs nest: a doc at the top is level 1. */
 export const DEPTH = 5
 /**
@@ -925,6 +927,37 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 				records.undoneTo(seq, doc.body, keep(doc.id, put, actor), actor, key)
 				return undo.left
 			}),
+
+		/**
+		 * Removes a doc its maker opened and left untouched: still "Untitled", nothing in it, no other
+		 * line of history, no comment, nothing under it, starred by nobody. Archived and erased as one,
+		 * so a New doc pressed and left leaves nothing behind. Anything done in it keeps it: Changed.
+		 */
+		discard: (id: string, actor: Actor, key: string): void => {
+			personOnly("DocDiscard", actor)
+			records.once(key, () => {
+				const doc = existing(id)
+				const untouched =
+					doc.kind === "doc" &&
+					!doc.archived &&
+					doc.createdBy === actor.by &&
+					(doc.title.trim() === "" || doc.title === UNTITLED) &&
+					doc.text.trim() === "" &&
+					// made by its person themself: a bot's empty doc is one it is about to write in
+					records
+						.history("doc", id)
+						.every((line) => line.field === "created" && line.kind === "person") &&
+					!any(sql, "SELECT 1 FROM messages WHERE home_type = 'doc' AND home = ?", id) &&
+					!any(sql, "SELECT 1 FROM docs WHERE home = ?", `doc:${id}`) &&
+					!any(sql, "SELECT 1 FROM stars WHERE record_type = 'doc' AND record = ?", id)
+				if (!untouched) {
+					throw refusal("Changed", "Something was done in this doc, so it is kept.")
+				}
+				records.edit("doc", id, "archived", false, true, actor, `${key}:archived`)
+				records.purge("doc", id, actor, key)
+				return id
+			})
+		},
 
 		/** Erases an archived doc with nothing under it: its text, its versions, its words in history. Only a person may. */
 		purge: (id: string, actor: Actor, key: string): void => {

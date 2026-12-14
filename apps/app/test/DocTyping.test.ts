@@ -65,6 +65,8 @@ const typing = (
 			model: {
 				blocks: page.blocks.map((block, at) => (at === index ? retyped(block, words) : block)),
 				mentionQuery: "",
+				others: false,
+				discarding: false,
 				held,
 				owners: page.owners,
 				agreed: Object.fromEntries(held.items.map((item) => [item.id, item.content])),

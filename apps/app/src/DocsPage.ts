@@ -2,7 +2,7 @@ import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { CreateDoc, Docs, failureText } from "./Kira.ts"
+import { CreateDoc, Docs, failureText, UNTITLED } from "./Kira.ts"
 import { AppRoute } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -70,7 +70,7 @@ export const DocsPage = Html.component({
 		DocsPageMessage.match(message, {
 			ClickedNew: () =>
 				$.evolve({ error: null }).run(
-					CreateDoc.make({ doc: { kind: $.props.kind, title: "Untitled" } }).pipe(
+					CreateDoc.make({ doc: { kind: $.props.kind, title: UNTITLED } }).pipe(
 						Command.match({
 							onSuccess: (doc) => DocsPageMessage.Created({ id: doc.id, reason: null }),
 							onFailure: (failure) =>
