@@ -580,6 +580,44 @@ describe("A hosted session's page", () => {
 		)
 	})
 
+	// SEEN at 390 wide: four ragged lines, the facts right-aligned under the title and End session
+	// alone on a line. One header serves both widths (a phone's two lines are its styles): its title
+	// and End session first, then the facts in one order: whose and how it stands, the model, that
+	// it asks first. Scenes draw no layout, so End session is found by its role, at either width.
+	it("says its title and End session first, then its facts in one order", async () => {
+		const { layer } = world(
+			(board) => {
+				board.code.host(
+					{
+						id: "code_one",
+						title: "Fix it",
+						prompt: "Fix it",
+						model: "sonnet",
+						asks: "commands_and_files",
+					},
+					person(BEA, Date.now()),
+					"s1",
+				)
+				board.code.attach("code_one", "cf_1", person(BEA, 3), "a1")
+			},
+			["sonnet"],
+		)
+		// the page's header, not the closed End dialog's
+		const header = Locator.and(
+			Locator.tag("header"),
+			Locator.not(Locator.inside(Locator.attr("role", "dialog"), Locator.tag("header"))),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(header)
+				.toHaveText(/^Fix it\s*End session\s*Bea, [^]*Sonnet[^]*Asks before commands and edits/u)
+			yield* page
+				.expect(Locator.inside(header, HtmlLocator.role("button", { name: "End session" })))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide([layer, FetchHttpClient.layer]), Effect.runPromise)
+	})
+
 	it("offers someone else's failed session no try, and no way to message it", async () => {
 		const { layer } = hosted(ADA, true)
 		await Effect.gen(function* () {
