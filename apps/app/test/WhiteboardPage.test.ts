@@ -9,6 +9,7 @@ import { ARCHIVED } from "../src/design/FileMenu.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { pictureOf } from "../src/whiteboard/BoardPictures.ts"
 import { WhiteboardSaver } from "../src/whiteboard/Saver.ts"
 import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -180,6 +181,28 @@ describe("a whiteboard's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("offers it as an SVG, and as a picture with no background, in File", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "File" }))
+			for (const name of [
+				"Save as picture",
+				"Save as picture, no background",
+				"Save as SVG",
+				"Copy as picture",
+				"Copy as picture, no background",
+			]) {
+				yield* page
+					.expect(
+						HtmlLocator.role("menuitem", { name }).pipe(Locator.and(Locator.attr("aria-disabled"))),
+					)
+					.toBeAbsent()
+				yield* page.expect(HtmlLocator.role("menuitem", { name })).toExist()
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("keeps its name when the field is left empty or Escape is pressed", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
@@ -318,5 +341,40 @@ describe("a whiteboard's page", () => {
 				)
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+// a box with a line around it and nothing inside: any white in its picture is the background
+const BOX = [
+	{
+		id: "b",
+		kind: "rect",
+		name: "Rectangle",
+		x: 0,
+		y: 0,
+		w: 80,
+		h: 40,
+		strokes: [{ id: "b-s", color: "#1E1E1E" }],
+	},
+] as const
+
+describe("a picture of a whiteboard", () => {
+	it("is on white as the board is drawn, or on nothing when asked with no background", () => {
+		const white = 'fill="#FFFFFF"'
+		const saved = pictureOf("saved", BOX, [])
+		assert.strictEqual(saved?.to, "png")
+		assert.isTrue(saved?.svg.includes(white))
+		const clear = pictureOf("saved-clear", BOX, [])
+		assert.strictEqual(clear?.to, "png")
+		assert.isFalse(clear?.svg.includes(white))
+		const copied = pictureOf("copied-clear", BOX, [])
+		assert.strictEqual(copied?.to, "clipboard")
+		assert.isFalse(copied?.svg.includes(white))
+	})
+
+	it("is saved as an SVG file, the drawing as it is", () => {
+		const svg = pictureOf("svg", BOX, [])
+		assert.strictEqual(svg?.to, "svg")
+		assert.isTrue(svg?.svg.startsWith("<svg"))
 	})
 })

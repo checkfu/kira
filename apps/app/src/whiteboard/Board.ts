@@ -1,6 +1,6 @@
 import { Effect, Queue, Schema, Stream } from "effect"
 import { Command, Mount } from "effect/ui"
-import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
+import { Html, HtmlCommand, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { fileSrc } from "../doc/Pictures.ts"
 import * as stylex from "@stylexjs/stylex"
 import { color, font, leading, space, weight } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -16,7 +16,6 @@ import {
 	copyShapes,
 	pasteCanvas,
 } from "../ui/uicontext/components/canvas/Editor.ts"
-import { sceneToSvg } from "../ui/uicontext/components/canvas/Export.ts"
 import {
 	canRedo,
 	canUndo,
@@ -54,14 +53,23 @@ import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePane
 import { BoardToolbar, boardTools } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
 import { forClipboard, KeepCopy, steppedAside } from "./BoardClipboard.ts"
 import { lockedIds } from "./Locks.ts"
-import { BoardEvents, BoardMessage, COMMANDS, Screen } from "./BoardMessages.ts"
+import {
+	BoardEvents,
+	BoardMessage,
+	COMMANDS,
+	LookPick,
+	PictureWay,
+	Screen,
+} from "./BoardMessages.ts"
 import {
 	CopyPicture,
 	fileName,
 	MeasurePicture,
+	pictureOf,
 	SavePicture,
 	storePicture,
 } from "./BoardPictures.ts"
+import { lookKeyOf, lookOf, withLook } from "./Look.ts"
 import { chosen, forCanvas, kept, Picture, refused, unplaced, waitsOn } from "./Picture.ts"
 import { alike, changesBetween, forBoard } from "./Sync.ts"
 import { withTool } from "./Tools.ts"
@@ -244,6 +252,22 @@ const styles = stylex.create({
 	},
 })
 
+/** Each tool's digit, and Q to keep the tool picked. */
+const TOOL_KEYS = HtmlKeyboard.shortcuts([
+	...boardTools.flatMap((each) =>
+		each.digit === undefined || LEFT_OUT.includes(each.tool)
+			? []
+			: [{ key: each.digit, message: BoardMessage.PickedTool({ tool: each.tool }) }],
+	),
+	{ key: "q", message: BoardMessage.ToggledToolLock() },
+])
+
+/** The picture asked for from outside, as `way:count`: none when it names no way. */
+const pictureAsked = (asked: string | null | undefined) => {
+	const way = asked?.split(":")[0]
+	return Schema.is(PictureWay)(way) ? BoardMessage.ClickedPicture({ way }) : undefined
+}
+
 // a copy just made, stepped aside from the shape it would cover: on it, it cannot be seen
 const aside = (before: CanvasState, after: CanvasState): CanvasState => ({
 	...after,
@@ -272,7 +296,7 @@ export const Board = Html.component({
 		locked: Schema.Boolean,
 		/** a shape to pick and bring into view: its id, a colon, and a count that asks again */
 		shown: Schema.NullOr(Schema.String),
-		/** a picture asked for from outside the board, as `how:count`: a new one takes it */
+		/** a picture asked for from outside the board, as `way:count`: a new one takes it */
 		picture: Schema.optional(Schema.NullOr(Schema.String)),
 		/** what the ids of shapes made here start with: this person's, on this page */
 		prefix: Schema.String,
@@ -292,6 +316,8 @@ export const Board = Html.component({
 		mark: Schema.Finite,
 		/** the picture the image tool is about to place, at its own size */
 		picture: Picture,
+		/** the look copied with Mod+Alt+C, as the panel's picks that give it: Mod+Alt+V puts it on */
+		look: Schema.optional(Schema.Array(LookPick)),
 	}),
 	message: BoardMessage,
 	events: BoardEvents,
@@ -309,19 +335,23 @@ export const Board = Html.component({
 		picture: Picture.None(),
 	}),
 	// each tool's digit, and Q to keep the tool picked, as their buttons say; in a text field
-	// they are typed
+	// they are typed. Mod+Alt+C and V copy a look and paste it, matched by the key's place
 	subscriptions: ($) =>
 		$.props.locked
 			? []
 			: [
-					HtmlSubscription.shortcuts([
-						...boardTools.flatMap((each) =>
-							each.digit === undefined || LEFT_OUT.includes(each.tool)
-								? []
-								: [{ key: each.digit, message: BoardMessage.PickedTool({ tool: each.tool }) }],
-						),
-						{ key: "q", message: BoardMessage.ToggledToolLock() },
-					]),
+					HtmlSubscription.onDocument(
+						"keydown",
+						(payload) => {
+							const look = lookKeyOf(payload)
+							return look === undefined
+								? TOOL_KEYS(payload)
+								: look === "copy"
+									? BoardMessage.PressedCopyLook()
+									: BoardMessage.PressedPasteLook()
+						},
+						{ preventDefault: true },
+					),
 				],
 	onPropsChange: (props, previous) =>
 		props.refused !== previous.refused
@@ -330,12 +360,8 @@ export const Board = Html.component({
 				? BoardMessage.Told()
 				: props.shown !== previous.shown && props.shown !== null
 					? BoardMessage.Shown({ id: props.shown.split(":")[0] ?? "" })
-					: props.picture !== previous.picture &&
-						  props.picture !== undefined &&
-						  props.picture !== null
-						? BoardMessage.ClickedPicture({
-								how: props.picture.startsWith("copied") ? "copied" : "saved",
-							})
+					: props.picture !== previous.picture
+						? pictureAsked(props.picture)
 						: undefined,
 	update: ($, message) => {
 		const m = $.model
@@ -375,22 +401,21 @@ export const Board = Html.component({
 				},
 			})
 		return BoardMessage.match(message, {
-			// what is picked, or the whole board when nothing is; on white, as ink is drawn for
-			ClickedPicture: ({ how }) => {
-				const { shapes, selection } = $.model.canvas
-				const out = sceneToSvg(
-					shapes,
-					{ sketch: true, background: "#FFFFFF", padding: 24 },
-					selection.length === 0 ? undefined : selection,
-				)
-				if (out === null) {
-					return $.model
+			// what is picked, or the whole board when nothing is
+			ClickedPicture: ({ way }) => {
+				const picture = pictureOf(way, m.canvas.shapes, m.canvas.selection)
+				if (picture === null) {
+					return m
 				}
-				const picture = { svg: out.svg, w: out.w, h: out.h, scale: 2 }
-				return $.set($.model).run(
-					how === "saved"
-						? SavePicture.make({ ...picture, file: `${fileName($.props.label)}.png` })
-						: CopyPicture.make(picture),
+				const { to, ...snapshot } = picture
+				return $.set(m).run(
+					to === "clipboard"
+						? CopyPicture.make(snapshot)
+						: SavePicture.make({
+								...snapshot,
+								format: to,
+								file: `${fileName($.props.label)}.${to}`,
+							}),
 				)
 			},
 			Pictured: ({ how, ok }) => $.set($.model).emit(BoardEvents.Pictured({ how, ok })),
@@ -549,6 +574,21 @@ export const Board = Html.component({
 					: stepped(changeCanvas(m.canvas, result.changes, group === undefined ? {} : { group }), {
 							style: result.style,
 						})
+			},
+			// the look of the picked shape, as the panel shows it; nothing picked keeps what was copied
+			PressedCopyLook: () => {
+				const look = lookOf(m.style, m.canvas.shapes, m.canvas.selection)
+				return look.length === 0 ? m : $.evolve({ look })
+			},
+			// every pick of the look, as the panel puts one on, in one step
+			PressedPasteLook: () => {
+				if (m.look === undefined || m.canvas.selection.length === 0 || $.props.locked) {
+					return m
+				}
+				const put = withLook(m.style, m.canvas.shapes, m.canvas.selection, m.look)
+				return put.changes.length === 0
+					? m
+					: stepped(changeCanvas(m.canvas, put.changes), { style: put.style })
 			},
 			PickedArrange: ({ action }) => {
 				const ids = m.canvas.selection
@@ -763,13 +803,13 @@ export const Board = Html.component({
 						step(
 							"Save as picture",
 							"download",
-							BoardMessage.ClickedPicture({ how: "saved" }),
+							BoardMessage.ClickedPicture({ way: "saved" }),
 							m.canvas.shapes.length === 0,
 						),
 						step(
 							"Copy as picture",
 							"duplicate",
-							BoardMessage.ClickedPicture({ how: "copied" }),
+							BoardMessage.ClickedPicture({ way: "copied" }),
 							m.canvas.shapes.length === 0,
 						),
 					),

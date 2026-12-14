@@ -18,7 +18,7 @@ import { backgroundColors, fonts, fontSizes, type StylePick, stickyColors, strok
 export type ArrangeAction =
 	| "back" | "backward" | "forward" | "front"
 	| "left" | "hcenter" | "right" | "top" | "vcenter" | "bottom" | "distribute-x" | "distribute-y"
-	| "duplicate" | "delete" | "group" | "ungroup" | "lock" | "library"
+	| "duplicate" | "delete" | "group" | "ungroup" | "lock"
 
 const styles = stylex.create({
 	// wide enough for a row of seven swatches: a lone one on a second row reads as another kind.

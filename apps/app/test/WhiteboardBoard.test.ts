@@ -45,6 +45,75 @@ const TheBoard = Html.component({
 
 const tool = (name: RegExp) => HtmlLocator.role("button", { name })
 
+// Two boxes, one red, bold and dashed, the other as a box is drawn; the page shows either, which
+// picks it: how this scene picks one without a pointer
+const TwoBoxes = Html.component({
+	name: "TwoBoxes",
+	model: Schema.Struct({ shown: Schema.NullOr(Schema.String), asked: Schema.Int }),
+	message: Schema.TaggedStruct("Showed", { id: Schema.String }),
+}).make({
+	init: () => ({ shown: null, asked: 0 }),
+	update: ($, { id }) =>
+		$.evolve({ shown: `${id}:${$.model.asked + 1}`, asked: $.model.asked + 1 }),
+	view: (h, m) =>
+		h.div.children(
+			["a", "b"].map((id) =>
+				h.button
+					.key(id)
+					.attrs({ type: "button" })
+					.on("click", { _tag: "Showed" as const, id })
+					.children(`Pick ${id}`),
+			),
+			Board(h, {
+				key: "board",
+				props: {
+					id: "w",
+					label: "Two boxes",
+					shapes: [
+						{
+							id: "a",
+							kind: "rect",
+							name: "Rectangle",
+							x: 0,
+							y: 0,
+							w: 80,
+							h: 40,
+							strokes: [{ id: "a-s", color: "#E03131" }],
+							strokeWidth: 4,
+							dash: "dashed",
+						},
+						{
+							id: "b",
+							kind: "rect",
+							name: "Rectangle",
+							x: 200,
+							y: 0,
+							w: 80,
+							h: 40,
+							strokes: [{ id: "b-s", color: "#1E1E1E" }],
+							strokeWidth: 2,
+							dash: "solid",
+						},
+					],
+					mark: 1,
+					sending: false,
+					peers: [],
+					pins: [],
+					shown: m.shown,
+					locked: false,
+					prefix: "t",
+				},
+			}),
+		),
+})
+
+// as a Mac sends them: Alt makes C a ç and V a √, so the key's place is what names them
+const COPY_LOOK = { code: "KeyC", meta: true, alt: true } as const
+const PASTE_LOOK = { code: "KeyV", meta: true, alt: true } as const
+
+const checked = (name: string) =>
+	HtmlLocator.role("radio", { name }).pipe(Locator.and(Locator.attr("aria-checked", "true")))
+
 describe("a whiteboard's canvas", () => {
 	it("offers its tools, picks one, and shows the look of what it will draw", async () => {
 		const { layer } = world(() => {})
@@ -197,6 +266,34 @@ describe("a whiteboard's canvas", () => {
 			Effect.ensuring(Effect.sync(() => Reflect.deleteProperty(globalThis, "localStorage"))),
 			Effect.runPromise,
 		)
+	})
+
+	it("copies the look of one shape with Mod+Alt+C and pastes it on another with Mod+Alt+V, as one step", async () => {
+		const { layer } = world(() => {})
+		const undo = HtmlLocator.role("button", { name: "Undo" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TwoBoxes, {})
+			// nothing picked, nothing copied: the keys change nothing
+			yield* page.press("ç", COPY_LOOK)
+			yield* page.click(HtmlLocator.role("button", { name: "Pick b" }))
+			yield* page.press("√", PASTE_LOOK)
+			yield* page.expect(checked("Black")).toExist()
+			yield* page.expect(undo).toHaveAttribute("disabled", "")
+			// the red box's look, copied, and put on the other
+			yield* page.click(HtmlLocator.role("button", { name: "Pick a" }))
+			yield* page.press("ç", COPY_LOOK)
+			yield* page.click(HtmlLocator.role("button", { name: "Pick b" }))
+			yield* page.press("√", PASTE_LOOK)
+			for (const name of ["Red", "Bold", "Dashed"]) {
+				yield* page.expect(checked(name)).toExist()
+			}
+			// one undo takes all of it back
+			yield* page.click(undo)
+			yield* page.expect(checked("Black")).toExist()
+			yield* page.expect(checked("Thin")).toExist()
+			yield* page.expect(checked("Solid")).toExist()
+			yield* page.expect(undo).toHaveAttribute("disabled", "")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	// undo, Delete and the arrows are the canvas's; a tool just clicked must not keep them from it
