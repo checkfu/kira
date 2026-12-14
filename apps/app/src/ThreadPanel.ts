@@ -680,12 +680,15 @@ export const ThreadPanel = Html.component({
 				key:
 					where === "reply" ? `reply:${h.props.home}:${replyingTo?.id}` : `thread:${h.props.home}`,
 				props: {
-					// named for what it writes to: a channel's own box is not "the thread"
+					// named for what it writes to: a channel's own box is not "the thread", and a direct
+					// conversation's names its people, as its placeholder does
 					label: replying
 						? "Write a reply"
-						: h.props.homeType === "channel"
-							? "Message the channel"
-							: "Write in the thread",
+						: h.props.to !== undefined
+							? `Message ${h.props.to}`
+							: h.props.homeType === "channel"
+								? "Message the channel"
+								: "Write in the thread",
 					// Reply goes straight to the field: on a phone, no second tap to start typing. So does
 					// a channel nobody has written in: the only thing to do there is say the first thing
 					// words just chosen to comment on: the field takes the cursor, in view, under their quote
