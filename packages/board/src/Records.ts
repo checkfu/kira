@@ -86,14 +86,19 @@ const Row = Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Fin
 export type Row = typeof Row.Type
 
 const JsonText = Schema.fromJsonString(Schema.Json)
+/**
+ * What a change made only because another was made has in the key of its line: the other's key,
+ * then this, then the other's field. Its line's `along` is that field.
+ */
+export const TAKEN_ALONG = ":along:"
+
 const ChangeRow = Schema.Struct({
 	...Change.fields,
 	was: Schema.NullOr(JsonText),
 	now: Schema.NullOr(JsonText),
 	outside: Schema.fromJsonString(Schema.Boolean),
 })
-const CHANGE =
-	"seq, type, record, field, was, now, by, kind, on_behalf AS for, door, at, undoes, CASE outside WHEN 1 THEN 'true' ELSE 'false' END AS outside FROM changes"
+const CHANGE = `seq, type, record, field, was, now, by, kind, on_behalf AS for, door, at, undoes, CASE outside WHEN 1 THEN 'true' ELSE 'false' END AS outside, CASE WHEN instr(key, '${TAKEN_ALONG}') > 0 THEN substr(key, instr(key, '${TAKEN_ALONG}') + ${TAKEN_ALONG.length}) END AS along FROM changes`
 const Touched = Schema.Struct({ type: Schema.String, record: Schema.String })
 /** A field's latest line, as `amend` weighs it. */
 const Amendable = Schema.Struct({

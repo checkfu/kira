@@ -1,5 +1,6 @@
 import { nowOf, nowSource } from "./Now.ts"
 import { dayLabel } from "./Dates.ts"
+import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DocsOn } from "./DocsOn.ts"
 import { REFUSALS } from "@kira/board/Refused"
@@ -119,8 +120,20 @@ export const ProjectPageMessage = UiSchema.TaggedEnum({
 	Overtaken: { field: Schema.Literals(["title", "repo"]), words: Schema.String },
 	ChangedRepo: { repo: Schema.String },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	/**
+	 * A day picked past the project's other date was kept, and the board took the other date to
+	 * it, as a project never ends before it starts: the page says so, since the person moved one.
+	 */
+	TookAlong: { field: Schema.Literals(["start", "target"]), day: Day },
 })
 type ProjectPageMessage = typeof ProjectPageMessage.Type
+
+/** The project's other date, which a day picked past it takes along. */
+const otherDay = { start: "target", target: "start" } as const
+
+/** What the page says when a picked day took the other date along to it. */
+export const tookAlongSaid = (field: "start" | "target", day: Day) =>
+	`${field === "start" ? "Start date" : "Target date"} moved to ${dayLabel(day)} so the project doesn't end before it starts.`
 
 /** A page too narrow for its properties beside it. */
 
@@ -423,7 +436,32 @@ export const ProjectPage = Html.component({
 				)
 				return change === undefined ? $.evolve({ picker: closedProjectPicker }) : save(change)
 			},
-			PickedDay: ({ key, day }) => save(key === "start" ? { start: day } : { target: day }),
+			// the answer is the project as kept: when the other date isn't what the page showed,
+			// the pick took it along
+			PickedDay: ({ key, day }) => {
+				const project = shown()
+				if (project === undefined) {
+					return $.evolve({ error: REFUSALS.NotFound })
+				}
+				const other = otherDay[key]
+				return $.evolve({ picker: closedProjectPicker, error: null }).run(
+					EditProject.make({ id: project.id, field: key, was: project[key], to: day }).pipe(
+						Command.match({
+							onSuccess: (kept) => {
+								const moved = kept[other]
+								return moved !== null && moved !== project[other]
+									? ProjectPageMessage.TookAlong({ field: other, day: moved })
+									: ProjectPageMessage.EditSettled({ request: ON_ITS_PAGE, reason: null })
+							},
+							onFailure: (failure) =>
+								ProjectPageMessage.EditSettled({
+									request: ON_ITS_PAGE,
+									reason: failureText(failure),
+								}),
+						}),
+					),
+				)
+			},
 			// what is typed is the page's own until it is saved, so a redraw meanwhile keeps it
 			TypedRepo: ({ repo }) => {
 				const project = shown()
@@ -464,6 +502,11 @@ export const ProjectPage = Html.component({
 				}),
 			LeftRepo: () =>
 				$.model.typing.repo === undefined ? $.evolve({ repoRow: "row" as const }) : $.model,
+			TookAlong: ({ field, day }) =>
+				$.send(
+					ToastProvider,
+					showToast({ id: `took-along:${field}`, title: tookAlongSaid(field, day) }),
+				),
 			EditSettled: ({ request, reason }) => {
 				// the description's own answer goes on to its field, which holds what was sent
 				const told =

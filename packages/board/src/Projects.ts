@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { Health, HEALTH_OF_PROJECT } from "./Updates.ts"
+import { TAKEN_ALONG } from "./Records.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
@@ -310,14 +311,30 @@ export const makeProjects = (sql: Sql, records: Records) => {
 						before.target !== null &&
 						to > before.target
 					) {
-						records.edit("project", id, "target", before.target, to, actor, `${key}:target`)
+						records.edit(
+							"project",
+							id,
+							"target",
+							before.target,
+							to,
+							actor,
+							`${key}${TAKEN_ALONG}start`,
+						)
 					} else if (
 						field === "target" &&
 						typeof to === "number" &&
 						before.start !== null &&
 						before.start > to
 					) {
-						records.edit("project", id, "start", before.start, to, actor, `${key}:start`)
+						records.edit(
+							"project",
+							id,
+							"start",
+							before.start,
+							to,
+							actor,
+							`${key}${TAKEN_ALONG}target`,
+						)
 					}
 					records.edit("project", id, field, was, to, actor, key)
 					return id

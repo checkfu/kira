@@ -31,6 +31,15 @@ import { linksWhole } from "./DocLinks.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
 import { shapesForDoor } from "./WhiteboardDoor.ts"
 
+/**
+ * A line's words as an agent reads them: what it did, that another change took it along, and what
+ * it undid.
+ */
+const didOf = (line: Change, did: string): string => {
+	const along = line.along === null ? did : `${did}, to match the ${line.along}`
+	return line.undoes === null ? along : `${along}, undoing change ${line.undoes}`
+}
+
 /** A pull request as the door says it: its checks by how they stand, and the names of those that failed. */
 const pullRequestLine = ({ number, title, url, state, checks }: PullRequest): PullRequestLine => ({
 	number,
@@ -243,7 +252,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		return {
 			change: line.seq,
 			by: who(line),
-			did: line.undoes === null ? did : `${did}, undoing change ${line.undoes}`,
+			did: didOf(line, did),
 			from: bare ? null : plain(line.was),
 			to: bare ? null : plain(line.now),
 			at: new Date(line.at).toISOString(),
@@ -306,7 +315,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			return {
 				change: line.seq,
 				by: who(line),
-				did: line.undoes === null ? did : `${did}, undoing change ${line.undoes}`,
+				did: didOf(line, did),
 				from: bare ? null : shown(line.field, line.was),
 				to: bare ? null : shown(line.field, line.now),
 				at: new Date(line.at).toISOString(),
