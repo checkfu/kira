@@ -28,6 +28,8 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { WorkspaceGlyph } from "../ui/uicontext/components/WorkspaceList.ts"
 import type { WorkspaceStatus } from "../ui/uicontext/components/WorkspaceList.ts"
+import type { PersonaState } from "../ui/uicontext/components/Persona.ts"
+import { BotFace } from "./Face.ts"
 
 // The Bots sidebar: a way to make a bot, then your bots, then the bots teammates share with you. Each bot is a row with its face, its name
 // and what it last did; a plus beside it starts a session with it. The bot that is open shows the
@@ -73,17 +75,7 @@ const styles = stylex.create({
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
-	face: {
-		flexShrink: 0,
-		display: "grid",
-		placeItems: "center",
-		width: 28,
-		height: 28,
-		borderRadius: 8,
-		backgroundColor: color.selected,
-		fontSize: 16,
-		lineHeight: 1,
-	},
+	face: { flexShrink: 0, width: 28, height: 28 },
 	words: { display: "flex", flexDirection: "column", minWidth: 0, flexGrow: 1, gap: 1 },
 	line: { display: "flex", alignItems: "baseline", gap: 6, minWidth: 0 },
 	name: {
@@ -194,6 +186,8 @@ export interface BotListed {
 	readonly sessions: ReadonlyArray<BotChat>
 	readonly preview: string
 	readonly tone: "plain" | "needs" | "bad"
+	/** what its face shows it doing */
+	readonly face: PersonaState
 	/** when it last moved, as epoch milliseconds; null with no session yet */
 	readonly at: number | null
 }
@@ -211,21 +205,19 @@ export const botsListed = (
 		// the sessions its list shows speak for it: an old one far down the bot's own page does not
 		const stands = sessions.slice(0, SESSIONS_SHOWN).map(sessionStanding)
 		const at = sessions[0]?.updatedAt ?? null
-		const say = (preview: string, tone: BotListed["tone"] = "plain"): BotListed => ({
-			bot,
-			sessions,
-			preview,
-			tone,
-			at,
-		})
+		const say = (
+			preview: string,
+			tone: BotListed["tone"] = "plain",
+			face: PersonaState = "idle",
+		): BotListed => ({ bot, sessions, preview, tone, face, at })
 		if (bot.state === "failed") {
-			return say("Needs a look", "bad")
+			return say("Needs a look", "bad", "blocked")
 		}
 		if (stands.some((each) => each?.status === "waiting")) {
-			return say("Needs you", "needs")
+			return say("Needs you", "needs", "waiting")
 		}
 		if (stands.some((each) => each?.status === "running" || each?.status === "setup")) {
-			return say("Working")
+			return say("Working", "plain", "working")
 		}
 		if (bot.paused) {
 			return say("Paused")
@@ -282,7 +274,7 @@ export const BotsSidebar = Html.component({
 		// the open bot: the one whose page is open, or the one the open session is with
 		const open = h.props.bot ?? chats.find((chat) => chat.id === h.props.chat)?.bot ?? null
 		/** A bot's row, named as given, and the sessions under it when it is the open one. */
-		const row = ({ bot, sessions, preview, tone, at }: BotListed, title: string) =>
+		const row = ({ bot, sessions, preview, tone, face, at }: BotListed, title: string) =>
 			h.li
 				.key(bot.id)
 				.attrs(sx(styles.bot))
@@ -294,7 +286,7 @@ export const BotsSidebar = Html.component({
 							...sx(styles.botRow, h.props.bot === bot.id && sidebar.current),
 						})
 						.children(
-							h.span.attrs({ "aria-hidden": "true", ...sx(styles.face) }).children(bot.emoji),
+							BotFace(h, { bot, state: face, style: styles.face }),
 							h.span
 								.attrs(sx(styles.words))
 								.children(

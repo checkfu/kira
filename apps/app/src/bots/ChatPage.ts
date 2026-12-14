@@ -35,6 +35,7 @@ import { ConversationViewport } from "../ui/uicontext/components/ConversationVie
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { Prose } from "../ui/uicontext/components/Prose.ts"
+import { BotFace } from "./Face.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { ToolCallGroup } from "../ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "../ui/uicontext/components/TurnFooter.ts"
@@ -530,7 +531,7 @@ export const BotChatPage = Html.component({
 					ShowSidebarButton(h),
 					h.a
 						.attrs({ href: hostedBotHref(chat.bot), ...sx(styles.back) })
-						.children(`${bot?.emoji ?? ""} ${name}`.trim()),
+						.children(bot !== undefined && BotFace(h, { bot, size: "sm" }), name),
 					h.input
 						.attrs({
 							type: "text",
