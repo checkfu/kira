@@ -59,12 +59,17 @@ const usedIn = (chats: ReadonlyArray<Pick<BotChat, "tokens">>): number =>
 	chats.reduce((sum, chat) => sum + chat.tokens, 0)
 
 /**
- * A bot's use, said: "Used 78.8K tokens in 2 chats." Only the chats that have a count are
- * numbered: one that never ended a turn, or is from before counts were kept, has none.
+ * A bot's use, said: "Used 78.8K tokens in 2 chats." The sum is of every chat, and only a chat
+ * whose turn ended since counts were kept has one; when some have none, it says how many of all
+ * of them were counted, so its number doesn't read as the chats listed under it ("All 18 chats").
+ * SEEN: "Used 228K tokens in 4 chats" above "All 18 chats".
  */
 export const usedWords = (chats: ReadonlyArray<Pick<BotChat, "tokens">>): string => {
 	const counted = chats.filter((chat) => chat.tokens > 0).length
-	return `Used ${formatTokenCount(usedIn(chats))} tokens in ${counted} ${counted === 1 ? "chat" : "chats"}.`
+	const used = formatTokenCount(usedIn(chats))
+	return counted === chats.length
+		? `Used ${used} tokens in ${counted} ${counted === 1 ? "chat" : "chats"}.`
+		: `Used ${used} tokens, counted in ${counted} of its ${chats.length} chats.`
 }
 
 const BotMessage = UiSchema.TaggedEnum({
