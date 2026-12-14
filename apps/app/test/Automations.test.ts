@@ -9,6 +9,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import {
 	ARCHIVE_MEANS,
+	ARCHIVED_SAYS,
 	AutomationPage,
 	causeWords,
 	EMAIL_STARTS_NOTHING,
@@ -93,6 +94,25 @@ const TheOnList = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () => AutomationsPage(h, { key: "page", props: { on: true } }),
+				}),
+		}),
+})
+
+/** The list as the sidebar's Archived opens it: the archived automations only. */
+const TheArchivedList = Html.component({
+	name: "TheArchivedList",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () => AutomationsPage(h, { key: "page", props: { archived: true } }),
 				}),
 		}),
 })
@@ -717,6 +737,42 @@ describe("an automation's page", () => {
 			const list = yield* HtmlPlay.make(TheList, {})
 			yield* list.expect(Locator.text("No automations yet")).toExist()
 			yield* list.expect(Locator.text("Morning summary")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("lists an archived one under Archived, and Restore brings it back to All automations", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.create({ id: "a2", title: "Weekly digest" }, person(BEA, 4), "a2")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 5), "d1")
+			made.automations.edit("a1", "archived", false, true, person(BEA, 6), "archive")
+		})
+		await Effect.gen(function* () {
+			const archived = yield* HtmlPlay.make(TheArchivedList, {})
+			yield* archived.expect(Locator.text("Morning summary")).toExist()
+			// only the archived ones
+			yield* archived.expect(Locator.text("Weekly digest")).toBeAbsent()
+			const all = yield* HtmlPlay.make(TheList, {})
+			yield* all.expect(Locator.text("Weekly digest")).toExist()
+			yield* all.expect(Locator.text("Morning summary")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.expect(Locator.text(ARCHIVED_SAYS)).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(ARCHIVED_SAYS)).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Restore" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// back among the others, off as it was archived
+		assert.isFalse(board.automations.get("a1")?.archived)
+		assert.isFalse(board.automations.get("a1")?.on)
+		await Effect.gen(function* () {
+			const all = yield* HtmlPlay.make(TheList, {})
+			yield* all.expect(Locator.text("Morning summary")).toExist()
+			const archived = yield* HtmlPlay.make(TheArchivedList, {})
+			yield* archived.expect(Locator.text("Nothing is archived")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

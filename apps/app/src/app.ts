@@ -395,8 +395,11 @@ export const app = createApp({
 				})
 			case "Automations":
 				return AutomationsPage(h, {
-					key: "automations",
-					props: { on: route.search.state === "on" },
+					key: route.search.state === "archived" ? "automations-archived" : "automations",
+					props: {
+						on: route.search.state === "on",
+						archived: route.search.state === "archived",
+					},
 				})
 			case "AutomationRuns":
 				return AutomationRunsPage(h, { key: "automation-runs", props: {} })
@@ -563,6 +566,7 @@ export const app = createApp({
 							props: {
 								list: route._tag === "Automations" && route.search.state === undefined,
 								on: route._tag === "Automations" && route.search.state === "on",
+								archived: route._tag === "Automations" && route.search.state === "archived",
 								runs: route._tag === "AutomationRuns",
 							},
 						}),

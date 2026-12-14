@@ -145,18 +145,26 @@ const AutomationsMessage = UiSchema.TaggedEnum({
 	Went: {},
 })
 
-/** The automations, newest first; with `on`, only the turned-on ones. */
+/**
+ * The automations, newest first; with `on`, only the turned-on ones; with `archived`, only the
+ * archived ones.
+ */
 export const AutomationsPage = Html.component({
 	name: "AutomationsPage",
 	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({
 		/** from the address (`?state=on`): only the automations that are turned on */
 		on: Schema.optional(Schema.Boolean),
+		/** from the address (`?state=archived`): the archived ones, which the others leave out */
+		archived: Schema.optional(Schema.Boolean),
 	}),
 	model: Schema.Struct({ error: Schema.NullOr(Schema.String) }),
 	message: AutomationsMessage,
 	queries: {
-		automations: { query: AutomationsOf, args: () => ({}) },
+		automations: {
+			query: AutomationsOf,
+			args: ({ props }) => ({ archived: props.archived === true }),
+		},
 		glances: { query: AutomationGlancesOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
@@ -186,6 +194,7 @@ export const AutomationsPage = Html.component({
 		const now = nowOf(h)
 		const botName = (id: string) => runsAsWords(actors, id)
 		const on = h.props.on === true
+		const archived = h.props.archived === true
 		const all = AsyncResult.getOrElse(h.queries.automations, () => [])
 		return Page(
 			h,
@@ -224,17 +233,23 @@ export const AutomationsPage = Html.component({
 						noun: { one: "automation", other: "automations" },
 						empty: failed
 							? { title: "Couldn't load the automations", hint: NOT_LOADED, art: "statuses" }
-							: on && all.length > 0
+							: archived
 								? {
-										title: "No automation is on",
-										hint: "One runs once it is turned on, from its own page.",
+										title: "Nothing is archived",
+										hint: "An archived automation is off, and its versions and runs are kept. Archive one from its page's More menu, and restore it from its page here.",
 										art: "statuses",
 									}
-								: {
-										title: "No automations yet",
-										hint: "An automation is a trigger and steps: a schedule, a webhook or something in Kira starts a run, and its bot does the rest. Start one with New automation.",
-										art: "statuses",
-									},
+								: on && all.length > 0
+									? {
+											title: "No automation is on",
+											hint: "One runs once it is turned on, from its own page.",
+											art: "statuses",
+										}
+									: {
+											title: "No automations yet",
+											hint: "An automation is a trigger and steps: a schedule, a webhook or something in Kira starts a run, and its bot does the rest. Start one with New automation.",
+											art: "statuses",
+										},
 					},
 					slots: {
 						empty: failed

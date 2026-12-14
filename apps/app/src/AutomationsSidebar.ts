@@ -2,12 +2,18 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
-import { automationRunsHref, automationsHref, automationsOnHref } from "./routes.ts"
+import {
+	automationRunsHref,
+	automationsArchivedHref,
+	automationsHref,
+	automationsOnHref,
+} from "./routes.ts"
 import { sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 
 // Automations' sidebar: its views, as the issues' sidebar has them. Every automation, the ones that
-// are turned on, and every run. The automations themselves are the list beside it.
+// are turned on, the archived ones, and every run. The automations themselves are the list beside
+// it.
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2, minHeight: 0, overflow: "auto" },
@@ -20,6 +26,8 @@ export const AutomationsSidebar = Html.component({
 		list: Schema.Boolean,
 		/** the list of the turned-on ones is open */
 		on: Schema.Boolean,
+		/** the list of the archived ones is open */
+		archived: Schema.Boolean,
 		/** every automation's runs are open */
 		runs: Schema.Boolean,
 	}),
@@ -42,6 +50,12 @@ export const AutomationsSidebar = Html.component({
 				current: h.props.on,
 				icon: "check",
 				label: "On",
+			}),
+			sidebarLink(h, {
+				href: automationsArchivedHref(),
+				current: h.props.archived,
+				icon: "archive",
+				label: "Archived",
 			}),
 			sidebarLink(h, {
 				href: automationRunsHref(),
