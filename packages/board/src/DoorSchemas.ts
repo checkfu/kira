@@ -637,6 +637,7 @@ export const PERSONS_ONLY: ReadonlySet<Command> = new Set<Command>([
 	"AutomationCreate",
 	"AutomationSaveDraft",
 	"AutomationTurnOff",
+	"AutomationArchive",
 	"AutomationRun",
 ])
 
@@ -651,6 +652,36 @@ export const NEXT_STEP = new Map(
 		NotYourAccount: "Ask the person whose account it is.",
 	}),
 )
+
+/**
+ * One bot an automation may run as, as whoami lists them for the person an agent acts for: its
+ * name and id, whether it lives in Kira (only then can its agent steps act in Kira), and whether
+ * it can run one now.
+ */
+export interface RunsAsLine {
+	readonly id: string
+	readonly name: string
+	readonly inKira: boolean
+	readonly runs: boolean
+}
+
+/** What whoami's bots says of what an automation runs as, and AutomationSaveDraft's bot points to. */
+export const ABOUT_RUNS_AS =
+	"The bots of the person you act for that an automation may run as (AutomationSaveDraft's definition.bot): bots that live in Kira first. inKira: it lives in Kira, so an agent step run as it can act in Kira. An app connected from outside Kira doesn't run an automation's steps itself: they run as Kira's own agent, which can't act in Kira. runs: it can run one now (connected, not paused, may change things, and made on the host)."
+
+/**
+ * An automation's definition as the door takes it: its `bot` may be left out, and is then the one
+ * its newest version runs as, or before the first the one a new draft starts as on its page.
+ */
+export const DoorDefinition = Schema.Struct({
+	...Definition.fields,
+	bot: Schema.optional(
+		Definition.fields.bot.annotate({
+			description:
+				"The id of the bot it runs as: its agent steps are sessions of that bot. whoami's bots lists the ones you may name, with their names. Leave it out to keep the bot its newest version runs as or, before the first version, the first of your person's bots that can run one (bots that live in Kira first). Only a bot that lives in Kira acts in Kira from an agent step: an app connected from outside Kira (an agent calling from elsewhere) runs nothing itself, so its steps run as Kira's own agent, which can't act in Kira.",
+		}),
+	),
+})
 
 /** What each command an agent may run takes, in plain words and keys. */
 const BlockId = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)).annotate({
@@ -1276,15 +1307,21 @@ export const Acts = {
 		}),
 	},
 	AutomationSaveDraft: {
-		does: 'Save a new draft of an automation: its whole definition (trigger, start, steps, bot, budget in cents, errorLimit). `was` is the newest version you read (get with automation gives it; 0 before the first): if a newer one was saved since, this is refused. Nothing live changes: only a person turns a version on. Answers with the version made and any problems that keep it from being turned on. Each step sees nothing of the steps before it unless you pass it on: write {{nodes.<step id>.output}} in a later step\'s prompt or input for what that step gave back (an agent step\'s words: Kira keeps it as {{nodes.<step id>.output.text}}), and {{trigger.body.<field>}} for what the trigger sent. A run that spends more than its budget is stopped, so 0 stops every run that uses a model: give each agent step about 25 cents. To do something in Kira (post a message, file or change an issue), use an agent step and say it in its prompt: its bot acts in Kira. Tool steps call connected apps, which Kira doesn\'t hold yet, so they can\'t run. An event trigger says which change starts it with `when`: {kind:"created"} for a new record, {kind:"changed", field?} for a later change (to that field, or to any), or {kind:"any"}; always say it, since leaving it out means every change. Its `conditions` are checked on the record after the change: {field, is: value}, or for a list such as an issue\'s labels {field, has: name} or {field, hasNot: name}. An issue filed with labels (the New issue dialog, or IssueFile with labels) has them in the change that files it, so when {kind:"created"} with {field:"labels", has:"<label name>"} starts for one filed with that label; for a label put on later, use when {kind:"changed", field:"labels"}: it starts once, when the label is put on. Say what it can\'t match rather than guessing.',
+		does: 'Save a new draft of an automation: its whole definition (trigger, start, steps, budget in cents, errorLimit, and bot, which may be left out: see its field). `was` is the newest version you read (get with automation gives it; 0 before the first): if a newer one was saved since, this is refused. Nothing live changes: only a person turns a version on. Answers with the version made and any problems that keep it from being turned on. Each step sees nothing of the steps before it unless you pass it on: write {{nodes.<step id>.output}} in a later step\'s prompt or input for what that step gave back (an agent step\'s words: Kira keeps it as {{nodes.<step id>.output.text}}), and {{trigger.body.<field>}} for what the trigger sent. A run that spends more than its budget is stopped, so 0 stops every run that uses a model: give each agent step about 25 cents. To do something in Kira (post a message, file or change an issue), use an agent step and say it in its prompt: its bot acts in Kira when it is a bot that lives in Kira (whoami\'s bots says which are). Tool steps call connected apps, which Kira doesn\'t hold yet, so they can\'t run. An event trigger says which change starts it with `when`: {kind:"created"} for a new record, {kind:"changed", field?} for a later change (to that field, or to any), or {kind:"any"}; always say it, since leaving it out means every change. Its `conditions` are checked on the record after the change: {field, is: value}, or for a list such as an issue\'s labels {field, has: name} or {field, hasNot: name}. An issue filed with labels (the New issue dialog, or IssueFile with labels) has them in the change that files it, so when {kind:"created"} with {field:"labels", has:"<label name>"} starts for one filed with that label; for a label put on later, use when {kind:"changed", field:"labels"}: it starts once, when the label is put on. Say what it can\'t match rather than guessing.',
 		input: Schema.Struct({
 			automation: Schema.String.annotate({ description: "The automation's id" }),
 			was: Schema.Int,
-			definition: Definition,
+			definition: DoorDefinition,
 		}),
 	},
 	AutomationTurnOff: {
 		does: "Turn an automation off: nothing new runs. Turning one on is a person's alone, on its page.",
+		input: Schema.Struct({
+			automation: Schema.String.annotate({ description: "The automation's id" }),
+		}),
+	},
+	AutomationArchive: {
+		does: "Put an automation away: it is turned off in the same step, and nothing of it runs again. Its versions and runs stay. A person brings it back on its page.",
 		input: Schema.Struct({
 			automation: Schema.String.annotate({ description: "The automation's id" }),
 		}),
@@ -1368,6 +1405,7 @@ export const COMMANDS = [
 	"AutomationCreate",
 	"AutomationSaveDraft",
 	"AutomationTurnOff",
+	"AutomationArchive",
 	"AutomationRun",
 	"TaskAdd",
 	"TaskChange",

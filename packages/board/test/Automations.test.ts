@@ -426,6 +426,141 @@ describe("automations", () => {
 		assert.isFalse(commands.includes("AutomationTurnOn"))
 	})
 
+	describe("through the door: the bot it runs as", () => {
+		const MAX = `agent_${"a".repeat(32)}`
+		/** Ada's door as Claude, an app connected from outside, and Max, a bot of hers that lives in Kira. */
+		const withMax = () => {
+			const made = board()
+			made.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, ada(4), null)
+			made.hosted.made(MAX, { agent: "agt_max", vault: "vlt_max", keyDigest: "k" }, 5)
+			const door = makeDoor(made)
+			const call = {
+				actor: claude(30),
+				link: (path: string) => `https://app.example${path}`,
+				newId: (type: string) => `${type}_x`,
+			}
+			return { made, door, call }
+		}
+		// the morning automation with its bot left out
+		const unnamed = {
+			trigger: morning.trigger,
+			start: morning.start,
+			steps: morning.steps,
+			budget: morning.budget,
+		}
+
+		// SEEN: an agent outside Kira found definition.bot required, with nothing at the door saying
+		// what it is or where to find one, and guessed its own id
+		it("whoami lists the bots Ada's automations may run as: those that live in Kira first", () => {
+			const { door, call } = withMax()
+			assert.deepStrictEqual(door.whoami(call).bots, [
+				{ id: MAX, name: "Max", inKira: true, runs: true },
+				{ id: BOT, name: "Claude", inKira: false, runs: true },
+			])
+			const described = door
+				.describe()
+				.commands.find((command) => command.name === "AutomationSaveDraft")
+			assert.include(JSON.stringify(described?.input), "whoami's bots lists the ones you may name")
+		})
+
+		it("left out, a first draft runs as the first of Ada's bots that can, one that lives in Kira", () => {
+			const { made, door, call } = withMax()
+			const saved = door.act(
+				{
+					command: "AutomationSaveDraft",
+					input: { automation: "a1", was: 0, definition: unnamed },
+					key: "k1",
+				},
+				call,
+			)
+			assert.include(saved.done, `Its bot was left out: it runs as Max (${MAX}).`)
+			assert.include(saved.done, "It has no problems")
+			assert.strictEqual(made.automations.version("a1", 1)?.definition.bot, MAX)
+		})
+
+		it("left out of a later draft, it keeps the bot the newest version runs as", () => {
+			const { made, door, call } = withMax()
+			made.automations.saveDraft("a1", 0, morning, ada(11), "d1")
+			door.act(
+				{
+					command: "AutomationSaveDraft",
+					input: { automation: "a1", was: 1, definition: unnamed },
+					key: "k1",
+				},
+				call,
+			)
+			assert.strictEqual(made.automations.version("a1", 2)?.definition.bot, BOT)
+		})
+
+		it("an app connected from outside is said plainly: its agent steps can't act in Kira; and the bots that can", () => {
+			const { door, call } = withMax()
+			const outside = door.act(
+				{
+					command: "AutomationSaveDraft",
+					input: { automation: "a1", was: 0, definition: morning },
+					key: "k1",
+				},
+				call,
+			)
+			assert.include(outside.done, "is an app connected from outside Kira")
+			assert.include(outside.done, "can't act in Kira")
+			assert.include(outside.done, `Max (${MAX}, lives in Kira)`)
+			const inKira = door.act(
+				{
+					command: "AutomationSaveDraft",
+					input: { automation: "a1", was: 1, definition: { ...morning, bot: MAX } },
+					key: "k2",
+				},
+				call,
+			)
+			assert.match(
+				inKira.done,
+				/^Saved version 2 of a1\. It has no problems: a person can turn it on from its page\.$/u,
+			)
+		})
+
+		it("one that isn't a bot of the workspace's names the bots that can run it", () => {
+			const { door, call } = withMax()
+			const unknown = door.act(
+				{
+					command: "AutomationSaveDraft",
+					input: {
+						automation: "a1",
+						was: 0,
+						definition: { ...morning, bot: `agent_${"e".repeat(32)}` },
+					},
+					key: "k1",
+				},
+				call,
+			)
+			assert.include(unknown.done, "Its bot isn't one this workspace has.")
+			assert.include(unknown.done, `Max (${MAX}, lives in Kira)`)
+		})
+
+		it("AutomationArchive puts it away and turns it off; again, it says so", () => {
+			const { made, door, call } = withMax()
+			const saved = made.automations.saveDraft("a1", 0, morning, ada(11), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
+			const archived = door.act(
+				{ command: "AutomationArchive", input: { automation: "a1" }, key: "k1" },
+				call,
+			)
+			assert.strictEqual(archived.done, "Archived Triage new issues, and it is off")
+			assert.deepStrictEqual(
+				[made.automations.get("a1")?.archived, made.automations.get("a1")?.on],
+				[true, false],
+			)
+			const again = door.act(
+				{ command: "AutomationArchive", input: { automation: "a1" }, key: "k2" },
+				call,
+			)
+			assert.strictEqual(again.done, "Triage new issues was archived already")
+			refused("NotFound", () =>
+				door.act({ command: "AutomationArchive", input: { automation: "nope" }, key: "k3" }, call),
+			)
+		})
+	})
+
 	describe("admitting a trigger", () => {
 		it("records nothing while it is off", () => {
 			const made = board()

@@ -250,7 +250,8 @@ export const REACH = {
 	AutomationGet: "read",
 	AutomationsPaused: "read",
 	AutomationCreate: { act: ["AutomationCreate"] },
-	AutomationEdit: { notYet: "renaming or archiving an automation is on its page for now" },
+	// archiving, at the door; renaming, describing or moving one is on its page for now
+	AutomationEdit: { act: ["AutomationArchive"] },
 	AutomationSaveDraft: { act: ["AutomationSaveDraft"] },
 	AutomationTurnOn: { person: "TurnOnAutomation" },
 	AutomationHookMake: { person: "MakeAutomationHook" },

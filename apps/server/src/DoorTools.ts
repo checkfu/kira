@@ -1,4 +1,5 @@
 import {
+	ABOUT_RUNS_AS,
 	ActivityAnswer,
 	answering,
 	SessionApproval,
@@ -75,6 +76,16 @@ const Whoami = Tool.make("whoami", {
 		).annotate({
 			description: `This agent's own memory doc, whole: what it keeps from one session to the next, ${MEMORY_MOST.toLocaleString("en")} characters at most. Read it first; write what is worth keeping with DocWrite on its id, sending base as what you read.`,
 		}),
+		bots: Schema.optional(
+			Schema.Array(
+				Schema.Struct({
+					id: Schema.String,
+					name: Schema.String,
+					inKira: Schema.Boolean,
+					runs: Schema.Boolean,
+				}),
+			).annotate({ description: ABOUT_RUNS_AS }),
+		),
 		tasks: Schema.optional(
 			Schema.Array(
 				Schema.Struct({
