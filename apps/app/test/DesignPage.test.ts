@@ -3546,6 +3546,31 @@ describe("a design file's page", () => {
 			assert.deepStrictEqual(framesHolding(board), [["Frame 1", ["frame"]]])
 		})
 
+		// two people on one design add at the same point of it: each page names its frame anew,
+		// so the board takes both and refuses neither as already there
+		it("makes both frames when two pages add one at the same point of the design", async () => {
+			const { state, wait, letGo } = holding()
+			const { board, layer } = emptyDesign(wait)
+			await Effect.gen(function* () {
+				const one = yield* HtmlPlay.make(File, {})
+				const two = yield* HtmlPlay.make(File, {})
+				yield* one.expect(HtmlLocator.role("button", { name: "Page 1" })).toExist()
+				yield* two.expect(HtmlLocator.role("button", { name: "Page 1" })).toExist()
+				state.on = true
+				yield* one.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* two.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* TestHost.settle
+				yield* letGo
+				yield* TestHost.settle
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			const frames = read(board).filter((each) => !each.deleted && each.parent === null)
+			assert.deepStrictEqual(
+				frames.map((each) => each.kind),
+				["frame", "frame"],
+			)
+			assert.notStrictEqual(frames[0]?.id, frames[1]?.id)
+		})
+
 		it("names a new frame by a number no frame on the page has", () => {
 			assert.strictEqual(frameName([]), "Frame 1")
 			assert.strictEqual(frameName([{ name: "Card" }]), "Frame 2")

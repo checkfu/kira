@@ -51,7 +51,7 @@ import { CopyText } from "../Clipboard.ts"
 import { CopyHtml } from "./CopyHtml.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
-import { Effect, Option, Schema, Stream } from "effect"
+import { Effect, Option, Random, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	AddLayer,
@@ -187,6 +187,17 @@ import {
  * canvas, whose keys (Enter, Backspace, the arrows) are heard only while it has it.
  */
 const backToCanvas = () => HtmlCommand.focus(CanvasRef, () => Component.noop)
+
+/**
+ * Picks the random part of the ids this page makes for the layers it adds, once as it starts:
+ * two pages on one design then never make the same id. A server runs no Command, so the
+ * browser picks it; Back, forward and a reload pick it again.
+ */
+const PickMint = Command.make("DesignPage.PickMint", {}, () =>
+	Random.nextIntBetween(0, 36 ** 8).pipe(
+		Effect.map((n) => DesignPageMessage.PickedMint({ mint: n.toString(36) })),
+	),
+)
 
 /** The save a menu's pick asks for, if it names one. */
 const exportOf = (value: string) => {
@@ -380,6 +391,12 @@ const DesignPageMade = Html.component({
 		/** how many layers this page has made in a frame of their own, to name each anew */
 		made: Schema.optional(Schema.Finite),
 		/**
+		 * The random part of every id this page makes, so no other page makes the same: see
+		 * `PickMint`. Until it is picked, and in a page an older build saved, the canvas's seq
+		 * stands in for it.
+		 */
+		mint: Schema.optional(Schema.String),
+		/**
 		 * The layers this page asked the board to add whose answer it has not heard: the next add
 		 * goes by them as by the canvas read, so a frame added and a text added at once go
 		 * together. Each leaves with its add's answer, heard once the canvas is read again; all
@@ -483,41 +500,45 @@ const DesignPageMade = Html.component({
 			).pipe(Stream.map(() => DesignPageMessage.Nudged())),
 		),
 	],
-	init: () => ({
-		said: { words: "", count: 0 },
-		held: "",
-		page: null,
-		selected: null,
-		also: { with: null, layers: [] },
-		mode: Mode.Idle(),
-		picking: null,
-		tint: null,
-		box: null,
-		lie: null,
-		computed: {},
-		alsoBoxes: [],
-		sizing: null,
-		here: [],
-		pins: [],
-		renaming: null,
-		copiedStyles: null,
-		side: Side.Inspector(),
-		view: null,
-		drop: null,
-		points: [],
-		aim: null,
-		drag: Drag.None(),
-		marquee: null,
-		guides: [],
-		measures: [],
-		camera: FIRST_VIEW,
-		framing: "waiting",
-		error: null,
-		stacked: false,
-		steps: NO_STEPS,
-	}),
+	init: ($) =>
+		$.set({
+			said: { words: "", count: 0 },
+			held: "",
+			page: null,
+			selected: null,
+			also: { with: null, layers: [] },
+			mode: Mode.Idle(),
+			picking: null,
+			tint: null,
+			box: null,
+			lie: null,
+			computed: {},
+			alsoBoxes: [],
+			sizing: null,
+			here: [],
+			pins: [],
+			renaming: null,
+			copiedStyles: null,
+			side: Side.Inspector(),
+			view: null,
+			drop: null,
+			points: [],
+			aim: null,
+			drag: Drag.None(),
+			marquee: null,
+			guides: [],
+			measures: [],
+			camera: FIRST_VIEW,
+			framing: "waiting",
+			error: null,
+			stacked: false,
+			steps: NO_STEPS,
+		}).run(PickMint.make()),
 	update: ($, message) => {
 		const canvas = readCanvas($.queries)
+		// what names the next layer this page makes: its random part, and one more than it has made
+		const made = ($.model.made ?? 0) + 1
+		const minted = `${$.model.mint ?? canvas?.seq ?? 0}-${made}`
 		const layers = canvas?.layers ?? []
 		const selected = layers.find((layer) => layer.id === $.model.selected)
 		/**
@@ -569,10 +590,9 @@ const DesignPageMade = Html.component({
 			const picked = planned.find((layer) => layer.id === $.model.selected)
 			// into the frame picked, or the one under the pointer; on empty canvas, a frame of its own
 			const frame = homeFor(planned, picked, $.model.over ?? null)
-			const made = ($.model.made ?? 0) + 1
 			if (frame === undefined && kind !== "frame") {
 				const start = STARTS[kind]
-				const around = `around-${canvas?.seq ?? 0}-${made}`
+				const around = `around-${minted}`
 				const fresh = `${around}-${start.kind}`
 				return adding([
 					{
@@ -598,7 +618,7 @@ const DesignPageMade = Html.component({
 			}
 			if (frame === undefined) {
 				// only a frame sits straight on a page
-				const fresh = `added-${canvas?.seq ?? 0}-${made}-frame`
+				const fresh = `added-${minted}-frame`
 				return adding([
 					{
 						_tag: "AddLayer",
@@ -612,7 +632,7 @@ const DesignPageMade = Html.component({
 				]).evolve({ selected: fresh, made })
 			}
 			const start = STARTS[kind]
-			const fresh = `added-${canvas?.seq ?? 0}-${made}-${start.kind}`
+			const fresh = `added-${minted}-${start.kind}`
 			return adding([
 				{
 					_tag: "AddLayer",
@@ -788,8 +808,7 @@ const DesignPageMade = Html.component({
 				return $.evolve({ mode: penAway })
 			}
 			const { inside } = arranged(layers, frame?.page ?? undefined)
-			const made = ($.model.made ?? 0) + 1
-			const fresh = `added-${canvas?.seq ?? 0}-${made}-${drawing.kind}`
+			const fresh = `added-${minted}-${drawing.kind}`
 			return edit([
 				...(frame !== undefined && (frame.styles.position ?? "static") === "static"
 					? [{ _tag: "SetStyle" as const, layer: frame.id, prop: "position", value: "relative" }]
@@ -853,8 +872,8 @@ const DesignPageMade = Html.component({
 			const picked = new Set([selected.id, ...alsoOf($.model)])
 			// an instance duplicated is another instance, with its own look and words
 			if (picked.size === 1 && selected.master !== null) {
-				const fresh = `${selected.id}-i${canvas?.seq ?? 0}`
-				return edit(instanced(layers, selected, fresh)).evolve({ selected: fresh })
+				const fresh = `${selected.id}-i${minted}`
+				return edit(instanced(layers, selected, fresh)).evolve({ selected: fresh, made })
 			}
 			const engine = engineCanvas(canvas)
 			const beside = layers
@@ -1254,6 +1273,7 @@ const DesignPageMade = Html.component({
 					RereadCanvas.make({ id: $.props.id }).pipe(Command.as(DesignPageMessage.Reread())),
 				),
 			Reread: () => $.model,
+			PickedMint: ({ mint }) => $.evolve({ mint }),
 			Here: ({ people }) =>
 				$.evolve({
 					here: people,
@@ -2157,8 +2177,8 @@ const DesignPageMade = Html.component({
 				if (selected === undefined || (!selected.component && selected.master === null)) {
 					return $.model
 				}
-				const fresh = `${selected.id}-i${canvas?.seq ?? 0}`
-				return edit(instanced(layers, selected, fresh)).evolve({ selected: fresh })
+				const fresh = `${selected.id}-i${minted}`
+				return edit(instanced(layers, selected, fresh)).evolve({ selected: fresh, made })
 			},
 			WentToComponent: () => {
 				const component = layers.find((each) => each.id === selected?.master && !each.deleted)
@@ -2172,7 +2192,7 @@ const DesignPageMade = Html.component({
 			Detached: () =>
 				selected === undefined || selected.master === null
 					? $.model
-					: edit(detached(layers, selected, `${selected.id}-d${canvas?.seq ?? 0}-`)),
+					: edit(detached(layers, selected, `${selected.id}-d${minted}-`)).evolve({ made }),
 			PickedFont: ({ name, type, uri }) => {
 				const kind = fontKindOf(name, type)
 				return kind === undefined
