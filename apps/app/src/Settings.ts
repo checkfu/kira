@@ -73,6 +73,16 @@ const groups: ReadonlyArray<{
 	},
 ]
 
+/**
+ * The tab's title while Settings is open by its address (/settings/members): the section's name,
+ * then Settings. The page behind the dialog says it, since two places naming one tab name none.
+ */
+export const settingsTitle = (at: string | null): string => {
+	const section = Option.getOrElse(decodeSection(at), () => "appearance" as const)
+	const label = groups.flatMap((group) => group.items).find((item) => item.id === section)?.label
+	return label === undefined ? "Settings" : `${label} · Settings`
+}
+
 export const SettingsMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
 	Picked: { section: Section },

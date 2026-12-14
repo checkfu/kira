@@ -52,7 +52,7 @@ import { DocsPage } from "./DocsPage.ts"
 import { DocsSidebar } from "./DocsSidebar.ts"
 import { Search } from "./Search.ts"
 import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
-import { Settings } from "./Settings.ts"
+import { Settings, settingsTitle } from "./Settings.ts"
 import { ForMembers, Welcome } from "./Welcome.ts"
 import { UndoKey, workspaceUndoOn } from "./UndoKey.ts"
 import { TriageCount } from "./TriageCount.ts"
@@ -460,7 +460,13 @@ export const app = createApp({
 			case "SettingsSection":
 				return IssuesPage(h, {
 					key: "issues",
-					props: { project: null, list: "all", layout: "list" },
+					props: {
+						project: null,
+						list: "all",
+						layout: "list",
+						// the tab is named for Settings, not for the list behind it
+						over: settingsTitle(route._tag === "SettingsSection" ? route.params.section : null),
+					},
 				})
 			case "NotFound":
 				return NoSuchPage(h, { key: "no-such-page", props: {} })
