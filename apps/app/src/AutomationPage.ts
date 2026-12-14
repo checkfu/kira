@@ -40,6 +40,7 @@ import {
 	an,
 	conditionsOf,
 	Backlog,
+	HOOK_OVERLAP,
 	RETRY,
 	STOPS_AFTER,
 	WAITING_MOST,
@@ -446,6 +447,9 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 		about: Schema.NullOr(SaidAbout),
 	},
 	ClickedMakeHook: {},
+	/** asked first, as the address before stops working: a new one is made, or nothing is */
+	ConfirmedMakeHook: {},
+	CanceledMakeHook: {},
 	MadeHook: { address: Schema.NullOr(Schema.String) },
 	OpenedEditor: { text: Schema.String, from: Schema.Int },
 	TypedDefinition: { text: Schema.String },
@@ -606,6 +610,18 @@ const titleKey = ({ key, composing }: { readonly key: string; readonly composing
 				? AutomationPageMessage.EscapedTitle()
 				: undefined
 
+/** How long the address before keeps working once a new one is made, as the board keeps it. */
+const OVERLAP_MINUTES = HOOK_OVERLAP / 60_000
+
+/**
+ * What making a new webhook address does to the one before, asked before it is made: the board
+ * keeps only a digest, so an address shown here is never shown again.
+ */
+const newAddressMeans = (shown: boolean) =>
+	shown
+		? `The address shown now won't be shown again. It keeps working for ${OVERLAP_MINUTES} minutes after the new one is made, then stops.`
+		: `If it has an address already, that one keeps working for ${OVERLAP_MINUTES} minutes after the new one is made, then stops. Whatever sends to it needs the new one.`
+
 /** What archiving an automation does, asked before it is done. */
 export const ARCHIVE_MEANS =
 	"It is turned off and moves from the automations list to Archived, so nothing starts it again. Its versions and runs are kept, and it can be restored."
@@ -745,6 +761,8 @@ export const AutomationPage = Html.component({
 		leaving: Schema.NullOr(Router.Attempt),
 		/** a webhook address just made, shown this once */
 		address: Schema.NullOr(Schema.String),
+		/** whether making a new address is being asked about before it is made */
+		askingHook: Schema.Boolean,
 		/** the run whose steps are shown, if one's are */
 		steps: Schema.NullOr(Schema.String),
 		/**
@@ -807,6 +825,7 @@ export const AutomationPage = Html.component({
 		changed: false,
 		leaving: null,
 		address: null,
+		askingHook: false,
 		steps: null,
 		naming: null,
 		archiving: false,
@@ -856,6 +875,27 @@ export const AutomationPage = Html.component({
 				onSuccess: () => onDone(null),
 				onFailure: (failure: typeof Failure.Type) => onDone(failureText(failure)),
 			})
+		/** A new webhook address, in place of the one shown: the question about it is answered. */
+		const makeHook = () =>
+			detail === undefined
+				? $.evolve({ askingHook: false })
+				: Option.isNone(AsyncResult.value($.queries.door))
+					? // its address is built on the door's: unread, it would be given the wrong one
+						$.evolve({ askingHook: false, asked: { _tag: "Failed", text: DOOR_UNREAD } })
+					: $.evolve({ askingHook: false, asked: BUSY, address: null }).run(
+							MakeAutomationHook.make({
+								id: detail.automation.id,
+								door: Option.getOrNull(
+									Option.map(AsyncResult.value($.queries.door), ({ url }) => url),
+								),
+							}).pipe(
+								Command.match({
+									onSuccess: (address) => AutomationPageMessage.MadeHook({ address }),
+									onFailure: (failure: typeof Failure.Type) =>
+										AutomationPageMessage.Done({ error: failureText(failure) }),
+								}),
+							),
+						)
 		/** Turns the draft to the other way of writing it, when it is written this way. */
 		const turn = (from: Draft["_tag"]) => {
 			const now = $.model.draft
@@ -1045,26 +1085,16 @@ export const AutomationPage = Html.component({
 			// a try is asked to see what it does: its steps open as it goes, with what its bot said
 			Ran: ({ said, opens, about }) =>
 				$.evolve({ asked: { _tag: "Said", text: said }, about, steps: opens ?? $.model.steps }),
+			// an address shown, or one in use, is not let go by a press: asked first, saying what goes
 			ClickedMakeHook: () =>
-				detail === undefined
-					? $.model
-					: Option.isNone(AsyncResult.value($.queries.door))
-						? // its address is built on the door's: unread, it would be given the wrong one
-							$.evolve({ asked: { _tag: "Failed", text: DOOR_UNREAD } })
-						: $.evolve({ asked: BUSY, address: null }).run(
-								MakeAutomationHook.make({
-									id: detail.automation.id,
-									door: Option.getOrNull(
-										Option.map(AsyncResult.value($.queries.door), ({ url }) => url),
-									),
-								}).pipe(
-									Command.match({
-										onSuccess: (address) => AutomationPageMessage.MadeHook({ address }),
-										onFailure: (failure: typeof Failure.Type) =>
-											AutomationPageMessage.Done({ error: failureText(failure) }),
-									}),
-								),
-							),
+				detail !== undefined &&
+				($.model.address !== null ||
+					detail.versions.find((version) => version.number === detail.automation.live)?.definition
+						.trigger.kind === "webhook")
+					? $.evolve({ askingHook: true })
+					: makeHook(),
+			ConfirmedMakeHook: () => makeHook(),
+			CanceledMakeHook: () => $.evolve({ askingHook: false }),
 			MadeHook: ({ address }) => $.evolve({ address, asked: IDLE }),
 			OpenedEditor: ({ text, from }) =>
 				$.evolve({
@@ -1872,6 +1902,16 @@ export const AutomationPage = Html.component({
 															.on("click", AutomationPageMessage.ClickedMakeHook())
 															.children("Make a new address"),
 													),
+												// what a new address does to the one before, said before it is made
+												ConfirmDialog(h, {
+													key: "new-hook-address",
+													open: model.askingHook,
+													title: "Make a new address?",
+													description: newAddressMeans(model.address !== null),
+													confirmLabel: "Make a new address",
+													onCancel: AutomationPageMessage.CanceledMakeHook(),
+													onConfirm: AutomationPageMessage.ConfirmedMakeHook(),
+												}),
 											),
 										runs.length > 0 &&
 											h.section.attrs(sx(styles.section)).children(
