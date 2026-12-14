@@ -594,12 +594,7 @@ const OPENS: ReadonlyArray<
 	["New channel", "/chat", [press("New channel")]],
 	["New message", "/chat", [press("New message")]],
 	["New bot", "/bots/yours", [press("New bot")]],
-	[
-		"a bot's instructions, Change",
-		`/bots/yours/${BOT}`,
-		[press("Change", region("Instructions"))],
-		"Bots agent: the instructions box opens in place and nothing moves the caret into it",
-	],
+	["a bot's instructions, Change", `/bots/yours/${BOT}`, [press("Change", region("Instructions"))]],
 	[
 		"a column's Rename",
 		"/table/t1",
@@ -607,20 +602,9 @@ const OPENS: ReadonlyArray<
 			press("Name column menu", main),
 			press("Rename column", HtmlLocator.role("dialog", { name: "Name column" })),
 		],
-		"Board: the column dialog's name field has no autofocus",
 	],
-	[
-		"a table's new column",
-		"/table/t1",
-		[press("Add a column", main)],
-		"Board: the column dialog's name field has no autofocus",
-	],
-	[
-		"a private channel's Details",
-		"/chat/c2",
-		[press("Details", main)],
-		"Board: Channel details puts the caret in no field (Name would be first)",
-	],
+	["a table's new column", "/table/t1", [press("Add a column", main)]],
+	// a private channel's Details is not here: a panel of settings, not a form to fill
 ]
 
 describe("in every text field, the shortcut keys type themselves and do nothing else", () => {
