@@ -46,10 +46,11 @@ export const NameFirst = Mount.make(
 )
 import { text } from "./text.stylex.ts"
 
-// A record's page, shared by every record that has one (an issue, a project): what it holds in
-// a reading column, its properties in a panel beside it, and its actions in the page's bar. The
-// page is a container named "page" (Page's `contained`); narrow, the properties go under the
-// content.
+// A record's page, shared by every record that has one (an issue, a project, a doc): what it
+// holds in a reading column, its properties in a column beside it, and its actions in the page's
+// bar. Wide, the two columns read as one sheet: a set gap apart, the pair in the middle of the
+// panel. The page is a container named "page" (Page's `contained`); narrow, the properties go
+// under the content.
 
 /**
  * A record's title is the largest text on its page: headings written in its body (a doc's text, an
@@ -66,7 +67,12 @@ const styles = stylex.create({
 	layout: {
 		position: "relative",
 		display: "grid",
-		gridTemplateColumns: { default: "minmax(0, 1fr) 300px", [NARROW_PAGE]: "minmax(0, 1fr)" },
+		// the reading column grows to its widest (720) and no more, the properties take 240, 60
+		// apart; the pair sits in the middle
+		gridTemplateColumns: { default: "minmax(0, 720px) 240px", [NARROW_PAGE]: "minmax(0, 1fr)" },
+		columnGap: { default: 60, [NARROW_PAGE]: 0 },
+		justifyContent: { default: "center", [NARROW_PAGE]: "stretch" },
+		paddingInline: { default: 56, [NARROW_PAGE]: 0 },
 		flexGrow: 1,
 		minHeight: 0,
 		overflow: "auto",
@@ -99,12 +105,12 @@ const styles = stylex.create({
 			insetBlock: touchArea.reach,
 		},
 	},
-	main: { paddingInline: { default: 56, [NARROW_PAGE]: 16 } },
+	main: { paddingInline: { default: 0, [NARROW_PAGE]: 16 } },
 	// an issue's title sits lower than a project's, under its key
 	mainIssue: { paddingBlock: { default: "40px 64px", [NARROW_PAGE]: "24px 24px" } },
 	mainProject: { paddingBlock: { default: "40px 64px", [NARROW_PAGE]: "24px 24px" } },
 	column: { maxWidth: 720, display: "flex", flexDirection: "column", gap: 20 },
-	side: { paddingInline: { default: "8px 24px", [NARROW_PAGE]: 8 } },
+	side: { paddingInline: { default: 0, [NARROW_PAGE]: 8 } },
 	sideIssue: { paddingBlock: { default: "44px 0", [NARROW_PAGE]: "0 32px" } },
 	sideProject: { paddingBlock: { default: "40px 0", [NARROW_PAGE]: "0 32px" } },
 	// a page with a head: on a narrow page the properties sit between it and the rest
@@ -122,7 +128,7 @@ const styles = stylex.create({
 	},
 	sideSplit: {
 		gridArea: "side",
-		paddingInline: { default: "8px 24px", [NARROW_PAGE]: 16 },
+		paddingInline: { default: 0, [NARROW_PAGE]: 16 },
 		paddingBlock: { default: "44px 0", [NARROW_PAGE]: "12px 0" },
 	},
 	// the chips need no heading over them
