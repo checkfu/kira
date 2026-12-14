@@ -167,6 +167,42 @@ export const EnterAddsChoice = /* @__PURE__ */ Mount.makeStream("ChoicePicker.En
 	),
 )
 
+/**
+ * The button that last opened this picker's menu is where focus goes back when the menu closes.
+ * A caller that draws one menu for several buttons (a page's property pickers, its link buttons)
+ * makes only the open one the menu's trigger, so the render that closes the menu draws that button
+ * plain: the kit's menu then finds no trigger to give focus back to, and focus stays in the popup
+ * as it leaves. The kit gives focus to the menu's final-focus mark first, so the last trigger keeps
+ * that mark: one rule here, and no caller can draw its buttons in a way that loses it.
+ */
+export const LastTriggerTakesFocusBack = /* @__PURE__ */ Mount.makeStream("ChoicePicker.LastTriggerTakesFocusBack", {}, (node: HTMLElement) =>
+	Stream.callback<never>(() =>
+		Effect.acquireRelease(
+			Effect.sync(() => {
+				const doc = node.ownerDocument
+				const view = doc.defaultView
+				const popup = node.closest<HTMLElement>("[data-menu-popup]")
+				if (view === null || popup === null || popup.id === "") return () => {}
+				const id = view.CSS.escape(popup.id)
+				// the menu's trigger now, if it has one, is the one mark; with none (the closing render), the last keeps it
+				const mark = () => {
+					const trigger = doc.querySelector<HTMLElement>(`[data-menu-trigger="${id}"]`)
+					if (trigger === null) return
+					for (const other of doc.querySelectorAll(`[data-final-focus="${id}"]`)) {
+						if (other !== trigger) other.removeAttribute("data-final-focus")
+					}
+					if (trigger.getAttribute("data-final-focus") !== popup.id) trigger.setAttribute("data-final-focus", popup.id)
+				}
+				mark()
+				const observer = new view.MutationObserver(mark)
+				observer.observe(doc.documentElement, { subtree: true, attributes: true, attributeFilter: ["data-menu-trigger"] })
+				return () => observer.disconnect()
+			}),
+			(cleanup) => Effect.sync(cleanup),
+		),
+	),
+)
+
 /** The popup's look, for the Menu's `popup` part. */
 export const choicePickerStyle = { popup: styles.popup } as const
 
@@ -187,7 +223,7 @@ export const ChoicePicker = <M>(h: Html.H<M>, menu: KitMenuParts<M>, options: Ch
 			}),
 			options.shortcut !== undefined && Kbd(h, options.shortcut, { size: "sm" }),
 		),
-		menu.list(h.div).attrs(sx(styles.list)).children(
+		menu.list(h.div).attrs(sx(styles.list)).onMount(LastTriggerTakesFocusBack({})).children(
 			...options.items.map((item) =>
 				item.create !== undefined
 					? menu
