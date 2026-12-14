@@ -490,18 +490,19 @@ export const PEN_CLOSE_PX = 8
 /**
  * Where the keyboard's focus is, as the canvas sees it: in the canvas itself, on a panel of the
  * region an app marked around the canvas (`data-canvas-keys`), on nothing at all (the page just
- * opened, or what had focus is gone), or somewhere else on the page.
+ * opened, or what had focus is gone), on nothing while a dialog, a menu or a list is open over the
+ * page (`covered`: the keys are that one's own), or somewhere else on the page.
  */
-export type KeyFocus = "canvas" | "panel" | "nothing" | "elsewhere"
+export type KeyFocus = "canvas" | "panel" | "nothing" | "covered" | "elsewhere"
 
 /**
  * Whether a key pressed reaches the canvas. With focus in it, or on one of its panels: yes. With
  * focus on nothing, in an app that marked the canvas's region the page is the canvas's, so yes: a
  * tool's key works on a page just opened, before the pointer has moved. Otherwise only while the
- * pointer is over the canvas.
+ * pointer is over the canvas; and never while it is covered, wherever the pointer rests.
  */
 export const keysReach = (at: { readonly focus: KeyFocus; readonly hovered: boolean; readonly marked: boolean }): boolean =>
-	at.focus === "canvas" || at.focus === "panel" || (at.focus === "nothing" && at.marked) || at.hovered
+	at.focus !== "covered" && (at.focus === "canvas" || at.focus === "panel" || (at.focus === "nothing" && at.marked) || at.hovered)
 /** A world point on the pixel grid: everything drawn lands on whole pixels. */
 export const whole = (p: Point): Point => ({ x: Math.round(p.x), y: Math.round(p.y) })
 
