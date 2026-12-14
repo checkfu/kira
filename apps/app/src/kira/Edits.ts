@@ -215,3 +215,9 @@ export const settledAs = <M>(to: (reason: string | null) => M) =>
  * so its edits share this one.
  */
 export const ON_ITS_PAGE = "page"
+
+/**
+ * The name of the write of a record's description on its page: its answer goes on to the
+ * description's field, which holds what was sent until it is kept.
+ */
+export const OF_ITS_DESCRIPTION = "description"
