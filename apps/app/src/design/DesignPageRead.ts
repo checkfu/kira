@@ -1,7 +1,7 @@
 import type { CanvasChange, CanvasEdited, TextStyleValue } from "@kira/board/Designs"
 import type { Doc } from "@kira/board/Docs"
 import { Command } from "effect/ui"
-import { Option } from "effect"
+import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { AttachFiles, failureText } from "../Kira.ts"
 import { designsHref, docHref, issueHref, projectHref } from "../routes.ts"
@@ -261,48 +261,91 @@ export const centredOn = (
 /** Room left on each side when a design is brought in to a page's width, in the page's pixels. */
 const FIT_MARGIN = 16
 
+/** Room kept at the foot of the stage for the tools that float there, in the page's pixels. */
+export const FIT_FOOT = 72
+
+/** Room kept above a screen brought in whole, for the frame's name over it. */
+export const FIT_HEAD = 32
+
+/** Taller than this many stages, a design is a long page: brought in to its width, not whole. */
+const LONG = 2
+
 /**
  * The camera that brings what is drawn (`all`, in the stage's pixels under `camera`) in to the
- * page's width when it is wider: centred side to side, its top where it starts. As it is when it
- * fits already.
+ * page when it runs past it: centred side to side, its top where it starts. In to the page's width;
+ * and, given the stage's `height`, whole when it is a screen (up to `LONG` stages tall), so its foot
+ * is not under the tools: a long page comes in to its width alone. As it is when it fits already.
+ * Never zoomed up.
  */
 export const widthFitted = (
 	camera: Camera,
-	all: { readonly x: number; readonly y: number; readonly width: number },
+	all: { readonly x: number; readonly y: number; readonly width: number; readonly height?: number },
 	width: number,
+	height?: number,
 ): Camera => {
-	// it fits when it is clear of both edges by the margin: a frame that runs to the edge comes in
-	if (all.x >= FIT_MARGIN && all.x + all.width <= width - FIT_MARGIN) {
+	const room = height === undefined ? undefined : height - FIT_HEAD - FIT_FOOT
+	const tall = all.height === undefined ? undefined : all.height / camera.zoom
+	const screen = room !== undefined && tall !== undefined && tall <= (LONG * room) / camera.zoom
+	// it fits when it is clear of both edges by the margin, and a screen's foot clear of the tools
+	const across = all.x >= FIT_MARGIN && all.x + all.width <= width - FIT_MARGIN
+	const down = !screen || all.y + (all.height ?? 0) <= (height ?? 0) - FIT_FOOT
+	if (across && down) {
 		return camera
 	}
 	const left = all.x / camera.zoom + camera.x
 	const top = all.y / camera.zoom + camera.y
 	const wide = all.width / camera.zoom
-	const zoom = Math.min(camera.zoom, (width - 2 * FIT_MARGIN) / wide)
+	const zoom = Math.min(
+		camera.zoom,
+		(width - 2 * FIT_MARGIN) / wide,
+		screen && room !== undefined && tall !== undefined ? room / tall : camera.zoom,
+	)
 	return {
 		x: left - (width - wide * zoom) / 2 / zoom,
-		y: top - Math.max(all.y, FIT_MARGIN) / zoom,
+		// a screen brought in whole starts under its name; anything else keeps its top where it is
+		y: top - (down ? Math.max(all.y, FIT_MARGIN) : FIT_HEAD) / zoom,
 		zoom,
 	}
 }
 
 /**
- * The camera once the stage has measured what is drawn: the first time, on a view not moved yet,
- * a design wider than the page is brought in to its width; after that, and once the person has
- * zoomed or moved, the camera is theirs.
+ * Whether the view still owes what is drawn a framing: `waiting` for the first measure of a view
+ * not moved yet; `asked` when its person just gave a frame a screen's size, moved or not; `done`.
+ */
+export const Framing = Schema.Literals(["waiting", "asked", "done"])
+export type Framing = typeof Framing.Type
+
+interface Framed {
+	readonly camera: Camera
+	readonly framing: Framing
+}
+
+/**
+ * The camera once the stage has measured what is drawn. Waiting, on a view not moved yet, the
+ * design is brought in to the page; asked, it is brought in whatever the view; after that, the
+ * camera is its person's.
  */
 export const framedOnView = (
 	camera: Camera,
-	framed: boolean,
-	all: { readonly x: number; readonly y: number; readonly width: number } | null,
-	width: number,
+	framing: Framing,
+	all: {
+		readonly x: number
+		readonly y: number
+		readonly width: number
+		readonly height?: number
+	} | null,
+	view: { readonly width: number; readonly height: number },
 	first: Camera,
 ) => {
-	if (framed || all === null) {
-		return { camera, framed }
+	if (framing === "done" || all === null) {
+		return { camera, framing } satisfies Framed
 	}
 	const untouched = camera.x === first.x && camera.y === first.y && camera.zoom === first.zoom
-	return { camera: untouched ? widthFitted(camera, all, width) : camera, framed: true }
+	return {
+		camera:
+			framing === "asked" || untouched ? widthFitted(camera, all, view.width, view.height) : camera,
+		framing: "done",
+	} satisfies Framed
 }
 
 /**

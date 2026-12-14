@@ -24,6 +24,7 @@ import {
 	typeOf,
 	earlierShown,
 	framedOnView,
+	Framing,
 } from "./DesignPageRead.ts"
 import type { Change } from "./DesignPageRead.ts"
 import { CanvasPoint, DesignPageMessage, TabPoint } from "./DesignPageMessages.ts"
@@ -280,8 +281,8 @@ const DesignPageMade = Html.component({
 		),
 		/** the layer whose row is open to rename it */
 		renaming: Schema.NullOr(Schema.String),
-		/** whether the view was framed to what is drawn, once, when it was first measured */
-		framed: Schema.optional(Schema.Boolean),
+		/** whether the view still owes what is drawn a framing */
+		framing: Framing,
 		/** how large the stage is and where everything drawn is, as the stage measured it */
 		view: Schema.NullOr(
 			Schema.Struct({ width: Schema.Finite, height: Schema.Finite, all: Schema.NullOr(Box) }),
@@ -401,6 +402,7 @@ const DesignPageMade = Html.component({
 		guides: [],
 		measures: [],
 		camera: FIRST_VIEW,
+		framing: "waiting",
 		error: null,
 		stacked: false,
 		steps: NO_STEPS,
@@ -902,25 +904,20 @@ const DesignPageMade = Html.component({
 			Viewed: (view) =>
 				$.evolve({
 					view,
-					...framedOnView(
-						$.model.camera,
-						$.model.framed === true,
-						view.all,
-						view.width,
-						FIRST_VIEW,
-					),
+					...framedOnView($.model.camera, $.model.framing, view.all, view, FIRST_VIEW),
 				}),
 			Pinned: ({ pins }) => $.evolve({ pins: [...pins] }),
 			// The selected layer, or with none everything on the page, brought to fill the stage.
 			ClickedFit: () => fit(selected === undefined),
 			// "Custom" changes nothing: the sizes stay as they are, to be typed over
+			// a screen's size may run past the page: the next measure brings the frame in
 			Screened: ({ width, height }) =>
 				selected === undefined || width === ""
 					? $.model
 					: edit([
 							{ _tag: "SetStyle", layer: selected.id, prop: "width", value: width },
 							{ _tag: "SetStyle", layer: selected.id, prop: "min-height", value: height },
-						]),
+						]).evolve({ framing: "asked" }),
 			ClickedComments: () => $.evolve({ side: toggled }),
 			OpenedComment: ({ id }) => opened(id),
 			// a pin opens its comment with the comments shown
