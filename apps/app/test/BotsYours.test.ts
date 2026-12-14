@@ -48,6 +48,8 @@ describe("your bots on a workspace with no agents' host", () => {
 			const page = yield* HtmlPlay.make(TheYours, {})
 			yield* page.expect(HtmlLocator.role("status")).toHaveText(NO_HOST)
 			yield* page.expect(HtmlLocator.role("form", { name: "Make a bot" })).toBeAbsent()
+			// nothing to make a bot on: the header offers no New bot either
+			yield* page.expect(HtmlLocator.role("button", { name: "New bot" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
 	})
 })
@@ -87,6 +89,14 @@ describe("making a bot of your own", () => {
 				.toExist()
 			yield* page.expect(HtmlLocator.role("option", { name: "Claude Haiku 5.5" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("puts the caret in the form's name from the header's New bot", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheYours, {})
+			yield* page.click(HtmlLocator.role("button", { name: "New bot" }))
+			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
 	})
 
 	it("names what it looks like as a group, one mark picked at a time", async () => {

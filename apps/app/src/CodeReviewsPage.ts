@@ -11,8 +11,10 @@ import { CodeReviews, GetMe, readFailed } from "./Kira.ts"
 import { prefixShown } from "./kira/Selectors.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { quietList } from "./QuietRow.ts"
-import { issueHref } from "./routes.ts"
-import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
+import { codeHref, issueHref } from "./routes.ts"
+import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
+import { ButtonLink } from "./ui/uicontext/components/Button.ts"
+import { text } from "./text.stylex.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -22,6 +24,13 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 // it fixes, each a link to the issue. Grouped by repository, newest first. Nothing changes here.
 
 const styles = stylex.create({
+	// the page header's create action, as the issue list's "New issue" (IssuesPage.ts)
+	newSession: {
+		color: { default: color.muted, ":hover": color.fg },
+		fontSize: text.base,
+		fontWeight: 500,
+		gap: 6,
+	},
 	// room at each side, as Code's other pages have: without it a row ran from one edge of a phone
 	// to past the other
 	column: {
@@ -79,7 +88,15 @@ export const CodeReviewsPage = Html.component({
 		const failed = readFailed(h.queries.reviews)
 		return Page(
 			h,
-			{ trail: [{ label: "Reviews" }] },
+			{
+				trail: [{ label: "Reviews" }],
+				// a session starts at Code's home, whose field takes the caret
+				actions: ButtonLink(h, codeHref(), {
+					size: "sm",
+					emphasis: "ghost",
+					style: styles.newSession,
+				}).children(FrameIcon(h, "plus"), "New session"),
+			},
 			PageColumn(
 				h,
 				{ style: styles.column },

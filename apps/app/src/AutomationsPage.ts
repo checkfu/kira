@@ -25,7 +25,9 @@ import {
 import { nowOf, nowSource } from "./Now.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { AppRoute, automationHref } from "./routes.ts"
-import { Page } from "./ui/uicontext/components/AppFrame.ts"
+import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
+import { text } from "./text.stylex.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -36,6 +38,13 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 // it is on. A person or a bot starts one; only a person turns a version of it on.
 
 const styles = stylex.create({
+	// the page header's create action, as the issue list's "New issue" (IssuesPage.ts)
+	newAutomation: {
+		color: { default: color.muted, ":hover": color.fg },
+		fontSize: text.base,
+		fontWeight: 500,
+		gap: 6,
+	},
 	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 })
 
@@ -172,9 +181,9 @@ export const AutomationsPage = Html.component({
 			h,
 			{
 				trail: [{ label: "Automations" }],
-				actions: Button(h, { size: "sm" })
+				actions: Button(h, { size: "sm", emphasis: "ghost", style: styles.newAutomation })
 					.on("click", AutomationsMessage.ClickedNew())
-					.children("New automation"),
+					.children(FrameIcon(h, "plus"), "New automation"),
 			},
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 			hostNotice(h.queries.models) !== null &&
