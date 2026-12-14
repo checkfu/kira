@@ -108,6 +108,20 @@ describe("search", () => {
 			yield* TestHost.settle
 			const second = yield* Router.currentRoute(AppRoute)
 			assert.deepStrictEqual(second, AppRoute.IssueByKey({ params: { key: "KIR-1" } }))
+			// Cmd+Enter and Ctrl+Enter in the field open it too: the dialog's own keys are heard there
+			for (const [held, key, slug] of [
+				[{ meta: true }, "KIR-2", "ship-the-export"],
+				[{ ctrl: true }, "KIR-1", "fix-the-login"],
+			] as const) {
+				yield* page.press("k", { meta: true })
+				yield* page.type(box, key)
+				yield* TestClock.adjust("200 millis")
+				yield* TestHost.settle
+				yield* page.keydown(box, "Enter", held)
+				yield* TestHost.settle
+				const opened = yield* Router.currentRoute(AppRoute)
+				assert.deepStrictEqual(opened, AppRoute.Issue({ params: { key, slug } }))
+			}
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 

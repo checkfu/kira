@@ -21,7 +21,7 @@ const ANSWERED = new Map<string, string>([
 	],
 	[
 		"Search.ts",
-		"NOT answered, and known: Backspace is handled around the field, so Cmd/Ctrl+Enter is not heard; Enter alone submits there and nothing on the screen offers the other",
+		"the handler around the field answers Cmd/Ctrl+Enter with the form's submit (a scene holds it)",
 	],
 	["TablePage.ts", "the keydown is on the table's name, on the page: outside both dialogs"],
 ])
