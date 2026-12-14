@@ -628,7 +628,7 @@ const newShape = (props: CanvasViewportProps, kind: ShapeKind, id: string, b: Bo
 		case "text":
 			return { ...base, ...(extra.text !== undefined && textName(extra.text) !== "" && { name: textName(extra.text) }), text: "", fills: [{ id: `${id}-f`, color: style?.stroke ?? defaultInk }], font: { ...defaultFont, size: style?.fontSize ?? 16, ...(style?.font !== undefined && { family: style.font }), ...(style?.align !== undefined && { align: style.align }) }, ...faded(style), ...extra }
 		case "sticky":
-			return { ...base, name: "Sticky", text: "", fills: [{ id: `${id}-f`, color: style?.sticky ?? defaultSticky }], font: { ...defaultFont, size: 18, lineHeight: 1.35, ...(style?.font !== undefined && { family: style.font }) }, ...extra }
+			return { ...base, name: "Sticky", text: "", fills: [{ id: `${id}-f`, color: style?.sticky ?? defaultSticky }], font: { ...defaultFont, size: style?.fontSize ?? 18, lineHeight: 1.35, ...(style?.font !== undefined && { family: style.font }) }, ...extra }
 		case "image":
 			return { ...base, ...extra }
 		default:

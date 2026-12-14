@@ -55,6 +55,37 @@ describe("the welcome screen", () => {
 		})
 	})
 
+	it("does not go on under an empty name, and says a name is needed", () => {
+		scene((s) => {
+			s.loaded("whoami", person)
+				.type(HtmlLocator.label("Your name"), "   ")
+				.click(join)
+				.expectNone()
+				.expect(HtmlLocator.role("form", { name: "Join" }))
+				.toExist()
+				.expect(Locator.text("Type the name others will see."))
+				.toExist()
+				// a real name still goes on, and the note goes once they type
+				.type(HtmlLocator.label("Your name"), "Bea")
+				.expect(Locator.text("Type the name others will see."))
+				.toBeAbsent()
+				.click(join)
+				.expectExact(JoinWorkspace.make({ name: "Bea" }))
+				.resolve(JoinWorkspace, { error: null })
+		})
+	})
+
+	it("does not start the workspace without a prefix, and says one is needed", () => {
+		scene((s) => {
+			s.loaded("whoami", { ...person, claiming: true })
+				.type(HtmlLocator.label("Issue prefix"), "12")
+				.click(HtmlLocator.role("button", { name: "Start workspace" }))
+				.expectNone()
+				.expect(Locator.text("Type one to five capitals for the issue prefix."))
+				.toExist()
+		})
+	})
+
 	it("lets whoever is first pick the prefix and bring a backup in", () => {
 		scene((s) => {
 			s.loaded("whoami", { ...person, claiming: true })

@@ -153,6 +153,7 @@ import {
 	pageOf,
 	draggedSize,
 	sizedBy,
+	writtenBy,
 	gesturedBy,
 	topOf,
 	ungrouped,
@@ -164,11 +165,12 @@ import {
 const HELD_MOST = 300
 
 /**
- * A size or a color that was dragged is drawn, until the board's answer is read, for as long as
- * the layer still holds what it held before the drag. An undo or a redo is what makes a layer
- * hold that again, so a step asked for draws neither: the canvas is the board's from there.
+ * A size or a color that was dragged, or a text's words typed on the canvas, is drawn, until the
+ * board's answer is read, for as long as the layer still holds what it held before. An undo or a
+ * redo is what makes a layer hold that again, so a step asked for draws none of them: the canvas
+ * is the board's from there.
  */
-const NOT_DRAGGED = { sizing: null, tint: null } as const
+const NOT_DRAGGED = { sizing: null, tint: null, written: null } as const
 
 /** The keys held for a waiting text beside the letters: a line, a letter taken back, giving up. */
 const HELD_KEYS: ReadonlySet<string> = new Set(["Enter", "Backspace", "Escape"])
@@ -279,6 +281,15 @@ const DesignPageMade = Html.component({
 				from: Schema.Struct({ width: Schema.Finite, height: Schema.Finite }),
 				was: Schema.Struct({ width: Schema.String, height: Schema.String }),
 			}),
+		),
+		/**
+		 * A text's words typed on the canvas and closed: drawn without waiting for the board, for as
+		 * long as the layer still holds `was`.
+		 */
+		written: Schema.optional(
+			Schema.NullOr(
+				Schema.Struct({ layer: Schema.String, content: Schema.String, was: Schema.String }),
+			),
 		),
 		camera: Camera,
 		/** who has this design open, this person among them */
@@ -1398,6 +1409,7 @@ const DesignPageMade = Html.component({
 					: edit([{ _tag: "SetLayer", layer, slot: "content", value: content }]).evolve({
 							mode: (mode) => typed(mode, layer),
 							held: "",
+							written: { layer, content, was: text.content },
 						})
 			},
 			ScrolledWheel: (wheel) => $.evolve({ camera: scrolled($.model.camera, wheel) }),
@@ -2046,20 +2058,17 @@ const DesignPageMade = Html.component({
 								value: value === "" ? null : value,
 							})),
 						),
-			// a refused color is no longer shown
+			// a refused color, size or text's words are no longer shown: the board's are
 			// a text refused while it waited: the page leaves it, and says what was typed for it is gone
 			Edited: ({ reason }) =>
 				reason !== null && waitingText($.model.mode, layers)
 					? $.evolve({
 							error: $.model.held === "" ? reason : `${reason} What was typed for it was not kept.`,
-							tint: null,
-							sizing: null,
+							...NOT_DRAGGED,
 							mode: Mode.Idle(),
 							held: "",
 						})
-					: $.evolve(
-							reason === null ? { error: null } : { error: reason, tint: null, sizing: null },
-						),
+					: $.evolve(reason === null ? { error: null } : { error: reason, ...NOT_DRAGGED }),
 			HeldKey: ({ key }) => {
 				if (!waitingText($.model.mode, layers)) {
 					return $.model
@@ -2142,6 +2151,7 @@ const DesignPageMade = Html.component({
 		const layers = (canvas?.layers ?? [])
 			.map(gesturedBy([...theirs, ...shownBy(model.drag)]))
 			.map(sizedBy(sizing))
+			.map(writtenBy(model.written ?? null))
 			.map((layer) =>
 				tint !== null && layer.id === tint.layer && shared(layer, tint.props) === tint.was
 					? {

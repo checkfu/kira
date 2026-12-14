@@ -434,7 +434,7 @@ export const ChatPage = Html.component({
 			const directs = live
 				.filter((each) => each.direct)
 				.sort((a, b) => (b.lastAt ?? 0) - (a.lastAt ?? 0))
-			if (h.props.id === null && live.length > 0) {
+			if (h.props.id === null && loaded) {
 				// Chat's own page lists the channels: at phone width there is no sidebar beside it
 				return Page(
 					h,
@@ -460,6 +460,16 @@ export const ChatPage = Html.component({
 							.key("wide")
 							.attrs({ "data-testid": "chat-lists", ...sx(styles.wideOnly) })
 							.children(
+								// none yet: a wide page's sidebar is beside it, with New channel in it; a phone's
+								// page carries New channel itself, above
+								live.length === 0 &&
+									EmptyState(h, {
+										title: "No channels yet",
+										hint: "Make one with New channel.",
+										density: "comfortable",
+										// a whole page's empty sits where every page's does
+										placement: "page",
+									}),
 								named.length > 0 &&
 									h.nav
 										.attrs({ "aria-label": "Channels", ...sx(styles.list) })
@@ -484,13 +494,11 @@ export const ChatPage = Html.component({
 						h,
 						{ width: "narrow", style: styles.column },
 						failedRead(h, "the channels", h.queries.channels),
+						// Chat's own page that has loaded is drawn above: this is a channel not found
 						loaded &&
 							EmptyState(h, {
-								title: h.props.id === null ? "No channels yet" : "No channel like that",
-								hint:
-									h.props.id !== null
-										? "It may have been erased. The sidebar lists the channels there are."
-										: "Make one with New channel in the sidebar. Everyone in this workspace, people and bots, can read every channel.",
+								title: "No channel like that",
+								hint: "It may have been erased. The sidebar lists the channels there are.",
 								density: "comfortable",
 								// a whole page's empty sits where every page's does
 								placement: "page",

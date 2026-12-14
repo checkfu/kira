@@ -72,6 +72,32 @@ describe("a change to several issues that the board refused", () => {
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 
+	it("a hint letter held with Cmd or Ctrl chooses nothing: the issues stay as they were", async () => {
+		const { board, layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "First one" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "issue_b", title: "Second one" }, person(BEA, 3), "k2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("checkbox", { name: /First one/u }))
+			yield* page.click(HtmlLocator.role("checkbox", { name: /Second one/u }))
+			yield* page.click(HtmlLocator.role("button", { name: "Actions" }))
+			const field = Locator.tag("input").pipe(
+				Locator.and(Locator.attr("placeholder", "Type a command or search…")),
+			)
+			// Cmd+I is not "Assign to me"
+			yield* page.keydown(field, "i", { meta: true })
+			yield* page.expectIgnored()
+			yield* page.keydown(field, "i", { ctrl: true })
+			yield* page.expectIgnored()
+			yield* TestHost.settle
+			assert.isNull(board.issues.get("issue_a")?.assignee ?? null)
+			// the palette is still open
+			yield* page.expect(HtmlLocator.role("option", { name: /Archive 2 issues/u })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("says nothing while it is on its way, when all was kept, or after a later edit", () => {
 		const a = "bulk:issue_a:0"
 		const b = "bulk:issue_b:0"

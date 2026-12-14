@@ -141,6 +141,14 @@ export const draggedSize = (
 	return Object.fromEntries([...along("width", width), ...along("height", height)])
 }
 
+/** A text drawn with the words typed on it, while it still holds the words it held. */
+export const writtenBy =
+	(written: { readonly layer: string; readonly content: string; readonly was: string } | null) =>
+	(layer: Layer): Layer =>
+		written !== null && layer.id === written.layer && layer.content === written.was
+			? { ...layer, content: written.content }
+			: layer
+
 /** A layer drawn at the size its handle is being dragged to, while it still holds what it held. */
 export const sizedBy =
 	(

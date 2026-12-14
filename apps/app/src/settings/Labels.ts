@@ -32,13 +32,30 @@ const COLOR_NAMES: Record<LabelColor, string> = {
 const isName = Schema.is(LabelName)
 const isColor = Schema.is(LabelColor)
 
+/**
+ * A name in a field: being typed, or sent and not yet kept. Sent, the field still shows it, and
+ * takes no keys until the board answers: kept, the field lets it go; not kept, it is typed again,
+ * there to send again or copy, with why beside it.
+ */
+const Typed = Schema.Union([
+	Schema.TaggedStruct("Typing", { name: Schema.String }),
+	Schema.TaggedStruct("Sending", { name: Schema.String }),
+])
+type Typed = typeof Typed.Type
+
+const EMPTY: Typed = { _tag: "Typing", name: "" }
+
 const LabelsMessage = UiSchema.TaggedEnum({
 	TypedNew: { name: Schema.String },
 	SubmittedNew: {},
+	/** the board's answer to the new label sent: kept, or why not */
+	SettledNew: { reason: Schema.NullOr(Schema.String) },
 	/** a name typed over a label's: kept as typed until it's sent */
 	TypedName: { id: Schema.String, name: Schema.String },
 	/** the name field let go, or Enter: the typed name is sent if it changed */
 	LeftName: { id: Schema.String },
+	/** the board's answer to a label's new name sent: kept, or why not */
+	SettledName: { id: Schema.String, reason: Schema.NullOr(Schema.String) },
 	PickedColor: { id: Schema.String, color: Schema.String },
 	ClickedArchive: { id: Schema.String, archived: Schema.Boolean },
 	Saved: { reason: Schema.NullOr(Schema.String) },
@@ -65,14 +82,16 @@ const styles = stylex.create({
 export const Labels = Html.component({
 	name: "SettingsLabels",
 	model: Schema.Struct({
-		draft: Schema.String,
-		names: Schema.Record(Schema.String, Schema.String),
+		/** the new label's name */
+		draft: Typed,
+		/** a name typed over a label's, by the label's id, until the board keeps it */
+		names: Schema.Record(Schema.String, Typed),
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: LabelsMessage,
 	queries: { labels: { query: LabelsOf, args: () => ALL_LABELS } },
 }).make({
-	init: () => ({ draft: "", names: {}, error: null }),
+	init: () => ({ draft: EMPTY, names: {}, error: null }),
 	update: ($, message) => {
 		const labels = Option.getOrElse(
 			AsyncResult.value($.queries.labels),
@@ -80,31 +99,70 @@ export const Labels = Html.component({
 		)
 		const saved = settledAs((reason) => LabelsMessage.Saved({ reason }))
 		return LabelsMessage.match(message, {
-			TypedNew: ({ name }) => $.evolve({ draft: name }),
+			TypedNew: ({ name }) =>
+				$.model.draft._tag === "Sending" ? $.model : $.evolve({ draft: { _tag: "Typing", name } }),
 			SubmittedNew: () => {
-				const name = $.model.draft.trim()
+				if ($.model.draft._tag === "Sending") {
+					return $.model
+				}
+				const name = $.model.draft.name.trim()
 				if (!isName(name)) {
 					return $.evolve({ error: "A label's name is 1 to 40 characters." })
 				}
-				return $.evolve({ draft: "", error: null }).run(
-					CreateLabel.make({ name, color: nextLabelColor(labels) }).pipe(saved),
+				return $.evolve({ draft: { _tag: "Sending", name }, error: null }).run(
+					CreateLabel.make({ name, color: nextLabelColor(labels) }).pipe(
+						settledAs((reason) => LabelsMessage.SettledNew({ reason })),
+					),
 				)
 			},
-			TypedName: ({ id, name }) => $.evolve({ names: (names) => ({ ...names, [id]: name }) }),
+			SettledNew: ({ reason }) => {
+				const draft = $.model.draft
+				if (draft._tag !== "Sending") {
+					return $.evolve({ error: reason })
+				}
+				return reason === null
+					? $.evolve({ draft: EMPTY, error: null })
+					: $.evolve({ draft: { _tag: "Typing", name: draft.name }, error: reason })
+			},
+			TypedName: ({ id, name }) =>
+				$.model.names[id]?._tag === "Sending"
+					? $.model
+					: $.evolve({ names: (names) => ({ ...names, [id]: { _tag: "Typing", name } }) }),
 			LeftName: ({ id }) => {
 				const label = labels.find((each) => each.id === id)
 				const typed = $.model.names[id]
+				if (typed?._tag === "Sending") {
+					return $.model
+				}
 				const { [id]: _, ...rest } = $.model.names
-				const name = typed?.trim()
+				const name = typed?.name.trim()
 				if (label === undefined || name === undefined || name === label.name) {
 					return $.evolve({ names: rest })
 				}
 				if (!isName(name)) {
 					return $.evolve({ names: rest, error: "A label's name is 1 to 40 characters." })
 				}
-				return $.evolve({ names: rest, error: null }).run(
-					EditLabel.make({ id, field: "name", was: label.name, to: name }).pipe(saved),
+				return $.evolve({
+					names: { ...rest, [id]: { _tag: "Sending", name } },
+					error: null,
+				}).run(
+					EditLabel.make({ id, field: "name", was: label.name, to: name }).pipe(
+						settledAs((reason) => LabelsMessage.SettledName({ id, reason })),
+					),
 				)
+			},
+			SettledName: ({ id, reason }) => {
+				const typed = $.model.names[id]
+				if (typed?._tag !== "Sending") {
+					return $.evolve({ error: reason })
+				}
+				const { [id]: _, ...rest } = $.model.names
+				return reason === null
+					? $.evolve({ names: rest, error: null })
+					: $.evolve({
+							names: { ...rest, [id]: { _tag: "Typing", name: typed.name } },
+							error: reason,
+						})
 			},
 			PickedColor: ({ id, color }) => {
 				const label = labels.find((each) => each.id === id)
@@ -127,7 +185,7 @@ export const Labels = Html.component({
 			(): ReadonlyArray<Label> => [],
 		)
 		const rowOf = (label: Label) => {
-			const name = model.names[label.id] ?? label.name
+			const name = model.names[label.id]?.name ?? label.name
 			return h.div
 				.key(label.id)
 				.attrs({ role: "group", "aria-label": label.name, ...sx(styles.row) })
@@ -195,10 +253,10 @@ export const Labels = Html.component({
 				.children(
 					Input(h, { size: "sm" })
 						.attrs({ "aria-label": "New label's name", placeholder: "New label", maxlength: "40" })
-						.value(model.draft)
+						.value(model.draft.name)
 						.on("input", ({ value }) => LabelsMessage.TypedNew({ name: value })),
 					Button(h, { size: "sm", tone: "accent", type: "submit" })
-						.disabled(model.draft.trim() === "")
+						.disabled(model.draft._tag === "Sending" || model.draft.name.trim() === "")
 						.children("Create"),
 				),
 			failed(h, model.error),

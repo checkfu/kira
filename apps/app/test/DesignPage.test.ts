@@ -2907,6 +2907,51 @@ describe("a design file's page", () => {
 		assert.strictEqual(made[0]?.content, "Welcome")
 	})
 
+	// SEEN in a browser: words typed in a text and closed went back to the old ones until the board
+	// answered, then the typed ones came: for a moment the edit looked lost
+	describe("a text's words closed while the board's answer is held back", () => {
+		it("draws the words typed from the moment the text is closed", async () => {
+			const { state, wait, letGo } = holding()
+			const { board, layer } = seeded(wait)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
+				state.on = true
+				yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: "title", content: "Goodbye" })
+				yield* TestHost.settle
+				// the board has not taken them yet; the canvas draws them all the same
+				assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
+				yield* page.expect(canvasText("Goodbye")).toExist()
+				yield* page.expect(canvasText("Hello there")).toBeAbsent()
+				yield* letGo
+				yield* TestHost.settle
+				yield* page.expect(canvasText("Goodbye")).toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Goodbye")
+		})
+
+		it("goes back to the board's words when the board refuses them, and says so", async () => {
+			const { state, wait, letGo } = holding()
+			const { board, layer } = seeded(wait)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
+				state.on = true
+				yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: "title", content: "Goodbye" })
+				yield* TestHost.settle
+				yield* page.expect(canvasText("Goodbye")).toExist()
+				// someone archives the design meanwhile: the board takes no change to it
+				board.docs.edit("f", "archived", false, true, person(BEA, 20), "gone")
+				yield* letGo
+				yield* TestHost.settle
+				yield* page.expect(canvasText("Hello there")).toExist()
+				yield* page.expect(canvasText("Goodbye")).toBeAbsent()
+				yield* page.expect(HtmlLocator.role("alert")).toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
+		})
+	})
+
 	// while the board has not made a text just added, what is typed is held for it: none of the
 	// letters picks a tool, and the text opens with them in it
 	describe("a text added while the board's answer is held back", () => {
