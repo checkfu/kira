@@ -5,7 +5,7 @@ import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DocsOn } from "./DocsOn.ts"
 import { REFUSALS } from "@kira/board/Refused"
-import { Command, Head, UiSchema } from "effect/ui"
+import { Command, Head, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
@@ -35,6 +35,8 @@ import {
 } from "./ProjectPickers.ts"
 import { activityLines } from "./ActivityFeed.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
+import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
+import { whenHidden } from "./WhenHidden.ts"
 import { quiet } from "./QuietRow.ts"
 import { priorityField, statusField } from "./fields.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
@@ -117,6 +119,10 @@ export const ProjectPageMessage = UiSchema.TaggedEnum({
 	TypedRepo: { repo: Schema.String },
 	/** the board kept someone else's name or repository: these words were not saved */
 	Overtaken: { field: Schema.Literals(["title", "repo"]), words: Schema.String },
+	/** typing in the name paused: what is typed is saved, and stays in the field as typed */
+	TitlePaused: {},
+	/** the save a pause sent was not kept: `was` is the name it was typed over again */
+	TitleNotKept: { was: Schema.String, reason: Schema.String },
 	ChangedRepo: { repo: Schema.String },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	/** Restore, in the archived project's banner */
@@ -163,6 +169,11 @@ export const typedOver = (typed: Typed | undefined, words: string, held: string 
 /** What a save says the field was; see `Typed`. */
 export const wasOf = (typed: Typed | undefined, held: string | null): string | null =>
 	typed?._tag === "Typing" ? typed.saw : held
+
+/** Whether a name typed would be lost to a reload: typed and not sent, or refused. */
+const titleUnsent = (typed: Typed | undefined): boolean =>
+	typed !== undefined &&
+	(typed._tag === "NotSaved" || (oneLine(typed.words) !== "" && oneLine(typed.words) !== typed.saw))
 
 /** Said while a name or repository the board refused is still in its field. */
 export const NOT_SAVED = {
@@ -346,6 +357,18 @@ export const ProjectPage = Html.component({
 		starts: 0,
 		repoRow: "row" as const,
 	}),
+	subscriptions: ($) => {
+		const title = $.model.typing.title
+		return [
+			// a name typed in is saved when typing pauses, not only when its field is left
+			title?._tag === "Typing" &&
+				saveAfterPause("project-title", title.words, () => ProjectPageMessage.TitlePaused()),
+			// and at once when the page is hidden
+			title?._tag === "Typing" && whenHidden(ProjectPageMessage.TitlePaused()),
+			// and a reload or a closed tab is asked about while it is not kept
+			titleUnsent(title) && Subscription.make("project-title-leave", "", () => leavePrompt),
+		]
+	},
 	update: ($, message) => {
 		const shown = () => Option.getOrUndefined(projectOf($.queries.detail))
 		const save = (change: ProjectChange) => {
@@ -412,10 +435,48 @@ export const ProjectPage = Html.component({
 				}),
 			EnteredTitle: () => $.evolve({ starts: (n) => n + 1 }),
 			ChangedTitle: ({ title }) => {
-				const line = title.replaceAll(/\s+/gu, " ").trim()
+				const line = oneLine(title)
+				const typed = $.model.typing.title
 				const done = $.evolve({ typing: ({ title: _, ...t }) => t })
-				return line === "" ? done : write("title", line)
+				// nothing, or the name this page already sent: nothing more to send
+				return line === "" || (typed?._tag === "Typing" && line === typed.saw)
+					? done
+					: write("title", line)
 			},
+			// a pause in typing saves the name too, and leaves the field as the person has it
+			TitlePaused: () => {
+				const typed = $.model.typing.title
+				const project = shown()
+				if (typed?._tag !== "Typing" || project === undefined) {
+					return $.model
+				}
+				const line = oneLine(typed.words)
+				const was = typed.saw ?? project.title
+				// not over someone else's newer name: leaving the field asks the board, which says so
+				return line === "" || line === was || project.title !== was
+					? $.model
+					: $.evolve({
+							typing: (t) => ({ ...t, title: { ...typed, saw: line } }),
+							error: null,
+						}).run(
+							EditProject.make({ id: project.id, field: "title", was, to: line }).pipe(
+								Command.match({
+									onSuccess: () =>
+										ProjectPageMessage.EditSettled({ request: ON_ITS_PAGE, reason: null }),
+									onFailure: (failure) =>
+										failure._tag === "Refused" && failure.tag === "Changed"
+											? ProjectPageMessage.Overtaken({ field: "title", words: line })
+											: ProjectPageMessage.TitleNotKept({ was, reason: failureText(failure) }),
+								}),
+							),
+						)
+			},
+			TitleNotKept: ({ was, reason }) =>
+				$.evolve({
+					typing: (t) =>
+						t.title?._tag === "Typing" ? { ...t, title: { ...t.title, saw: was } } : t,
+					error: reason,
+				}),
 			OpenedPicker: ({ key }) => $.evolve({ picker: openProjectPicker(key) }),
 			ClosedPicker: () => $.evolve({ picker: closedProjectPicker }),
 			TypedQuery: ({ query }) => $.evolve({ picker: (p) => (p === null ? null : { ...p, query }) }),

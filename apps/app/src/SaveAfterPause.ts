@@ -1,7 +1,8 @@
 import { Effect, Stream } from "effect"
 import { Subscription } from "effect/ui"
 
-// What every field that saves as it is typed in shares: a doc's text, a record's description.
+// What every field that saves as it is typed in shares: a doc's text, a record's description and
+// title.
 // Typing saves once it pauses, a reload or a closed tab asks first while words are not kept, and
 // a save that landed is said, dim, for a moment.
 
@@ -22,6 +23,9 @@ export const saveAfterPause = <M>(name: string, words: string, due: () => M) =>
 	Subscription.make(name, words, () =>
 		Stream.fromEffect(Effect.sleep(`${SAVE_AFTER} millis`)).pipe(Stream.map(due)),
 	)
+
+/** A title as it is kept: one line, its runs of spaces and line breaks one space, none at its ends. */
+export const oneLine = (words: string) => words.replaceAll(/\s+/gu, " ").trim()
 
 /** A moment after a save lands: "Saved" has been said long enough. */
 export const savedFades = <M>(name: string, faded: () => M) =>
