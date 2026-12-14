@@ -311,6 +311,13 @@ const styles = stylex.create({
 			[stylex.when.ancestor(":focus-within")]: 0,
 			"@media (pointer: coarse)": 1,
 		},
+		// faded out, it is not there to press either: the tools in its place are
+		pointerEvents: {
+			default: "auto",
+			[stylex.when.ancestor(":hover")]: { default: null, "@media (hover: hover) and (pointer: fine)": "none" },
+			[stylex.when.ancestor(":focus-within")]: "none",
+			"@media (pointer: coarse)": "auto",
+		},
 	},
 	timeLong: { display: { default: null, [narrow]: "none" } },
 	timeShort: { display: { default: "none", [narrow]: "inline" } },
@@ -320,6 +327,9 @@ const styles = stylex.create({
 		position: { default: "absolute", "@media (pointer: coarse)": "static" },
 		insetInlineEnd: 0,
 		top: "50%",
+		// above the time they cover: the time fades out by opacity, which makes it a layer of its own,
+		// and it comes later in the row, so without this it lies over the tools and takes their clicks
+		zIndex: 1,
 		display: "flex",
 		gap: space.xxs,
 		// floating over the row on hover; on a touch screen plain buttons in the row
