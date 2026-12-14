@@ -270,6 +270,63 @@ describe("docs", () => {
 		}
 	})
 
+	// a body with no words in it is still something done: its line is in the history
+	it("keeps an Untitled doc holding only a picture, an issue card or a table", () => {
+		const { docs, history } = board()
+		const holds = {
+			picture: ["image", "![](/files/shot.png)"],
+			card: ["paragraph", "[KIR-2](/issue/KIR-2)"],
+			table: ["table", "| a |\n| - |\n| 1 |"],
+		} as const
+		for (const [id, [kind, content]] of Object.entries(holds)) {
+			docs.create({ id, title: "Untitled", text: "" }, ada(), key())
+			const read = docs.editBody(id, 0, [], ada(2), key())
+			docs.editBody(
+				id,
+				read.seq,
+				[
+					{
+						id: `${id}:1`,
+						item: `${id}_block`,
+						action: "add",
+						slot: "place",
+						before: null,
+						after: "a0",
+						kind,
+					},
+				],
+				ada(3),
+				key(),
+			)
+			docs.editBody(
+				id,
+				read.seq + 1,
+				[
+					{
+						id: `${id}:2`,
+						item: `${id}_block`,
+						action: "set",
+						slot: "content",
+						before: "",
+						after: content,
+					},
+				],
+				ada(3),
+				key(),
+			)
+			assert.isTrue(
+				history("doc", id).some((line) => line.field === "body"),
+				id,
+			)
+			assert.strictEqual(
+				tagOf(() => docs.discard(id, ada(9), key())),
+				"Changed",
+				id,
+			)
+			assert.isDefined(docs.get(id), id)
+		}
+	})
+
 	it("sits at the top, on an issue or under a doc, five levels at most and never under itself", () => {
 		const made = board()
 		const { docs, issues, projects } = made
