@@ -20,6 +20,7 @@ import {
 	peopleOf,
 	ThreadsMine,
 } from "./Kira.ts"
+import { failedRead } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { channelAtHref, chatHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
@@ -115,6 +116,7 @@ export const ThreadsPage = Html.component({
 			PageColumn(
 				h,
 				{ width: "reading", style: styles.column },
+				failedRead(h, "your threads", h.queries.threads),
 				loaded && threads.length === 0
 					? EmptyState(h, {
 							title: "No threads yet",

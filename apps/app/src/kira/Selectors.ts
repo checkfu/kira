@@ -189,6 +189,26 @@ export const NOT_LOADED = "Try again in a moment. The rest of the page still wor
 export const readFailed = (result: AsyncResult.AsyncResult<unknown, unknown>) =>
 	AsyncResult.isFailure(result)
 
+/**
+ * Whether any of these reads failed and left nothing to show. The one question a place asks
+ * before it says nothing is here: what was read before a later failure is still shown.
+ */
+export const nothingRead = (
+	...results: ReadonlyArray<AsyncResult.AsyncResult<unknown, unknown>>
+): boolean =>
+	results.some((result) => readFailed(result) && Option.isNone(AsyncResult.value(result)))
+
+/**
+ * The words of a list that holds nothing: its own once it was read, and that it could not be
+ * read when that is why. For a list drawn by a component that takes its empty words as data.
+ */
+export const emptyWords = <E extends { readonly title: string; readonly hint?: string }>(
+	result: AsyncResult.AsyncResult<unknown, unknown>,
+	what: string,
+	empty: E,
+): E | { readonly title: string; readonly hint: string } =>
+	nothingRead(result) ? { title: `Couldn't load ${what}`, hint: NOT_LOADED } : empty
+
 /** Whether a read failed because the board refused it with this tag: NotFound, NotYours. */
 export const refusedAs = (result: AsyncResult.AsyncResult<unknown, unknown>, tag: string) =>
 	AsyncResult.isFailure(result) &&
