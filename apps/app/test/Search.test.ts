@@ -74,6 +74,40 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// SEEN: "walk row" said Nothing matches for a table's row of that name, and an automation's
+	// name found nothing either
+	it("finds a table's row and an automation by their names, each opening its own page", async () => {
+		const { layer } = world((board) => {
+			board.tables.create({ id: "t1", title: "Chores" }, person(BEA, 2), "k-t1")
+			board.tables.addField(
+				"t1",
+				{ id: "f_name", name: "Name", kind: "text" },
+				person(BEA, 3),
+				"k-f1",
+			)
+			board.tables.addRow(
+				{ id: "r1", table: "t1", cells: { f_name: "Walk row" } },
+				person(BEA, 4),
+				"k-r1",
+			)
+			board.automations.create({ id: "a1", title: "Walk row reminder" }, person(BEA, 5), "k-a1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			yield* page.press("k", { meta: true })
+			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "walk row")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			// the row says which table it is in
+			yield* page
+				.expect(HtmlLocator.role("option", { name: /^Walk row\s*in Chores$/ }))
+				.toHaveAttribute("href", "/row/r1")
+			yield* page
+				.expect(HtmlLocator.role("option", { name: /^Walk row reminder$/ }))
+				.toHaveAttribute("href", "/automation/a1")
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	// A key names one issue: Enter opens it, never another whose words hold its number, and never a
 	// hit left from what was typed before the search caught up.
 	it("opens the issue a key names on Enter, not a later one whose title holds the number", async () => {

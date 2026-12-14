@@ -187,6 +187,21 @@ export const RowCard = Schema.Struct({
 })
 export type RowCard = typeof RowCard.Type
 
+/** A row a search found by its name: its first text cell, and the table it is in. */
+export const RowFound = Schema.Struct({
+	id: Id,
+	table: Id,
+	/** its first text cell, the words a person knows it by */
+	title: Schema.String,
+	tableTitle: Schema.String,
+	/** the row archived, or its table */
+	archived: Schema.Boolean,
+})
+export type RowFound = typeof RowFound.Type
+
+/** Words as a LIKE pattern that holds them: a % or _ asked is that character, not a wildcard. */
+const holding = (words: string) => `%${words.replaceAll(/[\\%_]/gu, (c) => `\\${c}`)}%`
+
 /** The most rows one read of cards answers. */
 export const ROW_CARDS_A_READ = 50
 
@@ -836,6 +851,45 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					return id
 				}),
 			),
+
+		/**
+		 * Rows whose name (their first text cell) holds the words, archived ones too, at most
+		 * `take` read: a search's. A row whose other cells hold them is not found by its name.
+		 */
+		found: (words: string, take: number): ReadonlyArray<RowFound> =>
+			rows(
+				sql,
+				Schema.Struct({
+					...RowRow.fields,
+					tableTitle: Schema.String,
+					fields: Schema.String,
+					tableArchived: Flag,
+				}),
+				`SELECT r.id, r.table_id AS "table", r.cells, r.schema, r.assignee, r.archived,
+					r.created_by AS createdBy, r.created_at AS createdAt, r.updated_at AS updatedAt,
+					t.title AS tableTitle, t.fields, t.archived AS tableArchived
+				FROM data_rows AS r JOIN data_tables AS t ON t.id = r.table_id
+				WHERE EXISTS (SELECT 1 FROM json_each(r.cells) WHERE json_each.value LIKE ? ESCAPE '\\')
+				ORDER BY r.updated_at DESC, r.id LIMIT ?`,
+				holding(words.trim()),
+				take,
+			).flatMap((each) => {
+				const fields = fieldsOf(each.fields)
+				const row = shownRow(each, fields)
+				const text = fields.find((field) => field.kind === "text" && !field.retired)
+				const name = text === undefined ? undefined : row.cells[text.id]
+				return typeof name === "string" && name.toLowerCase().includes(words.trim().toLowerCase())
+					? [
+							{
+								id: row.id,
+								table: row.table,
+								title: name,
+								tableTitle: each.tableTitle,
+								archived: row.archived || each.tableArchived === 1,
+							},
+						]
+					: []
+			}),
 
 		/** Rows as their cards show them, by id; a row that is gone is left out. */
 		cardsOf: (ids: ReadonlyArray<string>): ReadonlyArray<RowCard> =>

@@ -821,7 +821,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		},
 
 		/**
-		 * One search over issues, projects, docs and messages. An issue's number
+		 * One search over issues, projects, docs, messages, table rows and automations. An issue's number
 		 * ("KIR-12", "12") finds that issue only; each kind gives at most `take`.
 		 */
 		mayReadHome: readsHome,
@@ -831,7 +831,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		search: (text: string, take: number, reader: string) => {
 			const words = text.trim()
 			if (words === "") {
-				return { issues: [], projects: [], docs: [], messages: [] }
+				return { issues: [], projects: [], docs: [], messages: [], rows: [], automations: [] }
 			}
 			// a number or this workspace's key puts the issue it names first; everything that holds
 			// the words follows, so a year, a status code or a build number is found where it is said
@@ -855,6 +855,17 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 				docs: inSearchOrder(docs.found(words, true), words).slice(0, take),
 				// what the reader may read: a direct conversation's only for its members
 				messages: messages.find(words, take, reader),
+				// a table's rows by their names, with the table each is in
+				rows: inSearchOrder(tables.found(words, SEARCH_READS), words).slice(0, take),
+				// automations by their names, archived ones too: a workspace has a handful, read whole
+				automations: inSearchOrder(
+					[...automations.list(), ...automations.list(true)].flatMap((automation) =>
+						automation.title.toLowerCase().includes(words.toLowerCase())
+							? [{ id: automation.id, title: automation.title, archived: automation.archived }]
+							: [],
+					),
+					words,
+				).slice(0, take),
 			}
 		},
 

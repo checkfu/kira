@@ -79,6 +79,7 @@ import {
 	TableField_,
 	RowOpen,
 	RowCard,
+	RowFound,
 	ROW_CARDS_A_READ,
 } from "./DataTables.ts"
 import {
@@ -932,16 +933,28 @@ export class BackupRestore extends Rpc.make("BackupRestore", {
 	error: Refused,
 }) {}
 
+/** An automation a search found by its name. */
+export const AutomationFound = Schema.Struct({
+	id: Id,
+	title: Schema.String,
+	archived: Schema.Boolean,
+})
+export type AutomationFound = typeof AutomationFound.Type
+
 /**
- * One search over issues, projects, docs and messages, at most `take` of each. A
- * issue's number ("KIR-12") finds that issue only.
+ * What one search over issues, projects, docs, messages, table rows and automations found: at
+ * most `take` of each kind. An issue's number ("KIR-12") puts that issue first. Rows and
+ * automations are empty from a board before they were searched.
  */
-/** What one search found: at most `take` of each kind. */
 export const Found = Schema.Struct({
 	issues: Schema.Array(IssueListed),
 	projects: Schema.Array(ProjectListed),
 	docs: Schema.Array(DocListed),
 	messages: Schema.Array(MessageFound),
+	rows: Schema.Array(RowFound).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
+	automations: Schema.Array(AutomationFound).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed([])),
+	),
 })
 export type Found = typeof Found.Type
 
