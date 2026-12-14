@@ -90,7 +90,7 @@ describe("a row's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("reads an archived row's thread and takes no new words", async () => {
+	it("reads an archived row's thread, and its composer is shut and says why", async () => {
 		const { board, layer } = launch()
 		board.messages.post(
 			{ id: "m1", homeType: "row", home: "r1", body: "Ship it Friday" },
@@ -102,7 +102,10 @@ describe("a row's page", () => {
 			const page = yield* HtmlPlay.make(TheRow, {})
 			yield* page.expect(Locator.text("This row is archived.")).toExist()
 			yield* page.expect(Locator.text("Ship it Friday")).toExist()
-			yield* page.expect(HtmlLocator.label("Write in the thread")).toBeAbsent()
+			// the composer is there, shut, and says why
+			yield* page
+				.expect(HtmlLocator.role("combobox", { name: "Write in the thread" }))
+				.toBeDisabled()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
