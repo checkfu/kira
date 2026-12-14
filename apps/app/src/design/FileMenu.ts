@@ -1,9 +1,9 @@
 import { Schema } from "effect"
-import { Command, Router, UiSchema } from "effect/ui"
+import { Command, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { EditDoc, failureText } from "../Kira.ts"
-import { AppRoute } from "../routes.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
@@ -41,8 +41,8 @@ const FileMenuMessage = UiSchema.TaggedEnum({
 	Left: {},
 	/** the board took the change, or said why not */
 	Settled: { reason: Schema.NullOr(Schema.String) },
-	/** the file is archived: its list is shown */
-	Went: {},
+	/** Restore, beside the word that the file is archived */
+	ClickedRestore: {},
 })
 
 /** A way to save the file the page offers: its value comes back to the page when picked. */
@@ -72,8 +72,12 @@ const styles = stylex.create({
 	word: { color: color.muted, fontSize: 12, whiteSpace: "nowrap" },
 })
 
-/** What an archived file's page says beside its menu: its tools are gone, and this is why. */
-export const ARCHIVED = "Archived"
+/**
+ * What an archived file's page says where its menu was: its tools are gone, and this is why.
+ * The words every archived thing here says, with Restore beside them.
+ */
+export const archivedWords = (list: "designs" | "whiteboards"): string =>
+	list === "designs" ? "This design is archived." : "This whiteboard is archived."
 
 export const FileMenu = Html.component({
 	name: "FileMenu",
@@ -81,7 +85,7 @@ export const FileMenu = Html.component({
 		id: Schema.String,
 		title: Schema.String,
 		archived: Schema.Boolean,
-		/** which list the file is one of: where the page goes once it is archived */
+		/** which list the file is one of: what its page calls it once it is archived */
 		list: Schema.Literals(["designs", "whiteboards"]),
 		/** the page's ways to save what it shows, under the name: a picture, its HTML */
 		exports: Schema.optional(Schema.Array(FileExport)),
@@ -111,20 +115,16 @@ export const FileMenu = Html.component({
 						: value === "archive"
 							? $.set($.model).run(
 									EditDoc.make({ id: $.props.id, field: "archived", was: false, to: true }).pipe(
-										Command.match({
-											onSuccess: () => FileMenuMessage.Went(),
-											onFailure: (failure) =>
-												FileMenuMessage.Settled({ reason: failureText(failure) }),
-										}),
+										// SEEN: the page left for its list, with no word of what had happened and
+										// no way back. The person stays: the page says it is archived, with Restore
+										settled,
 									),
 								)
-							: value === "restore"
-								? $.set($.model).run(
-										EditDoc.make({ id: $.props.id, field: "archived", was: true, to: false }).pipe(
-											settled,
-										),
-									)
-								: $.model,
+							: $.model,
+			ClickedRestore: () =>
+				$.set($.model).run(
+					EditDoc.make({ id: $.props.id, field: "archived", was: true, to: false }).pipe(settled),
+				),
 			Named: ({ name }) => {
 				const naming = $.model.naming
 				if (naming._tag !== "Typing") {
@@ -153,13 +153,6 @@ export const FileMenu = Html.component({
 							ToastProvider,
 							showToast({ id: "file:refused", title: reason, variant: "danger" }),
 						),
-			Went: () =>
-				$.set($.model).run(
-					Router.push(
-						AppRoute,
-						$.props.list === "designs" ? AppRoute.Designs() : AppRoute.Whiteboards(),
-					).pipe(Command.as(FileMenuMessage.Settled({ reason: null }))),
-				),
 		})
 	},
 	view: (h, model) =>
@@ -179,35 +172,34 @@ export const FileMenu = Html.component({
 								: undefined,
 					),
 			Menu: () =>
-				h.span.attrs(sx(styles.withWord)).children(
-					// an archived file can be looked at and not changed: said, since its tools are
-					// just gone and the only other word of it is inside the menu
-					h.props.archived && h.span.key("archived").attrs(sx(styles.word)).children(ARCHIVED),
-					Menu(h, {
-						key: "file",
-						props: {
-							label: "File",
-							emphasis: "ghost",
-							size: "sm",
-							align: "end",
-							entries: h.props.archived
-								? [
-										{
-											_tag: "Item" as const,
-											value: "restore",
-											label: "Bring back from the archive",
-										},
-									]
-								: [
-										{ _tag: "Item" as const, value: "rename", label: "Rename" },
-										{ _tag: "Separator" as const },
-										...exportsOf(h.props).map((each) => ({ _tag: "Item" as const, ...each })),
-										...(exportsOf(h.props).length > 0 ? [{ _tag: "Separator" as const }] : []),
-										{ _tag: "Item" as const, value: "archive", label: "Archive" },
-									],
-						},
-						onEmit: only({ RequestedPick: ({ value }) => FileMenuMessage.Picked({ value }) }),
-					}),
-				),
+				// an archived file can be looked at and not changed: said, with the one thing left to
+				// do to it, as every archived thing here says it
+				h.props.archived
+					? h.span
+							.attrs({ role: "status", ...sx(styles.withWord) })
+							.children(
+								h.span.key("archived").attrs(sx(styles.word)).children(archivedWords(h.props.list)),
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.key("restore")
+									.on("click", FileMenuMessage.ClickedRestore())
+									.children("Restore"),
+							)
+					: Menu(h, {
+							key: "file",
+							props: {
+								label: "File",
+								emphasis: "ghost",
+								size: "sm",
+								align: "end",
+								entries: [
+									{ _tag: "Item" as const, value: "rename", label: "Rename" },
+									{ _tag: "Separator" as const },
+									...exportsOf(h.props).map((each) => ({ _tag: "Item" as const, ...each })),
+									...(exportsOf(h.props).length > 0 ? [{ _tag: "Separator" as const }] : []),
+									{ _tag: "Item" as const, value: "archive", label: "Archive" },
+								],
+							},
+							onEmit: only({ RequestedPick: ({ value }) => FileMenuMessage.Picked({ value }) }),
+						}),
 		}),
 })

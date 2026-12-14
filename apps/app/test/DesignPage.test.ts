@@ -3123,10 +3123,15 @@ describe("a design file's page", () => {
 			assert.strictEqual(board.docs.get("f")?.title, "Launch page")
 			yield* page.click(HtmlLocator.role("button", { name: "File" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive" }))
-			// an archived design is only looked at: its tools are gone
+			// an archived design is only looked at: its tools are gone, the page says why and
+			// offers the way back
 			yield* page.expect(HtmlLocator.role("toolbar", { name: "Tools" })).toBeAbsent()
+			assert.strictEqual(board.docs.get("f")?.archived, true)
+			yield* page.expect(Locator.text("This design is archived.")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "File" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		assert.strictEqual(board.docs.get("f")?.archived, true)
+		assert.strictEqual(board.docs.get("f")?.archived, false)
 	})
 
 	// A shape is a frame, but a bare one: with it selected a new shape goes beside it, not in it.

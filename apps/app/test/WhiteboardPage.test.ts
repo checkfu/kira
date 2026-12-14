@@ -5,7 +5,7 @@ import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { ARCHIVED } from "../src/design/FileMenu.ts"
+import { archivedWords } from "../src/design/FileMenu.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -123,15 +123,15 @@ describe("a whiteboard's page", () => {
 	// SEEN by touch: a shape locked from its look sheet could not be picked again, so nothing
 	// offered to unlock it. Undo was the only way back, and not after leaving the board.
 	// SEEN: an archived board's tools were just gone and nothing said why
-	it("says a whiteboard is archived, beside its File menu", async () => {
+	it("says a whiteboard is archived, where its File menu was", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
 			const open = yield* HtmlPlay.make(File, {})
 			yield* open.expect(HtmlLocator.role("button", { name: "File" })).toExist()
-			yield* open.expect(Locator.text(ARCHIVED)).toBeAbsent()
+			yield* open.expect(Locator.text(archivedWords("whiteboards"))).toBeAbsent()
 			board.docs.edit("w", "archived", false, true, person(BEA, 30), "arch")
 			const page = yield* HtmlPlay.make(File, {})
-			yield* page.expect(Locator.text(ARCHIVED)).toExist()
+			yield* page.expect(Locator.text(archivedWords("whiteboards"))).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -262,7 +262,8 @@ describe("a whiteboard's page", () => {
 		assert.strictEqual(board.docs.get("w")?.title, "Launch sketch")
 	})
 
-	it("is archived from its own page, and leaves the list", async () => {
+	// SEEN: archiving threw the person to the app's first page, with no word and no way back
+	it("is archived from its own page and stays there, with Restore", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
@@ -276,8 +277,12 @@ describe("a whiteboard's page", () => {
 					),
 				)
 				.toBeAbsent()
+			assert.strictEqual(board.docs.get("w")?.archived, true)
+			yield* page.expect(Locator.text(archivedWords("whiteboards"))).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
+			yield* page.expect(HtmlLocator.role("button", { name: "File" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		assert.strictEqual(board.docs.get("w")?.archived, true)
+		assert.strictEqual(board.docs.get("w")?.archived, false)
 	})
 
 	it("shows what someone else drew when the workspace nudges it, before any pulse", async () => {
