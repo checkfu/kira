@@ -73,6 +73,8 @@ export const AppRoute = Route.union(
 		}),
 		AutomationRuns: Route.make("/automations/runs"),
 		AutomationNew: Route.make("/automations/new"),
+		/** A new automation, begun as a copy of this one's newest draft. */
+		AutomationCopy: Route.make("/automations/copy/:id", { params: { id: Schema.String } }),
 		Automation: Route.make("/automation/:id", { params: { id: Schema.String } }),
 		Designs: Route.make("/designs"),
 		Design: Route.make("/design/:id", { params: { id: Schema.String } }),
@@ -228,6 +230,8 @@ export const automationsOnHref = () =>
 	AppRoute.print(AppRoute.Automations({ search: { state: "on" } }))
 export const automationRunsHref = () => AppRoute.print(AppRoute.AutomationRuns())
 export const automationNewHref = () => AppRoute.print(AppRoute.AutomationNew())
+export const automationCopyHref = (id: string) =>
+	AppRoute.print(AppRoute.AutomationCopy({ params: { id } }))
 export const automationHref = (id: string) =>
 	AppRoute.print(AppRoute.Automation({ params: { id } }))
 export const errorHref = (id: string) => AppRoute.print(AppRoute.Error({ params: { id } }))
