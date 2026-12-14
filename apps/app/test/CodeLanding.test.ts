@@ -72,10 +72,11 @@ const ROWS = {
 		words: /^Its project has no repository, so there is no branch for this work to land on\./u,
 		ask: "None",
 	},
+	// no project: there is no project's page to give a repository on, so nothing is said
 	"on the host, work and no project": {
 		facts: { session: hosted, project: null, changed: 2, pulls: [] },
 		tag: "NoRepository",
-		words: /^Its project has no repository/u,
+		words: null,
 		ask: "None",
 	},
 	"on the host, work, a repository and no vault": {

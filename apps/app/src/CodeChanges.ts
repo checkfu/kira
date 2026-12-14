@@ -118,3 +118,24 @@ export const changesOf = (
 		cut,
 	}
 }
+
+/**
+ * The turn in which a session's agent first changed a file, by the id of the message that began
+ * it; null while it has changed none. A call that failed, was denied, or still waits changed nothing.
+ */
+export const firstChangedIn = (events: ReadonlyArray<CodeEvent>): string | null => {
+	const stateOf = callStates(events)
+	let turn: string | null = null
+	for (const event of events) {
+		if (event.type === "user.message") {
+			turn = event.id
+		} else if (
+			event.change !== undefined &&
+			event.change !== null &&
+			!changedNothing(stateOf(event))
+		) {
+			return turn
+		}
+	}
+	return null
+}
