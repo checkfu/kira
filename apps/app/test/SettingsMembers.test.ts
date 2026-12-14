@@ -102,9 +102,7 @@ describe("settings: members", () => {
 				.expect(Locator.text(INVITE_NEXT))
 				.toHaveCount(1)
 				.click(HtmlLocator.role("button", { name: "Copy invite link" }))
-				.expectExact(
-					CopyText.make({ text: "/", title: "Invite link copied", here: true }).pipe(asked),
-				)
+				.expectExact(CopyText.make({ text: "/", title: "Invite link copied", here: true }))
 				.resolve(CopyText, CopySettled.make({ title: "Invite link copied", copied: true }))
 				.sent(
 					ToastProvider,
