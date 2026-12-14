@@ -181,7 +181,7 @@ export const Watches = Html.component({
 				open: model.removing !== null,
 				title: `Remove the watch for "${watches.find((watch) => watch.id === model.removing)?.phrase ?? ""}"?`,
 				description:
-					"It stops for good: a message that says it won't start anything again. The chats it started stay.",
+					"It stops for good: a message with those words won't start a chat again. The chats it started stay.",
 				confirmLabel: "Remove watch",
 				onCancel: WatchesMessage.CanceledRemove(),
 				onConfirm: WatchesMessage.ConfirmedRemove(),

@@ -82,6 +82,13 @@ describe("a bot's watches on its page", () => {
 						.click(HtmlLocator.role("button", { name: 'Remove the watch for "outage"' }))
 						.expect(question)
 						.toExist()
+						// says what ends, in words about the watch and not about "it"
+						.expect(
+							Locator.text(
+								"It stops for good: a message with those words won't start a chat again. The chats it started stay.",
+							),
+						)
+						.toExist()
 						.click(HtmlLocator.role("button", { name: "Remove watch" }))
 						.expectExact(RemoveBotWatch.make({ id: WATCH }).pipe(asked))
 						.resolve(RemoveBotWatch, undefined)
