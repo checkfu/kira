@@ -9,9 +9,9 @@ import { CreateAutomation, EditAutomation, failureText, HostedBots, StartBotChat
 import { AppRoute, botChatHref, botsYoursHref } from "./routes.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
-import { Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
+import { FormField, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // An automation written in plain words: the person says what it should do, and one of their own
 // bots that live in Kira drafts it in a chat, saving the draft through the door as any bot does.
@@ -20,7 +20,6 @@ import { color, font, space, weight } from "./ui/uicontext/components/tokens.sty
 
 const styles = stylex.create({
 	section: { display: "flex", flexDirection: "column", gap: space.sm },
-	heading: { margin: 0, fontSize: font.sm, fontWeight: weight.semibold },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	row: { display: "flex", alignItems: "center", gap: space.sm },
 	link: { color: color.fg },
@@ -225,18 +224,8 @@ export const PlainWordsDraft = Html.component({
 		const failed = failureOf(model.asked)
 		const bots = draftingBots(Option.getOrElse(AsyncResult.value(h.queries.bots), () => []))
 		const bot = bots.find((each) => each.id === model.bot) ?? bots[0]
-		return h.section.attrs({ "aria-labelledby": "plain-words", ...sx(styles.section) }).children(
-			h.h2.attrs({ id: "plain-words", ...sx(styles.heading) }).children("Write it in plain words"),
-			model.chat !== null &&
-				h.p
-					.attrs(sx(styles.note))
-					.children(
-						draftingWords(bot?.name ?? "Your bot", model.from ?? h.props.was, h.props.was),
-						h.a
-							.attrs({ href: botChatHref(model.chat), ...sx(styles.link) })
-							.children("Open the chat"),
-					),
-			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+		// the heading names its field; with no bot to draft it there is no field, so no heading either
+		return h.section.attrs(sx(styles.section)).children(
 			bots.length === 0
 				? h.p
 						.attrs(sx(styles.note))
@@ -245,16 +234,18 @@ export const PlainWordsDraft = Html.component({
 							h.a.attrs({ href: botsYoursHref(), ...sx(styles.link) }).children("Bots"),
 							".",
 						)
-				: h.div.attrs(sx(styles.section)).children(
-						Textarea(h)
-							.attrs({
-								"aria-label": "What it should do",
-								rows: "4",
-								placeholder:
-									"Every weekday at 9, post yesterday's new issues to the team's channel.",
-								value: model.words,
-							})
-							.on("input", ({ value }) => PlainWordsMessage.Typed({ value })),
+				: [
+						FormField(h, { id: "plain-words", label: "Write it in plain words" }, (attrs) =>
+							Textarea(h)
+								.attrs({
+									...attrs,
+									rows: "4",
+									placeholder:
+										"Every weekday at 9, post yesterday's new issues to the team's channel.",
+								})
+								.value(model.words)
+								.on("input", ({ value }) => PlainWordsMessage.Typed({ value })),
+						),
 						h.div.attrs(sx(styles.row)).children(
 							bots.length > 1 &&
 								Select(h, { size: "sm" })
@@ -275,7 +266,17 @@ export const PlainWordsDraft = Html.component({
 								.on("click", PlainWordsMessage.Clicked())
 								.children(`Draft it with ${bot?.name ?? "your bot"}`),
 						),
+					],
+			model.chat !== null &&
+				h.p
+					.attrs(sx(styles.note))
+					.children(
+						draftingWords(bot?.name ?? "Your bot", model.from ?? h.props.was, h.props.was),
+						h.a
+							.attrs({ href: botChatHref(model.chat), ...sx(styles.link) })
+							.children("Open the chat"),
 					),
+			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 		)
 	},
 })
