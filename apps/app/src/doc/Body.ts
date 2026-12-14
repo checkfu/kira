@@ -1,5 +1,5 @@
 import { Command, Router, Subscription, UiSchema } from "effect/ui"
-import { Html, HtmlSubscription } from "effect/ui/html"
+import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -35,6 +35,7 @@ import { CopyButton } from "../ui/uicontext/components/CopyButton.ts"
 import { StarButton } from "../Stars.ts"
 import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
+import { OpenedByKey } from "./OpenedByKey.ts"
 import { Caret, drawnCarets, pointed, present } from "./Carets.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { NameFirst, record, recordActions, recordButton, RecordLayout } from "../RecordPage.ts"
@@ -194,6 +195,9 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	/** what was typed after `@`: the issues it names are offered with the people and docs */
 	QueriedMention: { query: Schema.String },
 	SaveDue: {},
+	/** whether this opening came from Enter in the docs list */
+	Opened: { byKey: Schema.Boolean },
+	TitleFocused: {},
 	LeftEditor: {},
 	Leaving: { attempt: Router.Attempt },
 	/** the untouched doc was removed on the way out, or kept: the move goes on */
@@ -294,6 +298,16 @@ const untouched = (
 	model.stored.length === 0 &&
 	(model.title ?? props.title) === UNTITLED &&
 	toMarkdown(writtenMentions(model.blocks)).trim() === ""
+
+const TitleField = Html.ref("DocBody.title", "textarea")
+
+/** Asks, once as the page starts, whether this doc was opened with Enter from the docs list. */
+const AskOpened = Command.make("DocBody.AskOpened", { args: { id: Schema.String } }, ({ id }) =>
+	Effect.gen(function* () {
+		const opened = yield* OpenedByKey
+		return DocBodyMessage.Opened({ byKey: opened.take(id) })
+	}),
+)
 
 export const DocBody = Html.component({
 	name: "DocBody",
@@ -415,34 +429,35 @@ export const DocBody = Html.component({
 		},
 	},
 }).make({
-	init: ($) => ({
-		blocks: readMentions(fromMarkdown($.props.text)),
-		mentionQuery: "",
-		held: null,
-		owners: {},
-		agreed: {},
-		known: [$.props.body],
-		asked: 0,
-		met: false,
-		sync: CLEAN,
-		tick: 0,
-		wait: SAVE_AFTER,
-		stopped: false,
-		leaving: null,
-		error: null,
-		title: null,
-		titleSent: null,
-		spot: null,
-		comment: null,
-		clash: {},
-		letGo: null,
-		commenting: false,
-		stored: [],
-		card: null,
-		here: [],
-		leave: "alone",
-		carets: [],
-	}),
+	init: ($) =>
+		$.set({
+			blocks: readMentions(fromMarkdown($.props.text)),
+			mentionQuery: "",
+			held: null,
+			owners: {},
+			agreed: {},
+			known: [$.props.body],
+			asked: 0,
+			met: false,
+			sync: CLEAN,
+			tick: 0,
+			wait: SAVE_AFTER,
+			stopped: false,
+			leaving: null,
+			error: null,
+			title: null,
+			titleSent: null,
+			spot: null,
+			comment: null,
+			clash: {},
+			letGo: null,
+			commenting: false,
+			stored: [],
+			card: null,
+			here: [],
+			leave: "alone",
+			carets: [],
+		}).run(AskOpened.make({ id: $.props.id })),
 	subscriptions: ($) => {
 		const sync = $.model.sync
 		const typed = unsent(sync)
@@ -673,6 +688,10 @@ export const DocBody = Html.component({
 							tick: (tick) => tick + 1,
 						}),
 			SaveDue: () => save(),
+			// opened with Enter from the docs list: the caret goes to the title, as on a new doc
+			Opened: ({ byKey }) =>
+				byKey ? $.run(HtmlCommand.focus(TitleField, () => DocBodyMessage.TitleFocused())) : $.model,
+			TitleFocused: () => $.model,
 			LeftEditor: () => save(),
 			ChoseWords: ({ range }) => {
 				const spot = spotOf($.model.blocks, range)
@@ -1047,6 +1066,7 @@ export const DocBody = Html.component({
 		const clashing = Object.keys(model.clash).length > 0
 		const body = [
 			h.textarea
+				.ref(TitleField)
 				.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
 				.onMount(NameFirst({ unnamed: unnamed(props) }))
 				.value(model.title ?? props.title)
