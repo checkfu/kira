@@ -185,11 +185,9 @@ describe("channels", () => {
 			)
 		post("m1", "Shipping today", ada(11))
 		post("m2", "Who has the release notes?", bob(12))
-		// nobody replied: a thread Ada started is hers, with nothing new
-		assert.deepStrictEqual(
-			made.channels.threads(ADA).map((each) => [each.top, each.replies, each.unread]),
-			[["m1", 0, 0]],
-		)
+		// nobody replied: a plain message is no thread, so neither is listed yet
+		assert.deepStrictEqual(made.channels.threads(ADA), [])
+		assert.deepStrictEqual(made.channels.threads(BOB), [])
 		post("r1", "Nice", bob(13), "m1")
 		post("r2", "Me", ada(14), "m2")
 		post("r3", "Thanks", cat(15), "m1")

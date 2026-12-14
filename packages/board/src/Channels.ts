@@ -532,7 +532,7 @@ export const makeChannels = (sql: Sql, records: Records) => {
 		/**
 		 * The channel threads a person follows (started, replied to or followed), latest talk
 		 * first: each with its replies and how many are new to them. Only live channels and
-		 * threads whose first message stands. With no read mark, what came before they joined
+		 * threads whose first message stands; a message nobody has replied to is no thread yet. With no read mark, what came before they joined
 		 * is not news.
 		 */
 		threads: (person: string): ReadonlyArray<ThreadMine> =>
@@ -556,6 +556,7 @@ export const makeChannels = (sql: Sql, records: Records) => {
 					AND top.parent IS NULL AND top.archived = 0
 				JOIN channels ON channels.id = top.home AND channels.archived = 0
 				WHERE follows.person = ?1 AND follows.subject_type = 'message' AND follows.following = 1
+					AND EXISTS (SELECT 1 FROM messages AS reply WHERE reply.parent = top.id AND reply.archived = 0)
 					AND ${readable.channel("channels", "?1")}
 				ORDER BY lastAt DESC, top.id
 				LIMIT ${THREADS_LISTED}`,
