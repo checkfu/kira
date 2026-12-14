@@ -30,13 +30,13 @@ import {
 import type { Failure } from "../kira/Client.ts"
 import { keptAs } from "../Drafts.ts"
 import {
-	discardedUndo,
+	CLEAN,
 	Kept,
 	KEPT,
 	leaveAsked,
 	Leaving,
-	notSavedYet,
 	STAYING,
+	submitRow,
 	typedWords,
 	UnsavedText,
 	unsavedGuard,
@@ -146,6 +146,8 @@ const styles = stylex.create({
 		lineHeight: 1.5,
 	},
 	actions: { display: "flex", justifyContent: "flex-end", gap: 8, marginBlockStart: 8 },
+	// a form's row under what it holds: as far below as a row of actions
+	below: { marginBlockStart: 8 },
 	composer: { marginBlockStart: 8 },
 	// the same room above as below: not pressed against the line of what was used
 	find: { marginBlockStart: 8, marginBlockEnd: 8 },
@@ -397,9 +399,12 @@ export const BotHome = Html.component({
 							: KEPT,
 				})
 			},
+			// the box opens again with them, and takes the caret
 			UndidDiscard: () =>
 				$.model.letGo._tag === "Discarded"
-					? $.evolve({ mode: withDraft(mode, $.model.letGo.text), letGo: KEPT })
+					? $.evolve({ mode: withDraft(mode, $.model.letGo.text), letGo: KEPT }).run(
+							HtmlCommand.Focus.make({ ref: InstructionsField }).pipe(Command.asNoop),
+						)
 					: $.model,
 			ClickedSave: () => {
 				const draft = draftOf(mode)
@@ -725,13 +730,18 @@ export const BotHome = Html.component({
 											? "Nothing yet: it helps however you ask."
 											: bot.instructions,
 									),
+								// Change opens the box in the row its Save stands in, Save where Change was
 								!teammate &&
-									h.div.attrs(sx(styles.actions)).children(
-										discardedUndo(h, model.letGo, BotMessage.UndidDiscard()),
-										Button(h, { size: "sm", emphasis: "ghost" })
+									submitRow(h, {
+										submit: Button(h, { size: "sm", emphasis: "ghost" })
 											.on("click", BotMessage.ClickedEdit({ instructions: bot.instructions }))
 											.children("Change"),
-									),
+										unsaved: CLEAN,
+										letGo: model.letGo,
+										discard: null,
+										undo: BotMessage.UndidDiscard(),
+										style: styles.below,
+									}),
 							]
 						: [
 								FormField(h, { id: "bot-instructions", label: "Instructions" }, (attrs) =>
@@ -741,13 +751,20 @@ export const BotHome = Html.component({
 										.value(draft)
 										.on("input", ({ value }) => BotMessage.TypedInstructions({ value })),
 								),
-								h.div.attrs(sx(styles.actions)).children(
-									Button(h, { size: "sm", emphasis: "ghost" })
+								submitRow(h, {
+									submit: Button(h, { size: "sm" })
+										.on("click", BotMessage.ClickedSave())
+										.children("Save"),
+									unsaved,
+									letGo: model.letGo,
+									// its Cancel lets the words go, said Discard once they changed
+									discard: null,
+									undo: BotMessage.UndidDiscard(),
+									after: Button(h, { size: "sm", emphasis: "ghost" })
 										.on("click", BotMessage.CanceledEdit())
 										.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel"),
-									notSavedYet(h, unsaved),
-									Button(h, { size: "sm" }).on("click", BotMessage.ClickedSave()).children("Save"),
-								),
+									style: styles.below,
+								}),
 							],
 				),
 				// the host's models, once it has listed more than one: a change is heard by the host as

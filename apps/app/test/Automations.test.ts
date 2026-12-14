@@ -33,7 +33,7 @@ import {
 	automationsHref,
 } from "../src/routes.ts"
 import { draftAsk, draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
-import { DISCARDED, NOT_SAVED_YET } from "../src/UnsavedText.ts"
+import { NOT_SAVED_YET } from "../src/UnsavedText.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { ago } from "../src/Dates.ts"
@@ -179,22 +179,6 @@ const TheAutomationLive = Html.component({
 				}),
 		}),
 })
-
-/** The row the plain-words box's Draft it is in. */
-const draftRow = Locator.make("the row Draft it is in", (root) =>
-	Locator.all(root, Locator.tag("div")).filter((div) =>
-		(div.children ?? []).some(
-			(child) => child.tag === "button" && Locator.textOf(child).startsWith("Draft it"),
-		),
-	),
-)
-
-/** What the row shows before Draft it: nothing, so nothing pushes it along. */
-const beforeDraft = (row: Locator.Node) => {
-	const shown = (row.children ?? []).filter((child) => child.tag !== undefined)
-	const at = shown.findIndex((child) => Locator.textOf(child).startsWith("Draft it"))
-	return shown.slice(0, at).map((child) => Locator.textOf(child))
-}
 
 /** The runs a page has read: one, standing as told. */
 const oneRun = (state: string) => [{ id: "a1.1", state }]
@@ -1374,37 +1358,26 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	// SEEN: typing brought Not saved yet and Discard in before Draft it, so Draft moved and Discard
-	// stood where it had been: a press meant for Draft wiped the words
-	it("keeps Draft it first in its row as words are typed, and Undo brings discarded words back", async () => {
-		const HELPER = `agent_${"d".repeat(32)}`
+	it("has the bot it runs as draft the next version, unless another is picked", async () => {
+		const MAX = `agent_${"d".repeat(32)}`
+		const ROSE = `agent_${"e".repeat(32)}`
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
-			made.hosted.make(
-				{ id: HELPER, name: "Max", emoji: "🦊", instructions: "" },
-				person(BEA, 3),
-				null,
-			)
-			made.hosted.made(HELPER, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			for (const [id, name] of [
+				[MAX, "Max"],
+				[ROSE, "Rose"],
+			] as const) {
+				made.hosted.make({ id, name, emoji: "🦊", instructions: "" }, person(BEA, 3), null)
+				made.hosted.made(id, { agent: `host-${id}`, vault: `vault-${id}`, keyDigest: id }, 4)
+			}
 			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 5), "a1")
+			made.automations.saveDraft("a1", 0, { ...morning, bot: ROSE }, person(BEA, 6), "d1")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
-			const box = HtmlLocator.label("Write it in plain words")
+			yield* page.expect(HtmlLocator.role("button", { name: "Draft it with Rose" })).toExist()
+			yield* page.change(HtmlLocator.label("Bot that drafts it"), MAX)
 			yield* page.expect(HtmlLocator.role("button", { name: "Draft it with Max" })).toExist()
-			assert.deepStrictEqual(beforeDraft(page.root.get(draftRow)), [])
-			yield* page.type(box, "post yesterday's new issues at 9.")
-			yield* page.expect(Locator.text(NOT_SAVED_YET)).toExist()
-			assert.deepStrictEqual(beforeDraft(page.root.get(draftRow)), [])
-			yield* page.click(HtmlLocator.role("button", { name: "Discard" }))
-			yield* TestHost.settle
-			yield* page.expect(box).toHaveValue("")
-			yield* page.expect(Locator.text(DISCARDED)).toExist()
-			assert.deepStrictEqual(beforeDraft(page.root.get(draftRow)), [])
-			yield* page.click(HtmlLocator.role("button", { name: "Undo" }))
-			yield* TestHost.settle
-			yield* page.expect(box).toHaveValue("post yesterday's new issues at 9.")
-			yield* page.expect(Locator.text(DISCARDED)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

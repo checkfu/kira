@@ -14,14 +14,13 @@ import {
 	settledAs,
 } from "../Kira.ts"
 import {
-	discardedUndo,
 	Kept,
 	KEPT,
 	leaveAsked,
 	Leaving,
-	notSavedYet,
 	SENT,
 	STAYING,
+	submitRow,
 	typedWords,
 	UnsavedText,
 	unsavedGuard,
@@ -104,7 +103,6 @@ const styles = stylex.create({
 	},
 	buttons: { display: "flex", alignItems: "center", flexShrink: 0 },
 	form: { display: "flex", flexDirection: "column", gap: 8, marginBlockStart: 12 },
-	actions: { display: "flex", justifyContent: "flex-end" },
 	said: { marginBlock: 0, marginBlockEnd: 12 },
 })
 
@@ -289,9 +287,9 @@ export const Watches = Html.component({
 							.value(model.prompt)
 							.on("input", ({ value }) => WatchesMessage.TypedPrompt({ value })),
 					),
-					h.div.attrs(sx(styles.actions)).children(
+					submitRow(h, {
 						// what to do, typed and not set: kept for a reload, asked about before leaving
-						UnsavedText(h, {
+						before: UnsavedText(h, {
 							key: `unsaved:watch:${h.props.bot}`,
 							props: {
 								draftKey: unsavedKey(h.queries.me, `watch-prompt:${h.props.bot}`),
@@ -305,16 +303,14 @@ export const Watches = Html.component({
 								Left: () => WatchesMessage.Left(),
 							},
 						}),
-						unsaved._tag === "Dirty"
-							? Button(h, { size: "sm", emphasis: "ghost" })
-									.on("click", WatchesMessage.DiscardedPrompt())
-									.children("Discard")
-							: discardedUndo(h, model.letGo, WatchesMessage.UndidDiscard()),
-						notSavedYet(h, unsaved),
-						Button(h, { size: "sm" })
+						submit: Button(h, { size: "sm" })
 							.attrs({ type: "submit", disabled: !ready || isBusy(model.asked) ? "" : undefined })
 							.children(isBusy(model.asked) ? "Setting…" : "Set watch"),
-					),
+						unsaved,
+						letGo: model.letGo,
+						discard: WatchesMessage.DiscardedPrompt(),
+						undo: WatchesMessage.UndidDiscard(),
+					}),
 				),
 		)
 	},

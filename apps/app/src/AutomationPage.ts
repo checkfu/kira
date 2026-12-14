@@ -1692,7 +1692,12 @@ export const AutomationPage = Html.component({
 										writes &&
 											PlainWordsDraft(h, {
 												key: "plain-words",
-												props: { id: automation.id, title: automation.title, was: latest.number },
+												props: {
+													id: automation.id,
+													title: automation.title,
+													was: latest.number,
+													runsAs: latest.definition.bot,
+												},
 											}),
 										live?.definition.trigger.kind === "webhook" &&
 											h.section.attrs(sx(styles.section)).children(

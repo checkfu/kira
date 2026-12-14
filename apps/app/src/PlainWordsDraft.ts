@@ -14,14 +14,13 @@ import {
 	StartBotChat,
 } from "./Kira.ts"
 import {
-	discardedUndo,
 	Kept,
 	KEPT,
 	leaveAsked,
 	Leaving,
-	notSavedYet,
 	SENT,
 	STAYING,
+	submitRow,
 	typedWords,
 	UnsavedText,
 	unsavedGuard,
@@ -43,7 +42,6 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 const styles = stylex.create({
 	section: { display: "flex", flexDirection: "column", gap: space.sm },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
-	row: { display: "flex", alignItems: "center", gap: space.sm },
 	link: { color: color.fg },
 })
 
@@ -91,6 +89,16 @@ export const draftAsk = (automation: {
 export const draftingBots = (bots: ReadonlyArray<HostedBot>) =>
 	bots.filter((bot) => bot.state === "ready" && bot.mayWrite && !bot.paused)
 
+/**
+ * The bot that drafts it: the one picked; else the one the automation runs as, when it can draft;
+ * else the first. Nothing keeps a person's last pick from one page to the next.
+ */
+const draftingBot = (
+	bots: ReadonlyArray<HostedBot>,
+	picked: string | null,
+	runsAs: string | null | undefined,
+) => bots.find((each) => each.id === picked) ?? bots.find((each) => each.id === runsAs) ?? bots[0]
+
 /** What Discard let go of, until it is typed over, asked, or brought back with Undo. */
 const LetGo = Schema.Union([Kept, Schema.TaggedStruct("Discarded", { text: Schema.String })])
 
@@ -128,7 +136,13 @@ const unsavedHere = (model: {
 export const PlainWordsDraft = Html.component({
 	name: "PlainWordsDraft",
 	/** `id` is null for one not made yet: asking a bot to draft it makes it, named from the words */
-	props: Schema.Struct({ id: Schema.NullOr(Schema.String), title: Schema.String, was: Schema.Int }),
+	props: Schema.Struct({
+		id: Schema.NullOr(Schema.String),
+		title: Schema.String,
+		was: Schema.Int,
+		/** the bot its newest version runs as: the one that drafts the next, unless another is picked */
+		runsAs: Schema.optional(Schema.NullOr(Schema.String)),
+	}),
 	model: Schema.Struct({
 		words: Schema.String,
 		/** the bot picked; null for the first one */
@@ -179,8 +193,11 @@ export const PlainWordsDraft = Html.component({
 	update: ($, message) => {
 		/** Asks the bot to draft one just made here, from the words, as its first version. */
 		const draftNew = (id: string) => {
-			const bots = draftingBots(Option.getOrElse(AsyncResult.value($.queries.bots), () => []))
-			const bot = bots.find((each) => each.id === $.model.bot) ?? bots[0]
+			const bot = draftingBot(
+				draftingBots(Option.getOrElse(AsyncResult.value($.queries.bots), () => [])),
+				$.model.bot,
+				$.props.runsAs,
+			)
 			if (bot === undefined) {
 				return $.evolve({ asked: ended("No bot can draft it now."), made: id })
 			}
@@ -211,8 +228,11 @@ export const PlainWordsDraft = Html.component({
 					: $.model,
 			Picked: ({ bot }) => $.evolve({ bot }),
 			Clicked: () => {
-				const bots = draftingBots(Option.getOrElse(AsyncResult.value($.queries.bots), () => []))
-				const bot = bots.find((each) => each.id === $.model.bot) ?? bots[0]
+				const bot = draftingBot(
+					draftingBots(Option.getOrElse(AsyncResult.value($.queries.bots), () => [])),
+					$.model.bot,
+					$.props.runsAs,
+				)
 				if (bot === undefined || $.model.words.trim() === "" || isBusy($.model.asked)) {
 					return $.model
 				}
@@ -307,7 +327,7 @@ export const PlainWordsDraft = Html.component({
 		const failed = failureOf(model.asked)
 		const unsaved = unsavedHere(model)
 		const bots = draftingBots(Option.getOrElse(AsyncResult.value(h.queries.bots), () => []))
-		const bot = bots.find((each) => each.id === model.bot) ?? bots[0]
+		const bot = draftingBot(bots, model.bot, h.props.runsAs)
 		// the heading names its field; with no bot to draft it there is no field, so no heading either
 		return h.section.attrs(sx(styles.section)).children(
 			bots.length === 0
@@ -330,23 +350,40 @@ export const PlainWordsDraft = Html.component({
 								.value(model.words)
 								.on("input", ({ value }) => PlainWordsMessage.Typed({ value })),
 						),
-						h.div.attrs(sx(styles.row)).children(
-							bots.length > 1 &&
-								Select(h, { size: "sm" })
-									.attrs({ "aria-label": "Bot that drafts it" })
-									.on("change", ({ value }) => PlainWordsMessage.Picked({ bot: value }))
-									.children(
-										bots.map((each) =>
-											h.option
-												.key(each.id)
-												.attrs({ value: each.id, selected: each.id === bot?.id ? "" : undefined })
-												.children(each.name),
+						// the one row every form's submit stands in: Draft it first, and nothing typing
+						// brings (Not saved yet, Discard) comes before it
+						submitRow(h, {
+							before: [
+								bots.length > 1 &&
+									Select(h, { size: "sm" })
+										.attrs({ "aria-label": "Bot that drafts it" })
+										.on("change", ({ value }) => PlainWordsMessage.Picked({ bot: value }))
+										.children(
+											bots.map((each) =>
+												h.option
+													.key(each.id)
+													.attrs({ value: each.id, selected: each.id === bot?.id ? "" : undefined })
+													.children(each.name),
+											),
 										),
-									),
-							// first in its row, so nothing the words bring (Not saved yet, Discard) moves it from
-							// under the pointer: once Discard showed where it had been. While the ask is on its
-							// way it says so, in its place; another press sends nothing
-							Button(h, { size: "sm" })
+								// typed and not asked of a bot: kept for a reload, asked about before leaving
+								UnsavedText(h, {
+									key: "unsaved:plain-words",
+									props: {
+										draftKey: unsavedKey(h.queries.me, `plain-words:${h.props.id ?? "new"}`),
+										saved: model.drafted ?? "",
+										typed: model.words,
+										leaving: model.leaving,
+									},
+									onEmit: {
+										Restored: ({ text }) => PlainWordsMessage.Restored({ text }),
+										KeptEditing: () => PlainWordsMessage.KeptEditing(),
+										Left: () => PlainWordsMessage.Left(),
+									},
+								}),
+							],
+							// while the ask is on its way it says so, in its place; another press sends nothing
+							submit: Button(h, { size: "sm" })
 								.attrs({
 									disabled: !isBusy(model.asked) && model.words.trim() === "" ? "" : undefined,
 									"aria-busy": isBusy(model.asked) ? "true" : undefined,
@@ -360,28 +397,11 @@ export const PlainWordsDraft = Html.component({
 										`Asking ${bot?.name ?? "your bot"}…`,
 									),
 								),
-							// typed and not asked of a bot: kept for a reload, asked about before leaving
-							UnsavedText(h, {
-								key: "unsaved:plain-words",
-								props: {
-									draftKey: unsavedKey(h.queries.me, `plain-words:${h.props.id ?? "new"}`),
-									saved: model.drafted ?? "",
-									typed: model.words,
-									leaving: model.leaving,
-								},
-								onEmit: {
-									Restored: ({ text }) => PlainWordsMessage.Restored({ text }),
-									KeptEditing: () => PlainWordsMessage.KeptEditing(),
-									Left: () => PlainWordsMessage.Left(),
-								},
-							}),
-							notSavedYet(h, unsaved),
-							unsaved._tag === "Dirty"
-								? Button(h, { size: "sm", emphasis: "ghost" })
-										.on("click", PlainWordsMessage.Discarded())
-										.children("Discard")
-								: discardedUndo(h, model.letGo, PlainWordsMessage.Undid()),
-						),
+							unsaved,
+							letGo: model.letGo,
+							discard: PlainWordsMessage.Discarded(),
+							undo: PlainWordsMessage.Undid(),
+						}),
 					],
 			model.chat !== null &&
 				h.p

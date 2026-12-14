@@ -17,14 +17,13 @@ import {
 	settledAs,
 } from "../Kira.ts"
 import {
-	discardedUndo,
 	Kept,
 	KEPT,
 	leaveAsked,
 	Leaving,
-	notSavedYet,
 	SENT,
 	STAYING,
+	submitRow,
 	typedWords,
 	UnsavedText,
 	unsavedGuard,
@@ -260,7 +259,6 @@ const styles = stylex.create({
 	// in a task's row, in place of its words: the row's whole width
 	formInRow: { flexBasis: "100%", marginBlockStart: 0 },
 	when: { display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" },
-	actions: { display: "flex", justifyContent: "flex-end" },
 })
 
 /** How a time a task ran went, in a few words. */
@@ -567,9 +565,9 @@ export const Tasks = Html.component({
 								.on("input", ({ value }) => TasksMessage.PickedTime({ value })),
 						),
 					],
-					h.div.attrs(sx(styles.actions)).children(
+					submitRow(h, {
 						// what to do, typed and not set or saved: kept for a reload, asked about before leaving
-						UnsavedText(h, {
+						before: UnsavedText(h, {
 							key: `unsaved:task:${h.props.bot}`,
 							props: {
 								draftKey: unsavedKey(
@@ -586,19 +584,7 @@ export const Tasks = Html.component({
 								Left: () => TasksMessage.Left(),
 							},
 						}),
-						editing !== null &&
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ type: "button", disabled: busy ? "" : undefined })
-								.on("click", TasksMessage.CanceledEdit())
-								.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel"),
-						editing === null &&
-							(unsaved._tag === "Dirty"
-								? Button(h, { size: "sm", emphasis: "ghost" })
-										.on("click", TasksMessage.DiscardedPrompt())
-										.children("Discard")
-								: discardedUndo(h, model.letGo, TasksMessage.UndidDiscard())),
-						notSavedYet(h, unsaved),
-						Button(h, { size: "sm" })
+						submit: Button(h, { size: "sm" })
 							.attrs({
 								type: "submit",
 								disabled: busy || model.prompt.trim() === "" ? "" : undefined,
@@ -606,7 +592,18 @@ export const Tasks = Html.component({
 							.children(
 								editing === null ? (busy ? "Setting…" : "Set task") : busy ? "Saving…" : "Save",
 							),
-					),
+						unsaved,
+						letGo: model.letGo,
+						// a task being changed lets its words go by its own Cancel, said Discard once they changed
+						discard: editing === null ? TasksMessage.DiscardedPrompt() : null,
+						undo: TasksMessage.UndidDiscard(),
+						after:
+							editing !== null &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ type: "button", disabled: busy ? "" : undefined })
+								.on("click", TasksMessage.CanceledEdit())
+								.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel"),
+					}),
 				),
 			)
 		return h.div.children(
