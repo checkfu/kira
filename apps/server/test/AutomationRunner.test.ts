@@ -80,6 +80,8 @@ const setUp = () => {
 	const bare = new Set<string>()
 	let twins = 0
 	let down = false
+	/** What happens on the board while the host is being asked to start a run, before it answers. */
+	let onStart: ((run: string) => void) | null = null
 	/** The host's answer for a run it no longer has, or when it cannot be reached. */
 	const unless = (checkfuRun: string) =>
 		down
@@ -117,6 +119,7 @@ const setUp = () => {
 					: refuseStart
 						? Effect.fail(new CheckfuError({ status: 400, message: "bad input" }))
 						: Effect.sync(() => {
+								onStart?.(run)
 								asked.push(`run ${checkfuId} ${run} ${JSON.stringify(input)}`)
 								runs.set(`cr_${run}`, { id: `cr_${run}`, status: "running", steps: [] })
 								return `cr_${run}`
@@ -171,6 +174,8 @@ const setUp = () => {
 		bare404: (id: string) => void bare.add(id),
 		/** The host cannot be reached, or can again. */
 		goes: (to: "down" | "up") => void (down = to === "down"),
+		/** Something lands on the board while the host is being asked to start a run. */
+		whileStarting: (then: (run: string) => void) => void (onStart = then),
 	}
 }
 
@@ -361,6 +366,25 @@ describe("running automations on Checkfu", () => {
 			const run = board.automations.run("a1.1")
 			assert.deepStrictEqual([run?.state, run?.endedHow], ["ended", "stopped"])
 			assert.strictEqual(board.automations.get("a1")?.errorsInRow, 0)
+		}),
+	)
+
+	// The workspace takes other requests while it waits on the host, so a stop can land between
+	// asking the host to start a run and writing down that it started.
+	it.effect("stops at the host a run a person stopped while it was being started", () =>
+		Effect.gen(function* () {
+			const { board, runner, asked, whileStarting } = setUp()
+			whileStarting((run) => void board.automations.stop(run, person(ADA, 11), "s1"))
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* runner.pass
+			// the host started it all the same: it is stopped there, not left running for no one
+			assert.isTrue(asked.includes("cancel cr_a1.1"))
+			const run = board.automations.run("a1.1")
+			assert.deepStrictEqual([run?.state, run?.endedHow], ["ended", "stopped"])
+			assert.strictEqual(board.automations.get("a1")?.errorsInRow, 0)
+			// and once: the next pass has nothing left of it to stop
+			yield* runner.pass
+			assert.strictEqual(asked.filter((line) => line === "cancel cr_a1.1").length, 1)
 		}),
 	)
 
@@ -619,7 +643,12 @@ describe("running automations on Checkfu", () => {
 					message: "POST https://chat.example.com/reply\n\n{{trigger.body.body.text}}",
 					then: { approved: "reply", declined: null, timed_out: null },
 				})
-				board.automations.delivered("a2", "body:1", JSON.stringify({ text: "hello" }), 30)
+				board.automations.delivered(
+					"a2",
+					{ _tag: "Carried", digest: "1" },
+					JSON.stringify({ text: "hello" }),
+					30,
+				)
 				yield* runner.pass
 				const run = board.automations.runs("a2")[0]?.id ?? ""
 				runs.set(`cr_${run}`, {

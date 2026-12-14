@@ -19,6 +19,18 @@ export class HostedBots extends UiRpc.QueryService<HostedBots>()("kira/HostedBot
 	staleTime: "10 seconds",
 }) {}
 
+/**
+ * Changes one of a person's choices about a bot they made here: paused, may write, trusted. The
+ * same command as for any bot of theirs, and it reads the made bots again too: their page says
+ * how the bot stands (Paused), and so do its chats.
+ */
+export class SetHostedBot extends UiRpc.CommandService<SetHostedBot>()("kira/SetHostedBot", {
+	group: Api,
+	client: KiraClient,
+	tag: "BotSet",
+	invalidates: () => [Bots, BotNames, HostedBots, HostedBotsShared],
+}) {}
+
 /** The bots teammates share with the caller, newest first: theirs to chat with, not to change. */
 export class HostedBotsShared extends UiRpc.QueryService<HostedBotsShared>()(
 	"kira/HostedBotsShared",
@@ -328,6 +340,7 @@ export const HostedBotsData = pipe(
 			refreshed(BotWatches),
 			and(held(AddBotWatch)),
 			and(held(PauseBotWatch)),
+			and(held(SetHostedBot)),
 			and(held(RemoveBotWatch)),
 			and(refreshed(BotChatsMine)),
 			and(refreshed(BotTemplates)),

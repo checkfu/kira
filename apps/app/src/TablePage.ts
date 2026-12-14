@@ -83,6 +83,56 @@ export const OVERTAKEN =
 export const overtaken = (yours: CellValue): string =>
 	yours === null ? OVERTAKEN : `${OVERTAKEN} Yours was: ${String(yours)}`
 
+/**
+ * The table's name with words typed in it that the board does not hold.
+ *
+ * `Typing`: typed over `saw`, the name the page showed as the typing began. That, and not the
+ * name the page holds as the field is left, is what the rename says the name was: the page reads
+ * again while a person types, so by then it may hold someone else's newer name, and a rename
+ * checked against that one would replace it without a word to anyone.
+ *
+ * `Sent`: the field was left and the name is on its way: shown as typed until the board has it.
+ *
+ * `NotSaved`: the board refused these words because someone else's name came first. They stay in
+ * the field, and the page says so, until the person changes them and leaves the field (they have
+ * been told, so that rename goes against the name held then) or clears the field.
+ */
+const Naming = Schema.Union([
+	Schema.TaggedStruct("Typing", { words: Schema.String, saw: Schema.String }),
+	Schema.TaggedStruct("Sent", { words: Schema.String }),
+	Schema.TaggedStruct("NotSaved", { words: Schema.String }),
+])
+type Naming = typeof Naming.Type
+
+/**
+ * The words now typed. The first of them are typed over the name held then, or over the name on
+ * its way when the board has not answered for it yet; words not saved are still not saved.
+ */
+export const typedOver = (naming: Naming | null, words: string, held: string): Naming => {
+	if (naming === null) {
+		return { _tag: "Typing", words, saw: held }
+	}
+	switch (naming._tag) {
+		case "Typing": {
+			return { ...naming, words }
+		}
+		case "Sent": {
+			return { _tag: "Typing", words, saw: naming.words }
+		}
+		case "NotSaved": {
+			return { _tag: "NotSaved", words }
+		}
+	}
+}
+
+/** What a rename says the name was; see `Naming`. */
+export const nameWas = (naming: Naming | null, held: string): string =>
+	naming?._tag === "Typing" ? naming.saw : held
+
+/** Said while a name the board refused is still in the field. */
+export const NAME_NOT_SAVED =
+	"Someone changed this table's name while you were typing, and theirs is kept. Yours is still in the field, not saved. To replace theirs, change yours and leave the field. To show theirs, empty the field and leave it."
+
 const Layout = Schema.Literals(["grid", "board"])
 
 /** The board's column for rows with no status yet. */
@@ -158,6 +208,13 @@ const Paste = Schema.Union([
 ])
 type Paste = typeof Paste.Type
 
+/** Said under the grid when a paste comes back from history while it was on its way. */
+export const MAY_BE_PASTED = "The paste may have been added. Look at the rows before pasting again."
+
+/** A paste after Back, forward or a reload: one on its way is said, since its rows may be in. */
+export const pasteAtRest = (paste: Paste): Paste =>
+	paste._tag === "Sending" ? { _tag: "Sent", note: MAY_BE_PASTED } : paste
+
 const SHUT = { _tag: "Shut" } as const
 
 /** The rows as written in the paste dialog, or null when it is shut. */
@@ -193,6 +250,8 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
 	Renamed: { reason: Schema.NullOr(Schema.String) },
+	/** the board kept someone else's name over the one sent: `words` is the one it did not take */
+	NameOvertaken: { words: Schema.String },
 	/** who has the table open now, this person among them */
 	Here: { people: Schema.Array(Schema.String) },
 	/** a move away while the table is as it was made: it is removed first */
@@ -252,7 +311,7 @@ const Leave = Schema.Literals(["alone", "shared", "discarding"])
 const asMade = (
 	table: DataTable,
 	rows: number,
-	model: { readonly title: string | null; readonly leave: typeof Leave.Type },
+	model: { readonly title: Naming | null; readonly leave: typeof Leave.Type },
 ): boolean =>
 	!table.archived &&
 	table.home === null &&
@@ -383,12 +442,13 @@ export const TablePage = Html.component({
 		form: FieldForm,
 		error: Schema.NullOr(Schema.String),
 		paste: Paste,
-		/** the name typed and not yet kept by the board; null shows the table's own */
-		title: Schema.NullOr(Schema.String),
+		/** the name typed and not kept by the board; null shows the table's own */
+		title: Schema.NullOr(Naming),
 		/** whether leaving may remove the table, should it still be as it was made */
 		leave: Leave,
 	}),
 	message: TablePageMessage,
+	restore: (model) => ({ ...model, paste: pasteAtRest(model.paste) }),
 	queries: {
 		table: { query: TableOf, args: ({ props }) => ({ id: props.id }) },
 		rows: { query: RowsOf, args: ({ props }) => ({ table: props.id }) },
@@ -659,26 +719,46 @@ export const TablePage = Html.component({
 									: $.model.paste,
 							error,
 						}),
-			TypedTitle: ({ title }) => $.evolve({ title }),
+			TypedTitle: ({ title }) =>
+				table === undefined
+					? $.model
+					: $.evolve({ title: typedOver($.model.title, title, table.title) }),
 			// the name is kept as the field is left: shown as typed until the board has it
 			ChangedTitle: ({ title }) => {
 				const to = title.trim()
 				if (table === undefined || to === "" || to === table.title) {
 					return $.evolve({ title: null })
 				}
-				return $.evolve({ title: to, error: null }).run(
-					RenameTable.make({ id: table.id, was: table.title, title: to }).pipe(
+				return $.evolve({ title: { _tag: "Sent", words: to }, error: null }).run(
+					RenameTable.make({
+						id: table.id,
+						was: nameWas($.model.title, table.title),
+						title: to,
+					}).pipe(
 						Command.match({
 							onSuccess: () => TablePageMessage.Renamed({ reason: null }),
-							onFailure: (failure) => TablePageMessage.Renamed({ reason: failureText(failure) }),
+							onFailure: (failure) =>
+								failure._tag === "Refused" && failure.tag === "Changed"
+									? TablePageMessage.NameOvertaken({ words: to })
+									: TablePageMessage.Renamed({ reason: failureText(failure) }),
 						}),
 					),
 				)
 			},
+			// kept: the table's own name is shown again, unless the person is typing on already
 			Renamed: ({ reason }) =>
 				$.evolve({
-					title: null,
+					title: (naming) => (reason === null && naming?._tag === "Typing" ? naming : null),
 					error: reason === null ? $.model.error : `The table's name was not kept: ${reason}`,
+				}),
+			// theirs is kept and shown; the words refused stay in the field, or the newer ones if
+			// the person has typed on since
+			NameOvertaken: ({ words }) =>
+				$.evolve({
+					title: (naming) => ({
+						_tag: "NotSaved",
+						words: naming?._tag === "Typing" ? naming.words : words,
+					}),
 				}),
 			Here: ({ people }) => {
 				const mine = meOf($.queries.me)?.email
@@ -745,7 +825,16 @@ export const TablePage = Html.component({
 		return Page(
 			h,
 			{
-				trail: [{ label: "Docs", href: docsHref() }, { label: model.title ?? table.title }],
+				trail: [
+					{ label: "Docs", href: docsHref() },
+					{
+						// words the board refused are not the table's name: it goes by the one kept
+						label:
+							model.title === null || model.title._tag === "NotSaved"
+								? table.title
+								: model.title.words,
+					},
+				],
 				...(status === undefined
 					? {}
 					: {
@@ -768,7 +857,7 @@ export const TablePage = Html.component({
 				h.textarea
 					.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
 					.onMount(NameFirst({ unnamed: table.title === UNTITLED_TABLE && rows.length === 0 }))
-					.value(model.title ?? table.title)
+					.value(model.title?.words ?? table.title)
 					.on("input", ({ value }) => TablePageMessage.TypedTitle({ title: value }))
 					.on("change", ({ value }) => TablePageMessage.ChangedTitle({ title: value }))
 					// Enter ends the name and goes on to the work: the first row's first cell, or a
@@ -787,6 +876,8 @@ export const TablePage = Html.component({
 				model.error !== null &&
 					form._tag === "Shut" &&
 					InlineNotice(h, { tone: "danger", text: model.error }),
+				model.title?._tag === "NotSaved" &&
+					InlineNotice(h, { tone: "danger", text: NAME_NOT_SAVED }),
 				status !== undefined && layout === "board"
 					? RecordBoard(h, {
 							props: {

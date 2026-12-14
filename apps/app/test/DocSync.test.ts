@@ -24,6 +24,7 @@ import {
 	moved,
 	onItsWay,
 	savedWords,
+	syncAtRest,
 	unsent,
 	writing,
 } from "../src/doc/Sync.ts"
@@ -1154,5 +1155,28 @@ describe("leaving while an earlier version is being brought back", () => {
 		)
 		assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo.\n")
 		assert.strictEqual(at.after, at.before)
+	})
+})
+
+// Back, forward and a reload bring the page's state back and none of its calls: a state saved as
+// "on its way" would wait for ever, and the text would never be saved or read again.
+describe("where a doc's text stands when history brings its page back", () => {
+	it("has nothing on its way, and what a lost ask carried is unsent", () => {
+		const cases: ReadonlyArray<readonly [Sync, Sync]> = [
+			[{ _tag: "Clean" }, { _tag: "Clean" }],
+			[{ _tag: "Dirty" }, { _tag: "Dirty" }],
+			[{ _tag: "Met" }, { _tag: "Met" }],
+			// a save may not have arrived: its words go again
+			[{ _tag: "Saving", again: false }, { _tag: "Dirty" }],
+			[{ _tag: "Saving", again: true }, { _tag: "Dirty" }],
+			[{ _tag: "Reading", dirty: false }, { _tag: "Clean" }],
+			[{ _tag: "Reading", dirty: true }, { _tag: "Dirty" }],
+			[{ _tag: "Restoring", dirty: false }, { _tag: "Clean" }],
+			[{ _tag: "Restoring", dirty: true }, { _tag: "Dirty" }],
+		]
+		for (const [was, now] of cases) {
+			assert.deepStrictEqual(syncAtRest(was), now)
+			assert.strictEqual(onItsWay(syncAtRest(was)), false)
+		}
 	})
 })

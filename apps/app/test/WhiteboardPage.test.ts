@@ -196,6 +196,50 @@ describe("a whiteboard's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// the board refuses a step on a whiteboard archived meanwhile: the canvas must not keep
+	// showing what the board does not have
+	it("takes a refused step off the canvas, and says why", async () => {
+		const { board, layer } = seeded()
+		board.messages.post(
+			{
+				id: "c1",
+				homeType: "doc",
+				home: "w",
+				body: "Say when, too",
+				spot: { quote: "Ship it", at: 0, item: "n1", place: { page: "board", x: 160, y: 40 } },
+			},
+			person(BEA, 9),
+			"k9",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Ship it")).toExist()
+			// the comment's shape is picked from the comments, as a press on it would
+			yield* page.click(HtmlLocator.role("button", { name: "Comments 1" }))
+			yield* page.click(
+				Locator.inside(
+					HtmlLocator.role("complementary", { name: "Comments" }),
+					HtmlLocator.role("button", { name: /Ship it/u }),
+				),
+			)
+			// the words are in the comments too: it is the canvas's own drawing that is looked for
+			const drawn = Locator.inside(
+				HtmlLocator.role("application", { name: "Launch sketch" }),
+				Locator.text("Ship it"),
+			)
+			yield* page.expect(drawn).toExist()
+			// someone archives the whiteboard, and this page has not heard
+			board.docs.edit("w", "archived", false, true, person("cy@example.com", 50), "k-arch")
+			yield* page.click(HtmlLocator.role("button", { name: "Delete" }))
+			// the refusal is said: the step was taken here and sent
+			yield* page.expect(Locator.text("This is archived. Restore it to change it.")).toExist()
+			// the board refused it, so the canvas draws what the board has
+			yield* page.expect(drawn).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// the board never took it
+		assert.notStrictEqual(board.whiteboards.shape("w", "n1"), undefined)
+	})
+
 	it("counts the comments on its shapes and shows them, pinned, when asked", async () => {
 		const { board, layer } = seeded()
 		board.messages.post(
