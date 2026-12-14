@@ -97,6 +97,37 @@ describe("a table's rows, archived from the grid", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN: "Archived 1 row" offered no way back but finding the archived rows and restoring them
+	it("the toast offers Undo, and pressing it brings the rows back on the board", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("Book the room")).toExist()
+			yield* page.click(pick("Write the post"))
+			yield* page.click(pick("Record the demo"))
+			yield* page.click(Locator.inside(bar, HtmlLocator.role("button", { name: "Archive" })))
+			yield* TestHost.settle
+			const toast = HtmlLocator.role("region", { name: "Notifications" })
+			yield* page.expect(Locator.inside(toast, Locator.text("Archived 2 rows"))).toExist()
+			yield* page.click(Locator.inside(toast, HtmlLocator.role("button", { name: "Undo" })))
+			yield* TestHost.settle
+			assert.deepStrictEqual(
+				["r1", "r2", "r3"].map((id) => board.tables.row(id)?.archived),
+				[false, false, false],
+			)
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			yield* page.expect(Locator.text("Record the demo")).toExist()
+			// the undo says so, and its own Undo archives them again
+			yield* page.expect(Locator.inside(toast, Locator.text("Restored 2 rows"))).toExist()
+			yield* page.click(Locator.inside(toast, HtmlLocator.role("button", { name: "Undo" })))
+			yield* TestHost.settle
+			assert.deepStrictEqual(
+				["r1", "r2", "r3"].map((id) => board.tables.row(id)?.archived),
+				[true, true, false],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("picked, go on Delete too; with none picked, Delete clears the cell and archives nothing", async () => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {

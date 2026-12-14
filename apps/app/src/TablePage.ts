@@ -52,7 +52,6 @@ import { AppRoute, docsHref, rowHref, tableHref } from "./routes.ts"
 import { RecordBoard } from "./ui/uicontext/components/RecordBoard.ts"
 import type { BoardCard, BoardColumn } from "./ui/uicontext/components/RecordBoard.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
-import { isMac } from "./ui/uicontext/components/Kbd.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
@@ -68,7 +67,7 @@ import type { Item, Property, Value } from "./ui/uicontext/components/domain/Rec
 import { View } from "./ui/uicontext/components/domain/Record.ts"
 import { TITLE } from "./ui/uicontext/components/domain/RecordQuery.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { onToastAction, showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A table's page, /table/:id: its rows as a grid, a column per live field, the first text field
@@ -341,7 +340,7 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	AskedArchiveRows: { items: Schema.Array(Schema.String), archived: Schema.Boolean },
 	/** the board answered the rows' archive or restore: `count` sent, refused with why or not */
 	RowsArchived: {
-		count: Schema.Int,
+		ids: Schema.Array(Schema.String),
 		archived: Schema.Boolean,
 		reason: Schema.NullOr(Schema.String),
 	},
@@ -380,13 +379,26 @@ const RESTORE_ROWS = { id: "restore", label: "Restore" }
 /** Why an archived row, drawn among the others, takes no typing. */
 const ROW_ARCHIVED = "This row is archived. Restore it to change it."
 
-/** The toast once picked rows are archived or restored, or why they could not all be. */
-const rowsArchivedToast = (count: number, archived: boolean, reason: string | null) =>
+/**
+ * What a press of Undo on a rows toast sends, by table and by what was done: `onToastAction` on the
+ * table's page hears it and does the other.
+ */
+const rowsUndoEvent = (table: string, archived: boolean) =>
+	`table-rows-${archived ? "archived" : "restored"}:${table}`
+
+/** The toast once picked rows are archived or restored, with Undo, or why they could not all be. */
+const rowsArchivedToast = (
+	table: string,
+	ids: ReadonlyArray<string>,
+	archived: boolean,
+	reason: string | null,
+) =>
 	reason === null
 		? {
 				id: "rows:archived",
-				title: `${archived ? "Archived" : "Restored"} ${count} ${count === 1 ? "row" : "rows"}`,
+				title: `${archived ? "Archived" : "Restored"} ${ids.length} ${ids.length === 1 ? "row" : "rows"}`,
 				variant: "success" as const,
+				action: { label: "Undo", event: rowsUndoEvent(table, archived), detail: ids },
 			}
 		: {
 				id: "rows:archived",
@@ -400,8 +412,11 @@ const rowsArchivedToast = (count: number, archived: boolean, reason: string | nu
 /** Why an archived table's cells take no typing. */
 const TABLE_READ_ONLY = "This table is archived. Restore it to change it."
 
-/** Said when Escape throws away words typed in a cell: the key that brings them back, as this machine names it. */
-export const DROPPED_TYPING = `Dropped what you typed. ${isMac() ? "⌘Z" : "Ctrl+Z"} brings it back.`
+/** Said when Escape throws away words typed in a cell, with Undo to bring them back (Mod+Z does too). */
+export const DROPPED_TYPING = {
+	title: "Dropped what you typed.",
+	undo: "Undo",
+}
 
 /** Said on an archived table's page, beside Restore. */
 export const TABLE_ARCHIVED = archivedWords("table")
@@ -641,6 +656,13 @@ export const TablePage = Html.component({
 			$.model.title?._tag === "Typing" && whenHidden(TablePageMessage.TitlePaused()),
 			// and a reload or a closed tab is asked about while it is not kept
 			nameUnsent($.model.title) && Subscription.make("table-title-leave", "", () => leavePrompt),
+			// Undo on the toast of rows archived or restored here does the other
+			onToastAction(rowsUndoEvent($.props.id, true), (ids) =>
+				TablePageMessage.AskedArchiveRows({ items: ids, archived: false }),
+			),
+			onToastAction(rowsUndoEvent($.props.id, false), (ids) =>
+				TablePageMessage.AskedArchiveRows({ items: ids, archived: true }),
+			),
 		]
 	},
 	update: ($, message) => {
@@ -859,10 +881,10 @@ export const TablePage = Html.component({
 							ArchiveRows.make({ table: $.props.id, ids: items, archived }).pipe(
 								Command.match({
 									onSuccess: () =>
-										TablePageMessage.RowsArchived({ count: items.length, archived, reason: null }),
+										TablePageMessage.RowsArchived({ ids: items, archived, reason: null }),
 									onFailure: (failure) =>
 										TablePageMessage.RowsArchived({
-											count: items.length,
+											ids: items,
 											archived,
 											reason: failureText(failure),
 										}),
@@ -870,10 +892,10 @@ export const TablePage = Html.component({
 								Command.afterRefetch(READ_BACK),
 							),
 						),
-			RowsArchived: ({ count, archived, reason }) =>
+			RowsArchived: ({ ids, archived, reason }) =>
 				$.evolve({ rowsArchiving: MANY_AS_READ }).send(
 					ToastProvider,
-					showToast(rowsArchivedToast(count, archived, reason)),
+					showToast(rowsArchivedToast($.props.id, ids, archived, reason)),
 				),
 			ToggledArchivedRows: () =>
 				$.evolve({ rowsShown: $.model.rowsShown === "live" ? "withArchived" : "live" }),

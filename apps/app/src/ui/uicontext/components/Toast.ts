@@ -1,8 +1,8 @@
-import { Component, Mount, type View } from "effect/ui"
-import type { Html } from "effect/ui/html"
+import { Command, Component, Mount, Subscription, UiSchema, type View } from "effect/ui"
+import { Html } from "effect/ui/html"
 import { ToastProvider, type ToastItem } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Stream } from "effect"
+import { Context, Effect, Queue, Schema, Stream } from "effect"
 import { buttonStyle } from "./Button.ts"
 import { type Style, sx, varName } from "./Sx.ts"
 import { toastVars } from "./toast.stylex.ts"
@@ -10,7 +10,7 @@ import { color, corner, elevation, font, icon, motion, space, stroke, weight, fa
 import { safeArea } from "./safeArea.stylex.ts"
 import { labels, localeSource } from "./Locale.ts"
 import { toastLabels } from "./locale/en/toast.ts"
-import { type ToastInput, type ToastVariant, variantOf } from "./Toast.core.ts"
+import { closeToast, offerOf, ToastActionOffer, type ToastInput, type ToastVariant, variantOf } from "./Toast.core.ts"
 
 const { t } = labels(toastLabels)
 
@@ -33,10 +33,103 @@ const { t } = labels(toastLabels)
 //
 // An action, such as Undo, is one button on the toast. Pressing it closes the toast and sends its
 // message to the component that renders the Toaster, which knows the toast by its id.
+//
+// Or the toast carries its action itself, and the page that posted it hears the press, with no
+// change to whoever renders the Toaster:
+//
+//   $.send(ToastProvider, showToast({ id: "rows:archived", title: "Archived 2 rows",
+//     action: { label: "Undo", event: "table:rows-archived", detail: ids } }))
+//
+//   // in the same page's subscriptions
+//   onToastAction("table:rows-archived", (ids) => Msg.ClickedUndo({ ids }))
 
 export { ToastProvider, type ToastItem }
 
-export { closeToast, showToast, type ToastInput, ToastVariant, variantOf } from "./Toast.core.ts"
+export { closeToast, offerOf, showToast, ToastActionOffer, type ToastInput, ToastVariant, variantOf } from "./Toast.core.ts"
+
+/** A press of a toast's own action: its event, and the ids it is about. */
+export interface ToastActionPress {
+	readonly event: string
+	readonly detail: ReadonlyArray<string>
+}
+
+/** Where the presses of toasts' own actions go, and who hears them: one for the whole app. */
+export interface ToastActionsShape {
+	readonly press: (press: ToastActionPress) => void
+	readonly listen: (listener: (press: ToastActionPress) => void) => () => void
+}
+
+const makeToastActions = (): ToastActionsShape => {
+	const listeners = new Set<(press: ToastActionPress) => void>()
+	return {
+		press: (press) => {
+			for (const listener of listeners) listener(press)
+		},
+		listen: (listener) => {
+			listeners.add(listener)
+			return () => {
+				listeners.delete(listener)
+			}
+		},
+	}
+}
+
+/** The presses of toasts' own actions: the Toaster's buttons send to it, `onToastAction` hears it. */
+export const ToastActions: Context.Reference<ToastActionsShape> = /* @__PURE__ */ Context.Reference<ToastActionsShape>("uicontext/ToastActions", {
+	defaultValue: makeToastActions,
+})
+
+const PressToastAction = /* @__PURE__ */ Command.make(
+	"PressToastAction",
+	{ args: { event: Schema.String, detail: Schema.Array(Schema.String) } },
+	({ event, detail }) =>
+		Effect.map(Effect.service(ToastActions), (actions) => {
+			actions.press({ event, detail })
+		}),
+)
+
+/**
+ * Hears the presses of a toast's own action, posted with `action: { event, ... }`: `f` turns the
+ * ids it is about into this component's message. For as long as the subscription is asked for.
+ */
+export const onToastAction = <Msg>(event: string, f: (detail: ReadonlyArray<string>) => Msg | undefined) =>
+	Subscription.make("toast-action", event, (name) =>
+		Stream.callback<Msg>((queue) =>
+			Effect.flatMap(Effect.service(ToastActions), (actions) =>
+				Effect.acquireRelease(
+					Effect.sync(() =>
+						actions.listen((press) => {
+							if (press.event !== name) return
+							const message = f(press.detail)
+							if (message !== undefined) Queue.offerUnsafe(queue, message)
+						}),
+					),
+					(stop) => Effect.sync(stop),
+				),
+			),
+		),
+	)
+
+const ToastActionMessage = /* @__PURE__ */ UiSchema.TaggedEnum({ Pressed: {} })
+
+/** A toast's own action: pressed, it closes the toast and sends its event to whoever listens. */
+const ToastActionButton = /* @__PURE__ */ Html.component({
+	name: "ToastAction",
+	props: Schema.Struct({ id: Schema.String, offer: ToastActionOffer }),
+	model: Schema.Struct({}),
+	message: ToastActionMessage,
+}).make({
+	init: () => ({}),
+	update: ($) =>
+		$.send(ToastProvider, closeToast($.props.id)).run(
+			Command.asNoop(PressToastAction.make({ event: $.props.offer.event, detail: $.props.offer.detail ?? [] })),
+		),
+	view: (h) =>
+		h.button
+			.attrs({ type: "button", "data-toast-action": "", ...sx(...buttonStyle({ size: "sm", emphasis: "outline" })) })
+			.on("click", ToastActionMessage.Pressed())
+			.children(h.props.offer.label),
+})
 
 // how far a toast rises: the heights of the newer toasts in front of it, and a gap for each
 const place = `(var(--toast-offset-y, 0px) + var(--toast-index, 0) * ${space.md})`
@@ -251,6 +344,8 @@ export const Toaster = <M, C extends View.Input<M, unknown>>(h: Html.H<M>, optio
 						toastProvider.toasts.map((toast) => {
 							const variant = variantOf(toast)
 							const action = options.action?.(toast)
+							// the toast's own action, where the Toaster's renderer gives none
+							const offer = action === undefined ? offerOf(toast) : undefined
 							return toastProvider
 								.root({ element: h.div, toast })
 								.attrs(sx(styles.toast, variant === "neutral" && styles.noIcon, toast.limited && styles.limited))
@@ -273,6 +368,7 @@ export const Toaster = <M, C extends View.Input<M, unknown>>(h: Html.H<M>, optio
 												.attrs(sx(...buttonStyle({ size: "sm", emphasis: "outline" })))
 												.on("click", action.message)
 												.children(action.label),
+										offer !== undefined && ToastActionButton(h, { key: `action:${toast.id}`, props: { id: toast.id, offer } }),
 										toastProvider
 											.close({ element: h.button, toast })
 											.attrs({
