@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { BotId } from "./Bots.ts"
 import { personOnly } from "./People.ts"
 import { mayReadChange, readerOf } from "./Channels.ts"
@@ -36,6 +36,11 @@ export const Home = Schema.Struct({
 	/** the issue's number, as in KIR-12; null for a project or a channel */
 	number: Schema.NullOr(Schema.Int),
 	title: Schema.String,
+	/**
+	 * What the home is, as a line names it: its type, or a doc's kind ("design", "whiteboard").
+	 * A board from before it says none.
+	 */
+	kind: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 })
 export type Home = typeof Home.Type
 
@@ -193,11 +198,11 @@ const linesWithHomes = (
 		rows(
 			sql,
 			Home,
-			`SELECT 'issue' AS type, id, number, title FROM issues WHERE id IN (SELECT value FROM json_each(?1))
-			UNION ALL SELECT 'project', id, NULL, title FROM projects WHERE id IN (SELECT value FROM json_each(?2))
-			UNION ALL SELECT 'channel', id, NULL, title FROM channels WHERE id IN (SELECT value FROM json_each(?3))
-			UNION ALL SELECT 'doc', id, NULL, title FROM docs WHERE id IN (SELECT value FROM json_each(?4))
-			UNION ALL SELECT 'row', data_rows.id, NULL, data_tables.title FROM data_rows
+			`SELECT 'issue' AS type, id, number, title, 'issue' AS kind FROM issues WHERE id IN (SELECT value FROM json_each(?1))
+			UNION ALL SELECT 'project', id, NULL, title, 'project' FROM projects WHERE id IN (SELECT value FROM json_each(?2))
+			UNION ALL SELECT 'channel', id, NULL, title, 'channel' FROM channels WHERE id IN (SELECT value FROM json_each(?3))
+			UNION ALL SELECT 'doc', id, NULL, title, kind FROM docs WHERE id IN (SELECT value FROM json_each(?4))
+			UNION ALL SELECT 'row', data_rows.id, NULL, data_tables.title, 'row' FROM data_rows
 				JOIN data_tables ON data_tables.id = data_rows.table_id
 				WHERE data_rows.id IN (SELECT value FROM json_each(?5))`,
 			wanted("issue"),

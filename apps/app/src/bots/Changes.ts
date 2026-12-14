@@ -5,7 +5,7 @@ import { Option, Schema } from "effect"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { saidOf } from "../ActivityFeed.ts"
+import { archiveSaid, saidOf } from "../ActivityFeed.ts"
 import type { Described } from "../ActivityFeed.ts"
 import { ago, DAY, HOUR } from "../Dates.ts"
 import { listFields } from "../fields.ts"
@@ -90,15 +90,30 @@ type GroupShown = Extract<ChangesShows, { readonly _tag: "Changes" | "Import" }>
 const isGroup = (shows: ChangesShows): shows is GroupShown =>
 	shows._tag === "Changes" || shows._tag === "Import"
 
+/** The records a person archives and restores, by type, as a line names them; a doc by its kind. */
+const ARCHIVED_WHAT: Readonly<Record<string, (line: SessionLine) => string>> = {
+	doc: (line) => (line.home?.kind === "" || line.home === null ? "doc" : line.home.kind),
+	table: () => "table",
+	row: () => "row",
+	channel: () => "channel",
+	automation: () => "automation",
+}
+
 /** A line on something other than an issue or project itself, in words. */
-const otherSaid = (line: SessionLine): string => {
+export const otherSaid = (line: SessionLine): string => {
 	const what =
 		{ message: "a message", update: "an update", link: "a link" }[line.type] ?? `a ${line.type}`
+	const archived = ARCHIVED_WHAT[line.type]
 	switch (line.field) {
 		case "created":
 			return line.type === "link" ? "added a link" : `posted ${what}`
 		case "archived":
-			return line.now === true ? `took back ${what}` : `put back ${what}`
+			// a record is archived and restored; what is said on one (a message) is taken back
+			return archived !== undefined
+				? archiveSaid(line.now, archived(line))
+				: line.now === true
+					? `took back ${what}`
+					: `put back ${what}`
 		default:
 			return `edited ${what}`
 	}
