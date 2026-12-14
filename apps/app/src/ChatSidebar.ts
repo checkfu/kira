@@ -4,7 +4,7 @@ import { Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import { CreateChannel, directName, homeLabel, StartDirect } from "./Chat.ts"
 import type { MessageFound } from "@kira/board/Messages"
 import { DIRECT_MOST } from "@kira/board/Channels"
@@ -194,6 +194,8 @@ const ChatSidebarMessage = UiSchema.TaggedEnum({
 	SubmittedName: {},
 	Created: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	Navigated: {},
+	/** the form just opened has the caret */
+	Focused: {},
 	/** words typed to find a message by */
 	TypedQuery: { query: Schema.String },
 	/** the row that starts a direct conversation, opened as a field */
@@ -211,6 +213,9 @@ const ChatSidebarMessage = UiSchema.TaggedEnum({
  * The reader's direct conversations, latest talk first, each named by who else is in it with
  * their avatar; and the row that starts one, opened as a field that finds a person by name.
  */
+const NameField = Html.ref("ChatSidebar.name", "input")
+const WhoField = Html.ref("ChatSidebar.who", "input")
+
 const directGroup = <M>(
 	h: Html.H<M | typeof ChatSidebarMessage.Type>,
 	given: {
@@ -285,6 +290,7 @@ const directGroup = <M>(
 				.attrs(sx(styles.form))
 				.children(
 					Input(h)
+						.ref(WhoField)
 						.attrs({
 							type: "search",
 							name: "direct-who",
@@ -374,6 +380,22 @@ const directGroup = <M>(
 	)
 }
 
+/**
+ * The sidebar's two starts are forms, and one is open at a time: nothing, a new channel's name, or
+ * who a new message is to. Opening one closes the other and lets go of what was typed in it.
+ */
+const Form = Schema.Union([
+	Schema.TaggedStruct("Closed", {}),
+	Schema.TaggedStruct("Channel", { name: Schema.String }),
+	Schema.TaggedStruct("Message", {
+		/** the words the people it may be with are found by */
+		who: Schema.String,
+		/** the people chosen for it so far, by address */
+		chosen: Schema.Array(Schema.String),
+	}),
+])
+const CLOSED: typeof Form.Type = { _tag: "Closed" }
+
 export const ChatSidebar = Html.component({
 	name: "ChatSidebar",
 	props: Schema.Struct({
@@ -384,19 +406,12 @@ export const ChatSidebar = Html.component({
 		bare: Schema.optional(Schema.Boolean),
 	}),
 	model: Schema.Struct({
-		/** whether the row that makes a channel is open as a field */
-		adding: Schema.Boolean,
-		name: Schema.String,
-		/** making the channel: on its way, or why it was not made */
+		/** which of the two starts is open as a form, with what was typed into it */
+		form: Form,
+		/** what the open form last asked (make the channel, start the conversation): on its way, or why not */
 		asked: Asked,
 		/** the words a message is looked for by; while there are any, what was found shows in place of the channels */
 		query: Schema.String,
-		/** whether the row that starts a direct conversation is open as a field */
-		writing: Schema.Boolean,
-		/** the words the people it may be with are found by */
-		who: Schema.String,
-		/** the people chosen for it so far, by address */
-		chosen: Schema.Array(Schema.String),
 	}),
 	message: ChatSidebarMessage,
 	queries: {
@@ -420,26 +435,30 @@ export const ChatSidebar = Html.component({
 })
 	.make({
 		init: () => ({
-			adding: false,
-			name: "",
+			form: CLOSED,
 			asked: IDLE,
 			query: "",
-			writing: false,
-			who: "",
-			chosen: [],
 		}),
 		update: ($, message) =>
 			ChatSidebarMessage.match(message, {
-				ClickedNew: () => $.evolve({ adding: true, asked: withoutFailure }),
+				// the form that opens takes the caret: the next keys are its words
+				ClickedNew: () =>
+					$.evolve({ form: { _tag: "Channel", name: "" }, asked: withoutFailure }).run(
+						HtmlCommand.focus(NameField, () => ChatSidebarMessage.Focused()),
+					),
 				// Escape puts the row back
 				PressedKey: ({ key }) =>
-					key === "Escape" ? $.evolve({ adding: false, name: "", asked: withoutFailure }) : $.model,
-				TypedName: ({ name }) => $.evolve({ name, asked: withoutFailure }),
-				SubmittedName: () =>
-					isBusy($.model.asked) || $.model.name.trim() === ""
+					key === "Escape" ? $.evolve({ form: CLOSED, asked: withoutFailure }) : $.model,
+				TypedName: ({ name }) =>
+					$.model.form._tag === "Channel"
+						? $.evolve({ form: { _tag: "Channel", name }, asked: withoutFailure })
+						: $.model,
+				SubmittedName: () => {
+					const { form } = $.model
+					return form._tag !== "Channel" || isBusy($.model.asked) || form.name.trim() === ""
 						? $.model
 						: $.evolve({ asked: BUSY }).run(
-								CreateChannel.make({ title: $.model.name }).pipe(
+								CreateChannel.make({ title: form.name }).pipe(
 									Command.match({
 										onSuccess: (channel) =>
 											ChatSidebarMessage.Created({ id: channel.id, error: null }),
@@ -447,37 +466,55 @@ export const ChatSidebar = Html.component({
 											ChatSidebarMessage.Created({ id: null, error: failureText(failure) }),
 									}),
 								),
-							),
+							)
+				},
 				// a new channel opens at once
 				Created: ({ id, error }) =>
 					id === null
 						? $.evolve({ asked: ended(error) })
-						: $.evolve({ adding: false, asked: IDLE, name: "" }).run(
+						: $.evolve({ form: CLOSED, asked: IDLE }).run(
 								Router.push(AppRoute, AppRoute.Channel({ params: { id } })).pipe(
 									Command.as(ChatSidebarMessage.Navigated()),
 								),
 							),
 				Navigated: () => $.model,
+				Focused: () => $.model,
 				TypedQuery: ({ query }) => $.evolve({ query }),
-				ClickedWrite: () => $.evolve({ writing: true, adding: false, asked: withoutFailure }),
-				TypedWho: ({ who }) => $.evolve({ who, asked: withoutFailure }),
-				PressedWhoKey: ({ key }) =>
-					key === "Escape"
-						? $.evolve({ writing: false, who: "", chosen: [], asked: withoutFailure })
+				ClickedWrite: () =>
+					$.evolve({ form: { _tag: "Message", who: "", chosen: [] }, asked: withoutFailure }).run(
+						HtmlCommand.focus(WhoField, () => ChatSidebarMessage.Focused()),
+					),
+				TypedWho: ({ who }) =>
+					$.model.form._tag === "Message"
+						? $.evolve({ form: { ...$.model.form, who }, asked: withoutFailure })
 						: $.model,
-				ToggledPerson: ({ email }) =>
-					$.evolve({
+				PressedWhoKey: ({ key }) =>
+					key === "Escape" ? $.evolve({ form: CLOSED, asked: withoutFailure }) : $.model,
+				ToggledPerson: ({ email }) => {
+					const { form } = $.model
+					if (form._tag !== "Message") {
+						return $.model
+					}
+					const { chosen } = form
+					return $.evolve({
 						asked: withoutFailure,
-						// the board takes up to eight others
-						chosen: (chosen) =>
-							chosen.includes(email)
+						form: {
+							...form,
+							// the board takes up to eight others
+							chosen: chosen.includes(email)
 								? chosen.filter((each) => each !== email)
 								: chosen.length >= DIRECT_OTHERS_MOST
 									? chosen
 									: [...chosen, email],
-					}),
+						},
+					})
+				},
 				Opened: ({ first }) => {
-					const others = $.model.chosen.length > 0 ? $.model.chosen : first === null ? [] : [first]
+					const { form } = $.model
+					if (form._tag !== "Message") {
+						return $.model
+					}
+					const others = form.chosen.length > 0 ? form.chosen : first === null ? [] : [first]
 					return isBusy($.model.asked) || others.length === 0
 						? $.model
 						: $.evolve({ asked: BUSY }).run(
@@ -495,7 +532,7 @@ export const ChatSidebar = Html.component({
 				Started: ({ id, error }) =>
 					id === null
 						? $.evolve({ asked: ended(error) })
-						: $.evolve({ writing: false, asked: IDLE, who: "", chosen: [] }).run(
+						: $.evolve({ form: CLOSED, asked: IDLE }).run(
 								Router.push(AppRoute, AppRoute.Channel({ params: { id } })).pipe(
 									Command.as(ChatSidebarMessage.Navigated()),
 								),
@@ -582,12 +619,13 @@ export const ChatSidebar = Html.component({
 					),
 
 					// its add sits under them, as New message does under the conversations
-					model.adding
+					model.form._tag === "Channel"
 						? h.form
 								.attrs(sx(styles.form))
 								.on("submit", () => ChatSidebarMessage.SubmittedName())
 								.children(
 									Input(h)
+										.ref(NameField)
 										.attrs({
 											type: "text",
 											name: "channel-name",
@@ -598,7 +636,7 @@ export const ChatSidebar = Html.component({
 											maxlength: "80",
 											readonly: isBusy(model.asked) ? "" : undefined,
 										})
-										.value(model.name)
+										.value(model.form._tag === "Channel" ? model.form.name : "")
 										.on("input", ({ value }) => ChatSidebarMessage.TypedName({ name: value }))
 										.on("keydown", ({ key }) => ChatSidebarMessage.PressedKey({ key })),
 								)
@@ -608,18 +646,18 @@ export const ChatSidebar = Html.component({
 								.children(FrameIcon(h, "plus"), "New channel"),
 				),
 				failed !== null &&
-					!model.writing &&
+					model.form._tag !== "Message" &&
 					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(failed),
 				directGroup(h, {
 					directs: every.filter((channel) => channel.direct),
 					me,
 					people,
 					current: h.props.current,
-					writing: model.writing,
-					who: model.who,
-					chosen: model.chosen,
+					writing: model.form._tag === "Message",
+					who: model.form._tag === "Message" ? model.form.who : "",
+					chosen: model.form._tag === "Message" ? model.form.chosen : [],
 					busy: isBusy(model.asked),
-					failed: model.writing ? failed : null,
+					failed: model.form._tag === "Message" ? failed : null,
 				}),
 				// a project's own talk is its thread, on its page: only the ones with talk in them,
 				// latest first; the rest are a click away, on the projects page
