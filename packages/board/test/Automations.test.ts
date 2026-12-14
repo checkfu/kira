@@ -1839,15 +1839,17 @@ describe("a person stopping a run", () => {
 })
 
 describe("a run's steps", () => {
-	it("are read through Kira by a person once it has started", () => {
+	it("are read through Kira by its person and their agent once it has started", () => {
 		const made = on()
 		manual(made, "k1", 20)
 		refused("NotAllowedHere", () => made.automations.traced("a1.1", ada(21)))
-		refused("PeopleOnly", () => made.automations.traced("a1.1", claude(21)))
+		// her agent too, until it has started
+		refused("NotAllowedHere", () => made.automations.traced("a1.1", claude(21)))
 		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
 		made.automations.started("a1.1", "run_1", 30)
 		// with its run on the host, the version it ran, and what it started with: none, for a manual run
 		const traced = made.automations.traced("a1.1", ada(31))
+		assert.strictEqual(made.automations.traced("a1.1", claude(31)).checkfuRun, "run_1")
 		assert.strictEqual(traced.checkfuRun, "run_1")
 		assert.deepStrictEqual(
 			Object.keys(traced.definition?.steps ?? {}),

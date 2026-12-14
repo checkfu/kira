@@ -118,6 +118,22 @@ const taskLine = (task: BotTask) => ({
 /** The held commands only the person they are for may answer: their inbox alone shows them. */
 const PERSONS_OWN: ReadonlySet<string> = new Set([STEP_HELD, "CodeStart", "CodeSay"])
 
+/**
+ * Whether a reader sees an approval, open or settled: one only its person can answer (a run's
+ * step, a coding session's start or word) is theirs and an agent's acting for them, as what it
+ * shows can be their input word for word; every other is every member's.
+ */
+export const personsOwn = (approval: Approval, actor: Actor): boolean =>
+	!PERSONS_OWN.has(approval.command) || emailOf(approval.for) === emailOf(actor.for ?? actor.by)
+
+/** Why someone else is refused answering a question only its person may answer, by its command. */
+const notYoursWords = (command: string, whose: string): string =>
+	command === "CodeSay"
+		? `Only ${whose} can answer this: it speaks in their coding session.`
+		: command === "CodeStart"
+			? `Only ${whose} can answer this: it starts a coding session for them.`
+			: `This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`
+
 export const makeDoor = (board: Board, hosted = false) => {
 	const finders = makeDoorFinders(board, hosted)
 	const {
@@ -484,15 +500,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 		 * agent's acting for them; every other question is every member's.
 		 */
 		inbox: (actor: Actor): ReadonlyArray<Approval> =>
-			door.cards(
-				board.approvals
-					.open(actor.at)
-					.filter(
-						(approval) =>
-							!PERSONS_OWN.has(approval.command) ||
-							emailOf(approval.for) === emailOf(actor.for ?? actor.by),
-					),
-			),
+			door.cards(board.approvals.open(actor.at).filter((approval) => personsOwn(approval, actor))),
 
 		/** Who asked for a coding session in a message, as its page says it; null if nobody did. */
 		asked: askedIn,
@@ -807,28 +815,12 @@ export const makeDoor = (board: Board, hosted = false) => {
 			if (approval === undefined) {
 				throw refusal("NotFound")
 			}
-			if (
-				(held.command === "CodeStart" || held.command === "CodeSay") &&
-				actor.by !== approval.for
-			) {
-				// it runs for that person, as them: the yes, and the no, are theirs
+			if (!personsOwn(approval, actor)) {
+				// it runs for that person, as them (a coding session's, or a run's that acts and spends as
+				// them): the yes, and the no, are theirs
 				const whose =
 					board.people.list().find((each) => each.email === approval.for)?.name || approval.for
-				throw refusal(
-					"NotYours",
-					held.command === "CodeSay"
-						? `Only ${whose} can answer this: it speaks in their coding session.`
-						: `Only ${whose} can answer this: it starts a coding session for them.`,
-				)
-			}
-			if (held.command === STEP_HELD && emailOf(actor.by) !== emailOf(approval.for)) {
-				// the run acts and spends as the person its automation runs as: the yes is theirs
-				const whose =
-					board.people.list().find((each) => each.email === approval.for)?.name || approval.for
-				throw refusal(
-					"NotYours",
-					`This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`,
-				)
+				throw refusal("NotYours", notYoursWords(approval.command, whose))
 			}
 			if (held.command === STEP_HELD) {
 				// the answer goes to the waiting run; nothing runs here
