@@ -18,7 +18,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 
 const TheInbox = Html.component({
 	name: "TheInbox",
-	props: Schema.Struct({ shows: Schema.Literals(["all", "mentions"]) }),
+	props: Schema.Struct({ shows: Schema.Literals(["all", "mentions", "approvals"]) }),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -92,6 +92,20 @@ describe("the inbox's empty words", () => {
 			const page = yield* HtmlPlay.make(TheInbox, { shows: "mentions" })
 			yield* page.expect(CARDS).toBeAbsent()
 			yield* page.expect(NOTHING).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("on Approvals with none waiting, say where else a yes may wait", async () => {
+		const { layer } = seeded(false)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, { shows: "approvals" })
+			yield* page
+				.expect(
+					Locator.text(
+						"Nothing waits for approval. A command a bot sends that is too big to run by itself shows here. A coding session that asks first waits in Code, under Needs you.",
+					),
+				)
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })
