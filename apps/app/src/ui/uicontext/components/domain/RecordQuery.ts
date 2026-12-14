@@ -38,6 +38,11 @@ export const ItemAction = /* @__PURE__ */ Schema.Struct({
 	 * in it, as `e` marks mail done
 	 */
 	key: Schema.optional(Schema.String),
+	/**
+	 * in a grid's selection bar: the records it applies to, by id; every record when absent. It shows
+	 * while a picked record is one of them, and runs on those alone
+	 */
+	items: Schema.optional(Schema.Array(Schema.String)),
 	/** in a column menu: the columns it shows on, by key; every column's menu when absent */
 	columns: Schema.optional(Schema.Array(Schema.String)),
 })

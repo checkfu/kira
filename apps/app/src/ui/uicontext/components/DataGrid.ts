@@ -534,6 +534,10 @@ const shownValue = (model: DataGridModel, props: DataGridProps, item: Item, key:
 
 const visibleSelection = (model: DataGridModel, layout: Layout) => model.selected.filter((id) => layout.index.has(id))
 
+/** The picked records an action runs on: those of its `items`, or all of them when it names none. */
+const actionTargets = (action: ItemAction, picked: ReadonlyArray<string>) =>
+	action.items === undefined ? picked : picked.filter((id) => action.items?.includes(id) === true)
+
 const widthOf = (model: DataGridModel, column: Column) =>
 	model.resizing?.key === column.key ? model.resizing.width : column.width
 
@@ -2245,8 +2249,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					case "Delete":
 					case "Backspace": {
 						// rows picked by their numbers: the action keyed to Delete runs on them, as its bar button does
-						const picked = visibleSelection(model, layout)
 						const deletes = (props.actions ?? []).find((a) => a.key === "Delete")
+						const picked = deletes === undefined ? [] : actionTargets(deletes, visibleSelection(model, layout))
 						if (deletes !== undefined && picked.length > 0) {
 							return $.emit(DataGridEvents.RequestedAction({ action: deletes.id, items: picked }))
 						}
@@ -2284,10 +2288,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						),
 			ClickedClearSelection: () => changeSelection([], null),
 			ClickedAction: ({ action }) => {
-				const items = visibleSelection(model, layout)
-				return items.length === 0 || !(props.actions ?? []).some((a) => a.id === action)
-					? $.model
-					: $.emit(DataGridEvents.RequestedAction({ action, items }))
+				const asked = (props.actions ?? []).find((a) => a.id === action)
+				const items = asked === undefined ? [] : actionTargets(asked, visibleSelection(model, layout))
+				return items.length === 0 ? $.model : $.emit(DataGridEvents.RequestedAction({ action, items }))
 			},
 			ActivatedRow: ({ item }) =>
 				layout.byId.has(item) && props.openable === true ? $.emit(DataGridEvents.RequestedOpen({ item })) : $.model,
@@ -2624,7 +2627,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			selectable && selected.size > 0
 				? h.div.attrs({ role: "toolbar", "aria-label": t(h, "table.labelSelectedRows", { label: props.label }), ...sx(styles.floatingBar) }).children(
 						h.span.attrs(sx(styles.barCount)).children(t(h, "table.sizeSelected", { size: formatNumber(selected.size, localeOf(h, props.locale)) })),
-						...(props.actions ?? []).map((a) =>
+						// an action for some records only shows while one of them is picked
+						...(props.actions ?? []).filter((a) => actionTargets(a, [...selected]).length > 0).map((a) =>
 							h.button
 								.key(a.id)
 								.attrs({
