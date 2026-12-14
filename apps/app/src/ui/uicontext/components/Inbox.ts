@@ -319,8 +319,6 @@ const styles = stylex.create({
 			"@media (pointer: coarse)": "auto",
 		},
 	},
-	timeLong: { display: { default: null, [narrow]: "none" } },
-	timeShort: { display: { default: "none", [narrow]: "inline" } },
 	// over the time, not beside it: hidden tools would otherwise keep their width and squeeze the
 	// title to nothing on a narrow screen
 	tools: {
@@ -607,15 +605,17 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 								.on("click", InboxMessage.ClickedDone({ item: item.id }))
 								.children(t(h, "inbox.done")),
 						),
+						// said once, shortly, as chat and an activity line say it; the whole date on hover
 						h.time
-							.attrs({ datetime: item.at, ...sx(styles.time) })
+							.attrs({
+								datetime: item.at,
+								title: formatTime(item.at, { locale: localeOf(h, props.locale), timeZone: timeZoneOf(h, props.timeZone) }, { dateStyle: "medium", timeStyle: "short" }),
+								...sx(styles.time),
+							})
 							.children(
 								isSnoozed && item.snoozedUntil !== undefined
 									? t(h, "inbox.untilTimetext", { timeText: timeText(item.snoozedUntil, undefined, localeOf(h, props.locale), timeZoneOf(h, props.timeZone)) })
-									: [
-											h.span.attrs(sx(styles.timeLong)).children(timeText(item.at, props.now, localeOf(h, props.locale), timeZoneOf(h, props.timeZone))),
-											h.span.attrs(sx(styles.timeShort)).children(relativeTime(item.at, props.now, { locale: localeOf(h, props.locale), timeZone: timeZoneOf(h, props.timeZone) }, "narrow")),
-										],
+									: relativeTime(item.at, props.now, { locale: localeOf(h, props.locale), timeZone: timeZoneOf(h, props.timeZone) }, "narrow"),
 							),
 						!isSnoozed &&
 							(props.snoozeChoices ?? []).length > 0 &&
