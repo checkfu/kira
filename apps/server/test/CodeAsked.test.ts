@@ -1,7 +1,13 @@
 import { assert, describe, it } from "vitest"
+import * as Effect from "effect/Effect"
+import * as HttpClient from "effect/http/HttpClient"
+import * as HttpClientResponse from "effect/http/HttpClientResponse"
+import * as UrlParams from "effect/http/UrlParams"
+import * as Layer from "effect/Layer"
+import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { callStates, changedFiles } from "@kira/board/CodeFeed"
-import { codeEventOf, StoredEvent } from "../src/Checkfu.ts"
+import { codeEventOf, makeCheckfu, StoredEvent } from "../src/Checkfu.ts"
 
 // A tool call that has to ask, as the agents' host says it: the call, the turn resting on a yes,
 // the person's answer, and what came of it. These are the host's own events from a real session
@@ -154,6 +160,60 @@ describe("a tool call that asks, as the feed carries it", () => {
 	it("says nothing of a yes for a host that says nothing of one", () => {
 		for (const event of read(UNASKED)) {
 			assert.isFalse("gate" in event)
+		}
+	})
+})
+
+/** A person's Stop, or the server's once a yes went unanswered: the host stops the turn where it is. */
+const INTERRUPT = { type: "user.interrupt", id: "sevt_x" }
+
+/**
+ * How the host says a run stands after these events, as the server asks it at a deadline: only
+ * the kinds of event asked for, the newest first.
+ */
+const latestAfter = (events: ReadonlyArray<object>) =>
+	Effect.runPromise(
+		Effect.flatMap(
+			makeCheckfu(
+				{ url: "http://host.test", key: Redacted.make("k") },
+				Layer.succeed(
+					HttpClient.HttpClient,
+					HttpClient.make((request) => {
+						const kinds = UrlParams.getAll(request.urlParams, "types[]")
+						const data = events
+							.map((event, index) => ({ seq: index + 1, ...event }))
+							.filter((event) => "type" in event && kinds.includes(String(event.type)))
+							.toReversed()
+						return Effect.succeed(
+							HttpClientResponse.fromWeb(request, Response.json({ data, next_page: null })),
+						)
+					}),
+				),
+			),
+			(checkfu) => checkfu.latest("sesn_1"),
+		),
+	)
+
+// The server keeps a session that ended idle after its yes went unanswered as `unanswered`, from
+// the order of the host's own events: the turn rested on a yes, the host stopped it, and it is
+// at rest again with nothing run between. A yes that was given or refused runs the agent again.
+describe("a turn stopped while it rested on a yes, as the host's latest says it", () => {
+	it("is unanswered only when the host stopped it at rest on the yes, with nothing run since", async () => {
+		const rows: ReadonlyArray<readonly [string, ReadonlyArray<object>, boolean, boolean]> = [
+			["asked, no answer yet: it still asks", ASKED, true, false],
+			["asked, then stopped there", [...ASKED, INTERRUPT, ENDS], false, true],
+			["allowed: it ran, then came to rest", ALLOWED, false, false],
+			["denied: it ran on, then came to rest", DENIED, false, false],
+			["never asked", UNASKED, false, false],
+			["stopped at work, no yes asked", [RUNNING, INTERRUPT, ENDS], false, false],
+		]
+		for (const [name, events, asks, unanswered] of rows) {
+			const turn = await latestAfter(events)
+			assert.deepStrictEqual(
+				[turn.turn, turn.asks, turn.unanswered],
+				["ready", asks, unanswered],
+				name,
+			)
 		}
 	})
 })

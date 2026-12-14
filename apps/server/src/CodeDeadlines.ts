@@ -16,7 +16,8 @@ export const DEADLINES_A_RING = 20
  * run goes on, and costs, forever. The board's rows say when one may be due; the host says how
  * it truly stands, as a run nobody watches may have moved since. One that ended there is kept as
  * ended; one that moved lately counts from then; one past its deadline is ended on the host and
- * kept as ended, for running out of time, or as finished when it sat idle. `told` runs after
+ * kept as ended, for running out of time, or as finished when it sat idle (as unanswered when it
+ * sat idle because it was stopped waiting on its person's yes). `told` runs after
  * any of them changed, so open pages read their lists again.
  */
 export const makeCodeDeadlines = (
@@ -49,7 +50,13 @@ export const makeCodeDeadlines = (
 					),
 					Effect.andThen(
 						Effect.sync(() => {
-							board.code.finished(session.id, now, why)
+							// one that sat idle since it was stopped waiting on its person's yes did not finish:
+							// it ended waiting for that yes
+							board.code.finished(
+								session.id,
+								now,
+								why === "finished" && looked.unanswered ? "unanswered" : why,
+							)
 							return true
 						}),
 					),

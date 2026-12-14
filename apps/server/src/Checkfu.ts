@@ -692,11 +692,21 @@ const SessionUsed = Schema.Struct({
 })
 
 /** How a hosted session's turn stands, and its agent's latest reply, as the host last said. */
+/** A status that says the run rests on its person's yes: at rest, stopped for a tool to be allowed. */
+const restsOnAYes = (status: typeof StoredEvent.Type | undefined): boolean =>
+	status?.type === "session.status_idle" && status.stop_reason?.type === "requires_action"
+
 export interface HostTurn {
 	readonly turn: "working" | "ready" | "ended"
 	readonly said: string | null
 	/** a ready turn that waits on its person: a question, or a yes */
-	readonly asks: boolean /** when its run last started or stopped a turn, as the host said */
+	readonly asks: boolean
+	/**
+	 * a ready turn that rested on its person's yes and was stopped there, none given: the host
+	 * stopped it at rest, with nothing run between. Left out, it was not.
+	 */
+	readonly unanswered?: boolean
+	/** when its run last started or stopped a turn, as the host said */
 	readonly at?: number
 }
 
@@ -1037,7 +1047,8 @@ export const makeCheckfu = (
 					),
 				),
 				({ data }): HostTurn => {
-					const status = data.find((event) => event.type !== "agent.message")
+					// the newest first: how the run stands now, and how it stood before that
+					const [status, before] = data.filter((event) => event.type !== "agent.message")
 					const said = data.find((event) => event.type === "agent.message")
 					return {
 						turn:
@@ -1047,9 +1058,10 @@ export const makeCheckfu = (
 									? "ready"
 									: "working",
 						said: said === undefined ? null : textOf(said.content),
-						asks:
-							status?.type === "session.status_idle" &&
-							status.stop_reason?.type === "requires_action",
+						asks: restsOnAYes(status),
+						// stopped while it rested on a yes: at rest again with nothing run since it asked
+						unanswered:
+							status?.type === "session.status_idle" && !restsOnAYes(status) && restsOnAYes(before),
 						...atOf(status?.created_at),
 					}
 				},
