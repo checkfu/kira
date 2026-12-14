@@ -1,6 +1,7 @@
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
+import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
@@ -8,8 +9,9 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
-import { codeFromMessageHref } from "../src/routes.ts"
+import { AppRoute, codeFromMessageHref } from "../src/routes.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
+import { MESSAGE_MORE } from "../src/thread/MessageView.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -96,9 +98,12 @@ describe("a thread", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(General, {})
-			yield* page
-				.expect(HtmlLocator.role("link", { name: "Start a session" }))
-				.toHaveAttribute("href", codeFromMessageHref("m1"))
+			// behind the message's own More: starting one spends model time, so it is not one slip away
+			yield* page.click(HtmlLocator.role("button", { name: MESSAGE_MORE }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: /^Start a session/u }))
+			yield* TestHost.settle
+			const at = yield* Router.currentRoute(AppRoute)
+			assert.strictEqual(AppRoute.print(at), codeFromMessageHref("m1"))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
