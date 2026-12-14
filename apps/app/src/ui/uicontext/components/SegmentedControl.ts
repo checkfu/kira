@@ -26,6 +26,8 @@ export interface Segment {
 	/** How many it holds, after the label: "In progress 3". None shows for 0. */
 	readonly count?: number
 	readonly disabled?: boolean
+	/** What pointing at it says, when its label alone would not: "As big as its content". */
+	readonly title?: string
 }
 
 const styles = stylex.create({
@@ -198,7 +200,7 @@ export const SegmentedControl = <M>(h: Html.H<M>, options: SegmentedControlOptio
 					...segments.map((segment) =>
 						radioGroup
 							.radio({ element: h.button, value: segment.value })
-							.attrs({ title: segment.label, ...sx(styles.segment, size === "sm" && styles.segmentSm) })
+							.attrs({ title: segment.title ?? segment.label, ...sx(styles.segment, size === "sm" && styles.segmentSm) })
 							.children(
 								segment.icon !== undefined &&
 									h.span.attrs({ "aria-hidden": "true", ...sx(styles.icon) }).children(segment.icon),
