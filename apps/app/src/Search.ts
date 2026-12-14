@@ -73,6 +73,9 @@ const ON_THE_MENU = "search:command"
 /** How many of each kind the palette shows. */
 const EACH = 6
 
+/** What the field asks for before anything is typed: it finds every kind, so it says so. */
+const ASKS = "Search everything…"
+
 /** One line of the palette: where it opens, and what it shows. */
 interface Hit {
 	readonly id: string
@@ -816,7 +819,7 @@ const SearchShown = Html.component({
 							placeholder: stepping
 								? paletteHint[model.step]
 								: shown === undefined
-									? "Search issues, projects, docs and messages…"
+									? ASKS
 									: "Type a command or search…",
 							"aria-label": stepping ? paletteHint[model.step] : "Search",
 							autocomplete: "off",
