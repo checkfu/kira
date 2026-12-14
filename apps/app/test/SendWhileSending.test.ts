@@ -7,7 +7,7 @@ import { HtmlLocator } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { BEA } from "./world.ts"
-import type { Board } from "./WholeApp.ts"
+import type { Board } from "./boardApp.ts"
 import {
 	appLayer,
 	CHAT,
@@ -18,65 +18,44 @@ import {
 	overlays,
 	seeded,
 	standInBrowser,
-} from "./WholeApp.ts"
+} from "./boardApp.ts"
 
-// A message sent, and the next one begun while the first is on its way: in every page with a
-// composer, the box is cleared and open to write in as soon as Send is pressed, and what is typed
-// meanwhile is kept, whether the first is then taken or refused. The send is held at the network's
-// edge (`Held` in WholeApp.ts): the board's MessagePost for a thread on the board, the server's
-// words-to-the-host for a bot's chat or a coding session.
+// A message sent, and the next one begun while the first is on its way, in every page with a
+// message box, the whole app over a board: the box is empty and takes the next words the moment
+// Send is pressed, the sent words show as on their way, and neither is lost whether the first is
+// then taken or refused. One send is on its way at a time. The Composer's own scenes are
+// ComposerSendsAtOnce.test.ts; these say each page wires it through. The send is held at the
+// network's edge (`Held` in boardApp.ts): the board's MessagePost for a thread on the board, the
+// server's words-to-the-host for a bot's chat or a coding session.
 
 /** A coding session run on the agents' host (not a person's machine), started and running. */
 const HOSTED = "code_hosted"
 
-/** Who fixes it, and what fails today. */
-const BOARD_AGENT =
-	"Board agent: the box is not cleared while a send is on its way, and what is typed is dropped"
-
-/** Where the words went: a thread on the board, or the agents' host (a bot's chat, a session). */
+/** Where the words go: a thread on the board, or the agents' host (a bot's chat, a session). */
 type Lands = "board" | "host"
 
-/**
- * Each page with a composer, its box's name, where a send lands, what more the page needs on
- * the board, and who fixes it while it fails today. Today the box keeps the words and is read-only
- * until the answer comes, so what is typed meanwhile is dropped: the Board agent's Composer fix.
- */
+/** Each page with a message box: its address, its box's name, where a send lands, and what more it needs. */
 const PAGES: ReadonlyArray<
-	readonly [
-		name: string,
-		at: string,
-		box: string,
-		lands: Lands,
-		more: (board: Board) => void,
-		fails?: string,
-	]
+	readonly [name: string, at: string, box: string, lands: Lands, more: (board: Board) => void]
 > = [
-	["a channel", "/chat/c1", "Message the channel", "board", () => undefined, BOARD_AGENT],
+	["a channel", "/chat/c1", "Message the channel", "board", () => undefined],
+	["a direct conversation", `/chat/${DIRECT}`, "Message Sam", "board", () => undefined],
+	["an issue's thread", "/issue/KIR-1", "Write in the thread", "board", () => undefined],
+	["a project's thread", "/project/p1", "Write in the thread", "board", () => undefined],
+	["a row's thread", "/row/r1", "Write in the thread", "board", () => undefined],
 	[
-		"a direct conversation",
-		`/chat/${DIRECT}`,
-		"Message Sam",
-		"board",
-		() => undefined,
-		BOARD_AGENT,
-	],
-	[
-		"an issue's thread",
-		"/issue/KIR-1",
+		"a doc's comments",
+		"/doc/d1",
 		"Write in the thread",
 		"board",
-		() => undefined,
-		BOARD_AGENT,
+		// a doc shows its comments once it has one
+		(board) =>
+			void board.messages.post(
+				{ id: "m_doc", homeType: "doc", home: "d1", body: "Looks right" },
+				person(BEA, 30),
+				"k-m-doc",
+			),
 	],
-	[
-		"a project's thread",
-		"/project/p1",
-		"Write in the thread",
-		"board",
-		() => undefined,
-		BOARD_AGENT,
-	],
-	["a row's thread", "/row/r1", "Write in the thread", "board", () => undefined, BOARD_AGENT],
 	[
 		"a bot's chat",
 		`/bots/chats/${CHAT}`,
@@ -87,7 +66,6 @@ const PAGES: ReadonlyArray<
 			// its bot is waiting for its person: a message is sent, not queued behind a turn
 			board.hosted.stood(CHAT, "idle", 31)
 		},
-		BOARD_AGENT,
 	],
 	[
 		"a coding session on the agents' host",
@@ -103,17 +81,24 @@ const PAGES: ReadonlyArray<
 			)
 			board.code.attach(HOSTED, "run_h1", bea, "k-h2")
 		},
-		BOARD_AGENT,
 	],
 ]
 
-/** A send's answer, held until the test lets it go: taken, or refused as the board refuses. */
+/** Why a send is refused here: the board's words and the server's alike. */
+const WHY = "Not taken just now."
+
+/** A send's answer, held until the test lets it go: taken, or refused; and how many were sent. */
 const heldSend = () => {
 	const answer = Deferred.makeUnsafe<void, ReturnType<typeof refusal>>()
+	const asked = { times: 0 }
 	return {
-		held: Deferred.await(answer),
+		asked,
+		held: Effect.suspend(() => {
+			asked.times += 1
+			return Deferred.await(answer)
+		}),
 		take: Deferred.succeed(answer, undefined),
-		refuse: Deferred.fail(answer, refusal("Unavailable")),
+		refuse: Deferred.fail(answer, refusal("Unavailable", WHY)),
 	}
 }
 
@@ -131,8 +116,8 @@ const answered = Effect.repeat(
 )
 
 /**
- * The composer's box of that name in the page: a combobox where it offers people to mention (a
- * thread on the board), a plain text box where it does not (a bot's chat, a coding session).
+ * The page's message box of that name: a combobox where it offers people to mention (a thread on
+ * the board), a plain text box where it does not (a bot's chat, a coding session).
  */
 const boxNamed = (box: string) =>
 	Locator.inside(
@@ -143,13 +128,6 @@ const boxNamed = (box: string) =>
 		]),
 	)
 
-/** The box itself, as drawn now. */
-const theBox = (root: TestHost.TestElement, box: string) => {
-	const found = Locator.all(root, boxNamed(box))
-	assert.lengthOf(found, 1, `one box named "${box}" in the page`)
-	return found[0] as TestHost.TestElement
-}
-
 /**
  * The two messages: words no page draws by itself, so finding one on the page is finding it (a
  * plain "next" is in the keys sheet's "Move to the next region").
@@ -157,104 +135,171 @@ const theBox = (root: TestHost.TestElement, box: string) => {
 const FIRST = "quokka"
 const SECOND = "pangolin"
 
+/** The sent words' line, while they are on their way. */
+const onItsWay = Locator.inside(main, Locator.text("Sending…"))
+
+const sendButton = Locator.inside(main, HtmlLocator.role("button", { name: "Send" }))
+
+type Page = HtmlPlay.HtmlPlay<unknown, unknown, unknown, unknown>
+
 /** Sends the first message from the box with Send, and leaves the answer held. */
-const sendFirst = (page: HtmlPlay.HtmlPlay<unknown, unknown, unknown, unknown>, box: string) =>
+const sendFirst = (page: Page, box: string) =>
 	Effect.gen(function* () {
 		yield* page.focus(boxNamed(box))
 		yield* page.type(boxNamed(box), FIRST)
-		yield* page.click(Locator.inside(main, HtmlLocator.role("button", { name: "Send" })))
+		yield* page.click(sendButton)
 		yield* TestHost.settle
 	})
 
-/** Everything a person can read of the page: its words, and what each field holds. */
-const readable = (root: TestHost.TestElement) =>
-	[
-		Locator.textOf(root),
-		...Locator.all(
-			root,
-			Locator.make("a field", (at) => Locator.elements(at)),
-		).flatMap((node) => {
-			const value = node._tag === "Element" ? HtmlLocator.value(node) : undefined
-			return value === undefined ? [] : [value]
-		}),
-	].join("\n")
+/** Writes the next message while the first is on its way. */
+const writeSecond = (page: Page, box: string) =>
+	Effect.andThen(page.type(boxNamed(box), SECOND), TestHost.settle)
+
+/** The page as a test opens it: at `at`, over `board`, its sends held by `send`. */
+const run = (
+	at: string,
+	board: Board,
+	send: ReturnType<typeof heldSend>,
+	heard: Array<string>,
+	body: (page: Page) => Effect.Effect<void, unknown, Router.Router | TestHost.TestHost>,
+) =>
+	Effect.gen(function* () {
+		const page = yield* opened
+		yield* body(page as Page)
+		const { log } = yield* TestHost.TestHost
+		assert.strictEqual(failuresIn(log.entries()), "", `${at}: something failed`)
+	}).pipe(
+		Effect.scoped,
+		Effect.provide(appLayer(at, { board, held: send.held, heard })),
+		Effect.runPromise,
+	)
 
 beforeEach(standInBrowser)
 afterEach(() => {
 	vi.unstubAllGlobals()
 })
 
-describe("a message begun while another is sending is kept", () => {
-	for (const [name, at, box, lands, more, owner] of PAGES) {
-		const test = owner === undefined ? it : it.fails
-		test(`${name} at ${at}${owner === undefined ? "" : ` (fails today: ${owner})`}`, async () => {
+describe("a message sent, and the next begun while it is on its way, then taken", () => {
+	for (const [name, at, box, lands, more] of PAGES) {
+		it(`${name} at ${at}: the box takes the next at once, and keeps it once the first is taken`, async () => {
 			const board = seeded()
 			more(board)
 			const send = heldSend()
-			const said: Array<string> = []
-			await Effect.gen(function* () {
-				const page = yield* opened
-				const root = page.root.container
-				const router = yield* Router.Router
-				yield* sendFirst(page, box)
-				// on its way: the box is empty and open to write in
-				const sending = theBox(root, box)
-				assert.strictEqual(HtmlLocator.value(sending) ?? "", "", "the box is cleared at Send")
-				assert.notProperty(sending.attrs, "readonly", "the box is open to write in")
-				assert.notProperty(sending.attrs, "disabled", "the box is open to write in")
-				const before = {
-					url: router.location().url,
-					open: overlays(root).length,
-					pulse: board.pulse(),
-				}
-				yield* page.type(boxNamed(box), SECOND)
-				yield* TestHost.settle
-				assert.strictEqual(HtmlLocator.value(theBox(root, box)), SECOND, "what is typed is kept")
-				assert.deepStrictEqual(
-					{ url: router.location().url, open: overlays(root).length, pulse: board.pulse() },
-					before,
-					"typing ran nothing else",
-				)
-				// taken: the first is sent, and the next is still in the box
-				yield* send.take
-				yield* answered
-				assert.strictEqual(HtmlLocator.value(theBox(root, box)), SECOND, "the next is still there")
-				if (lands === "board") {
-					yield* page.expect(Locator.inside(main, Locator.text(FIRST))).toExist()
-				} else {
-					assert.deepStrictEqual(said, [FIRST])
-				}
-				const { log } = yield* TestHost.TestHost
-				assert.strictEqual(failuresIn(log.entries()), "")
-			}).pipe(
-				Effect.scoped,
-				Effect.provide(appLayer(at, { board, held: send.held, heard: said })),
-				Effect.runPromise,
+			const heard: Array<string> = []
+			await run(at, board, send, heard, (page) =>
+				Effect.gen(function* () {
+					const root = page.root.container
+					const router = yield* Router.Router
+					yield* sendFirst(page, box)
+					// on its way: the box is empty and open, and the sent words show as on their way
+					yield* page.expect(boxNamed(box)).toHaveValue("")
+					yield* page.expect(onItsWay).toExist()
+					yield* page.expect(Locator.inside(main, Locator.text(FIRST, { exact: false }))).toExist()
+					const before = {
+						url: router.location().url,
+						open: overlays(root).length,
+						pulse: board.pulse(),
+					}
+					yield* writeSecond(page, box)
+					yield* page.expect(boxNamed(box)).toHaveValue(SECOND)
+					assert.deepStrictEqual(
+						{ url: router.location().url, open: overlays(root).length, pulse: board.pulse() },
+						before,
+						"typing ran no page command",
+					)
+					// taken: the line goes, the first is sent, and the next is still in the box
+					yield* send.take
+					yield* answered
+					yield* page.expect(onItsWay).toBeAbsent()
+					yield* page.expect(boxNamed(box)).toHaveValue(SECOND)
+					if (lands === "board") {
+						yield* page
+							.expect(Locator.inside(main, Locator.text(FIRST, { exact: false })))
+							.toExist()
+					} else {
+						assert.deepStrictEqual(heard, [FIRST])
+					}
+				}),
 			)
 		})
 	}
 })
 
-describe("a message refused while the next is begun loses neither", () => {
-	it.fails(`in a channel (fails today: ${BOARD_AGENT})`, async () => {
-		const board = seeded()
+describe("a message refused with the box still empty", () => {
+	for (const [name, at, box, , more] of PAGES) {
+		it(`${name} at ${at}: the words come back to the box, with why`, async () => {
+			const board = seeded()
+			more(board)
+			const send = heldSend()
+			await run(at, board, send, [], (page) =>
+				Effect.gen(function* () {
+					yield* sendFirst(page, box)
+					yield* send.refuse
+					yield* answered
+					yield* page.expect(boxNamed(box)).toHaveValue(FIRST)
+					yield* page.expect(onItsWay).toBeAbsent()
+					yield* page.expect(Locator.inside(main, Locator.text(WHY, { exact: false }))).toExist()
+				}),
+			)
+		})
+	}
+})
+
+describe("a message refused while the next is written", () => {
+	for (const [name, at, box, , more] of PAGES) {
+		it(`${name} at ${at}: the box keeps the next, and the first is offered back`, async () => {
+			const board = seeded()
+			more(board)
+			const send = heldSend()
+			await run(at, board, send, [], (page) =>
+				Effect.gen(function* () {
+					yield* sendFirst(page, box)
+					yield* writeSecond(page, box)
+					yield* send.refuse
+					yield* answered
+					yield* page.expect(boxNamed(box)).toHaveValue(SECOND)
+					yield* page.expect(Locator.inside(main, Locator.text(WHY, { exact: false }))).toExist()
+					yield* page.expect(Locator.inside(main, Locator.text(FIRST, { exact: false }))).toExist()
+					const putBack = Locator.inside(main, HtmlLocator.role("button", { name: "Put it back" }))
+					yield* page.click(putBack)
+					yield* TestHost.settle
+					yield* page.expect(boxNamed(box)).toHaveValue(`${FIRST}\n${SECOND}`)
+				}),
+			)
+		})
+	}
+})
+
+describe("one message on its way at a time", () => {
+	it("in a channel: Send and Enter wait for the answer, then send the next", async () => {
+		const box = "Message the channel"
 		const send = heldSend()
-		await Effect.gen(function* () {
-			const page = yield* opened
-			const root = page.root.container
-			yield* sendFirst(page, "Message the channel")
-			yield* page.type(boxNamed("Message the channel"), SECOND)
-			yield* TestHost.settle
-			yield* send.refuse
-			yield* answered
-			// each is in the box, or offered back where it can be seen: wherever the fix puts it
-			const shown = readable(root)
-			assert.include(shown, FIRST, "the refused message is not lost")
-			assert.include(shown, SECOND, "the message begun is not lost")
-		}).pipe(
-			Effect.scoped,
-			Effect.provide(appLayer("/chat/c1", { board, held: send.held })),
-			Effect.runPromise,
+		await run("/chat/c1", seeded(), send, [], (page) =>
+			Effect.gen(function* () {
+				yield* sendFirst(page, box)
+				yield* writeSecond(page, box)
+				yield* page
+					.expect(sendButton)
+					.toHaveAttributes({ "aria-busy": "true", "aria-disabled": "true" })
+				// Enter in the box, and Send pressed, while the first is on its way: nothing more is sent
+				yield* Effect.exit(page.keydown(boxNamed(box), "Enter"))
+				yield* Effect.exit(page.expectIgnored())
+				yield* Effect.exit(page.click(sendButton))
+				yield* Effect.exit(page.expectIgnored())
+				yield* TestHost.settle
+				assert.strictEqual(send.asked.times, 1, "one send on its way")
+				yield* page.expect(boxNamed(box)).toHaveValue(SECOND)
+				// answered: Send is ready, and sends the next
+				yield* send.take
+				yield* answered
+				yield* page
+					.expect(sendButton)
+					.toHaveAttributes({ "aria-busy": false, "aria-disabled": false })
+				yield* page.click(sendButton)
+				yield* answered
+				assert.strictEqual(send.asked.times, 2, "the next is sent once the first is answered")
+				yield* page.expect(Locator.inside(main, Locator.text(SECOND, { exact: false }))).toExist()
+			}),
 		)
 	})
 })
