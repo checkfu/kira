@@ -719,19 +719,19 @@ export const Board = Html.component({
 							? h.p
 									.attrs(sx(styles.emptyHint))
 									.children("Pick a tool below, then drag on the board to draw.")
-							: h.p
-									.attrs(sx(styles.emptyHint))
-									.children(
-										"Pick a tool above, or press ",
-										Kbd(h, "R", { size: "sm" }),
-										" ",
-										Kbd(h, "O", { size: "sm" }),
-										" ",
-										Kbd(h, "A", { size: "sm" }),
-										". Double-click a shape, or press ",
-										Kbd(h, "Enter", { size: "sm" }),
-										" with it picked, to write in it.",
-									),
+							: h.p.attrs(sx(styles.emptyHint)).children(
+									// SEEN as a stranger: three bare letters did not say what each draws, a
+									// drag with no tool picked draws nothing, and an empty board has no
+									// shape to double-click: each key is named, and the first words are a
+									// double-click anywhere
+									"Pick a tool above and drag on the board, or press ",
+									Kbd(h, "R", { size: "sm" }),
+									" for a box, ",
+									Kbd(h, "O", { size: "sm" }),
+									" for an ellipse, ",
+									Kbd(h, "A", { size: "sm" }),
+									" for an arrow. Double-click anywhere to write.",
+								),
 					),
 				!locked &&
 					BoardToolbar(h, {
