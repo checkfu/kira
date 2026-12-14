@@ -1,4 +1,5 @@
 import type { Definition } from "@kira/board/Automations"
+import type { Board } from "@kira/board/Board"
 import type { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { Clock, Deferred, Effect, Layer, Schema } from "effect"
@@ -31,6 +32,8 @@ import {
 	automationsArchivedHref,
 	automationNewHref,
 	automationsHref,
+	automationDraftingHref,
+	botChatHref,
 } from "../src/routes.ts"
 import { draftAsk, draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
 import { NOT_SAVED_YET } from "../src/UnsavedText.ts"
@@ -175,6 +178,29 @@ const TheAutomationLive = Html.component({
 						h.div.children(
 							LiveIssues(h, { key: "live" }),
 							AutomationPage(h, { key: "page", props: { id: "a1" } }),
+						),
+				}),
+		}),
+})
+
+/** The page opened just after a bot was asked to draft it in chat_00000001, as the address says. */
+const TheAutomationDrafting = Html.component({
+	name: "TheAutomationDrafting",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						h.div.children(
+							LiveIssues(h, { key: "live" }),
+							AutomationPage(h, { key: "page", props: { id: "a1", drafting: "chat_00000001" } }),
 						),
 				}),
 		}),
@@ -795,11 +821,106 @@ describe("a new automation", () => {
 		assert.strictEqual(made?.latest, 0)
 		assert.strictEqual(board.hosted.chats(HELPER, BEA).length, 1)
 		assert.include(board.hosted.chats(HELPER, BEA)[0]?.title ?? "", "Post yesterday")
-		assert.strictEqual(at, automationHref(made?.id ?? ""))
+		// its page is told the chat drafting it, to say the bot is at work
+		assert.strictEqual(
+			at,
+			automationDraftingHref(made?.id ?? "", board.hosted.chats(HELPER, BEA)[0]?.id ?? ""),
+		)
 	})
 })
 
 describe("an automation's page", () => {
+	// SEEN: asked to draft it, its new page said "No draft yet" and offered to write one, with no
+	// sign of the bot at work, until version 1 showed by itself
+	it("says the bot asked to draft it is at work, with its chat, until the draft is saved", async () => {
+		const HELPER = `agent_${"d".repeat(32)}`
+		const CHAT = "chat_00000001"
+		const { board, layer, pulse } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.hosted.make(
+				{ id: HELPER, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(HELPER, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 5), "a1")
+			made.hosted.startChat({ id: CHAT, bot: HELPER, text: "Draft it" }, person(BEA, 6))
+			made.hosted.attach(CHAT, "run_1", 7)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomationDrafting, {})
+			yield* page.expect(Locator.text("Max is drafting it…")).toExist()
+			yield* page.expect(Locator.text("No draft yet")).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Open the chat" }))
+				.toHaveAttribute("href", botChatHref(CHAT))
+			// writing one stays offered, quietly beside it; asking again is not
+			yield* page.expect(HtmlLocator.role("button", { name: "Write a draft" })).toExist()
+			yield* page.expect(HtmlLocator.label("Write it in plain words")).toBeAbsent()
+			// it saves its draft and rests: the page reads the version, the line goes, and so does
+			// the chat from the address, so a reload or a shared link opens it as it is
+			board.automations.saveDraft("a1", 0, morning, person(BEA, 8), "d1")
+			board.hosted.stood(CHAT, "idle", 9)
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Max is drafting it…")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("link", { name: "Open the chat" })).toBeAbsent()
+			const router = yield* Router.Router
+			assert.strictEqual(router.location().url, automationHref("a1"))
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	it("says the bot asked to draft it waits for its person, or its chat didn't start and why", async () => {
+		const HELPER = `agent_${"d".repeat(32)}`
+		const CHAT = "chat_00000001"
+		const asked = (then: (board: Board) => void) =>
+			world((made) => {
+				made.bots.connect(BOT, "Claude", person(BEA, 2))
+				made.hosted.make(
+					{ id: HELPER, name: "Max", emoji: "🦊", instructions: "" },
+					person(BEA, 3),
+					null,
+				)
+				made.hosted.made(HELPER, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+				made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 5), "a1")
+				made.hosted.startChat({ id: CHAT, bot: HELPER, text: "Draft it" }, person(BEA, 6))
+				then(made)
+			})
+		const waiting = asked((made) => {
+			made.hosted.attach(CHAT, "run_1", 7)
+			made.hosted.stood(CHAT, "waiting", 8)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomationDrafting, {})
+			yield* page.expect(Locator.text("Max is waiting for you")).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: "Open the chat" })).toExist()
+			yield* page.expect(HtmlLocator.label("Write it in plain words")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(waiting.layer), Effect.runPromise)
+		const failed = asked((made) => {
+			made.hosted.failChat(CHAT, "The agent service refused it.", 7)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomationDrafting, {})
+			yield* page.expect(Locator.text("Max's chat didn't start")).toExist()
+			yield* page.expect(Locator.text("The agent service refused it.")).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: "Open the chat" })).toExist()
+			// it may be asked again
+			yield* page.expect(HtmlLocator.label("Write it in plain words")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(failed.layer), Effect.runPromise)
+		// the chat rests with no version saved: no draft yet, and the chat says why
+		const rested = asked((made) => {
+			made.hosted.attach(CHAT, "run_1", 7)
+			made.hosted.stood(CHAT, "idle", 8)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomationDrafting, {})
+			yield* page.expect(Locator.text("No draft yet")).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: "Open the chat" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(rested.layer), Effect.runPromise)
+	})
+
 	it("renames it from its title, and keeps the name when the title is left empty", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

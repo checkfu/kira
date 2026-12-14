@@ -80,7 +80,12 @@ export const AppRoute = Route.union(
 		AutomationNew: Route.make("/automations/new"),
 		/** A new automation, begun as a copy of this one's newest draft. */
 		AutomationCopy: Route.make("/automations/copy/:id", { params: { id: Schema.String } }),
-		Automation: Route.make("/automation/:id", { params: { id: Schema.String } }),
+		// `?drafting=<chat>`: just made by asking a bot to draft it, in that chat. The page says the
+		// bot is at work until a version is saved, then drops it from the address
+		Automation: Route.make("/automation/:id", {
+			params: { id: Schema.String },
+			search: { drafting: Schema.optional(Schema.String) },
+		}),
 		Designs: Route.make("/designs"),
 		Design: Route.make("/design/:id", { params: { id: Schema.String } }),
 		Whiteboards: Route.make("/whiteboards"),
@@ -244,6 +249,9 @@ export const automationCopyHref = (id: string) =>
 	AppRoute.print(AppRoute.AutomationCopy({ params: { id } }))
 export const automationHref = (id: string) =>
 	AppRoute.print(AppRoute.Automation({ params: { id } }))
+/** One just made by asking a bot to draft it, in chat `chat`: its page says the bot is at work. */
+export const automationDraftingHref = (id: string, chat: string) =>
+	AppRoute.print(AppRoute.Automation({ params: { id }, search: { drafting: chat } }))
 export const errorHref = (id: string) => AppRoute.print(AppRoute.Error({ params: { id } }))
 
 /** A machine on the machines page: an address to link and to talk about. */

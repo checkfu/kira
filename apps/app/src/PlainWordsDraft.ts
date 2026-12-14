@@ -245,11 +245,12 @@ export const PlainWordsDraft = Html.component({
 						return $.evolve({ asked: ended(error) })
 					}
 					// made here: the words are let go only now the ask is taken; its page, where the
-					// draft shows once it's saved
+					// draft shows once it's saved, says the bot is at work on it in this chat
 					return $.evolve({ asked: IDLE, chat, drafted: $.model.words }).run(
-						Router.push(AppRoute, AppRoute.Automation({ params: { id: made } })).pipe(
-							Command.as(PlainWordsMessage.Went()),
-						),
+						Router.push(
+							AppRoute,
+							AppRoute.Automation({ params: { id: made }, search: { drafting: chat } }),
+						).pipe(Command.as(PlainWordsMessage.Went())),
 					)
 				}
 				if (chat === null) {
