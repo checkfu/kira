@@ -1,0 +1,189 @@
+import * as stylex from "@stylexjs/stylex"
+import type { View } from "effect/ui"
+import type { Html } from "effect/ui/html"
+import { FrameIcon, type FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import {
+	color,
+	corner,
+	elevation,
+	font,
+	space,
+	stroke,
+	tracking,
+	weight,
+} from "./ui/uicontext/components/tokens.stylex.ts"
+
+// An automation drawn as the kit's flow diagram draws a workflow: a dotted board, what starts it
+// as the first card, each step a card under it, a line from each to the next. The same look on
+// its page, where it is read, and in its builder, where it is written: one place says it.
+
+const NARROW = "@container (max-width: 559px)"
+
+export const flow = stylex.create({
+	/** the dotted surface the cards sit on */
+	board: {
+		display: "flex",
+		flexDirection: "column",
+		alignItems: "center",
+		margin: 0,
+		paddingBlock: { default: space.xl, [NARROW]: space.lg },
+		paddingInline: { default: space.xl, [NARROW]: space.sm },
+		borderRadius: corner.card,
+		backgroundColor: color.app,
+		backgroundImage: `radial-gradient(${color.line} 1px, transparent 1px)`,
+		backgroundSize: "16px 16px",
+		containerType: "inline-size",
+		listStyle: "none",
+	},
+	/** a column of cards: the steps' own list, laid out as the board is */
+	list: {
+		display: "flex",
+		flexDirection: "column",
+		alignItems: "center",
+		alignSelf: "stretch",
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+	},
+	/** one card: what starts it, or one step */
+	card: {
+		position: "relative",
+		boxSizing: "border-box",
+		display: "flex",
+		flexDirection: "column",
+		gap: space.sm,
+		width: "min(100%, 520px)",
+		paddingBlock: space.md,
+		paddingInline: { default: space.lg, [NARROW]: space.md },
+		borderRadius: corner.card,
+		borderWidth: stroke.hairline,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: color.overlay,
+		boxShadow: elevation.card,
+		listStyle: "none",
+	},
+	/** a step that can't run as it is: a warm edge, seen at a glance */
+	cardProblem: { borderInlineStartWidth: 3, borderInlineStartColor: color.danger },
+	/** the card's head: its tile, what kind it is over what it does, and its own actions */
+	head: {
+		display: "grid",
+		gridTemplateColumns: "auto minmax(0, 1fr) auto",
+		alignItems: "center",
+		columnGap: space.md,
+		minWidth: 0,
+	},
+	/** the square that says, by its icon, what kind of thing the card is */
+	tile: {
+		display: "grid",
+		placeItems: "center",
+		flexShrink: 0,
+		width: 32,
+		height: 32,
+		borderRadius: corner.control,
+		borderWidth: stroke.hairline,
+		borderStyle: "solid",
+		borderColor: color.line,
+		backgroundColor: color.raised,
+		color: color.muted,
+	},
+	tileStart: { backgroundColor: color.fg, borderColor: color.fg, color: color.panel },
+	words: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0 },
+	/** "1. Trigger", "2. Bot": small, over the title */
+	kind: { margin: 0, fontSize: font.xs, fontWeight: weight.medium, color: color.muted },
+	title: {
+		margin: 0,
+		fontSize: font.base,
+		fontWeight: weight.semibold,
+		letterSpacing: tracking.title,
+		color: color.fg,
+		overflowWrap: "anywhere",
+	},
+	/** what it does, in a plain sentence, under the head */
+	sentence: { margin: 0, fontSize: font.sm, color: color.muted, overflowWrap: "anywhere" },
+	/** the line from one card down to the next */
+	line: {
+		flexShrink: 0,
+		width: 1,
+		height: 28,
+		backgroundColor: color.lineStrong,
+		listStyle: "none",
+	},
+	/** the line with a "+" on it to add a step there: as tall as its button needs */
+	joint: {
+		display: "flex",
+		flexDirection: "column",
+		alignItems: "center",
+		listStyle: "none",
+	},
+	short: { height: 12 },
+})
+
+/** What a kind of step is drawn as. */
+const STEP_ICONS: Readonly<Record<string, FrameIconName>> = {
+	agent: "bot",
+	tool: "plug",
+	web: "globe",
+	code: "terminal",
+	if: "branch",
+	decide: "branch",
+	transform: "sliders",
+	loop: "flow",
+	wait: "clock",
+	approve: "check",
+	sub: "flow",
+	parallel: "grid4",
+	end: "flag",
+}
+
+/** What a kind of start is drawn as. */
+const TRIGGER_ICONS: Readonly<Record<string, FrameIconName>> = {
+	manual: "person",
+	schedule: "calendar",
+	event: "pulse",
+	webhook: "link",
+	email: "mail",
+	queue: "inbox",
+}
+
+/** A step's icon by its kind; a kind this does not know is drawn as a step of the flow. */
+export const stepIcon = (kind: string): FrameIconName => STEP_ICONS[kind] ?? "flow"
+
+/** A start's icon by its kind. */
+export const triggerIcon = (kind: string): FrameIconName => TRIGGER_ICONS[kind] ?? "pulse"
+
+/** The tile at a card's start. `start` marks what starts it: filled, so the top reads first. */
+export const FlowTile = <M>(h: Html.H<M>, icon: FrameIconName, start = false): View.Content<M> =>
+	h.span
+		.attrs({ "aria-hidden": "true", ...sx(flow.tile, start && flow.tileStart) })
+		.children(FrameIcon(h, icon, 16))
+
+/** A card's head: its tile, its kind over its title, and what may be done to it at the end. */
+export const FlowHead = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly icon: FrameIconName
+		readonly start?: boolean
+		/** what kind it is, in parts said in order with a dot between: "Step 2", "Bot" */
+		readonly kind: string | ReadonlyArray<string>
+		readonly title: View.Content<M>
+		readonly end?: View.Content<M> | false | undefined
+	},
+): View.Content<M> =>
+	h.div.attrs(sx(flow.head)).children(
+		FlowTile(h, options.icon, options.start === true),
+		h.div.attrs(sx(flow.words)).children(
+			h.span.attrs(sx(flow.kind)).children(
+				// each part its own words, so "Bot" reads as itself; every child keyed
+				(typeof options.kind === "string" ? [options.kind] : options.kind).flatMap((part, at) => [
+					...(at === 0
+						? []
+						: [h.span.key(`dot-${at}`).attrs({ "aria-hidden": "true" }).children(" · ")]),
+					h.span.key(`part-${at}`).children(part),
+				]),
+			),
+			options.title,
+		),
+		options.end === undefined || options.end === false ? h.span() : options.end,
+	)
