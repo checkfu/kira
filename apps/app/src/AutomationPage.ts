@@ -10,14 +10,7 @@ import type {
 	Trigger,
 } from "@kira/board/Automations"
 import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
-import {
-	an,
-	conditionsOf,
-	Backlog,
-	Definition as DefinitionSchema,
-	RETRY,
-	WAITING_MOST,
-} from "@kira/board/Automations"
+import { an, conditionsOf, Backlog, RETRY, WAITING_MOST } from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, UiSchema } from "effect/ui"
@@ -25,7 +18,17 @@ import { Html } from "effect/ui/html"
 import { hostNotice, stateOf } from "./AutomationsPage.ts"
 import { RunSteps } from "./RunSteps.ts"
 import { Builder } from "./AutomationBuilder.ts"
-import { definitionOf, Form, FormEdit, edited, formOf } from "./AutomationForm.ts"
+import {
+	definitionOf,
+	edited,
+	Form,
+	FormEdit,
+	formOf,
+	NOT_A_DEFINITION,
+	readDefinition,
+	STARTER,
+	unwrittenWords,
+} from "./AutomationForm.ts"
 import { PlainWordsDraft } from "./PlainWordsDraft.ts"
 import { filledIn, stepsInOrder } from "./AutomationSteps.ts"
 import { REMADE_SAID_FOR, remadeWords } from "./CodeStart.ts"
@@ -300,24 +303,6 @@ export const stepWords = (step: Step): string => {
 			return step.result ?? ""
 	}
 }
-
-/** A new automation's first draft, written out for a person to change. */
-const STARTER = (bot: string): Definition => ({
-	trigger: { kind: "manual" },
-	start: "work",
-	steps: { work: { kind: "agent", prompt: "Say what this automation does.", next: null } },
-	bot,
-	budget: 100,
-})
-
-const readDefinition = Schema.decodeUnknownOption(Schema.fromJsonString(DefinitionSchema))
-
-const NOT_A_DEFINITION =
-	"That isn't a definition this can save: it needs a trigger, a start, its steps, a bot and a budget, written as JSON."
-
-/** What the builder can't write, and at which step. */
-const unwrittenWords = (unwritten: { readonly step: string | null; readonly why: string }) =>
-	unwritten.step === null ? unwritten.why : `At ${unwritten.step}: ${unwritten.why}`
 
 /** How the editor opens on a definition: in the builder when it can show it, else as text. */
 const opening = (definition: Definition) => {

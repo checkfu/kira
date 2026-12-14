@@ -69,6 +69,7 @@ export const AppRoute = Route.union(
 		}),
 		Automations: Route.make("/automations"),
 		AutomationRuns: Route.make("/automations/runs"),
+		AutomationNew: Route.make("/automations/new"),
 		Automation: Route.make("/automation/:id", { params: { id: Schema.String } }),
 		Designs: Route.make("/designs"),
 		Design: Route.make("/design/:id", { params: { id: Schema.String } }),
@@ -204,6 +205,7 @@ export const deploysHref = () => AppRoute.print(AppRoute.Deploys())
 export const dashboardsHref = () => AppRoute.print(AppRoute.Dashboards())
 export const automationsHref = () => AppRoute.print(AppRoute.Automations())
 export const automationRunsHref = () => AppRoute.print(AppRoute.AutomationRuns())
+export const automationNewHref = () => AppRoute.print(AppRoute.AutomationNew())
 export const automationHref = (id: string) =>
 	AppRoute.print(AppRoute.Automation({ params: { id } }))
 export const errorHref = (id: string) => AppRoute.print(AppRoute.Error({ params: { id } }))

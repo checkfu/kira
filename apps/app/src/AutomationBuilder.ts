@@ -30,6 +30,7 @@ const styles = stylex.create({
 	/** a control as wide as what it says, in a line of them */
 	fit: { inlineSize: "auto", maxInlineSize: "100%" },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
+	problem: { margin: 0, fontSize: font.sm, color: color.danger },
 	label: { display: "flex", flexDirection: "column", gap: space.xs, fontSize: font.sm },
 	steps: { margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: space.md },
 	step: {
@@ -435,7 +436,7 @@ const stepsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M
 						),
 						stepFields(h, options_, step, at),
 						options_.problem?.step === step.id &&
-							h.p.attrs({ role: "alert", ...sx(styles.note) }).children(options_.problem.why),
+							h.p.attrs({ role: "alert", ...sx(styles.problem) }).children(options_.problem.why),
 					),
 			),
 		),

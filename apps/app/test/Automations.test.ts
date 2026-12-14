@@ -2,6 +2,7 @@ import type { Definition } from "@kira/board/Automations"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
+import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -10,6 +11,8 @@ import { AutomationPage, causeWords, stepWords, triggerWords } from "../src/Auto
 import { cronWords } from "../src/ScheduleWords.ts"
 import { hookAddress } from "../src/kira/Automations.ts"
 import { AutomationsPage, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
+import { AutomationNewPage } from "../src/AutomationNewPage.ts"
+import { automationHref, automationNewHref } from "../src/routes.ts"
 import { draftAsk, draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -51,6 +54,24 @@ const TheList = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () => AutomationsPage(h, { key: "page", props: {} }),
+				}),
+		}),
+})
+
+const TheNew = Html.component({
+	name: "TheNew",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () => AutomationNewPage(h, { key: "page", props: {} }),
 				}),
 		}),
 })
@@ -150,6 +171,19 @@ describe("the automations page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("makes nothing on New automation: it opens a new one's page", async () => {
+		const { board, layer } = world(() => {})
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			yield* page.click(HtmlLocator.role("button", { name: "New automation" }))
+			yield* TestHost.settle
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(at, automationNewHref())
+		assert.strictEqual(board.automations.list().length, 0)
+	})
+
 	it("lists one with its state and draft", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
@@ -182,6 +216,119 @@ describe("the automations page", () => {
 			yield* page.expect(Locator.text("Failed · ", { exact: false })).toExist()
 			yield* page.expect(Locator.text("Not run yet")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("a new automation", () => {
+	it("is made by its first save, named, with that draft as its first version", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.type(HtmlLocator.label("Name"), "Morning summary")
+			yield* page.type(HtmlLocator.label("What its bot is asked"), "Summarize yesterday's issues.")
+			assert.strictEqual(board.automations.list().length, 0)
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [made] = board.automations.list()
+		assert.deepStrictEqual([made?.title, made?.latest, made?.on], ["Morning summary", 1, false])
+		assert.deepStrictEqual(board.automations.version(made?.id ?? "", 1)?.definition.steps, {
+			work: { kind: "agent", prompt: "Summarize yesterday's issues.", next: null },
+		})
+		assert.strictEqual(at, automationHref(made?.id ?? ""))
+	})
+
+	// under deploy skew a board from before takes the automation and drops its draft
+	it("saves its draft to one a board made without it, and opens it", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			// the board as it was before: it makes the automation and says nothing of a definition
+			const create = made.automations.create
+			Object.assign(made.automations, {
+				create: (
+					given: Parameters<typeof create>[0],
+					actor: Parameters<typeof create>[1],
+					key: string,
+				) => {
+					const { definition: _, ...without } = given
+					return create(without, actor, key)
+				},
+			})
+		})
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.type(HtmlLocator.label("Name"), "Morning summary")
+			yield* page.type(HtmlLocator.label("What its bot is asked"), "Summarize yesterday's issues.")
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [made] = board.automations.list()
+		assert.strictEqual(board.automations.list().length, 1)
+		assert.strictEqual(made?.latest, 1)
+		assert.deepStrictEqual(board.automations.version(made?.id ?? "", 1)?.definition.steps, {
+			work: { kind: "agent", prompt: "Summarize yesterday's issues.", next: null },
+		})
+		assert.strictEqual(at, automationHref(made?.id ?? ""))
+	})
+
+	it("makes nothing for a draft that can't be written, nor for one left", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Add a step: Wait" }))
+			yield* page.type(HtmlLocator.label("Seconds to wait"), "soon")
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("alert"),
+						Locator.text("Say how many seconds", { exact: false }),
+					),
+				)
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.automations.list().length, 0)
+	})
+
+	it("is made when a bot is asked to draft it, named from the words, and opens", async () => {
+		const HELPER = `agent_${"d".repeat(32)}`
+		const { board, layer } = world(
+			(made) => {
+				made.bots.connect(BOT, "Claude", person(BEA, 2))
+				made.hosted.make(
+					{ id: HELPER, name: "Max", emoji: "🦊", instructions: "" },
+					person(BEA, 3),
+					null,
+				)
+				made.hosted.made(HELPER, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			},
+			["a-model"],
+		)
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.type(HtmlLocator.label("What it should do"), "post yesterday's new issues at 9.")
+			assert.strictEqual(board.automations.list().length, 0)
+			yield* page.click(HtmlLocator.role("button", { name: "Draft it with Max" }))
+			yield* TestHost.settle
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [made] = board.automations.list()
+		assert.strictEqual(made?.title, "Post yesterday's new issues at 9")
+		assert.strictEqual(made?.latest, 0)
+		assert.strictEqual(board.hosted.chats(HELPER, BEA).length, 1)
+		assert.include(board.hosted.chats(HELPER, BEA)[0]?.title ?? "", "Post yesterday")
+		assert.strictEqual(at, automationHref(made?.id ?? ""))
 	})
 })
 

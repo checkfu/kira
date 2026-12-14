@@ -996,6 +996,11 @@ export const NewAutomation = Schema.Struct({
 	title: Title,
 	description: Schema.optional(Description),
 	project: Schema.optional(Schema.NullOr(Id)),
+	/**
+	 * Its first version, saved in the same change: an automation a person writes is made by their
+	 * first save, so one they leave unwritten is never made at all.
+	 */
+	definition: Schema.optional(Definition),
 })
 export type NewAutomation = typeof NewAutomation.Type
 
@@ -1373,6 +1378,71 @@ export const makeAutomations = (
 			"SELECT value FROM settings WHERE name = ?",
 			name,
 		)[0]?.value
+	/**
+	 * Saves a new version inside the caller's one change: refused if the automation is put away, the
+	 * definition isn't one, or a newer version was saved since `was`.
+	 */
+	const saveVersion = (
+		id: string,
+		was: number,
+		asked: Definition,
+		actor: Actor,
+		key: string,
+	): DraftSaved => {
+		const automation = existing(id)
+		if (automation.archived) {
+			throw refusal("Archived")
+		}
+		if (!Schema.is(Definition)(asked)) {
+			throw refusal("BadInput")
+		}
+		if (was !== automation.latest) {
+			throw refusal("Changed")
+		}
+		// SEEN: a reply posted as {"text":"…"}, the drafting step's whole output
+		const definition = withAgentWords(withLabelIds(asked))
+		const text = canonicalText(definition)
+		const digest = digestOf(text)
+		const problems = problemsOf(definition, {
+			botReady,
+			automationStands: (other) =>
+				any(sql, "SELECT 1 FROM automations WHERE id = ? AND archived = 0", other),
+			self: id,
+			// a list is kept as JSON, starting as an empty one
+			fieldOf: (type, field) => {
+				const column = rows(
+					sql,
+					Schema.Struct({ dflt: Schema.NullOr(Schema.String) }),
+					"SELECT dflt_value AS dflt FROM pragma_table_info(?) WHERE name = ?",
+					EVENT_TABLES.get(type) ?? "",
+					field,
+				)[0]
+				return column === undefined ? "none" : column.dflt === "'[]'" ? "list" : "value"
+			},
+			labelStands: (label) => any(sql, "SELECT 1 FROM labels WHERE id = ?", label),
+		})
+		const number = automation.latest + 1
+		sql.run(
+			`INSERT INTO automation_versions (automation, number, digest, definition, problems, by, outside, at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			id,
+			number,
+			digest,
+			text,
+			JSON.stringify(problems),
+			actor.by,
+			actor.untrusted === true ? 1 : 0,
+			actor.at,
+		)
+		sql.run(
+			"UPDATE automations SET latest_digest = ?, latest_problems = ? WHERE id = ?",
+			digest,
+			problems.length,
+			id,
+		)
+		records.set("automation", id, "latest", number, actor, key)
+		return { from: automation.latest, to: number, digest, problems }
+	}
 	const paused = (): boolean => settingOf(PAUSED_SETTING) === "1"
 	/** A label's id, from its id or its name, whatever its case; undefined for none standing. */
 	const labelIdOf = (label: string): string | undefined =>
@@ -1580,6 +1650,10 @@ export const makeAutomations = (
 						actor,
 						key,
 					)
+					if (given.definition !== undefined) {
+						// its own line in the same write: a change's key names one line
+						saveVersion(given.id, 0, given.definition, actor, `${key}:first`)
+					}
 					return given.id
 				}),
 			),
@@ -1611,61 +1685,7 @@ export const makeAutomations = (
 			actor: Actor,
 			key: string,
 		): DraftSaved => {
-			const run = (): DraftSaved => {
-				const automation = existing(id)
-				if (automation.archived) {
-					throw refusal("Archived")
-				}
-				if (!Schema.is(Definition)(asked)) {
-					throw refusal("BadInput")
-				}
-				if (was !== automation.latest) {
-					throw refusal("Changed")
-				}
-				// SEEN: a reply posted as {"text":"…"}, the drafting step's whole output
-				const definition = withAgentWords(withLabelIds(asked))
-				const text = canonicalText(definition)
-				const digest = digestOf(text)
-				const problems = problemsOf(definition, {
-					botReady,
-					automationStands: (other) =>
-						any(sql, "SELECT 1 FROM automations WHERE id = ? AND archived = 0", other),
-					self: id,
-					// a list is kept as JSON, starting as an empty one
-					fieldOf: (type, field) => {
-						const column = rows(
-							sql,
-							Schema.Struct({ dflt: Schema.NullOr(Schema.String) }),
-							"SELECT dflt_value AS dflt FROM pragma_table_info(?) WHERE name = ?",
-							EVENT_TABLES.get(type) ?? "",
-							field,
-						)[0]
-						return column === undefined ? "none" : column.dflt === "'[]'" ? "list" : "value"
-					},
-					labelStands: (label) => any(sql, "SELECT 1 FROM labels WHERE id = ?", label),
-				})
-				const number = automation.latest + 1
-				sql.run(
-					`INSERT INTO automation_versions (automation, number, digest, definition, problems, by, outside, at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-					id,
-					number,
-					digest,
-					text,
-					JSON.stringify(problems),
-					actor.by,
-					actor.untrusted === true ? 1 : 0,
-					actor.at,
-				)
-				sql.run(
-					"UPDATE automations SET latest_digest = ?, latest_problems = ? WHERE id = ?",
-					digest,
-					problems.length,
-					id,
-				)
-				records.set("automation", id, "latest", number, actor, key)
-				return { from: automation.latest, to: number, digest, problems }
-			}
+			const run = (): DraftSaved => saveVersion(id, was, asked, actor, key)
 			let saved: DraftSaved | undefined
 			records.once(key, () => {
 				saved = run()
