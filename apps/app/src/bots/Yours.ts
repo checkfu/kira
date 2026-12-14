@@ -291,6 +291,9 @@ export const Yours = Html.component({
 							title: "No bots that live in Kira yet",
 							hint: "Connected apps can run automations too.",
 							art: "statuses",
+							density: "comfortable",
+							// a whole page's empty sits where every page's does
+							placement: "page",
 							actions: [
 								canMake &&
 									Button(h, { size: "sm", tone: "primary" })
