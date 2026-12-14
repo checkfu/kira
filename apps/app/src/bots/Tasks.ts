@@ -95,6 +95,8 @@ const TasksMessage = UiSchema.TaggedEnum({
 	ClickedRun: { id: Schema.String },
 	ClickedHistory: { id: Schema.String },
 	Settled: { reason: Schema.NullOr(Schema.String) },
+	/** a run asked for by hand was answered: started, or not, with why */
+	Ran: { reason: Schema.NullOr(Schema.String) },
 	Added: { reason: Schema.NullOr(Schema.String) },
 })
 
@@ -230,6 +232,8 @@ export const Tasks = Html.component({
 		open: Schema.NullOr(Schema.String),
 		/** the task whose removal is being asked about, if any */
 		removing: Schema.NullOr(Schema.String),
+		/** the task a run was asked for by hand and not yet answered: starting its chat takes a while */
+		starting: Schema.NullOr(Schema.String),
 	}),
 	message: TasksMessage,
 	queries: { tasks: { query: BotTasks, args: ({ props }) => ({ bot: props.bot }) } },
@@ -241,6 +245,7 @@ export const Tasks = Html.component({
 		asked: IDLE,
 		open: null,
 		removing: null,
+		starting: null,
 	}),
 	update: ($, message) => {
 		const settled = settledAs((reason) => TasksMessage.Settled({ reason }))
@@ -279,13 +284,18 @@ export const Tasks = Html.component({
 						)
 			},
 			// its history opens with it, so the run just asked for is seen starting
+			// one at a time: the button says it is starting until the answer, so it is not asked twice
 			ClickedRun: ({ id }) =>
-				$.evolve({ asked: withoutFailure($.model.asked), open: id }).run(
-					RunBotTask.make({ id }).pipe(settled),
-				),
+				$.model.starting !== null
+					? $.model
+					: $.evolve({ asked: withoutFailure($.model.asked), open: id, starting: id }).run(
+							RunBotTask.make({ id }).pipe(settledAs((reason) => TasksMessage.Ran({ reason }))),
+						),
 			ClickedHistory: ({ id }) => $.evolve({ open: (open) => (open === id ? null : id) }),
 			// a failure is said; a thing that happened takes down none but its own
 			Settled: ({ reason }) => (reason === null ? $.model : $.evolve({ asked: ended(reason) })),
+			Ran: ({ reason }) =>
+				$.evolve({ starting: null, asked: reason === null ? $.model.asked : ended(reason) }),
 		})
 	},
 	view: (h, model) => {
@@ -340,12 +350,14 @@ export const Tasks = Html.component({
 												.attrs({
 													"aria-label": `Run now: ${task.prompt}`,
 													// a paused bot answers nothing: said, not offered
-													disabled: h.props.botPaused === true ? "" : undefined,
+													disabled:
+														h.props.botPaused === true || model.starting !== null ? "" : undefined,
+													"aria-busy": model.starting === task.id ? "true" : undefined,
 													title:
 														h.props.botPaused === true ? `${h.props.name} is paused.` : undefined,
 												})
 												.on("click", TasksMessage.ClickedRun({ id: task.id }))
-												.children("Run now"),
+												.children(model.starting === task.id ? "Starting…" : "Run now"),
 											Button(h, { size: "sm", emphasis: "ghost" })
 												.on(
 													"click",

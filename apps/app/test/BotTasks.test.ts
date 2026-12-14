@@ -65,10 +65,18 @@ describe("a bot's tasks on its page", () => {
 						.toBeAbsent()
 						.click(run)
 						.expectExact(RunBotTask.make({ id: TASK }).pipe(asked))
-						// what the server says when it can't is shown
+						// SEEN: the button said nothing for half a minute while the chat was started. It
+						// says so until the answer, and is not pressed twice
+						.expect(run)
+						.toHaveText("Starting…")
+						.expect(run)
+						.toBeDisabled()
+						// what the server says when it can't is shown, and it can be asked again
 						.fail(RunBotTask, new Refused({ tag: "BadInput", message: "Max is paused." }))
 						.expect(Locator.text("Max is paused."))
 						.toExist()
+						.expect(run)
+						.toHaveText("Run now")
 				}),
 			),
 		)
