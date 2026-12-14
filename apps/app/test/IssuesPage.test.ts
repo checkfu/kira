@@ -210,7 +210,8 @@ describe("the issue list", () => {
 			yield* page.type(HtmlLocator.label("Issue title"), "Ship it")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
 			yield* page.expect(Locator.text("Ship it")).toExist()
-			yield* TestClock.adjust("10 seconds")
+			// past the two seconds it once lasted; it is let go at five (FiledRowMark.test.ts)
+			yield* TestClock.adjust("3 seconds")
 			yield* TestHost.settle
 			assert.notStrictEqual(
 				page.root.get(rowOf("Ship it")).attrs?.["class"],
