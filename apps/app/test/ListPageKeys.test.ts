@@ -15,6 +15,9 @@ import { BEA, StageMessage, world } from "./world.ts"
 // The list's keys are the page's keys: arriving on the issue list by the sidebar leaves focus on
 // the sidebar's link, and j, k and x still reach the list. Once a j has brought the reader in,
 // the list's own keys (Space, Enter) are where they are.
+//
+// SEEN: the first j landed on the first group's heading ("Backlog 33"), where Space peeks at
+// nothing. j and k land on rows only: they step over a group's heading, which Tab or a click reaches.
 
 /** The issue list beside a sidebar link and a text field, as the shell draws it. */
 const WithSidebar = Html.component({
@@ -61,6 +64,26 @@ const seeded = () =>
 		)
 	})
 
+/** two in Todo, newest first, and one in Backlog: two groups, each under its heading */
+const twoGroups = () =>
+	world((board) => {
+		board.issues.file(
+			{ id: "issue_a", title: "Fix the login", status: "todo" },
+			person(BEA, 2),
+			"k1",
+		)
+		board.issues.file(
+			{ id: "issue_b", title: "Mend the logout", status: "todo" },
+			person(BEA, 3),
+			"k2",
+		)
+		board.issues.file(
+			{ id: "issue_c", title: "Plan the launch", status: "backlog" },
+			person(BEA, 4),
+			"k3",
+		)
+	})
+
 const link = HtmlLocator.role("link", { name: "Issues" })
 /** a cell of the list, by the words it starts with: a row's title, or a group's heading */
 const cellWith = (words: string) =>
@@ -71,16 +94,49 @@ const cellWith = (words: string) =>
 	)
 
 describe("the list's keys, with focus outside the list", () => {
+	it("the first j from the sidebar's link lands on the first issue, and Space peeks at it", async () => {
+		const { layer } = twoGroups()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(WithSidebar, {})
+			yield* page.expect(Locator.text("Plan the launch")).toExist()
+			yield* page.focus(link)
+			// past the first group's heading, on its first row
+			yield* page.press("j")
+			yield* TestHost.settle
+			yield* page.expect(cellWith("Plan the launch")).toBeFocused()
+			yield* page.press(" ")
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("dialog", { name: "Plan the launch" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("j and k step over a group's heading, from one group's last row to the next's first", async () => {
+		const { layer } = twoGroups()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(WithSidebar, {})
+			yield* page.expect(Locator.text("Plan the launch")).toExist()
+			yield* page.focus(link)
+			yield* page.press("j")
+			yield* TestHost.settle
+			yield* page.expect(cellWith("Plan the launch")).toBeFocused()
+			// the last row of Backlog, then j: the first row of Todo, not its heading
+			yield* page.press("j")
+			yield* TestHost.settle
+			yield* page.expect(cellWith("Mend the logout")).toBeFocused()
+			// and k back: the last row of Backlog, not Todo's heading
+			yield* page.press("k")
+			yield* TestHost.settle
+			yield* page.expect(cellWith("Plan the launch")).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("j, j, k and Space from the sidebar's link mark the rows and peek", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(WithSidebar, {})
 			yield* page.expect(Locator.text("Mend the logout")).toExist()
 			yield* page.focus(link)
-			// the first j brings the reader into the list at its first entry: the status heading
-			yield* page.press("j")
-			yield* TestHost.settle
-			yield* page.expect(cellWith("Todo")).toBeFocused()
+			// the first j brings the reader into the list at its first row, past the status heading
 			yield* page.press("j")
 			yield* TestHost.settle
 			yield* page.expect(cellWith("Mend the logout")).toBeFocused()
@@ -101,7 +157,6 @@ describe("the list's keys, with focus outside the list", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(WithSidebar, {})
 			yield* page.expect(Locator.text("Mend the logout")).toExist()
-			yield* page.press("j")
 			yield* page.press("j")
 			yield* TestHost.settle
 			yield* page.expect(cellWith("Mend the logout")).toBeFocused()

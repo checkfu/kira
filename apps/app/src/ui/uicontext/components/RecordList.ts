@@ -216,6 +216,17 @@ const effectiveFocus = (layout: Layout, focus: RecordListModel["focus"]): Record
 		: { item: first._tag === "Group" ? groupKey(first.group.value) : first.item.id, key: TITLE }
 }
 
+/**
+ * The first row from `index` on, stepping `by`, or undefined past the end. j and k step over a
+ * group's heading (Tab or a click reaches it); a collapsed group's rows aren't entries to land on.
+ */
+const rowFrom = (layout: Layout, index: number, by: 1 | -1): number | undefined => {
+	for (let at = index; at >= 0 && at < layout.entries.length; at += by) {
+		if (layout.entries[at]?._tag === "Row") return at
+	}
+	return undefined
+}
+
 const propertyOf = (props: RecordListProps, key: string) => props.fields.find((p) => p.key === key)
 
 /** Why a cell can't be edited, or undefined when it can. */
@@ -1377,15 +1388,18 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			},
 			ClickedCell: ({ item, key }) => (key === TITLE ? $.evolve({ focus: { item, key } }) : edit(item, key)),
 			PressedPageKey: ({ key }) => {
-				// the reader comes into the list at its current entry; x also selects it, as there
+				// the reader comes into the list at its current row, or the first row after a heading
+				// (a heading alone when no group is open); x also selects it, as there
 				const focus = effectiveFocus(layout, model.focus)
-				const index = focus === null ? undefined : layout.at.get(focus.item)
-				if (focus === null || index === undefined) return $.model
+				const current = focus === null ? undefined : layout.at.get(focus.item)
+				if (focus === null || current === undefined) return $.model
+				const index = rowFrom(layout, current, 1) ?? rowFrom(layout, current, -1) ?? current
 				const entry = layout.entries[index]
+				const at = index === current || entry?._tag !== "Row" ? focus : { item: entry.item.id, key: TITLE }
 				const selects = key === "x" && entry?._tag === "Row" && props.selectable !== false
-				return (selects ? flipped(focus.item) : $.evolve({}))
-					.evolve({ focus, scroll: scrollTo(index), seq: model.seq + 1 })
-					.run(focusCell(focus.item, focus.key))
+				return (selects ? flipped(at.item) : $.evolve({}))
+					.evolve({ focus: at, scroll: scrollTo(index), seq: model.seq + 1 })
+					.run(focusCell(at.item, at.key))
 			},
 			PressedKey: ({ key, shift, alt, mod }) => {
 				const focus = effectiveFocus(layout, model.focus)
@@ -1402,7 +1416,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 				if (intent !== null) {
 					switch (intent._tag) {
 						case "Move":
-							return moveTo(index + intent.by, focus.key, intent.extend)
+							return moveTo(rowFrom(layout, index + intent.by, intent.by) ?? index, focus.key, intent.extend)
 						case "Select":
 							return onGroup ? $.model : toggleOne(entry.item.id, false)
 						case "Peek": {
