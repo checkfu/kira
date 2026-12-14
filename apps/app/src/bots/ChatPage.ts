@@ -36,6 +36,7 @@ import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { Prose } from "../ui/uicontext/components/Prose.ts"
 import { BotFace } from "./Face.ts"
+import type { Faced } from "./Face.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { ToolCallGroup } from "../ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "../ui/uicontext/components/TurnFooter.ts"
@@ -109,6 +110,8 @@ const styles = stylex.create({
 		boxSizing: "border-box",
 	},
 	turn: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
+	// the bot's face over its answer, at the answer's own start
+	answerer: { display: "flex", alignItems: "center", marginBlockEnd: `calc(-1 * ${space.sm})` },
 	prompt: {
 		alignSelf: "flex-end",
 		maxInlineSize: "min(85%, 560px)",
@@ -614,6 +617,7 @@ export const BotChatPage = Html.component({
 										index === turns.length - 1,
 										prefixShown(h.queries.me),
 										tools,
+										bot,
 									),
 								),
 								model.lost !== null && h.p.attrs(sx(styles.error)).children(model.lost),
@@ -737,6 +741,7 @@ const turnView = <M>(
 	last: boolean,
 	prefix: string,
 	tools: ReadonlyMap<string, string | null>,
+	bot: Faced | undefined,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
@@ -745,6 +750,16 @@ const turnView = <M>(
 		.attrs({ "aria-label": `Turn: ${turn.prompt.split("\n")[0] ?? ""}`, ...sx(styles.turn) })
 		.children(
 			h.div.attrs(sx(styles.prompt)).children(turn.prompt),
+			// who answers, above its answer: thinking until it does anything, working while it does
+			bot !== undefined &&
+				h.div.attrs(sx(styles.answerer)).children(
+					BotFace(h, {
+						bot,
+						size: "sm",
+						state:
+							turn.state !== "running" ? "idle" : turn.items.length === 0 ? "thinking" : "working",
+					}),
+				),
 			turn.items.map((item) =>
 				item._tag === "Text"
 					? h.div

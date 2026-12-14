@@ -134,6 +134,8 @@ describe("a list of changes, by record", () => {
 							.loaded("bots", [])
 							.loaded("projects", [])
 							.loaded("sessions", [])
+							.loaded("hosted", [])
+							.loaded("shared", [])
 							.loaded("changes", [])
 							.expectMount(DialogFrame({}))
 							.expect(Locator.text("2026-12-14 (UTC)"))

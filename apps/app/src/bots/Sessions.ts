@@ -3,12 +3,12 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Head } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { actorsOf, Bots, People, SessionsOf } from "../Kira.ts"
+import { actorsOf, Bots, HostedBots, HostedBotsShared, People, SessionsOf } from "../Kira.ts"
 import { botSessionHref } from "../routes.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
-import { Avatar } from "../ui/uicontext/components/Glyph.ts"
+import { BotFace } from "./Face.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { countsOf, loading, part, sessionName } from "./parts.ts"
+import { countsOf, facedBot, loading, part, sessionName } from "./parts.ts"
 
 /** What each bot changed, a day at a time: each opens to its changes. */
 export const Sessions = Html.component({
@@ -20,6 +20,8 @@ export const Sessions = Html.component({
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		sessions: { query: SessionsOf, args: () => ({ take: 100 }) },
+		hosted: { query: HostedBots, args: () => ({}) },
+		shared: { query: HostedBotsShared, args: () => ({}) },
 	},
 }).make({
 	init: () => ({}),
@@ -28,6 +30,11 @@ export const Sessions = Html.component({
 	view: (h) => {
 		const actors = actorsOf(h.queries.people, h.queries.bots)
 		const sessions = Option.getOrUndefined(AsyncResult.value(h.queries.sessions))
+		// the bots whose faces their people chose: the reader's own and those shared with them
+		const known = [
+			...Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []),
+			...Option.getOrElse(AsyncResult.value(h.queries.shared), () => []),
+		]
 		return Page(
 			h,
 			{ trail: [{ label: "Sessions" }] },
@@ -52,15 +59,7 @@ export const Sessions = Html.component({
 												...sx(part.row),
 											})
 											.children(
-												Avatar(
-													h,
-													{
-														id: session.bot,
-														name: session.client ?? "Bot",
-														agent: true,
-													},
-													24,
-												),
+												BotFace(h, { bot: facedBot(session.bot, known), size: "sm" }),
 												// not yet looked at since its last change: a dot, as the inbox marks what's new
 												!session.reviewed &&
 													h.span.attrs({

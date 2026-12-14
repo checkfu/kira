@@ -27,6 +27,7 @@ import {
 	unsavedKey,
 	unsavedOf,
 } from "./UnsavedText.ts"
+import { BotFace } from "./bots/Face.ts"
 import { AppRoute, botChatHref, botsYoursHref } from "./routes.ts"
 import { Button, ButtonLabel } from "./ui/uicontext/components/Button.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -355,6 +356,9 @@ export const PlainWordsDraft = Html.component({
 						// brings (Not saved yet, Discard) comes before it
 						submitRow(h, {
 							before: [
+								// the bot that drafts it, by its face, beside the choice of it: thinking while asked
+								bot !== undefined &&
+									BotFace(h, { bot, size: "sm", state: isBusy(model.asked) ? "thinking" : "idle" }),
 								bots.length > 1 &&
 									Select(h, { size: "sm" })
 										.attrs({ "aria-label": "Bot that drafts it" })
