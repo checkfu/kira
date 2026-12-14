@@ -13,6 +13,7 @@ import { CodeListed, CodeSessions, KiraClient, TeamCodeSessions, Thread } from "
 import { IssueCounts, IssueGet, Issues } from "./kira/Issues.ts"
 import { Failure, problemOf } from "./kira/Client.ts"
 import { CodeGet } from "./kira/Code.ts"
+import { picturesOf } from "./bots/Pictures.ts"
 import type { ToolCall, ToolCallKind } from "./ui/uicontext/components/ToolCallGroup.ts"
 
 // A session that runs on the agents' host: start it, talk to it, and follow what its agent does.
@@ -152,27 +153,43 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 	)
 }
 
-/** Send a message to a session, or (with no text) stop its turn. */
+/**
+ * Send a message to a session, with pictures when some were picked, or (with no text) stop its
+ * turn. A message with none goes as words alone, as it always has.
+ */
 export class SendCode extends Command.Service<SendCode>()("kira/SendCode", {
-	args: { id: Schema.String, text: Schema.NullOr(Schema.String) },
+	args: {
+		id: Schema.String,
+		text: Schema.NullOr(Schema.String),
+		files: Schema.optional(Schema.Array(Schema.instanceOf(globalThis.File))),
+	},
 	success: Schema.Void,
-	/** the server's words for why not */
+	/** the server's words for why not, or why the pictures can't go */
 	error: Schema.String,
 }) {
 	static readonly layer = this.toLayer(
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, text }) =>
-					call(
-						http,
-						text === null
-							? HttpClientRequest.post(`/api/code/sessions/${id}/interrupt`)
-							: HttpClientRequest.post(`/api/code/sessions/${id}/messages`).pipe(
-									HttpClientRequest.bodyJsonUnsafe({ text }),
-								),
-						Schema.Unknown,
-					).pipe(Effect.asVoid),
+				({ id, text, files = [] }) =>
+					text === null
+						? call(
+								http,
+								HttpClientRequest.post(`/api/code/sessions/${id}/interrupt`),
+								Schema.Unknown,
+							).pipe(Effect.asVoid)
+						: Effect.gen(function* () {
+								const pictures = files.length === 0 ? [] : yield* picturesOf(files)
+								yield* call(
+									http,
+									HttpClientRequest.post(`/api/code/sessions/${id}/messages`).pipe(
+										HttpClientRequest.bodyJsonUnsafe(
+											pictures.length === 0 ? { text } : { text, pictures },
+										),
+									),
+									Schema.Unknown,
+								)
+							}),
 		),
 	)
 }

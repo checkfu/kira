@@ -2175,6 +2175,79 @@ describe("a message that could not be sent", () => {
 	})
 })
 
+describe("pictures with a message to its running agent", () => {
+	/** A one-pixel PNG. */
+	const DOT =
+		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC"
+	const shot = () =>
+		new File([Uint8Array.from(atob(DOT), (char) => char.charCodeAt(0))], "shot.png", {
+			type: "image/png",
+		})
+
+	it("go with the words, or alone, and are let go of once the message is taken", async () => {
+		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
+		const { client } = rested()
+		const field = HtmlLocator.role("textbox", { name: "Message the agent" })
+		const posted: Array<{ readonly text: string | null; readonly files: ReadonlyArray<string> }> =
+			[]
+		const sends = SendCode.toLayer(
+			Effect.succeed(({ text, files = [] }) =>
+				Effect.sync(() => {
+					posted.push({ text, files: files.map((file) => file.name) })
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.change(HtmlLocator.label("Attach files"), { files: [shot()] })
+			yield* page.type(field, "Why does the button sit here?")
+			yield* page.keydown(field, "Enter")
+			yield* TestHost.settle
+			yield* page.change(HtmlLocator.label("Attach files"), { files: [shot()] })
+			yield* page.keydown(field, "Enter")
+			yield* TestHost.settle
+			// a message with no picture picked goes as words alone
+			yield* page.type(field, "and now?")
+			yield* page.keydown(field, "Enter")
+			yield* TestHost.settle
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(posted, [
+			{ text: "Why does the button sit here?", files: ["shot.png"] },
+			{ text: "", files: ["shot.png"] },
+			{ text: "and now?", files: [] },
+		])
+	})
+
+	it("are sent to the server as the bot chat sends them; words alone as before", async () => {
+		const bodies: Array<unknown> = []
+		const client = HttpClient.make((request) =>
+			Effect.sync(() => {
+				if (request.body._tag === "Uint8Array") {
+					bodies.push(JSON.parse(new TextDecoder().decode(request.body.body)))
+				}
+				return HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }))
+			}),
+		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+		await Effect.gen(function* () {
+			const send = yield* SendCode
+			yield* send({ id: "code_one", text: "Look", files: [shot()] })
+			yield* send({ id: "code_one", text: "and this" })
+		}).pipe(
+			Effect.provide(SendCode.layer),
+			Effect.provide(Layer.succeed(HttpClient.HttpClient, client)),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(bodies, [
+			{ text: "Look", pictures: [{ mediaType: "image/png", data: DOT }] },
+			{ text: "and this" },
+		])
+	})
+})
+
 describe("How a hosted session's work lands", () => {
 	const lands = HtmlLocator.role("status", { name: "How it lands" })
 
