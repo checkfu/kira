@@ -150,7 +150,7 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 			option("dashed", "Dashed", v.dash === "dashed", { _tag: "dash", dash: "dashed" }, "dashed"),
 			option("dotted", "Dotted", v.dash === "dotted", { _tag: "dash", dash: "dotted" }, "dotted"),
 		]),
-		r.roughness && row("roughness", "Sloppiness", [
+		r.roughness && row("roughness", "Hand-drawn", [
 			option("r0", "None", v.roughness === 0, { _tag: "roughness", roughness: 0 }, "smooth"),
 			option("r1", "Some", (v.roughness ?? 1) === 1, { _tag: "roughness", roughness: 1 }, "wobbly"),
 			option("r2", "A lot", v.roughness === 2, { _tag: "roughness", roughness: 2 }, "wild"),
