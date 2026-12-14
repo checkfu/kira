@@ -192,10 +192,14 @@ export const NewProjectDialog = <M>(
 				// Enter goes on to the description; it does not make the project (Cmd/Ctrl+Enter does)
 				.on(
 					"keydown",
+					// this field's handler is the one that hears its keys, so Cmd/Ctrl+Enter is answered
+					// here too: the form's own shortcut does not hear a key this handler was given
 					({ key, shift, composing, meta, ctrl }) =>
-						key === "Enter" && !shift && !composing && !meta && !ctrl
-							? messages.enteredTitle
-							: undefined,
+						key !== "Enter" || shift || composing
+							? undefined
+							: meta || ctrl
+								? messages.submitted
+								: messages.enteredTitle,
 					{ preventDefault: true },
 				),
 			h.textarea
