@@ -95,9 +95,10 @@ describe("an issue's letter keys and its description", () => {
 			yield* page.press("a")
 			yield* TestHost.settle
 			yield* page.expect(assignee).toExist()
-			// the picker is open: the page's letter keys are off until it shuts
+			// the picker opens with the caret in its search, in A's own update (`focusOpened`): the
+			// next letter is the search's, a letter of a name, never the page's S
+			yield* page.expect(assignee).toBeFocused()
 			yield* page.press("s")
-			yield* page.expectIgnored()
 			yield* TestHost.settle
 			yield* page.expect(status).toBeAbsent()
 			yield* page.expect(assignee).toExist()
