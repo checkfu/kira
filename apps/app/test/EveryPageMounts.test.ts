@@ -8,7 +8,8 @@ import { FetchHttpClient, Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
 import { Router } from "effect/ui"
 import type { MessageLog } from "effect/ui"
-import { HtmlLocator, HtmlPlay, TestHtmlHost } from "effect/ui/html/testing"
+import { HtmlLocator, TestHtmlHost } from "effect/ui/html/testing"
+import type { HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -491,7 +492,7 @@ const textFields = (root: TestHost.TestElement) =>
 
 /** That one element, as a locator. */
 const theOne = (node: TestHost.TestElement, name: string) =>
-	Locator.make(name, () => [node] as never)
+	Locator.make(name, (root) => Locator.elements(root).filter((each) => each === node))
 
 /**
  * The dialogs, menus, pickers and lists of choices drawn on the page. A dialog the page opens by
