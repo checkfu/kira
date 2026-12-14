@@ -174,6 +174,8 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	Settled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	Overtaken: { request: Schema.String },
 	AskedRow: { title: Schema.optional(Schema.String) },
+	/** Enter in the table's name: a name has one line, and its first row is next */
+	EnteredTitle: { first: Schema.String },
 	/** the table's name as it is being typed, and as it is left */
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
@@ -346,6 +348,8 @@ export const TablePage = Html.component({
 		view: Schema.NullOr(View),
 		outcomes: Schema.Array(Outcome),
 		focus: Schema.NullOr(Schema.String),
+		/** how many times Enter in the name has sent the reader on to the first row */
+		focusAsks: Schema.Int,
 		/** the field form. It and the paste dialog are each over the page: one is open at a time */
 		form: FieldForm,
 		error: Schema.NullOr(Schema.String),
@@ -367,6 +371,7 @@ export const TablePage = Html.component({
 		view: null,
 		outcomes: [],
 		focus: null,
+		focusAsks: 0,
 		form: SHUT,
 		error: null,
 		paste: SHUT,
@@ -467,6 +472,7 @@ export const TablePage = Html.component({
 				)
 			},
 			MadeRow: ({ id, reason }) => $.evolve(id === null ? { error: reason } : { focus: id }),
+			EnteredTitle: ({ first }) => $.evolve({ focus: first, focusAsks: (n) => n + 1 }),
 			AskedField: () =>
 				pasteText($.model.paste) === null
 					? $.evolve({
@@ -731,7 +737,19 @@ export const TablePage = Html.component({
 					.onMount(NameFirst({ unnamed: table.title === UNTITLED_TABLE && rows.length === 0 }))
 					.value(model.title ?? table.title)
 					.on("input", ({ value }) => TablePageMessage.TypedTitle({ title: value }))
-					.on("change", ({ value }) => TablePageMessage.ChangedTitle({ title: value })),
+					.on("change", ({ value }) => TablePageMessage.ChangedTitle({ title: value }))
+					// Enter ends the name and goes on to the work: the first row's first cell, or a
+					// new row where there is none
+					.on(
+						"keydown",
+						({ key, shift, composing }) =>
+							key !== "Enter" || shift || composing
+								? undefined
+								: rows[0] === undefined
+									? TablePageMessage.AskedRow({})
+									: TablePageMessage.EnteredTitle({ first: rows[0].id }),
+						{ preventDefault: true },
+					),
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				status !== undefined && layout === "board"
 					? RecordBoard(h, {
@@ -758,6 +776,7 @@ export const TablePage = Html.component({
 									addColumn: "Add a field",
 									columnActions: COLUMN_ACTIONS,
 									...(model.focus === null ? {} : { focusRecord: model.focus }),
+									focusAsks: model.focusAsks,
 									peek: "sheet",
 									openable: true,
 									resizable: true,
