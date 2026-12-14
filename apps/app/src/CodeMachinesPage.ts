@@ -21,6 +21,7 @@ import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import { ShowSidebarButton } from "./ui/uicontext/components/AppShell.ts"
 
 // The machines people connected to run Code sessions on: a person's computer, or any machine or
 // container that runs the connector, all the same thing here. Everyone sees every machine,
@@ -37,6 +38,8 @@ const styles = stylex.create({
 	header: {
 		display: "flex",
 		alignItems: "center",
+		// between the hidden sidebar's button and the title, as on a page's bar
+		gap: space.sm,
 		height: 44,
 		paddingInline: space.xl,
 		borderBlockEndWidth: 1,
@@ -216,9 +219,10 @@ export const CodeMachinesPage = Html.component({
 			const sessions = Option.getOrElse(AsyncResult.value(h.queries.sessions), () => [])
 			const now = nowOf(h)
 			return h.div.attrs(sx(styles.page)).children(
+				// the hidden sidebar comes back from the row's start, as a page's bar has it
 				h.header
 					.attrs(sx(styles.header))
-					.children(h.h1.attrs(sx(styles.title)).children("Machines")),
+					.children(ShowSidebarButton(h), h.h1.attrs(sx(styles.title)).children("Machines")),
 				h.div.attrs(sx(styles.body)).children(
 					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
 					h.p

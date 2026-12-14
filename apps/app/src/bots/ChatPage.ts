@@ -1,5 +1,6 @@
 import { CodeEvent } from "@kira/board/CodeFeed"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
+import { ShowSidebarButton } from "../ui/uicontext/components/AppShell.ts"
 import { factLook } from "../HeaderFacts.ts"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -523,7 +524,9 @@ export const BotChatPage = Html.component({
 			const state = chatWord(life)
 			const made = Option.getOrElse(AsyncResult.value(h.queries.files), () => [])
 			return h.div.attrs(sx(styles.chat)).children(
+				// the hidden sidebar comes back from the row's start, as a page's bar has it
 				h.header.attrs(sx(styles.header)).children(
+					ShowSidebarButton(h),
 					h.a
 						.attrs({ href: hostedBotHref(chat.bot), ...sx(styles.back) })
 						.children(`${bot?.emoji ?? ""} ${name}`.trim()),
