@@ -10,7 +10,14 @@ import * as Redacted from "effect/Redacted"
 import * as Stream from "effect/Stream"
 import { TestClock } from "effect/testing"
 import { CHANGE_TEXT_MOST } from "@kira/board/CodeFeed"
-import { changeOf, CheckfuError, covers, makeCheckfu, PAGES_MOST } from "../src/Checkfu.ts"
+import {
+	changeOf,
+	CheckfuError,
+	covers,
+	hostSaid,
+	makeCheckfu,
+	PAGES_MOST,
+} from "../src/Checkfu.ts"
 
 // The host, stood in for by its answers: what a start asks of it for a session with a repository.
 
@@ -101,6 +108,22 @@ const prefix = (id: string, ...targets: ReadonlyArray<string>) => ({
 
 /** What the session was asked to mount and to use, from the body the host was sent. */
 const asked = (made: ReadonlyArray<string>) => made[0] ?? ""
+
+/** A not-found answer as the host sent it, around its message. */
+const recorded = (message: string) =>
+	`{"type":"error","error":{"type":"not_found_error","message":"${message}"},"request_id":"req_0000000000000000000000aa"}`
+
+/** What Kira reads of a failed answer: the host's envelope around an error, or plain text. */
+const said = (
+	status: number,
+	error: string | { readonly type: string; readonly message: string; readonly code?: string },
+) =>
+	hostSaid(
+		new CheckfuError({
+			status,
+			message: typeof error === "string" ? error : JSON.stringify({ type: "error", error }),
+		}),
+	)
 
 describe("a credential for a repository", () => {
 	it("is one saved for that repository's whole address, not for something wider or beside it", () => {
@@ -506,6 +529,55 @@ describe("a host that does not answer", () => {
 			assert.strictEqual(vault, "/v1/vaults kira-bot-vault-bot_1")
 		}),
 	)
+
+	// The host's answers as it gave them, recorded from a staging host on 2026-12-13 (ids and request
+	// ids replaced). If the host words these another way, this fails here rather than a workspace's
+	// bots failing to be made again, or worse, all being let go of.
+	it("reads the host's real not-found answers for an agent, an automation and a vault", () => {
+		const id = "0".repeat(64)
+		for (const [kind, prefix] of [
+			["Agent", "agent_"],
+			["Automation", "auto_"],
+			["Vault", "vlt_"],
+		] as const) {
+			assert.deepStrictEqual(
+				hostSaid(
+					new CheckfuError({ status: 404, message: recorded(`${kind} ${prefix}${id} not found.`) }),
+				),
+				{ _tag: "Forgot", id: `${prefix}${id}` },
+			)
+		}
+		// and its answer for a route it doesn't have, which names nothing Kira made
+		assert.deepStrictEqual(
+			hostSaid(
+				new CheckfuError({
+					status: 404,
+					message: recorded("Route GET /v1/nothing_here not found."),
+				}),
+			),
+			{ _tag: "Other" },
+		)
+	})
+
+	it("reads a failed answer once, from the host's own envelope and never from loose words", () => {
+		assert.deepStrictEqual(
+			said(404, { type: "not_found_error", message: "Agent agent_1 not found." }),
+			{ _tag: "Forgot", id: "agent_1" },
+		)
+		assert.deepStrictEqual(
+			said(409, { type: "conflict_error", message: "Busy.", code: "session_awaiting_action" }),
+			{ _tag: "AwaitsAction" },
+		)
+		for (const other of [
+			said(404, "Agent agent_1 not found."),
+			said(404, { type: "not_found_error", message: "Route GET /v1/agents/agent_1 not found." }),
+			said(500, { type: "not_found_error", message: "Agent agent_1 not found." }),
+			said(409, { type: "conflict_error", message: "It says session_awaiting_action in words." }),
+			said(400, { type: "invalid_request_error", message: "No." }),
+		]) {
+			assert.deepStrictEqual(other, { _tag: "Other" })
+		}
+	})
 
 	it.effect("stops following a list whose host always names a next page", () =>
 		Effect.gen(function* () {

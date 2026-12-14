@@ -318,26 +318,37 @@ const BOT_SELECT = `SELECT h.bot AS id, h.name, h.emoji, h.instructions, h.model
  * it matters only once the bot is Ready, so it is not a state of its own there.
  */
 export type HostedLife =
-	| { readonly _tag: "Making" }
-	| { readonly _tag: "Failed"; readonly why: string; readonly made: boolean }
-	| { readonly _tag: "Ready"; readonly now: "Paused" | "Updating" | "Live" }
+	| ({ readonly _tag: "Making" } & MadeAgain)
+	| ({ readonly _tag: "Failed"; readonly why: string; readonly made: boolean } & MadeAgain)
+	| ({ readonly _tag: "Ready"; readonly now: "Paused" | "Updating" | "Live" } & MadeAgain)
+
+/**
+ * In every state: when its host last forgot it and it was let go of to be made there again, or
+ * null if it never was. Part of its life, not a mark beside it: being made, it is being made
+ * again; ready, it was; failed, it was once, and a host that forgets it again soon is why.
+ */
+interface MadeAgain {
+	readonly again: number | null
+}
 
 export const hostedLifeOf = (bot: {
 	readonly agent: string | null
 	readonly failure: string | null
 	readonly behind: boolean
 	readonly paused: boolean
+	readonly remadeAt: number | null
 }): HostedLife => {
+	const again = bot.remadeAt
 	if (bot.failure !== null) {
-		return { _tag: "Failed", why: bot.failure, made: bot.agent !== null }
+		return { _tag: "Failed", why: bot.failure, made: bot.agent !== null, again }
 	}
 	if (bot.agent === null) {
-		return { _tag: "Making" }
+		return { _tag: "Making", again }
 	}
 	if (bot.paused) {
-		return { _tag: "Ready", now: "Paused" }
+		return { _tag: "Ready", now: "Paused", again }
 	}
-	return { _tag: "Ready", now: bot.behind ? "Updating" : "Live" }
+	return { _tag: "Ready", now: bot.behind ? "Updating" : "Live", again }
 }
 
 /**
@@ -353,6 +364,7 @@ const lifeOfRow = (row: typeof BotRow.Type): HostedLife =>
 		failure: row.failure,
 		behind: row.behind === 1,
 		paused: row.paused === 1,
+		remadeAt: row.remadeAt,
 	})
 
 /** A life as the answer's one word for it. */
@@ -375,7 +387,7 @@ const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 	paused: row.paused === 1,
 	offered: row.offered === 1,
 	shared: row.shared === 1,
-	remadeAt: row.remadeAt,
+	remadeAt: lifeOfRow(row).again,
 })
 
 const ChatRow = Schema.Struct({
@@ -649,7 +661,8 @@ export const makeHostedBots = (
 				if (found === undefined || found.agent !== agent) {
 					return false
 				}
-				if (found.remadeAt !== null && at - found.remadeAt < REMADE_AGAIN_AFTER) {
+				const { again } = lifeOfRow(found)
+				if (again !== null && at - again < REMADE_AGAIN_AFTER) {
 					sql.run(
 						"UPDATE hosted_bots SET failure = ?, updated_at = ? WHERE bot = ?",
 						HOST_FORGOT_AGAIN,

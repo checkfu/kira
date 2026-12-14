@@ -44,30 +44,74 @@ export class CheckfuError extends Data.TaggedError("CheckfuError")<{
 	readonly message: string
 }> {}
 
-/** The host's own answer that it has no such thing, as it words one: its type, and what it names. */
-const HostNotFound = Schema.fromJsonString(
+/**
+ * The host's own words for a failure, as it sends every one: `{type: "error", error: {type,
+ * message, code?}}`. Everything Kira decides from a failed answer is read from this, here, and
+ * never by looking for words in the answer's text.
+ */
+const HostFailure = Schema.fromJsonString(
 	Schema.Struct({
-		error: Schema.Struct({ type: Schema.Literal("not_found_error"), message: Schema.String }),
+		type: Schema.Literal("error"),
+		error: Schema.Struct({
+			type: Schema.String,
+			message: Schema.String,
+			code: Schema.optional(Schema.String),
+		}),
 	}),
 )
-const readNotFound = Schema.decodeUnknownOption(HostNotFound)
+const readHostFailure = Schema.decodeUnknownOption(HostFailure)
+
+/** What a failed answer was, as far as Kira acts on it. */
+export type HostSaid =
+	/** it knows no agent, vault or automation of this id: "Agent agent_… not found." */
+	| { readonly _tag: "Forgot"; readonly id: string }
+	/** the session's turn waits on a yes or no, so it takes no message */
+	| { readonly _tag: "AwaitsAction" }
+	/** anything else, from the host or from something in front of it: a failure to try again */
+	| { readonly _tag: "Other" }
+
+/** The host names what it doesn't know as "<Kind> <id> not found."; a route is not one of those. */
+const FORGOT = /^(?:Agent|Vault|Automation|Session|Environment) (\S+) not found\.$/u
 
 /**
- * Whether the host answered that it doesn't know one of these, by name: "Agent agent_… not found."
- * Only that answer says a host replaced or emptied. A 404 without it (a wrong address, a route that
- * isn't there, a proxy, a host mid-deploy, or the host's own "Route … not found.") says nothing of
- * what Kira made, and stays a failure to try again: else every bot in a workspace would let go of
- * what it holds, and be made twice on a host that still had it.
+ * Reads a failed answer once. A 404 without the host's own words (a wrong address, a route that
+ * isn't there, a proxy, a host mid-deploy, or the host's "Route … not found.") is Other: it says
+ * nothing of what Kira made.
+ */
+export const hostSaid = (error: {
+	readonly _tag: string
+	readonly status?: number
+	readonly message?: string
+}): HostSaid => {
+	const said =
+		error._tag === "CheckfuError"
+			? Option.getOrUndefined(readHostFailure(error.message ?? ""))
+			: undefined
+	if (said === undefined) {
+		return { _tag: "Other" }
+	}
+	if (error.status === 409 && said.error.code === "session_awaiting_action") {
+		return { _tag: "AwaitsAction" }
+	}
+	const forgot =
+		error.status === 404 && said.error.type === "not_found_error"
+			? FORGOT.exec(said.error.message)?.[1]
+			: undefined
+	return forgot === undefined ? { _tag: "Other" } : { _tag: "Forgot", id: forgot }
+}
+
+/**
+ * Whether the host answered that it doesn't know one of these ids. Only that says a host replaced
+ * or emptied: else every bot in a workspace would let go of what it holds, and be made twice on a
+ * host that still had it.
  */
 export const forgets = (
 	error: { readonly _tag: string; readonly status?: number; readonly message?: string },
 	ids: ReadonlyArray<string>,
-): boolean =>
-	error._tag === "CheckfuError" &&
-	error.status === 404 &&
-	Option.exists(readNotFound(error.message ?? ""), (answer) =>
-		ids.some((id) => id !== "" && answer.error.message.includes(id)),
-	)
+): boolean => {
+	const said = hostSaid(error)
+	return said._tag === "Forgot" && ids.includes(said.id)
+}
 
 /**
  * How long the host has to answer any one request: to begin its answer, and, for an answer
