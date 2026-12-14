@@ -62,7 +62,11 @@ export const Import = Schema.Struct({
 	people: PeopleMatches,
 	ticked: Schema.Array(Schema.String),
 	counts: ImportCounts,
-	/** Why it failed, in plain words. */
+	/**
+	 * One column with two meanings, by `state`: while the import is on its way, why it is waiting
+	 * (its source is not answering); once it has failed, why. Read it with `waitingOn` and
+	 * `failedWhy`, never bare.
+	 */
 	why: Schema.NullOr(Schema.String),
 	/** What it brings rows into: a table, for rows; null for an import from another tool. */
 	target: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
@@ -70,6 +74,14 @@ export const Import = Schema.Struct({
 	endedAt: Schema.NullOr(Schema.Int),
 })
 export type Import = typeof Import.Type
+
+/** Why an import on its way is waiting, as its job last said; null when it is not, or has ended. */
+export const waitingOn = (each: Pick<Import, "state" | "why">): string | null =>
+	each.state === "uploaded" || each.state === "running" ? each.why : null
+
+/** Why an import failed, where it said; null for one that did not fail, or gave no reason. */
+export const failedWhy = (each: Pick<Import, "state" | "why">): string | null =>
+	each.state === "failed" ? each.why : null
 
 const Row = Schema.Struct({
 	...Import.fields,

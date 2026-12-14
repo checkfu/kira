@@ -13,6 +13,7 @@ import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "./Asked.ts"
 import { Chosen } from "./FilterBar.ts"
 import {
 	DeleteView,
@@ -142,8 +143,8 @@ export const SavedViews = Html.component({
 	}),
 	model: Schema.Struct({
 		naming: Naming,
-		busy: Schema.Boolean,
-		error: Schema.NullOr(Schema.String),
+		/** the last thing asked of a view (save, rename, change, delete): on its way, or why not */
+		asked: Asked,
 	}),
 	message: SavedViewsMessage,
 	queries: {
@@ -151,7 +152,7 @@ export const SavedViews = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ naming: null, busy: false, error: null }),
+	init: () => ({ naming: null, asked: IDLE }),
 	update: ($, message) => {
 		const go = (href: typeof AppRoute.Type) =>
 			Router.push(AppRoute, href).pipe(Command.as(SavedViewsMessage.Went()))
@@ -163,7 +164,7 @@ export const SavedViews = Html.component({
 					: AppRoute.ProjectIssues({ params: { id: $.props.home } })
 		const current = () => viewsOf($.queries.views).find((view) => view.id === $.props.current)
 		const failed = (reason: string) =>
-			$.evolve({ busy: false }).send(
+			$.evolve({ asked: IDLE }).send(
 				ToastProvider,
 				showToast({ id: "saved-view", title: reason, variant: "danger" }),
 			)
@@ -171,17 +172,17 @@ export const SavedViews = Html.component({
 			Picked: ({ value }) => {
 				switch (value) {
 					case SAVE:
-						return $.evolve({ naming: { mode: "save", name: "" }, error: null })
+						return $.evolve({ naming: { mode: "save", name: "" }, asked: withoutFailure })
 					case RENAME:
 						return $.evolve({
 							naming: { mode: "rename", name: current()?.name ?? "" },
-							error: null,
+							asked: withoutFailure,
 						})
 					case DELETE: {
 						const id = $.props.current
-						return id === null || $.model.busy
+						return id === null || isBusy($.model.asked)
 							? $.model
-							: $.evolve({ busy: true }).run(
+							: $.evolve({ asked: BUSY }).run(
 									DeleteView.make({ id }).pipe(
 										Command.match({
 											onSuccess: () => SavedViewsMessage.Deleted({ reason: null }),
@@ -205,9 +206,9 @@ export const SavedViews = Html.component({
 										grouping: $.props.grouping,
 										ordering: $.props.ordering,
 									})
-						return view === undefined || changes.length === 0 || $.model.busy
+						return view === undefined || changes.length === 0 || isBusy($.model.asked)
 							? $.model
-							: $.evolve({ busy: true }).run(
+							: $.evolve({ asked: BUSY }).run(
 									EditView.make({ id: view.id, changes }).pipe(
 										Command.match({
 											onSuccess: () => SavedViewsMessage.Changed({ reason: null }),
@@ -220,9 +221,9 @@ export const SavedViews = Html.component({
 					case SHARE:
 					case UNSHARE: {
 						const id = $.props.current
-						return id === null || $.model.busy
+						return id === null || isBusy($.model.asked)
 							? $.model
-							: $.evolve({ busy: true }).run(
+							: $.evolve({ asked: BUSY }).run(
 									ShareView.make({ id, shared: value === SHARE }).pipe(
 										Command.match({
 											onSuccess: () => SavedViewsMessage.Changed({ reason: null }),
@@ -236,20 +237,21 @@ export const SavedViews = Html.component({
 						return $.run(go(AppRoute.View({ params: { id: value } })))
 				}
 			},
-			ChangedNaming: ({ open }) => (open ? $.model : $.evolve({ naming: null, error: null })),
+			ChangedNaming: ({ open }) =>
+				open ? $.model : $.evolve({ naming: null, asked: withoutFailure }),
 			TypedName: ({ name }) =>
 				$.evolve({ naming: (naming) => (naming === null ? null : { ...naming, name }) }),
 			Submitted: () => {
 				const naming = $.model.naming
 				const name = naming?.name.trim() ?? ""
-				if (naming === null || name === "" || $.model.busy) {
+				if (naming === null || name === "" || isBusy($.model.asked)) {
 					return $.model
 				}
 				if (naming.mode === "rename") {
 					const id = $.props.current
 					return id === null
 						? $.model
-						: $.evolve({ busy: true, error: null }).run(
+						: $.evolve({ asked: BUSY }).run(
 								RenameView.make({ id, was: current()?.name ?? "", name }).pipe(
 									Command.match({
 										onSuccess: () => SavedViewsMessage.Renamed({ reason: null }),
@@ -260,7 +262,7 @@ export const SavedViews = Html.component({
 							)
 				}
 				const { home: of, tab, chosen, layout, grouping, ordering } = $.props
-				return $.evolve({ busy: true, error: null }).run(
+				return $.evolve({ asked: BUSY }).run(
 					SaveView.make({ view: { name, home: of, tab, chosen, layout, grouping, ordering } }).pipe(
 						Command.match({
 							onSuccess: (id) => SavedViewsMessage.Saved({ id, reason: null }),
@@ -273,16 +275,16 @@ export const SavedViews = Html.component({
 			// saved: the page moves to the view's own address
 			Saved: ({ id, reason }) =>
 				id === null
-					? $.evolve({ busy: false, error: reason })
-					: $.evolve({ busy: false, naming: null }).run(go(AppRoute.View({ params: { id } }))),
+					? $.evolve({ asked: ended(reason) })
+					: $.evolve({ asked: IDLE, naming: null }).run(go(AppRoute.View({ params: { id } }))),
 			Renamed: ({ reason }) =>
 				reason === null
-					? $.evolve({ busy: false, naming: null })
-					: $.evolve({ busy: false, error: reason }),
+					? $.evolve({ asked: IDLE, naming: null })
+					: $.evolve({ asked: ended(reason) }),
 			// deleted: back to the list it was a view of
 			Deleted: ({ reason }) =>
-				reason === null ? $.evolve({ busy: false }).run(go(home())) : failed(reason),
-			Changed: ({ reason }) => (reason === null ? $.evolve({ busy: false }) : failed(reason)),
+				reason === null ? $.evolve({ asked: IDLE }).run(go(home())) : failed(reason),
+			Changed: ({ reason }) => (reason === null ? $.evolve({ asked: IDLE }) : failed(reason)),
 			Went: () => $.model,
 		})
 	},
@@ -390,8 +392,8 @@ export const SavedViews = Html.component({
 							})
 							.value(naming?.name ?? "")
 							.on("input", ({ value }) => SavedViewsMessage.TypedName({ name: value })),
-						model.error !== null &&
-							h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+						failureOf(model.asked) !== null &&
+							h.p.attrs({ role: "alert", ...sx(styles.error) }).children(failureOf(model.asked)),
 					),
 				),
 				footer: [
@@ -399,7 +401,7 @@ export const SavedViews = Html.component({
 						.on("click", SavedViewsMessage.ChangedNaming({ open: false }))
 						.children("Cancel"),
 					Button(h, { size: "sm", tone: "primary", type: "submit" })
-						.disabled(model.busy || (naming?.name.trim() ?? "") === "")
+						.disabled(isBusy(model.asked) || (naming?.name.trim() ?? "") === "")
 						.children(naming?.mode === "rename" ? "Rename" : "Save"),
 				],
 			}),

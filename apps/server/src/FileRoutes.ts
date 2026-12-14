@@ -1,4 +1,5 @@
 import type { Board } from "@kira/board/Board"
+import { SHOWN_PICTURES } from "@kira/board/Files"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
@@ -42,7 +43,7 @@ export interface FileBucket<E, R, BodyE> {
 }
 const FILE_ROUTE = /^\/api\/files\/([A-Za-z0-9_-]{1,64})$/u
 /** Kinds a browser may show in the page: pictures that cannot run script. Everything else downloads. */
-const SHOWN = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"])
+const SHOWN = SHOWN_PICTURES
 /** A name safe inside a header: what is left is letters, digits and a few marks. */
 const headerName = (name: string) => encodeURIComponent(name).replaceAll("'", "%27")
 

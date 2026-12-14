@@ -18,14 +18,20 @@ const FILES_A_HOME = { message: 10, issue: 100, project: 100, doc: 200 } as cons
 export const FileHome = Schema.Literals(["issue", "project", "message", "doc"])
 export type FileHome = typeof FileHome.Type
 
-const IMAGES = new Set([
+/**
+ * The pictures a page may show in itself: kinds that cannot run script. The server serves only
+ * these to be shown (anything else downloads), and a thread draws only these as thumbnails: one
+ * list, so the two cannot disagree about a kind.
+ */
+export const SHOWN_PICTURES: ReadonlySet<string> = new Set([
 	"image/png",
 	"image/jpeg",
 	"image/webp",
 	"image/gif",
-	"image/svg+xml",
 	"image/avif",
 ])
+/** Every image, for its size limit: the shown ones, and a drawing that may hold script. */
+const IMAGES = new Set([...SHOWN_PICTURES, "image/svg+xml"])
 const FONTS = new Set(["font/woff", "font/woff2", "font/ttf", "font/otf"])
 /** The most bytes a file of this kind may have: images 20 MB, fonts 10 MB, anything else 100 MB. */
 export const limitOf = (kind: string): number =>
