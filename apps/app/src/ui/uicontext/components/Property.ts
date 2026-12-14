@@ -299,6 +299,15 @@ const fitSoon = (node: HTMLElement) => {
 	if (fitFrame === 0) fitFrame = requestAnimationFrame(fitLines)
 }
 
+
+/**
+ * How a property with no value reads: as its column says, or else a ring for a person and nothing
+ * for anything else. The cell draws by it, and a list leaves a cell that draws nothing out of a
+ * phone's second line.
+ */
+export const emptyLook = (property: Pick<Property, "emptyAs" | "kind">): "blank" | "ring" | "dash" | "label" =>
+	property.emptyAs ?? (property.kind === "person" ? "ring" : "blank")
+
 export const FitChips = /* @__PURE__ */ Mount.makeStream("Property.FitChips", {}, (node: HTMLElement) =>
 	Stream.callback<never>(() =>
 		Effect.acquireRelease(
@@ -370,7 +379,7 @@ export const ValueView = <M>(
 	if (isEmpty(value) && property.kind !== "checkbox") {
 		const words = property.empty ?? `No ${property.label.toLowerCase()}`
 		const look =
-			options.labelEmpty === true ? "label" : (property.emptyAs ?? (property.kind === "person" ? "ring" : "blank"))
+			options.labelEmpty === true ? "label" : emptyLook(property)
 		switch (look) {
 			case "label":
 				return h.span.attrs(sx(styles.value, styles.empty)).children(words)
