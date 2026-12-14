@@ -24,6 +24,7 @@ import { BEA, StageMessage, UNREACHED, world } from "./world.ts"
 
 const BOT = `agent_${"c".repeat(32)}`
 const BOT_AGAIN = `agent_${"d".repeat(32)}`
+const MADE = `agent_${"e".repeat(32)}`
 
 const morning: Definition = {
 	trigger: { kind: "schedule", cron: "0 9 * * 1-5", timezone: "Europe/London" },
@@ -283,6 +284,25 @@ describe("a new automation", () => {
 				.outcome,
 			"admitted",
 		)
+	})
+
+	it("saves a first draft that runs as a bot made here, typed into at once", async () => {
+		const { board, layer } = world((made) => {
+			made.hosted.make(
+				{ id: MADE, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MADE, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.type(HtmlLocator.label("What its bot is asked"), "Say hello.")
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [made] = board.automations.list()
+		assert.strictEqual(board.automations.version(made?.id ?? "", 1)?.definition.bot, MADE)
 	})
 
 	it("says before the save that no bot can run one, with where to make one", async () => {
