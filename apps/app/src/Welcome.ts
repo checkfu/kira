@@ -54,6 +54,35 @@ const styles = stylex.create({
 	subheading: { margin: 0, fontSize: font.base, color: color.fg },
 })
 
+/**
+ * Where the person signed in stands with this workspace, from what the board answers about them:
+ * - Member: they have joined; the app is theirs.
+ * - Claiming: nobody has joined yet, and they may: they start it, and pick its issue prefix.
+ * - Joining: they are invited: they join under a name.
+ * - Outside: they may not join: nothing to fill in, only who to ask.
+ */
+export const Standing = Schema.Union([
+	Schema.TaggedStruct("Member", {}),
+	Schema.TaggedStruct("Claiming", {}),
+	Schema.TaggedStruct("Joining", {}),
+	Schema.TaggedStruct("Outside", {}),
+])
+export type Standing = typeof Standing.Type
+
+/** Where they stand, from the board's answer: one place reads its fields, the screens read this. */
+export const standingOf = (me: {
+	readonly name: string | null
+	readonly mayJoin: boolean
+	readonly claiming: boolean
+}): Standing =>
+	me.name !== null
+		? { _tag: "Member" }
+		: !me.mayJoin
+			? { _tag: "Outside" }
+			: me.claiming
+				? { _tag: "Claiming" }
+				: { _tag: "Joining" }
+
 /** Why Join did not go on: a field it needs was left empty. */
 const NAME_NEEDED = "Type the name others will see."
 const PREFIX_NEEDED = "Type one to five capitals for the issue prefix."
@@ -95,7 +124,10 @@ export const Welcome = Html.component({
 				const me = Option.getOrUndefined(AsyncResult.value($.queries.whoami))
 				const name = ($.model.name ?? me?.email.split("@")[0] ?? "").trim()
 				// only the claimer sends one: the board refuses a prefix from anyone else
-				const prefix = me?.claiming === true ? ($.model.prefix ?? me.prefix) : undefined
+				const prefix =
+					me !== undefined && standingOf(me)._tag === "Claiming"
+						? ($.model.prefix ?? me.prefix)
+						: undefined
 				if (isBusy($.model.asked)) {
 					return $.model
 				}
@@ -122,10 +154,11 @@ export const Welcome = Html.component({
 		const busy = isBusy(model.asked)
 		const failed = failureOf(model.asked)
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.whoami))
-		if (me === undefined || me.name !== null) {
+		const standing = me === undefined ? null : standingOf(me)
+		if (me === undefined || standing === null || standing._tag === "Member") {
 			return h.span.attrs({ hidden: "" })
 		}
-		if (!me.mayJoin) {
+		if (standing._tag === "Outside") {
 			// signed in, but not invited: say so, and offer nothing to fill in
 			return h.div
 				.attrs(sx(styles.cover))
@@ -141,6 +174,7 @@ export const Welcome = Html.component({
 				)
 		}
 		const name = model.name ?? me.email.split("@")[0] ?? ""
+		const claiming = standing._tag === "Claiming"
 		return h.div.attrs(sx(styles.cover)).children(
 			h.form
 				.attrs({ "aria-label": "Join", ...sx(styles.card) })
@@ -150,7 +184,7 @@ export const Welcome = Html.component({
 					h.p
 						.attrs(sx(styles.hint))
 						.children(
-							me.claiming
+							claiming
 								? `You're signed in as ${me.email}, and the first here: you start this workspace. Pick the name others will see, and the letters before each issue's number.`
 								: `You're signed in as ${me.email}. Pick the name others will see.`,
 						),
@@ -166,7 +200,7 @@ export const Welcome = Html.component({
 							.value(name)
 							.on("input", ({ value }) => WelcomeMessage.TypedName({ name: value })),
 					),
-					me.claiming &&
+					claiming &&
 						h.div.attrs(sx(styles.field)).children(
 							// the hint describes the field; it is not part of its name
 							h.label.attrs(sx(styles.field)).children(
@@ -192,10 +226,10 @@ export const Welcome = Html.component({
 					h.div
 						.attrs(sx(styles.row))
 						.children(
-							Button(h, { tone: "primary", type: "submit" }).children(joinWords(me.claiming, busy)),
+							Button(h, { tone: "primary", type: "submit" }).children(joinWords(claiming, busy)),
 						),
 					// only whoever starts the workspace: a backup is refused once anyone has joined
-					me.claiming &&
+					claiming &&
 						h.div.attrs(sx(styles.section)).children(
 							h.h2.attrs(sx(styles.subheading)).children("Restore from a backup"),
 							h.p
@@ -227,8 +261,11 @@ export const Welcome = Html.component({
 })
 
 /**
- * What only a member may read: the sidebar and the page. Someone who has not joined yet sees
- * none of it, so nothing behind the welcome asks the board for what it would refuse them.
+ * The app for a member; for anyone else, the welcome alone. Someone who has not joined sees no
+ * rail, sidebar, bottom bar, Search or Settings, by address or by key: none of it is drawn, so
+ * nothing behind the welcome offers them a way in or asks the board for what it would refuse
+ * them. Until the board has said who they are, the app draws as for a member: the board refuses
+ * what they may not read, and a failed read is not a reason to show nothing.
  */
 export const ForMembers = Html.component({
 	name: "ForMembers",
@@ -241,6 +278,8 @@ export const ForMembers = Html.component({
 	update: ($) => $.model,
 	view: (h) => {
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.whoami))
-		return me !== undefined && me.name === null ? h.span.attrs({ hidden: "" }) : h.slots.content
+		return me === undefined || standingOf(me)._tag === "Member"
+			? h.slots.content
+			: Welcome(h, { key: "welcome" })
 	},
 })
