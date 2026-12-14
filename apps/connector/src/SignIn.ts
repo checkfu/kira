@@ -115,7 +115,7 @@ const ask = <S extends Schema.Top & { readonly DecodingServices: never }>(
 const base64url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url")
 
 /** The names this machine answers to itself by: a door there is local development. */
-const LOOPBACK: ReadonlyArray<string> = ["localhost", "127.0.0.1", "[::1]"]
+const LOOPBACK: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"])
 
 /** The door an address names: its origin, over https unless it is this machine itself. */
 export const doorOf = (address: string): string | undefined => {
@@ -123,7 +123,7 @@ export const doorOf = (address: string): string | undefined => {
 	if (url === undefined) {
 		return undefined
 	}
-	const local = url.protocol === "http:" && LOOPBACK.includes(url.hostname)
+	const local = url.protocol === "http:" && LOOPBACK.has(url.hostname)
 	return url.protocol === "https:" || local ? url.origin : undefined
 }
 
