@@ -53,11 +53,14 @@ export const shownOf = (grouping: ViewGrouping | null, ordering: ViewOrdering | 
 		(ordering ?? "priority") === "priority" ? [{ key: "priority", direction: "asc" as const }] : [],
 })
 
-/** The list toolbar's Display menu: Grouping and Ordering, each one choice among a few. */
+/**
+ * The list toolbar's Display menu: Grouping and Ordering, each one choice among a few. A board's
+ * columns are its groups: without `picked.grouping` the menu offers the ordering alone.
+ */
 export const DisplayMenu = <M>(
 	h: Html.H<M>,
 	shown: { readonly grouping: ViewGrouping | null; readonly ordering: ViewOrdering | null },
-	picked: { readonly grouping: (value: string) => M; readonly ordering: (value: string) => M },
+	picked: { readonly grouping?: (value: string) => M; readonly ordering: (value: string) => M },
 ) =>
 	Menu(h, {
 		key: "display",
@@ -68,14 +71,18 @@ export const DisplayMenu = <M>(
 			icon: "sliders",
 			iconOnly: false,
 			entries: [
-				{
-					_tag: "Radio" as const,
-					group: "grouping",
-					label: "Grouping",
-					value: shown.grouping ?? "status",
-					options: GROUPINGS,
-				},
-				{ _tag: "Separator" as const },
+				...(picked.grouping === undefined
+					? []
+					: [
+							{
+								_tag: "Radio" as const,
+								group: "grouping",
+								label: "Grouping",
+								value: shown.grouping ?? "status",
+								options: GROUPINGS,
+							},
+							{ _tag: "Separator" as const },
+						]),
 				{
 					_tag: "Radio" as const,
 					group: "ordering",
@@ -87,6 +94,6 @@ export const DisplayMenu = <M>(
 		},
 		onEmit: only({
 			RequestedPickRadio: ({ group, value }) =>
-				group === "grouping" ? picked.grouping(value) : picked.ordering(value),
+				group === "grouping" ? picked.grouping?.(value) : picked.ordering(value),
 		}),
 	})
