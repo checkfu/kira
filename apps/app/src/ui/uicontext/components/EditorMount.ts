@@ -1079,6 +1079,20 @@ export const caretAtChange = (
 	return { anchor: point, focus: point }
 }
 
+/**
+ * Whether blocks from outside say what the editor's say, line for line: the same kinds and the same
+ * words, however each writes them (an empty line with no runs or one empty run, a space at a line's
+ * end the board does not keep). Such a change, a save's own echo, is no step of the reader's: it is
+ * taken in without a step to undo and without dropping what redo holds, so one history runs across
+ * saves.
+ */
+export const sameWords = (a: ReadonlyArray<Block>, b: ReadonlyArray<Block>): boolean =>
+	a.length === b.length &&
+	a.every((block, at) => {
+		const other = b[at]
+		return other !== undefined && other.type === block.type && toMarkdown([block]).trimEnd() === toMarkdown([other]).trimEnd()
+	})
+
 /** The Mod keys a table cell uses (`cellKey`): undo, redo (Mod+Shift+Z, and Mod+Y), and the cell's menu. */
 export const CELL_KEYS: ReadonlySet<string> = new Set(["z", "y", "/"])
 
@@ -4089,7 +4103,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				if (stored.size > 0) {
 					for (const stack of [undo, redo]) stack.splice(0, stack.length, ...stack.map((snapshot) => ({ ...snapshot, blocks: swapPictures(snapshot.blocks, stored) })))
 				}
-				if (changed && (stored.size === 0 || JSON.stringify(swapPictures(doc, stored)) !== json)) record("external")
+				// a save's echo, saying what the editor says, is no step to undo: one history across saves
+				if (changed && !sameWords(doc, next.blocks) && (stored.size === 0 || JSON.stringify(swapPictures(doc, stored)) !== json)) record("external")
 				const keep = focused ? read() : null
 				const was = doc
 				if (changed) doc = ensureLine(next.blocks)

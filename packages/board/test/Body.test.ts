@@ -90,6 +90,17 @@ const ids = (prefix: string) => {
 
 const built = (seed: number): Body => applyAll(empty, sequence(seed)).body
 
+/** An add of the item "a", as an editor's new line or its undo sends it. */
+const add = (id: string, place: string, kind = "paragraph"): Op => ({
+	id,
+	item: "a",
+	action: "add",
+	slot: "place",
+	before: null,
+	after: place,
+	kind,
+})
+
 describe("the Body engine, on generated op sequences", () => {
 	it("OpAppliesOnce: an op sent again does nothing", () => {
 		for (const seed of SEEDS) {
@@ -188,15 +199,6 @@ describe("the Body engine, on generated op sequences", () => {
 	})
 
 	it("an item deleted and added again with its kind comes back where the add puts it", () => {
-		const add = (id: string, place: string, kind = "paragraph"): Op => ({
-			id,
-			item: "a",
-			action: "add",
-			slot: "place",
-			before: null,
-			after: place,
-			kind,
-		})
 		const gone = applyAll(empty, [
 			add("1", "5"),
 			{ id: "2", item: "a", action: "set", slot: "content", before: "", after: "Two." },
