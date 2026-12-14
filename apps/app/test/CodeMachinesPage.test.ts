@@ -47,7 +47,7 @@ describe("The Machines screen", () => {
 			yield* page
 				.expect(
 					Locator.text(
-						"No machine is connected yet. Connect this computer, or any machine or container that runs the connector, to run Code sessions there on the coding tools signed in on it.",
+						"No machine is connected yet. Connect this computer, or any machine or container that runs the Kira connector (the small program that links a machine to Kira), to run Code sessions there on the coding tools signed in on it.",
 					),
 				)
 				.toExist()
@@ -61,11 +61,17 @@ describe("The Machines screen", () => {
 		const reading = GetDoor.toLayer(Effect.succeed(() => Effect.never))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(Locator.text("2. Get the connector, once.")).toExist()
 			yield* page
 				.expect(
 					Locator.text(
-						"3. In the folder your sessions should start in, connect, then say yes in the browser.",
+						"2. Get the connector, the small program that links this machine to Kira. Once is enough.",
+					),
+				)
+				.toExist()
+			yield* page
+				.expect(
+					Locator.text(
+						"3. In the folder your sessions should start in, connect, then approve it in the browser.",
 					),
 				)
 				.toExist()
@@ -112,7 +118,11 @@ describe("The Machines screen", () => {
 				.toExist()
 			// each copy button says what it copies: three steps here, and the folder line
 			yield* page
-				.expect(HtmlLocator.role("button", { name: "Copy: 2. Get the connector, once." }))
+				.expect(
+					HtmlLocator.role("button", {
+						name: "Copy: 2. Get the connector, the small program that links this machine to Kira. Once is enough.",
+					}),
+				)
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide([layer, known]), Effect.runPromise)
 	})
