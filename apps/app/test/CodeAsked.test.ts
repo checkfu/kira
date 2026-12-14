@@ -123,11 +123,11 @@ describe("a call that asks, on its session's page", () => {
 		assert.deepStrictEqual([bare.status, bare.output], ["refused", undefined])
 	})
 
-	it("never answered, and its turn was stopped: asked about, never run", () => {
+	it("never answered, and its turn was stopped: asked about, never run, and the turn says no yes came", () => {
 		const left = read([...ASKED, event("user.interrupt"), ENDS])
 		assert.deepStrictEqual(
 			[left.turn, left.status, left.words, left.summary, left.files],
-			["stopped", "skipped", "Asked to create", "Asked about 1 tool call", 0],
+			["unanswered", "skipped", "Asked to create", "Asked about 1 tool call", 0],
 		)
 	})
 

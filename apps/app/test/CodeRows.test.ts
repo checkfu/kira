@@ -1,6 +1,7 @@
-import type { CodeLife, EndedWhy } from "@kira/board/CodeSessions"
+import type { CodeLife } from "@kira/board/CodeSessions"
 import { assert, describe, it } from "vitest"
 import {
+	endedAs,
 	endedSentence,
 	endedWord,
 	lifeWords,
@@ -12,7 +13,7 @@ import {
 	STANDINGS,
 	standingOf,
 } from "../src/CodeRows.ts"
-import type { Standing } from "../src/CodeRows.ts"
+import type { EndedSeen, Standing } from "../src/CodeRows.ts"
 import { statusTone } from "../src/ui/uicontext/components/WorkspaceList.ts"
 import type { StatusTone, WorkspaceStatus } from "../src/ui/uicontext/components/WorkspaceList.ts"
 
@@ -38,6 +39,7 @@ const MARKS: Readonly<Record<Standing, readonly [WorkspaceStatus, StatusTone, st
 	at_budget: ["failed", "bad", "Out of budget"],
 	refused: ["failed", "bad", "Refused"],
 	stopped: ["stopped", "plain", "Stopped"],
+	unanswered: ["stopped", "plain", "Stopped waiting for a yes"],
 	ended: ["stopped", "plain", "Ended"],
 	pull_request: ["ready", "good", "Pull request open"],
 	checks_passed: ["ready", "good", "Checks passed"],
@@ -91,7 +93,7 @@ const STATES = {
 	]
 }
 
-const stands = (life: CodeLife, endedWhy: EndedWhy | null = null) => ({ life, endedWhy })
+const stands = (life: CodeLife, endedWhy: EndedSeen | null = null) => ({ life, endedWhy })
 /** How a standing looks: its mark and its tone. */
 const looks = (standing: Standing) =>
 	`${SHOWN[standing].status}/${statusTone[SHOWN[standing].status]}`
@@ -152,6 +154,39 @@ describe("how a session reads", () => {
 				(why) => standingOf(stands(over, why)),
 			),
 			["finished", "failed", "stopped", "at_budget", "timed_out", "refused", "ended"],
+		)
+	})
+
+	// SEEN on a dev stage: a session whose agent asked for a yes that never came read "Finished",
+	// as the server keeps one that ended at rest. Where its turns are read, it says what it did.
+	it("says a session whose last turn waited on a yes that never came stopped waiting for it, not that it finished", () => {
+		const over = { _tag: "Ended", run: "r1" } as const
+		const unanswered = { state: "unanswered" } as const
+		assert.deepStrictEqual(
+			(["finished", null, "stopped", "failed", "timed_out"] as const).map((why) =>
+				endedAs(why, unanswered),
+			),
+			["unanswered", "unanswered", "stopped", "failed", "timed_out"],
+		)
+		// a last turn that did anything else, or none read: as the server kept it
+		assert.strictEqual(endedAs("finished", { state: "done" }), "finished")
+		assert.strictEqual(endedAs("finished", { state: "stopped" }), "finished")
+		assert.strictEqual(endedAs("finished", undefined), "finished")
+		const standing = standingOf(stands(over, endedAs("finished", unanswered)))
+		assert.strictEqual(standing, "unanswered")
+		// nor does an open pull request from its branch hide it
+		assert.strictEqual(
+			standingOf(stands(over, endedAs("finished", unanswered)), false, checks("passing")),
+			"unanswered",
+		)
+		assert.deepStrictEqual(shownAs(standing), {
+			status: "stopped",
+			activity: "Stopped waiting for a yes",
+		})
+		assert.strictEqual(lifeWords(over, "unanswered"), "stopped waiting for a yes")
+		assert.deepStrictEqual(
+			[endedWord("unanswered"), endedSentence("unanswered")],
+			["Stopped waiting for a yes", "This session stopped waiting for a yes that never came."],
 		)
 	})
 
