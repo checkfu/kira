@@ -487,8 +487,9 @@ export const makeRecords = (
 			record(key, typeOf(typeName), id, "created", null, shown, actor, null),
 
 		/**
-		 * Writes the line of a change a record holds beside its own row, such as who is in a
-		 * private channel: the caller has made the change in its own table, in this transaction.
+		 * Writes the line of a change a record holds beside its own row, such as who was in a
+		 * channel when channels could be private: the caller has made the change in its own
+		 * table, in this transaction.
 		 * No column of the record moves, and no undo puts it back: its field is none the type's
 		 * callers change, so an undo of it is refused as CannotUndo.
 		 */

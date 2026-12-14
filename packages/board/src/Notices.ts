@@ -614,8 +614,8 @@ export const makeNotices = (sql: Sql) => {
 		if (found === undefined) {
 			return
 		}
-		// nobody hears of what they may not read: a mention of someone outside a direct conversation
-		// or a private channel tells them nothing, and adds them to nothing
+		// nobody hears of what they may not read: a mention of someone outside a direct
+		// conversation tells them nothing, and adds them to nothing
 		const [subjectType, subject] = found.subject
 		const told = {
 			...found,
@@ -862,7 +862,7 @@ export const makeNotices = (sql: Sql) => {
 				LEFT JOIN updates ON last.source_type = 'update' AND updates.id = last.source
 				LEFT JOIN suggestions ON last.source_type = 'suggestion' AND suggestions.id = last.source
 				WHERE n.person = ?1 AND n.state != 'done'
-					-- a direct conversation's or a private channel's notices only while the person may read it
+					-- a direct conversation's notices only while the person may read it
 					AND (channels.id IS NULL OR ${readable.channel("channels", "?2")})
 					AND COALESCE(issues.archived, projects.archived, channels.archived, docs.archived, data_rows.archived, error_groups.archived, automations.archived, told_sessions.archived, 1 - subject_bots.connected) = 0
 				GROUP BY n.id

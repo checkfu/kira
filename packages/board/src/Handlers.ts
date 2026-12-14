@@ -92,16 +92,6 @@ const found = <A>(record: A | undefined): A => {
 }
 
 /**
- * The key of a command that took one after pages were already sending it. A page from before
- * sends none: that one send is keyed by what it is and when it came, so it runs once, as it
- * did before, and no later send is mistaken for it.
- */
-const keyOf = (name: Rpc, id: string, key: string | undefined) =>
-	key === undefined
-		? Effect.map(Clock.currentTimeMillis, (at) => `${name}:${id}:${at}`)
-		: Effect.succeed(key)
-
-/**
  * The answers to everything in `Api`, from one board. Reading needs a
  * member; changing needs one too, and writes who it was into history.
  */
@@ -198,8 +188,8 @@ export const handlers = (
 	}
 	/**
 	 * A message a Code session may start from, or the refusal. A session is the workspace's to
-	 * see, so one started from a direct conversation or a private channel would show it. The one
-	 * rule for every way a session starts.
+	 * see, so one started from a direct conversation would show it. The one rule for every way a
+	 * session starts.
 	 */
 	const startable = (askedIn: string, actor: Actor): void => {
 		inReach("message", askedIn, actor)
@@ -208,12 +198,6 @@ export const handlers = (
 			throw refusal(
 				"BadInput",
 				"A session can't start from a direct conversation: start it from a channel or an issue.",
-			)
-		}
-		if (home?.private === true) {
-			throw refusal(
-				"BadInput",
-				"A session can't start from a private channel: start it from another channel or an issue.",
 			)
 		}
 	}
@@ -620,20 +604,18 @@ export const handlers = (
 			change("DirectStart", headers, (actor) => board.channels.start(direct, actor, key)),
 		ChannelCreate: ({ channel, key }, { headers }) =>
 			change("ChannelCreate", headers, (actor) => board.channels.create(channel, actor, key)),
+		// from before every channel was open: it makes an open channel, as ChannelCreate does
 		PrivateChannelCreate: ({ channel, key }, { headers }) =>
 			change("PrivateChannelCreate", headers, (actor) =>
-				board.channels.create(channel, actor, key, "private"),
+				board.channels.create(channel, actor, key),
 			),
+		// every channel is open: answered in words, for a page or an agent from before
 		ChannelMemberAdd: ({ id, person, key }, { headers }) =>
-			Effect.flatMap(keyOf("ChannelMemberAdd", id, key), (keyed) =>
-				change("ChannelMemberAdd", headers, (actor) =>
-					board.channels.addMember(id, person, actor, keyed),
-				),
+			change("ChannelMemberAdd", headers, (actor) =>
+				board.channels.addMember(id, person, actor, key ?? ""),
 			),
 		ChannelLeave: ({ id, key }, { headers }) =>
-			Effect.flatMap(keyOf("ChannelLeave", id, key), (keyed) =>
-				change("ChannelLeave", headers, (actor) => board.channels.leave(id, actor, keyed)),
-			),
+			change("ChannelLeave", headers, (actor) => board.channels.leave(id, actor, key ?? "")),
 		Connections: ({ owner }, { headers }) =>
 			read("Connections", headers, () => board.connections.list(owner)),
 		ConnectionGet: ({ id }, { headers }) =>
