@@ -86,6 +86,10 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 			const page = yield* HtmlPlay.make(TheAsks, {})
 			const asks = HtmlLocator.role("region", { name: "Waiting for your approval" })
 			yield* page.expect(asks).toExist()
+			// one card: the request shows under its Details once that is pressed
+			const details = Locator.inside(asks, HtmlLocator.role("button", { name: "Details" }))
+			yield* page.expect(details).toHaveCount(1)
+			yield* page.click(details)
 			yield* page
 				.expect(Locator.inside(asks, Locator.text("issue: KIR-1", { exact: false })))
 				.toExist()
