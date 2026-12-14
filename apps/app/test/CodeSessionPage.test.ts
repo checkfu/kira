@@ -2223,8 +2223,12 @@ describe("pictures with a message to its running agent", () => {
 	})
 
 	it("are sent to the server as the bot chat sends them; words alone as before", async () => {
+		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
+		const { client } = rested()
+		const field = HtmlLocator.role("textbox", { name: "Message the agent" })
 		const bodies: Array<unknown> = []
-		const client = HttpClient.make((request) =>
+		// the server as the page's sends meet it: each message's body kept, each taken
+		const server = HttpClient.make((request) =>
 			Effect.sync(() => {
 				if (request.body._tag === "Uint8Array") {
 					bodies.push(JSON.parse(new TextDecoder().decode(request.body.body)))
@@ -2232,13 +2236,22 @@ describe("pictures with a message to its running agent", () => {
 				return HttpClientResponse.fromWeb(request, new Response(null, { status: 204 }))
 			}),
 		).pipe(HttpClient.mapRequest(HttpClientRequest.prependUrl("http://kira")))
+		// fresh: the world's own is built on its client, and a layer is otherwise built once
+		const sends = Layer.fresh(SendCode.layer).pipe(
+			Layer.provide(Layer.succeed(HttpClient.HttpClient, server)),
+		)
 		await Effect.gen(function* () {
-			const send = yield* SendCode
-			yield* send({ id: "code_one", text: "Look", files: [shot()] })
-			yield* send({ id: "code_one", text: "and this" })
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.change(HtmlLocator.label("Attach files"), { files: [shot()] })
+			yield* page.type(field, "Look")
+			yield* page.keydown(field, "Enter")
+			yield* TestHost.settle
+			yield* page.type(field, "and this")
+			yield* page.keydown(field, "Enter")
+			yield* TestHost.settle
 		}).pipe(
-			Effect.provide(SendCode.layer),
-			Effect.provide(Layer.succeed(HttpClient.HttpClient, client)),
+			Effect.scoped,
+			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
 			Effect.runPromise,
 		)
 		assert.deepStrictEqual(bodies, [
