@@ -1,3 +1,4 @@
+import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import * as stylex from "@stylexjs/stylex"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { ago } from "./Dates.ts"
@@ -200,10 +201,10 @@ const detailsButton = <M>(h: Html.H<M>, icon: "settings" | "people") =>
 		.children(FrameIcon(h, icon, 15))
 
 /** Said on an archived channel's page, beside Restore. */
-export const CHANNEL_ARCHIVED = "This channel is archived. Restore it to post in it again."
+export const CHANNEL_ARCHIVED = archivedWords("channel")
 
 /** Said on an archived direct conversation's page, beside Restore. */
-export const DIRECT_ARCHIVED = "This conversation is archived. Restore it to write in it again."
+export const DIRECT_ARCHIVED = archivedWords("conversation")
 
 /** The values of a conversation's More menu's items. */
 const MORE = { mute: "mute", archive: "archive" } as const
@@ -990,13 +991,10 @@ export const ChatPage = Html.component({
 							),
 					// Restore beside the words, as an archived table's or doc's page has it: More has it too
 					channel.archived &&
-						h.p.attrs({ role: "status", ...sx(styles.note) }).children(
-							channel.direct ? DIRECT_ARCHIVED : CHANNEL_ARCHIVED,
-							" ",
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", ChatPageMessage.ClickedArchive({ archived: false }))
-								.children("Restore"),
-						),
+						ArchivedBanner(h, {
+							what: channel.direct ? "conversation" : "channel",
+							restore: { pressed: ChatPageMessage.ClickedArchive({ archived: false }) },
+						}),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 					// on the page, not only in Details: leaving a field may have shut it

@@ -1,4 +1,5 @@
 import { nowOf, nowSource } from "./Now.ts"
+import { NoSuchPage } from "./NoSuchPage.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DescriptionOn, DescriptionSaves, NO_SAVES, settledSave } from "./DescriptionOn.ts"
 import { DocsOn } from "./DocsOn.ts"
@@ -519,6 +520,12 @@ export const IssuePage = Html.component({
 		view: (h, model) => {
 			const issue = issueOf(h.queries.detail)
 			const prefix = prefixShown(h.queries.me)
+			if (
+				Option.isNone(issue) &&
+				(h.props.number === null || refusedAs(h.queries.detail, "NotFound"))
+			) {
+				return NoSuchPage(h, { key: "no-such-issue", props: { what: "issue" } })
+			}
 			const page = Page(
 				h,
 				{
@@ -549,16 +556,9 @@ export const IssuePage = Html.component({
 				},
 				Option.match(issue, {
 					onNone: () =>
-						readFailed(h.queries.detail) &&
-						!(h.props.number === null || refusedAs(h.queries.detail, "NotFound"))
+						readFailed(h.queries.detail)
 							? NotLoaded(h, { key: "not-loaded", props: { what: "this issue", page: true } })
-							: h.p
-									.attrs(sx(record.muted))
-									.children(
-										h.props.number === null || refusedAs(h.queries.detail, "NotFound")
-											? "There's no such issue."
-											: "Loading…",
-									),
+							: h.p.attrs(sx(record.muted)).children("Loading…"),
 					onSome: (loaded) =>
 						issueView(
 							h,
@@ -715,6 +715,9 @@ const issueView = (
 					number: issue.number,
 					name: issueKey(prefix, issue),
 					archived: issue.archived,
+				},
+				onEmit: {
+					RequestedRestore: () => IssuePageMessage.ClickedArchive({ id: issue.id, archived: true }),
 				},
 			}),
 			links.parent !== null &&

@@ -100,9 +100,7 @@ describe("a row's page", () => {
 		board.tables.editRow("r1", "archived", false, true, person(BEA, 21), "k-a")
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRow, {})
-			yield* page
-				.expect(Locator.text("This row is archived. Its thread can be read, not added to."))
-				.toExist()
+			yield* page.expect(Locator.text("This row is archived.")).toExist()
 			yield* page.expect(Locator.text("Ship it Friday")).toExist()
 			yield* page.expect(HtmlLocator.label("Write in the thread")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -112,7 +110,7 @@ describe("a row's page", () => {
 		const { layer } = world(() => undefined)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRow, {})
-			yield* page.expect(Locator.text("There's no such row.")).toExist()
+			yield* page.expect(Locator.text("There's no such row")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

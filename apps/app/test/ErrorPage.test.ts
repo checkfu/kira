@@ -119,7 +119,7 @@ describe("the errors screens", () => {
 		const { layer } = world(() => undefined)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheError, {})
-			yield* page.expect(Locator.text("There's no such error.")).toExist()
+			yield* page.expect(Locator.text("There's no such error")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
