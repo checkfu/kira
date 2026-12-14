@@ -7,7 +7,7 @@ import { Effect, Layer } from "effect"
 import { FetchHttpClient, Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
 import { MessageLog, Router } from "effect/ui"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay, TestHtmlHost } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { memory } from "../../../packages/board/test/sqlite.ts"
@@ -52,6 +52,17 @@ const seeded = () => {
 	board.channels.create({ id: "c2", title: "leads" }, bea(13), "k-c2", "private")
 	board.channels.start({ id: DIRECT, with: [SAM] }, bea(14), "k-c3")
 	board.automations.create({ id: "a1", title: "Triage" }, bea(15), "k-a1")
+	// a picture posted in #general, as a person drops one in
+	board.files.begin(
+		{ id: "file_pic", name: "photo.png", kind: "image/png", size: 10, digest: "a".repeat(64) },
+		"files/pic",
+		bea(22),
+	)
+	board.messages.post(
+		{ id: "m_pic", homeType: "channel", home: "c1", body: "", files: ["file_pic"] },
+		bea(23),
+		"k-m-pic",
+	)
 	board.dashboards.create({ id: "dash_1", title: "Work" }, bea(16), "k-dash")
 	board.hosted.make({ id: BOT, name: "Max", emoji: "🦊", instructions: "" }, bea(17), null)
 	board.hosted.made(BOT, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 18)
@@ -188,14 +199,15 @@ const serverOver =
 	}
 
 /** The app's services as `entry.ts` gives them, over the board; the router and host a test's. */
-const appLayer = (at: string) => {
-	const board = seeded()
+const appLayer = (at: string, board = seeded()) => {
 	return servicesOver(clientOver(board)).pipe(
 		Layer.provide(Layer.succeed(FetchHttpClient.Fetch, serverOver(board))),
 		Layer.provideMerge(FollowLink.layer),
 		Layer.provideMerge(BackOr.layer),
 		Layer.provideMerge(Router.memory({ routes: AppRoute, url: at })),
 		// every entry kept, so no failure early in a mount scrolls out before it is read
+		// the host the play makes by itself, here to be read: where the focus is
+		Layer.provideMerge(TestHtmlHost.layer()),
 		Layer.provideMerge(TestHost.layer({ logSize: 100_000 })),
 	)
 }
@@ -272,6 +284,9 @@ type Step =
 	| { readonly _tag: "Type"; readonly what: Locator.Locator; readonly text: string }
 	| { readonly _tag: "Choose"; readonly what: Locator.Locator; readonly value: string }
 	| { readonly _tag: "Submit"; readonly what: Locator.Locator }
+	// a click on the page's own space, beside what is drawn there: nothing need handle it
+	| { readonly _tag: "Space"; readonly what: Locator.Locator }
+	| { readonly _tag: "Focus"; readonly what: Locator.Locator }
 
 /** The first of what a locator finds: a page may draw the same button twice (a header's, an empty list's). */
 const firstOf = (locator: Locator.Locator) =>
@@ -429,6 +444,10 @@ const run = <Model, Msg, Events, Props>(
 			return page.change(step.what, step.value)
 		case "Submit":
 			return page.submit(step.what)
+		case "Focus":
+			return page.focus(step.what)
+		case "Space":
+			return Effect.andThen(Effect.exit(page.click(step.what)), Effect.exit(page.expectIgnored()))
 	}
 }
 
@@ -701,6 +720,137 @@ describe("a form opened to write in has the caret in its first field", () => {
 						: `${name}: the caret is in no text field`,
 				)
 			}).pipe(Effect.scoped, Effect.provide(appLayer(at)), Effect.runPromise)
+		})
+	}
+})
+
+/** Where the focus is, in words: its tag, role and name. */
+const focusIn = (root: TestHost.TestElement) =>
+	Effect.map(TestHtmlHost.TestHtmlHost, (host) => {
+		const at = host.activeElement()
+		return at === undefined
+			? "nothing"
+			: `${at.tag}${at.attrs["role"] === undefined ? "" : `[${at.attrs["role"]}]`} "${HtmlLocator.nameOf(root, at) ?? ""}"${at.attrs["tabindex"] === undefined ? "" : ` tabindex=${at.attrs["tabindex"]}`}`
+	})
+
+/** The page's own container under main: the first element there that takes focus only when clicked. */
+const pageBody = Locator.make("the page's body", (root) =>
+	Locator.all(root, main)
+		.flatMap((each) => Locator.elements(each))
+		.filter(
+			(node) =>
+				"attrs" in node && node.attrs?.["tabindex"] === "-1" && node.attrs["role"] === undefined,
+		)
+		.slice(0, 1),
+)
+
+/** Puts the caret in a composer and writes a word there, as a person does before sending. */
+const writeIn = (name: string): ReadonlyArray<Step> => {
+	const composer = firstOf(Locator.inside(main, HtmlLocator.role("combobox", { name })))
+	return [
+		{ _tag: "Focus", what: composer },
+		{ _tag: "Type", what: composer, text: "hello" },
+	]
+}
+
+/**
+ * Where a person ends up after something that leaves the caret nowhere in particular, and what
+ * letters typed there do: they should reach a field or do nothing, never run a page command. Each
+ * is what the tester did, step by step. Who fixes each that fails today is named.
+ */
+const LEFT_FOCUS: ReadonlyArray<
+	readonly [name: string, at: string, steps: ReadonlyArray<Step>, keys: string, fails?: string]
+> = [
+	[
+		"a click beside a picture in a channel",
+		"/chat/c1",
+		[{ _tag: "Space", what: HtmlLocator.role("region", { name: "Messages in the channel" }) }],
+		" cat",
+		"Board: the message list (a scroller, tabindex 0) takes the focus, and c opens New issue",
+	],
+	[
+		"a click on an issue's page space",
+		"/issue/KIR-1",
+		[{ _tag: "Space", what: pageBody }],
+		"cat",
+		"Board: the page's body (tabindex -1) takes the focus, and c opens New issue",
+	],
+	[
+		"a click in a doc's margin",
+		"/doc/d1",
+		[{ _tag: "Space", what: main }],
+		"cat",
+		"Board: nothing takes the focus, and c opens New issue",
+	],
+	[
+		"a click below a table's rows",
+		"/table/t1",
+		[{ _tag: "Space", what: pageBody }],
+		"cat",
+		"Board: the grid's container (tabindex -1) takes the focus, and c opens New issue",
+	],
+	[
+		"a message sent with Send",
+		"/chat/c1",
+		[...writeIn("Message the channel"), press("Send", main)],
+		"cat",
+		"Board: after Send the focus is nowhere (the composer does not take it back), and c opens New issue",
+	],
+	[
+		"a message sent with Enter",
+		"/chat/c1",
+		[
+			...writeIn("Message the channel"),
+			{ _tag: "Submit", what: HtmlLocator.role("combobox", { name: "Message the channel" }) },
+		],
+		"cat",
+	],
+	[
+		"a comment sent with Send on an issue",
+		"/issue/KIR-1",
+		[...writeIn("Write in the thread"), press("Send", main)],
+		"cat",
+		"Board: after Send the focus is nowhere (the composer does not take it back), and c opens New issue",
+	],
+]
+
+describe("letters typed where an action leaves the focus run no page command", () => {
+	for (const [name, at, steps, keys, owner] of LEFT_FOCUS) {
+		const test = owner === undefined ? it : it.fails
+		test(`${name} at ${at}${owner === undefined ? "" : ` (fails today: ${owner})`}`, async () => {
+			const board = seeded()
+			await Effect.gen(function* () {
+				const page = yield* opened
+				const root = page.root.container
+				const router = yield* Router.Router
+				for (const each of steps) {
+					yield* run(page, each)
+				}
+				yield* TestHost.settle
+				const where = yield* focusIn(root)
+				const before = { url: router.location().url, open: openOver(root), pulse: board.pulse() }
+				for (const key of keys) {
+					yield* Effect.exit(page.press(key, key === " " ? { code: "Space" } : {}))
+					yield* Effect.exit(page.expectIgnored())
+					yield* TestHost.settle
+					const now = { url: router.location().url, open: openOver(root), pulse: board.pulse() }
+					assert.deepStrictEqual(
+						now,
+						before,
+						`${name}: with the focus on ${where}, "${key}" ${
+							now.url !== before.url
+								? `went to ${now.url}`
+								: now.open !== before.open
+									? `opened ${
+											overlays(root)
+												.map((each) => HtmlLocator.nameOf(root, each))
+												.at(-1) ?? "something"
+										}`
+									: "changed the board"
+						}`,
+					)
+				}
+			}).pipe(Effect.scoped, Effect.provide(appLayer(at, board)), Effect.runPromise)
 		})
 	}
 })
