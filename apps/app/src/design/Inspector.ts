@@ -1107,18 +1107,21 @@ export const Inspector = <M>(
 					? "Instance of a component that is gone"
 					: `Instance of ${component.name === "" ? "a component" : component.name}`,
 			),
-			h.div
-				.attrs(sx(styles.actions))
-				.children(
-					component !== undefined &&
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.on("click", to.wentToComponent())
-							.children("Go to component"),
-					!locked &&
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.on("click", to.detached())
-							.children("Detach"),
-				),
+			h.div.attrs(sx(styles.actions)).children(
+				component !== undefined &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", to.wentToComponent())
+						.children("Go to component"),
+				// one more of the same beside it, with this one's words: three cards are three presses
+				!locked &&
+					Button(h, { size: "sm", emphasis: "outline" })
+						.on("click", to.instanceAdded())
+						.children("Create another"),
+				!locked &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.on("click", to.detached())
+						.children("Detach"),
+			),
 			// the instance's own words for each text of its component
 			options.texts.map((text) =>
 				h.label

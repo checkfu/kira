@@ -889,13 +889,16 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Layer actions" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: /Duplicate/u }))
 			yield* page.expect(canvasText("Hi again")).toHaveCount(2)
+			// and another from the instance itself, with no going back to the component for it
+			yield* page.click(HtmlLocator.role("button", { name: "Create another" }))
+			yield* page.expect(canvasText("Hi again")).toHaveCount(3)
 			yield* page.click(HtmlLocator.role("button", { name: "Detach" }))
 			yield* page.expect(Locator.text("Make component")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const layers = read(board)
 		assert.isTrue(layers.find((each) => each.id === "card")?.component)
-		// the duplicate stays an instance; the first, detached, is a plain frame
-		assert.strictEqual(layers.filter((each) => each.master === "card").length, 1)
+		// the two before it stay instances; the one made last, detached, is a plain frame
+		assert.strictEqual(layers.filter((each) => each.master === "card").length, 2)
 		const instance = layers.find(
 			(each) => each.name === "Card" && each.id !== "card" && each.master === null,
 		)
