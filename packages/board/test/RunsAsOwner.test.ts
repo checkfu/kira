@@ -191,7 +191,8 @@ const SCREENS: ReadonlyArray<readonly [string, Ask, Setup]> = [
 ]
 
 /** The door's commands that make it act or change it, sent by an agent acting for someone. */
-const DOOR: ReadonlyArray<readonly [string, unknown]> = [
+type DoorCommand = Parameters<ReturnType<typeof makeDoor>["act"]>[0]["command"]
+const DOOR: ReadonlyArray<readonly [DoorCommand, unknown]> = [
 	["AutomationSaveDraft", { automation: "a1", was: 2, definition: DAILY }],
 	["AutomationTurnOff", { automation: "a1" }],
 	["AutomationRun", { automation: "a1" }],
@@ -205,7 +206,7 @@ const doorCall = (by: string, forWhom: string): DoorCall => ({
 })
 
 /** The door's answer, or its refusal's tag. */
-const doorAsk = (board: Board, command: string, input: unknown, call: DoorCall) => {
+const doorAsk = (board: Board, command: DoorCommand, input: unknown, call: DoorCall) => {
 	try {
 		return makeDoor(board).act({ command, input, key: "t" }, call)
 	} catch (error) {
