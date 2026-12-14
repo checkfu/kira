@@ -1,8 +1,8 @@
 import { ago } from "./Dates.ts"
-import { Command, Component, UiSchema } from "effect/ui"
+import { Command, Component, Mount, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Layer, Option, Schema } from "effect"
+import { Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { MachineHarness, pushesTo, secretsFrom, SENT_TO_HOST } from "@kira/board/CodeSessions"
@@ -247,11 +247,54 @@ export type StartAfter = typeof StartAfter.Type
 /** The choice, as the start field offers it. */
 export const ASKS_LABEL = "Ask before it runs commands or changes files"
 
+/**
+ * Whether a session on the host asks first, as its person left it: never chosen, so it does (a
+ * person's first session waits for their yes), or chosen on or off, kept for their next ones.
+ */
+export const AsksChoice = Schema.Union([
+	Schema.TaggedStruct("NeverChosen", {}),
+	Schema.TaggedStruct("Chosen", { on: Schema.Boolean }),
+])
+export type AsksChoice = typeof AsksChoice.Type
+
+/** Whether a session asks first, by the choice: on until its person turns it off. */
+const asksOf = (choice: AsksChoice) => choice._tag === "NeverChosen" || choice.on
+
+// the choice is kept by this browser, as the whiteboard's grid is; a browser that refuses storage
+// asks first, and the switch still holds on its page
+const ASKS_KEY = "code-asks-first"
+
+/** Reads what this person chose before, if they ever did. */
+export const ReadAsks = Mount.make("CodeStart.ReadAsks", {}, () =>
+	Effect.sync((): AsksChoice => {
+		try {
+			const kept = localStorage.getItem(ASKS_KEY)
+			return kept === "on" || kept === "off"
+				? { _tag: "Chosen", on: kept === "on" }
+				: { _tag: "NeverChosen" }
+		} catch {
+			return { _tag: "NeverChosen" }
+		}
+	}),
+)
+
+/** Keeps the choice for this person's next sessions. */
+export const KeepAsks = Command.make("code/KeepAsks", { args: { on: Schema.Boolean } }, ({ on }) =>
+	Effect.sync(() => {
+		try {
+			localStorage.setItem(ASKS_KEY, on ? "on" : "off")
+		} catch {
+			// private browsing: the choice holds on this page
+		}
+	}),
+)
+
 const StartSessionMessage = UiSchema.TaggedEnum({
 	PickedProject: { project: Schema.NullOr(Schema.String) },
 	PickedAgent: { harness: Schema.String, model: Schema.String },
 	PickedMachine: { machine: Schema.String },
 	ToggledAsks: { asks: Schema.Boolean },
+	ReadAsks: { choice: AsksChoice },
 	Sent: { text: Schema.String, request: Schema.String },
 	Answered: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 })
@@ -332,7 +375,7 @@ export const StartSession = Html.component({
 		/** the host's model picked; null takes its first */
 		model: Schema.NullOr(Schema.String),
 		/** whether a session on the host stops to ask before commands and file changes */
-		asks: Schema.Boolean,
+		asks: AsksChoice,
 		outcome: Schema.NullOr(Outcome),
 	}),
 	message: StartSessionMessage,
@@ -350,7 +393,7 @@ export const StartSession = Html.component({
 			where: { _tag: "Unpicked" },
 			// one that carries a session on starts on that session's model
 			model: $.props.after?.model ?? null,
-			asks: false,
+			asks: { _tag: "NeverChosen" as const },
 			outcome: null,
 		}),
 		update: ($, message) =>
@@ -367,7 +410,11 @@ export const StartSession = Html.component({
 					$.evolve({
 						where: machine === HOST ? { _tag: "Host" } : { _tag: "Machine", id: machine },
 					}),
-				ToggledAsks: ({ asks }) => $.evolve({ asks }),
+				ToggledAsks: ({ asks }) =>
+					$.evolve({ asks: { _tag: "Chosen", on: asks } }).run(
+						KeepAsks.make({ on: asks }).pipe(Command.asNoop),
+					),
+				ReadAsks: ({ choice }) => $.evolve({ asks: choice }),
 				Sent: ({ text, request }) => {
 					const models = modelsOf($.queries.models)
 					const issue = $.props.issue ?? null
@@ -395,7 +442,7 @@ export const StartSession = Html.component({
 										model,
 										askedIn: $.props.from?.id ?? null,
 										issue: issue?.id ?? null,
-										...($.model.asks ? { asks: "commands_and_files" as const } : {}),
+										...(asksOf($.model.asks) ? { asks: "commands_and_files" as const } : {}),
 									}).pipe(answered),
 								)
 					}
@@ -493,114 +540,116 @@ export const StartSession = Html.component({
 							: `${what} runs on the agent service, and none is set up here.`,
 					)
 			}
-			return h.div.children(
-				// where its first words came from, with the way back
-				from !== null &&
-					h.p
-						.attrs(sx(styles.note, styles.from))
-						.children(
-							"From ",
-							from.path === null
-								? from.words
-								: h.a.attrs({ href: from.path, ...sx(styles.fromLink) }).children(from.words),
-							". The session will show under that message.",
+			return h.div
+				.onMount(ReadAsks().pipe(Mount.map((choice) => StartSessionMessage.ReadAsks({ choice }))))
+				.children(
+					// where its first words came from, with the way back
+					from !== null &&
+						h.p
+							.attrs(sx(styles.note, styles.from))
+							.children(
+								"From ",
+								from.path === null
+									? from.words
+									: h.a.attrs({ href: from.path, ...sx(styles.fromLink) }).children(from.words),
+								". The session will show under that message.",
+							),
+					// what it works on, and what that does
+					issue !== null &&
+						h.p
+							.attrs(sx(styles.note, styles.from))
+							.children(
+								"Works on ",
+								h.a
+									.attrs({ href: issue.path, ...sx(styles.fromLink) })
+									.children(`${issue.key} ${issue.title}`),
+								". It is told the issue and the latest of its thread, and the issue moves to In progress if it has not started.",
+							),
+					// which session it carries on, and what the new one is told
+					after !== null &&
+						h.p.attrs(sx(styles.note, styles.from)).children(
+							"Carries on from ",
+							h.a.attrs({ href: after.path, ...sx(styles.fromLink) }).children(after.title),
+							// a title that ends its own sentence is not given a second stop
+							`${/[.!?…]$/u.test(after.title) ? "" : "."} The new session is told which one that was, how it ended and where its work was. It starts on a branch of its own.`,
 						),
-				// what it works on, and what that does
-				issue !== null &&
-					h.p
-						.attrs(sx(styles.note, styles.from))
-						.children(
-							"Works on ",
-							h.a
-								.attrs({ href: issue.path, ...sx(styles.fromLink) })
-								.children(`${issue.key} ${issue.title}`),
-							". It is told the issue and the latest of its thread, and the issue moves to In progress if it has not started.",
-						),
-				// which session it carries on, and what the new one is told
-				after !== null &&
-					h.p.attrs(sx(styles.note, styles.from)).children(
-						"Carries on from ",
-						h.a.attrs({ href: after.path, ...sx(styles.fromLink) }).children(after.title),
-						// a title that ends its own sentence is not given a second stop
-						`${/[.!?…]$/u.test(after.title) ? "" : "."} The new session is told which one that was, how it ended and where its work was. It starts on a branch of its own.`,
-					),
-				Composer(h, {
-					key: "start",
-					props: {
-						label: "Start a session",
-						agentId: "code-start",
-						placeholder:
-							after !== null && after.asked === ""
-								? "What should it do next?"
-								: "Describe an issue, a bug, or a question about the code…",
-						outcome: model.outcome,
-						hints: false,
-						// the page is this one question: the caret is in it, where the pointer is fine (on a
-						// touch screen that would raise the keyboard over the page before it is read)
-						autoFocus: "fine",
-						// read once as it mounts: the message's words, for the person to change before sending
-						...(after !== null
-							? after.asked === ""
-								? {}
-								: { initialDraft: after.asked }
-							: from === null
-								? issue === null
+					Composer(h, {
+						key: "start",
+						props: {
+							label: "Start a session",
+							agentId: "code-start",
+							placeholder:
+								after !== null && after.asked === ""
+									? "What should it do next?"
+									: "Describe an issue, a bug, or a question about the code…",
+							outcome: model.outcome,
+							hints: false,
+							// the page is this one question: the caret is in it, where the pointer is fine (on a
+							// touch screen that would raise the keyboard over the page before it is read)
+							autoFocus: "fine",
+							// read once as it mounts: the message's words, for the person to change before sending
+							...(after !== null
+								? after.asked === ""
 									? {}
-									: { initialDraft: `Work on ${issue.key}: ${issue.title}` }
-								: { initialDraft: from.body }),
-					},
-					onEmit: (event) =>
-						event._tag === "Sent" && event.text.trim() !== ""
-							? StartSessionMessage.Sent({
-									text: event.text,
-									// one start is in flight at a time, so one name tells it from none
-									request: event.request ?? "start",
-								})
-							: undefined,
-					slots: {
-						tools: pickers(h, {
-							projects: liveProjectsOf(h.queries.projects),
-							project: h.props.project,
-							harness: model.harness,
-							picked: (choice) => StartSessionMessage.PickedAgent(choice),
-							pickedProject: (project) => StartSessionMessage.PickedProject({ project }),
-							machines: mine,
-							machine,
-							models,
-							model: modelOf(model.model, models) ?? null,
-							pickedMachine: (id) => StartSessionMessage.PickedMachine({ machine: id }),
-						}),
-					},
-				}),
-				// on a machine its own tool asks, in its terminal: the choice is the host's alone
-				onHost &&
-					Switch(h, {
-						key: "asks",
-						size: "sm",
-						checked: model.asks,
-						label: ASKS_LABEL,
-						onToggle: (asks) => StartSessionMessage.ToggledAsks({ asks }),
+									: { initialDraft: after.asked }
+								: from === null
+									? issue === null
+										? {}
+										: { initialDraft: `Work on ${issue.key}: ${issue.title}` }
+									: { initialDraft: from.body }),
+						},
+						onEmit: (event) =>
+							event._tag === "Sent" && event.text.trim() !== ""
+								? StartSessionMessage.Sent({
+										text: event.text,
+										// one start is in flight at a time, so one name tells it from none
+										request: event.request ?? "start",
+									})
+								: undefined,
+						slots: {
+							tools: pickers(h, {
+								projects: liveProjectsOf(h.queries.projects),
+								project: h.props.project,
+								harness: model.harness,
+								picked: (choice) => StartSessionMessage.PickedAgent(choice),
+								pickedProject: (project) => StartSessionMessage.PickedProject({ project }),
+								machines: mine,
+								machine,
+								models,
+								model: modelOf(model.model, models) ?? null,
+								pickedMachine: (id) => StartSessionMessage.PickedMachine({ machine: id }),
+							}),
+						},
 					}),
-				// said before the first word is typed: a session is the team's to read
-				h.p.attrs({ role: "note", ...sx(styles.note, styles.shared) }).children(
-					onHost
-						? [
-								`Everyone in this workspace can read what you ask here and what the agent does. Only you can message it. ${SENT_TO_HOST} ${SPENDS}`,
-								// a project with a repository or vaults: starting lets the session push there, with their secrets
-								...liveProjectsOf(h.queries.projects).flatMap((project) =>
-									project.id === h.props.project
-										? [
-												...(project.repo === null ? [] : [pushesTo(project.repo)]),
-												...(project.vaults === null
-													? []
-													: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
-											]
-										: [],
-								),
-							].join(" ")
-						: "Everyone in this workspace can read what you ask here and watch the terminal. Only you can type in it.",
-				),
-			)
+					// on a machine its own tool asks, in its terminal: the choice is the host's alone
+					onHost &&
+						Switch(h, {
+							key: "asks",
+							size: "sm",
+							checked: asksOf(model.asks),
+							label: ASKS_LABEL,
+							onToggle: (asks) => StartSessionMessage.ToggledAsks({ asks }),
+						}),
+					// said before the first word is typed: a session is the team's to read
+					h.p.attrs({ role: "note", ...sx(styles.note, styles.shared) }).children(
+						onHost
+							? [
+									`Everyone in this workspace can read what you ask here and what the agent does. Only you can message it. ${SENT_TO_HOST} ${SPENDS}`,
+									// a project with a repository or vaults: starting lets the session push there, with their secrets
+									...liveProjectsOf(h.queries.projects).flatMap((project) =>
+										project.id === h.props.project
+											? [
+													...(project.repo === null ? [] : [pushesTo(project.repo)]),
+													...(project.vaults === null
+														? []
+														: [secretsFrom(vaultsOf(project.vaults).length, project.repo)]),
+												]
+											: [],
+									),
+								].join(" ")
+							: "Everyone in this workspace can read what you ask here and watch the terminal. Only you can type in it.",
+					),
+				)
 		},
 	})
 	// its ids come from the browser's crypto, which the app's own layer keeps to itself
