@@ -1,19 +1,43 @@
 import type { RefusalNoted } from "@kira/board/Refusals"
+import * as stylex from "@stylexjs/stylex"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { REFUSALS } from "@kira/board/Refused"
-import { Option, Schema } from "effect"
+import { Schema } from "effect"
 import { Head } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { ago } from "../Dates.ts"
-import { actorName, actorsOf, Bots, People, RefusalsOf } from "../Kira.ts"
+import { ageOf } from "../Code.ts"
+import { LIST_ROW } from "../Density.ts"
+import { actorName, actorsOf, Bots, NOT_LOADED, People, readFailed, RefusalsOf } from "../Kira.ts"
+import { NotLoaded } from "../NotLoaded.ts"
 import { nowOf, nowSource } from "../Now.ts"
-import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
+import { Page } from "../ui/uicontext/components/AppFrame.ts"
+import type { Item, Property } from "../ui/uicontext/components/domain/Record.ts"
+import { RecordList } from "../ui/uicontext/components/RecordList.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { commandSaid } from "./CallWords.ts"
-import { loading, part } from "./parts.ts"
 
-/** The commands that did nothing, newest first: who sent each and why it was refused. */
+const styles = stylex.create({
+	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
+})
+
+const FIELDS: ReadonlyArray<Property> = [
+	{ key: "by", label: "Sent by", kind: "text", readOnly: "Who sent the command" },
+	{ key: "at", label: "When", kind: "text", readOnly: "When it was refused" },
+]
+
+/**
+ * A refusal as a row: what was tried, then why it was refused, as an issue's row has its title
+ * and then its note. What a command was sent with is never kept.
+ */
+const itemOf = (line: RefusalNoted, by: string, now: number | null): Item => ({
+	id: String(line.seq),
+	title: commandSaid(line.command),
+	note: REFUSALS[line.refused],
+	values: { by, at: ageOf(line.at, now) },
+})
+
+/** The commands that did nothing, newest first: what each tried, why it was refused, who sent it. */
 export const Refused = Html.component({
 	name: "BotRefusals",
 	// the shell's clock: this screen says how long ago things were
@@ -32,42 +56,42 @@ export const Refused = Html.component({
 	view: (h) => {
 		const now = nowOf(h)
 		const actors = actorsOf(h.queries.people, h.queries.bots)
-		const lines = Option.getOrUndefined(AsyncResult.value(h.queries.refusals))
-		// "Ada", or "Ada via Claude" when a bot sent it for her
-		const whoOf = (line: RefusalNoted) => actorName(actors, line)
+		const failed = readFailed(h.queries.refusals)
 		return Page(
 			h,
 			{ trail: [{ label: "Refused" }] },
-			PageColumn(
-				h,
-				{ style: part.body },
-				h.p
-					.attrs(sx(part.lede))
-					.children(
-						"Commands that did nothing, newest first: what each one tried, why it was refused and who sent it. What a command was sent with is never kept.",
-					),
-				lines === undefined
-					? loading(h, h.queries.refusals)
-					: lines.length === 0
-						? h.p.attrs(sx(part.empty)).children("Nothing has been refused.")
-						: h.ul.attrs(sx(part.list)).children(
-								lines.map((line) =>
-									h.li
-										.key(String(line.seq))
-										.attrs(sx(part.row))
-										.children(
-											h.div.attrs(sx(part.rowText)).children(
-												// what was tried first: the reason alone is the same for many commands
-												h.span.attrs(sx(part.label)).children(commandSaid(line.command)),
-												h.span
-													.attrs(sx(part.hint))
-													.children(
-														`${REFUSALS[line.refused]} · ${whoOf(line)} · ${ago(line.at, now)}`,
-													),
-											),
-										),
-								),
-							),
+			h.div.attrs(sx(styles.list)).children(
+				RecordList(h, {
+					props: {
+						pageKeys: true,
+						rowHeight: LIST_ROW,
+						label: "Refused commands",
+						heads: "Command",
+						// "Ada", or "Ada via Claude" when a bot sent it for her
+						records: AsyncResult.getOrElse(h.queries.refusals, () => []).map((line) =>
+							itemOf(line, actorName(actors, line), now),
+						),
+						loading: AsyncResult.isInitial(h.queries.refusals),
+						fields: FIELDS,
+						columns: [{ key: "by" }, { key: "at" }],
+						barFields: false,
+						noPeekButton: true,
+						selectable: false,
+						noun: { one: "refused command", other: "refused commands" },
+						empty: failed
+							? { title: "Couldn't load what was refused", hint: NOT_LOADED, art: "statuses" }
+							: {
+									title: "Nothing has been refused",
+									hint: "A command that did nothing shows here: what it tried, why it was refused and who sent it. What it was sent with is never kept.",
+									art: "statuses",
+								},
+					},
+					slots: {
+						empty: failed
+							? NotLoaded(h, { key: "not-loaded", props: { what: "what was refused" } })
+							: null,
+					},
+				}),
 			),
 		)
 	},

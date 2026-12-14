@@ -36,7 +36,6 @@ import {
 	sidebarShelf,
 	toggledShelf,
 } from "./Sidebar.ts"
-import { text } from "./text.stylex.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import {
@@ -63,7 +62,6 @@ const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: space.sm, minHeight: 0, overflow: "auto" },
 	error: { margin: 0, paddingInline: space.sm, fontSize: font.meta, color: color.danger },
 	// the same quiet line every sidebar says when it has nothing to list
-	empty: { margin: 0, padding: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 })
 
 const CodeSidebarMessage = UiSchema.TaggedEnum({
@@ -281,9 +279,6 @@ export const CodeSidebar = Html.component({
 				label: "Machines",
 			}),
 			model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
-			groups.length === 0 &&
-				AsyncResult.isSuccess(h.queries.sessions) &&
-				h.p.attrs(sx(styles.empty)).children("No sessions yet."),
 			WorkspaceList(h, {
 				key: "sessions",
 				props: {
