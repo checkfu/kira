@@ -115,6 +115,9 @@ const styles = stylex.create({
 	settings: { display: "flex", flexDirection: "column", gap: space.md },
 	about: { display: "flex", flexDirection: "column", gap: space.xs, minInlineSize: 0 },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
+	// SEEN across the apps: the archived line sat on the column's edge, short of the header's inset;
+	// inset to the header's (space.xl from the pane's edge), past the column's own space.md
+	archived: { paddingInline: `calc(${space.xl} - ${space.md})` },
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
 	list: { display: "flex", flexDirection: "column", gap: 2 },
 	// Chat's own page: as wide as the page, as the other lists are; a phone's keeps its edges
@@ -1090,10 +1093,12 @@ export const ChatPage = Html.component({
 							),
 					// Restore beside the words, as an archived table's or doc's page has it: More has it too
 					channel.archived &&
-						ArchivedBanner(h, {
-							what: channel.direct ? "conversation" : "channel",
-							restore: { pressed: ChatPageMessage.ClickedArchive({ archived: false }) },
-						}),
+						h.div.attrs(sx(styles.archived)).children(
+							ArchivedBanner(h, {
+								what: channel.direct ? "conversation" : "channel",
+								restore: { pressed: ChatPageMessage.ClickedArchive({ archived: false }) },
+							}),
+						),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 					// on the page, not only in Details: leaving a field may have shut it

@@ -2,7 +2,7 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, corner } from "../ui/uicontext/components/tokens.stylex.ts"
 import { text } from "../text.stylex.ts"
 
 // What every section of Settings is made of: a title with a line under it, cards of rows,
@@ -42,13 +42,13 @@ export const part = stylex.create({
 		fontWeight: 500,
 		color: color.fg,
 	},
+	// SEEN across the apps: a card is outlined, not filled (every section's card is one of rows)
 	card: {
 		marginBlockStart: 24,
 		borderWidth: 1,
 		borderStyle: "solid",
 		borderColor: color.line,
-		borderRadius: 8,
-		backgroundColor: color.panel,
+		borderRadius: corner.card,
 	},
 	cardAfterHeading: { marginBlockStart: 0 },
 	row: {

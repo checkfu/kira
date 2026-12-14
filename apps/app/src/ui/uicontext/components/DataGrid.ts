@@ -22,6 +22,7 @@ import {
 	visibleFields,
 } from "./domain/Record.ts"
 import { GlyphView } from "./Glyph.ts"
+import { iconPaths } from "./icons/paths.ts"
 import { Popover, PopoverTrigger } from "./Popover.ts"
 import { slot } from "./Slot.ts"
 import { EmptyState } from "./EmptyState.ts"
@@ -3375,8 +3376,14 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 												h.button
 													.attrs({ type: "button", ...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })) })
 													.on("click", DataGridMessage.ClickedCreate({}))
-													// the plus is its own flex item (so the gap shows) and decoration: the name is the label
-													.children(h.span.attrs({ "aria-hidden": "true" }).children("+"), h.span.children(props.create)),
+													// the plus is the kit's plus icon, as every "New x" button draws it, and decoration:
+													// the name is the label
+													.children(
+														h.svg
+															.attrs({ width: "15", height: "15", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.65", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })
+															.children(h.path.attr("d", iconPaths.plus)),
+														h.span.children(props.create),
+													),
 												h.slots.actions,
 											),
 									menu

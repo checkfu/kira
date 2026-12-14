@@ -33,7 +33,7 @@ import { Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { readerTimeZone } from "./ui/uicontext/components/domain/Time.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { text } from "./text.stylex.ts"
+import { record } from "./RecordPage.ts"
 import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A new automation, before it is one: its name and its first draft, written in the builder or by a
@@ -52,16 +52,12 @@ const styles = stylex.create({
 	/** a part's name, as a form's field label reads */
 	heading: { margin: 0, fontSize: font.sm, fontWeight: weight.medium, color: color.fg },
 	/** its name as the New issue dialog's title: the field is the words, with no frame */
+	// SEEN across the apps: a new one's name is drawn as its record's title will be (record.title);
+	// these keep it a bare field with a muted placeholder
 	name: {
-		borderWidth: 0,
 		borderStyle: "none",
-		outline: "none",
 		boxShadow: "none",
-		backgroundColor: "transparent",
-		color: color.fg,
-		fontSize: text.headline,
-		fontWeight: weight.medium,
-		padding: 0,
+		"::placeholder": { color: color.muted },
 	},
 	actions: { display: "flex", gap: space.sm },
 	starts: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
@@ -365,7 +361,11 @@ export const AutomationNewPage = Html.component({
 				{ width: "reading", style: styles.column },
 				// its name leads, as a new issue's title does
 				h.input
-					.attrs({ "aria-label": "Name", placeholder: UNTITLED, ...sx(styles.name) })
+					.attrs({
+						"aria-label": "Name",
+						placeholder: UNTITLED,
+						...sx(record.field, record.title, styles.name),
+					})
 					.value(model.title)
 					.on("input", ({ value }) => NewAutomationMessage.TypedTitle({ value })),
 				// offered all along, but not over a copy: one picked over a changed draft asks first
@@ -438,7 +438,8 @@ export const AutomationNewPage = Html.component({
 					onConfirm: NewAutomationMessage.LeftDraft(),
 				}),
 				h.div.attrs(sx(styles.actions)).children(
-					Button(h, { size: "sm" })
+					// SEEN across the apps: a view's one main act is filled in the accent
+					Button(h, { size: "sm", tone: "primary" })
 						.attrs({ disabled: busy ? "" : undefined })
 						.on("click", NewAutomationMessage.ClickedSave())
 						.children("Save draft"),
