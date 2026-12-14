@@ -1,7 +1,8 @@
 import { actorOf } from "@kira/board/Bots"
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { person } from "@kira/board/Values"
-import { Clock, Deferred, Effect, Schema } from "effect"
+import { Clock, Deferred, Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -140,6 +141,10 @@ const topFrames = (board: ReturnType<typeof world>["board"]) =>
 
 const frameNamed = (board: ReturnType<typeof world>["board"], name: string) =>
 	read(board).find((each) => each.name === name)?.id ?? ""
+
+/** How many changes the board has written to the design's canvas: each is a step for ⌘Z. */
+const canvasLines = (board: ReturnType<typeof world>["board"]) =>
+	board.history("doc", "f").filter((each) => each.field === "canvas").length
 
 /** Words drawn on the canvas. */
 const canvasText = (words: string) =>
@@ -2989,6 +2994,121 @@ describe("a design file's page", () => {
 				yield* page.expect(HtmlLocator.role("alert")).toExist()
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 			assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Hello there")
+		})
+	})
+
+	// SEEN in a browser: words typed in a text, and the page left with the caret still in it (a
+	// link in the sidebar, Back, a reload): the text read as before, and nothing had been sent
+	describe("a text's words typed and paused on, the text never closed", () => {
+		it("keeps the words once the typing pauses, and the text stays open on what it drew", async () => {
+			const { board, layer } = seeded()
+			const title = () => read(board).find((each) => each.id === "title")?.content
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
+				yield* page.mounted(TypeWords, { _tag: "TypedText", layer: "title", content: "Leaving" })
+				yield* page.mounted(TypeWords, {
+					_tag: "TypedText",
+					layer: "title",
+					content: "Leaving words",
+				})
+				yield* TestHost.settle
+				// still typing: nothing kept yet
+				assert.strictEqual(title(), "Hello there")
+				yield* TestClock.adjust("1 second")
+				yield* TestHost.settle
+				assert.strictEqual(title(), "Leaving words")
+				// still open, and drawn as it was opened: the board's answer puts back no words or caret
+				yield* page.expectMount(TypeWords({ layer: "title", held: false, ended: false }))
+				yield* page.expect(canvasText("Hello there")).toExist()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(layer, TestClock.layer())),
+				Effect.runPromise,
+			)
+			assert.strictEqual(title(), "Leaving words")
+		})
+
+		it("sends nothing more when the text is closed on the words a pause kept", async () => {
+			// each call to edit the design, reads among them
+			const calls = { count: 0 }
+			const { board, layer } = seeded(Effect.sync(() => void calls.count++))
+			const lines = () => canvasLines(board)
+			const before = lines()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
+				yield* page.mounted(TypeWords, {
+					_tag: "TypedText",
+					layer: "title",
+					content: "Leaving words",
+				})
+				yield* TestClock.adjust("1 second")
+				yield* TestHost.settle
+				assert.strictEqual(lines(), before + 1)
+				const sent = calls.count
+				yield* page.mounted(TypeWords, {
+					_tag: "ClosedText",
+					layer: "title",
+					content: "Leaving words",
+				})
+				yield* TestHost.settle
+				assert.strictEqual(calls.count, sent)
+				assert.strictEqual(lines(), before + 1)
+				yield* page.expect(canvasText("Leaving words")).toExist()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(layer, TestClock.layer())),
+				Effect.runPromise,
+			)
+			assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Leaving words")
+		})
+
+		it("sends nothing more when closed while the pause's words are on their way", async () => {
+			const { state, wait, letGo } = holding()
+			// each call to edit the design, reads among them
+			const calls = { count: 0 }
+			const { board, layer } = seeded(
+				Effect.andThen(
+					Effect.sync(() => void calls.count++),
+					wait,
+				),
+			)
+			const lines = () => canvasLines(board)
+			const before = lines()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
+				state.on = true
+				yield* page.mounted(TypeWords, {
+					_tag: "TypedText",
+					layer: "title",
+					content: "Leaving words",
+				})
+				yield* TestClock.adjust("1 second")
+				yield* TestHost.settle
+				// the pause's words are on their way: the board has not taken them yet
+				assert.strictEqual(lines(), before)
+				const sent = calls.count
+				yield* page.mounted(TypeWords, {
+					_tag: "ClosedText",
+					layer: "title",
+					content: "Leaving words",
+				})
+				yield* TestHost.settle
+				// drawn ahead of the board's answer, and not sent twice
+				assert.strictEqual(calls.count, sent)
+				yield* page.expect(canvasText("Leaving words")).toExist()
+				yield* letGo
+				yield* TestHost.settle
+				assert.strictEqual(lines(), before + 1)
+				yield* page.expect(canvasText("Leaving words")).toExist()
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(layer, TestClock.layer())),
+				Effect.runPromise,
+			)
+			assert.strictEqual(read(board).find((each) => each.id === "title")?.content, "Leaving words")
 		})
 	})
 

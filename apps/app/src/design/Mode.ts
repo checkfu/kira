@@ -32,8 +32,17 @@ export type Points = typeof Points.Type
 
 export const Mode = UiSchema.TaggedEnum({
 	Idle: {},
-	/** the text whose words are being typed on the canvas */
-	Typing: { layer: Schema.String },
+	/**
+	 * the text whose words are being typed on the canvas. `words`: what it holds as typed, until a
+	 * pause in the typing keeps them (see KEEP_TYPED_AFTER). `shows`: the words it was drawn with,
+	 * once some typed were kept: the board's words change under the caret then, and the text goes
+	 * on drawing these, so the words and the caret stay the typist's own
+	 */
+	Typing: {
+		layer: Schema.String,
+		words: Schema.optional(Schema.String),
+		shows: Schema.optional(Schema.String),
+	},
 	/**
 	 * a text just added whose words were ended (Escape) before the board had made it: once made it
 	 * takes the words typed for it and is not opened
@@ -62,9 +71,9 @@ export const presentingOf = (mode: Mode) => (mode._tag === "Presenting" ? mode :
 /**
  * What becomes of the mode being left when another starts, or when it is ended from outside:
  * - a path the pen has two points of or more is kept as a drawing, as Enter keeps it;
- * - everything else is let go. Typed words are kept by the text's own field when it loses the
- *   pointer; a drawing's points are written each time one is let go; a presentation holds
- *   nothing to keep.
+ * - everything else is let go. Typed words are kept each time typing pauses, and by the text's
+ *   own field when it loses the pointer; a drawing's points are written each time one is let
+ *   go; a presentation holds nothing to keep.
  */
 export const leaving = (mode: Mode): "keep-path" | "nothing" =>
 	mode._tag === "Drawing" && mode.pen.points.length >= 2 ? "keep-path" : "nothing"
@@ -72,6 +81,21 @@ export const leaving = (mode: Mode): "keep-path" | "nothing" =>
 /** The mode once the typing of `layer` ends: Idle, unless something else has started since. */
 export const typed = (mode: Mode, layer: string): Mode =>
 	(mode._tag === "Typing" || mode._tag === "Ending") && mode.layer === layer ? Mode.Idle() : mode
+
+/** The mode once the text `layer` being typed holds `words`; unchanged when it is not typed. */
+export const wordsTyped = (mode: Mode, layer: string, words: string): Mode =>
+	mode._tag === "Typing" && mode.layer === layer
+		? Mode.Typing({ layer, words, shows: mode.shows })
+		: mode
+
+/**
+ * The mode once the words typed in `layer` are kept: it holds none waiting, and draws `shows`
+ * from then on, unless it drew some already.
+ */
+export const wordsKept = (mode: Mode, layer: string, shows: string | undefined): Mode =>
+	mode._tag === "Typing" && mode.layer === layer
+		? Mode.Typing({ layer, shows: mode.shows ?? shows })
+		: mode
 
 /** The mode once the pen is put away: Idle, unless it was not the pen's. */
 export const penAway = (mode: Mode): Mode => (mode._tag === "Drawing" ? Mode.Idle() : mode)
