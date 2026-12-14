@@ -46,6 +46,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { hostNotice } from "./AutomationsPage.ts"
+import { leavePrompt } from "./SaveAfterPause.ts"
 import { ENDED, runsAsWords, standing, standingWords } from "./AutomationWords.ts"
 import { RunFailure, RunSteps } from "./RunSteps.ts"
 import { Builder } from "./AutomationBuilder.ts"
@@ -465,6 +466,10 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	/** Escape in the title: the name it has is put back */
 	EscapedTitle: {},
 	LeftTitle: {},
+	/** a move away while the open draft holds changes: held, to ask first */
+	Leaving: { attempt: Router.Attempt },
+	StayedOnDraft: {},
+	LeftDraft: {},
 })
 
 /** Run now's press, held for a while after it was turned on, as the page's clock says. */
@@ -637,6 +642,10 @@ export const AutomationPage = Html.component({
 		from: Schema.Int,
 		/** the draft being written, one way at a time: in the builder or as text; Closed when none is */
 		draft: Schema.Union([Schema.TaggedStruct("Closed", {}), Building, Writing]),
+		/** whether the open draft was changed since it opened: it is only here until it is saved */
+		changed: Schema.Boolean,
+		/** a move away held while the open draft holds changes, until the person says to leave or stay */
+		leaving: Schema.NullOr(Router.Attempt),
 		/** a webhook address just made, shown this once */
 		address: Schema.NullOr(Schema.String),
 		/** the run whose steps are shown, if one's are */
@@ -676,6 +685,8 @@ export const AutomationPage = Html.component({
 		picked: {},
 		testing: null,
 		draft: CLOSED,
+		changed: false,
+		leaving: null,
 		address: null,
 		steps: null,
 		title: null,
@@ -684,7 +695,18 @@ export const AutomationPage = Html.component({
 		press: OPEN,
 		refused: null,
 	}),
-	subscriptions: ($) => holding($.model.press),
+	subscriptions: ($) => [
+		...holding($.model.press),
+		// a changed draft asks before it is left, in the app and in the browser (a reload, a closed tab)
+		...($.model.changed
+			? [
+					Router.blocked(`automation-draft:${$.props.id}`, (attempt) =>
+						AutomationPageMessage.Leaving({ attempt }),
+					),
+					Subscription.make("automation-draft-leave", $.props.id, () => leavePrompt),
+				]
+			: []),
+	],
 	update: ($, message) => {
 		const detail = Option.getOrUndefined(AsyncResult.value($.queries.detail))
 		const finished = (onDone: (error: string | null) => typeof AutomationPageMessage.Type) =>
@@ -892,26 +914,32 @@ export const AutomationPage = Html.component({
 				$.evolve({
 					draft: { _tag: "Writing", text },
 					from,
+					changed: false,
 					asked: withoutFailure($.model.asked),
 				}),
 			TypedDefinition: ({ text }) =>
-				$.model.draft._tag === "Writing" ? $.evolve({ draft: { _tag: "Writing", text } }) : $.model,
+				$.model.draft._tag === "Writing"
+					? $.evolve({ draft: { _tag: "Writing", text }, changed: true })
+					: $.model,
 			OpenedBuilder: ({ form, from }) =>
 				$.evolve({
 					draft: { _tag: "Building", form },
 					from,
+					changed: false,
 					asked: withoutFailure($.model.asked),
 				}),
 			EditedForm: ({ edit }) =>
 				$.model.draft._tag === "Building"
 					? $.evolve({
 							draft: { _tag: "Building", form: edited($.model.draft.form, edit) },
+							changed: true,
 							asked: withoutFailure($.model.asked),
 						})
 					: $.model,
 			ClickedAsText: () => turn("Building"),
 			ClickedAsForm: () => turn("Writing"),
-			ClosedEditor: () => $.evolve({ draft: CLOSED, asked: withoutFailure($.model.asked) }),
+			ClosedEditor: () =>
+				$.evolve({ draft: CLOSED, changed: false, asked: withoutFailure($.model.asked) }),
 			ClickedSave: () => {
 				if (detail === undefined || $.model.draft._tag === "Closed" || isBusy($.model.asked)) {
 					return $.model
@@ -938,7 +966,7 @@ export const AutomationPage = Html.component({
 			Done: ({ error }) => $.evolve({ asked: ended(error) }),
 			Saved: ({ error }) =>
 				error === null
-					? $.evolve({ asked: IDLE, draft: CLOSED, picked: {} })
+					? $.evolve({ asked: IDLE, draft: CLOSED, changed: false, picked: {} })
 					: $.evolve({ asked: ended(error) }),
 			TypedTitle: ({ title }) => $.evolve({ title }),
 			ChangedTitle: ({ title }) => {
@@ -989,6 +1017,15 @@ export const AutomationPage = Html.component({
 				$.evolve({ title: null }).run(
 					HtmlCommand.blur(TitleField, () => AutomationPageMessage.LeftTitle()),
 				),
+			Leaving: ({ attempt }) => $.evolve({ leaving: attempt }),
+			StayedOnDraft: () => $.evolve({ leaving: null }),
+			// let go of, the draft no longer holds the move, and it goes on
+			LeftDraft: () =>
+				$.model.leaving === null
+					? $.model
+					: $.evolve({ draft: CLOSED, changed: false, leaving: null }).run(
+							Router.Retry.make({ attempt: $.model.leaving }).pipe(Command.asNoop),
+						),
 			LeftTitle: () => $.model,
 		})
 	},
@@ -1693,6 +1730,16 @@ export const AutomationPage = Html.component({
 												),
 											),
 									],
+					ConfirmDialog(h, {
+						key: "leave-draft",
+						open: model.leaving !== null,
+						title: "Leave without saving this draft?",
+						description:
+							"Its changes go if you leave. The versions already saved stay as they are.",
+						confirmLabel: "Leave",
+						onCancel: AutomationPageMessage.StayedOnDraft(),
+						onConfirm: AutomationPageMessage.LeftDraft(),
+					}),
 					ConfirmDialog(h, {
 						key: "archive-automation",
 						open: model.archiving,

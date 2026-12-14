@@ -5,7 +5,7 @@ import { HostedBots, Bots, CreateAutomation, failureText, SaveAutomationDraft } 
 import { Definition } from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Head, Router, UiSchema } from "effect/ui"
+import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import { Builder } from "./AutomationBuilder.ts"
@@ -28,6 +28,7 @@ import { AppRoute, automationsHref, botsYoursHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
+import { leavePrompt } from "./SaveAfterPause.ts"
 import { Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { readerTimeZone } from "./ui/uicontext/components/domain/Time.ts"
@@ -111,6 +112,10 @@ const NewAutomationMessage = UiSchema.TaggedEnum({
 	Saved: { id: Schema.String, error: Schema.NullOr(Schema.String) },
 	ClickedCancel: {},
 	Went: {},
+	/** a move away while the draft holds changes: held, to ask first */
+	Leaving: { attempt: Router.Attempt },
+	StayedOnDraft: {},
+	LeftDraft: {},
 })
 
 export const AutomationNewPage = Html.component({
@@ -131,6 +136,8 @@ export const AutomationNewPage = Html.component({
 		picked: Schema.NullOr(Schema.String),
 		/** whether the draft was changed since the page opened or a starting draft was picked */
 		edited: Schema.Boolean,
+		/** a move away held while the draft holds changes, until the person says to leave or stay */
+		leaving: Schema.NullOr(Router.Attempt),
 		/** a starting draft picked over a changed draft, waiting for a yes before it replaces it */
 		replacing: Schema.NullOr(Schema.Struct({ name: Schema.String, zone: Schema.String })),
 		/**
@@ -158,8 +165,18 @@ export const AutomationNewPage = Html.component({
 		picked: null,
 		edited: false,
 		replacing: null,
+		leaving: null,
 		made: { _tag: "NotYet" as const },
 	}),
+	// a draft changed since it opened is only here until it is saved: leaving asks first, in the app
+	// and in the browser (a reload, Back, a closed tab)
+	subscriptions: ($) =>
+		$.model.edited
+			? [
+					Router.blocked("automation-new", (attempt) => NewAutomationMessage.Leaving({ attempt })),
+					Subscription.make("automation-new-leave", "", () => leavePrompt),
+				]
+			: [],
 	update: ($, message) => {
 		// the first of theirs that can run one: never one a save would refuse
 		const theirs = () =>
@@ -220,7 +237,8 @@ export const AutomationNewPage = Html.component({
 			)
 		/** Opens the one made, its draft saved. */
 		const opened = (id: string) =>
-			$.evolve({ asked: IDLE }).run(
+			// saved: nothing is left to lose, so the move to it is not held
+			$.evolve({ asked: IDLE, edited: false }).run(
 				Router.push(AppRoute, AppRoute.Automation({ params: { id } })).pipe(
 					Command.as(NewAutomationMessage.Went()),
 				),
@@ -308,6 +326,15 @@ export const AutomationNewPage = Html.component({
 					),
 				),
 			Went: () => $.model,
+			Leaving: ({ attempt }) => $.evolve({ leaving: attempt }),
+			StayedOnDraft: () => $.evolve({ leaving: null }),
+			// let go of, the draft no longer holds the move, and it goes on
+			LeftDraft: () =>
+				$.model.leaving === null
+					? $.model
+					: $.evolve({ edited: false, leaving: null }).run(
+							Router.Retry.make({ attempt: $.model.leaving }).pipe(Command.asNoop),
+						),
 		})
 	},
 	head: () => [Head.title("New automation")],
@@ -399,6 +426,16 @@ export const AutomationNewPage = Html.component({
 					confirmLabel: "Replace the draft",
 					onCancel: NewAutomationMessage.CanceledStartingDraft(),
 					onConfirm: NewAutomationMessage.ConfirmedStartingDraft(),
+				}),
+				ConfirmDialog(h, {
+					key: "leave-draft",
+					open: model.leaving !== null,
+					title: "Leave without saving?",
+					description:
+						"This automation isn't made until its draft is saved: what you wrote goes if you leave.",
+					confirmLabel: "Leave",
+					onCancel: NewAutomationMessage.StayedOnDraft(),
+					onConfirm: NewAutomationMessage.LeftDraft(),
 				}),
 				h.div.attrs(sx(styles.actions)).children(
 					Button(h, { size: "sm" })

@@ -2283,3 +2283,115 @@ describe("an automation that runs as someone else", () => {
 		assert.strictEqual(board.automations.version(copy?.id ?? "", 1)?.definition.bot, BOT)
 	})
 })
+
+describe("leaving a draft that isn't saved", () => {
+	const leave = HtmlLocator.role("dialog", { name: "Leave without saving?" })
+	const leaveDraft = HtmlLocator.role("dialog", { name: "Leave without saving this draft?" })
+
+	it("on a new automation, asks before a move away once it is written in, and goes on a yes", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			const router = yield* Router.Router
+			const before = router.location().url
+			yield* page.type(HtmlLocator.label("What its bot is asked"), "Summarize the week.")
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* TestHost.settle
+			yield* page.expect(leave).toExist()
+			assert.strictEqual(router.location().url, before)
+			// staying keeps what was written
+			yield* page.click(Locator.inside(leave, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* page.expect(leave).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.label("What its bot is asked"))
+				.toHaveValue("Summarize the week.")
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* page.click(Locator.inside(leave, HtmlLocator.role("button", { name: "Leave" })))
+			yield* TestHost.settle
+			assert.strictEqual(router.location().url, automationsHref())
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.automations.list().length, 0)
+	})
+
+	it("on a new automation, goes at once when nothing was written, and after a save", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		const left = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			yield* TestHost.settle
+			yield* page.expect(leave).toBeAbsent()
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(left, automationsHref())
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.type(HtmlLocator.label("What its bot is asked"), "Summarize the week.")
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+			yield* page.expect(leave).toBeAbsent()
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(at, automationHref(board.automations.list()[0]?.id ?? ""))
+	})
+
+	it("on an automation's page, asks before a move away from a changed draft, and not from one saved", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const router = yield* Router.Router
+			const before = router.location().url
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
+			// opened and untouched, a move away is not held
+			yield* page.expect(HtmlLocator.label("What its bot is asked")).toExist()
+			yield* page.type(HtmlLocator.label("What its bot is asked"), "Summarize the week.")
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Duplicate" }))
+			yield* TestHost.settle
+			yield* page.expect(leaveDraft).toExist()
+			assert.strictEqual(router.location().url, before)
+			yield* page.click(Locator.inside(leaveDraft, HtmlLocator.role("button", { name: "Cancel" })))
+			// saved, nothing is left to lose: the move goes at once
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.automations.get("a1")?.latest, 2)
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Duplicate" }))
+			yield* TestHost.settle
+			yield* page.expect(leaveDraft).toBeAbsent()
+			assert.strictEqual(router.location().url, automationCopyHref("a1"))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("on an automation's page, leaves a changed draft on a yes", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const router = yield* Router.Router
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
+			yield* page.type(HtmlLocator.label("What its bot is asked"), "Summarize the week.")
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Duplicate" }))
+			yield* TestHost.settle
+			yield* page.click(Locator.inside(leaveDraft, HtmlLocator.role("button", { name: "Leave" })))
+			yield* TestHost.settle
+			assert.strictEqual(router.location().url, automationCopyHref("a1"))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.automations.get("a1")?.latest, 1)
+	})
+})
