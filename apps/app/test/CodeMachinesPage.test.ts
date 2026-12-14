@@ -55,6 +55,36 @@ describe("The Machines screen", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
 
+	it("connects a machine in three commands that run from any folder: no checkout to find", async () => {
+		const { layer } = world()
+		const known = GetDoor.toLayer(
+			Effect.succeed(() => Effect.succeed({ url: "https://kira-door.example.workers.dev" })),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			// the connector is fetched to one place, and the command that connects names that place
+			// and the door's own address, so it runs as pasted from the folder sessions start in
+			yield* page
+				.expect(
+					Locator.text(
+						"git clone --depth 1 https://github.com/checkfu/kira ~/.kira/connector && (cd ~/.kira/connector && bun install)",
+					),
+				)
+				.toExist()
+			yield* page
+				.expect(
+					Locator.text(
+						"bun ~/.kira/connector/apps/connector/src/main.ts connect https://kira-door.example.workers.dev",
+					),
+				)
+				.toExist()
+			// each copy button says what it copies: three steps here, and the folder line
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Copy: 2. Get the connector, once." }))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide([layer, known]), Effect.runPromise)
+	})
+
 	it("lists several of a person's machines, each with whether it is up, and lets only its owner rename or disconnect one", async () => {
 		const { layer } = world(
 			(board) => {
