@@ -57,7 +57,7 @@ export interface ZoomControlOptions<M> {
 	/** the grid's item, where the canvas offers one: shown says which way it turns */
 	readonly grid?: { readonly shown: boolean } | undefined
 	/** the key the canvas zooms to 100% with: Shift+0 unless it binds another */
-	readonly actualSizeKey?: string | undefined
+	readonly actualSizeKey?: string | null | undefined
 	readonly onZoomOut: M
 	readonly onZoomIn: M
 	readonly onPick: (value: string) => M
@@ -81,7 +81,7 @@ export const ZoomControl = <M>(h: Html.H<M>, options: ZoomControlOptions<M>) =>
 					{ _tag: "Item", value: "selection", label: t(h, "viewport.zoomToSelection"), shortcut: "shift+2", disabled: !options.selection },
 					{ _tag: "Separator" },
 					{ _tag: "Item", value: "0.5", label: "50%" },
-					{ _tag: "Item", value: "1", label: "100%", shortcut: options.actualSizeKey ?? "shift+0" },
+					{ _tag: "Item", value: "1", label: "100%", ...(options.actualSizeKey === null ? {} : { shortcut: options.actualSizeKey ?? "shift+0" }) },
 					{ _tag: "Item", value: "2", label: "200%" },
 					...(options.grid !== undefined
 						? [{ _tag: "Separator" as const }, { _tag: "Item" as const, value: "grid", label: options.grid.shown ? t(h, "viewport.hideGrid") : t(h, "viewport.showGrid"), shortcut: "mod+'" }]
