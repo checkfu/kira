@@ -44,7 +44,7 @@ const KINDS = {
 		pick: "Pick a doc",
 		failed: "the docs",
 		noneHint:
-			"Write a spec, a plan or notes. A doc can sit on its own, in a project or on an issue.",
+			"Write a spec, a plan or notes. A doc can sit on its own, in a project or on an issue. Tables are here too: New table in the sidebar.",
 		art: "docs",
 		route: (id: string) => AppRoute.Doc({ params: { id } }),
 	},
