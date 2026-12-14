@@ -784,6 +784,43 @@ describe("the door", () => {
 		)
 	})
 
+	// An agent's first try at an update sent its words as body, as every message-like command takes
+	// them, and was refused: body is another name for description, and the command says so.
+	it("posts an update whose words come as body, as a message's do", () => {
+		const { act, board, call, get } = door()
+		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 1), "k0")
+		assert.include(Acts.ProjectPostUpdate.does, "body")
+		const posted = act(
+			{
+				command: "ProjectPostUpdate",
+				input: { project: "Launch", health: "on_track", body: " Shipped the beta " },
+				key: "u1",
+			},
+			call,
+		)
+		assert.strictEqual(posted.done, "Posted an update on Launch")
+		assert.strictEqual(
+			get({ project: "Launch" }, call).project?.updates[0]?.said,
+			"Shipped the beta",
+		)
+		// given both, description is the one kept
+		act(
+			{
+				command: "ProjectPostUpdate",
+				input: { project: "Launch", health: "on_track", description: "Kept", body: "Dropped" },
+				key: "u2",
+			},
+			call,
+		)
+		assert.strictEqual(get({ project: "Launch" }, call).project?.updates[0]?.said, "Kept")
+		// neither is refused, naming both
+		const refused = refusedBy(() =>
+			act({ command: "ProjectPostUpdate", input: { project: "Launch", health: "on_track" } }, call),
+		)
+		assert.strictEqual(refused?.tag, "BadInput")
+		assert.include(refused?.message ?? "", "body")
+	})
+
 	it("writes once for an agent's key, sent alone or in a list; another agent's same key is its own", () => {
 		const { act, actMany, board, call } = door()
 		const filed = { command: "IssueFile", input: { title: "Login fails" }, key: "same" } as const

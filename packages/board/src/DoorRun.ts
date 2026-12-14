@@ -678,13 +678,19 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			}
 			case "ProjectPostUpdate": {
 				const given = decode(Acts.ProjectPostUpdate.input, input)
+				// body is another name for description; given both, description wins: no check that
+				// two texts agree, and the name the command always took stays the one that counts
+				const said = given.description ?? given.body
+				if (said === undefined) {
+					throw refusal("BadInput", "ProjectPostUpdate needs what to say, as description or body.")
+				}
 				const project = findProject(given.project)
 				board.updates.post(
 					{
 						id: call.newId("update"),
 						project: project.id,
 						health: given.health,
-						description: given.description.trim(),
+						description: said.trim(),
 					},
 					call.actor,
 					key,
