@@ -9,6 +9,7 @@ import { type Style, sx, varName } from "./Sx.ts"
 import { color, corner, density, elevation, font, icon, motion, space, stroke, weight, typography } from "./tokens.stylex.ts"
 import { shellTones, shellVars } from "./appShell.stylex.ts"
 import { safeArea } from "./safeArea.stylex.ts"
+import { iconPaths } from "./icons/paths.ts"
 import { direction, inlineKey } from "./Direction.ts"
 import { labels, localeSource } from "./Locale.ts"
 import { pageKeys } from "./PageKeys.ts"
@@ -858,6 +859,11 @@ const styles = stylex.create({
 		outline: "none",
 	},
 	icon: { width: 16, height: 16, fill: "none", stroke: "currentColor", strokeWidth: icon.stroke },
+	// the sidebar's button draws the panel beside the page on a wide frame, and on a phone, where the
+	// sidebar is a drawer over the page, the menu it opens
+	wideGlyph: { display: { default: "block", [narrowQuery]: "none" } },
+	// drawn on the icon set's 24 grid at 16px: its stroke scaled to read as the 16 grid's
+	narrowGlyph: { display: { default: "none", [narrowQuery]: "block" }, strokeWidth: `calc(${icon.stroke} * 1.5)`, strokeLinecap: "round" },
 	help: { display: "grid", gap: space.xl },
 	helpList: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", columnGap: space.xl, rowGap: space.md, margin: 0 },
 	helpTerm: { margin: 0, color: color.fg, fontSize: font.sm },
@@ -866,13 +872,17 @@ const styles = stylex.create({
 	then: { color: color.faint, fontSize: font.xs },
 })
 
-const SidebarIcon = <M>(h: Html.H<M>) =>
+const SidebarIcon = <M>(h: Html.H<M>) => [
 	h.svg
-		.attrs({ viewBox: "0 0 16 16", "aria-hidden": "true", ...sx(styles.icon) })
+		.attrs({ viewBox: "0 0 16 16", "aria-hidden": "true", "data-glyph": "panel", ...sx(styles.icon, styles.wideGlyph) })
 		.children(
 			h.rect.attrs({ x: "1.75", y: "2.75", width: "12.5", height: "10.5", rx: "2" }),
 			h.path.attrs({ d: "M6 3v10" }),
-		)
+		),
+	h.svg
+		.attrs({ viewBox: "0 0 24 24", "aria-hidden": "true", "data-glyph": "menu", ...sx(styles.icon, styles.narrowGlyph) })
+		.children(h.path.attrs({ d: iconPaths.menu })),
+]
 
 /**
  * The narrow frame's sidebar button, for a page that draws it in its own header (`headerToggle` on

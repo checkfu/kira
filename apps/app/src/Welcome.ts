@@ -1,11 +1,11 @@
 import { Command, UiSchema } from "effect/ui"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "./Asked.ts"
+import { Asked, BUSY, ended, IDLE } from "./Asked.ts"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { REFUSALS } from "@kira/board/Refused"
-import { JoinWorkspace, RestoreBackup, Whoami } from "./Kira.ts"
+import { JoinWorkspace, RefreshAll, RestoreBackup, Whoami } from "./Kira.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
@@ -24,8 +24,31 @@ const WelcomeMessage = UiSchema.TaggedEnum({
 	TypedPrefix: { prefix: Schema.String },
 	ClickedJoin: {},
 	PickedBackup: { file: Schema.instanceOf(File) },
+	/** the board answered the join: joined (null), or not, with why */
+	JoinSettled: { error: Schema.NullOr(Schema.String) },
+	/** what the screens hold was read again, for a member */
+	Refreshed: {},
+	/** a backup that came in reloads the page; only a failure is heard */
 	Settled: { error: Schema.NullOr(Schema.String) },
 })
+
+/**
+ * Joining, or restoring a backup, one state at a time: an ask's own (Idle, Busy, Failed), and
+ * Joined: the board took the join, and the welcome stays, its button still saying so, until the
+ * app reads them as a member and takes the screen. Never a bare page between the two.
+ */
+const Joining = Schema.Union([...Asked.members, Schema.TaggedStruct("Joined", {})])
+type Joining = typeof Joining.Type
+const JOINED: Joining = { _tag: "Joined" }
+
+/** Whether the form waits: an ask is on its way, or the app is about to take the screen. */
+const waiting = (asked: Joining): boolean => asked._tag === "Busy" || asked._tag === "Joined"
+
+/** Why the last ask did not happen; null otherwise. */
+const failureOf = (asked: Joining): string | null => (asked._tag === "Failed" ? asked.text : null)
+
+/** Typing again takes down a failure, and nothing else. */
+const withoutFailure = (asked: Joining): Joining => (asked._tag === "Failed" ? IDLE : asked)
 
 const styles = stylex.create({
 	cover: {
@@ -100,8 +123,8 @@ export const Welcome = Html.component({
 		name: Schema.NullOr(Schema.String),
 		/** the issue prefix the claimer picks; null until they type, so KIR shows */
 		prefix: Schema.NullOr(Schema.String),
-		/** joining, or restoring a backup: on its way, or why it did not happen */
-		asked: Asked,
+		/** joining, or restoring a backup: on its way, joined, or why it did not happen */
+		asked: Joining,
 	}),
 	message: WelcomeMessage,
 	queries: { whoami: { query: Whoami, args: () => ({}) } },
@@ -128,7 +151,7 @@ export const Welcome = Html.component({
 					me !== undefined && standingOf(me)._tag === "Claiming"
 						? ($.model.prefix ?? me.prefix)
 						: undefined
-				if (isBusy($.model.asked)) {
+				if (waiting($.model.asked)) {
 					return $.model
 				}
 				// an empty field does not go on, and the form says what it needs
@@ -139,11 +162,22 @@ export const Welcome = Html.component({
 					return $.evolve({ asked: ended(PREFIX_NEEDED) })
 				}
 				return $.evolve({ asked: BUSY }).run(
-					JoinWorkspace.make(prefix === undefined ? { name } : { name, prefix }).pipe(settle),
+					JoinWorkspace.make(prefix === undefined ? { name } : { name, prefix }).pipe(
+						Command.map(({ error }) => WelcomeMessage.JoinSettled({ error })),
+					),
 				)
 			},
+			// joined: what the screens hold is read again for a member, and the welcome stays until
+			// the app takes the screen
+			JoinSettled: ({ error }) =>
+				error === null
+					? $.evolve({ asked: JOINED }).run(
+							RefreshAll.make({}).pipe(Command.as(WelcomeMessage.Refreshed())),
+						)
+					: $.evolve({ asked: ended(error) }),
+			Refreshed: () => $.model,
 			PickedBackup: ({ file }) =>
-				isBusy($.model.asked)
+				waiting($.model.asked)
 					? $.model
 					: $.evolve({ asked: BUSY }).run(RestoreBackup.make({ file }).pipe(settle)),
 			// success reloads the page; only a failure comes back here
@@ -151,7 +185,7 @@ export const Welcome = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const busy = isBusy(model.asked)
+		const busy = waiting(model.asked)
 		const failed = failureOf(model.asked)
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.whoami))
 		const standing = me === undefined ? null : standingOf(me)
@@ -223,11 +257,11 @@ export const Welcome = Html.component({
 									`One to five capitals, as in ${model.prefix === null || model.prefix === "" ? me.prefix : model.prefix}-12. It can't change later.`,
 								),
 						),
-					h.div
-						.attrs(sx(styles.row))
-						.children(
-							Button(h, { tone: "primary", type: "submit" }).children(joinWords(claiming, busy)),
-						),
+					h.div.attrs(sx(styles.row)).children(
+						Button(h, { tone: "primary", type: "submit" })
+							.attrs({ disabled: busy ? "" : undefined })
+							.children(joinWords(claiming, busy)),
+					),
 					// only whoever starts the workspace: a backup is refused once anyone has joined
 					claiming &&
 						h.div.attrs(sx(styles.section)).children(

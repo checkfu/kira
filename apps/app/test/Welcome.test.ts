@@ -2,7 +2,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { Effect } from "effect"
 import { describe, it } from "vitest"
-import { JoinWorkspace } from "../src/Kira.ts"
+import { JoinWorkspace, RefreshAll } from "../src/Kira.ts"
 import { Welcome } from "../src/Welcome.ts"
 
 // The welcome screen, driven as a person drives it: what it shows for each
@@ -40,6 +40,44 @@ describe("the welcome screen", () => {
 				.click(join)
 				.expectExact(JoinWorkspace.make({ name: "bea" }))
 				.resolve(JoinWorkspace, { error: null })
+				// joined: what the screens hold is read again for a member
+				.expectExact(RefreshAll.make({}))
+				.resolve(RefreshAll, undefined)
+		})
+	})
+
+	// SEEN: between Join and the app, the page showed a bare shell with only the name for seconds
+	it("says Joining… on a held button, with the name still there, until the board answers", () => {
+		scene((s) => {
+			s.loaded("whoami", person)
+				.click(join)
+				.expectExact(JoinWorkspace.make({ name: "bea" }))
+				.keepPending(JoinWorkspace)
+				.expect(HtmlLocator.role("button", { name: "Joining…" }))
+				.toBeDisabled()
+				.expect(HtmlLocator.label("Your name"))
+				.toHaveValue("bea")
+				.resolve(JoinWorkspace, { error: "That name is taken" })
+		})
+	})
+
+	it("stays on, still Joining…, once joined, until the app reads them as a member", () => {
+		scene((s) => {
+			s.loaded("whoami", person)
+				.click(join)
+				.expectExact(JoinWorkspace.make({ name: "bea" }))
+				.resolve(JoinWorkspace, { error: null })
+				.expectExact(RefreshAll.make({}))
+				.keepPending(RefreshAll)
+				.expect(HtmlLocator.role("button", { name: "Joining…" }))
+				.toBeDisabled()
+				.expect(HtmlLocator.label("Your name"))
+				.toExist()
+				// the board reads them as a member: the app takes the screen
+				.loaded("whoami", { ...person, name: "bea" })
+				.expect(HtmlLocator.label("Your name"))
+				.toBeAbsent()
+				.resolve(RefreshAll, undefined)
 		})
 	})
 
@@ -72,6 +110,9 @@ describe("the welcome screen", () => {
 				.click(join)
 				.expectExact(JoinWorkspace.make({ name: "Bea" }))
 				.resolve(JoinWorkspace, { error: null })
+				// joined: what the screens hold is read again for a member
+				.expectExact(RefreshAll.make({}))
+				.resolve(RefreshAll, undefined)
 		})
 	})
 
@@ -98,6 +139,9 @@ describe("the welcome screen", () => {
 				.click(HtmlLocator.role("button", { name: "Start workspace" }))
 				.expectExact(JoinWorkspace.make({ name: "bea", prefix: "ABC" }))
 				.resolve(JoinWorkspace, { error: null })
+				// joined: what the screens hold is read again for a member
+				.expectExact(RefreshAll.make({}))
+				.resolve(RefreshAll, undefined)
 		})
 	})
 
