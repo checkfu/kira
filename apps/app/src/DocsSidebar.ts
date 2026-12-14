@@ -241,6 +241,8 @@ export const DocsSidebar = Html.component({
 		all: { query: Docs, args: ({ props }) => ({ filter: { kind: props.kind, archived: true } }) },
 		projects: { query: Projects, args: () => ({}) },
 		tables: { query: TablesOf, args: () => ({}) },
+		// the archived ones too: an archived table waits in the list at the foot, as a doc does
+		allTables: { query: TablesOf, args: () => ({ archived: true }) },
 	},
 }).make({
 	init: () => ({ error: null, folded: {}, archived: SHUT }),
@@ -341,9 +343,28 @@ export const DocsSidebar = Html.component({
 			({ doc }) => doc.id,
 		)
 		// archived themselves; those put away with one above them come back with it
-		const archived = Option.getOrElse(AsyncResult.value(h.queries.all), () => []).filter(
-			(doc) => doc.archived,
-		)
+		// each opens its page, which offers Restore; tables only beside docs, where they are listed
+		const archived = [
+			...Option.getOrElse(AsyncResult.value(h.queries.all), () => []).flatMap((doc) =>
+				doc.archived
+					? [{ id: doc.id, title: doc.title, href: kind.href(doc.id), icon: kind.icon }]
+					: [],
+			),
+			...(props.kind === "doc"
+				? Option.getOrElse(AsyncResult.value(h.queries.allTables), () => []).flatMap((table) =>
+						table.archived
+							? [
+									{
+										id: table.id,
+										title: table.title,
+										href: tableHref(table.id),
+										icon: "grid" as const,
+									},
+								]
+							: [],
+					)
+				: []),
+		]
 		const shelfOpen = model.archived._tag === "Open"
 		const link = (doc: DocListed, level: number, branch: boolean) =>
 			h.a
@@ -490,17 +511,17 @@ export const DocsSidebar = Html.component({
 								),
 						),
 						shelfOpen &&
-							archived.map((doc) =>
+							archived.map((shelved) =>
 								h.a
-									.key(doc.id)
+									.key(shelved.id)
 									.attrs({
-										href: kind.href(doc.id),
-										"aria-current": props.current === doc.id ? "page" : undefined,
-										...sx(sidebar.link, indent.l0, props.current === doc.id && sidebar.current),
+										href: shelved.href,
+										"aria-current": props.current === shelved.id ? "page" : undefined,
+										...sx(sidebar.link, indent.l0, props.current === shelved.id && sidebar.current),
 									})
 									.children(
-										FrameIcon(h, kind.icon),
-										h.span.attrs(sx(styles.title)).children(doc.title),
+										FrameIcon(h, shelved.icon),
+										h.span.attrs(sx(styles.title)).children(shelved.title),
 									),
 							),
 					),

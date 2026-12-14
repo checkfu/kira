@@ -65,6 +65,10 @@ const tasks = () => {
 }
 
 // SEEN: every New table pressed and left stayed in the sidebar as "Untitled table"
+/** The ids of a list of tables, in one order. */
+const idsOf = (list: ReadonlyArray<{ readonly id: string }>) =>
+	list.map((table) => table.id).toSorted()
+
 describe("a table left as it was made", () => {
 	let at = 100
 	const key = () => `k${at++}`
@@ -398,6 +402,22 @@ describe("a table's rows", () => {
 			tables.list("p1").map((table) => table.id),
 			["t1"],
 		)
+	})
+
+	it("are listed archived too only when asked, and never those in a doc", () => {
+		const made = tasks()
+		const { tables, docs } = made
+		docs.create({ id: "doc_plan", title: "Plan" }, person(ADA, 30), "k-doc")
+		tables.create({ id: "t_in", title: "In the doc", doc: "doc_plan" }, person(ADA, 31), "k-tin")
+		made.projects.create({ id: "p1", title: "Launch" }, person(ADA, 32), "k-p1")
+		tables.create({ id: "t_old", title: "Old", project: "p1" }, person(ADA, 33), "k-old")
+		tables.edit("t_old", "archived", false, true, person(ADA, 34), "k-arch")
+		// left out, the live ones alone, as before
+		assert.deepStrictEqual(idsOf(tables.list()), ["t1"])
+		assert.deepStrictEqual(idsOf(tables.list(undefined, false)), ["t1"])
+		assert.deepStrictEqual(idsOf(tables.list(undefined, true)), ["t1", "t_old"])
+		assert.deepStrictEqual(idsOf(tables.list("p1")), [])
+		assert.deepStrictEqual(idsOf(tables.list("p1", true)), ["t_old"])
 	})
 })
 

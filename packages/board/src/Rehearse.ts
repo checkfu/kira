@@ -113,6 +113,8 @@ const heldBy = (sql: Sql) => ({
 	dashboards: idsOf(sql, "dashboards"),
 	automations: idsOf(sql, "automations"),
 	tables: idsOf(sql, "data_tables"),
+	// the tables a list holds: those at the top, not those in a doc
+	topTables: idsOf(sql, "data_tables", "id", "WHERE home IS NULL"),
 	rows: rows(
 		sql,
 		Schema.Struct({ id: Schema.String, table: Schema.String }),
@@ -418,7 +420,16 @@ const readsOf = (
 		AutomationRunsListed: [one("", api.AutomationRunsListed({}, who))],
 		// asking a question runs a query a person wrote: there is no default one, and none is kept
 		QuestionAsk: [],
-		TableList: [one("", api.TableList({}, who))],
+		TableList: [
+			one("the live tables", api.TableList({}, who)),
+			{
+				of: "every table at the top, archived too",
+				call: Effect.map(api.TableList({ archived: true }, who), (tables) =>
+					tables.map((table) => table.id),
+				),
+				holds: { table: "data_tables", ids: held.topTables },
+			},
+		],
 		RowsOpen: [one("", api.RowsOpen({}, who))],
 		RowCards: [
 			one(

@@ -824,8 +824,8 @@ export const handlers = (
 			change("ErrorEdit", headers, (actor) => board.errors.edit(id, field, was, to, actor, key)),
 		RowsOpen: (_, { headers }) =>
 			read("RowsOpen", headers, (actor) => board.tables.openFor(actor.for ?? actor.by)),
-		TableList: ({ project }, { headers }) =>
-			read("TableList", headers, () => board.tables.list(project)),
+		TableList: ({ project, archived }, { headers }) =>
+			read("TableList", headers, () => board.tables.list(project, archived === true)),
 		TableGet: ({ id }, { headers }) =>
 			read("TableGet", headers, () => {
 				const found = board.tables.get(id)
