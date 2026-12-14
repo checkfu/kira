@@ -1358,6 +1358,29 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("has the bot it runs as draft the next version, unless another is picked", async () => {
+		const MAX = `agent_${"d".repeat(32)}`
+		const ROSE = `agent_${"e".repeat(32)}`
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			for (const [id, name] of [
+				[MAX, "Max"],
+				[ROSE, "Rose"],
+			] as const) {
+				made.hosted.make({ id, name, emoji: "🦊", instructions: "" }, person(BEA, 3), null)
+				made.hosted.made(id, { agent: `host-${id}`, vault: `vault-${id}`, keyDigest: id }, 4)
+			}
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 5), "a1")
+			made.automations.saveDraft("a1", 0, { ...morning, bot: ROSE }, person(BEA, 6), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Draft it with Rose" })).toExist()
+			yield* page.change(HtmlLocator.label("Bot that drafts it"), MAX)
+			yield* page.expect(HtmlLocator.role("button", { name: "Draft it with Max" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says a budget of nothing stops any run that spends", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

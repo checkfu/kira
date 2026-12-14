@@ -3,7 +3,7 @@ import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../
 import { Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	AddBotWatch,
@@ -14,11 +14,13 @@ import {
 	settledAs,
 } from "../Kira.ts"
 import {
+	Kept,
+	KEPT,
 	leaveAsked,
 	Leaving,
-	notSavedYet,
 	SENT,
 	STAYING,
+	submitRow,
 	typedWords,
 	UnsavedText,
 	unsavedGuard,
@@ -39,12 +41,17 @@ import { notRead, part } from "./parts.ts"
 // the phrase, a new chat starts with the watch's words and what was said, and its person hears
 // the answer in their inbox.
 
+/** What Discard let go of, until it is typed over, set, or brought back with Undo. */
+const LetGo = Schema.Union([Kept, Schema.TaggedStruct("Discarded", { prompt: Schema.String })])
+
 const WatchesMessage = UiSchema.TaggedEnum({
 	TypedPrompt: { value: Schema.String },
 	/** what to do, typed before a reload and not set: the form's again */
 	RestoredPrompt: { text: Schema.String },
 	/** Discard: what to do, typed and not set, is let go of */
 	DiscardedPrompt: {},
+	/** Undo, after Discard: what to do is the form's again */
+	UndidDiscard: {},
 	TypedPhrase: { value: Schema.String },
 	ClickedAdd: {},
 	ClickedPause: { id: Schema.String, paused: Schema.Boolean },
@@ -96,7 +103,6 @@ const styles = stylex.create({
 	},
 	buttons: { display: "flex", alignItems: "center", flexShrink: 0 },
 	form: { display: "flex", flexDirection: "column", gap: 8, marginBlockStart: 12 },
-	actions: { display: "flex", justifyContent: "flex-end" },
 	said: { marginBlock: 0, marginBlockEnd: 12 },
 })
 
@@ -113,6 +119,8 @@ export const Watches = Html.component({
 		removing: Schema.NullOr(Schema.String),
 		/** a move away asked about while what to do is not set */
 		leaving: Leaving,
+		/** what Discard let go of, for Undo */
+		letGo: LetGo.pipe(Schema.withDecodingDefaultKey(Effect.succeed(KEPT))),
 	}),
 	message: WatchesMessage,
 	queries: {
@@ -121,7 +129,14 @@ export const Watches = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ prompt: "", phrase: "", asked: IDLE, removing: null, leaving: STAYING }),
+	init: () => ({
+		prompt: "",
+		phrase: "",
+		asked: IDLE,
+		removing: null,
+		leaving: STAYING,
+		letGo: KEPT,
+	}),
 	subscriptions: ($) =>
 		unsavedGuard(`watch:${$.props.bot}`, unsavedHere($.model), $.model.leaving, (attempt) =>
 			WatchesMessage.Leaving({ attempt }),
@@ -129,9 +144,14 @@ export const Watches = Html.component({
 	update: ($, message) => {
 		const settled = settledAs((reason) => WatchesMessage.Settled({ reason }))
 		return WatchesMessage.match(message, {
-			TypedPrompt: ({ value }) => $.evolve({ prompt: value }),
-			RestoredPrompt: ({ text }) => $.evolve({ prompt: text }),
-			DiscardedPrompt: () => $.evolve({ prompt: "" }),
+			TypedPrompt: ({ value }) => $.evolve({ prompt: value, letGo: KEPT }),
+			RestoredPrompt: ({ text }) => $.evolve({ prompt: text, letGo: KEPT }),
+			DiscardedPrompt: () =>
+				$.evolve({ prompt: "", letGo: { _tag: "Discarded", prompt: $.model.prompt } }),
+			UndidDiscard: () =>
+				$.model.letGo._tag === "Discarded"
+					? $.evolve({ prompt: $.model.letGo.prompt, letGo: KEPT })
+					: $.model,
 			TypedPhrase: ({ value }) => $.evolve({ phrase: value }),
 			ClickedAdd: () =>
 				isBusy($.model.asked) || $.model.prompt.trim() === "" || $.model.phrase.trim().length < 2
@@ -145,7 +165,7 @@ export const Watches = Html.component({
 						),
 			Added: ({ reason }) =>
 				reason === null
-					? $.evolve({ asked: IDLE, prompt: "", phrase: "" })
+					? $.evolve({ asked: IDLE, prompt: "", phrase: "", letGo: KEPT })
 					: $.evolve({ asked: ended(reason) }),
 			ClickedPause: ({ id, paused }) =>
 				$.evolve({ asked: withoutFailure($.model.asked) }).run(
@@ -267,9 +287,9 @@ export const Watches = Html.component({
 							.value(model.prompt)
 							.on("input", ({ value }) => WatchesMessage.TypedPrompt({ value })),
 					),
-					h.div.attrs(sx(styles.actions)).children(
+					submitRow(h, {
 						// what to do, typed and not set: kept for a reload, asked about before leaving
-						UnsavedText(h, {
+						before: UnsavedText(h, {
 							key: `unsaved:watch:${h.props.bot}`,
 							props: {
 								draftKey: unsavedKey(h.queries.me, `watch-prompt:${h.props.bot}`),
@@ -283,15 +303,14 @@ export const Watches = Html.component({
 								Left: () => WatchesMessage.Left(),
 							},
 						}),
-						unsaved._tag === "Dirty" &&
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", WatchesMessage.DiscardedPrompt())
-								.children("Discard"),
-						notSavedYet(h, unsaved),
-						Button(h, { size: "sm" })
+						submit: Button(h, { size: "sm" })
 							.attrs({ type: "submit", disabled: !ready || isBusy(model.asked) ? "" : undefined })
 							.children(isBusy(model.asked) ? "Setting…" : "Set watch"),
-					),
+						unsaved,
+						letGo: model.letGo,
+						discard: WatchesMessage.DiscardedPrompt(),
+						undo: WatchesMessage.UndidDiscard(),
+					}),
 				),
 		)
 	},

@@ -6,12 +6,15 @@ import { BOT_INSTRUCTIONS_MOST } from "@kira/board/HostedBots"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { modelChoices } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
 import { failureText, GetMe, HostedBots, MakeHostedBot, readFailed } from "../Kira.ts"
 import {
+	discardedUndo,
+	Kept,
+	KEPT,
 	leaveAsked,
 	Leaving,
 	notSavedYet,
@@ -71,7 +74,20 @@ const YoursMessage = UiSchema.TaggedEnum({
 	Leaving: { attempt: Router.Attempt },
 	KeptEditing: {},
 	Left: {},
+	/** Undo, after Discard: the dialog opens again as it was */
+	UndidDiscard: {},
 })
+
+/** What Discard let go of: the dialog as it was, until another is begun or it is brought back with Undo. */
+const LetGo = Schema.Union([
+	Kept,
+	Schema.TaggedStruct("Discarded", {
+		name: Schema.String,
+		mark: Schema.String,
+		instructions: Schema.String,
+		model: Schema.String,
+	}),
+])
 
 const styles = stylex.create({
 	// a line said under the form's fields
@@ -141,6 +157,8 @@ export const Yours = Html.component({
 		asked: Asked,
 		/** a move away asked about while what it should do is not used */
 		leaving: Leaving,
+		/** what Discard let go of, for Undo */
+		letGo: LetGo.pipe(Schema.withDecodingDefaultKey(Effect.succeed(KEPT))),
 	}),
 	message: YoursMessage,
 	queries: {
@@ -150,7 +168,7 @@ export const Yours = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ open: false, ...BLANK, leaving: STAYING }),
+	init: () => ({ open: false, ...BLANK, leaving: STAYING, letGo: KEPT }),
 	subscriptions: ($) =>
 		unsavedGuard("new-bot", unsavedHere($.model), $.model.leaving, (attempt) =>
 			YoursMessage.Leaving({ attempt }),
@@ -158,13 +176,40 @@ export const Yours = Html.component({
 	head: () => [Head.title("Your bots")],
 	update: ($, message) =>
 		YoursMessage.match(message, {
-			// closed, it keeps nothing: the next one starts blank. Not while a bot is being made
+			// closed, it keeps nothing: the next one starts blank. Not while a bot is being made. What
+			// it should do, typed, is let go with Undo to bring the dialog back as it was
 			ChangedOpen: ({ open }) =>
 				open
-					? $.evolve({ open: true })
+					? $.evolve({ open: true, letGo: KEPT })
 					: isBusy($.model.asked)
 						? $.model
-						: $.evolve({ open: false, ...BLANK }),
+						: $.evolve({
+								open: false,
+								...BLANK,
+								letGo:
+									unsavedHere($.model)._tag === "Dirty"
+										? {
+												_tag: "Discarded",
+												name: $.model.name,
+												mark: $.model.mark,
+												instructions: $.model.instructions,
+												model: $.model.model,
+											}
+										: KEPT,
+							}),
+			UndidDiscard: () => {
+				const letGo = $.model.letGo
+				return letGo._tag === "Discarded"
+					? $.evolve({
+							open: true,
+							name: letGo.name,
+							mark: letGo.mark,
+							instructions: letGo.instructions,
+							model: letGo.model,
+							letGo: KEPT,
+						})
+					: $.model
+			},
 			TypedName: ({ value }) => $.evolve({ name: value }),
 			PickedMark: ({ value }) => $.evolve({ mark: value }),
 			TypedInstructions: ({ value }) => $.evolve({ instructions: value }),
@@ -382,6 +427,11 @@ export const Yours = Html.component({
 						"Bots that live in Kira: each is yours, and works in Kira as you. Chat with one, give it standing instructions, and see everything it changed under Sessions.",
 					),
 				h.p.attrs(sx(part.lede)).children(AS_YOU_MEANS),
+				// once the dialog's Discard let a new bot go: "Discarded." and Undo, which opens it again
+				model.letGo._tag === "Discarded" &&
+					h.div
+						.attrs(sx(part.head))
+						.children(discardedUndo(h, model.letGo, YoursMessage.UndidDiscard())),
 				// said first, as on Automations: it decides whether anything below works
 				!canMake &&
 					h.p
