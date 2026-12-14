@@ -103,7 +103,7 @@ It prints an address to open in a browser; you sign in and say yes, and the mach
 - Sessions start in the folder the connector was run from, or the one named with `--dir <folder>`. `--name <name>` names the machine.
 - `bun apps/connector/src/main.ts folder "<project name>" <folder>` keeps a folder on that machine for one project: its sessions start there.
 - Where that folder is a git repository, each session works in a worktree of its own, on a branch named `kira/<session id>` that begins at the folder's current commit, so two sessions never write over each other or in your own checkout. The worktrees are kept beside the connector's sign-in (`~/.config/kira/worktrees`). When a session ends having changed and committed nothing, its worktree and branch are removed; otherwise both are kept and the session's page says where. Files git ignores do not count as changes. Nothing is pushed. A folder that is not a repository is worked in as it is.
-- A session in a worktree shows what it changed: the files that differ from where its branch began, with line counts, read by the connector now and then and once more when the session ends. Of a change, only names and counts leave the machine, never what a file holds; a file whose name says it holds a secret (`.env*`, `*.pem`, `*.key`, `*.p12`, `id_rsa*`, `id_ed25519*`) is named without counts, and what git ignores is left out. To read a change, open the file on the machine.
+- A session in a worktree shows what it changed: the files that differ from where its branch began, with line counts, read by the connector now and then and once more when the session ends. By itself only names and counts leave the machine. When you open one changed file in Kira, as the person whose session and machine it is, the connector sends that file's text before and after (up to 200 KB) through Kira to your page: Kira does not keep it or log it, and nobody else can ask for it. A file whose name says it holds a secret (`.env*`, `*.pem`, `*.key`, `*.p12`, `id_rsa*`, `id_ed25519*`) is named without counts and its text is never sent; what git ignores is left out.
 - `--claude-model <model>` and `--codex-model <model>` start that tool on that model, a cheaper one say. Left out, each tool picks its own.
 - A machine's session shows its terminal in Kira, and only you can type in it. A tool's own questions appear there and wait for you: Claude Code asks whether it trusts a folder the first time it runs in it. The session ends when its terminal does.
 - The end of what a session's terminal showed is kept, so its page still shows it once the terminal is gone: the connector reads the terminal's screen and history as plain text every two minutes while the session goes and once more when it ends, and sends the last 256 KB. Kira keeps that text in the workspace's bucket, not in its tables or its backup, never logs it, and shows it read only to whoever could watch the terminal live: every member of the workspace. It is kept until the session is archived and deleted then. Whatever a program printed there is in it, a secret included. A session whose machine sent none says nothing was kept.
@@ -113,7 +113,7 @@ It prints an address to open in a browser; you sign in and say yes, and the mach
 ## How it is built
 
 - `packages/board`: the board itself. Plain rows in one SQLite database for the workspace: issues, projects, people, bots, code sessions, and one `changes` table that is the history, the undo and the record of which commands already ran. It is ordinary synchronous TypeScript over a three-method `Sql` interface, so its tests run on `node:sqlite` with no server. `Api.ts` is the contract the screens call; `Door.ts` is what a bot can ask and do.
-- `apps/server`: one Durable Object, `Workspace`, holds that database and answers the contract, the MCP door, the live socket and Code. The worker in front of it is only the way in.
+- `apps/server`: one Durable Object, `Workspace`, holds that database and answers the contract, the MCP door, the live socket and Code; a second, `Machine`, one for each connected machine, holds that machine's line. The worker in front of them is only the way in.
 - `apps/app`: the screens, and the worker that lets a signed-in person through.
 - `apps/door`: the worker bots sign in through.
 - `alchemy.run.ts`: the deployment.
@@ -127,5 +127,5 @@ Settings can download a backup: every table as one JSON file, leaving out the di
 ## Check
 
 ```sh
-bun run check       # format, lint and typecheck; the same checks run on each commit
+bun run check       # format, lint, typecheck and tests: what CI runs on each pull request
 ```

@@ -239,7 +239,7 @@ export const makeImportJob = (board: Board, store: JobStore, sourceFor: SourceFo
 						return { _tag: "After", ms: wait } satisfies Next
 					}
 					return yield* end(id, GAVE_UP, at)
-				}).pipe(Effect.orElseSucceed(() => IDLE)),
+				}),
 			),
 		)
 
