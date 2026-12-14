@@ -421,7 +421,7 @@ const typing = (
 				comment: null,
 				clash: {},
 				letGo: null,
-				commenting: false,
+				commentAsks: 0,
 				stored: [],
 				card: null,
 				here: [],

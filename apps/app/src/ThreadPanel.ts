@@ -318,6 +318,11 @@ export const ThreadPanel = Html.component({
 		order: Schema.optional(Schema.Array(Schema.String)),
 		/** in a doc: the comment whose words are shown in the text now */
 		open: Schema.optional(Schema.NullOr(Schema.String)),
+		/**
+		 * How many times the reader asked to write here from elsewhere on the page (a doc's Comments
+		 * button). Each time, the field takes the cursor and comes into view.
+		 */
+		asked: Schema.optional(Schema.Int),
 		/** other dated lines of the record, drawn among the messages by their time */
 		lines: Schema.optional(Schema.Array(StreamLine)),
 		/**
@@ -654,9 +659,12 @@ export const ThreadPanel = Html.component({
 					// Reply goes straight to the field: on a phone, no second tap to start typing. So does
 					// a channel nobody has written in: the only thing to do there is say the first thing
 					// words just chosen to comment on: the field takes the cursor, in view, under their quote
+					// asked for from the page's bar: the same, each time it is asked
 					...(where !== "reply" && h.props.spot !== undefined && h.props.spot !== null
 						? { reveal: `${h.props.spot.at}:${h.props.spot.quote}` }
-						: {}),
+						: where !== "reply" && h.props.asked !== undefined && h.props.asked > 0
+							? { reveal: `asked:${h.props.asked}` }
+							: {}),
 					// A channel or a direct message with words in it takes the cursor too, where the
 					// pointer is fine: the first letters typed are a message, not the page's keys. On a
 					// touch screen it does not (the keyboard would cover what was said), and never while

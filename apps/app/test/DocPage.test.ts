@@ -136,6 +136,12 @@ describe("a doc a bot made", () => {
 	})
 })
 
+/** What a composer's field is asked to bring into view, read from its mount's arguments. */
+const revealOf = (args: unknown): string | undefined =>
+	typeof args === "object" && args !== null && "reveal" in args && typeof args.reveal === "string"
+		? args.reveal
+		: undefined
+
 describe("a doc's page", () => {
 	it("shows no comments part until asked, then a place to write one", async () => {
 		const { layer } = world((board) => {
@@ -150,6 +156,40 @@ describe("a doc's page", () => {
 			yield* page.expect(comments).toExist()
 			yield* page.expect(HtmlLocator.label("Write in the thread")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+
+	// SEEN on a phone: on a long doc, Comments at the top showed nothing. The field it opens is far
+	// below, and nothing brought it into view. With comments already there, the press did nothing.
+	it("puts the cursor in the comment field, in view, each time Comments is pressed", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Two lines.\n" }, person(BEA, 2), "k1")
+			board.messages.post(
+				{ id: "m1", homeType: "doc", home: "doc_a", body: "Looks right" },
+				person(BEA, 3),
+				"m1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			// what the field's mount is asked to bring into view, as each press changes it
+			const revealed = Effect.gen(function* () {
+				yield* TestHost.settle
+				const host = (yield* TestHost.TestHost).host
+				return host
+					.mounts()
+					.filter((m) => m.mount.name === "Composer.FocusDraft")
+					.map((m) => revealOf(m.mount.args))
+					.at(-1)
+			})
+			yield* page.expect(HtmlLocator.label("Write in the thread")).toExist()
+			// the doc has a comment, so the part is there; nobody asked yet, and nothing is taken
+			assert.isUndefined(yield* revealed)
+			yield* page.click(HtmlLocator.role("button", { name: "Comments" }))
+			assert.strictEqual(yield* revealed, "asked:1")
+			yield* page.click(HtmlLocator.role("button", { name: "Comments" }))
+			assert.strictEqual(yield* revealed, "asked:2")
+			yield* page.expect(HtmlLocator.label("Write in the thread")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
 	it("shows the comments a doc has", async () => {

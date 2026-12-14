@@ -381,8 +381,12 @@ export const DocBody = Html.component({
 		clash: Clashes,
 		/** the reader's words for the items where they took the other's: shown until dismissed */
 		letGo: Schema.NullOr(Schema.String),
-		/** the comments part is open though the doc has no comment yet */
-		commenting: Schema.Boolean,
+		/**
+		 * How many times Comments was pressed on this visit. Once pressed, the comments part is open
+		 * though the doc has no comment yet; each press puts the cursor in its field, in view (on a
+		 * long doc the field is far below the button, and a press that only opened it showed nothing).
+		 */
+		commentAsks: Schema.Int,
 		/** the pictures this page stored: drawn at once, before the doc's files are read again */
 		stored: Schema.Array(Schema.String),
 		/** the issue card whose statuses are offered: its block */
@@ -456,7 +460,7 @@ export const DocBody = Html.component({
 			comment: null,
 			clash: {},
 			letGo: null,
-			commenting: false,
+			commentAsks: 0,
 			stored: [],
 			card: null,
 			here: [],
@@ -888,7 +892,7 @@ export const DocBody = Html.component({
 								ops: [],
 							}).pipe(told),
 						),
-			ClickedComment: () => $.evolve({ commenting: (open) => !open }),
+			ClickedComment: () => $.evolve({ commentAsks: (times) => times + 1 }),
 			TypedTitle: ({ title }) => $.evolve({ title }),
 			// leaving the title saves it and shows the doc's own again
 			ChangedTitle: ({ title }) => named(title, null),
@@ -1269,7 +1273,9 @@ export const DocBody = Html.component({
 				}),
 			}),
 			// a doc is a page: its comments are there once it has some, or when asked for
-			(model.commenting || model.spot !== null || thread.some((message) => !message.archived)) &&
+			(model.commentAsks > 0 ||
+				model.spot !== null ||
+				thread.some((message) => !message.archived)) &&
 				h.div.attrs(sx(styles.comments)).children(
 					ThreadPanel(h, {
 						key: `comments:${props.id}`,
@@ -1282,6 +1288,7 @@ export const DocBody = Html.component({
 							changed: places.flatMap(({ id, found }) => (found._tag === "Block" ? [id] : [])),
 							order: byPlace(places, (place) => place.found).map((place) => place.id),
 							open: model.comment,
+							asked: model.commentAsks,
 						},
 						onEmit: (event) =>
 							event._tag === "OpenedSpot"
