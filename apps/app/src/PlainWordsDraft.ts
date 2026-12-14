@@ -2,7 +2,7 @@ import type { HostedBot } from "@kira/board/HostedBots"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
-import { Command, Router, UiSchema } from "effect/ui"
+import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -31,6 +31,7 @@ import { BotFace } from "./bots/Face.ts"
 import { AppRoute, botChatHref, botsYoursHref } from "./routes.ts"
 import { Button, ButtonLabel } from "./ui/uicontext/components/Button.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { KeepDraft, keptDraftLayer } from "./ui/uicontext/components/KeptDraft.ts"
 import { FormField, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -117,6 +118,8 @@ const PlainWordsMessage = UiSchema.TaggedEnum({
 	Named: {},
 	/** an automation not yet made, made by being asked for: its id, or why it wasn't */
 	Made: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
+	/** made from the words and its chat started: the words kept for a new one are let go */
+	LetGoOf: { made: Schema.String, chat: Schema.String },
 	Went: {},
 	/** a move away while words are typed and not asked of a bot: asked about first */
 	Leaving: { attempt: Router.Attempt },
@@ -134,7 +137,14 @@ const unsavedHere = (model: {
 	readonly asked: Asked
 }) => unsavedOf(model.drafted ?? "", isBusy(model.asked) ? SENT : typedWords(model.words))
 
-export const PlainWordsDraft = Html.component({
+/** Opens one made here: its page, where the draft shows once saved, says the bot is at work in this chat. */
+const openDrafting = (made: string, chat: string) =>
+	Router.push(
+		AppRoute,
+		AppRoute.Automation({ params: { id: made }, search: { drafting: chat } }),
+	).pipe(Command.as(PlainWordsMessage.Went()))
+
+const PlainWordsShown = Html.component({
 	name: "PlainWordsDraft",
 	/** `id` is null for one not made yet: asking a bot to draft it makes it, named from the words */
 	props: Schema.Struct({
@@ -276,6 +286,7 @@ export const PlainWordsDraft = Html.component({
 				)
 			},
 			Made: ({ id, error }) => (id === null ? $.evolve({ asked: ended(error) }) : draftNew(id)),
+			LetGoOf: ({ made, chat }) => $.run(openDrafting(made, chat)),
 			Went: () => $.model,
 			Started: ({ chat, error }) => {
 				const made = $.model.made
@@ -284,13 +295,16 @@ export const PlainWordsDraft = Html.component({
 					if (chat === null) {
 						return $.evolve({ asked: ended(error) })
 					}
-					// made here: the words are let go only now the ask is taken; its page, where the
-					// draft shows once it's saved, says the bot is at work on it in this chat
-					return $.evolve({ asked: IDLE, chat, drafted: $.model.words }).run(
-						Router.push(
-							AppRoute,
-							AppRoute.Automation({ params: { id: made }, search: { drafting: chat } }),
-						).pipe(Command.as(PlainWordsMessage.Went())),
+					// made here: the words are let go only now the ask is taken, before its page opens (this
+					// one goes, and with it the box that would let them go), so the next new one opens empty
+					const key = unsavedKey($.queries.me, "plain-words:new")
+					const drafted = $.evolve({ asked: IDLE, chat, drafted: $.model.words })
+					return drafted.run(
+						key === null
+							? openDrafting(made, chat)
+							: KeepDraft.make({ key, text: "" }).pipe(
+									Command.as(PlainWordsMessage.LetGoOf({ made, chat })),
+								),
 					)
 				}
 				if (chat === null) {
@@ -421,3 +435,6 @@ export const PlainWordsDraft = Html.component({
 		)
 	},
 })
+
+/** The plain-words box, with where its words are kept: let go here once one is made from them. */
+export const PlainWordsDraft = PlainWordsShown.pipe(Component.provide(keptDraftLayer))
