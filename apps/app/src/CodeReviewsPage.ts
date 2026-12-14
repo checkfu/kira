@@ -106,6 +106,9 @@ export const CodeReviewsPage = Html.component({
 						? EmptyState(h, {
 								title: "Nothing waits on a review",
 								art: "review",
+								density: "comfortable",
+								// a whole page's empty sits where every page's does
+								placement: "page",
 								hint: "A pull request on a project's repository shows here while it is open, with its checks, once GitHub tells Kira of it. That takes a webhook on the repository: the README says how to add one.",
 							})
 						: byRepository(reviews).map(([repo, group]) =>
