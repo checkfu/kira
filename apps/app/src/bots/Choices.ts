@@ -5,7 +5,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { BotChoice, BotId } from "@kira/board/Bots"
 import { Asked, ended, failureOf, IDLE } from "../Asked.ts"
-import { Bots, SetBot, settledAs } from "../Kira.ts"
+import { Bots, SetHostedBot, settledAs } from "../Kira.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
@@ -53,7 +53,7 @@ export const BotChoices = Html.component({
 		ChoicesMessage.match(message, {
 			Toggled: ({ choice, to }) =>
 				$.evolve({ asked: IDLE }).run(
-					SetBot.make({ id: BotId.make($.props.bot), choice, to }).pipe(
+					SetHostedBot.make({ id: BotId.make($.props.bot), choice, to }).pipe(
 						settledAs((reason) => ChoicesMessage.Settled({ reason })),
 					),
 				),
