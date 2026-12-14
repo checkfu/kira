@@ -3,7 +3,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Chosen, filterOf } from "./FilterBar.ts"
+import { Chosen, filterOf, keptBy } from "./FilterBar.ts"
 import { issueFields } from "./fields.ts"
 import { issueHref } from "./routes.ts"
 import {
@@ -162,7 +162,12 @@ export const DocView = Html.component({
 			AsyncResult.isSuccess(h.queries.views) &&
 			savedOf(h.queries.views, h.props.saved) === undefined
 		const prefix = prefixShown(h.queries.me)
-		const issues = loadedIssues(h.queries.issues)
+		// "Only archived" is narrowed here: the board answers archived ones too, or none
+		const archived =
+			h.props.saved === null
+				? h.props.chosen.archived
+				: (savedOf(h.queries.views, h.props.saved)?.chosen.archived ?? [])
+		const issues = keptBy(archived, loadedIssues(h.queries.issues))
 		const waiting =
 			AsyncResult.isInitial(h.queries.issues) || AsyncResult.isWaiting(h.queries.issues)
 		const shown = issues.slice(0, ROWS_SHOWN)
