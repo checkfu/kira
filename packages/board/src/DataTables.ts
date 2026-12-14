@@ -569,13 +569,16 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 		get: readTable,
 		row: readRow,
 
-		/** The tables at the top of the workspace, or of one project, newest first; archived ones left out. */
-		list: (project?: string): ReadonlyArray<DataTable> =>
+		/**
+		 * The tables at the top of the workspace, or of one project, newest first: archived ones left
+		 * out, unless `archived` asks for them too.
+		 */
+		list: (project?: string, archived = false): ReadonlyArray<DataTable> =>
 			rows(
 				sql,
 				TableRow,
 				`SELECT ${TABLE_COLUMNS} FROM data_tables AS t
-				WHERE t.archived = 0 AND t.home IS NULL ${project === undefined ? "" : "AND t.project = ?"}
+				WHERE t.home IS NULL ${archived ? "" : "AND t.archived = 0"} ${project === undefined ? "" : "AND t.project = ?"}
 				ORDER BY t.created_at DESC, t.id`,
 				...(project === undefined ? [] : [project]),
 			).map(shownTable),

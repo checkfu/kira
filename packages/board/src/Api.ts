@@ -1594,9 +1594,12 @@ export class RowsOpen extends Rpc.make("RowsOpen", {
 	error: Refused,
 }) {}
 
-/** The tables at the top of the workspace, or of one project, newest first. */
+/**
+ * The tables at the top of the workspace, or of one project, newest first. Archived ones only with
+ * `archived`, which asks for them too, as a doc list's filter does; left out, the live ones alone.
+ */
 export class TableList extends Rpc.make("TableList", {
-	payload: { project: Schema.optional(Id) },
+	payload: { project: Schema.optional(Id), archived: Schema.optional(Schema.Boolean) },
 	success: Schema.Array(DataTable),
 	error: Refused,
 }) {}

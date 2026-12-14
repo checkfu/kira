@@ -48,6 +48,10 @@ const workspace = () => {
 	// SEEN on a real board: an automation that is not archived was called left out, because the
 	// list was asked for the archived ones alone
 	made.automations.create({ id: "auto", title: "Triage" }, ada(17), "auto")
+	// a table at the top and one archived: the list of tables is read on both sides
+	made.tables.create({ id: "t", title: "Vendors" }, ada(18), "t")
+	made.tables.create({ id: "t_old", title: "Old vendors" }, ada(19), "t_old")
+	made.tables.edit("t_old", "archived", false, true, ada(20), "t_old2")
 	return { sql, made }
 }
 
