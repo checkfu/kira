@@ -11,15 +11,11 @@ import {
 	prefixShown,
 	settledAs,
 } from "../Kira.ts"
-import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { failed, header, part, row } from "./parts.ts"
 
-/** The workspace's name, until it is chosen at claim. */
-const WORKSPACE_NAME = "Kira"
-
-/** Why the workspace's name and prefix are shown, not offered to change. */
+/** Why the issue prefix is shown, not offered to change. */
 export const FIXED = "Set when this workspace was started; it cannot be changed."
 
 /** What the pause switch says: what pausing does, or who paused and what it stopped. */
@@ -79,18 +75,7 @@ export const Workspace = Html.component({
 		return h.div.attrs(sx(part.section)).children(
 			...header(h, "Workspace", "The workspace everyone here works in."),
 			h.div.attrs(sx(part.card)).children(
-				// neither can be changed: each is plain text, with why said dimly beside it
-				row(
-					h,
-					"Name",
-					h.span.attrs(sx(part.hint, part.hintWrap)).children(FIXED),
-					h.div
-						.attrs(sx(part.named))
-						.children(
-							Avatar(h, { id: "workspace", name: WORKSPACE_NAME, app: true }, 20),
-							h.span.attrs(sx(part.value)).children(WORKSPACE_NAME),
-						),
-				),
+				// the prefix cannot be changed: plain text, with why said dimly beside it
 				row(
 					h,
 					"Issue prefix",
