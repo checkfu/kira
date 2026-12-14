@@ -12,6 +12,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 import * as stylex from "@stylexjs/stylex"
+import { HeldFile } from "./kira/Messages.ts"
 
 /** The most a file may weigh, whatever it is: the board holds pictures and fonts to less, and says so. */
 const MAX_BYTES = 100 * 1024 * 1024
@@ -21,9 +22,7 @@ const Stored = Schema.Struct({ id: Schema.String, name: Schema.String, type: Sch
 const FilesOnMessage = UiSchema.TaggedEnum({
 	Add: {
 		request: Schema.String,
-		files: Schema.Array(
-			Schema.Struct({ name: Schema.String, type: Schema.String, uri: Schema.String }),
-		),
+		files: Schema.Array(HeldFile),
 	},
 	Remove: { request: Schema.String, id: Schema.String },
 	Settled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },

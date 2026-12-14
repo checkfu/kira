@@ -38,6 +38,7 @@ import type { CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Subscription } from "effect/ui"
 import { layerReact } from "@kira/board/CanvasReact"
 import { CopyText } from "../Clipboard.ts"
+import { CopyHtml } from "./CopyHtml.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import { Effect, Option, Schema, Stream } from "effect"
@@ -106,7 +107,6 @@ import { Icon } from "../ui/uicontext/components/whiteboard/icons.ts"
 import type { IconName } from "../ui/uicontext/components/whiteboard/icons.ts"
 import { chrome } from "../ui/uicontext/components/whiteboard/chrome.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
-import { CopyButton } from "../ui/uicontext/components/CopyButton.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import {
 	Camera,
@@ -874,6 +874,11 @@ const DesignPageMade = Html.component({
 							}).pipe(Command.map((saved) => DesignPageMessage.Exported({ saved }))),
 						)
 			},
+			// its pictures go with it: read here, so the page pasted into need not reach this site
+			ClickedCopyHtml: () =>
+				selected === undefined
+					? $.model
+					: $.run(CopyHtml.make({ html: layerHtml(engineCanvas(canvas), selected.id, true) })),
 			ClickedCopyReact: () => {
 				const drawn = engineCanvas(canvas)
 				const layer = selected === undefined ? undefined : drawn.layers.get(selected.id)
@@ -2313,13 +2318,10 @@ const DesignPageMade = Html.component({
 							.key("layer-tools")
 							.attrs(sx(styles.layerTools))
 							.children(
-								CopyButton(h, {
-									key: `copy:${selected.id}`,
-									props: {
-										value: layerHtml(engineCanvas(canvas), selected.id, true),
-										label: "Copy HTML",
-									},
-								}),
+								Button(h, { size: "sm", emphasis: "outline" })
+									.key("copy-html")
+									.on("click", DesignPageMessage.ClickedCopyHtml())
+									.children("Copy HTML"),
 							),
 				],
 			},
@@ -2622,6 +2624,9 @@ const DesignPageMade = Html.component({
 })
 
 /** The design page, with the clipboard its copies go to. */
-export const DesignPage = DesignPageMade.pipe(Component.provide(CopyText.layer))
+export const DesignPage = DesignPageMade.pipe(
+	Component.provide(CopyText.layer),
+	Component.provide(CopyHtml.layer),
+)
 
 export { anchors, centredOn, designTrail, nudged }

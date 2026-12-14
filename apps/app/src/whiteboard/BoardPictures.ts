@@ -3,6 +3,7 @@ import { Command } from "effect/ui"
 import { AttachFiles, failureText } from "../Kira.ts"
 import { copyExport, downloadExport } from "../ui/uicontext/components/canvas/ExportFile.ts"
 import { BoardMessage } from "./BoardMessages.ts"
+import { HeldFile } from "../kira/Messages.ts"
 
 // The work a whiteboard's editor sends out for pictures: one put on the board is kept with the
 // whiteboard and measured, and the board itself is saved or copied as a picture.
@@ -32,7 +33,7 @@ export const storePicture = (
 /** Opens a picture to learn its own size. */
 export const MeasurePicture = Command.make(
 	"whiteboard/MeasurePicture",
-	{ args: { name: Schema.String, type: Schema.String, uri: Schema.String } },
+	{ args: HeldFile.fields },
 	(args) =>
 		Effect.callback<typeof BoardMessage.Type>((resume) => {
 			const image = new Image()

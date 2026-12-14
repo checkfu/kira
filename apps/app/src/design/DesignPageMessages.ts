@@ -4,6 +4,7 @@ import { Schema } from "effect"
 import { GestureSchema } from "./Drag.ts"
 import { ALIGNMENTS, SPREADS } from "./Align.ts"
 import { stageMessages } from "./Stage.ts"
+import { HeldFile } from "../kira/Messages.ts"
 
 // What a design's page hears: from its bars, its layer list, its canvas, its inspector and the
 // board's answers.
@@ -46,7 +47,7 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	PressedTool: { kind: Kind },
 	Added: { layer: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	/** a picture was chosen to put in the selected frame */
-	PickedImage: { name: Schema.String, type: Schema.String, uri: Schema.String },
+	PickedImage: HeldFile.fields,
 	StoredImage: {
 		name: Schema.String,
 		file: Schema.NullOr(Schema.String),
@@ -64,6 +65,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	/** save the selected layer as a picture file */
 	ClickedExport: { as: Schema.Literals(["png", "svg", "html"]) },
 	Exported: { saved: Schema.Boolean },
+	/** copy the selected layer as HTML that stands alone where it is pasted */
+	ClickedCopyHtml: {},
 	/** copy the selected layer as a React component */
 	ClickedCopyReact: {},
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
@@ -117,7 +120,7 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	Detached: {},
 	Worded: { text: Schema.String, words: Schema.String },
 	/** a font file was picked, to be stored and carried */
-	PickedFont: { name: Schema.String, type: Schema.String, uri: Schema.String },
+	PickedFont: HeldFile.fields,
 	/** the font file was stored, or why not */
 	StoredFont: {
 		family: Schema.String,
@@ -126,7 +129,7 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	},
 	RemovedFont: { family: Schema.String },
 	/** a picture was picked to fill the selected layer, to be stored first */
-	PickedFill: { name: Schema.String, type: Schema.String, uri: Schema.String },
+	PickedFill: HeldFile.fields,
 	/** the picture was stored, or why not */
 	StoredFill: {
 		layer: Schema.String,
