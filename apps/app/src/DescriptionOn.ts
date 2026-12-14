@@ -2,7 +2,7 @@ import type { File } from "@kira/board/Files"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { Command, Router, Subscription, UiSchema } from "effect/ui"
-import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
+import { Html, HtmlCommand, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { descriptionChange, pictureMarkdown, withPictures } from "./DescriptionBlocks.ts"
 import { FilesOn } from "./FilesOn.ts"
@@ -18,6 +18,7 @@ import { quiet } from "./QuietRow.ts"
 import { editor } from "./ui/uicontext/components/editor.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { wrapped } from "./ui/uicontext/components/TextMarks.ts"
 
 // a description reads at the size it is typed at, not a document's
 const readType = stylex.createTheme(editor, { body: "15px" })
@@ -25,6 +26,9 @@ const readType = stylex.createTheme(editor, { body: "15px" })
 const styles = stylex.create({
 	field: { fontSize: text.body, lineHeight: 1.6, minHeight: 120 },
 	read: { minHeight: 120, cursor: "text", outline: "none" },
+	// in a row of small controls the description reaches down over the gap below it, so a click
+	// anywhere between its words and the next part edits it and is not lost to the page's keys
+	reach: { paddingBlockEnd: 20, marginBlockEnd: -20 },
 	// the description and the files are two parts of the page: its own spacing sets them apart
 	parts: { display: "contents" },
 	met: { display: "flex", flexDirection: "column", gap: 8 },
@@ -60,6 +64,12 @@ const DescriptionMessage = UiSchema.TaggedEnum({
 	Started: {},
 	Typed: { text: Schema.String, caret: Schema.NullOr(Schema.Int) },
 	MovedCaret: { caret: Schema.NullOr(Schema.Int) },
+	/** Mod+B, Mod+I or Mod+K with this selected: its marks written around it, or taken off */
+	PressedMark: {
+		mark: Schema.Literals(["bold", "italic", "link"]),
+		start: Schema.Int,
+		end: Schema.Int,
+	},
 	Left: {},
 	/** typing paused, or the page was hidden: what is typed is saved now */
 	SaveDue: {},
@@ -146,6 +156,13 @@ export const DESCRIPTION_MET =
 export const descriptionFailed = (reason: string) => `Couldn't save the description. ${reason}`
 
 const FieldRef = Html.ref("DescriptionOn.field", "textarea")
+
+/** The mark keys of the field: Mod+B bold, Mod+I italic, Mod+K a link. */
+const markKeys = HtmlKeyboard.shortcuts([
+	{ key: "b", mod: true, whileTyping: true, message: "bold" },
+	{ key: "i", mod: true, whileTyping: true, message: "italic" },
+	{ key: "k", mod: true, whileTyping: true, message: "link" },
+])
 
 /** The write of a record's description, from the one the reader saw to what they typed. */
 const write = (home: DescribedRecord, was: string, to: string) => {
@@ -291,12 +308,28 @@ export const DescriptionOn = Html.component({
 				)
 					.run(HtmlCommand.focus(FieldRef, () => DescriptionMessage.Noop()))
 					.run(HtmlCommand.select(FieldRef, () => DescriptionMessage.Noop(), { start: 0 })),
-			Began: () =>
-				$.model.field._tag === "Reading"
-					? $.evolve({ field: { _tag: "Editing", caret: null } }).run(
-							HtmlCommand.focus(FieldRef, () => DescriptionMessage.Noop()),
-						)
-					: $.evolve({}),
+			// pressed anywhere in it: the caret goes after its last word, where more is written
+			Began: () => {
+				if ($.model.field._tag !== "Reading") {
+					return $.evolve({})
+				}
+				const end = (heldOf($.model.save) ?? $.props.text).length
+				return $.evolve({ field: { _tag: "Editing", caret: end } })
+					.run(HtmlCommand.focus(FieldRef, () => DescriptionMessage.Noop()))
+					.run(HtmlCommand.select(FieldRef, () => DescriptionMessage.Noop(), { start: end }))
+			},
+			PressedMark: ({ mark, start, end }) => {
+				if ($.model.field._tag !== "Editing") {
+					return $.evolve({})
+				}
+				const next = wrapped(heldOf($.model.save) ?? $.props.text, start, end, mark)
+				return typedTo(next.text, next.end).run(
+					HtmlCommand.select(FieldRef, () => DescriptionMessage.Noop(), {
+						start: next.start,
+						end: next.end,
+					}),
+				)
+			},
 			Typed: ({ text: typed, caret }) => typedTo(typed, caret),
 			// the caret is kept for where a picture goes, and one only goes in while editing
 			MovedCaret: ({ caret }) =>
@@ -413,13 +446,32 @@ export const DescriptionOn = Html.component({
 								.on("selectionchange", ({ selectionStart }) =>
 									DescriptionMessage.MovedCaret({ caret: selectionStart }),
 								)
+								.on(
+									"keydown",
+									(key) => {
+										const mark = markKeys(key)
+										return mark === undefined || key.selectionStart === null
+											? undefined
+											: DescriptionMessage.PressedMark({
+													mark,
+													start: key.selectionStart,
+													end: key.selectionEnd ?? key.selectionStart,
+												})
+									},
+									{ preventDefault: true },
+								)
 								.on("blur", DescriptionMessage.Left())
 						: h.div
 								.key("read")
 								.attrs({
 									tabindex: "0",
 									title: "Edit description",
-									...sx(readType, styles.read, h.props.quiet === true && quiet.text),
+									...sx(
+										readType,
+										styles.read,
+										h.props.quiet === true && quiet.text,
+										h.props.quiet === true && styles.reach,
+									),
 								})
 								.on("focus", DescriptionMessage.Began())
 								.on("click", DescriptionMessage.Began())
