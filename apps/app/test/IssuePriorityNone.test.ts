@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuePage } from "../src/IssuePage.ts"
+import { IssuesPage } from "../src/IssuesPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { AppRoute } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -38,6 +39,36 @@ const TheIssue = Html.component({
 				}),
 		}),
 })
+
+/** The issue list as the shell draws it. */
+const AllIssues = Html.component({
+	name: "AllIssues",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								IssuesPage(h, {
+									key: "page",
+									props: { project: null, list: "all", layout: "list" },
+								}),
+						}),
+				}),
+		}),
+})
+
+/** A row's priority cell, by what it says. */
+const priorityCell = HtmlLocator.role("gridcell", { name: /^Priority: /u })
 
 describe("an issue's priority on its page", () => {
 	// SEEN in a browser: an issue with no priority offered Urgent, High, Medium and Low, and
@@ -90,6 +121,40 @@ describe("an issue's priority on its page", () => {
 			Effect.provide(Layer.merge(layer, sampleFilePicker())),
 			Effect.runPromise,
 		)
+		assert.strictEqual(board.issues.get("issue_a")?.priority, "none")
+	})
+
+	// SEEN in a browser: on an issue with no priority the list's priority menu offered Urgent to Low
+	// and no "No priority"; the menu on the issue's page already did. One rule for both menus
+	it("in the list too, lists No priority first while none is set, marked as the one it has", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Login breaks" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Login breaks")).toExist()
+			yield* page.click(priorityCell)
+			const none = HtmlLocator.role("menuitem", { name: "No priority" })
+			yield* page.expect(HtmlLocator.role("menuitem")).toHaveCount(5)
+			yield* page.expect(none).toHaveAttributes({ "aria-current": "true" })
+			yield* page
+				.expect(HtmlLocator.role("menuitem", { name: "High" }))
+				.toHaveAttributes({ "aria-current": false })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("in the list, is cleared from its menu's No priority row", async () => {
+		const { layer, board } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Login breaks" }, person(BEA, 2), "k1")
+			board.issues.edit("issue_a", "priority", "none", "high", person(BEA, 3), "k2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Login breaks")).toExist()
+			yield* page.click(priorityCell)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "No priority" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.issues.get("issue_a")?.priority, "none")
 	})
 })
