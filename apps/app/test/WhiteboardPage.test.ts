@@ -203,11 +203,14 @@ describe("a whiteboard's page", () => {
 		assert.strictEqual(board.docs.get("w")?.title, "Launch plan")
 	})
 
-	// on a phone the board keeps its top clear, so a picture of it is saved from File
-	it("offers a picture of the board in File, as its picture buttons do", async () => {
+	// one way to each: the board has no buttons of its own for them
+	it("offers a picture of the board in File, and only there", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
+			for (const name of ["Save as picture", "Copy as picture"]) {
+				yield* page.expect(HtmlLocator.role("button", { name })).toBeAbsent()
+			}
 			yield* page.click(HtmlLocator.role("button", { name: "File" }))
 			// with something drawn, both are there to pick (a browser draws the picture itself)
 			for (const name of ["Save as picture", "Copy as picture"]) {

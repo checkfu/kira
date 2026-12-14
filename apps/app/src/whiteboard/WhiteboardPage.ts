@@ -344,8 +344,7 @@ export const WhiteboardPage = Html.component({
 								title: file.title,
 								archived: file.archived === true,
 								list: "whiteboards",
-								// a picture of the board, each way there is: the board's own picture buttons
-								// give the first save and copy, and on a phone they are only here
+								// a picture of the board, each way there is: only here, so there is one way to each
 								exports: PictureWay.literals.map((way) => ({
 									value: way,
 									label: PICTURE_WAYS[way].label,
