@@ -9,10 +9,22 @@ import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Avatar, Glyph, GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // One quiet line of a stream: who, what they did, when. What can be done about a line shows
 // when the line is pointed at or holds the focus, at its end, so every line reads as one line.
+// A line is set a size below what people wrote, in the dim color; who did it and the values it
+// names (a status, a person, a label) keep the text's own color, so the facts stand out.
+
+/** A line's words: plain words, and the values they name as `{ fact }`, drawn to stand out. */
+export const Said = Schema.Array(
+	Schema.Union([Schema.String, Schema.Struct({ fact: Schema.String })]),
+)
+export type Said = typeof Said.Type
+
+/** A line's words as one sentence: for a name read aloud, a sheet, or plain text. */
+export const saidText = (said: Said): string =>
+	said.map((part) => (typeof part === "string" ? part : part.fact)).join("")
 
 /** A dated line: who did what and when, a mark that shows it, and what can be done about it. */
 export const StreamLine = Schema.Struct({
@@ -21,7 +33,7 @@ export const StreamLine = Schema.Struct({
 	by: Schema.String,
 	/** the person a bot did it for, where it says: a shared bot acts for whoever chats with it */
 	for: Schema.optional(Schema.String),
-	said: Schema.String,
+	said: Said,
 	glyph: Schema.optional(Glyph),
 	/** a bot that isn't trusted wrote it */
 	outside: Schema.optional(Schema.Boolean),
@@ -51,8 +63,8 @@ const styles = stylex.create({
 		gap: 12,
 		minHeight: 32,
 		paddingInlineStart: 8,
+		// a mark drawn in the current color stays as dim as the words
 		color: color.muted,
-		fontSize: text.base,
 	},
 	/** among things set apart by a gap: lines keep their own closer pitch */
 	close: { marginBlock: -6 },
@@ -77,8 +89,17 @@ const styles = stylex.create({
 	// the time stays with the last words
 	when: { whiteSpace: "nowrap" },
 	// a long line goes on to a second one rather than being cut
-	words: { minWidth: 0, paddingBlock: 6, lineHeight: "20px", overflowWrap: "anywhere" },
+	words: {
+		minWidth: 0,
+		paddingBlock: 6,
+		lineHeight: "20px",
+		overflowWrap: "anywhere",
+		color: color.muted,
+		fontSize: font.meta,
+	},
 	actor: { color: color.fg, fontWeight: 500 },
+	// a value the line names: a status, a person, a label
+	fact: { color: color.fg },
 	via: { color: color.muted },
 	actions: {
 		gap: 2,
@@ -156,6 +177,7 @@ export const streamLine = <M>(
 	// a bot's line names the person it acted for, who is not always the bot's own person
 	const who = nameOf(actors, via !== undefined && line.for !== undefined ? line.for : line.by)
 	const sheetId = h.id(`line-actions-${line.id}`)
+	const said = saidText(line.said)
 	return (options.element === "div" ? h.div : h.li)
 		.key(`line:${line.id}`)
 		.attrs(sx(styles.line, options.element === "div" && styles.close, stylex.defaultMarker()))
@@ -171,7 +193,13 @@ export const streamLine = <M>(
 			h.span.attrs(sx(styles.words)).children(
 				h.span.attrs(sx(styles.actor)).children(who),
 				via !== undefined && h.span.attrs(sx(styles.via)).children(` via ${via}`),
-				` ${line.said} `,
+				" ",
+				line.said.map((part, index) =>
+					typeof part === "string"
+						? part
+						: h.span.key(`fact:${index}`).attrs(sx(styles.fact)).children(part.fact),
+				),
+				" ",
 				h.span.attrs(sx(styles.when)).children(
 					"· ",
 					h.time
@@ -202,7 +230,7 @@ export const streamLine = <M>(
 				line.actions.length > 0 &&
 				Button(h, { size: "sm", emphasis: "ghost", style: styles.more })
 					.attrs({
-						"aria-label": `Actions for: ${line.said}`,
+						"aria-label": `Actions for: ${said}`,
 						popovertarget: sheetId,
 					})
 					.children("⋯"),
@@ -211,7 +239,7 @@ export const streamLine = <M>(
 				h.div
 					.attrs({ id: sheetId, popover: "auto", ...sx(styles.sheet, styles.sheetOpen) })
 					.children(
-						h.p.attrs(sx(styles.sheetSaid)).children(`${who} ${line.said}`),
+						h.p.attrs(sx(styles.sheetSaid)).children(`${who} ${said}`),
 						line.actions.map((action) =>
 							Button(h, { emphasis: "ghost" })
 								.key(action.key)
