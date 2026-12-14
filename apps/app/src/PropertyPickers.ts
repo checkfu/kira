@@ -14,6 +14,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
+import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
 import { DatePicker, datePickerTrigger } from "./ui/uicontext/components/DatePicker.ts"
 import type { Day } from "@kira/board/Values"
@@ -21,7 +22,7 @@ import { dayLabel, todayIso } from "./Dates.ts"
 import { dayFromIso, dayToIso } from "./Project.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
-import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A record's properties as menus: one trigger a property, one menu that the open one fills.
 // The page owns which picker is open and what was typed into it; this draws them and says
@@ -78,6 +79,8 @@ export interface PickerRow<K extends string> {
 	readonly lead?: string
 	/** what the property is, said on hover */
 	readonly tip?: string
+	/** what its open menu says, dim, while it has no choices at all and nothing is typed */
+	readonly nothing?: string
 }
 
 // a record's page too narrow for a column of properties: they read as chips, in a wrapping line
@@ -142,6 +145,8 @@ const styles = stylex.create({
 		color: "inherit",
 	},
 	popup: { outline: { default: "none", ":focus": "none", ":focus-visible": "none" } },
+	// as the menu's own "No matches"
+	nothing: { margin: 0, padding: space.md, color: color.faint, fontSize: font.sm },
 })
 
 /** A property a page shows but doesn't change from there: its mark and its words. */
@@ -217,6 +222,15 @@ export const dayPicker = <M>(
 	})
 }
 
+/**
+ * The mark a menu's "none" row carries: the one its trigger shows while the property is empty,
+ * where that is a glyph (a priority's three dots).
+ */
+const noneMark = <K extends string>(row: PickerRow<K>): Glyph | undefined =>
+	row.unset._tag === "Bars"
+		? { _tag: "Bars", level: 0, label: row.field.empty ?? row.empty }
+		: undefined
+
 export const PropertyPickers = <K extends string, M>(
 	h: Html.H<M>,
 	options: {
@@ -246,11 +260,9 @@ export const PropertyPickers = <K extends string, M>(
 			: picking.values !== undefined
 				? [
 						...choiceItems(picking.field, [...picking.values], NONE),
-						// a name no choice has, typed into a field that takes new ones: a row that makes it
-						...newChoiceItem(picking.field, state?.query ?? "").map((item) => ({
-							value: item.value,
-							label: `${item.create ?? ""} “${item.label}”`,
-						})),
+						// a name no choice has, typed into a field that takes new ones: the kit's row that
+						// makes it, which Enter presses when no choice is highlighted
+						...newChoiceItem(picking.field, state?.query ?? ""),
 					]
 				: choiceItems(
 						picking.field,
@@ -263,6 +275,9 @@ export const PropertyPickers = <K extends string, M>(
 					)
 	const triggerId = h.id("picker")
 	const open = adding || picking !== undefined
+	// a menu with nothing to offer and nothing typed says why, where its row has words for that
+	const nothing =
+		items.length === 0 && (state?.query ?? "").trim() === "" ? picking?.nothing : undefined
 
 	return Menu(h, {
 		key: "pickers-menu",
@@ -392,12 +407,18 @@ export const PropertyPickers = <K extends string, M>(
 											: `Change ${picking.field.label.toLowerCase()}…`,
 									items: items.map((item) => ({
 										...item,
-										glyph: picking?.field.options?.find((o) => o.value === item.value)?.glyph,
+										glyph:
+											item.value === NONE
+												? picking === undefined
+													? undefined
+													: noneMark(picking)
+												: picking?.field.options?.find((o) => o.value === item.value)?.glyph,
 									})),
 									none: NONE,
 									multi: picking?.values !== undefined,
 									empty: "No matches",
 								}),
+								nothing !== undefined && h.p.attrs(sx(styles.nothing)).children(nothing),
 							),
 					),
 			)
