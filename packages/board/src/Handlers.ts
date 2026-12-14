@@ -471,6 +471,8 @@ export const handlers = (
 			change("DocPurge", headers, (actor) => board.docs.purge(id, actor, key)),
 		DocDiscard: ({ id, key }, { headers }) =>
 			change("DocDiscard", headers, (actor) => board.docs.discard(id, actor, key)),
+		TableDiscard: ({ id, key }, { headers }) =>
+			change("TableDiscard", headers, (actor) => board.tables.discard(id, actor, key)),
 
 		BackupTake: (_, { headers }) =>
 			read("BackupTake", headers, (actor) => {
