@@ -57,6 +57,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	/** someone changed this design: the workspace says so, not what */
 	Nudged: {},
 	Reread: {},
+	/** the random part of the ids this page makes, picked once as it starts: see `PickMint` */
+	PickedMint: { mint: Schema.String },
 	/** it was said; nothing follows */
 	Pointed: {},
 	/** where someone else on this design points now; `at` is whatever their page sent */
