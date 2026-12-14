@@ -165,6 +165,8 @@ export const FlowHead = <M>(
 	h: Html.H<M>,
 	options: {
 		readonly icon: FrameIconName
+		/** in the tile's place: whose step it is, as a bot's face */
+		readonly face?: View.Content<M> | undefined
 		readonly start?: boolean
 		/** what kind it is, in parts said in order with a dot between: "Step 2", "Bot" */
 		readonly kind: string | ReadonlyArray<string>
@@ -173,7 +175,7 @@ export const FlowHead = <M>(
 	},
 ): View.Content<M> =>
 	h.div.attrs(sx(flow.head)).children(
-		FlowTile(h, options.icon, options.start === true),
+		options.face ?? FlowTile(h, options.icon, options.start === true),
 		h.div.attrs(sx(flow.words)).children(
 			h.span.attrs(sx(flow.kind)).children(
 				// each part its own words, so "Bot" reads as itself; every child keyed

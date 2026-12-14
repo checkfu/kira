@@ -1,4 +1,5 @@
 import { flow, FlowHead, stepIcon, triggerIcon } from "./AutomationFlow.ts"
+import { BotFace } from "./bots/Face.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import * as stylex from "@stylexjs/stylex"
 import { firstRunsAs, runsAsChoices } from "./RunsAs.ts"
@@ -1835,6 +1836,18 @@ export const AutomationPage = Html.component({
 																			.children(
 																				FlowHead(h, {
 																					icon: stepIcon(step.kind),
+																					// a bot's step is its bot's: its face, as the bot's own pages show it
+																					face:
+																						step.kind === "agent"
+																							? BotFace(h, {
+																									bot: hosted.find(
+																										(bot) => bot.id === latest.definition.bot,
+																									) ?? {
+																										id: latest.definition.bot,
+																										emoji: "",
+																									},
+																								})
+																							: undefined,
 																					// its number and kind, and the way it is reached when off the main path.
 																					// The kind is not said twice. SEEN: a step named "bot" read "bot bot"
 																					kind: [
