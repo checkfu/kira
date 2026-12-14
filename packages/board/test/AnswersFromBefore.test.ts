@@ -16,7 +16,13 @@ import { Issue } from "../src/Issues.ts"
 import { ViewChosen } from "../src/Views.ts"
 import { Message } from "../src/Messages.ts"
 import { CanvasEdited, CanvasVersion, LayerTold } from "../src/Designs.ts"
-import { AutomationRun, conditionsOf, Definition, startsOn } from "../src/Automations.ts"
+import {
+	Automation,
+	AutomationRun,
+	conditionsOf,
+	Definition,
+	startsOn,
+} from "../src/Automations.ts"
 import { Inbox, InboxNotice } from "../src/Notices.ts"
 import { PullRequest } from "../src/PullRequests.ts"
 import { WhiteboardRead } from "../src/Whiteboards.ts"
@@ -161,6 +167,15 @@ describe("an answer from the version before", () => {
 		const { fonts } = CanvasEdited.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ fonts }))
 		assert.deepStrictEqual(read({}), { fonts: [] })
+	})
+
+	it("reads an automation from before it said where it stands, to be worked out the same way", () => {
+		const { standing } = Automation.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ standing }))
+		assert.deepStrictEqual(read({}), { standing: null })
+		assert.deepStrictEqual(read({ standing: { _tag: "On", version: 2 } }), {
+			standing: { _tag: "On", version: 2 },
+		})
 	})
 
 	it("reads an automation from before its runs and triggers", () => {
