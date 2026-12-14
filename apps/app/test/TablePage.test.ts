@@ -125,6 +125,53 @@ describe("a table's page", () => {
 		)
 	})
 
+	// SEEN: Enter in a table's name left focus on the page, so the next keys went nowhere
+	it("Enter in its name goes on to the first row's first cell, each time", async () => {
+		const { layer } = launch()
+		const first = HtmlLocator.role("rowheader", { name: /Write the post/u })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const title = HtmlLocator.role("textbox", { name: "Title" })
+			yield* page.expect(first).toExist()
+			yield* page.keydown(title, "Enter")
+			yield* page.expect(first).toBeFocused()
+			// the same row asked for a second time is still an ask
+			yield* page.focus(title)
+			yield* page.keydown(title, "Enter")
+			yield* page.expect(first).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("Enter in the name of a table with no rows makes its first row", async () => {
+		const { board, layer } = asMade()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const title = HtmlLocator.role("textbox", { name: "Title" })
+			yield* page.expect(title).toExist()
+			yield* page.keydown(title, "Enter")
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.tables.rows("t1", { take: 10 }).rows.length, 1)
+	})
+
+	// SEEN: on the last row "Acme", Enter, "Birch", Enter ended as one row, "Birch": Enter saved and
+	// stayed, and the next word replaced the first without a sign
+	it("Enter on the last row's name saves it and makes the next row, so a list is typed down", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("rowheader", { name: /Write the post/u }))
+			yield* page.press("Enter")
+			const editor = HtmlLocator.role("textbox", { name: /Name/u })
+			yield* page.type(editor, "Write the notes")
+			yield* page.submit(editor)
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const rows = board.tables.rows("t1", { take: 10 }).rows
+		assert.strictEqual(rows.length, 2)
+		assert.isTrue(rows.some((row) => row.cells["f_name"] === "Write the notes"))
+	})
+
 	// SEEN: every New table pressed and left stayed in the sidebar as "Untitled table"
 	it("removes a table its maker left as it was made, on the way out", async () => {
 		const { board, layer } = asMade()
