@@ -251,3 +251,42 @@ describe("a description two people have open", () => {
 		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
 	})
 })
+
+describe("marks typed in a description with Mod+B, Mod+I and Mod+K", () => {
+	// SEEN by a tester: Cmd+B and Cmd+I did nothing in the description, which is plain text while
+	// the caret is in it; " beta" made italic came back plain
+	it("wrap the selection, a space in front of it left outside, and the description keeps them", async () => {
+		const { board, layer } = made("alpha beta gamma")
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(read)
+			yield* TestHost.settle
+			// " beta" selected, its space in front
+			yield* page.keydown(field, "i", { meta: true, selectionStart: 5, selectionEnd: 10 })
+			yield* TestHost.settle
+			yield* page.expect(field).toHaveValue("alpha _beta_ gamma")
+			yield* page.keydown(field, "b", { ctrl: true, selectionStart: 0, selectionEnd: 5 })
+			yield* TestHost.settle
+			yield* page.expect(field).toHaveValue("**alpha** _beta_ gamma")
+			yield* page.blur(field)
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.deepStrictEqual(writesOf(board), ["**alpha** _beta_ gamma"])
+			// drawn once left: the words marked, no stars
+			yield* page.expect(Locator.tag("em")).toHaveText("beta")
+			yield* page.expect(Locator.tag("strong")).toHaveText("alpha")
+		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
+	})
+
+	it("make a link of the selection with Mod+K", async () => {
+		const { layer } = made("see the spec")
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(read)
+			yield* TestHost.settle
+			yield* page.keydown(field, "k", { meta: true, selectionStart: 4, selectionEnd: 12 })
+			yield* TestHost.settle
+			yield* page.expect(field).toHaveValue("see [the spec]()")
+		}).pipe(Effect.scoped, Effect.provide(services(layer)), Effect.runPromise)
+	})
+})
