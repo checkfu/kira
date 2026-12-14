@@ -153,3 +153,52 @@ describe("a table's archived rows", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
+
+describe("the rows picked in a table", () => {
+	it("are let go once Archive or Restore runs: the bar goes, so a second click hits nothing", async () => {
+		const { board, layer } = launch()
+		board.tables.editRow("r2", "archived", false, true, person(BEA, 8), "k-a2")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("Book the room")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Show archived rows" }))
+			yield* TestHost.settle
+			yield* page.click(pick("Record the demo"))
+			yield* page.click(Locator.inside(bar, HtmlLocator.role("button", { name: "Restore" })))
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r2")?.archived, false)
+			// restored and among the live rows, it is not picked: no bar offers Archive in Restore's place
+			yield* page.expect(bar).toBeAbsent()
+			yield* page.expect(pick("Record the demo")).toBeChecked(false)
+			yield* page.click(pick("Book the room"))
+			yield* page.click(Locator.inside(bar, HtmlLocator.role("button", { name: "Archive" })))
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r3")?.archived, true)
+			yield* page.expect(bar).toBeAbsent()
+			yield* page.expect(pick("Book the room")).toBeChecked(false)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("are let go when archived rows are shown or hidden", async () => {
+		const { board, layer } = launch()
+		board.tables.editRow("r2", "archived", false, true, person(BEA, 8), "k-a2")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("Book the room")).toExist()
+			yield* page.click(pick("Book the room"))
+			yield* page.expect(bar).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Show archived rows" }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Record the demo")).toExist()
+			yield* page.expect(bar).toBeAbsent()
+			yield* page.click(pick("Record the demo"))
+			yield* page.expect(bar).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Hide archived rows" }))
+			yield* TestHost.settle
+			yield* page.expect(bar).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

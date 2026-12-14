@@ -1224,6 +1224,8 @@ export const TablePage = Html.component({
 									title: { label: title?.name ?? "Row", editable: title !== undefined },
 									// rows are picked by their numbers, for the bar's Archive (or Delete)
 									selectable: !table.archived,
+									// showing or hiding the archived rows starts with nothing picked
+									selectionScope: model.rowsShown,
 									...(table.archived
 										? {}
 										: {
