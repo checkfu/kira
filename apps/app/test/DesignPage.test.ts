@@ -212,6 +212,13 @@ const KEY_CODES = new Map([
 	["f2", "F2"],
 ])
 
+/** A tool's button in the floating bar of tools, by its name. */
+const toolInBar = (name: string) =>
+	Locator.inside(
+		HtmlLocator.role("toolbar", { name: "Tools" }),
+		HtmlLocator.role("button", { name }),
+	)
+
 const layerRow = (name: string) =>
 	HtmlLocator.role("button", { name: new RegExp(`^${name}`) }).pipe(
 		Locator.inside(HtmlLocator.role("region", { name: "Layers" })),
@@ -294,6 +301,20 @@ describe("a design file's page", () => {
 			yield* page.expect(tool("Pen")).toHaveAttribute("aria-pressed", "false")
 			// one bar of tools on the page: none left in the header
 			yield* page.expect(HtmlLocator.role("toolbar", { name: "Tools" })).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// Select's tooltip says V: the key does what the button does
+	it("puts the pen away with V, as Select does", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.press("p")
+			yield* page.expect(Locator.text("Click to start a path.")).toExist()
+			yield* page.press("v")
+			yield* page.expect(Locator.text("Click to start a path.")).toBeAbsent()
+			yield* page.expect(toolInBar("Select")).toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(toolInBar("Pen")).toHaveAttribute("aria-pressed", "false")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -2229,6 +2250,25 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Sign in card" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(read(board).find((each) => each.id === "card")?.name, "Sign in card")
+	})
+
+	// a browser says a field's change as the field leaves the page, so after Escape closed it
+	it("keeps a layer's name when Escape gives up what was typed in its row", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.keydown(HtmlLocator.role("button", { name: "Card" }), "F2")
+			// the field as it was, before Escape takes it off the page
+			const field = page.root.get(HtmlLocator.label("Layer name"))
+			assert(field._tag === "Element")
+			const { handlers, dispatch } = field
+			yield* page.keydown(HtmlLocator.label("Layer name"), "Escape")
+			yield* page.expect(HtmlLocator.label("Layer name")).toBeAbsent()
+			dispatch?.("change", handlers["change"], { value: "abc" })
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "Card" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(read(board).find((each) => each.id === "card")?.name, "Card")
 	})
 
 	it("shows the comments on its layers, and opens a comment's layer", async () => {
