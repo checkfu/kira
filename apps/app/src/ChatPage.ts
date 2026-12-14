@@ -1113,9 +1113,12 @@ export const ChatPage = Html.component({
 		},
 	})
 	.pipe(
-		Component.provide(EditChannel.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))),
-		Component.provide(AddChannelMember.layer),
-		Component.provide(LeaveChannel.layer),
+		// each of these names its write with a fresh key
+		Component.provide(
+			Layer.mergeAll(EditChannel.layer, AddChannelMember.layer, LeaveChannel.layer).pipe(
+				Layer.provide(SecureRandom.layerWebCrypto),
+			),
+		),
 		Component.provide(SeeThread.layer),
 		Component.provide(MuteChannel.layer),
 		Component.provide(SeeReplies.layer),
