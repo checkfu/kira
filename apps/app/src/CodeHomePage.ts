@@ -429,7 +429,13 @@ export const CodeAfter = Html.component({
 					id: session.id,
 					title: session.title,
 					path: codeSessionHref(session.id),
-					asked: askedFirst(session.prompt),
+					// one that finished, or that its person ended, is carried on with what comes next,
+					// which only its person knows; any other end (it failed, ran out of time or budget,
+					// was refused, never started) left the work undone, so it is asked again
+					asked:
+						session.endedWhy === "finished" || session.endedWhy === "stopped"
+							? ""
+							: askedFirst(session.prompt),
 					model: session.model,
 					preface: carryOnPreface({
 						id: session.id,
