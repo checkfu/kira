@@ -112,16 +112,32 @@ export const ON_AN_ISSUE: ReadonlyArray<KeymapEntry> = [
 ]
 
 const styles = stylex.create({
-	// on the title's line
+	// one grid for the whole sheet, so every part's keys share one column and every name starts at one x;
+	// its inline padding puts it on the title's line
 	body: {
-		display: "flex",
-		flexDirection: "column",
-		gap: space.lg,
+		display: "grid",
+		gridTemplateColumns: "max-content 1fr",
+		columnGap: space.lg,
+		rowGap: space.lg,
 		paddingBlock: "12px 24px",
 		paddingInline: 24,
 	},
-	part: { display: "flex", flexDirection: "column", gap: space.sm },
-	heading: { margin: 0, fontSize: text.base, fontWeight: 500, color: color.fg },
+	// a part spans both columns and takes them from the sheet
+	part: {
+		display: "grid",
+		gridColumn: "1 / -1",
+		gridTemplateColumns: "subgrid",
+		rowGap: space.sm,
+	},
+	heading: {
+		gridColumn: "1 / -1",
+		margin: 0,
+		fontSize: text.base,
+		fontWeight: 500,
+		color: color.fg,
+	},
+	// the legend takes its columns from the part, so its keys line up with every other part's
+	legend: { gridColumn: "1 / -1", gridTemplateColumns: "subgrid" },
 })
 
 const KeysSheetMessage = UiSchema.TaggedEnum({
@@ -156,7 +172,7 @@ export const KeysSheet = Html.component({
 						.attrs(sx(styles.part))
 						.children(
 							h.h3.attrs(sx(styles.heading)).children(heading),
-							KeymapLegend(h, entries, heading),
+							KeymapLegend(h, entries, heading, styles.legend),
 						),
 				),
 			),

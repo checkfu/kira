@@ -4,7 +4,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Stream } from "effect"
 import type { FieldShortcut, Item, Property } from "./domain/Record.ts"
 import { Kbd } from "./Kbd.ts"
-import { sx } from "./Sx.ts"
+import { sx, type Style } from "./Sx.ts"
 import { showToast, type ToastInput } from "./Toast.ts"
 import { color, font, space } from "./tokens.stylex.ts"
 import type { Edit } from "./Property.ts"
@@ -199,7 +199,7 @@ const styles = stylex.create({
 	keymap: {
 		// a touch-only screen has no keys to press, so the legend would be noise there
 		display: { default: "grid", "@media (hover: none) and (pointer: coarse)": "none" },
-		// the keys' column is wide enough for the widest usual keys, so legends set one under another line up
+		// the keys' column is wide enough for the usual keys; it is sized to this legend's own rows
 		gridTemplateColumns: "minmax(7rem, max-content) 1fr",
 		alignItems: "center",
 		columnGap: space.lg,
@@ -213,9 +213,17 @@ const styles = stylex.create({
 	does: { margin: 0, color: color.fg },
 })
 
-/** A keymap as a two-column list: keys, then what they do. */
-export const KeymapLegend = <M>(h: Html.H<M>, entries: ReadonlyArray<KeymapEntry>, label = "Keyboard shortcuts") =>
-	h.dl.attrs({ "aria-label": label, ...sx(styles.keymap) }).children(
+/**
+ * A keymap as a two-column list: keys, then what they do. A sheet of several legends passes a style
+ * that takes its columns from the sheet's grid, so every legend's keys share one column.
+ */
+export const KeymapLegend = <M>(
+	h: Html.H<M>,
+	entries: ReadonlyArray<KeymapEntry>,
+	label = "Keyboard shortcuts",
+	style?: Style,
+) =>
+	h.dl.attrs({ "aria-label": label, ...sx(styles.keymap, style) }).children(
 		...entries.flatMap((entry) => [
 			h.dt
 				.key(`k:${entry.does}`)
