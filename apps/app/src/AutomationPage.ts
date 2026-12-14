@@ -71,6 +71,7 @@ import {
 	Writing,
 } from "./AutomationForm.ts"
 import { PlainWordsDraft } from "./PlainWordsDraft.ts"
+import { discardedUndo, Kept, KEPT } from "./UnsavedText.ts"
 import {
 	inWords,
 	STEP_WORDS,
@@ -455,6 +456,8 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ClickedAsForm: {},
 	ClickedSave: {},
 	ClosedEditor: {},
+	/** Undo, after the editor's Discard: the draft it let go is open again, as it was */
+	UndidDiscard: {},
 	Done: { error: Schema.NullOr(Schema.String) },
 	Saved: { error: Schema.NullOr(Schema.String) },
 	TypedTitle: { title: Schema.String },
@@ -743,6 +746,17 @@ export const AutomationPage = Html.component({
 		changed: Schema.Boolean,
 		/** a move away held while the open draft holds changes, until the person says to leave or stay */
 		leaving: Schema.NullOr(Router.Attempt),
+		/**
+		 * A changed draft the editor's Discard let go, and the version it started from, for Undo:
+		 * until another draft is opened or saved
+		 */
+		letGo: Schema.Union([
+			Kept,
+			Schema.TaggedStruct("Discarded", {
+				draft: Schema.Union([Building, Writing]),
+				from: Schema.Int,
+			}),
+		]).pipe(Schema.withDecodingDefaultKey(Effect.succeed(KEPT))),
 		/** a webhook address just made, shown this once */
 		address: Schema.NullOr(Schema.String),
 		/** the run whose steps are shown, if one's are */
@@ -804,6 +818,7 @@ export const AutomationPage = Html.component({
 		picked: {},
 		testing: null,
 		draft: CLOSED,
+		letGo: KEPT,
 		changed: false,
 		leaving: null,
 		address: null,
@@ -1071,6 +1086,7 @@ export const AutomationPage = Html.component({
 					draft: { _tag: "Writing", text },
 					from,
 					changed: false,
+					letGo: KEPT,
 					asked: withoutFailure($.model.asked),
 				}).run(focusDefinition),
 			TypedDefinition: ({ text }) =>
@@ -1082,6 +1098,7 @@ export const AutomationPage = Html.component({
 					draft: { _tag: "Building", form },
 					from,
 					changed: false,
+					letGo: KEPT,
 					asked: withoutFailure($.model.asked),
 				}),
 			EditedForm: ({ edit }) =>
@@ -1094,8 +1111,31 @@ export const AutomationPage = Html.component({
 					: $.model,
 			ClickedAsText: () => turn("Building"),
 			ClickedAsForm: () => turn("Writing"),
-			ClosedEditor: () =>
-				$.evolve({ draft: CLOSED, changed: false, asked: withoutFailure($.model.asked) }),
+			// a changed draft is let go by Discard, and Undo opens it again. SEEN: Cancel dropped every
+			// change with one press and nothing brought them back
+			ClosedEditor: () => {
+				const draft = $.model.draft
+				return $.evolve({
+					draft: CLOSED,
+					changed: false,
+					asked: withoutFailure($.model.asked),
+					letGo:
+						$.model.changed && draft._tag !== "Closed"
+							? { _tag: "Discarded", draft, from: $.model.from }
+							: KEPT,
+				})
+			},
+			UndidDiscard: () => {
+				const letGo = $.model.letGo
+				return letGo._tag === "Discarded" && $.model.draft._tag === "Closed"
+					? $.evolve({
+							draft: letGo.draft,
+							from: letGo.from,
+							changed: true,
+							letGo: KEPT,
+						}).run(...(letGo.draft._tag === "Writing" ? [focusDefinition] : []))
+					: $.model
+			},
 			ClickedSave: () => {
 				if (detail === undefined || $.model.draft._tag === "Closed" || isBusy($.model.asked)) {
 					return $.model
@@ -1122,7 +1162,7 @@ export const AutomationPage = Html.component({
 			Done: ({ error }) => $.evolve({ asked: ended(error) }),
 			Saved: ({ error }) =>
 				error === null
-					? $.evolve({ asked: IDLE, draft: CLOSED, changed: false, picked: {} })
+					? $.evolve({ asked: IDLE, draft: CLOSED, changed: false, picked: {}, letGo: KEPT })
 					: $.evolve({ asked: ended(error) }),
 			TypedTitle: ({ title }) =>
 				detail === undefined
@@ -1596,6 +1636,13 @@ export const AutomationPage = Html.component({
 					model.asked._tag === "Said" &&
 						stillTrue(model.about, runs) &&
 						InlineNotice(h, { tone: "info", text: model.asked.text }),
+					// where the editor was, once its Discard let a changed draft go: Undo opens it again
+					mine &&
+						written._tag === "Closed" &&
+						model.letGo._tag === "Discarded" &&
+						h.div
+							.attrs(sx(styles.actions))
+							.children(discardedUndo(h, model.letGo, AutomationPageMessage.UndidDiscard())),
 					mine && written._tag === "Building"
 						? h.section
 								.attrs({ "aria-labelledby": "automation-builder", ...sx(styles.section) })
@@ -1621,7 +1668,7 @@ export const AutomationPage = Html.component({
 											.children("Edit as text"),
 										Button(h, { size: "sm", emphasis: "ghost" })
 											.on("click", AutomationPageMessage.ClosedEditor())
-											.children("Cancel"),
+											.children(model.changed ? "Discard" : "Cancel"),
 									),
 								)
 						: mine && written._tag === "Writing"
@@ -1650,7 +1697,7 @@ export const AutomationPage = Html.component({
 											.children("Edit in the builder"),
 										Button(h, { size: "sm", emphasis: "ghost" })
 											.on("click", AutomationPageMessage.ClosedEditor())
-											.children("Cancel"),
+											.children(model.changed ? "Discard" : "Cancel"),
 									),
 								)
 							: latest === undefined
