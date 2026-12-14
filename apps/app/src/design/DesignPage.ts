@@ -2,6 +2,8 @@ import {
 	anchors,
 	alsoOf,
 	holderFor,
+	NO_FRAME,
+	pageTakes,
 	homeFor,
 	AROUND,
 	centredOn,
@@ -860,9 +862,17 @@ const DesignPageMade = Html.component({
 				)
 				const frame = frameOf() ?? inView?.id
 				const page = shownPage()
-				return readFile($.queries)?.archived === true || (frame === undefined && page === undefined)
-					? $.model
-					: paste(frame === undefined ? { page: page?.id ?? "" } : { parent: frame }, html)
+				if (readFile($.queries)?.archived === true || (frame === undefined && page === undefined)) {
+					return $.model
+				}
+				if (frame !== undefined) {
+					return paste({ parent: frame }, html)
+				}
+				// no frame to take it: the page takes frames, and for anything else its person is
+				// told what to do, here, in their words
+				return pageTakes(html)
+					? paste({ page: page?.id ?? "" }, html)
+					: $.evolve({ error: NO_FRAME })
 			},
 			// at the size it is drawn at, whatever the zoom
 			ClickedExport: ({ as }) => {
