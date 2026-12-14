@@ -217,6 +217,15 @@ export const handlers = (
 				(refused) => Effect.sync(() => board.refusals.note(name, refused.tag, actor)),
 			),
 		)
+	/**
+	 * The key of a command that took one after pages were already sending it. A page from before
+	 * sends none: that one send is keyed by what it is and when it came, so it runs once, as it
+	 * did before, and no later send is mistaken for it.
+	 */
+	const keyOf = (name: Rpc, id: string, key: string | undefined) =>
+		key === undefined
+			? Effect.map(Clock.currentTimeMillis, (at) => `${name}:${id}:${at}`)
+			: Effect.succeed(key)
 	return Api.of({
 		// Read under the same guard as every other read: a database that can't answer is
 		// Unavailable, which the screen words and tries again, where a throw here failed the
@@ -613,11 +622,15 @@ export const handlers = (
 				board.channels.create(channel, actor, key, "private"),
 			),
 		ChannelMemberAdd: ({ id, person, key }, { headers }) =>
-			change("ChannelMemberAdd", headers, (actor) =>
-				board.channels.addMember(id, person, actor, key),
+			Effect.flatMap(keyOf("ChannelMemberAdd", id, key), (keyed) =>
+				change("ChannelMemberAdd", headers, (actor) =>
+					board.channels.addMember(id, person, actor, keyed),
+				),
 			),
 		ChannelLeave: ({ id, key }, { headers }) =>
-			change("ChannelLeave", headers, (actor) => board.channels.leave(id, actor, key)),
+			Effect.flatMap(keyOf("ChannelLeave", id, key), (keyed) =>
+				change("ChannelLeave", headers, (actor) => board.channels.leave(id, actor, keyed)),
+			),
 		Connections: ({ owner }, { headers }) =>
 			read("Connections", headers, () => board.connections.list(owner)),
 		ConnectionGet: ({ id }, { headers }) =>
