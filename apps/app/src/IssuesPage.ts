@@ -93,6 +93,7 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
+import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { onNarrow } from "./Narrow.ts"
 
 export const IssuesPageMessage = UiSchema.TaggedEnum({
@@ -370,7 +371,14 @@ const IssuesPageShown = Html.component({
 		ordering: $.props.view?.ordering ?? null,
 		narrow: false,
 	}),
-	subscriptions: () => [onNarrow((narrow) => IssuesPageMessage.ChangedWidth({ narrow }))],
+	subscriptions: ($) => [
+		onNarrow((narrow) => IssuesPageMessage.ChangedWidth({ narrow })),
+		// C starts a new issue in the list's own dialog, which marks the row it files; not where the
+		// list only stands behind another page (an issue, Settings), whose C is the shell's
+		...($.props.over === undefined
+			? [pageKeys([{ key: "c", message: IssuesPageMessage.ChangedComposer({ open: true }) }])]
+			: []),
+	],
 	update: ($, message) => {
 		const inProject = projectOf($.props.project)
 		const loaded = () => loadedIssues($.queries.issues)

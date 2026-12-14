@@ -31,6 +31,7 @@ import {
 } from "./NewIssue.ts"
 import type { Writing } from "./NewIssue.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
+import type { AppRoute } from "./routes.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
 // C, pressed anywhere outside a text field, starts a new issue over the page that is open, as the
@@ -60,6 +61,25 @@ const NewIssueKeyMessage = UiSchema.TaggedEnum({
 	LabelsPut: { key: Schema.String, reason: Schema.NullOr(Schema.String) },
 	Refused: { reason: Schema.String },
 })
+
+/**
+ * The pages that are an issue list: there the list's own New issue takes C, so the row it files
+ * is marked where it lands (IssuesPage `fresh`), as its button's is.
+ */
+export const LISTS_TAKE_C: ReadonlySet<(typeof AppRoute.Type)["_tag"]> = new Set([
+	"Issues",
+	"MyIssues",
+	"Triage",
+	"ProjectIssues",
+	"View",
+])
+
+/**
+ * Whether C, on a page, is the shell's: everywhere but the canvases, which keep their single keys,
+ * and the issue lists, whose own New issue takes it.
+ */
+export const shellTakesC = (page: (typeof AppRoute.Type)["_tag"]): boolean =>
+	page !== "Whiteboard" && page !== "Design" && !LISTS_TAKE_C.has(page)
 
 /** Listens for C and holds the issue being written. It shows only its dialog. */
 export const NewIssueKey = Html.component({

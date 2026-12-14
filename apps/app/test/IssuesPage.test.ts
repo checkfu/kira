@@ -8,6 +8,7 @@ import { TestClock } from "effect/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuesPage } from "../src/IssuesPage.ts"
+import { NewIssueKey, shellTakesC } from "../src/NewIssueKey.ts"
 import { chosenOf } from "../src/ListAddress.ts"
 import { AppRoute } from "../src/routes.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
@@ -71,6 +72,38 @@ const IssuesBoard = Html.component({
 									key: "page",
 									props: { project: null, list: "all", layout: "board" },
 								}),
+						}),
+				}),
+		}),
+})
+
+/** The issue list with the shell's C beside it, where the shell takes C on the issue list, as the app has it. */
+const IssuesWithC = Html.component({
+	name: "IssuesWithC",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								h.div.children(
+									LiveIssues(h, { key: "live" }),
+									shellTakesC("Issues") &&
+										NewIssueKey(h, { key: "new-issue-key", props: { project: null } }),
+									IssuesPage(h, {
+										key: "page",
+										props: { project: null, list: "all", layout: "list" },
+									}),
+								),
 						}),
 				}),
 		}),
@@ -178,6 +211,34 @@ describe("the issue list", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
 			yield* page.expect(Locator.text("Ship it")).toExist()
 			yield* TestClock.adjust("10 seconds")
+			yield* TestHost.settle
+			assert.notStrictEqual(
+				page.root.get(rowOf("Ship it")).attrs?.["class"],
+				page.root.get(rowOf("Already here")).attrs?.["class"],
+			)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	// SEEN in a browser: filed with C, the new row looked like every other: the shell's dialog filed
+	// it, and the list that marks what it files never heard
+	it("marks the row of an issue filed with C, as one filed from its button", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Already here" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(IssuesWithC, {})
+			yield* page.expect(Locator.text("Already here")).toExist()
+			yield* page.press("c", { code: "KeyC" })
+			yield* TestHost.settle
+			// the one dialog C opened
+			const opened = HtmlLocator.role("dialog")
+			yield* page.expect(opened).toHaveCount(1)
+			yield* page.type(Locator.inside(opened, HtmlLocator.label("Issue title")), "Ship it")
+			yield* page.click(
+				Locator.inside(opened, HtmlLocator.role("button", { name: "Create issue" })),
+			)
+			yield* page.expect(Locator.text("Ship it")).toExist()
+			yield* TestClock.adjust("3 seconds")
 			yield* TestHost.settle
 			assert.notStrictEqual(
 				page.root.get(rowOf("Ship it")).attrs?.["class"],
