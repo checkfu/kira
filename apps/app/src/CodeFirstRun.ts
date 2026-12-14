@@ -79,7 +79,11 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 					? h.span.attrs(sx(styles.done)).children(FrameIcon(h, "check", 14))
 					: h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children(String(number)),
 				h.div.children(
-					h.p.attrs(sx(styles.title, done && styles.titleDone)).children(title),
+					// done, the first step says what stands, a fact with nothing to strike through; the
+					// others are instructions, struck once done
+					h.p
+						.attrs(sx(styles.title, done && key !== "where" && styles.titleDone))
+						.children(title),
 					!done &&
 						detail !== null &&
 						h.p
@@ -105,9 +109,9 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 					1,
 					run.host || run.machine,
 					run.host
-						? "Connect the agent service"
+						? "The agent service is connected"
 						: run.machine
-							? "Connect a machine of your own"
+							? "A machine of your own is connected"
 							: "Connect a machine of your own, or set up the agent service",
 					null,
 				),

@@ -240,7 +240,11 @@ describe("Code's home", () => {
 		// a project with none: what is sent is said, and nothing of pushing
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(InProject, {})
-			yield* page.expect(note).toHaveText(/sent to the agent service.*of its issues\.$/u)
+			yield* page
+				.expect(note)
+				.toHaveText(
+					/sent to the agent service.*of its issues\. Each session spends model time on this workspace's key\.$/u,
+				)
 		}).pipe(Effect.scoped, Effect.provide([seeded(null).layer, door]), Effect.runPromise)
 	})
 
@@ -396,7 +400,10 @@ describe("Code's home", () => {
 		// no host, and a machine of the person's own: somewhere to run one, so that step is done
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
-			yield* page.expect(steps("Connect a machine of your own: done")).toExist()
+			// done, it says what stands: a fact, not the instruction it was
+			yield* page
+				.expect(steps("A machine of your own is connected: done"))
+				.toHaveText(/^A machine of your own is connected$/u)
 			yield* page.expect(HtmlLocator.role("textbox", { name: "Start a session" })).toExist()
 			yield* page.expect(Locator.text("CHECKFU_URL")).toBeAbsent()
 		}).pipe(
@@ -418,7 +425,9 @@ describe("Code's home", () => {
 		// a host, and a project with its repository: both ticked
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
-			yield* page.expect(steps("Connect the agent service: done")).toExist()
+			yield* page
+				.expect(steps("The agent service is connected: done"))
+				.toHaveText(/^The agent service is connected$/u)
 			yield* page.expect(steps("Give a project its repository: Launch has one: done")).toExist()
 		}).pipe(
 			Effect.scoped,
