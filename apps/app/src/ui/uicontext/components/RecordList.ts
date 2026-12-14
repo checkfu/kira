@@ -30,7 +30,7 @@ import { color, corner, density, font, icon, motion, space, stroke, weight } fro
 import { collectionTouch, listRows } from "./collection.stylex.ts"
 import { CellHint, cellHintHost, cellHintId } from "./CellHint.ts"
 import { RestoreCollectionFocus } from "./CollectionFocus.ts"
-import { pageKeys } from "./PageKeys.ts"
+import { focusOpened, pageKeys } from "./PageKeys.ts"
 import { Peek } from "./Peek.ts"
 import { SelectionBar } from "./SelectionBar.ts"
 import { ChoicePicker, type ChoicePickerItem, choicePickerStyle, digitPick, NEW_CHOICE, newChoiceItem } from "./ChoicePicker.ts"
@@ -295,6 +295,8 @@ const pickerItems = (property: Property, value: Value, bulk: number, noLabel: st
 
 const Cell = /* @__PURE__ */ Html.ref("RecordList.cell", "div")
 const Editor = /* @__PURE__ */ Html.ref("RecordList.editor", "input")
+/** The search of a menu editor: a field's key (S for status) focuses it as it opens (`focusOpened`). */
+const EditorSearch = /* @__PURE__ */ Html.ref("RecordList.editorSearch", "input")
 const cellRef = (item: string, key: string) => Cell.at(`${item}\u0001${key}`)
 
 /** A row dragged by pointer, within its group: picked up, dropped before another (or last), or put back. */
@@ -1214,13 +1216,16 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					const next = shownValue(model, props, item, key) !== true
 					return commitMany(key, rows, () => next, false)
 				}
-				case "menu":
-					return $.evolve({
+				case "menu": {
+					const opened = $.evolve({
 						focus: shortcut ? effectiveFocus(layout, model.focus) : { item: itemId, key },
 						editing: { item: itemId, key },
 						targets,
 						query: "",
 					})
+					// opened by its key, the search has focus in this same turn: the letters typed next find a choice
+					return shortcut ? opened.run(focusOpened(EditorSearch)) : opened
+				}
 				case "input":
 					// an input lives in its cell: a field the row doesn't show can't be typed into here
 					return layout.cells.includes(key)
@@ -2218,6 +2223,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 													.attrs(sx(motionStyles.popup, choicePickerStyle.popup))
 													.children(
 														...ChoicePicker(h, menu, {
+															field: EditorSearch,
 															label: editingProperty?.label ?? t(h, "recordList.filter"),
 															placeholder:
 																editingProperty === undefined ? "" : (bulk > 1 ? t(h, "recordList.labelForFormatcount", { label: editingProperty.label, formatCount: (props.noun === undefined ? countLabel(h, bulk, "record") : `${bulk} ${props.noun.other}`) }) : t(h, "recordList.changeLabel", { label: editingProperty.label.toLowerCase() })),

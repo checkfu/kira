@@ -1,5 +1,5 @@
-import type { Subscription } from "effect/ui"
-import { HtmlSubscription } from "effect/ui/html"
+import { Component, type Renderer, type Subscription } from "effect/ui"
+import { HtmlCommand, HtmlSubscription } from "effect/ui/html"
 
 // Page keys: the single-key shortcuts an app answers from anywhere (c for compose, j and k to move,
 // g then i to go to the inbox). Every template and kit piece registers them here, on the kit's
@@ -96,6 +96,19 @@ export const takesPageKey = (event: KeyboardEvent): boolean => {
 	const document = target?.ownerDocument ?? globalThis.document
 	return ![...document.querySelectorAll(modal)].some((open) => !leaving(open) && open.checkVisibility())
 }
+
+/**
+ * What the update that opens a field by a key also runs, so the field has focus in that same turn:
+ * a dialog's first field (C's New issue title, Search's field), a picker's search (S on an issue).
+ * The kit's dialog and menu move focus in themselves a frame or more later, and a fast typist's
+ * next letters would land on the page in between, where they are its keys (C again, a list's j, k,
+ * x) or nothing, and the field loses its first letters. This focuses at the commit of the opening
+ * update, which runs in the key's own turn, so the very next key reaches the field. The field is
+ * named once with `Html.ref` and put on it with `.ref(field)`; its owner runs
+ * `$.evolve(…).run(focusOpened(field))` only as it opens, not while it is open already.
+ */
+export const focusOpened = <N extends HTMLElement>(field: Renderer.Ref<N>) =>
+	HtmlCommand.focus(field, () => Component.noop)
 
 /**
  * The page's single-key shortcuts and key sequences, as the kit's `keySequences` Subscription. A row
