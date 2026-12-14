@@ -166,6 +166,11 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	 * grid): each one puts focus on that row's first cell, though its row is already there.
 	 */
 	focusAsks: Schema.optional(Schema.Int),
+	/**
+	 * what the rows picked belong to, such as which rows the page shows: when it changes, nothing
+	 * is picked. Unset, the picking only ends by hand or when an action runs on it
+	 */
+	selectionScope: Schema.optional(Schema.String),
 	/** each row gets an open button, and Enter on a read-only title opens it */
 	openable: Schema.optional(Schema.Boolean),
 	/**
@@ -1734,7 +1739,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 	onPropsChange: (props, previous) =>
 		props.focusRecord !== undefined && (props.focusAsks ?? 0) !== (previous.focusAsks ?? 0)
 			? DataGridMessage.AskedFocus({ item: props.focusRecord })
-			: undefined,
+			: props.selectionScope !== previous.selectionScope
+				? DataGridMessage.ClickedClearSelection()
+				: undefined,
 	subscriptions: ($) => [
 		DataGridAgent($),
 		RefusalToasts(untoasted($.model.pending, $.props.records, $.props.outcomes, $.model.toasted), (requests) =>
@@ -2284,7 +2291,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						const deletes = (props.actions ?? []).find((a) => a.key === "Delete")
 						const picked = deletes === undefined ? [] : actionTargets(deletes, visibleSelection(model, layout))
 						if (deletes !== undefined && picked.length > 0) {
-							return $.emit(DataGridEvents.RequestedAction({ action: deletes.id, items: picked }))
+							// the action ends the picking, as the bar's button does
+							return changeSelection([], null).emit(DataGridEvents.RequestedAction({ action: deletes.id, items: picked }))
 						}
 						const range = rangeOf(model, layout)
 						if (range !== null && !range.single) return clearRange(range)
@@ -2322,7 +2330,8 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			ClickedAction: ({ action }) => {
 				const asked = (props.actions ?? []).find((a) => a.id === action)
 				const items = asked === undefined ? [] : actionTargets(asked, visibleSelection(model, layout))
-				return items.length === 0 ? $.model : $.emit(DataGridEvents.RequestedAction({ action, items }))
+				// the action ends the picking: the bar goes, so a second click on its place runs nothing
+				return items.length === 0 ? $.model : changeSelection([], null).emit(DataGridEvents.RequestedAction({ action, items }))
 			},
 			ActivatedRow: ({ item }) =>
 				layout.byId.has(item) && props.openable === true ? $.emit(DataGridEvents.RequestedOpen({ item })) : $.model,
