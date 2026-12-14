@@ -1,0 +1,174 @@
+import { readdirSync, readFileSync } from "node:fs"
+import { Refused } from "@kira/board/Refused"
+import { person } from "@kira/board/Values"
+import { Effect, Layer, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { ChatPage } from "../src/ChatPage.ts"
+import { DocsPage } from "../src/DocsPage.ts"
+import { Channels, Docs, RowsOf, Thread, ThreadsMine } from "../src/Kira.ts"
+import { NowProvider } from "../src/Now.ts"
+import { TablePage } from "../src/TablePage.ts"
+import { ThreadPanel } from "../src/ThreadPanel.ts"
+import { ThreadsPage } from "../src/ThreadsPage.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { withOutside } from "./outside.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// A read that failed is not "nothing here", and not a blank page: the place says it could not be
+// loaded, with Try again. One rule (`failedRead`, `emptyWords`) asked by every place before its
+// own empty words; here each place is drawn on a real board in memory whose one read fails.
+
+/** A read that fails, as with the workspace away. */
+const down = () => Effect.fail(new Refused({ tag: "Unavailable", message: "Not now." }))
+
+/** A page as the shell draws it: under the words, the clock and the toasts. */
+const staged = <P>(name: string, page: (h: Html.H<typeof StageMessage.Type>) => P) =>
+	Html.component({
+		name,
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					NowProvider(h, {
+						key: "now",
+						view: () => ToastProvider(h, { props: {}, view: () => page(h) }),
+					}),
+			}),
+	})
+
+const TheThreads = staged("TheThreads", (h) => ThreadsPage(h, { key: "page", props: {} }))
+const TheDocs = staged("TheDocs", (h) => DocsPage(h, { key: "page", props: { kind: "doc" } }))
+const TheChat = staged("TheChat", (h) => ChatPage(h, { key: "page", props: { id: null } }))
+const TheChannel = staged("TheChannel", (h) =>
+	ThreadPanel(h, { key: "panel", props: { homeType: "channel", home: "c1", archived: false } }),
+)
+const TheTable = staged("TheTable", (h) =>
+	TablePage(h, { key: "page", props: { id: "t1", layout: null } }),
+)
+
+const seeded = () =>
+	world((board) => {
+		board.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "k1")
+		board.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "k-t1")
+	})
+
+describe("a read that failed", () => {
+	const places = [
+		["your threads", TheThreads, ThreadsMine.toLayer(Effect.succeed(down)), "No threads yet"],
+		["the docs", TheDocs, Docs.toLayer(Effect.succeed(down)), "No docs yet"],
+		["the channels", TheChat, Channels.toLayer(Effect.succeed(down)), "No channels yet"],
+		[
+			"the messages",
+			TheChannel,
+			Thread.toLayer(Effect.succeed(down)),
+			"Nobody has written here yet.",
+		],
+		["the rows", TheTable, RowsOf.toLayer(Effect.succeed(down)), "No rows yet"],
+	] as const
+
+	for (const [what, Stage, failing, emptyWords] of places) {
+		it(`says it couldn't load ${what}, and not that there are none`, async () => {
+			const { layer } = seeded()
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Stage, {})
+				yield* TestHost.settle
+				yield* page.expect(Locator.text(`Couldn't load ${what}`)).toExist()
+				yield* page.expect(Locator.text(emptyWords)).toHaveCount(0)
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(withOutside(layer), failing)),
+				Effect.runPromise,
+			)
+		})
+	}
+
+	it("says the place's own empty words when the read gave nothing", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheThreads, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("No threads yet")).toExist()
+			yield* page.expect(Locator.text("Couldn't load your threads")).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
+
+// The rule as a check: a screen of ours that draws an empty state, or hands empty words to a
+// list, asks about a failed read in the same file. A screen with no read of its own is named
+// here with why.
+
+const ROOT = new URL("../src/", import.meta.url)
+
+/** Screens that say something is not here without reading anything. */
+const NO_READ = new Map<string, string>([
+	["NoSuchPage.ts", "an address that leads nowhere: nothing is read"],
+	["NotLoaded.ts", "the could-not-load state itself"],
+])
+
+/** Every TypeScript file under src that is ours (not the vendored kit), as a path from it. */
+const files = (dir = ""): ReadonlyArray<string> =>
+	readdirSync(new URL(dir, ROOT), { withFileTypes: true }).flatMap((entry) =>
+		entry.isDirectory()
+			? entry.name === "uicontext"
+				? []
+				: files(`${dir}${entry.name}/`)
+			: entry.name.endsWith(".ts")
+				? [`${dir}${entry.name}`]
+				: [],
+	)
+
+/** The lines of a file that are code, not comment. */
+const code = (text: string) =>
+	text
+		.split("\n")
+		.filter((line) => !/^\s*(?:\/\/|\*|\/\*)/u.test(line))
+		.join("\n")
+
+/** Whether the code says something is not here: an empty state drawn, or empty words handed on. */
+const saysEmpty = (text: string) =>
+	/\bEmptyState\(|\bempty:\s*(?:\{\s*title:|emptyWords\()/u.test(text)
+
+/** Whether the code asks about a failed read before it does. */
+const asksFailed = (text: string) =>
+	/\b(?:failedRead|emptyWords|readFailed|nothingRead|NotLoaded|isFailure)\(/u.test(text)
+
+describe("a screen that says nothing is here", () => {
+	it("is found by the check, on the shapes it is written in", () => {
+		assert.isTrue(saysEmpty('EmptyState(h, { title: "No threads yet" })'))
+		assert.isTrue(saysEmpty('empty: { title: "No rows yet" },'))
+		assert.isTrue(saysEmpty('empty: emptyWords(h.queries.rows, "the rows", {'))
+		assert.isFalse(saysEmpty("const empty = rows.length === 0"))
+		// a style named empty is not words
+		assert.isFalse(saysEmpty("empty: { margin: 0, padding: 8 },"))
+		assert.isTrue(asksFailed('failedRead(h, "your threads", h.queries.threads),'))
+		assert.isFalse(asksFailed("loaded && threads.length === 0"))
+	})
+
+	it("asks first whether its read failed", () => {
+		const saying = files().filter((path) =>
+			saysEmpty(code(readFileSync(new URL(path, ROOT), "utf8"))),
+		)
+		// the check sees the screens it is for
+		for (const known of ["ThreadsPage.ts", "DocsPage.ts", "ChatPage.ts", "TablePage.ts"]) {
+			assert.include(saying, known)
+		}
+		assert.deepStrictEqual(
+			saying.filter(
+				(path) =>
+					!NO_READ.has(path) && !asksFailed(code(readFileSync(new URL(path, ROOT), "utf8"))),
+			),
+			[],
+			"A read that failed is not an empty list. Ask failedRead(h, what, read) before the empty words, or hand a list emptyWords(read, what, words).",
+		)
+	})
+})
