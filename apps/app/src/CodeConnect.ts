@@ -38,8 +38,10 @@ const styles = stylex.create({
 		fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
 		fontSize: font.meta,
 		color: color.fg,
-		overflowX: "auto",
-		whiteSpace: "nowrap",
+		// a long command goes on to a second line, whole and with its copy button in reach: scrolled
+		// sideways, a phone showed its first half and put the button off the screen
+		whiteSpace: "pre-wrap",
+		overflowWrap: "anywhere",
 	},
 	grow: { flexGrow: 1 },
 })
