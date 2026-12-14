@@ -381,6 +381,7 @@ const DesignPageMade = Html.component({
 				message: DesignPageMessage.PressedTool({ kind }),
 			})),
 			{ key: "p", message: DesignPageMessage.ToggledPen() },
+			{ key: "v", message: DesignPageMessage.PickedSelect() },
 			// the page's own undo and redo, in place of the workspace's undo key: a field keeps them
 			// rows match in order and a row without shift takes it too: redo's goes first
 			{ key: "z", mod: true, shift: true, message: DesignPageMessage.PressedRedo() },

@@ -165,6 +165,7 @@ describe("?, on an open design", () => {
 			yield* TestHost.settle
 			for (const [name, words] of [
 				["Add", "Draw a path with the pen"],
+				["Add", "Select: put the pen away"],
 				["Layers", "Duplicate the selected layer"],
 				["Layers", "On a layer's row in Layers: rename it"],
 				["The canvas", "Fit the selected layer"],
