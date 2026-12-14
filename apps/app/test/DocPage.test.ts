@@ -172,7 +172,8 @@ describe("a doc's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
-			// what the field's mount is asked to bring into view, as each press changes it
+			// what the field's mount is asked to bring into view, as each press changes it: the bar's
+			// ask, then how often a press in the list gave the caret back (none here)
 			const revealed = Effect.gen(function* () {
 				yield* TestHost.settle
 				const host = (yield* TestHost.TestHost).host
@@ -186,9 +187,9 @@ describe("a doc's page", () => {
 			// the doc has a comment, so the part is there; nobody asked yet, and nothing is taken
 			assert.isUndefined(yield* revealed)
 			yield* page.click(HtmlLocator.role("button", { name: "Comments" }))
-			assert.strictEqual(yield* revealed, "asked:1")
+			assert.strictEqual(yield* revealed, "asked:1|0")
 			yield* page.click(HtmlLocator.role("button", { name: "Comments" }))
-			assert.strictEqual(yield* revealed, "asked:2")
+			assert.strictEqual(yield* revealed, "asked:2|0")
 			yield* page.expect(HtmlLocator.label("Write in the thread")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
