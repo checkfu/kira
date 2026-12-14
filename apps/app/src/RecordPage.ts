@@ -275,7 +275,10 @@ export const RecordLayout = <
 		.children(
 			h.div
 				.attrs(sx(styles.column, underTitle))
-				.children(...(split ? [] : [options.banner ?? false]), ...options.main),
+				.children(
+					...(split || options.banner === undefined ? [] : [options.banner]),
+					...options.main,
+				),
 		)
 	const sideStyle = sx(
 		styles.side,
