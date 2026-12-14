@@ -1,7 +1,14 @@
 import type { Definition } from "@kira/board/Automations"
 import { assert, describe, it } from "vitest"
 import type { Form, FormEdit } from "../src/AutomationForm.ts"
-import { definitionOf, edited, formOf } from "../src/AutomationForm.ts"
+import {
+	definitionOf,
+	edited,
+	formOf,
+	nameWords,
+	startedFields,
+	usersOf,
+} from "../src/AutomationForm.ts"
 
 const BOT = "bot_1"
 
@@ -222,9 +229,10 @@ describe("filling in the form", () => {
 				method: "POST",
 				url: "https://hooks.example.com/x",
 				body: "{{nodes.work.output}}",
-				next: "agent",
+				next: "bot",
 			},
-			agent: { kind: "agent", prompt: "Say it went.", next: null },
+			// a new bot step is named Bot, as a person reads it
+			bot: { kind: "agent", prompt: "Say it went.", next: null },
 		})
 	})
 
@@ -301,6 +309,69 @@ describe("filling in the form", () => {
 				assert.include(written.why, why)
 			}
 		}
+	})
+
+	it("adds a step at a place on the path, before the step there", () => {
+		const form = after(
+			start,
+			{ _tag: "AddStep", kind: "wait", at: 0 },
+			{ _tag: "AddStep", kind: "web", at: 1 },
+		)
+		assert.deepStrictEqual(
+			form.steps.map((step) => step.id),
+			["wait", "web", "work"],
+		)
+		assert.strictEqual(definitionFrom(form).start, "wait")
+	})
+
+	it("renames a step by its name, and what later steps take from it follows", () => {
+		const form = after(
+			start,
+			{ _tag: "AddStep", kind: "agent" },
+			{ _tag: "AppendToStep", index: 1, field: "prompt", text: "{{nodes.work.output}}" },
+			{ _tag: "AddStep", kind: "web" },
+			{
+				_tag: "SetStep",
+				index: 2,
+				field: "url",
+				value: "https://x.test/{{ nodes.work.output.text }}",
+			},
+		)
+		assert.deepStrictEqual(
+			usersOf(form, "work").map((step) => step.id),
+			["bot", "web"],
+		)
+		const renamed = after(form, { _tag: "RenameStep", index: 0, name: "Draft reply" })
+		assert.strictEqual(renamed.steps[0]?.id, "draft_reply")
+		assert.strictEqual(nameWords("draft_reply"), "Draft reply")
+		assert.strictEqual(renamed.steps[1]?.prompt, "{{nodes.draft_reply.output}}")
+		assert.strictEqual(renamed.steps[2]?.url, "https://x.test/{{ nodes.draft_reply.output.text }}")
+		// not another step's name, and never one a definition can't take: an empty name is its kind's
+		assert.strictEqual(
+			after(renamed, { _tag: "RenameStep", index: 1, name: "Draft reply" }).steps[1]?.id,
+			"draft_reply_2",
+		)
+		assert.strictEqual(
+			after(renamed, { _tag: "RenameStep", index: 0, name: "  9!" }).steps[0]?.id,
+			"bot_2",
+		)
+		assert.deepStrictEqual(Object.keys(definitionFrom(renamed).steps), [
+			"draft_reply",
+			"bot",
+			"web",
+		])
+	})
+
+	it("offers what started it field by field: an issue's key and labels, a webhook's delivery whole", () => {
+		const event = formFrom(held(2)).trigger
+		const words = startedFields(event).map((each) => each.words)
+		assert.includeMembers(words, ["Its key", "Its labels", "Its title", "Its description"])
+		assert.notInclude(words, "Its id")
+		assert.strictEqual(startedFields(event)[0]?.text, "{{trigger.body.key}}")
+		assert.deepStrictEqual(startedFields({ ...event, kind: "webhook" }), [
+			{ text: "{{trigger.body}}", words: "What the webhook was sent" },
+		])
+		assert.deepStrictEqual(startedFields({ ...event, kind: "manual" }), [])
 	})
 
 	it("takes a budget in dollars, with or without its sign, as cents", () => {
