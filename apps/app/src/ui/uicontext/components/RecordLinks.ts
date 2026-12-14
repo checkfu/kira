@@ -58,6 +58,8 @@ const styles = stylex.create({
 	empty: { margin: 0, color: color.faint, fontSize: font.sm },
 	form: { display: "grid", gap: space.sm },
 	actions: { display: "flex", gap: space.sm },
+	// the one small control while quiet: dim at rest, the text's own color on hover and keyboard focus
+	quiet: { color: { default: color.muted, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg }, ":focus-visible": color.fg } },
 	alert: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm, margin: 0, color: color.danger, fontSize: font.sm },
 })
 
@@ -152,7 +154,7 @@ export const RecordLinks = /* @__PURE__ */ Html.component(RecordLinksLogic).make
 				)
 				: h.div.attrs(sx(styles.actions)).children(
 					small
-						? Button(h, { size: "sm", emphasis: "ghost" }).attrs({ "aria-label": t(h, "recordLinks.add"), title: t(h, "recordLinks.add") }).disabled(busy).on("click", RecordLinksMessage.ClickedAdd()).children(LinkIcon(h))
+						? Button(h, { size: "sm", emphasis: "ghost", style: styles.quiet }).attrs({ "aria-label": t(h, "recordLinks.add"), title: t(h, "recordLinks.add") }).disabled(busy).on("click", RecordLinksMessage.ClickedAdd()).children(LinkIcon(h))
 						: Button(h, { size: "sm", emphasis: "ghost" }).disabled(busy).on("click", RecordLinksMessage.ClickedAdd()).children(t(h, "recordLinks.add")),
 				)),
 		)
