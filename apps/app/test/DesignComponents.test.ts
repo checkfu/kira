@@ -60,6 +60,11 @@ describe("components on the design page", () => {
 		assert.deepStrictEqual(worded({ ...use, content: '{"label":"Save"}' }, label, ""), [
 			{ _tag: "SetLayer", layer: "use", slot: "content", value: "" },
 		])
+		// emptied where it is typed on the canvas, a field says it holds a lone line break: none
+		assert.deepStrictEqual(worded({ ...use, content: '{"label":"Save"}' }, label, "\n"), [
+			{ _tag: "SetLayer", layer: "use", slot: "content", value: "" },
+		])
+		assert.deepStrictEqual(worded(use, label, " \n"), [])
 	})
 
 	it("makes an instance beside a component, or a copy of an instance with its own look", () => {
