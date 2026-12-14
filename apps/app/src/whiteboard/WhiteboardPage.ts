@@ -16,6 +16,8 @@ import {
 	peopleOf,
 	Whiteboard,
 } from "../Kira.ts"
+import { unread } from "../design/FileUnread.ts"
+import { NotLoaded } from "../NotLoaded.ts"
 import { personColor } from "../PersonColor.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
@@ -25,6 +27,7 @@ import { WHITEBOARD_PAGE } from "@kira/board/Messages"
 import { whiteboardsHref } from "../routes.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
+import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -359,6 +362,19 @@ export const WhiteboardPage = Html.component({
 				],
 			},
 			h.div.attrs(sx(styles.root)).children(
+				// no board to draw: said in words, so that nobody takes it for an empty whiteboard
+				board === undefined &&
+					{
+						none: () =>
+							EmptyState(h, {
+								title: "There's no such whiteboard.",
+								density: "comfortable",
+								placement: "page",
+							}),
+						failed: () =>
+							NotLoaded(h, { key: "not-loaded", props: { what: "this whiteboard", page: true } }),
+						loading: () => false as const,
+					}[unread(h.queries.file, h.queries.board)](),
 				board !== undefined &&
 					Board(h, {
 						key: `board:${h.props.id}`,
