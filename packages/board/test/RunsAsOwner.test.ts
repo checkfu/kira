@@ -295,6 +295,24 @@ describe("an automation acts and spends as one person: only they make it act or 
 		assert.strictEqual(board.approvals.get(asked?.id ?? "")?.state, "used")
 	})
 
+	// a question only Ben can answer was in every member's inbox: it is in his alone now
+	it.effect(
+		"a run's step waiting for a yes is in Ben's inbox, and his agent's, and not Cara's",
+		() =>
+			Effect.gen(function* () {
+				const board = world({ queued: true })
+				board.automations.started("a1.2", "cr_2", 20)
+				board.automations.yesFor("a1.2", { node: "post__ask", visit: 1, message: "Post it" }, 21)
+				const api = yield* clientOf(board)
+				const inbox = (as: As) =>
+					Effect.map(api.Approvals(undefined, as), (open) => open.map((each) => each.for))
+				assert.deepStrictEqual(yield* inbox(AS(BEN)), [BEN])
+				assert.deepStrictEqual(yield* inbox(AS(BEN, BENS_APP)), [BEN])
+				assert.deepStrictEqual(yield* inbox(AS(CARA)), [])
+				assert.deepStrictEqual(yield* inbox(AS(CARA, CARAS_APP)), [])
+			}),
+	)
+
 	it.effect("everyone reads it and its runs", () =>
 		Effect.gen(function* () {
 			const board = world()
