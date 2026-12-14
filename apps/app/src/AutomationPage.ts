@@ -320,13 +320,26 @@ export const stepWords = (step: Step): string => {
 	}
 }
 
-/** How the editor opens on a definition: in the builder when it can show it, else as text. */
-const opening = (definition: Definition) => {
+/**
+ * How the editor opens on a definition: in the builder when it can show it, else as text. `from`
+ * is the version the draft starts from (0 when there is none yet): what its save replaces.
+ */
+const opening = (definition: Definition, from: number) => {
 	const shown = formOf(definition)
 	return "form" in shown
-		? AutomationPageMessage.OpenedBuilder({ form: shown.form })
-		: AutomationPageMessage.OpenedEditor({ text: JSON.stringify(definition, null, 2) })
+		? AutomationPageMessage.OpenedBuilder({ form: shown.form, from })
+		: AutomationPageMessage.OpenedEditor({ text: JSON.stringify(definition, null, 2), from })
 }
+
+/** What a draft's editor is headed: the version it started from. */
+const draftHeading = (from: number) => (from === 0 ? "First draft" : `Draft from version ${from}`)
+
+/**
+ * What an open draft says once a newer version than the one it started from has been saved: its
+ * save would leave that version's changes out, so it is not offered.
+ */
+export const newerSaved = (latest: number) =>
+	`Version ${latest} was saved while this draft was open, and this draft does not have its changes. Copy what you want to keep, cancel this draft, and start again from version ${latest}.`
 
 const Policy = OutwardPolicy
 
@@ -363,9 +376,9 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	},
 	ClickedMakeHook: {},
 	MadeHook: { address: Schema.NullOr(Schema.String) },
-	OpenedEditor: { text: Schema.String },
+	OpenedEditor: { text: Schema.String, from: Schema.Int },
 	TypedDefinition: { text: Schema.String },
-	OpenedBuilder: { form: Form },
+	OpenedBuilder: { form: Form, from: Schema.Int },
 	EditedForm: { edit: FormEdit },
 	ClickedAsText: {},
 	ClickedAsForm: {},
@@ -464,6 +477,11 @@ export const AutomationPage = Html.component({
 		picked: Schema.Record(Schema.String, Policy),
 		/** the test being asked about before it runs, since it would spend; null when none is */
 		testing: Schema.NullOr(Schema.Struct({ version: Schema.Int, step: Schema.String })),
+		/**
+		 * The version the open draft started from (0: none yet). Its save says it replaces this
+		 * one, so the board refuses it once a newer version exists. Set as the editor opens.
+		 */
+		from: Schema.Int,
 		/** the draft being written, one way at a time: in the builder or as text; Closed when none is */
 		draft: Schema.Union([Schema.TaggedStruct("Closed", {}), Building, Writing]),
 		/** a webhook address just made, shown this once */
@@ -489,6 +507,7 @@ export const AutomationPage = Html.component({
 	init: () => ({
 		asked: IDLE,
 		about: null,
+		from: 0,
 		picked: {},
 		testing: null,
 		draft: CLOSED,
@@ -672,12 +691,20 @@ export const AutomationPage = Html.component({
 								),
 							),
 			MadeHook: ({ address }) => $.evolve({ address, asked: IDLE }),
-			OpenedEditor: ({ text }) =>
-				$.evolve({ draft: { _tag: "Writing", text }, asked: withoutFailure($.model.asked) }),
+			OpenedEditor: ({ text, from }) =>
+				$.evolve({
+					draft: { _tag: "Writing", text },
+					from,
+					asked: withoutFailure($.model.asked),
+				}),
 			TypedDefinition: ({ text }) =>
 				$.model.draft._tag === "Writing" ? $.evolve({ draft: { _tag: "Writing", text } }) : $.model,
-			OpenedBuilder: ({ form }) =>
-				$.evolve({ draft: { _tag: "Building", form }, asked: withoutFailure($.model.asked) }),
+			OpenedBuilder: ({ form, from }) =>
+				$.evolve({
+					draft: { _tag: "Building", form },
+					from,
+					asked: withoutFailure($.model.asked),
+				}),
 			EditedForm: ({ edit }) =>
 				$.model.draft._tag === "Building"
 					? $.evolve({
@@ -692,6 +719,12 @@ export const AutomationPage = Html.component({
 				if (detail === undefined || $.model.draft._tag === "Closed" || isBusy($.model.asked)) {
 					return $.model
 				}
+				// a newer version than the draft's was saved meanwhile: this one would leave it out
+				if (detail.automation.latest !== $.model.from) {
+					return $.evolve({
+						asked: { _tag: "Failed", text: newerSaved(detail.automation.latest) },
+					})
+				}
 				const saved = savedOf($.model.draft)
 				if ("refused" in saved) {
 					return $.evolve({ asked: { _tag: "Failed", text: saved.refused } })
@@ -699,7 +732,8 @@ export const AutomationPage = Html.component({
 				return $.evolve({ asked: BUSY }).run(
 					SaveAutomationDraft.make({
 						id: detail.automation.id,
-						was: detail.automation.latest,
+						// the version the draft started from, not the newest read since
+						was: $.model.from,
 						definition: saved.definition,
 					}).pipe(finished((error) => AutomationPageMessage.Saved({ error }))),
 				)
@@ -756,8 +790,13 @@ export const AutomationPage = Html.component({
 			Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []),
 		)
 		const firstBot = firstRunsAs(choices)
-		const opened = opening(latest === undefined ? STARTER(firstBot) : latest.definition)
+		const opened = opening(
+			latest === undefined ? STARTER(firstBot) : latest.definition,
+			latest?.number ?? 0,
+		)
 		const { draft: written } = model
+		// a newer version was saved while this draft was open: its save is not offered
+		const outrun = written._tag !== "Closed" && automation.latest !== model.from
 		const unwritten =
 			written._tag === "Building" && model.asked._tag === "Failed"
 				? definitionOf(written.form)
@@ -833,6 +872,9 @@ export const AutomationPage = Html.component({
 					InlineNotice(h, { tone: "info", text: hostNotice(h.queries.models) ?? "" }),
 				model.asked._tag === "Failed" &&
 					InlineNotice(h, { tone: "danger", text: model.asked.text }),
+				outrun &&
+					model.asked._tag !== "Failed" &&
+					InlineNotice(h, { tone: "warning", text: newerSaved(automation.latest) }),
 				// a line about a queued run follows the run: once it starts, its row says how it goes
 				model.asked._tag === "Said" &&
 					stillTrue(model.about, runs) &&
@@ -848,9 +890,7 @@ export const AutomationPage = Html.component({
 							.children(
 								h.h2
 									.attrs({ id: "automation-builder", ...sx(styles.heading) })
-									.children(
-										latest === undefined ? "First draft" : `Draft from version ${latest.number}`,
-									),
+									.children(draftHeading(model.from)),
 								Builder(h, {
 									form: written.form,
 									labels,
@@ -861,7 +901,7 @@ export const AutomationPage = Html.component({
 								}),
 								h.div.attrs(sx(styles.actions)).children(
 									Button(h, { size: "sm" })
-										.attrs({ disabled: busy ? "" : undefined })
+										.attrs({ disabled: busy || outrun ? "" : undefined })
 										.on("click", AutomationPageMessage.ClickedSave())
 										.children("Save draft"),
 									Button(h, { size: "sm", emphasis: "ghost" })
@@ -876,9 +916,7 @@ export const AutomationPage = Html.component({
 						? h.section.attrs(sx(styles.section)).children(
 								h.label
 									.attrs({ for: "automation-definition", ...sx(styles.heading) })
-									.children(
-										latest === undefined ? "First draft" : `Draft from version ${latest.number}`,
-									),
+									.children(draftHeading(model.from)),
 								Textarea(h)
 									.attrs({
 										id: "automation-definition",
@@ -891,7 +929,7 @@ export const AutomationPage = Html.component({
 									),
 								h.div.attrs(sx(styles.actions)).children(
 									Button(h, { size: "sm" })
-										.attrs({ disabled: busy ? "" : undefined })
+										.attrs({ disabled: busy || outrun ? "" : undefined })
 										.on("click", AutomationPageMessage.ClickedSave())
 										.children("Save draft"),
 									Button(h, { size: "sm", emphasis: "ghost" })
