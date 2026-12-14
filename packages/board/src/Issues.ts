@@ -196,13 +196,10 @@ const ORDER_KEYS: Readonly<Record<IssueOrder, ReadonlyArray<Key>>> = {
 	oldest: [{ expr: "number" }],
 	board: [{ expr: "status_rank" }, { expr: "priority_rank" }, NEWEST],
 	priority: [{ expr: "priority_rank" }, NEWEST],
-	updated: [{ expr: "issues.updated_at", desc: true }, { expr: "issues.id" }],
-	// those with a due day first, the soonest first; none of the keys is ever null
-	due: [
-		{ expr: "(issues.due IS NULL)" },
-		{ expr: "COALESCE(issues.due, 0)" },
-		{ expr: "issues.id" },
-	],
+	updated: [{ expr: "issues.updated_at", desc: true }, NEWEST],
+	// those with a due day first, the soonest first; none of the keys is ever null. Two of one
+	// day, and all those with none, come newest first: an order a person can name
+	due: [{ expr: "(issues.due IS NULL)" }, { expr: "COALESCE(issues.due, 0)" }, NEWEST],
 }
 const GROUP_KEYS: Readonly<Record<IssueGroup, ReadonlyArray<Key>>> = {
 	status: [{ expr: "status_rank" }],
