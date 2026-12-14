@@ -22,7 +22,15 @@ import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 // it fixes, each a link to the issue. Grouped by repository, newest first. Nothing changes here.
 
 const styles = stylex.create({
-	column: { paddingBlock: space.xl, display: "flex", flexDirection: "column", gap: space.xl },
+	// room at each side, as Code's other pages have: without it a row ran from one edge of a phone
+	// to past the other
+	column: {
+		paddingBlock: space.xl,
+		paddingInline: space.xl,
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xl,
+	},
 	fixes: {
 		display: "flex",
 		flexWrap: "wrap",
