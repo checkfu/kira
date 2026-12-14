@@ -277,6 +277,60 @@ describe("a doc's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	// SEEN in a look audit: a doc's bar was four bare icons, where the design and whiteboard pages
+	// say their menus in words ("File", "Comments"). Words for what opens or does something; icons
+	// only for the star and More. The names a screen reader hears are as they were
+	it("says Comments and Copy link in words, with only the star and More as icons", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
+		})
+		/** a node's words, leaving out what is hidden from sight and from assistive tech */
+		const seen = (node: Locator.Node): string =>
+			node.attrs?.["aria-hidden"] === "true"
+				? ""
+				: (node.text ?? "") + (node.children ?? []).map(seen).join("")
+		/** each button of the doc's bar: its name, and the words it shows */
+		const shown: Array<{ readonly name: string; readonly words: string }> = []
+		const bar = Locator.make("the doc's bar buttons", (root) => {
+			const all = Locator.all(
+				root,
+				Locator.make("buttons in the doc's toolbar", (inner) =>
+					Locator.elements(inner).filter(
+						(node) => node.attrs?.["role"] === "toolbar" && node.attrs["aria-label"] === "Doc",
+					),
+				),
+			)
+			shown.length = 0
+			for (const toolbar of all) {
+				for (const node of Locator.elements(toolbar)) {
+					if (node.tag === "button") {
+						// what it shows, not what it keeps hidden (Copy link's "Copied"); a glyph such
+						// as More's "⋯" is no word
+						const text = seen(node).trim()
+						const words = /\p{L}/u.test(text) ? text : ""
+						shown.push({ name: String(node.attrs?.["aria-label"] ?? words), words })
+					}
+				}
+			}
+			return all
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Copy doc link" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Comments" })).toExist()
+			yield* page.expect(bar).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		assert.deepStrictEqual(
+			shown.map(({ name, words }) => [name, words]),
+			[
+				["Star", ""],
+				["Copy doc link", "Copy link"],
+				["Comments", "Comments"],
+				["More", ""],
+			],
+		)
+	}, 30_000)
+
 	// SEEN on live: archiving threw the reader to the docs' list, with no word and no way back
 	it("archives the doc from More and stays on it, read-only, until Restore", async () => {
 		const { board, layer } = world((board) => {
