@@ -419,6 +419,9 @@ const readsOf = (
 		),
 		AutomationsPaused: [one("", api.AutomationsPaused(undefined, who))],
 		AutomationRunsListed: [one("", api.AutomationRunsListed({}, who))],
+		// a run's trace is read from the service that ran it, for the person it ran as alone: none of
+		// it is kept in this workspace's rows, so a copy of them has nothing of it to read
+		AutomationRunTrace: [],
 		// asking a question runs a query a person wrote: there is no default one, and none is kept
 		QuestionAsk: [],
 		TableList: [
