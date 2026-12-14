@@ -975,7 +975,10 @@ const DesignPageMade = Html.component({
 								slot: "deleted" as const,
 								value: "1",
 							})),
-						).evolve({ selected: null })
+							// the frame it was cut from is what stays selected: a paste then goes back into
+							// it. With nothing selected the paste would aim at the bare page, which takes
+							// only frames
+						).evolve({ selected: gone.includes(selected.parent ?? "") ? null : selected.parent })
 			},
 			ClickedDuplicate: duplicate,
 			PickedImage: ({ name, type, uri }) =>
