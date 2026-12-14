@@ -5,8 +5,10 @@ import { Command } from "effect/ui"
 import { refusal } from "@kira/board/Refused"
 import { describe, it } from "vitest"
 import { InvitePerson, WithdrawInvite } from "../src/Kira.ts"
-import { Members } from "../src/settings/Members.ts"
+import { CopySettled, CopyText } from "../src/Clipboard.ts"
+import { INVITE_NEXT, Members } from "../src/settings/Members.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
+import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 
 // The Members section of Settings, driven as a person drives it.
 
@@ -86,6 +88,40 @@ describe("settings: members", () => {
 				.click(HtmlLocator.role("button", { name: "Withdraw" }))
 				.expectExact(WithdrawInvite.make({ email: BEN }).pipe(asked))
 				.resolve(WithdrawInvite, undefined)
+		})
+	})
+
+	// SEEN: after Invite the page listed the address and nothing said what happens next
+	it("says under the invited that Kira sends no email, and copies the workspace's address", () => {
+		scene((s) => {
+			s.loaded("me", { email: ADA, name: "Ada", prefix: "KIR" })
+				.loaded("directory", [
+					person(ADA, "Ada"),
+					{ ...person(BEN, "ben"), state: "invited", invitedBy: ADA, invitedAt: 1 },
+				])
+				.expect(Locator.text(INVITE_NEXT))
+				.toHaveCount(1)
+				.click(HtmlLocator.role("button", { name: "Copy invite link" }))
+				.expectExact(CopyText.make({ text: "/", title: "Invite link copied", here: true }))
+				.resolve(CopyText, CopySettled.make({ title: "Invite link copied", copied: true }))
+				.sent(
+					ToastProvider,
+					showToast({
+						id: "copy:Invite link copied",
+						title: "Invite link copied",
+						variant: "success",
+					}),
+				)
+		})
+	})
+
+	it("says nothing of invitations while no one is invited", () => {
+		scene((s) => {
+			loaded(s)
+				.expect(Locator.text(INVITE_NEXT))
+				.toHaveCount(0)
+				.expect(HtmlLocator.role("button", { name: "Copy invite link" }))
+				.toHaveCount(0)
 		})
 	})
 })
