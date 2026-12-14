@@ -50,6 +50,10 @@ const File = Html.component({
 		}),
 })
 
+/** What is in the page header's trail, where the whiteboard's name stands. */
+const inTrail = (locator: Locator.Locator) =>
+	Locator.inside(HtmlLocator.role("navigation", { name: "Breadcrumb" }), locator)
+
 const seeded = () =>
 	world((board) => {
 		board.docs.create({ id: "w", kind: "whiteboard", title: "Launch sketch" }, person(BEA, 2), "k1")
@@ -263,6 +267,65 @@ describe("a whiteboard's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "File" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.docs.get("w")?.title, "Launch sketch")
+	})
+
+	// SEEN on the live app: a click on the name did nothing, and Rename opened a field at the
+	// header's far end, away from the name it renamed
+	it("is renamed where its name stands, by a click on the name", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(inTrail(HtmlLocator.role("button", { name: "Launch sketch" })))
+			// the name becomes a field in its place, holding the name, with the caret
+			yield* page.expect(inTrail(HtmlLocator.label("Name"))).toHaveValue("Launch sketch")
+			yield* page.expect(inTrail(HtmlLocator.label("Name"))).toBeFocused()
+			yield* page.change(inTrail(HtmlLocator.label("Name")), "Launch plan")
+			yield* page.expect(inTrail(HtmlLocator.label("Name"))).toBeAbsent()
+			yield* page.expect(inTrail(HtmlLocator.role("button", { name: "Launch plan" }))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.docs.get("w")?.title, "Launch plan")
+	})
+
+	it("puts its name back on Escape, and keeps no empty name", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(inTrail(HtmlLocator.role("button", { name: "Launch sketch" })))
+			yield* page.keydown(inTrail(HtmlLocator.label("Name")), "Escape")
+			yield* page.expect(inTrail(HtmlLocator.label("Name"))).toBeAbsent()
+			yield* page.click(inTrail(HtmlLocator.role("button", { name: "Launch sketch" })))
+			yield* page.change(inTrail(HtmlLocator.label("Name")), "   ")
+			yield* page.expect(inTrail(HtmlLocator.role("button", { name: "Launch sketch" }))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.docs.get("w")?.title, "Launch sketch")
+	})
+
+	it("opens the same field from File > Rename, where the name stands", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "File" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Rename" }))
+			yield* page.expect(inTrail(HtmlLocator.label("Name"))).toHaveValue("Launch sketch")
+			yield* page.expect(inTrail(HtmlLocator.label("Name"))).toBeFocused()
+			// one field: none beside the menu
+			yield* page.expect(HtmlLocator.label("Name")).toHaveCount(1)
+			yield* page.keydown(inTrail(HtmlLocator.label("Name")), "Enter")
+			yield* page.expect(inTrail(HtmlLocator.role("button", { name: "Launch sketch" }))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("does not offer an archived whiteboard's name to rename", async () => {
+		const { board, layer } = seeded()
+		board.docs.edit("w", "archived", false, true, person(BEA, 30), "arch")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text(archivedWords("whiteboards"))).toExist()
+			yield* page
+				.expect(inTrail(HtmlLocator.role("button", { name: "Launch sketch" })))
+				.toBeAbsent()
+			yield* page.expect(inTrail(Locator.text("Launch sketch"))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	// SEEN: archiving threw the person to the app's first page, with no word and no way back

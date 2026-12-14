@@ -5,6 +5,7 @@ import { GestureSchema } from "./Drag.ts"
 import { ALIGNMENTS, SPREADS } from "./Align.ts"
 import { stageMessages } from "./Stage.ts"
 import { HeldFile } from "../kira/Messages.ts"
+import { NameStep } from "./FileTitle.ts"
 
 // What a design's page hears: from its bars, its layer list, its canvas, its inspector and the
 // board's answers.
@@ -100,6 +101,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	RenamingLayer: { layer: Schema.NullOr(Schema.String) },
 	/** a layer was given a name in its row */
 	RenamedLayer: { layer: Schema.String, name: Schema.String },
+	/** a step in renaming the design where its name stands (FileTitle.ts) */
+	Naming: { step: NameStep },
 	/** a layer is shown or hidden, locked or unlocked: as it is now, turned over */
 	ToggledFlag: { layer: Schema.String, slot: Schema.Literals(["hidden", "locked"]) },
 	/** an item of the zoom's menu: "in", "out", "fit", "selection", or a level such as "1" for 100% */

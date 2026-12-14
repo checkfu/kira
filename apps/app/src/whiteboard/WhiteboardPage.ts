@@ -32,6 +32,7 @@ import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { FileMenu } from "../design/FileMenu.ts"
+import { FileTitle, NAME_SHOWN, Naming, NameStep, stepNaming } from "../design/FileTitle.ts"
 import { Board } from "./Board.ts"
 import { PictureWay } from "./BoardMessages.ts"
 import { PICTURE_WAYS } from "./BoardPictures.ts"
@@ -62,6 +63,8 @@ const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	ClickedComments: {},
 	/** a way to save the board picked in File: a picture of it, saved or copied (BoardPictures.ts) */
 	PickedExport: { value: Schema.String },
+	/** a step in renaming the whiteboard where its name stands (FileTitle.ts) */
+	Naming: { step: NameStep },
 	/** the shapes picked on the canvas */
 	Selected: { ids: Schema.Array(Schema.String) },
 	/** a comment opened, from its pin or from the comments */
@@ -142,11 +145,13 @@ export const WhiteboardPage = Html.component({
 		picture: Schema.optional(Schema.NullOr(Schema.Struct({ how: PictureWay, asked: Schema.Int }))),
 		/** what the ids of shapes made on this page start with */
 		prefix: Schema.String,
+		/** the whiteboard's name in the header: shown, or being typed in its place */
+		naming: Schema.optional(Naming),
 	}),
 	message: WhiteboardPageMessage,
-	// Back, forward and a reload: who is here is heard afresh. What is on its way is the
-	// layout's saver's to bring back
-	restore: (model) => ({ ...model, here: [], points: [] }),
+	// Back, forward and a reload: who is here is heard afresh, and the name is shown, not a field
+	// without the caret. What is on its way is the layout's saver's to bring back
+	restore: (model) => ({ ...model, here: [], points: [], naming: NAME_SHOWN }),
 	// its labels and formats are the workspace's: the board's tools and panels read them; its
 	// steps on their way are the layout's saver's
 	reads: { locale: localeSource, saves: saverSource },
@@ -197,6 +202,18 @@ export const WhiteboardPage = Html.component({
 				Schema.is(PictureWay)(value)
 					? $.evolve({ picture: { how: value, asked: ($.model.picture?.asked ?? 0) + 1 } })
 					: $.model,
+			Naming: ({ step }) => {
+				const next = stepNaming($.model.naming ?? NAME_SHOWN, step, $.props.id, (step) =>
+					WhiteboardPageMessage.Naming({ step }),
+				)
+				const named = $.evolve({ naming: next.naming }).run(...next.commands)
+				return next.said === null
+					? named
+					: named.send(
+							ToastProvider,
+							showToast({ id: "file:refused", title: next.said, variant: "danger" }),
+						)
+			},
 			Selected: ({ ids }) => $.evolve({ selected: [...ids] }),
 			// from the comments, its shape is picked and brought into view too
 			OpenedComment: ({ id, show }) => {
@@ -329,6 +346,16 @@ export const WhiteboardPage = Html.component({
 					{ label: "Whiteboards", href: whiteboardsHref() },
 					{ label: file?.title ?? "Whiteboard" },
 				],
+				// the name is renamed where it stands
+				current:
+					file === undefined
+						? undefined
+						: FileTitle(h, {
+								title: file.title,
+								archived: file.archived === true,
+								naming: model.naming ?? NAME_SHOWN,
+								wrap: (step) => WhiteboardPageMessage.Naming({ step }),
+							}),
 				actions: [
 					// a step that has not reached the board yet: said, so nobody takes it for kept. First in
 					// the row, whose buttons sit at its end: the words grow away from them, so the row
@@ -351,7 +378,10 @@ export const WhiteboardPage = Html.component({
 									disabled: shapes.length === 0,
 								})),
 							},
-							onEmit: ({ value }) => WhiteboardPageMessage.PickedExport({ value }),
+							onEmit: (event) =>
+								event._tag === "PickedRename"
+									? WhiteboardPageMessage.Naming({ step: NameStep.Opened({ was: event.was }) })
+									: WhiteboardPageMessage.PickedExport({ value: event.value }),
 						}),
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })

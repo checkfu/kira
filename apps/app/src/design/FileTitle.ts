@@ -1,0 +1,160 @@
+import { Schema } from "effect"
+import { Command, UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
+import { EditDoc, failureText } from "../Kira.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
+import { Input } from "../ui/uicontext/components/FormControls.ts"
+
+// A design's or a whiteboard's name, last in its page's header, renamed where it stands: a click
+// on it, or File > Rename, makes it a field holding the name, picked. Enter or leaving the field
+// keeps the name typed, Escape leaves it as it was, and an empty name is not kept. The page holds
+// where the naming is, so that both ways in open the one field.
+
+/**
+ * The name shown, or being typed in its place. The typing holds the name the field opened on:
+ * that is the name the person saw and is replacing, whatever the file is called by the time they
+ * press Enter. Saved against it, a name someone else gave meanwhile is not written over: the
+ * board refuses the change and says so.
+ */
+export const Naming = UiSchema.TaggedEnum({
+	Shown: {},
+	Typing: { was: Schema.String },
+})
+export type Naming = typeof Naming.Type
+
+/** A page that has not opened its name's field, or holds a model from before it had one. */
+export const NAME_SHOWN = Naming.Shown()
+
+/** What happens to the name's field, as the page hears it. */
+export const NameStep = UiSchema.TaggedEnum({
+	/** the name was clicked, or File > Rename picked: the field opens on this name */
+	Opened: { was: Schema.String },
+	/** the field took the caret, or was not there to take it */
+	Focused: {},
+	Named: { name: Schema.String },
+	Canceled: {},
+	/** Enter in the field: the name is done, changed or not */
+	Entered: {},
+	/** the caret left the field */
+	Left: {},
+	/** the board took the change, or said why not */
+	Settled: { reason: Schema.NullOr(Schema.String) },
+})
+export type NameStep = typeof NameStep.Type
+
+/** The field the name is typed in: it is given the caret, its words picked, each time it opens. */
+const NameField = Html.ref("FileTitle.name", "input")
+
+/** What the name typed asks: nothing when it is empty or the same, else the new name. */
+export const renamed = (was: string, typed: string): string | null => {
+	const to = typed.trim()
+	return to === "" || to === was ? null : to
+}
+
+/**
+ * Where a step leaves the naming, what it asks done, and what is said, if anything. The page's
+ * own message carries each step: `wrap` makes one of it.
+ */
+export const stepNaming = <M>(
+	naming: Naming,
+	step: NameStep,
+	id: string,
+	wrap: (step: NameStep) => M,
+) => {
+	const settled = Command.match({
+		onSuccess: () => wrap(NameStep.Settled({ reason: null })),
+		onFailure: (failure: Parameters<typeof failureText>[0]) =>
+			wrap(NameStep.Settled({ reason: failureText(failure) })),
+	})
+	const at = (next: Naming) => ({ naming: next, commands: [], said: null })
+	return NameStep.match(step, {
+		// by a command, not the autofocus attribute: a page honours that once, so the second
+		// opening would leave the caret on the page. The name is picked: typing replaces it
+		Opened: ({ was }) => ({
+			naming: Naming.Typing({ was }),
+			commands: [
+				HtmlCommand.focus(NameField, () => wrap(NameStep.Focused())),
+				HtmlCommand.select(NameField, () => wrap(NameStep.Focused())),
+			],
+			said: null,
+		}),
+		Named: ({ name }) => {
+			if (naming._tag !== "Typing") {
+				return at(naming)
+			}
+			const to = renamed(naming.was, name)
+			return to === null
+				? at(NAME_SHOWN)
+				: {
+						naming: NAME_SHOWN,
+						commands: [EditDoc.make({ id, field: "title", was: naming.was, to }).pipe(settled)],
+						said: null,
+					}
+		},
+		Canceled: () => at(NAME_SHOWN),
+		// Enter takes the caret out of the field: a changed name is said by the field as it goes,
+		// as on any leaving, and the name is shown again whether it changed or not
+		Entered: () => ({
+			naming,
+			commands: [HtmlCommand.blur(NameField, () => wrap(NameStep.Focused()))],
+			said: null,
+		}),
+		// left with the name as it was, the field says nothing: the name is shown all the same,
+		// or a phone, which has no Escape, would have no way out of it
+		Left: () => at(NAME_SHOWN),
+		Focused: () => at(naming),
+		Settled: ({ reason }) => ({ naming, commands: [], said: reason }),
+	})
+}
+
+const styles = stylex.create({
+	// the name as the trail draws it, with a button's hover and ring around it
+	name: {
+		height: "auto",
+		paddingBlock: 2,
+		paddingInline: 4,
+		marginInline: -4,
+		fontSize: "inherit",
+		fontWeight: "inherit",
+		letterSpacing: "inherit",
+		cursor: "text",
+	},
+	field: { width: 240, maxWidth: "100%", boxSizing: "border-box" },
+})
+
+/**
+ * The file's name for the last crumb of its page's header: a button that opens the field, the
+ * field while it is open, or the name alone when the file is archived.
+ */
+export const FileTitle = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly title: string
+		readonly archived: boolean
+		readonly naming: Naming
+		readonly wrap: (step: NameStep) => M
+	},
+) => {
+	const { title, archived, naming, wrap } = options
+	return naming._tag === "Typing" && !archived
+		? Input(h, { size: "sm", style: styles.field })
+				.key("name")
+				.ref(NameField)
+				.attrs({ "aria-label": "Name", value: naming.was, maxlength: "256" })
+				.on("change", ({ value }) => wrap(NameStep.Named({ name: value })))
+				.on("blur", wrap(NameStep.Left()))
+				.on("keydown", ({ key }) =>
+					key === "Escape"
+						? wrap(NameStep.Canceled())
+						: key === "Enter"
+							? wrap(NameStep.Entered())
+							: undefined,
+				)
+		: archived
+			? title
+			: Button(h, { size: "sm", emphasis: "ghost", style: styles.name })
+					.key("title")
+					.on("click", wrap(NameStep.Opened({ was: title })))
+					.children(title)
+}
