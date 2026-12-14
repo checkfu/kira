@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { restingPassesOn } from "../src/ui/uicontext/components/EditorMount.ts"
+import { goesToPage, RESTING_KEYS } from "../src/ui/uicontext/components/EditorMount.ts"
 
 // SEEN (read from the code, after a browser walk): in a doc, Escape chose the block the caret was
 // in, and a second Escape let go of it, leaving nothing chosen and no caret with focus still in
@@ -23,29 +23,29 @@ describe("a key after a second Escape in the editor", () => {
 	it("goes on to the page and the browser when held with Cmd or Ctrl", () => {
 		// on a Mac, Mod is Cmd
 		for (const key of ["k", "r", "f", "p", "l", "\\", ".", "/"]) {
-			assert.isTrue(restingPassesOn(press(key, { meta: true }), true), `Cmd+${key}`)
+			assert.isTrue(goesToPage(press(key, { meta: true }), true, RESTING_KEYS), `Cmd+${key}`)
 		}
 		// elsewhere, Mod is Ctrl
 		for (const key of ["k", "r", "f", "\\", "."]) {
-			assert.isTrue(restingPassesOn(press(key, { ctrl: true }), true), `Ctrl+${key}`)
+			assert.isTrue(goesToPage(press(key, { ctrl: true }), true, RESTING_KEYS), `Ctrl+${key}`)
 		}
 	})
 
 	it("goes on when it is a function key", () => {
 		for (const key of ["F1", "F5", "F6", "F12"])
-			assert.isTrue(restingPassesOn(press(key), false), key)
-		assert.isTrue(restingPassesOn(press("F6", { shift: true }), false))
+			assert.isTrue(goesToPage(press(key), false, RESTING_KEYS), key)
+		assert.isTrue(goesToPage(press("F6", { shift: true }), false, RESTING_KEYS))
 	})
 
 	it("stays the editor's for Mod+A, which chooses every block", () => {
-		assert.isFalse(restingPassesOn(press("a", { meta: true }), true))
-		assert.isFalse(restingPassesOn(press("A", { ctrl: true }), true))
+		assert.isFalse(goesToPage(press("a", { meta: true }), true, RESTING_KEYS))
+		assert.isFalse(goesToPage(press("A", { ctrl: true }), true, RESTING_KEYS))
 	})
 
 	it("does nothing for a plain key: there is nowhere to write", () => {
 		for (const key of ["a", "F", "Enter", "Backspace", " ", "/", "ArrowDown"]) {
-			assert.isFalse(restingPassesOn(press(key), false), key)
+			assert.isFalse(goesToPage(press(key), false, RESTING_KEYS), key)
 		}
-		assert.isFalse(restingPassesOn(press("A", { shift: true }), false))
+		assert.isFalse(goesToPage(press("A", { shift: true }), false, RESTING_KEYS))
 	})
 })

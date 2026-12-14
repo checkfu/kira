@@ -1042,22 +1042,29 @@ const domPointIn = (container: HTMLElement, offset: number): readonly [Node, num
 
 const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/u.test(navigator.platform)
 
+type HeldKey = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">
+
 /**
- * Whether a key pressed after a second Escape (nothing chosen, no caret) goes on, uncancelled, to
- * the page and the browser: a function key (F5 reloads, F6 moves between regions), or a key held
- * with Ctrl or Cmd (search, reload, find, the frame's keys) other than Mod+A, which chooses every
- * block there. A plain key does nothing there.
+ * Whether a key is the page's and the browser's, not the place in the editor it was pressed in: a
+ * function key (F5 reloads, F6 moves between regions), or a key held with Ctrl or Cmd (search,
+ * reload, find, the frame's keys) other than the Mod keys that place uses itself (`own`).
  */
-export const restingPassesOn = (event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">, mod: boolean): boolean =>
-	/^F\d{1,2}$/u.test(event.key) || ((event.ctrlKey || event.metaKey) && !(mod && event.key.toLowerCase() === "a" && !event.altKey && !event.shiftKey))
+export const goesToPage = (event: HeldKey, mod: boolean, own: ReadonlyArray<string>): boolean =>
+	/^F\d{1,2}$/u.test(event.key) || ((event.ctrlKey || event.metaKey) && !(mod && own.includes(event.key.toLowerCase())))
+
+/** The Mod keys used after a second Escape (nothing chosen, no caret): Mod+A chooses every block. A plain key does nothing there. */
+export const RESTING_KEYS: ReadonlyArray<string> = ["a"]
+
+/** The Mod keys a table cell uses (`cellKey`): undo, redo (Mod+Shift+Z, and Mod+Y), and the cell's menu. */
+export const CELL_KEYS: ReadonlyArray<string> = ["z", "y", "/"]
 
 /**
  * Whether a table's event stops at the editor, so the page's own handlers leave a table to its
- * listener. A key does not: one the cell does not use is the page's, as from a line of text
- * (search, the frame's keys), and the text's own key handlers pass over a table's instead. Focus
- * moving in and out is everyone's.
+ * listener. A key the page should have goes on (`goesToPage`), and the text's own key handlers
+ * pass over it instead; a plain key typed in a cell still stops. Focus moving in and out is everyone's.
  */
-export const stopsAtTable = (type: string): boolean => type !== "keydown" && type !== "focusin" && type !== "focusout"
+export const stopsAtTable = (type: string, key: HeldKey | null, mod: boolean): boolean =>
+	type === "keydown" ? key === null || !goesToPage(key, mod, CELL_KEYS) : type !== "focusin" && type !== "focusout"
 
 const unsent = new WeakMap<Element, () => ReadonlyArray<Block> | null>()
 
@@ -2579,7 +2586,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			type,
 			(event) => {
 				if (!inTable(event)) return
-				if (stopsAtTable(type)) event.stopPropagation()
+				const key = event instanceof KeyboardEvent ? event : null
+				if (stopsAtTable(type, key, key !== null && (isMac() ? key.metaKey : key.ctrlKey))) event.stopPropagation()
 				tableEvent(event)
 			},
 			{ capture: true },
@@ -2752,7 +2760,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		// Tab leaves; undo and redo work; a modifier alone waits for its key
 		if (key === "Tab" || key === "Shift" || key === "Alt" || key === "Meta" || key === "Control" || (mod && (key === "z" || key === "Z" || key === "y"))) return false
 		// handled by leaving it alone: the page's and the browser's keys work here too
-		if (restingPassesOn(event, mod)) return true
+		if (goesToPage(event, mod, RESTING_KEYS)) return true
 		event.preventDefault()
 		if (was.length === 0) {
 			resting = []
