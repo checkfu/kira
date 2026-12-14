@@ -16,7 +16,7 @@ import {
 import type { NamedStep } from "./AutomationSteps.ts"
 import { pathsIn, pathWords } from "./AutomationSteps.ts"
 import { cronWords, listed } from "./ScheduleWords.ts"
-import { flow, FlowHead, stepIcon, triggerIcon } from "./AutomationFlow.ts"
+import { flow, FlowHead, stepIcon, stepTint, triggerIcon } from "./AutomationFlow.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -642,7 +642,7 @@ const stepCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep, 
 		.children(
 			h.div.attrs(sx(flow.head)).children(
 				h.span
-					.attrs({ "aria-hidden": "true", ...sx(flow.tile) })
+					.attrs({ "aria-hidden": "true", ...sx(flow.tile, stepTint(step.kind)) })
 					.children(FrameIcon(h, stepIcon(step.kind), 16)),
 				h.div.attrs(sx(flow.words)).children(
 					h.span.attrs(sx(flow.kind)).children(`Step ${at + 1}`),

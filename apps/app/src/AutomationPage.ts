@@ -1,4 +1,4 @@
-import { flow, FlowHead, stepIcon, triggerIcon } from "./AutomationFlow.ts"
+import { flow, FlowHead, stepIcon, stepTint, triggerIcon } from "./AutomationFlow.ts"
 import { BotFace } from "./bots/Face.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import * as stylex from "@stylexjs/stylex"
@@ -1836,6 +1836,7 @@ export const AutomationPage = Html.component({
 																			.children(
 																				FlowHead(h, {
 																					icon: stepIcon(step.kind),
+																					tint: stepTint(step.kind),
 																					// a bot's step is its bot's: its face, as the bot's own pages show it
 																					face:
 																						step.kind === "agent"

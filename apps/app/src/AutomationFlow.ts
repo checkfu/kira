@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
+import type { StyleXStyles } from "@stylexjs/stylex"
 import { FrameIcon, type FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import {
@@ -151,13 +152,60 @@ const TRIGGER_ICONS: Readonly<Record<string, FrameIconName>> = {
 /** A step's icon by its kind; a kind this does not know is drawn as a step of the flow. */
 export const stepIcon = (kind: string): FrameIconName => STEP_ICONS[kind] ?? "flow"
 
+/** A tile in its family's colour: soft behind, the colour itself on the icon and edge. */
+const tinted = (hue: string) => ({
+	color: hue,
+	backgroundColor: `color-mix(in srgb, ${hue} 10%, ${color.panel})`,
+	borderColor: `color-mix(in srgb, ${hue} 28%, transparent)`,
+})
+
+const tints = stylex.create({
+	bot: tinted(color.agent),
+	reach: tinted(color.info),
+	code: tinted(color.done),
+	logic: tinted(color.caution),
+	wait: tinted(color.warning),
+	approve: tinted(color.success),
+})
+
+/**
+ * Each kind's family, by its colour: a bot's step is the bots' violet, what reaches outside Kira blue, code indigo, what decides
+ * the way amber, a wait orange, an approval green. SEEN by the owner: every tile was the same grey,
+ * so a run of steps read as one
+ */
+const STEP_TINTS: Readonly<Record<string, keyof typeof tints>> = {
+	agent: "bot",
+	tool: "reach",
+	web: "reach",
+	code: "code",
+	if: "logic",
+	decide: "logic",
+	loop: "logic",
+	parallel: "logic",
+	sub: "logic",
+	transform: "logic",
+	wait: "wait",
+	approve: "approve",
+}
+
+/** A step kind's tile colour, or none for a kind drawn plain. */
+export const stepTint = (kind: string): StyleXStyles | null => {
+	const family = STEP_TINTS[kind]
+	return family === undefined ? null : tints[family]
+}
+
 /** A start's icon by its kind. */
 export const triggerIcon = (kind: string): FrameIconName => TRIGGER_ICONS[kind] ?? "pulse"
 
 /** The tile at a card's start. `start` marks what starts it: filled, so the top reads first. */
-export const FlowTile = <M>(h: Html.H<M>, icon: FrameIconName, start = false): View.Content<M> =>
+export const FlowTile = <M>(
+	h: Html.H<M>,
+	icon: FrameIconName,
+	start = false,
+	tint: StyleXStyles | null = null,
+): View.Content<M> =>
 	h.span
-		.attrs({ "aria-hidden": "true", ...sx(flow.tile, start && flow.tileStart) })
+		.attrs({ "aria-hidden": "true", ...sx(flow.tile, tint, start && flow.tileStart) })
 		.children(FrameIcon(h, icon, 16))
 
 /** A card's head: its tile, its kind over its title, and what may be done to it at the end. */
@@ -168,6 +216,8 @@ export const FlowHead = <M>(
 		/** in the tile's place: whose step it is, as a bot's face */
 		readonly face?: View.Content<M> | undefined
 		readonly start?: boolean
+		/** its family's colour, from `stepTint` */
+		readonly tint?: StyleXStyles | null | undefined
 		/** what kind it is, in parts said in order with a dot between: "Step 2", "Bot" */
 		readonly kind: string | ReadonlyArray<string>
 		readonly title: View.Content<M>
@@ -175,7 +225,7 @@ export const FlowHead = <M>(
 	},
 ): View.Content<M> =>
 	h.div.attrs(sx(flow.head)).children(
-		options.face ?? FlowTile(h, options.icon, options.start === true),
+		options.face ?? FlowTile(h, options.icon, options.start === true, options.tint ?? null),
 		h.div.attrs(sx(flow.words)).children(
 			h.span.attrs(sx(flow.kind)).children(
 				// each part its own words, so "Bot" reads as itself; every child keyed
