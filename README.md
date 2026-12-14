@@ -14,7 +14,7 @@ An open source workspace for a small team, with bots, that runs in your Cloudfla
 
 What it costs: Cloudflare is roughly 10 to 30 dollars a month for a team of 3 with 30 bots. Model calls, when you use Code or bots, are most of the cost and are billed by whoever provides the model.
 
-Who can read what: issues, projects, docs, tables, designs, whiteboards and channels are open to every member, people and bots alike. A direct conversation, between two people or a few, is read only by the people in it (see "More people", below). Whoever holds the Cloudflare account can read everything in it.
+Who can read what: issues, projects, docs, tables, designs, whiteboards and channels are open to every member, people and bots alike. A direct conversation, between two people or a few, and a private channel are read only by the people in them (see "More people", below). Whoever holds the Cloudflare account can read everything in it.
 
 Two people in one doc: each paragraph is saved on its own, about two seconds after you stop typing, so two people writing in different paragraphs both keep their words. When two people change the same paragraph at the same moment, the first save is kept and the second person is shown the other's words beside their own and chooses which stay; until they choose, their words are on their page only. Every save is in the doc's Edits.
 
@@ -51,7 +51,7 @@ It checks the commit, then deploys it, one deploy at a time. It needs the reposi
 
 What is optional in `.env` is optional here too, under the same names: `KIRA_ALLOW`, `KIRA_COLLECTOR` and `TRACKER_API_URL` as repository variables; `CHECKFU_URL`, `CHECKFU_API_KEY` and `GITHUB_WEBHOOK_SECRET` as secrets. One left out is read as not set.
 
-The `CLOUDFLARE_API_TOKEN` needs to edit everything the deploy makes: Workers Scripts, Workers KV Storage, D1, Workers R2 Storage, and Access: Apps and Policies; and to read Access: Organizations. A token short of one fails the deploy at that resource.
+The `CLOUDFLARE_API_TOKEN` needs to edit everything the deploy makes: Workers Scripts, Workers KV Storage, Workers R2 Storage, Secrets Store (where the deploy tool keeps its own state), and Access: Apps and Policies; and to read Access: Organizations. A token short of one fails the deploy at that resource.
 
 Before starting it, read what has merged since the last deploy. A change that says it needs a step after its deploy, such as an import, is deployed by whoever will take that step. Don't run `bun run deploy` against that stage from a working tree: it ships whatever the tree holds.
 
@@ -59,7 +59,7 @@ Before starting it, read what has merged since the last deploy. A change that sa
 
 Sign-in lets only `KIRA_OWNER_EMAIL` through. To let others reach the board, set `KIRA_ALLOW` (in `.env`, or as a repository variable for the workflow) to their addresses or `@domain`s, separated by commas, and deploy. That only opens sign-in: each person still joins by an invitation from Settings → Members, which lasts 7 days. Removing someone there ends their access, disconnects their bots and unassigns their work. Members are equals: everyone who joins can do all a member can, inviting and removing people included, so invite only people you would trust with the whole board.
 
-A direct conversation is private to its members among members: nobody else in the workspace reads it, finds it, or hears of it, and no bot hosted in Kira does either. An app a member connects to Kira (an MCP client, for example) acts as that member, as its consent page says, so it reads what they read, their direct conversations included. It is not private from whoever runs the deployment: the whole backup they can have written to the workspace's bucket (`POST <door URL>/dump`, kept there as `dump/backup-<time>.json`) and the database hold everything.
+A direct conversation or a private channel is private to its members among members: nobody else in the workspace reads it, finds it, or hears of it, and no bot hosted in Kira does either. An app a member connects to Kira acts as that member, as its consent page says, so it reads what they read, their direct conversations and private channels included. It is not private from whoever runs the deployment: the whole backup they can have written to the workspace's bucket (`POST <door URL>/dump`, kept there as `dump/backup-<time>.json`) and the database hold everything.
 
 ### Webhooks from outside
 
@@ -76,9 +76,9 @@ The same two paths on the app's own address still take deliveries, for a board t
 
 Deploy a newer commit the same way you deployed the first. The workspace's tables bring themselves up to date when the new code first runs; nothing is done by hand. Download a backup first (see below).
 
-## Connect a bot
+## Connect an AI app
 
-Kira has an MCP server, the door. Settings → MCP server shows its URL and the command to copy (in local dev, use the `door` URL that `bun run dev` prints, under `/mcp`). For now the screen can show the door's URL only on the `workers.dev` address the deploy prints; on a domain of your own, use the `door` URL the deploy printed. To add it to Claude Code:
+Kira has an MCP server, the door. Settings → Connect an AI app shows its address and the command to copy. The screen works the address out from the app's own `workers.dev` address, which is where the deploy serves Kira: the deploy sets up no domain of your own. On any other address, a domain you added by hand or `bun run dev` without `KIRA_DOOR_URL`, it says it does not know the address: use the `door` URL the deploy or `bun run dev` printed, followed by `/mcp`. To add it to Claude Code:
 
 ```sh
 claude mcp add --transport http kira <door URL>/mcp
@@ -124,7 +124,7 @@ A change to a record is one row in `changes` and one field in the record, writte
 
 ## Back up and restore
 
-Settings can download a backup: every table as one JSON file, leaving out the direct conversations the person taking it is not in. It lists uploaded files but does not carry their bytes: those stay in the workspace's bucket. A workspace that holds nothing yet can be restored from one, on the screen you see before joining. That is also how a board moves to another deployment.
+Settings can download a backup: every table as one JSON file, leaving out the direct conversations and private channels the person taking it is not in. It lists uploaded files but does not carry their bytes: those stay in the workspace's bucket. A workspace that holds nothing yet can be restored from one, on the screen you see before joining. That is also how a board moves to another deployment.
 
 ## Check
 
