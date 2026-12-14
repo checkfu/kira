@@ -148,13 +148,13 @@ describe("making a bot of your own", () => {
 			const page = yield* HtmlPlay.make(TheYours, {})
 			yield* page.click(newBot)
 			yield* page.type(HtmlLocator.role("textbox", { name: /Name/u }), "Max")
-			yield* page.click(HtmlLocator.role("radio", { name: "🦉" }))
+			yield* page.click(HtmlLocator.role("radio", { name: "Green square" }))
 			yield* page.click(Locator.inside(dialog, HtmlLocator.role("button", { name: "Cancel" })))
 			yield* page.expect(dialog).toBeAbsent()
 			yield* page.click(newBot)
 			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toHaveValue("")
 			yield* page
-				.expect(HtmlLocator.role("radio", { name: "🦊" }))
+				.expect(HtmlLocator.role("radio", { name: "Orange blob" }))
 				.toHaveAttribute("aria-checked", "true")
 		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
 	})
@@ -166,14 +166,14 @@ describe("making a bot of your own", () => {
 			const marks = HtmlLocator.role("radiogroup", { name: "Looks like" })
 			yield* page.expect(Locator.inside(marks, HtmlLocator.role("radio"))).toHaveCount(8)
 			yield* page
-				.expect(HtmlLocator.role("radio", { name: "🦊" }))
+				.expect(HtmlLocator.role("radio", { name: "Orange blob" }))
 				.toHaveAttribute("aria-checked", "true")
-			yield* page.click(HtmlLocator.role("radio", { name: "🦉" }))
+			yield* page.click(HtmlLocator.role("radio", { name: "Green square" }))
 			yield* page
-				.expect(HtmlLocator.role("radio", { name: "🦉" }))
+				.expect(HtmlLocator.role("radio", { name: "Green square" }))
 				.toHaveAttribute("aria-checked", "true")
 			yield* page
-				.expect(HtmlLocator.role("radio", { name: "🦊" }))
+				.expect(HtmlLocator.role("radio", { name: "Orange blob" }))
 				.toHaveAttribute("aria-checked", "false")
 		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
 	})
@@ -251,12 +251,15 @@ describe("a bot that could not be made", () => {
 						// the empty list's New bot: the header's is the dialog's own trigger
 						.click(Locator.and(anyNewBot, Locator.not(newBot)))
 						.type(HtmlLocator.role("textbox", { name: /Name/u }), "Max")
-						.click(HtmlLocator.role("radio", { name: "🦉" }))
+						.click(HtmlLocator.role("radio", { name: "Green square" }))
 						.click(HtmlLocator.role("button", { name: "Make bot" }))
 						.expectExact(
-							MakeHostedBot.make({ name: "Max", emoji: "🦉", instructions: "", model: null }).pipe(
-								asked,
-							),
+							MakeHostedBot.make({
+								name: "Max",
+								emoji: "square-green",
+								instructions: "",
+								model: null,
+							}).pipe(asked),
 						)
 						.fail(MakeHostedBot, new Refused({ tag: "Unavailable", message: "No room for a bot." }))
 						.expect(dialog)
@@ -265,7 +268,7 @@ describe("a bot that could not be made", () => {
 						.toExist()
 						.expect(HtmlLocator.role("textbox", { name: /Name/u }))
 						.toHaveValue("Max")
-						.expect(HtmlLocator.role("radio", { name: "🦉" }))
+						.expect(HtmlLocator.role("radio", { name: "Green square" }))
 						.toHaveAttribute("aria-checked", "true")
 				}),
 			),

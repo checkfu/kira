@@ -56,6 +56,7 @@ import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { part as settings, row } from "../settings/parts.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density } from "../ui/uicontext/components/tokens.stylex.ts"
+import { BotFace } from "./Face.ts"
 import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
 import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { Tasks } from "./Tasks.ts"
@@ -129,7 +130,7 @@ const BotMessage = UiSchema.TaggedEnum({
 
 const styles = stylex.create({
 	head: { display: "flex", alignItems: "center", gap: 12, marginBlockEnd: 16 },
-	avatar: { fontSize: 32, lineHeight: 1 },
+	avatar: { flexShrink: 0 },
 	title: { margin: 0, fontSize: 18, fontWeight: 600, color: color.fg },
 	words: { display: "flex", flexDirection: "column", gap: 2, flexGrow: 1, minWidth: 0 },
 	grow: { flexGrow: 1 },
@@ -538,7 +539,7 @@ export const BotHome = Html.component({
 				h.div
 					.attrs(sx(styles.head))
 					.children(
-						h.span.attrs({ "aria-hidden": "true", ...sx(styles.avatar) }).children(bot.emoji),
+						BotFace(h, { bot, size: "lg", style: styles.avatar }),
 						h.div
 							.attrs(sx(styles.words))
 							.children(
