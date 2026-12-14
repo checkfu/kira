@@ -14,3 +14,9 @@ export const sceneIn =
 		Effect.runPromise(
 			closed(body.pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())))),
 		)
+
+/**
+ * The person a scene's page reads as signed in, for the "me" query a form reads its unsaved words
+ * under: load it with `.loaded("me", SCENE_ME)`.
+ */
+export const SCENE_ME = { email: "bea@example.com", name: "Bea", prefix: "KIR" }
