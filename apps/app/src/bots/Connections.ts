@@ -160,7 +160,7 @@ export const Connections = Html.component({
 		leftOut: {},
 		asked: IDLE,
 	}),
-	head: () => [Head.title("Connections")],
+	head: () => [Head.title("Bot tools")],
 	update: ($, message) =>
 		ConnectionsMessage.match(message, {
 			PickedOwner: ({ value }) => $.evolve({ owner: value }),
@@ -430,7 +430,7 @@ export const Connections = Html.component({
 		}
 		return Page(
 			h,
-			{ trail: [{ label: "Connections" }] },
+			{ trail: [{ label: "Bot tools" }] },
 			PageColumn(
 				h,
 				{ style: part.body },

@@ -348,10 +348,10 @@ export const BotsSidebar = Html.component({
 				href: AppRoute.print(AppRoute.BotsYours()),
 				current: h.props.page === "new",
 				icon: "pencil",
-				label: "New bot",
+				// the page it opens, by its name: the list below is that page's bots
+				label: "Your bots",
 			}),
 			h.nav.attrs({ "aria-label": "Your bots", ...sx(styles.scroll) }).children(
-				h.h3.attrs(sx(sidebar.groupName)).children("Your bots"),
 				bots.length === 0 &&
 					AsyncResult.isSuccess(h.queries.bots) &&
 					h.p.attrs(sx(styles.empty)).children("No bots yet. Make one to start."),
@@ -385,13 +385,14 @@ export const BotsSidebar = Html.component({
 					href: AppRoute.print(AppRoute.BotsConnected()),
 					current: h.props.page === "connected",
 					icon: "plug",
-					label: "Connected",
+					// the two are named for what each lists: apps that act here as bots, and servers bots call
+					label: "Connected apps",
 				}),
 				sidebarLink(h, {
 					href: AppRoute.print(AppRoute.BotsConnections()),
 					current: h.props.page === "connections",
 					icon: "link",
-					label: "Connections",
+					label: "Bot tools",
 				}),
 			),
 		)

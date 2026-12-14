@@ -238,7 +238,6 @@ export const Yours = Html.component({
 			)
 		// the bots you have, by name: with any, they come before the form that makes another
 		const yours = [
-			h.h2.attrs(sx(styles.sectionTitle)).children("Your bots"),
 			bots.length === 0 && readFailed(h.queries.bots)
 				? NotLoaded(h, { key: "not-loaded", props: { what: "your bots" } })
 				: bots.length === 0
@@ -285,12 +284,13 @@ export const Yours = Html.component({
 						"Bots that live in Kira: each is yours, runs on Kira's agents host, and works in Kira as you. Chat with one, give it standing instructions, and see everything it changed under Sessions.",
 					),
 				// with no host there is nothing to make a bot on: said, where the form would only be refused
+				// said first, as on Automations: it decides whether anything below works
 				...(hostless || unreachable
 					? [
-							...yours,
 							h.p
 								.attrs({ role: "status", ...sx(part.lede) })
 								.children(unreachable ? HOST_UNREACHABLE_BOTS : NO_HOST),
+							...yours,
 						]
 					: // with none yet, making the first one is what the page is for
 						bots.length > 0
