@@ -217,7 +217,7 @@ describe("how a session reads", () => {
 	// SEEN on a dev stage: such a session's row in the sidebar and on Code's home still read
 	// "Finished", as a row has no turns to read. The server now keeps why it ended.
 	it("a row of a session the server kept as ended waiting on a yes says it stopped waiting, whatever its last turn", () => {
-		const session = Schema.decodeUnknownSync(CodeSessionListed)({
+		const session = Schema.decodeSync(CodeSessionListed)({
 			...Schema.encodeSync(CodeSessionListed)(endedRow),
 			endedWhy: "unanswered",
 		})

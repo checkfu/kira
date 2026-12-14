@@ -95,6 +95,16 @@ const TELLS: Tells = {
 const said = (by: Doer) =>
 	STANDS.flatMap((now) => STANDS.map((was) => [was, now, toldOf(was, now, by)] as const))
 
+/** A hosted session that asked for a yes, sat idle, and ended for `why`. */
+const endedAs = (why: "finished" | "unanswered") => {
+	const made = hosted()
+	made.code.stood("h1", "working", 100)
+	made.code.stood("h1", "waiting", 200)
+	made.code.stood("h1", "idle", 300)
+	made.code.finished("h1", 4000, why)
+	return made
+}
+
 describe("when a session's person is told of it", () => {
 	it("says, for every way it stood and every way it came to stand, what they are told", () => {
 		assert.strictEqual(said("host").length, STANDS.length * STANDS.length)
@@ -209,14 +219,6 @@ describe("a session tells its person", () => {
 	})
 
 	it("of one that ended waiting on a yes that never came, as it is of one that finished", () => {
-		const endedAs = (why: "finished" | "unanswered") => {
-			const made = hosted()
-			made.code.stood("h1", "working", 100)
-			made.code.stood("h1", "waiting", 200)
-			made.code.stood("h1", "idle", 300)
-			made.code.finished("h1", 4000, why)
-			return made
-		}
 		const unanswered = endedAs("unanswered")
 		assert.strictEqual(unanswered.code.get("h1")?.endedWhy, "unanswered")
 		assert.deepStrictEqual(toldTo(unanswered), toldTo(endedAs("finished")))
