@@ -51,6 +51,7 @@ import { AppRoute, docsHref, rowHref, tableHref } from "./routes.ts"
 import { RecordBoard } from "./ui/uicontext/components/RecordBoard.ts"
 import type { BoardCard, BoardColumn } from "./ui/uicontext/components/RecordBoard.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
+import { isMac } from "./ui/uicontext/components/Kbd.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
@@ -397,6 +398,9 @@ const rowsArchivedToast = (count: number, archived: boolean, reason: string | nu
 
 /** Why an archived table's cells take no typing. */
 const TABLE_READ_ONLY = "This table is archived. Restore it to change it."
+
+/** Said when Escape throws away words typed in a cell: the key that brings them back, as this machine names it. */
+export const DROPPED_TYPING = `Dropped what you typed. ${isMac() ? "⌘Z" : "Ctrl+Z"} brings it back.`
 
 /** Said on an archived table's page, beside Restore. */
 export const TABLE_ARCHIVED = archivedWords("table")
@@ -1249,6 +1253,7 @@ export const TablePage = Html.component({
 									),
 									outcomes: model.outcomes,
 									...(table.archived ? { readOnly: TABLE_READ_ONLY } : {}),
+									droppedNotice: DROPPED_TYPING,
 								},
 								onEmit: only({
 									RequestedEdit: ({ request, item, key, value, before }) =>

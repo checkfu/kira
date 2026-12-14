@@ -6,10 +6,11 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { OVERTAKEN, TABLE_ARCHIVED, TablePage } from "../src/TablePage.ts"
+import { DROPPED_TYPING, OVERTAKEN, TABLE_ARCHIVED, TablePage } from "../src/TablePage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // A table's page on a real board in memory: its rows in a grid, a cell written in place as one
@@ -43,6 +44,33 @@ const tableIn = (layout: "grid" | "board" | null) =>
 			}),
 	})
 const TheTable = tableIn(null)
+
+/** Table t1's page under the app's toaster, so a toast's words are on the page. */
+const ToastedTable = Html.component({
+	name: "TheTable",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						Toaster(h, {
+							children: [
+								TablePage(h, {
+									key: "page",
+									props: { id: "t1", layout: null, site: "https://kira.test" },
+								}),
+							],
+						}),
+				}),
+		}),
+})
 
 const launch = () =>
 	world((board) => {
@@ -131,6 +159,59 @@ describe("a table's page", () => {
 			yield* page.blur(editor)
 			yield* TestHost.settle
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 8)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: Escape in a cell threw away what was typed, with no sign and no way back
+	it("says so when Escape drops what was typed, and Mod+Z on that cell brings it back", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ToastedTable, {})
+			const size = HtmlLocator.role("gridcell", { name: /^3$/u })
+			const editor = HtmlLocator.role("textbox", { name: /Size/u })
+			yield* page.click(size)
+			yield* page.press("Enter")
+			yield* page.type(editor, "8")
+			yield* page.keydown(editor, "Escape")
+			yield* TestHost.settle
+			// the old value stays, and the page says what happened
+			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
+			yield* page.expect(editor).toBeAbsent()
+			yield* page.expect(Locator.text(DROPPED_TYPING)).toExist()
+			yield* page.press("z", { code: "KeyZ", ctrl: true })
+			yield* TestHost.settle
+			yield* page.expect(editor).toHaveValue("8")
+			// Enter now writes it
+			yield* page.submit(editor)
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 8)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("drops nothing new on Escape with nothing typed, and forgets the dropped words on a move", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ToastedTable, {})
+			const size = HtmlLocator.role("gridcell", { name: /^3$/u })
+			const editor = HtmlLocator.role("textbox", { name: /Size/u })
+			yield* page.click(size)
+			yield* page.press("Enter")
+			yield* page.keydown(editor, "Escape")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(DROPPED_TYPING)).toBeAbsent()
+			yield* page.press("z", { code: "KeyZ", ctrl: true })
+			yield* TestHost.settle
+			yield* page.expect(editor).toBeAbsent()
+			// typed, dropped, then the focus moves away and back: Mod+Z no longer brings it
+			yield* page.press("Enter")
+			yield* page.type(editor, "8")
+			yield* page.keydown(editor, "Escape")
+			yield* TestHost.settle
+			yield* page.press("ArrowLeft")
+			yield* page.press("ArrowRight")
+			yield* page.press("z", { code: "KeyZ", ctrl: true })
+			yield* TestHost.settle
+			yield* page.expect(editor).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
