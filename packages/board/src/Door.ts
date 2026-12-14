@@ -115,6 +115,9 @@ const taskLine = (task: BotTask) => ({
 	next: task.nextAt === null ? null : new Date(task.nextAt).toISOString(),
 })
 
+/** The held commands only the person they are for may answer: their inbox alone shows them. */
+const PERSONS_OWN: ReadonlySet<string> = new Set([STEP_HELD, "CodeStart", "CodeSay"])
+
 export const makeDoor = (board: Board, hosted = false) => {
 	const finders = makeDoorFinders(board, hosted)
 	const {
@@ -476,9 +479,9 @@ export const makeDoor = (board: Board, hosted = false) => {
 			}),
 
 		/**
-		 * The questions waiting, as a reader's inbox holds them, as cards. A run's step that waits
-		 * for a yes is only for the person the run acts as, who alone answers it (`answer`), and
-		 * an agent acting for them; every other question is every member's.
+		 * The questions waiting, as a reader's inbox holds them, as cards. One only its person can
+		 * answer (`answer`: a run's step, a coding session's start or word) is in their inbox and an
+		 * agent's acting for them; every other question is every member's.
 		 */
 		inbox: (actor: Actor): ReadonlyArray<Approval> =>
 			door.cards(
@@ -486,7 +489,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					.open(actor.at)
 					.filter(
 						(approval) =>
-							approval.command !== STEP_HELD ||
+							!PERSONS_OWN.has(approval.command) ||
 							emailOf(approval.for) === emailOf(actor.for ?? actor.by),
 					),
 			),
