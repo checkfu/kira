@@ -51,7 +51,6 @@ const seeded = () => {
 	board.tables.addField("t1", { id: "f_name", name: "Name", kind: "text" }, bea(10), "k-tf")
 	board.tables.addRow({ id: "r1", table: "t1", cells: { f_name: "Post" } }, bea(11), "k-r1")
 	board.channels.create({ id: "c1", title: "general" }, bea(12), "k-c1")
-	board.channels.create({ id: "c2", title: "leads" }, bea(13), "k-c2", "private")
 	board.channels.start({ id: DIRECT, with: [SAM] }, bea(14), "k-c3")
 	board.automations.create({ id: "a1", title: "Triage" }, bea(15), "k-a1")
 	// a picture posted in #general, as a person drops one in
@@ -123,7 +122,6 @@ const PARAMS: Partial<Record<Tag, Record<string, string>>> = {
 
 /** The records the table above cannot reach by a route of their own: one more address each. */
 const MORE: ReadonlyArray<readonly [name: string, at: string]> = [
-	["a private channel", "/chat/c2"],
 	["a direct conversation", `/chat/${DIRECT}`],
 ]
 
@@ -389,16 +387,6 @@ const ACTS: ReadonlyArray<readonly [name: string, at: string, steps: ReadonlyArr
 		],
 	],
 	["a new message", "/chat", [press("New message")]],
-	[
-		"a private channel's people",
-		"/chat/c2",
-		[
-			press("Details", main),
-			{ _tag: "Choose", what: HtmlLocator.role("combobox", { name: "Add a person" }), value: SAM },
-			press("Leave channel"),
-			press("Leave", HtmlLocator.role("dialog", { name: "Leave leads?" })),
-		],
-	],
 	["a message in a channel", "/chat/c1", sendInThread("Message the channel")],
 	["a new automation", "/automations", [press("New automation", main)]],
 	[
@@ -615,7 +603,7 @@ const OPENS: ReadonlyArray<
 		],
 	],
 	["a table's new column", "/table/t1", [press("Add a column", main)]],
-	// a private channel's Details is not here: a panel of settings, not a form to fill
+	// a channel's Details is not here: a panel of settings, not a form to fill
 ]
 
 describe("in every text field, the shortcut keys type themselves and do nothing else", () => {

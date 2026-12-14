@@ -225,7 +225,6 @@ const ChatSidebarMessage = UiSchema.TaggedEnum({
 	ClickedNew: {},
 	PressedKey: { key: Schema.String },
 	TypedName: { name: Schema.String },
-	/** the new channel is to be private, or open to everyone */
 	SubmittedName: {},
 	Created: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	Navigated: {},
@@ -541,7 +540,7 @@ export const ChatSidebar = Html.component({
 					return form._tag !== "Channel" || isBusy($.model.asked) || form.name.trim() === ""
 						? $.model
 						: $.evolve({ asked: BUSY }).run(
-								CreateChannel.make({ title: form.name, access: "open" }).pipe(
+								CreateChannel.make({ title: form.name }).pipe(
 									Command.match({
 										onSuccess: (channel) =>
 											ChatSidebarMessage.Created({ id: channel.id, error: null }),
@@ -708,7 +707,7 @@ export const ChatSidebar = Html.component({
 								title: channel.muted ? "Muted: it tells you only of a mention" : undefined,
 							})
 							.children(
-								channelMark(h, channel),
+								channelMark(h),
 								h.span.attrs(sx(styles.name)).children(channel.title),
 								// a muted channel shows no count, but its mark: it waits until you look
 								channel.muted && mutedMark(h),
@@ -790,7 +789,7 @@ export const ChatSidebar = Html.component({
 						title: channel.title,
 						href: channelHref(channel.id),
 						current: h.props.current === channel.id,
-						mark: channelMark(h, channel),
+						mark: channelMark(h),
 					})),
 				}),
 			)
