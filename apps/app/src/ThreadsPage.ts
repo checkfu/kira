@@ -5,7 +5,8 @@ import { typedMentions } from "./Mentions.ts"
 import { AsyncResult } from "effect/reactivity"
 import { Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { homeLabel } from "./Chat.ts"
+import { directName } from "./Chat.ts"
+import { markedName } from "./ChannelMark.ts"
 import { ago } from "./Dates.ts"
 import {
 	actorsOf,
@@ -110,6 +111,21 @@ export const ThreadsPage = Html.component({
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
 		const people = peopleOf(h.queries.people)
 		const now = nowOf(h)
+		const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null
+		/**
+		 * Where a thread is: a direct conversation by who else is in it, a channel by its mark and name
+		 * as the sidebar draws it (a private one's lock). One the reader no longer has reads as open.
+		 */
+		const homeOf = (thread: (typeof threads)[number]) => {
+			const home = channels.find((each) => each.id === thread.channel)
+			return home?.direct === true
+				? directName(home.members, me, people)
+				: markedName(h, {
+						title: home?.title ?? thread.channelTitle,
+						private: home?.private ?? false,
+					})
+		}
 		return Page(
 			h,
 			{ trail: [{ label: "Chat", href: chatHref() }, { label: "Threads" }] },
@@ -138,21 +154,16 @@ export const ThreadsPage = Html.component({
 												...sx(styles.row),
 											})
 											.children(
-												h.span.attrs(sx(styles.head)).children(
-													h.span.attrs(sx(styles.channel)).children(
-														homeLabel(
-															{ id: thread.channel, title: thread.channelTitle },
-															Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
-															Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null,
-															people,
-														),
+												h.span
+													.attrs(sx(styles.head))
+													.children(
+														h.span.attrs(sx(styles.channel)).children(homeOf(thread)),
+														h.span
+															.attrs(sx(styles.when))
+															.children(
+																`${nameOf(actors, thread.author)} · ${ago(thread.lastAt, now)}`,
+															),
 													),
-													h.span
-														.attrs(sx(styles.when))
-														.children(
-															`${nameOf(actors, thread.author)} · ${ago(thread.lastAt, now)}`,
-														),
-												),
 												h.span
 													.attrs(sx(styles.body, fresh > 0 && styles.unread))
 													.children(typedMentions(thread.body, people)),
