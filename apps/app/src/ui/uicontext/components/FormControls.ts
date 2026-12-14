@@ -21,7 +21,12 @@ const chevron =
 const autofilled = `inset 0 0 0 100vmax ${color.panel}`
 
 // the hover hairline: a step from the resting one toward the text color
-const controlHover = `color-mix(in srgb, ${color.controlLine} 50%, ${color.fg})`
+/**
+ * A field's line at rest: quiet, a step above the lines that divide a page, so a column of fields
+ * reads as its values and not as a stack of boxes. Hover brings the full control line, focus the ring.
+ */
+const fieldLine = `color-mix(in srgb, ${color.controlLine} 30%, ${color.line})`
+const controlHover = color.controlLine
 
 const styles = stylex.create({
 	field: { display: "grid", gap: space.sm, minInlineSize: 0 },
@@ -69,10 +74,10 @@ const styles = stylex.create({
 		minBlockSize: { default: density.field, [stylex.when.ancestor("[data-control-frame]")]: 0 },
 		borderWidth: { default: stroke.control, [stylex.when.ancestor("[data-control-frame]")]: 0 },
 		borderStyle: "solid",
-		// hover darkens the hairline a step and focus takes the text color; an error stays red through
+		// at rest the line is quiet; hover brings the control line and focus the ring; an error stays red through
 		// both; read-only and disabled fields drop to a quiet hairline
 		borderColor: {
-			default: color.controlLine,
+			default: fieldLine,
 			':hover:not(:focus-visible, :disabled, [readonly], [aria-invalid="true"])': { default: null, "@media (hover: hover) and (pointer: fine)": controlHover },
 			":focus-visible": color.focusRing,
 			":is(:disabled, [readonly]):not(:focus-visible)": color.lineStrong,
@@ -140,7 +145,7 @@ const styles = stylex.create({
 		inlineSize: "100%",
 		minInlineSize: 0,
 		borderColor: {
-			default: color.controlLine,
+			default: fieldLine,
 			":has(:focus-visible)": color.focusRing,
 			":has([aria-invalid='true'])": color.danger,
 		},

@@ -46,6 +46,9 @@ import {
 // make a real, allowed value, or null when every part is cleared. Until then it keeps what was
 // typed and, once the person leaves, says what's wrong.
 
+// a field's quiet line at rest, the same mix FormControls draws
+const fieldLine = `color-mix(in srgb, ${color.controlLine} 30%, ${color.line})`
+
 const styles = stylex.create({
 	field: { display: "grid", gap: space.sm, minInlineSize: 0, alignContent: "start" },
 	label: { fontWeight: 500, fontSize: font.sm, color: color.fg, justifySelf: "start" },
@@ -63,8 +66,8 @@ const styles = stylex.create({
 		borderWidth: 1,
 		borderStyle: "solid",
 		borderColor: {
-			default: color.controlLine,
-			":hover:not(:focus-within)": `color-mix(in srgb, ${color.controlLine} 50%, ${color.fg})`,
+			default: fieldLine,
+			":hover:not(:focus-within)": color.controlLine,
 			":focus-within": color.fg,
 		},
 		borderRadius: corner.control,
