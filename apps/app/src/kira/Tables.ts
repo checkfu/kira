@@ -118,6 +118,9 @@ export class CreateTable extends Command.Service<CreateTable>()("kira/CreateTabl
 	)
 }
 
+/** The name a table is made with, before its person names it. */
+export const UNTITLED_TABLE = "Untitled table"
+
 /** Renames a table. */
 export class RenameTable extends Command.Service<RenameTable>()("kira/RenameTable", {
 	args: { id: Id, was: Title, title: Title },

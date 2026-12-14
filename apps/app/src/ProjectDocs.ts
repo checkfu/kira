@@ -15,6 +15,7 @@ import {
 	TablesOf,
 	totalOf,
 	UNTITLED,
+	UNTITLED_TABLE,
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
@@ -122,7 +123,7 @@ export const ProjectDocs = Html.component({
 						),
 			ClickedNewTable: () =>
 				$.evolve({ error: null }).run(
-					CreateTable.make({ title: "Untitled table", project: $.props.id }).pipe(
+					CreateTable.make({ title: UNTITLED_TABLE, project: $.props.id }).pipe(
 						Command.match({
 							onSuccess: (id) => ProjectDocsMessage.CreatedTable({ id, reason: null }),
 							onFailure: (failure) =>
