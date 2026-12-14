@@ -50,7 +50,14 @@ import { channelMark, markedName } from "./ChannelMark.ts"
 import type { ChannelListed as Channel } from "@kira/board/Channels"
 import type { Person } from "./Issue.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import {
+	color,
+	corner,
+	density,
+	font,
+	space,
+	weight,
+} from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A channel: its name and topic, then what was said in it, with the composer. The messages are
 // the same thread panel an issue has, on the channel as its home. Opening it, and staying on it,
@@ -110,18 +117,32 @@ const styles = stylex.create({
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
 	list: { display: "flex", flexDirection: "column", gap: 2 },
+	// Chat's own page: as wide as the page, as the other lists are; a phone's keeps its edges
+	home: {
+		maxWidth: "none",
+		paddingInline: { default: 0, [PHONE]: space.md },
+		paddingBlock: space.sm,
+		gap: space.sm,
+	},
+	// the page's line above the list, in line with the rows' words
+	homeNote: { paddingInline: `calc(${space.md} + ${space.sm})` },
 	phoneOnly: { display: { default: "none", [PHONE]: "block" } },
 	wideOnly: {
 		display: { default: "flex", [PHONE]: "none" },
 		flexDirection: "column",
 		gap: space.lg,
 	},
+	// a row of Chat's own list, as the other lists draw theirs: one line at the theme's list row,
+	// its hover band inset from the page's edges
 	row: {
 		display: "flex",
 		alignItems: "center",
 		gap: space.sm,
-		minBlockSize: 36,
+		minBlockSize: density.listRow,
+		boxSizing: "border-box",
+		marginInline: { default: space.md, [PHONE]: 0 },
 		paddingInline: space.sm,
+		whiteSpace: "nowrap",
 		borderRadius: corner.control,
 		color: color.fg,
 		fontSize: font.sm,
@@ -137,9 +158,10 @@ const styles = stylex.create({
 		textAlign: "center",
 		color: color.faint,
 	},
-	// a heading over a group of rows in Chat's own list
+	// a heading over a group of rows in Chat's own list, in line with the rows' words
 	listName: {
 		margin: 0,
+		marginInline: space.md,
 		paddingInline: space.sm,
 		paddingBlock: space.xs,
 		fontSize: font.meta,
@@ -787,9 +809,9 @@ export const ChatPage = Html.component({
 					{ trail: [{ label: "Chat" }] },
 					PageColumn(
 						h,
-						{ width: "narrow", style: styles.column },
+						{ style: [styles.column, styles.home] },
 						h.p
-							.attrs(sx(styles.note))
+							.attrs(sx(styles.note, styles.homeNote))
 							.children(
 								"Everyone in this workspace, people and bots, can read every channel but a private one.",
 							),
