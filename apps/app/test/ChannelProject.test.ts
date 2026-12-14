@@ -18,6 +18,7 @@ import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 const ADA = "ada@example.com"
+const more = HtmlLocator.role("button", { name: "More" })
 
 // A channel on a real board in memory: muted from its page, and about a project, where the
 // project's page lists it.
@@ -349,12 +350,42 @@ describe("a channel's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheChannel, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Mute" }))
-			yield* page.expect(HtmlLocator.role("button", { name: "Unmute" })).toExist()
+			yield* page.click(more)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Mute" }))
 			assert.isTrue(board.channels.list(BEA).find((each) => each.id === "c1")?.muted)
+			yield* page.click(more)
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Unmute" })).toExist()
 			yield* page.change(HtmlLocator.label("About"), "p1")
 			yield* page.expect(HtmlLocator.label("About")).toHaveValue("p1")
 			assert.strictEqual(board.channels.get("c1")?.project, "p1")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: its header had three worded buttons where every other page's has small round ones.
+	// Details stays in the header; Mute and Archive wait behind More, as a doc's rarer actions do
+	it("keeps Details and More in its header, and Mute and Archive in More", async () => {
+		const { board, layer } = world((made) => {
+			made.channels.create({ id: "c1", title: "general" }, person(BEA, 3), "c1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChannel, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Details" })).toExist()
+			yield* page.expect(more).toExist()
+			for (const name of ["Mute", "Archive"]) {
+				yield* page.expect(HtmlLocator.role("button", { name })).toBeAbsent()
+			}
+			yield* page.click(more)
+			for (const name of ["Mute", "Archive"]) {
+				yield* page.expect(HtmlLocator.role("menuitem", { name })).toExist()
+			}
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive" }))
+			assert.isTrue(board.channels.get("c1")?.archived)
+			yield* page
+				.expect(Locator.text("This channel is archived. Restore it to post in it again."))
+				.toExist()
+			yield* page.click(more)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Restore" }))
+			assert.isFalse(board.channels.get("c1")?.archived)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
