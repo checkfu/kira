@@ -1051,6 +1051,14 @@ const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/u.test(
 export const restingPassesOn = (event: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">, mod: boolean): boolean =>
 	/^F\d{1,2}$/u.test(event.key) || ((event.ctrlKey || event.metaKey) && !(mod && event.key.toLowerCase() === "a" && !event.altKey && !event.shiftKey))
 
+/**
+ * Whether a table's event stops at the editor, so the page's own handlers leave a table to its
+ * listener. A key does not: one the cell does not use is the page's, as from a line of text
+ * (search, the frame's keys), and the text's own key handlers pass over a table's instead. Focus
+ * moving in and out is everyone's.
+ */
+export const stopsAtTable = (type: string): boolean => type !== "keydown" && type !== "focusin" && type !== "focusout"
+
 const unsent = new WeakMap<Element, () => ReadonlyArray<Block> | null>()
 
 /**
@@ -2571,10 +2579,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			type,
 			(event) => {
 				if (!inTable(event)) return
-				// the page's own handlers leave a table to this one. A key goes on past the editor, so
-				// one the cell does not use is the page's, as from a line of text (search, the frame's
-				// keys): the text's own key handlers pass over a table's (see `inTable`)
-				if (type !== "focusin" && type !== "focusout" && type !== "keydown") event.stopPropagation()
+				if (stopsAtTable(type)) event.stopPropagation()
 				tableEvent(event)
 			},
 			{ capture: true },
