@@ -7,9 +7,10 @@ import { Command } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
+import { Locator, TestHost } from "effect/ui/testing"
+import { afterEach, beforeEach, describe, it, vi } from "vitest"
 import { AS_YOU_MEANS, HOST_UNREACHABLE_BOTS } from "../src/bots/parts.ts"
+import { NOT_SAVED_YET } from "../src/UnsavedText.ts"
 import { Yours } from "../src/bots/Yours.ts"
 import { MakeHostedBot } from "../src/Kira.ts"
 import type { Failure } from "../src/kira/Client.ts"
@@ -143,13 +144,14 @@ describe("making a bot of your own", () => {
 		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
 	})
 
-	it("closes on Cancel and keeps nothing that was typed", async () => {
+	it("closes on Discard and keeps nothing that was typed", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
 			yield* page.click(newBot)
 			yield* page.type(HtmlLocator.role("textbox", { name: /Name/u }), "Max")
 			yield* page.click(HtmlLocator.role("radio", { name: "Green square" }))
-			yield* page.click(Locator.inside(dialog, HtmlLocator.role("button", { name: "Cancel" })))
+			// a name and a face are a change: what closes it is Discard
+			yield* page.click(Locator.inside(dialog, HtmlLocator.role("button", { name: "Discard" })))
 			yield* page.expect(dialog).toBeAbsent()
 			yield* page.click(newBot)
 			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toHaveValue("")
@@ -273,5 +275,70 @@ describe("a bot that could not be made", () => {
 				}),
 			),
 		)
+	})
+})
+
+/** This tab's session storage, as a browser keeps it: where what was typed waits for a reload. */
+const kept = new Map<string, string>()
+const sessionStorageHere = {
+	getItem: (key: string) => kept.get(key) ?? null,
+	setItem: (key: string, value: string) => {
+		kept.set(key, value)
+	},
+	removeItem: (key: string) => {
+		kept.delete(key)
+	},
+	clear: () => {
+		kept.clear()
+	},
+	key: (index: number) => [...kept.keys()][index] ?? null,
+	get length() {
+		return kept.size
+	},
+}
+
+// The dialog against its blank: opened, nothing is unsaved; any field changed (a face picked as
+// much as words typed) is "Not saved yet", and what closes it is Discard. Before, only what it
+// should do counted: a name and a face were let go by Cancel with nothing said.
+describe("Make a bot, as every form has its words", () => {
+	beforeEach(() => {
+		kept.clear()
+		vi.stubGlobal("sessionStorage", sessionStorageHere)
+	})
+	afterEach(() => {
+		vi.unstubAllGlobals()
+	})
+	const todo = HtmlLocator.role("textbox", { name: "What it should do" })
+	const notSaved = Locator.inside(dialog, Locator.text(NOT_SAVED_YET))
+	const inDialog = (name: string) => Locator.inside(dialog, HtmlLocator.role("button", { name }))
+
+	it("opens blank and says nothing is unsaved; a face picked is a change, as typing is", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheYours, {})
+			yield* page.click(newBot)
+			yield* TestHost.settle
+			yield* page.expect(notSaved).toBeAbsent()
+			yield* page.expect(inDialog("Cancel")).toExist()
+			yield* page.click(HtmlLocator.role("radio", { name: "Green square" }))
+			yield* page.expect(notSaved).toExist()
+			yield* page.expect(inDialog("Discard")).toExist()
+			// the face it started with again: nothing is changed
+			yield* page.click(HtmlLocator.role("radio", { name: "Orange blob" }))
+			yield* page.expect(notSaved).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
+	})
+
+	it("lets what was typed go with Discard: the next one opens blank", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheYours, {})
+			yield* page.click(newBot)
+			yield* page.type(todo, "Keep the board tidy.")
+			yield* page.click(inDialog("Discard"))
+			yield* page.expect(dialog).toBeAbsent()
+			yield* page.click(newBot)
+			yield* TestHost.settle
+			yield* page.expect(todo).toHaveValue("")
+			yield* page.expect(notSaved).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
 	})
 })
