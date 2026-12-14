@@ -1,8 +1,9 @@
-import { filedOn } from "./Dates.ts"
+import { filedOn, todayIso } from "./Dates.ts"
 import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
 import { isMember } from "./Members.ts"
 import type { Issue, IssueChange, Person } from "./Issue.ts"
 import {
+	dueStanding,
 	issueKey,
 	Priority,
 	PRIORITIES,
@@ -16,7 +17,7 @@ import { color, signal, status as statusColor } from "./ui/uicontext/components/
 import { issueHref } from "./routes.ts"
 import type { BotChoice, Label } from "./Kira.ts"
 import type { Project } from "./Project.ts"
-import { projectRing } from "./Project.ts"
+import { dayFromIso, dayToIso, projectRing } from "./Project.ts"
 
 const ring = (status: Status) => {
 	const label = statusLabel[status]
@@ -123,8 +124,24 @@ export const healthField: Property = {
 export const healthOption = (health: string | null) =>
 	healthField.options?.find((option) => option.value === health)
 
+/**
+ * The day an issue is due. A list shows it quietly, in the danger colour once it is past and the
+ * issue still owed; it is set on the issue's page.
+ */
+export const dueField: Property = {
+	key: "due",
+	label: "Due date",
+	kind: "date",
+	empty: "No due date",
+	emptyAs: "blank",
+	readOnly: "Set on the issue's page",
+}
+
+/** Today, as an issue's due day is kept. */
+export const today = () => dayFromIso(todayIso()) ?? 0
+
 export const toItem =
-	(prefix: string) =>
+	(prefix: string, on = today()) =>
 	(issue: Issue): Item => ({
 		id: issue.id,
 		title: issue.title,
@@ -139,7 +156,11 @@ export const toItem =
 			labels: issue.labels.length === 0 ? null : [...issue.labels],
 			project: issue.project,
 			subIssues: issue.subIssues === 0 ? null : issue.subIssuesDone / issue.subIssues,
+			due: dayToIso(issue.due),
 		},
+		...(dueStanding(issue, on) === "overdue"
+			? { cells: { due: { tone: "danger" as const } } }
+			: {}),
 	})
 
 const decodeStatus = Schema.decodeUnknownOption(Status)
@@ -280,6 +301,7 @@ export const listFields = (
 	{ ...delegateField(bots, "all"), emptyAs: "blank" },
 	labelsField(labels),
 	projectField(projects),
+	dueField,
 	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the issue was filed" },
 	{
 		key: "subIssues",

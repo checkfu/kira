@@ -84,6 +84,7 @@ export const REACH = {
 			"IssueDescribe",
 			"IssueSetStatus",
 			"IssueSetPriority",
+			"IssueSetDue",
 			"IssueAssign",
 			"IssueDelegate",
 			"IssueSetLabels",

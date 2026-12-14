@@ -849,6 +849,7 @@ const styles = stylex.create({
 	},
 	form: { display: "contents" },
 	display: { display: "flex", alignItems: "center", gap: space.xs, minWidth: 0, overflow: "hidden" },
+	danger: { color: color.danger },
 	indent: { flexShrink: 0 },
 	depth1: { width: 16 },
 	depth2: { width: 32 },
@@ -1733,7 +1734,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						const editing = model.editing?.item === item.id && model.editing.key === key
 						const state = item.cells?.[key]
 						const display = h.span
-							.attrs(sx(styles.display))
+							.attrs(sx(styles.display, state?.tone === "danger" && styles.danger))
 							.children(ValueView(h, { property, value, iconOnly: compact, locale: localeOf(h, props.locale) }), CellMarks(h, state))
 						const name = `${property.label}: ${formatValue(property, value, localeOf(h, props.locale)) || "empty"}`
 						const editor = editorOf(property)

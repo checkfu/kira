@@ -151,6 +151,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			| "original"
 			| "parent"
 			| "delegate"
+			| "due"
 			| "archived",
 		to: Value,
 		was: Value | undefined,
@@ -290,6 +291,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 							? { project: projectOrNone(given.project) }
 							: { parent: findIssue(given.parent).id }),
 						...(given.labels === undefined ? {} : { labels: labelIdsNamed(given.labels) }),
+						...(given.due === undefined ? {} : { due: dayOf(given.due) }),
 					},
 					call.actor,
 					key,
@@ -319,6 +321,21 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 				return issue(
 					editIssue(given.issue, "priority", given.priority, given.was, call, key),
 					"Set the priority of",
+				)
+			}
+			case "IssueSetDue": {
+				const given = decode(Acts.IssueSetDue.input, input)
+				const due = dayOf(given.due)
+				return issue(
+					editIssue(
+						given.issue,
+						"due",
+						due,
+						given.was === undefined ? undefined : dayOf(given.was),
+						call,
+						key,
+					),
+					due === null ? "Cleared the due date of" : "Set the due date of",
 				)
 			}
 			case "IssueAssign": {

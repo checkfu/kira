@@ -4,7 +4,8 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { priorityField, statusField } from "./fields.ts"
+import { priorityField, statusField, today } from "./fields.ts"
+import { dayLabel } from "./Dates.ts"
 import {
 	EditIssue,
 	GetMe,
@@ -22,7 +23,7 @@ import {
 import { issueHref } from "./routes.ts"
 import type { Person } from "./Issue.ts"
 import type { Project } from "./Project.ts"
-import { Status, statusLabel, issueKey } from "./Issue.ts"
+import { dueStanding, Status, statusLabel, issueKey } from "./Issue.ts"
 import { RecordBoard } from "./ui/uicontext/components/RecordBoard.ts"
 import type { BoardCard } from "./ui/uicontext/components/RecordBoard.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -64,11 +65,12 @@ const column = (status: Column) => ({
 const settled = settledAs((reason) => IssueBoardMessage.Settled({ reason }))
 
 const cardOf =
-	(prefix: string, people: ReadonlyArray<Person>, projects: ReadonlyArray<Project>) =>
+	(prefix: string, people: ReadonlyArray<Person>, projects: ReadonlyArray<Project>, on = today()) =>
 	(issue: IssueListed): BoardCard => {
 		const priority = priorityField.options?.find((o) => o.value === issue.priority)?.glyph
 		const person = people.find((p) => p.email === issue.assignee)
 		const project = projects.find((p) => p.id === issue.project)
+		const due = dayLabel(issue.due)
 		return {
 			id: issue.id,
 			href: issueHref(prefix, issue),
@@ -77,6 +79,14 @@ const cardOf =
 			...(priority === undefined ? {} : { marks: [priority] }),
 			...(project === undefined ? {} : { note: project.title }),
 			...(person === undefined ? {} : { person: { id: person.email, name: person.name } }),
+			...(due === null
+				? {}
+				: {
+						day: {
+							label: `Due ${due}`,
+							tone: dueStanding(issue, on) === "overdue" ? ("danger" as const) : ("quiet" as const),
+						},
+					}),
 		}
 	}
 

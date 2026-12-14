@@ -1,4 +1,4 @@
-import { Result, Schema, SchemaAST } from "effect"
+import { Effect, Result, Schema, SchemaAST } from "effect"
 import { Health } from "./Updates.ts"
 import { Definition, Problem } from "./Automations.ts"
 import { CHANGED_PATHS_MOST } from "./CodeFeed.ts"
@@ -114,6 +114,9 @@ export const IssueSummary = Schema.Struct({
 	labels: Schema.Array(Schema.String).annotate({
 		description: "The names of the labels it carries, by name",
 	}),
+	due: Schema.NullOr(Schema.String)
+		.annotate({ description: "The day it is due, such as 2027-03-31, or null" })
+		.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	archived: Schema.Boolean,
 	updatedAt: Schema.String,
 	url: Schema.String.annotate({ description: "Where a person opens the issue in the app" }),
@@ -664,6 +667,9 @@ export const Acts = {
 				description:
 					"The labels it carries from the start, by name, written in the one change that files it. Only labels the workspace has; its people make them in the app.",
 			}),
+			due: Schema.optional(Schema.NullOr(DayText)).annotate({
+				description: "The day it is due, such as 2027-03-31.",
+			}),
 		}),
 	},
 	IssueRename: {
@@ -685,6 +691,14 @@ export const Acts = {
 	IssueSetPriority: {
 		does: "Set an issue's priority.",
 		input: Schema.Struct({ issue: Key, priority: Priority, was: Schema.optional(Priority) }),
+	},
+	IssueSetDue: {
+		does: "Set the day an issue is due, or null for none.",
+		input: Schema.Struct({
+			issue: Key,
+			due: Schema.NullOr(DayText),
+			was: Schema.optional(Schema.NullOr(DayText)),
+		}),
 	},
 	IssueAssign: {
 		does: 'Assign an issue to a person: "me", their email, or null to unassign.',
@@ -1270,6 +1284,7 @@ export const COMMANDS = [
 	"IssueDescribe",
 	"IssueSetStatus",
 	"IssueSetPriority",
+	"IssueSetDue",
 	"IssueAssign",
 	"IssueDelegate",
 	"IssueSetLabels",
@@ -1356,6 +1371,7 @@ export const SAID = new Map(
 		lead: "set the lead",
 		start: "set the start",
 		target: "set the target",
+		due: "set the due date",
 		purged: "erased it",
 		said: "said something to it",
 		unsent: "dropped something said to it, unsent",

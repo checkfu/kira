@@ -766,6 +766,7 @@ const IssuesPageShown = Html.component({
 									{ key: "labels", own: true, wide: true },
 									...(inProject === null ? [{ key: "project", own: true }] : []),
 									{ key: "subIssues" },
+									{ key: "due" },
 									{ key: "created" },
 									{ key: "delegate", iconOnly: true },
 									{ key: "assignee", iconOnly: true },

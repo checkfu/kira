@@ -1,24 +1,15 @@
 import type { HostThing } from "./CodeRun.ts"
-import { todayIso, dayLabel } from "./Dates.ts"
 import type { Html } from "effect/ui/html"
 import { Schema } from "effect"
 import type { Day } from "@kira/board/Values"
-import { DatePicker, datePickerTrigger } from "./ui/uicontext/components/DatePicker.ts"
-import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
-import { NONE, pickerEmpty, pickerIcon, pickerTrigger, PropertyPickers } from "./PropertyPickers.ts"
+import { dayPicker, NONE, PropertyPickers } from "./PropertyPickers.ts"
 import type { PickerMessages } from "./PropertyPickers.ts"
 import type { Person, Priority } from "./Issue.ts"
 import { assigneeField, priorityField } from "./fields.ts"
 import { ProjectStatus, vaultsOf } from "@kira/board/Projects"
 import type { ProjectChange } from "./Project.ts"
-import {
-	dayFromIso,
-	dayToIso,
-	PROJECT_STATUSES,
-	projectRing,
-	projectStatusLabel,
-} from "./Project.ts"
+import { PROJECT_STATUSES, projectRing, projectStatusLabel } from "./Project.ts"
 
 export const ProjectPickerKey = Schema.Literals([
 	"status",
@@ -139,30 +130,16 @@ export const ProjectPickers = <M>(
 	},
 ) => {
 	const { messages, look, host } = options
-	const today = todayIso()
-	const dateButton = (key: "start" | "target", day: Day | null, empty: string) => {
-		const label = key === "start" ? "Start date" : "Target date"
-		const id = h.id(`project-${key}`)
-		return DatePicker(h, {
+	const dateButton = (key: "start" | "target", day: Day | null, empty: string) =>
+		dayPicker(h, {
 			key,
-			props: { label, id, look: "trigger", value: dayToIso(day), today },
-			onEmit: { Picked: ({ value }) => messages.dated(key, dayFromIso(value)) },
-			slots: {
-				trigger: h.button
-					.attrs({
-						...datePickerTrigger(id),
-						"aria-label": `${label}: ${dayLabel(day) ?? empty}`,
-						...pickerTrigger(look),
-					})
-					.children(
-						h.span
-							.attrs(pickerIcon(day === null))
-							.children(FrameIcon(h, key === "start" ? "calendar" : "target", 14)),
-						h.span.attrs(pickerEmpty(day === null)).children(dayLabel(day) ?? empty),
-					),
-			},
+			label: key === "start" ? "Start date" : "Target date",
+			icon: key === "start" ? "calendar" : "target",
+			day,
+			empty,
+			look,
+			picked: (picked) => messages.dated(key, picked),
 		})
-	}
 
 	return PropertyPickers(h, {
 		rows: [

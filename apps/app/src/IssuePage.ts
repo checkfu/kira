@@ -20,14 +20,14 @@ import { record, recordActions, recordButton, RecordLayout } from "./RecordPage.
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { BackOr } from "./ui/uicontext/components/app/FollowLink.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
-import { listFields, originalField, parentField, ISSUE_KEYS } from "./fields.ts"
+import { listFields, originalField, parentField, ISSUE_KEYS, today } from "./fields.ts"
 import { CopyText } from "./Clipboard.ts"
 import { StarButton } from "./Stars.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 import type { ActivityLine, Actor, DetailedIssue, IssueChange, Person } from "./Issue.ts"
-import { issueKey } from "./Issue.ts"
+import { Day, dueStanding, issueKey } from "./Issue.ts"
 import {
 	closedPicker,
 	IssuePickers,
@@ -117,6 +117,8 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
 	PickedChoice: { id: Schema.String, value: Schema.String },
+	/** a due day picked in its date picker, or null when it was cleared */
+	PickedDue: { id: Schema.String, day: Schema.NullOr(Day) },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	ClickedCopy: {
 		text: Schema.String,
@@ -434,6 +436,7 @@ export const IssuePage = Html.component({
 					const change = pickedChange($.model.picker?.key ?? null, value)
 					return change === undefined ? $.evolve({ picker: closedPicker }) : save(id, change)
 				},
+				PickedDue: ({ id, day }) => save(id, { due: day }),
 				ClickedCopy: ({ text, title, here }) =>
 					$.run(CopyText.make({ text, title, ...(here === true ? { here } : {}) })),
 				ClickedArchive: ({ archived }) => {
@@ -773,6 +776,11 @@ const issueView = (
 				assignee: issue.assignee,
 				project: issue.project,
 				delegation: { delegate: issue.delegate, bots },
+				due: {
+					day: issue.due,
+					standing: dueStanding(issue, today()),
+					picked: (day) => IssuePageMessage.PickedDue({ id: issue.id, day }),
+				},
 				labelling: { held: issue.labels, labels },
 				related: {
 					parent: links.parent === null ? null : choiceOf(prefix, links.parent),
