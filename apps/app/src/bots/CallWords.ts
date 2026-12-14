@@ -89,7 +89,7 @@ const DOOR_WORDS = new Map<string, Said>([
 	["whoami", ["Checking who it acts as", "Checked who it acts as"]],
 	["search", ["Searching Kira", "Searched Kira"]],
 	["get", ["Reading", "Read"]],
-	["describe", ["Looking up what it can do", "Looked up what it can do"]],
+	["describe", ["Reading up on what it can do", "Read up on what it can do"]],
 	["approvals", ["Checking what waits for a yes", "Checked what waits for a yes"]],
 	["activity", ["Reading recent activity", "Read recent activity"]],
 ])
@@ -114,6 +114,11 @@ const DOOR_NAMES = new Set([
 	"activity",
 ])
 const DOOR = /^mcp__kira__(.+)$/u
+/** The agent service's tool that runs code, which calls the door's tools as `tools.mcp__kira__act(…)`. */
+const CODE_TOOL = /^codemode$/iu
+const DOOR_IN_CODE = /tools\.mcp__kira__(\w+)\s*\(/gu
+/** The command an act in code names: `command: "IssueFile"`. */
+const COMMAND_IN_CODE = /command\\?["']?\s*:\s*\\?["'`](\w+)/u
 /** The agent service's own search among a bot's tools, for the one it needs. */
 const TOOL_SEARCH = /tool/iu
 /** Any other server's tool: its own name follows the server's. */
@@ -245,6 +250,29 @@ const saidOf = (tool: string, kind: ToolCall["kind"], target: string): Saying | 
 	return { said: [words, words], target: targetWords(target) }
 }
 
+/**
+ * A call to the agent service's code tool, by the door's tools its code calls: one is said as
+ * that tool's own call would be (an act by the command it names), several or none as code run.
+ * The code is never shown.
+ */
+const codeSaid = (code: string): Saying => {
+	const calls = [...code.matchAll(DOOR_IN_CODE)].map((found) => found[1] ?? "")
+	const [only] = calls
+	const one =
+		calls.length === 1 && only !== undefined
+			? saidOf(only, "other", COMMAND_IN_CODE.exec(code)?.[1] ?? "")
+			: null
+	return one !== null
+		? { said: one.said, target: "" }
+		: {
+				said:
+					calls.length > 1
+						? ["Running a few steps in Kira", "Ran a few steps in Kira"]
+						: ["Running some code", "Ran some code"],
+				target: "",
+			}
+}
+
 /** A call that hasn't finished: it is said as being done. */
 const going = (call: ToolCall) => call.status === "running" || call.status === "queued"
 
@@ -264,7 +292,12 @@ export const spoken = (call: ToolCall, tool: string | null = null): ToolCall => 
 		(call.label !== undefined && call.label.startsWith("Called ")
 			? call.label.slice("Called ".length)
 			: null)
-	const saying = name === null ? null : saidOf(name, call.kind, call.target)
+	const saying =
+		name === null
+			? null
+			: CODE_TOOL.test(name)
+				? codeSaid(call.target)
+				: saidOf(name, call.kind, call.target)
 	if (saying === null) {
 		return { ...timed, target: targetWords(call.target) }
 	}

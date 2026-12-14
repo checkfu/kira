@@ -142,6 +142,56 @@ describe("a bot's steps in its chat", () => {
 		)
 	})
 
+	it("are said in the same words when the bot calls Kira from code, and the code is never shown", () => {
+		const board = chatOf()
+		// as a real chat gave them: the agent service's code tool, its code calling the door
+		const code = [
+			"const who = await tools.mcp__kira__whoami({}); text(who);",
+			'const d = await tools.mcp__kira__describe({}); text(typeof d === "string" ? d.slice(0, 4000) : JSON.stringify(d).slice(0, 4000));',
+			'const r = await tools.mcp__kira__act({ command: "IssueFile", input: { title: "Words check two" } }); text(typeof r === "string" ? r : JSON.stringify(r));',
+		]
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
+						.loaded("bots", board.hosted.of(BEA))
+						.loaded("shared", [])
+						.loaded("files", [])
+						.loaded("me", ME)
+						.subscription(FEED, got(event(1, "user.message", 1, { text: "File the bug" })))
+					for (const [i, text] of code.entries()) {
+						const toolId = `t${i}`
+						s.subscription(
+							FEED,
+							got(event(2 + i * 2, "agent.tool_use", 2, { tool: "codemode", toolId, text })),
+						).subscription(FEED, got(event(3 + i * 2, "agent.tool_result", 2, { toolId })))
+					}
+					s.subscription(FEED, got(event(8, "agent.message", 7, { text: "Filed KIR-2." })))
+						.subscription(FEED, got(event(9, "session.status_idle", 7, { text: "end_turn" })))
+						.loaded("files", [])
+					assert.deepStrictEqual(callsShown(s.view), [
+						{ label: "Checked who it acts as", target: "", duration: undefined },
+						{ label: "Read up on what it can do", target: "", duration: undefined },
+						{ label: "Filed an issue", target: "", duration: undefined },
+					])
+				}),
+			),
+		)
+		assert.deepStrictEqual(
+			[
+				call(
+					"codemode",
+					"const a = await tools.mcp__kira__get({}); await tools.mcp__kira__act({});",
+				),
+				call("Codemode", "text(1 + 1)"),
+			].map(({ label, target }) => [label, target]),
+			[
+				["Ran a few steps in Kira", ""],
+				["Ran some code", ""],
+			],
+		)
+	})
+
 	it("say each of the door's tools and commands in words, and any other tool by its name made words", () => {
 		assert.deepStrictEqual(
 			[
