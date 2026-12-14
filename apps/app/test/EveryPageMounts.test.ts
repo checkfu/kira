@@ -6,17 +6,17 @@ import { person } from "@kira/board/Values"
 import { Effect, Layer } from "effect"
 import { FetchHttpClient, Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
-import { MessageLog, Router } from "effect/ui"
+import { Router } from "effect/ui"
+import type { MessageLog } from "effect/ui"
 import { HtmlLocator, HtmlPlay, TestHtmlHost } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { memory } from "../../../packages/board/test/sqlite.ts"
-import { app } from "../src/app.ts"
 import { KiraClient } from "../src/kira/Client.ts"
 import { AppRoute } from "../src/routes.ts"
 import { servicesOver } from "../src/services.ts"
-import { closed } from "../src/ui/uicontext/components/app/closed.ts"
 import { BackOr, FollowLink } from "../src/ui/uicontext/components/app/FollowLink.ts"
+import { wholeApp } from "./wholeApp.ts"
 import { BEA } from "./world.ts"
 
 // Every page the router knows, mounted in the whole app as the browser gets it: the shell, the
@@ -33,10 +33,12 @@ const DIRECT = `channel_${"d".repeat(32)}`
 const BOT = `agent_${"b".repeat(32)}`
 const CHAT = `chat_${"c".repeat(32)}`
 
+/** Bea, at `at`. */
+const bea = (at: number) => person(BEA, at)
+
 /** A board with one of each record a page shows, made by Bea. */
 const seeded = () => {
 	const board = makeBoard(memory())
-	const bea = (at: number) => person(BEA, at)
 	board.people.join(BEA, "Bea", bea(1))
 	board.people.invite(SAM, bea(2))
 	board.people.join(SAM, "Sam", person(SAM, 3))
@@ -134,8 +136,11 @@ const addressOf = (tag: Tag): string => {
 		: path.replaceAll(/:([a-zA-Z]+)/gu, (_, name: string) => given[name] ?? "unknown")
 }
 
-const ROUTES = (Object.keys(AppRoute.routes) as Array<Tag>).map(
-	(tag) => [tag, addressOf(tag)] as const,
+/** A key of the router's table is one of its routes. */
+const isTag = (key: string): key is Tag => Object.hasOwn(AppRoute.routes, key)
+
+const ROUTES = Object.keys(AppRoute.routes).flatMap((key): ReadonlyArray<readonly [Tag, string]> =>
+	isTag(key) ? [[key, addressOf(key)]] : [],
 )
 
 /**
@@ -154,12 +159,15 @@ const clientOver = (board: ReturnType<typeof makeBoard>) =>
  * What the server answers besides the board's calls, as one with an agents' host set up: a model
  * to run, no environments or vaults, no door. The other edge the app reaches over the network.
  */
-const SERVER: Readonly<Record<string, unknown>> = {
+const SERVER = {
 	"/api/code/models": { models: ["model-one"] },
 	"/api/code/environments": { environments: [] },
 	"/api/code/vaults": { vaults: [] },
 	"/api/door": { url: null },
 }
+
+/** An address is one the server answers above. */
+const isServerPath = (path: string): path is keyof typeof SERVER => Object.hasOwn(SERVER, path)
 
 /**
  * The server's answers over a board: the ones above; a file sent up (PUT /api/files/:id), which
@@ -170,7 +178,10 @@ const SERVER: Readonly<Record<string, unknown>> = {
 const serverOver =
 	(board: ReturnType<typeof makeBoard>): typeof globalThis.fetch =>
 	async (input, init) => {
-		const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost/")
+		const url = new URL(
+			typeof input === "string" ? input : "url" in input ? input.url : input.href,
+			"http://localhost/",
+		)
 		const file = /^\/api\/files\/([^/]+)$/u.exec(url.pathname)
 		if (file !== null && init?.method === "PUT") {
 			const id = file[1] ?? ""
@@ -194,8 +205,9 @@ const serverOver =
 			board.imports.start(id, source, person(BEA, Date.now()), key, target)
 			return Response.json(board.imports.get(id))
 		}
-		const body = SERVER[url.pathname]
-		return body === undefined ? new Response(null, { status: 404 }) : Response.json(body)
+		return isServerPath(url.pathname)
+			? Response.json(SERVER[url.pathname])
+			: new Response(null, { status: 404 })
 	}
 
 /** The app's services as `entry.ts` gives them, over the board; the router and host a test's. */
@@ -266,8 +278,7 @@ describe("every page mounts in the app as the browser has it", () => {
 	for (const [name, at] of [...ROUTES, ...MORE]) {
 		it(`mounts ${name} at ${at} with nothing failed and its main region drawn`, async () => {
 			await Effect.gen(function* () {
-				const props = yield* Router.props(AppRoute)
-				const page = yield* closed(HtmlPlay.make(app.App, props))
+				const page = yield* wholeApp
 				yield* TestHost.settle
 				const { log } = yield* TestHost.TestHost
 				assert.strictEqual(failuresIn(log.entries()), "", `${at}: something failed`)
@@ -455,8 +466,7 @@ describe("every page's main actions run in the app as the browser has it", () =>
 	for (const [name, at, steps] of ACTS) {
 		it(`${name} at ${at}: each step settles with nothing failed and the page drawn`, async () => {
 			await Effect.gen(function* () {
-				const props = yield* Router.props(AppRoute)
-				const page = yield* closed(HtmlPlay.make(app.App, props))
+				const page = yield* wholeApp
 				yield* TestHost.settle
 				const { log } = yield* TestHost.TestHost
 				for (const step of steps) {
@@ -527,7 +537,9 @@ const KEYS_FAIL: Partial<Record<string, string>> = {}
  * a person would: the key goes down (to the page's listeners), then the field holds it. Answers
  * what went wrong: a key that opened something over the page or went elsewhere.
  */
-const typeShortcutsIn = (page: HtmlPlay.HtmlPlay<unknown, unknown, unknown, unknown>) =>
+const typeShortcutsIn = <Model, Msg, Events, Props>(
+	page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
+) =>
 	Effect.gen(function* () {
 		const router = yield* Router.Router
 		const root = page.root.container
@@ -576,8 +588,7 @@ const typeShortcutsIn = (page: HtmlPlay.HtmlPlay<unknown, unknown, unknown, unkn
 
 /** The whole app at the route its layer opens, settled. */
 const opened = Effect.gen(function* () {
-	const props = yield* Router.props(AppRoute)
-	const page = yield* closed(HtmlPlay.make(app.App, props))
+	const page = yield* wholeApp
 	yield* TestHost.settle
 	return page
 })
@@ -667,7 +678,7 @@ describe("in every text field, the shortcut keys type themselves and do nothing 
 })
 
 /** The text field with the caret, if one has it. */
-const caretIn = (page: HtmlPlay.HtmlPlay<unknown, unknown, unknown, unknown>) =>
+const caretIn = <Model, Msg, Events, Props>(page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>) =>
 	Effect.gen(function* () {
 		for (const node of textFields(page.root.container)) {
 			const has = yield* Effect.exit(page.expect(theOne(node, "a field")).toBeFocused())
