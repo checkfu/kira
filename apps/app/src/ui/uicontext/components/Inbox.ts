@@ -28,6 +28,7 @@ import {
 	inboxRows,
 	shownRows,
 	displayEntries,
+	focusedRow,
 	itemText,
 	MOVE_KEYS,
 	SnoozeChoice,
@@ -48,6 +49,7 @@ export {
 	SnoozeChoice,
 } from "./Inbox.core.ts"
 import { labels, localeOf, localeSource, timeZoneOf } from "./Locale.ts"
+import { pageKeys } from "./PageKeys.ts"
 import { inboxLabels } from "./locale/en/inbox.ts"
 
 const { t } = labels(inboxLabels)
@@ -72,6 +74,8 @@ const InboxBrowserMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ToggledSnooze: { item: Schema.String, open: Schema.Boolean },
 	PressedChoiceKey: { item: Schema.String, index: Schema.Number },
 	CompletedFocus: { found: Schema.Boolean },
+	/** a move key pressed outside the list, on a page whose main list it is (`pageKeys`) */
+	PressedPageKey: { key: Schema.String },
 })
 
 /** Every message the browser's inbox takes: the core's and its own. */
@@ -80,6 +84,7 @@ export const InboxMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ToggledSnooze: { item: Schema.String, open: Schema.Boolean },
 	PressedChoiceKey: { item: Schema.String, index: Schema.Number },
 	CompletedFocus: { found: Schema.Boolean },
+	PressedPageKey: { key: Schema.String },
 })
 export type InboxMessage = typeof InboxMessage.Type
 
@@ -426,7 +431,12 @@ const handOn = (model: InboxModel) =>
 // focus: to the row moved to, to the neighbour of a row that left (or the empty state), or into the
 // snooze choices.
 export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: InboxBrowserMessage }).make({
-	subscriptions: ($) => [InboxAgent($)],
+	subscriptions: ($) => [
+		InboxAgent($),
+		// pressed inside the list, its own keydown takes these and cancels them, so this never hears them
+		$.props.pageKeys === true &&
+			pageKeys(PAGE_KEYS.map((key) => ({ key, shift: false, message: InboxMessage.PressedPageKey({ key }) }))),
+	],
 	update: {
 		PressedKey: ($, { key }) => {
 			const { props, model } = $
@@ -463,6 +473,13 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 					: $.model,
 		PressedChoiceKey: ($, { item, index }) => $.run(HtmlCommand.focus(Choice.at(`${item}:${index}`), silent)),
 		CompletedFocus: ($) => $.model,
+		// the reader comes into the list at its current row, as if they had tabbed to it
+		PressedPageKey: ($) => {
+			const at = focusedRow(shownRows($.props, $.model), $.model.focus)
+			return at === null
+				? $.model
+				: $.evolve({ focus: at }).run(HtmlCommand.focus(Row.at(at), ({ found }) => InboxMessage.CompletedFocus({ found })))
+		},
 	},
 	view: (h, model) => {
 		const props = h.props
@@ -726,6 +743,9 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 		)
 	},
 })
+
+/** the list keys a page's main inbox hears from outside it: those that bring the reader in */
+const PAGE_KEYS = ["j", "k", "ArrowDown", "ArrowUp"] as const
 
 const KEYS = new Set(["ArrowDown", "ArrowUp", "Home", "End", "j", "k", "e", "u", "s", "z"])
 

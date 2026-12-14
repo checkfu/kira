@@ -5,6 +5,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
+import { InboxPage } from "../src/InboxPage.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -127,6 +128,85 @@ describe("the list's keys, with focus outside the list", () => {
 			yield* TestHost.settle
 			yield* page.expect(note).toBeFocused()
 			yield* page.expect(HtmlLocator.role("dialog")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+/** Bea's inbox beside a sidebar link: a mention in "general", then one in "launch". */
+const InboxWithSidebar = Html.component({
+	name: "InboxWithSidebar",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								h.div.children(
+									h.nav.children(h.a.attrs({ href: "/inbox" }).children("Inbox")),
+									InboxPage(h, { key: "inbox", props: { shows: "all", open: null } }),
+								),
+						}),
+				}),
+		}),
+})
+
+const ADA = "ada@example.com"
+const twoNotices = () =>
+	world((board) => {
+		const bea = person(BEA, 2)
+		board.people.invite(ADA, bea)
+		board.people.join(ADA, "Ada", person(ADA, 2))
+		board.channels.create({ id: "c1", title: "general" }, bea, "c1")
+		board.channels.create({ id: "c2", title: "launch" }, bea, "c2")
+		board.messages.post(
+			{ id: "m1", homeType: "channel", home: "c1", body: `@${BEA} one` },
+			person(ADA, 3),
+			"m1",
+		)
+		board.messages.post(
+			{ id: "m2", homeType: "channel", home: "c2", body: `@${BEA} two` },
+			person(ADA, 4),
+			"m2",
+		)
+	})
+
+/** a notice's row, by its channel's name */
+const noticeOf = (title: string) =>
+	Locator.make(`the notice of ${title}`, (root) =>
+		Locator.elements(root).filter(
+			(node) =>
+				node.tag === "a" &&
+				node.attrs?.["tabindex"] !== undefined &&
+				Locator.textOf(node).includes(title),
+		),
+	)
+
+describe("the inbox's keys, with focus outside the list", () => {
+	it("j and k from the sidebar's link come into the list and move in it", async () => {
+		const { layer } = twoNotices()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(InboxWithSidebar, {})
+			yield* page.expect(noticeOf("general")).toExist()
+			yield* page.focus(HtmlLocator.role("link", { name: "Inbox" }))
+			// newest first: the first j lands on "launch", the next on "general"
+			yield* page.press("j")
+			yield* TestHost.settle
+			yield* page.expect(noticeOf("launch")).toBeFocused()
+			yield* page.press("j")
+			yield* TestHost.settle
+			yield* page.expect(noticeOf("general")).toBeFocused()
+			yield* page.press("k")
+			yield* TestHost.settle
+			yield* page.expect(noticeOf("launch")).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

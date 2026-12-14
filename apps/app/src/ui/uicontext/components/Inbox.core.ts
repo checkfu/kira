@@ -63,6 +63,11 @@ export type InboxOrder = typeof InboxOrder.Type
 export const InboxProps = /* @__PURE__ */ Schema.Struct({
 	/** the list's accessible name: "Inbox" */
 	label: Schema.String,
+	/**
+	 * the page's main list: j, k, ↓ and ↑ pressed outside it, where the page keys' rule lets a
+	 * single key through, bring focus into it at its current row
+	 */
+	pageKeys: Schema.optional(Schema.Boolean),
 	/** the id agents see this inbox by; `inbox:<label>` when left out */
 	agentId: Schema.optional(Schema.String),
 	/** what's waiting, newest first: approvals, questions, reviews and mentions */

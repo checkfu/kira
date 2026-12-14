@@ -38,7 +38,6 @@ import { Inbox } from "./ui/uicontext/components/Inbox.ts"
 import { saidIn } from "./Mentions.ts"
 import type { InboxItem, InboxProps } from "./ui/uicontext/components/Inbox.core.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { ListPageKeys } from "./ui/uicontext/components/CollectionFocus.ts"
 
 const styles = stylex.create({
 	body: {
@@ -262,65 +261,64 @@ export const InboxPage = Html.component({
 							]),
 				],
 			},
-			h.div
-				.attrs(sx(styles.body))
-				.onMount(ListPageKeys())
-				.children(
-					h.props.shows === "all" &&
-						ApprovalCards(h, { key: "approvals", props: { whenNone: null } }),
-					shows === "approvals"
-						? ApprovalCards(h, {
-								key: "approvals",
+			h.div.attrs(sx(styles.body)).children(
+				h.props.shows === "all" &&
+					ApprovalCards(h, { key: "approvals", props: { whenNone: null } }),
+				shows === "approvals"
+					? ApprovalCards(h, {
+							key: "approvals",
+							props: {
+								whenNone:
+									"Nothing waits for a yes. A command a bot sends that is too big to run by itself shows here.",
+							},
+						})
+					: failed
+						? NotLoaded(h, { key: "inbox-failed", props: { what: "your inbox" } })
+						: Inbox(h, {
+								key: "inbox",
 								props: {
-									whenNone:
-										"Nothing waits for a yes. A command a bot sends that is too big to run by itself shows here.",
+									...INBOX_SETUP,
+									// the page's list: j and k reach it from anywhere on the page
+									pageKeys: true,
+									items: shown.map((notice) => rowOf(titled(notice), prefix, actors, shows)),
+									current: h.props.open,
+									// with cards above, a list with no row says nothing: the cards are what needs you
+									...(cardsAbove ? { empty: "" } : {}),
+									// the shell's shared time; before its first reading the list goes without
+									...(now === null ? {} : { now: new Date(now).toISOString() }),
+									loading: inbox === undefined,
+									undo:
+										model.last._tag === "Done"
+											? { id: model.last.item, text: `Done: ${model.last.title}` }
+											: null,
 								},
-							})
-						: failed
-							? NotLoaded(h, { key: "inbox-failed", props: { what: "your inbox" } })
-							: Inbox(h, {
-									key: "inbox",
-									props: {
-										...INBOX_SETUP,
-										items: shown.map((notice) => rowOf(titled(notice), prefix, actors, shows)),
-										current: h.props.open,
-										// with cards above, a list with no row says nothing: the cards are what needs you
-										...(cardsAbove ? { empty: "" } : {}),
-										// the shell's shared time; before its first reading the list goes without
-										...(now === null ? {} : { now: new Date(now).toISOString() }),
-										loading: inbox === undefined,
-										undo:
-											model.last._tag === "Done"
-												? { id: model.last.item, text: `Done: ${model.last.title}` }
-												: null,
+								onEmit: only({
+									RequestedOpen: ({ item }) => InboxPageMessage.Opened({ item }),
+									RequestedRead: ({ items, read }) => InboxPageMessage.Read({ items, read }),
+									RequestedDone: ({ item }) => {
+										const notice = shown.find((entry) => String(entry.id) === item)
+										return InboxPageMessage.Done({
+											item,
+											was: notice?.state === "unread" ? "unread" : "read",
+											title: notice === undefined ? "a notice" : titled(notice).title,
+										})
 									},
-									onEmit: only({
-										RequestedOpen: ({ item }) => InboxPageMessage.Opened({ item }),
-										RequestedRead: ({ items, read }) => InboxPageMessage.Read({ items, read }),
-										RequestedDone: ({ item }) => {
-											const notice = shown.find((entry) => String(entry.id) === item)
-											return InboxPageMessage.Done({
-												item,
-												was: notice?.state === "unread" ? "unread" : "read",
-												title: notice === undefined ? "a notice" : titled(notice).title,
-											})
-										},
-										RequestedUndo: ({ id }) => InboxPageMessage.Undone({ item: id }),
-									}),
-									slots: cardsAbove
-										? {}
-										: {
-												// the same empty state every section shows: a drawing, what isn't here, what will be
-												empty: EmptyState(h, {
-													title: "Nothing needs you",
-													hint: "Mentions, assignments and replies on what you follow show here.",
-													art: "tray",
-													density: "comfortable",
-													placement: "page",
-												}),
-											},
+									RequestedUndo: ({ id }) => InboxPageMessage.Undone({ item: id }),
 								}),
-				),
+								slots: cardsAbove
+									? {}
+									: {
+											// the same empty state every section shows: a drawing, what isn't here, what will be
+											empty: EmptyState(h, {
+												title: "Nothing needs you",
+												hint: "Mentions, assignments and replies on what you follow show here.",
+												art: "tray",
+												density: "comfortable",
+												placement: "page",
+											}),
+										},
+							}),
+			),
 		)
 	},
 })
