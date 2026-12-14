@@ -507,7 +507,7 @@ describe("a design file's page", () => {
 			}
 			// a choice has its caption inside its frame too, and is named by it
 			const layout = HtmlLocator.role("region", { name: "Layout" })
-			for (const name of ["Display", "In its frame"]) {
+			for (const name of ["Display", "Align in its frame"]) {
 				yield* page.expect(HtmlLocator.role("combobox", { name })).toExist()
 			}
 			yield* page.expect(Locator.inside(layout, Locator.text("Display", { exact: true }))).toExist()

@@ -1313,7 +1313,7 @@ export const Inspector = <M>(
 				// in its frame's flow, or placed by offsets from the frame's top left corner
 				options.parent !== undefined &&
 					choice("Position", "position", ["static", "relative", "absolute"]),
-				choice("In its frame", "align-self", [
+				choice("Align in its frame", "align-self", [
 					"auto",
 					"stretch",
 					"flex-start",
