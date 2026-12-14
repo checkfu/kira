@@ -3,9 +3,8 @@ import type { Op } from "@kira/board/Body"
 import type { Board } from "@kira/board/Board"
 import { Effect } from "effect"
 import { TestClock } from "effect/testing"
-import { HtmlPlay } from "effect/ui/html/testing"
 import { Case, Locator, TestHost } from "effect/ui/testing"
-import { HtmlLocator } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { assert, describe, it } from "vitest"
 import { DOC_REFUSED, DocBody, DocBodyMessage } from "../src/doc/Body.ts"
 import { drawn } from "../src/doc/Items.ts"
@@ -158,6 +157,77 @@ describe("undo in a doc is saved as typing is", () => {
 			yield* pause
 			assert.strictEqual(reread(board), "One.\n\nTwo.\n")
 			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer(), recording(board, sent)]),
+			Effect.runPromise,
+		)
+	})
+
+	it("a deleted line brought back by undo before the delete's save lands is on the board", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		// the board takes three seconds to answer: the undo comes while the delete's save is on its way
+		const slow = EditDocBody.toLayer(
+			Effect.succeed(({ id, since, ops }) =>
+				Effect.sleep("3 seconds").pipe(
+					Effect.andThen(
+						Effect.sync(() =>
+							board.docs.editBody(id, since, ops, person(BEA, 80), `slow:${since}:${ops.length}`),
+						),
+					),
+				),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One."))
+			const both = page.root.model()?.blocks ?? []
+			yield* TestHost.settle
+			yield* TestClock.adjust("5 seconds")
+			yield* TestHost.settle
+			page.root.send(DocBodyMessage.ChangedBlocks({ blocks: both.slice(0, 1) }))
+			yield* TestHost.settle
+			// the delete's save goes, and before it is answered the line is brought back
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			page.root.send(DocBodyMessage.ChangedBlocks({ blocks: both }))
+			yield* TestHost.settle
+			yield* TestClock.adjust("1 minute")
+			yield* TestHost.settle
+			assert.strictEqual(reread(board), "One.\n\nTwo.\n")
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer(), slow]),
+			Effect.runPromise,
+		)
+	})
+
+	it("a word deleted after a save, brought back by undo, is on the board", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		const sent: Array<ReadonlyArray<Op>> = []
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One two."))
+			const typed = page.root.model()?.blocks ?? []
+			const pause = Effect.gen(function* () {
+				yield* TestHost.settle
+				yield* TestClock.adjust("2 seconds")
+				yield* TestHost.settle
+			})
+			yield* pause
+			assert.strictEqual(reread(board), "One two.\n\nTwo.\n")
+			const word = (words: string) =>
+				DocBodyMessage.ChangedBlocks({
+					blocks: typed.map((block, at) => (at === 0 ? retyped(block, words) : block)),
+				})
+			page.root.send(word("One."))
+			yield* pause
+			assert.strictEqual(reread(board), "One.\n\nTwo.\n")
+			page.root.send(word("One two."))
+			yield* pause
+			assert.include(JSON.stringify(sent.at(-1)), "One two.")
+			assert.strictEqual(reread(board), "One two.\n\nTwo.\n")
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([withOutside(layer), TestClock.layer(), recording(board, sent)]),
