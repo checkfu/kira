@@ -242,6 +242,41 @@ describe("a new automation", () => {
 		assert.strictEqual(at, automationHref(made?.id ?? ""))
 	})
 
+	// under deploy skew a board from before takes the automation and drops its draft
+	it("saves its draft to one a board made without it, and opens it", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			// the board as it was before: it makes the automation and says nothing of a definition
+			const create = made.automations.create
+			Object.assign(made.automations, {
+				create: (
+					given: Parameters<typeof create>[0],
+					actor: Parameters<typeof create>[1],
+					key: string,
+				) => {
+					const { definition: _, ...without } = given
+					return create(without, actor, key)
+				},
+			})
+		})
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.type(HtmlLocator.label("Name"), "Morning summary")
+			yield* page.type(HtmlLocator.label("What its bot is asked"), "Summarize yesterday's issues.")
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [made] = board.automations.list()
+		assert.strictEqual(board.automations.list().length, 1)
+		assert.strictEqual(made?.latest, 1)
+		assert.deepStrictEqual(board.automations.version(made?.id ?? "", 1)?.definition.steps, {
+			work: { kind: "agent", prompt: "Summarize yesterday's issues.", next: null },
+		})
+		assert.strictEqual(at, automationHref(made?.id ?? ""))
+	})
+
 	it("makes nothing for a draft that can't be written, nor for one left", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

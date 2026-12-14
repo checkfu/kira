@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { Definition } from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
@@ -17,7 +18,16 @@ import {
 	STARTER,
 	unwrittenWords,
 } from "./AutomationForm.ts"
-import { actorsOf, BotNames, Bots, CreateAutomation, failureText, nameOf, People } from "./Kira.ts"
+import {
+	actorsOf,
+	BotNames,
+	Bots,
+	CreateAutomation,
+	failureText,
+	nameOf,
+	People,
+	SaveAutomationDraft,
+} from "./Kira.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { PlainWordsDraft, UNTITLED } from "./PlainWordsDraft.ts"
 import { AppRoute, automationsHref } from "./routes.ts"
@@ -53,7 +63,13 @@ const NewAutomationMessage = UiSchema.TaggedEnum({
 	ClickedAsText: {},
 	ClickedAsForm: {},
 	ClickedSave: {},
-	Created: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
+	Created: {
+		id: Schema.NullOr(Schema.String),
+		/** its newest version as made: 0 from a board that took it without its draft */
+		latest: Schema.Int,
+		error: Schema.NullOr(Schema.String),
+	},
+	Saved: { id: Schema.String, error: Schema.NullOr(Schema.String) },
 	ClickedCancel: {},
 	Went: {},
 })
@@ -68,6 +84,13 @@ export const AutomationNewPage = Html.component({
 		/** the draft as text, while it is written as text */
 		editing: Schema.NullOr(Schema.String),
 		asked: Asked,
+		/** the draft sent with the save, to save again on one made without it */
+		sent: Schema.NullOr(Definition),
+		/**
+		 * one made here whose draft didn't go with it, as can happen while a deploy is under way,
+		 * when a board from before takes the automation and drops its draft. A save goes to it.
+		 */
+		made: Schema.NullOr(Schema.String),
 	}),
 	message: NewAutomationMessage,
 	queries: {
@@ -77,7 +100,14 @@ export const AutomationNewPage = Html.component({
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 	},
 }).make({
-	init: () => ({ title: "", building: null, editing: null, asked: IDLE }),
+	init: () => ({
+		title: "",
+		building: null,
+		editing: null,
+		asked: IDLE,
+		sent: null,
+		made: null,
+	}),
 	update: ($, message) => {
 		/** The draft as it stands: the starter, on the first bot, until it is changed. */
 		const form = (): FormType => {
@@ -91,6 +121,21 @@ export const AutomationNewPage = Html.component({
 			}
 			return shown.form
 		}
+		/** Saves the draft as the first version of one already made. */
+		const saveTo = (id: string, definition: Definition) =>
+			SaveAutomationDraft.make({ id, was: 0, definition }).pipe(
+				Command.match({
+					onSuccess: () => NewAutomationMessage.Saved({ id, error: null }),
+					onFailure: (failure) => NewAutomationMessage.Saved({ id, error: failureText(failure) }),
+				}),
+			)
+		/** Opens the one made, its draft saved. */
+		const opened = (id: string) =>
+			$.evolve({ asked: IDLE }).run(
+				Router.push(AppRoute, AppRoute.Automation({ params: { id } })).pipe(
+					Command.as(NewAutomationMessage.Went()),
+				),
+			)
 		return NewAutomationMessage.match(message, {
 			TypedTitle: ({ value }) => $.evolve({ title: value }),
 			EditedForm: ({ edit }) => $.evolve({ building: edited(form(), edit), asked: IDLE }),
@@ -129,8 +174,11 @@ export const AutomationNewPage = Html.component({
 					}
 					definition = read.value
 				}
+				if ($.model.made !== null) {
+					return $.evolve({ asked: BUSY, sent: definition }).run(saveTo($.model.made, definition))
+				}
 				// made by its first save, with that save as its first version, in one change
-				return $.evolve({ asked: BUSY }).run(
+				return $.evolve({ asked: BUSY, sent: definition }).run(
 					CreateAutomation.make({
 						automation: {
 							title: $.model.title.trim() === "" ? UNTITLED : $.model.title.trim(),
@@ -138,21 +186,25 @@ export const AutomationNewPage = Html.component({
 						},
 					}).pipe(
 						Command.match({
-							onSuccess: (made) => NewAutomationMessage.Created({ id: made.id, error: null }),
+							onSuccess: (made) =>
+								NewAutomationMessage.Created({ id: made.id, latest: made.latest, error: null }),
 							onFailure: (failure) =>
-								NewAutomationMessage.Created({ id: null, error: failureText(failure) }),
+								NewAutomationMessage.Created({ id: null, latest: 0, error: failureText(failure) }),
 						}),
 					),
 				)
 			},
-			Created: ({ id, error }) =>
-				id === null
-					? $.evolve({ asked: ended(error) })
-					: $.evolve({ asked: IDLE }).run(
-							Router.push(AppRoute, AppRoute.Automation({ params: { id } })).pipe(
-								Command.as(NewAutomationMessage.Went()),
-							),
-						),
+			Created: ({ id, latest, error }) => {
+				if (id === null) {
+					return $.evolve({ asked: ended(error) })
+				}
+				// made without its draft, by a board from before: the draft is saved to it here
+				if (latest === 0 && $.model.sent !== null) {
+					return $.evolve({ made: id }).run(saveTo(id, $.model.sent))
+				}
+				return opened(id)
+			},
+			Saved: ({ id, error }) => (error === null ? opened(id) : $.evolve({ asked: ended(error) })),
 			ClickedCancel: () =>
 				$.run(
 					Router.push(AppRoute, AppRoute.Automations()).pipe(
