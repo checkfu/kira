@@ -5,7 +5,7 @@ import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
-import { forgets } from "./Checkfu.ts"
+import { forgets, hostWords } from "./Checkfu.ts"
 import type { Checkfu, CheckfuError, CheckfuRun } from "./Checkfu.ts"
 import { isGone } from "./CodeRuns.ts"
 
@@ -212,7 +212,7 @@ export const makeAutomationRunner = (
 				if (refused(sent.failure)) {
 					board.automations.unsendable(
 						each.id,
-						[{ step: "", why: `Checkfu refused it: ${sent.failure.message}` }],
+						[{ step: "", why: `Checkfu refused it: ${hostWords(sent.failure)}` }],
 						now(),
 					)
 				}
@@ -255,7 +255,7 @@ export const makeAutomationRunner = (
 					now(),
 					undefined,
 					undefined,
-					`The host refused it: ${sent.failure.message}`,
+					`The host refused it: ${hostWords(sent.failure)}`,
 				)
 			} else {
 				yield* Effect.logWarning(
@@ -295,7 +295,7 @@ export const makeAutomationRunner = (
 					now(),
 					undefined,
 					undefined,
-					`The host would not start it: ${queued.failure.message}`,
+					`The host would not start it: ${hostWords(queued.failure)}`,
 				)
 			} else {
 				yield* Effect.logWarning(
