@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Import } from "@kira/board/Imports"
+import { failedWhy, waitingOn } from "@kira/board/Imports"
 import {
 	ConfirmImport,
 	failureText,
@@ -104,7 +105,7 @@ const endedText = (each: Import) =>
 		? `Brought in ${countsText(each.counts)}`
 		: each.state === "stopped"
 			? `Stopped after ${each.done} records`
-			: `Failed: ${each.why ?? "it stopped answering"}`
+			: `Failed: ${failedWhy(each) ?? "it stopped answering"}`
 
 /** The repositories typed for a GitHub import. */
 const reposIn = (typed: string) => typed.split(/[\s,]+/u).filter((repo) => repo !== "")
@@ -338,7 +339,8 @@ export const ImportTracker = Html.component({
 			}
 			// the source is not answering and the job waits to try it again: said, so a wait does
 			// not look like work going on
-			const waiting = open.why !== null && InlineNotice(h, { tone: "info", text: open.why })
+			const held = waitingOn(open)
+			const waiting = held !== null && InlineNotice(h, { tone: "info", text: held })
 			if (open.state === "running") {
 				return [
 					waiting,

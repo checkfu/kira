@@ -1,5 +1,6 @@
 import type { BotName } from "@kira/board/Bots"
 import type { File as StoredFile } from "@kira/board/Files"
+import { SHOWN_PICTURES } from "@kira/board/Files"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -160,7 +161,8 @@ export interface Shown {
 	readonly offersCode: boolean
 }
 
-const PICTURES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"])
+// the kinds the server serves to be shown: any other would be a thumbnail that only downloads
+const PICTURES = SHOWN_PICTURES
 
 /** A message's files: pictures as thumbnails that open them, anything else as a row that does. */
 const filesView = (h: Html.H<ThreadMessage>, files: ReadonlyArray<StoredFile>) => {
