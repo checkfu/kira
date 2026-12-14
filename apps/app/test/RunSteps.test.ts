@@ -8,7 +8,7 @@ import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AutomationPage } from "../src/AutomationPage.ts"
 import { NowProvider } from "../src/Now.ts"
-import { failedAt, stepRows } from "../src/RunSteps.ts"
+import { endedWith, failedAt, stepRows } from "../src/RunSteps.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -103,9 +103,7 @@ describe("a run's steps on its automation's page", () => {
 				.expect(Locator.inside(steps, Locator.text("Read {{trigger.body.title}}.")))
 				.toExist()
 			yield* page.expect(Locator.inside(steps, Locator.text("It gave back"))).toHaveCount(3)
-			yield* page
-				.expect(Locator.inside(steps, Locator.text('"text": "A bug."', { exact: false })))
-				.toExist()
+			yield* page.expect(Locator.inside(steps, Locator.text("A bug.", { exact: false }))).toExist()
 			yield* page.expect(Locator.text("Failed at", { exact: false })).toBeAbsent()
 			yield* page.expect(Locator.text("Didn't run", { exact: false })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -160,6 +158,22 @@ describe("a run's steps as rows", () => {
 			},
 			{ id: "1:file", title: "file", status: "failed", error: "Failed: No." },
 		])
+	})
+
+	it("shows what a bot step said as its words, and what a run came to once it ended", () => {
+		const said = ranStep({ step: "draft", kind: "agent", output: { text: "Hello there." } })
+		const sent = ranStep({ step: "post", kind: "tool", output: { dry_run: true } })
+		assert.strictEqual(stepRows([said], null, false)[0]?.result, "Hello there.")
+		// another kind's output, or a bot's that is more than its text, stays as it was given
+		assert.strictEqual(stepRows([sent], null, false)[0]?.result, '{\n  "dry_run": true\n}')
+		assert.deepStrictEqual(endedWith([said], false), { step: "draft", said: "Hello there." })
+		// not while it goes, and not when the last to give anything back was not a bot
+		assert.strictEqual(endedWith([said], true), null)
+		assert.strictEqual(endedWith([said, sent], false), null)
+		assert.deepStrictEqual(
+			endedWith([said, ranStep({ step: "later", kind: "agent", reached: false })], false),
+			{ step: "draft", said: "Hello there." },
+		)
 	})
 
 	it("puts what started the run first, when it is known", () => {
