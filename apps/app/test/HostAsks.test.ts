@@ -1,9 +1,10 @@
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Command } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
-import { Locator } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AnswerCodeAsk, CodeAsks } from "../src/CodeRun.ts"
 import { doingOf, HostAsks, HostAsksEvents, READING_LENGTH, readingOf } from "../src/HostAsks.ts"
@@ -174,6 +175,37 @@ describe("the card, drawn", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Deny" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.label("Why not, told to Pi with a Deny")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, host)), Effect.runPromise)
+	})
+})
+
+// SEEN on a real host: a turn's feed says it asks a moment before the host lists what it waits
+// on. The card was read once, found nothing and stayed empty, so its person had nothing to press
+// until they loaded the page again.
+describe("the card, when the host is a moment behind the feed", () => {
+	it("reads again until what the turn waits on is there", async () => {
+		const { layer } = drawn(true)
+		let reads = 0
+		const host = Layer.mergeAll(
+			CodeAsks.toLayer(
+				Effect.succeed(() =>
+					Effect.sync(() => ({
+						asks: (reads += 1) === 1 ? [] : [shell],
+						owner: ADA,
+						answerable: true,
+					})),
+				),
+			),
+			AnswerCodeAsk.toLayer(Effect.succeed(() => Effect.void)),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCard, {})
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toBeAbsent()
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toExist()
+			yield* page.expect(Locator.text("rm -rf build")).toExist()
+		}).pipe(Effect.scoped, Effect.provide([layer, host, TestClock.layer()]), Effect.runPromise)
 	})
 })
 

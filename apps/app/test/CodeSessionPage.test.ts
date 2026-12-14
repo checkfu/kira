@@ -1254,7 +1254,8 @@ describe("a turn's calls", () => {
 			waiting?.items.filter((item) => item._tag === "Text").map((item) => item.body),
 			["**It stopped to ask for a yes** (to use bash)."],
 		)
-		// allowed: it is at work again, and what it said of asking stays true
+		// answered: it is at work again, and no longer says it stopped to ask. SEEN: a finished
+		// answer kept "It stopped to ask for a yes" between "Ran 1 command" and what it printed.
 		const [allowed] = turnsOf(
 			[...asked, event(5, "session.status_running", "", null, null)],
 			null,
@@ -1262,6 +1263,26 @@ describe("a turn's calls", () => {
 			"its person",
 		)
 		assert.strictEqual(allowed?.state, "running")
+		assert.deepStrictEqual(
+			allowed?.items.filter((item) => item._tag === "Text").map((item) => item.body),
+			[],
+		)
+		// it asks a second time in the same turn: said once, for the one it rests on now
+		const [again] = turnsOf(
+			[
+				...asked,
+				event(5, "session.status_running", "", null, null),
+				event(6, "agent.tool_use", "rm -rf dist", "bash", null),
+				event(7, "session.status_idle", "requires_action", null, null),
+			],
+			null,
+			undefined,
+			"its person",
+		)
+		assert.deepStrictEqual(
+			again?.items.filter((item) => item._tag === "Text").map((item) => item.body),
+			["**It stopped to ask for a yes** (to use bash)."],
+		)
 		// no answer came and it was stopped on the host, or its run went: it stopped
 		const [stopped] = turnsOf(
 			[...asked, event(5, "session.status_idle", "end_turn", null, null)],
@@ -1279,6 +1300,49 @@ describe("a turn's calls", () => {
 		assert.strictEqual(over?.state, "stopped")
 		// where nobody gives a yes (a bot's chat), such a turn is stopped, as before
 		assert.strictEqual(turnsOf(asked, null)[0]?.state, "stopped")
+	})
+
+	/** An event at a second past the hour: what a turn's times are counted from. */
+	const timed = (
+		seq: number,
+		second: number,
+		type: string,
+		text = "",
+		tool: string | null = null,
+	) => ({
+		...event(seq, type, text, tool, null),
+		at: `2026-12-13T10:00:${String(second).padStart(2, "0")}.000Z`,
+	})
+
+	// SEEN: a turn that worked for nine seconds and waited a minute for its person's yes read
+	// "1m 2s", and "Working · 53s" the moment it was allowed.
+	it("does not count the time a turn rested on its person's yes as time it worked", () => {
+		const [turn] = turnsOf(
+			[
+				timed(1, 0, "user.message", "Clean the build"),
+				timed(2, 0, "session.status_running"),
+				timed(3, 4, "agent.tool_use", "rm -rf build", "bash"),
+				timed(4, 5, "session.status_idle", "requires_action"),
+				timed(5, 45, "session.status_running"),
+				timed(6, 48, "session.status_idle", "end_turn"),
+			],
+			null,
+			undefined,
+			"its person",
+		)
+		assert.strictEqual(turn?.waited, 40_000)
+		// one that still rests on it has waited nothing yet that is over
+		const [resting] = turnsOf(
+			[
+				timed(1, 0, "user.message", "Clean the build"),
+				timed(2, 0, "session.status_running"),
+				timed(3, 5, "session.status_idle", "requires_action"),
+			],
+			null,
+			undefined,
+			"its person",
+		)
+		assert.strictEqual(resting?.waited, 0)
 	})
 
 	it("says a turn failed, with what the host said went wrong, when the host gave up on it", () => {
