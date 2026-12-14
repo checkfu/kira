@@ -50,7 +50,6 @@ const typing = (
 				body: doc?.body ?? "",
 				archived: false,
 				restorable: false,
-				versions: [],
 				by: "Bea",
 				project: null,
 				projectHref: null,
@@ -91,6 +90,7 @@ const typing = (
 				card: null,
 				here: [],
 				carets: [],
+				archiving: { _tag: "AsRead" as const },
 			},
 		},
 	}).typed
