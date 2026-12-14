@@ -1,4 +1,4 @@
-import { dayLabel, filedOn, todayIso } from "./Dates.ts"
+import { dayLabel, filedOn, fullDay, todayIso } from "./Dates.ts"
 import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
 import { isMember } from "./Members.ts"
 import type { Issue, IssueChange, Person } from "./Issue.ts"
@@ -255,31 +255,63 @@ export const assigneeField = (people: ReadonlyArray<Person>): Property => ({
 })
 
 /**
+ * What each of a person's bots is called where they are listed together, by id. A name no other
+ * bot in the list has stays bare: "Claude". Two that share one are told apart by their state, the
+ * disconnected one reading "Rex · disconnected"; two connected ones by when each was connected,
+ * "Rex · connected Dec 3, 2026". Any still alike (an app connected twice in a day) end with their
+ * ids' last characters.
+ */
+export const botNames = (bots: ReadonlyArray<BotChoice>): ReadonlyMap<string, string> => {
+	const alike = (bot: BotChoice, by: (other: BotChoice) => boolean) =>
+		bots.some((other) => other.id !== bot.id && other.client === bot.client && by(other))
+	const named = bots.map((bot) => ({
+		id: bot.id,
+		name: !alike(bot, () => true)
+			? bot.client
+			: !bot.connected
+				? `${bot.client} · disconnected`
+				: alike(bot, (other) => other.connected)
+					? `${bot.client} · connected ${fullDay(bot.connectedAt)}`
+					: bot.client,
+	}))
+	return new Map(
+		named.map(({ id, name }) => [
+			id,
+			named.some((other) => other.id !== id && other.name === name)
+				? `${name} · …${id.slice(-4)}`
+				: name,
+		]),
+	)
+}
+
+/**
  * The delegate field. A picker offers the bots that can be given work, and
  * keeps the one named now (`current`) even if it was disconnected, so its name
- * still shows; a list shows every bot ever named (`current: "all"`).
+ * still shows; a list shows every bot ever named (`current: "all"`). Each is
+ * named apart from the others it is listed with (`botNames`).
  */
 export const delegateField = (
 	bots: ReadonlyArray<BotChoice>,
 	current: string | null | "all" = null,
-): Property => ({
-	key: "delegate",
-	label: "Delegate",
-	kind: "person",
-	empty: "No bot",
-	emptyAs: "dash",
-	options: bots.flatMap((bot) =>
-		current === "all" || bot.connected || bot.id === current
-			? [
-					{
-						value: bot.id,
-						label: bot.client,
-						glyph: { _tag: "Person" as const, id: bot.id, name: bot.client, agent: true },
-					},
-				]
-			: [],
-	),
-})
+): Property => {
+	const listed = bots.filter((bot) => current === "all" || bot.connected || bot.id === current)
+	const names = botNames(listed)
+	return {
+		key: "delegate",
+		label: "Delegate",
+		kind: "person",
+		empty: "No bot",
+		emptyAs: "dash",
+		options: listed.map((bot) => {
+			const name = names.get(bot.id) ?? bot.client
+			return {
+				value: bot.id,
+				label: name,
+				glyph: { _tag: "Person" as const, id: bot.id, name, agent: true },
+			}
+		}),
+	}
+}
 
 /**
  * The labels field: the workspace's labels, each a dot of its colour and its name. One archived
