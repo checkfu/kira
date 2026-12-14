@@ -1,4 +1,5 @@
 import { readable } from "./Channels.ts"
+import type { CannotRun } from "./Bots.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
 import { Effect, Schema } from "effect"
 import { graphOf } from "./AutomationGraph.ts"
@@ -308,6 +309,17 @@ export const Policy = OutwardPolicy
 export const Policies = Schema.Record(StepId, Policy)
 export type Policies = typeof Policies.Type
 
+/** Why a version's bot can't run it, said of that bot by name, with what its person can do. */
+const BOT_CANNOT: Readonly<Record<CannotRun, (name: string) => string>> = {
+	Unknown: () => "Its bot isn't one this workspace has. Pick one under Runs as.",
+	Disconnected: (name) =>
+		`${name}'s sign-in has ended, so it can't run this. Pick another under Runs as, or connect it again.`,
+	Paused: (name) =>
+		`${name} is paused, so it can't run this. Resume it, or pick another under Runs as.`,
+	ReadOnly: (name) =>
+		`${name} may only read, so it can't run this. Let it change things, or pick another under Runs as.`,
+}
+
 /** A step's places to go next. */
 const exitsOf = (step: Step): ReadonlyArray<string | null> => {
 	switch (step.kind) {
@@ -341,7 +353,8 @@ const hostOf = (url: string): string | null => {
 /** What the board knows that a definition is checked against. */
 export interface Checking {
 	/** Whether this bot is connected and may act. */
-	readonly botReady: (bot: string) => boolean
+	/** Why its bot can't run it now, and the bot's name; null when it can. */
+	readonly botCannot: (bot: string) => { readonly why: CannotRun; readonly name: string } | null
 	/** Whether this automation stands, for a sub step. */
 	readonly automationStands: (id: string) => boolean
 	/** The automation being checked: a sub step may not run itself. */
@@ -442,8 +455,9 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 	if (definition.trigger.kind === "event") {
 		problems.push(...eventProblems(definition.trigger, checking))
 	}
-	if (!checking.botReady(definition.bot)) {
-		problems.push({ step: null, why: "Its bot isn't connected, or is paused or reads only." })
+	const cannot = checking.botCannot(definition.bot)
+	if (cannot !== null) {
+		problems.push({ step: null, why: BOT_CANNOT[cannot.why](cannot.name) })
 	}
 	for (const [name, step] of Object.entries(definition.steps)) {
 		if (!STEPS_RUN.has(step.kind)) {
@@ -1184,7 +1198,7 @@ export const makeAutomations = (
 	records: Records,
 	approvals: Approvals,
 	notices: Pick<Notices, "fromAutomation">,
-	botReady: (bot: string) => boolean,
+	botCannot: (bot: string) => { readonly why: CannotRun; readonly name: string } | null,
 ) => {
 	const read = (id: string): Automation | undefined =>
 		rows(sql, Row, `${SELECT} WHERE id = ?`, id).map(automationOf)[0]
@@ -1496,7 +1510,7 @@ export const makeAutomations = (
 		const text = canonicalText(definition)
 		const digest = digestOf(text)
 		const problems = problemsOf(definition, {
-			botReady,
+			botCannot,
 			automationStands: (other) =>
 				any(sql, "SELECT 1 FROM automations WHERE id = ? AND archived = 0", other),
 			self: id,

@@ -23,6 +23,7 @@ import { BEA, StageMessage, UNREACHED, world } from "./world.ts"
 // turns on the version shown with a policy for each step that reaches outside.
 
 const BOT = `agent_${"c".repeat(32)}`
+const BOT_AGAIN = `agent_${"d".repeat(32)}`
 
 const morning: Definition = {
 	trigger: { kind: "schedule", cron: "0 9 * * 1-5", timezone: "Europe/London" },
@@ -240,6 +241,62 @@ describe("a new automation", () => {
 			work: { kind: "agent", prompt: "Summarize yesterday's issues.", next: null },
 		})
 		assert.strictEqual(at, automationHref(made?.id ?? ""))
+	})
+
+	it("names each of a person's bots apart under Runs as", async () => {
+		const { layer } = world((made) => {
+			// one app, connected twice by one person
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.bots.connect(BOT_AGAIN, "Claude", person(BEA, 3))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page
+				.expect(HtmlLocator.role("option", { name: /^Claude · connected .* · …cccc$/u }))
+				.toExist()
+			yield* page
+				.expect(HtmlLocator.role("option", { name: /^Claude · connected .* · …dddd$/u }))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("offers only a bot that can run one, and starts on it: the saved draft can be tried", async () => {
+		const { board, layer } = world((made) => {
+			// the first of theirs has signed out; the second can run it
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.bots.disconnect(BOT, person(BEA, 3))
+			made.bots.connect(BOT_AGAIN, "Codex", person(BEA, 4))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.expect(HtmlLocator.role("option", { name: /^Codex/u })).toExist()
+			yield* page.expect(HtmlLocator.role("option", { name: /^Claude/u })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [made] = board.automations.list()
+		const saved = board.automations.version(made?.id ?? "", 1)
+		assert.deepStrictEqual([saved?.definition.bot, saved?.problems], [BOT_AGAIN, []])
+		// tried, as its page offers once it has no problems
+		assert.deepStrictEqual(
+			board.automations.runNow(made?.id ?? "", person(BEA, 9), "try", { dry: true, version: 1 })
+				.outcome,
+			"admitted",
+		)
+	})
+
+	it("says before the save that no bot can run one, with where to make one", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.bots.set(BOT, "paused", true, person(BEA, 3))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.expect(HtmlLocator.role("option", { name: "No bot can run it" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Make or resume one under Bots" }))
+				.toHaveAttribute("href", "/bots/yours")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	// under deploy skew a board from before takes the automation and drops its draft

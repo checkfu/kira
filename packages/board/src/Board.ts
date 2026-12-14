@@ -4,7 +4,7 @@ import { makeBridge } from "./Bridge.ts"
 import { connectionType, makeConnections, toolType } from "./Connections.ts"
 import { Schema } from "effect"
 import { makeBotMentions } from "./BotMentions.ts"
-import { makeBots, mayActNow } from "./Bots.ts"
+import { cannotRun, makeBots } from "./Bots.ts"
 import { makeBotTasks } from "./BotTasks.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostedBots } from "./HostedBots.ts"
@@ -245,7 +245,9 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const approvals = makeApprovals(sql, () => records.beat())
 	const automations = makeAutomations(sql, records, approvals, notices, (id) => {
 		const bot = bots.get(id)
-		return mayActNow(bot) && bot?.mayWrite === true
+		const why = cannotRun(bot)
+		// named as its person named it: a bot made here by its name, a connected app by its app's
+		return why === null ? null : { why, name: hosted.get(id)?.name ?? bot?.client ?? id }
 	})
 	hearing.automations = automations
 	const errors = makeErrors(
