@@ -2414,8 +2414,10 @@ describe("a design file's page", () => {
 			})
 			yield* page.keydown(canvas, "=", { meta: true })
 			yield* page.click(level("150%"))
-			// SEEN: 100% went back to the view the design opened at, 76% on that page, and said
-			// Mod+0 beside it. A level by its number is that level, and no key is named for it
+			// the menu says the keys this canvas answers, as its keys sheet does: 100% is Mod+0 here
+			yield* page
+				.expect(HtmlLocator.role("menuitem", { name: "100%" }))
+				.toHaveAttribute("aria-keyshortcuts", ariaShortcut("mod+0"))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "200%" }))
 			yield* page.expect(level("200%")).toExist()
 			yield* page.click(level("200%"))
