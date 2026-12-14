@@ -77,7 +77,12 @@ export const styles = stylex.create({
 		gap: 12,
 		color: color.muted,
 		fontSize: text.base,
+		// its words lie over the canvas and are not in its way: a press there is the canvas's,
+		// so a shape is dragged out on an empty page as on any other
+		pointerEvents: "none",
 	},
+	// what the empty page offers is pressed as ever
+	emptyAction: { pointerEvents: "auto" },
 	// the canvas kit's zoom, in the stage's corner
 	zoom: { position: "absolute", insetBlockEnd: 12, insetInlineEnd: 12 },
 })

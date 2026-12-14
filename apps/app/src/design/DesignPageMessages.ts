@@ -36,6 +36,7 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	ClickedZoom: { direction: Schema.Literals([1, -1]) },
 	/** add a layer of this kind where the selection says */
 	ClickedAdd: { kind: Kind },
+	ClickedAddFirst: {},
 	/** a drawing's stroke width set in the inspector */
 	Stroked: { width: Schema.String },
 	/** the picked layers lined up on the outermost of them */

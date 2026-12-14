@@ -92,6 +92,8 @@ import {
 	Mode,
 	NEW_PEN,
 	penAway,
+	armedOf,
+	disarmed,
 	penOf,
 	pointsClosed,
 	pointsOf,
@@ -189,6 +191,9 @@ const hintRested = (stacking: "saying" | "said" | undefined) =>
 
 /** Half of what a new frame is drawn as, to put its middle where the person looks. */
 const AROUND_HALF = { x: 80, y: 80 }
+/** The room a frame made around a shape keeps about it, and half of a shape's starting size. */
+const AROUND_ROOM = 16
+const SHAPE_HALF = { x: 60, y: 60 }
 const SCREEN_HALF = { x: 195, y: 422 }
 
 const backToCanvas = () => HtmlCommand.focus(CanvasRef, () => Component.noop)
@@ -596,7 +601,10 @@ const DesignPageMade = Html.component({
 			kind === "text" && leaving($.model.mode) !== "keep-path"
 				? { mode: Mode.Typing({ layer }) }
 				: {}
-		const addLayer = (kind: typeof Kind.Type) => {
+		const addLayer = (
+			kind: typeof Kind.Type,
+			drawn?: { readonly box: Box; readonly over: string | null },
+		) => {
 			const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 			const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
 			if (page === undefined) {
@@ -607,7 +615,30 @@ const DesignPageMade = Html.component({
 			const { tops, inside } = arranged(planned, page.id)
 			const picked = planned.find((layer) => layer.id === $.model.selected)
 			// into the frame picked, or the one under the pointer; on empty canvas, a frame of its own
-			const frame = homeFor(planned, picked, $.model.over ?? null)
+			const frame =
+				drawn === undefined
+					? homeFor(planned, picked, $.model.over ?? null)
+					: homeFor(planned, undefined, drawn.over)
+			// SEEN by a new person: a shape's tool made its shape at once, at a size and a place of
+			// its own. Dragged out, it is where and as large as it was dragged; clicked, it is its
+			// starting size around the click. `room` is what a frame made around it keeps about it
+			const zoom = $.model.camera.zoom
+			const dragged = drawn !== undefined && drawn.box.width >= 4 && drawn.box.height >= 4
+			const size = (mine: Readonly<Record<string, string>>) =>
+				drawn === undefined || !dragged
+					? {}
+					: {
+							width: `${Math.round(drawn.box.width / zoom)}px`,
+							[mine["min-height"] === undefined ? "height" : "min-height"]:
+								`${Math.round(drawn.box.height / zoom)}px`,
+						}
+			const spot = (room: number, half: { x: number; y: number }) =>
+				drawn === undefined
+					? undefined
+					: {
+							left: `${Math.round($.model.camera.x + drawn.box.x / zoom - room - (dragged ? 0 : half.x))}px`,
+							top: `${Math.round($.model.camera.y + drawn.box.y / zoom - room - (dragged ? 0 : half.y))}px`,
+						}
 			// SEEN by a new person: what was added on empty canvas appeared at the far top left, not
 			// where they were looking. A new frame is put in the middle of what the stage shows, each
 			// a step from the last so two never hide one another; unmeasured, it waits in the row
@@ -634,7 +665,10 @@ const DesignPageMade = Html.component({
 						home: { page: page.id },
 						place: placeBetween(tops.at(-1)?.place ?? "", null),
 						name: frameName(tops),
-						styles: { ...AROUND, ...inView(tops.length, AROUND_HALF) },
+						styles: {
+							...AROUND,
+							...(spot(AROUND_ROOM, SHAPE_HALF) ?? inView(tops.length, AROUND_HALF)),
+						},
 					},
 					{
 						_tag: "AddLayer",
@@ -644,7 +678,7 @@ const DesignPageMade = Html.component({
 						place: placeBetween("", null),
 						...(start.name === "" ? {} : { name: start.name }),
 						content: start.content,
-						styles: start.styles,
+						styles: { ...start.styles, ...size(start.styles) },
 					},
 				]).evolve({ selected: fresh, made, ...writing(start.kind, fresh) })
 			}
@@ -659,7 +693,11 @@ const DesignPageMade = Html.component({
 						home: { page: page.id },
 						place: placeBetween(tops.at(-1)?.place ?? "", null),
 						name: frameName(tops),
-						styles: { ...SCREEN, ...inView(tops.length, SCREEN_HALF) },
+						styles: {
+							...SCREEN,
+							...size(SCREEN),
+							...(spot(0, { x: 0, y: 0 }) ?? inView(tops.length, SCREEN_HALF)),
+						},
 					},
 				]).evolve({ selected: fresh, made })
 			}
@@ -674,7 +712,7 @@ const DesignPageMade = Html.component({
 					place: placeBetween(inside(frame).at(-1)?.place ?? "", null),
 					...(start.name === "" ? {} : { name: start.name }),
 					content: start.content,
-					styles: start.styles,
+					styles: { ...start.styles, ...size(start.styles) },
 				},
 				// SEEN: a layer added to a frame went to the end of its stack, not where the person
 				// was looking, and nothing said why: said as it lands
@@ -685,6 +723,15 @@ const DesignPageMade = Html.component({
 				...writing(start.kind, fresh),
 			})
 		}
+		// A tool pressed. A text is added at once and written in. A shape's tool is taken in hand,
+		// to be dragged out on the canvas; pressed again while in hand it adds its shape at once
+		// at its starting size, as it always did, so a shape is still made without a pointer
+		const take = (kind: typeof Kind.Type) =>
+			kind === "text"
+				? addLayer(kind)
+				: armedOf($.model.mode) === kind
+					? addLayer(kind).evolve({ mode: Mode.Idle() })
+					: enter(Mode.Armed({ shape: kind }))
 		// an edit sent, and its answer: refused or not, and the layers it added, if any
 		const editing = (changes: ReadonlyArray<Change>, asked: ReadonlyArray<string>) =>
 			EditCanvas.make({ id: $.props.id, changes }).pipe(
@@ -1295,7 +1342,23 @@ const DesignPageMade = Html.component({
 					? pick(owner, false)
 					: $.model
 			},
-			Marquee: ({ box }) => $.evolve({ marquee: box }),
+			// a shape's tool in hand: the box is the shape being dragged out; given up, the tool stays
+			Marquee: ({ box }) => {
+				const shape = armedOf($.model.mode)
+				return shape === null
+					? $.evolve({ marquee: box })
+					: $.evolve({
+							marquee: box,
+							mode: box === null ? Mode.Armed({ shape }) : Mode.Shaping({ shape, box }),
+						})
+			},
+			// let go: the shape is made, and the tool is put down, the pointer in hand again
+			Drew: ({ box, over }) => {
+				const shape = armedOf($.model.mode)
+				return shape === null
+					? $.model
+					: addLayer(shape, { box, over }).evolve({ mode: Mode.Idle(), marquee: null })
+			},
 			Guided: ({ lines }) => $.evolve({ guides: [...lines] }),
 			Measuring: ({ lines }) => $.evolve({ measures: [...lines] }),
 			// the frames swept: the first selected, the rest picked beside it
@@ -1674,8 +1737,12 @@ const DesignPageMade = Html.component({
 			PressedTool: ({ kind }) =>
 				readFile($.queries)?.archived === true || $.model.mode._tag === "Typing"
 					? $.model
-					: addLayer(kind),
+					: take(kind),
 			PressedStageKey: (pressed) => {
+				// Escape puts a shape's tool down
+				if (pressed.key === "Escape" && armedOf($.model.mode) !== null) {
+					return $.evolve({ mode: Mode.Idle(), marquee: null })
+				}
 				// while a drawing's points are open their sheet answers the keys: Backspace there
 				// takes a point away, and must not take the layer with it; while a text is open for
 				// writing the keys are its words, and none acts on the canvas
@@ -2007,7 +2074,9 @@ const DesignPageMade = Html.component({
 				page === null
 					? $.evolve({ error: reason })
 					: $.evolve({ page, selected: null, camera: FIRST_VIEW, error: null }),
-			ClickedAdd: ({ kind }) => addLayer(kind),
+			ClickedAdd: ({ kind }) => take(kind),
+			// the empty page's own offer: a frame at once, in the middle of what is shown
+			ClickedAddFirst: () => addLayer("frame").evolve({ mode: disarmed }),
 			Added: ({ layer, reason }) =>
 				$.evolve({ error: reason, selected: layer ?? $.model.selected }),
 			Named: ({ name }) =>
@@ -2099,7 +2168,10 @@ const DesignPageMade = Html.component({
 				])
 			},
 			// the pointer back in hand: the pen put away, if it was out
-			PickedSelect: () => ($.model.mode._tag === "Drawing" ? $.evolve({ mode: penAway }) : $.model),
+			PickedSelect: () =>
+				$.model.mode._tag === "Drawing"
+					? $.evolve({ mode: penAway })
+					: $.evolve({ mode: disarmed, marquee: null }),
 			ToggledPen: () =>
 				$.model.mode._tag === "Drawing"
 					? $.evolve({ mode: penAway })
@@ -2534,6 +2606,7 @@ const DesignPageMade = Html.component({
 				icon,
 				keys: [letter],
 				keysInName: false,
+				on: armedOf(model.mode) === kind,
 				message: DesignPageMessage.ClickedAdd({ kind }),
 			})
 		// the tools float over the canvas, at the bottom in the middle, as on every canvas here: the
@@ -2548,7 +2621,7 @@ const DesignPageMade = Html.component({
 					icon: "select",
 					keys: ["v"],
 					keysInName: false,
-					on: pen === null,
+					on: pen === null && armedOf(model.mode) === null,
 					message: DesignPageMessage.PickedSelect(),
 				}),
 				ToolButton(h, {
@@ -2880,6 +2953,7 @@ const DesignPageMade = Html.component({
 								fonts: fontsOf(canvas),
 								pen: pen === null ? null : penShown(pen, model.camera),
 								marquee: model.marquee,
+								armed: armedOf(model.mode) !== null,
 								guides: model.guides,
 								measures: model.measures,
 								points: pointsShown({ ...model, pathPoints: pointsOf(model.mode) }, layers),
@@ -2894,7 +2968,14 @@ const DesignPageMade = Html.component({
 											? "Click to start a path."
 											: "Click to add a point. Enter keeps the path, Escape puts the pen away.",
 									),
+							armedOf(model.mode) !== null &&
+								h.p
+									.attrs({ role: "status", ...sx(styles.hint) })
+									.children(
+										"Drag on the canvas to draw it, or click to add it at its starting size.",
+									),
 							pen === null &&
+								armedOf(model.mode) === null &&
 								model.stacking === "saying" &&
 								h.p
 									.attrs({ role: "status", ...sx(styles.hint) })
@@ -2940,11 +3021,13 @@ const DesignPageMade = Html.component({
 									!locked &&
 										h.p.attrs(sx(styles.phoneOnly)).children("Add to it on a wider screen."),
 									!locked &&
-										h.span.attrs(sx(styles.wideOnly)).children(
-											Button(h, { size: "sm" })
-												.on("click", DesignPageMessage.ClickedAdd({ kind: "frame" }))
-												.children("Add a frame"),
-										),
+										h.span
+											.attrs(sx(styles.wideOnly, styles.emptyAction))
+											.children(
+												Button(h, { size: "sm" })
+													.on("click", DesignPageMessage.ClickedAddFirst())
+													.children("Add a frame"),
+											),
 								),
 							tools,
 							// the canvas kit's zoom: fit, the selection and 100% are in its level's menu

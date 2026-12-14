@@ -365,6 +365,7 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(Locator.text("Hello there")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(topFrames(board), ["Card", "Frame 2"])
@@ -1258,6 +1259,7 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.expect(Locator.text("Hello there")).toExist()
 			yield* page.press("f")
+			yield* page.press("f")
 			yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
 			yield* page.press("t")
 			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
@@ -1266,6 +1268,8 @@ describe("a design file's page", () => {
 				read(board).find((each) => each.kind === "text" && each.id !== "title")?.id ?? ""
 			yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: fresh, content: "Text" })
 			yield* page.press("r")
+			yield* page.press("r")
+			yield* page.press("o")
 			yield* page.press("o")
 			yield* page.expect(HtmlLocator.role("button", { name: "Ellipse" })).toExist()
 			// with ⌘ the letter is the browser's
@@ -2008,6 +2012,7 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.change(HtmlLocator.label("Page name"), "Sign in")
 			yield* page.expect(HtmlLocator.role("button", { name: "Sign in" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
@@ -3204,8 +3209,10 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add ellipse" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add ellipse" }))
 			// the ellipse is selected now, as what was just added is
 			yield* page.expect(HtmlLocator.role("button", { name: "Ellipse" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Rectangle" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -3321,6 +3328,7 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.press("f")
 			yield* page.press("f")
 			yield* page.expect(layerRow("Frame")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -3621,7 +3629,12 @@ describe("a design file's page", () => {
 					yield* page.expect(HtmlLocator.role("button", { name: "Page 1" })).toExist()
 					state.on = true
 					yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+					yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 					yield* page.click(HtmlLocator.role("button", { name: label }))
+					// a shape's tool is taken in hand, then pressed again to add it at once
+					if (label !== "Add text") {
+						yield* page.click(HtmlLocator.role("button", { name: label }))
+					}
 					yield* TestHost.settle
 					assert.deepStrictEqual(read(board), [])
 					yield* letGo
@@ -3640,10 +3653,12 @@ describe("a design file's page", () => {
 				yield* page.expect(HtmlLocator.role("button", { name: "Page 1" })).toExist()
 				state.on = true
 				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 				// nothing picked: the next frame is one more on the page
 				yield* page.keydown(HtmlLocator.role("application", { name: "Canvas" }), "Escape", {
 					code: "Escape",
 				})
+				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 				yield* TestHost.settle
 				yield* letGo
@@ -3666,6 +3681,8 @@ describe("a design file's page", () => {
 				state.on = true
 				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 				yield* TestHost.settle
 				yield* letGo
 				yield* TestHost.settle
@@ -3686,6 +3703,8 @@ describe("a design file's page", () => {
 				yield* two.expect(HtmlLocator.role("button", { name: "Page 1" })).toExist()
 				state.on = true
 				yield* one.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* one.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* two.click(HtmlLocator.role("button", { name: "Add frame" }))
 				yield* two.click(HtmlLocator.role("button", { name: "Add frame" }))
 				yield* TestHost.settle
 				yield* letGo
@@ -3819,11 +3838,89 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN by a new person: the rectangle tool made a rectangle at once, not where or as large as
+	// they dragged
+	it("draws a shape where and as large as it is dragged, and adds it at a click", async () => {
+		const { board, layer } = seeded()
+		const shapes = () => read(board).filter((each) => each.name === "Rectangle")
+		const holder = (shape: { parent: string | null } | undefined) =>
+			read(board).find((each) => each.id === shape?.parent)
+		const px = (value: string | undefined) => Number((value ?? "").replace("px", ""))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
+			const hint = Locator.text("Drag on the canvas to draw it")
+			// the tool is taken in hand: nothing is made yet
+			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
+			yield* page.expect(hint).toExist()
+			assert.lengthOf(shapes(), 0)
+			// dragged from 500,300 to 700,450 on empty canvas
+			const box = { x: 500, y: 300, width: 200, height: 150 }
+			yield* page.mounted(Track, { _tag: "Marquee", box })
+			yield* page.mounted(Track, { _tag: "Marquee", box: null })
+			yield* page.mounted(Track, { _tag: "Drew", box, over: null })
+			yield* TestHost.settle
+			const [first] = shapes()
+			assert.deepStrictEqual([first?.styles["width"], first?.styles["height"]], ["200px", "150px"])
+			// and the tool is put down
+			yield* page.expect(hint).toBeAbsent()
+			// a click 300 to the right: its starting size, around the click
+			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
+			yield* page.mounted(Track, {
+				_tag: "Drew",
+				box: { x: 800, y: 300, width: 0, height: 0 },
+				over: null,
+			})
+			yield* TestHost.settle
+			const second = shapes().find((each) => each.id !== first?.id)
+			assert.deepStrictEqual(
+				[second?.styles["width"], second?.styles["height"]],
+				["120px", "120px"],
+			)
+			// each where it was put: the first's corner at the press, the second's middle at the click
+			const one = holder(first)?.styles
+			const two = holder(second)?.styles
+			assert.strictEqual(px(two?.["left"]) + 60 - px(one?.["left"]), 300)
+			assert.strictEqual(px(two?.["top"]) + 60 - px(one?.["top"]), 0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("adds nothing when a shape being dragged out is given up, and Escape puts the tool down", async () => {
+		const { board, layer } = seeded()
+		const count = () => read(board).length
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const hint = Locator.text("Drag on the canvas to draw it")
+			const before = count()
+			yield* page.click(HtmlLocator.role("button", { name: "Add ellipse" }))
+			yield* page.mounted(Track, {
+				_tag: "Marquee",
+				box: { x: 500, y: 300, width: 200, height: 150 },
+			})
+			// Escape while dragging: the stage gives the box up and says nothing was drawn
+			yield* page.mounted(Track, { _tag: "Marquee", box: null })
+			yield* TestHost.settle
+			assert.strictEqual(count(), before)
+			// the tool is still in hand; Escape again puts it down
+			yield* page.expect(hint).toExist()
+			yield* page.mounted(Track, {
+				_tag: "PressedStageKey",
+				key: "Escape",
+				mod: false,
+				shift: false,
+				alt: false,
+			})
+			yield* page.expect(hint).toBeAbsent()
+			assert.strictEqual(count(), before)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("puts what is added on empty canvas in the middle of what the stage shows", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
+			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
 			yield* TestHost.settle
 			const around = read(board).find((each) => each.kind === "frame" && each.id !== "card")
@@ -3844,10 +3941,12 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 			yield* page.expect(hint).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
 			yield* page.expect(hint).toExist()
 			// said once a visit: the next press puts it away, and the next add does not say it again
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 			yield* page.expect(hint).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Add ellipse" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add ellipse" }))
 			yield* page.expect(hint).toBeAbsent()
 			// a carry that goes nowhere still says why, every time

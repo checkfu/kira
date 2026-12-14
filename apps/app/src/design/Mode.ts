@@ -18,6 +18,18 @@ export const Pen = Schema.Struct({
 })
 export type Pen = typeof Pen.Type
 
+/** What is drawn by dragging out its box: a frame, a rectangle or an ellipse. */
+export const Shape = Schema.Literals(["frame", "box", "ellipse"])
+export type Shape = typeof Shape.Type
+
+/** A box in the stage's pixels. */
+const Span = Schema.Struct({
+	x: Schema.Finite,
+	y: Schema.Finite,
+	width: Schema.Finite,
+	height: Schema.Finite,
+})
+
 /** The drawing whose points are being moved, in its own units. */
 export const Points = Schema.Struct({
 	layer: Schema.String,
@@ -49,6 +61,10 @@ export const Mode = UiSchema.TaggedEnum({
 	 */
 	Ending: { layer: Schema.String },
 	Drawing: { pen: Pen },
+	/** a shape's tool is in hand: the next drag on the canvas draws it, the next click adds it */
+	Armed: { shape: Shape },
+	/** that drag, under way: the box it spans so far, in the stage's pixels */
+	Shaping: { shape: Shape, box: Span },
 	Editing: { points: Points },
 	/**
 	 * The frame of the page shown being presented, by its place among them, and the frames links
@@ -96,6 +112,13 @@ export const wordsKept = (mode: Mode, layer: string, shows: string | undefined):
 	mode._tag === "Typing" && mode.layer === layer
 		? Mode.Typing({ layer, shows: mode.shows ?? shows })
 		: mode
+
+/** The shape whose tool is in hand, being dragged out or not; null when none is. */
+export const armedOf = (mode: Mode): Shape | null =>
+	mode._tag === "Armed" || mode._tag === "Shaping" ? mode.shape : null
+
+/** The mode once a shape's tool is put down: Idle, unless it was not in hand. */
+export const disarmed = (mode: Mode): Mode => (armedOf(mode) === null ? mode : Mode.Idle())
 
 /** The mode once the pen is put away: Idle, unless it was not the pen's. */
 export const penAway = (mode: Mode): Mode => (mode._tag === "Drawing" ? Mode.Idle() : mode)
