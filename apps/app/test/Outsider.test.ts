@@ -37,7 +37,6 @@ const opened = (at: string) =>
 		const router = yield* Router.Router
 		yield* router.navigate(at)
 		const props = yield* Router.props(AppRoute)
-		// @effect-diagnostics-next-line anyUnknownInErrorContext:off
 		const page = yield* closed(HtmlPlay.make(app.App, props))
 		yield* TestHost.settle
 		return page
