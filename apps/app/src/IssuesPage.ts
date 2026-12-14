@@ -599,6 +599,27 @@ const IssuesPageShown = Html.component({
 				: projectsOf(h.queries.projects).find((p) => p.id === inProject)
 		const projects = liveProjectsOf(h.queries.projects)
 		const boardFilter = listFilter(h.props, h.queries.me, model.chosen)
+		// the list's saved views: on a narrow frame Display too, its icon at the toolbar's end
+		const savedViews = () =>
+			SavedViews(h, {
+				key: "saved-views",
+				props: {
+					home: h.props.project ?? (h.props.list === "mine" ? "mine" : "all"),
+					current: h.props.view?.id ?? null,
+					tab: model.tab,
+					chosen: model.chosen,
+					layout: h.props.layout,
+					grouping: model.grouping,
+					ordering: model.ordering,
+					...(model.narrow && { display: { groups: !onBoard(h.props.list, h.props.layout) } }),
+				},
+				onEmit: ({ choice, value }) =>
+					choice === "layout"
+						? IssuesPageMessage.ChoseLayout({ layout: value === "board" ? "board" : "list" })
+						: choice === "grouping"
+							? IssuesPageMessage.ChoseGrouping({ value })
+							: IssuesPageMessage.ChoseOrdering({ value }),
+			})
 		const issues = loadedIssues(h.queries.issues)
 		return Page(
 			h,
@@ -646,11 +667,13 @@ const IssuesPageShown = Html.component({
 			},
 			inProject !== null &&
 				ProjectTabs(h, inProject, "issues", totalOf(h.queries.counts) ?? issues.length),
-			// one row under the title: the views at the start; the filter and the layout at the end
-			h.div.attrs(sx(listToolbar.bar)).children(
+			// one row under the title: the views at the start; the filter and the layout at the end. On a
+			// narrow frame the tabs alone at the start, then Filter and Display as icons: Display holds
+			// the saved views and the layout, so nothing takes a row of its own
+			h.div.attrs(sx(listToolbar.bar, model.narrow && listToolbar.barNarrow)).children(
 				h.props.list === "triage" && h.p.attrs(sx(styles.says)).children(TRIAGE_SAYS),
 				h.props.list !== "triage" &&
-					h.div.attrs(sx(listToolbar.start)).children(
+					h.div.attrs(sx(listToolbar.start, model.narrow && listToolbar.startNarrow)).children(
 						// one Tab stop: the arrow keys move between the views and pick one
 						SegmentedControl(h, {
 							key: "views",
@@ -663,20 +686,9 @@ const IssuesPageShown = Html.component({
 									tab: TABS.find((each) => each.tab === value)?.tab ?? "all",
 								}),
 						}),
-						SavedViews(h, {
-							key: "saved-views",
-							props: {
-								home: h.props.project ?? (h.props.list === "mine" ? "mine" : "all"),
-								current: h.props.view?.id ?? null,
-								tab: model.tab,
-								chosen: model.chosen,
-								layout: h.props.layout,
-								grouping: model.grouping,
-								ordering: model.ordering,
-							},
-						}),
+						!model.narrow && savedViews(),
 					),
-				h.div.attrs(sx(listToolbar.end)).children(
+				h.div.attrs(sx(listToolbar.end, model.narrow && listToolbar.endNarrow)).children(
 					FilterBar(h, {
 						chosen: model.chosen,
 						menu: model.filterMenu,
@@ -704,8 +716,11 @@ const IssuesPageShown = Html.component({
 							removed: (field) => IssuesPageMessage.RemovedFilter({ field }),
 						},
 					}),
+					// narrow, the saved views' menu is Display, with the layout in it
+					h.props.list !== "triage" && model.narrow && savedViews(),
 					// on the board the columns are the groups: Display offers the order alone
 					h.props.list !== "triage" &&
+						!model.narrow &&
 						DisplayMenu(
 							h,
 							{ grouping: model.grouping, ordering: model.ordering },
@@ -715,13 +730,6 @@ const IssuesPageShown = Html.component({
 									: { grouping: (value: string) => IssuesPageMessage.ChoseGrouping({ value }) }),
 								ordering: (value) => IssuesPageMessage.ChoseOrdering({ value }),
 							},
-							// a narrow frame has no room for the layout's switch: Display holds it
-							model.narrow
-								? {
-										layout: h.props.layout,
-										chose: (layout) => IssuesPageMessage.ChoseLayout({ layout }),
-									}
-								: undefined,
 						),
 					h.props.list !== "triage" &&
 						!model.narrow &&
