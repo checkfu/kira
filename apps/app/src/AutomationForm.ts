@@ -575,3 +575,22 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 			return { ...form, [edit.field]: edit.value }
 	}
 }
+
+/** A new automation's first draft, written out for a person to change. */
+export const STARTER = (bot: string): Definition => ({
+	trigger: { kind: "manual" },
+	start: "work",
+	steps: { work: { kind: "agent", prompt: "Say what this automation does.", next: null } },
+	bot,
+	budget: 100,
+})
+
+/** A definition written as text, read. */
+export const readDefinition = Schema.decodeUnknownOption(Schema.fromJsonString(DefinitionSchema))
+
+export const NOT_A_DEFINITION =
+	"That isn't a definition this can save: it needs a trigger, a start, its steps, a bot and a budget, written as JSON."
+
+/** What the builder can't write, and at which step. */
+export const unwrittenWords = (unwritten: { readonly step: string | null; readonly why: string }) =>
+	unwritten.step === null ? unwritten.why : `At ${unwritten.step}: ${unwritten.why}`
