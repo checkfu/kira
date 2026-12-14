@@ -67,7 +67,7 @@ import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
 import { endedAs, endedSentence, standingOf, wordsOf, worksIn } from "./CodeRows.ts"
-import type { EndedSeen, Standing } from "./CodeRows.ts"
+import type { Standing } from "./CodeRows.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // One Code session, wherever it runs, in one frame: its title and how it stands above, what
@@ -183,10 +183,7 @@ const lostWords = (feed: Feed): string | null => {
  * work, it rests, whatever the server last heard.
  */
 export const stateWord = (
-	session: Pick<SessionRecord, "life"> & {
-		readonly endedWhy: EndedSeen | null
-		readonly waitsForSlot: boolean
-	},
+	session: Pick<SessionRecord, "life" | "endedWhy"> & { readonly waitsForSlot: boolean },
 	theirs: boolean,
 	busy: boolean,
 	unread: boolean,
@@ -787,8 +784,8 @@ export const CodeSessionPage = Html.component({
 			// as every screen names a person: SEEN, "ben" here beside "Ben" on its ask
 			const person = card === undefined ? "" : nameOf(peopleOf(h.queries.people), card.owner)
 			const ended = card?.life._tag === "Ended" || card?.life._tag === "Closed"
-			// why it ended, as its turns tell it: one whose last turn waited on a yes that never
-			// came stopped waiting for it, though the server keeps it as finished
+			// why it ended: as the server kept it, and for one kept as finished before it kept a
+			// yes that never came, as its turns tell it
 			const endedWhy = card === undefined ? null : endedAs(card.endedWhy, turns.at(-1))
 			// its turn rests on a yes, on the host: as its feed says, and before a turn of it is read,
 			// as the server last heard. A machine's agent asks in its terminal, and is answered there.
