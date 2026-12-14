@@ -1,3 +1,4 @@
+import { DIRECT_MOST } from "@kira/board/Channels"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
@@ -475,6 +476,48 @@ describe("a group conversation", () => {
 			yield* TestHost.settle
 			const again = yield* Router.currentRoute(AppRoute)
 			assert.strictEqual(again._tag === "Channel" ? again.params.id : "", id)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: a ninth pick did nothing and said nothing, so the person could not tell why
+	it("says how many it holds once that many are chosen, and one more is not taken", async () => {
+		const others = Array.from({ length: DIRECT_MOST }, (_, at) => ({
+			email: `p${at + 1}@example.com`,
+			name: `Person ${at + 1}`,
+		}))
+		const { layer } = world((board) => {
+			for (const each of others) {
+				board.people.invite(each.email, person(BEA, 1))
+				board.people.join(each.email, each.name, person(each.email, 1))
+			}
+		})
+		const full = Locator.text(`A direct message holds you and ${DIRECT_MOST - 1} others at most.`)
+		const open = HtmlLocator.role("button", { name: /^(Message|Choose)/u })
+		const who = HtmlLocator.role("searchbox", { name: "Who to write to" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
+			yield* page.click(HtmlLocator.role("button", { name: "New message" }))
+			for (const each of others.slice(0, DIRECT_MOST - 1)) {
+				yield* page.expect(full).toBeAbsent()
+				yield* page.type(who, each.name)
+				yield* page.click(HtmlLocator.role("button", { name: each.name }))
+			}
+			const chosen = `Message ${others
+				.slice(0, DIRECT_MOST - 1)
+				.map((each) => each.name)
+				.join(", ")
+				.replace(/, (?=[^,]*$)/u, ", and ")}`
+			yield* page.expect(open).toHaveText(chosen)
+			yield* page.expect(full).toExist()
+			// one more: the words stay, and the chosen are as they were
+			const last = others[DIRECT_MOST - 1]?.name ?? ""
+			yield* page.type(who, last)
+			yield* page.click(HtmlLocator.role("button", { name: last }))
+			yield* page.expect(full).toExist()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: last }))
+				.toHaveAttribute("aria-pressed", "false")
+			yield* page.expect(open).toHaveText(chosen)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
