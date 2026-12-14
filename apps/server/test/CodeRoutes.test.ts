@@ -368,14 +368,15 @@ describe("Code's routes", () => {
 										}),
 									),
 								),
-								(response) =>
-									Effect.promise(async () => {
-										const web = HttpServerResponse.toWeb(response)
-										const { error } = Schema.decodeUnknownSync(
-											Schema.Struct({ error: Schema.String }),
-										)(await web.json())
-										return [web.status, error]
-									}),
+								(response) => {
+									const web = HttpServerResponse.toWeb(response)
+									return Effect.promise(() => web.json()).pipe(
+										Effect.flatMap(
+											Schema.decodeUnknownEffect(Schema.Struct({ error: Schema.String })),
+										),
+										Effect.map(({ error }) => [web.status, error]),
+									)
+								},
 							),
 					})
 				assert.deepStrictEqual(
