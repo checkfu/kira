@@ -13,6 +13,7 @@ import {
 	RemovePerson,
 	WithdrawInvite,
 } from "../Kira.ts"
+import { failedRead } from "../NotLoaded.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { changesSinceHref } from "../routes.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
@@ -107,6 +108,7 @@ export const Members = Html.component({
 		const now = nowOf(h)
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
 		const everyone = peopleOf(h.queries.directory)
+		const notLoaded = failedRead(h, "the members", h.queries.directory)
 		const members = everyone.filter((person) => person.state === "active")
 		const invited = everyone.filter((person) => person.state === "invited")
 		const inviterOf = (email: string | null) =>
@@ -182,25 +184,30 @@ export const Members = Html.component({
 							),
 						),
 					),
-			// not the page's own name again: who is invited, then how many have joined
-			h.h3
-				.attrs(sx(part.heading))
-				.children(members.length === 1 ? "1 person" : `${members.length} people`),
-			h.div.attrs(sx(part.card, part.cardAfterHeading)).children(
-				members.length === 0
-					? h.p.attrs(sx(part.empty)).children("No one has joined yet.")
-					: members.map((person) =>
-							personRow(
-								person,
-								person.email === me?.email
-									? null
-									: Button(h, { size: "sm", emphasis: "outline" })
-											.on("click", MembersMessage.ClickedRemove({ email: person.email }))
-											.children("Remove"),
-								person.email === me?.email ? `${person.email} · you` : person.email,
-							),
+			// a directory that failed and left nothing says so, not "0 people" and "No one has joined"
+			...(notLoaded === null
+				? [
+						// not the page's own name again: who is invited, then how many have joined
+						h.h3
+							.attrs(sx(part.heading))
+							.children(members.length === 1 ? "1 person" : `${members.length} people`),
+						h.div.attrs(sx(part.card, part.cardAfterHeading)).children(
+							members.length === 0
+								? h.p.attrs(sx(part.empty)).children("No one has joined yet.")
+								: members.map((person) =>
+										personRow(
+											person,
+											person.email === me?.email
+												? null
+												: Button(h, { size: "sm", emphasis: "outline" })
+														.on("click", MembersMessage.ClickedRemove({ email: person.email }))
+														.children("Remove"),
+											person.email === me?.email ? `${person.email} · you` : person.email,
+										),
+									),
 						),
-			),
+					]
+				: [notLoaded]),
 			ConfirmDialog(h, {
 				key: "remove-member",
 				open: removing !== undefined,

@@ -17,7 +17,7 @@ import {
 	UNTITLED,
 	UNTITLED_TABLE,
 } from "./Kira.ts"
-import { NotLoaded } from "./NotLoaded.ts"
+import { failedRead } from "./NotLoaded.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute, docHref, tableHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
@@ -180,10 +180,10 @@ export const ProjectDocs = Html.component({
 						),
 				model.error !== null &&
 					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-				AsyncResult.isFailure(h.queries.docs)
-					? NotLoaded(h, { key: "not-loaded", props: { what: "the docs" } })
-					: tree.length === 0
-						? AsyncResult.isSuccess(h.queries.docs) &&
+				// a read that failed and left nothing says so; what was read before a failure stays
+				failedRead(h, "the docs", h.queries.docs) ??
+					(tree.length === 0
+						? !AsyncResult.isInitial(h.queries.docs) &&
 							h.p.attrs(sx(styles.empty)).children("No docs in this project yet.")
 						: h.ul.attrs({ "aria-label": "Docs", ...sx(styles.list) }).children(
 								tree.map(({ doc, level }) =>
@@ -199,7 +199,7 @@ export const ProjectDocs = Html.component({
 											),
 									),
 								),
-							),
+							)),
 				tables.length > 0 &&
 					h.ul
 						.attrs({ "aria-label": "Tables", ...sx(styles.list) })

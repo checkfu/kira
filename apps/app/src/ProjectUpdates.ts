@@ -36,7 +36,7 @@ import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { NotLoaded } from "./NotLoaded.ts"
+import { failedRead } from "./NotLoaded.ts"
 
 const styles = stylex.create({
 	body: { display: "flex", flexDirection: "column", gap: 16, padding: 32 },
@@ -227,10 +227,11 @@ export const ProjectUpdates = Html.component({
 					),
 				model.error !== null &&
 					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-				AsyncResult.isFailure(h.queries.updates)
-					? NotLoaded(h, { key: "not-loaded", props: { what: "the updates" } })
-					: updates.length === 0
-						? h.p.attrs(sx(styles.empty)).children("No updates yet.")
+				// a read that failed and left nothing says so; what was read before a failure stays
+				failedRead(h, "the updates", h.queries.updates) ??
+					(updates.length === 0
+						? !AsyncResult.isInitial(h.queries.updates) &&
+							h.p.attrs(sx(styles.empty)).children("No updates yet.")
 						: h.ol.attrs({ "aria-label": "Updates", ...sx(styles.list) }).children(
 								...updates.map((update) =>
 									h.li
@@ -250,7 +251,7 @@ export const ProjectUpdates = Html.component({
 											h.p.attrs(sx(styles.said)).children(update.description),
 										),
 								),
-							),
+							)),
 			),
 		)
 	},
