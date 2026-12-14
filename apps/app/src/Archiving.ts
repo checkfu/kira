@@ -22,10 +22,12 @@ export type Archiving = typeof Archiving.Type
  * As read: where a page starts, where the board's answer puts it, and where Back, forward and a
  * reload put it (its component's `restore`), since they start no call again.
  */
-export const AS_READ: Archiving = { _tag: "AsRead" }
+export const AS_READ = { _tag: "AsRead" } as const satisfies Archiving
 
 /** A page's model field: a page kept in the browser's history by an earlier build has none. */
-export const ArchivingField = Archiving.pipe(Schema.withDecodingDefaultKey(Effect.succeed(AS_READ)))
+export const ArchivingField = Archiving.pipe(
+	Schema.withDecodingDefaultKey(Effect.succeed<Archiving>(AS_READ)),
+)
 
 /** The archive or restore that goes out now; none while one is on its way already. */
 export const archivingTo = (

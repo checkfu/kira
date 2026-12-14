@@ -135,8 +135,8 @@ describe("a table's archived rows", () => {
 			// the archived row is there, read-only, after the live ones
 			yield* page.expect(Locator.text("Record the demo")).toExist()
 			yield* page
-				.expect(HtmlLocator.role("row", { name: /Record the demo/u, disabled: true }))
-				.toExist()
+				.expect(HtmlLocator.role("row", { name: /Record the demo/u }))
+				.toHaveAttribute("aria-disabled", "true")
 			yield* page.click(pick("Record the demo"))
 			yield* page
 				.expect(Locator.inside(bar, HtmlLocator.role("button", { name: "Archive" })))
