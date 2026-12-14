@@ -9,7 +9,10 @@ import { IssuePage } from "../src/IssuePage.ts"
 import { dueStanding } from "../src/Issue.ts"
 import { editIssue, ON_ITS_PAGE } from "../src/kira/Edits.ts"
 import { EditIssue } from "../src/kira/Issues.ts"
-import { EnterAddsChoice } from "../src/ui/uicontext/components/ChoicePicker.ts"
+import {
+	EnterAddsChoice,
+	LastTriggerTakesFocusBack,
+} from "../src/ui/uicontext/components/ChoicePicker.ts"
 import { DatePicker, DatePickerEvents } from "../src/ui/uicontext/components/DatePicker.ts"
 import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 
@@ -62,6 +65,25 @@ const searchOf = (linking: boolean) =>
 		),
 	)
 
+/** A picker menu's list of choices: the element after its search, in the same popup. */
+const listOf = (linking: boolean) =>
+	Locator.make(`the ${linking ? "link" : "property"} picker's list`, (root) =>
+		Locator.elements(root).flatMap((node) => {
+			const kids = node.children ?? []
+			const at = kids.findIndex(
+				(child) =>
+					child.tag === "div" &&
+					(child.children ?? []).some(
+						(input) =>
+							input.tag === "input" &&
+							(input.attrs?.["aria-label"] === "Find an issue…") === linking,
+					),
+			)
+			const list = at === -1 ? undefined : kids[at + 1]
+			return list === undefined ? [] : [list]
+		}),
+	)
+
 /** The page with an issue loaded and everything else it reads answered with nothing. */
 const start = (loaded: Detail) =>
 	Effect.map(HtmlScene.make(IssuePage, { number: 9 }), (s) =>
@@ -76,7 +98,9 @@ const start = (loaded: Detail) =>
 			.loaded("contacts", [])
 			// on the page from the start, closed: the two pickers' menus
 			.expectMount(searchOf(false), EnterAddsChoice({}))
-			.expectMount(searchOf(true), EnterAddsChoice({})),
+			.expectMount(searchOf(true), EnterAddsChoice({}))
+			.expectMount(listOf(false), LastTriggerTakesFocusBack({}))
+			.expectMount(listOf(true), LastTriggerTakesFocusBack({})),
 	)
 const scene = (loaded: Detail, work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 	Effect.runSync(Effect.scoped(Effect.map(start(loaded), work)))
