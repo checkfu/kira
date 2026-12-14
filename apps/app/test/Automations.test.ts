@@ -1,6 +1,6 @@
 import type { Definition } from "@kira/board/Automations"
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Clock, Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -31,6 +31,7 @@ import {
 import { draftAsk, draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
+import { ago } from "../src/Dates.ts"
 import { readerTimeZone } from "../src/ui/uicontext/components/domain/Time.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -726,7 +727,7 @@ describe("an automation's page", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.expect(HtmlLocator.role("list", { name: "Steps" })).toExist()
 			// the web step's path is filled in at run time: it starts on ask
-			const policy = HtmlLocator.label("post: each run")
+			const policy = HtmlLocator.label("Post: each run")
 			yield* page.expect(policy).toHaveValue("ask")
 			yield* page.expect(HtmlLocator.role("option", { name: "Allow unless marked" })).toExist()
 			yield* page.expect(HtmlLocator.role("option", { name: "Ask every time" })).toExist()
@@ -739,9 +740,107 @@ describe("an automation's page", () => {
 					"Always allow sends it even when its words came from outside Kira, with nobody asked.",
 				)
 			yield* page.click(HtmlLocator.role("button", { name: "Turn on version 1" }))
-			yield* page.expect(HtmlLocator.role("button", { name: "Turn off" })).toExist()
+			// where it stands reads at its head, as an issue's status does, and turns it off from there
+			yield* page.expect(HtmlLocator.role("button", { name: "On · version 1" })).toExist()
 			assert.isTrue(board.automations.get("a1")?.on)
 			assert.deepStrictEqual(board.automations.policies("a1"), { post: "always" })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says where it stands at its head, and turns it on and off from there", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const state = HtmlLocator.role("group", { name: "State" })
+			yield* page.click(Locator.inside(state, HtmlLocator.role("button", { name: "Off" })))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Turn on version 1" }))
+			yield* TestHost.settle
+			assert.isTrue(board.automations.get("a1")?.on)
+			// on, the page's one action is to run it
+			yield* page.expect(HtmlLocator.role("button", { name: "Run now" })).toExist()
+			yield* page.click(
+				Locator.inside(state, HtmlLocator.role("button", { name: "On · version 1" })),
+			)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Turn off" }))
+			yield* TestHost.settle
+			assert.isFalse(board.automations.get("a1")?.on)
+			yield* page
+				.expect(Locator.inside(state, HtmlLocator.role("button", { name: "Off" })))
+				.toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Turn on version 1" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says in words what a step takes from one before, and never a step's id or a {{…}}", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Word count" }, person(BEA, 3), "a1")
+			made.automations.saveDraft(
+				"a1",
+				0,
+				{
+					trigger: { kind: "manual" },
+					start: "work",
+					steps: {
+						work: { kind: "agent", prompt: "Write one short line about today.", next: "count" },
+						count: {
+							kind: "agent",
+							prompt: "Count the words in {{nodes.work.output}}.",
+							next: null,
+						},
+					},
+					bot: BOT,
+					budget: 100,
+				},
+				person(BEA, 4),
+				"d1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("listitem", { name: "Step 2, Count" }),
+						Locator.text("Count the words in what step 1, Work, wrote."),
+					),
+				)
+				.toExist()
+			yield* page.expect(Locator.text("{{")).toBeAbsent()
+			yield* page.expect(Locator.text("nodes.")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("draws each run as a row: how it stands, its number, what started it, and when", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			made.automations.runNow("a1", person(BEA, 6), "k1")
+			made.automations.ended("a1.1", "done", 0, 7)
+			made.automations.runNow("a1", person(BEA, 8), "k2")
+			made.automations.ended("a1.2", "failed", 0, 9)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const now = yield* Clock.currentTimeMillis
+			const done = HtmlLocator.role("listitem", { name: "Run 1 done" })
+			const failed = HtmlLocator.role("listitem", { name: "Run 2 failed" })
+			yield* page.expect(Locator.inside(done, HtmlLocator.role("img", { name: "Done" }))).toExist()
+			yield* page.expect(Locator.inside(done, Locator.text("Run 1"))).toExist()
+			yield* page.expect(Locator.inside(done, Locator.text("Run by hand"))).toExist()
+			yield* page.expect(Locator.inside(done, Locator.text(ago(6, now)))).toExist()
+			yield* page
+				.expect(Locator.inside(failed, HtmlLocator.role("img", { name: "Failed" })))
+				.toExist()
+			yield* page
+				.expect(Locator.inside(failed, HtmlLocator.role("button", { name: "Retry run 2" })))
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -801,14 +900,22 @@ describe("an automation's page", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			// its schedule in words, as the reference says it, never as a cron line
 			yield* page.expect(Locator.text("Starts: every weekday at 9:00 (Europe/London).")).toExist()
-			const summarize = HtmlLocator.role("listitem", { name: "summarize" })
-			const post = HtmlLocator.role("listitem", { name: "post" })
-			const send = HtmlLocator.role("listitem", { name: "send" })
+			const summarize = HtmlLocator.role("listitem", { name: "Step 1, Summarize" })
+			const post = HtmlLocator.role("listitem", { name: "Step 3, Post" })
+			const send = HtmlLocator.role("listitem", { name: "Step 2, Send" })
 			yield* page
-				.expect(Locator.inside(summarize, Locator.text("Nothing is filled in at run time")))
+				.expect(Locator.inside(summarize, Locator.text("Summarize yesterday's issues.")))
 				.toExist()
+			// what it fills in when it runs is said in words, never as it is written
 			yield* page
-				.expect(Locator.inside(post, Locator.text("Filled in at run time: trigger.day")))
+				.expect(
+					Locator.inside(
+						post,
+						Locator.text(
+							"Sends a POST request to hooks.example.com, using a value filled in when it runs",
+						),
+					),
+				)
 				.toExist()
 			yield* page.expect(Locator.inside(send, HtmlLocator.role("alert"))).toExist()
 			yield* page.expect(Locator.text("step needs fixing")).toExist()
@@ -997,7 +1104,8 @@ describe("an automation's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Run now" }))
 			yield* page.expect(Locator.text("Queued run 1.")).toExist()
 			// turned off: that is the last thing asked now, and it has nothing to say
-			yield* page.click(HtmlLocator.role("button", { name: "Turn off" }))
+			yield* page.click(HtmlLocator.role("button", { name: "On · version 1" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Turn off" }))
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("Queued run 1.")).toBeAbsent()
 			assert.isFalse(board.automations.get("a1")?.on)
@@ -1104,7 +1212,10 @@ describe("an automation's page", () => {
 			// a step's kind reads as a person says it: a bot, not an agent
 			yield* page
 				.expect(
-					Locator.inside(HtmlLocator.role("listitem", { name: "summarize" }), Locator.text("bot")),
+					Locator.inside(
+						HtmlLocator.role("listitem", { name: "Step 1, Summarize" }),
+						Locator.text("bot"),
+					),
 				)
 				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Edit as a new draft" }))
@@ -1333,22 +1444,22 @@ describe("an automation's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Test to summarize" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Test to Summarize" }))
 			// nothing has run: it says what it spends, and waits for a yes
 			assert.strictEqual(board.automations.runs("a1").length, 0)
 			yield* page
 				.expect(
 					Locator.text(
-						"This runs the version from its start and stops after summarize. Its bot steps act in Kira as its bot and spend model time on this workspace's key, up to this automation's $2.00 a run. It sends nothing outside Kira.",
+						"This runs the version from its start and stops after Summarize. Its bot steps act in Kira as its bot and spend model time on this workspace's key, up to this automation's $2.00 a run. It sends nothing outside Kira.",
 					),
 				)
 				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
 			assert.strictEqual(board.automations.runs("a1").length, 0)
-			yield* page.click(HtmlLocator.role("button", { name: "Test to summarize" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Test to Summarize" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Run the test" }))
 			yield* page
-				.expect(Locator.text("Queued test 1: it stops after summarize and sends nothing outside."))
+				.expect(Locator.text("Queued test 1: it stops after Summarize and sends nothing outside."))
 				.toExist()
 			assert.deepStrictEqual(
 				[
@@ -1359,9 +1470,9 @@ describe("an automation's page", () => {
 				[true, 1, "summarize"],
 			)
 			// its run says it is a test, and where it stops
-			yield* page.expect(Locator.text("test to summarize · queued")).toExist()
+			yield* page.expect(Locator.text("Run 1 · test to step 1, Summarize")).toExist()
 			// one at a time: a second is refused in the board's words while the first goes
-			yield* page.click(HtmlLocator.role("button", { name: "Test to post" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Test to Post" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Run the test" }))
 			yield* page.expect(Locator.text("A test of it is still going. Wait for it to end.")).toExist()
 			assert.strictEqual(board.automations.runs("a1").length, 1)
@@ -1382,7 +1493,7 @@ describe("an automation's page", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page
 				.expect(HtmlLocator.label("What try 1 would have sent"))
-				.toHaveText("post: POST https://hooks.example.com/mon")
+				.toHaveText("Step 2, Post: POST https://hooks.example.com/mon")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -1404,7 +1515,9 @@ describe("an automation's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.expect(Locator.text("a2 · its result isn't passed on yet")).toExist()
+			yield* page
+				.expect(Locator.text("Runs automation a2; its result isn't passed on yet"))
+				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -1437,7 +1550,7 @@ describe("an automation's page", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.expect(Locator.text("1 record matches its queue now.")).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Turn on for only new ones from now" }))
-			yield* page.expect(HtmlLocator.role("button", { name: "Turn off" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "On · version 1" })).toExist()
 			assert.strictEqual(board.automations.queueMatching("a1", 1, 10), 0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
