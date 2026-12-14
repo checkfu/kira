@@ -492,7 +492,7 @@ const textFields = (root: TestHost.TestElement) =>
 
 /** That one element, as a locator. */
 const theOne = (node: TestHost.TestElement, name: string) =>
-	Locator.make(name, (root) => Locator.elements(root).filter((each) => each === node))
+	Locator.make(name, (root) => Locator.elements(root).filter((each) => Object.is(each, node)))
 
 /**
  * The dialogs, menus, pickers and lists of choices drawn on the page. A dialog the page opens by

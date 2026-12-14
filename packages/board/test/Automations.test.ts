@@ -1816,7 +1816,7 @@ describe("an automation at a glance", () => {
 		})
 		// a glance from a server without the field reads as none
 		assert.strictEqual(
-			Schema.decodeUnknownSync(AutomationGlance)({
+			Schema.decodeSync(AutomationGlance)({
 				id: "a1",
 				bot: null,
 				lastRun: null,
