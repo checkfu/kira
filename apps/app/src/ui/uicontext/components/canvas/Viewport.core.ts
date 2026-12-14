@@ -315,6 +315,8 @@ export const CanvasViewportMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	FadedTrail: {},
 	UpdatedDraft: { text: Schema.String },
 	FinishedDraft: {},
+	/** Typing in `id` paused on `text`: the words so far are kept, the caret staying in them. */
+	PausedDraft: { id: Schema.String, text: Schema.String },
 	PressedDraftKey: { key: Schema.String, mod: Schema.Boolean },
 	PressedTextBar: {},
 	PickedTextFormat: { action: TextFormatAction },
@@ -692,20 +694,15 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		editablePath(id) === undefined ? none : { model: { ...m, gesture: { _tag: "PathEditing", id, active: null, drag: null } }, events: [select([id])] }
 	const world = (x: number, y: number) => toWorld(m.camera, { x, y })
 	const view = visibleBounds(m.camera, m.size)
-	const finishDraft = (): Result => {
-		if (m.editing === null) return none
-		const shape = index.byId.get(m.editing)
-		const next = { ...m, editing: null, draft: "", holdDraft: false }
-		if (shape === undefined) return { model: next, events: [] }
-		const text = m.draft
-		if (text.trim() === "" && shape.kind === "text") return { model: next, events: [change([{ _tag: "Remove", ids: [shape.id] }]), select([])] }
-		if (text === (shape.text ?? "")) return { model: next, events: [] }
+	/** The change that writes `text` into `shape`: none when it already says that. */
+	const written = (shape: Shape, text: string): ReadonlyArray<CanvasViewportEvents> => {
+		if (text === (shape.text ?? "")) return []
 		// a connector's label; a note grows to hold its lines, and shrinks back while it was sized by them
-		if (isConnector(shape)) return { model: next, events: [change([patch([{ id: shape.id, patch: { text: text.trim() } }])])] }
+		if (isConnector(shape)) return [change([patch([{ id: shape.id, patch: { text: text.trim() } }])])]
 		if (shape.kind === "sticky") {
 			const needed = stickyHeight(shape, text)
 			const h = shape.h === stickyHeight(shape, shape.text ?? "") ? needed : Math.max(shape.h, needed)
-			return { model: next, events: [change([patch([{ id: shape.id, patch: { text, h } }])])] }
+			return [change([patch([{ id: shape.id, patch: { text, h } }])])]
 		}
 		const lines = text.split("\n")
 		const fontSize = shape.font?.size ?? 16
@@ -717,7 +714,16 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		} : {}
 		// a text layer's name follows what it says until it's renamed
 		const name = namedByText(shape) && textName(text) !== "" ? { name: textName(text) } : {}
-		return { model: next, events: [change([patch([{ id: shape.id, patch: { text, ...grow, ...name } }])])] }
+		return [change([patch([{ id: shape.id, patch: { text, ...grow, ...name } }])])]
+	}
+	const finishDraft = (): Result => {
+		if (m.editing === null) return none
+		const shape = index.byId.get(m.editing)
+		const next = { ...m, editing: null, draft: "", holdDraft: false }
+		if (shape === undefined) return { model: next, events: [] }
+		const text = m.draft
+		if (text.trim() === "" && shape.kind === "text") return { model: next, events: [change([{ _tag: "Remove", ids: [shape.id] }]), select([])] }
+		return { model: next, events: written(shape, text) }
 	}
 	/** On a whiteboard, words started in a bare box, ellipse or diamond: centred, held by the shape. */
 	const startLabel = (shape: Shape, labels: number, base: CanvasViewportModel): Result | null => {
@@ -1362,6 +1368,14 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			return { model: { ...m, draft: message.text }, events: [] }
 		case "FinishedDraft":
 			return m.holdDraft ? none : finishDraft()
+		case "PausedDraft": {
+			// SEEN on the live board: words typed with the caret still in them were lost by a reload.
+			// A pause keeps them as a change like any other, so whoever saves the board saves them;
+			// the caret stays. Older words (the typing went on) and no words at all keep nothing
+			const shape = m.editing === message.id ? index.byId.get(message.id) : undefined
+			if (shape === undefined || m.draft !== message.text || message.text.trim() === "") return none
+			return { model: m, events: written(shape, message.text) }
+		}
 		case "PressedDraftKey": {
 			if (message.key === "Escape" || (message.key === "Enter" && message.mod)) return finishDraft()
 			const action = !message.mod ? undefined : ({ b: { _tag: "Bold" }, i: { _tag: "Italic" }, u: { _tag: "Underline" } } as const)[message.key.toLowerCase()]
@@ -1549,12 +1563,21 @@ const CanvasViewportDefinition = /* @__PURE__ */ Component.define({
 })
 
 /** The canvas's logic: hosts finish it with their drawing and input (`Html.component`, `Native.component`). */
+/** How long typing rests before the words so far are kept: a page that goes with the caret still in them loses only this last moment. */
+const KEEP_TYPED_AFTER = "600 millis"
+
 export const CanvasViewportLogic = /* @__PURE__ */ CanvasViewportDefinition.logic({
 	init: () => ({
 		camera: initialCamera, size: { w: 0, h: 0 }, gesture: idle, hover: null, pointer: null, space: false, alt: false, scope: null,
 		editing: null, draft: "", holdDraft: false, revealed: null, pendingReveal: null, trail: [], nonce: makeRequestNonce(), counter: 0,
 	}),
 	subscriptions: ($) => [
+		// started over by each key, as the words change
+		$.model.editing !== null && Subscription.make("CanvasViewport.draftPaused", `${$.model.editing}:${$.model.draft}`, () => {
+			const id = $.model.editing ?? ""
+			const text = $.model.draft
+			return Stream.fromEffect(Effect.sleep(KEEP_TYPED_AFTER)).pipe(Stream.map(() => CanvasViewportMessage.PausedDraft({ id, text })))
+		}),
 		$.props.reveal !== undefined && $.props.reveal !== null && Subscription.make("CanvasViewport.reveal", $.props.reveal, () => Stream.make(CanvasViewportMessage.ChangedReveal({ reveal: $.props.reveal! }))),
 		$.props.show !== undefined && $.props.show !== null && $.model.size.w > 0 && Subscription.make("CanvasViewport.show", $.props.show, () => Stream.make(CanvasViewportMessage.ChangedShow({ show: $.props.show! }))),
 		$.props.follow !== undefined && $.props.follow !== null && $.model.size.w > 0 && Subscription.make("CanvasViewport.follow", `${$.props.follow.x},${$.props.follow.y}`, () => Stream.make(CanvasViewportMessage.ChangedFollow($.props.follow!))),

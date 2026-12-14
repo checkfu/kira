@@ -380,6 +380,29 @@ describe("a whiteboard's canvas, drawn on", () => {
 			assert.strictEqual(made.model().editing, null, tool)
 		}
 	})
+
+	it("keeps the words typed so far once typing pauses, with the caret still in them", () => {
+		// SEEN on the live board: words typed in a shape, the caret still in it, were lost by a
+		// reload: nothing was kept until the caret left
+		const made = board()
+		made.tool("text")
+		made.drag([100, 100], [220, 180])
+		const id = made.shapes()[0]?.id ?? ""
+		made.send({ _tag: "UpdatedDraft", text: "Ship" })
+		// a pause on older words keeps nothing: the typing went on
+		made.send({ _tag: "PausedDraft", id, text: "Shi" })
+		assert.notStrictEqual(made.shapes()[0]?.text, "Shi")
+		made.send({ _tag: "PausedDraft", id, text: "Ship" })
+		assert.strictEqual(made.shapes()[0]?.text, "Ship")
+		// still open, the caret where it was
+		assert.strictEqual(made.model().editing, id)
+		assert.strictEqual(made.model().draft, "Ship")
+		// nothing typed yet is nothing to keep, and the empty text is not taken away under the caret
+		made.send({ _tag: "UpdatedDraft", text: "" })
+		made.send({ _tag: "PausedDraft", id, text: "" })
+		assert.strictEqual(made.shapes()[0]?.text, "Ship")
+		assert.strictEqual(made.model().editing, id)
+	})
 })
 
 describe("a whiteboard's canvas, changed", () => {
