@@ -209,6 +209,13 @@ describe("an automation as a form", () => {
 })
 
 describe("filling in the form", () => {
+	it("says to pick a bot when the form names none", () => {
+		assert.deepStrictEqual(definitionOf({ ...formFrom(held(0)), bot: "" }), {
+			step: null,
+			why: "Pick the bot it runs as, under Runs as.",
+		})
+	})
+
 	const start = formFrom(held(0))
 
 	it("adds steps one after the other, each going on to the next, under names of their own", () => {
