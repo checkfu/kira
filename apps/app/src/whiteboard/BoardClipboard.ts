@@ -4,6 +4,7 @@ import { layersHtml, layersJson } from "../ui/uicontext/components/canvas/Clipbo
 import { copyShapes } from "../ui/uicontext/components/canvas/Editor.ts"
 import { sceneToSvg } from "../ui/uicontext/components/canvas/Export.ts"
 import { copyLayers } from "../ui/uicontext/components/canvas/ExportFile.ts"
+import { applyChanges, moveChanges } from "../ui/uicontext/components/canvas/Scene.ts"
 import type { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 
 // A whiteboard's copy on the system clipboard, so it pastes in another board, and as a picture in
@@ -28,3 +29,47 @@ export const KeepCopy = Command.make(
 	{ args: { html: Schema.String, json: Schema.String } },
 	(copy) => copyLayers(copy).pipe(Effect.ignore),
 )
+
+/** How far a copy steps aside from the shape it would cover, across and down. */
+export const COPY_STEP = 16
+
+/** The most steps a copy takes: a board with that many twins in a row is left as it lands. */
+const MOST_STEPS = 50
+
+/**
+ * A board's shapes once `made` (a duplicate's or a paste's new shapes, by their top ids) are in it,
+ * with the new ones stepped aside while they would cover a twin: a shape that was on the board
+ * `before`, of the same kind, at the same place and size. On a twin a copy cannot be seen, so the
+ * key seems to do nothing. A copy that covers no twin stays where it landed: a paste after a cut
+ * goes back where it was cut from. What was on the board before is never moved.
+ */
+export const steppedAside = (
+	before: ReadonlyArray<Shape>,
+	after: ReadonlyArray<Shape>,
+	made: ReadonlyArray<string>,
+): ReadonlyArray<Shape> => {
+	const old = new Set(before.map((each) => each.id))
+	const fresh = new Set(after.flatMap((each) => (old.has(each.id) ? [] : [each.id])))
+	const tops = made.filter((id) => fresh.has(id))
+	const covers = (shapes: ReadonlyArray<Shape>) =>
+		tops.some((id) => {
+			const one = shapes.find((each) => each.id === id)
+			return (
+				one !== undefined &&
+				shapes.some(
+					(other) =>
+						!fresh.has(other.id) &&
+						other.kind === one.kind &&
+						other.x === one.x &&
+						other.y === one.y &&
+						other.w === one.w &&
+						other.h === one.h,
+				)
+			)
+		})
+	let shapes = after
+	for (let step = 0; step < MOST_STEPS && covers(shapes); step++) {
+		shapes = applyChanges(shapes, [moveChanges(shapes, tops, COPY_STEP, COPY_STEP)])
+	}
+	return shapes
+}
