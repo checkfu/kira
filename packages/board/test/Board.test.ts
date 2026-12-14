@@ -1481,6 +1481,49 @@ describe("lists", () => {
 			[3],
 		)
 	})
+
+	it("reads the last changed first, a page at a time", () => {
+		const { issues } = board()
+		for (const id of ["a", "b", "c"]) {
+			issues.file({ id, title: id }, ada(), `k${id}`)
+		}
+		issues.edit("a", "title", "a", "A", ada(3000), "e1")
+		issues.edit("c", "title", "c", "C", ada(2000), "e2")
+		const first = issues.list({}, { order: "updated", take: 2 })
+		assert.deepStrictEqual(
+			first.entries.map((issue) => issue.id),
+			["a", "c"],
+		)
+		const rest = issues.list({}, { order: "updated", take: 2, after: first.cursor ?? "" })
+		assert.deepStrictEqual(
+			rest.entries.map((issue) => issue.id),
+			["b"],
+		)
+	})
+
+	it("reads by due day: the soonest first, those with none after, a page at a time", () => {
+		const { issues } = board()
+		issues.file({ id: "a", title: "None" }, ada(), "ka")
+		issues.file({ id: "b", title: "Later", due: 20_270_301 }, ada(), "kb")
+		issues.file({ id: "c", title: "Also none" }, ada(), "kc")
+		issues.file({ id: "d", title: "Soon", due: 20_270_105 }, ada(), "kd")
+		const first = issues.list({}, { order: "due", take: 3 })
+		assert.deepStrictEqual(
+			first.entries.map((issue) => issue.id),
+			["d", "b", "a"],
+		)
+		const rest = issues.list({}, { order: "due", take: 3, after: first.cursor ?? "" })
+		assert.deepStrictEqual(
+			rest.entries.map((issue) => issue.id),
+			["c"],
+		)
+		// grouped, each group keeps that order
+		const grouped = issues.list({}, { order: "due", group: "status", take: 10 })
+		assert.deepStrictEqual(
+			grouped.entries.map((issue) => issue.id),
+			["d", "b", "a", "c"],
+		)
+	})
 })
 
 describe("undo your last change", () => {

@@ -14,7 +14,7 @@ import { BotChat } from "../src/HostedBots.ts"
 import { CodeSessionListed, startFailedWords } from "../src/CodeSessions.ts"
 import { Import } from "../src/Imports.ts"
 import { Issue, IssueListed } from "../src/Issues.ts"
-import { ViewChosen } from "../src/Views.ts"
+import { View, ViewChosen } from "../src/Views.ts"
 import { Message } from "../src/Messages.ts"
 import { CanvasEdited, CanvasVersion, LayerTold } from "../src/Designs.ts"
 import {
@@ -279,6 +279,13 @@ describe("an answer from the version before", () => {
 		const { labels } = ViewChosen.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ labels }))
 		assert.deepStrictEqual(read({}), { labels: [] })
+	})
+
+	it("reads a view ordered in a way this version doesn't know as the list's own order", () => {
+		const read = Schema.decodeUnknownSync(Schema.Struct({ ordering: View.fields.ordering }))
+		assert.deepStrictEqual(read({ ordering: "a_way_from_later" }), { ordering: null })
+		assert.deepStrictEqual(read({ ordering: "due" }), { ordering: "due" })
+		assert.deepStrictEqual(read({}), {})
 	})
 
 	it("reads an issue from before labels as carrying none", () => {
