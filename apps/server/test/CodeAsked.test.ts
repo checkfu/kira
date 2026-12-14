@@ -181,8 +181,11 @@ const latestAfter = (events: ReadonlyArray<object>) =>
 					HttpClient.make((request) => {
 						const kinds = UrlParams.getAll(request.urlParams, "types[]")
 						const data = events
-							.map((event, index) => ({ seq: index + 1, ...event }))
-							.filter((event) => "type" in event && kinds.includes(String(event.type)))
+							.flatMap((event, index) =>
+								"type" in event && kinds.includes(String(event.type))
+									? [{ seq: index + 1, ...event }]
+									: [],
+							)
 							.toReversed()
 						return Effect.succeed(
 							HttpClientResponse.fromWeb(request, Response.json({ data, next_page: null })),
