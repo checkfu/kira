@@ -181,6 +181,8 @@ describe("C, from any page", () => {
 			yield* page
 				.expect(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
 				.toHaveAttribute("aria-checked", "true")
+			// the menu is closed before the form goes on: a press outside it only closes it
+			yield* page.keydown(HtmlLocator.role("searchbox"), "Escape")
 			yield* page.click(HtmlLocator.role("switch", { name: "Create more" }))
 			yield* page.type(HtmlLocator.label("Issue title"), "Crash on save")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
@@ -230,6 +232,7 @@ describe("C, from any page", () => {
 			yield* TestHost.settle
 			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
+			yield* page.keydown(HtmlLocator.role("searchbox"), "Escape")
 			yield* page.type(HtmlLocator.label("Issue title"), "Crash on save")
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
 			yield* TestHost.settle
