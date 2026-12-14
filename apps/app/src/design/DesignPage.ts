@@ -658,10 +658,10 @@ const DesignPageMade = Html.component({
 			// SEEN by a new person: what was added on empty canvas appeared at the far top left, not
 			// where they were looking. A new frame is put in the middle of what the stage shows, each
 			// a step from the last so two never hide one another; unmeasured, it waits in the row
-			const inView = (nth: number, half: { x: number; y: number }): Record<string, string> => {
+			const inView = (nth: number, half: { x: number; y: number }) => {
 				const { view, camera } = $.model
 				if (view === null) {
-					return {}
+					return undefined
 				}
 				const step = (nth % 8) * 24
 				return {
@@ -684,7 +684,7 @@ const DesignPageMade = Html.component({
 						name: frameName(tops),
 						styles: {
 							...AROUND,
-							...(spot(AROUND_ROOM, SHAPE_HALF) ?? inView(tops.length, AROUND_HALF)),
+							...(spot(AROUND_ROOM, SHAPE_HALF) ?? inView(tops.length, AROUND_HALF) ?? {}),
 						},
 					},
 					{
@@ -713,7 +713,7 @@ const DesignPageMade = Html.component({
 						styles: {
 							...SCREEN,
 							...size(SCREEN),
-							...(spot(0, { x: 0, y: 0 }) ?? inView(tops.length, SCREEN_HALF)),
+							...(spot(0, { x: 0, y: 0 }) ?? inView(tops.length, SCREEN_HALF) ?? {}),
 						},
 					},
 				]).evolve({ selected: fresh, made, ...also })

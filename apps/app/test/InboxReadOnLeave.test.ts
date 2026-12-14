@@ -6,16 +6,14 @@ import { Deferred, Effect, Layer } from "effect"
 import { Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
 import { Router } from "effect/ui"
-import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { memory } from "../../../packages/board/test/sqlite.ts"
-import { app } from "../src/app.ts"
 import { KiraClient } from "../src/kira/Client.ts"
 import { AppRoute } from "../src/routes.ts"
 import { servicesOver } from "../src/services.ts"
-import { closed } from "../src/ui/uicontext/components/app/closed.ts"
 import { BackOr, FollowLink } from "../src/ui/uicontext/components/app/FollowLink.ts"
+import { wholeApp } from "./wholeApp.ts"
 import { BEA } from "./world.ts"
 
 // SEEN by a tester on live: opening a bot's unread row in the Inbox ("Rex · 6 new") and coming
@@ -100,8 +98,7 @@ describe("a bot's inbox row", () => {
 		const board = seeded()
 		const open = Deferred.makeUnsafe<void>()
 		const { went, label } = await Effect.gen(function* () {
-			const props = yield* Router.props(AppRoute)
-			const page = yield* closed(HtmlPlay.make(app.App, props))
+			const page = yield* wholeApp
 			yield* TestHost.settle
 			const router = yield* Router.Router
 			// a click on a link: the row hears it, then the browser follows it, in the one event

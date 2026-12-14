@@ -1,12 +1,10 @@
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { Router } from "effect/ui"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
-import { app } from "../src/app.ts"
-import { closed } from "../src/ui/uicontext/components/app/closed.ts"
-import { AppRoute } from "../src/routes.ts"
+import { wholeApp } from "./wholeApp.ts"
 import { BEA, world } from "./world.ts"
 
 // Someone signed in who is not a member meets the welcome, and only that: the app around it is
@@ -36,8 +34,7 @@ const opened = (at: string) =>
 	Effect.gen(function* () {
 		const router = yield* Router.Router
 		yield* router.navigate(at)
-		const props = yield* Router.props(AppRoute)
-		const page = yield* closed(HtmlPlay.make(app.App, props))
+		const page = yield* wholeApp
 		yield* TestHost.settle
 		return page
 	})
