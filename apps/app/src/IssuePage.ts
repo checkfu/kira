@@ -1,6 +1,6 @@
 import { nowOf, nowSource } from "./Now.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
-import { DescriptionOn } from "./DescriptionOn.ts"
+import { DescriptionOn, DescriptionSaves, NO_SAVES, settledSave } from "./DescriptionOn.ts"
 import { DocsOn } from "./DocsOn.ts"
 import { IssueCodeSessions } from "./IssueCodeSessions.ts"
 import { IssuePullRequests } from "./IssuePullRequests.ts"
@@ -10,7 +10,7 @@ import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -69,6 +69,7 @@ import {
 	botsOf,
 	settledAs,
 	ON_ITS_PAGE,
+	OF_ITS_DESCRIPTION,
 } from "./Kira.ts"
 import type { BotChoice, Label } from "./Kira.ts"
 import { NEW_CHOICE } from "./ui/uicontext/components/ChoicePicker.core.ts"
@@ -235,6 +236,9 @@ export const IssuePage = Html.component({
 			}),
 		),
 		error: Schema.NullOr(Schema.String),
+		/** how the writes of the description have gone: its field is told, and keeps what failed */
+		// a page kept in the browser's history by an earlier build has none: no writes yet
+		described: DescriptionSaves.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NO_SAVES))),
 		/** how many times Enter in the title has sent the reader on to the description */
 		starts: Schema.Int,
 	}),
@@ -277,6 +281,7 @@ export const IssuePage = Html.component({
 			picker: closedPicker,
 			typing: {},
 			error: null,
+			described: NO_SAVES,
 			starts: 0,
 		}),
 		// the issue's field keys, as in the list; not while a picker is open
@@ -305,7 +310,7 @@ export const IssuePage = Html.component({
 				return $.evolve({ picker: closedPicker, error: null }).run(
 					description === undefined
 						? editIssue(ON_ITS_PAGE, shown, rest)
-						: describeIssue(ON_ITS_PAGE, shown, description),
+						: describeIssue(OF_ITS_DESCRIPTION, shown, description),
 				)
 			}
 			const titled = (id: string, title: TitleTyped) =>
@@ -374,7 +379,13 @@ export const IssuePage = Html.component({
 					titled(id, { _tag: "NotSaved", words: $.model.typing[id]?.title?.words ?? words }),
 				EnteredTitle: () => $.evolve({ starts: (n) => n + 1 }),
 				ChangedDescription: ({ id, description }) =>
-					save(id, { description }).evolve({ typing: doneTyping(id, "description") }),
+					// with no issue to write to nothing is asked, so no answer comes: it is one that failed
+					save(id, { description }).evolve({
+						typing: doneTyping(id, "description"),
+						...(Option.isNone(issueOf($.queries.detail))
+							? { described: (saves: typeof DescriptionSaves.Type) => settledSave(saves, false) }
+							: {}),
+					}),
 				OpenedPicker: ({ key }) => $.evolve({ picker: openPicker(key) }),
 				ClosedPicker: () => $.evolve({ picker: closedPicker }),
 				TypedQuery: ({ query }) =>
@@ -438,7 +449,14 @@ export const IssuePage = Html.component({
 						ToastProvider,
 						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 					),
-				EditSettled: ({ reason }) => (reason === null ? $.model : $.evolve({ error: reason })),
+				EditSettled: ({ request, reason }) => {
+					// the description's own answer goes on to its field, which holds what was sent
+					const told =
+						request === OF_ITS_DESCRIPTION
+							? $.evolve({ described: (saves) => settledSave(saves, reason === null) })
+							: $.evolve({})
+					return reason === null ? told : told.evolve({ error: reason })
+				},
 				ClickedUnlink: ({ id }) => {
 					const shown = Option.getOrUndefined(issueOf($.queries.detail))
 					const link = linksOf($.queries.detail).links.find((each) => each.id === id)
@@ -593,6 +611,7 @@ const issueView = (
 		readonly picker: PickerState
 		readonly error: string | null
 		readonly starts: number
+		readonly described: typeof DescriptionSaves.Type
 		readonly typing: Readonly<
 			Record<
 				string,
@@ -672,6 +691,7 @@ const issueView = (
 						text: issue.description,
 						quiet: true,
 						starts: model.starts,
+						saves: model.described,
 					},
 					onEmit: ({ description }) =>
 						IssuePageMessage.ChangedDescription({ id: issue.id, description }),
