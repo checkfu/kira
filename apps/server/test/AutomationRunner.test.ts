@@ -643,7 +643,12 @@ describe("running automations on Checkfu", () => {
 					message: "POST https://chat.example.com/reply\n\n{{trigger.body.body.text}}",
 					then: { approved: "reply", declined: null, timed_out: null },
 				})
-				board.automations.delivered("a2", "body:1", JSON.stringify({ text: "hello" }), 30)
+				board.automations.delivered(
+					"a2",
+					{ _tag: "Carried", digest: "1" },
+					JSON.stringify({ text: "hello" }),
+					30,
+				)
 				yield* runner.pass
 				const run = board.automations.runs("a2")[0]?.id ?? ""
 				runs.set(`cr_${run}`, {
