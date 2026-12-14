@@ -19,6 +19,8 @@ import {
 import {
 	afterFiled,
 	fileable,
+	savingOf,
+	writingAgain,
 	filedToast,
 	LabelAnswer,
 	labelAnswered,
@@ -160,8 +162,7 @@ export const NewIssueKey = Html.component({
 				if (d === undefined) {
 					return $.model
 				}
-				const { picker: _, error: __, ...form } = d
-				return $.evolve({ draft: { ...form, _tag: "Saving" } }).run(
+				return $.evolve({ draft: savingOf(d) }).run(
 					FileIssue.make({
 						issue: newIssueOf(d),
 					}).pipe(
@@ -208,10 +209,7 @@ export const NewIssueKey = Html.component({
 						),
 			Refused: ({ reason }) =>
 				$.evolve({
-					draft: (d) =>
-						d._tag === "Saving"
-							? { ...d, _tag: "Writing", picker: closedPicker, error: reason }
-							: d,
+					draft: (d) => (d._tag === "Saving" ? writingAgain(d, reason) : d),
 				}),
 		})
 	},

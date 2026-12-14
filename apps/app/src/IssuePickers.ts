@@ -8,7 +8,7 @@ import type { Day } from "@kira/board/Values"
 import type { DueStanding, IssueChange, Person } from "./Issue.ts"
 import type { BotChoice, Label } from "./Kira.ts"
 import { nextLabelColor } from "./Kira.ts"
-import type { LabelColor } from "@kira/board/Labels"
+import { LabelColor } from "@kira/board/Labels"
 import { NEW_CHOICE } from "./ui/uicontext/components/ChoicePicker.core.ts"
 import {
 	assigneeField,
@@ -91,9 +91,24 @@ export interface LabelToMake {
 }
 
 /**
+ * A label typed into the labels menu, from Enter until the board answers: none, or one on its way,
+ * which the menu and its trigger show checked by its name and colour at once, as the board will.
+ */
+export const NewLabel = Schema.Union([
+	Schema.TaggedStruct("NoNewLabel", {}),
+	Schema.TaggedStruct("LabelOnItsWay", { name: Schema.String, color: LabelColor }),
+])
+export type NewLabel = typeof NewLabel.Type
+export const noNewLabel: NewLabel = { _tag: "NoNewLabel" }
+
+/** The value a label on its way is offered by: picking it does nothing until the board answers. */
+const ON_ITS_WAY = ":label-on-its-way"
+
+/**
  * What a pick in the labels menu does, one rule wherever the menu is (an issue's page, the New
  * issue dialog): a label picked goes on, or comes off when it was there; the new-label row makes
- * the name typed, in the colour the fewest labels have; a blank name makes nothing.
+ * the name typed, in the colour the fewest labels have; a blank name makes nothing, and neither
+ * does a second name while one is on its way.
  */
 export type LabelPick =
 	| { readonly _tag: "Toggled"; readonly to: ReadonlyArray<string> }
@@ -105,7 +120,11 @@ export const labelPick = (
 	value: string,
 	picker: PickerState,
 	labels: ReadonlyArray<Label>,
+	making: NewLabel,
 ): LabelPick => {
+	if (value === ON_ITS_WAY) {
+		return { _tag: "Nothing" }
+	}
 	if (value !== NEW_CHOICE) {
 		return {
 			_tag: "Toggled",
@@ -113,14 +132,35 @@ export const labelPick = (
 		}
 	}
 	const name = picker?.key === "labels" ? picker.query.trim() : ""
-	return name === ""
+	return name === "" || making._tag === "LabelOnItsWay"
 		? { _tag: "Nothing" }
 		: { _tag: "Make", label: { name, color: nextLabelColor(labels) } }
 }
 
-/** The labels menu once a label typed into it is kept: its search is let go, for the next. */
-export const labelKept = (picker: PickerState): PickerState =>
-	picker === null || picker.key !== "labels" ? picker : { ...picker, query: "" }
+/**
+ * The labels menu as a name typed into it is sent to be made: the label is on its way, and the
+ * search is let go for the next.
+ */
+export const labelSent = (picker: PickerState, label: LabelToMake) => ({
+	making: { _tag: "LabelOnItsWay", name: label.name, color: label.color } satisfies NewLabel,
+	picker: picker === null || picker.key !== "labels" ? picker : { ...picker, query: "" },
+})
+
+/**
+ * The labels menu once the board answers the label on its way: kept, the board's own label shows in
+ * its place; refused, its name goes back in the search, to send again.
+ */
+export const labelSettled = (picker: PickerState, making: NewLabel, kept: boolean) => ({
+	making: noNewLabel,
+	picker:
+		kept ||
+		making._tag !== "LabelOnItsWay" ||
+		picker === null ||
+		picker.key !== "labels" ||
+		picker.query !== ""
+			? picker
+			: { ...picker, query: making.name },
+})
 
 /** An issue a picker offers: its id, and its key and title as shown. */
 export interface IssueChoice {
@@ -159,6 +199,8 @@ export const IssuePickers = <M>(
 		readonly labelling?: {
 			readonly held: ReadonlyArray<string>
 			readonly labels: ReadonlyArray<Label>
+			/** a label typed into the menu, shown checked while it is on its way */
+			readonly making: NewLabel
 		}
 		/**
 		 * Where the page offers "Parent" and "Duplicate of": the issues named
@@ -187,6 +229,12 @@ export const IssuePickers = <M>(
 		...(related?.candidates ?? []),
 	]
 	const [statusField, priorityField] = issueFields
+	// a label on its way shows among the workspace's, checked, until the board's own takes its place
+	const making = options.labelling?.making
+	const coming: ReadonlyArray<Label> =
+		making?._tag === "LabelOnItsWay"
+			? [{ id: ON_ITS_WAY, name: making.name, color: making.color, archived: false, createdAt: 0 }]
+			: []
 	const rows: ReadonlyArray<PickerRow<PickerKey> | undefined> = [
 		statusField && {
 			key: "status",
@@ -221,12 +269,15 @@ export const IssuePickers = <M>(
 		},
 		options.labelling && {
 			key: "labels",
-			field: labelsField(options.labelling.labels),
+			field: labelsField([...options.labelling.labels, ...coming]),
 			value: options.labelling.held[0] ?? "",
 			// in the workspace's order, by name, not the order the ids are kept in
-			values: options.labelling.labels
-				.map((label) => label.id)
-				.filter((id) => options.labelling?.held.includes(id) === true),
+			values: [
+				...options.labelling.labels.flatMap((label) =>
+					options.labelling?.held.includes(label.id) === true ? [label.id] : [],
+				),
+				...coming.map((label) => label.id),
+			],
 			empty: "Add label",
 			unset: { _tag: "Icon", name: "tag" },
 			nothing: "No labels yet. Type to make one.",

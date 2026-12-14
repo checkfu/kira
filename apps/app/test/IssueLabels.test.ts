@@ -1,5 +1,5 @@
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Deferred, Effect, Layer, Schema } from "effect"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -39,13 +39,24 @@ const TheIssue = Html.component({
 		}),
 })
 
-const seeded = () =>
-	world((board) => {
-		board.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(BEA, 1), "l1")
-		board.labels.create({ id: "l_old", name: "Old" }, person(BEA, 1), "l2")
-		board.labels.edit("l_old", "archived", false, true, person(BEA, 1), "l3")
-		board.issues.file({ id: "issue_a", title: "Login breaks" }, person(BEA, 2), "k1")
+const seed = (board: ReturnType<typeof world>["board"]) => {
+	board.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(BEA, 1), "l1")
+	board.labels.create({ id: "l_old", name: "Old" }, person(BEA, 1), "l2")
+	board.labels.edit("l_old", "archived", false, true, person(BEA, 1), "l3")
+	board.issues.file({ id: "issue_a", title: "Login breaks" }, person(BEA, 2), "k1")
+}
+const seeded = () => world(seed)
+
+/** The workspace's labels read held back until `letGo`, once `state.on` is set. */
+const holding = () => {
+	const state = { on: false, release: Deferred.makeUnsafe<void>() }
+	const wait = Effect.suspend(() => (state.on ? Deferred.await(state.release) : Effect.void))
+	const letGo = Effect.suspend(() => {
+		state.on = false
+		return Deferred.succeed(state.release, undefined)
 	})
+	return { state, wait, letGo }
+}
 
 const opened = Effect.gen(function* () {
 	const router = yield* Router.Router
@@ -146,6 +157,41 @@ describe("an issue's labels on its page", () => {
 			yield* page.expect(HtmlLocator.role("menuitem", { name: /^New label\s*Perf$/u })).toExist()
 			yield* page.click(row)
 			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "Labels: Perf" })).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(layer, sampleFilePicker())),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(board.issues.get("issue_a")?.labels, [
+			board.labels.named("Perf")?.id ?? "",
+		])
+	})
+
+	// SEEN: after Enter on a new label the menu emptied and showed only the old labels for about 3
+	// seconds, until the workspace's labels had been read again
+	it("a new label shows checked at once, and stays while the labels are read again", async () => {
+		const held = holding()
+		const { layer, board } = world(seed, [], undefined, null, [], null, null, null, null, held.wait)
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
+			yield* page.type(HtmlLocator.role("searchbox"), "Perf")
+			held.state.on = true
+			yield* page.click(newLabelRow)
+			// on its way: checked, on the issue's row, and the search empty for the next
+			yield* page
+				.expect(HtmlLocator.role("menuitemcheckbox", { name: "Perf" }))
+				.toHaveAttribute("aria-checked", "true")
+			yield* page.expect(HtmlLocator.role("button", { name: "Labels: Perf" })).toExist()
+			yield* page.expect(HtmlLocator.role("searchbox")).toHaveValue("")
+			yield* held.letGo
+			yield* TestHost.settle
+			// kept: the one the board made, once
+			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Perf" })).toHaveCount(1)
+			yield* page
+				.expect(HtmlLocator.role("menuitemcheckbox", { name: "Perf" }))
+				.toHaveAttribute("aria-checked", "true")
 			yield* page.expect(HtmlLocator.role("button", { name: "Labels: Perf" })).toExist()
 		}).pipe(
 			Effect.scoped,
