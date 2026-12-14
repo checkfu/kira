@@ -1165,7 +1165,10 @@ describe("pausing every automation", () => {
 		assert.strictEqual(made.automations.work().paused, true)
 		assert.deepStrictEqual(made.automations.work().start, [])
 		refused("NotAllowedHere", () => manual(made, "k2", 22))
-		assert.strictEqual(made.automations.delivered("a1", "body:1", "{}", 23).outcome, "off")
+		assert.strictEqual(
+			made.automations.delivered("a1", { _tag: "Carried", digest: "1" }, "{}", 23).outcome,
+			"off",
+		)
 		assert.deepStrictEqual(
 			made.automations.runs("a1").map((run) => run.state),
 			["queued"],
