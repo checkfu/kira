@@ -114,10 +114,25 @@ const ask = <S extends Schema.Top & { readonly DecodingServices: never }>(
 
 const base64url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url")
 
-const doorOf = (address: string) => {
+/** The names this machine answers to itself by: a door there is local development. */
+const LOOPBACK: ReadonlyArray<string> = ["localhost", "127.0.0.1", "[::1]"]
+
+/** The door an address names: its origin, over https unless it is this machine itself. */
+export const doorOf = (address: string): string | undefined => {
 	const url = URL.canParse(address) ? new URL(address) : undefined
-	return url === undefined ? undefined : url.origin
+	if (url === undefined) {
+		return undefined
+	}
+	const local = url.protocol === "http:" && LOOPBACK.includes(url.hostname)
+	return url.protocol === "https:" || local ? url.origin : undefined
 }
+
+/** Whether an address the door's metadata names is the door's own: tokens go nowhere else. */
+export const onDoor = (door: string, endpoint: string): boolean =>
+	URL.canParse(endpoint) && new URL(endpoint).origin === door
+
+const NOT_KIRAS =
+	"Kira's sign-in named an address that is not Kira's. Use the address Kira's settings show."
 
 /** The code and state in an address the browser was sent back to. */
 const answerIn = (address: string) => {
@@ -201,13 +216,23 @@ export const signIn = (
 	Effect.gen(function* () {
 		const door = doorOf(address)
 		if (door === undefined) {
-			return yield* failed(`"${address}" is not an address. Use the one Kira's settings show.`)
+			return yield* failed(
+				`"${address}" cannot be signed in to: it must be the https address Kira's settings show. Plain http is sent unhidden, so it is taken only for this machine itself (localhost).`,
+			)
 		}
 		const metadata = yield* ask(
 			Metadata,
 			"start a sign-in",
 			HttpClientRequest.get(`${door}/.well-known/oauth-authorization-server`),
 		)
+		// the sign-in's code and tokens go to the door and nowhere its answer points instead
+		if (
+			!onDoor(door, metadata.registration_endpoint) ||
+			!onDoor(door, metadata.authorization_endpoint) ||
+			!onDoor(door, metadata.token_endpoint)
+		) {
+			return yield* failed(NOT_KIRAS)
+		}
 		const { port, answer } = yield* listen
 		const redirect = `http://127.0.0.1:${port}/callback`
 		const registered = yield* ask(
@@ -283,6 +308,10 @@ export const fresh = (kept: Kept, now: Effect.Effect<number>) =>
 			"renew the sign-in",
 			HttpClientRequest.get(`${kept.door}/.well-known/oauth-authorization-server`),
 		)
+		// the refresh token is long-lived: it is sent to the door it came from or not at all
+		if (!onDoor(kept.door, metadata.token_endpoint)) {
+			return yield* new SignInError({ message: NOT_KIRAS, ended: false })
+		}
 		const tokens = yield* ask(
 			Tokens,
 			"renew the sign-in",
