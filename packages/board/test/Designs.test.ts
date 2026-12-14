@@ -690,6 +690,27 @@ describe("a design file", () => {
 		assert.strictEqual(made.designs.edit("f", 0, [], ada(32)).fonts.length, 1)
 	})
 
+	// SEEN in a browser: a text was written, then duplicated (the page pastes its copy); one ⌘Z took
+	// the copy away and the words with it. A paste carries a key so a retry draws nothing twice, and
+	// a keyed edit was folded into the person's line before it as a bot's calls are.
+	it("keeps a person's paste a line of its own: its undo leaves the edit before it", () => {
+		const made = board()
+		made.designs.edit("f", 0, [frame], ada(20))
+		made.designs.edit("f", 0, [title], ada(21))
+		const lines = () => made.history("doc", "f").filter((line) => line.field === "canvas").length
+		const before = lines()
+		const pasted = made.designs.paste("f", { parent: "card" }, "<p>One</p>", ada(22), "p1")
+		assert.strictEqual(lines(), before + 1)
+		made.undoLast(ada(30), 0, "undo-1")
+		const shown = made.designs
+			.edit("f", 0, [], ada(31))
+			.layers.filter((layer) => !layer.deleted)
+			.map((layer) => layer.id)
+		// the paste is gone, and the title written before it stays
+		assert.notInclude(shown, pasted.layers[0])
+		assert.deepStrictEqual(shown.toSorted(), ["card", "title"])
+	})
+
 	it("pastes HTML into a frame as one edit, and says what it cannot read", () => {
 		const made = board()
 		made.designs.edit("f", 0, [frame], ada(20))

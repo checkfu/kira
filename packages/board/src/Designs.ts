@@ -655,8 +655,9 @@ export const makeDesigns = (
 					actor,
 					key ?? `canvas:${id}:${first}`,
 					// a person's edit is a line of its own, so the undo key puts back one step; an
-					// agent's many small calls in one sitting are one line
-					key === undefined ? 0 : SITTING,
+					// agent's many small calls in one sitting are one line. By who it is, not by the
+					// key: a person's paste carries one too, so that a retry draws nothing twice
+					key === undefined || actor.kind !== "agent" ? 0 : SITTING,
 				)
 				dropUnnamed(sql, id, mark)
 				dropOld(sql, id, VERSIONS)
