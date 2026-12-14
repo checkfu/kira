@@ -39,7 +39,7 @@ import { PointAt, Presence } from "../PulseLine.ts"
 import { OpenedByKey } from "./OpenedByKey.ts"
 import { Caret, drawnCarets, pointed, present } from "./Carets.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
-import { NameFirst, record, recordActions, recordButton, RecordLayout } from "../RecordPage.ts"
+import { NameFirst, record, recordActions, RecordLayout } from "../RecordPage.ts"
 import { AppRoute, docHref, docsHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
@@ -1165,19 +1165,21 @@ export const DocBody = Html.component({
 			// a doc of one's own to come back to: listed in the Home sidebar's Favorites
 			!props.archived &&
 				StarButton(h, { key: `star:${props.id}`, props: { type: "doc", id: props.id } }),
-			// its whole address; the button itself says it's copied
+			// its whole address; the button itself says it's copied. In words, as the design and
+			// whiteboard pages say theirs: only the star and More are icons
 			CopyButton(h, {
 				key: `copy:${props.id}`,
 				props: {
 					value: `${props.site}${docHref(props.id)}`,
-					label: "Copy doc link",
-					iconOnly: true,
-					glyph: "link",
-					round: true,
+					label: "Copy link",
+					accessibleName: "Copy doc link",
 					emphasis: "ghost",
 				},
 			}),
-			!props.archived && recordButton(h, "chat", "Comments", DocBodyMessage.ClickedComment()),
+			!props.archived &&
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.on("click", DocBodyMessage.ClickedComment())
+					.children("Comments"),
 			// the rest waits behind one quiet button, last in the bar; an archived doc can only be
 			// downloaded, until it is restored
 			Menu(h, {
