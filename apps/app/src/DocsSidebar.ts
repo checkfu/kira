@@ -13,6 +13,7 @@ import {
 	Projects,
 	TablesOf,
 	UNTITLED,
+	UNTITLED_TABLE,
 } from "./Kira.ts"
 import { docsAbove } from "./doc/Above.ts"
 import { docBranch } from "./docBranch.stylex.ts"
@@ -193,7 +194,7 @@ export const DocsSidebar = Html.component({
 						),
 			ClickedNewTable: () =>
 				$.evolve({ error: null }).run(
-					CreateTable.make({ title: "Untitled table" }).pipe(
+					CreateTable.make({ title: UNTITLED_TABLE }).pipe(
 						Command.match({
 							onSuccess: (id) => DocsSidebarMessage.CreatedTable({ id, reason: null }),
 							onFailure: (failure) =>

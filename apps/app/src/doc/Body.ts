@@ -1,4 +1,4 @@
-import { Command, Component, Mount, Router, Subscription, UiSchema } from "effect/ui"
+import { Command, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
@@ -37,7 +37,7 @@ import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { Caret, drawnCarets, pointed, present } from "./Carets.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
-import { record, recordActions, recordButton, RecordLayout } from "../RecordPage.ts"
+import { NameFirst, record, recordActions, recordButton, RecordLayout } from "../RecordPage.ts"
 import { AppRoute, docHref, docsHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
@@ -130,42 +130,6 @@ const unnamed = (doc: {
 	readonly text: string
 	readonly archived: boolean
 }) => doc.title === UNTITLED && doc.text.trim() === "" && !doc.archived
-
-/**
- * A doc just made waits for its name: its title takes the keyboard with the made-up name selected,
- * so the first thing typed names it, and Enter goes on to the text. Only when the keyboard is nowhere else: a field someone is
- * already in keeps it.
- */
-const NameFirst = Mount.make(
-	"DocBody.NameFirst",
-	{ args: { unnamed: Schema.Boolean } },
-	(node: HTMLTextAreaElement, args) =>
-		Effect.sync(() => {
-			const active = node.ownerDocument.activeElement
-			const idle =
-				active === null ||
-				active === node.ownerDocument.body ||
-				!active.isConnected ||
-				active.tagName === "BUTTON"
-			if (args.unnamed && idle) {
-				node.focus({ preventScroll: true })
-				node.select()
-			}
-			// Enter ends the name and goes on to the text: the name is kept as the field is left,
-			// and a name has one line
-			node.addEventListener("keydown", (event) => {
-				if (event.key !== "Enter" || event.shiftKey || event.isComposing) {
-					return
-				}
-				event.preventDefault()
-				node.blur()
-				node
-					.closest("main")
-					?.querySelector<HTMLElement>("[data-editor]")
-					?.focus({ preventScroll: true })
-			})
-		}).pipe(Effect.as(Component.noop)),
-)
 
 /** The most ops one call carries; the board takes no more. */
 const OPS_A_CALL = 200

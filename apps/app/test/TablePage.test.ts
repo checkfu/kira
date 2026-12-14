@@ -86,6 +86,30 @@ describe("a table's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN: a table just made could not be named anywhere; "Untitled table" stayed
+	it("is named in place, as one change of its title, and an empty name keeps the old", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			const title = HtmlLocator.role("textbox", { name: "Title" })
+			yield* page.expect(title).toExist()
+			yield* page.type(title, "Launch checklist")
+			yield* page.change(title, "Launch checklist")
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("grid", { name: "Launch checklist" })).toExist()
+			yield* page.change(title, "   ")
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.tables.get("t1")?.title, "Launch checklist")
+		assert.deepStrictEqual(
+			board
+				.history("table", "t1")
+				.filter((line) => line.field === "title")
+				.map((line) => line.now),
+			["Launch checklist"],
+		)
+	})
+
 	it("says when someone else's write to the cell landed first, and shows theirs", async () => {
 		const { board, layer } = launch()
 		await Effect.gen(function* () {
