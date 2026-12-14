@@ -1771,8 +1771,37 @@ describe("an automation at a glance", () => {
 		const made = board()
 		made.automations.saveDraft("a1", 0, morning, ada(11), "d1")
 		assert.deepStrictEqual(made.automations.glances(100), [
-			{ id: "a1", bot: BOT, lastRun: null, nextRunAt: null, spentToday: 0, trigger: "schedule" },
+			{
+				id: "a1",
+				bot: BOT,
+				lastRun: null,
+				nextRunAt: null,
+				spentToday: 0,
+				trigger: "schedule",
+				lastTestAt: null,
+			},
 		])
+	})
+
+	it("says when it was last tested apart from its last run: none, a test alone, a test then a run", () => {
+		const made = on()
+		const glance = () => made.automations.glances(100)[0]
+		assert.deepStrictEqual([glance()?.lastRun, glance()?.lastTestAt], [null, null])
+		// a test ends: not a run, but said
+		made.automations.runNow("a1", ada(20), "k1", { dry: true, version: 1 })
+		made.automations.drySent("a1", "aut_dry", made.automations.work().drySend[0]?.digest ?? "")
+		made.automations.started("a1.1", "cr_1", 30)
+		made.automations.ended("a1.1", "done", 0, 40)
+		assert.deepStrictEqual([glance()?.lastRun, glance()?.lastTestAt], [null, 40])
+		// then a run ends: both are said, each its own
+		manual(made, "k2", 50)
+		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+		made.automations.started("a1.2", "run_2", 60)
+		made.automations.ended("a1.2", "done", 0, 70)
+		assert.deepStrictEqual(
+			[glance()?.lastRun, glance()?.lastTestAt],
+			[{ number: 2, endedHow: "done", at: 70 }, 40],
+		)
 	})
 
 	it("says the kind of its trigger: the live version's, the newest before one is on, none before any", () => {
