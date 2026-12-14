@@ -280,10 +280,15 @@ const holds = (value: Value, choice: string) =>
 
 // --- update helpers ----------------------------------------------------------------------------------
 
-/** A picker's choices for a field's value: "No …" first (the digit 0) when it can be emptied, the current one checked. */
+/**
+ * A picker's choices for a field's value: "No …" first (the digit 0) whenever it can be emptied, the
+ * current one checked. As an issue's own menu (Detail.core's choiceItems), "No …" is offered while
+ * the field holds nothing too, ticked, so the menu says what it has; for several rows at once none
+ * is ticked.
+ */
 const pickerItems = (property: Property, value: Value, bulk: number, noLabel: string): ReadonlyArray<ChoicePickerItem> => [
-	...(!picksMany(property) && property.kind !== "rating" && property.empty !== undefined && (!isEmpty(value) || bulk > 1)
-		? [{ value: NONE, label: property.empty ?? noLabel }]
+	...(!picksMany(property) && property.kind !== "rating" && property.empty !== undefined
+		? [{ value: NONE, label: property.empty ?? noLabel, checked: bulk <= 1 && isEmpty(value) }]
 		: []),
 	...choicesOf(property).map((o) => ({ value: o.value, label: o.label, checked: holds(value, o.value), glyph: o.glyph })),
 ]
