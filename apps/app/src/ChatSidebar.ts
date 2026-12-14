@@ -20,6 +20,7 @@ import {
 	peopleOf,
 	Projects,
 	ProjectThreads,
+	nothingRead,
 	readFailed,
 	ThreadsMine,
 } from "./Kira.ts"
@@ -228,6 +229,8 @@ const directGroup = <M>(
 		readonly chosen: ReadonlyArray<string>
 		readonly busy: boolean
 		readonly failed: string | null
+		/** the read of who is here failed and left nobody to offer */
+		readonly unread: boolean
 	},
 ) => {
 	const { me, people } = given
@@ -317,42 +320,44 @@ const directGroup = <M>(
 				.key("people")
 				.attrs({ role: "group", "aria-label": "People", ...sx(styles.pick) })
 				.children(
-					offered.length === 0
-						? alone
-							? // nobody else has joined: not a search that failed, and where to change it
-								h.p.attrs({ role: "status", ...sx(styles.note) }).children(
-									"You're the only person here so far. ",
-									h.a
+					given.unread
+						? NotLoaded(h, { key: "people-not-loaded", props: { what: "the people" } })
+						: offered.length === 0
+							? alone
+								? // nobody else has joined: not a search that failed, and where to change it
+									h.p.attrs({ role: "status", ...sx(styles.note) }).children(
+										"You're the only person here so far. ",
+										h.a
+											.attrs({
+												href: AppRoute.print(
+													AppRoute.SettingsSection({ params: { section: "members" } }),
+												),
+											})
+											.children("Invite someone"),
+										" to write to them.",
+									)
+								: h.p.attrs({ role: "status", ...sx(styles.note) }).children("Nobody by that name")
+							: offered.map((person) =>
+									h.button
+										.key(person.email)
 										.attrs({
-											href: AppRoute.print(
-												AppRoute.SettingsSection({ params: { section: "members" } }),
-											),
+											type: "button",
+											"aria-pressed": chosen.includes(person.email) ? "true" : "false",
+											disabled: given.busy ? "" : undefined,
+											...sx(sidebar.link, styles.pickRow),
 										})
-										.children("Invite someone"),
-									" to write to them.",
-								)
-							: h.p.attrs({ role: "status", ...sx(styles.note) }).children("Nobody by that name")
-						: offered.map((person) =>
-								h.button
-									.key(person.email)
-									.attrs({
-										type: "button",
-										"aria-pressed": chosen.includes(person.email) ? "true" : "false",
-										disabled: given.busy ? "" : undefined,
-										...sx(sidebar.link, styles.pickRow),
-									})
-									.on("click", ChatSidebarMessage.ToggledPerson({ email: person.email }))
-									.children(
-										h.span
-											.attrs({ "aria-hidden": "true", ...sx(styles.mark) })
-											.children(Avatar(h, { id: person.email, name: person.name }, 16)),
-										h.span.attrs(sx(styles.name)).children(person.name),
-										chosen.includes(person.email) &&
+										.on("click", ChatSidebarMessage.ToggledPerson({ email: person.email }))
+										.children(
 											h.span
-												.attrs({ "aria-hidden": "true", ...sx(styles.chosen) })
-												.children(FrameIcon(h, "check", 14)),
-									),
-							),
+												.attrs({ "aria-hidden": "true", ...sx(styles.mark) })
+												.children(Avatar(h, { id: person.email, name: person.name }, 16)),
+											h.span.attrs(sx(styles.name)).children(person.name),
+											chosen.includes(person.email) &&
+												h.span
+													.attrs({ "aria-hidden": "true", ...sx(styles.chosen) })
+													.children(FrameIcon(h, "check", 14)),
+										),
+								),
 				),
 			// starts it with everyone chosen: one person, or a group of up to eight others
 			h.div
@@ -660,6 +665,7 @@ export const ChatSidebar = Html.component({
 					chosen: model.form._tag === "Message" ? model.form.chosen : [],
 					busy: isBusy(model.asked),
 					failed: model.form._tag === "Message" ? failed : null,
+					unread: nothingRead(h.queries.people),
 				}),
 				// a project's own talk is its thread, on its page: only the ones with talk in them,
 				// latest first; the rest are a click away, on the projects page
