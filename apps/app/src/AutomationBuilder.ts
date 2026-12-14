@@ -26,7 +26,9 @@ const styles = stylex.create({
 	},
 	legend: { padding: 0, fontSize: font.sm, fontWeight: weight.semibold },
 	row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
-	grow: { flexGrow: 1, minWidth: "8rem" },
+	grow: { flexGrow: 1, flexBasis: "10rem", inlineSize: "auto", minInlineSize: "8rem" },
+	/** a control as wide as what it says, in a line of them */
+	fit: { inlineSize: "auto", maxInlineSize: "100%" },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	label: { display: "flex", flexDirection: "column", gap: space.xs, fontSize: font.sm },
 	steps: { margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: space.md },
@@ -120,7 +122,7 @@ const conditionValue = <M>(
 	if (condition.field === "labels" && condition.op !== "is") {
 		const picked = String(condition.value ?? "")
 		const known = options_.labels.filter((label) => !label.archived || label.id === picked)
-		return Select(h)
+		return Select(h, { style: styles.fit })
 			.attrs({ "aria-label": `Label for condition ${at + 1}` })
 			.on("change", ({ value }) => set(value))
 			.children(
@@ -136,7 +138,7 @@ const conditionValue = <M>(
 			)
 	}
 	if (typeof condition.value === "boolean") {
-		return Select(h)
+		return Select(h, { style: styles.fit })
 			.attrs({ "aria-label": `Value for condition ${at + 1}` })
 			.on("change", ({ value }) => set(value))
 			.children(
@@ -150,12 +152,11 @@ const conditionValue = <M>(
 				),
 			)
 	}
-	return Input(h)
+	return Input(h, { style: styles.grow })
 		.attrs({
 			"aria-label": `Value for condition ${at + 1}`,
 			placeholder: "empty",
 			value: condition.value === null ? "" : String(condition.value),
-			...sx(styles.grow),
 		})
 		.on("input", ({ value }) => set(value))
 }
@@ -166,10 +167,42 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 		options_.edit({ _tag: "SetTrigger", field, value })
 	return h.fieldset.attrs(sx(styles.part)).children(
 		h.legend.attrs(sx(styles.legend)).children("Starts"),
-		Select(h)
-			.attrs({ "aria-label": "What starts it" })
-			.on("change", ({ value }) => set("kind", value))
-			.children(options(h, TRIGGER_WORDS, trigger.kind)),
+		h.div.attrs(sx(styles.row)).children(
+			Select(h, { style: styles.fit })
+				.attrs({ "aria-label": "What starts it" })
+				.on("change", ({ value }) => set("kind", value))
+				.children(options(h, TRIGGER_WORDS, trigger.kind)),
+			trigger.kind === "event" && [
+				Select(h, { style: styles.fit })
+					.attrs({ "aria-label": "Which records" })
+					.on("change", ({ value }) => set("on", value))
+					.children(
+						options(
+							h,
+							ON.map((on) => [on, ON_WORDS[on]] as const),
+							trigger.on,
+						),
+					),
+				Select(h, { style: styles.fit })
+					.attrs({ "aria-label": "Which change" })
+					.on("change", ({ value }) => set("when", value))
+					.children(options(h, WHEN_WORDS, trigger.when)),
+				trigger.when === "changed" &&
+					Select(h, { style: styles.fit })
+						.attrs({ "aria-label": "Which field changes" })
+						.on("change", ({ value }) => set("whenField", value))
+						.children(
+							options(
+								h,
+								[
+									["", "in any field"],
+									...fieldsOf(trigger.on).map((field) => [field, `its ${field}`] as const),
+								],
+								trigger.whenField,
+							),
+						),
+			],
+		),
 		trigger.kind === "schedule" &&
 			h.div.attrs(sx(styles.row)).children(
 				h.label.attrs(sx(styles.label, styles.grow)).children(
@@ -187,36 +220,8 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 				h.p.attrs(sx(styles.note)).children(`Runs ${cronWords(trigger.cron)}.`),
 			),
 		trigger.kind === "event" &&
-			h.div.attrs(sx(styles.row)).children(
-				Select(h)
-					.attrs({ "aria-label": "Which records" })
-					.on("change", ({ value }) => set("on", value))
-					.children(
-						options(
-							h,
-							ON.map((on) => [on, ON_WORDS[on]] as const),
-							trigger.on,
-						),
-					),
-				Select(h)
-					.attrs({ "aria-label": "Which change" })
-					.on("change", ({ value }) => set("when", value))
-					.children(options(h, WHEN_WORDS, trigger.when)),
-				trigger.when === "changed" &&
-					Select(h)
-						.attrs({ "aria-label": "Which field changes" })
-						.on("change", ({ value }) => set("whenField", value))
-						.children(
-							options(
-								h,
-								[
-									["", "in any field"],
-									...fieldsOf(trigger.on).map((field) => [field, `its ${field}`] as const),
-								],
-								trigger.whenField,
-							),
-						),
-			),
+			trigger.conditions.length > 0 &&
+			h.p.attrs(sx(styles.note)).children("Only if, after the change:"),
 		trigger.kind === "event" &&
 			trigger.conditions.length > 0 &&
 			h.ul.attrs({ "aria-label": "Only if", ...sx(styles.conditions) }).children(
@@ -225,7 +230,7 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 						.key(String(at))
 						.attrs(sx(styles.condition))
 						.children(
-							Select(h)
+							Select(h, { style: styles.fit })
 								.attrs({ "aria-label": `Field for condition ${at + 1}` })
 								.on("change", ({ value }) =>
 									options_.edit({ _tag: "SetCondition", index: at, field: "field", value }),
@@ -247,7 +252,7 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 										condition.field,
 									),
 								),
-							Select(h)
+							Select(h, { style: styles.fit })
 								.attrs({ "aria-label": `How condition ${at + 1} compares` })
 								.on("change", ({ value }) =>
 									options_.edit({ _tag: "SetCondition", index: at, field: "op", value }),
@@ -325,7 +330,7 @@ const stepFields = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep
 		case "web":
 			return [
 				h.div.attrs(sx(styles.row)).children(
-					Select(h)
+					Select(h, { style: styles.fit })
 						.attrs({ "aria-label": `${step.id}'s method` })
 						.on("change", ({ value }) => set("method", value))
 						.children(
@@ -399,7 +404,7 @@ const stepsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M
 					.children(
 						h.div.attrs(sx(styles.stepHead)).children(
 							h.span.attrs(sx(styles.stepName)).children(`${at + 1}. ${step.id}`),
-							Select(h, { size: "sm" })
+							Select(h, { size: "sm", style: styles.fit })
 								.attrs({ "aria-label": `${step.id}'s kind` })
 								.on("change", ({ value }) =>
 									options_.edit({ _tag: "SetStep", index: at, field: "kind", value }),
@@ -457,7 +462,7 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 		h.div.attrs(sx(styles.row)).children(
 			h.label.attrs(sx(styles.label, styles.grow)).children(
 				"Runs as",
-				Select(h)
+				Select(h, { style: styles.fit })
 					.on("change", ({ value }) => set("bot", value))
 					.children(
 						options(
