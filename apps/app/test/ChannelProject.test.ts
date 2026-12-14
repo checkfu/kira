@@ -1,12 +1,14 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { ChatPage, mirroredFrom } from "../src/ChatPage.ts"
+import { ChatPage, mirroredFrom, NOT_SAVED, typedOver, wasOf } from "../src/ChatPage.ts"
+import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { ProjectPage } from "../src/ProjectPage.ts"
 import { ThreadsPage } from "../src/ThreadsPage.ts"
@@ -443,5 +445,142 @@ describe("a project's page", () => {
 				.expect(HtmlLocator.role("link", { name: /billing-talk/u }))
 				.toHaveAttribute("href", "/chat/c1")
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
+
+/** A channel's page that hears the workspace's pulse, as in the app: someone else's change reaches it. */
+const LiveChannel = Html.component({
+	name: "LiveChannel",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								h.div.children(
+									LiveIssues(h, { key: "live" }),
+									ChatPage(h, { key: "page", props: { id: "c1" } }),
+								),
+						}),
+				}),
+		}),
+})
+
+/** The page hears that the board moved, and reads again. */
+const heard = (pulse: Effect.Effect<unknown>) =>
+	Effect.gen(function* () {
+		yield* pulse
+		yield* TestHost.settle
+		yield* TestClock.adjust("2 seconds")
+		yield* TestHost.settle
+	})
+
+// A channel's name and what it is for are changed in its Details. Two people may write the name at
+// once: the first to save is kept, and the second is told, with their words still in the field.
+describe("a channel's name and what it is for", () => {
+	const SAM = "sam@example.com"
+	const made = () =>
+		world((board) => {
+			board.people.invite(SAM, person(BEA, 1))
+			board.people.join(SAM, "Sam", person(SAM, 1))
+			board.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
+			board.channels.create({ id: "c2", title: "random" }, person(BEA, 3), "c2")
+		})
+	const details = HtmlLocator.role("dialog", { name: "Channel details" })
+	const name = Locator.inside(details, HtmlLocator.label("Name"))
+	const about = Locator.inside(details, HtmlLocator.label("Description"))
+
+	it("renames it in Details, and the header says the new name", async () => {
+		const { board, layer } = made()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(LiveChannel, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
+			yield* page.expect(name).toHaveValue("general")
+			yield* page.type(name, "launch")
+			yield* page.change(name, "launch")
+			yield* TestHost.settle
+			assert.strictEqual(board.channels.get("c1")?.title, "launch")
+			yield* page.expect(HtmlLocator.role("heading", { name: "# launch" })).toExist()
+			yield* page.expect(name).toHaveValue("launch")
+			yield* page.expect(HtmlLocator.role("alert")).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide([layer, TestClock.layer()]), Effect.runPromise)
+	})
+
+	it("keeps what it is for", async () => {
+		const { board, layer } = made()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(LiveChannel, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
+			yield* page.expect(about).toHaveValue("")
+			yield* page.type(about, "Where the launch is planned")
+			yield* page.change(about, "Where the launch is planned")
+			yield* TestHost.settle
+			assert.strictEqual(board.channels.get("c1")?.description, "Where the launch is planned")
+			yield* page.expect(about).toHaveValue("Where the launch is planned")
+			yield* page.expect(HtmlLocator.role("alert")).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide([layer, TestClock.layer()]), Effect.runPromise)
+	})
+
+	it("keeps the first one's name when someone else renamed it while this one typed", async () => {
+		const { board, layer, pulse } = made()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(LiveChannel, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
+			yield* page.expect(name).toHaveValue("general")
+			yield* page.type(name, "launch")
+			// someone else renames it while this one is still typing, and the page hears of it
+			board.channels.edit("c1", "title", "general", "spring", person(SAM, 30), "k-other")
+			yield* heard(pulse)
+			yield* page.type(name, "launch-week")
+			yield* page.change(name, "launch-week")
+			yield* TestHost.settle
+			yield* heard(pulse)
+			// theirs is kept, and was never replaced
+			assert.strictEqual(board.channels.get("c1")?.title, "spring")
+			yield* page.expect(HtmlLocator.role("heading", { name: "# spring" })).toExist()
+			// this person is told, and their words are still in the field
+			yield* page.expect(Locator.text(NOT_SAVED.title)).toExist()
+			yield* page.expect(name).toHaveValue("launch-week")
+		}).pipe(Effect.scoped, Effect.provide([layer, TestClock.layer()]), Effect.runPromise)
+	})
+
+	it("keeps the words typed, with why, when the board refuses a name for another reason", async () => {
+		const { board, layer } = made()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(LiveChannel, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
+			yield* page.type(name, "random")
+			yield* page.change(name, "random")
+			yield* TestHost.settle
+			assert.strictEqual(board.channels.get("c1")?.title, "general")
+			yield* page
+				.expect(Locator.text("There's already a channel named random.", { exact: false }))
+				.toExist()
+			yield* page.expect(name).toHaveValue("random")
+		}).pipe(Effect.scoped, Effect.provide([layer, TestClock.layer()]), Effect.runPromise)
+	})
+
+	it("says a save was over what was shown as the typing began, until someone else's was seen", () => {
+		assert.strictEqual(
+			wasOf(typedOver(typedOver(undefined, "a", "Old"), "ab", "Theirs"), "Theirs"),
+			"Old",
+		)
+		// refused for another reason, nobody else's words were seen: still over what was shown first
+		assert.strictEqual(
+			wasOf({ _tag: "NotKept", words: "x", saw: "Old", reason: "No" }, "Theirs"),
+			"Old",
+		)
+		// told theirs came first, the next save goes against what is held then
+		assert.strictEqual(wasOf({ _tag: "NotSaved", words: "x" }, "Theirs"), "Theirs")
+		assert.strictEqual(wasOf(undefined, "Held"), "Held")
 	})
 })
