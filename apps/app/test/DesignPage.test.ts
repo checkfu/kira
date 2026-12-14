@@ -2231,6 +2231,25 @@ describe("a design file's page", () => {
 		assert.strictEqual(read(board).find((each) => each.id === "card")?.name, "Sign in card")
 	})
 
+	// a browser says a field's change as the field leaves the page, so after Escape closed it
+	it("keeps a layer's name when Escape gives up what was typed in its row", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.keydown(HtmlLocator.role("button", { name: "Card" }), "F2")
+			// the field as it was, before Escape takes it off the page
+			const field = page.root.get(HtmlLocator.label("Layer name"))
+			assert(field._tag === "Element")
+			const { handlers, dispatch } = field
+			yield* page.keydown(HtmlLocator.label("Layer name"), "Escape")
+			yield* page.expect(HtmlLocator.label("Layer name")).toBeAbsent()
+			dispatch?.("change", handlers["change"], { value: "abc" })
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "Card" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(read(board).find((each) => each.id === "card")?.name, "Card")
+	})
+
 	it("shows the comments on its layers, and opens a comment's layer", async () => {
 		const { board, layer } = seeded()
 		board.messages.post(

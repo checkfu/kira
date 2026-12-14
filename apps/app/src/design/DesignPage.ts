@@ -998,7 +998,12 @@ const DesignPageMade = Html.component({
 			CanceledComment: () => $.evolve({ selected: null, side: closed }),
 			RenamingLayer: ({ layer }) =>
 				readFile($.queries)?.archived === true ? $.model : $.evolve({ renaming: layer }),
+			// only the row still open takes its name: a field says its change as it leaves the page,
+			// so after Escape closed it, and what it says then was given up
 			RenamedLayer: ({ layer, name }) => {
+				if ($.model.renaming !== layer) {
+					return $.model
+				}
 				const held = layers.find((each) => each.id === layer)
 				const named = name.trim()
 				return held === undefined || named === held.name
