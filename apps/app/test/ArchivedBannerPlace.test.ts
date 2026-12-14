@@ -92,7 +92,8 @@ describe("an archived record's banner", () => {
 				// every element, in the order a reader meets them; the thread's composer says the same
 				// words, far below, so the first is the banner
 				const order = page.root.all(Locator.not(Locator.text("no such words here")))
-				const first = order.indexOf(page.root.all(banner)[0] ?? page.root)
+				const said = page.root.all(banner)[0]
+				const first = said === undefined ? -1 : order.indexOf(said)
 				assert.isAbove(first, -1)
 				assert.isBelow(first, order.indexOf(page.root.get(TITLES[shown])))
 			}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
