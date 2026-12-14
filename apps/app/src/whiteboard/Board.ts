@@ -170,33 +170,38 @@ const styles = stylex.create({
 		overflowX: { default: "visible", [NARROW]: "auto" },
 		scrollbarWidth: "none",
 	},
-	look: {
+	// the room the look has: on a wide screen from under the tools to clear of the steps, by the
+	// gap it keeps from the tools; a narrow screen's is the half of the board just above the tools.
+	// The panel is never taller than this room, and scrolls inside itself: a long look stays whole
+	// on a short window. The room itself takes no pointer, so the board around the panel draws
+	lookRoom: {
 		position: "absolute",
-		// a narrow screen: the look is a sheet just above the tools, across the screen so each row
-		// of swatches stays one row; it takes half the board at most, and scrolls
 		insetBlockStart: { default: 68, [NARROW]: "auto" },
-		insetBlockEnd: { default: "auto", [NARROW]: 64 },
+		insetBlockEnd: { default: 80, [NARROW]: 64 },
 		insetInlineStart: 12,
 		insetInlineEnd: { default: "auto", [NARROW]: 12 },
+		height: { default: "auto", [NARROW]: "50%" },
+		display: "flex",
+		flexDirection: "column",
+		justifyContent: { default: "flex-start", [NARROW]: "flex-end" },
+		zIndex: { default: "auto", [NARROW]: 1 },
+		pointerEvents: "none",
+	},
+	// a narrow screen's look spans the screen, so each row of swatches stays one row
+	look: {
 		// this style is laid over the panel's own, so the wide width is said twice: keep it the same
 		// as `panel` in ui/uicontext/components/whiteboard/StylePanel.ts (a row of seven swatches)
 		width: { default: 228, [NARROW]: "auto" },
-		// on a wide screen it stops clear of the steps under it, by the gap it keeps from the tools
-		maxHeight: { default: "calc(100% - 148px)", [NARROW]: "50%" },
-		overflow: "auto",
-		zIndex: { default: "auto", [NARROW]: 1 },
-		paddingBlockEnd: 0,
 	},
-	// a long look scrolls, on any screen. Its foot is a fade that stays at the bottom of what shows:
-	// over the rows still under it, so a row cut there reads as more to come and not as hidden;
-	// and under the last row once the look is at its end, or does not scroll, where it is only room
+	// a long look's foot is a fade that stays at the bottom of what shows: over the rows still under
+	// it, so a row cut there reads as more to come and not as hidden; and under the last row once
+	// the look is at its end, where with the panel's own padding it is only room
 	lookFoot: {
 		"::after": {
 			content: '""',
-			flexShrink: 0,
 			position: "sticky",
 			insetBlockEnd: 0,
-			height: 24,
+			height: space.lg,
 			// the rows' own gap above it is taken back: the foot is the room after the last row
 			marginBlockStart: `calc(${space.lg} * -1)`,
 			marginInline: `calc(${space.md} * -1)`,
@@ -240,13 +245,6 @@ const styles = stylex.create({
 		fontSize: font.sm,
 		lineHeight: leading.body,
 		textWrap: "balance",
-	},
-	// beside the tools; a phone saves and copies pictures from File, and keeps the board clear
-	picture: {
-		position: "absolute",
-		insetBlockStart: 12,
-		insetInlineEnd: 12,
-		display: { default: "flex", [NARROW]: "none" },
 	},
 })
 
@@ -764,17 +762,19 @@ export const Board = Html.component({
 						: tool === "select"
 							? selected.length > 0
 							: DRAWS.has(tool)) &&
-					BoardStylePanel(h, {
-						value: styleOf(m.style, selected, reached),
-						rows,
-						selected: topmost(index, m.canvas.selection).length,
-						grouped: selected.some((shape) => shape.kind === "group" || shape.kind === "frame"),
-						locked: selected.length > 0 && selected.every((shape) => shape.locked === true),
-						onChange: (pick, group) =>
-							BoardMessage.PickedStyle({ pick, ...(group === undefined ? {} : { group }) }),
-						onArrange: (action) => BoardMessage.PickedArrange({ action }),
-						style: [styles.look, styles.lookFoot],
-					}),
+					h.div.attrs(sx(styles.lookRoom)).children(
+						BoardStylePanel(h, {
+							value: styleOf(m.style, selected, reached),
+							rows,
+							selected: topmost(index, m.canvas.selection).length,
+							grouped: selected.some((shape) => shape.kind === "group" || shape.kind === "frame"),
+							locked: selected.length > 0 && selected.every((shape) => shape.locked === true),
+							onChange: (pick, group) =>
+								BoardMessage.PickedStyle({ pick, ...(group === undefined ? {} : { group }) }),
+							onArrange: (action) => BoardMessage.PickedArrange({ action }),
+							style: [styles.look, styles.lookFoot],
+						}),
+					),
 				!locked &&
 					h.div
 						.attrs({
@@ -812,23 +812,6 @@ export const Board = Html.component({
 										uri: URL.createObjectURL(file),
 									})
 						}),
-				// a picture of what is picked, or of the whole board: there for anyone who can see it
-				h.div
-					.attrs({ role: "group", "aria-label": "Picture", ...sx(chrome.island, styles.picture) })
-					.children(
-						step(
-							"Save as picture",
-							"download",
-							BoardMessage.ClickedPicture({ way: "saved" }),
-							m.canvas.shapes.length === 0,
-						),
-						step(
-							"Copy as picture",
-							"duplicate",
-							BoardMessage.ClickedPicture({ way: "copied" }),
-							m.canvas.shapes.length === 0,
-						),
-					),
 			)
 	},
 })
