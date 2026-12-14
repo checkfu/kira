@@ -443,9 +443,10 @@ export const Changes = Html.component({
 				? `${who} since ${sinceText(shows.from)}`
 				: shows._tag === "Import"
 					? "What an import brought in"
-					: session === undefined
-						? shows.day
-						: `${sessionName(session, actors)} · ${shows.day}`
+					: // a session's day is cut at UTC, not the reader's midnight: the title says so
+						session === undefined
+						? `${shows.day} (UTC)`
+						: `${sessionName(session, actors)} · ${shows.day} (UTC)`
 		const preview = previewOf(model.undo)
 		const read = isGroup(shows) ? h.queries.group : h.queries.changes
 		const lines = Option.getOrUndefined(AsyncResult.value(read))

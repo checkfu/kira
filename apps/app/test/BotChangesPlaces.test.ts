@@ -119,4 +119,27 @@ describe("a list of changes, by record", () => {
 			},
 		)
 	})
+
+	it("says a session's day is cut at UTC", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(
+					HtmlScene.make(Changes, {
+						shows: { _tag: "Session", bot: `agent_${"a".repeat(32)}`, day: "2026-12-14" },
+					}),
+					(s) =>
+						s
+							.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+							.loaded("people", [])
+							.loaded("bots", [])
+							.loaded("projects", [])
+							.loaded("sessions", [])
+							.loaded("changes", [])
+							.expectMount(DialogFrame({}))
+							.expect(Locator.text("2026-12-14 (UTC)"))
+							.toExist(),
+				),
+			),
+		)
+	})
 })
