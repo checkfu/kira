@@ -88,7 +88,8 @@ const heldBy = (sql: Sql) => ({
 		"SELECT doc AS id, digest FROM doc_versions",
 	),
 	channels: idsOf(sql, "channels"),
-	messages: idsOf(sql, "messages"),
+	// a message that still stands: one retracted reads as gone, by design (Handlers, standingMessage)
+	messages: idsOf(sql, "messages", "id", "WHERE archived = 0"),
 	threads: rows(
 		sql,
 		Schema.Struct({ homeType: Schema.String, home: Schema.String }),
