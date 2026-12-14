@@ -14,7 +14,7 @@ import { sx, liveRegion } from "./Sx.ts"
 import { color, corner, density, font, motion, space, stroke, weight } from "./tokens.stylex.ts"
 import { timeText } from "./Activity.ts"
 import { formatTime, relativeTime } from "./domain/Time.ts"
-import { formatNumber } from "./domain/Format.ts"
+import { SegmentedControl } from "./SegmentedControl.ts"
 import {
 	actionOf,
 	canDone,
@@ -213,8 +213,6 @@ const styles = stylex.create({
 		transitionTimingFunction: motion.ease,
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 	},
-	tabOn: { backgroundColor: { default: color.selected, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.selected } }, color: color.fg },
-	count: { marginInlineStart: space.xs, color: color.faint, fontVariantNumeric: "tabular-nums" },
 	headAction: { display: "flex", alignItems: "center", gap: space.xs, marginInlineStart: "auto" },
 	list: { margin: 0, padding: space.xs, listStyle: "none", overflowY: "auto", overscrollBehavior: "contain", minHeight: 0 },
 	row: {
@@ -489,16 +487,14 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 		const snoozedCount = inboxRows(props.items, "snoozed", props.now).length
 		const compact = props.density === "compact"
 		const empty = props.loading !== true && rows.length === 0
-		const tab = (view: InboxView, label: string, count: number) =>
-			h.button
-				.key(view)
-				.attrs({
-					type: "button",
-					"aria-pressed": `${model.view === view}`,
-					...sx(styles.tab, model.view === view && styles.tabOn),
-				})
-				.on("click", InboxMessage.PickedView({ view }))
-				.children(label, count > 0 && h.span.attrs(sx(styles.count)).children(formatNumber(count)))
+		// the views, as every list's small segmented row: Snoozed only where rows can be snoozed, or some already are
+		const views: ReadonlyArray<{ readonly view: InboxView; readonly label: string; readonly count: number }> = [
+			{ view: "all", label: t(h, "inbox.all"), count: 0 },
+			{ view: "unread", label: t(h, "inbox.unread"), count: unread },
+			...((props.snoozeChoices ?? []).length > 0 || snoozedCount > 0 || model.view === "snoozed"
+				? [{ view: "snoozed" as const, label: t(h, "inbox.snoozed"), count: snoozedCount }]
+				: []),
+		]
 
 		const rowView = (item: InboxItem) => {
 			const popoverId = h.id("snooze", item.id)
@@ -679,11 +675,15 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 		}
 
 		return h.section.attrs({ "aria-label": props.label, ...sx(styles.root) }).children(
-			h.div.attrs({ role: "group", "aria-label": t(h, "inbox.labelViews", { label: props.label }), ...sx(styles.head) }).children(
-				tab("all", t(h, "inbox.all"), 0),
-				tab("unread", t(h, "inbox.unread"), unread),
-				// Snoozed only where rows can be snoozed, or some already are
-				((props.snoozeChoices ?? []).length > 0 || snoozedCount > 0 || model.view === "snoozed") && tab("snoozed", t(h, "inbox.snoozed"), snoozedCount),
+			h.div.attrs(sx(styles.head)).children(
+				SegmentedControl(h, {
+					key: "views",
+					label: t(h, "inbox.labelViews", { label: props.label }),
+					size: "sm",
+					value: model.view,
+					options: views.map(({ view, label, count }) => ({ value: view, label, count })),
+					onChange: (value) => InboxMessage.PickedView({ view: views.find((each) => each.view === value)?.view ?? "all" }),
+				}),
 				h.div.attrs(sx(styles.headAction)).children(
 					unread > 0 &&
 						canRead(props) &&
