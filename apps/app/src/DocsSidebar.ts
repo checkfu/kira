@@ -60,7 +60,6 @@ const KINDS = {
 	doc: {
 		heading: "Docs",
 		create: "New doc",
-		none: "No docs yet.",
 		failed: "the docs",
 		icon: "doc",
 		href: docHref,
@@ -69,7 +68,6 @@ const KINDS = {
 	design: {
 		heading: "Designs",
 		create: "New design",
-		none: "No designs yet.",
 		failed: "the designs",
 		icon: "pencil",
 		href: designHref,
@@ -78,7 +76,6 @@ const KINDS = {
 	whiteboard: {
 		heading: "Whiteboards",
 		create: "New whiteboard",
-		none: "No whiteboards yet.",
 		failed: "the whiteboards",
 		icon: "shapes",
 		href: whiteboardHref,
@@ -95,7 +92,6 @@ const styles = stylex.create({
 	// when it last changed, dim at the row's end: what tells one "Untitled" from the next
 	when: { marginInlineStart: "auto", flexShrink: 0, fontSize: font.meta, color: color.faint },
 	error: { margin: 0, paddingInline: 8, fontSize: text.base, color: color.danger },
-	empty: { margin: 0, padding: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 	// a doc with docs inside: its row, and the chevron over its icon
 	branch: { position: "relative", display: "flex", flexDirection: "column" },
 	// the doc's icon gives way to the chevron while the row is pointed at or focused
@@ -433,9 +429,8 @@ export const DocsSidebar = Html.component({
 			model.error !== null &&
 				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 			failedRead(h, kind.failed, h.queries.docs),
-			tops.length === 0 && AsyncResult.isSuccess(h.queries.docs)
-				? h.p.attrs(sx(styles.empty)).children(kind.none)
-				: loose.map(row),
+			// with none yet, its New row above is all it holds: a sidebar holds rows, not sentences
+			loose.map(row),
 			sections.map(({ project, docs: inside }) =>
 				h.section
 					.key(project.id)
