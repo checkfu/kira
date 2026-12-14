@@ -513,6 +513,9 @@ const holding = (
 			: []
 
 const TitleField = Html.ref("AutomationPage.title", "textarea")
+/** The draft written as text: it takes the caret each time it opens. */
+const DefinitionField = Html.ref("AutomationPage.definition", "textarea")
+const focusDefinition = HtmlCommand.Focus.make({ ref: DefinitionField }).pipe(Command.asNoop)
 
 /** Enter keeps the title, never a second line, and Escape puts it back; a word being composed is typing. */
 const titleKey = ({ key, composing }: { readonly key: string; readonly composing: boolean }) =>
@@ -761,7 +764,9 @@ export const AutomationPage = Html.component({
 			}
 			const other = turned(now)
 			return "draft" in other
-				? $.evolve({ draft: other.draft, asked: withoutFailure($.model.asked) })
+				? $.evolve({ draft: other.draft, asked: withoutFailure($.model.asked) }).run(
+						...(other.draft._tag === "Writing" ? [focusDefinition] : []),
+					)
 				: $.evolve({ asked: { _tag: "Failed", text: other.refused } })
 		}
 		/** Turns on the version shown, with the policies picked; the state's picker closes. */
@@ -967,7 +972,7 @@ export const AutomationPage = Html.component({
 					from,
 					changed: false,
 					asked: withoutFailure($.model.asked),
-				}),
+				}).run(focusDefinition),
 			TypedDefinition: ({ text }) =>
 				$.model.draft._tag === "Writing"
 					? $.evolve({ draft: { _tag: "Writing", text }, changed: true })
@@ -1498,6 +1503,7 @@ export const AutomationPage = Html.component({
 										.attrs({ for: "automation-definition", ...sx(quietList.heading) })
 										.children(draftHeading(model.from)),
 									Textarea(h)
+										.ref(DefinitionField)
 										.attrs({
 											id: "automation-definition",
 											spellcheck: "false",

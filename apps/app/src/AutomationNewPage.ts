@@ -6,7 +6,7 @@ import { Definition } from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import { Builder } from "./AutomationBuilder.ts"
 import type { Draft } from "./AutomationForm.ts"
@@ -114,6 +114,10 @@ const NewAutomationMessage = UiSchema.TaggedEnum({
 	LeftDraft: {},
 })
 
+/** The first draft written as text: it takes the caret each time it opens. */
+const DefinitionField = Html.ref("AutomationNewPage.definition", "textarea")
+const focusDefinition = HtmlCommand.Focus.make({ ref: DefinitionField }).pipe(Command.asNoop)
+
 export const AutomationNewPage = Html.component({
 	name: "AutomationNewPage",
 	props: Schema.Struct({
@@ -200,7 +204,9 @@ export const AutomationNewPage = Html.component({
 			}
 			const other = turned(now)
 			return "draft" in other
-				? $.evolve({ draft: other.draft, asked: IDLE })
+				? $.evolve({ draft: other.draft, asked: IDLE }).run(
+						...(other.draft._tag === "Writing" ? [focusDefinition] : []),
+					)
 				: $.evolve({ asked: ended(other.refused) })
 		}
 		/** The starting draft by this name in the draft's place, named for it unless named otherwise. */
@@ -416,6 +422,7 @@ export const AutomationNewPage = Html.component({
 								.attrs({ for: "automation-definition", ...sx(styles.heading) })
 								.children("First draft"),
 							Textarea(h)
+								.ref(DefinitionField)
 								.attrs({ id: "automation-definition", spellcheck: "false", ...sx(styles.editor) })
 								.value(writing ?? "")
 								.on("input", ({ value }) => NewAutomationMessage.TypedDefinition({ text: value })),

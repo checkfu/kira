@@ -1,6 +1,7 @@
 import type { BotTask } from "@kira/board/BotTasks"
 import { Effect } from "effect"
 import { Command } from "effect/ui"
+import { HtmlCommand } from "effect/ui/html"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { Refused } from "@kira/board/Refused"
@@ -146,6 +147,7 @@ describe("changing a task from its row", () => {
 						.loaded("tasks", [task(0)])
 						.expectMount(DialogFrame({}))
 						.click(change)
+						.resolve(HtmlCommand.Focus, { found: true })
 						.expect(HtmlLocator.role("form", { name: "Change the task" }))
 						.toExist()
 						.expect(setForm)
@@ -192,6 +194,7 @@ describe("changing a task from its row", () => {
 						.loaded("tasks", [{ ...task(0), cron: "0 9 1 * *" }])
 						.expectMount(DialogFrame({}))
 						.click(change)
+						.resolve(HtmlCommand.Focus, { found: true })
 						.expect(at)
 						.toBeAbsent()
 						.expect(
@@ -217,6 +220,7 @@ describe("changing a task from its row", () => {
 						.loaded("tasks", [task(0)])
 						.expectMount(DialogFrame({}))
 						.click(change)
+						.resolve(HtmlCommand.Focus, { found: true })
 						.click(HtmlLocator.role("button", { name: "Cancel" }))
 						.expect(setForm)
 						.toExist()
