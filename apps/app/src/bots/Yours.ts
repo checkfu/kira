@@ -288,7 +288,7 @@ export const Yours = Html.component({
 				h.p
 					.attrs(sx(part.lede))
 					.children(
-						"Bots that live in Kira: each is yours, runs on Kira's agents host, and works in Kira as you. Chat with one, give it standing instructions, and see everything it changed under Sessions.",
+						"Bots that live in Kira: each is yours, and works in Kira as you. Chat with one, give it standing instructions, and see everything it changed under Sessions.",
 					),
 				// with no host there is nothing to make a bot on: said, where the form would only be refused
 				// said first, as on Automations: it decides whether anything below works
