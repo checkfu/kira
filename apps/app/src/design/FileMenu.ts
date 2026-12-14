@@ -44,6 +44,9 @@ const styles = stylex.create({
 	// the word and the menu sit as one of the header's actions
 	withWord: { display: "inline-flex", alignItems: "center", gap: 8 },
 	word: { color: color.muted, fontSize: 12, whiteSpace: "nowrap" },
+	// SEEN at 390 wide: the sentence pushed Comments off the screen. A phone's header has room
+	// for Restore alone, which says as much
+	wordWide: { display: { default: "inline", "@media (max-width: 639px)": "none" } },
 })
 
 /**
@@ -110,7 +113,10 @@ export const FileMenu = Html.component({
 			? h.span
 					.attrs({ role: "status", ...sx(styles.withWord) })
 					.children(
-						h.span.key("archived").attrs(sx(styles.word)).children(archivedWords(h.props.list)),
+						h.span
+							.key("archived")
+							.attrs(sx(styles.word, styles.wordWide))
+							.children(archivedWords(h.props.list)),
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.key("restore")
 							.on("click", FileMenuMessage.ClickedRestore())
