@@ -52,10 +52,13 @@ export const DraftSchema = Schema.Union([
 		error: Schema.NullOr(Schema.String),
 	}),
 	Schema.TaggedStruct("Saving", Form),
+	/** closed, holding what was written: the next open takes it up again, until filed or discarded */
+	Schema.TaggedStruct("Kept", Form),
 ])
 export type Draft = typeof DraftSchema.Type
 export type Writing = Extract<Draft, { readonly _tag: "Writing" }>
 export type Saving = Extract<Draft, { readonly _tag: "Saving" }>
+type Kept = Extract<Draft, { readonly _tag: "Kept" }>
 
 export const closedDraft: Draft = { _tag: "Closed" }
 
@@ -88,6 +91,37 @@ export const draftAtRest = (draft: Draft): Draft =>
 		: draft._tag === "Writing"
 			? { ...draft, making: noNewLabel }
 			: draft
+
+/** Whether a draft holds anything the person wrote or picked, beyond where it was opened from. */
+export const written = (draft: Writing | Kept): boolean =>
+	draft.title.trim() !== "" ||
+	draft.description.trim() !== "" ||
+	draft.labels.length > 0 ||
+	draft.priority !== "none" ||
+	draft.assignee !== null
+
+/**
+ * The draft as the dialog closes (Escape, a press outside, its trigger): what was written is kept
+ * for the next open; an empty one is let go. One being filed stays as it is.
+ */
+export const closeDraft = (draft: Draft): Draft => {
+	if (draft._tag !== "Writing") {
+		return draft
+	}
+	const { picker: _, making: __, error: ___, ...form } = draft
+	return written(draft) ? { ...form, _tag: "Kept" } : closedDraft
+}
+
+/** The draft as the dialog opens: what was kept is taken up again; with none, `fresh`. */
+export const openDraft = (draft: Draft, fresh: Writing): Draft =>
+	draft._tag === "Closed"
+		? fresh
+		: draft._tag === "Kept"
+			? { ...draft, _tag: "Writing", picker: closedPicker, making: noNewLabel, error: null }
+			: draft
+
+/** The draft once the dialog's Discard is pressed: let go, and the dialog closes. */
+export const discardDraft = (draft: Draft): Draft => (draft._tag === "Saving" ? draft : closedDraft)
 
 export const writing = (
 	status: Status = "backlog",
@@ -204,6 +238,8 @@ export interface DraftMessages<M> {
 	readonly picked: (value: string) => M
 	readonly submitted: M
 	readonly toggledMore: (on: boolean) => M
+	/** Discard, shown while the draft holds something written: it is let go */
+	readonly discarded: M
 }
 
 /**
@@ -354,11 +390,11 @@ export const NewIssueDialog = <M>(
 	/** the button that opens it; none where a key opens it (C, from anywhere) */
 	trigger?: DialogOptions<M, []>["trigger"],
 ) => {
-	const form = draft._tag === "Closed" ? writing() : draft
+	const form = draft._tag === "Writing" || draft._tag === "Saving" ? draft : writing()
 	const saving = draft._tag === "Saving"
 	return Dialog(h, {
 		key: "new-issue",
-		open: draft._tag !== "Closed",
+		open: draft._tag === "Writing" || draft._tag === "Saving",
 		onOpenChange: messages.opened,
 		title: "New issue",
 		hideTitle: true,
@@ -436,6 +472,12 @@ export const NewIssueDialog = <M>(
 						onToggle: messages.toggledMore,
 					}),
 				),
+				// what was written is kept when the dialog closes: Discard lets it go
+				form._tag === "Writing" &&
+					written(form) &&
+					Button(h, { emphasis: "ghost", type: "button" })
+						.on("click", messages.discarded)
+						.children("Discard"),
 				Button(h, { tone: "primary", type: "submit" })
 					.attrs({ "aria-keyshortcuts": FILE_KEYS() })
 					// a label on its way is waited for: the issue is filed with it

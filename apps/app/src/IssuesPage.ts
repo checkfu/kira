@@ -36,6 +36,9 @@ import { Status, issueKey } from "./Issue.ts"
 import type { Writing } from "./NewIssue.ts"
 import {
 	afterFiled,
+	closeDraft,
+	discardDraft,
+	openDraft,
 	fileable,
 	savingOf,
 	writingAgain,
@@ -120,6 +123,7 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	AnsweredLabel: { answer: LabelAnswer },
 	SubmittedNewIssue: {},
 	ToggledCreateMore: { on: Schema.Boolean },
+	Discarded: {},
 	CreatedIssue: {
 		id: Schema.String,
 		number: Schema.Int,
@@ -464,24 +468,20 @@ const IssuesPageShown = Html.component({
 				$.evolve({ chosen: nothingChosen }).run(addressed($.props.layout, nothingChosen)),
 			ChangedComposer: ({ open }) =>
 				$.evolve({
-					draft: (d) =>
-						d._tag === "Saving"
-							? d
-							: open
-								? d._tag === "Writing"
-									? d
-									: writing("backlog", inProject)
-								: closedDraft,
+					draft: (d) => (open ? openDraft(d, writing("backlog", inProject)) : closeDraft(d)),
 				}),
+			// a group's own New issue: what was kept is taken up again, in that group's status
 			ComposedInGroup: ({ group }) => {
-				const status = Schema.decodeUnknownOption(Status)(group)
+				const decoded = Schema.decodeUnknownOption(Status)(group)
+				const status = decoded._tag === "Some" ? decoded.value : "backlog"
 				return $.evolve({
-					draft: (d) =>
-						d._tag === "Saving"
-							? d
-							: writing(status._tag === "Some" ? status.value : "backlog", inProject),
+					draft: (d) => {
+						const opened = openDraft(d, writing(status, inProject))
+						return opened._tag === "Writing" ? { ...opened, status } : opened
+					},
 				})
 			},
+			Discarded: () => $.evolve({ draft: discardDraft }),
 			UpdatedTitle: ({ title }) => draft((d) => ({ ...d, title })),
 			UpdatedDescription: ({ description }) => draft((d) => ({ ...d, description })),
 			EnteredNewTitle: () => $.run(toDescription(() => IssuesPageMessage.Went())),
@@ -700,6 +700,7 @@ const IssuesPageShown = Html.component({
 							picked: (value) => IssuesPageMessage.PickedChoice({ value }),
 							submitted: IssuesPageMessage.SubmittedNewIssue(),
 							toggledMore: (on) => IssuesPageMessage.ToggledCreateMore({ on }),
+							discarded: IssuesPageMessage.Discarded(),
 						},
 						(dialog) =>
 							dialog
