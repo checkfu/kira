@@ -5,6 +5,7 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, density } from "./ui/uicontext/components/tokens.stylex.ts"
+import { shellTones } from "./ui/uicontext/components/appShell.stylex.ts"
 
 /**
  * How every section's sidebar looks: its heading on the line of the rail's
@@ -46,7 +47,8 @@ export const sidebar = stylex.create({
 		paddingInline: 8,
 		borderRadius: 6,
 		borderWidth: 0,
-		color: color.muted,
+		// its words read as text, a step under the page's own; its icon stays dim (sidebarIcon)
+		color: shellTones.navLabel,
 		fontFamily: "inherit",
 		fontSize: text.base,
 		fontWeight: 500,
@@ -57,7 +59,9 @@ export const sidebar = stylex.create({
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 	/** the row of the page that is open */
-	current: { backgroundColor: color.hover, color: color.fg },
+	current: { backgroundColor: shellTones.navCurrent, color: color.fg },
+	/** a row's icon: dim beside its words */
+	icon: { display: "grid", placeItems: "center", flexShrink: 0, color: color.muted },
 	/** a group of rows under the first, with its name above it */
 	group: { display: "flex", flexDirection: "column", gap: 2, marginBlockStart: 12 },
 	groupName: {
@@ -104,4 +108,11 @@ export const sidebarLink = <M, R = never>(
 			"aria-current": to.current ? "page" : undefined,
 			...sx(sidebar.link, to.current && sidebar.current),
 		})
-		.children(FrameIcon(h, to.icon), to.label, ...after)
+		.children(sidebarIcon(h, to.icon), to.label, ...after)
+
+/** A row's icon, dim beside its words. */
+export const sidebarIcon = <M>(
+	h: Html.H<M>,
+	name: Parameters<typeof FrameIcon>[1],
+	size?: number,
+) => h.span.attrs(sx(sidebar.icon)).children(FrameIcon(h, name, size))
