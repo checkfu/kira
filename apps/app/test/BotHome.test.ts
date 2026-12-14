@@ -705,19 +705,21 @@ describe("what the page is doing with its bot", () => {
 	})
 })
 
+/** Max, told what to do, on a workspace whose host runs chats. */
+const told = () =>
+	world(
+		(made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "Keep the board tidy." },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+		},
+		["anthropic/model-1"],
+	)
+
 describe("instructions changed and not saved", () => {
-	const told = () =>
-		world(
-			(made) => {
-				made.hosted.make(
-					{ id: MAX, name: "Max", emoji: "🦊", instructions: "Keep the board tidy." },
-					person(BEA, 3),
-					null,
-				)
-				made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-			},
-			["anthropic/model-1"],
-		)
 	const leave = HtmlLocator.role("dialog", { name: "Leave without saving its instructions?" })
 	const instructions = HtmlLocator.role("textbox", { name: "Instructions" })
 	const message = HtmlLocator.role("textbox", { name: "Message Max" })
