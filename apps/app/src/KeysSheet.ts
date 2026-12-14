@@ -7,7 +7,8 @@ import { ISSUE_KEYS } from "./fields.ts"
 import { text } from "./text.stylex.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
-import { INBOX_KEYMAP } from "./ui/uicontext/components/Inbox.core.ts"
+import { INBOX_SETUP } from "./InboxPage.ts"
+import { INBOX_KEYMAP, toolsOf } from "./ui/uicontext/components/Inbox.core.ts"
 import { collectionKeymap, gridKeymap, KeymapLegend } from "./ui/uicontext/components/RecordKeys.ts"
 import type { KeymapEntry } from "./ui/uicontext/components/RecordKeys.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -37,8 +38,8 @@ export const ANYWHERE: ReadonlyArray<KeymapEntry> = [
 	{ keys: ["?"], does: "Show these keys" },
 ]
 
-/** The inbox's tools this app turns on: a notice can be marked done and read; none is snoozed or undone here. */
-const INBOX_TOOLS: ReadonlySet<string> = new Set(["done", "read"])
+/** The inbox's tools this app turns on, read from the setup its page gives the list. */
+const INBOX_TOOLS = toolsOf(INBOX_SETUP)
 
 type Parts = ReadonlyArray<{
 	readonly heading: string

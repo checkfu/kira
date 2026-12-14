@@ -6,7 +6,7 @@ import { assert, describe, it } from "vitest"
 import { DESIGN_KEYS, DESIGN_PARTS } from "../src/design/Keys.ts"
 import { KeysSheet } from "../src/KeysSheet.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
-import { INBOX_KEYS, MOVE_KEYS } from "../src/ui/uicontext/components/Inbox.core.ts"
+import { INBOX_KEYS, MOVE_KEYS, toolsOf } from "../src/ui/uicontext/components/Inbox.core.ts"
 import { gridKeymap } from "../src/ui/uicontext/components/RecordKeys.ts"
 import type { KeymapEntry } from "../src/ui/uicontext/components/RecordKeys.ts"
 import {
@@ -112,6 +112,20 @@ describe("?, in the inbox and in a table", () => {
 				yield* page.expect(Locator.text(entry.does)).toExist()
 			}
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("offers a tool's key once the list's setup turns the tool on", () => {
+		assert.deepStrictEqual([...toolsOf({})].toSorted(), ["done", "read"])
+		assert.deepStrictEqual(
+			[
+				...toolsOf({
+					tools: { done: false },
+					snoozeChoices: [{ label: "Tomorrow", until: "2026-12-14T09:00:00.000Z" }],
+					undoes: true,
+				}),
+			].toSorted(),
+			["read", "snooze", "undo"],
+		)
 	})
 
 	it("reads the inbox's rows from the keys the list listens for", () => {
