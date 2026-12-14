@@ -19,6 +19,8 @@ const ORDERINGS: ReadonlyArray<{ readonly value: ViewOrdering; readonly label: s
 	{ value: "priority", label: "Priority" },
 	{ value: "newest", label: "Newest" },
 	{ value: "oldest", label: "Oldest" },
+	{ value: "updated", label: "Last updated" },
+	{ value: "due", label: "Due date" },
 ]
 
 export const groupingOf = (value: string): ViewGrouping | undefined =>
@@ -45,7 +47,8 @@ export const readOf = (grouping: ViewGrouping | null, ordering: ViewOrdering | n
 /** How the list draws what it holds: the field its groups are by, and the sort within them. */
 export const shownOf = (grouping: ViewGrouping | null, ordering: ViewOrdering | null) => ({
 	groupBy: grouping === "none" ? null : (grouping ?? "status"),
-	// newest and oldest are the board's order as it came; priority is sorted again as rows move
+	// newest, oldest, last updated and due are the board's order as it came; priority is sorted
+	// again as rows move
 	sort:
 		(ordering ?? "priority") === "priority" ? [{ key: "priority", direction: "asc" as const }] : [],
 })

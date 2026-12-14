@@ -151,4 +151,50 @@ describe("a saved view's page", () => {
 			assert.deepStrictEqual([saved?.grouping, saved?.ordering], ["none", "oldest"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("orders the list by due date or by last updated, as picked, and saves the ordering", async () => {
+		const { board, layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Never due", status: "todo" }, person(BEA, 2), "k1")
+			board.issues.file(
+				{ id: "issue_b", title: "Due later", status: "todo", due: 20_270_201 },
+				person(BEA, 3),
+				"k2",
+			)
+			board.issues.file(
+				{ id: "issue_c", title: "Due soon", status: "todo", due: 20_270_105 },
+				person(BEA, 4),
+				"k3",
+			)
+			// the one filed first is the one changed last
+			board.issues.edit("issue_a", "priority", "none", "low", person(BEA, 9), "k4")
+			board.views.save(TODO, person(BEA, 10))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheView, {})
+			yield* page.expect(Locator.text("Never due")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "No grouping" }))
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Due date" }))
+			yield* TestHost.settle
+			// the soonest due first, then the later, then the one with none
+			yield* page
+				.expect(HtmlLocator.role("treegrid", { name: "Issues" }))
+				.toHaveText(/Due soon.*Due later.*Never due/su)
+			yield* page.click(HtmlLocator.role("button", { name: "Still to do" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Save changes to this view" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.views.of(BEA)[0]?.ordering, "due")
+			// the Display menu is still open: a pick there leaves it so
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Last updated" }))
+			yield* TestHost.settle
+			// the last changed first, then the newer filed
+			yield* page
+				.expect(HtmlLocator.role("treegrid", { name: "Issues" }))
+				.toHaveText(/Never due.*Due soon.*Due later/su)
+			yield* page.click(HtmlLocator.role("button", { name: "Still to do" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Save changes to this view" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.views.of(BEA)[0]?.ordering, "updated")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
