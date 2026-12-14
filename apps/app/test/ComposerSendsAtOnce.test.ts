@@ -119,4 +119,25 @@ describe("the message box, while a message is on its way", () => {
 			yield* page.expect(putBack).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
 	})
+
+	it("Send shows it waits while one is on its way, and is ready again once answered", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			const sendButton = HtmlLocator.role("button", { name: "Send" })
+			yield* page.type(box, "first words")
+			yield* page.keydown(box, "Enter")
+			yield* TestHost.settle
+			yield* page.type(box, "next")
+			yield* TestHost.settle
+			// words in the box, and still Send waits: Enter would too
+			yield* page
+				.expect(sendButton)
+				.toHaveAttributes({ "aria-busy": "true", "aria-disabled": "true", "data-look": "waiting" })
+			yield* page.click(accept)
+			yield* TestHost.settle
+			yield* page
+				.expect(sendButton)
+				.toHaveAttributes({ "aria-busy": false, "aria-disabled": false, "data-look": "filled" })
+		}).pipe(Effect.scoped, Effect.provide(TestHost.layer()), Effect.runPromise)
+	})
 })

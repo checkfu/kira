@@ -407,6 +407,8 @@ const styles = stylex.create({
 		// unavailable reads as the same button, faded: never a dead gray
 		opacity: { default: 1, ":disabled": 0.3 },
 	},
+	// while one message is on its way: the same button, faded as an unavailable one is, waiting
+	sendWaiting: { opacity: 0.3, cursor: "progress" },
 	stopIcon: { display: "block", width: 10, height: 10, borderRadius: 2, backgroundColor: "currentColor" },
 })
 
@@ -1291,15 +1293,17 @@ const ComposerShown = Html.component({
 							.attrs({
 								type: "submit",
 								"aria-label": h.props.busy === true ? "Queue" : "Send",
-								title: h.props.busy === true ? "Queue" : "Send",
+								// while one is on its way, Enter and Send wait for its answer, and the button says so
+								title: sending ? "Waiting for the last message to send" : h.props.busy === true ? "Queue" : "Send",
 								"aria-disabled": sending ? "true" : undefined,
+								"aria-busy": sending ? "true" : undefined,
 								// the one filled thing in the composer only once there is something to send
-								"data-look": hasContent(model) ? "filled" : "quiet",
+								"data-look": sending ? "waiting" : hasContent(model) ? "filled" : "quiet",
 								...sx(
 									...buttonStyle(
 										hasContent(model)
-											? { tone: "primary", style: styles.send }
-											: { emphasis: "ghost", style: styles.send },
+											? { tone: "primary", style: [styles.send, sending && styles.sendWaiting] }
+											: { emphasis: "ghost", style: [styles.send, sending && styles.sendWaiting] },
 									),
 								),
 							})
