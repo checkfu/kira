@@ -1638,6 +1638,30 @@ describe("a design file's page", () => {
 		assert.strictEqual(lines(), before + 1)
 	})
 
+	// SEEN in a browser: a text was undone, a path was drawn where no frame is, and ⌘⇧Z then
+	// brought the text back. A change of the page's own leaves nothing to redo; this one did not.
+	it("leaves nothing to redo after a path is drawn where no frame is", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(layerRow("Hello there"))
+			yield* page.change(HtmlLocator.label("Text"), "Goodbye")
+			yield* TestHost.settle
+			yield* page.click(layerRow("Card"))
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Pen" }))
+			yield* page.mounted(PenTrack, { _tag: "PenPressed", x: 500, y: 300, frame: null })
+			yield* page.mounted(PenTrack, { _tag: "PenReleased" })
+			yield* page.mounted(PenTrack, { _tag: "PenPressed", x: 560, y: 340, frame: null })
+			yield* page.mounted(PenTrack, { _tag: "PenReleased" })
+			yield* page.mounted(PenTrack, { _tag: "PenKey", key: "Enter" })
+			yield* TestHost.settle
+			yield* page.press("z", { code: "KeyZ", meta: true, shift: true })
+			yield* page.expect(Locator.text("Nothing to redo")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// as a text or a rectangle does: on empty canvas, what the pen draws comes in a frame of its own
 	it("keeps a path drawn where no frame is, in a frame of its own around it", async () => {
 		const { board, layer } = seeded()
