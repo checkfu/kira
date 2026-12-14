@@ -92,16 +92,16 @@ On the page that asks, you choose whether it may change things or only read, and
 
 Code can run a session on a computer of yours instead of on the agents' host. That computer runs the connector, a small program in this repository (`apps/connector`), which lets Kira show and steer the coding sessions there. The coding tools run as you, on the sign-ins that machine already has (Claude Code, Codex), so no API key is needed and Kira is never given one.
 
-Code → Machines shows the two commands to copy: one installs herdr-core, which keeps the terminals alive on that machine, and one connects it. From a clone of this repository, the second is:
+Code → Machines shows three commands to copy, for a computer with git and Bun: one installs herdr-core, which keeps the terminals alive on that machine; one fetches the connector to `~/.kira/connector`, once; and one connects it, run from the folder sessions should start in:
 
 ```sh
-bun apps/connector/src/main.ts connect <door URL>
+bun ~/.kira/connector/apps/connector/src/main.ts connect <door URL>
 ```
 
-It prints an address to open in a browser; you sign in and say yes, and the machine is listed under Machines, where it can be disconnected. After that, `bun apps/connector/src/main.ts run` uses the sign-in it kept.
+It prints an address to open in a browser; you sign in and say yes, and the machine is listed under Machines, where it can be disconnected. After that, `bun ~/.kira/connector/apps/connector/src/main.ts run` uses the sign-in it kept. (From a clone of this repository, `bun apps/connector/src/main.ts` is the same program.)
 
 - Sessions start in the folder the connector was run from, or the one named with `--dir <folder>`. `--name <name>` names the machine.
-- `bun apps/connector/src/main.ts folder "<project name>" <folder>` keeps a folder on that machine for one project: its sessions start there.
+- `… main.ts folder "<project name>" <folder>` keeps a folder on that machine for one project: its sessions start there.
 - Where that folder is a git repository, each session works in a worktree of its own, on a branch named `kira/<session id>` that begins at the folder's current commit, so two sessions never write over each other or in your own checkout. The worktrees are kept beside the connector's sign-in (`~/.config/kira/worktrees`). When a session ends having changed and committed nothing, its worktree and branch are removed; otherwise both are kept and the session's page says where. Files git ignores do not count as changes. Nothing is pushed. A folder that is not a repository is worked in as it is.
 - A session in a worktree shows what it changed: the files that differ from where its branch began, with line counts, read by the connector now and then and once more when the session ends. By itself only names and counts leave the machine. When you open one changed file in Kira, as the person whose session and machine it is, the connector sends that file's text before and after (up to 200 KB) through Kira to your page: Kira does not keep it or log it, and nobody else can ask for it. A file whose name says it holds a secret (`.env*`, `*.pem`, `*.key`, `*.p12`, `id_rsa*`, `id_ed25519*`) is named without counts and its text is never sent; what git ignores is left out.
 - `--claude-model <model>` and `--codex-model <model>` start that tool on that model, a cheaper one say. Left out, each tool picks its own.

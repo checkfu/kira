@@ -47,7 +47,16 @@ const styles = stylex.create({
 /** Where herdr-core, which keeps the terminals on a machine, is installed from. */
 const INSTALL_CORE = "curl -fsSL https://releases.herdr.dev/core/install.sh | sh"
 
-/** The two commands that connect a computer, and what connecting one means. */
+/**
+ * Where the connector is kept on a machine, and the one line that puts it there: a copy of this
+ * repository, until the connector has a release of its own. Kept in one place so the commands
+ * below run from any folder.
+ */
+const CONNECTOR_HOME = "~/.kira/connector"
+const GET_CONNECTOR = `git clone --depth 1 https://github.com/checkfu/kira ${CONNECTOR_HOME} && (cd ${CONNECTOR_HOME} && bun install)`
+const CONNECTOR = `bun ${CONNECTOR_HOME}/apps/connector/src/main.ts`
+
+/** The commands that connect a computer, in the order they are run, and what connecting one means. */
 export const ConnectMachine = Html.component({
 	name: "ConnectMachine",
 	props: Schema.Struct({
@@ -65,54 +74,49 @@ export const ConnectMachine = Html.component({
 	update: ($) => $.model,
 	view: (h) => {
 		const door = Option.getOrUndefined(AsyncResult.value(h.queries.door))
-		// run from a checkout of Kira until the connector has a release of its own. The command
-		// carries the door's own address, so it runs as pasted; where the app cannot tell it
-		// (local dev), it is the door address `bun run dev` prints.
+		// The command carries the door's own address, so it runs as pasted; where the app cannot
+		// tell it (local dev), it is the door address `bun run dev` prints.
 		const connect =
 			door === undefined
 				? null
-				: `bun apps/connector/src/main.ts connect ${door.url ?? "<the door address bun run dev prints>"}`
+				: `${CONNECTOR} connect ${door.url ?? "<the door address bun run dev prints>"}`
 		const folder =
 			h.props.folderFor === undefined
 				? null
-				: `bun apps/connector/src/main.ts folder "${h.props.folderFor ?? "<a project's name>"}" <its folder>`
+				: `${CONNECTOR} folder "${h.props.folderFor ?? "<a project's name>"}" <its folder>`
+		const step = (key: string, says: string, command: string) => [
+			h.p.attrs(sx(styles.note)).children(says),
+			h.div
+				.attrs(sx(styles.command))
+				.children(
+					h.span.attrs(sx(styles.grow)).children(command),
+					CopyButton(h, { key, props: { value: command, label: `Copy: ${says}`, iconOnly: true } }),
+				),
+		]
 		return h.section.attrs({ "aria-label": "Connect a machine", ...sx(styles.card) }).children(
 			h.h2.attrs(sx(styles.name)).children("Connect a machine"),
 			h.p
 				.attrs(sx(styles.note))
 				.children(
-					"On the computer that should run your sessions, run these two from a checkout of Kira, then say yes in the browser. Your coding tools stay signed in there; Kira is given none of those sign-ins.",
+					"On the computer that should run your sessions, with git and Bun on it. Your coding tools stay signed in there; Kira is given none of those sign-ins.",
 				),
-			h.div.attrs(sx(styles.command)).children(
-				h.span.attrs(sx(styles.grow)).children(INSTALL_CORE),
-				CopyButton(h, {
-					key: "copy-core",
-					props: { value: INSTALL_CORE, label: "Copy", iconOnly: true },
-				}),
-			),
+			...step("copy-core", "1. Install what keeps its terminals alive.", INSTALL_CORE),
+			...step("copy-get", "2. Get the connector, once.", GET_CONNECTOR),
 			// shown once the door's address is known, so what is copied is what runs
-			connect !== null &&
-				h.div.attrs(sx(styles.command)).children(
-					h.span.attrs(sx(styles.grow)).children(connect),
-					CopyButton(h, {
-						key: "copy-connect",
-						props: { value: connect, label: "Copy", iconOnly: true },
-					}),
-				),
-			folder !== null &&
-				h.p
-					.attrs(sx(styles.note))
-					.children(
-						"Sessions start in the folder the connector was run from. To start a project's sessions in a folder of its own on that computer, run this there once:",
-					),
-			folder !== null &&
-				h.div.attrs(sx(styles.command)).children(
-					h.span.attrs(sx(styles.grow)).children(folder),
-					CopyButton(h, {
-						key: "copy-folder",
-						props: { value: folder, label: "Copy", iconOnly: true },
-					}),
-				),
+			...(connect === null
+				? []
+				: step(
+						"copy-connect",
+						"3. In the folder your sessions should start in, connect, then say yes in the browser.",
+						connect,
+					)),
+			...(folder === null
+				? []
+				: step(
+						"copy-folder",
+						"To start one project's sessions in a folder of its own on that computer, run this once.",
+						folder,
+					)),
 		)
 	},
 })
