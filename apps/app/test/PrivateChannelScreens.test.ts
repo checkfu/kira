@@ -241,13 +241,43 @@ describe("a private channel's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("Leave takes Bea out of it and back to Chat: she reads none of it from then on", async () => {
+	// SEEN: one press of Leave took a person out of a private channel, with no question and no way
+	// back but someone adding them again. It asks first; Cancel keeps them in.
+	it("Leave asks first, and Cancel keeps Bea in it", async () => {
 		const { layer, board } = seeded()
 		const Ours = staged("Ours", (h) => ChatPage(h, { key: "page", props: { id: OURS } }))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Ours, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Leave channel" }))
+			yield* TestHost.settle
+			const question = HtmlLocator.role("dialog", { name: "Leave hiring?" })
+			yield* page.expect(question).toExist()
+			yield* page
+				.expect(Locator.inside(question, Locator.text("You will need someone to add you back.")))
+				.toExist()
+			assert.isTrue(board.channels.mayRead(OURS, BEA))
+			yield* page.click(Locator.inside(question, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* TestHost.settle
+			yield* page.expect(question).toBeAbsent()
+			assert.isTrue(board.channels.mayRead(OURS, BEA))
+			assert.notStrictEqual((yield* Router.currentRoute(AppRoute))._tag, "Chat")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("Leave, answered, takes Bea out of it and back to Chat: she reads none of it from then on", async () => {
+		const { layer, board } = seeded()
+		const Ours = staged("Ours", (h) => ChatPage(h, { key: "page", props: { id: OURS } }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Ours, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Leave channel" }))
+			yield* page.click(
+				Locator.inside(
+					HtmlLocator.role("dialog", { name: "Leave hiring?" }),
+					HtmlLocator.role("button", { name: "Leave" }),
+				),
+			)
 			yield* TestHost.settle
 			assert.deepStrictEqual(board.channels.get(OURS)?.members, [SAM])
 			assert.isFalse(board.channels.mayRead(OURS, BEA))
@@ -267,6 +297,12 @@ describe("a private channel's page", () => {
 			yield* page.expect(listed).toHaveCount(2)
 			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Leave channel" }))
+			yield* page.click(
+				Locator.inside(
+					HtmlLocator.role("dialog", { name: "Leave hiring?" }),
+					HtmlLocator.role("button", { name: "Leave" }),
+				),
+			)
 			yield* TestHost.settle
 			assert.strictEqual((yield* Router.currentRoute(AppRoute))._tag, "Chat")
 			yield* page.expect(listed).toHaveCount(1)
