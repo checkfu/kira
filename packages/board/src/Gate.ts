@@ -262,7 +262,8 @@ export const REACH = {
 	AutomationsPause: { person: "PauseAutomations" },
 	AutomationRunRetry: { person: "RetryRun" },
 	AutomationRunStop: { person: "StopRun" },
-	AutomationRunTrace: { person: "ReadRunSteps" },
+	// the runs-as person's and their agents' alone, at the board (`traced`)
+	AutomationRunTrace: "read",
 	AutomationRunsListed: "read",
 	AutomationTurnOff: { act: ["AutomationTurnOff"] },
 	AutomationRunNow: { act: ["AutomationRun"] },
