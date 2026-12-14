@@ -391,8 +391,6 @@ export const DocBody = Html.component({
 		projectHref: Schema.NullOr(Schema.String),
 		/** the project it names itself; a doc under something names none of its own */
 		projectId: Schema.NullOr(Schema.String),
-		/** where it sits: under a doc or an issue (`doc:…`, `issue:…`), or null at the top */
-		home: Schema.NullOr(Schema.String),
 		/** at the top: under no issue and no doc, so its project can be changed here */
 		top: Schema.Boolean,
 		/** what it sits under, by name, and where that opens */

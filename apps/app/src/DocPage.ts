@@ -126,7 +126,6 @@ export const DocPage = Html.component({
 					project: project?.title ?? null,
 					projectHref: project === undefined ? null : projectHref(project.id),
 					projectId: doc.home === null ? doc.project : null,
-					home: doc.home,
 					top: doc.home === null,
 					home: doc.home,
 					under:

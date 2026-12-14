@@ -388,7 +388,6 @@ const typing = (
 				body: doc?.body ?? "",
 				archived: false,
 				restorable: false,
-				home: null,
 				versions: [],
 				by: "Bea",
 				project: null,
