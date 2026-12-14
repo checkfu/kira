@@ -177,6 +177,45 @@ describe("Chat on a workspace's first day", () => {
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	it("says where to set what a channel is for while it says nothing: in Details, the gear above", async () => {
+		const { layer } = world((board) => {
+			board.channels.create({ id: "c1", title: "launch" }, person(BEA, 2), "c1")
+		})
+		const TheChannel = staged("TheChannel", (h) =>
+			ChatPage(h, { key: "page", props: { id: "c1" } }),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChannel, {})
+			yield* page
+				.expect(
+					Locator.text(
+						"Everyone in this workspace, people and bots, can read it. Say what it is for in Details, the gear above.",
+					),
+				)
+				.toExist()
+			// the gear it names, by the words it is found by
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Details" }))
+				.toHaveAttribute("title", "Details")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("opens a direct conversation nobody has written in with no purpose to set", async () => {
+		const { layer } = world((board) => {
+			board.people.invite(SAM, person(BEA, 1))
+			board.people.join(SAM, "Sam", person(SAM, 1))
+			board.channels.start({ id: OURS, with: [BEA] }, person(SAM, 3), "d1")
+		})
+		const Ours = staged("Ours", (h) => ChatPage(h, { key: "page", props: { id: OURS } }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Ours, {})
+			yield* page.expect(Locator.text("This is the start of your conversation with Sam")).toExist()
+			yield* page.expect(Locator.text("Only the people in it read it.")).toExist()
+			yield* page.expect(Locator.text("what it is for")).toBeAbsent()
+			yield* page.expect(Locator.text("the gear above")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
 
 describe("direct conversations in Chat's sidebar", () => {

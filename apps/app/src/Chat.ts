@@ -223,7 +223,8 @@ export const openingOf = (
 					title: `This is the start of ${channelName(channel.title)}`,
 					hint:
 						channel.description.trim() === ""
-							? "Everyone in this workspace, people and bots, can read it. Details is where to say what it is for."
+							? // the header's Details is a gear, named Details: said as a person finds it
+								"Everyone in this workspace, people and bots, can read it. Say what it is for in Details, the gear above."
 							: `${channel.description.trim()} Everyone in this workspace, people and bots, can read it.`,
 				}
 
