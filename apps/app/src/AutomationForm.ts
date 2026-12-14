@@ -379,6 +379,15 @@ const NAMED = {
 	end: "end",
 } as const satisfies Record<FormKind, string>
 
+/**
+ * Whether a step's id is only what its kind names a new step, "bot" or "web_2": it was never given
+ * a name of its own.
+ */
+export const unnamed = (id: string, kind: string): boolean => {
+	const form = FORM_KINDS.find((each) => each === kind)
+	return form !== undefined && new RegExp(`^${NAMED[form]}(_\\d+)?$`, "u").test(id)
+}
+
 /** A name for a new step of a kind that no step has yet: "web", then "web_2". */
 export const freshId = (steps: ReadonlyArray<FormStep>, kind: FormKind): string => {
 	const named = NAMED[kind]

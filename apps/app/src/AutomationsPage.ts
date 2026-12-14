@@ -1,5 +1,5 @@
 import { NO_HOST } from "@kira/board/CodeSessions"
-import { ENDED, standing, standingWords } from "./AutomationWords.ts"
+import { ENDED, runsAsWords, standing, standingWords } from "./AutomationWords.ts"
 import * as stylex from "@stylexjs/stylex"
 import { CodeModels } from "./CodeRun.ts"
 import { HOST_UNREACHED } from "./CodeStart.ts"
@@ -17,7 +17,6 @@ import {
 	AutomationsOf,
 	BotNames,
 	Bots,
-	actorName,
 	NOT_LOADED,
 	People,
 	readFailed,
@@ -185,7 +184,7 @@ export const AutomationsPage = Html.component({
 		)
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const now = nowOf(h)
-		const botName = (id: string) => actorName(actors, { by: id, kind: "agent" })
+		const botName = (id: string) => runsAsWords(actors, id)
 		const on = h.props.on === true
 		const all = AsyncResult.getOrElse(h.queries.automations, () => [])
 		return Page(

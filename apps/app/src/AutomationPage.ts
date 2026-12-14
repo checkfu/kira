@@ -44,7 +44,7 @@ import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import { hostNotice } from "./AutomationsPage.ts"
-import { ENDED, standing, standingWords } from "./AutomationWords.ts"
+import { ENDED, runsAsWords, standing, standingWords } from "./AutomationWords.ts"
 import { RunSteps } from "./RunSteps.ts"
 import { Builder } from "./AutomationBuilder.ts"
 import type { Draft } from "./AutomationForm.ts"
@@ -56,6 +56,7 @@ import {
 	FormEdit,
 	formOf,
 	nameWords,
+	unnamed,
 	savedOf,
 	STARTER,
 	turned,
@@ -69,13 +70,15 @@ import { cronWords, listed } from "./ScheduleWords.ts"
 import type { Failure } from "./kira/Client.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { PropertyFact, PropertyPickers } from "./PropertyPickers.ts"
 import type { Fact, PickerRow } from "./PropertyPickers.ts"
 import { quietList } from "./QuietRow.ts"
 import { record, RecordLayout } from "./RecordPage.ts"
-import { AppRoute, automationCopyHref, automationsHref, botsYoursHref } from "./routes.ts"
+import { AppRoute, automationsHref, botsYoursHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
-import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
@@ -108,6 +111,25 @@ const styles = stylex.create({
 		display: "flex",
 		flexDirection: "column",
 		gap: space.lg,
+	},
+	/** the steps, one group: a card around their rows */
+	steps: {
+		paddingBlock: space.xs,
+		paddingInline: space.md,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: corner.card,
+		backgroundColor: color.panel,
+	},
+	/** what turning it on will do, under the state: a line of its own among the rows or chips */
+	stateNote: {
+		margin: 0,
+		flexBasis: "100%",
+		paddingInline: space.sm,
+		paddingBlockEnd: space.xs,
+		fontSize: font.sm,
+		color: color.muted,
 	},
 	/** what turning it on decides, under its properties */
 	side: {
@@ -398,6 +420,8 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
 	ClickedArchive: {},
+	/** a new one begun from this one's newest draft */
+	ClickedDuplicate: {},
 	CanceledArchive: {},
 	ConfirmedArchive: {},
 	Archived: { error: Schema.NullOr(Schema.String) },
@@ -858,6 +882,12 @@ export const AutomationPage = Html.component({
 							),
 						)
 			},
+			ClickedDuplicate: () =>
+				$.run(
+					Router.push(AppRoute, AppRoute.AutomationCopy({ params: { id: $.props.id } })).pipe(
+						Command.as(AutomationPageMessage.Went()),
+					),
+				),
 			ClickedArchive: () => $.evolve({ archiving: true, asked: withoutFailure($.model.asked) }),
 			CanceledArchive: () => $.evolve({ archiving: false }),
 			ConfirmedArchive: () =>
@@ -970,21 +1000,58 @@ export const AutomationPage = Html.component({
 				version !== undefined &&
 				Object.values(version.definition.steps).some((step) => step.kind === "agent"),
 		)
-		const tryButton = (label: string, version: number | null) =>
-			Button(h, { size: "sm", emphasis: "ghost" })
-				.attrs({ disabled: busy ? "" : undefined, title: thinks ? TRY_THINKS : TRY_SENDS })
-				.on("click", AutomationPageMessage.ClickedTry({ version }))
-				.children(label)
-		// a new one begun from its newest draft, unsaved until its person saves it
-		const duplicate =
-			latest === undefined
+		// what a try spends, said where it is picked
+		const tryWords = thinks ? TRY_THINKS : TRY_SENDS
+		// every quiet action waits behind one button, so the bar fits a phone with its one action
+		const more = [
+			...(draft === undefined
 				? []
 				: [
-						ButtonLink(h, automationCopyHref(automation.id), {
-							size: "sm",
-							emphasis: "ghost",
-						}).children("Duplicate"),
+						{
+							_tag: "Item" as const,
+							value: "try-draft",
+							label: "Try this draft",
+							description: tryWords,
+							disabled: busy,
+						},
+					]),
+			...(automation.on
+				? [
+						{
+							_tag: "Item" as const,
+							value: "try",
+							label: "Try it",
+							description: tryWords,
+							disabled: busy,
+						},
 					]
+				: []),
+			...(written._tag === "Closed" && latest !== undefined
+				? [{ _tag: "Item" as const, value: "edit", label: "Edit as a new draft" }]
+				: []),
+			// a new one begun from its newest draft, unsaved until its person saves it
+			...(latest === undefined
+				? []
+				: [{ _tag: "Item" as const, value: "duplicate", label: "Duplicate" }]),
+			...(automation.archived
+				? []
+				: [
+						{ _tag: "Separator" as const },
+						{ _tag: "Item" as const, value: "archive", label: "Archive", disabled: busy },
+					]),
+		]
+		const morePicked = (value: string) =>
+			value === "try-draft" && draft !== undefined
+				? AutomationPageMessage.ClickedTry({ version: draft.number })
+				: value === "try"
+					? AutomationPageMessage.ClickedTry({ version: null })
+					: value === "edit"
+						? opened
+						: value === "duplicate"
+							? AutomationPageMessage.ClickedDuplicate()
+							: value === "archive"
+								? AutomationPageMessage.ClickedArchive()
+								: undefined
 		const policyOf = (step: string, fixed: boolean) =>
 			model.picked[step] ??
 			(automation.live === automation.latest ? policies[step] : undefined) ??
@@ -1045,7 +1112,7 @@ export const AutomationPage = Html.component({
 						},
 						{
 							label: "Runs as",
-							words: `Runs as ${nameOf(actors, latest.definition.bot)}`,
+							words: `Runs as ${runsAsWords(actors, latest.definition.bot)}`,
 							icon: "bot" as const,
 						},
 						{
@@ -1093,24 +1160,19 @@ export const AutomationPage = Html.component({
 				// the title below is the page's heading, typed into to rename it
 				heading: false,
 				actions: [
-					...(draft === undefined ? [] : [tryButton("Try this draft", draft.number)]),
-					...(automation.on ? [tryButton("Try it", null)] : []),
-					...(written._tag === "Closed" && latest !== undefined
-						? [
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.on("click", opened)
-									.children("Edit as a new draft"),
-							]
-						: []),
-					...duplicate,
-					...(automation.archived
-						? []
-						: [
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ disabled: busy ? "" : undefined })
-									.on("click", AutomationPageMessage.ClickedArchive())
-									.children("Archive"),
-							]),
+					more.some((entry) => entry._tag === "Item") &&
+						Menu(h, {
+							key: "more",
+							props: {
+								label: "More",
+								iconOnly: true,
+								emphasis: "ghost",
+								size: "sm",
+								align: "end",
+								entries: more,
+							},
+							onEmit: only({ RequestedPick: ({ value }) => morePicked(value) }),
+						}),
 					...(primary === null ? [] : [primary]),
 				],
 			},
@@ -1251,94 +1313,113 @@ export const AutomationPage = Html.component({
 														tone: "warning",
 														text: "Its budget is 0¢, so a run that spends anything is stopped. Give it one in a new draft.",
 													}),
-												h.ol.attrs({ "aria-label": "Steps", ...sx(quietList.list) }).children(
-													stepsInOrder(latest.definition).map(({ name, step, depth, via }, at) => {
-														const called = nameWords(name)
-														const wrong = latest.problems.filter((problem) => problem.step === name)
-														const asking =
-															model.testing?.version === latest.number &&
-															model.testing.step === name
-														return h.li
-															.key(name)
-															.attrs({
-																"aria-label": `Step ${at + 1}, ${called}`,
-																...sx(styles.step, DEPTH[Math.min(depth, DEPTH.length - 1)]),
-															})
-															.children(
-																h.div.attrs(sx(quietList.row)).children(
-																	h.span.attrs(sx(styles.number)).children(String(at + 1)),
-																	via !== null &&
-																		h.span
-																			.attrs(sx(styles.via))
-																			.children(inWords(latest.definition, via)),
-																	h.span.attrs(sx(quietList.title)).children(called),
-																	// not said twice. SEEN: a step named "bot", of the kind "bot", read "bot bot"
-																	STEP_WORDS[step.kind].toLowerCase() !== called.toLowerCase() &&
-																		h.span.attrs(sx(styles.kind)).children(STEP_WORDS[step.kind]),
-																	testable &&
-																		STOPS_AFTER.has(step.kind) &&
-																		!asking &&
-																		Button(h, { size: "sm", emphasis: "ghost", style: styles.end })
-																			.attrs({
-																				disabled: busy ? "" : undefined,
-																				"aria-label": `Test to ${called}`,
-																				title: TEST_TO_HERE,
-																			})
-																			.on(
-																				"click",
-																				// one with a bot step on its way spends: asked about first
-																				spends
-																					? AutomationPageMessage.AskedTest({
-																							version: latest.number,
-																							step: name,
-																						})
-																					: AutomationPageMessage.ClickedTest({
-																							version: latest.number,
-																							step: name,
-																						}),
-																			)
-																			.children("Test to here"),
-																),
-																h.p
-																	.attrs(sx(styles.sentence))
-																	.children(stepSentence(latest.definition, step)),
-																wrong.map((problem, index) =>
-																	h.p
-																		.key(String(index))
-																		.attrs({ role: "alert", ...sx(styles.problem) })
-																		.children(problem.why),
-																),
-																testable &&
-																	asking &&
-																	h.div
-																		.attrs({
-																			role: "group",
-																			"aria-label": `Test to ${called}`,
-																			...sx(styles.test),
-																		})
-																		.children(
-																			h.p
-																				.attrs(sx(styles.note))
-																				.children(testSpends(called, latest.definition.budget)),
-																			h.div.attrs(sx(styles.actions)).children(
-																				Button(h, { size: "sm" })
-																					.attrs({ disabled: busy ? "" : undefined })
+												// one group, as a card holds it: each step a row of it
+												h.ol
+													.attrs({ "aria-label": "Steps", ...sx(quietList.list, styles.steps) })
+													.children(
+														stepsInOrder(latest.definition).map(
+															({ name, step, depth, via }, at) => {
+																// a step never named reads as its kind, once: "Bot", not "Bot" then "bot"
+																const bare = unnamed(name, step.kind)
+																const called = bare
+																	? capitalized(STEP_WORDS[step.kind])
+																	: nameWords(name)
+																const wrong = latest.problems.filter(
+																	(problem) => problem.step === name,
+																)
+																const asking =
+																	model.testing?.version === latest.number &&
+																	model.testing.step === name
+																return h.li
+																	.key(name)
+																	.attrs({
+																		"aria-label": `Step ${at + 1}, ${called}`,
+																		...sx(styles.step, DEPTH[Math.min(depth, DEPTH.length - 1)]),
+																	})
+																	.children(
+																		h.div.attrs(sx(quietList.row)).children(
+																			h.span.attrs(sx(styles.number)).children(String(at + 1)),
+																			via !== null &&
+																				h.span
+																					.attrs(sx(styles.via))
+																					.children(inWords(latest.definition, via)),
+																			h.span.attrs(sx(quietList.title)).children(called),
+																			// not said twice. SEEN: a step named "bot", of the kind "bot", read "bot bot"
+																			!bare &&
+																				STEP_WORDS[step.kind].toLowerCase() !==
+																					called.toLowerCase() &&
+																				h.span
+																					.attrs(sx(styles.kind))
+																					.children(STEP_WORDS[step.kind]),
+																			testable &&
+																				STOPS_AFTER.has(step.kind) &&
+																				!asking &&
+																				Button(h, {
+																					size: "sm",
+																					emphasis: "ghost",
+																					style: styles.end,
+																				})
+																					.attrs({
+																						disabled: busy ? "" : undefined,
+																						"aria-label": `Test to ${bare ? `step ${at + 1}` : called}`,
+																						title: TEST_TO_HERE,
+																					})
 																					.on(
 																						"click",
-																						AutomationPageMessage.ClickedTest({
-																							version: latest.number,
-																							step: name,
-																						}),
+																						// one with a bot step on its way spends: asked about first
+																						spends
+																							? AutomationPageMessage.AskedTest({
+																									version: latest.number,
+																									step: name,
+																								})
+																							: AutomationPageMessage.ClickedTest({
+																									version: latest.number,
+																									step: name,
+																								}),
 																					)
-																					.children("Run the test"),
-																				Button(h, { size: "sm", emphasis: "ghost" })
-																					.on("click", AutomationPageMessage.CanceledTest())
-																					.children("Cancel"),
-																			),
+																					.children("Test to here"),
 																		),
-															)
-													}),
-												),
+																		h.p
+																			.attrs(sx(styles.sentence))
+																			.children(stepSentence(latest.definition, step)),
+																		wrong.map((problem, index) =>
+																			h.p
+																				.key(String(index))
+																				.attrs({ role: "alert", ...sx(styles.problem) })
+																				.children(problem.why),
+																		),
+																		testable &&
+																			asking &&
+																			h.div
+																				.attrs({
+																					role: "group",
+																					"aria-label": `Test to ${called}`,
+																					...sx(styles.test),
+																				})
+																				.children(
+																					h.p
+																						.attrs(sx(styles.note))
+																						.children(testSpends(called, latest.definition.budget)),
+																					h.div.attrs(sx(styles.actions)).children(
+																						Button(h, { size: "sm" })
+																							.attrs({ disabled: busy ? "" : undefined })
+																							.on(
+																								"click",
+																								AutomationPageMessage.ClickedTest({
+																									version: latest.number,
+																									step: name,
+																								}),
+																							)
+																							.children("Run the test"),
+																						Button(h, { size: "sm", emphasis: "ghost" })
+																							.on("click", AutomationPageMessage.CanceledTest())
+																							.children("Cancel"),
+																					),
+																				),
+																	)
+															},
+														),
+													),
 											),
 										// another way to write the next version, after the one there is
 										PlainWordsDraft(h, {
@@ -1515,22 +1596,28 @@ export const AutomationPage = Html.component({
 							picked: (value) => AutomationPageMessage.PickedState({ value }),
 						},
 						look: "rows",
-						after: facts.map((fact) => PropertyFact(h, fact, "rows")),
+						after: [
+							// what turning it on will do, quiet under the state that does it
+							...(written._tag === "Closed" && turnable
+								? [
+										h.p
+											.key("turning-on")
+											.attrs(sx(styles.stateNote))
+											.children(
+												outward.length === 0
+													? "None of its steps reach outside Kira."
+													: "Each step that reaches outside: let every run go ahead, or have each run wait for a yes.",
+											),
+									]
+								: []),
+							...facts.map((fact) => PropertyFact(h, fact, "rows")),
+						],
 					}),
 					// what turning it on decides, by the state control and the page's action that do it
 					written._tag === "Closed" &&
 						turnable &&
-						h.section.attrs({ "aria-labelledby": "turn-on", ...sx(styles.side) }).children(
-							h.h2
-								.attrs({ id: "turn-on", ...sx(record.sideLabel) })
-								.children(`Turn on version ${latest.number}`),
-							h.p
-								.attrs(sx(styles.note))
-								.children(
-									outward.length === 0
-										? "None of its steps reach outside Kira."
-										: "Each step that reaches outside: let every run go ahead, or have each run wait for a yes.",
-								),
+						(outward.length > 0 || asksBacklog) &&
+						h.section.attrs({ "aria-label": "Turning it on", ...sx(styles.side) }).children(
 							outward.map((each) =>
 								h.div
 									.key(each.step)
