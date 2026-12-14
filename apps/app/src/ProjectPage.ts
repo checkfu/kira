@@ -880,6 +880,7 @@ const projectView = (
 						text: project.description,
 						quiet: true,
 						starts: model.starts,
+						readOnly: project.archived,
 					},
 				}),
 				AttachmentsOn(h, {
