@@ -559,6 +559,34 @@ describe("a whiteboard's canvas, typed into by Enter", () => {
 	})
 })
 
+// what the canvas asks its board to paste, on an empty board looking at 1000 by 800 from 0, 0
+const asked = (shape: Shape) => {
+	const result = reduce(
+		{ label: "Board", shapes: [], selection: [], tool: "select", sketch: true, idPrefix: "t" },
+		board().model(),
+		{ _tag: "PastedLayers", shapes: [shape] },
+	)
+	const event = result.events[0]
+	return event?._tag === "RequestedPaste" ? placed(event.shapes?.[0]) : null
+}
+
+describe("a whiteboard's canvas, pasted into from another board", () => {
+	it("brings what was copied out of view into the middle of the view, and leaves the rest where it was", () => {
+		// copied where the other board was looking, far from here
+		assert.deepStrictEqual(asked({ ...box, id: "x", x: 5000, y: 4000 }), [
+			"rect",
+			440,
+			360,
+			120,
+			80,
+		])
+		// copied from a place this board is looking at: where it was
+		assert.deepStrictEqual(asked({ ...box, id: "x" }), ["rect", 100, 100, 120, 80])
+		// partly in view is in view
+		assert.deepStrictEqual(asked({ ...box, id: "x", x: 950, y: 100 }), ["rect", 950, 100, 120, 80])
+	})
+})
+
 // Words opened for typing take the caret a moment later. Letters typed in that moment reach the
 // canvas, not the field: they are the words' first letters, never tool keys.
 describe("a whiteboard's canvas, typed into at once", () => {
