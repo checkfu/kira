@@ -10,7 +10,7 @@ import { type Box, box, boxFromPoints, center, containsPoint, intersects, mainCl
 import { attachNear, isBoard, marqueeCandidates, pickTarget } from "./Hit.ts"
 import {
 	type AlignEdge, alignChanges, ancestorsOf, applyChanges, ArrowHead, boundsOf, CanvasWire, type CanvasChange, CanvasChange as CanvasChangeSchema, CanvasCommand, create, Dash, descendantsOf, distributeChanges, FillStyle,
-	HandleName, indexScene, isConnector, isContainer, isHidden, isInside, isLocked, moveChanges, namedByText, nextName, patch, textName, PathNode, reparent,
+	connectorEnds, HandleName, indexScene, isConnector, isContainer, isHidden, isInside, isLocked, moveChanges, namedByText, nextName, patch, textName, PathNode, reparent,
 	resizeBox, resizeChanges, runCommand, type SceneIndex, selectionBounds, Shape, type ShapeKind, type TextStyle, topmost, type VectorPath,
 } from "./Scene.ts"
 import { dragPart, nodeAt, partAt, placePath, smoothNode, toggleSmooth } from "./Path.ts"
@@ -503,9 +503,31 @@ export const endChange = (index: SceneIndex, g: Extract<Gesture, { readonly _tag
 	const line = index.byId.get(g.id)
 	if (line === undefined) return null
 	const moved = { x: g.current.x, y: g.current.y, ...(g.onto !== null && { shape: g.onto }) }
-	const from = g.end === "from" ? moved : (line.from ?? { x: line.x, y: line.y })
-	const to = g.end === "to" ? moved : (line.to ?? { x: line.x + line.w, y: line.y + line.h })
+	const [from, to] = endsApart(
+		index,
+		g.end === "from" ? moved : (line.from ?? { x: line.x, y: line.y }),
+		g.end === "to" ? moved : (line.to ?? { x: line.x + line.w, y: line.y + line.h }),
+		connectorEnds(index, line),
+	)
 	return patch([{ id: line.id, patch: { from, to, ...boxFromPoints(from, to) } }])
+}
+
+type End = NonNullable<Shape["from"]>
+
+/**
+ * A connector's two ends, kept from folding onto one shape. An end that is its own and lies inside
+ * the shape the other end is attached to would leave a line from that shape's side to its inside,
+ * and none at all at its middle: there the attached end is let go, at the point it was `drawn` at
+ * (or, for one not drawn yet, where it was put), so the line is a plain one between two points.
+ */
+export const endsApart = (index: SceneIndex, from: End, to: End, drawn?: readonly [Point, Point]): readonly [End, End] => {
+	const inside = (free: End, held: End) => {
+		const shape = free.shape === undefined && held.shape !== undefined ? index.byId.get(held.shape) : undefined
+		return shape !== undefined && containsPoint(box(shape.x, shape.y, shape.w, shape.h), free)
+	}
+	if (inside(to, from)) return [drawn === undefined ? { x: from.x, y: from.y } : whole(drawn[0]), to]
+	if (inside(from, to)) return [from, drawn === undefined ? { x: to.x, y: to.y } : whole(drawn[1])]
+	return [from, to]
 }
 
 /**
@@ -1017,7 +1039,9 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 						}
 					}
 					// an end just short of a shape is taken by it, as one on it is
-					const to = g.kind === "arrow" || g.kind === "line" ? (pickTarget(index, message.target, null, false) ?? attachNear(index, current, base.camera.zoom)) : null
+					const reached = g.kind === "arrow" || g.kind === "line" ? (pickTarget(index, message.target, null, false) ?? attachNear(index, current, base.camera.zoom)) : null
+					// not the shape it started on: an arrow from a shape to itself has no length
+					const to = reached === g.from ? null : reached
 					return { model: { ...base, gesture: { ...g, current, to: to === g.from ? null : to } }, events: presence }
 				}
 				case "Drawing":
@@ -1047,7 +1071,10 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					// as a new arrow's end: the shape under the pointer, or the one it stops just short of
 					const under = pickTarget(index, message.target, null, false)
 					const shape = under === null ? undefined : index.byId.get(under)
-					const onto = shape !== undefined && !isConnector(shape) && shape.kind !== "draw" && !isBoard(shape) ? shape.id : attachNear(index, p, base.camera.zoom)
+					const found = shape !== undefined && !isConnector(shape) && shape.kind !== "draw" && !isBoard(shape) ? shape.id : attachNear(index, p, base.camera.zoom)
+					// not the shape its other end is on: an arrow from a shape to itself has no length
+					const other = index.byId.get(g.id)?.[g.end === "from" ? "to" : "from"]?.shape ?? null
+					const onto = found === other ? null : found
 					return { model: { ...base, gesture: { ...g, current: whole(p), onto } }, events: presence }
 				}
 				case "Linking": {
@@ -1148,8 +1175,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					let shape: Shape
 					if (kind === "line" || kind === "arrow") {
 						if (!drag) return { model: done, events: [] }
-						const from = { x: g.start.x, y: g.start.y, ...(g.from !== null && { shape: g.from }) }
-						const to = { x: g.current.x, y: g.current.y, ...(g.to !== null && { shape: g.to }) }
+						const [from, to] = endsApart(index, { x: g.start.x, y: g.start.y, ...(g.from !== null && { shape: g.from }) }, { x: g.current.x, y: g.current.y, ...(g.to !== null && { shape: g.to }) })
 						shape = newShape(props, kind, id, boxFromPoints(g.start, g.current), { from, to, route: props.drawStyle?.route ?? "straight" })
 					} else if (kind === "image") {
 						const image = props.image

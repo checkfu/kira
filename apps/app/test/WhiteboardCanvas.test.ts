@@ -115,6 +115,22 @@ const board = (shapes: ReadonlyArray<Shape> = [], design = false) => {
 			...send({ _tag: "MovedPointer", x: to[0], y: to[1], target: null, pressed: true, ...keys }),
 			...send({ _tag: "ReleasedPointer", x: to[0], y: to[1], target: null, ...keys }),
 		],
+		/** a handle pressed and dragged, not yet let go */
+		hold: (handle: string, from: readonly [number, number], to: readonly [number, number]) => [
+			...send({
+				_tag: "PressedPointer",
+				x: from[0],
+				y: from[1],
+				button: 0,
+				clicks: 1,
+				target: null,
+				handle,
+				label: false,
+				...keys,
+			}),
+			...send({ _tag: "MovedPointer", x: to[0], y: to[1], target: null, pressed: true, ...keys }),
+		],
+		gesture: () => model.gesture._tag,
 		press: (key: string) => send({ _tag: "PressedKey", key, repeat: false, ...keys }),
 		/** the board's scene arrives while this page is at work: someone else changed it */
 		told: (shapes: ReadonlyArray<Shape>) => {
@@ -135,6 +151,16 @@ const board = (shapes: ReadonlyArray<Shape> = [], design = false) => {
 
 const placed = (shape: Shape | undefined) =>
 	shape === undefined ? null : [shape.kind, shape.x, shape.y, shape.w, shape.h]
+
+/** a connector's two ends: where each is, and the shape it is on */
+const ends = (arrow: Shape | undefined) => [
+	arrow?.from?.x,
+	arrow?.from?.y,
+	arrow?.from?.shape,
+	arrow?.to?.x,
+	arrow?.to?.y,
+	arrow?.to?.shape,
+]
 
 const box: Shape = {
 	id: "a",
@@ -252,6 +278,61 @@ describe("a whiteboard's canvas, drawn on", () => {
 		// one step back undoes one pull
 		made.undo()
 		assert.strictEqual(arrow()?.from?.shape, "a")
+	})
+
+	it("leaves an arrow as it was when Escape is pressed while its end is dragged", () => {
+		const made = board([box])
+		made.tool("arrow")
+		made.drag([400, 140], [600, 140])
+		made.tool("select")
+		const before = made.shapes().find((each) => each.kind === "arrow")
+		made.hold("end-from", [400, 140], [200, 140])
+		assert.strictEqual(made.gesture(), "Ending")
+		assert.deepStrictEqual(made.press("Escape"), [])
+		assert.strictEqual(made.gesture(), "Idle")
+		assert.deepStrictEqual(
+			made.shapes().find((each) => each.kind === "arrow"),
+			before,
+		)
+	})
+
+	it("keeps an arrow from folding onto one shape: an end let go inside the shape the other is on frees both", () => {
+		// drawn from the box (100, 100, 120 by 80) to the open, then its far end pulled back into the box
+		const made = board([box])
+		made.tool("arrow")
+		made.drag([160, 140], [400, 140], "a")
+		const arrow = () => made.shapes().find((each) => each.kind === "arrow")
+		assert.strictEqual(arrow()?.from?.shape, "a")
+		made.tool("select")
+		made.pull("end-to", [400, 140], [150, 130])
+		// the other end is let go where it was drawn, just off the box's side: a plain line, with a length
+		assert.deepStrictEqual(ends(arrow()), [226, 140, undefined, 150, 130, undefined])
+		// at the very middle of the box too, where an attached end left nothing to see
+		const middle = board([box])
+		middle.tool("arrow")
+		middle.drag([160, 140], [400, 140], "a")
+		middle.tool("select")
+		middle.pull("end-to", [400, 140], [160, 140])
+		assert.deepStrictEqual(ends(middle.shapes().find((each) => each.kind === "arrow")), [
+			226,
+			140,
+			undefined,
+			160,
+			140,
+			undefined,
+		])
+		// and one drawn inside a box, from it back into it: a plain arrow where it was drawn
+		const drawn = board([box])
+		drawn.tool("arrow")
+		drawn.drag([120, 120], [200, 160], "a")
+		assert.deepStrictEqual(ends(drawn.shapes().find((each) => each.kind === "arrow")), [
+			120,
+			120,
+			undefined,
+			200,
+			160,
+			undefined,
+		])
 	})
 
 	it("hears a tool's key on a page just opened, before the pointer has moved", () => {
