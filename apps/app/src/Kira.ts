@@ -111,6 +111,8 @@ export {
 	GroupLayers,
 	DesignsData,
 	ExportLayer,
+	CopyLayerPng,
+	PictureCopied,
 	PasteCanvas,
 	RestoreCanvas,
 } from "./kira/Designs.ts"

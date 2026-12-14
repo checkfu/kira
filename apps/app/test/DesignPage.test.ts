@@ -35,6 +35,7 @@ import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
+import { CopyLayerPng, ExportLayer } from "../src/kira/Designs.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // A design file's page and its sidebar on a real board: the canvas is the board's layers drawn
@@ -474,7 +475,7 @@ describe("a design file's page", () => {
 				lie: { width: 320, height: 200, turn: 0 },
 			})
 			yield* page.click(file)
-			for (const name of ["Save as PNG", "Save as SVG", "Save as HTML"]) {
+			for (const name of ["Save as PNG 1x", "Save as PNG 2x", "Save as SVG", "Save as HTML"]) {
 				yield* page.expect(HtmlLocator.role("menuitem", { name })).toExist()
 			}
 			yield* page
@@ -483,6 +484,81 @@ describe("a design file's page", () => {
 				)
 				.toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("saves a PNG at the layer's drawn size or at twice it, as picked", async () => {
+		const { layer } = seeded()
+		const asked: Array<{ as: string; scale: number | undefined }> = []
+		const saving = ExportLayer.toLayer(
+			Effect.succeed(({ as, scale }) =>
+				Effect.sync(() => {
+					asked.push({ as, scale })
+					return true
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 0, y: 0, width: 320, height: 200 },
+				lie: { width: 320, height: 200, turn: 0 },
+			})
+			const file = HtmlLocator.role("button", { name: "File" })
+			yield* page.click(file)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Save as PNG 1x" }))
+			yield* TestHost.settle
+			// the layer's own actions offer the same two
+			yield* page.click(HtmlLocator.role("button", { name: "Layer actions" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Save as PNG 2x" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, saving)), Effect.runPromise)
+		assert.deepStrictEqual(asked, [
+			{ as: "png", scale: 1 },
+			{ as: "png", scale: 2 },
+		])
+	})
+
+	it("copies the selected layer's picture as a PNG, and says so, or why the browser would not", async () => {
+		const { layer } = seeded()
+		const answers = ["copied", "refused"] as const
+		const asked: Array<{ html: string; width: number }> = []
+		const copying = CopyLayerPng.toLayer(
+			Effect.succeed(({ html, width }) =>
+				Effect.sync(() => {
+					asked.push({ html, width })
+					return answers[asked.length - 1] ?? "undrawn"
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			const actions = HtmlLocator.role("button", { name: "Layer actions" })
+			const copy = HtmlLocator.role("menuitem", { name: "Copy as PNG" })
+			yield* page.click(actions)
+			// not drawn yet: there is no size to draw it at
+			yield* page.expect(copy).toHaveAttribute("aria-disabled", "true")
+			yield* page.click(actions)
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 0, y: 0, width: 320, height: 200 },
+				lie: { width: 320, height: 200, turn: 0 },
+			})
+			yield* page.click(actions)
+			yield* page.click(copy)
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Copied as PNG")).toExist()
+			yield* page.click(actions)
+			yield* page.click(copy)
+			yield* TestHost.settle
+			yield* page
+				.expect(Locator.text("Couldn't copy: the browser didn't allow the clipboard"))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, copying)), Effect.runPromise)
+		assert.strictEqual(asked.length, 2)
+		assert.match(asked[0]?.html ?? "", /Hello there/u)
 	})
 
 	it("copies the selected layer as a React component from its actions", async () => {
