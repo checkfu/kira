@@ -39,6 +39,14 @@ const AllProjects = Html.component({
 		}),
 })
 
+/** A list row by its title. */
+const rowOf = (title: string) =>
+	Locator.make(`the row of ${title}`, (root) =>
+		Locator.elements(root).filter(
+			(node) => node.attrs?.["role"] === "row" && Locator.textOf(node).includes(title),
+		),
+	)
+
 /** every project the board holds: its name and its description */
 const made = (board: ReturnType<typeof world>["board"]) =>
 	board.projects
@@ -59,11 +67,130 @@ describe("the projects list", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(AllProjects, {})
 			yield* page.expect(Locator.text("Launch")).toExist()
-			for (const name of ["Name", "Health", "Target date", "Issues", "Status"]) {
+			for (const name of ["Name", "Issues", "Progress"]) {
 				yield* page.expect(Locator.text(name, { exact: true })).toExist()
 			}
 			yield* page.expect(HtmlLocator.role("gridcell", { name: "Issues: 2" })).toExist()
-			yield* page.expect(HtmlLocator.role("gridcell", { name: "Status: 50%" })).toExist()
+			yield* page.expect(HtmlLocator.role("gridcell", { name: "Progress: 50%" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+/** The quiet row of column names over the rows: the one that names the title's column "Name". */
+const headRow = Locator.make("the row of column names", (root) =>
+	Locator.elements(root).filter(
+		(node) =>
+			node.attrs?.["aria-hidden"] === "true" &&
+			(node.children ?? []).some((child) => Locator.textOf(child) === "Name"),
+	),
+)
+
+/** A node's children's widths, in order: each column slot sets its width in its style. */
+const slotWidths = (node: Locator.Node) =>
+	(node.children ?? []).flatMap((child) => {
+		const style = child.attrs?.["style"]
+		return style === undefined ? [] : [style]
+	})
+
+describe("the projects list's columns", () => {
+	// SEEN in a browser: "Health" and "Target date" headed empty space, and "Issues" and the next
+	// sat left of their values. The names are drawn in a smaller type, and a width in characters
+	// is measured in the element's own type, so every named column was narrower than its cells
+	it("puts each column's name over its column: the names and the rows take the same pixel widths", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch", target: 20_271_214 }, person(BEA, 2), "k1")
+			board.issues.file({ id: "a", title: "One", project: "p1" }, person(BEA, 3), "k2")
+			board.updates.post(
+				{ id: "u1", project: "p1", health: "at_risk", description: "Slipping" },
+				person(BEA, 4),
+				"k3",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllProjects, {})
+			yield* page.expect(Locator.text("Launch")).toExist()
+			const named = slotWidths(page.root.get(headRow))
+			const row = page.root.all(rowOf("Launch"))
+			// health, target date, issues, progress: each named, each sized
+			assert.strictEqual(named.length, 4)
+			assert.deepStrictEqual(
+				named.filter((width) => /\dch\b|\.8ch/.test(width)),
+				[],
+				"no column is sized in characters of its own type",
+			)
+			assert.strictEqual(row.length, 1)
+			assert.deepStrictEqual(row.flatMap(slotWidths), named)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// a project's status is the group it sits under; the column holds how far along its issues are
+	it("heads the percent column Progress, not Status", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllProjects, {})
+			yield* page.expect(Locator.text("Launch")).toExist()
+			yield* page
+				.expect(Locator.text("Progress", { exact: true }).pipe(Locator.inside(headRow)))
+				.toExist()
+			yield* page
+				.expect(Locator.text("Status", { exact: true }).pipe(Locator.inside(headRow)))
+				.toBeAbsent()
+			yield* page.expect(HtmlLocator.role("gridcell", { name: "Progress: 0%" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("leaves out Health and Target date while no listed project has one", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+			board.projects.create({ id: "p2", title: "Docs" }, person(BEA, 3), "k2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllProjects, {})
+			yield* page.expect(Locator.text("Launch")).toExist()
+			// the row of names is there, with the columns that are
+			yield* page
+				.expect(Locator.text("Issues", { exact: true }).pipe(Locator.inside(headRow)))
+				.toExist()
+			for (const name of ["Health", "Target date"]) {
+				yield* page
+					.expect(Locator.text(name, { exact: true }).pipe(Locator.inside(headRow)))
+					.toBeAbsent()
+			}
+			yield* page.expect(HtmlLocator.role("gridcell", { name: "Issues: 0" })).toHaveCount(2)
+			yield* page.expect(HtmlLocator.role("gridcell", { name: "Health: No updates" })).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("gridcell", { name: "Target date: No target" }))
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("shows Health and Target date for every row once one listed project has one", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch", target: 20_271_214 }, person(BEA, 2), "k1")
+			board.projects.create({ id: "p2", title: "Docs" }, person(BEA, 3), "k2")
+			board.updates.post(
+				{ id: "u1", project: "p1", health: "at_risk", description: "Slipping" },
+				person(BEA, 4),
+				"k3",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllProjects, {})
+			yield* page.expect(Locator.text("Launch")).toExist()
+			for (const name of ["Health", "Target date"]) {
+				yield* page
+					.expect(Locator.text(name, { exact: true }).pipe(Locator.inside(headRow)))
+					.toExist()
+			}
+			yield* page.expect(HtmlLocator.role("gridcell", { name: "Health: At risk" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("gridcell", { name: "Health: No updates" }))
+				.toHaveCount(1)
+			yield* page
+				.expect(HtmlLocator.role("gridcell", { name: "Target date: No target" }))
+				.toHaveCount(1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
