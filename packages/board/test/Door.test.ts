@@ -371,8 +371,9 @@ describe("the door", () => {
 			full?.activity.map((line) => [line.did, line.from, line.to]),
 			[
 				["created the project", null, null],
-				["set the start", null, "2027-04-01"],
+				// the day taken along moves first: the dates hold at every line
 				["set the target", "2027-03-01", "2027-04-01"],
+				["set the start", null, "2027-04-01"],
 				["renamed it", "Launch", "Liftoff"],
 			],
 		)
