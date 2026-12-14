@@ -56,7 +56,16 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 				? Effect.fail(
 						new CheckfuError({
 							status: 409,
-							message: '{"error":{"type":"conflict_error","code":"session_awaiting_action"}}',
+							// the host's envelope, as its API schema gives every error
+							message: JSON.stringify({
+								type: "error",
+								error: {
+									type: "conflict_error",
+									message: "The session is awaiting an action.",
+									code: "session_awaiting_action",
+								},
+								request_id: "req_1",
+							}),
 						}),
 					)
 				: Effect.sync(() => void sent.push(`${run}: ${text}`)),
