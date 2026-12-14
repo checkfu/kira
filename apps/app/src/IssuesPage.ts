@@ -1,10 +1,10 @@
 import { listToolbar } from "./ListToolbar.ts"
 import { LIST_ROW } from "./Density.ts"
 import { REFUSALS } from "@kira/board/Refused"
-import { Command, Component, Head, Router, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Schema } from "effect"
+import { Effect, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { IssueFilter } from "@kira/board/Issues"
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
@@ -134,6 +134,8 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	/** the picked labels, put on an issue that was filed without them; why not, or null */
 	LabelsPut: { key: Schema.String, reason: Schema.NullOr(Schema.String) },
 	FailedCreateIssue: { reason: Schema.String },
+	/** the rows just filed have stood out long enough: they look as the others do again */
+	FreshFaded: {},
 	RequestedEdit: { request: Schema.String, item: Schema.String, key: Schema.String, value: Value },
 	RequestedAction: { action: Schema.String, items: Schema.Array(Schema.String) },
 	ClosedPalette: {},
@@ -187,6 +189,19 @@ export const bulkRefusal = (outcomes: ReadonlyArray<Outcome>): string | null => 
 		? `${count} ${first}`
 		: `${count} The first: ${first}`
 }
+
+/** How long the row of an issue just filed stays tinted before it fades back, in milliseconds. */
+const FRESH_FOR = 5000
+
+/** While rows are marked as just filed: a few seconds after the newest, they are let go. */
+const freshFades = <M>(fresh: ReadonlyArray<string>, faded: () => M) =>
+	fresh.length === 0
+		? []
+		: [
+				Subscription.make("fresh", fresh.join(" "), () =>
+					Stream.fromEffect(Effect.sleep(`${FRESH_FOR} millis`)).pipe(Stream.map(faded)),
+				),
+			]
 
 const fileIssue = (draft: Writing) => {
 	return FileIssue.make({
@@ -344,7 +359,8 @@ const IssuesPageShown = Html.component({
 		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	message: IssuesPageMessage,
-	restore: (model) => ({ ...model, draft: draftAtRest(model.draft) }),
+	// a row filed before the page was left is not new when it comes back
+	restore: (model) => ({ ...model, draft: draftAtRest(model.draft), fresh: [] }),
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		// A page at a time, in the order the list shows them: more as the reader scrolls.
@@ -404,6 +420,8 @@ const IssuesPageShown = Html.component({
 		...($.props.over === undefined
 			? [pageKeys([{ key: "c", message: IssuesPageMessage.ChangedComposer({ open: true }) }])]
 			: []),
+		// the row just filed is tinted, then let go: the list fades it back
+		...freshFades($.model.fresh, () => IssuesPageMessage.FreshFaded()),
 	],
 	update: ($, message) => {
 		const inProject = projectOf($.props.project)
@@ -449,6 +467,7 @@ const IssuesPageShown = Html.component({
 			ChoseOrdering: ({ value }) => $.evolve({ ordering: orderingOf(value) ?? null }),
 			Went: () => $.model,
 			ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
+			FreshFaded: () => $.evolve({ fresh: [] }),
 			OpenedFilter: () => $.evolve({ filterMenu: { step: "fields", query: "" } }),
 			ClosedFilter: () => $.evolve({ filterMenu: null }),
 			TypedFilter: ({ query }) =>
