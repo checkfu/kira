@@ -21,7 +21,7 @@ import {
 	triggerWords,
 } from "../src/AutomationPage.ts"
 import { cronWords } from "../src/ScheduleWords.ts"
-import { hookAddress } from "../src/kira/Automations.ts"
+import { hookAddress, MakeAutomationHook } from "../src/kira/Automations.ts"
 import { AutomationsPage, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
 import { beganAt, COULD_NOT_REACH, NO_STEP_FAILED, STEP_FAILED } from "../src/RunSteps.ts"
 import { AutomationNewPage } from "../src/AutomationNewPage.ts"
@@ -2268,13 +2268,66 @@ describe("an automation's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.expect(HtmlLocator.role("heading", { name: "Webhook" })).toExist()
+			// one may be in use: asked first, saying what happens to it
 			yield* page.click(HtmlLocator.role("button", { name: "Make a new address" }))
+			yield* page.expect(ask).toHaveText(/keeps working for 10 minutes after the new one is made/u)
+			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 0)
+			yield* page.click(
+				Locator.inside(ask, HtmlLocator.role("button", { name: "Make a new address" })),
+			)
 			yield* page.expect(HtmlLocator.label("Webhook address")).toExist()
 			yield* page.expect(Locator.text("won't show it again")).toExist()
 			assert.strictEqual(board.automations.hookDigests("a1", 10).length, 1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	// SEEN: a second press cleared the address shown at once, its secret not yet copied and gone for good
+	it("asks before a new address takes the place of one shown, and a cancel keeps it as it is", async () => {
+		const { layer } = world(
+			(made) => {
+				made.bots.connect(BOT, "Claude", person(BEA, 2))
+				made.automations.create({ id: "a1", title: "Triage" }, person(BEA, 3), "a1")
+				const saved = made.automations.saveDraft(
+					"a1",
+					0,
+					{ ...morning, trigger: { kind: "webhook" } },
+					person(BEA, 4),
+					"d1",
+				)
+				made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			},
+			[],
+			undefined,
+			"https://kira-door-test.example.workers.dev",
+		)
+		// each address the board would give, in turn, so the one shown can be told from the next
+		const given = ["https://door.example/hook/first", "https://door.example/hook/second"]
+		const hooks = MakeAutomationHook.toLayer(
+			Effect.succeed(() => Effect.sync(() => given.shift() ?? null)),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const address = HtmlLocator.label("Webhook address")
+			const press = HtmlLocator.role("button", { name: "Make a new address" })
+			yield* page.click(press)
+			yield* page.click(Locator.inside(ask, press))
+			yield* page.expect(address).toHaveValue("https://door.example/hook/first")
+			// pressed again: the address shown stays until the question is answered
+			yield* page.click(press)
+			yield* page.expect(ask).toHaveText(/The address shown now won't be shown again/u)
+			yield* page.expect(address).toHaveValue("https://door.example/hook/first")
+			yield* page.click(Locator.inside(ask, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* page.expect(ask).toBeAbsent()
+			yield* page.expect(address).toHaveValue("https://door.example/hook/first")
+			// asked again, a yes makes another in its place
+			yield* page.click(press)
+			yield* page.click(Locator.inside(ask, press))
+			yield* page.expect(address).toHaveValue("https://door.example/hook/second")
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, hooks)), Effect.runPromise)
+	})
 })
+
+const ask = HtmlLocator.role("dialog", { name: "Make a new address?" })
 
 describe("an automation's words", () => {
 	it("says a schedule as a person would, and a cron it cannot say as it is", () => {
