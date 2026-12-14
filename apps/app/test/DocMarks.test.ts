@@ -194,7 +194,7 @@ const editsAt = (places: ReadonlyArray<number>, link: boolean): ReadonlyArray<Ed
 /** Each character of a line with its marks and link; a space's marks aside, which Markdown can't keep. */
 const characters = (content: ReadonlyArray<Inline>) =>
 	content.flatMap((inline) =>
-		[...inline.text].map((char) => ({
+		Array.from(inline.text).map((char) => ({
 			char,
 			marks: /\s/u.test(char) ? [] : [...(inline.marks ?? [])].toSorted(),
 			href: inline.href,
