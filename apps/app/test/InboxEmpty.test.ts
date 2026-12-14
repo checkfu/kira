@@ -1,0 +1,97 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { describe, it } from "vitest"
+import { InboxPage } from "../src/InboxPage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { withOutside } from "./outside.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// SEEN by a tester on live: the Inbox said "Nothing needs you" right under two approval cards
+// waiting for a yes. Something does need them: the empty words show only when the tab lists
+// nothing at all, no row and no card.
+
+const TheInbox = Html.component({
+	name: "TheInbox",
+	props: Schema.Struct({ shows: Schema.Literals(["all", "mentions"]) }),
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								InboxPage(h, { key: "inbox", props: { shows: h.props.shows, open: null } }),
+						}),
+				}),
+		}),
+})
+
+const MAX = `agent_${"d".repeat(32)}`
+const NOTHING = Locator.text("Nothing needs you")
+/** the list's own words for an empty inbox, said when the page passes none */
+const CAUGHT_UP = Locator.text("You're all caught up.")
+const CARDS = HtmlLocator.role("region", { name: "Waiting for a yes" })
+
+/** Bea's workspace with no notice; with `waiting`, a bot's command held for her yes. */
+const seeded = (waiting: boolean) =>
+	world((board) => {
+		if (!waiting) {
+			return
+		}
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 2), null)
+		board.approvals.ask(
+			{
+				id: "appr_1",
+				bot: MAX,
+				for: BEA,
+				day: new Date().toISOString().slice(0, 10),
+				why: "It archives an issue.",
+				held: { command: "IssueArchive", input: JSON.stringify({ issue: "KIR-1" }), key: "k1" },
+				shown: "IssueArchive\nissue: KIR-1",
+			},
+			Date.now(),
+		)
+	})
+
+describe("the inbox's empty words", () => {
+	it("are absent while an approval waits and no row is listed", async () => {
+		const { layer } = seeded(true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, { shows: "all" })
+			yield* page.expect(CARDS).toExist()
+			yield* page.expect(NOTHING).toBeAbsent()
+			yield* page.expect(CAUGHT_UP).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("show when no approval waits and no row is listed", async () => {
+		const { layer } = seeded(false)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, { shows: "all" })
+			yield* page.expect(NOTHING).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("show on Mentions with an approval waiting: that tab lists no cards", async () => {
+		const { layer } = seeded(true)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheInbox, { shows: "mentions" })
+			yield* page.expect(CARDS).toBeAbsent()
+			yield* page.expect(NOTHING).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})

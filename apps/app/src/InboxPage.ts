@@ -10,6 +10,7 @@ import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import {
 	actorsOf,
+	ApprovalsOf,
 	Bots,
 	BotNames,
 	Channels,
@@ -183,6 +184,8 @@ export const InboxPage = Html.component({
 		contacts: { query: Contacts, args: () => ({ take: CONTACTS_A_READ }) },
 		// a direct conversation is named by who else is in it, never by its stored title
 		channels: { query: Channels, args: () => ({}) },
+		// the cards above the list: while any waits, the inbox is not empty
+		approvals: { query: ApprovalsOf, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ last: { _tag: "None" as const } }),
@@ -228,6 +231,14 @@ export const InboxPage = Html.component({
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts)
 		const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null
+		// the one place the empty words are chosen: only when this tab lists no card either. All draws
+		// the cards above its list; before they are read, a card may yet come, so nothing is said.
+		const cardsAbove =
+			shows === "all" &&
+			(AsyncResult.isInitial(h.queries.approvals) ||
+				Option.getOrElse(AsyncResult.value(h.queries.approvals), () => []).some(
+					(approval) => approval.state === "asked",
+				))
 		const titled = (notice: InboxNotice): InboxNotice =>
 			notice.subjectType === "channel"
 				? {
@@ -273,6 +284,8 @@ export const InboxPage = Html.component({
 										...INBOX_SETUP,
 										items: shown.map((notice) => rowOf(titled(notice), prefix, actors, shows)),
 										current: h.props.open,
+										// with cards above, a list with no row says nothing: the cards are what needs you
+										...(cardsAbove ? { empty: "" } : {}),
 										// the shell's shared time; before its first reading the list goes without
 										...(now === null ? {} : { now: new Date(now).toISOString() }),
 										loading: inbox === undefined,
@@ -294,16 +307,18 @@ export const InboxPage = Html.component({
 										},
 										RequestedUndo: ({ id }) => InboxPageMessage.Undone({ item: id }),
 									}),
-									slots: {
-										// the same empty state every section shows: a drawing, what isn't here, what will be
-										empty: EmptyState(h, {
-											title: "Nothing needs you",
-											hint: "Mentions, assignments and replies on what you follow show here.",
-											art: "tray",
-											density: "comfortable",
-											placement: "page",
-										}),
-									},
+									slots: cardsAbove
+										? {}
+										: {
+												// the same empty state every section shows: a drawing, what isn't here, what will be
+												empty: EmptyState(h, {
+													title: "Nothing needs you",
+													hint: "Mentions, assignments and replies on what you follow show here.",
+													art: "tray",
+													density: "comfortable",
+													placement: "page",
+												}),
+											},
 								}),
 				),
 		)
