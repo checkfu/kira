@@ -1,9 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
-import {
-	type Chart as SavedChart,
-	type ChartAnswered,
-	Charts as SavedCharts,
-} from "@kira/board/Dashboards"
+import type { Chart as SavedChart, ChartAnswered } from "@kira/board/Dashboards"
+import { Charts as SavedCharts } from "@kira/board/Dashboards"
 import { Answer, LakeView, Question } from "@kira/board/Questions"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -126,10 +123,7 @@ const seenCharts = (
 	seen: string,
 	otherwise: ReadonlyArray<SavedChart>,
 ): ReadonlyArray<SavedChart> =>
-	Option.getOrElse(
-		Schema.decodeUnknownOption(Schema.fromJsonString(SavedCharts))(seen),
-		() => otherwise,
-	)
+	Option.getOrElse(Schema.decodeOption(Schema.fromJsonString(SavedCharts))(seen), () => otherwise)
 
 /** The chart being made or changed: its place, its words, its question, its answer. */
 const Editing = Schema.Struct({
