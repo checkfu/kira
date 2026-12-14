@@ -43,7 +43,10 @@ const TheTable = Html.component({
 								h.div.children(
 									// what listens to the workspace's pulse, as in the app
 									LiveIssues(h, { key: "live" }),
-									TablePage(h, { key: "page", props: { id: "t1", layout: null } }),
+									TablePage(h, {
+										key: "page",
+										props: { id: "t1", layout: null, site: "https://kira.test" },
+									}),
 								),
 						}),
 				}),
