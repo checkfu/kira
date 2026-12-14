@@ -17,9 +17,11 @@ import type { Actor } from "./Values.ts"
  * Every member reads and posts in every channel but a direct or a private one. A direct
  * conversation is a channel only its members read: people, fixed when one of them starts it, and
  * one for each set of people. A private channel is a named channel only its members read: its
- * maker is the first, and a member adds others or leaves. Whether a person may read a channel, or
- * anything said in it, is one rule: `readable` below, and every read of a channel or its messages
- * goes through it. A bot is never a member; one acting for a person reads what that person may.
+ * maker is the first, and a member adds others or leaves, each a line of the channel's history
+ * (field "members": who came in is its `now`, who went its `was`). Whether a person may read a
+ * channel, or anything said in it, is one rule: `readable` below, and every read of a channel or
+ * its messages goes through it. A bot is never a member; one acting for a person reads what that
+ * person may.
  * A channel has no owner. Any person who reads it may rename, describe, archive or
  * restore one, and history says who; a bot posts but never makes,
  * renames or archives a channel. A project's talk is its own thread, not a
@@ -603,27 +605,36 @@ export const makeChannels = (sql: Sql, records: Records) => {
 
 		/**
 		 * Adds a person in the workspace to a private channel: one already in it may. They read it
-		 * from now on, what was said before too. Who is in it is no record: no line of history.
+		 * from now on, what was said before too, so who added them and when is a line of its
+		 * history. One already in it is added again by nobody: no line.
 		 */
-		addMember: (id: string, person: string, actor: Actor): Channel => {
-			privateOf(id, actor)
-			const email = person.trim().toLowerCase()
-			if (!any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'active'", email)) {
-				throw refusal("NotFound", `${email} is not in the workspace.`)
-			}
-			sql.run("INSERT OR IGNORE INTO channel_members (channel, person) VALUES (?, ?)", id, email)
-			records.beat()
-			return existing(id)
-		},
+		addMember: (id: string, person: string, actor: Actor, key: string): Channel =>
+			existing(
+				records.once(key, () => {
+					privateOf(id, actor)
+					const email = person.trim().toLowerCase()
+					if (!any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'active'", email)) {
+						throw refusal("NotFound", `${email} is not in the workspace.`)
+					}
+					if (
+						any(sql, "SELECT 1 FROM channel_members WHERE channel = ? AND person = ?", id, email)
+					) {
+						return id
+					}
+					sql.run("INSERT INTO channel_members (channel, person) VALUES (?, ?)", id, email)
+					records.noted("channel", id, "members", null, email, actor, key)
+					return id
+				}),
+			),
 
 		/**
 		 * The person leaves a private channel: they read nothing of it from now on, and it tells
-		 * them nothing. The last one in it who can still sign in archives it instead, so no channel
-		 * is left that nobody can open: one removed from the workspace stays listed in it, and opens
-		 * nothing.
+		 * them nothing; a line of its history says they went. The last one in it who can still sign
+		 * in archives it instead, so no channel is left that nobody can open: one removed from the
+		 * workspace stays listed in it, and opens nothing.
 		 */
-		leave: (id: string, actor: Actor): void =>
-			sql.atomically(() => {
+		leave: (id: string, actor: Actor, key: string): void => {
+			records.once(key, () => {
 				privateOf(id, actor)
 				if (
 					!any(
@@ -641,8 +652,10 @@ export const makeChannels = (sql: Sql, records: Records) => {
 				}
 				sql.run("DELETE FROM channel_members WHERE channel = ? AND person = ?", id, actor.by)
 				sql.run("DELETE FROM channel_mutes WHERE channel = ? AND person = ?", id, actor.by)
-				records.beat()
-			}),
+				records.noted("channel", id, "members", actor.by, null, actor, key)
+				return id
+			})
+		},
 
 		/**
 		 * The channel threads a person follows (started, replied to or followed), latest talk

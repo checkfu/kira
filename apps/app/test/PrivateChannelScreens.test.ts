@@ -37,7 +37,7 @@ const seeded = () =>
 		}
 		board.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
 		board.channels.create({ id: OURS, title: "hiring" }, person(BEA, 2), "p1", "private")
-		board.channels.addMember(OURS, SAM, person(BEA, 2))
+		board.channels.addMember(OURS, SAM, person(BEA, 2), "add-sam")
 		board.channels.create({ id: THEIRS, title: "surprise-party" }, person(SAM, 2), "p2", "private")
 		board.messages.post(
 			{ id: "m1", homeType: "channel", home: THEIRS, body: "Bea must not read this" },

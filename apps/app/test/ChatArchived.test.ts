@@ -59,7 +59,7 @@ const seeded = () =>
 		board.channels.create({ id: "c2", title: "old-plans" }, person(BEA, 2), "c2")
 		board.channels.edit("c2", "archived", false, true, person(BEA, 3), "c2-away")
 		board.channels.create({ id: OURS, title: "hiring" }, person(BEA, 2), "p1", "private")
-		board.channels.addMember(OURS, SAM, person(BEA, 2))
+		board.channels.addMember(OURS, SAM, person(BEA, 2), "add-sam")
 		board.channels.edit(OURS, "archived", false, true, person(BEA, 3), "p1-away")
 		board.channels.create({ id: THEIRS, title: "surprise-party" }, person(SAM, 2), "p2", "private")
 		board.channels.edit(THEIRS, "archived", false, true, person(SAM, 3), "p2-away")

@@ -7,6 +7,7 @@ import type { Board } from "../src/Board.ts"
 import { makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
 import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS } from "../src/Handlers.ts"
+import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
@@ -60,7 +61,7 @@ const world = (kind: Kind) => {
 		board.channels.start({ id: "held", with: [BOB] }, person(ADA, 5), "h0")
 	} else {
 		board.channels.create({ id: "held", title: `${SECRET}-room` }, person(ADA, 5), "h0", "private")
-		board.channels.addMember("held", BOB, person(ADA, 5))
+		board.channels.addMember("held", BOB, person(ADA, 5), "h1")
 	}
 	board.messages.post(
 		{ id: "inside", homeType: "channel", home: "held", body: `${SECRET}: see /doc/plan` },
@@ -96,10 +97,10 @@ const mentionedIn = (board: Board, who: As) =>
 	})
 
 /** A private channel's leave, asked as the screen asks it: its refusal's tag and words, or "left". */
-const leave = (board: Board, id: string, who: string) =>
+const leave = (board: Board, id: string, who: string, key = `leave-${who}`) =>
 	Effect.gen(function* () {
 		const api = yield* clientOf(board)
-		const got = yield* Effect.result(api.ChannelLeave({ id }, as(who)))
+		const got = yield* Effect.result(api.ChannelLeave({ id, key }, as(who)))
 		return got._tag === "Success" ? "left" : `${got.failure.tag}: ${got.failure.message}`
 	})
 
@@ -145,7 +146,7 @@ describe("the last one who can open a private channel", () => {
 			assert.strictEqual(yield* leave(board, "held", ADA), `BadInput: ${LAST_ONE}`)
 			assert.isTrue(board.channels.mayRead("held", ADA))
 			// with someone else in it who can open it, they leave
-			board.channels.addMember("held", CY, person(ADA, 11))
+			board.channels.addMember("held", CY, person(ADA, 11), "add-cy")
 			assert.strictEqual(yield* leave(board, "held", ADA), "left")
 			assert.deepStrictEqual(board.channels.get("held")?.members, [BOB, CY])
 		}),
@@ -182,10 +183,64 @@ describe(`a doc's "Mentioned in" follows who is in a private channel`, () => {
 	it.effect("someone added sees the message; once they leave, they do not", () =>
 		Effect.gen(function* () {
 			const board = world("private")
-			board.channels.addMember("held", CY, person(BOB, 10))
+			board.channels.addMember("held", CY, person(BOB, 10), "add-cy")
 			assert.deepStrictEqual(yield* mentionedIn(board, as(CY)), ["open", "inside"])
 			assert.strictEqual(yield* leave(board, "held", CY), "left")
 			assert.deepStrictEqual(yield* mentionedIn(board, as(CY)), ["open"])
+		}),
+	)
+})
+
+/** A private channel's lines of who came in and who went, as its page asks for them: by, was, now. */
+const membersLines = (board: Board, id: string, who: As) =>
+	Effect.gen(function* () {
+		const api = yield* clientOf(board)
+		const { history } = yield* api.ChannelGet({ id }, who)
+		return history.flatMap((line) =>
+			line.field === "members" ? [{ by: line.by, was: line.was, now: line.now }] : [],
+		)
+	})
+
+describe("who is in a private channel is history", () => {
+	it.effect("a person added and a person leaving each write one line, once for each key", () =>
+		Effect.gen(function* () {
+			const board = world("private")
+			const api = yield* clientOf(board)
+			// Bob adds Cy; the same send again, a retry, adds nothing and writes nothing
+			for (let sent = 0; sent < 2; sent++) {
+				yield* api.ChannelMemberAdd({ id: "held", person: CY, key: "add-cy" }, as(BOB))
+			}
+			// then Cy leaves; the same send again does nothing, and is no refusal
+			assert.strictEqual(yield* leave(board, "held", CY, "cy-goes"), "left")
+			assert.strictEqual(yield* leave(board, "held", CY, "cy-goes"), "left")
+			assert.deepStrictEqual(yield* membersLines(board, "held", as(ADA)), [
+				// the world's own: Ada added Bob
+				{ by: ADA, was: null, now: BOB },
+				{ by: BOB, was: null, now: CY },
+				{ by: CY, was: CY, now: null },
+			])
+			// what history says can't be put back: a person added leaves by themselves
+			const [added] = board
+				.history("channel", "held")
+				.filter((line) => line.field === "members" && line.now === CY)
+			assert.isDefined(added)
+			const undone = (() => {
+				try {
+					board.undo(added?.seq ?? 0, person(BOB, 30), "u1")
+					return "undone"
+				} catch (error) {
+					return isRefused(error) ? error.tag : String(error)
+				}
+			})()
+			assert.strictEqual(undone, "CannotUndo")
+		}),
+	)
+
+	it.effect("the lines are the channel's: nobody outside it reads them", () =>
+		Effect.gen(function* () {
+			const board = world("private")
+			const got = yield* Effect.result(membersLines(board, "held", as(CY)))
+			assert.strictEqual(got._tag === "Failure" ? got.failure.tag : "read", "NotFound")
 		}),
 	)
 })

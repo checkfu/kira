@@ -485,6 +485,29 @@ export const makeRecords = (
 			record(key, typeOf(typeName), id, "created", null, shown, actor, null),
 
 		/**
+		 * Writes the line of a change a record holds beside its own row, such as who is in a
+		 * private channel: the caller has made the change in its own table, in this transaction.
+		 * No column of the record moves, and no undo puts it back: its field is none the type's
+		 * callers change, so an undo of it is refused as CannotUndo.
+		 */
+		noted: (
+			typeName: string,
+			id: string,
+			field: string,
+			was: Schema.Json,
+			now: Schema.Json,
+			actor: Actor,
+			key: string,
+		) => {
+			const type = typeOf(typeName)
+			if (field in type.fields || ["archived", "created", "purged"].includes(field)) {
+				throw new Error(`The ${field} of a ${type.name} is changed through edit, not noted.`)
+			}
+			existing(type, id)
+			record(key, type, id, field, was, now, actor, null)
+		},
+
+		/**
 		 * Changes one field. `was` is what the caller saw: if the field has
 		 * changed since, the edit is refused and nothing is overwritten.
 		 * Archiving is a change of the field `archived`, so it is undone the same way.

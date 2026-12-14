@@ -612,10 +612,12 @@ export const handlers = (
 			change("PrivateChannelCreate", headers, (actor) =>
 				board.channels.create(channel, actor, key, "private"),
 			),
-		ChannelMemberAdd: ({ id, person }, { headers }) =>
-			change("ChannelMemberAdd", headers, (actor) => board.channels.addMember(id, person, actor)),
-		ChannelLeave: ({ id }, { headers }) =>
-			change("ChannelLeave", headers, (actor) => board.channels.leave(id, actor)),
+		ChannelMemberAdd: ({ id, person, key }, { headers }) =>
+			change("ChannelMemberAdd", headers, (actor) =>
+				board.channels.addMember(id, person, actor, key),
+			),
+		ChannelLeave: ({ id, key }, { headers }) =>
+			change("ChannelLeave", headers, (actor) => board.channels.leave(id, actor, key)),
 		Connections: ({ owner }, { headers }) =>
 			read("Connections", headers, () => board.connections.list(owner)),
 		ConnectionGet: ({ id }, { headers }) =>

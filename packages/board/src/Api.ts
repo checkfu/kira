@@ -153,6 +153,13 @@ import { Backup } from "./Backup.ts"
  */
 
 const Key = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
+/**
+ * A key a command took after pages were already sending it: a page from before a deploy sends
+ * none, and its command runs as it did then, once for each send.
+ */
+const KeyTakenLater = Key.pipe(
+	Schema.withDecodingDefaultKey(Effect.sync(() => crypto.randomUUID())),
+)
 const Take = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))
 const page = <S extends Schema.Top>(entry: S) =>
 	Schema.Struct({ entries: Schema.Array(entry), cursor: Schema.NullOr(Schema.String) })
@@ -1110,14 +1117,14 @@ export class PrivateChannelCreate extends Rpc.make("PrivateChannelCreate", {
 
 /** Adds a person in the workspace to a private channel the caller is in. A person's alone. */
 export class ChannelMemberAdd extends Rpc.make("ChannelMemberAdd", {
-	payload: { id: Id, person: Schema.String },
+	payload: { id: Id, person: Schema.String, key: KeyTakenLater },
 	success: Channel,
 	error: Refused,
 }) {}
 
 /** The caller leaves a private channel: they read nothing of it from now on. A person's alone. */
 export class ChannelLeave extends Rpc.make("ChannelLeave", {
-	payload: { id: Id },
+	payload: { id: Id, key: KeyTakenLater },
 	success: Schema.Void,
 	error: Refused,
 }) {}
