@@ -24,6 +24,9 @@ import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/d
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { font, color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
+/** What a session on the agent service costs, said beside what it shares: no price, only whose keys. */
+const SPENDS = "Its model use is paid with this workspace's model keys."
+
 /** Said wherever something waits on the agents' host and its read failed: one is set up, and did not answer. */
 export const HOST_UNREACHED = "The agent service could not be reached"
 
@@ -582,7 +585,7 @@ export const StartSession = Html.component({
 				h.p.attrs({ role: "note", ...sx(styles.note, styles.shared) }).children(
 					onHost
 						? [
-								`Everyone in this workspace can read what you ask here and what the agent does. Only you can message it. ${SENT_TO_HOST}`,
+								`Everyone in this workspace can read what you ask here and what the agent does. Only you can message it. ${SENT_TO_HOST} ${SPENDS}`,
 								// a project with a repository or vaults: starting lets the session push there, with their secrets
 								...liveProjectsOf(h.queries.projects).flatMap((project) =>
 									project.id === h.props.project
