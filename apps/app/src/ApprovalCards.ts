@@ -388,7 +388,7 @@ export const ApprovalCards = Html.component({
 				: h.p.attrs(sx(styles.none)).children(h.props.whenNone)
 			: h.section
 					.attrs({
-						"aria-label": chat === undefined ? "Waiting for a yes" : "Waiting for your yes",
+						"aria-label": chat === undefined ? "Waiting for approval" : "Waiting for your approval",
 						...sx(styles.list),
 					})
 					.children(
