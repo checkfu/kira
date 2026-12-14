@@ -472,7 +472,7 @@ const After = Html.component({
 })
 
 /** A session of this person's on the host, in the project "p1" with a repository, over or not. */
-const earlier = (owner: string, over: boolean) =>
+const earlier = (owner: string, over: boolean, why: "timed_out" | "finished" = "timed_out") =>
 	world(
 		(board) => {
 			const bea = person(BEA, 2)
@@ -495,7 +495,7 @@ const earlier = (owner: string, over: boolean) =>
 			)
 			board.code.attach("code_one", "cf_1", person(owner, 4), "a1")
 			if (over) {
-				board.code.finished("code_one", 5, "timed_out")
+				board.code.finished("code_one", 5, why)
 			}
 		},
 		["sonnet", "opus"],
@@ -530,6 +530,19 @@ describe("Carrying a session on from Code's home", () => {
 		)
 		// which is how the new session's page finds the earlier one
 		assert.deepStrictEqual(carriedFrom(asked), { id: "code_one", title: "Fix the login bug" })
+	})
+
+	it("starts empty after one that finished: what comes next is its person's to say, not the same ask again", async () => {
+		const { layer } = earlier(BEA, true, "finished")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(After, {})
+			yield* page.expect(prompt).toHaveValue("")
+			yield* page.expect(prompt).toHaveAttribute("placeholder", "What should it do next?")
+			// it still says which one it carries on
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Fix the login bug" }))
+				.toHaveAttribute("href", codeSessionHref("code_one"))
+		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
 
 	it("says so for a session that is not the person's to carry on, or is still going, and starts from nothing", async () => {
