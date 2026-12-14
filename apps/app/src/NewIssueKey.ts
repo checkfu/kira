@@ -18,6 +18,8 @@ import {
 } from "./Kira.ts"
 import {
 	afterFiled,
+	labelsMissed,
+	putPickedLabels,
 	closedDraft,
 	DraftSchema,
 	NewIssueDialog,
@@ -43,7 +45,15 @@ const NewIssueKeyMessage = UiSchema.TaggedEnum({
 	Picked: { value: Schema.String },
 	Submitted: {},
 	ToggledMore: { on: Schema.Boolean },
-	Filed: { id: Schema.String, number: Schema.Int, title: Schema.String },
+	Filed: {
+		id: Schema.String,
+		number: Schema.Int,
+		title: Schema.String,
+		/** the labels the issue was answered with */
+		labels: Schema.Array(Schema.String),
+	},
+	/** the picked labels, put on an issue that was filed without them; why not, or null */
+	LabelsPut: { key: Schema.String, reason: Schema.NullOr(Schema.String) },
 	Refused: { reason: Schema.String },
 })
 
@@ -111,22 +121,46 @@ export const NewIssueKey = Html.component({
 									id: issue.id,
 									number: issue.number,
 									title: issue.title,
+									labels: issue.labels,
 								}),
 							onFailure: (failure) => NewIssueKeyMessage.Refused({ reason: failureText(failure) }),
 						}),
 					),
 				)
 			},
-			Filed: ({ id, number, title }) =>
-				$.evolve({ draft: afterFiled }).send(
+			Filed: ({ id, number, title, labels }) => {
+				const key = issueKey(prefixShown($.queries.me), { number })
+				const picked = $.model.draft._tag === "Saving" ? $.model.draft.labels : []
+				const filed = $.evolve({ draft: afterFiled }).send(
 					ToastProvider,
 					showToast({
 						id: `filed:${id}`,
-						title: `Filed ${issueKey(prefixShown($.queries.me), { number })}`,
+						title: `Filed ${key}`,
 						description: title,
 						variant: "success",
 					}),
-				),
+				)
+				// filed without the labels picked: they go on now, or it says so
+				return labelsMissed(picked, labels)
+					? filed.run(
+							putPickedLabels({ id, number, labels }, picked, (reason) =>
+								NewIssueKeyMessage.LabelsPut({ key, reason }),
+							),
+						)
+					: filed
+			},
+			LabelsPut: ({ key, reason }) =>
+				reason === null
+					? $.model
+					: $.send(
+							ToastProvider,
+							showToast({
+								id: `labels:${key}`,
+								title: `Filed ${key} without its labels`,
+								description: reason,
+								variant: "danger",
+							}),
+						),
 			Refused: ({ reason }) =>
 				$.evolve({
 					draft: (d) =>
