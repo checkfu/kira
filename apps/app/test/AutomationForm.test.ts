@@ -208,7 +208,34 @@ describe("an automation as a form", () => {
 	})
 })
 
+/** A turn to a schedule, by a person whose clock is in this zone. */
+const turn = (zone: string): FormEdit => ({
+	_tag: "SetTrigger",
+	field: "kind",
+	value: "schedule",
+	zone,
+})
+
 describe("filling in the form", () => {
+	it("puts a schedule first picked on its person's clock, and leaves one they set", () => {
+		const byHand = formFrom(held(0))
+		const picked = edited(
+			{ ...byHand, trigger: { ...byHand.trigger, kind: "manual" } },
+			turn("Asia/Tokyo"),
+		)
+		assert.deepStrictEqual(
+			[picked.trigger.kind, picked.trigger.timezone],
+			["schedule", "Asia/Tokyo"],
+		)
+		// already a schedule, or on a zone they wrote: left as it is
+		assert.strictEqual(edited(picked, turn("Europe/Paris")).trigger.timezone, "Asia/Tokyo")
+		const wrote = edited(
+			{ ...byHand, trigger: { ...byHand.trigger, kind: "manual", timezone: "Europe/Oslo" } },
+			turn("Asia/Tokyo"),
+		)
+		assert.strictEqual(wrote.trigger.timezone, "Europe/Oslo")
+	})
+
 	it("says to pick a bot when the form names none", () => {
 		assert.deepStrictEqual(definitionOf({ ...formFrom(held(0)), bot: "" }), {
 			step: null,

@@ -205,6 +205,18 @@ const conditionValue = <M>(
 		.on("input", ({ value }) => set(value))
 }
 
+/** The schedules a person picks by name; any other is a cron line they write. */
+const OFTEN: ReadonlyArray<readonly [string, string]> = [
+	["0 9 * * 1-5", "Every weekday at 9:00"],
+	["0 9 * * *", "Every day at 9:00"],
+	["0 9 * * 1", "Every Monday at 9:00"],
+	["0 * * * *", "Every hour"],
+	["*/15 * * * *", "Every 15 minutes"],
+]
+
+/** The time zone of the person at the screen. */
+const zoneHere = () => Intl.DateTimeFormat().resolvedOptions().timeZone
+
 const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> => {
 	const { trigger } = options_.form
 	const set = (field: Extract<FormEdit, { _tag: "SetTrigger" }>["field"], value: string) =>
@@ -214,8 +226,18 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 		h.div.attrs(sx(styles.row)).children(
 			Select(h, { style: styles.fit })
 				.attrs({ "aria-label": "What starts it" })
-				.on("change", ({ value }) => set("kind", value))
-				.children(options(h, TRIGGER_WORDS, trigger.kind)),
+				.on("change", ({ value }) =>
+					options_.edit({ _tag: "SetTrigger", field: "kind", value, zone: zoneHere() }),
+				)
+				.children(
+					options(
+						h,
+						// nothing delivers an email to an automation yet, so that start is not offered; a
+						// draft that already has it keeps it shown, and is told below
+						TRIGGER_WORDS.filter(([kind]) => kind !== "email" || trigger.kind === "email"),
+						trigger.kind,
+					),
+				),
 			trigger.kind === "event" && [
 				Select(h, { style: styles.fit })
 					.attrs({ "aria-label": "Which records" })
@@ -249,8 +271,28 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 		),
 		trigger.kind === "schedule" &&
 			h.div.attrs(sx(styles.row)).children(
+				// the usual ones picked by name; any other is written below, and this says so
 				h.label.attrs(sx(styles.label, styles.grow)).children(
-					"When, as a cron line",
+					"How often",
+					// named for itself: a label's name would run on into its options
+					Select(h)
+						.attrs({ "aria-label": "How often" })
+						.on("change", ({ value }) => set("cron", value === "" ? trigger.cron : value))
+						.children(
+							options(
+								h,
+								[
+									...OFTEN,
+									...(OFTEN.some(([cron]) => cron === trigger.cron.trim())
+										? []
+										: [["", "Another time, written as a cron line"] as const]),
+								],
+								OFTEN.some(([cron]) => cron === trigger.cron.trim()) ? trigger.cron.trim() : "",
+							),
+						),
+				),
+				h.label.attrs(sx(styles.label, styles.grow)).children(
+					"As a cron line",
 					Input(h)
 						.attrs({ value: trigger.cron, spellcheck: "false" })
 						.on("input", ({ value }) => set("cron", value)),
@@ -261,7 +303,9 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 						.attrs({ value: trigger.timezone, spellcheck: "false" })
 						.on("input", ({ value }) => set("timezone", value)),
 				),
-				h.p.attrs(sx(styles.note)).children(`Runs ${cronWords(trigger.cron)}.`),
+				h.p
+					.attrs(sx(styles.note))
+					.children(`Runs ${cronWords(trigger.cron)}, by the clock in ${trigger.timezone}.`),
 			),
 		trigger.kind === "event" &&
 			trigger.conditions.length > 0 &&
@@ -319,6 +363,12 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 			),
 		trigger.kind === "webhook" &&
 			h.p.attrs(sx(styles.note)).children("Its address is made once it's turned on."),
+		trigger.kind === "email" &&
+			h.p
+				.attrs({ role: "status", ...sx(styles.note) })
+				.children(
+					"Nothing delivers email to an automation yet, so this one would never start. Pick another start.",
+				),
 	)
 }
 

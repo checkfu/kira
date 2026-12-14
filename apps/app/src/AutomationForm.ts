@@ -422,6 +422,8 @@ export const FormEdit = Schema.Union([
 	Schema.TaggedStruct("SetTrigger", {
 		field: Schema.Literals(TRIGGER_FIELDS),
 		value: Schema.String,
+		/** with a turn to a schedule: the person's own time zone, for one that names none of theirs yet */
+		zone: Schema.optional(Schema.String),
 	}),
 	Schema.TaggedStruct("AddCondition", {}),
 	Schema.TaggedStruct("SetCondition", {
@@ -516,8 +518,18 @@ const setTrigger = (
 /** The form after one change. A change that names nothing there leaves it as it was. */
 export const edited = (form: Form, edit: FormEdit): Form => {
 	switch (edit._tag) {
-		case "SetTrigger":
-			return { ...form, trigger: setTrigger(form.trigger, edit.field, edit.value) }
+		case "SetTrigger": {
+			const trigger = setTrigger(form.trigger, edit.field, edit.value)
+			// a schedule first picked runs on its person's clock. SEEN: it started on UTC, so "every
+			// weekday at 9:00" was not their 9:00, and nothing on a first look said so
+			const theirs =
+				edit.field === "kind" &&
+				edit.value === "schedule" &&
+				form.trigger.kind !== "schedule" &&
+				edit.zone !== undefined &&
+				trigger.timezone === BLANK_TRIGGER.timezone
+			return { ...form, trigger: theirs ? { ...trigger, timezone: edit.zone } : trigger }
+		}
 		case "AddCondition":
 			return {
 				...form,
