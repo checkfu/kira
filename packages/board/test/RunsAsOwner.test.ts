@@ -313,6 +313,40 @@ describe("an automation acts and spends as one person: only they make it act or 
 			}),
 	)
 
+	// a coding session's question is answered by its person alone: it is in their inbox alone
+	it.effect(
+		"a held coding session start or word is in Ben's inbox, and his agent's, and not Cara's",
+		() =>
+			Effect.gen(function* () {
+				const board = world()
+				const ask = (command: string, n: number) =>
+					board.approvals.ask(
+						{
+							id: `ap_${n}`,
+							bot: BENS_APP,
+							for: BEN,
+							day: "1970-01-01",
+							why: "It needs a yes.",
+							held: { command, input: `{"n":${n}}`, key: `k${n}` },
+							shown: command,
+						},
+						30 + n,
+					)
+				ask("CodeStart", 1)
+				ask("CodeSay", 2)
+				// any member may answer another held command: it stays in every inbox
+				ask("IssueDelete", 3)
+				const api = yield* clientOf(board)
+				const inbox = (as: As) =>
+					Effect.map(api.Approvals(undefined, as), (open) => open.map((each) => each.command))
+				const all = ["CodeStart", "CodeSay", "IssueDelete"]
+				assert.deepStrictEqual(yield* inbox(AS(BEN)), all)
+				assert.deepStrictEqual(yield* inbox(AS(BEN, BENS_APP)), all)
+				assert.deepStrictEqual(yield* inbox(AS(CARA)), ["IssueDelete"])
+				assert.deepStrictEqual(yield* inbox(AS(CARA, CARAS_APP)), ["IssueDelete"])
+			}),
+	)
+
 	it.effect("everyone reads it and its runs", () =>
 		Effect.gen(function* () {
 			const board = world()
