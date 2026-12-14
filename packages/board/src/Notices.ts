@@ -90,6 +90,11 @@ export const InboxNotice = Schema.Struct({
 	 * page knows, which link to their own screens.
 	 */
 	path: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/**
+	 * The reason of the latest cause, the one `by` and `excerpt` are of: what its row says happened.
+	 * `reason` is the strongest, which the tabs and counts go by. Null from a server before it.
+	 */
+	latest: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type InboxNotice = typeof InboxNotice.Type
 
@@ -157,7 +162,8 @@ const CODE_BY = "code"
 /** What causes a session's own notice: how it came to stand. */
 const CODE_STANDS = "code_stands"
 const RANK = NoticeReason.literals
-const rankSql = `CASE c.reason ${RANK.map((reason, rank) => `WHEN '${reason}' THEN ${rank}`).join(" ")} END`
+const rankOf = (cause: string) =>
+	`CASE ${cause}.reason ${RANK.map((reason, rank) => `WHEN '${reason}' THEN ${rank}`).join(" ")} END`
 const MENTION = /@([^\s@]+@[^\s@]+\.[^\s@,;:!?)\]]+)/gu
 const EXCERPT = 140
 const INBOX_TAKE = 200
@@ -167,6 +173,7 @@ const InboxRow = Schema.Struct({
 	...InboxNotice.fields,
 	kind: Schema.String,
 	reason: Schema.Int,
+	latest: Schema.Int,
 })
 
 /** The person an actor is: a bot counts as the person it acts for. */
@@ -814,7 +821,7 @@ export const makeNotices = (sql: Sql) => {
 				InboxRow,
 				`SELECT 'notice' AS kind, n.id, n.subject_type AS subjectType, n.subject,
 					COALESCE(issues.title, projects.title, channels.title, docs.title, row_tables.title, error_groups.title, automations.title, told_by.name, told_sessions.title) AS title, issues.number AS number, n.state,
-					MIN(${rankSql}) AS reason, COUNT(*) AS count,
+					MIN(${rankOf("c")}) AS reason, ${rankOf("last")} AS latest, COUNT(*) AS count,
 					-- what an automation told them is by Automations, when it told them, in its own words
 					-- and what a bot said on its own is by the bot
 					CASE WHEN last.source_type = 'automation' THEN '${AUTOMATIONS_BY}' WHEN last.source_type IN ('bot_chat', 'bot_task') THEN n.subject WHEN last.source_type = '${CODE_STANDS}' THEN '${CODE_BY}' ELSE COALESCE(latest.on_behalf, latest.by) END AS by,
@@ -856,7 +863,12 @@ export const makeNotices = (sql: Sql) => {
 				LIMIT ${INBOX_TAKE}`,
 				person,
 				reader,
-			).map((row) => ({ ...row, kind: "notice" as const, reason: RANK[row.reason] ?? "reply" }))
+			).map((row) => ({
+				...row,
+				kind: "notice" as const,
+				reason: RANK[row.reason] ?? "reply",
+				latest: RANK[row.latest] ?? "reply",
+			}))
 			const unread = entries.filter((entry) => entry.state === "unread")
 			return {
 				entries,

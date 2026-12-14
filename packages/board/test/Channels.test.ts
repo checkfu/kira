@@ -134,6 +134,11 @@ describe("channels", () => {
 		// and the next reply tells both who are in the thread, but not its own writer
 		post("m5", "Thanks", ada(15), "m1")
 		assert.deepStrictEqual(heard(made, CAT), ["channel:general:mention"])
+		// what came last is Ada's reply: the row says that, and stays among Cat's mentions
+		assert.deepStrictEqual(
+			[made.notices.inbox(CAT).entries[0]?.latest, made.notices.inbox(CAT).unread.mention],
+			["reply", 1],
+		)
 		assert.strictEqual(made.notices.inbox(CAT).entries[0]?.count, 2)
 		// a channel is not followed whole
 		refused("BadInput", () => made.notices.follow("channel", "c1", true, bob()))
@@ -172,6 +177,13 @@ describe("channels", () => {
 		made.channels.mute("c1", false, ada(15))
 		post("m4", "Again", cat(16), "m1")
 		assert.deepStrictEqual(heard(made, ADA), ["channel:general:mention"])
+		// Cat replied in Ada's thread and named nobody: the row says Cat replied, and Bob's mention
+		// keeps it among her mentions
+		const [latest] = made.notices.inbox(ADA).entries
+		assert.deepStrictEqual(
+			[latest?.by, latest?.latest, made.notices.inbox(ADA).unread.mention],
+			[CAT, "reply", 1],
+		)
 		assert.strictEqual(made.notices.inbox(ADA).entries[0]?.count, 2)
 	})
 
