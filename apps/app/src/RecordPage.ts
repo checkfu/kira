@@ -1,9 +1,47 @@
+import { Effect, Schema } from "effect"
+import { Component, Mount } from "effect/ui"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+
+/**
+ * A doc or table just made waits for its name: its title takes the keyboard with the made-up name
+ * selected, so the first thing typed names it, and Enter goes on to a doc's text. Only when the keyboard is nowhere else: a field someone is
+ * already in keeps it.
+ */
+export const NameFirst = Mount.make(
+	"Record.NameFirst",
+	{ args: { unnamed: Schema.Boolean } },
+	(node: HTMLTextAreaElement, args) =>
+		Effect.sync(() => {
+			const active = node.ownerDocument.activeElement
+			const idle =
+				active === null ||
+				active === node.ownerDocument.body ||
+				!active.isConnected ||
+				active.tagName === "BUTTON"
+			if (args.unnamed && idle) {
+				node.focus({ preventScroll: true })
+				node.select()
+			}
+			// Enter ends the name and goes on to the text: the name is kept as the field is left,
+			// and a name has one line
+			node.addEventListener("keydown", (event) => {
+				if (event.key !== "Enter" || event.shiftKey || event.isComposing) {
+					return
+				}
+				event.preventDefault()
+				node.blur()
+				node
+					.closest("main")
+					?.querySelector<HTMLElement>("[data-editor]")
+					?.focus({ preventScroll: true })
+			})
+		}).pipe(Effect.as(Component.noop)),
+)
 import { text } from "./text.stylex.ts"
 
 // A record's page, shared by every record that has one (an issue, a project): what it holds in

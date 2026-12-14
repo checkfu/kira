@@ -13,15 +13,17 @@ import {
 	peopleOf,
 	readFailed,
 	refusedAs,
+	RenameTable,
 	RowsOf,
 	SetCells,
 	RereadRows,
 	StartRowsImport,
 	TableOf,
+	UNTITLED_TABLE,
 } from "./Kira.ts"
 import { isMember } from "./Members.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { record } from "./RecordPage.ts"
+import { NameFirst, record } from "./RecordPage.ts"
 import { AppRoute, docsHref, rowHref } from "./routes.ts"
 import { RecordBoard } from "./ui/uicontext/components/RecordBoard.ts"
 import type { BoardCard, BoardColumn } from "./ui/uicontext/components/RecordBoard.ts"
@@ -29,7 +31,7 @@ import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { DataGrid } from "./ui/uicontext/components/DataGrid.ts"
-import { Dialog } from "./ui/uicontext/components/Dialog.ts"
+import { Dialog, DialogBody } from "./ui/uicontext/components/Dialog.ts"
 import { pastedRows } from "./PastedRows.ts"
 import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -168,6 +170,10 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	Settled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	Overtaken: { request: Schema.String },
 	AskedRow: { title: Schema.optional(Schema.String) },
+	/** the table's name as it is being typed, and as it is left */
+	TypedTitle: { title: Schema.String },
+	ChangedTitle: { title: Schema.String },
+	Renamed: { reason: Schema.NullOr(Schema.String) },
 	MadeRow: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	AskedField: {},
 	ColumnAction: { key: Schema.String, action: Schema.String },
@@ -204,7 +210,7 @@ const styles = stylex.create({
 	grid: { flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 	foot: { display: "flex", alignItems: "center", flexWrap: "wrap", gap: space.sm },
 	retired: { color: color.muted, fontSize: font.sm },
-	form: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 320 },
+	form: { display: "flex", flexDirection: "column", gap: space.md },
 	label: { display: "flex", flexDirection: "column", gap: space.xs, fontSize: font.sm },
 })
 
@@ -311,6 +317,8 @@ export const TablePage = Html.component({
 		form: FieldForm,
 		error: Schema.NullOr(Schema.String),
 		paste: Paste,
+		/** the name typed and not yet kept by the board; null shows the table's own */
+		title: Schema.NullOr(Schema.String),
 	}),
 	message: TablePageMessage,
 	queries: {
@@ -326,6 +334,7 @@ export const TablePage = Html.component({
 		form: SHUT,
 		error: null,
 		paste: SHUT,
+		title: null,
 	}),
 	update: ($, message) => {
 		const table: DataTable | undefined = Option.getOrUndefined(AsyncResult.value($.queries.table))
@@ -555,6 +564,27 @@ export const TablePage = Html.component({
 									: $.model.paste,
 							error,
 						}),
+			TypedTitle: ({ title }) => $.evolve({ title }),
+			// the name is kept as the field is left: shown as typed until the board has it
+			ChangedTitle: ({ title }) => {
+				const to = title.trim()
+				if (table === undefined || to === "" || to === table.title) {
+					return $.evolve({ title: null })
+				}
+				return $.evolve({ title: to, error: null }).run(
+					RenameTable.make({ id: table.id, was: table.title, title: to }).pipe(
+						Command.match({
+							onSuccess: () => TablePageMessage.Renamed({ reason: null }),
+							onFailure: (failure) => TablePageMessage.Renamed({ reason: failureText(failure) }),
+						}),
+					),
+				)
+			},
+			Renamed: ({ reason }) =>
+				$.evolve({
+					title: null,
+					error: reason === null ? $.model.error : `The table's name was not kept: ${reason}`,
+				}),
 			AskedMore: () =>
 				Option.getOrUndefined(AsyncResult.value($.queries.rows))?.more._tag === "Available"
 					? $.set($.model).loadMore("rows")
@@ -601,7 +631,7 @@ export const TablePage = Html.component({
 		return Page(
 			h,
 			{
-				trail: [{ label: "Docs", href: docsHref() }, { label: table.title }],
+				trail: [{ label: "Docs", href: docsHref() }, { label: model.title ?? table.title }],
 				...(status === undefined
 					? {}
 					: {
@@ -620,6 +650,13 @@ export const TablePage = Html.component({
 						}),
 			},
 			h.div.attrs(sx(styles.body)).children(
+				// its name, written in place: a table just made waits for one
+				h.textarea
+					.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
+					.onMount(NameFirst({ unnamed: table.title === UNTITLED_TABLE && rows.length === 0 }))
+					.value(model.title ?? table.title)
+					.on("input", ({ value }) => TablePageMessage.TypedTitle({ title: value }))
+					.on("change", ({ value }) => TablePageMessage.ChangedTitle({ title: value })),
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				status !== undefined && layout === "board"
 					? RecordBoard(h, {
@@ -690,32 +727,37 @@ export const TablePage = Html.component({
 				open: written !== null,
 				onOpenChange: () => TablePageMessage.ClosedPaste(),
 				title: "Paste rows",
-				children: h.div.attrs(sx(styles.form)).children(
-					h.p
-						.attrs(sx(record.muted))
-						.children(
-							"Copy rows from a spreadsheet and paste them here. A first line with the fields' names says which column is which; without one, the columns go in the fields' order.",
-						),
-					Textarea(h)
-						.attrs({ "aria-label": "Rows", rows: "10", value: written ?? "" })
-						.on("input", ({ value }) => TablePageMessage.TypedPaste({ value })),
-					pasted !== null &&
+				onSubmit: TablePageMessage.SubmittedPaste(),
+				children: DialogBody(
+					h,
+					h.div.attrs(sx(styles.form)).children(
 						h.p
 							.attrs(sx(record.muted))
 							.children(
-								`${pasted.rows.length.toLocaleString("en")} ${pasted.rows.length === 1 ? "row" : "rows"} into ${pasted.columns.map((field) => field.name).join(", ") || "no fields"}${pasted.unknown.length === 0 ? "" : `; left out: ${pasted.unknown.join(", ")}`}.`,
+								"Copy rows from a spreadsheet and paste them here. A first line with the fields' names says which column is which; without one, the columns go in the fields' order.",
 							),
+						Textarea(h)
+							.attrs({ "aria-label": "Rows", rows: "10", value: written ?? "" })
+							.on("input", ({ value }) => TablePageMessage.TypedPaste({ value })),
+						pasted !== null &&
+							h.p
+								.attrs(sx(record.muted))
+								.children(
+									`${pasted.rows.length.toLocaleString("en")} ${pasted.rows.length === 1 ? "row" : "rows"} into ${pasted.columns.map((field) => field.name).join(", ") || "no fields"}${pasted.unknown.length === 0 ? "" : `; left out: ${pasted.unknown.join(", ")}`}.`,
+								),
+					),
 				),
 				footer: [
-					Button(h, {}).on("click", TablePageMessage.ClosedPaste()).children("Cancel"),
-					Button(h)
+					Button(h, { emphasis: "ghost" })
+						.on("click", TablePageMessage.ClosedPaste())
+						.children("Cancel"),
+					Button(h, { tone: "primary", type: "submit" })
 						.attrs({
 							disabled:
 								pasted === null || pasted.rows.length === 0 || model.paste._tag === "Sending"
 									? ""
 									: undefined,
 						})
-						.on("click", TablePageMessage.SubmittedPaste())
 						.children("Bring them in"),
 				],
 			}),
@@ -724,10 +766,11 @@ export const TablePage = Html.component({
 				open: form._tag !== "Shut",
 				onOpenChange: () => TablePageMessage.ClosedField(),
 				title: form._tag === "Adding" ? "Add a field" : "Rename field",
-				children: h.form
-					.attrs(sx(styles.form))
-					.on("submit", () => TablePageMessage.SubmittedField())
-					.children(
+				size: "sm",
+				onSubmit: TablePageMessage.SubmittedField(),
+				children: DialogBody(
+					h,
+					h.div.attrs(sx(styles.form)).children(
 						h.label.attrs(sx(styles.label)).children(
 							"Name",
 							Input(h)
@@ -772,11 +815,14 @@ export const TablePage = Html.component({
 									.on("input", ({ value }) => TablePageMessage.TypedChoices({ value })),
 							),
 					),
+				),
 				footer: [
-					Button(h, {}).on("click", TablePageMessage.ClosedField()).children("Cancel"),
-					Button(h)
-						.on("click", TablePageMessage.SubmittedField())
-						.children(form._tag === "Adding" ? "Add field" : "Rename"),
+					Button(h, { emphasis: "ghost" })
+						.on("click", TablePageMessage.ClosedField())
+						.children("Cancel"),
+					Button(h, { tone: "primary", type: "submit" }).children(
+						form._tag === "Adding" ? "Add field" : "Rename",
+					),
 				],
 			}),
 		)

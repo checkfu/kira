@@ -1099,6 +1099,8 @@ const styles = stylex.create({
 	sortMark: { flexShrink: 0, color: color.fg, fontSize: font.xs },
 	locked: { flexShrink: 0, color: color.faint, fontSize: font.xs },
 	frozenLead: { position: "sticky", insetInlineStart: 0, zIndex: 1 },
+	// the grid's root is its container: 100cqi is the width in view, whatever the columns add up to
+	emptyInView: { position: "sticky", insetInlineStart: 0, width: "100cqi", maxWidth: "100%" },
 	/** a frozen field: it sticks on a wide grid and scrolls with the rest on a phone */
 	frozenField: {
 		position: { default: "sticky", "@container (max-width: 559px)": "static" },
@@ -3244,12 +3246,15 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 									// the caller's own empty state, when it passes `slots.empty`, replaces this one
 									layout.order.length === 0 && h.div.attrs(sx(slot.box)).children(h.slots.empty),
 									layout.order.length === 0 &&
-										h.div.attrs(sx(slot.fallback)).children(EmptyState(
-											h,
-											props.empty?.hint === undefined
-												? { title: props.empty?.title ?? t(h, "table.noRows"), density: "compact" }
-												: { title: props.empty.title, hint: props.empty.hint, density: "compact" },
-										)),
+										h.div.attrs(sx(slot.fallback)).children(
+											// held to the part of the grid in view: columns wider than a phone scroll past it
+											h.div.attrs(sx(styles.emptyInView)).children(EmptyState(
+												h,
+												props.empty?.hint === undefined
+													? { title: props.empty?.title ?? t(h, "table.noRows"), density: "compact" }
+													: { title: props.empty.title, hint: props.empty.hint, density: "compact" },
+											)),
+										),
 									props.create !== undefined &&
 										props.readOnly === undefined &&
 										h.button
