@@ -18,7 +18,8 @@ const Stage = Html.component({
 	message: Asked,
 }).make({
 	init: () => ({ selected: "none" }),
-	update: ($, message) => Asked.match(message, { Selected: ({ step }) => $.evolve({ selected: () => step }) }),
+	update: ($, message) =>
+		Asked.match(message, { Selected: ({ step }) => $.evolve({ selected: () => step }) }),
 	view: (h, model) =>
 		LocaleProvider(h, {
 			props: { locale: "en" },
@@ -29,14 +30,33 @@ const Stage = Html.component({
 							id: "auto_1",
 							label: "Triage new issues",
 							steps: [
-								{ id: "s_trigger", kind: "trigger", number: "1", title: "Issue created", status: "ready" },
-								{ id: "s_label", kind: "action", number: "2", title: "Add a label", status: "ready" },
-								{ id: "s_assign", kind: "action", number: "3", title: "Assign to a bot", status: "attention" },
+								{
+									id: "s_trigger",
+									kind: "trigger",
+									number: "1",
+									title: "Issue created",
+									status: "ready",
+								},
+								{
+									id: "s_label",
+									kind: "action",
+									number: "2",
+									title: "Add a label",
+									status: "ready",
+								},
+								{
+									id: "s_assign",
+									kind: "action",
+									number: "3",
+									title: "Assign to a bot",
+									status: "attention",
+								},
 							],
 							selected: null,
 							can: ["add", "move", "remove", "duplicate", "disable"],
 						},
-						onEmit: (event) => (event._tag === "RequestedSelect" ? Asked.Selected({ step: event.step }) : undefined),
+						onEmit: (event) =>
+							event._tag === "RequestedSelect" ? Asked.Selected({ step: event.step }) : undefined,
 					}),
 					h.p.children(`selected: ${model.selected}`),
 				),
