@@ -189,6 +189,20 @@ const named = (call: ToolCall): ToolCall =>
 			}
 		: call
 
+/** How many of its person's messages a chat's feed has told of. */
+const heardOf = (events: ReadonlyArray<CodeEvent>) =>
+	events.filter((event) => event.type === "user.message").length
+
+/**
+ * Whether the bot is at work, as the page shows it: its feed's last turn goes on; or the board
+ * has it at work (`working`) and the feed has yet to tell of the message that set it to work: the
+ * chat's first, or the one this page sent last (`sentAfter`, how many the feed had told of then).
+ * Its answer is read from the feed, so the chat rests only once the feed has that turn whole.
+ */
+const atWork = (turns: ReadonlyArray<Turn>, working: boolean, sentAfter: number | null): boolean =>
+	isWorking(turns) ||
+	(working && (turns.length === 0 || (sentAfter !== null && turns.length <= sentAfter)))
+
 /** What the page says, once, while its chat's feed is broken and asked for less often. */
 export const CHAT_FEED_BROKEN =
 	"Can't hear this chat right now. Kira keeps trying, less often the longer it takes."
@@ -261,6 +275,12 @@ export const BotChatPage = Html.component({
 		/** the message being sent from the composer, which keeps it until this says it went */
 		send: Send,
 		latest: Schema.String,
+		/**
+		 * How many of its person's messages the feed had told of when this page last sent one, until
+		 * that send failed: the board has the bot at work at once, and the feed tells of the message
+		 * a little later.
+		 */
+		sentAfter: Schema.NullOr(Schema.Int),
 		/** the pictures picked in the composer, by its ids for them, until the message goes */
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
@@ -297,6 +317,7 @@ export const BotChatPage = Html.component({
 			error: null,
 			send: NOT_SENT,
 			latest: "",
+			sentAfter: null,
 			held: [],
 			browser: HIDDEN,
 		}),
@@ -353,6 +374,7 @@ export const BotChatPage = Html.component({
 								error: null,
 								send: { _tag: "Pending", request },
 								latest: (sends) => String(Number(sends || "0") + 1),
+								sentAfter: heardOf($.model.events),
 							}).run(
 								SendToBot.make({ id: $.props.id, text, files: pictures }).pipe(
 									Command.match({
@@ -367,6 +389,7 @@ export const BotChatPage = Html.component({
 					$.evolve({
 						send: sendEnded(request, error),
 						held: error === null ? [] : $.model.held,
+						sentAfter: error === null ? $.model.sentAfter : null,
 					}),
 				Attached: ({ ids, added }) =>
 					$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
@@ -375,6 +398,7 @@ export const BotChatPage = Html.component({
 					$.evolve({
 						error: null,
 						latest: (sends) => String(Number(sends || "0") + 1),
+						sentAfter: heardOf($.model.events),
 					}).run(SendToBot.make({ id: $.props.id, text, files: [] }).pipe(sent)),
 				RequestedStop: () =>
 					$.evolve({ error: null }).run(SendToBot.make({ id: $.props.id, text: null }).pipe(sent)),
@@ -431,7 +455,10 @@ export const BotChatPage = Html.component({
 			// once the bot has opened its browser, its person can watch it, and take over
 			const browsed = model.events.some((event) => event.tool === "browser")
 			// one state at a time: what the board holds, with the feed's word on whether it is at work
-			const life = chatLifeSeen(chatLifeOf(chat), isWorking(turns))
+			const life = chatLifeSeen(
+				chatLifeOf(chat),
+				atWork(turns, chatLifeOf(chat)._tag === "Working", model.sentAfter),
+			)
 			const starting = life._tag === "Starting"
 			const working = life._tag === "Working" || starting
 			const state = chatWord(life)

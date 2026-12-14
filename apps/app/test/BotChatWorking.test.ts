@@ -1,0 +1,140 @@
+import { makeBoard } from "@kira/board/Board"
+import type { CodeEvent } from "@kira/board/CodeFeed"
+import { person } from "@kira/board/Values"
+import { Effect } from "effect"
+import { Command } from "effect/ui"
+import { HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { describe, it } from "vitest"
+import { SendToBot } from "../src/bots/Chat.ts"
+import { BotChatPage } from "../src/bots/ChatPage.ts"
+import { Composer } from "../src/ui/uicontext/components/Composer.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { BEA } from "./world.ts"
+
+// What a bot's chat says of the bot while it works and once it rests: "ready for you" only once
+// the answer it speaks of is on the page.
+
+const MAX = `agent_${"d".repeat(32)}`
+const CHAT = `chat_${"1".repeat(32)}`
+const FEED = `bot-chat-feed:${JSON.stringify(CHAT)}`
+const ME = { email: BEA, name: "Bea", prefix: "KIR" }
+
+const at = (second: number) => `2026-01-01T00:00:${String(second).padStart(2, "0")}.000Z`
+
+const event = (
+	seq: number,
+	type: string,
+	second: number,
+	more: Partial<CodeEvent> = {},
+): CodeEvent => ({
+	seq,
+	id: `e${seq}`,
+	type,
+	at: at(second),
+	text: "",
+	tool: null,
+	toolId: null,
+	kind: null,
+	isError: false,
+	tokens: 0,
+	change: null,
+	...more,
+})
+
+const got = (e: CodeEvent) => ({ _tag: "GotEvent", event: e }) as const
+
+/** A chat that has its run, with its board to move it on as the server would. */
+const chatOf = () => {
+	const board = makeBoard(memory())
+	board.people.join(BEA, "Bea", person(BEA, 1))
+	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
+	board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+	board.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
+	board.hosted.attach(CHAT, "run_1", 6)
+	return board
+}
+
+describe('a chat\'s "ready for you"', () => {
+	const ready = Locator.text("ready for you")
+	const working = Locator.text("working")
+	const sent = Command.match({ onSuccess: () => "sent", onFailure: (_: string) => "failed" })
+
+	it("is not said while the board says the bot works and the feed hasn't heard the message yet", () => {
+		const board = chatOf()
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					// a chat just begun: the board says its bot is at work, and its feed has said nothing yet
+					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
+						.loaded("bots", board.hosted.of(BEA))
+						.loaded("shared", [])
+						.loaded("files", [])
+						.loaded("me", ME)
+						.expect(ready)
+						.toBeAbsent()
+						.expect(working)
+						.toExist()
+						// its first turn, whole: the answer is on the page, and then it is ready
+						.subscription(FEED, got(event(1, "user.message", 1, { text: "What is stuck?" })))
+						.subscription(FEED, got(event(2, "agent.message", 3, { text: "Nothing is stuck." })))
+						.subscription(FEED, got(event(3, "session.status_idle", 3, { text: "end_turn" })))
+						.loaded("files", [])
+						.expect(Locator.text("Nothing is stuck."))
+						.toExist()
+						.expect(ready)
+						.toExist()
+				}),
+			),
+		)
+	})
+
+	it("waits, after its person sends, for the answer to that message to be on the page", () => {
+		const board = chatOf()
+		board.hosted.stood(CHAT, "idle", 8)
+		const composer = CHAT
+		const asks = {
+			_tag: "Sent",
+			text: "And now?",
+			mode: null,
+			queued: false,
+			files: [],
+			request: "r1",
+		} as const
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
+						.loaded("bots", board.hosted.of(BEA))
+						.loaded("shared", [])
+						.loaded("files", [])
+						.loaded("me", ME)
+						.subscription(FEED, got(event(1, "user.message", 1, { text: "What is stuck?" })))
+						.subscription(FEED, got(event(2, "agent.message", 3, { text: "Nothing is stuck." })))
+						.subscription(FEED, got(event(3, "session.status_idle", 3, { text: "end_turn" })))
+						.loaded("files", [])
+						.expect(ready)
+						.toExist()
+						.childEmit(Composer, composer, asks)
+						.expectExact(SendToBot.make({ id: CHAT, text: "And now?", files: [] }).pipe(sent))
+						.resolve(SendToBot, undefined)
+					// the server has the bot at work at once; its feed tells of the new turn a little later
+					board.hosted.stood(CHAT, "working", 10)
+					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 11)))
+						.expect(ready)
+						.toBeAbsent()
+						.expect(working)
+						.toExist()
+						.subscription(FEED, got(event(4, "user.message", 20, { text: "And now?" })))
+						.subscription(FEED, got(event(5, "agent.message", 22, { text: "Still nothing." })))
+						.subscription(FEED, got(event(6, "session.status_idle", 22, { text: "end_turn" })))
+						.loaded("files", [])
+						.expect(Locator.text("Still nothing."))
+						.toExist()
+						.expect(ready)
+						.toExist()
+				}),
+			),
+		)
+	})
+})
