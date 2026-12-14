@@ -7,6 +7,7 @@ import { createAppTheme } from "./ui/uicontext/components/AppTheme.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { AppShell } from "./ui/uicontext/components/AppShell.ts"
 import { LocaleProvider } from "./ui/uicontext/components/Locale.ts"
+import { NoSuchPage } from "./NoSuchPage.ts"
 import { NowProvider } from "./Now.ts"
 import { SavedViewPage } from "./SavedViewPage.ts"
 import { TablePage } from "./TablePage.ts"
@@ -125,7 +126,6 @@ const styles = stylex.create({
 	railGap: { flexGrow: 1, display: { default: "block", [NARROW_SHELL]: "none" } },
 	// the shell's main region is the page's card already: this only fills it
 	main: { minWidth: 0, minHeight: 0, height: "100%", overflow: "hidden" },
-	notFound: { padding: space.lg, fontSize: font.base },
 })
 
 const homeIcon = <M>(h: Html.H<M>) =>
@@ -462,7 +462,7 @@ export const app = createApp({
 					props: { project: null, list: "all", layout: "list" },
 				})
 			case "NotFound":
-				return h.h1.attrs(sx(styles.notFound)).children("Page not found")
+				return NoSuchPage(h, { key: "no-such-page", props: {} })
 		}
 	},
 	shell: (h, { page, route }) => {

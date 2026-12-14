@@ -1,19 +1,13 @@
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ViewsOf } from "./Kira.ts"
+import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { viewsOf } from "./SavedViews.ts"
 import { IssuesPage } from "./IssuesPage.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
-import { sx } from "./ui/uicontext/components/Sx.ts"
-import { font, space } from "./ui/uicontext/components/tokens.stylex.ts"
-
-const styles = stylex.create({
-	notFound: { padding: space.lg, fontSize: font.base },
-})
 
 /**
  * A saved view's page, /view/:id: the list it is a view of, starting as it was saved. The
@@ -40,7 +34,7 @@ export const SavedViewPage = Html.component({
 			return AsyncResult.isFailure(h.queries.views)
 				? NotLoaded(h, { key: "not-loaded", props: { what: "this view", page: true } })
 				: AsyncResult.isSuccess(h.queries.views)
-					? h.h1.attrs(sx(styles.notFound)).children("Page not found")
+					? NoSuchPage(h, { key: "no-such-view", props: { what: "view" } })
 					: h.span.attrs({ hidden: "" })
 		}
 		const project = view.home === "all" || view.home === "mine" ? null : view.home
