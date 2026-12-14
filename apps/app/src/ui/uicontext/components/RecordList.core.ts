@@ -29,6 +29,15 @@ export const RecordListColumn = /* @__PURE__ */ Schema.Struct({
 	width: Schema.optional(Schema.Number),
 	/** a bordered chip as wide as this row's own value, set against the cells after it, so the title takes the rest of the row; the column no longer lines up from row to row */
 	own: Schema.optional(Schema.Boolean),
+	/**
+	 * on a phone, at the end of the row's second line, just before its people (the compact cells):
+	 * a date, which reads with whom the row is for. Elsewhere it stays in its place
+	 */
+	trail: Schema.optional(Schema.Boolean),
+	/** on a phone, left out of a row with a value in this other column: the filed day, where a due day shows */
+	narrowYieldsTo: Schema.optional(Schema.String),
+	/** a small mark from the kit's icons (icons/paths.ts) before the value: "calendar" tells a due day from another date */
+	glyph: Schema.optional(Schema.String),
 })
 export type RecordListColumn = typeof RecordListColumn.Type
 
