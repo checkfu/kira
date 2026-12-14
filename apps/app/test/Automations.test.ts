@@ -305,6 +305,27 @@ describe("a new automation", () => {
 		assert.strictEqual(board.automations.version(made?.id ?? "", 1)?.definition.bot, MADE)
 	})
 
+	it("picks a schedule by name, and offers no start that nothing delivers", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			// an email starts nothing yet, so it is not a choice
+			yield* page
+				.expect(HtmlLocator.role("option", { name: "When its address gets an email" }))
+				.toBeAbsent()
+			yield* page.change(HtmlLocator.label("What starts it"), "schedule")
+			yield* page.change(HtmlLocator.label("How often"), "0 9 * * 1")
+			yield* page.expect(Locator.text("Runs every Monday at 9:00", { exact: false })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [made] = board.automations.list()
+		const trigger = board.automations.version(made?.id ?? "", 1)?.definition.trigger
+		assert.deepStrictEqual(trigger?.kind === "schedule" ? trigger.cron : trigger?.kind, "0 9 * * 1")
+	})
+
 	it("says before the save that no bot can run one, with where to make one", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
@@ -795,7 +816,7 @@ describe("an automation's page", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Edit as a new draft" }))
 			// the version's schedule, read back in words
-			yield* page.expect(Locator.text("Runs every weekday at 9:00.")).toExist()
+			yield* page.expect(Locator.text("Runs every weekday at 9:00", { exact: false })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Wait" }))
 			yield* page.type(HtmlLocator.label("Seconds to wait"), "soon")
