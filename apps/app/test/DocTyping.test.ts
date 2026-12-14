@@ -181,7 +181,7 @@ describe("three words on a line marked one after another", () => {
 		const bold = toggleMark(typed, word(0, 9), "bold")
 		const italic = toggleMark(bold, word(9, 20), "italic")
 		const linked = setLink(italic, word(20, 28), "https://example.com")
-		const three = [
+		const three: ReadonlyArray<Inline> = [
 			{ text: "boldword", marks: ["bold"] },
 			{ text: " " },
 			{ text: "italicword", marks: ["italic"] },
