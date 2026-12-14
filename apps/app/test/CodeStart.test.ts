@@ -1,6 +1,6 @@
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { Command } from "effect/ui"
+import { Command, Component } from "effect/ui"
 import { Effect } from "effect"
 import { describe, it } from "vitest"
 import { StartCode } from "../src/Code.ts"
@@ -341,7 +341,7 @@ describe("words written while a session starts", () => {
 				.expectExact(
 					KeepDraft.make({ key: `${BEA}:code:code_1`, text: "cat e2" }).pipe(Command.as("carried")),
 				)
-				.resolve(KeepDraft, undefined)
+				.resolve(KeepDraft, Component.noop)
 				.emitted(StartSessionEvents.Started({ id: "code_1" }))
 		})
 	})
