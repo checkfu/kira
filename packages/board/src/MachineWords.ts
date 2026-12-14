@@ -104,9 +104,12 @@ export type SessionShown = typeof SessionShown.Type
 /**
  * A file whose name says it holds a secret. Of these not even how many lines changed is
  * said, a new one is never opened to count them, and its text is never read for anyone.
+ * Capital letters do not matter: `.ENV` is `.env`.
  */
 export const holdsSecret = (path: string): boolean =>
-	/(^|\/)(\.env[^/]*|[^/]*\.pem|[^/]*\.key|[^/]*\.p12|id_rsa[^/]*|id_ed25519[^/]*)$/u.test(path)
+	/(^|\/)(\.env[^/]*|\.dev\.vars[^/]*|\.npmrc|\.netrc|[^/]*\.pem|[^/]*\.key|[^/]*\.p12|[^/]*\.pfx|id_rsa[^/]*|id_dsa[^/]*|id_ecdsa[^/]*|id_ed25519[^/]*)$/iu.test(
+		path,
+	)
 
 /** The most of one file's two texts, before and after together, that a machine sends: in characters. */
 export const PATCH_MOST = 200 * 1024
