@@ -12,7 +12,6 @@ import { space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
 	actions: { display: "inline-flex", alignItems: "center", gap: space.sm, flexShrink: 0 },
-	banner: { alignItems: "center" },
 })
 
 /** What an archived record's page says: "This issue is archived." */
@@ -34,7 +33,8 @@ export const ArchivedBanner = <M>(
 ): View.Content<M> =>
 	InlineNotice(h, {
 		text: archivedWords(options.what),
-		style: styles.banner,
+		// SEEN across the apps: the sentence keeps one line and gives way with "…", Restore beside it
+		oneLine: true,
 		...(options.restore === undefined && options.more === undefined
 			? {}
 			: {

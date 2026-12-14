@@ -3,6 +3,7 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { iconStroke } from "./IconStroke.ts"
 import { type Style, sx } from "./Sx.ts"
+import "./Truncated.ts"
 import { color, font, space } from "./tokens.stylex.ts"
 
 // InlineNotice: one line under a form, a list or a button that says what just happened or what's
@@ -25,6 +26,9 @@ const styles = stylex.create({
 	danger: { color: color.danger },
 	text: { color: color.fg },
 	quiet: { color: color.muted },
+	// one line: the text gives way first, ending in "…", and the action stays right after it
+	oneLine: { alignItems: "center", minInlineSize: 0 },
+	cut: { minInlineSize: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 })
 
 type Tone = "neutral" | "info" | "success" | "warning" | "danger"
@@ -44,6 +48,8 @@ export interface InlineNoticeOptions<M> {
 	/** Something to do about it, after the text: a Retry button, a link. */
 	readonly action?: View.Content<M>
 	readonly size?: "sm" | "md"
+	/** Keep it to one line: text with no room ends in "…" (whole on hover), the action beside it. */
+	readonly oneLine?: boolean
 	/** An id, for the field whose `aria-describedby` points here. */
 	readonly id?: string
 	readonly style?: Style
@@ -56,7 +62,7 @@ export const InlineNotice = <M>(h: Html.H<M>, options: InlineNoticeOptions<M>): 
 		.attrs({
 			...(options.id === undefined ? {} : { id: options.id }),
 			role: tone === "danger" ? "alert" : "status",
-			...sx(styles.root, options.size === "sm" && styles.sm, styles[tone], options.style),
+			...sx(styles.root, options.size === "sm" && styles.sm, styles[tone], options.oneLine === true && styles.oneLine, options.style),
 		})
 		.children(
 			options.text === "" || tone === "neutral"
@@ -64,7 +70,7 @@ export const InlineNotice = <M>(h: Html.H<M>, options: InlineNoticeOptions<M>): 
 				: h.svg
 					.attrs({ width: "14", height: "14", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true", ...sx(styles.icon) })
 					.children(h.path.attrs({ d: paths[tone], stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", "stroke-linejoin": "round", ...sx(iconStroke.w150) })),
-			options.text === "" ? null : h.span.attrs({ dir: "auto", ...sx(tone === "neutral" ? styles.quiet : styles.text) }).children(options.text),
+			options.text === "" ? null : h.span.attrs({ dir: "auto", ...sx(tone === "neutral" ? styles.quiet : styles.text, options.oneLine === true && styles.cut) }).children(options.text),
 			options.text === "" || options.action === undefined ? null : options.action,
 		)
 }
