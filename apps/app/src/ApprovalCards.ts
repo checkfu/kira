@@ -101,9 +101,19 @@ const linesOf = (shown: string) => {
 	return { head, fields, said: blank < 0 ? "" : lines.slice(blank + 1).join("\n") }
 }
 
-/** A text's first line, as a sentence's end: "Fix the flaky test" from a prompt of several lines. */
-const firstLine = (text: string) =>
-	(text.split("\n").find((line) => line.trim() !== "") ?? "").trim().replace(/[.:;,]+$/u, "")
+/** How long a prompt's first line is quoted in a card's sentence before it is cut. */
+export const ASKED_QUOTE = 140
+
+/**
+ * What a session is asked, quoted in the card's sentence: its first line, as written, in curly
+ * quotes, cut with an ellipsis. Quoted, it reads as what the bot will tell the session, never as an
+ * instruction to the person reading the card. Empty when nothing was asked.
+ */
+export const askedQuote = (text: string) => {
+	const line = (text.split("\n").find((each) => each.trim() !== "") ?? "").trim()
+	const cut = line.length > ASKED_QUOTE ? `${line.slice(0, ASKED_QUOTE - 1).trimEnd()}…` : line
+	return cut === "" ? "" : `, asking it: \u201c${cut}\u201d`
+}
 
 const facts = (
 	...pairs: ReadonlyArray<readonly [string, string | undefined]>
@@ -171,18 +181,18 @@ export const saidOf = (approval: HeldCommand, who: string): Said => {
 			)
 		}
 		case "CodeStart": {
-			const asked = firstLine(said)
+			const asked = askedQuote(said)
 			const machine = fields.get("Machine")
 			const project = facts(["Project", fields.get("Project")], ["Issue", fields.get("Issue")])
 			if (machine !== undefined) {
-				return plain(`start a coding session on ${machine}${asked === "" ? "" : `: ${asked}`}.`, [
+				return plain(`start a coding session on ${machine}${asked}.`, [
 					...project,
 					...facts(["Tool", fields.get("Tool")]),
 				])
 			}
 			const model = fields.get("Model")
 			return plain(
-				`${HELD_WORDS.CodeStart.does}${asked === "" ? "" : `: ${asked}`}. It spends model time on this workspace's key.`,
+				`${HELD_WORDS.CodeStart.does}${asked}. It spends model time on this workspace's key.`,
 				[
 					...project,
 					...facts(
@@ -196,11 +206,8 @@ export const saidOf = (approval: HeldCommand, who: string): Said => {
 			)
 		}
 		case "CodeSay": {
-			const asked = firstLine(said)
-			return plain(
-				`${HELD_WORDS.CodeSay.does}${asked === "" ? "" : `: ${asked}`}`,
-				facts(["Session", fields.get("Session")]),
-			)
+			const asked = askedQuote(said)
+			return plain(`${HELD_WORDS.CodeSay.does}${asked}`, facts(["Session", fields.get("Session")]))
 		}
 		case "act_many": {
 			// each command of the batch heads its own block
@@ -222,6 +229,17 @@ export const saidOf = (approval: HeldCommand, who: string): Said => {
 				facts(["Step", fields.get("step")]),
 			)
 	}
+}
+
+/**
+ * What a card's Details holds below why it waits: the fields of what will run, word for word. The
+ * board heads them with the command's own name ("IssueFile"), which says nothing to a person and
+ * is left off. A batch's blocks keep theirs: its first line is not its own name but its first
+ * command's, and the names are what tell the blocks apart.
+ */
+export const detailsOf = (approval: HeldCommand) => {
+	const [first, ...rest] = approval.shown.split("\n")
+	return first === approval.command ? rest.join("\n") : approval.shown
 }
 
 /** Who asks: "Ada via Claude", or "Ada via a bot" when the app gave no name. */
@@ -395,7 +413,7 @@ export const ApprovalCards = Html.component({
 									],
 									warnings: said(approval).warnings,
 									// why it waits and what will run, word for word, for whoever checks it
-									details: `${approval.why}\n\n${approval.shown}`,
+									details: `${approval.why}\n\n${detailsOf(approval)}`,
 									digest: approval.id,
 									actor: { id: approval.bot, name: askerOf(approval, actors), kind: "agent" },
 									choices: CHOICES,

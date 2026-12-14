@@ -536,8 +536,8 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		gap: 10,
-		// a step under the rows' height, so a band reads as one of them
-		height: 40,
+		// a step under the rows' height (40 in the app), so a band reads as one of them
+		height: 36,
 		boxSizing: "border-box",
 		// a group's header is a filled band, inset like the rows under it
 		marginInline: { default: space.md, [NARROW]: space.xs },

@@ -35,8 +35,9 @@ const { t } = labels(approvalLabels)
 //
 // One card: a header (the tool's icon and the title, who asks under it), the arguments as a plain
 // key and value grid, and one footer with the answer. The dismissing choice is outlined, others soft; only
-// the main one is solid. While the card has focus, Escape picks the dismissing choice and ⌘↵ (Ctrl+↵)
-// the main one, as the keycaps inside the buttons say. In a list, only the card with focus shows them.
+// the main one is solid. While focus is inside the card, ⌘↵ (Ctrl+↵) picks the main one, as its keycap
+// says; in a list, only the card with focus shows it. No key denies: Escape, what everyone presses to
+// close a menu or a dialog, only shuts an open Details.
 
 export {
 	ApprovalChoice,
@@ -253,24 +254,24 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 		const mac = h.props.mac ?? true
 		const modEnter = mac ? "Meta+Enter" : "Control+Enter"
 		const answered = answeredLabel(h.props)
-		const shortcutOf = (c: ApprovalChoice) => (c.id === primary?.id ? "mod+enter" : c.id === dismiss?.id ? "esc" : null)
-		const keyshortcuts = [dismiss !== undefined ? "Escape" : null, primary !== undefined ? modEnter : null].filter((k) => k !== null).join(" ")
+		const shortcutOf = (c: ApprovalChoice) => (c.id === primary?.id ? "mod+enter" : null)
+		const detailsOpen = model.details === "Open"
 		return h.section
 			.attrs({
 				"aria-label": t(h, "approval.approvalTitle", { title }),
 				tabindex: showButtons ? "-1" : undefined,
-				"aria-keyshortcuts": showButtons && keyshortcuts !== "" ? keyshortcuts : undefined,
+				"aria-keyshortcuts": showButtons && primary !== undefined ? modEnter : undefined,
 				...sx(styles.card, pending && styles.pending, stylex.defaultMarker()),
 			})
 			.on(
 				"keydown",
 				({ key, meta, ctrl, composing }) =>
-					!showButtons || composing
+					composing
 						? undefined
-						: key === "Escape" && dismiss !== undefined
-							? ApprovalMessage.PressedShortcut({ key: "escape" })
-							: key === "Enter" && (meta || ctrl) && primary !== undefined
-								? ApprovalMessage.PressedShortcut({ key: "mod+enter" })
+						: key === "Escape" && detailsOpen
+							? ApprovalMessage.PressedEscape()
+							: key === "Enter" && (meta || ctrl) && showButtons && primary !== undefined
+								? ApprovalMessage.PressedApprove()
 								: undefined,
 				{ preventDefault: true },
 			)
@@ -307,9 +308,12 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 					),
 				h.props.details !== undefined &&
 					h.details
-						.attrs(sx(styles.details))
+						.attrs({ open: detailsOpen ? "" : undefined, ...sx(styles.details) })
 						.children(
-							h.summary.attrs(sx(styles.detailsSummary)).children(t(h, "approval.details")),
+							h.summary
+								.attrs(sx(styles.detailsSummary))
+								.on("click", ApprovalMessage.ClickedDetails(), { preventDefault: true })
+								.children(t(h, "approval.details")),
 							h.pre.attrs({ dir: "auto", ...sx(styles.code) }).children(h.props.details),
 						),
 				h.div.attrs({ role: "status", ...sx(styles.footer) }).children(
@@ -334,7 +338,7 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 									.key(c.id)
 									.attrs({
 										type: "button",
-										"aria-keyshortcuts": shortcut === null ? undefined : shortcut === "esc" ? "Escape" : modEnter,
+										"aria-keyshortcuts": shortcut === null ? undefined : modEnter,
 										...sx(
 											...buttonStyle({
 												size: "sm",
