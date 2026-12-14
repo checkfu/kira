@@ -2600,3 +2600,32 @@ describe("leaving a draft that isn't saved", () => {
 		assert.strictEqual(board.automations.get("a1")?.latest, 1)
 	})
 })
+
+describe("a draft turned to text", () => {
+	it("takes the caret on a new automation", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Edit as text" }))
+			yield* page.expect(HtmlLocator.label("First draft")).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("takes the caret on an automation's page, from the builder or as it opens", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const text = HtmlLocator.label("Draft from version 1")
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Edit as a new draft" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Edit as text" }))
+			yield* page.expect(text).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

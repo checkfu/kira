@@ -1,6 +1,6 @@
 import { person } from "@kira/board/Values"
 import { Effect, Option, Schema } from "effect"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -650,6 +650,7 @@ describe("what the page is doing with its bot", () => {
 		}
 		scene((s) => {
 			s.click(button("Change"))
+				.resolve(HtmlCommand.Focus, { found: true })
 				.expect(field)
 				.toHaveValue("Keep the board tidy.")
 				.type(field, "Close what is done.")
@@ -661,6 +662,7 @@ describe("what the page is doing with its bot", () => {
 				.expect(Locator.text("Keep the board tidy."))
 				.toExist()
 				.click(button("Change"))
+				.resolve(HtmlCommand.Focus, { found: true })
 				.type(field, " Close what is done. ")
 				.click(button("Save"))
 				.expectExact(
@@ -677,6 +679,7 @@ describe("what the page is doing with its bot", () => {
 	it("keeps an unsaved change open under the question about removing it", () => {
 		scene((s) => {
 			s.click(button("Change"))
+				.resolve(HtmlCommand.Focus, { found: true })
 				.type(field, "Close what is done.")
 				.click(button("Remove"))
 				.expect(question)
