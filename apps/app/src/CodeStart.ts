@@ -24,8 +24,8 @@ import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/d
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { font, color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
-/** What a session on the agent service costs, said beside what it shares: no price, only whose keys. */
-const SPENDS = "Its model use is paid with this workspace's model keys."
+/** What a session on the agent service costs, said beside what it shares: no price, only whose key. */
+const SPENDS = "Each session spends model time on this workspace's key."
 
 /** Said wherever something waits on the agents' host and its read failed: one is set up, and did not answer. */
 export const HOST_UNREACHED = "The agent service could not be reached"
