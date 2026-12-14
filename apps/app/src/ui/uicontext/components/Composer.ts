@@ -1,8 +1,8 @@
-import { Component, Mount, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Mount, Subscription, UiSchema } from "effect/ui"
 import { canDictate, hear, saidAfter, withSaid } from "./Dictation.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Queue, Schema, Stream } from "effect"
+import { Effect, Layer, Option, Queue, Schema, Stream } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { Actor } from "./domain/Actor.ts"
 import { Outcome, refusalOf } from "./domain/Outcome.ts"
@@ -26,7 +26,9 @@ import { type Received, ReceiveFiles } from "./upload/Receive.ts"
 //
 // In a chat, "#" offers the channels in `channels` and ":" offers emoji by name (":tada" → 🎉), Up in
 // an empty field asks to edit the person's last message (`RequestedEditLast`), and `Drafted` reports
-// the text as it changes, so the app can keep a draft per channel and hand it back as `initialDraft`.
+// the text as it changes. With `draftKey` the composer keeps the draft itself, in the tab's session
+// storage under that key: it comes back when a composer with the key is drawn again (a reload, the
+// channel opened again) and is let go of once the message is sent.
 // In a thread, `broadcast` adds a checkbox that sends the reply to the channel too.
 
 /** A file the person attached: plain facts about it, and a preview URL for an image. */
@@ -58,6 +60,10 @@ export const ComposerCommand = Schema.Struct({
 export type ComposerCommand = typeof ComposerCommand.Type
 
 const ComposerMessage = UiSchema.TaggedEnum({
+	/** the draft kept under `draftKey`, read as the composer is drawn ("" for none) */
+	RestoredDraft: { text: Schema.String },
+	/** `draftKey` changed (the person became known): read the draft kept under the new one */
+	ChangedDraftKey: {},
 	ChangedDraft: { text: Schema.String, caret: Schema.optional(Schema.NullOr(Schema.Number)) },
 	MovedCaret: { caret: Schema.NullOr(Schema.Number) },
 	ChangedMode: { mode: Schema.String },
@@ -120,6 +126,60 @@ export const ComposerEvents = UiSchema.TaggedEnum({
 	/** the text changed, by typing, a pick or a send that emptied it: keep it as the draft */
 	Drafted: { text: Schema.String },
 })
+
+// The draft a composer with `draftKey` keeps: in the tab's session storage, so a reload brings it
+// back and closing the tab lets it go. A browser that refuses storage (private mode, quota) just
+// doesn't keep it. Both are Commands, so a test can answer them.
+
+/** What a kept draft is stored as: its words, read back through this schema or not at all. */
+const KeptDraft = /* @__PURE__ */ Schema.Struct({ text: Schema.String })
+const decodeKeptDraft = /* @__PURE__ */ Schema.decodeUnknownOption(Schema.fromJsonString(KeptDraft))
+const encodeKeptDraft = /* @__PURE__ */ Schema.encodeSync(Schema.fromJsonString(KeptDraft))
+const storedAt = (key: string) => `composer-draft:${key}`
+
+/** How long the words rest before they are kept: one write when the typing pauses, not one a letter. */
+const KEEP_AFTER = "300 millis"
+
+class ReadDraft extends Command.Service<ReadDraft>()("uicontext/Composer/ReadDraft", {
+	args: { key: Schema.String },
+	success: ComposerMessage,
+}) {
+	static readonly layer = this.toLayer(({ key }) =>
+		Effect.sync(() => {
+			try {
+				const stored = sessionStorage.getItem(storedAt(key))
+				return ComposerMessage.RestoredDraft({
+					text: stored === null ? "" : Option.match(decodeKeptDraft(stored), { onNone: () => "", onSome: (draft) => draft.text }),
+				})
+			} catch {
+				return ComposerMessage.RestoredDraft({ text: "" })
+			}
+		}),
+	)
+}
+
+/** Keeps the words once they rest; no words lets go of the draft at once (a send emptied the field). */
+class KeepDraft extends Command.Service<KeepDraft>()("uicontext/Composer/KeepDraft", {
+	args: { key: Schema.String, text: Schema.String },
+	// the latest words replace the ones still waiting
+	mode: "switch",
+}) {
+	static readonly layer = this.toLayer(({ key, text }) => {
+		const write = Effect.sync(() => {
+			try {
+				if (text.trim() === "") sessionStorage.removeItem(storedAt(key))
+				else sessionStorage.setItem(storedAt(key), encodeKeptDraft({ text }))
+			} catch {
+				// nothing to keep it in
+			}
+		})
+		return text.trim() === "" ? write : Effect.andThen(Effect.sleep(KEEP_AFTER), write)
+	})
+}
+
+/** The keeping of the words, for a composer with a `draftKey`. */
+const kept = (props: { readonly draftKey?: string | undefined }, text: string) =>
+	props.draftKey === undefined ? [] : [KeepDraft.make({ key: props.draftKey, text })]
 
 const narrow = "@container composer (max-width: 420px)"
 const mirrorText = {
@@ -700,7 +760,7 @@ const ComposerAgent = Agent.contract<ComposerModel, ComposerProps, typeof Compos
 	},
 })
 
-export const Composer = Html.component({
+const ComposerShown = Html.component({
 	name: "Composer",
 	props: Schema.Struct({
 		/** the id agents see this composer by; derived from `label` when left out */
@@ -738,6 +798,12 @@ export const Composer = Html.component({
 		emoji: Schema.optional(Schema.Boolean),
 		/** the text the field starts with: the draft the app kept from `Drafted` (read once, as it mounts) */
 		initialDraft: Schema.optional(Schema.String),
+		/**
+		 * where the composer keeps its own draft in the tab's session: the same key brings it back on the
+		 * next mount. Name the place and the person ("ada@acme.com:channel:c1"), so no draft is shown in
+		 * another place or to another person. `initialDraft`, when given, comes first.
+		 */
+		draftKey: Schema.optional(Schema.String),
 		/** in a thread: the label of a checkbox that sends the reply to the channel too, "Also send to #general" */
 		broadcast: Schema.optional(Schema.String),
 		/** show the keyboard hints beside the send button (on by default where there's room) */
@@ -773,14 +839,22 @@ export const Composer = Html.component({
 		submission: props.outcome === undefined ? undefined : initializeSubmission(),
 	}),
 }).make({
-	init: ($) => ({
-		draft: $.props.initialDraft ?? "",
-		caret: null,
-		mode: $.props.modes?.[0]?.id ?? null,
-		files: [],
-		mention: 0,
-		submission: $.props.outcome === undefined ? undefined : initializeSubmission(),
-	}),
+	init: ($) => {
+		const model = {
+			draft: $.props.initialDraft ?? "",
+			caret: null,
+			mode: $.props.modes?.[0]?.id ?? null,
+			files: [],
+			mention: 0,
+			submission: $.props.outcome === undefined ? undefined : initializeSubmission(),
+		}
+		// the words the app gave come first; otherwise the draft kept here, if any
+		return $.props.draftKey === undefined || $.props.initialDraft !== undefined
+			? model
+			: $.set(model).run(ReadDraft.make({ key: $.props.draftKey }))
+	},
+	onPropsChange: (props, previous) =>
+		props.draftKey !== previous.draftKey && props.draftKey !== undefined ? ComposerMessage.ChangedDraftKey() : undefined,
 	subscriptions: ($) => {
 		const outcome = $.props.outcome
 		return [
@@ -801,9 +875,14 @@ export const Composer = Html.component({
 		]
 	},
 	update: {
+		// a kept draft fills only a field nothing was typed in yet
+		RestoredDraft: ($, { text }) =>
+			text === "" || $.model.draft !== "" || isSending($.model) ? $.model : $.evolve({ draft: text, caret: null }),
+		ChangedDraftKey: ($) =>
+			$.props.draftKey === undefined || $.model.draft !== "" ? $.model : $.run(ReadDraft.make({ key: $.props.draftKey })),
 		// typing ends dictation: the person has taken the field back
 		ChangedDraft: ($, { text, caret }) =>
-			isSending($.model) ? $.model : $.evolve({ draft: text, caret: caret ?? null, mention: 0, hearing: undefined }).emit(ComposerEvents.Drafted({ text })),
+			isSending($.model) ? $.model : $.evolve({ draft: text, caret: caret ?? null, mention: 0, hearing: undefined }).emit(ComposerEvents.Drafted({ text })).run(...kept($.props, text)),
 		ClickedDictate: ($) => {
 			if (isSending($.model) || $.props.dictation !== true) return $.model
 			if ($.model.hearing?._tag === "On") return $.evolve({ hearing: undefined })
@@ -818,6 +897,7 @@ export const Composer = Html.component({
 			const draft = withSaid(hearing.before, text, hearing.after)
 			return $.evolve({ draft, caret: null, mention: 0, hearing: { ...hearing, before } })
 				.emit(ComposerEvents.Drafted({ text: draft }))
+				.run(...kept($.props, draft))
 		},
 		EndedDictation: ($, { why }) =>
 			$.model.hearing?._tag !== "On" ? $.model : $.evolve({ hearing: why === null ? undefined : { _tag: "Failed", why } }),
@@ -828,6 +908,7 @@ export const Composer = Html.component({
 			const next = insertChannel($.model.draft, $.model.caret, name)
 			return $.evolve({ draft: next.text, caret: next.caret, mention: 0 })
 				.emit(ComposerEvents.Drafted({ text: next.text }))
+				.run(...kept($.props, next.text))
 				.run(HtmlCommand.focus(Draft, silent))
 				.run(HtmlCommand.select(Draft, silent, { start: next.caret }))
 		},
@@ -836,6 +917,7 @@ export const Composer = Html.component({
 			const next = insertEmoji($.model.draft, $.model.caret, emoji)
 			return $.evolve({ draft: next.text, caret: next.caret, mention: 0 })
 				.emit(ComposerEvents.Drafted({ text: next.text }))
+				.run(...kept($.props, next.text))
 				.run(HtmlCommand.focus(Draft, silent))
 				.run(HtmlCommand.select(Draft, silent, { start: next.caret }))
 		},
@@ -879,6 +961,7 @@ export const Composer = Html.component({
 			const next = pickChoice($.model, choices, index)
 			return $.evolve({ draft: next.text, caret: next.caret, mention: 0 })
 				.emit(ComposerEvents.Drafted({ text: next.text }))
+				.run(...kept($.props, next.text))
 				.run(HtmlCommand.select(Draft, silent, { start: next.caret }))
 		},
 		PickedCommand: ($, { name }) => {
@@ -919,6 +1002,7 @@ export const Composer = Html.component({
 				return $.evolve({ draft: "", caret: null, files: [], broadcast: false, hearing: undefined })
 					.emit(ComposerEvents.Sent(sent))
 					.emit(ComposerEvents.Drafted({ text: "" }))
+				.run(...kept($.props, ""))
 			}
 			const request = `${submission.nonce}.${submission.sequence}`
 			// sent: the microphone is let go of
@@ -934,6 +1018,7 @@ export const Composer = Html.component({
 			return outcome._tag === "Accepted"
 				? $.evolve({ draft: "", caret: null, files: [], broadcast: false, submission: { ...settled, accepted: outcome.request } })
 					.emit(ComposerEvents.Drafted({ text: "" }))
+				.run(...kept($.props, ""))
 				: $.evolve({ submission: settled })
 		},
 	},
@@ -1204,3 +1289,6 @@ export const Composer = Html.component({
 			)
 	},
 })
+
+/** The composer, with where it keeps a draft under `draftKey`: this tab's session storage. */
+export const Composer = ComposerShown.pipe(Component.provide(Layer.mergeAll(ReadDraft.layer, KeepDraft.layer)))

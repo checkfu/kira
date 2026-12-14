@@ -1,4 +1,5 @@
 import { nowOf, nowSource } from "./Now.ts"
+import { keptAs } from "./Drafts.ts"
 
 import { HomeType, Spot } from "@kira/board/Messages"
 import { ThreadMessage } from "./thread/Messages.ts"
@@ -775,6 +776,13 @@ export const ThreadPanel = Html.component({
 								? "fine"
 								: false,
 					agentId: `thread:${h.props.homeType}:${h.props.home}${where === "reply" ? ":reply" : ""}`,
+					// a half-written message comes back here after a reload: a reply, under its thread's root
+					...keptAs(
+						h.queries.me,
+						replying
+							? `${h.props.homeType}:${h.props.home}:reply:${replyingTo?.id ?? ""}`
+							: `${h.props.homeType}:${h.props.home}`,
+					),
 					placeholder: replying
 						? "Reply…"
 						: h.props.to !== undefined

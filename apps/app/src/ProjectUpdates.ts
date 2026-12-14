@@ -1,4 +1,5 @@
 import { nowOf, nowSource } from "./Now.ts"
+import { keptAs } from "./Drafts.ts"
 import { ago } from "./Dates.ts"
 import type { Update } from "@kira/board/Updates"
 import { Health } from "@kira/board/Updates"
@@ -241,6 +242,7 @@ export const ProjectUpdates = Html.component({
 								props: {
 									label: "Write an update",
 									agentId: `updates:${h.props.id}`,
+									...keptAs(h.queries.me, `update:${h.props.id}`),
 									placeholder: "How is it going? What's next?",
 									outcome: model.outcome,
 									hints: false,
