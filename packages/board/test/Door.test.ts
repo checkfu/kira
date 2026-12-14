@@ -1,5 +1,5 @@
 import { Result } from "effect"
-import type { DoorShapeEdit } from "../src/WhiteboardDoor.ts"
+import type { DoorShape, DoorShapeEdit } from "../src/WhiteboardDoor.ts"
 import { assert, describe, it } from "vitest"
 import { Acts, COMMANDS, fieldsOf } from "../src/DoorSchemas.ts"
 import { makeBoard } from "../src/Board.ts"
@@ -2011,6 +2011,50 @@ describe("the door", () => {
 			"NotAllowedHere",
 		)
 		assert.isUndefined(get({ doc: design }, call).doc?.shapes)
+	})
+
+	it("whiteboards: a text or a sticky note drawn without w and h takes the size a click gives it; a rect is refused", () => {
+		const { act, get, board, call } = door()
+		board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))
+		const id =
+			act({ command: "WhiteboardCreate", input: { title: "Sizes" }, key: "c" }, call).doc?.id ?? ""
+		const draw = (shapes: ReadonlyArray<DoorShape>, key: string) =>
+			act({ command: "WhiteboardDraw", input: { whiteboard: id, shapes }, key }, call)
+		draw(
+			[
+				{ id: "note", kind: "sticky", x: 10, y: 20 },
+				{ id: "words", kind: "text", x: 0, y: 300, text: "Ship it" },
+				{ id: "long", kind: "text", x: 0, y: 400, text: "A good deal longer than that" },
+			],
+			"d",
+		)
+		const read = (shape: string) =>
+			get({ doc: id }, call).doc?.shapes?.find((each) => each["id"] === shape) ?? {}
+		const box = (shape: string) => {
+			const { x, y, w, h } = read(shape)
+			return [x, y, w, h]
+		}
+		// a click's 200 by 200 note, and its 120 by 24 text, grown to hold longer words
+		assert.deepStrictEqual(box("note"), [10, 20, 200, 200])
+		assert.deepStrictEqual([...box("words"), read("words")["text"]], [0, 300, 120, 28, "Ship it"])
+		assert.deepStrictEqual(box("long"), [0, 400, 318, 28])
+		// a box needs its size; the words name the kind and what is missing, and nothing is drawn
+		const refused = refusedBy(() =>
+			draw(
+				[
+					{ id: "fine", kind: "sticky", x: 0, y: 0 },
+					{ id: "box", kind: "rect", x: 0, y: 0 },
+				],
+				"r",
+			),
+		)
+		assert.strictEqual(refused?.tag, "BadInput")
+		assert.strictEqual(refused?.message, "A rect needs x, y, w and h: w and h are missing.")
+		assert.deepStrictEqual(read("fine"), {})
+		assert.strictEqual(
+			refusedBy(() => draw([{ kind: "sticky", x: 0 }], "r2"))?.message,
+			"A sticky needs x and y: y is missing. Its w and h, left out, are the 200 by 200 a click gives it.",
+		)
 	})
 
 	it("whiteboards: what an untrusted agent drew is marked as from outside, and it draws only on its own", () => {

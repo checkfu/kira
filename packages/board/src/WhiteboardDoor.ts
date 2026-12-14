@@ -15,6 +15,18 @@ export const DOOR_KINDS = ["rect", "ellipse", "diamond", "text", "sticky", "line
 export const DoorKind = Schema.Literals(DOOR_KINDS)
 export type DoorKind = typeof DoorKind.Type
 
+/**
+ * The size a person's single click on the whiteboard gives a new text or sticky note: the
+ * canvas's click sizes (`sizes` in Viewport.core.ts, which this package cannot import). Drawn
+ * without w or h, a shape of these kinds takes this size, grown to hold its words as the canvas
+ * grows one a person types into. A rect, ellipse or diamond needs its w and h.
+ */
+export const CLICK_SIZES = { text: { w: 120, h: 24 }, sticky: { w: 200, h: 200 } } as const
+
+/** The hand's size and line height in a text and in a sticky note, as the screen draws them. */
+const TEXT_FONT = { size: 20, lineHeight: 1.4 }
+const STICKY_FONT = { size: 18, lineHeight: 1.35 }
+
 /** The most shapes one Draw call makes. */
 export const DRAW_SHAPES = 200
 
@@ -50,8 +62,16 @@ const settable = {
 	),
 	x: Schema.optional(Place.annotate({ description: "Its left edge. Not for a line or an arrow" })),
 	y: Schema.optional(Place.annotate({ description: "Its top edge. Not for a line or an arrow" })),
-	w: Schema.optional(Size.annotate({ description: "Its width. Not for a line or an arrow" })),
-	h: Schema.optional(Size.annotate({ description: "Its height. Not for a line or an arrow" })),
+	w: Schema.optional(
+		Size.annotate({
+			description: `Its width. Not for a line or an arrow. A rect, ellipse or diamond is drawn with one; drawn without one, a text is ${CLICK_SIZES.text.w} wide and a sticky note ${CLICK_SIZES.sticky.w}, as a click draws them, wider for a text's words`,
+		}),
+	),
+	h: Schema.optional(
+		Size.annotate({
+			description: `Its height. Not for a line or an arrow. A rect, ellipse or diamond is drawn with one; drawn without one, a text is ${CLICK_SIZES.text.h} high and a sticky note ${CLICK_SIZES.sticky.h}, as a click draws them, taller for their words`,
+		}),
+	),
 	text: Schema.optional(
 		Schema.String.check(Schema.isMaxLength(10_000)).annotate({
 			description: "The words in it: a text's, a sticky note's, or a label inside a shape",
@@ -122,14 +142,56 @@ const endOf = (end: {
 /** A color as the one paint of a shape's fills or strokes. */
 const paint = (id: string, slot: "f" | "s", color: string) => [{ id: `${id}-${slot}`, color }]
 
+const listed = (names: ReadonlyArray<string>) =>
+	names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
+
+/**
+ * A new shape's values with its box whole: a text or a sticky note left without w or h takes
+ * the size a click gives it, grown to hold its words as the canvas grows one a person types into
+ * (Viewport.core.ts and stickyHeight in Sketch.ts). Any other box left without x, y, w or h is
+ * refused, naming what is missing.
+ */
+const sized = (kind: string, set: DoorShapeEdit): DoorShapeEdit => {
+	const click = kind === "text" || kind === "sticky" ? CLICK_SIZES[kind] : undefined
+	const needs = click === undefined ? (["x", "y", "w", "h"] as const) : (["x", "y"] as const)
+	const missing = needs.filter((field) => set[field] === undefined)
+	if (missing.length > 0) {
+		throw refusal(
+			"BadInput",
+			`A ${kind} needs ${listed(needs)}: ${listed(missing)} ${missing.length === 1 ? "is" : "are"} missing.${click === undefined ? "" : ` Its w and h, left out, are the ${click.w} by ${click.h} a click gives it.`}`,
+		)
+	}
+	if (click === undefined) {
+		return set
+	}
+	const lines = (set.text ?? "").split("\n")
+	if (kind === "sticky") {
+		const w = set.w ?? click.w
+		const perLine = Math.max(1, Math.floor((w - 32) / (STICKY_FONT.size * 0.52)))
+		const rows = lines.reduce((n, line) => n + Math.max(1, Math.ceil(line.length / perLine)), 0)
+		const h = Math.max(w, Math.ceil(rows * STICKY_FONT.size * STICKY_FONT.lineHeight + 40))
+		return { ...set, w, h: set.h ?? h }
+	}
+	const w = Math.ceil(
+		Math.max(click.w, ...lines.map((line) => line.length * TEXT_FONT.size * 0.56 + 4)),
+	)
+	const h = Math.ceil(Math.max(click.h, lines.length * TEXT_FONT.size * TEXT_FONT.lineHeight))
+	return { ...set, w: set.w ?? w, h: set.h ?? h }
+}
+
 /**
  * The fields a set of an agent's values writes on a shape of this kind, as the screen keeps
  * them. A line or an arrow is placed by its ends and its box follows; any other by its box.
  */
-const written = (id: string, kind: string, set: DoorShapeEdit, whole: boolean): Shape => {
+const written = (id: string, kind: string, given: DoorShapeEdit, whole: boolean): Shape => {
 	const connector = CONNECTORS.has(kind)
 	if (connector) {
-		if (set.x !== undefined || set.y !== undefined || set.w !== undefined || set.h !== undefined) {
+		if (
+			given.x !== undefined ||
+			given.y !== undefined ||
+			given.w !== undefined ||
+			given.h !== undefined
+		) {
 			throw refusal(
 				"BadInput",
 				`A ${kind} is placed by its ends: give from and to, not x, y, w or h.`,
@@ -137,25 +199,20 @@ const written = (id: string, kind: string, set: DoorShapeEdit, whole: boolean): 
 		}
 		if (
 			whole
-				? set.from === undefined || set.to === undefined
-				: (set.from === undefined) !== (set.to === undefined)
+				? given.from === undefined || given.to === undefined
+				: (given.from === undefined) !== (given.to === undefined)
 		) {
 			throw refusal("BadInput", `A ${kind} has both ends: give from and to together.`)
 		}
 	} else {
-		if (set.from !== undefined || set.to !== undefined) {
+		if (given.from !== undefined || given.to !== undefined) {
 			throw refusal(
 				"BadInput",
 				`Only a line or an arrow has ends: place a ${kind} by x, y, w and h.`,
 			)
 		}
-		if (
-			whole &&
-			(set.x === undefined || set.y === undefined || set.w === undefined || set.h === undefined)
-		) {
-			throw refusal("BadInput", `A ${kind} needs x, y, w and h.`)
-		}
 	}
+	const set = whole && !connector ? sized(kind, given) : given
 	return {
 		...(set.name === undefined ? {} : { name: set.name }),
 		...(set.x === undefined ? {} : { x: set.x }),
@@ -202,9 +259,17 @@ const startsWith = (id: string, kind: DoorKind): Shape => {
 		case "diamond":
 			return { fills: [], strokes: paint(id, "s", INK), strokeWidth: 2, dash: "solid" }
 		case "text":
-			return { text: "", fills: paint(id, "f", INK), font: font(20, 1.4) }
+			return {
+				text: "",
+				fills: paint(id, "f", INK),
+				font: font(TEXT_FONT.size, TEXT_FONT.lineHeight),
+			}
 		case "sticky":
-			return { text: "", fills: paint(id, "f", PAPER), font: font(18, 1.35) }
+			return {
+				text: "",
+				fills: paint(id, "f", PAPER),
+				font: font(STICKY_FONT.size, STICKY_FONT.lineHeight),
+			}
 		case "line":
 		case "arrow":
 			return { strokes: paint(id, "s", INK), strokeWidth: 2, dash: "solid" }
