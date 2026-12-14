@@ -33,6 +33,17 @@ describe("settings: workspace", () => {
 				.toExist()
 		})
 	})
+	it("names no workspace name nobody was asked for: only the prefix, which the first person picked", () => {
+		scene((s) => {
+			s.loaded("me", { email: "ada@example.com", name: "Ada", prefix: "KIR" })
+				.loaded("directory", [])
+				.loaded("paused", { paused: false, by: null, at: null, stopped: 0 })
+				.expect(Locator.text("Issue prefix"))
+				.toExist()
+				.expect(Locator.text("Name"))
+				.toBeAbsent()
+		})
+	})
 	it("says who paused them and how many runs it stopped", () => {
 		scene((s) => {
 			s.loaded("me", { email: "ada@example.com", name: "Ada", prefix: "KIR" })
