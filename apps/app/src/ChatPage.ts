@@ -2,11 +2,11 @@ import * as stylex from "@stylexjs/stylex"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { ago } from "./Dates.ts"
 import { nowOf, nowSource } from "./Now.ts"
-import { Layer, Option, Schema, Stream } from "effect"
+import { Effect, Layer, Option, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlSubscription } from "effect/ui/html"
 import {
 	channelLabel,
 	directName,
@@ -218,10 +218,16 @@ const directActions = <M>(
 		.children(given.channel.archived ? "Restore" : "Archive"),
 ]
 
-/** How often an open channel says it has been seen, while something in it is new. */
+/**
+ * How often an open channel says it has been seen, while something in it is new and its page is
+ * showing. A tab behind another is not being read: what is said there meanwhile stays unread, so
+ * its person gets the count, the mark in the sidebar and the notice, which is when they are wanted.
+ */
 const SEEN_EVERY = "3 seconds"
 
-const ChatPageMessage = UiSchema.TaggedEnum({
+export const ChatPageMessage = UiSchema.TaggedEnum({
+	/** the tab came to the front, or went behind another */
+	Shown: { visible: Schema.Boolean },
 	Watched: {},
 	Seen: {},
 	ClickedArchive: { archived: Schema.Boolean },
@@ -249,6 +255,11 @@ export const ChatPage = Html.component({
 		 * marking it seen moves the board's mark, and the line over what was new stays put
 		 */
 		since: Schema.NullOr(Schema.Struct({ channel: Schema.String, at: Schema.NullOr(Schema.Int) })),
+		/**
+		 * whether the page is showing: the watch that marks things seen runs only while it is. A
+		 * page kept in the browser's history by an earlier build has none, and was showing.
+		 */
+		visible: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 	}),
 	message: ChatPageMessage,
 	// its labels in the reader's language, and the shell's shared time for "5m ago"
@@ -265,17 +276,20 @@ export const ChatPage = Html.component({
 	},
 })
 	.make({
-		init: () => ({ error: null, details: false, since: null }),
-		subscriptions: () => [
-			Subscription.make("seen", "channel", () =>
-				Stream.tick(SEEN_EVERY).pipe(Stream.map(() => ChatPageMessage.Watched())),
-			),
+		init: () => ({ error: null, details: false, since: null, visible: true }),
+		subscriptions: ($) => [
+			HtmlSubscription.onVisibility((visible: boolean) => ChatPageMessage.Shown({ visible })),
+			$.model.visible &&
+				Subscription.make("seen", "channel", () =>
+					Stream.tick(SEEN_EVERY).pipe(Stream.map(() => ChatPageMessage.Watched())),
+				),
 		],
 		update: ($, message) => {
 			const channel = Option.getOrUndefined(AsyncResult.value($.queries.channels))?.find(
 				(each) => each.id === $.props.id,
 			)
 			return ChatPageMessage.match(message, {
+				Shown: ({ visible }) => $.evolve({ visible }),
 				// only while something here is new to the reader: the channel, and the replies
 				// in its threads they follow, which read inline on this page
 				Watched: () => {
