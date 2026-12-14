@@ -1,0 +1,96 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Router } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { DocPage } from "../src/DocPage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { withOutside } from "./outside.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// Duplicate on a doc's page, on a real board in memory: a new doc with the title and the text,
+// where the doc sits, and it opens.
+
+/** The doc's page as the shell draws it. */
+const TheDoc = Html.component({
+	name: "TheDoc",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								DocPage(h, { key: "page", props: { id: "doc_a", site: "https://kira.test" } }),
+						}),
+				}),
+		}),
+})
+
+const duplicate = HtmlLocator.role("button", { name: "Duplicate doc" })
+
+describe("Duplicate on a doc's page", () => {
+	it("makes a copy under the same doc, with the text, and opens it", async () => {
+		const { board, layer } = world((made) => {
+			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "k0")
+			made.docs.create(
+				{ id: "top", title: "Handbook", text: "", project: "p1" },
+				person(BEA, 2),
+				"k1",
+			)
+			made.docs.create(
+				{ id: "doc_a", title: "Plan", text: "First.\n\n- one\n- two\n", home: "doc:top" },
+				person(BEA, 3),
+				"k2",
+			)
+		})
+		const went = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.click(duplicate)
+			yield* TestHost.settle
+			return (yield* Router.Router).location().url
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		const copy = board.docs.list({}).find((doc) => doc.title === "Plan copy")
+		assert.isDefined(copy)
+		assert.strictEqual(went, `/doc/${copy?.id}`)
+		const read = board.docs.get(copy?.id ?? "")
+		assert.strictEqual(read?.text, "First.\n\n- one\n- two\n")
+		assert.strictEqual(read?.home, "doc:top")
+		assert.strictEqual(read?.project, "p1")
+		// the doc itself is as it was
+		assert.strictEqual(board.docs.get("doc_a")?.title, "Plan")
+	})
+
+	it("keeps a doc at the top in its project", async () => {
+		const { board, layer } = world((made) => {
+			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "k0")
+			made.docs.create(
+				{ id: "doc_a", title: "Plan", text: "Words.\n", project: "p1" },
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.click(duplicate)
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		const copy = board.docs.list({}).find((doc) => doc.title === "Plan copy")
+		assert.strictEqual(copy?.home, null)
+		assert.strictEqual(copy?.project, "p1")
+		assert.strictEqual(board.docs.get(copy?.id ?? "")?.text, "Words.\n")
+	})
+})
