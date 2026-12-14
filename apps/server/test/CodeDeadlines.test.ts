@@ -194,6 +194,25 @@ describe("deadlines on the host", () => {
 				stopped = true
 				yield* asked.clock.tend(START + 2 * HOUR + 2)
 				assert.deepStrictEqual([asked.ended, asked.session()?.endedWhy], [["cf_1"], "unanswered"])
+				// stopped on the yes, but the host's latest does not say it rested there since: as today
+				let ranOn = false
+				const unsure = setUp(() =>
+					Effect.succeed(
+						ranOn
+							? {
+									turn: "ready",
+									said: "Done",
+									asks: false,
+									unanswered: false,
+									at: START + HOUR + 1,
+								}
+							: { turn: "ready", said: "Which branch?", asks: true, at: lately },
+					),
+				)
+				yield* unsure.clock.tend(START + HOUR + 1)
+				ranOn = true
+				yield* unsure.clock.tend(START + 2 * HOUR + 2)
+				assert.strictEqual(unsure.session()?.endedWhy, "finished")
 				const done = setUp(() =>
 					Effect.succeed({
 						turn: "ready",

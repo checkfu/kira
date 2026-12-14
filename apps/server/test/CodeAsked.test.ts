@@ -166,6 +166,8 @@ describe("a tool call that asks, as the feed carries it", () => {
 
 /** A person's Stop, or the server's once a yes went unanswered: the host stops the turn where it is. */
 const INTERRUPT = { type: "user.interrupt", id: "sevt_x" }
+/** Its person says more to it. */
+const SAID = { type: "user.message", id: "sevt_m", content: [{ type: "text", text: "Go on" }] }
 
 /**
  * How the host says a run stands after these events, as the server asks it at a deadline: only
@@ -209,6 +211,26 @@ describe("a turn stopped while it rested on a yes, as the host's latest says it"
 			["denied: it ran on, then came to rest", DENIED, false, false],
 			["never asked", UNASKED, false, false],
 			["stopped at work, no yes asked", [RUNNING, INTERRUPT, ENDS], false, false],
+			// any other order is not one the host stopped at rest on the yes: kept as today, finished
+			[
+				"asked, stopped, but run again before it rested",
+				[...ASKED, INTERRUPT, RUNNING, ENDS],
+				false,
+				false,
+			],
+			[
+				"asked, stopped there, then told more: it ran on and rested",
+				[...ASKED, INTERRUPT, ENDS, SAID, RUNNING, { ...ENDS, id: "sevt_i3" }],
+				false,
+				false,
+			],
+			[
+				"asked, stopped, and asking again",
+				[...ASKED, INTERRUPT, { ...RESTS, id: "sevt_i3" }],
+				true,
+				false,
+			],
+			["at rest twice, no yes asked", [RUNNING, ENDS, { ...ENDS, id: "sevt_i3" }], false, false],
 		]
 		for (const [name, events, asks, unanswered] of rows) {
 			const turn = await latestAfter(events)
