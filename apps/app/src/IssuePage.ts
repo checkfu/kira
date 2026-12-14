@@ -3,6 +3,7 @@ import { NoSuchPage } from "./NoSuchPage.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
 import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
+import { whenHidden } from "./WhenHidden.ts"
 import { DocsOn } from "./DocsOn.ts"
 import { IssueCodeSessions } from "./IssueCodeSessions.ts"
 import { IssuePullRequests } from "./IssuePullRequests.ts"
@@ -181,6 +182,12 @@ export const typedOver = (typed: TitleTyped | undefined, words: string, held: st
 export const titleWas = (typed: TitleTyped | undefined, held: string): string =>
 	typed?._tag === "Typing" ? typed.saw : held
 
+/** The issue whose title is being typed in, if one is. */
+const typingIn = (
+	typing: Readonly<Record<string, { readonly title?: TitleTyped | undefined }>>,
+): string | undefined =>
+	Object.entries(typing).find(([, { title }]) => title?._tag === "Typing")?.[0]
+
 /** Whether a title typed would be lost to a reload: typed and not sent, or refused. */
 export const titleUnsent = (typed: TitleTyped | undefined): boolean =>
 	typed !== undefined &&
@@ -324,6 +331,9 @@ export const IssuePage = Html.component({
 						]
 					: [],
 			),
+			// and at once when the page is hidden (one title is typed in at a time)
+			typingIn($.model.typing) !== undefined &&
+				whenHidden(IssuePageMessage.TitlePaused({ id: typingIn($.model.typing) ?? "" })),
 			// and a reload or a closed tab is asked about while a title typed is not kept
 			Object.values($.model.typing).some(({ title }) => titleUnsent(title)) &&
 				Subscription.make("issue-title-leave", "", () => leavePrompt),

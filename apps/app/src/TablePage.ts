@@ -2,6 +2,7 @@ import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { leavePrompt, saveAfterPause } from "./SaveAfterPause.ts"
+import { whenHidden } from "./WhenHidden.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
@@ -562,6 +563,8 @@ export const TablePage = Html.component({
 			// a name typed in is saved when typing pauses, not only when its field is left
 			$.model.title?._tag === "Typing" &&
 				saveAfterPause("table-title", $.model.title.words, () => TablePageMessage.TitlePaused()),
+			// and at once when the page is hidden
+			$.model.title?._tag === "Typing" && whenHidden(TablePageMessage.TitlePaused()),
 			// and a reload or a closed tab is asked about while it is not kept
 			nameUnsent($.model.title) && Subscription.make("table-title-leave", "", () => leavePrompt),
 		]

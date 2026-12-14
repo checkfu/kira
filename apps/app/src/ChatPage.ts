@@ -511,6 +511,40 @@ export const ChatPage = Html.component({
 					),
 				)
 			}
+			/**
+			 * Saves what is typed in a field when typing pauses or the page is hidden, and leaves the
+			 * field as the person has it (not over someone else's newer words: leaving the field asks
+			 * the board, which says so).
+			 */
+			const pause = (field: Field) => {
+				const typed = $.model.typing[field]
+				if (channel === undefined || typed?._tag !== "Typing" || channel[field] !== typed.saw) {
+					return $.evolve({})
+				}
+				const to = keptAs(field, typed.words)
+				const was = typed.saw
+				return to === was || (field === "title" && to === "")
+					? $.evolve({})
+					: $.evolve({
+							error: null,
+							typing: (t) => ({ ...t, [field]: { ...typed, saw: to } }),
+						}).run(
+							EditChannel.make({ id: channel.id, field, was, to }).pipe(
+								Command.match({
+									onSuccess: () => ChatPageMessage.Edited({ error: null }),
+									onFailure: (failure: typeof Failure.Type) =>
+										failure._tag === "Refused" && failure.tag === "Changed"
+											? ChatPageMessage.Overtaken({ field, words: to })
+											: ChatPageMessage.Refused({
+													field,
+													words: to,
+													was,
+													reason: failureText(failure),
+												}),
+								}),
+							),
+						)
+			}
 			return ChatPageMessage.match(message, {
 				// what is typed is the page's own until it is saved, so a redraw meanwhile keeps it
 				Typed: ({ field, words }) =>
@@ -533,35 +567,7 @@ export const ChatPage = Html.component({
 				},
 				// a pause in typing saves them too, and leaves the field as the person has it (not
 				// over someone else's newer words: leaving the field asks the board, which says so)
-				Paused: ({ field }) => {
-					const typed = $.model.typing[field]
-					if (channel === undefined || typed?._tag !== "Typing" || channel[field] !== typed.saw) {
-						return $.model
-					}
-					const to = keptAs(field, typed.words)
-					const was = typed.saw
-					return to === was || (field === "title" && to === "")
-						? $.model
-						: $.evolve({
-								error: null,
-								typing: (t) => ({ ...t, [field]: { ...typed, saw: to } }),
-							}).run(
-								EditChannel.make({ id: channel.id, field, was, to }).pipe(
-									Command.match({
-										onSuccess: () => ChatPageMessage.Edited({ error: null }),
-										onFailure: (failure: typeof Failure.Type) =>
-											failure._tag === "Refused" && failure.tag === "Changed"
-												? ChatPageMessage.Overtaken({ field, words: to })
-												: ChatPageMessage.Refused({
-														field,
-														words: to,
-														was,
-														reason: failureText(failure),
-													}),
-									}),
-								),
-							)
-				},
+				Paused: ({ field }) => pause(field),
 				// theirs is kept and shown; the words refused go back in the field, or the newer
 				// ones if the person has typed on since
 				Overtaken: ({ field, words }) =>
@@ -584,7 +590,13 @@ export const ChatPage = Html.component({
 							},
 						}),
 					}),
-				Shown: ({ visible }) => $.evolve({ visible }),
+				// hidden, the words typed in a field go at once (one field is typed in at a time)
+				Shown: ({ visible }) => {
+					const typing = visible
+						? undefined
+						: FIELDS.find((field) => $.model.typing[field]?._tag === "Typing")
+					return (typing === undefined ? $.evolve({}) : pause(typing)).evolve({ visible })
+				},
 				// only while something here is new to the reader: the channel, and the replies
 				// in its threads they follow, which read inline on this page
 				Watched: () => {

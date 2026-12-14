@@ -36,6 +36,7 @@ import {
 import { activityLines } from "./ActivityFeed.ts"
 import { DescriptionOn } from "./DescriptionOn.ts"
 import { leavePrompt, oneLine, saveAfterPause } from "./SaveAfterPause.ts"
+import { whenHidden } from "./WhenHidden.ts"
 import { quiet } from "./QuietRow.ts"
 import { priorityField, statusField } from "./fields.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
@@ -362,6 +363,8 @@ export const ProjectPage = Html.component({
 			// a name typed in is saved when typing pauses, not only when its field is left
 			title?._tag === "Typing" &&
 				saveAfterPause("project-title", title.words, () => ProjectPageMessage.TitlePaused()),
+			// and at once when the page is hidden
+			title?._tag === "Typing" && whenHidden(ProjectPageMessage.TitlePaused()),
 			// and a reload or a closed tab is asked about while it is not kept
 			titleUnsent(title) && Subscription.make("project-title-leave", "", () => leavePrompt),
 		]

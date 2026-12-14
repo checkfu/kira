@@ -2,7 +2,7 @@ import type { File } from "@kira/board/Files"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { Command, Router, Subscription, UiSchema } from "effect/ui"
-import { Html, HtmlCommand, HtmlKeyboard, HtmlSubscription } from "effect/ui/html"
+import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
 import { descriptionChange, pictureMarkdown, withPictures } from "./DescriptionBlocks.ts"
 import { FilesOn } from "./FilesOn.ts"
@@ -10,6 +10,7 @@ import { EditIssue, EditProject, FilesOf, settledAs } from "./Kira.ts"
 import { ReadMarkdown } from "./ReadMarkdown.ts"
 import { record } from "./RecordPage.ts"
 import { leavePrompt, SAVED, saveAfterPause, savedFades } from "./SaveAfterPause.ts"
+import { whenHidden } from "./WhenHidden.ts"
 import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -225,11 +226,7 @@ export const DescriptionOn = Html.component({
 				save.typed !== $.props.text &&
 				saveAfterPause("description-save", save.typed, () => DescriptionMessage.SaveDue()),
 			// and at once when the reader looks away or closes the page
-			save._tag === "Dirty" &&
-				waiting &&
-				HtmlSubscription.onVisibility((visible) =>
-					visible ? undefined : DescriptionMessage.SaveDue(),
-				),
+			save._tag === "Dirty" && waiting && whenHidden(DescriptionMessage.SaveDue()),
 			// a move to another page waits until the words are kept
 			(save._tag === "Dirty" || save._tag === "Saving") &&
 				Router.blocked(`description:${$.props.home.id}`, (attempt) =>
