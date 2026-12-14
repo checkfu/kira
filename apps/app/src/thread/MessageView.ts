@@ -46,8 +46,10 @@ const styles = stylex.create({
 		flexShrink: 0,
 		inlineSize: 20,
 		paddingBlockStart: 3,
-		display: "flex",
-		justifyContent: "safe flex-end",
+		// a line of text set to its end: one that fits sits by the words, one too wide runs on
+		// past the column's end (a line never overflows at its start)
+		display: "block",
+		textAlign: "end",
 		whiteSpace: "nowrap",
 		fontSize: 10,
 		color: color.muted,

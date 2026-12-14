@@ -19,7 +19,10 @@ const style = (name: string): string =>
 
 describe("the time beside a message that follows its author's last one", () => {
 	it("spills toward the words when it is wider than its column, never out of its start", () => {
-		assert.match(style("gutter"), /^\t\tjustifyContent: "safe flex-end",$/mu)
+		// a line of text overflows at its end only; a flex row packed to its end overflows at its start
+		assert.match(style("gutter"), /^\t\tdisplay: "block",$/mu)
+		assert.match(style("gutter"), /^\t\ttextAlign: "end",$/mu)
+		assert.notMatch(style("gutter"), /justifyContent/u)
 		assert.match(style("gutter"), /^\t\twhiteSpace: "nowrap",$/mu)
 	})
 
