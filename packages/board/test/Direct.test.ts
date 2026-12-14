@@ -692,27 +692,27 @@ describe("direct conversations", () => {
 	}
 })
 
-describe("a channel stored as private, from before every channel was open", () => {
-	/** The world, and a channel stored as private with Ada and Bob in it: Cy was never added. */
-	const stored = () => {
-		const made = world()
-		made.sql.run(
-			`INSERT INTO channels (id, title, description, created_by, created_at, updated_at, private)
-			VALUES ('old', ?, '', ?, 11, 11, 1)`,
-			TITLE,
-			ADA,
-		)
-		for (const member of [ADA, BOB]) {
-			made.sql.run("INSERT INTO channel_members (channel, person) VALUES ('old', ?)", member)
-		}
-		made.board.messages.post(
-			{ id: "oldsaid", homeType: "channel", home: "old", body: `${SECRET} in the open` },
-			person(ADA, 12),
-			"om1",
-		)
-		return made
+/** The world, and a channel stored as private with Ada and Bob in it: Cy was never added. */
+const stored = () => {
+	const made = world()
+	made.sql.run(
+		`INSERT INTO channels (id, title, description, created_by, created_at, updated_at, private)
+		VALUES ('old', ?, '', ?, 11, 11, 1)`,
+		TITLE,
+		ADA,
+	)
+	for (const member of [ADA, BOB]) {
+		made.sql.run("INSERT INTO channel_members (channel, person) VALUES ('old', ?)", member)
 	}
+	made.board.messages.post(
+		{ id: "oldsaid", homeType: "channel", home: "old", body: `${SECRET} in the open` },
+		person(ADA, 12),
+		"om1",
+	)
+	return made
+}
 
+describe("a channel stored as private, from before every channel was open", () => {
 	it.effect("is listed, read and found by one never added, and answers as open", () =>
 		Effect.gen(function* () {
 			const { board } = stored()
