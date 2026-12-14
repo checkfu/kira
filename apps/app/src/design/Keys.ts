@@ -301,7 +301,7 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		] as const
 	).map(([way, action]) => ({
 		keys: way,
-		label: `Move the selected layer ${way} a pixel, or ten with shift, when it is placed by offsets`,
+		label: `Move the selected layer ${way} a pixel, or ten with shift, when its Position is absolute`,
 		action,
 		matches: (pressed: Pressed) =>
 			!pressed.mod &&
