@@ -85,8 +85,8 @@ describe("a shared bot's keys", () => {
 
 	it("says on a teammate's waiting chat why their key wasn't made, and asks again on a retry", () => {
 		const board = sharing(false)
-		board.hosted.keyFailed(MAX, BEN, "The host answered: no room", 6)
-		assert.strictEqual(board.hosted.chat(CHAT)?.failure, "The host answered: no room")
+		board.hosted.keyFailed(MAX, BEN, "The agent service answered: no room", 6)
+		assert.strictEqual(board.hosted.chat(CHAT)?.failure, "The agent service answered: no room")
 		assert.deepStrictEqual(wanted(board, 10), [])
 		board.hosted.retryChat(CHAT, ben(7))
 		assert.strictEqual(board.hosted.chat(CHAT)?.failure, null)

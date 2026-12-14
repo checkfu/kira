@@ -307,7 +307,7 @@ export class ReadPatch extends Command.Service<ReadPatch>()("kira/ReadPatch", {
 
 /** What ending a session costs, said before it is done. */
 export const END_WORDS =
-	"Its agent stops for good, and its workspace on the host is thrown away with anything not pushed. What it said stays here to read. This can't be undone."
+	"Its agent stops for good, and its workspace on the agent service is thrown away with anything not pushed. What it said stays here to read. This can't be undone."
 
 /** Start a session's run again after a failed start. */
 export class RetryCode extends Command.Service<RetryCode>()("kira/RetryCode", {
@@ -585,14 +585,14 @@ const STOPPED: ReadonlyMap<
 		"budget_reached",
 		{
 			state: "stopped",
-			says: "**It stopped at the spending limit set for it on the agents' host.** Whoever runs the host can raise it; then send a message to go on.",
+			says: "**It stopped at the spending limit set for it on the agent service.** Whoever runs the agent service can raise it; then send a message to go on.",
 		},
 	],
 	[
 		"budget_unavailable",
 		{
 			state: "stopped",
-			says: "**It stopped: the agents' host could not check what it has spent.** Send a message to try again.",
+			says: "**It stopped: the agent service could not check what it has spent.** Send a message to try again.",
 		},
 	],
 	[

@@ -342,7 +342,7 @@ export const makeBotRoutes = (
 					CheckfuError: (failed) =>
 						Effect.succeed(
 							HttpServerResponse.jsonUnsafe(
-								{ error: `The agent host answered ${failed.status}: ${failed.message}` },
+								{ error: `The agent service answered ${failed.status}: ${failed.message}` },
 								{ status: 502 },
 							),
 						),

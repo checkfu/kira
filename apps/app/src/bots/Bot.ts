@@ -414,7 +414,7 @@ export const BotHome = Html.component({
 					!teammate &&
 					InlineNotice(h, {
 						tone: "danger",
-						text: bot.failure ?? "The agents host couldn't make this bot.",
+						text: bot.failure ?? "The agent service couldn't make this bot.",
 						action: Button(h, { size: "sm" })
 							.on("click", BotMessage.ClickedRetry())
 							.children("Try again"),

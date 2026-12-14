@@ -262,7 +262,7 @@ describe("a session tells its person", () => {
 		const unreachable = `${TOLD_WORDS.not_started} ${startFailedWords("unreachable", on)}`
 		assert.strictEqual(
 			unreachable,
-			"Didn't start. The agents' host could not be reached. Try again in a moment.",
+			"Didn't start. The agent service could not be reached. Try again in a moment.",
 		)
 		assert.deepStrictEqual(toldTo(made), [["h1", unreachable, 1, "unread"]])
 		// the same word for the same attempt tells once

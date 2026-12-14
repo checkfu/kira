@@ -262,7 +262,7 @@ export const FEED_BROKEN =
 
 /** What stands where a session's turns would, when its run went away on the host. */
 export const FEED_GONE =
-	"The agents' host no longer has the rest of this session. What Kira kept of it is here."
+	"The agent service no longer has the rest of this session. What Kira kept of it is here."
 
 const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } })
 
@@ -1047,7 +1047,7 @@ export const CodeSessionPage = Html.component({
 												.key(`unsent:${line.seq}`)
 												.attrs({ role: "status", ...sx(styles.note) })
 												.children(
-													`Something a bot said to this session ${ago(line.at, now)} was not sent: the host did not take it within an hour, or the session could no longer hear it.`,
+													`Something a bot said to this session ${ago(line.at, now)} was not sent: the agent service did not take it within an hour, or the session could no longer hear it.`,
 												),
 										),
 										lost !== null && turns.length > 0 && h.p.attrs(sx(styles.error)).children(lost),
