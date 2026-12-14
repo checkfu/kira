@@ -354,7 +354,7 @@ export const BotsSidebar = Html.component({
 			h.nav.attrs({ "aria-label": "Your bots", ...sx(styles.scroll) }).children(
 				bots.length === 0 &&
 					AsyncResult.isSuccess(h.queries.bots) &&
-					h.p.attrs(sx(styles.empty)).children("No bots yet. Make one to start."),
+					h.p.attrs(sx(styles.empty)).children("No bots that live in Kira yet. Make one to start."),
 				h.ul.attrs(sx(styles.list)).children(botsListed(bots, chats).map(row)),
 				// a teammate's bot is theirs to change: here to chat with, under whose it is
 				shared.length > 0 && h.h3.attrs(sx(sidebar.groupName)).children("Shared with you"),

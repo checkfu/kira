@@ -8,6 +8,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { modelChoices } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
 import { failureText, HostedBots, MakeHostedBot, readFailed } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
@@ -15,7 +16,7 @@ import { NotLoaded } from "../NotLoaded.ts"
 import { AppRoute, hostedBotHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { FrameIcon, Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
-import { Button } from "../ui/uicontext/components/Button.ts"
+import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
@@ -55,6 +56,8 @@ const YoursMessage = UiSchema.TaggedEnum({
 })
 
 const styles = stylex.create({
+	// a line said under the form's fields
+	said: { margin: 0 },
 	// the page header's create action, as the issue list's "New issue" (IssuesPage.ts)
 	newBot: {
 		color: { default: color.muted, ":hover": color.fg },
@@ -169,6 +172,13 @@ export const Yours = Html.component({
 		// a host is set up and did not answer: not a workspace with none, and nothing can be made on it
 		const unreachable = AsyncResult.isFailure(h.queries.models)
 		const canMake = !hostless && !unreachable
+		const picker = ModelPicker(h, {
+			id: "bot-model",
+			picked: model.model,
+			models,
+			onPick: (value) => YoursMessage.PickedModel({ value }),
+		})
+		const usual = modelChoices(models)[0]
 		// as the issue list's New issue: the header's quiet action opens it, and it holds the form
 		const dialog = Dialog(h, {
 			key: "make-bot",
@@ -228,13 +238,16 @@ export const Yours = Html.component({
 								.value(model.instructions)
 								.on("input", ({ value }) => YoursMessage.TypedInstructions({ value })),
 					),
-					// drawn only when there is a choice: with one model, nothing to pick
-					ModelPicker(h, {
-						id: "bot-model",
-						picked: model.model,
-						models,
-						onPick: (value) => YoursMessage.PickedModel({ value }),
-					}),
+					// drawn only when there is a choice: with one model, nothing to pick, and it is named
+					picker,
+					picker === null &&
+						usual !== undefined &&
+						h.p.attrs(sx(part.hint, styles.said)).children(`Runs on ${usual.name}.`),
+					// what it costs, in the words an automation's run says it in: no price is known here
+					models.length > 0 &&
+						h.p
+							.attrs(sx(part.hint, styles.said))
+							.children("Each chat spends model time on this workspace's key."),
 					failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 				),
 			),
@@ -254,17 +267,22 @@ export const Yours = Html.component({
 				: bots.length === 0
 					? // nothing is said of having none until the read has answered
 						!AsyncResult.isInitial(h.queries.bots) &&
+						// none made here, but a connected app is a bot too: it runs automations, and is offered
+						// where a bot is picked, so the page says where those are
 						EmptyState(h, {
-							title: "No bots yet",
-							hint: "A bot works in Kira as you: chat with it, or give it standing instructions.",
+							title: "No bots that live in Kira yet",
+							hint: "Connected apps can run automations too.",
 							art: "statuses",
-							...(canMake
-								? {
-										actions: Button(h, { size: "sm", tone: "primary" })
-											.on("click", YoursMessage.ChangedOpen({ open: true }))
-											.children("New bot"),
-									}
-								: {}),
+							actions: [
+								canMake &&
+									Button(h, { size: "sm", tone: "primary" })
+										.on("click", YoursMessage.ChangedOpen({ open: true }))
+										.children("New bot"),
+								ButtonLink(h, AppRoute.print(AppRoute.BotsConnected()), {
+									size: "sm",
+									emphasis: "ghost",
+								}).children("Connected apps"),
+							],
 						})
 					: h.ul
 							.attrs({ "aria-label": "Your bots", ...sx(part.list) })
