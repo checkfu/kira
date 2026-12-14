@@ -44,6 +44,10 @@ export const holderFor = (
 }
 
 /** What a person is told when what they paste is not a frame and no frame is there to take it. */
+/** What a phone says over a design with something on it: it is for looking at there. */
+export const PHONE_LOOKS =
+	"A phone shows a design, presents it and comments on it. Change it on a wider screen."
+
 export const NO_FRAME = "Add a frame first, then paste into it."
 
 /**

@@ -3,6 +3,7 @@ import {
 	alsoOf,
 	holderFor,
 	NO_FRAME,
+	PHONE_LOOKS,
 	pageTakes,
 	homeFor,
 	AROUND,
@@ -2564,6 +2565,14 @@ const DesignPageMade = Html.component({
 									.children(
 										"An earlier version is shown. What was made after it is kept: bring it back from Versions.",
 									),
+							// a phone looks, presents and comments. Said while there is something to look at, or
+							// a person would press on a layer and take the page for broken
+							pen === null &&
+								!model.stacked &&
+								!earlierShown(versions) &&
+								!locked &&
+								tops.length > 0 &&
+								h.p.key("look-only").attrs(sx(styles.hint, styles.phoneOnly)).children(PHONE_LOOKS),
 							model.error !== null &&
 								h.div
 									.attrs(sx(styles.notice))
