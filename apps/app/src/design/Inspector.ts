@@ -1007,7 +1007,11 @@ export const Inspector = <M>(
 	const sizing = (axis: "width" | "height") =>
 		h.div
 			.attrs({
-				title: axis === "width" ? "Width sizing" : "Height sizing",
+				// pointed at, the row says what its three ways mean, for someone who has not met them
+				title:
+					axis === "width"
+						? "Fixed keeps the width set. Hug is as wide as what is in it. Fill is as wide as its frame lets it be."
+						: "Fixed keeps the height set. Hug is as tall as what is in it. Fill is as tall as its frame lets it be.",
 				...sx(styles.wide, styles.sizingRow),
 			})
 			.children(

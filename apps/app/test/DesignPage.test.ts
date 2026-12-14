@@ -498,6 +498,13 @@ describe("a design file's page", () => {
 			yield* page
 				.expect(Locator.inside(size, Locator.text("Width sizing", { exact: true })))
 				.toBeAbsent()
+			// pointed at, a row says what Fixed, Hug and Fill mean along its axis
+			for (const said of [
+				"Fixed keeps the width set. Hug is as wide as what is in it. Fill is as wide as its frame lets it be.",
+				"Fixed keeps the height set. Hug is as tall as what is in it. Fill is as tall as its frame lets it be.",
+			]) {
+				yield* page.expect(Locator.inside(size, Locator.attr("title", said))).toExist()
+			}
 			// a choice has its caption inside its frame too, and is named by it
 			const layout = HtmlLocator.role("region", { name: "Layout" })
 			for (const name of ["Display", "In its frame"]) {
