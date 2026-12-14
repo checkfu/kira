@@ -55,6 +55,27 @@ describe("The Machines screen", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
 	})
 
+	it("says the step that connects while the door's address is still being read, with no command to copy yet", async () => {
+		const { layer } = world()
+		// the read has not answered
+		const reading = GetDoor.toLayer(Effect.succeed(() => Effect.never))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("2. Get the connector, once.")).toExist()
+			yield* page
+				.expect(
+					Locator.text(
+						"3. In the folder your sessions should start in, connect, then say yes in the browser.",
+					),
+				)
+				.toExist()
+			yield* page
+				.expect(Locator.text("Reading this workspace's address for that command…"))
+				.toExist()
+			yield* page.expect(Locator.text("main.ts connect", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, reading]), Effect.runPromise)
+	})
+
 	it("connects a machine in three commands that run from any folder: no checkout to find", async () => {
 		const { layer } = world()
 		const known = GetDoor.toLayer(
