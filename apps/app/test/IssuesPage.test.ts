@@ -302,6 +302,50 @@ describe("the issue list's labels", () => {
 	})
 })
 
+describe("the issue list's status groups", () => {
+	// SEEN: a list once led with In Progress after a filter was put on and taken off. The groups
+	// keep the statuses' own order, the board's columns', whatever the filter did before
+	it("come in the statuses' own order, before a filter and after it is taken off", async () => {
+		const { layer } = world((board) => {
+			board.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(BEA, 1), "l1")
+			board.issues.file({ id: "a", title: "Parked", status: "backlog" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "b", title: "Going", status: "in_progress" }, person(BEA, 2), "k2")
+			board.issues.file({ id: "c", title: "Looking", status: "in_review" }, person(BEA, 2), "k3")
+			board.issues.file({ id: "d", title: "Finished", status: "done" }, person(BEA, 2), "k4")
+			board.issues.edit("a", "labels", "[]", '["l_bug"]', person(BEA, 3), "e1")
+		})
+		const order = Locator.make("the status groups, in order", (root) =>
+			Locator.elements(root).filter(
+				(node) =>
+					node.attrs?.["role"] === "row" &&
+					node.attrs["aria-level"] === "1" &&
+					node.attrs["aria-expanded"] !== undefined,
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Finished")).toExist()
+			const before = page.root.all(order).map((node) => Locator.textOf(node))
+			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Labels" }))
+			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Bug" }))
+			yield* page.press("Escape")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Finished")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Remove the labels filter" }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Finished")).toExist()
+			const after = page.root.all(order).map((node) => Locator.textOf(node))
+			for (const seen of [before, after]) {
+				assert.deepStrictEqual(
+					seen.map((text) => /^(Backlog|In Progress|In Review|Done)/u.exec(text)?.[1]),
+					["Backlog", "In Progress", "In Review", "Done"],
+				)
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("the issue list, by keyboard", () => {
 	it("opens the focused issue on Enter, as its keymap says", async () => {
 		const { layer } = world((board) => {
