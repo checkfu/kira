@@ -393,9 +393,9 @@ const SaidAbout = Schema.Struct({
 const HOLD_MS = 1000
 
 /**
- * Whether Run now takes a press. Turning it on puts Run now where Turn on was, so the second
- * press of a double click would spend a run: Turned, it is held until the page's clock is read,
- * then Held until a time on that clock, then Open again.
+ * Whether Run now takes a press. Turning it on shows Run now beside Turn off, which takes Turn on's
+ * place; a moment's hold besides keeps a hurried second press from spending a run: Turned, it is
+ * held until the page's clock is read, then Held until a time on that clock, then Open again.
  */
 const RunPress = Schema.Union([
 	Schema.TaggedStruct("Open", {}),
@@ -408,7 +408,7 @@ const OPEN = { _tag: "Open" as const }
 const AutomationPageMessage = UiSchema.TaggedEnum({
 	PickedPolicy: { step: Schema.String, policy: Policy },
 	ClickedTurnOn: { backlog: Schema.NullOr(Backlog) },
-	/** turning it on came back: Run now, now in Turn on's place, waits a moment before a press */
+	/** turning it on came back: Run now, just shown, waits a moment before a press */
 	TurnedOn: { error: Schema.NullOr(Schema.String) },
 	HeldUntil: { until: Schema.Int },
 	Freed: { until: Schema.Int },
@@ -765,7 +765,11 @@ export const AutomationPage = Html.component({
 					digest: latest.latestDigest,
 					policies: $.model.picked,
 					...(backlog === null ? {} : { backlog }),
-				}).pipe(finished((error) => AutomationPageMessage.TurnedOn({ error }))),
+				}).pipe(
+					finished((error) => AutomationPageMessage.TurnedOn({ error })),
+					// with the page read on, so Run now shows with its hold, never after it ran out
+					Command.afterRefetch("5 seconds"),
+				),
 			)
 		}
 		const turnOff = () =>
@@ -1124,6 +1128,8 @@ export const AutomationPage = Html.component({
 		// it or change it, as the board refuses everyone else. Anyone else reads it, and duplicates it
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email.toLowerCase()
 		const mine = detail.runsAs !== null && me === detail.runsAs.toLowerCase()
+		// archived, it is read: only Restore and Duplicate act on it
+		const writes = mine && !detail.automation.archived
 		const labels = Option.getOrElse(AsyncResult.value(h.queries.labels), () => [])
 		const labelName = (id: string) => labels.find((label) => label.id === id)?.name ?? id
 		const now = nowOf(h)
@@ -1203,7 +1209,7 @@ export const AutomationPage = Html.component({
 						},
 					]
 				: []),
-			...(mine && written._tag === "Closed" && latest !== undefined
+			...(writes && written._tag === "Closed" && latest !== undefined
 				? [{ _tag: "Item" as const, value: "edit", label: "Edit as a new draft" }]
 				: []),
 			// a new one begun from its newest draft, unsaved until its person saves it
@@ -1319,20 +1325,30 @@ export const AutomationPage = Html.component({
 						},
 					]),
 		]
-		// the one thing a person most likely wants here: run it when it is on, else turn it on
-		const primary = !mine
-			? null
+		// the page's actions, last at the end: Turn on there, and once it is on, Turn off in that spot.
+		// SEEN: Run now took Turn on's place, so a double click turned it on and spent a run; it sits
+		// before Turn off, never under a pointer that pressed Turn on
+		const primary = !writes
+			? []
 			: automation.on
-				? Button(h, { size: "sm" })
-						.attrs({ disabled: busy || model.press._tag !== "Open" ? "" : undefined })
-						.on("click", AutomationPageMessage.ClickedRun())
-						.children("Run now")
-				: turnOn === undefined
-					? null
-					: Button(h, { size: "sm" })
+				? [
+						Button(h, { size: "sm" })
+							.attrs({ disabled: busy || model.press._tag !== "Open" ? "" : undefined })
+							.on("click", AutomationPageMessage.ClickedRun())
+							.children("Run now"),
+						Button(h, { size: "sm", emphasis: "outline" })
 							.attrs({ disabled: busy ? "" : undefined })
-							.on("click", AutomationPageMessage.ClickedTurnOn({ backlog: null }))
-							.children(`Turn on version ${turnOn.number}`)
+							.on("click", AutomationPageMessage.ClickedTurnOff())
+							.children("Turn off"),
+					]
+				: turnOn === undefined
+					? []
+					: [
+							Button(h, { size: "sm" })
+								.attrs({ disabled: busy ? "" : undefined })
+								.on("click", AutomationPageMessage.ClickedTurnOn({ backlog: null }))
+								.children(`Turn on version ${turnOn.number}`),
+						]
 		return Page(
 			h,
 			{
@@ -1355,7 +1371,7 @@ export const AutomationPage = Html.component({
 							},
 							onEmit: only({ RequestedPick: ({ value }) => morePicked(value) }),
 						}),
-					...(primary === null ? [] : [primary]),
+					...primary,
 				],
 			},
 			RecordLayout(h, {
@@ -1370,7 +1386,7 @@ export const AutomationPage = Html.component({
 								? { restore: { pressed: AutomationPageMessage.ClickedRestore(), busy } }
 								: {}),
 						}),
-					mine
+					writes
 						? h.textarea
 								.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
 								.value(model.naming?.words ?? automation.title)
@@ -1465,12 +1481,12 @@ export const AutomationPage = Html.component({
 							: latest === undefined
 								? [
 										// with no version yet, a bot drafting it from plain words is a first way in
-										mine &&
+										writes &&
 											PlainWordsDraft(h, {
 												key: "plain-words",
 												props: { id: automation.id, title: automation.title, was: 0 },
 											}),
-										mine
+										writes
 											? EmptyState(h, {
 													title: "No draft yet",
 													hint: "A bot can save one, or write one here. Nothing runs until a person turns a version on.",
@@ -1625,7 +1641,7 @@ export const AutomationPage = Html.component({
 													),
 											),
 										// another way to write the next version, after the one there is
-										mine &&
+										writes &&
 											PlainWordsDraft(h, {
 												key: "plain-words",
 												props: { id: automation.id, title: automation.title, was: latest.number },
@@ -1649,7 +1665,7 @@ export const AutomationPage = Html.component({
 																	"Copy it now: Kira keeps only a digest, and won't show it again.",
 																),
 														),
-												mine &&
+												writes &&
 													h.div.attrs(sx(styles.actions)).children(
 														Button(h, { size: "sm", emphasis: "ghost" })
 															.attrs({ disabled: busy ? "" : undefined })
@@ -1687,7 +1703,7 @@ export const AutomationPage = Html.component({
 																	h.span
 																		.attrs(sx(quietList.state))
 																		.children(ago(run.createdAt, now)),
-																	mine &&
+																	writes &&
 																		run.endedHow === "failed" &&
 																		Button(h, { size: "sm", emphasis: "ghost" })
 																			.attrs({
@@ -1699,7 +1715,7 @@ export const AutomationPage = Html.component({
 																				AutomationPageMessage.ClickedRetry({ run: run.id }),
 																			)
 																			.children("Retry"),
-																	mine &&
+																	writes &&
 																		run.state !== "ended" &&
 																		Button(h, { size: "sm", emphasis: "ghost" })
 																			.attrs({
@@ -1746,7 +1762,12 @@ export const AutomationPage = Html.component({
 																// why it failed, as the host said it, or why it never reached the host
 																run.endedHow === "failed" &&
 																	run.why !== null &&
-																	RunFailure(h, run.why),
+																	RunFailure(
+																		h,
+																		run.why,
+																		versions.find((version) => version.number === run.version)
+																			?.definition.steps,
+																	),
 																// a retry refused, said by the run it was asked of
 																model.refused?.run === run.id &&
 																	h.p

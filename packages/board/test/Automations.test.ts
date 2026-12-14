@@ -1273,6 +1273,21 @@ describe("what an automation tells the person who turned it on", () => {
 		)
 	})
 
+	it("says one failed run as one, when it turns off after a single failure", () => {
+		const made = board()
+		const saved = made.automations.saveDraft("a1", 0, { ...morning, errorLimit: 1 }, ada(11), "d1")
+		made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on")
+		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+		manual(made, "k1", 21)
+		made.automations.started("a1.1", "run_1", 31)
+		made.automations.ended("a1.1", "failed", 0, 41)
+		// SEEN: "1 runs in a row failed."
+		assert.deepStrictEqual(
+			toldAda(made).map((each) => each.excerpt),
+			["It turned itself off: Its run failed."],
+		)
+	})
+
 	it("goes with its automation when that is archived", () => {
 		const made = on()
 		made.notices.fromAutomation(
