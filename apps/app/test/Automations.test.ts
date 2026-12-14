@@ -1,3 +1,4 @@
+import { AutomationGlance } from "@kira/board/Automations"
 import type { Definition } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
 import type { Refused } from "@kira/board/Refused"
@@ -22,7 +23,7 @@ import {
 } from "../src/AutomationPage.ts"
 import { cronWords } from "../src/ScheduleWords.ts"
 import { hookAddress, MakeAutomationHook } from "../src/kira/Automations.ts"
-import { AutomationsPage, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
+import { AutomationsPage, lastWords, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
 import { beganAt, COULD_NOT_REACH, NO_STEP_FAILED, STEP_FAILED } from "../src/RunSteps.ts"
 import { AutomationNewPage } from "../src/AutomationNewPage.ts"
 import { AutomationCopyPage } from "../src/AutomationCopyPage.ts"
@@ -377,6 +378,18 @@ describe("the automations page", () => {
 				.expect(Locator.inside(ran, Locator.text("· tested", { exact: false })))
 				.toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// for minutes after a deploy an old server answers a new page: its glance has no last test
+	it("says plain Not run yet for a glance from a server that does not say when it was tested", () => {
+		const old = Schema.decodeUnknownSync(AutomationGlance)({
+			id: "a1",
+			bot: null,
+			lastRun: null,
+			nextRunAt: null,
+			spentToday: 0,
+		})
+		assert.strictEqual(lastWords(old, 100), "Not run yet")
 	})
 })
 

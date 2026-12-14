@@ -153,7 +153,7 @@ const failingFirst = (automations: ReadonlyArray<Automation>) => [
  * How it last ran, for the list: its last real run, or, with none, that it has not run, and when it
  * was last tested if it was. A test is not a run, so a run, once there is one, is all it says.
  */
-const lastWords = (glance: AutomationGlance | undefined, now: number | null) => {
+export const lastWords = (glance: AutomationGlance | undefined, now: number | null) => {
 	const ran = glance?.lastRun ?? null
 	const tested = glance?.lastTestAt ?? null
 	return ran !== null
