@@ -207,7 +207,6 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 				n > 1 && action("group", "Group", "group"),
 				options.grouped && action("ungroup", "Ungroup", "ungroup"),
 				action("lock", options.locked ? "Unlock" : "Lock", "lock", options.locked),
-				action("library", "Add to library", "library"),
 			),
 		),
 	)
