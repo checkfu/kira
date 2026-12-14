@@ -3,6 +3,7 @@ import { Menu } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { buttonStyle } from "./ui/uicontext/components/Button.ts"
+import { menuTriggerStyle } from "./ui/uicontext/components/Menu.ts"
 import { ChoicePicker, choicePickerStyle } from "./ui/uicontext/components/ChoicePicker.ts"
 import { choiceItems } from "./ui/uicontext/components/Detail.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
@@ -238,8 +239,6 @@ const styles = stylex.create({
 		fontSize: text.base,
 		cursor: "pointer",
 	},
-	// open, as a menu's trigger stays while its menu shows
-	open: { backgroundColor: color.hover },
 	positioner: {
 		zIndex: 60,
 		margin: 0,
@@ -394,6 +393,10 @@ export const FilterBar = <M>(
 			Picked: ({ value }) => messages.picked(value),
 		}),
 		view: (parts) => {
+			// bright while a filter is set, as a chip beside it shows
+			const trigger = toolbarTrigger(
+				FilterField.literals.some((key) => chosen[key].length > 0 && !fixed.has(key)),
+			)
 			const add = h.button.attrs({
 				type: "button",
 				"aria-haspopup": "menu",
@@ -402,7 +405,10 @@ export const FilterBar = <M>(
 				// wide, the toolbar's one trigger, as Views and Display are; narrow, an icon (Narrow.ts)
 				...(options.iconOnly === true
 					? sx(styles.add)
-					: sx(...buttonStyle(toolbarTrigger), menu !== null && styles.open)),
+					: sx(
+							...buttonStyle({ size: trigger.size, emphasis: trigger.emphasis }),
+							menu === null ? trigger.quiet && menuTriggerStyle.quiet : menuTriggerStyle.open,
+						)),
 			})
 			return h.div.attrs({ role: "group", "aria-label": "Filter", ...sx(styles.bar) }).children(
 				...FilterField.literals

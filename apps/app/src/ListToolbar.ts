@@ -42,6 +42,9 @@ export const listToolbar = stylex.create({
 
 /**
  * Every menu trigger in that row (the saved views, Filter, Display) is this one kind of button:
- * the same size and emphasis, so the row speaks in one voice. A test holds the three to it.
+ * the same size and emphasis, so the row speaks in one voice. It is quiet (dim) at rest, and bright
+ * on hover, while its menu is open, and while what it holds is `set` (a filter, a saved view). A
+ * test holds the three to it.
  */
-export const toolbarTrigger = { size: "sm", emphasis: "ghost" } as const
+export const toolbarTrigger = (set: boolean) =>
+	({ size: "sm", emphasis: "ghost", quiet: !set }) as const
