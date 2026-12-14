@@ -1,6 +1,5 @@
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import { Html } from "effect/ui/html"
-import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { lifeWords } from "./CodeRows.ts"
@@ -10,7 +9,6 @@ import { quiet, quietList } from "./QuietRow.ts"
 import { codeFromIssueHref, codeSessionHref } from "./routes.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // The coding sessions that work on an issue, each a link to its page, and a way
 // to start one where the agents' host is set up. It asks on its own, so the
@@ -18,10 +16,6 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
 /** The most sessions an issue lists: the newest. */
 const SHOWN = 20
-
-const styles = stylex.create({
-	start: { color: color.muted },
-})
 
 export const IssueCodeSessions = Html.component({
 	name: "IssueCodeSessions",
@@ -57,7 +51,7 @@ export const IssueCodeSessions = Html.component({
 					href: codeFromIssueHref(h.props.issueKey),
 					"aria-label": label,
 					title: label,
-					...sx(quietList.row, styles.start),
+					...sx(quietList.row, quiet.control),
 				})
 				.children(FrameIcon(h, "terminal"), sessions.length === 0 ? undefined : label)
 		if (sessions.length === 0) {
