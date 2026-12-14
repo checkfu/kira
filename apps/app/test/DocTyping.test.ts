@@ -95,6 +95,7 @@ const typing = (
 				card: null,
 				here: [],
 				carets: [],
+				archiving: { _tag: "AsRead" as const },
 			},
 		},
 	}).typed
