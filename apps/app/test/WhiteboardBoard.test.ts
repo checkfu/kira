@@ -223,8 +223,10 @@ describe("a whiteboard's canvas", () => {
 			const bare = yield* HtmlPlay.make(TheBoard, { locked: false, bare: true })
 			yield* bare.expect(hint).toExist()
 			// with the keys that draw, and the double-click that writes
-			yield* bare.expect(Locator.text(". Double-click a shape, or press ")).toExist()
-			yield* bare.expect(Locator.text(" with it picked, to write in it.")).toExist()
+			yield* bare
+				.expect(Locator.text("Pick a tool above and drag on the board, or press "))
+				.toExist()
+			yield* bare.expect(Locator.text(" for an arrow. Double-click anywhere to write.")).toExist()
 			for (const key of ["R", "O", "A"]) {
 				yield* bare.expect(Locator.inside(Locator.tag("kbd"), Locator.text(key))).toExist()
 			}
