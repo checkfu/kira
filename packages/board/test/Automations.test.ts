@@ -261,12 +261,31 @@ describe("automations", () => {
 		refused("NotAllowedHere", () =>
 			made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on"),
 		)
-		// a bot that can't act is a problem of the whole
-		made.bots.disconnect(BOT, ada(13))
-		const later = made.automations.saveDraft("a1", 1, morning, ada(14), "d2")
+		// a bot that can't run it is a problem of the whole: said of that bot, by name, with the one
+		// reason that holds and what its person can do
+		const whys = (key: string, at: number) =>
+			made.automations
+				.saveDraft("a1", made.automations.get("a1")?.latest ?? 0, morning, ada(at), key)
+				.problems.map((problem) => problem.why)
+		made.bots.set(BOT, "paused", true, ada(13))
+		assert.deepStrictEqual(whys("d2", 14), [
+			"Claude is paused, so it can't run this. Resume it, or pick another under Runs as.",
+		])
+		made.bots.set(BOT, "paused", false, ada(15))
+		made.bots.set(BOT, "mayWrite", false, ada(16))
+		assert.deepStrictEqual(whys("d3", 17), [
+			"Claude may only read, so it can't run this. Let it change things, or pick another under Runs as.",
+		])
+		made.bots.set(BOT, "mayWrite", true, ada(18))
+		made.bots.disconnect(BOT, ada(19))
+		assert.deepStrictEqual(whys("d4", 20), [
+			"Claude's sign-in has ended, so it can't run this. Pick another under Runs as, or connect it again.",
+		])
 		assert.deepStrictEqual(
-			later.problems.map((problem) => problem.why),
-			["Its bot isn't connected, or is paused or reads only."],
+			made.automations
+				.saveDraft("a1", 4, { ...morning, bot: `agent_${"9".repeat(32)}` }, ada(21), "d5")
+				.problems.map((problem) => problem.why),
+			["Its bot isn't one this workspace has. Pick one under Runs as."],
 		)
 	})
 
