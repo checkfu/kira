@@ -1,6 +1,6 @@
 import type { BotChat } from "@kira/board/HostedBots"
 import { formatTokenCount } from "../ui/uicontext/components/domain/Format.ts"
-import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
+import { NOT_SENT, notSentWords, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { BotChoices } from "./Choices.ts"
 import { CodeModels } from "../CodeRun.ts"
 import { BOT_INSTRUCTIONS_MOST, chatLifeOf, chatWord } from "@kira/board/HostedBots"
@@ -17,7 +17,6 @@ import {
 	BotChats,
 	Bots,
 	EditHostedBot,
-	failureText,
 	HostedBots,
 	HostedBotsShared,
 	People,
@@ -176,7 +175,7 @@ const REMOVE_MEANS =
 const started = Command.match({
 	onSuccess: (chat: BotChat) => BotMessage.Started({ id: chat.id, error: null }),
 	onFailure: (failure: typeof Failure.Type) =>
-		BotMessage.Started({ id: null, error: failureText(failure) }),
+		BotMessage.Started({ id: null, error: notSentWords(failure) }),
 })
 
 /** One bot of the caller's, by id. */
