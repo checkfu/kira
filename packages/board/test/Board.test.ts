@@ -1733,6 +1733,63 @@ describe("a bot's session", () => {
 	const DAY = 86_400_000
 	const D1 = Date.parse("2026-12-10T00:00:00Z")
 
+	it("reads many lines over many kinds in a few plain statements: never a compound per line or per kind", () => {
+		const said: Array<string> = []
+		const base = memory()
+		const made = makeBoard({
+			...base,
+			all: (query, ...binds) => {
+				said.push(query)
+				return base.all(query, ...binds)
+			},
+		})
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		let at = 10
+		const next = () => ada((at += 1))
+		made.projects.create({ id: "p", title: "Launch" }, next(), "p")
+		made.channels.create({ id: "c", title: "general" }, next(), "c")
+		made.tables.create({ id: "t", title: "Hires" }, next(), "t")
+		made.automations.create({ id: "a", title: "Weekly notes" }, next(), "a")
+		for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+			made.issues.file({ id: `i${n}`, title: `Issue ${n}` }, next(), `i${n}`)
+			made.messages.post(
+				{ id: `m${n}`, homeType: "issue", home: `i${n}`, body: "Seen" },
+				next(),
+				`m${n}`,
+			)
+			made.docs.create({ id: `d${n}`, title: `Doc ${n}`, text: "Words.\n" }, next(), `d${n}`)
+			made.tables.addRow({ id: `r${n}`, table: "t", cells: {} }, next(), `r${n}`)
+			made.updates.post(
+				{ id: `u${n}`, project: "p", health: "on_track", description: "Fine" },
+				next(),
+				`u${n}`,
+			)
+			made.labels.create({ id: `l${n}`, name: `Label ${n}` }, next(), `l${n}`)
+		}
+		const group = { by: ADA, from: 0, until: Number.MAX_SAFE_INTEGER }
+		said.length = 0
+		const lines = made.undoGroups.changes(group, ada(1000))
+		const types = new Set(lines.map((line) => line.type))
+		assert.isAtLeast(lines.length, 60)
+		assert.isAtLeast(types.size, 8)
+		// every line has its place, or says truthfully why not: labels have none, and are not erased
+		assert.deepStrictEqual(
+			[...new Set(lines.flatMap((line) => (line.home === null ? [line.type] : [])))],
+			["label"],
+		)
+		assert.isFalse(lines.some((line) => line.gone))
+		// the Durable Object's SQLite allows only a few terms in a compound SELECT
+		const compound = (query: string) => query.match(/\bUNION\b/giu)?.length ?? 0
+		assert.deepStrictEqual(
+			said.filter((query) => compound(query) > 1),
+			[],
+		)
+		// a fixed handful of statements for the places, however many lines: one a kind, not one a
+		// line (the group's own check that the reader may see each line is one plain row apiece)
+		const places = said.filter((query) => !query.startsWith("SELECT 1 FROM changes WHERE seq = ?"))
+		assert.strictEqual(places.length, 11)
+	})
+
 	it("stories 3 and 4: five issues changed, one edited since: four go back, one conflicts; then that undo is undone", () => {
 		const made = board()
 		const { issues, undoGroups } = made
