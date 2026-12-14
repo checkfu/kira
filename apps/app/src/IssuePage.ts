@@ -79,7 +79,7 @@ import type { Message } from "@kira/board/Messages"
 import type { Project } from "./Project.ts"
 import type { SubIssue, IssueRef } from "@kira/board/Issues"
 import { activityLines } from "./ActivityFeed.ts"
-import { AppRoute, issueHref } from "./routes.ts"
+import { AppRoute, issueBranchName, issueHref } from "./routes.ts"
 import { RecordActivity } from "./RecordActivity.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
@@ -575,7 +575,7 @@ const issueOf = (detail: Detail): Option.Option<DetailedIssue> =>
 const activityOf = (detail: Detail): ReadonlyArray<ActivityLine> =>
 	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.history })
 
-/** What the bar of an issue's page offers: star, follow, copy its link or key, archive. */
+/** What the bar of an issue's page offers: star, follow, copy its link, key or branch, archive. */
 const issueActions = (h: Html.H<IssuePageMessage>, prefix: string, issue: DetailedIssue) => [
 	StarButton(h, { key: `star:${issue.id}`, props: { type: "issue", id: issue.id } }),
 	FollowButton(h, { key: `follow:${issue.id}`, props: { type: "issue", id: issue.id } }),
@@ -596,6 +596,15 @@ const issueActions = (h: Html.H<IssuePageMessage>, prefix: string, issue: Detail
 		IssuePageMessage.ClickedCopy({
 			text: issueKey(prefix, issue),
 			title: `Copied ${issueKey(prefix, issue)}`,
+		}),
+	),
+	recordButton(
+		h,
+		"branch",
+		"Copy git branch name",
+		IssuePageMessage.ClickedCopy({
+			text: issueBranchName(prefix, issue),
+			title: `Copied the branch name for ${issueKey(prefix, issue)}`,
 		}),
 	),
 	recordButton(
