@@ -19,6 +19,8 @@ import {
 	homeFor,
 	TOOL_KEYS,
 	widthFitted,
+	FIT_FOOT,
+	FIT_HEAD,
 } from "../src/design/DesignPageRead.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
 import { PenTrack } from "../src/design/Pen.ts"
@@ -2120,25 +2122,61 @@ describe("a design file's page", () => {
 		const first = { x: -64, y: -56, zoom: 1 }
 		const wide = { x: 64, y: 56, width: 1440 }
 		// first measured: brought in to the page
-		const opened = framedOnView(first, false, wide, 1280, first)
-		assert.isTrue(opened.framed)
+		const opened = framedOnView(first, "waiting", wide, { width: 1280, height: 800 }, first)
+		assert.strictEqual(opened.framing, "done")
 		assert.isBelow(opened.camera.zoom, 1)
 		// measured again after the person zoomed or panned: theirs
 		const theirs = { x: 10, y: 20, zoom: 1.5 }
-		assert.deepStrictEqual(framedOnView(theirs, true, wide, 1280, first), {
-			camera: theirs,
-			framed: true,
-		})
+		assert.deepStrictEqual(
+			framedOnView(theirs, "done", wide, { width: 1280, height: 800 }, first),
+			{
+				camera: theirs,
+				framing: "done",
+			},
+		)
 		// zoomed before the first measure came: theirs too
-		assert.deepStrictEqual(framedOnView(theirs, false, wide, 1280, first), {
-			camera: theirs,
-			framed: true,
-		})
+		assert.deepStrictEqual(
+			framedOnView(theirs, "waiting", wide, { width: 1280, height: 800 }, first),
+			{
+				camera: theirs,
+				framing: "done",
+			},
+		)
+		// a screen size just picked for a frame: brought in though the view was theirs
+		const asked = framedOnView(theirs, "asked", wide, { width: 1280, height: 800 }, first)
+		assert.strictEqual(asked.framing, "done")
+		assert.closeTo(asked.camera.zoom, (1280 - 32) / (1440 / 1.5), 1e-9)
+		// asked before anything is measured: still asked
+		assert.strictEqual(
+			framedOnView(theirs, "asked", null, { width: 1280, height: 800 }, first).framing,
+			"asked",
+		)
 		// nothing measured yet: wait
-		assert.deepStrictEqual(framedOnView(first, false, null, 1280, first), {
-			camera: first,
-			framed: false,
-		})
+		assert.deepStrictEqual(
+			framedOnView(first, "waiting", null, { width: 1280, height: 800 }, first),
+			{
+				camera: first,
+				framing: "waiting",
+			},
+		)
+	})
+
+	it("brings a frame taller than the page in whole, and a long page only to its width", () => {
+		const first = { x: -64, y: -56, zoom: 1 }
+		// a phone's frame, 390 by 844, on a stage 900 by 700: its foot would be under the tools
+		const phone = widthFitted(first, { x: 64, y: 56, width: 390, height: 844 }, 900, 700)
+		assert.closeTo(phone.zoom, (700 - FIT_HEAD - FIT_FOOT) / 844, 1e-9)
+		// whole, centred side to side, under its name
+		assert.closeTo((0 - phone.y) * phone.zoom, FIT_HEAD, 1e-9)
+		assert.closeTo((0 - phone.x) * phone.zoom, (900 - 390 * phone.zoom) / 2, 1e-9)
+		// a long page, more than twice the stage: to its width alone, its top where it starts
+		const long = widthFitted(first, { x: 64, y: 56, width: 390, height: 4000 }, 900, 700)
+		assert.deepStrictEqual(long, first)
+		// a frame that fits whole keeps the view
+		assert.deepStrictEqual(
+			widthFitted(first, { x: 64, y: 56, width: 390, height: 400 }, 900, 700),
+			first,
+		)
 	})
 
 	it("names in its header what the file is in: its project, then what it sits under, then the file", () => {
