@@ -1,7 +1,7 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlSubscription } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -20,14 +20,17 @@ const File = Html.component({
 	message: StageMessage,
 }).make({
 	init: () => ({ title: "Launch sketch" }),
+	// by a key, not a button: a press elsewhere would take the caret out of the name's field
+	subscriptions: () => [
+		HtmlSubscription.onDocument("keydown", ({ key }) =>
+			key === "F5" ? StageMessage.Read({ title: "Launch map" }) : undefined,
+		),
+	],
 	update: ($, message) => $.evolve({ title: message.title }),
 	view: (h, model) =>
 		Toaster(h, {
 			children: [
 				h.div.children(
-					h.button
-						.on("click", () => StageMessage.Read({ title: "Launch map" }))
-						.children("Read again"),
 					FileMenu(h, {
 						key: "file",
 						props: { id: "w", title: model.title, archived: false, list: "whiteboards" },
@@ -43,6 +46,24 @@ const seeded = () =>
 	})
 
 describe("a file's menu", () => {
+	// SEEN on a phone: Rename opened and left without typing kept the field for good. Only Escape
+	// closed it, and a phone has none: Archive and the rest were out of reach.
+	it("comes back when the name's field is left as it was, by Enter or by leaving it", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "File" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Rename" }))
+			yield* page.blur(HtmlLocator.label("Name"))
+			yield* page.expect(HtmlLocator.role("button", { name: "File" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "File" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Rename" }))
+			yield* page.keydown(HtmlLocator.label("Name"), "Enter")
+			yield* page.expect(HtmlLocator.role("button", { name: "File" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.docs.get("w")?.title, "Launch sketch")
+	})
+
 	// The name the field opened on travels with the save. Sent as the name read at Enter, a
 	// teammate's rename that arrived while the field was open was written over with nobody told.
 	it("does not write over a name someone else gave while its field was open", async () => {
@@ -53,7 +74,7 @@ describe("a file's menu", () => {
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Rename" }))
 			// someone else names it, and the page reads the new name while the field is open
 			board.docs.edit("w", "title", "Launch sketch", "Launch map", person(BEA, 20), "theirs")
-			yield* page.click(HtmlLocator.role("button", { name: "Read again" }))
+			yield* page.press("F5")
 			// the field keeps the name it opened on: what is typed over is what the person saw
 			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Launch sketch")
 			yield* page.change(HtmlLocator.label("Name"), "Launch plan")
