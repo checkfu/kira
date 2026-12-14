@@ -276,7 +276,7 @@ export const InboxPage = Html.component({
 								key: "approvals",
 								props: {
 									whenNone:
-										"Nothing waits for a yes. A command a bot sends that is too big to run by itself shows here.",
+										"Nothing waits for approval. A command a bot sends that is too big to run by itself shows here. A coding session that asks first waits in Code, under Needs you.",
 								},
 							}),
 						)

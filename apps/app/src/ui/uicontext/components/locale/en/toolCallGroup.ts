@@ -23,4 +23,6 @@ export const toolCallGroupLabels = {
 	"toolCallGroup.thoughtTimes": "Thought {times}",
 	"toolCallGroup.toolCalls": "Tool calls",
 	"toolCallGroup.waitingForYou": "Waiting for you",
+	"toolCallGroup.waitsOne": "1 waits for approval",
+	"toolCallGroup.waitsMany": "{formatNumber} wait for approval",
 } as const
