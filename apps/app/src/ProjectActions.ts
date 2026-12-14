@@ -2,15 +2,16 @@ import { Schema } from "effect"
 import { Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { CopyText } from "./Clipboard.ts"
-import { FollowButton } from "./Follow.ts"
 import { EditProject, settledAs } from "./Kira.ts"
 import { recordActions, recordButton } from "./RecordPage.ts"
+import { recordMore } from "./RecordMore.ts"
 import { projectHref } from "./routes.ts"
 import { StarButton } from "./Stars.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
-// What the bar of a project's page offers, on each of its tabs alike: star, follow, copy its link,
-// archive or restore. A copy and a refusal are said in a toast, as the star's own are.
+// What the bar of a project's page offers, on each of its tabs alike: its star and Copy project
+// link, then More with Follow and Archive (or Restore), as every record's bar has it. A copy and a
+// refusal are said in a toast, as the star's own are.
 
 export const ProjectActionsMessage = UiSchema.TaggedEnum({
 	ClickedCopy: {},
@@ -63,14 +64,20 @@ export const ProjectActions = Html.component({
 			const { id, archived } = h.props
 			return recordActions(h, "Project", [
 				StarButton(h, { key: `star:${id}`, props: { type: "project", id } }),
-				FollowButton(h, { key: `follow:${id}`, props: { type: "project", id } }),
 				recordButton(h, "link", "Copy project link", ProjectActionsMessage.ClickedCopy()),
-				recordButton(
-					h,
-					"archive",
-					archived ? "Restore project" : "Archive project",
-					ProjectActionsMessage.ClickedArchive(),
-				),
+				recordMore(h, {
+					key: `more:${id}`,
+					follow: { type: "project", id },
+					groups: [
+						[
+							{
+								value: "archive",
+								label: archived ? "Restore project" : "Archive project",
+								does: ProjectActionsMessage.ClickedArchive(),
+							},
+						],
+					],
+				}),
 			])
 		},
 	})

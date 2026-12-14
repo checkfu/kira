@@ -26,7 +26,7 @@ import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { listFields, originalField, parentField, ISSUE_KEYS, today } from "./fields.ts"
 import { CopyText } from "./Clipboard.ts"
 import { StarButton } from "./Stars.ts"
-import { IssueMore } from "./IssueMore.ts"
+import { recordMore } from "./RecordMore.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
@@ -666,14 +666,6 @@ const activityOf = (detail: Detail): ReadonlyArray<ActivityLine> =>
  */
 const issueActions = (h: Html.H<IssuePageMessage>, prefix: string, issue: DetailedIssue) => {
 	const key = issueKey(prefix, issue)
-	const action = {
-		key: IssuePageMessage.ClickedCopy({ text: key, title: `Copied ${key}` }),
-		branch: IssuePageMessage.ClickedCopy({
-			text: issueBranchName(prefix, issue),
-			title: `Copied the branch name for ${key}`,
-		}),
-		archive: IssuePageMessage.ClickedArchive({ id: issue.id, archived: issue.archived }),
-	}
 	return [
 		StarButton(h, { key: `star:${issue.id}`, props: { type: "issue", id: issue.id } }),
 		recordButton(
@@ -686,10 +678,33 @@ const issueActions = (h: Html.H<IssuePageMessage>, prefix: string, issue: Detail
 				title: `Copied the link to ${key}`,
 			}),
 		),
-		IssueMore(h, {
+		recordMore(h, {
 			key: `more:${issue.id}`,
-			props: { id: issue.id, archived: issue.archived },
-			onEmit: ({ action: picked }) => action[picked],
+			follow: { type: "issue", id: issue.id },
+			groups: [
+				[
+					{
+						value: "key",
+						label: "Copy issue ID",
+						does: IssuePageMessage.ClickedCopy({ text: key, title: `Copied ${key}` }),
+					},
+					{
+						value: "branch",
+						label: "Copy git branch name",
+						does: IssuePageMessage.ClickedCopy({
+							text: issueBranchName(prefix, issue),
+							title: `Copied the branch name for ${key}`,
+						}),
+					},
+				],
+				[
+					{
+						value: "archive",
+						label: issue.archived ? "Restore issue" : "Archive issue",
+						does: IssuePageMessage.ClickedArchive({ id: issue.id, archived: issue.archived }),
+					},
+				],
+			],
 		}),
 	]
 }

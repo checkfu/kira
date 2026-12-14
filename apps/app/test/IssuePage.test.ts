@@ -4,7 +4,7 @@ import { Effect } from "effect"
 import { assert, describe, it } from "vitest"
 import type { PullRequest } from "@kira/board/PullRequests"
 import { CopySettled, CopyText } from "../src/Clipboard.ts"
-import { IssueMore, IssueMoreEvents } from "../src/IssueMore.ts"
+import { RecordMore, RecordMoreEvents } from "../src/RecordMore.ts"
 import { IssuePage } from "../src/IssuePage.ts"
 import { dueStanding } from "../src/Issue.ts"
 import { editIssue, ON_ITS_PAGE } from "../src/kira/Edits.ts"
@@ -118,7 +118,7 @@ describe("the issue page, under the description", () => {
 	it("copies a git branch name made from the issue's key and title, from More, and says so", () => {
 		const title = "Copied the branch name for KIR-9"
 		scene({ ...detail, issue: { ...issue, title: "Fix the login page!" } }, (s) => {
-			s.childEmit(IssueMore, "more:issue_1", IssueMoreEvents.Picked({ action: "branch" }))
+			s.childEmit(RecordMore, "more:issue_1", RecordMoreEvents.Picked({ value: "branch" }))
 				.expectExact(CopyText.make({ text: "kir-9-fix-the-login-page", title }))
 				.resolve(CopyText, CopySettled.make({ title, copied: true }))
 				.sent(ToastProvider, showToast({ id: `copy:${title}`, title, variant: "success" }))
