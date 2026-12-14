@@ -234,6 +234,7 @@ export const RecordLayout = <
 	// left out, no side: nothing it draws asks for anything
 	const Side extends ReadonlyArray<View.Input<M, unknown>> = [],
 	const Head extends ReadonlyArray<View.Input<M, unknown>> = [],
+	const Banner extends View.Input<M, unknown> = false,
 >(
 	h: Html.H<M>,
 	options: {
@@ -245,6 +246,11 @@ export const RecordLayout = <
 		 * and over the rest, where they read as chips; without it they come after everything.
 		 */
 		readonly head?: Head
+		/**
+		 * What an archived record says first, above its title: the `ArchivedBanner`, or a part that
+		 * draws it. Every record's page puts it in this one place.
+		 */
+		readonly banner?: Banner
 		readonly main: Main
 		/**
 		 * Under the side's heading: "Properties", or "Details" on a doc. Left out (a project's
@@ -266,7 +272,11 @@ export const RecordLayout = <
 		.attrs(
 			sx(styles.main, split ? styles.underHead : issue ? styles.mainIssue : styles.mainProject),
 		)
-		.children(h.div.attrs(sx(styles.column, underTitle)).children(...options.main))
+		.children(
+			h.div
+				.attrs(sx(styles.column, underTitle))
+				.children(...(split ? [] : [options.banner ?? false]), ...options.main),
+		)
 	const sideStyle = sx(
 		styles.side,
 		split ? styles.sideSplit : issue ? styles.sideIssue : styles.sideProject,
@@ -292,7 +302,9 @@ export const RecordLayout = <
 			options.head !== undefined &&
 				h.div
 					.attrs(sx(styles.main, styles.head))
-					.children(h.div.attrs(sx(styles.column)).children(...options.head)),
+					.children(
+						h.div.attrs(sx(styles.column)).children(options.banner ?? false, ...options.head),
+					),
 			// with a head, the properties come before the rest in reading order too: a narrow page
 			// shows them there, and a reader or the Tab key meets them where they are seen
 			...(split ? [sideView, mainView] : [mainView, sideView]),

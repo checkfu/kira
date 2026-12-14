@@ -1420,15 +1420,14 @@ export const AutomationPage = Html.component({
 			RecordLayout(h, {
 				id: automation.id,
 				kind: "issue",
-				head: [
-					// archived: put back from here by the person it runs as; to anyone else, said
+				// archived: put back from here by the person it runs as; to anyone else, said
+				banner:
 					automation.archived &&
-						ArchivedBanner(h, {
-							what: "automation",
-							...(mine
-								? { restore: { pressed: AutomationPageMessage.ClickedRestore(), busy } }
-								: {}),
-						}),
+					ArchivedBanner(h, {
+						what: "automation",
+						...(mine ? { restore: { pressed: AutomationPageMessage.ClickedRestore(), busy } } : {}),
+					}),
+				head: [
 					writes
 						? h.textarea
 								.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })

@@ -70,6 +70,27 @@ describe("a project's Activity", () => {
 			yield* page.expect(ARCHIVED).toExist()
 			yield* page.expect(RESTORED).toExist()
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+		// two pages drawn in turn
+	}, 20_000)
+})
+
+describe("a project archived and restored on its page", () => {
+	it("says both in its Activity as they happen: the header's Archive, then the banner's Restore", async () => {
+		const { board, layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		const header = HtmlLocator.role("toolbar", { name: "Project" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(Locator.inside(header, HtmlLocator.role("button", { name: "More" })))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive project" }))
+			yield* TestHost.settle
+			yield* page.expect(ARCHIVED).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
+			yield* TestHost.settle
+			assert.isFalse(board.projects.get("p1")?.archived)
+			yield* page.expect(RESTORED).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })
 

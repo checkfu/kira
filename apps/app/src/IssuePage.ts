@@ -751,19 +751,19 @@ const issueView = (
 		id: issue.id,
 		kind: "issue",
 		readOnly: issue.archived,
+		banner: IssueRemoval(h, {
+			key: `removal:${issue.id}`,
+			props: {
+				id: issue.id,
+				number: issue.number,
+				name: issueKey(prefix, issue),
+				archived: issue.archived,
+			},
+			onEmit: {
+				RequestedRestore: () => IssuePageMessage.ClickedArchive({ id: issue.id, archived: true }),
+			},
+		}),
 		head: [
-			IssueRemoval(h, {
-				key: `removal:${issue.id}`,
-				props: {
-					id: issue.id,
-					number: issue.number,
-					name: issueKey(prefix, issue),
-					archived: issue.archived,
-				},
-				onEmit: {
-					RequestedRestore: () => IssuePageMessage.ClickedArchive({ id: issue.id, archived: true }),
-				},
-			}),
 			links.parent !== null &&
 				h.p.attrs(sx(record.archived)).children("Sub-issue of ", refLink(h, prefix, links.parent)),
 			links.original !== null &&
