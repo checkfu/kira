@@ -118,7 +118,8 @@ const asks = Effect.gen(function* () {
 })
 
 const onItsOwn = HtmlLocator.role("link", { name: "Open on its own" })
-const ownField = HtmlLocator.label("Message the channel")
+// a direct conversation's own field is named for who it writes to
+const ownField = HtmlLocator.label("Message Sam")
 const replyField = HtmlLocator.label("Write a reply")
 const openThread = HtmlLocator.role("button", { name: "Close the thread" })
 
