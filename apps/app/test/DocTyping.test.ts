@@ -60,6 +60,7 @@ const typing = (
 				projectId: null,
 				top: true,
 				under: null,
+				home: null,
 				site: SITE,
 			},
 			model: {

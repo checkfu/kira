@@ -1,16 +1,18 @@
 import * as stylex from "@stylexjs/stylex"
-import type { TextEdit } from "@kira/board/Docs"
+import type { DocListed, TextEdit } from "@kira/board/Docs"
 import { Effect, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { projectField } from "../fields.ts"
+import type { Property } from "../ui/uicontext/components/domain/Record.ts"
 import {
 	actorName,
 	actorsOf,
 	BotNames,
 	Bots,
 	DocEditsOf,
+	Docs,
 	EditDoc,
 	People,
 	Projects,
@@ -20,6 +22,7 @@ import {
 	UndoChange,
 } from "../Kira.ts"
 import { NONE, PropertyPickers } from "../PropertyPickers.ts"
+import type { PickerRow } from "../PropertyPickers.ts"
 import { record } from "../RecordPage.ts"
 import { text } from "../text.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -31,11 +34,12 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { compared, countsOf } from "@kira/board/VersionDiff"
 
-// The side of a doc's page: where it sits (its project, changed here for a doc at the top; what
-// it is under otherwise) and the edits of its text: who made each, the blocks it added and took
-// out, what undid it. An edit is compared with the text before it or with the text now, reverted
-// (its blocks nobody changed since are put back), or its version brought back. Bringing a
-// version back is the text's business: this reads the version and says its text up.
+// The side of a doc's page: where it sits (its project, changed here for a doc at the top; the
+// doc it is under, or the top, changed here for any doc) and the edits of its text: who made
+// each, the blocks it added and took out, what undid it. An edit is compared with the text
+// before it or with the text now, reverted (its blocks nobody changed since are put back), or its
+// version brought back. Bringing a version back is the text's business: this reads the version
+// and says its text up.
 
 const styles = stylex.create({
 	// the side's parts lay out in the page's own column
@@ -156,11 +160,16 @@ const shortWhenOf = (at: number) =>
 const whenOf = (at: number) =>
 	new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
 
+/** The pickers of the side: its project's, and what it sits under. */
+const PickerKey = Schema.Literals(["project", "parent"])
+
 export const DetailsMessage = UiSchema.TaggedEnum({
-	OpenedPicker: {},
+	OpenedPicker: { key: PickerKey },
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
 	PickedProject: { value: Schema.String },
+	/** a doc to go under was picked, or the top (NONE): the doc moves there */
+	PickedParent: { value: Schema.String },
 	ClickedVersion: { digest: Schema.String },
 	/** an edit's line was pressed: the texts before and after it are read, to compare */
 	ClickedCompare: {
@@ -251,6 +260,58 @@ const revertedText = (left: number): string =>
 /** A new ask takes down the last failure; what a revert said stays until something else is said. */
 const withoutFailure = (flash: Flash): Flash => (flash._tag === "Failed" ? QUIET : flash)
 
+/** The ids of a doc and of every doc inside it, however deep: none of them can hold it. */
+export const withinOf = (docs: ReadonlyArray<DocListed>, id: string): ReadonlySet<string> => {
+	const inside = new Map<string, Array<string>>()
+	for (const doc of docs) {
+		if (doc.home !== null && doc.home.startsWith("doc:")) {
+			const above = doc.home.slice(4)
+			inside.set(above, [...(inside.get(above) ?? []), doc.id])
+		}
+	}
+	const within = new Set<string>()
+	const visit = (at: string): void => {
+		if (within.has(at)) {
+			return
+		}
+		within.add(at)
+		for (const below of inside.get(at) ?? []) {
+			visit(below)
+		}
+	}
+	visit(id)
+	return within
+}
+
+/**
+ * Where a doc can be moved: under any doc of words outside it, or to the top. Where it sits now
+ * is an option too, listed or not (an issue it is on, or the docs not read yet), so the picker
+ * names it.
+ */
+export const parentField = (
+	docs: ReadonlyArray<DocListed>,
+	id: string,
+	now: { readonly home: string; readonly label: string } | null,
+): Property => {
+	const within = withinOf(docs, id)
+	const listed = docs.flatMap((doc) =>
+		doc.kind === "doc" && !doc.archived && !within.has(doc.id)
+			? [{ value: `doc:${doc.id}`, label: doc.title }]
+			: [],
+	)
+	const here =
+		now === null || listed.some((option) => option.value === now.home)
+			? []
+			: [{ value: now.home, label: now.label }]
+	return {
+		key: "parent",
+		label: "Parent",
+		kind: "select",
+		empty: "Top level",
+		options: [...here, ...listed],
+	}
+}
+
 export const Details = Html.component({
 	name: "DocDetails",
 	reads: { locale: localeSource },
@@ -271,12 +332,14 @@ export const Details = Html.component({
 		top: Schema.Boolean,
 		/** what it sits under, by name, and where that opens */
 		under: Schema.NullOr(Schema.Struct({ label: Schema.String, href: Schema.String })),
+		/** what it sits under, as the board names it ("doc:<id>", "issue:<id>"); null at the top */
+		home: Schema.NullOr(Schema.String),
 		/** the text is on its way to the board, or waits on someone else's: no version comes back now */
 		held: Schema.Boolean,
 	}),
 	model: Schema.Struct({
-		/** the project picker, while it is open: what was typed into it */
-		picker: Schema.NullOr(Schema.Struct({ key: Schema.Literal("project"), query: Schema.String })),
+		/** the picker open (its project, or what it sits under), and what was typed into it */
+		picker: Schema.NullOr(Schema.Struct({ key: PickerKey, query: Schema.String })),
 		flash: Flash,
 		/** The edit being compared: with the text before it, or its version with the text now. */
 		compare: Schema.NullOr(
@@ -297,6 +360,7 @@ export const Details = Html.component({
 	events: DetailsEvents,
 	queries: {
 		projects: { query: Projects, args: () => ({}) },
+		docs: { query: Docs, args: () => ({ filter: {} }) },
 		edits: { query: DocEditsOf, args: ({ props }) => ({ id: props.id }) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
@@ -315,7 +379,7 @@ export const Details = Html.component({
 				),
 			)
 		return DetailsMessage.match(message, {
-			OpenedPicker: () => $.evolve({ picker: { key: "project" as const, query: "" } }),
+			OpenedPicker: ({ key }) => $.evolve({ picker: { key, query: "" } }),
 			ClosedPicker: () => $.evolve({ picker: null }),
 			TypedQuery: ({ query }) =>
 				$.model.picker === null ? $.model : $.evolve({ picker: { ...$.model.picker, query } }),
@@ -330,6 +394,17 @@ export const Details = Html.component({
 								was: $.props.projectId,
 								to,
 							}).pipe(settledAs((reason) => DetailsMessage.Settled({ reason }))),
+						)
+			},
+			// a move is a change of its home: the board says why one can't be (too deep, inside itself)
+			PickedParent: ({ value }) => {
+				const to = value === NONE ? null : value
+				return to === $.props.home
+					? $.evolve({ picker: null })
+					: $.evolve({ picker: null, flash: withoutFailure }).run(
+							EditDoc.make({ id: $.props.id, field: "home", was: $.props.home, to }).pipe(
+								settledAs((reason) => DetailsMessage.Settled({ reason })),
+							),
 						)
 			},
 			// an earlier version comes back as a save of its text: one line of history, undone like any
@@ -490,35 +565,54 @@ export const Details = Html.component({
 										.children(to.label),
 								),
 				)
+		// what it sits under, picked as an issue's parent is: any doc outside it, or the top
+		const parent = {
+			key: "parent" as const,
+			field: parentField(
+				AsyncResult.getOrElse(h.queries.docs, () => []),
+				props.id,
+				props.home === null || props.under === null
+					? null
+					: { home: props.home, label: props.under.label },
+			),
+			value: props.home ?? "",
+			empty: "Top level",
+			unset: { _tag: "Icon" as const, name: "doc" as const },
+		}
+		const pickers = (rows: ReadonlyArray<PickerRow<"project" | "parent">>) =>
+			PropertyPickers(h, {
+				rows,
+				state: props.archived ? null : model.picker,
+				messages: {
+					opened: (key) =>
+						props.archived ? DetailsMessage.ClosedPicker() : DetailsMessage.OpenedPicker({ key }),
+					closed: DetailsMessage.ClosedPicker(),
+					typed: (query) => DetailsMessage.TypedQuery({ query }),
+					picked: (value) =>
+						model.picker?.key === "parent"
+							? DetailsMessage.PickedParent({ value })
+							: DetailsMessage.PickedProject({ value }),
+				},
+				look: "rows",
+			})
 		const side = [
 			// at the top a doc names its own project, changed here as an issue's is; under an issue or
-			// a doc it shows the project of what it sits under, and that
+			// a doc it shows the project of what it sits under. Either way it can move.
 			props.top
-				? PropertyPickers(h, {
-						rows: [
-							{
-								key: "project" as const,
-								field: projectField(
-									projects.filter((project) => !project.archived || project.id === props.projectId),
-								),
-								value: props.projectId ?? "",
-								empty: "No project",
-								unset: { _tag: "Icon" as const, name: "target" as const },
-							},
-						],
-						state: props.archived ? null : model.picker,
-						messages: {
-							opened: () =>
-								props.archived ? DetailsMessage.ClosedPicker() : DetailsMessage.OpenedPicker(),
-							closed: DetailsMessage.ClosedPicker(),
-							typed: (query) => DetailsMessage.TypedQuery({ query }),
-							picked: (value) => DetailsMessage.PickedProject({ value }),
+				? pickers([
+						{
+							key: "project" as const,
+							field: projectField(
+								projects.filter((project) => !project.archived || project.id === props.projectId),
+							),
+							value: props.projectId ?? "",
+							empty: "No project",
+							unset: { _tag: "Icon" as const, name: "target" as const },
 						},
-						look: "rows",
-					})
-				: h.dl
-						.attrs(sx(styles.details))
-						.children(
+						parent,
+					])
+				: [
+						h.dl.attrs(sx(styles.details)).children(
 							detail(
 								"Project",
 								props.project === null || props.projectHref === null
@@ -526,8 +620,11 @@ export const Details = Html.component({
 									: { label: props.project, href: props.projectHref },
 								"No project",
 							),
+							// what it sits under opens from here; the picker below moves it
 							detail("Parent", props.under, "None"),
 						),
+						pickers([parent]),
+					],
 			edits.length > 0 &&
 				h.section.attrs({ "aria-label": "Edits", ...sx(styles.versions) }).children(
 					h.h2.attrs(sx(record.sideLabel)).children("Edits"),

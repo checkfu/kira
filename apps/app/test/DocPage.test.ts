@@ -320,6 +320,54 @@ describe("a doc's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
 
+	it("moves the doc under another from its details, and back to the top level", async () => {
+		const { board, layer } = world((board) => {
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
+			board.docs.create({ id: "doc_b", title: "Roadmap", text: "" }, person(BEA, 3), "k2")
+			board.docs.create(
+				{ id: "doc_c", title: "Plan notes", text: "", home: "doc:doc_a" },
+				person(BEA, 4),
+				"k3",
+			)
+		})
+		const services = withOutside(layer)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Parent: Top level" }))
+			// a doc inside it can't hold it: only the doc beside it is offered
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Plan notes" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Roadmap" }))
+			assert.strictEqual(board.docs.get("doc_a")?.home, "doc:doc_b")
+			yield* page.click(HtmlLocator.role("button", { name: "Parent: Roadmap" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Top level" }))
+			assert.strictEqual(board.docs.get("doc_a")?.home, null)
+		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+
+	it("says the board's reason when a move would nest docs too deep", async () => {
+		const { board, layer } = world((board) => {
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
+			// five levels already: nothing more goes under the deepest
+			board.docs.create({ id: "d1", title: "One", text: "" }, person(BEA, 3), "k2")
+			board.docs.create({ id: "d2", title: "Two", text: "", home: "doc:d1" }, person(BEA, 4), "k3")
+			board.docs.create(
+				{ id: "d3", title: "Three", text: "", home: "doc:d2" },
+				person(BEA, 5),
+				"k4",
+			)
+			board.docs.create({ id: "d4", title: "Four", text: "", home: "doc:d3" }, person(BEA, 6), "k5")
+			board.docs.create({ id: "d5", title: "Five", text: "", home: "doc:d4" }, person(BEA, 7), "k6")
+		})
+		const services = withOutside(layer)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Parent: Top level" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Five" }))
+			yield* page.expect(Locator.text("Docs nest 5 levels at most.")).toExist()
+			assert.strictEqual(board.docs.get("doc_a")?.home, null)
+		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+
 	it("downloads the doc as one markdown file, with the docs inside it", async () => {
 		const { layer } = world((board) => {
 			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
