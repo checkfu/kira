@@ -195,6 +195,15 @@ const childAgents = (view: unknown): ReadonlyArray<string> => {
 	return found
 }
 
+/** What the session's message field asks of the caret as it is drawn. */
+const caretAsks = Effect.gen(function* () {
+	const { host } = yield* TestHost.TestHost
+	return host
+		.mounts()
+		.filter((m) => m.mount.name === "Composer.FocusDraft")
+		.map((m) => m.mount.args)
+})
+
 describe("A session that could not be read", () => {
 	it("says there is no such session, with a way to start one, and offers no field to write in", async () => {
 		await Effect.gen(function* () {
@@ -795,6 +804,11 @@ describe("A hosted session's page", () => {
 				const page = yield* HtmlPlay.make(Page, {})
 				yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
 				yield* page.expect(end).toBeAbsent()
+				// nor does its field take the caret: it is not theirs to write in, or not yet
+				assert.deepStrictEqual(
+					(yield* caretAsks).filter((ask) => ask["focus"] === true),
+					[],
+				)
 				// one that has ended says why where it says how it stands
 				if (run === "ended") {
 					yield* page.expect(Locator.text("finished")).toExist()
@@ -1137,6 +1151,9 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 			// the box is its person's to type in: nothing sends them elsewhere
 			yield* page.expect(Locator.text("Allow or deny what it asks")).toBeAbsent()
 			assert.deepStrictEqual(reads, [])
+			// and its field is asked to take the caret, where the pointer is fine (the host records
+			// mounts instead of running them)
+			assert.deepStrictEqual(yield* caretAsks, [{ focus: true, fine: true }])
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([
