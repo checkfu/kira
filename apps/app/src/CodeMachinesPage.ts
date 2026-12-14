@@ -68,17 +68,24 @@ const styles = stylex.create({
 		backgroundColor: color.raised,
 		scrollMarginBlockStart: space.xl,
 	},
-	row: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0 },
+	// where there is no room for all of it, as on a phone, its tools go to a line of their own:
+	// a name is never broken in two to make room for them
+	row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm, minWidth: 0 },
 	name: {
 		margin: 0,
 		fontSize: font.base,
 		fontWeight: weight.semibold,
 		color: color.fg,
 		textDecoration: "none",
+		whiteSpace: "nowrap",
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		minWidth: 0,
 	},
-	meta: { fontSize: font.meta, color: color.muted },
+	meta: { fontSize: font.meta, color: color.muted, whiteSpace: "nowrap" },
 	naming: { display: "flex", alignItems: "center", gap: space.xs, minWidth: 0 },
 	grow: { flexGrow: 1 },
+	tools: { display: "inline-flex", alignItems: "center", gap: space.sm, marginInlineStart: "auto" },
 	dot: {
 		inlineSize: 8,
 		blockSize: 8,
@@ -270,19 +277,20 @@ export const CodeMachinesPage = Html.component({
 										.children(
 											`${owner?.name ?? machine.owner} · ${up ? "online" : machine.lastSeenAt === null ? "never seen" : now === null ? "offline" : `seen ${ageOf(machine.lastSeenAt, now)} ago`}`,
 										),
-									h.span.attrs(sx(styles.grow)),
+									// its owner's tools, kept together: they go to the next line as one
 									machine.owner === me?.email &&
-										model.naming?.id !== machine.id &&
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.on(
-												"click",
-												MachinesMessage.ClickedRename({ id: machine.id, name: machine.name }),
-											)
-											.children("Rename"),
-									machine.owner === me?.email &&
-										Button(h, { size: "sm" })
-											.on("click", MachinesMessage.ClickedDisconnect({ id: machine.id }))
-											.children("Disconnect"),
+										h.span.attrs(sx(styles.tools)).children(
+											model.naming?.id !== machine.id &&
+												Button(h, { size: "sm", emphasis: "ghost" })
+													.on(
+														"click",
+														MachinesMessage.ClickedRename({ id: machine.id, name: machine.name }),
+													)
+													.children("Rename"),
+											Button(h, { size: "sm" })
+												.on("click", MachinesMessage.ClickedDisconnect({ id: machine.id }))
+												.children("Disconnect"),
+										),
 								),
 								here.length === 0
 									? h.p.attrs(sx(styles.note)).children("No sessions here.")
