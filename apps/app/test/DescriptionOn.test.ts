@@ -5,7 +5,13 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import { DESCRIPTION_MET, DescriptionOn } from "../src/DescriptionOn.ts"
+import {
+	DESCRIPTION_MET,
+	DescriptionOn,
+	DescriptionSaves,
+	NO_SAVES,
+	settledSave,
+} from "../src/DescriptionOn.ts"
 import { only } from "../src/ui/uicontext/components/Emit.ts"
 import { filePickerLayer } from "../src/ui/uicontext/components/FilePicker.core.ts"
 import { BEA, world } from "./world.ts"
@@ -21,17 +27,25 @@ const StageMessage = UiSchema.TaggedEnum({
 
 const THEIRS = "Words by someone else"
 
-/** A description over a text the stage keeps, with how many times it was told to write. */
+/**
+ * A description over a text the stage keeps, with how many times it was told to write. Each
+ * write is kept at once, as a page's is when the board takes it.
+ */
 const stage = (text: string) =>
 	Html.component({
 		name: "Stage",
-		model: Schema.Struct({ text: Schema.String, writes: Schema.Int }),
+		model: Schema.Struct({ text: Schema.String, writes: Schema.Int, saves: DescriptionSaves }),
 		message: StageMessage,
 	}).make({
-		init: () => ({ text, writes: 0 }),
+		init: () => ({ text, writes: 0, saves: NO_SAVES }),
 		update: ($, message) =>
 			StageMessage.match(message, {
-				Changed: ({ description }) => $.evolve({ text: description, writes: $.model.writes + 1 }),
+				Changed: ({ description }) =>
+					$.evolve({
+						text: description,
+						writes: $.model.writes + 1,
+						saves: settledSave($.model.saves, true),
+					}),
 				OtherWrote: () => $.evolve({ text: THEIRS }),
 			}),
 		view: (h, model) =>
@@ -40,7 +54,7 @@ const stage = (text: string) =>
 				h.output.attrs({ "aria-label": "Kept" }).children(model.text),
 				DescriptionOn(h, {
 					key: "description",
-					props: { homeType: "issue", home: "i1", text: model.text },
+					props: { homeType: "issue", home: "i1", text: model.text, saves: model.saves },
 					onEmit: only({
 						Changed: ({ description }) => StageMessage.Changed({ description }),
 					}),

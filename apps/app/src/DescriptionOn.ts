@@ -41,6 +41,8 @@ const DescriptionMessage = UiSchema.TaggedEnum({
 	/** the words kept changed under what was typed: the reader's go in their place, or are let go */
 	KeptMine: {},
 	TookTheirs: {},
+	/** the page's write of what was sent has its answer: kept, or not */
+	Settled: { kept: Schema.Boolean },
 	Attached: { files: Schema.Array(Stored) },
 	Noop: {},
 })
@@ -51,11 +53,18 @@ export const DescriptionEvents = UiSchema.TaggedEnum({
 })
 
 /**
- * The description is being read, or edited. While edited it holds what was typed, if anything
- * was (until then the field shows the stored text), and where the caret is, for a picture to go.
+ * The description is being read, or edited, or sent. While edited it holds what was typed, if
+ * anything was (until then the field shows the stored text), and where the caret is, for a
+ * picture to go. Once sent it still holds the words, until the page says they were kept: a write
+ * that failed puts them back in the field.
  */
 const Mode = Schema.Union([
 	Schema.TaggedStruct("Viewing", {}),
+	Schema.TaggedStruct("Sent", {
+		typed: Schema.String,
+		/** the words kept when the editing began: what was sent was typed over these */
+		from: Schema.String,
+	}),
 	Schema.TaggedStruct("Editing", {
 		typed: Schema.NullOr(Schema.String),
 		caret: Schema.NullOr(Schema.Int),
@@ -67,17 +76,29 @@ type Mode = typeof Mode.Type
 
 const VIEWING: Mode = { _tag: "Viewing" }
 
-/** What was typed, if the description is being edited and anything was. */
+/** What was typed, if the description is being edited and anything was, or was sent. */
 const typedIn = (mode: Mode): string | null => {
 	switch (mode._tag) {
 		case "Viewing": {
 			return null
 		}
+		case "Sent":
 		case "Editing": {
 			return mode.typed
 		}
 	}
 }
+
+/** How the page's writes of a description have gone: how many were kept, and how many failed. */
+export const DescriptionSaves = Schema.Struct({ kept: Schema.Int, failed: Schema.Int })
+export const NO_SAVES: typeof DescriptionSaves.Type = { kept: 0, failed: 0 }
+
+/** The page's count after one more of its writes has its answer. */
+export const settledSave = (
+	saves: typeof DescriptionSaves.Type,
+	kept: boolean,
+): typeof DescriptionSaves.Type =>
+	kept ? { ...saves, kept: saves.kept + 1 } : { ...saves, failed: saves.failed + 1 }
 
 /**
  * Someone else changed the description while this reader was typing in it: what they typed was
@@ -95,8 +116,9 @@ const Field = Html.ref("DescriptionOn.field", "textarea")
 /**
  * A record's description and its files. The description is the text its writer typed and is
  * kept that way: it is edited as plain text, and drawn as markdown only while nobody is editing
- * it. Leaving the field writes what was typed, or nothing when nothing was. A picture pasted or
- * dropped while editing is stored with the record's files and named in the text at the caret.
+ * it. Leaving the field writes what was typed, or nothing when nothing was; a write that fails
+ * leaves the words in the field, to send again or copy. A picture pasted or dropped while
+ * editing is stored with the record's files and named in the text at the caret.
  */
 export const DescriptionOn = Html.component({
 	name: "DescriptionOn",
@@ -111,6 +133,8 @@ export const DescriptionOn = Html.component({
 		 * opens the description with the caret at its start.
 		 */
 		starts: Schema.optional(Schema.Int),
+		/** How the page's writes of what this told it to keep have gone: each one settles what was sent. */
+		saves: DescriptionSaves,
 	}),
 	model: Schema.Struct({ mode: Mode }),
 	message: DescriptionMessage,
@@ -123,54 +147,75 @@ export const DescriptionOn = Html.component({
 	},
 }).make({
 	init: () => ({ mode: VIEWING }),
-	onPropsChange: (props, previous) =>
-		(props.starts ?? 0) !== (previous.starts ?? 0) ? DescriptionMessage.Started() : undefined,
-	update: ($, message) =>
-		DescriptionMessage.match(message, {
+	onPropsChange: (props, previous) => {
+		if (props.saves.failed !== previous.saves.failed) {
+			return DescriptionMessage.Settled({ kept: false })
+		}
+		if (props.saves.kept !== previous.saves.kept) {
+			return DescriptionMessage.Settled({ kept: true })
+		}
+		return (props.starts ?? 0) !== (previous.starts ?? 0) ? DescriptionMessage.Started() : undefined
+	},
+	update: ($, message) => {
+		/** What was typed goes to the page and is held as sent; nothing typed, nothing goes. */
+		const send = () => {
+			const mode = $.model.mode
+			const change = descriptionChange($.props.text, typedIn(mode) ?? undefined)
+			return mode._tag !== "Editing" || change === undefined
+				? $.evolve({ mode: VIEWING })
+				: $.evolve({ mode: { _tag: "Sent", typed: change, from: mode.from } }).emit(
+						DescriptionEvents.Changed({ description: change }),
+					)
+		}
+		return DescriptionMessage.match(message, {
 			Started: () =>
-				($.model.mode._tag === "Editing"
+				// what was sent is read until its write has an answer: the field opens after it
+				$.model.mode._tag === "Sent"
 					? $.evolve({})
-					: $.evolve({ mode: { _tag: "Editing", typed: null, caret: 0, from: $.props.text } })
-				)
-					.run(HtmlCommand.focus(Field, () => DescriptionMessage.Noop()))
-					.run(HtmlCommand.select(Field, () => DescriptionMessage.Noop(), { start: 0 })),
+					: ($.model.mode._tag === "Editing"
+							? $.evolve({})
+							: $.evolve({ mode: { _tag: "Editing", typed: null, caret: 0, from: $.props.text } })
+						)
+							.run(HtmlCommand.focus(Field, () => DescriptionMessage.Noop()))
+							.run(HtmlCommand.select(Field, () => DescriptionMessage.Noop(), { start: 0 })),
 			Began: () =>
-				$.model.mode._tag === "Editing"
+				$.model.mode._tag === "Viewing"
+					? $.evolve({
+							mode: { _tag: "Editing", typed: null, caret: null, from: $.props.text },
+						}).run(HtmlCommand.focus(Field, () => DescriptionMessage.Noop()))
+					: $.evolve({}),
+			Typed: ({ text: typed, caret }) =>
+				$.model.mode._tag === "Sent"
 					? $.evolve({})
 					: $.evolve({
-							mode: { _tag: "Editing", typed: null, caret: null, from: $.props.text },
-						}).run(HtmlCommand.focus(Field, () => DescriptionMessage.Noop())),
-			Typed: ({ text: typed, caret }) =>
-				$.evolve({
-					mode: {
-						_tag: "Editing",
-						typed,
-						caret,
-						from: $.model.mode._tag === "Editing" ? $.model.mode.from : $.props.text,
-					},
-				}),
+							mode: {
+								_tag: "Editing",
+								typed,
+								caret,
+								from: $.model.mode._tag === "Editing" ? $.model.mode.from : $.props.text,
+							},
+						}),
 			// the caret is kept for where a picture goes, and one only goes in while editing
 			MovedCaret: ({ caret }) =>
 				$.model.mode._tag === "Editing"
 					? $.evolve({ mode: { ...$.model.mode, caret } })
 					: $.evolve({}),
-			Left: () => {
+			Left: () =>
 				// the other's words are not replaced by leaving the field: the reader is asked
-				if (metOthers($.model.mode, $.props.text)) {
+				metOthers($.model.mode, $.props.text) ? $.evolve({}) : send(),
+			KeptMine: () => send(),
+			// the answer to what was sent: kept, it is read again; not kept, the words are back in
+			// the field
+			Settled: ({ kept }) => {
+				const mode = $.model.mode
+				if (mode._tag !== "Sent") {
 					return $.evolve({})
 				}
-				const change = descriptionChange($.props.text, typedIn($.model.mode) ?? undefined)
-				const left = $.evolve({ mode: VIEWING })
-				return change === undefined
-					? left
-					: left.emit(DescriptionEvents.Changed({ description: change }))
-			},
-			KeptMine: () => {
-				const change = descriptionChange($.props.text, typedIn($.model.mode) ?? undefined)
-				const left = $.evolve({ mode: VIEWING })
-				return change === undefined
-					? left
-					: left.emit(DescriptionEvents.Changed({ description: change }))
+				return kept
+					? $.evolve({ mode: VIEWING })
+					: $.evolve({
+							mode: { _tag: "Editing", typed: mode.typed, caret: null, from: mode.from },
+						})
 			},
 			TookTheirs: () => $.evolve({ mode: VIEWING }),
 			Attached: ({ files }) => {
@@ -184,7 +229,8 @@ export const DescriptionOn = Html.component({
 				return $.evolve({ mode: { ...mode, typed: next.text, caret: next.caret } })
 			},
 			Noop: () => $.evolve({}),
-		}),
+		})
+	},
 	view: (h, model) => {
 		const shown = typedIn(model.mode) ?? h.props.text
 		const files = Option.getOrElse(
@@ -214,7 +260,8 @@ export const DescriptionOn = Html.component({
 									.children("Show theirs"),
 							),
 					),
-			model.mode._tag === "Editing" || shown === ""
+			// what was sent is read, even when it is nothing, until its write has an answer
+			model.mode._tag === "Editing" || (model.mode._tag === "Viewing" && shown === "")
 				? h.textarea
 						.key("field")
 						.ref(Field)

@@ -206,6 +206,7 @@ export type { BotChoice } from "./kira/Selectors.ts"
 export {
 	settledAs,
 	ON_ITS_PAGE,
+	OF_ITS_DESCRIPTION,
 	EditSettled,
 	UndoSettled,
 	undoChange,
