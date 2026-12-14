@@ -12,6 +12,7 @@ import { NowProvider } from "../src/Now.ts"
 import { AppRoute } from "../src/routes.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
+import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // Two of a person's bots can share a name: an app connected again after it was disconnected, or
@@ -96,7 +97,7 @@ describe("bots that share a name", () => {
 			yield* page.expect(choice("Rex · disconnected")).toExist()
 			yield* page.expect(choice("Rex")).toHaveCount(1)
 			yield* page.expect(choice("Claude")).toExist()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
 	it("are named for when each was connected in the issue's picker, which offers no disconnected one", async () => {
@@ -123,6 +124,6 @@ describe("bots that share a name", () => {
 			// work goes to a bot connected now: the disconnected one is not offered
 			yield* page.expect(choice("Rex · disconnected")).toBeAbsent()
 			yield* page.expect(choice("Rex")).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })
