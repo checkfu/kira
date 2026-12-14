@@ -106,6 +106,7 @@ import { Editor } from "../ui/uicontext/components/Editor.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
+import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 
@@ -1115,10 +1116,25 @@ export const DocBody = Html.component({
 				},
 			}),
 			!props.archived && recordButton(h, "chat", "Comments", DocBodyMessage.ClickedComment()),
-			!props.archived &&
-				recordButton(h, "copy", "Duplicate doc", DocBodyMessage.ClickedDuplicate()),
 			recordButton(h, "download", "Download as markdown", DocBodyMessage.ClickedDownload()),
 			!props.archived && recordButton(h, "archive", "Archive doc", DocBodyMessage.ClickedArchive()),
+			// what is not done every minute waits behind one quiet button, last in the bar
+			!props.archived &&
+				Menu(h, {
+					key: "more",
+					props: {
+						label: "More",
+						iconOnly: true,
+						emphasis: "ghost",
+						size: "sm",
+						align: "end",
+						entries: [{ _tag: "Item" as const, value: "duplicate", label: "Duplicate" }],
+					},
+					onEmit: only({
+						RequestedPick: ({ value }) =>
+							value === "duplicate" ? DocBodyMessage.ClickedDuplicate() : undefined,
+					}),
+				}),
 		])
 		const prefix = prefixShown(h.queries.me)
 		const people = peopleOf(h.queries.people)

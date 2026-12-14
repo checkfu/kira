@@ -40,7 +40,8 @@ const TheDoc = Html.component({
 		}),
 })
 
-const duplicate = HtmlLocator.role("button", { name: "Duplicate doc" })
+const more = HtmlLocator.role("button", { name: "More" })
+const duplicate = HtmlLocator.role("menuitem", { name: "Duplicate" })
 
 describe("Duplicate on a doc's page", () => {
 	it("makes a copy under the same doc, with the text, and opens it", async () => {
@@ -59,6 +60,7 @@ describe("Duplicate on a doc's page", () => {
 		})
 		const went = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.click(more)
 			yield* page.click(duplicate)
 			yield* TestHost.settle
 			return (yield* Router.Router).location().url
@@ -85,6 +87,7 @@ describe("Duplicate on a doc's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.click(more)
 			yield* page.click(duplicate)
 			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
