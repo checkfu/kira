@@ -267,6 +267,26 @@ describe("a direct conversation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	// SEEN: a screen reader heard "Message the channel" in a conversation with one person
+	it("names its field for who is written to; a named channel's field keeps its own words", async () => {
+		const { layer } = seeded()
+		const TheDirect = staged("TheDirect", (h) => ChatPage(h, { key: "page", props: { id: OURS } }))
+		const TheChannel = staged("TheChannel", (h) =>
+			ChatPage(h, { key: "page", props: { id: "c1" } }),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDirect, {})
+			yield* page.expect(Locator.text("Lunch at noon?")).toExist()
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Message Sam" })).toExist()
+			yield* page.expect(HtmlLocator.label("Message the channel")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChannel, {})
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Message the channel" })).toExist()
+			yield* page.expect(HtmlLocator.label("Message Sam")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("one Bea is not in is not found: its words are nowhere on her page", async () => {
 		const { layer } = seeded()
 		const Theirs = staged("Theirs", (h) => ChatPage(h, { key: "page", props: { id: THEIRS } }))
