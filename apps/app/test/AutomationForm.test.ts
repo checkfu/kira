@@ -1,0 +1,321 @@
+import type { Definition } from "@kira/board/Automations"
+import { assert, describe, it } from "vitest"
+import type { Form, FormEdit } from "../src/AutomationForm.ts"
+import { definitionOf, edited, formOf } from "../src/AutomationForm.ts"
+
+const BOT = "bot_1"
+
+/** Every definition the form holds comes back from it as it was. */
+const HELD: ReadonlyArray<readonly [string, Definition]> = [
+	[
+		"by hand, one agent step",
+		{
+			trigger: { kind: "manual" },
+			start: "work",
+			steps: { work: { kind: "agent", prompt: "Tidy the board.", next: null } },
+			bot: BOT,
+			budget: 100,
+		},
+	],
+	[
+		"on a schedule, its error limit, three steps to an end",
+		{
+			trigger: { kind: "schedule", cron: "0 9 * * 1-5", timezone: "Europe/Paris" },
+			start: "read",
+			steps: {
+				read: { kind: "agent", prompt: "Read what's new.", next: "post" },
+				post: {
+					kind: "web",
+					method: "POST",
+					url: "https://hooks.example.com/x",
+					body: "{{nodes.read.output.text}}",
+					next: "done",
+				},
+				done: { kind: "end", result: "Posted." },
+			},
+			bot: BOT,
+			budget: 25,
+			errorLimit: 5,
+		},
+	],
+	[
+		"an issue filed with a label, in a project, waiting, then code",
+		{
+			trigger: {
+				kind: "event",
+				on: "issue",
+				project: "prj_1",
+				when: { kind: "created" },
+				conditions: [
+					{ field: "labels", has: "lbl_1" },
+					{ field: "labels", hasNot: "lbl_2" },
+					{ field: "priority", is: "urgent" },
+					{ field: "number", is: 7 },
+					{ field: "archived", is: false },
+					{ field: "assignee", is: null },
+				],
+			},
+			start: "pause",
+			steps: {
+				pause: { kind: "wait", seconds: 120, next: "count" },
+				count: {
+					kind: "code",
+					script: "return 1",
+					tools: [{ connection: "c1", tool: "t1" }],
+					next: null,
+				},
+			},
+			bot: BOT,
+			budget: 0,
+		},
+	],
+	[
+		"a message's one field changing, a tool step filled in at run time",
+		{
+			trigger: { kind: "event", on: "message", when: { kind: "changed", field: "body" } },
+			start: "send",
+			steps: {
+				send: {
+					kind: "tool",
+					connection: null,
+					tool: "send",
+					input: { to: "{{trigger.body.author}}", n: 2 },
+					next: null,
+				},
+			},
+			bot: BOT,
+			budget: 50,
+		},
+	],
+	[
+		"any change, a webhook and an email",
+		{
+			trigger: { kind: "event", on: "row", when: { kind: "changed" } },
+			start: "a",
+			steps: { a: { kind: "agent", prompt: "x", next: null } },
+			bot: BOT,
+			budget: 1,
+		},
+	],
+	[
+		"a webhook",
+		{
+			trigger: { kind: "webhook" },
+			start: "a",
+			steps: { a: { kind: "end" } },
+			bot: BOT,
+			budget: 1999,
+		},
+	],
+	[
+		"an email",
+		{
+			trigger: { kind: "email" },
+			start: "a",
+			steps: { a: { kind: "agent", prompt: "Answer it.", next: null } },
+			bot: BOT,
+			budget: 10,
+		},
+	],
+]
+
+/** One of HELD's definitions. */
+const held = (at: number): Definition => {
+	const definition = HELD[at]?.[1]
+	if (definition === undefined) {
+		throw new Error(`HELD has no ${at}`)
+	}
+	return definition
+}
+
+const formFrom = (definition: Definition): Form => {
+	const read = formOf(definition)
+	if (!("form" in read)) {
+		throw new Error(read.why)
+	}
+	return read.form
+}
+
+const definitionFrom = (form: Form): Definition => {
+	const written = definitionOf(form)
+	if (!("definition" in written)) {
+		throw new Error(written.why)
+	}
+	return written.definition
+}
+
+const after = (form: Form, ...edits: ReadonlyArray<FormEdit>) => edits.reduce(edited, form)
+
+describe("an automation as a form", () => {
+	for (const [name, definition] of HELD) {
+		it(`holds, and gives back as it was: ${name}`, () => {
+			assert.deepStrictEqual(definitionFrom(formFrom(definition)), definition)
+		})
+	}
+
+	it("writes a trigger's fields, as saved before conditions, as conditions; any change says so", () => {
+		const definition: Definition = {
+			trigger: { kind: "event", on: "issue", fields: { status: "done" } },
+			start: "a",
+			steps: { a: { kind: "agent", prompt: "x", next: null } },
+			bot: BOT,
+			budget: 1,
+		}
+		assert.deepStrictEqual(definitionFrom(formFrom(definition)).trigger, {
+			kind: "event",
+			on: "issue",
+			when: { kind: "any" },
+			conditions: [{ field: "status", is: "done" }],
+		})
+	})
+
+	it("doesn't hold, and says why, what branches, loops back, isn't reached or starts from a queue", () => {
+		const one = { kind: "agent", prompt: "x", next: null } as const
+		const base = { trigger: { kind: "manual" }, start: "a", bot: BOT, budget: 1 } as const
+		const unheld: ReadonlyArray<Definition> = [
+			{
+				...base,
+				steps: { a: { kind: "approve", message: "ok?", yes: "b", no: null }, b: one },
+			},
+			{
+				...base,
+				steps: {
+					a: { kind: "web", method: "GET", url: "https://x.test", next: null, failed: "b" },
+					b: one,
+				},
+			},
+			{ ...base, steps: { a: { kind: "agent", prompt: "x", next: "a" } } },
+			{ ...base, steps: { a: one, b: one } },
+			{
+				...base,
+				trigger: { kind: "queue", view: "lake_issues", filters: [], on: ["issue"] },
+				steps: { a: one },
+			},
+		]
+		for (const definition of unheld) {
+			const read = formOf(definition)
+			assert.isTrue("why" in read && read.why.endsWith("written as text."), JSON.stringify(read))
+		}
+	})
+})
+
+describe("filling in the form", () => {
+	const start = formFrom(held(0))
+
+	it("adds steps one after the other, each going on to the next, under names of their own", () => {
+		const definition = definitionFrom(
+			after(
+				start,
+				{ _tag: "AddStep", kind: "web" },
+				{ _tag: "SetStep", index: 1, field: "url", value: "https://hooks.example.com/x" },
+				{ _tag: "SetStep", index: 1, field: "method", value: "POST" },
+				{ _tag: "AppendToStep", index: 1, field: "body", text: "{{nodes.work.output}}" },
+				{ _tag: "AddStep", kind: "agent" },
+				{ _tag: "SetStep", index: 2, field: "prompt", value: "Say it went." },
+			),
+		)
+		assert.strictEqual(definition.start, "work")
+		assert.deepStrictEqual(definition.steps, {
+			work: { kind: "agent", prompt: "Tidy the board.", next: "web" },
+			web: {
+				kind: "web",
+				method: "POST",
+				url: "https://hooks.example.com/x",
+				body: "{{nodes.work.output}}",
+				next: "agent",
+			},
+			agent: { kind: "agent", prompt: "Say it went.", next: null },
+		})
+	})
+
+	it("keeps an end last, moves a step, and runs from whichever comes first", () => {
+		const form = after(
+			start,
+			{ _tag: "AddStep", kind: "end" },
+			{ _tag: "AddStep", kind: "wait" },
+			{ _tag: "MoveStep", index: 1, by: -1 },
+		)
+		assert.deepStrictEqual(
+			form.steps.map((step) => step.id),
+			["wait", "work", "end"],
+		)
+		const definition = definitionFrom(form)
+		assert.strictEqual(definition.start, "wait")
+		assert.deepStrictEqual(definition.steps["wait"], { kind: "wait", seconds: 60, next: "work" })
+		assert.deepStrictEqual(definition.steps["end"], { kind: "end" })
+	})
+
+	it("says a label condition by id, and a condition's value keeps its type", () => {
+		const form = after(
+			start,
+			{ _tag: "SetTrigger", field: "kind", value: "event" },
+			{ _tag: "SetTrigger", field: "when", value: "created" },
+			{ _tag: "AddCondition" },
+			{ _tag: "SetCondition", index: 0, field: "value", value: "lbl_bug" },
+		)
+		const numbered = after(
+			formFrom(held(2)),
+			{ _tag: "SetCondition", index: 3, field: "value", value: "9" },
+			{ _tag: "SetCondition", index: 4, field: "value", value: "yes" },
+		)
+		assert.deepStrictEqual(definitionFrom(form).trigger, {
+			kind: "event",
+			on: "issue",
+			when: { kind: "created" },
+			conditions: [{ field: "labels", has: "lbl_bug" }],
+		})
+		const trigger = definitionFrom(numbered).trigger
+		assert.deepStrictEqual(trigger.kind === "event" ? trigger.conditions?.slice(3, 5) : [], [
+			{ field: "number", is: 9 },
+			{ field: "archived", is: true },
+		])
+	})
+
+	it("says what it can't write, and where", () => {
+		const cases: ReadonlyArray<readonly [ReadonlyArray<FormEdit>, string | null, string]> = [
+			[[{ _tag: "RemoveStep", index: 0 }], null, "Add a step"],
+			[[{ _tag: "Set", field: "budget", value: "a lot" }], null, "most a run may spend"],
+			[[{ _tag: "Set", field: "errorLimit", value: "0" }], null, "1 to 20"],
+			[
+				[
+					{ _tag: "AddStep", kind: "wait" },
+					{ _tag: "SetStep", index: 1, field: "seconds", value: "1.5" },
+				],
+				"wait",
+				"seconds",
+			],
+			[
+				[
+					{ _tag: "SetStep", index: 0, field: "kind", value: "tool" },
+					{ _tag: "SetStep", index: 0, field: "input", value: "{nope" },
+				],
+				"work",
+				"JSON",
+			],
+		]
+		for (const [edits, step, why] of cases) {
+			const written = definitionOf(after(start, ...edits))
+			assert.isTrue("why" in written, why)
+			if ("why" in written) {
+				assert.strictEqual(written.step, step)
+				assert.include(written.why, why)
+			}
+		}
+	})
+
+	it("takes a budget in dollars, with or without its sign, as cents", () => {
+		assert.strictEqual(
+			definitionFrom(after(start, { _tag: "Set", field: "budget", value: "$0.35" })).budget,
+			35,
+		)
+	})
+
+	it("drops a trigger's conditions when it is put on another type of record", () => {
+		const form = after(formFrom(held(2)), {
+			_tag: "SetTrigger",
+			field: "on",
+			value: "project",
+		})
+		assert.deepStrictEqual(form.trigger.conditions, [])
+	})
+})

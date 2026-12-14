@@ -1,0 +1,577 @@
+import type { Definition, EventCondition, Step, Trigger } from "@kira/board/Automations"
+import { conditionsOf, Definition as DefinitionSchema, EventValue } from "@kira/board/Automations"
+import { Option, Schema } from "effect"
+
+// An automation's definition as a form a person fills in: what starts it, its steps one after the
+// other, its bot and what a run may spend. The form holds what the definition holds, as text where
+// a person types it; a definition it can't hold (one that branches, or starts from a queue) is
+// written as text instead, and says why.
+
+/** The kinds of step the form writes: each goes on to the one after it. */
+export const FORM_KINDS = ["agent", "tool", "web", "code", "wait", "end"] as const
+export type FormKind = (typeof FORM_KINDS)[number]
+
+/** The kinds a person adds here. A tool step needs a connected app, which Kira doesn't hold yet. */
+export const ADDABLE: ReadonlyArray<FormKind> = ["agent", "web", "code", "wait", "end"]
+
+/** How each kind is called where a person picks one. */
+export const KIND_WORDS = {
+	agent: "Agent",
+	tool: "Tool in a connected app",
+	web: "Web request",
+	code: "Code",
+	wait: "Wait",
+	end: "End",
+} as const satisfies Record<FormKind, string>
+
+const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const
+
+const ToolRef = Schema.Struct({ connection: Schema.String, tool: Schema.String })
+
+/** One step: every kind's fields, as typed; only its own kind's are written. */
+export const FormStep = Schema.Struct({
+	id: Schema.String,
+	kind: Schema.Literals(FORM_KINDS),
+	/** agent */
+	prompt: Schema.String,
+	/** web; an empty body is none */
+	method: Schema.Literals(METHODS),
+	url: Schema.String,
+	body: Schema.String,
+	/** code; its tools are kept as they are */
+	script: Schema.String,
+	tools: Schema.Array(ToolRef),
+	/** tool; an empty connection or tool is one filled in at run time; input as JSON text */
+	connection: Schema.String,
+	tool: Schema.String,
+	input: Schema.String,
+	/** wait, in seconds as typed */
+	seconds: Schema.String,
+	/** end; empty is none */
+	result: Schema.String,
+})
+export type FormStep = typeof FormStep.Type
+
+const TRIGGER_KINDS = ["manual", "schedule", "event", "webhook", "email"] as const
+export const ON = ["issue", "project", "doc", "row", "message"] as const
+const WHEN = ["any", "created", "changed"] as const
+const OPS = ["is", "has", "hasNot"] as const
+
+/** A condition: the field, how it's compared, and the value, kept as its type. */
+export const FormCondition = Schema.Struct({
+	field: Schema.String,
+	op: Schema.Literals(OPS),
+	value: EventValue,
+})
+export type FormCondition = typeof FormCondition.Type
+
+export const FormTrigger = Schema.Struct({
+	kind: Schema.Literals(TRIGGER_KINDS),
+	cron: Schema.String,
+	timezone: Schema.String,
+	on: Schema.Literals(ON),
+	/** the project it's in, if it says; kept as it is */
+	project: Schema.String,
+	when: Schema.Literals(WHEN),
+	/** for "changed": the one field; empty for any */
+	whenField: Schema.String,
+	conditions: Schema.Array(FormCondition),
+})
+export type FormTrigger = typeof FormTrigger.Type
+
+export const Form = Schema.Struct({
+	trigger: FormTrigger,
+	steps: Schema.Array(FormStep),
+	bot: Schema.String,
+	/** dollars, as typed */
+	budget: Schema.String,
+	/** failed runs in a row that turn it off, as typed; empty for the usual */
+	errorLimit: Schema.String,
+})
+export type Form = typeof Form.Type
+
+/** A step of a kind with nothing filled in. */
+export const blankStep = (id: string, kind: FormKind): FormStep => ({
+	id,
+	kind,
+	prompt: "",
+	method: "GET",
+	url: "",
+	body: "",
+	script: "",
+	tools: [],
+	connection: "",
+	tool: "",
+	input: "{}",
+	seconds: "60",
+	result: "",
+})
+
+const BLANK_TRIGGER: FormTrigger = {
+	kind: "manual",
+	cron: "0 9 * * 1-5",
+	timezone: "UTC",
+	on: "issue",
+	project: "",
+	when: "any",
+	whenField: "",
+	conditions: [],
+}
+
+const formStep = (id: string, step: Step): Option.Option<FormStep> => {
+	const blank = (kind: FormKind) => blankStep(id, kind)
+	switch (step.kind) {
+		case "agent":
+			return Option.some({ ...blank("agent"), prompt: step.prompt })
+		case "tool":
+			return step.failed === undefined
+				? Option.some({
+						...blank("tool"),
+						connection: step.connection ?? "",
+						tool: step.tool ?? "",
+						input: JSON.stringify(step.input, null, 2),
+					})
+				: Option.none()
+		case "web":
+			return step.failed === undefined
+				? Option.some({
+						...blank("web"),
+						method: step.method,
+						url: step.url,
+						body: step.body ?? "",
+					})
+				: Option.none()
+		case "code":
+			return step.failed === undefined
+				? Option.some({ ...blank("code"), script: step.script, tools: step.tools })
+				: Option.none()
+		case "wait":
+			return Option.some({ ...blank("wait"), seconds: String(step.seconds) })
+		case "end":
+			return Option.some({ ...blank("end"), result: step.result ?? "" })
+		default:
+			return Option.none()
+	}
+}
+
+const nextOf = (step: Step): string | null =>
+	"next" in step && typeof step.next === "string" ? step.next : null
+
+const formTrigger = (trigger: Trigger): FormTrigger | null => {
+	switch (trigger.kind) {
+		case "manual":
+		case "webhook":
+		case "email":
+			return { ...BLANK_TRIGGER, kind: trigger.kind }
+		case "schedule":
+			return { ...BLANK_TRIGGER, kind: "schedule", cron: trigger.cron, timezone: trigger.timezone }
+		case "event":
+			return {
+				...BLANK_TRIGGER,
+				kind: "event",
+				on: trigger.on,
+				project: trigger.project ?? "",
+				when: trigger.when?.kind ?? "any",
+				whenField:
+					trigger.when?.kind === "changed" && trigger.when.field !== undefined
+						? trigger.when.field
+						: "",
+				conditions: conditionsOf(trigger).map((condition) =>
+					"is" in condition
+						? { field: condition.field, op: "is", value: condition.is }
+						: "has" in condition
+							? { field: condition.field, op: "has", value: condition.has }
+							: { field: condition.field, op: "hasNot", value: condition.hasNot },
+				),
+			}
+		case "queue":
+			return null
+	}
+}
+
+/**
+ * A definition as the form, or why the form can't hold it: it then is written as text. The form
+ * holds one path of steps, each going on to the next, every step on it.
+ */
+export const formOf = (definition: Definition): { form: Form } | { why: string } => {
+	const trigger = formTrigger(definition.trigger)
+	if (trigger === null) {
+		return { why: "It starts from a queue of records, which is written as text." }
+	}
+	const steps: Array<FormStep> = []
+	const seen = new Set<string>()
+	let at: string | null = definition.start
+	while (at !== null) {
+		const step: Step | undefined = definition.steps[at]
+		if (step === undefined || seen.has(at)) {
+			return { why: "Its steps go back to one before, which is written as text." }
+		}
+		const shown = formStep(at, step)
+		if (Option.isNone(shown)) {
+			return {
+				why: "It branches, or has a kind of step the builder doesn't show, so it is written as text.",
+			}
+		}
+		seen.add(at)
+		steps.push(shown.value)
+		at = nextOf(step)
+	}
+	if (seen.size !== Object.keys(definition.steps).length) {
+		return { why: "Some of its steps aren't reached from its start, so it is written as text." }
+	}
+	return {
+		form: {
+			trigger,
+			steps,
+			bot: definition.bot,
+			budget: (definition.budget / 100).toFixed(2),
+			errorLimit: definition.errorLimit === undefined ? "" : String(definition.errorLimit),
+		},
+	}
+}
+
+const writeCondition = (condition: FormCondition): EventCondition =>
+	condition.op === "is"
+		? { field: condition.field, is: condition.value }
+		: condition.op === "has"
+			? { field: condition.field, has: String(condition.value ?? "") }
+			: { field: condition.field, hasNot: String(condition.value ?? "") }
+
+const writeTrigger = (trigger: FormTrigger): Trigger => {
+	switch (trigger.kind) {
+		case "manual":
+		case "webhook":
+		case "email":
+			return { kind: trigger.kind }
+		case "schedule":
+			return { kind: "schedule", cron: trigger.cron.trim(), timezone: trigger.timezone.trim() }
+		case "event":
+			return {
+				kind: "event",
+				on: trigger.on,
+				...(trigger.project === "" ? {} : { project: trigger.project }),
+				when:
+					trigger.when === "changed"
+						? trigger.whenField.trim() === ""
+							? { kind: "changed" }
+							: { kind: "changed", field: trigger.whenField.trim() }
+						: { kind: trigger.when },
+				...(trigger.conditions.length === 0
+					? {}
+					: { conditions: trigger.conditions.map(writeCondition) }),
+			}
+	}
+}
+
+/** A thing typed that the definition can't take: where, and why. */
+export interface Unwritten {
+	readonly step: string | null
+	readonly why: string
+}
+
+const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
+
+const writeStep = (step: FormStep, next: string | null): Step | Unwritten => {
+	switch (step.kind) {
+		case "agent":
+			return { kind: "agent", prompt: step.prompt, next }
+		case "tool": {
+			const read = readJson(step.input === "" ? "{}" : step.input)
+			if (Option.isNone(read)) {
+				return { step: step.id, why: "Its input isn't JSON." }
+			}
+			const input = read.value
+			return {
+				kind: "tool",
+				connection: step.connection === "" ? null : step.connection,
+				tool: step.tool === "" ? null : step.tool,
+				input,
+				next,
+			}
+		}
+		case "web":
+			return {
+				kind: "web",
+				method: step.method,
+				url: step.url.trim(),
+				...(step.body === "" ? {} : { body: step.body }),
+				next,
+			}
+		case "code":
+			return { kind: "code", script: step.script, tools: step.tools, next }
+		case "wait": {
+			const seconds = Number(step.seconds.trim())
+			return Number.isInteger(seconds) && seconds >= 1
+				? { kind: "wait", seconds, next }
+				: { step: step.id, why: "Say how many seconds it waits, a whole number." }
+		}
+		case "end":
+			return { kind: "end", ...(step.result === "" ? {} : { result: step.result }) }
+	}
+}
+
+const isUnwritten = (written: Step | Unwritten): written is Unwritten => "why" in written
+
+const decodeDefinition = Schema.decodeUnknownOption(DefinitionSchema)
+
+/**
+ * The definition a form says, or the first thing in it the definition can't take. Its steps run in
+ * the order shown, each going on to the next; an end step ends it wherever it is.
+ */
+export const definitionOf = (form: Form): { definition: Definition } | Unwritten => {
+	if (form.steps.length === 0) {
+		return { step: null, why: "Add a step: an automation does at least one thing." }
+	}
+	const budget = Number(form.budget.trim().replace(/^\$/u, ""))
+	if (form.budget.trim() === "" || !Number.isFinite(budget) || budget < 0) {
+		return { step: null, why: "Say the most a run may spend, in dollars." }
+	}
+	const errorLimit = form.errorLimit.trim() === "" ? undefined : Number(form.errorLimit.trim())
+	if (
+		errorLimit !== undefined &&
+		!(Number.isInteger(errorLimit) && errorLimit >= 1 && errorLimit <= 20)
+	) {
+		return {
+			step: null,
+			why: "Turning it off after failed runs takes a whole number from 1 to 20.",
+		}
+	}
+	const steps: Record<string, Step> = {}
+	for (const [at, step] of form.steps.entries()) {
+		const written = writeStep(step, form.steps[at + 1]?.id ?? null)
+		if (isUnwritten(written)) {
+			return written
+		}
+		steps[step.id] = written
+	}
+	const definition = decodeDefinition({
+		trigger: writeTrigger(form.trigger),
+		start: form.steps[0]?.id ?? "",
+		steps,
+		bot: form.bot,
+		budget: Math.round(budget * 100),
+		...(errorLimit === undefined ? {} : { errorLimit }),
+	})
+	return Option.isSome(definition)
+		? { definition: definition.value }
+		: {
+				step: null,
+				why: "Something here is too long, or a step's name isn't one a definition takes.",
+			}
+}
+
+/** A name for a new step of a kind that no step has yet: "web", then "web_2". */
+export const freshId = (steps: ReadonlyArray<FormStep>, kind: FormKind): string => {
+	const taken = new Set(steps.map((step) => step.id))
+	if (!taken.has(kind)) {
+		return kind
+	}
+	let n = 2
+	while (taken.has(`${kind}_${n}`)) {
+		n += 1
+	}
+	return `${kind}_${n}`
+}
+
+/** What filling in a step's field from the run looks like: the step before's output, the trigger's body. */
+export const stepBefore = (form: Form, at: number): string | null => {
+	const before = form.steps[at - 1]
+	return before === undefined ? null : `{{nodes.${before.id}.output}}`
+}
+export const WHAT_STARTED_IT = "{{trigger.body}}"
+
+const STEP_FIELDS = [
+	"kind",
+	"prompt",
+	"method",
+	"url",
+	"body",
+	"script",
+	"connection",
+	"tool",
+	"input",
+	"seconds",
+	"result",
+] as const
+const TRIGGER_FIELDS = ["kind", "cron", "timezone", "on", "when", "whenField"] as const
+const CONDITION_FIELDS = ["field", "op", "value"] as const
+const PLAIN_FIELDS = ["bot", "budget", "errorLimit"] as const
+
+/** One change a person makes to the form. */
+export const FormEdit = Schema.Union([
+	Schema.TaggedStruct("SetTrigger", {
+		field: Schema.Literals(TRIGGER_FIELDS),
+		value: Schema.String,
+	}),
+	Schema.TaggedStruct("AddCondition", {}),
+	Schema.TaggedStruct("SetCondition", {
+		index: Schema.Int,
+		field: Schema.Literals(CONDITION_FIELDS),
+		value: Schema.String,
+	}),
+	Schema.TaggedStruct("RemoveCondition", { index: Schema.Int }),
+	Schema.TaggedStruct("AddStep", { kind: Schema.Literals(FORM_KINDS) }),
+	Schema.TaggedStruct("SetStep", {
+		index: Schema.Int,
+		field: Schema.Literals(STEP_FIELDS),
+		value: Schema.String,
+	}),
+	/** text put at the end of a step's field: what fills it in from the run */
+	Schema.TaggedStruct("AppendToStep", {
+		index: Schema.Int,
+		field: Schema.Literals(["prompt", "url", "body", "script", "result"]),
+		text: Schema.String,
+	}),
+	Schema.TaggedStruct("MoveStep", { index: Schema.Int, by: Schema.Literals([-1, 1]) }),
+	Schema.TaggedStruct("RemoveStep", { index: Schema.Int }),
+	Schema.TaggedStruct("Set", { field: Schema.Literals(PLAIN_FIELDS), value: Schema.String }),
+])
+export type FormEdit = typeof FormEdit.Type
+
+const oneOf = <A extends string>(all: ReadonlyArray<A>, value: string): A | undefined =>
+	all.find((each) => each === value)
+
+/**
+ * A value typed for a condition, kept as the type it had: a number stays a number while it reads
+ * as one, a yes or no stays one; anything else is text.
+ */
+export const typedValue = (was: typeof EventValue.Type, text: string): typeof EventValue.Type => {
+	if (typeof was === "boolean") {
+		return text === "yes" ? true : text === "no" ? false : text
+	}
+	if (typeof was === "number" && text.trim() !== "" && Number.isFinite(Number(text))) {
+		return Number(text)
+	}
+	return text
+}
+
+const replaced = <A>(list: ReadonlyArray<A>, index: number, change: (each: A) => A) =>
+	list.map((each, at) => (at === index ? change(each) : each))
+
+const setStep = (step: FormStep, field: (typeof STEP_FIELDS)[number], value: string): FormStep => {
+	switch (field) {
+		case "kind": {
+			const kind = oneOf(FORM_KINDS, value)
+			return kind === undefined ? step : { ...step, kind }
+		}
+		case "method": {
+			const method = oneOf(METHODS, value)
+			return method === undefined ? step : { ...step, method }
+		}
+		default:
+			return { ...step, [field]: value }
+	}
+}
+
+const setTrigger = (
+	trigger: FormTrigger,
+	field: (typeof TRIGGER_FIELDS)[number],
+	value: string,
+): FormTrigger => {
+	switch (field) {
+		case "kind": {
+			const kind = oneOf(TRIGGER_KINDS, value)
+			return kind === undefined ? trigger : { ...trigger, kind }
+		}
+		case "on": {
+			const on = oneOf(ON, value)
+			// a condition names a field of the type it was on
+			return on === undefined || on === trigger.on ? trigger : { ...trigger, on, conditions: [] }
+		}
+		case "when": {
+			const when = oneOf(WHEN, value)
+			return when === undefined ? trigger : { ...trigger, when }
+		}
+		default:
+			return { ...trigger, [field]: value }
+	}
+}
+
+/** The form after one change. A change that names nothing there leaves it as it was. */
+export const edited = (form: Form, edit: FormEdit): Form => {
+	switch (edit._tag) {
+		case "SetTrigger":
+			return { ...form, trigger: setTrigger(form.trigger, edit.field, edit.value) }
+		case "AddCondition":
+			return {
+				...form,
+				trigger: {
+					...form.trigger,
+					conditions: [
+						...form.trigger.conditions,
+						form.trigger.on === "issue"
+							? { field: "labels", op: "has", value: "" }
+							: { field: "", op: "is", value: "" },
+					],
+				},
+			}
+		case "SetCondition":
+			return {
+				...form,
+				trigger: {
+					...form.trigger,
+					conditions: replaced(form.trigger.conditions, edit.index, (condition) => {
+						switch (edit.field) {
+							case "field":
+								return { ...condition, field: edit.value }
+							case "op": {
+								const op = oneOf(OPS, edit.value)
+								return op === undefined ? condition : { ...condition, op }
+							}
+							case "value":
+								return { ...condition, value: typedValue(condition.value, edit.value) }
+						}
+					}),
+				},
+			}
+		case "RemoveCondition":
+			return {
+				...form,
+				trigger: {
+					...form.trigger,
+					conditions: form.trigger.conditions.filter((_, at) => at !== edit.index),
+				},
+			}
+		case "AddStep": {
+			// a step added after an end goes before it: an end ends the run
+			const last = form.steps.at(-1)
+			const step = blankStep(freshId(form.steps, edit.kind), edit.kind)
+			return {
+				...form,
+				steps:
+					last?.kind === "end" && edit.kind !== "end"
+						? [...form.steps.slice(0, -1), step, last]
+						: [...form.steps, step],
+			}
+		}
+		case "SetStep":
+			return {
+				...form,
+				steps: replaced(form.steps, edit.index, (step) => setStep(step, edit.field, edit.value)),
+			}
+		case "AppendToStep":
+			return {
+				...form,
+				steps: replaced(form.steps, edit.index, (step) => ({
+					...step,
+					[edit.field]: `${step[edit.field]}${step[edit.field] === "" || step[edit.field].endsWith(" ") ? "" : " "}${edit.text}`,
+				})),
+			}
+		case "MoveStep": {
+			const to = edit.index + edit.by
+			const from = form.steps[edit.index]
+			const other = form.steps[to]
+			if (from === undefined || other === undefined) {
+				return form
+			}
+			return {
+				...form,
+				steps: form.steps.map((step, at) => (at === edit.index ? other : at === to ? from : step)),
+			}
+		}
+		case "RemoveStep":
+			return { ...form, steps: form.steps.filter((_, at) => at !== edit.index) }
+		case "Set":
+			return { ...form, [edit.field]: edit.value }
+	}
+}

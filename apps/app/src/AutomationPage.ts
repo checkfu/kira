@@ -24,10 +24,13 @@ import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { hostNotice, stateOf } from "./AutomationsPage.ts"
 import { RunSteps } from "./RunSteps.ts"
+import { Builder } from "./AutomationBuilder.ts"
+import { definitionOf, Form, FormEdit, edited, formOf } from "./AutomationForm.ts"
 import { PlainWordsDraft } from "./PlainWordsDraft.ts"
 import { filledIn, stepsInOrder } from "./AutomationSteps.ts"
 import { REMADE_SAID_FOR, remadeWords } from "./CodeStart.ts"
 import { ago } from "./Dates.ts"
+import { cronWords, listed } from "./ScheduleWords.ts"
 import {
 	actorsOf,
 	AutomationOf,
@@ -142,54 +145,6 @@ const indent = stylex.create({
 	d4: { paddingInlineStart: 80 },
 })
 const DEPTH = [indent.d0, indent.d1, indent.d2, indent.d3, indent.d4]
-
-const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-
-/** "a, b and c" */
-const listed = (words: ReadonlyArray<string>) =>
-	words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`
-
-/** A cron's days of the week in words, or null for a form it cannot say. */
-const daysWords = (field: string): string | null => {
-	if (field === "*") {
-		return "day"
-	}
-	if (field === "1-5") {
-		return "weekday"
-	}
-	if (field === "0,6" || field === "6,0") {
-		return "weekend day"
-	}
-	const days = field.split(",").map((each) => DAYS[Number(each) % 7])
-	return /^[0-7](,[0-7])*$/u.test(field) ? listed(days.filter((each) => each !== undefined)) : null
-}
-
-/**
- * A schedule as a person says it: "every weekday at 9:00". The forms a person picks are said in
- * words; any other cron line is shown as it is.
- */
-export const cronWords = (cron: string): string => {
-	const [minute = "", hour = "", day = "", month = "", week = ""] = cron.trim().split(/\s+/u)
-	const every = /^\*\/(\d+)$/u.exec(minute)
-	if (every !== null && hour === "*" && day === "*" && month === "*" && week === "*") {
-		return `every ${every[1]} minutes`
-	}
-	if (/^\d+$/u.test(minute) && hour === "*" && day === "*" && month === "*" && week === "*") {
-		return Number(minute) === 0 ? "every hour" : `every hour at ${minute} past`
-	}
-	if (/^\d+$/u.test(minute) && /^\d+$/u.test(hour) && month === "*") {
-		const at = `${Number(hour)}:${minute.padStart(2, "0")}`
-		if (day === "*") {
-			const days = daysWords(week)
-			if (days !== null) {
-				return `every ${days} at ${at}`
-			}
-		} else if (/^\d+$/u.test(day) && week === "*") {
-			return `on day ${Number(day)} of every month at ${at}`
-		}
-	}
-	return `on the cron schedule ${cron.trim()}`
-}
 
 /** A value an event trigger compares a field with, as a person reads it. */
 const valueWords = (value: string | number | boolean | null): string =>
@@ -357,6 +312,21 @@ const STARTER = (bot: string): Definition => ({
 
 const readDefinition = Schema.decodeUnknownOption(Schema.fromJsonString(DefinitionSchema))
 
+const NOT_A_DEFINITION =
+	"That isn't a definition this can save: it needs a trigger, a start, its steps, a bot and a budget, written as JSON."
+
+/** What the builder can't write, and at which step. */
+const unwrittenWords = (unwritten: { readonly step: string | null; readonly why: string }) =>
+	unwritten.step === null ? unwritten.why : `At ${unwritten.step}: ${unwritten.why}`
+
+/** How the editor opens on a definition: in the builder when it can show it, else as text. */
+const opening = (definition: Definition) => {
+	const shown = formOf(definition)
+	return "form" in shown
+		? AutomationPageMessage.OpenedBuilder({ form: shown.form })
+		: AutomationPageMessage.OpenedEditor({ text: JSON.stringify(definition, null, 2) })
+}
+
 const Policy = OutwardPolicy
 
 const AutomationPageMessage = UiSchema.TaggedEnum({
@@ -373,6 +343,10 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	MadeHook: { address: Schema.NullOr(Schema.String) },
 	OpenedEditor: { text: Schema.String },
 	TypedDefinition: { text: Schema.String },
+	OpenedBuilder: { form: Form },
+	EditedForm: { edit: FormEdit },
+	ClickedAsText: {},
+	ClickedAsForm: {},
 	ClickedSave: {},
 	ClosedEditor: {},
 	Done: { error: Schema.NullOr(Schema.String) },
@@ -411,8 +385,10 @@ export const AutomationPage = Html.component({
 		asked: AskedSaid,
 		/** the policies picked here, over each step's starting one */
 		picked: Schema.Record(Schema.String, Policy),
-		/** the definition being written, as text; null when not editing */
+		/** the definition being written, as text; null when not editing as text */
 		editing: Schema.NullOr(Schema.String),
+		/** the definition being written, as a form; null when not editing in the builder */
+		building: Schema.NullOr(Form),
 		/** a webhook address just made, shown this once */
 		address: Schema.NullOr(Schema.String),
 		/** the run whose steps are shown, if one's are */
@@ -436,6 +412,7 @@ export const AutomationPage = Html.component({
 		asked: IDLE,
 		picked: {},
 		editing: null,
+		building: null,
 		address: null,
 		steps: null,
 	}),
@@ -563,21 +540,75 @@ export const AutomationPage = Html.component({
 							),
 						),
 			MadeHook: ({ address }) => $.evolve({ address, asked: IDLE }),
-			OpenedEditor: ({ text }) => $.evolve({ editing: text, asked: withoutFailure($.model.asked) }),
+			OpenedEditor: ({ text }) =>
+				$.evolve({ editing: text, building: null, asked: withoutFailure($.model.asked) }),
 			TypedDefinition: ({ text }) => $.evolve({ editing: text }),
-			ClosedEditor: () => $.evolve({ editing: null, asked: withoutFailure($.model.asked) }),
-			ClickedSave: () => {
-				if (detail === undefined || $.model.editing === null) {
+			OpenedBuilder: ({ form }) =>
+				$.evolve({ building: form, editing: null, asked: withoutFailure($.model.asked) }),
+			EditedForm: ({ edit }) =>
+				$.model.building === null
+					? $.model
+					: $.evolve({
+							building: edited($.model.building, edit),
+							asked: withoutFailure($.model.asked),
+						}),
+			ClickedAsText: () => {
+				if ($.model.building === null) {
+					return $.model
+				}
+				const written = definitionOf($.model.building)
+				return "definition" in written
+					? $.evolve({
+							editing: JSON.stringify(written.definition, null, 2),
+							building: null,
+							asked: withoutFailure($.model.asked),
+						})
+					: $.evolve({ asked: { _tag: "Failed", text: unwrittenWords(written) } })
+			},
+			ClickedAsForm: () => {
+				if ($.model.editing === null) {
 					return $.model
 				}
 				const read = readDefinition($.model.editing)
+				if (Option.isNone(read)) {
+					return $.evolve({ asked: { _tag: "Failed", text: NOT_A_DEFINITION } })
+				}
+				const shown = formOf(read.value)
+				return "form" in shown
+					? $.evolve({ building: shown.form, editing: null, asked: withoutFailure($.model.asked) })
+					: $.evolve({
+							asked: { _tag: "Failed", text: `The builder can't show this one. ${shown.why}` },
+						})
+			},
+			ClosedEditor: () =>
+				$.evolve({ editing: null, building: null, asked: withoutFailure($.model.asked) }),
+			ClickedSave: () => {
+				if (detail === undefined || ($.model.editing === null && $.model.building === null)) {
+					return $.model
+				}
+				if ($.model.building !== null) {
+					const written = definitionOf($.model.building)
+					if (!("definition" in written)) {
+						return $.evolve({ asked: { _tag: "Failed", text: unwrittenWords(written) } })
+					}
+					return $.model.asked._tag === "Busy"
+						? $.model
+						: $.evolve({ asked: BUSY }).run(
+								SaveAutomationDraft.make({
+									id: detail.automation.id,
+									was: detail.automation.latest,
+									definition: written.definition,
+								}).pipe(finished((error) => AutomationPageMessage.Saved({ error }))),
+							)
+				}
+				const read = readDefinition($.model.editing ?? "")
 				if (Option.isNone(read)) {
 					return $.model.asked._tag === "Busy"
 						? $.model
 						: $.evolve({
 								asked: {
 									_tag: "Failed",
-									text: "That isn't a definition this can save: check its trigger, start, steps, bot and budget.",
+									text: NOT_A_DEFINITION,
 								},
 							})
 				}
@@ -592,7 +623,7 @@ export const AutomationPage = Html.component({
 			Done: ({ error }) => $.evolve({ asked: ended(error) }),
 			Saved: ({ error }) =>
 				error === null
-					? $.evolve({ asked: IDLE, editing: null, picked: {} })
+					? $.evolve({ asked: IDLE, editing: null, building: null, picked: {} })
 					: $.evolve({ asked: ended(error) }),
 		})
 	},
@@ -637,10 +668,9 @@ export const AutomationPage = Html.component({
 			(version) => version.number === automation.live,
 		)
 		const firstBot = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])[0]?.id ?? ""
-		const editorText =
-			latest === undefined
-				? JSON.stringify(STARTER(firstBot), null, 2)
-				: JSON.stringify(latest.definition, null, 2)
+		const opened = opening(latest === undefined ? STARTER(firstBot) : latest.definition)
+		const unwritten =
+			model.building !== null && model.asked._tag === "Failed" ? definitionOf(model.building) : null
 		// the version shown may be turned on: none of its problems, and not on already
 		const turnable =
 			latest !== undefined &&
@@ -716,341 +746,398 @@ export const AutomationPage = Html.component({
 					InlineNotice(h, { tone: "danger", text: model.asked.text }),
 				model.asked._tag === "Said" && InlineNotice(h, { tone: "info", text: model.asked.text }),
 				model.editing === null &&
+					model.building === null &&
 					PlainWordsDraft(h, {
 						key: "plain-words",
 						props: { id: automation.id, title: automation.title, was: latest?.number ?? 0 },
 					}),
-				model.editing !== null
-					? h.section.attrs(sx(styles.section)).children(
-							h.label
-								.attrs({ for: "automation-definition", ...sx(styles.heading) })
-								.children(
-									latest === undefined ? "First draft" : `Draft from version ${latest.number}`,
-								),
-							Textarea(h)
-								.attrs({
-									id: "automation-definition",
-									spellcheck: "false",
-									...sx(styles.editor),
-								})
-								.value(model.editing)
-								.on("input", ({ value }) => AutomationPageMessage.TypedDefinition({ text: value })),
-							h.div.attrs(sx(styles.actions)).children(
-								Button(h, { size: "sm" })
-									.attrs({ disabled: busy ? "" : undefined })
-									.on("click", AutomationPageMessage.ClickedSave())
-									.children("Save draft"),
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.on("click", AutomationPageMessage.ClosedEditor())
-									.children("Cancel"),
-							),
-						)
-					: latest === undefined
-						? EmptyState(h, {
-								title: "No draft yet",
-								hint: "A bot saves one through the door, or write one here. Nothing runs until a person turns a version on.",
-								density: "comfortable",
-								actions: Button(h, { size: "sm" })
-									.on("click", AutomationPageMessage.OpenedEditor({ text: editorText }))
-									.children("Write a draft"),
-							})
-						: [
-								latest.outside &&
-									InlineNotice(h, {
-										tone: "warning",
-										text: "A bot its person doesn't trust saved this version. Read every step before turning it on.",
-									}),
-								h.section.attrs(sx(styles.section)).children(
-									h.h2
-										.attrs(sx(styles.heading))
-										.children(
-											`Version ${latest.number}${automation.live === latest.number && automation.on ? " · on" : ""}`,
-										),
-									h.p
-										.attrs(sx(styles.note))
-										.children(
-											`Saved by ${nameOf(actors, latest.by)} ${ago(latest.at, now)} · ${triggerWords(latest.definition.trigger, labelName)} · at most ${money(latest.definition.budget)} a run`,
-										),
-									latest.problems.length > 0 &&
-										InlineNotice(h, {
-											tone: "danger",
-											// what is wrong with a step is said on the step, below
-											text: `It can't be turned on yet: ${
-												latest.problems
-													.filter((problem) => problem.step === null)
-													.map((problem) => problem.why)
-													.join(" ") ||
-												`${latest.problems.length} ${latest.problems.length === 1 ? "step needs" : "steps need"} fixing.`
-											}`,
+				model.building !== null
+					? h.section
+							.attrs({ "aria-labelledby": "automation-builder", ...sx(styles.section) })
+							.children(
+								h.h2
+									.attrs({ id: "automation-builder", ...sx(styles.heading) })
+									.children(
+										latest === undefined ? "First draft" : `Draft from version ${latest.number}`,
+									),
+								Builder(h, {
+									form: model.building,
+									labels,
+									bots: Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).map(
+										(bot) => ({
+											id: bot.id,
+											name: nameOf(actors, bot.id),
 										}),
-									h.p
-										.attrs(sx(styles.note))
-										.children(`Starts: ${triggerWords(latest.definition.trigger, labelName)}.`),
-									latest.definition.budget === 0 &&
+									),
+									problem: unwritten !== null && "why" in unwritten ? unwritten : null,
+									edit: (edit) => AutomationPageMessage.EditedForm({ edit }),
+								}),
+								h.div.attrs(sx(styles.actions)).children(
+									Button(h, { size: "sm" })
+										.attrs({ disabled: busy ? "" : undefined })
+										.on("click", AutomationPageMessage.ClickedSave())
+										.children("Save draft"),
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", AutomationPageMessage.ClickedAsText())
+										.children("Edit as text"),
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", AutomationPageMessage.ClosedEditor())
+										.children("Cancel"),
+								),
+							)
+					: model.editing !== null
+						? h.section.attrs(sx(styles.section)).children(
+								h.label
+									.attrs({ for: "automation-definition", ...sx(styles.heading) })
+									.children(
+										latest === undefined ? "First draft" : `Draft from version ${latest.number}`,
+									),
+								Textarea(h)
+									.attrs({
+										id: "automation-definition",
+										spellcheck: "false",
+										...sx(styles.editor),
+									})
+									.value(model.editing)
+									.on("input", ({ value }) =>
+										AutomationPageMessage.TypedDefinition({ text: value }),
+									),
+								h.div.attrs(sx(styles.actions)).children(
+									Button(h, { size: "sm" })
+										.attrs({ disabled: busy ? "" : undefined })
+										.on("click", AutomationPageMessage.ClickedSave())
+										.children("Save draft"),
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", AutomationPageMessage.ClickedAsForm())
+										.children("Edit in the builder"),
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", AutomationPageMessage.ClosedEditor())
+										.children("Cancel"),
+								),
+							)
+						: latest === undefined
+							? EmptyState(h, {
+									title: "No draft yet",
+									hint: "A bot saves one through the door, or write one here. Nothing runs until a person turns a version on.",
+									density: "comfortable",
+									actions: Button(h, { size: "sm" }).on("click", opened).children("Write a draft"),
+								})
+							: [
+									latest.outside &&
 										InlineNotice(h, {
 											tone: "warning",
-											text: "Its budget is 0¢, so a run that spends anything is stopped. Give it one in a new draft.",
+											text: "A bot its person doesn't trust saved this version. Read every step before turning it on.",
 										}),
-									h.ol.attrs({ "aria-label": "Steps", ...sx(styles.list) }).children(
-										stepsInOrder(latest.definition).map(({ name, step, depth, via }) => {
-											const filled = filledIn(step)
-											const wrong = latest.problems.filter((problem) => problem.step === name)
-											return h.li
-												.key(name)
-												.attrs({
-													"aria-label": name,
-													...sx(styles.step, DEPTH[Math.min(depth, DEPTH.length - 1)]),
-												})
-												.children(
-													h.span
-														.attrs(sx(styles.stepLine))
-														.children(
-															via !== null && h.span.attrs(sx(styles.via)).children(`${via} →`),
-															h.span.attrs(sx(styles.name)).children(name),
-															h.span.attrs(sx(styles.kind)).children(step.kind),
-															h.span.attrs(sx(styles.summary)).children(stepWords(step)),
-														),
-													h.span
-														.attrs(sx(styles.note))
-														.children(
-															filled.length === 0
-																? "Every input is fixed"
-																: `Filled in at run time: ${filled.join(", ")}`,
-														),
-													wrong.map((problem, at) =>
-														h.p
-															.key(String(at))
-															.attrs({ role: "alert", ...sx(styles.problem) })
-															.children(problem.why),
-													),
-												)
-										}),
-									),
-									h.div.attrs(sx(styles.actions)).children(
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.on("click", AutomationPageMessage.OpenedEditor({ text: editorText }))
-											.children("Edit as a new draft"),
-									),
-								),
-								turnable &&
-									h.section.attrs({ "aria-labelledby": "turn-on", ...sx(styles.section) }).children(
+									h.section.attrs(sx(styles.section)).children(
 										h.h2
-											.attrs({ id: "turn-on", ...sx(styles.heading) })
-											.children(`Turn on version ${latest.number}`),
+											.attrs(sx(styles.heading))
+											.children(
+												`Version ${latest.number}${automation.live === latest.number && automation.on ? " · on" : ""}`,
+											),
 										h.p
 											.attrs(sx(styles.note))
 											.children(
-												outward.length === 0
-													? "None of its steps reach outside Kira."
-													: "Each step that reaches outside: let every run go ahead, or have each run wait for a yes.",
+												`Saved by ${nameOf(actors, latest.by)} ${ago(latest.at, now)} · ${triggerWords(latest.definition.trigger, labelName)} · at most ${money(latest.definition.budget)} a run`,
 											),
-										outward.map((each) =>
-											h.div
-												.key(each.step)
-												.attrs(sx(styles.outward))
-												.children(
-													h.span
-														.attrs(sx(styles.stepWords))
-														.children(
-															h.span.attrs(sx(styles.name)).children(`${each.step} · ${each.kind}`),
-															h.span
-																.attrs(sx(styles.note))
-																.children(
-																	each.fixed
-																		? "Every input is fixed"
-																		: "Some inputs are filled in at run time",
-																),
-														),
-													Select(h, { size: "sm" })
-														.attrs({ "aria-label": `${each.step}: each run` })
-														.value(policyOf(each.step, each.fixed))
-														.on("change", ({ value }) =>
-															AutomationPageMessage.PickedPolicy({
-																step: each.step,
-																policy: Schema.is(OutwardPolicy)(value) ? value : "ask",
-															}),
-														)
-														.children(
-															...OutwardPolicy.literals.map((policy) =>
-																h.option
-																	.key(policy)
-																	.attrs({
-																		value: policy,
-																		selected:
-																			policyOf(each.step, each.fixed) === policy ? "" : undefined,
-																	})
-																	.children(POLICY_WORDS[policy]),
-															),
-														),
-													!each.fixed && policyOf(each.step, each.fixed) === "always"
-														? h.p
-																.attrs({ ...sx(styles.note), role: "alert" })
-																.children(
-																	"Always allow sends it even when its words came from outside Kira, with nobody asked.",
-																)
-														: h.div.attrs({ hidden: "" }),
-												),
-										),
-										matching !== null && matching > 0
-											? h.div.attrs(sx(styles.actions)).children(
-													h.p
-														.attrs(sx(styles.state))
-														.children(
-															`${matching} ${matching === 1 ? "record matches" : "records match"} its queue now.${matching > WAITING_MOST ? ` That is more than ${WAITING_MOST}, so only new ones are worked unless you say so.` : ""}`,
-														),
-													Button(h, {
-														size: "sm",
-														emphasis: matching > WAITING_MOST ? "ghost" : "solid",
+										latest.problems.length > 0 &&
+											InlineNotice(h, {
+												tone: "danger",
+												// what is wrong with a step is said on the step, below
+												text: `It can't be turned on yet: ${
+													latest.problems
+														.filter((problem) => problem.step === null)
+														.map((problem) => problem.why)
+														.join(" ") ||
+													`${latest.problems.length} ${latest.problems.length === 1 ? "step needs" : "steps need"} fixing.`
+												}`,
+											}),
+										h.p
+											.attrs(sx(styles.note))
+											.children(`Starts: ${triggerWords(latest.definition.trigger, labelName)}.`),
+										latest.definition.budget === 0 &&
+											InlineNotice(h, {
+												tone: "warning",
+												text: "Its budget is 0¢, so a run that spends anything is stopped. Give it one in a new draft.",
+											}),
+										h.ol.attrs({ "aria-label": "Steps", ...sx(styles.list) }).children(
+											stepsInOrder(latest.definition).map(({ name, step, depth, via }) => {
+												const filled = filledIn(step)
+												const wrong = latest.problems.filter((problem) => problem.step === name)
+												return h.li
+													.key(name)
+													.attrs({
+														"aria-label": name,
+														...sx(styles.step, DEPTH[Math.min(depth, DEPTH.length - 1)]),
 													})
-														.attrs({ disabled: busy ? "" : undefined })
-														.on("click", AutomationPageMessage.ClickedTurnOn({ backlog: "work" }))
-														.children(`Turn on and work these ${matching} too`),
-													Button(h, {
-														size: "sm",
-														emphasis: matching > WAITING_MOST ? "solid" : "ghost",
-													})
-														.attrs({ disabled: busy ? "" : undefined })
-														.on(
-															"click",
-															AutomationPageMessage.ClickedTurnOn({ backlog: "only_new" }),
-														)
-														.children("Turn on for only new ones from now"),
-												)
-											: h.div.attrs(sx(styles.actions)).children(
-													Button(h, { size: "sm" })
-														.attrs({ disabled: busy ? "" : undefined })
-														.on("click", AutomationPageMessage.ClickedTurnOn({ backlog: null }))
-														.children(`Turn on version ${latest.number}`),
-												),
-									),
-								live?.definition.trigger.kind === "webhook" &&
-									h.section.attrs(sx(styles.section)).children(
-										h.h2.attrs(sx(styles.heading)).children("Webhook"),
-										model.address === null
-											? h.p
-													.attrs(sx(styles.summary))
 													.children(
-														"Anything sent to its address starts a run, marked outside. A new address replaces the one before, which keeps working ten minutes.",
+														h.span
+															.attrs(sx(styles.stepLine))
+															.children(
+																via !== null && h.span.attrs(sx(styles.via)).children(`${via} →`),
+																h.span.attrs(sx(styles.name)).children(name),
+																h.span.attrs(sx(styles.kind)).children(step.kind),
+																h.span.attrs(sx(styles.summary)).children(stepWords(step)),
+															),
+														h.span
+															.attrs(sx(styles.note))
+															.children(
+																filled.length === 0
+																	? "Every input is fixed"
+																	: `Filled in at run time: ${filled.join(", ")}`,
+															),
+														wrong.map((problem, at) =>
+															h.p
+																.key(String(at))
+																.attrs({ role: "alert", ...sx(styles.problem) })
+																.children(problem.why),
+														),
 													)
-											: h.div.children(
-													Input(h).attrs({
-														"aria-label": "Webhook address",
-														readonly: "",
-														value: model.address,
-													}),
-													h.p
+											}),
+										),
+										h.div
+											.attrs(sx(styles.actions))
+											.children(
+												Button(h, { size: "sm", emphasis: "ghost" })
+													.on("click", opened)
+													.children("Edit as a new draft"),
+											),
+									),
+									turnable &&
+										h.section
+											.attrs({ "aria-labelledby": "turn-on", ...sx(styles.section) })
+											.children(
+												h.h2
+													.attrs({ id: "turn-on", ...sx(styles.heading) })
+													.children(`Turn on version ${latest.number}`),
+												h.p
+													.attrs(sx(styles.note))
+													.children(
+														outward.length === 0
+															? "None of its steps reach outside Kira."
+															: "Each step that reaches outside: let every run go ahead, or have each run wait for a yes.",
+													),
+												outward.map((each) =>
+													h.div
+														.key(each.step)
+														.attrs(sx(styles.outward))
+														.children(
+															h.span
+																.attrs(sx(styles.stepWords))
+																.children(
+																	h.span
+																		.attrs(sx(styles.name))
+																		.children(`${each.step} · ${each.kind}`),
+																	h.span
+																		.attrs(sx(styles.note))
+																		.children(
+																			each.fixed
+																				? "Every input is fixed"
+																				: "Some inputs are filled in at run time",
+																		),
+																),
+															Select(h, { size: "sm" })
+																.attrs({ "aria-label": `${each.step}: each run` })
+																.value(policyOf(each.step, each.fixed))
+																.on("change", ({ value }) =>
+																	AutomationPageMessage.PickedPolicy({
+																		step: each.step,
+																		policy: Schema.is(OutwardPolicy)(value) ? value : "ask",
+																	}),
+																)
+																.children(
+																	...OutwardPolicy.literals.map((policy) =>
+																		h.option
+																			.key(policy)
+																			.attrs({
+																				value: policy,
+																				selected:
+																					policyOf(each.step, each.fixed) === policy
+																						? ""
+																						: undefined,
+																			})
+																			.children(POLICY_WORDS[policy]),
+																	),
+																),
+															!each.fixed && policyOf(each.step, each.fixed) === "always"
+																? h.p
+																		.attrs({ ...sx(styles.note), role: "alert" })
+																		.children(
+																			"Always allow sends it even when its words came from outside Kira, with nobody asked.",
+																		)
+																: h.div.attrs({ hidden: "" }),
+														),
+												),
+												matching !== null && matching > 0
+													? h.div.attrs(sx(styles.actions)).children(
+															h.p
+																.attrs(sx(styles.state))
+																.children(
+																	`${matching} ${matching === 1 ? "record matches" : "records match"} its queue now.${matching > WAITING_MOST ? ` That is more than ${WAITING_MOST}, so only new ones are worked unless you say so.` : ""}`,
+																),
+															Button(h, {
+																size: "sm",
+																emphasis: matching > WAITING_MOST ? "ghost" : "solid",
+															})
+																.attrs({ disabled: busy ? "" : undefined })
+																.on(
+																	"click",
+																	AutomationPageMessage.ClickedTurnOn({ backlog: "work" }),
+																)
+																.children(`Turn on and work these ${matching} too`),
+															Button(h, {
+																size: "sm",
+																emphasis: matching > WAITING_MOST ? "solid" : "ghost",
+															})
+																.attrs({ disabled: busy ? "" : undefined })
+																.on(
+																	"click",
+																	AutomationPageMessage.ClickedTurnOn({ backlog: "only_new" }),
+																)
+																.children("Turn on for only new ones from now"),
+														)
+													: h.div.attrs(sx(styles.actions)).children(
+															Button(h, { size: "sm" })
+																.attrs({ disabled: busy ? "" : undefined })
+																.on("click", AutomationPageMessage.ClickedTurnOn({ backlog: null }))
+																.children(`Turn on version ${latest.number}`),
+														),
+											),
+									live?.definition.trigger.kind === "webhook" &&
+										h.section.attrs(sx(styles.section)).children(
+											h.h2.attrs(sx(styles.heading)).children("Webhook"),
+											model.address === null
+												? h.p
 														.attrs(sx(styles.summary))
 														.children(
-															"Copy it now: Kira keeps only a digest, and won't show it again.",
+															"Anything sent to its address starts a run, marked outside. A new address replaces the one before, which keeps working ten minutes.",
+														)
+												: h.div.children(
+														Input(h).attrs({
+															"aria-label": "Webhook address",
+															readonly: "",
+															value: model.address,
+														}),
+														h.p
+															.attrs(sx(styles.summary))
+															.children(
+																"Copy it now: Kira keeps only a digest, and won't show it again.",
+															),
+													),
+											h.div.attrs(sx(styles.actions)).children(
+												Button(h, { size: "sm", emphasis: "ghost" })
+													.attrs({ disabled: busy ? "" : undefined })
+													.on("click", AutomationPageMessage.ClickedMakeHook())
+													.children("Make a new address"),
+											),
+										),
+									runs.length > 0 &&
+										h.section.attrs(sx(styles.section)).children(
+											h.h2.attrs(sx(styles.heading)).children("Runs"),
+											h.ol.attrs({ "aria-label": "Runs", ...sx(styles.list) }).children(
+												runs.map((run) =>
+													h.li
+														.key(run.id)
+														.attrs({
+															"aria-label": `Run ${run.number} ${run.state === "ended" ? (run.endedHow ?? "ended") : run.state}`,
+															...sx(styles.run),
+														})
+														.children(
+															// its line, then its steps under it at full width. SEEN: kept in the line, they
+															// were squeezed beside it, and cut off at 390 wide
+															h.div.attrs(sx(styles.runLine)).children(
+																h.span.attrs(sx(styles.name)).children(`#${run.number}`),
+																h.span
+																	.attrs(sx(styles.kind))
+																	.children(
+																		`${run.dry ? "try · " : ""}${run.endedHow ?? run.state}`,
+																	),
+																h.span
+																	.attrs(sx(styles.summary))
+																	.children(
+																		`${retryWords(run.triggerKey)}${causeWords(run.cause)} · ${ago(run.createdAt, now)} · for ${nameOf(actors, run.forPerson)}${run.spent > 0 ? ` · ${money(run.spent)} of ${money(run.budget)}` : ""}${run.outside ? " · outside" : ""}`,
+																	),
+																// why it failed, as the host said it, or why it never reached the host
+																run.endedHow === "failed" &&
+																	run.why !== null &&
+																	h.span.attrs(sx(styles.problem)).children(run.why),
+																run.result !== null &&
+																	run.result.length > 0 &&
+																	h.span
+																		.attrs({
+																			"aria-label": `What try ${run.number} would have sent`,
+																			...sx(styles.summary),
+																		})
+																		.children(
+																			run.result
+																				.map((each) => `${each.step}: ${wouldWords(each.would)}`)
+																				.join(" · "),
+																		),
+																run.endedHow === "failed" &&
+																	Button(h, { size: "sm", emphasis: "ghost" })
+																		.attrs({
+																			disabled: busy ? "" : undefined,
+																			"aria-label": `Retry run ${run.number}`,
+																		})
+																		.on(
+																			"click",
+																			AutomationPageMessage.ClickedRetry({ run: run.id }),
+																		)
+																		.children("Retry"),
+																run.state !== "ended" &&
+																	Button(h, { size: "sm", emphasis: "ghost" })
+																		.attrs({
+																			disabled: busy ? "" : undefined,
+																			"aria-label": `Stop run ${run.number}`,
+																		})
+																		.on(
+																			"click",
+																			AutomationPageMessage.ClickedStop({
+																				run: run.id,
+																				number: run.number,
+																			}),
+																		)
+																		.children("Stop"),
+																run.startedAt !== null &&
+																	Button(h, { size: "sm", emphasis: "ghost" })
+																		.attrs({
+																			"aria-label": `Steps of run ${run.number}`,
+																			"aria-expanded": model.steps === run.id ? "true" : "false",
+																		})
+																		.on(
+																			"click",
+																			AutomationPageMessage.ClickedSteps({ run: run.id }),
+																		)
+																		.children(model.steps === run.id ? "Hide steps" : "Show steps"),
+															),
+															model.steps === run.id &&
+																RunSteps(h, {
+																	key: `steps:${run.id}`,
+																	props: { run: run.id, going: run.state !== "ended" },
+																}),
 														),
 												),
-										h.div.attrs(sx(styles.actions)).children(
-											Button(h, { size: "sm", emphasis: "ghost" })
-												.attrs({ disabled: busy ? "" : undefined })
-												.on("click", AutomationPageMessage.ClickedMakeHook())
-												.children("Make a new address"),
+											),
 										),
-									),
-								runs.length > 0 &&
-									h.section.attrs(sx(styles.section)).children(
-										h.h2.attrs(sx(styles.heading)).children("Runs"),
-										h.ol.attrs({ "aria-label": "Runs", ...sx(styles.list) }).children(
-											runs.map((run) =>
-												h.li
-													.key(run.id)
-													.attrs({
-														"aria-label": `Run ${run.number} ${run.state === "ended" ? (run.endedHow ?? "ended") : run.state}`,
-														...sx(styles.run),
-													})
-													.children(
-														// its line, then its steps under it at full width. SEEN: kept in the line, they
-														// were squeezed beside it, and cut off at 390 wide
-														h.div.attrs(sx(styles.runLine)).children(
-															h.span.attrs(sx(styles.name)).children(`#${run.number}`),
-															h.span
-																.attrs(sx(styles.kind))
-																.children(`${run.dry ? "try · " : ""}${run.endedHow ?? run.state}`),
+									versions.length > 1 &&
+										h.section.attrs(sx(styles.section)).children(
+											h.h2.attrs(sx(styles.heading)).children("Versions"),
+											h.ol.attrs({ "aria-label": "Versions", ...sx(styles.list) }).children(
+												versions.map((version) =>
+													h.li
+														.key(String(version.number))
+														.attrs(sx(styles.item))
+														.children(
+															h.span.attrs(sx(styles.name)).children(`v${version.number}`),
 															h.span
 																.attrs(sx(styles.summary))
 																.children(
-																	`${retryWords(run.triggerKey)}${causeWords(run.cause)} · ${ago(run.createdAt, now)} · for ${nameOf(actors, run.forPerson)}${run.spent > 0 ? ` · ${money(run.spent)} of ${money(run.budget)}` : ""}${run.outside ? " · outside" : ""}`,
+																	`${nameOf(actors, version.by)} · ${ago(version.at, now)}${version.number === automation.live ? " · live" : ""}${version.problems.length > 0 ? ` · ${version.problems.length} to fix` : ""}`,
 																),
-															// why it failed, as the host said it, or why it never reached the host
-															run.endedHow === "failed" &&
-																run.why !== null &&
-																h.span.attrs(sx(styles.problem)).children(run.why),
-															run.result !== null &&
-																run.result.length > 0 &&
-																h.span
-																	.attrs({
-																		"aria-label": `What try ${run.number} would have sent`,
-																		...sx(styles.summary),
-																	})
-																	.children(
-																		run.result
-																			.map((each) => `${each.step}: ${wouldWords(each.would)}`)
-																			.join(" · "),
-																	),
-															run.endedHow === "failed" &&
-																Button(h, { size: "sm", emphasis: "ghost" })
-																	.attrs({
-																		disabled: busy ? "" : undefined,
-																		"aria-label": `Retry run ${run.number}`,
-																	})
-																	.on("click", AutomationPageMessage.ClickedRetry({ run: run.id }))
-																	.children("Retry"),
-															run.state !== "ended" &&
-																Button(h, { size: "sm", emphasis: "ghost" })
-																	.attrs({
-																		disabled: busy ? "" : undefined,
-																		"aria-label": `Stop run ${run.number}`,
-																	})
-																	.on(
-																		"click",
-																		AutomationPageMessage.ClickedStop({
-																			run: run.id,
-																			number: run.number,
-																		}),
-																	)
-																	.children("Stop"),
-															run.startedAt !== null &&
-																Button(h, { size: "sm", emphasis: "ghost" })
-																	.attrs({
-																		"aria-label": `Steps of run ${run.number}`,
-																		"aria-expanded": model.steps === run.id ? "true" : "false",
-																	})
-																	.on("click", AutomationPageMessage.ClickedSteps({ run: run.id }))
-																	.children(model.steps === run.id ? "Hide steps" : "Show steps"),
 														),
-														model.steps === run.id &&
-															RunSteps(h, {
-																key: `steps:${run.id}`,
-																props: { run: run.id, going: run.state !== "ended" },
-															}),
-													),
+												),
 											),
 										),
-									),
-								versions.length > 1 &&
-									h.section.attrs(sx(styles.section)).children(
-										h.h2.attrs(sx(styles.heading)).children("Versions"),
-										h.ol.attrs({ "aria-label": "Versions", ...sx(styles.list) }).children(
-											versions.map((version) =>
-												h.li
-													.key(String(version.number))
-													.attrs(sx(styles.item))
-													.children(
-														h.span.attrs(sx(styles.name)).children(`v${version.number}`),
-														h.span
-															.attrs(sx(styles.summary))
-															.children(
-																`${nameOf(actors, version.by)} · ${ago(version.at, now)}${version.number === automation.live ? " · live" : ""}${version.problems.length > 0 ? ` · ${version.problems.length} to fix` : ""}`,
-															),
-													),
-											),
-										),
-									),
-							],
+								],
 			),
 		)
 	},
