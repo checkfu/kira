@@ -122,6 +122,9 @@ const CODE_TOOL = /^codemode$/iu
 const TOOL_SEARCH = /tool/iu
 /** Any other server's tool: its own name follows the server's. */
 const SERVED = /^mcp__.+?__(.+)$/u
+/** A screen's edit of a record: "IssueEdit" edits an issue. */
+const EDIT = /^(.+)Edit$/u
+const VOWEL = /^[aeiou]/u
 
 /**
  * A name made into words, for a tool with none of its own: "issues_list" and "IssuesList" both
@@ -154,6 +157,23 @@ const Input = Schema.Struct({
 	commands: Schema.optional(Schema.Unknown),
 })
 const readInput = Schema.decodeUnknownOption(Schema.fromJsonString(Input))
+
+/**
+ * A command the board refused, in the words a bot's chat says it with while it runs: "Changing an
+ * issue's status". A screen's edit of a record ("IssueEdit") says which record; any other name is
+ * made into words.
+ */
+export const commandSaid = (command: string): string => {
+	if (isCommand(command)) {
+		return COMMAND_WORDS[command][0]
+	}
+	const edited = EDIT.exec(command)?.[1]
+	if (edited === undefined) {
+		return nameWords(command)
+	}
+	const thing = nameWords(edited).toLowerCase()
+	return `Changing ${VOWEL.test(thing) ? "an" : "a"} ${thing}`
+}
 
 /**
  * What a call acted on, in words: an input the agent service could only give whole (an object
