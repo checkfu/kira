@@ -17,6 +17,10 @@ const HONOURED = new Map<string, string>([
 	["NewIssue.ts", "the new issue form is a dialog the browser opens"],
 	["NewProject.ts", "the new project form is a popover the browser opens"],
 	["SavedViews.ts", "naming a view is a dialog the browser opens"],
+	[
+		"Settings.ts",
+		"the current section in the dialog's side list: the browser focuses it as the dialog opens",
+	],
 	["Search.ts", "the palette's own field, inside its popover"],
 	["Welcome.ts", "the first field of a page loaded fresh"],
 	["ui/uicontext/components/DataGrid.ts", "a column's menu is a popover the browser opens"],

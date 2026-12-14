@@ -182,7 +182,10 @@ export const Members = Html.component({
 							),
 						),
 					),
-			h.h3.attrs(sx(part.heading)).children("Members"),
+			// not the page's own name again: who is invited, then how many have joined
+			h.h3
+				.attrs(sx(part.heading))
+				.children(members.length === 1 ? "1 person" : `${members.length} people`),
 			h.div.attrs(sx(part.card, part.cardAfterHeading)).children(
 				members.length === 0
 					? h.p.attrs(sx(part.empty)).children("No one has joined yet.")
