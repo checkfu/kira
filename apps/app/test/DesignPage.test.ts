@@ -6,6 +6,7 @@ import { Html } from "effect/ui/html"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
+import { givenUp, LeaveOnEscape } from "../src/design/LeaveField.ts"
 import { assert, describe, it } from "vitest"
 import { anchors, centredOn, DesignPage, designTrail, nudged } from "../src/design/DesignPage.ts"
 import { familyOf } from "../src/design/Fonts.ts"
@@ -2508,6 +2509,24 @@ describe("a design file's page", () => {
 			yield* page.keydown(shown, "Escape")
 			yield* page.expect(shown).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN in a browser: Escape in an inspector field did nothing. The half-typed value stayed, the
+	// caret stayed in the field, and the tools' letters went on being letters there.
+	it("gives a field's typing up on Escape: the inspector carries that, and the value is the layer's", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			// the page's own inspector, and a layer's
+			yield* page.expectMount(LeaveOnEscape())
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.expectMount(LeaveOnEscape())
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// what the field goes back to: the value it was drawn with, not what was typed over it
+		assert.strictEqual(givenUp({ drawn: "8px", now: "24" }), "8px")
+		assert.strictEqual(givenUp({ drawn: "", now: "24" }), "")
+		// drawn with none said: left as it is
+		assert.strictEqual(givenUp({ drawn: null, now: "24" }), "24")
 	})
 
 	it("is named and archived from its own page", async () => {
