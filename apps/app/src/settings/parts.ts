@@ -13,6 +13,14 @@ export const part = stylex.create({
 	section: { display: "contents" },
 	sections: { display: "flex", flexDirection: "column", gap: 24 },
 	inviteForm: { display: "flex", gap: 8, alignItems: "center", marginBlock: "16px" },
+	// a dim line under a form's field, said where it matters: the form's own space above it is kept
+	formHint: {
+		margin: 0,
+		marginBlock: "-8px 16px",
+		fontSize: text.base,
+		color: color.muted,
+		lineHeight: 1.5,
+	},
 	title: {
 		margin: 0,
 		fontSize: text.title,

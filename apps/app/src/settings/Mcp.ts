@@ -10,6 +10,31 @@ import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { DOOR_UNREAD, GetDoor } from "./Door.ts"
 import { header, part, row } from "./parts.ts"
 
+/** What the page says where this Kira has not said where AI apps connect. */
+export const DOOR_UNKNOWN =
+	"This Kira has not said where AI apps connect. Whoever set it up can find the address in its README."
+
+/**
+ * Where an AI app connects, as far as the page knows: still reading; the read failed; the door's
+ * MCP address; or this Kira does not say (the door answered no address).
+ */
+type Address =
+	| { readonly _tag: "Reading" }
+	| { readonly _tag: "Unread" }
+	| { readonly _tag: "Known"; readonly mcp: string }
+	| { readonly _tag: "Unknown" }
+
+const addressOf = (
+	door: AsyncResult.AsyncResult<{ readonly url: string | null }, unknown>,
+): Address =>
+	AsyncResult.isFailure(door)
+		? { _tag: "Unread" }
+		: Option.match(AsyncResult.value(door), {
+				onNone: () => ({ _tag: "Reading" }),
+				onSome: ({ url }) =>
+					url === null ? { _tag: "Unknown" } : { _tag: "Known", mcp: `${url}/mcp` },
+			})
+
 const McpMessage = UiSchema.TaggedEnum({
 	ClickedCopy: { text: Schema.String, title: Schema.String },
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
@@ -40,51 +65,50 @@ export const Mcp = Html.component({
 				ClickedConnected: () => $.emit(McpEvents.Left()),
 			}),
 		view: (h) => {
-			// the door's MCP endpoint, or null where the app can't tell (local dev)
-			const read = AsyncResult.value(h.queries.door)
-			const mcp = Option.match(read, {
-				onNone: () => null,
-				onSome: ({ url }) => (url === null ? null : `${url}/mcp`),
-			})
-			// not read is not "local development": say which it is
-			const unknown = AsyncResult.isFailure(h.queries.door)
-				? DOOR_UNREAD
-				: Option.isNone(read)
-					? "Reading this workspace's address…"
-					: "The server URL is the door URL that bun run dev prints, followed by /mcp."
-			const command = mcp === null ? null : `claude mcp add --transport http kira ${mcp}`
+			const address = addressOf(h.queries.door)
 			const copyButton = (value: string, title: string) =>
 				Button(h, { size: "sm", emphasis: "outline" })
 					.on("click", McpMessage.ClickedCopy({ text: value, title }))
 					.children("Copy")
+			const said = (words: string) =>
+				h.p.attrs({ role: "status", ...sx(part.empty) }).children(words)
+			const addressView = (at: Address) => {
+				switch (at._tag) {
+					case "Reading": {
+						return said("Reading this workspace's address…")
+					}
+					case "Unread": {
+						return said(DOOR_UNREAD)
+					}
+					case "Unknown": {
+						return said(DOOR_UNKNOWN)
+					}
+					case "Known": {
+						const command = `claude mcp add --transport http kira ${at.mcp}`
+						return [
+							row(
+								h,
+								"Server URL",
+								h.span.attrs(sx(part.code)).children(at.mcp),
+								copyButton(at.mcp, "Server URL copied"),
+							),
+							row(
+								h,
+								"Claude Code",
+								h.span.attrs(sx(part.code)).children(command),
+								copyButton(command, "Command copied"),
+							),
+						]
+					}
+				}
+			}
 			return h.div.attrs(sx(part.section)).children(
 				...header(
 					h,
 					"Connect an AI app",
 					"Let an AI app read and change this workspace as you. It signs in as you and everything it does is recorded and can be undone.",
 				),
-				h.div
-					.attrs(sx(part.card))
-					.children(
-						mcp === null
-							? h.p.attrs({ role: "status", ...sx(part.empty) }).children(unknown)
-							: [
-									row(
-										h,
-										"Server URL",
-										h.span.attrs(sx(part.code)).children(mcp),
-										copyButton(mcp, "Server URL copied"),
-									),
-									command === null
-										? null
-										: row(
-												h,
-												"Claude Code",
-												h.span.attrs(sx(part.code)).children(command),
-												copyButton(command, "Command copied"),
-											),
-								],
-					),
+				h.div.attrs(sx(part.card)).children(addressView(address)),
 				h.p.attrs(sx(part.lede)).children(
 					"The bots you've connected, with pause, trust and disconnect for each, are under ",
 					h.a

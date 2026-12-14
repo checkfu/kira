@@ -55,6 +55,10 @@ const inviteRefusal = (failure: Parameters<typeof failureText>[0]) =>
  * invitation is taken up by signing in at this workspace's address as the address invited
  * (People.invite and its join on first sign-in, in the board).
  */
+/** Under the invite field: who to ask when the person invited cannot sign in. */
+export const SIGN_IN_REFUSED =
+	"If sign-in refuses an invited person, whoever set up this Kira needs to allow the address."
+
 export const INVITE_NEXT =
 	"Kira sends no email. Send them this workspace's address; they join by signing in there with the email invited, within 7 days."
 
@@ -167,7 +171,7 @@ const MembersShown = Html.component({
 			...header(
 				h,
 				"Members",
-				"Everyone in this workspace. Only an invited address can join, within 7 days of its invitation. An invited person signs in with this address. If sign-in refuses them, whoever set up this Kira needs to allow the address. Everyone who joins can do all a member can, inviting and removing people included.",
+				"Only an invited address can join, within 7 days of its invitation. Everyone who joins can do all a member can, including inviting and removing people.",
 			),
 			h.form
 				.attrs(sx(part.inviteForm))
@@ -186,6 +190,8 @@ const MembersShown = Html.component({
 						.disabled(model.invite.trim() === "")
 						.children("Invite"),
 				),
+			// said where it matters: by the field an invitation starts from
+			h.p.attrs(sx(part.formHint)).children(SIGN_IN_REFUSED),
 			model.error === null
 				? null
 				: h.p.attrs({ role: "alert", ...sx(part.empty) }).children(model.error),
