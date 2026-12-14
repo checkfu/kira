@@ -28,7 +28,7 @@ import {
 	ThreadsMine,
 } from "./Kira.ts"
 import { failedRead } from "./NotLoaded.ts"
-import { Select } from "./ui/uicontext/components/FormControls.ts"
+import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import type { Failure } from "./kira/Client.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
@@ -226,6 +226,56 @@ const directActions = <M>(
  */
 const SEEN_EVERY = "3 seconds"
 
+/** A channel's two fields a person writes in its Details. */
+const Field = Schema.Literals(["title", "description"])
+type Field = typeof Field.Type
+
+/**
+ * A channel's name or what it is for, with words typed in it that the board does not hold.
+ *
+ * `Typing`: typed over `saw`, what the page showed as the typing began. That, and not what the
+ * page holds as the field is left, is what the save says it was: the page reads again while a
+ * person types, so by then it may hold someone else's newer words, and a save checked against
+ * those would replace them without a word to anyone.
+ *
+ * `NotSaved`: the board refused these words because someone else's came first. They stay in the
+ * field, and the page says so, until the person changes them and leaves the field (they have
+ * been told, so that save goes against what is held then), or makes them the same as what is held.
+ *
+ * `NotKept`: the board refused them for another reason, said in `reason`. They stay in the field
+ * with it; the next save still goes against `saw`, as nobody else's words were seen.
+ */
+const Typed = Schema.Union([
+	Schema.TaggedStruct("Typing", { words: Schema.String, saw: Schema.String }),
+	Schema.TaggedStruct("NotSaved", { words: Schema.String }),
+	Schema.TaggedStruct("NotKept", {
+		words: Schema.String,
+		saw: Schema.String,
+		reason: Schema.String,
+	}),
+])
+type Typed = typeof Typed.Type
+
+/** The words now typed: over what was held as the first of them was typed, or still not saved. */
+export const typedOver = (typed: Typed | undefined, words: string, held: string): Typed =>
+	typed === undefined ? { _tag: "Typing", words, saw: held } : { ...typed, words }
+
+/** What a save says the field was; see `Typed`. */
+export const wasOf = (typed: Typed | undefined, held: string): string =>
+	typed === undefined || typed._tag === "NotSaved" ? held : typed.saw
+
+/** Said while words the board refused because someone else's came first are still in their field. */
+export const NOT_SAVED: Record<Field, string> = {
+	title:
+		"Someone renamed this channel while you were typing, and theirs is kept. Yours is still in Details, not saved. To replace theirs, change yours and leave the field. To show theirs, empty the field and leave it.",
+	description:
+		"Someone changed what this channel is for while you were typing, and theirs is kept. Yours is still in Details, not saved. To replace theirs, change yours and leave the field.",
+}
+
+/** Said while words the board refused for another reason are still in their field. */
+const notKept = (field: Field, reason: string) =>
+	`${field === "title" ? "The channel's name" : "What the channel is for"} was not saved: ${reason}`
+
 export const ChatPageMessage = UiSchema.TaggedEnum({
 	/** the tab came to the front, or went behind another */
 	Shown: { visible: Schema.Boolean },
@@ -237,6 +287,14 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
 	/** the bot that hears what people say here to nobody in particular; "" for none */
 	PickedListener: { listener: Schema.String },
 	Edited: { error: Schema.NullOr(Schema.String) },
+	/** words typed in the channel's name or what it is for, not yet saved */
+	Typed: { field: Field, words: Schema.String },
+	/** the field was left: its words are saved, unless they are what the board holds */
+	Changed: { field: Field, words: Schema.String },
+	/** the board kept someone else's words: these were not saved */
+	Overtaken: { field: Field, words: Schema.String },
+	/** the board refused these words, saved over `was`, for another reason */
+	Refused: { field: Field, words: Schema.String, was: Schema.String, reason: Schema.String },
 	/** the browser opened or closed the channel's details */
 	ToggledDetails: { open: Schema.Boolean },
 })
@@ -251,6 +309,12 @@ export const ChatPage = Html.component({
 	model: Schema.Struct({
 		error: Schema.NullOr(Schema.String),
 		details: Schema.Boolean,
+		/** the channel's name and what it is for, while typed words in them are not the board's */
+		// a page kept in the browser's history by an earlier build has none: nothing typed
+		typing: Schema.Struct({
+			title: Schema.optional(Typed),
+			description: Schema.optional(Typed),
+		}).pipe(Schema.withDecodingDefaultKey(Effect.succeed({}))),
 		/**
 		 * where the reader had last looked in this channel when they opened it, kept while they stay:
 		 * marking it seen moves the board's mark, and the line over what was new stays put
@@ -277,7 +341,7 @@ export const ChatPage = Html.component({
 	},
 })
 	.make({
-		init: () => ({ error: null, details: false, since: null, visible: true }),
+		init: () => ({ error: null, details: false, typing: {}, since: null, visible: true }),
 		subscriptions: ($) => [
 			HtmlSubscription.onVisibility((visible: boolean) => ChatPageMessage.Shown({ visible })),
 			$.model.visible &&
@@ -289,7 +353,70 @@ export const ChatPage = Html.component({
 			const channel = Option.getOrUndefined(AsyncResult.value($.queries.channels))?.find(
 				(each) => each.id === $.props.id,
 			)
+			/**
+			 * Writes a name or what the channel is for, typed in its field: against what the page
+			 * showed as the typing began, so someone else's newer words are not replaced unseen.
+			 */
+			const write = (field: Field, to: string) => {
+				if (channel === undefined) {
+					return $.model
+				}
+				const was = wasOf($.model.typing[field], channel[field])
+				return $.evolve({ error: null, typing: ({ [field]: _, ...t }) => t }).run(
+					EditChannel.make({ id: channel.id, field, was, to }).pipe(
+						Command.match({
+							onSuccess: () => ChatPageMessage.Edited({ error: null }),
+							onFailure: (failure: typeof Failure.Type) =>
+								failure._tag === "Refused" && failure.tag === "Changed"
+									? ChatPageMessage.Overtaken({ field, words: to })
+									: ChatPageMessage.Refused({
+											field,
+											words: to,
+											was,
+											reason: failureText(failure),
+										}),
+						}),
+					),
+				)
+			}
 			return ChatPageMessage.match(message, {
+				// what is typed is the page's own until it is saved, so a redraw meanwhile keeps it
+				Typed: ({ field, words }) =>
+					channel === undefined
+						? $.model
+						: $.evolve({
+								typing: (t) => ({ ...t, [field]: typedOver(t[field], words, channel[field]) }),
+							}),
+				Changed: ({ field, words }) => {
+					// a name has one line; what it is for may have more
+					const to = field === "title" ? words.replaceAll(/\s+/gu, " ").trim() : words.trim()
+					// an empty name is none to save: the board's is shown again
+					return channel === undefined || to === channel[field] || (field === "title" && to === "")
+						? $.evolve({ typing: ({ [field]: _, ...t }) => t })
+						: write(field, to)
+				},
+				// theirs is kept and shown; the words refused go back in the field, or the newer
+				// ones if the person has typed on since
+				Overtaken: ({ field, words }) =>
+					$.evolve({
+						typing: (t) => ({
+							...t,
+							[field]: { _tag: "NotSaved" as const, words: t[field]?.words ?? words },
+						}),
+					}),
+				// kept in the field with why, the next save still over what was shown as it began
+				Refused: ({ field, words, was, reason }) =>
+					$.evolve({
+						typing: (t) => ({
+							...t,
+							[field]: {
+								_tag: "NotKept" as const,
+								words: t[field]?.words ?? words,
+								saw: was,
+								reason,
+							},
+						}),
+					}),
 				Shown: ({ visible }) => $.evolve({ visible }),
 				// only while something here is new to the reader: the channel, and the replies
 				// in its threads they follow, which read inline on this page
@@ -537,8 +664,6 @@ export const ChatPage = Html.component({
 									label: "Channel details",
 									style: styles.details,
 									children: [
-										channel.description !== "" &&
-											h.p.attrs(sx(styles.topic)).children(channel.description),
 										h.div
 											.attrs({
 												role: "group",
@@ -546,6 +671,44 @@ export const ChatPage = Html.component({
 												...sx(styles.settings),
 											})
 											.children(
+												// its name and what it is for: each saved as its field is left
+												h.div.attrs(sx(styles.about)).children(
+													h.label
+														.attrs({ for: "channel-title", ...sx(styles.topic) })
+														.children("Name"),
+													Input(h, { size: "sm" })
+														.attrs({
+															id: "channel-title",
+															autocomplete: "off",
+															disabled: channel.archived ? "" : undefined,
+														})
+														.value(model.typing.title?.words ?? channel.title)
+														.on("input", ({ value }) =>
+															ChatPageMessage.Typed({ field: "title", words: value }),
+														)
+														.on("change", ({ value }) =>
+															ChatPageMessage.Changed({ field: "title", words: value }),
+														),
+												),
+												h.div.attrs(sx(styles.about)).children(
+													h.label
+														.attrs({ for: "channel-description", ...sx(styles.topic) })
+														.children("Description"),
+													Textarea(h, { size: "sm" })
+														.attrs({
+															id: "channel-description",
+															rows: "2",
+															placeholder: "What it is for",
+															disabled: channel.archived ? "" : undefined,
+														})
+														.value(model.typing.description?.words ?? channel.description)
+														.on("input", ({ value }) =>
+															ChatPageMessage.Typed({ field: "description", words: value }),
+														)
+														.on("change", ({ value }) =>
+															ChatPageMessage.Changed({ field: "description", words: value }),
+														),
+												),
 												// the project it is about: it shows on that project's page
 												h.div.attrs(sx(styles.about)).children(
 													h.label
@@ -652,6 +815,22 @@ export const ChatPage = Html.component({
 							),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+					// on the page, not only in Details: leaving a field may have shut it
+					!channel.direct &&
+						Field.literals.map((field) => {
+							const typed = model.typing[field]
+							return typed?._tag === "NotSaved"
+								? h.p
+										.key(field)
+										.attrs({ role: "alert", ...sx(styles.error) })
+										.children(NOT_SAVED[field])
+								: typed?._tag === "NotKept"
+									? h.p
+											.key(field)
+											.attrs({ role: "alert", ...sx(styles.error) })
+											.children(notKept(field, typed.reason))
+									: null
+						}),
 					h.div.attrs(sx(styles.conversation)).children(
 						ThreadPanel(h, {
 							key: `channel:${channel.id}`,
