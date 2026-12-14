@@ -9,7 +9,7 @@ import { ago } from "../Dates.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Command, Head, Router, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -233,6 +233,8 @@ const started = Command.match({
 })
 
 /** One bot of the caller's, by id. */
+const InstructionsField = Html.ref("BotHome.instructions", "textarea")
+
 export const BotHome = Html.component({
 	name: "HostedBot",
 	props: Schema.Struct({ id: Schema.String }),
@@ -363,7 +365,11 @@ export const BotHome = Html.component({
 							),
 						)
 			},
-			ClickedEdit: ({ instructions }) => $.evolve({ mode: withDraft(mode, instructions) }),
+			// the box that opens takes the caret, every time it opens
+			ClickedEdit: ({ instructions }) =>
+				$.evolve({ mode: withDraft(mode, instructions) }).run(
+					HtmlCommand.Focus.make({ ref: InstructionsField }).pipe(Command.asNoop),
+				),
 			TypedInstructions: ({ value }) => $.evolve({ mode: withDraft(mode, value) }),
 			RestoredInstructions: ({ text }) => $.evolve({ mode: withDraft(mode, text) }),
 			CanceledEdit: () => $.evolve({ mode: withDraft(mode, null) }),
@@ -701,6 +707,7 @@ export const BotHome = Html.component({
 						: [
 								FormField(h, { id: "bot-instructions", label: "Instructions" }, (attrs) =>
 									Textarea(h, { size: "sm" })
+										.ref(InstructionsField)
 										.attrs({ ...attrs, rows: "6", maxLength: String(BOT_INSTRUCTIONS_MOST) })
 										.value(draft)
 										.on("input", ({ value }) => BotMessage.TypedInstructions({ value })),

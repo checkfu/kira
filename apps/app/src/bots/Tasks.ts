@@ -1,7 +1,7 @@
 import type { BotTask, TaskRunState } from "@kira/board/BotTasks"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
-import { Router, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Command, Router, UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -301,6 +301,8 @@ const TaskRuns = Html.component({
 })
 
 /** One bot's tasks, and a form to set another. */
+const PromptField = Html.ref("BotTasks.prompt", "textarea")
+
 export const Tasks = Html.component({
 	name: "BotTasks",
 	reads: { now: nowSource },
@@ -382,12 +384,13 @@ export const Tasks = Html.component({
 					return $.model
 				}
 				const when = whenOf(cron)
+				// the form opens in the task's row with the caret in what to do
 				return $.evolve({
 					...(when ?? BLANK),
 					prompt,
 					editing: { id, schedule: when !== null },
 					asked: withoutFailure($.model.asked),
-				})
+				}).run(HtmlCommand.Focus.make({ ref: PromptField }).pipe(Command.asNoop))
 			},
 			CanceledEdit: () =>
 				isBusy($.model.asked)
@@ -468,6 +471,7 @@ export const Tasks = Html.component({
 			.children(
 				FormField(h, { id: `task-prompt-${h.props.bot}`, label: "What to do" }, (attrs) =>
 					Textarea(h, { size: "sm" })
+						.ref(PromptField)
 						.attrs({
 							...attrs,
 							rows: "2",
