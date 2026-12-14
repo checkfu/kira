@@ -6,11 +6,11 @@ import * as stylex from "@stylexjs/stylex"
 import { BotChoice, BotId } from "@kira/board/Bots"
 import { Asked, ended, failureOf, IDLE } from "../Asked.ts"
 import { Bots, SetHostedBot, settledAs } from "../Kira.ts"
+import { part as settings, row } from "../settings/parts.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Switch } from "../ui/uicontext/components/Switch.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { part } from "./parts.ts"
 
 // What a person chooses about a bot they made here, on that bot's own page: pause it, let it
 // change things, trust what it writes. The same choices a connected app has in its list; a bot
@@ -23,10 +23,9 @@ const ChoicesMessage = UiSchema.TaggedEnum({
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 8 },
-	switches: { display: "flex", flexWrap: "wrap", columnGap: 24, rowGap: 6 },
 })
 
-/** What each choice means, said under the switches for the one that is not the usual. */
+/** What each choice means, said under its label while it is not the usual. */
 const SAYS = {
 	paused: (name: string) =>
 		`${name} is paused: it answers no chat, and its tasks and automations wait until you resume it.`,
@@ -36,7 +35,10 @@ const SAYS = {
 		`What ${name} writes is marked as from outside while it isn't trusted.`,
 }
 
-/** One bot's pause, write and trust switches, for its person. */
+/**
+ * One bot's pause, write and trust switches, for its person: rows as Settings draws them, what
+ * each is at the left with what it means under it, its switch at the end.
+ */
 export const BotChoices = Html.component({
 	name: "BotChoices",
 	reads: { locale: localeSource },
@@ -68,29 +70,30 @@ export const BotChoices = Html.component({
 			return h.div.attrs(sx(styles.root))
 		}
 		const name = h.props.name
-		const choice = (which: "paused" | "mayWrite" | "trusted", label: string) =>
-			Switch(h, {
-				key: which,
-				size: "sm",
-				checked: bot[which],
+		const choice = (which: "paused" | "mayWrite" | "trusted", label: string, says: string | null) =>
+			row(
+				h,
 				label,
-				onToggle: (to) => ChoicesMessage.Toggled({ choice: which, to }),
-			})
+				says === null ? null : h.span.attrs(sx(settings.hint, settings.hintWrap)).children(says),
+				Switch(h, {
+					key: which,
+					checked: bot[which],
+					ariaLabel: label,
+					onToggle: (to) => ChoicesMessage.Toggled({ choice: which, to }),
+				}),
+			)
 		const failure = failureOf(model.asked)
 		return h.div
 			.attrs(sx(styles.root))
 			.children(
 				failure !== null && InlineNotice(h, { tone: "danger", text: failure }),
 				h.div
-					.attrs(sx(styles.switches))
+					.attrs(sx(settings.card, settings.cardAfterHeading))
 					.children(
-						choice("paused", "Pause"),
-						choice("mayWrite", "Let it change things"),
-						choice("trusted", "Trust"),
+						choice("paused", "Pause", bot.paused ? SAYS.paused(name) : null),
+						choice("mayWrite", "Let it change things", bot.mayWrite ? null : SAYS.readOnly(name)),
+						choice("trusted", "Trust", bot.trusted ? null : SAYS.untrusted(name)),
 					),
-				bot.paused && h.p.attrs(sx(part.hint)).children(SAYS.paused(name)),
-				!bot.mayWrite && h.p.attrs(sx(part.hint)).children(SAYS.readOnly(name)),
-				!bot.trusted && h.p.attrs(sx(part.hint)).children(SAYS.untrusted(name)),
 			)
 	},
 })

@@ -36,6 +36,8 @@ import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { Switch } from "../ui/uicontext/components/Switch.ts"
+import { part as settings, row } from "../settings/parts.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density } from "../ui/uicontext/components/tokens.stylex.ts"
 import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
@@ -648,33 +650,46 @@ export const BotHome = Html.component({
 				!teammate &&
 					h.section.attrs({ "aria-label": "Sharing", ...sx(styles.section) }).children(
 						h.h2.attrs(sx(styles.sectionTitle)).children("Shared with teammates"),
-						h.p
-							.attrs(sx(part.hint))
-							.children(
-								`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} Teammates' chats act for them, with this bot's trust setting, and they can read what it was told. Its tasks, watches, automations and memory stay yours, and only you change it.`,
+						// a row as Settings draws one: what it is and means at the left, its switch at the end
+						h.div.attrs(sx(settings.card, settings.cardAfterHeading)).children(
+							row(
+								h,
+								"Share with teammates",
+								h.span
+									.attrs(sx(settings.hint, settings.hintWrap))
+									.children(
+										`${bot.shared ? `Every member can chat with ${bot.name}, each in chats of their own.` : `Let every member chat with ${bot.name}, each in chats of their own.`} Teammates' chats act for them, with this bot's trust setting, and they can read what it was told. Its tasks, watches, automations and memory stay yours, and only you change it.`,
+									),
+								Switch(h, {
+									key: "shared",
+									checked: bot.shared,
+									ariaLabel: "Share with teammates",
+									onToggle: (shared) => BotMessage.ClickedShare({ shared }),
+								}),
 							),
-						h.div.attrs(sx(styles.actions)).children(
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ "aria-pressed": bot.shared ? "true" : "false" })
-								.on("click", BotMessage.ClickedShare({ shared: !bot.shared }))
-								.children(bot.shared ? "Stop sharing" : "Share with teammates"),
 						),
 					),
 				!teammate &&
 					h.section.attrs({ "aria-label": "Template", ...sx(styles.section) }).children(
 						h.h2.attrs(sx(styles.sectionTitle)).children("As a template"),
-						h.p
-							.attrs(sx(part.hint))
-							.children(
-								bot.offered
-									? `Teammates can make a copy of ${bot.name}: its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`
-									: `Offer ${bot.name} to teammates as a template: a copy gets its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`,
+						h.div.attrs(sx(settings.card, settings.cardAfterHeading)).children(
+							row(
+								h,
+								"Offer as a template",
+								h.span
+									.attrs(sx(settings.hint, settings.hintWrap))
+									.children(
+										bot.offered
+											? `Teammates can make a copy of ${bot.name}: its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`
+											: `Offer ${bot.name} to teammates as a template: a copy gets its name, instructions, tasks and watches. Not its memory, its chats, or what it is connected to.`,
+									),
+								Switch(h, {
+									key: "offered",
+									checked: bot.offered,
+									ariaLabel: "Offer as a template",
+									onToggle: (offered) => BotMessage.ClickedOffer({ offered }),
+								}),
 							),
-						h.div.attrs(sx(styles.actions)).children(
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ "aria-pressed": bot.offered ? "true" : "false" })
-								.on("click", BotMessage.ClickedOffer({ offered: !bot.offered }))
-								.children(bot.offered ? "Stop offering" : "Offer as a template"),
 						),
 					),
 				!teammate &&

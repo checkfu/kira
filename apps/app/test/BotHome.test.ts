@@ -321,7 +321,7 @@ describe("a bot offered as a template", () => {
 		scene((s) => {
 			s.expect(Locator.text("Offer Max to teammates as a template"))
 				.toExist()
-				.click(button("Offer as a template"))
+				.click(HtmlLocator.role("switch", { name: "Offer as a template" }))
 				.expectExact(EditHostedBot.make({ id: MAX, edit: { offered: true } }).pipe(asked))
 				.fail(EditHostedBot, new Refused({ tag: "Unavailable", message: "Not now." }))
 				.expect(Locator.text("Not now."))
@@ -391,7 +391,7 @@ describe("a bot shared with teammates", () => {
 				),
 			)
 				.toExist()
-				.click(button("Share with teammates"))
+				.click(HtmlLocator.role("switch", { name: "Share with teammates" }))
 				.expectExact(EditHostedBot.make({ id: MAX, edit: { shared: true } }).pipe(asked))
 				.fail(EditHostedBot, new Refused({ tag: "Unavailable", message: "Not now." }))
 				.expect(Locator.text("Not now."))
@@ -437,7 +437,7 @@ describe("a bot shared with teammates", () => {
 						.toBeAbsent()
 						.expect(button("Change"))
 						.toBeAbsent()
-						.expect(button("Share with teammates"))
+						.expect(HtmlLocator.role("switch", { name: "Share with teammates" }))
 						.toBeAbsent()
 						.expect(HtmlLocator.role("region", { name: "On its own" }))
 						.toBeAbsent()
