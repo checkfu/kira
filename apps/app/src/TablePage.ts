@@ -285,8 +285,8 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	/** an item of the bar's More menu, by its value */
 	PickedMore: { value: Schema.String },
 	ClickedRestore: {},
-	/** the board answered an archive (`archived`) or a restore: null when it took it */
-	Archived: { archived: Schema.Boolean, reason: Schema.NullOr(Schema.String) },
+	/** the board answered an archive or a restore: null when it took it */
+	Archived: { reason: Schema.NullOr(Schema.String) },
 	/** the table's name as it is being typed, and as it is left */
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
@@ -328,6 +328,9 @@ const TitleField = Html.ref("TablePage.title", "textarea")
 
 /** The bar's More menu: what each item says. */
 const MORE = { archive: { _tag: "Item" as const, value: "archive", label: "Archive table" } }
+
+/** Why an archived table's cells take no typing. */
+const TABLE_READ_ONLY = "This table is archived. Restore it to change it."
 
 /** Said on an archived table's page, beside Restore. */
 export const TABLE_ARCHIVED = "This table is archived. "
@@ -556,9 +559,8 @@ export const TablePage = Html.component({
 			$.evolve({ error: null }).run(
 				ArchiveTable.make({ id: $.props.id, archived }).pipe(
 					Command.match({
-						onSuccess: () => TablePageMessage.Archived({ archived, reason: null }),
-						onFailure: (failure) =>
-							TablePageMessage.Archived({ archived, reason: failureText(failure) }),
+						onSuccess: () => TablePageMessage.Archived({ reason: null }),
+						onFailure: (failure) => TablePageMessage.Archived({ reason: failureText(failure) }),
 					}),
 				),
 			)
@@ -647,15 +649,8 @@ export const TablePage = Html.component({
 			LeftTitle: () => $.model,
 			PickedMore: ({ value }) => (value === MORE.archive.value ? archive(true) : $.model),
 			ClickedRestore: () => archive(false),
-			// archived, it is not in the list the page goes back to; restored, it stays here
-			Archived: ({ archived, reason }) =>
-				reason !== null
-					? $.evolve({ error: reason })
-					: archived
-						? $.run(
-								Router.push(AppRoute, AppRoute.Docs()).pipe(Command.as(TablePageMessage.Went())),
-							)
-						: $.model,
+			// archived or restored at once, and the reader stays: the page says which, as an issue's does
+			Archived: ({ reason }) => $.evolve({ error: reason }),
 			AskedField: () =>
 				pasteText($.model.paste) === null
 					? $.evolve({
@@ -969,7 +964,13 @@ export const TablePage = Html.component({
 				// its name, written in place: a table just made waits for one
 				h.textarea
 					.ref(TitleField)
-					.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
+					.attrs({
+						"aria-label": "Title",
+						rows: "1",
+						// an archived table is read, not written: Restore first
+						readonly: table.archived ? "" : undefined,
+						...sx(record.field, record.title),
+					})
 					.onMount(NameFirst({ unnamed: table.title === UNTITLED_TABLE && rows.length === 0 }))
 					.value(model.title?.words ?? table.title)
 					.on("input", ({ value }) => TablePageMessage.TypedTitle({ title: value }))
@@ -1034,6 +1035,7 @@ export const TablePage = Html.component({
 										hint: "Add one with New row.",
 									}),
 									outcomes: model.outcomes,
+									...(table.archived ? { readOnly: TABLE_READ_ONLY } : {}),
 								},
 								onEmit: only({
 									RequestedEdit: ({ request, item, key, value, before }) =>

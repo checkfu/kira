@@ -14,6 +14,7 @@ import {
 	DocBody,
 	DocBodyMessage,
 	NOT_KEPT,
+	SAVED,
 } from "../src/doc/Body.ts"
 import { drawn } from "../src/doc/Items.ts"
 import type { Held } from "../src/doc/Items.ts"
@@ -412,6 +413,7 @@ const typing = (
 				asked: 0,
 				met: false,
 				sync: UNSENT,
+				said: { _tag: "Quiet" as const },
 				tick: 1,
 				wait: 1500,
 				stopped: false,
@@ -467,6 +469,34 @@ describe("a doc's title", () => {
 			yield* TestHost.settle
 			assert.strictEqual(board.docs.get("d")?.title, "Plan, renamed twice")
 			yield* page.expect(HtmlLocator.role("alert")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+})
+
+describe("a doc's save, said under the text", () => {
+	// SEEN on live: "Not saved yet" showed while typing, then went with no word that it was saved
+	it("says Saved, dim, for a moment after the save lands, then nothing", async () => {
+		const { board, layer } = seeded()
+		const held = heldOf(board)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed."))
+			const saved = Locator.text(SAVED, { exact: true })
+			yield* page.expect(Locator.text("Not saved yet")).toExist()
+			yield* page.expect(saved).toBeAbsent()
+			// typing stopped: the save goes, and lands
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(board.docs.get("d")?.text, "One, typed.\n\nTwo.\n")
+			yield* page.expect(saved).toExist()
+			yield* page.expect(Locator.text("Not saved yet")).toBeAbsent()
+			// a moment later it has been said
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			yield* page.expect(saved).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),

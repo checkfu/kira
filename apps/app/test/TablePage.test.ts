@@ -476,18 +476,26 @@ describe("a table's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("archives the table from More, and goes to the docs", async () => {
+	it("archives the table from More and stays on it, read-only, until Restore", async () => {
 		const { board, layer } = launch()
-		const went = await Effect.gen(function* () {
+		const [before, after] = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
+			const router = yield* Router.Router
+			const before = router.location().url
 			yield* page.expect(HtmlLocator.role("button", { name: "Copy table link" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "More" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive table" }))
 			yield* TestHost.settle
-			return (yield* Router.Router).location().url
+			yield* page.expect(Locator.text(TABLE_ARCHIVED.trim())).toExist()
+			yield* page
+				.expect(HtmlLocator.role("textbox", { name: "Title" }))
+				.toHaveAttribute("readonly", "")
+			// no new row from an archived table
+			yield* page.expect(HtmlLocator.role("button", { name: "New row" })).toBeAbsent()
+			return [before, router.location().url] as const
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.isTrue(board.tables.get("t1")?.archived)
-		assert.strictEqual(went, "/docs")
+		assert.strictEqual(after, before)
 	})
 
 	it("says an archived table is archived, and Restore brings it back", async () => {

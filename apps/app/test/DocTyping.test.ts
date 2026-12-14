@@ -74,6 +74,7 @@ const typing = (
 				asked: 0,
 				met: false,
 				sync: UNSENT,
+				said: { _tag: "Quiet" as const },
 				tick: 1,
 				wait: 1500,
 				stopped: false,

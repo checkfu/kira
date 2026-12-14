@@ -277,17 +277,39 @@ describe("a doc's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("archives the doc from its header and leaves for the list", async () => {
+	// SEEN on live: archiving threw the reader to the docs' list, with no word and no way back
+	it("archives the doc from More and stays on it, read-only, until Restore", async () => {
 		const { board, layer } = world((board) => {
 			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
 		})
 		const services = withOutside(layer)
-		await Effect.gen(function* () {
+		const body = HtmlLocator.role("textbox", { name: "Doc text" })
+		const title = HtmlLocator.role("textbox", { name: "Title" })
+		const [before, after] = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
+			const router = yield* Router.Router
+			const before = router.location().url
+			yield* TestHost.settle
+			yield* page.expect(body).toExist()
 			yield* page.click(more)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive doc" }))
+			yield* TestHost.settle
 			assert.isTrue(board.docs.get("doc_a")?.archived)
+			// the page stays, says so, and takes no typing
+			yield* page.expect(Locator.text("This doc is archived.")).toExist()
+			// its words are shown, with no field to type them in
+			yield* page.expect(Locator.text("Words.")).toExist()
+			yield* page.expect(body).toBeAbsent()
+			yield* page.expect(title).toHaveAttribute("readonly", "")
+			const after = router.location().url
+			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
+			yield* TestHost.settle
+			assert.isFalse(board.docs.get("doc_a")?.archived)
+			yield* page.expect(Locator.text("This doc is archived.")).toBeAbsent()
+			yield* page.expect(body).toExist()
+			return [before, after] as const
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+		assert.strictEqual(after, before)
 	})
 
 	it("an archived doc says so, takes no typing, and comes back with Restore", async () => {
