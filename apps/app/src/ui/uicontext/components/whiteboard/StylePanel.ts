@@ -21,7 +21,9 @@ export type ArrangeAction =
 	| "duplicate" | "delete" | "group" | "ungroup" | "lock" | "library"
 
 const styles = stylex.create({
-	// wide enough for a row of seven swatches: a lone one on a second row reads as another kind
+	// wide enough for a row of seven swatches: a lone one on a second row reads as another kind.
+	// The board lays its own style over this one and says the width again: `look` in
+	// whiteboard/Board.ts must change with it
 	panel: { width: 228, maxHeight: "100%", gap: space.lg },
 	row: { display: "grid", gap: space.sm },
 	// colors sit close, as one palette; choices stand apart, each a tile of its own

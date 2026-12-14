@@ -170,6 +170,8 @@ const styles = stylex.create({
 		insetBlockEnd: { default: "auto", [NARROW]: 64 },
 		insetInlineStart: 12,
 		insetInlineEnd: { default: "auto", [NARROW]: 12 },
+		// this style is laid over the panel's own, so the wide width is said twice: keep it the same
+		// as `panel` in ui/uicontext/components/whiteboard/StylePanel.ts (a row of seven swatches)
 		width: { default: 228, [NARROW]: "auto" },
 		maxHeight: { default: "calc(100% - 140px)", [NARROW]: "50%" },
 		overflow: "auto",
