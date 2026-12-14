@@ -39,6 +39,7 @@ import { NotLoaded } from "./NotLoaded.ts"
 import type { Failure } from "./kira/Client.ts"
 import { codeFromIssueHref, codeHref, codeSessionHref, issueHref, projectHref } from "./routes.ts"
 import { issueKey } from "./Issue.ts"
+import { withKeyLinks } from "./KeyLinks.ts"
 import { peopleOf, prefixShown } from "./kira/Selectors.ts"
 import { RunsOnMachine, SessionTerminal, machineEndedWords } from "./SessionTerminal.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -1014,6 +1015,7 @@ export const CodeSessionPage = Html.component({
 												turn,
 												label,
 												index === turns.length - 1,
+												prefix,
 												bot === undefined ? undefined : (botNames.get(bot) ?? "A bot"),
 											)
 										}),
@@ -1217,6 +1219,8 @@ const turnView = <M>(
 	turn: Turn,
 	model: string,
 	last: boolean,
+	/** the workspace's prefix: an issue's key in what it says is a link to that issue */
+	prefix: string,
 	/** the bot that said this turn's message, by name, when a bot did rather than the person */
 	bot?: string,
 ) => {
@@ -1231,7 +1235,18 @@ const turnView = <M>(
 			h.div.attrs(sx(styles.prompt)).children(turn.prompt),
 			turn.items.map((item) =>
 				item._tag === "Text"
-					? h.div.key(item.id).attrs(sx(styles.text)).children(Prose(h, item.body))
+					? h.div
+							.key(item.id)
+							.attrs(sx(styles.text))
+							.children(
+								// an issue it names by its key opens that issue, as a message's does
+								Prose(h, item.body, {
+									views: {
+										Text: (inner, node) =>
+											inner.span.children(...withKeyLinks(inner, node.value, prefix)),
+									},
+								}),
+							)
 					: ToolCallGroup(h, {
 							key: `${turn.id}:${item.id}`,
 							props: {

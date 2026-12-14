@@ -1129,6 +1129,9 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(Locator.text("All done")).toExist()
+			// an issue it names by its key opens that issue; a key of another kind stays words
+			yield* page.expect(HtmlLocator.role("link", { name: "KIR-7" })).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: /ISO/u })).toBeAbsent()
 			yield* page.expect(Locator.text("wants to use")).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toBeAbsent()
 			// the box is its person's to type in: nothing sends them elsewhere
@@ -1145,7 +1148,8 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 						raw(1, "user.message", "Fix the login bug", null),
 						raw(2, "session.status_running", "", null),
 						raw(3, "agent.message", "All done", null),
-						raw(4, "session.status_idle", "end_turn", null),
+						raw(4, "agent.message", "Filed KIR-7 for it. ISO-8601 stays words.", null),
+						raw(5, "session.status_idle", "end_turn", null),
 					]),
 				),
 			]),
