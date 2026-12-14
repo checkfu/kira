@@ -1,5 +1,7 @@
 import { assert, describe, it } from "vitest"
+import { readFileSync } from "node:fs"
 import { makeBoard } from "../src/Board.ts"
+import { limitOf, SHOWN_PICTURES } from "../src/Files.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { RefusalTag } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
@@ -223,5 +225,29 @@ describe("emoji", () => {
 		issues.edit("t", "archived", false, true, at(ADA, 11), "x")
 		issues.purge("t", at(ADA, 12), "p")
 		assert.isFalse(JSON.stringify(made.backup()).includes("🎉"))
+	})
+})
+
+// The kinds a page shows in itself were written in three files (the limit here, what the server
+// serves to be shown, what a thread draws as a thumbnail) and could drift: a kind the thread
+// drew that the server only let download would be a broken thumbnail.
+describe("the pictures a page may show", () => {
+	it("leave out a drawing that may hold script, and each has an image's size limit", () => {
+		assert.isFalse(SHOWN_PICTURES.has("image/svg+xml"))
+		for (const kind of SHOWN_PICTURES) {
+			assert.strictEqual(limitOf(kind), limitOf("image/svg+xml"), kind)
+		}
+		assert.isBelow(limitOf("image/png"), limitOf("application/pdf"))
+	})
+
+	it("are spelled in this one list: the server and the thread take it from here", () => {
+		for (const file of [
+			"../../../apps/server/src/FileRoutes.ts",
+			"../../../apps/app/src/thread/MessageView.ts",
+		]) {
+			const source = readFileSync(new URL(file, import.meta.url), "utf8")
+			assert.include(source, "SHOWN_PICTURES", file)
+			assert.notMatch(source, /"image\/(?:png|jpeg|webp|gif|avif)"/u, file)
+		}
 	})
 })
