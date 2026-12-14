@@ -22,13 +22,13 @@ import {
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { record, recordActions } from "./RecordPage.ts"
+import { recordMore } from "./RecordMore.ts"
 import { docsHref, tableHref } from "./routes.ts"
 import type { StreamLine } from "./StreamLines.ts"
 import { text } from "./text.stylex.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
-import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -60,16 +60,15 @@ const RowPageMessage = UiSchema.TaggedEnum({
 	PressedLine: { line: Schema.String, action: Schema.String },
 	UndoSettled: { reason: Schema.NullOr(Schema.String) },
 	/** a pick in the header's More menu */
-	PickedMore: { value: Schema.String, table: Schema.String },
-	/** Restore, in the archived row's banner */
+	/** Archive row, in More */
+	ClickedArchive: { table: Schema.String },
+	/** Restore, in the archived row's banner or in More */
 	ClickedRestore: { table: Schema.String },
 	/** the board answered the archive or restore: refused, with why, and a toast says so */
 	Archived: { reason: Schema.NullOr(Schema.String) },
 })
 
 /** The header's More menu: what it offers, and the value each pick sends. */
-const MORE = { archive: { _tag: "Item" as const, value: "archive", label: "Archive row" } }
-
 /** A cell as words: a member by name, a link by what it names, nothing as nothing. */
 const words = (
 	value: CellValue | undefined,
@@ -198,8 +197,7 @@ export const RowPage = Html.component({
 						)
 					: $.model,
 			UndoSettled: ({ reason }) => $.send(ToastProvider, showToast(undoToast(reason))),
-			PickedMore: ({ value, table }) =>
-				value === MORE.archive.value ? archive(table, true) : $.model,
+			ClickedArchive: ({ table }) => archive(table, true),
 			ClickedRestore: ({ table }) => archive(table, false),
 			Archived: ({ reason }) => {
 				const read = $.evolve({ archiving: AS_READ })
@@ -254,21 +252,26 @@ export const RowPage = Html.component({
 				],
 				heading: false,
 				actions: recordActions(h, "Row", [
-					!row.archived &&
-						Menu(h, {
-							key: "more",
-							props: {
-								label: "More",
-								iconOnly: true,
-								emphasis: "ghost",
-								size: "sm",
-								align: "end",
-								entries: [MORE.archive],
-							},
-							onEmit: only({
-								RequestedPick: ({ value }) => RowPageMessage.PickedMore({ value, table: table.id }),
-							}),
-						}),
+					// archived or not, as every record's bar: Archive, or Restore, is in More
+					recordMore(h, {
+						key: `more:${row.id}`,
+						follow: null,
+						groups: [
+							[
+								row.archived
+									? {
+											value: "restore",
+											label: "Restore row",
+											does: RowPageMessage.ClickedRestore({ table: table.id }),
+										}
+									: {
+											value: "archive",
+											label: "Archive row",
+											does: RowPageMessage.ClickedArchive({ table: table.id }),
+										},
+							],
+						],
+					}),
 				]),
 			},
 			PageColumn(
