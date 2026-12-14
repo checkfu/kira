@@ -1,4 +1,6 @@
 import { CodeEvent } from "@kira/board/CodeFeed"
+import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
+import { factLook } from "../HeaderFacts.ts"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -91,7 +93,6 @@ const styles = stylex.create({
 		fontWeight: 500,
 		textOverflow: "ellipsis",
 	},
-	byline: { flexShrink: 0, fontSize: font.meta, color: color.muted, whiteSpace: "nowrap" },
 	viewport: { minHeight: 0, display: "flex", flexDirection: "column" },
 	transcript: {
 		display: "flex",
@@ -537,7 +538,13 @@ export const BotChatPage = Html.component({
 						.value(model.title ?? chat.title)
 						.on("input", ({ value }) => ChatMessage.TypedTitle({ title: value }))
 						.on("change", ({ value }) => ChatMessage.ChangedTitle({ title: value })),
-					h.span.attrs(sx(styles.byline)).children(chat.archived === true ? "Archived" : state),
+					// how it stands, as a Code session's header says its facts
+					h.span
+						.attrs(sx(...factLook()))
+						.children(
+							FrameIcon(h, chat.archived === true ? "archive" : "pulse", 12),
+							chat.archived === true ? "Archived" : state,
+						),
 					(browsed || model.browser._tag !== "Hidden") &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ disabled: model.browser._tag === "Asking" ? "" : undefined })

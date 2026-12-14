@@ -1,4 +1,5 @@
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
+import { factLook } from "./HeaderFacts.ts"
 import { HOSTED_SLOTS, isLive, standingIn, startFailedWords } from "@kira/board/CodeSessions"
 import { cloneRoot } from "@kira/board/Projects"
 import type { CodeLife, CodeSession as SessionRecord } from "@kira/board/CodeSessions"
@@ -345,25 +346,10 @@ const styles = stylex.create({
 		minWidth: 0,
 		flexBasis: { default: "auto", [NARROW_SHELL]: "100%" },
 	},
-	chip: {
-		display: "inline-flex",
-		alignItems: "center",
-		gap: space.xs,
-		flexShrink: 0,
-		paddingInline: space.sm,
-		height: 22,
-		borderRadius: corner.tag,
-		fontSize: font.meta,
-		color: color.muted,
-		backgroundColor: color.raised,
-		textDecoration: "none",
-	},
 	// the one chip that may be long (a repository and a branch): it gives way before the title does
 	where: { flexShrink: 1, minWidth: 0, maxWidth: { default: 280, [NARROW_SHELL]: "100%" } },
 	whereWords: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	grow: { flexGrow: 1 },
-	byline: { flexShrink: 0, fontSize: font.meta, color: color.muted, whiteSpace: "nowrap" },
-	person: { color: color.fg, fontWeight: 500 },
 	// the middle and the dock keep their rows by name: left to find a free cell, they would be
 	// pushed below the changes on a phone, where the changes lie over them in the one column
 	viewport: {
@@ -890,7 +876,7 @@ export const CodeSessionPage = Html.component({
 					h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
 					project !== undefined &&
 						h.a
-							.attrs({ href: projectHref(project.id), ...sx(styles.chip) })
+							.attrs({ href: projectHref(project.id), ...sx(...factLook()) })
 							.children(FrameIcon(h, "target", 12), project.title),
 					where !== null &&
 						h.a
@@ -900,7 +886,7 @@ export const CodeSessionPage = Html.component({
 								rel: "noopener noreferrer",
 								"aria-label": `Works in ${where.repo}, on its own branch ${where.branch}, on GitHub`,
 								title: `${where.repo}, branch ${where.branch}`,
-								...sx(styles.chip, styles.where),
+								...sx(...factLook(styles.where)),
 							})
 							.children(
 								FrameIcon(h, "branch", 12),
@@ -911,14 +897,14 @@ export const CodeSessionPage = Html.component({
 							.attrs({
 								href: issueHref(prefix, worksOn),
 								"aria-label": `Works on ${issueKey(prefix, worksOn)} ${worksOn.title}`,
-								...sx(styles.chip),
+								...sx(...factLook()),
 							})
 							.children(FrameIcon(h, "issues", 12), issueKey(prefix, worksOn)),
 					// the session it carries on, by the lines Kira wrote in what it was asked
 					earlier !== null &&
 						h.a
-							.attrs({ href: codeSessionHref(earlier.id), ...sx(styles.chip) })
-							.children(`Carries on from ${earlier.title}`),
+							.attrs({ href: codeSessionHref(earlier.id), ...sx(...factLook()) })
+							.children(FrameIcon(h, "thread", 12), `Carries on from ${earlier.title}`),
 					pull !== undefined &&
 						h.a
 							.attrs({
@@ -928,7 +914,7 @@ export const CodeSessionPage = Html.component({
 								"aria-label": `Pull request #${pull.number}, ${pullStanding(pull)}, on GitHub`,
 								title: pull.title,
 								"data-outside": "",
-								...sx(styles.chip),
+								...sx(...factLook()),
 							})
 							.children(FrameIcon(h, "branch", 12), `#${pull.number} ${pullStanding(pull)}`),
 					// it was told words from outside: what it did is read with that in mind
@@ -937,21 +923,22 @@ export const CodeSessionPage = Html.component({
 						OutsideMark(h, SESSION_OUTSIDE_TITLE),
 					h.span.attrs(sx(styles.grow)),
 					card !== undefined &&
-						h.span.attrs(sx(styles.byline)).children(
-							h.span.attrs(sx(styles.person)).children(person),
-							// on Kira's host: the model beside it says what runs
-							`, ${state}`,
-						),
-					label !== "" && h.span.attrs(sx(styles.chip)).children(FrameIcon(h, "bot", 12), label),
+						// whose it is and how it stands: on Kira's host, the model beside it says what runs
+						h.span
+							.attrs(sx(...factLook()))
+							.children(FrameIcon(h, "person", 12), `${person}, ${state}`),
+					label !== "" && h.span.attrs(sx(...factLook())).children(FrameIcon(h, "bot", 12), label),
 					// said only when it asks: a session that doesn't looks as every one did before
 					card !== undefined &&
 						card.asks !== "never" &&
-						h.span.attrs({ title: ASKS_TITLE, ...sx(styles.chip) }).children(ASKS_CHIP),
+						h.span
+							.attrs({ title: ASKS_TITLE, ...sx(...factLook()) })
+							.children(FrameIcon(h, "alert", 12), ASKS_CHIP),
 					// on a machine: the tool its person runs there, where the host's model is said
 					card !== undefined &&
 						onMachine &&
 						h.span
-							.attrs(sx(styles.chip))
+							.attrs(sx(...factLook()))
 							.children(FrameIcon(h, "bot", 12), harnessLabel(card.harness)),
 					// and where it runs: the machine's name, and whether its line is up
 					card !== undefined &&

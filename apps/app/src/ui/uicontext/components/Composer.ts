@@ -321,8 +321,10 @@ const styles = stylex.create({
 		outlineOffset: 2,
 	},
 	attachDisabled: { opacity: 0.5, cursor: "not-allowed", pointerEvents: "none" },
-	// the mic while it hears: lit, so it is plain the page is listening
-	hearing: { color: color.danger, backgroundColor: color.hover },
+	// the mic is a button where attach is a label: the same round icon at rest, with none of a button's own border, and a ring only for the keyboard
+	dictate: { borderWidth: 0, padding: 0, fontFamily: "inherit", outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` } },
+	// the mic while it hears: pressed, as a toolbar's pressed button is
+	hearing: { color: color.fg, backgroundColor: color.selected },
 	file: { position: "absolute", width: 1, height: 1, opacity: 0, overflow: "hidden", clipPath: "inset(50%)" },
 	icon16: { display: "block", width: 16, height: 16 },
 	// attachments sit above the text as small cards: a thumbnail for an image, a tile for the rest
@@ -1126,7 +1128,7 @@ export const Composer = Html.component({
 							"aria-pressed": hearing ? "true" : "false",
 							"aria-label": hearing ? "Stop dictating" : "Dictate",
 							title: hearing ? "Stop dictating" : "Dictate: your browser turns what you say into words here",
-							...sx(styles.attach, hearing && styles.hearing, sending && styles.attachDisabled),
+							...sx(styles.attach, styles.dictate, hearing && styles.hearing, sending && styles.attachDisabled),
 						}).disabled(sending).on("click", ComposerMessage.ClickedDictate()).children(
 							h.svg
 								.attrs({ viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true", ...sx(styles.icon16) })
