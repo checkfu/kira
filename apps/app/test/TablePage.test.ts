@@ -7,7 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DROPPED_TYPING, OVERTAKEN, TABLE_ARCHIVED, TablePage } from "../src/TablePage.ts"
-import { RowsOf } from "../src/Kira.ts"
+import { AddField, RowsOf } from "../src/Kira.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -839,5 +839,68 @@ describe("a table's column form, let go", () => {
 			yield* page.expect(rename).toExist()
 			yield* page.expect(name).toHaveValue("Effort")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+// SEEN by a tester: a table gained a column although its form was let go, by Escape on one and
+// Cancel on another. Closing never sends an add, and Undo only opens the form again; an add sent
+// before the form was closed is on its way, and is not said to be dropped
+describe("a table's column form, closed, adds nothing", () => {
+	const toast = HtmlLocator.role("region", { name: "Notifications" })
+	const adding = HtmlLocator.role("dialog", { name: "Add a column" })
+	const cancel = Locator.inside(adding, HtmlLocator.role("button", { name: "Cancel" }))
+	const names = (board: ReturnType<typeof launch>["board"]) =>
+		board.tables.get("t1")?.fields.map((field) => field.name)
+
+	it("on Cancel, on Undo, and on Cancel again", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ToastedTable, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			const before = names(board)
+			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
+			yield* page.type(HtmlLocator.label("Column name"), "Kind")
+			yield* page.change(HtmlLocator.label("Type"), "choice")
+			yield* page.click(cancel)
+			yield* TestHost.settle
+			assert.deepStrictEqual(names(board), before)
+			yield* page.click(Locator.inside(toast, HtmlLocator.role("button", { name: "Undo" })))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.label("Column name")).toHaveValue("Kind")
+			assert.deepStrictEqual(names(board), before)
+			yield* page.click(cancel)
+			yield* TestHost.settle
+			assert.deepStrictEqual(names(board), before)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("sends one add however often it is pressed, and closing it then says nothing was dropped", async () => {
+		const { layer } = launch()
+		const sent: Array<string> = []
+		// the board has not answered yet: the add is on its way
+		const held = AddField.toLayer(
+			Effect.succeed(({ field }: { readonly field: { readonly name: string } }) =>
+				Effect.andThen(
+					Effect.sync(() => sent.push(field.name)),
+					Effect.never,
+				),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ToastedTable, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
+			yield* page.type(HtmlLocator.label("Column name"), "Kind")
+			const add = Locator.inside(adding, HtmlLocator.role("button", { name: "Add column" }))
+			yield* page.click(add)
+			yield* page.click(add)
+			yield* page.click(cancel)
+			yield* TestHost.settle
+			assert.deepStrictEqual(sent, ["Kind"])
+			yield* page.expect(adding).toBeAbsent()
+			yield* page
+				.expect(Locator.inside(toast, Locator.text("Dropped", { exact: false })))
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, held)), Effect.runPromise)
 	})
 })
