@@ -18,6 +18,7 @@ import { BEA } from "./world.ts"
 // changes, and beside the choice of the bot that drafts an automation.
 
 const MAX = `agent_${"d".repeat(32)}`
+const REX = `agent_${"e".repeat(32)}`
 const CHAT = `chat_${"1".repeat(32)}`
 const FEED = `bot-chat-feed:${JSON.stringify(CHAT)}`
 const ME = { email: BEA, name: "Bea", prefix: "KIR" }
@@ -68,6 +69,17 @@ const SESSION: Session = {
 }
 
 const face = (state: string) => Locator.attr("data-state", state)
+
+/** The submit row whose face, bot picker and Draft it button stand in that order, side by side. */
+const faceThenPickerThenDraft = Locator.make("face, picker, Draft it in one row", (root) =>
+	Locator.all(root, Locator.tag("div")).filter((div) => {
+		if (div.attrs?.["data-submit-row"] === undefined) return false
+		const parts = (div.children ?? [])
+			.map((child) => child.tag)
+			.filter((tag) => tag === "svg" || tag === "select" || tag === "button")
+		return parts.join(" ") === "svg select button"
+	}),
+)
 
 describe("a bot's face", () => {
 	it("is over its answer in a chat: thinking, then working, then at rest once the turn ends", () => {
@@ -132,6 +144,32 @@ describe("a bot's face", () => {
 							.loaded("changes", [])
 							.expectMount(DialogFrame({}))
 							.expect(face("idle"))
+							.toHaveCount(1)
+					},
+				),
+			),
+		)
+	})
+
+	it("stands first in the drafting row, then the choice of bot, then Draft it", () => {
+		const board = boardOf()
+		board.hosted.make(
+			{ id: REX, name: "Rex", emoji: "blob-orange", instructions: "" },
+			person(BEA, 8),
+			null,
+		)
+		board.hosted.made(REX, { agent: "host-agent-2", vault: "host-vault-2", keyDigest: "d2" }, 9)
+		const bots = board.hosted.of(BEA).map((bot) => ({ ...bot, mayWrite: true }))
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(
+					HtmlScene.make(PlainWordsDraft, { id: "a1", title: "Morning summary", was: 1 }),
+					(s) => {
+						s.loaded("me", ME)
+							.loaded("bots", bots)
+							.expect(HtmlLocator.role("combobox", { name: "Bot that drafts it" }))
+							.toExist()
+							.expect(faceThenPickerThenDraft)
 							.toHaveCount(1)
 					},
 				),

@@ -45,6 +45,9 @@ const styles = stylex.create({
 	section: { display: "flex", flexDirection: "column", gap: space.sm },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	link: { color: color.fg },
+	// a control fills its line by default; in the submit row it is only as wide as its words
+	picker: { inlineSize: "auto", maxInlineSize: "100%" },
+	face: { flexShrink: 0 },
 })
 
 /** What a new automation is called until someone names it. */
@@ -372,9 +375,15 @@ const PlainWordsShown = Html.component({
 							before: [
 								// the bot that drafts it, by its face, beside the choice of it: thinking while asked
 								bot !== undefined &&
-									BotFace(h, { bot, size: "sm", state: isBusy(model.asked) ? "thinking" : "idle" }),
+									BotFace(h, {
+										bot,
+										size: "sm",
+										state: isBusy(model.asked) ? "thinking" : "idle",
+										style: styles.face,
+									}),
 								bots.length > 1 &&
-									Select(h, { size: "sm" })
+									// as wide as its names, so the face, it and Draft it share one line
+									Select(h, { size: "sm", style: styles.picker })
 										.attrs({ "aria-label": "Bot that drafts it" })
 										.on("change", ({ value }) => PlainWordsMessage.Picked({ bot: value }))
 										.children(
