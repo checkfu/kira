@@ -1,5 +1,6 @@
 import { assert, describe, it } from "vitest"
 import { DesignPage } from "../src/design/DesignPage.ts"
+import { Naming } from "../src/design/FileTitle.ts"
 import { NO_STEPS, stepsAtRest } from "../src/design/Steps.ts"
 import { DocBody } from "../src/doc/Body.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
@@ -106,7 +107,7 @@ describe("a screen whose Model holds a call on its way", () => {
 	})
 
 	// what is on its way is the layout's saver's: it comes back at rest (WhiteboardSaver.test.ts)
-	it("comes back to a whiteboard with nobody yet heard here", () => {
+	it("comes back to a whiteboard with nobody yet heard here, and its name shown", () => {
 		const restore = WhiteboardPage.definition.restore
 		if (typeof restore !== "function") {
 			throw new Error("the whiteboard's page says no function for what history keeps")
@@ -120,6 +121,8 @@ describe("a screen whose Model holds a call on its way", () => {
 				here: ["bea@example.com"],
 				points: [{ from: "cy@example.com", tab: 1, at: { x: 1, y: 2 } }],
 				prefix: "s1",
+				// a field without the caret would come back: the name is shown instead
+				naming: Naming.Typing({ was: "Launch sketch" }),
 			},
 			{ id: "w" },
 		)
@@ -131,6 +134,7 @@ describe("a screen whose Model holds a call on its way", () => {
 			here: [],
 			points: [],
 			prefix: "s1",
+			naming: Naming.Shown(),
 		})
 	})
 

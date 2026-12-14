@@ -74,6 +74,10 @@ const File = Html.component({
 		}),
 })
 
+/** What is in the page header's trail, where the design's name stands. */
+const inTrail = (locator: Locator.Locator) =>
+	Locator.inside(HtmlLocator.role("navigation", { name: "Breadcrumb" }), locator)
+
 /** A key pressed in a field, as leftBy reads one: taken when the field's own handler took it. */
 const press = (key: string, taken = false) => ({ key, taken })
 
@@ -3132,6 +3136,28 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "File" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(board.docs.get("f")?.archived, false)
+	})
+
+	// SEEN on the live app: a click on the name did nothing, and Rename opened a field at the
+	// header's far end, away from the name it renamed
+	it("is renamed where its name stands, by a click on it or from File", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(inTrail(HtmlLocator.role("button", { name: "Home screen" })))
+			yield* page.expect(inTrail(HtmlLocator.label("Name"))).toHaveValue("Home screen")
+			yield* page.expect(inTrail(HtmlLocator.label("Name"))).toBeFocused()
+			// Escape puts the name back
+			yield* page.keydown(inTrail(HtmlLocator.label("Name")), "Escape")
+			yield* page.expect(inTrail(HtmlLocator.label("Name"))).toBeAbsent()
+			// File > Rename opens the same field, in the same place
+			yield* page.click(HtmlLocator.role("button", { name: "File" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Rename" }))
+			yield* page.expect(inTrail(HtmlLocator.label("Name"))).toBeFocused()
+			yield* page.change(inTrail(HtmlLocator.label("Name")), "Launch page")
+			yield* page.expect(inTrail(HtmlLocator.role("button", { name: "Launch page" }))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.docs.get("f")?.title, "Launch page")
 	})
 
 	// A shape is a frame, but a bare one: with it selected a new shape goes beside it, not in it.

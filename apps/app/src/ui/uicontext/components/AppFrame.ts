@@ -88,6 +88,8 @@ export const frame = stylex.create({
 	// lets it wrap again, so a long name broke mid-word on a phone instead of ending in an ellipsis
 	trailHeading: { margin: 0, fontSize: "inherit", lineHeight: "inherit", whiteSpace: "nowrap" },
 	trailSep: { color: color.faint, paddingInline: 4 },
+	// the page's own drawing of its name cuts itself short, and its ring and hover are not clipped
+	trailOwn: { overflow: "visible", minWidth: 0 },
 	// the actions give way only as far as what is in them can: below that their buttons slid over the
 	// page's name, so the trail's last crumb ends in an ellipsis instead
 	actions: { display: "flex", alignItems: "center", justifyContent: "flex-end", gap: space.sm, flexShrink: 1, minWidth: "min-content" },
@@ -368,7 +370,7 @@ export interface Crumb {
 }
 
 /** What a page's header row shows. */
-export interface PageBarOptions<A> {
+export interface PageBarOptions<A, N = never> {
 	/** the breadcrumbs, ending at this page */
 	readonly trail: ReadonlyArray<Crumb>
 	/** buttons at the end of the row */
@@ -381,12 +383,14 @@ export interface PageBarOptions<A> {
 	readonly heading?: boolean | undefined
 	/** the page's own title stands right under the bar: on a phone the bar leaves its last crumb out, so the name shows once */
 	readonly titleBelow?: boolean | undefined
+	/** drawn in place of the last crumb's label, such as the page's name as a field to rename it in */
+	readonly current?: N | undefined
 }
 
 /** A page's header row: where you are on the start side, the page's actions on the end side. */
-export const PageBar = <M, const A extends View.Input<M, unknown> = never>(
+export const PageBar = <M, const A extends View.Input<M, unknown> = never, const N extends View.Input<M, unknown> = never>(
 	h: Html.H<M>,
-	options: PageBarOptions<A>,
+	options: PageBarOptions<A, N>,
 ) => {
 	const trail = h.nav.attrs({ "aria-label": t(h, "appFrame.breadcrumb"), ...sx(frame.trail) }).children(
 			options.trail.map((crumb, index) => {
@@ -398,12 +402,13 @@ export const PageBar = <M, const A extends View.Input<M, unknown> = never>(
 				const hides = (at: number) => at < options.trail.length - keep || (at < options.trail.length - 1 && options.trail[at]!.href === undefined)
 				const early = hides(index)
 				const leads = index > 0 && !early && hides(index - 1)
+				const own = last && options.current !== undefined
 				return h.span.key(`${index}`).attrs(sx(frame.crumb, last && frame.crumbLast, (early || (last && options.titleBelow === true)) && frame.trailHide)).children(
 					index > 0 && h.span.attrs({ "aria-hidden": "true", ...sx(frame.trailSep, leads && frame.trailHide) }).children("›"),
 					last && options.heading !== false
-						? h.h1.attrs({ "aria-current": "page", ...sx(frame.trailCurrent, frame.trailHeading) }).children(crumb.label)
+						? h.h1.attrs({ "aria-current": "page", ...sx(frame.trailCurrent, frame.trailHeading, own && frame.trailOwn) }).children(own ? options.current : crumb.label)
 					: last || crumb.href === undefined
-						? h.span.attrs({ "aria-current": last ? "page" : undefined, ...sx(last ? frame.trailCurrent : null) }).children(crumb.label)
+						? h.span.attrs({ "aria-current": last ? "page" : undefined, ...sx(last ? frame.trailCurrent : null, own && frame.trailOwn) }).children(own ? options.current : crumb.label)
 						: h.a.attrs({ href: crumb.href, ...sx(frame.trailLink) }).children(crumb.label),
 				)
 			}),
@@ -441,9 +446,9 @@ const page = stylex.create({
  * @example
  *   Page(h, { trail: [{ label: "Inbox" }] }, PageColumn(h, {}, rows))
  */
-export const Page = <M, const C extends ReadonlyArray<View.Input<M, unknown>>, const A extends View.Input<M, unknown> = never>(
+export const Page = <M, const C extends ReadonlyArray<View.Input<M, unknown>>, const A extends View.Input<M, unknown> = never, const N extends View.Input<M, unknown> = never>(
 	h: Html.H<M>,
-	bar: PageBarOptions<A> & {
+	bar: PageBarOptions<A, N> & {
 		/** the page is a container named "page", for a layout that answers to the page's own width */
 		readonly contained?: boolean | undefined
 	},
