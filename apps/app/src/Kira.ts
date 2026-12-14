@@ -255,6 +255,7 @@ export {
 	RereadRows,
 	ArchiveRow,
 	ArchiveRows,
+	ArchivedRowsOf,
 	ArchiveTable,
 	TablesData,
 	ROWS_A_PAGE,
