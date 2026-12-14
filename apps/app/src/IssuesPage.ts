@@ -1,4 +1,4 @@
-import { listToolbar } from "./ListToolbar.ts"
+import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
 import { LIST_ROW } from "./Density.ts"
 import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
@@ -7,7 +7,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { IssueFilter } from "@kira/board/Issues"
-import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
+import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Value } from "./ui/uicontext/components/domain/Record.ts"
@@ -302,12 +302,6 @@ const listFilter = (
 const styles = stylex.create({
 	/** Triage's one line on what it is, where the other lists keep their views */
 	says: { margin: 0, paddingInline: 4, color: color.muted, fontSize: text.base },
-	newIssue: {
-		color: { default: color.muted, ":hover": color.fg },
-		fontSize: text.base,
-		fontWeight: 500,
-		gap: 6,
-	},
 
 	list: {
 		flexGrow: 1,
@@ -722,9 +716,7 @@ const IssuesPageShown = Html.component({
 							discarded: IssuesPageMessage.Discarded(),
 						},
 						(dialog) =>
-							dialog
-								.trigger(Button(h, { size: "sm", emphasis: "ghost", style: styles.newIssue }))
-								.children(FrameIcon(h, "plus"), "New issue"),
+							dialog.trigger(NewInHeader(h)).children(...newInHeaderLabel(h, "New issue")),
 					),
 				],
 			},

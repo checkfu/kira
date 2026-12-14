@@ -1,4 +1,9 @@
 import * as stylex from "@stylexjs/stylex"
+import type { Html } from "effect/ui/html"
+import { text } from "./text.stylex.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
 /**
  * The one row under a list page's title: its views at the start, and what
@@ -48,3 +53,24 @@ export const listToolbar = stylex.create({
  */
 export const toolbarTrigger = (set: boolean) =>
 	({ size: "sm", emphasis: "ghost", quiet: !set }) as const
+
+const newStyles = stylex.create({
+	button: {
+		color: { default: color.muted, ":hover": color.fg },
+		fontSize: text.base,
+		fontWeight: 500,
+		gap: 6,
+	},
+})
+
+/**
+ * A list page's "New x" in its header, one kind of button on every list page: small, quiet (dim
+ * until pointed at), its words after a plus (`newInHeaderLabel`). Opening a dialog, it goes
+ * through the dialog's trigger first: `dialog.trigger(NewInHeader(h)).children(...)`.
+ */
+export const NewInHeader = <M>(h: Html.H<M>) =>
+	Button(h, { size: "sm", emphasis: "ghost", style: newStyles.button })
+
+/** What NewInHeader says: a plus, then its words ("New issue"). */
+export const newInHeaderLabel = <M>(h: Html.H<M>, label: string) =>
+	[FrameIcon(h, "plus"), label] as const

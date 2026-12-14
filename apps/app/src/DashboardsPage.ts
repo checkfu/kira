@@ -9,10 +9,8 @@ import { LIST_ROW } from "./Density.ts"
 import { CreateDashboard, DashboardsOf, failureText, NOT_LOADED, readFailed } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { AppRoute } from "./routes.ts"
-import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
-import { text } from "./text.stylex.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
+import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
@@ -22,13 +20,6 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 // them; a person starts one with New dashboard and lands on it to add charts.
 
 const styles = stylex.create({
-	// as every list page's New x in its header: quiet, with a plus
-	newDashboard: {
-		color: { default: color.muted, ":hover": color.fg },
-		fontSize: text.base,
-		fontWeight: 500,
-		gap: 6,
-	},
 	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 })
 
@@ -91,9 +82,9 @@ export const DashboardsPage = Html.component({
 			h,
 			{
 				trail: [{ label: "Dashboards" }],
-				actions: Button(h, { size: "sm", emphasis: "ghost", style: styles.newDashboard })
+				actions: NewInHeader(h)
 					.on("click", DashboardsMessage.ClickedNew())
-					.children(FrameIcon(h, "plus"), "New dashboard"),
+					.children(...newInHeaderLabel(h, "New dashboard")),
 			},
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 			h.div.attrs(sx(styles.list)).children(
