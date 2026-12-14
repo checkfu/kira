@@ -64,7 +64,6 @@ const Arrange = Schema.Literals([
 	"group",
 	"ungroup",
 	"lock",
-	"library",
 ])
 
 /**
