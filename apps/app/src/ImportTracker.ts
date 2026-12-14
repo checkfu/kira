@@ -280,7 +280,7 @@ export const ImportTracker = Html.component({
 						size: "sm",
 						value: model.source,
 						options: [
-							{ value: "tracker", label: "A tracker" },
+							{ value: "tracker", label: "Issues from another tracker" },
 							{ value: "github", label: "GitHub" },
 							{ value: "workspace", label: "Docs (.zip)" },
 							{ value: "chat", label: "Chat (.zip)" },

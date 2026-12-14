@@ -19,6 +19,7 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -69,7 +70,7 @@ const groups: ReadonlyArray<{
 	},
 	{
 		label: "Bots",
-		items: [{ id: "mcp", label: "MCP server", icon: "plug" }],
+		items: [{ id: "mcp", label: "Connect an AI app", icon: "plug" }],
 	},
 ]
 
@@ -82,6 +83,14 @@ export const settingsTitle = (at: string | null): string => {
 	const label = groups.flatMap((group) => group.items).find((item) => item.id === section)?.label
 	return label === undefined ? "Settings" : `${label} · Settings`
 }
+
+/**
+ * How Settings was opened, which says where closing it goes. `Rail`: from the rail or the account,
+ * over the page the person is on: it closes and they are there. `Linked`: by its address, from a
+ * link in the app: closing goes back to the page that linked to it. `Landed`: its address was the
+ * page the person came in on: there is no page of the app behind it, and closing goes home.
+ */
+const Came = Schema.Literals(["Rail", "Linked", "Landed"])
 
 export const SettingsMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
@@ -170,6 +179,9 @@ const styles = stylex.create({
 	},
 	itemCurrent: { backgroundColor: color.hover },
 	itemIcon: { display: "grid", color: color.muted },
+	// the way out, at the dialog's top end, over the section's own padding
+	close: { position: "absolute", insetBlockStart: 12, insetInlineEnd: 12 },
+	frame: { position: "relative", height: "100%" },
 	content: {
 		overflow: "auto",
 		paddingBlock: { default: "56px 48px", [NARROW]: "20px 32px" },
@@ -209,7 +221,12 @@ export const Settings = Html.component({
 	reads: { locale: localeSource },
 	/** the section its address names (/settings/members), when it was opened by an address */
 	props: Schema.Struct({ at: Schema.NullOr(Schema.String) }),
-	model: Schema.Struct({ open: Schema.Boolean, section: Section }),
+	model: Schema.Struct({
+		open: Schema.Boolean,
+		section: Section,
+		// a page kept from before this was added has none: it closes as one opened from the rail
+		came: Came.pipe(Schema.withDecodingDefaultKey(Effect.succeed("Rail" as const))),
+	}),
 	message: SettingsMessage,
 	queries: { me: { query: GetMe, args: () => ({}) } },
 }).make({
@@ -217,6 +234,7 @@ export const Settings = Html.component({
 	init: ($) => ({
 		open: $.props.at !== null,
 		section: Option.getOrElse(decodeSection($.props.at), () => "appearance" as const),
+		came: $.props.at === null ? ("Rail" as const) : ("Landed" as const),
 	}),
 	// opened by an address that came after it was drawn, as a link does: open there as well
 	onPropsChange: (props, previous) =>
@@ -225,14 +243,27 @@ export const Settings = Html.component({
 			: undefined,
 	update: ($, message) =>
 		SettingsMessage.match(message, {
+			// closed (the close button, Escape, a press beside it) while its address is in the bar: the
+			// address goes back where the person came from, or home
 			ChangedOpen: ({ open }) => {
+				if (open) {
+					return $.evolve({ open, came: "Rail" })
+				}
 				const next = $.evolve({ open })
-				// closed while its address is in the bar: the address goes back to the list under it
-				return open || $.props.at === null
-					? next
-					: next.run(
+				if ($.props.at === null) {
+					return next
+				}
+				switch ($.model.came) {
+					case "Linked": {
+						return next.run(Router.Back.make({}).pipe(Command.as(SettingsMessage.Noop())))
+					}
+					case "Rail":
+					case "Landed": {
+						return next.run(
 							Router.push(AppRoute, AppRoute.Issues()).pipe(Command.as(SettingsMessage.Noop())),
 						)
+					}
+				}
 			},
 			Picked: ({ section }) => {
 				const next = $.evolve({ section })
@@ -245,11 +276,12 @@ export const Settings = Html.component({
 							),
 						)
 			},
-			ClickedAccount: () => $.evolve({ open: true, section: "profile" }),
+			ClickedAccount: () => $.evolve({ open: true, section: "profile", came: "Rail" }),
 			Addressed: ({ at }) =>
 				$.evolve({
 					open: true,
 					section: Option.getOrElse(decodeSection(at), () => "appearance" as const),
+					came: "Linked",
 				}),
 			Noop: () => $.model,
 		}),
@@ -275,38 +307,44 @@ export const Settings = Html.component({
 					)
 					.children(FrameIcon(h, "settings", 16)),
 			children: [
-				h.div.attrs(sx(styles.layout)).children(
-					h.nav
-						.attrs({ "aria-label": "Settings", ...sx(styles.nav) })
-						.onMount(InView({ section: model.section }))
-						.children(
-							groups.flatMap((group, index) => [
-								h.h3
-									.attrs(sx(styles.group, index === 0 && styles.firstGroup))
-									.children(group.label),
-								...group.items.map((item) =>
-									h.button
-										.attrs({
-											type: "button",
-											"aria-current": item.id === model.section ? "page" : undefined,
-											// the dialog's first focus is the section it opened on, not the list's first
-											autofocus: item.id === model.section ? "" : undefined,
-											...sx(styles.item, item.id === model.section && styles.itemCurrent),
-										})
-										.on("click", SettingsMessage.Picked({ section: item.id }))
-										.children(
-											h.span.attrs(sx(styles.itemIcon)).children(FrameIcon(h, item.icon, 15)),
-											item.label,
-										),
-								),
-							]),
+				h.div.attrs(sx(styles.frame)).children(
+					h.div.attrs(sx(styles.layout)).children(
+						h.nav
+							.attrs({ "aria-label": "Settings", ...sx(styles.nav) })
+							.onMount(InView({ section: model.section }))
+							.children(
+								groups.flatMap((group, index) => [
+									h.h3
+										.attrs(sx(styles.group, index === 0 && styles.firstGroup))
+										.children(group.label),
+									...group.items.map((item) =>
+										h.button
+											.attrs({
+												type: "button",
+												"aria-current": item.id === model.section ? "page" : undefined,
+												// the dialog's first focus is the section it opened on, not the list's first
+												autofocus: item.id === model.section ? "" : undefined,
+												...sx(styles.item, item.id === model.section && styles.itemCurrent),
+											})
+											.on("click", SettingsMessage.Picked({ section: item.id }))
+											.children(
+												h.span.attrs(sx(styles.itemIcon)).children(FrameIcon(h, item.icon, 15)),
+												item.label,
+											),
+									),
+								]),
+							),
+						h.div.attrs(sx(styles.content)).children(
+							h.div
+								.attrs(sx(styles.column))
+								// drawn only while open: a section reads, and starts over, each time it is opened
+								.children(model.open ? sectionOf(h, model.section) : null),
 						),
-					h.div.attrs(sx(styles.content)).children(
-						h.div
-							.attrs(sx(styles.column))
-							// drawn only while open: a section reads, and starts over, each time it is opened
-							.children(model.open ? sectionOf(h, model.section) : null),
 					),
+					Button(h, { size: "sm", emphasis: "ghost", iconOnly: true, style: styles.close })
+						.attrs({ "aria-label": "Close settings", title: "Close (Esc)" })
+						.on("click", SettingsMessage.ChangedOpen({ open: false }))
+						.children(FrameIcon(h, "close", 15)),
 				),
 			],
 		})

@@ -58,10 +58,12 @@ describe("settings: members", () => {
 		})
 	})
 
-	it("says an invitation does not open sign-in by itself", () => {
+	it("says who to ask when sign-in refuses an invited person", () => {
 		scene((s) => {
 			loaded(s)
-				.expect(Locator.text("An invitation does not open sign-in by itself", { exact: false }))
+				.expect(
+					Locator.text("whoever set up this Kira needs to allow the address", { exact: false }),
+				)
 				.toExist()
 		})
 	})
