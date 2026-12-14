@@ -1,4 +1,4 @@
-import { listToolbar } from "./ListToolbar.ts"
+import { listToolbar, NewInHeader, newInHeaderLabel } from "./ListToolbar.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { LIST_ROW } from "./Density.ts"
 import { dayLabel } from "./Dates.ts"
@@ -9,8 +9,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Day } from "@kira/board/Values"
-import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
 import { Value } from "./ui/uicontext/components/domain/Record.ts"
@@ -19,8 +18,6 @@ import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import type { RecordListColumn } from "./ui/uicontext/components/RecordList.core.ts"
 import { isEmpty } from "./ui/uicontext/components/domain/RecordQuery.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { text } from "./text.stylex.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Person } from "./Issue.ts"
 import { Priority } from "./Issue.ts"
 import { healthField, priorityField } from "./fields.ts"
@@ -196,12 +193,6 @@ const projectChangeOf = (key: string, value: Value): ProjectChange | undefined =
 }
 
 const styles = stylex.create({
-	newProject: {
-		color: { default: color.muted, ":hover": color.fg },
-		fontSize: text.base,
-		fontWeight: 500,
-		gap: 6,
-	},
 	list: { flexGrow: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 })
 
@@ -335,9 +326,7 @@ export const ProjectsPage = Html.component({
 						submitted: ProjectsPageMessage.SubmittedNewProject(),
 					},
 					(dialog) =>
-						dialog
-							.trigger(Button(h, { size: "sm", emphasis: "ghost", style: styles.newProject }))
-							.children(FrameIcon(h, "plus"), "New project"),
+						dialog.trigger(NewInHeader(h)).children(...newInHeaderLabel(h, "New project")),
 				),
 			},
 			h.div.attrs(sx(listToolbar.bar)).children(
