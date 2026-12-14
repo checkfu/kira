@@ -595,19 +595,30 @@ export const STOPS_AFTER: ReadonlySet<Step["kind"]> = new Set([
 
 /**
  * A definition that stops after one step: that step's ways on are closed, and everything before
- * it is as it was, so the step is given what the steps before it really gave.
+ * it is as it was, so the step is given what the steps before it really gave. What no step leads
+ * to any more is left out: SEEN, the host refuses a workflow with a step nothing leads to.
  */
 export const upTo = (definition: Definition, step: string): Definition => {
 	const at = definition.steps[step]
 	if (at === undefined || !STOPS_AFTER.has(at.kind) || !("next" in at)) {
 		return definition
 	}
+	const cut: Definition["steps"] = {
+		...definition.steps,
+		[step]: { ...at, next: null, ...("failed" in at ? { failed: null } : {}) },
+	}
+	const reached = new Set<string>()
+	const walk = [definition.start]
+	for (let name = walk.pop(); name !== undefined; name = walk.pop()) {
+		const here = cut[name]
+		if (here !== undefined && !reached.has(name)) {
+			reached.add(name)
+			walk.push(...exitsOf(here).filter((next) => next !== null))
+		}
+	}
 	return {
 		...definition,
-		steps: {
-			...definition.steps,
-			[step]: { ...at, next: null, ...("failed" in at ? { failed: null } : {}) },
-		},
+		steps: Object.fromEntries(Object.entries(cut).filter(([name]) => reached.has(name))),
 	}
 }
 

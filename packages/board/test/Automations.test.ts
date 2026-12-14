@@ -1246,6 +1246,15 @@ describe("a dry run", () => {
 				{ kind: "agent", prompt: "Summarize yesterday's issues.", next: "post" },
 			],
 		)
+		// what nothing leads to any more is left out: the host refuses a step nothing leads to
+		assert.deepStrictEqual(Object.keys(upTo(morning, "summarize").steps), ["summarize"])
+		assert.deepStrictEqual(Object.keys(upTo(morning, "post").steps), ["summarize", "post"])
+		assert.deepStrictEqual(
+			Object.keys(
+				sent !== undefined && "graph" in sent.translated ? sent.translated.graph.nodes : {},
+			).includes("post"),
+			false,
+		)
 		// a step of a kind with more than one way on is left whole
 		assert.deepStrictEqual(upTo(morning, "no_such"), morning)
 		made.automations.drySent("a1", "aut_dry", sent?.digest ?? "")
