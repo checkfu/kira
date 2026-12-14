@@ -63,7 +63,10 @@ describe("a project's Updates tab", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Copy project link" })).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Star" })).toExist()
 			yield* page.expect(HtmlLocator.role("radiogroup", { name: "Health" })).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Archive project" }))
+			// Archive is in More, as on every record's bar
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive project" }))
+			yield* TestHost.settle
 			assert.isTrue(board.projects.get("p1")?.archived)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
