@@ -690,6 +690,12 @@ export class DocPurge extends Rpc.make("DocPurge", {
 	error: Refused,
 }) {}
 
+/** Removes a doc its maker opened and left untouched; Changed when anything was done in it. */
+export class DocDiscard extends Rpc.make("DocDiscard", {
+	payload: { id: Id, key: Key },
+	error: Refused,
+}) {}
+
 /** Coding sessions, newest first: the caller's own, or everyone's with `filter.everyone`. */
 export class CodeList extends Rpc.make("CodeList", {
 	payload: { filter: CodeSessionFilter, after: Schema.optional(Schema.String), take: Take },
@@ -1925,6 +1931,7 @@ export const Api = RpcGroup.make(
 	WhiteboardGet,
 	WhiteboardChanged,
 	DocPurge,
+	DocDiscard,
 	IssuePurge,
 	Channels,
 	ProjectThreads,

@@ -191,6 +191,7 @@ export const REACH = {
 	IssuePurge: { person: "PurgeIssue" },
 	ProjectPurge: { person: "PurgeProject" },
 	DocPurge: { person: "PurgeDoc" },
+	DocDiscard: { person: "DocDiscard" },
 	ContactPurge: { person: "PurgeContact" },
 	GroupUndo: { person: "UndoGroup" },
 	GroupUndoPlan: { person: "UndoGroup" },

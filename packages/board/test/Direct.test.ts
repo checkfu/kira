@@ -224,6 +224,7 @@ const ROWS = {
 	IssuePurge: { none: "issues" },
 	ProjectPurge: { none: "projects" },
 	DocPurge: { none: "docs" },
+	DocDiscard: { none: "docs" },
 	ContactPurge: { none: "contacts" },
 	GroupUndo: { ask: (api, as) => api.GroupUndo({ group: { from: 0, until: 100 }, key: "g1" }, as) },
 	GroupUndoPlan: { ask: (api, as) => api.GroupUndoPlan({ group: { from: 0, until: 100 } }, as) },
