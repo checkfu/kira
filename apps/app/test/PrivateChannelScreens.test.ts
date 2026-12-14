@@ -155,29 +155,26 @@ const follow = (href: string) =>
 	})
 
 describe("a private channel in Chat's sidebar", () => {
-	it("is made from New channel with Private on: Bea is its first member, and a lock marks it", async () => {
+	// a small team's workspace: every channel is open. New channel asks only a name; the private
+	// channels made before keep their lock, their people, Add a person and Leave
+	it("New channel offers no access choice and makes an open channel", async () => {
 		const { layer, board } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
 			yield* page.click(HtmlLocator.role("button", { name: "New channel" }))
-			const access = HtmlLocator.role("switch", {
-				name: "Private: only people you add can see it",
-			})
-			yield* page.expect(access).toHaveAttribute("aria-checked", "false")
-			yield* page.click(access)
-			yield* page.expect(access).toHaveAttribute("aria-checked", "true")
 			const name = HtmlLocator.role("textbox", { name: "New channel's name" })
+			yield* page.expect(name).toExist()
+			yield* page.expect(HtmlLocator.role("switch")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("checkbox")).toBeAbsent()
+			yield* page.expect(Locator.text("Private: only people you add can see it")).toBeAbsent()
 			yield* page.type(name, "plans")
 			yield* page.submit(name)
 			yield* TestHost.settle
 			const made = board.channels.list(BEA).find((each) => each.title === "plans")
-			assert.deepStrictEqual([made?.private, made?.members], [true, [BEA]])
-			assert.isFalse(board.channels.mayRead(made?.id ?? "", SAM))
+			assert.deepStrictEqual([made?.private, made?.members], [false, []])
+			assert.isTrue(board.channels.mayRead(made?.id ?? "", SAM))
 			const opened = yield* Router.currentRoute(AppRoute)
 			assert.deepStrictEqual(opened._tag === "Channel" ? opened.params.id : null, made?.id)
-			yield* page
-				.expect(Locator.inside(channels, HtmlLocator.role("link", { name: /^Private\s*plans/u })))
-				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
