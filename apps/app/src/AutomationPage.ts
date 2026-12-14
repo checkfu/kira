@@ -111,6 +111,9 @@ const styles = stylex.create({
 		paddingBlock: space.xs,
 	},
 	runLine: { display: "flex", alignItems: "baseline", gap: space.sm, fontSize: font.sm },
+	// under its line, at full width, wrapping wherever it must. SEEN: in the line, a long reason
+	// made the row wider than a 390 screen and pushed Retry off it
+	why: { margin: 0, fontSize: font.sm, color: color.danger, overflowWrap: "anywhere" },
 	name: { flexShrink: 0, fontFamily: "ui-monospace, monospace", fontSize: font.meta },
 	kind: { flexShrink: 0, color: color.muted },
 	summary: {
@@ -1129,10 +1132,6 @@ export const AutomationPage = Html.component({
 																	.children(
 																		`${retryWords(run.triggerKey)}${causeWords(run.cause)} · ${ago(run.createdAt, now)} · for ${nameOf(actors, run.forPerson)}${run.spent > 0 ? ` · ${money(run.spent)} of ${money(run.budget)}` : ""}${run.outside ? " · outside" : ""}`,
 																	),
-																// why it failed, as the host said it, or why it never reached the host
-																run.endedHow === "failed" &&
-																	run.why !== null &&
-																	h.span.attrs(sx(styles.problem)).children(run.why),
 																run.result !== null &&
 																	run.result.length > 0 &&
 																	h.span
@@ -1182,6 +1181,10 @@ export const AutomationPage = Html.component({
 																		)
 																		.children(model.steps === run.id ? "Hide steps" : "Show steps"),
 															),
+															// why it failed, as the host said it, or why it never reached the host
+															run.endedHow === "failed" &&
+																run.why !== null &&
+																h.p.attrs(sx(styles.why)).children(run.why),
 															model.steps === run.id &&
 																RunSteps(h, {
 																	key: `steps:${run.id}`,
