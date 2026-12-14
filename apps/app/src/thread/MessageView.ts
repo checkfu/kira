@@ -22,6 +22,7 @@ import { ReactionPicker, Reactions } from "../ui/uicontext/components/Reactions.
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, elevation, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { ThreadMessage } from "./Messages.ts"
+import { fileHref, picturesOf } from "./PictureViewer.ts"
 import { Said } from "./Said.ts"
 import type { Message } from "./Messages.ts"
 
@@ -143,6 +144,17 @@ const styles = stylex.create({
 	files: { display: "flex", flexDirection: "column", gap: 6, marginBlockStart: 4 },
 	sessions: { display: "flex", flexWrap: "wrap", gap: 6, marginBlockStart: 4 },
 	pictures: { display: "flex", flexWrap: "wrap", gap: 6 },
+	// a button with nothing of its own to show: the picture is the whole of it
+	thumbnail: {
+		display: "block",
+		padding: 0,
+		borderWidth: 0,
+		borderRadius: 6,
+		backgroundColor: "transparent",
+		cursor: "zoom-in",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+		outlineOffset: 2,
+	},
 	picture: {
 		display: "block",
 		maxWidth: 240,
@@ -191,31 +203,33 @@ export interface Shown {
 	readonly offersCode: "message" | "comment" | null
 }
 
-// the kinds the server serves to be shown: any other would be a thumbnail that only downloads
-const PICTURES = SHOWN_PICTURES
-
-/** A message's files: pictures as thumbnails that open them, anything else as a row that does. */
-const filesView = (h: Html.H<ThreadMessage>, files: ReadonlyArray<StoredFile>) => {
+/**
+ * A message's files: pictures as thumbnails that open the viewer on them (see PictureViewer),
+ * anything else as a row that opens the file.
+ */
+const filesView = (h: Html.H<ThreadMessage>, message: string, files: ReadonlyArray<StoredFile>) => {
 	const shown = files.filter((file) => !file.archived)
-	const pictures = shown.filter((file) => PICTURES.has(file.kind))
-	const others = shown.filter((file) => !PICTURES.has(file.kind))
+	const pictures = picturesOf(files)
+	// the kinds the server serves to be shown: any other would be a thumbnail that only downloads
+	const others = shown.filter((file) => !SHOWN_PICTURES.has(file.kind))
 	return (
 		shown.length > 0 &&
 		h.div.attrs(sx(styles.files)).children(
 			pictures.length > 0 &&
 				h.div.attrs(sx(styles.pictures)).children(
-					pictures.map((file) =>
-						h.a
+					pictures.map((file, index) =>
+						h.button
 							.key(file.id)
 							.attrs({
-								href: `/api/files/${file.id}`,
-								target: "_blank",
-								rel: "noopener",
+								type: "button",
+								"aria-label": `View ${file.name}`,
 								title: file.name,
+								...sx(styles.thumbnail),
 							})
+							.on("click", ThreadMessage.OpenedPicture({ message, index }))
 							.children(
 								h.img.attrs({
-									src: `/api/files/${file.id}`,
+									src: fileHref(file),
 									alt: file.name,
 									loading: "lazy",
 									...sx(styles.picture),
@@ -230,7 +244,7 @@ const filesView = (h: Html.H<ThreadMessage>, files: ReadonlyArray<StoredFile>) =
 						id: file.id,
 						name: file.name,
 						size: file.size,
-						href: `/api/files/${file.id}`,
+						href: fileHref(file),
 					})),
 				}),
 		)
@@ -360,7 +374,7 @@ export const messageView = (
 						: h.div
 								.attrs(sx(styles.body))
 								.children(Said(h, message.body, { people, key: message.id, prefix })),
-				!message.archived && filesView(h, message.files ?? []),
+				!message.archived && filesView(h, message.id, message.files ?? []),
 				// what came of asking here: the Code sessions started from this message, as they stand now
 				!message.archived &&
 					(message.sessions ?? []).length > 0 &&
