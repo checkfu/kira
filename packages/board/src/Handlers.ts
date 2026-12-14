@@ -186,6 +186,27 @@ export const handlers = (
 			throw refusal("NotFound")
 		}
 	}
+	/**
+	 * A message a Code session may start from, or the refusal. A session is the workspace's to
+	 * see, so one started from a direct conversation or a private channel would show it. The one
+	 * rule for every way a session starts.
+	 */
+	const startable = (askedIn: string, actor: Actor): void => {
+		inReach("message", askedIn, actor)
+		const home = board.channels.get(standingMessage(askedIn).home)
+		if (home?.direct === true) {
+			throw refusal(
+				"BadInput",
+				"A session can't start from a direct conversation: start it from a channel or an issue.",
+			)
+		}
+		if (home?.private === true) {
+			throw refusal(
+				"BadInput",
+				"A session can't start from a private channel: start it from another channel or an issue.",
+			)
+		}
+	}
 	const read = <A>(name: Rpc, headers: Headers.Headers, work: (actor: Actor) => A) =>
 		Effect.flatMap(gate(name, headers), (actor) => unavailable(name)(run(() => work(actor))))
 	/** A command: by a member, who is written into history. */
@@ -529,23 +550,7 @@ export const handlers = (
 			change("CodeStart", headers, (actor) => {
 				// started from a message: one that still stands, as the board has it, not as the caller says
 				if (askedIn !== undefined) {
-					inReach("message", askedIn, actor)
-					const asked = standingMessage(askedIn)
-					// a session is the workspace's to see: one started from a direct conversation or a
-					// private channel would show it
-					const home = board.channels.get(asked.home)
-					if (home?.direct === true) {
-						throw refusal(
-							"BadInput",
-							"A session can't start from a direct conversation: start it from a channel or an issue.",
-						)
-					}
-					if (home?.private === true) {
-						throw refusal(
-							"BadInput",
-							"A session can't start from a private channel: start it from another channel or an issue.",
-						)
-					}
+					startable(askedIn, actor)
 				}
 				return board.code.start(session, actor, key, askedIn ?? null)
 			}),
@@ -554,7 +559,7 @@ export const handlers = (
 				hosting(headers),
 				change("CodeHost", headers, (actor) => {
 					if (askedIn !== undefined) {
-						standingMessage(askedIn)
+						startable(askedIn, actor)
 					}
 					return board.code.host(session, actor, key, askedIn ?? null)
 				}),
