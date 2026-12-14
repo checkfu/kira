@@ -98,6 +98,10 @@ export const Mcp = Html.component({
 								h.span.attrs(sx(part.code)).children(command),
 								copyButton(command, "Command copied"),
 							),
+							// the command above is one client's own: every other app needs only the address
+							h.p
+								.attrs(sx(part.empty))
+								.children("Any other app that connects by MCP: give it the server address above."),
 						]
 					}
 				}
