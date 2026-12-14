@@ -187,6 +187,10 @@ import {
 const hintRested = (stacking: "saying" | "said" | undefined) =>
 	stacking === undefined ? {} : { stacking: "said" as const }
 
+/** Half of what a new frame is drawn as, to put its middle where the person looks. */
+const AROUND_HALF = { x: 80, y: 80 }
+const SCREEN_HALF = { x: 195, y: 422 }
+
 const backToCanvas = () => HtmlCommand.focus(CanvasRef, () => Component.noop)
 
 /**
@@ -604,6 +608,20 @@ const DesignPageMade = Html.component({
 			const picked = planned.find((layer) => layer.id === $.model.selected)
 			// into the frame picked, or the one under the pointer; on empty canvas, a frame of its own
 			const frame = homeFor(planned, picked, $.model.over ?? null)
+			// SEEN by a new person: what was added on empty canvas appeared at the far top left, not
+			// where they were looking. A new frame is put in the middle of what the stage shows, each
+			// a step from the last so two never hide one another; unmeasured, it waits in the row
+			const inView = (nth: number, half: { x: number; y: number }): Record<string, string> => {
+				const { view, camera } = $.model
+				if (view === null) {
+					return {}
+				}
+				const step = (nth % 8) * 24
+				return {
+					left: `${Math.round(camera.x + view.width / 2 / camera.zoom - half.x + step)}px`,
+					top: `${Math.round(camera.y + view.height / 2 / camera.zoom - half.y + step)}px`,
+				}
+			}
 			if (frame === undefined && kind !== "frame") {
 				const start = STARTS[kind]
 				const around = `around-${minted}`
@@ -616,7 +634,7 @@ const DesignPageMade = Html.component({
 						home: { page: page.id },
 						place: placeBetween(tops.at(-1)?.place ?? "", null),
 						name: frameName(tops),
-						styles: AROUND,
+						styles: { ...AROUND, ...inView(tops.length, AROUND_HALF) },
 					},
 					{
 						_tag: "AddLayer",
@@ -641,7 +659,7 @@ const DesignPageMade = Html.component({
 						home: { page: page.id },
 						place: placeBetween(tops.at(-1)?.place ?? "", null),
 						name: frameName(tops),
-						styles: SCREEN,
+						styles: { ...SCREEN, ...inView(tops.length, SCREEN_HALF) },
 					},
 				]).evolve({ selected: fresh, made })
 			}

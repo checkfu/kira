@@ -3796,6 +3796,45 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN by a new person: a frame on the canvas was picked by a drag and did not move, and what
+	// was added on empty canvas appeared at the far top left
+	it("carries a frame on the canvas to where it is let go, and says nothing of stacking", async () => {
+		const { board, layer } = seeded()
+		const card = () => read(board).find((each) => each.id === "card")?.styles
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			for (const phase of ["start", "move", "end"] as const) {
+				yield* page.mounted(Track, {
+					_tag: "MovedLayer",
+					layer: "card",
+					phase,
+					dx: 80,
+					dy: 60,
+					from: { x: 0, y: 0 },
+				})
+			}
+			yield* TestHost.settle
+			assert.deepStrictEqual([card()?.["left"], card()?.["top"]], ["80px", "60px"])
+			yield* page.expect(Locator.text("This frame stacks its layers")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("puts what is added on empty canvas in the middle of what the stage shows", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
+			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
+			yield* TestHost.settle
+			const around = read(board).find((each) => each.kind === "frame" && each.id !== "card")
+			assert.isDefined(around)
+			assert.match(around?.styles["left"] ?? "", /^-?\d+px$/)
+			assert.match(around?.styles["top"] ?? "", /^-?\d+px$/)
+			// the rectangle is in it
+			assert.isDefined(read(board).find((each) => each.parent === around?.id))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// SEEN: a layer added to a frame went to the end of its stack, and nothing said why
 	it("says how a layer is placed freely when one is added to a frame", async () => {
 		const { layer } = seeded()
