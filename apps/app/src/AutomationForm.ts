@@ -393,11 +393,18 @@ export const freshId = (steps: ReadonlyArray<FormStep>, kind: FormKind): string 
 	return `${named}_${n}`
 }
 
-/** What filling in a step's field from the run looks like: the step before's output, the trigger's body. */
-export const stepBefore = (form: Form, at: number): string | null => {
-	const before = form.steps[at - 1]
-	return before === undefined ? null : `{{nodes.${before.id}.output}}`
-}
+/**
+ * What a step can take from the steps before it on its path, by number and name: what each gave.
+ * Every one before has run by then, so any of them, not only the one just before.
+ */
+export const stepsBefore = (
+	form: Form,
+	at: number,
+): ReadonlyArray<{ readonly text: string; readonly words: string }> =>
+	form.steps.slice(0, Math.max(0, at)).map((step, index) => ({
+		text: `{{nodes.${step.id}.output}}`,
+		words: `Step ${index + 1}, ${nameWords(step.id)}`,
+	}))
 export const WHAT_STARTED_IT = "{{trigger.body}}"
 
 const STEP_FIELDS = [

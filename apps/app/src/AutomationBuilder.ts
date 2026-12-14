@@ -10,7 +10,7 @@ import {
 	nameWords,
 	ON,
 	startedFields,
-	stepBefore,
+	stepsBefore,
 	usersOf,
 } from "./AutomationForm.ts"
 import { cronWords } from "./ScheduleWords.ts"
@@ -395,7 +395,7 @@ const iconButton = <M>(
 
 type TextField = "prompt" | "url" | "body" | "script" | "result"
 
-/** A step's text, with what it can take from the run put at its end: the step before's, or a field of what started it. */
+/** A step's text, with what it can take from the run put at its end: what a step before gave, or a field of what started it. */
 const stepText = <M>(
 	h: Html.H<M>,
 	options_: BuilderOptions<M>,
@@ -405,12 +405,13 @@ const stepText = <M>(
 	label: string,
 	shape: "line" | "prose" | "code",
 ): View.Content<M> => {
-	const before = stepBefore(options_.form, at)
+	const before = stepsBefore(options_.form, at)
 	const started = startedFields(options_.form.trigger)
 	const set = (value: string) => options_.edit({ _tag: "SetStep", index: at, field, value })
 	const put = (text: string) => options_.edit({ _tag: "AppendToStep", index: at, field, text })
 	const name = nameWords(step.id)
 	const one = started.length === 1 ? started[0] : undefined
+	const just = before.length === 1 ? before[0] : undefined
 	return h.div.attrs(sx(styles.label)).children(
 		h.label.attrs({ for: `step-${step.id}-${field}` }).children(label),
 		shape === "line"
@@ -426,13 +427,30 @@ const stepText = <M>(
 					.value(step[field])
 					.on("input", ({ value }) => set(value)),
 		shape !== "code" &&
-			(before !== null || started.length > 0) &&
+			(before.length > 0 || started.length > 0) &&
 			h.div.attrs(sx(styles.row)).children(
-				before !== null &&
+				just !== undefined &&
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.attrs({ "aria-label": `Put what the step before gave in ${name}'s ${field}` })
-						.on("click", put(before))
+						.on("click", put(just.text))
 						.children("+ What the step before gave"),
+				// any step before has run by now, so each is offered, not only the one just before
+				before.length > 1 &&
+					Menu(h, {
+						key: `before-${step.id}-${field}`,
+						props: {
+							label: "+ What a step before gave",
+							title: `Put what a step before gave in ${name}'s ${field}`,
+							emphasis: "ghost",
+							size: "sm",
+							entries: before.map((each) => ({
+								_tag: "Item" as const,
+								value: each.text,
+								label: each.words,
+							})),
+						},
+						onEmit: only({ RequestedPick: ({ value }) => put(value) }),
+					}),
 				one !== undefined &&
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.attrs({ "aria-label": `Put ${one.words.toLowerCase()} in ${name}'s ${field}` })

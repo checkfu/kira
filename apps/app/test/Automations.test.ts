@@ -404,6 +404,44 @@ describe("a new automation", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("puts what any step before gave in a step, not only the one just before", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Bot" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Bot" }))
+			// the second has one step before it: that one is offered as it was
+			yield* page
+				.expect(
+					HtmlLocator.role("button", { name: "Put what the step before gave in Bot's prompt" }),
+				)
+				.toExist()
+			// the third has two: each is offered by its number and name
+			yield* page.click(
+				Locator.inside(
+					HtmlLocator.role("listitem", { name: "Step 3, Bot 2" }),
+					HtmlLocator.role("button", { name: "+ What a step before gave" }),
+				),
+			)
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Step 2, Bot" })).toExist()
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Step 1, Work" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [made] = board.automations.list()
+		const saved = board.automations.version(made?.id ?? "", 1)
+		const third = saved?.definition.steps["bot_2"]
+		assert.deepStrictEqual(
+			third?.kind === "agent" ? third.prompt : third,
+			"{{nodes.work.output.text}}",
+		)
+		assert.deepStrictEqual(saved?.problems, [])
+	})
+
 	it("names each of a person's bots apart under Runs as", async () => {
 		const { layer } = world((made) => {
 			// one app, connected twice by one person
