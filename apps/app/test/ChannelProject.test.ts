@@ -599,7 +599,7 @@ describe("a channel's name and what it is for", () => {
 			yield* page.change(name, "launch")
 			yield* TestHost.settle
 			assert.strictEqual(board.channels.get("c1")?.title, "launch")
-			yield* page.expect(HtmlLocator.role("heading", { name: "# launch" })).toExist()
+			yield* page.expect(HtmlLocator.role("heading", { name: "launch" })).toExist()
 			yield* page.expect(name).toHaveValue("launch")
 			yield* page.expect(HtmlLocator.role("alert")).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide([layer, TestClock.layer()]), Effect.runPromise)
@@ -636,7 +636,7 @@ describe("a channel's name and what it is for", () => {
 			yield* heard(pulse)
 			// theirs is kept, and was never replaced
 			assert.strictEqual(board.channels.get("c1")?.title, "spring")
-			yield* page.expect(HtmlLocator.role("heading", { name: "# spring" })).toExist()
+			yield* page.expect(HtmlLocator.role("heading", { name: "spring" })).toExist()
 			// this person is told, and their words are still in the field
 			yield* page.expect(Locator.text(NOT_SAVED.title)).toExist()
 			yield* page.expect(name).toHaveValue("launch-week")

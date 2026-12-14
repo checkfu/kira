@@ -50,6 +50,7 @@ import {
 } from "./Sidebar.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
+import { channelMark } from "./ChannelMark.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -62,7 +63,7 @@ import { color, font, space, weight } from "./ui/uicontext/components/tokens.sty
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2, minHeight: 0, overflow: "auto" },
-	// a channel's "#", where another row has its icon
+	// an avatar where a channel's row has its mark (ChannelMark.ts), as wide
 	mark: {
 		display: "flex",
 		justifyContent: "center",
@@ -142,14 +143,6 @@ const styles = stylex.create({
 		cursor: "pointer",
 	},
 })
-
-/** A private channel's lock where another has its "#": only its people read it. */
-const channelMark = <M>(h: Html.H<M>, channel: Pick<ChannelListed, "private">) =>
-	channel.private
-		? h.span
-				.attrs({ "aria-label": "Private", role: "img", ...sx(styles.mark) })
-				.children(FrameIcon(h, "lock", 13))
-		: h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children("#")
 
 /** The most people the field that starts a direct conversation offers at once. */
 const PICKED_MOST = 8
