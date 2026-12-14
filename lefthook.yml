@@ -2,10 +2,8 @@
 # bun install writes .git/hooks/pre-commit to run this (the prepare script in package.json).
 pre-commit:
   commands:
-    lint:
-      glob: "*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"
-      # a commit of only ignored files (the vendored kit) leaves lint nothing to check: not an error
-      run: bun run lint --no-error-on-unmatched-pattern {staged_files}
+    # The type-aware lint is not run here: it loads the whole program for each commit, and many
+    # worktrees committing at once stall one another. CI runs it on every push (bun run check).
     format:
       run: bun run format:check --no-error-on-unmatched-pattern {staged_files}
       fail_text: run 'bun run format' and stage the result
