@@ -23,6 +23,7 @@ import { automationHref, automationNewHref } from "../src/routes.ts"
 import { draftAsk, draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
+import { readerTimeZone } from "../src/ui/uicontext/components/domain/Time.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, UNREACHED, world } from "./world.ts"
@@ -276,6 +277,89 @@ describe("a new automation", () => {
 			work: { kind: "agent", prompt: "Summarize yesterday's issues.", next: null },
 		})
 		assert.strictEqual(at, automationHref(made?.id ?? ""))
+	})
+
+	it("starts from a ready draft, filled in to change and save", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Weekly digest" }))
+			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Weekly digest")
+			yield* page.expect(Locator.text("Runs every Monday at 9:00", { exact: false })).toExist()
+			// picked, the choices go: the form is theirs now
+			yield* page.expect(HtmlLocator.role("group", { name: "Start from" })).toBeAbsent()
+			yield* page.type(
+				HtmlLocator.label("What its bot is asked"),
+				"Write this week's digest, short.",
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [made] = board.automations.list()
+		const saved = board.automations.version(made?.id ?? "", 1)
+		assert.strictEqual(made?.title, "Weekly digest")
+		assert.deepStrictEqual(saved?.definition.trigger, {
+			kind: "schedule",
+			cron: "0 9 * * 1",
+			timezone: readerTimeZone(),
+		})
+		const digest = saved?.definition.steps["digest"]
+		assert.isTrue(digest?.kind === "agent" && digest.prompt === "Write this week's digest, short.")
+		assert.deepStrictEqual(saved?.problems, [])
+	})
+
+	it("starts a webhook that files an issue from what it was sent, keeping a name typed", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.type(HtmlLocator.label("Name"), "Bug reports")
+			yield* page.click(HtmlLocator.role("button", { name: "Issue from a webhook" }))
+			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Bug reports")
+			yield* page
+				.expect(Locator.text("Its address is made once it's turned on.", { exact: false }))
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const [made] = board.automations.list()
+		const saved = board.automations.version(made?.id ?? "", 1)
+		assert.strictEqual(made?.title, "Bug reports")
+		assert.deepStrictEqual(saved?.definition.trigger, { kind: "webhook" })
+		const file = saved?.definition.steps["file_issue"]
+		assert.isTrue(file?.kind === "agent" && file.prompt.includes("{{trigger.body}}"))
+	})
+
+	it("starts a daily summary whose second step posts what the first wrote", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Daily summary" }))
+			yield* page.expect(Locator.text("Runs every day at 9:00", { exact: false })).toExist()
+			yield* page.expect(HtmlLocator.role("listitem", { name: "Step 2, Post summary" })).toExist()
+			yield* page
+				.expect(Locator.text("Post summary takes what it gives", { exact: false }))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("offers the ready drafts only while the draft is untouched", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.expect(HtmlLocator.role("group", { name: "Start from" })).toExist()
+			yield* page.type(HtmlLocator.label("What its bot is asked"), "Mine.")
+			// what they wrote is never put over by one picked
+			yield* page.expect(HtmlLocator.role("group", { name: "Start from" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.label("What its bot is asked")).toHaveValue("Mine.")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("names each of a person's bots apart under Runs as", async () => {
