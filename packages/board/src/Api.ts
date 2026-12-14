@@ -1097,6 +1097,31 @@ export class ChannelCreate extends Rpc.make("ChannelCreate", {
 	error: Refused,
 }) {}
 
+/**
+ * Makes a private channel: only its members read it, the caller the first of them. A person's
+ * alone. Its own RPC, not a flag on ChannelCreate: a server from before would drop the flag and
+ * make the channel open to everyone, where it does not know this one and makes nothing.
+ */
+export class PrivateChannelCreate extends Rpc.make("PrivateChannelCreate", {
+	payload: { channel: NewChannel, key: Key },
+	success: Channel,
+	error: Refused,
+}) {}
+
+/** Adds a person in the workspace to a private channel the caller is in. A person's alone. */
+export class ChannelMemberAdd extends Rpc.make("ChannelMemberAdd", {
+	payload: { id: Id, person: Schema.String },
+	success: Channel,
+	error: Refused,
+}) {}
+
+/** The caller leaves a private channel: they read nothing of it from now on. A person's alone. */
+export class ChannelLeave extends Rpc.make("ChannelLeave", {
+	payload: { id: Id },
+	success: Schema.Void,
+	error: Refused,
+}) {}
+
 /** The workspace's labels by name; archived ones too when asked. */
 export class Labels extends Rpc.make("Labels", {
 	payload: { archived: Schema.optional(Schema.Boolean) },
@@ -1977,6 +2002,9 @@ export const Api = RpcGroup.make(
 	ProjectThreads,
 	ChannelGet,
 	ChannelCreate,
+	PrivateChannelCreate,
+	ChannelMemberAdd,
+	ChannelLeave,
 	DirectStart,
 	ChannelEdit,
 	Labels,

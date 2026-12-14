@@ -52,6 +52,7 @@ describe("channels", () => {
 			listener: null,
 			bridged: null,
 			direct: false,
+			private: false,
 			members: [],
 			createdBy: ADA,
 			archived: false,
@@ -238,7 +239,7 @@ describe("channels", () => {
 		refused("PeopleOnly", () => made.channels.edit("c1", "project", null, "p1", claude, "y"))
 		assert.strictEqual(made.channels.edit("c1", "project", null, "p1", bob(11), "k1").project, "p1")
 		assert.deepStrictEqual(
-			made.channels.of("p1").map((each) => each.id),
+			made.channels.of("p1", ADA).map((each) => each.id),
 			["c1"],
 		)
 		// a line of history, and undone like any
@@ -247,7 +248,7 @@ describe("channels", () => {
 		assert.strictEqual(made.channels.get("c1")?.project, "p1")
 		made.projects.purge("p1", ada(13), "gone")
 		assert.strictEqual(made.channels.get("c1")?.project, null)
-		assert.deepStrictEqual(made.channels.of("p1"), [])
+		assert.deepStrictEqual(made.channels.of("p1", ADA), [])
 	})
 
 	it("counts what is new to each person, until they have seen it", () => {

@@ -368,6 +368,14 @@ describe("an answer from the version before", () => {
 		})
 	})
 
+	it("reads a channel from before channels could be private as not private, listed or got", () => {
+		for (const { private: held } of [Channel.fields, ChannelListed.fields]) {
+			assert.deepStrictEqual(Schema.decodeSync(Schema.Struct({ private: held }))({}), {
+				private: false,
+			})
+		}
+	})
+
 	it("reads a doc at the door from before a whiteboard's shapes were read there", () => {
 		const { shapes, moreShapes } = DocInFull.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ shapes, moreShapes }))

@@ -62,7 +62,8 @@ export const makeBotMentions = (sql: Sql) => {
 			if (bot === actor.by) {
 				continue
 			}
-			// a bot hears only what it may read: never what is said in a direct conversation
+			// a bot hears only what it may read: never what is said in a direct conversation or a
+			// private channel
 			sql.run(
 				`INSERT INTO bot_mentions (bot, message, at)
 				SELECT bots.id, messages.id, ? FROM bots JOIN messages ON messages.id = ?

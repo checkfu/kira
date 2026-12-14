@@ -60,11 +60,16 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 	const channelsFor = (call: DoorCall) =>
 		board.channels.list(board.readerOf(call.actor)).filter((channel) => !channel.direct)
 	/**
-	 * The live channel an agent names, with or without its "#", any case. A name that finds none
-	 * is answered with the channels the caller can name, ten at most, so it need not guess again.
+	 * The live channel an agent names, with or without its "#", any case, if its reader reads it:
+	 * a private channel is nothing to anyone not in it. A name that finds none is answered with the
+	 * channels the caller can name, ten at most, so it need not guess again.
 	 */
 	const findChannel = (name: string, call: DoorCall) => {
-		const found = board.channels.named(name)
+		const titled = board.channels.named(name)
+		const found =
+			titled !== undefined && board.channels.mayRead(titled.id, board.readerOf(call.actor))
+				? titled
+				: undefined
 		if (found === undefined) {
 			const there = channelsFor(call).map((channel) => `# ${channel.title}`)
 			const named =
