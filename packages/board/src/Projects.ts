@@ -300,16 +300,26 @@ export const makeProjects = (sql: Sql, records: Records) => {
 					if (field === "archived" && to === false) {
 						nameIsFree(existing(id).title, id)
 					}
-					records.edit("project", id, field, was, to, actor, key)
-					// A project never ends before it starts: moving one day past the other takes the other along.
-					const { start, target } = existing(id)
-					if (start !== null && target !== null && start > target) {
-						if (field === "start") {
-							records.edit("project", id, "target", target, start, actor, `${key}:target`)
-						} else if (field === "target") {
-							records.edit("project", id, "start", start, target, actor, `${key}:start`)
-						}
+					// A project never ends before it starts: moving one day past the other takes the other
+					// along. The other moves first, so the dates hold at every line of history: the undo
+					// key puts back one line a press, and the picked date is the one it meets first.
+					const before = existing(id)
+					if (
+						field === "start" &&
+						typeof to === "number" &&
+						before.target !== null &&
+						to > before.target
+					) {
+						records.edit("project", id, "target", before.target, to, actor, `${key}:target`)
+					} else if (
+						field === "target" &&
+						typeof to === "number" &&
+						before.start !== null &&
+						before.start > to
+					) {
+						records.edit("project", id, "start", before.start, to, actor, `${key}:start`)
 					}
+					records.edit("project", id, field, was, to, actor, key)
 					return id
 				}),
 			),

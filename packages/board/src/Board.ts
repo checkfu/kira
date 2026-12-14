@@ -70,7 +70,7 @@ import { makeProjects, projectType, repoName } from "./Projects.ts"
 import { makeDesigns } from "./Designs.ts"
 import { makeWhiteboards } from "./Whiteboards.ts"
 import { docType, makeDocs } from "./Docs.ts"
-import { makeRecords } from "./Records.ts"
+import { makeRecords, postedWith } from "./Records.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import type { RefusalTag } from "./Refused.ts"
 import { migrate, rows } from "./Sql.ts"
@@ -876,7 +876,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			sql.atomically(() => {
 				const posted = messages.post(message, actor, key)
 				for (const [index, file] of (message.files ?? []).entries()) {
-					files.attach(file, "message", posted.id, actor, `${key}:file:${index}`)
+					files.attach(file, "message", posted.id, actor, `${key}${postedWith}${index}`)
 				}
 				return posted
 			}),
