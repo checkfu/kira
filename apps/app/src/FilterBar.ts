@@ -44,7 +44,7 @@ export const Chosen = Schema.Struct({
 	assignee: Schema.Array(Schema.String),
 	delegate: Schema.Array(Schema.String),
 	project: Schema.Array(Schema.String),
-	/** "shown" to list archived issues too */
+	/** what the list does with archived issues: read with `archivedChoice` */
 	archived: Schema.Array(Schema.String),
 	parent: Schema.Array(Schema.String),
 	/** "yes" for issues holding words from outside, "no" for those holding none */
@@ -64,6 +64,42 @@ export const nothingChosen: Chosen = {
 	outside: [],
 	labels: [],
 }
+
+/** What a list does with archived issues: one choice of three, hiding them unless asked. */
+export const ArchivedChoice = Schema.Literals(["hide", "show", "only"])
+export type ArchivedChoice = typeof ArchivedChoice.Type
+
+/**
+ * Each archived choice's words, and what the filter holds for it: nothing for the list's own
+ * (hide). "shown" is the word saved views and addresses have held for "show" since before "only".
+ */
+const ARCHIVED: Readonly<
+	Record<ArchivedChoice, { readonly label: string; readonly picks: ReadonlyArray<string> }>
+> = {
+	hide: { label: "Hide archived", picks: [] },
+	show: { label: "Show archived", picks: ["shown"] },
+	only: { label: "Only archived", picks: ["only"] },
+}
+
+/** The archived choice the filter's values hold; anything else (none, ":none", unknown) is hide. */
+export const archivedChoice = (picks: ReadonlyArray<string>): ArchivedChoice =>
+	ArchivedChoice.literals.find((choice) => ARCHIVED[choice].picks[0] === picks[0]) ?? "hide"
+
+/** What the filter holds for an archived choice. */
+export const archivedPicks = (choice: ArchivedChoice): ReadonlyArray<string> =>
+	ARCHIVED[choice].picks
+
+const decodeArchived = Schema.decodeUnknownOption(ArchivedChoice)
+
+/**
+ * What a list keeps of the board's answer for the filter's archived values: with "Only archived",
+ * the archived issues alone. The board reads archived ones too or none, so "only" narrows here.
+ */
+export const keptBy = <I extends { readonly archived: boolean }>(
+	archived: ReadonlyArray<string>,
+	issues: ReadonlyArray<I>,
+): ReadonlyArray<I> =>
+	archivedChoice(archived) === "only" ? issues.filter((issue) => issue.archived) : issues
 
 /** Whether the filter narrows the list at all: any field holds a value. */
 export const anyChosen = (chosen: Chosen): boolean =>
@@ -98,6 +134,14 @@ export const picked = (menu: FilterMenu, chosen: Chosen, value: string): Picked 
 			: { menu, chosen }
 	}
 	const field = menu.step
+	if (field === "archived") {
+		const choice = decodeArchived(value)
+		return {
+			menu: null,
+			chosen:
+				choice._tag === "Some" ? { ...chosen, archived: archivedPicks(choice.value) } : chosen,
+		}
+	}
 	if (MANY.has(field)) {
 		const now = chosen[field]
 		return {
@@ -133,7 +177,8 @@ export const filterOf = (chosen: Chosen) => {
 		...(chosen.assignee.length > 0 ? { assignee: one(chosen.assignee) ?? null } : {}),
 		...(chosen.delegate.length > 0 ? { delegate: one(chosen.delegate) ?? null } : {}),
 		...(chosen.project.length > 0 ? { project: one(chosen.project) ?? null } : {}),
-		...(one(chosen.archived) === "shown" ? { archived: true } : {}),
+		// the board answers archived ones too or not at all: "only" is narrowed by the list (`keptBy`)
+		...(archivedChoice(chosen.archived) === "hide" ? {} : { archived: true }),
 		...(chosen.parent.length > 0 ? { parent: one(chosen.parent) ?? null } : {}),
 		...(chosen.outside[0] === "yes" || chosen.outside[0] === "no"
 			? { outside: chosen.outside[0] === "yes" }
@@ -225,7 +270,8 @@ const CHIP_SAYS: Readonly<Record<FilterField, string>> = {
 	assignee: "Assignee is",
 	delegate: "Handed to",
 	project: "Project is",
-	archived: "Archived is",
+	// the chip is the choice's own words: "Only archived"
+	archived: "",
 	parent: "Sub-issue of",
 	outside: "Written by a connected app:",
 	labels: "Labels is",
@@ -243,13 +289,16 @@ const outsideField: Property = {
 	],
 }
 
-/** Archived issues are left out unless the filter shows them too. */
+/** Archived issues are hidden unless the filter shows them too, or them alone. */
 const archivedField: Property = {
 	key: "archived",
 	label: "Archived",
 	kind: "select",
-	empty: "Left out",
-	options: [{ value: "shown", label: "Shown too" }],
+	required: true,
+	options: ArchivedChoice.literals.map((choice) => ({
+		value: choice,
+		label: ARCHIVED[choice].label,
+	})),
 }
 
 export const FilterBar = <M>(
@@ -321,7 +370,10 @@ export const FilterBar = <M>(
 									]),
 							...choiceItems({ ...picking, required: true }, null, NONE).map((item) => ({
 								...item,
-								checked: chosen[menu.step === "fields" ? "status" : menu.step].includes(item.value),
+								checked:
+									menu.step === "archived"
+										? archivedChoice(chosen.archived) === item.value
+										: chosen[menu.step === "fields" ? "status" : menu.step].includes(item.value),
 							})),
 						]
 	const triggerId = h.id("filter")
@@ -360,8 +412,10 @@ export const FilterBar = <M>(
 							.key(key)
 							.attrs(sx(styles.chip))
 							.children(
-								h.span.attrs(sx(styles.field)).children(CHIP_SAYS[key]),
-								chosen[key].map((value) => labelOf(key, value)).join(", "),
+								CHIP_SAYS[key] !== "" && h.span.attrs(sx(styles.field)).children(CHIP_SAYS[key]),
+								key === "archived"
+									? ARCHIVED[archivedChoice(chosen.archived)].label
+									: chosen[key].map((value) => labelOf(key, value)).join(", "),
 								h.button
 									.attrs({
 										type: "button",

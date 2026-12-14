@@ -24,6 +24,7 @@ import {
 	FilterField,
 	FilterMenu,
 	filterOf,
+	keptBy,
 	nothingChosen,
 	picked,
 } from "./FilterBar.ts"
@@ -400,7 +401,7 @@ const IssuesPageShown = Html.component({
 	],
 	update: ($, message) => {
 		const inProject = projectOf($.props.project)
-		const loaded = () => loadedIssues($.queries.issues)
+		const loaded = () => keptBy($.model.chosen.archived, loadedIssues($.queries.issues))
 		const people = () => peopleOf($.queries.people)
 		const me = () => (AsyncResult.isSuccess($.queries.me) ? $.queries.me.value : undefined)
 		const selectedIssues = (items: ReadonlyArray<string>) =>
@@ -662,7 +663,8 @@ const IssuesPageShown = Html.component({
 							? IssuesPageMessage.ChoseGrouping({ value })
 							: IssuesPageMessage.ChoseOrdering({ value }),
 			})
-		const issues = loadedIssues(h.queries.issues)
+		// "Only archived" is narrowed here: the board answers archived ones too, or none
+		const issues = keptBy(model.chosen.archived, loadedIssues(h.queries.issues))
 		const empty = emptyOf(h.props.list, inProject, model.chosen)
 		return Page(
 			h,

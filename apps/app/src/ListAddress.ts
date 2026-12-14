@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { Status } from "@kira/board/Issues"
-import { Chosen, FilterField } from "./FilterBar.ts"
+import { archivedChoice, archivedPicks, Chosen, FilterField } from "./FilterBar.ts"
 import { LABELS_ON_AN_ISSUE as LABELS_A_FILTER } from "@kira/board/Labels"
 import type { ListSearch } from "./routes.ts"
 
@@ -66,9 +66,7 @@ export const chosenOf = (search: ListSearch): Chosen =>
 		assignee: oneOf(search.assignee),
 		delegate: oneOf(search.delegate),
 		project: oneOf(search.project),
-		archived: valuesOf(search.archived)
-			.filter((value) => value === "shown")
-			.slice(0, 1),
+		archived: archivedPicks(archivedChoice(valuesOf(search.archived))),
 		parent: oneOf(search.parent),
 		outside: valuesOf(search.outside)
 			.filter((value) => value === "yes" || value === "no")
