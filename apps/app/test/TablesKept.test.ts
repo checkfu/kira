@@ -1,7 +1,6 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -15,6 +14,7 @@ import {
 } from "../src/TablePage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -38,9 +38,9 @@ const TheTable = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () => TablePage(h, { key: "page", props: { id: "t1", layout: null } }),
+						// the app's toasts, drawn, so what they say can be read
+						Toaster(h, {
+							children: TablePage(h, { key: "page", props: { id: "t1", layout: null } }),
 						}),
 				}),
 		}),
@@ -130,6 +130,45 @@ describe("a cell whose save fails", () => {
 			yield* page.expect(editor).toHaveAttribute("aria-invalid", "true")
 			// and why is said
 			yield* page.expect(Locator.text(TOO_LONG)).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("an open cell editor holding words not saved", () => {
+	it("says under it why, when the cell's own check refuses them", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("gridcell", { name: /^3$/u }))
+			yield* page.press("Enter")
+			const editor = HtmlLocator.role("textbox", { name: /Size/u })
+			yield* page.type(editor, "12.5Kept words 77")
+			yield* page.submit(editor)
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
+			yield* page.expect(editor).toHaveValue("12.5Kept words 77")
+			// said where the person is looking, as an alert, and tied to the editor
+			yield* page.expect(HtmlLocator.role("alert")).toHaveText(/Size takes a number\./u)
+			yield* page.expect(editor).toHaveAttribute("aria-invalid", "true")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says under it why, when the words were refused and put back", async () => {
+		const words = `${"word ".repeat(2000)}and more`
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("gridcell", { name: /^Short$/u }))
+			yield* page.press("Enter")
+			const editor = HtmlLocator.role("textbox", { name: /Notes/u })
+			yield* page.type(editor, words)
+			yield* page.submit(editor)
+			yield* TestHost.settle
+			yield* page.expect(editor).toHaveValue(words)
+			yield* page.expect(HtmlLocator.role("alert")).toHaveText(TOO_LONG)
+			// the toast says where the words are, not that the old value is back
+			yield* page.expect(Locator.text("Your words are still in the cell")).toExist()
+			yield* page.expect(Locator.text("The old value is back.")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

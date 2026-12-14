@@ -91,16 +91,28 @@ export const shortcutTargets = (focused: string, selected: ReadonlyArray<string>
 
 export { recordName }
 
+/** Where a refused edit's value is now: the old one is back, or the words are still in the cell's editor. */
+export type Left = "OldBack" | "InEditor"
+
+const LEFT: Record<Left, string> = {
+	OldBack: "The old value is back.",
+	InEditor: "Your words are still in the cell, not saved: press Enter to send them again.",
+}
+
+/** No refused edit's words are in an editor: every refusal puts the old value back. */
+export const NONE_IN_EDITOR: ReadonlySet<string> = new Set()
+
 /** The toast for one refused edit. Its id is the request, so it's posted once however often it's asked. */
 export const refusalToast = (
 	request: string,
 	item: Item | undefined,
 	field: Property | undefined,
 	reason: string,
+	left: Left,
 ): ToastInput => ({
 	id: `refused:${request}`,
 	title: `Couldn't change ${field?.label ?? "the field"}`,
-	description: `${recordName(item)}: ${reason} The old value is back.`,
+	description: `${recordName(item)}: ${reason} ${LEFT[left]}`,
 	variant: "danger",
 })
 
@@ -132,6 +144,8 @@ export const refusalToasts = (
 	items: ReadonlyArray<Item>,
 	fields: ReadonlyArray<Property>,
 	outcomes: ReadonlyArray<Outcome> | undefined,
+	/** the requests whose words went back in their cell's editor */
+	inEditor: ReadonlySet<string>,
 ) =>
 	refusals(pending, items, outcomes)
 		.filter((r) => requests.includes(r.request))
@@ -142,6 +156,7 @@ export const refusalToasts = (
 					items.find((i) => i.id === r.item),
 					fields.find((f) => f.key === r.key),
 					r.message,
+					inEditor.has(r.request) ? "InEditor" : "OldBack",
 				),
 			),
 		)

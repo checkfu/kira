@@ -31,7 +31,7 @@ import {
 	ValueView,
 } from "./Property.ts"
 import { CellHint, cellHintHost, cellHintId } from "./CellHint.ts"
-import { recordName, RefusalToasts, refusalToasts, untoasted } from "./RecordKeys.ts"
+import { NONE_IN_EDITOR, recordName, RefusalToasts, refusalToasts, untoasted } from "./RecordKeys.ts"
 import { makeRequestNonce } from "./RequestNonce.ts"
 import { pageKeys } from "./PageKeys.ts"
 import { only } from "./Emit.ts"
@@ -631,7 +631,7 @@ export const Detail = /* @__PURE__ */ Html.component({
 				const base = $.evolve({
 					toasted: [...model.toasted, ...requests.filter((r) => !model.toasted.includes(r))].slice(-50),
 				})
-				const [first, ...rest] = refusalToasts(requests, model.pending, [props.record], props.fields, props.outcomes)
+				const [first, ...rest] = refusalToasts(requests, model.pending, [props.record], props.fields, props.outcomes, NONE_IN_EDITOR)
 				if (first === undefined) return base
 				let step = base.send(ToastProvider, first)
 				for (const toast of rest) step = step.send(ToastProvider, toast)
