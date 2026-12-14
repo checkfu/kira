@@ -1438,7 +1438,7 @@ export const AutomationPage = Html.component({
 										edit: (edit) => AutomationPageMessage.EditedForm({ edit }),
 									}),
 									h.div.attrs(sx(styles.actions)).children(
-										Button(h, { size: "sm" })
+										Button(h, { size: "sm", tone: "primary" })
 											.attrs({ disabled: busy || outrun ? "" : undefined })
 											.on("click", AutomationPageMessage.ClickedSave())
 											.children("Save draft"),
@@ -1466,7 +1466,7 @@ export const AutomationPage = Html.component({
 											AutomationPageMessage.TypedDefinition({ text: value }),
 										),
 									h.div.attrs(sx(styles.actions)).children(
-										Button(h, { size: "sm" })
+										Button(h, { size: "sm", tone: "primary" })
 											.attrs({ disabled: busy || outrun ? "" : undefined })
 											.on("click", AutomationPageMessage.ClickedSave())
 											.children("Save draft"),

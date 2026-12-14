@@ -28,7 +28,7 @@ import { CopyText } from "./Clipboard.ts"
 import { StarButton } from "./Stars.ts"
 import { recordMore } from "./RecordMore.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, corner } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 import type { ActivityLine, Actor, DetailedIssue, IssueChange, Person } from "./Issue.ts"
 import { Day, dueStanding, issueKey } from "./Issue.ts"
@@ -204,7 +204,8 @@ const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", minHeight: 0, height: "100%", outline: "none" },
 	// only hears the keys pressed inside the page: it draws nothing of its own
 	within: { display: "contents" },
-	// an issue in Triage: what it can become, on one line above its title
+	// an issue in Triage: what it can become, on one line above its title. SEEN across the apps:
+	// a card is outlined, not filled
 	triage: {
 		display: "flex",
 		flexWrap: "wrap",
@@ -213,11 +214,10 @@ const styles = stylex.create({
 		paddingBlock: 8,
 		paddingInline: 12,
 		marginBlockEnd: 12,
-		borderRadius: 8,
+		borderRadius: corner.card,
 		borderWidth: 1,
 		borderStyle: "solid",
 		borderColor: color.line,
-		backgroundColor: color.raised,
 	},
 	// on a narrow screen it heads its own line and the moves share the next
 	triageSays: {
