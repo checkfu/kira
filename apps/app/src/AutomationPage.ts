@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
-import { AskedSaid, BUSY, ended, IDLE, withoutFailure } from "./Asked.ts"
+import { AskedSaid, BUSY, ended, IDLE, isBusy, withoutFailure } from "./Asked.ts"
 import type {
 	AutomationVersion,
 	Cause,
@@ -18,16 +18,18 @@ import { Html } from "effect/ui/html"
 import { hostNotice, stateOf } from "./AutomationsPage.ts"
 import { RunSteps } from "./RunSteps.ts"
 import { Builder } from "./AutomationBuilder.ts"
+import type { Draft } from "./AutomationForm.ts"
 import {
+	Building,
 	definitionOf,
 	edited,
 	Form,
 	FormEdit,
 	formOf,
-	NOT_A_DEFINITION,
-	readDefinition,
+	savedOf,
 	STARTER,
-	unwrittenWords,
+	turned,
+	Writing,
 } from "./AutomationForm.ts"
 import { PlainWordsDraft } from "./PlainWordsDraft.ts"
 import { filledIn, stepsInOrder } from "./AutomationSteps.ts"
@@ -338,6 +340,9 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	Saved: { error: Schema.NullOr(Schema.String) },
 })
 
+/** No draft is being written. */
+const CLOSED = { _tag: "Closed" as const }
+
 /** What a try is, beside the button that starts one. */
 const TRY_SENDS = "A try sends nothing outside Kira."
 const TRY_THINKS =
@@ -392,10 +397,8 @@ export const AutomationPage = Html.component({
 		asked: AskedSaid,
 		/** the policies picked here, over each step's starting one */
 		picked: Schema.Record(Schema.String, Policy),
-		/** the definition being written, as text; null when not editing as text */
-		editing: Schema.NullOr(Schema.String),
-		/** the definition being written, as a form; null when not editing in the builder */
-		building: Schema.NullOr(Form),
+		/** the draft being written, one way at a time: in the builder or as text; Closed when none is */
+		draft: Schema.Union([Schema.TaggedStruct("Closed", {}), Building, Writing]),
 		/** a webhook address just made, shown this once */
 		address: Schema.NullOr(Schema.String),
 		/** the run whose steps are shown, if one's are */
@@ -418,8 +421,7 @@ export const AutomationPage = Html.component({
 	init: () => ({
 		asked: IDLE,
 		picked: {},
-		editing: null,
-		building: null,
+		draft: CLOSED,
 		address: null,
 		steps: null,
 	}),
@@ -430,6 +432,17 @@ export const AutomationPage = Html.component({
 				onSuccess: () => onDone(null),
 				onFailure: (failure: typeof Failure.Type) => onDone(failureText(failure)),
 			})
+		/** Turns the draft to the other way of writing it, when it is written this way. */
+		const turn = (from: Draft["_tag"]) => {
+			const now = $.model.draft
+			if (now._tag !== from) {
+				return $.model
+			}
+			const other = turned(now)
+			return "draft" in other
+				? $.evolve({ draft: other.draft, asked: withoutFailure($.model.asked) })
+				: $.evolve({ asked: { _tag: "Failed", text: other.refused } })
+		}
 		return AutomationPageMessage.match(message, {
 			PickedPolicy: ({ step, policy }) =>
 				$.evolve({ picked: { ...$.model.picked, [step]: policy } }),
@@ -548,89 +561,41 @@ export const AutomationPage = Html.component({
 						),
 			MadeHook: ({ address }) => $.evolve({ address, asked: IDLE }),
 			OpenedEditor: ({ text }) =>
-				$.evolve({ editing: text, building: null, asked: withoutFailure($.model.asked) }),
-			TypedDefinition: ({ text }) => $.evolve({ editing: text }),
+				$.evolve({ draft: { _tag: "Writing", text }, asked: withoutFailure($.model.asked) }),
+			TypedDefinition: ({ text }) =>
+				$.model.draft._tag === "Writing" ? $.evolve({ draft: { _tag: "Writing", text } }) : $.model,
 			OpenedBuilder: ({ form }) =>
-				$.evolve({ building: form, editing: null, asked: withoutFailure($.model.asked) }),
+				$.evolve({ draft: { _tag: "Building", form }, asked: withoutFailure($.model.asked) }),
 			EditedForm: ({ edit }) =>
-				$.model.building === null
-					? $.model
-					: $.evolve({
-							building: edited($.model.building, edit),
-							asked: withoutFailure($.model.asked),
-						}),
-			ClickedAsText: () => {
-				if ($.model.building === null) {
-					return $.model
-				}
-				const written = definitionOf($.model.building)
-				return "definition" in written
+				$.model.draft._tag === "Building"
 					? $.evolve({
-							editing: JSON.stringify(written.definition, null, 2),
-							building: null,
+							draft: { _tag: "Building", form: edited($.model.draft.form, edit) },
 							asked: withoutFailure($.model.asked),
 						})
-					: $.evolve({ asked: { _tag: "Failed", text: unwrittenWords(written) } })
-			},
-			ClickedAsForm: () => {
-				if ($.model.editing === null) {
-					return $.model
-				}
-				const read = readDefinition($.model.editing)
-				if (Option.isNone(read)) {
-					return $.evolve({ asked: { _tag: "Failed", text: NOT_A_DEFINITION } })
-				}
-				const shown = formOf(read.value)
-				return "form" in shown
-					? $.evolve({ building: shown.form, editing: null, asked: withoutFailure($.model.asked) })
-					: $.evolve({
-							asked: { _tag: "Failed", text: `The builder can't show this one. ${shown.why}` },
-						})
-			},
-			ClosedEditor: () =>
-				$.evolve({ editing: null, building: null, asked: withoutFailure($.model.asked) }),
+					: $.model,
+			ClickedAsText: () => turn("Building"),
+			ClickedAsForm: () => turn("Writing"),
+			ClosedEditor: () => $.evolve({ draft: CLOSED, asked: withoutFailure($.model.asked) }),
 			ClickedSave: () => {
-				if (detail === undefined || ($.model.editing === null && $.model.building === null)) {
+				if (detail === undefined || $.model.draft._tag === "Closed" || isBusy($.model.asked)) {
 					return $.model
 				}
-				if ($.model.building !== null) {
-					const written = definitionOf($.model.building)
-					if (!("definition" in written)) {
-						return $.evolve({ asked: { _tag: "Failed", text: unwrittenWords(written) } })
-					}
-					return $.model.asked._tag === "Busy"
-						? $.model
-						: $.evolve({ asked: BUSY }).run(
-								SaveAutomationDraft.make({
-									id: detail.automation.id,
-									was: detail.automation.latest,
-									definition: written.definition,
-								}).pipe(finished((error) => AutomationPageMessage.Saved({ error }))),
-							)
-				}
-				const read = readDefinition($.model.editing ?? "")
-				if (Option.isNone(read)) {
-					return $.model.asked._tag === "Busy"
-						? $.model
-						: $.evolve({
-								asked: {
-									_tag: "Failed",
-									text: NOT_A_DEFINITION,
-								},
-							})
+				const saved = savedOf($.model.draft)
+				if ("refused" in saved) {
+					return $.evolve({ asked: { _tag: "Failed", text: saved.refused } })
 				}
 				return $.evolve({ asked: BUSY }).run(
 					SaveAutomationDraft.make({
 						id: detail.automation.id,
 						was: detail.automation.latest,
-						definition: read.value,
+						definition: saved.definition,
 					}).pipe(finished((error) => AutomationPageMessage.Saved({ error }))),
 				)
 			},
 			Done: ({ error }) => $.evolve({ asked: ended(error) }),
 			Saved: ({ error }) =>
 				error === null
-					? $.evolve({ asked: IDLE, editing: null, building: null, picked: {} })
+					? $.evolve({ asked: IDLE, draft: CLOSED, picked: {} })
 					: $.evolve({ asked: ended(error) }),
 		})
 	},
@@ -676,8 +641,11 @@ export const AutomationPage = Html.component({
 		)
 		const firstBot = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])[0]?.id ?? ""
 		const opened = opening(latest === undefined ? STARTER(firstBot) : latest.definition)
+		const { draft: written } = model
 		const unwritten =
-			model.building !== null && model.asked._tag === "Failed" ? definitionOf(model.building) : null
+			written._tag === "Building" && model.asked._tag === "Failed"
+				? definitionOf(written.form)
+				: null
 		// the version shown may be turned on: none of its problems, and not on already
 		const turnable =
 			latest !== undefined &&
@@ -745,13 +713,12 @@ export const AutomationPage = Html.component({
 				model.asked._tag === "Failed" &&
 					InlineNotice(h, { tone: "danger", text: model.asked.text }),
 				model.asked._tag === "Said" && InlineNotice(h, { tone: "info", text: model.asked.text }),
-				model.editing === null &&
-					model.building === null &&
+				written._tag === "Closed" &&
 					PlainWordsDraft(h, {
 						key: "plain-words",
 						props: { id: automation.id, title: automation.title, was: latest?.number ?? 0 },
 					}),
-				model.building !== null
+				written._tag === "Building"
 					? h.section
 							.attrs({ "aria-labelledby": "automation-builder", ...sx(styles.section) })
 							.children(
@@ -761,7 +728,7 @@ export const AutomationPage = Html.component({
 										latest === undefined ? "First draft" : `Draft from version ${latest.number}`,
 									),
 								Builder(h, {
-									form: model.building,
+									form: written.form,
 									labels,
 									bots: Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).map(
 										(bot) => ({
@@ -785,7 +752,7 @@ export const AutomationPage = Html.component({
 										.children("Cancel"),
 								),
 							)
-					: model.editing !== null
+					: written._tag === "Writing"
 						? h.section.attrs(sx(styles.section)).children(
 								h.label
 									.attrs({ for: "automation-definition", ...sx(styles.heading) })
@@ -798,7 +765,7 @@ export const AutomationPage = Html.component({
 										spellcheck: "false",
 										...sx(styles.editor),
 									})
-									.value(model.editing)
+									.value(written.text)
 									.on("input", ({ value }) =>
 										AutomationPageMessage.TypedDefinition({ text: value }),
 									),

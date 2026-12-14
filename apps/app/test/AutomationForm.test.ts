@@ -6,7 +6,9 @@ import {
 	edited,
 	formOf,
 	nameWords,
+	savedOf,
 	startedFields,
+	turned,
 	usersOf,
 } from "../src/AutomationForm.ts"
 
@@ -372,6 +374,24 @@ describe("filling in the form", () => {
 			{ text: "{{trigger.body}}", words: "What the webhook was sent" },
 		])
 		assert.deepStrictEqual(startedFields({ ...event, kind: "manual" }), [])
+	})
+
+	it("writes a draft one way at a time, and turns it to the other with nothing lost", () => {
+		const building = { _tag: "Building" as const, form: start }
+		const asText = turned(building)
+		assert.isTrue("draft" in asText && asText.draft._tag === "Writing")
+		const back = "draft" in asText ? turned(asText.draft) : asText
+		assert.deepStrictEqual(back, { draft: building })
+		assert.deepStrictEqual(savedOf(building), { definition: definitionFrom(start) })
+		// what can't be saved can't be turned either, and says why in the same words
+		const empty = { _tag: "Building" as const, form: { ...start, steps: [] } }
+		assert.deepStrictEqual(savedOf(empty), {
+			refused: "Add a step: an automation does at least one thing.",
+		})
+		assert.deepStrictEqual(turned(empty), savedOf(empty))
+		const notOne = { _tag: "Writing" as const, text: "{ not json" }
+		assert.isTrue("refused" in savedOf(notOne))
+		assert.deepStrictEqual(turned(notOne), savedOf(notOne))
 	})
 
 	it("takes a budget in dollars, with or without its sign, as cents", () => {

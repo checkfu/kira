@@ -706,3 +706,44 @@ export const startedFields = (
 			return []
 	}
 }
+
+/**
+ * A draft being written, one way at a time: in the builder, or as text. Never both: what the
+ * other way would show is made from this one when its person turns to it.
+ */
+export const Building = Schema.TaggedStruct("Building", { form: Form })
+export const Writing = Schema.TaggedStruct("Writing", { text: Schema.String })
+export const Draft = Schema.Union([Building, Writing])
+export type Draft = typeof Draft.Type
+
+/** What could not be done with a draft, in words for its person. */
+export interface Refused {
+	readonly refused: string
+}
+
+/** What a draft would save, or why it can't be saved. */
+export const savedOf = (draft: Draft): { readonly definition: Definition } | Refused => {
+	if (draft._tag === "Building") {
+		const written = definitionOf(draft.form)
+		return "definition" in written ? written : { refused: unwrittenWords(written) }
+	}
+	return Option.match(readDefinition(draft.text), {
+		onNone: () => ({ refused: NOT_A_DEFINITION }),
+		onSome: (definition) => ({ definition }),
+	})
+}
+
+/** The same draft written the other way, or why it can't be. */
+export const turned = (draft: Draft): { readonly draft: Draft } | Refused => {
+	const saved = savedOf(draft)
+	if ("refused" in saved) {
+		return saved
+	}
+	if (draft._tag === "Building") {
+		return { draft: { _tag: "Writing", text: JSON.stringify(saved.definition, null, 2) } }
+	}
+	const shown = formOf(saved.definition)
+	return "form" in shown
+		? { draft: { _tag: "Building", form: shown.form } }
+		: { refused: `The builder can't show this one. ${shown.why}` }
+}
