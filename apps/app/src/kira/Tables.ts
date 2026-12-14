@@ -119,7 +119,23 @@ export class CreateTable extends Command.Service<CreateTable>()("kira/CreateTabl
 }
 
 /** The name a table is made with, before its person names it. */
-export const UNTITLED_TABLE = "Untitled table"
+export { UNTITLED_TABLE } from "@kira/board/DataTables"
+
+/** Removes a table its maker opened and left as made; the board keeps one anything was done with. */
+export class DiscardTable extends Command.Service<DiscardTable>()("kira/DiscardTable", {
+	args: { id: Id },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: () => [TablesOf],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id }) =>
+					UiRpc.wrap(keyed((key) => client.TableDiscard({ id, key }))),
+		),
+	)
+}
 
 /** Renames a table. */
 export class RenameTable extends Command.Service<RenameTable>()("kira/RenameTable", {
@@ -253,6 +269,7 @@ export const TablesData = pipe(
 	and(refreshed(RowOf)),
 	and(held(CreateTable)),
 	and(held(RenameTable)),
+	and(held(DiscardTable)),
 	and(held(AddField)),
 	and(held(EditField)),
 	and(held(AddRow)),

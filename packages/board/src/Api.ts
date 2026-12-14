@@ -1566,6 +1566,12 @@ export class TableEdit extends Rpc.make("TableEdit", {
 	error: Refused,
 }) {}
 
+/** Removes a table its maker opened and left as made; Changed when anything was done with it. */
+export class TableDiscard extends Rpc.make("TableDiscard", {
+	payload: { id: Id, key: Key },
+	error: Refused,
+}) {}
+
 /** Adds a field to a table: its id is new to the table, and its kind never changes. */
 export class FieldAdd extends Rpc.make("FieldAdd", {
 	payload: { table: Id, field: NewField, key: Key },
@@ -1932,6 +1938,7 @@ export const Api = RpcGroup.make(
 	WhiteboardChanged,
 	DocPurge,
 	DocDiscard,
+	TableDiscard,
 	IssuePurge,
 	Channels,
 	ProjectThreads,

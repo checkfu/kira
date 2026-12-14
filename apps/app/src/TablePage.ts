@@ -1,14 +1,17 @@
-import { Command, Head, Router, UiSchema } from "effect/ui"
+import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { CellValue, Choice, DataRow, DataTable, TableField } from "@kira/board/DataTables"
 import {
 	AddField,
 	AddRow,
+	DiscardTable,
 	EditField,
 	failureText,
+	GetMe,
+	meOf,
 	People,
 	peopleOf,
 	readFailed,
@@ -23,6 +26,7 @@ import {
 } from "./Kira.ts"
 import { isMember } from "./Members.ts"
 import { NotLoaded } from "./NotLoaded.ts"
+import { Presence } from "./PulseLine.ts"
 import { NameFirst, record } from "./RecordPage.ts"
 import { AppRoute, docsHref, rowHref } from "./routes.ts"
 import { RecordBoard } from "./ui/uicontext/components/RecordBoard.ts"
@@ -174,6 +178,11 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
 	Renamed: { reason: Schema.NullOr(Schema.String) },
+	/** who has the table open now, this person among them */
+	Here: { people: Schema.Array(Schema.String) },
+	/** a move away while the table is as it was made: it is removed first */
+	Leaving: { attempt: Router.Attempt },
+	Discarded: { attempt: Router.Attempt },
 	MadeRow: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	AskedField: {},
 	ColumnAction: { key: Schema.String, action: Schema.String },
@@ -213,6 +222,30 @@ const styles = stylex.create({
 	form: { display: "flex", flexDirection: "column", gap: space.md },
 	label: { display: "flex", flexDirection: "column", gap: space.xs, fontSize: font.sm },
 })
+
+/**
+ * What leaving the page may do to a table still as it was made. `alone`: nobody else has had it
+ * open since this page did, so it is removed. `shared`: someone else came, and it is kept for good.
+ * `discarding`: it is being removed, and the move goes on when the board has answered.
+ */
+const Leave = Schema.Literals(["alone", "shared", "discarding"])
+
+/**
+ * A table as it was made: still "Untitled table" with nothing typed for a name, at the top, no
+ * rows, only the field it was made with, and nobody else on it meanwhile. Leaving it removes it.
+ */
+const asMade = (
+	table: DataTable,
+	rows: number,
+	model: { readonly title: string | null; readonly leave: typeof Leave.Type },
+): boolean =>
+	!table.archived &&
+	table.home === null &&
+	table.title === UNTITLED_TABLE &&
+	model.title === null &&
+	model.leave === "alone" &&
+	rows === 0 &&
+	table.fields.length <= 1
 
 /** The field the title column shows: the first live text field. */
 const titleFieldOf = (fields: ReadonlyArray<TableField>) =>
@@ -319,12 +352,15 @@ export const TablePage = Html.component({
 		paste: Paste,
 		/** the name typed and not yet kept by the board; null shows the table's own */
 		title: Schema.NullOr(Schema.String),
+		/** whether leaving may remove the table, should it still be as it was made */
+		leave: Leave,
 	}),
 	message: TablePageMessage,
 	queries: {
 		table: { query: TableOf, args: ({ props }) => ({ id: props.id }) },
 		rows: { query: RowsOf, args: ({ props }) => ({ table: props.id }) },
 		people: { query: People, args: () => ({}) },
+		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
 	init: () => ({
@@ -335,7 +371,27 @@ export const TablePage = Html.component({
 		error: null,
 		paste: SHUT,
 		title: null,
+		leave: "alone",
 	}),
+	subscriptions: ($) => {
+		const table = Option.getOrUndefined(AsyncResult.value($.queries.table))
+		const rows = Option.getOrUndefined(AsyncResult.value($.queries.rows))
+		return [
+			// this page is on the table while it shows it, and hears who else is
+			table !== undefined &&
+				!table.archived &&
+				Subscription.make("here", table.id, () =>
+					Stream.unwrap(
+						Effect.map(Effect.service(Presence), (presence) => presence.on(table.id)),
+					).pipe(Stream.map((people) => TablePageMessage.Here({ people }))),
+				),
+			// a table pressed into being and left as it was is removed on the way out
+			table !== undefined &&
+				rows !== undefined &&
+				asMade(table, rows.items.length, $.model) &&
+				Router.blocked(`table:${table.id}`, (attempt) => TablePageMessage.Leaving({ attempt })),
+		]
+	},
 	update: ($, message) => {
 		const table: DataTable | undefined = Option.getOrUndefined(AsyncResult.value($.queries.table))
 		const settle = (request: string, outcome: Outcome) => [
@@ -585,6 +641,25 @@ export const TablePage = Html.component({
 					title: null,
 					error: reason === null ? $.model.error : `The table's name was not kept: ${reason}`,
 				}),
+			Here: ({ people }) => {
+				const mine = meOf($.queries.me)?.email
+				return $.model.leave === "alone" && people.some((email) => email !== mine)
+					? $.evolve({ leave: "shared" })
+					: $.model
+			},
+			// the board decides: one anything was done with, or someone else's, is kept
+			Leaving: ({ attempt }) =>
+				table === undefined
+					? $.run(Router.Retry.make({ attempt }).pipe(Command.asNoop))
+					: $.evolve({ leave: "discarding" }).run(
+							DiscardTable.make({ id: table.id }).pipe(
+								Command.match({
+									onSuccess: () => TablePageMessage.Discarded({ attempt }),
+									onFailure: () => TablePageMessage.Discarded({ attempt }),
+								}),
+							),
+						),
+			Discarded: ({ attempt }) => $.run(Router.Retry.make({ attempt }).pipe(Command.asNoop)),
 			AskedMore: () =>
 				Option.getOrUndefined(AsyncResult.value($.queries.rows))?.more._tag === "Available"
 					? $.set($.model).loadMore("rows")
