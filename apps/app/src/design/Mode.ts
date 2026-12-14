@@ -34,6 +34,11 @@ export const Mode = UiSchema.TaggedEnum({
 	Idle: {},
 	/** the text whose words are being typed on the canvas */
 	Typing: { layer: Schema.String },
+	/**
+	 * a text just added whose words were ended (Escape) before the board had made it: once made it
+	 * takes the words typed for it and is not opened
+	 */
+	Ending: { layer: Schema.String },
 	Drawing: { pen: Pen },
 	Editing: { points: Points },
 	/**
@@ -47,7 +52,8 @@ export type Mode = typeof Mode.Type
 /** A pen freshly taken up. */
 export const NEW_PEN: Pen = { points: [], frame: null, at: null, held: false }
 
-export const typingOf = (mode: Mode): string | null => (mode._tag === "Typing" ? mode.layer : null)
+export const typingOf = (mode: Mode): string | null =>
+	mode._tag === "Typing" || mode._tag === "Ending" ? mode.layer : null
 export const penOf = (mode: Mode): Pen | null => (mode._tag === "Drawing" ? mode.pen : null)
 export const pointsOf = (mode: Mode): Points | null =>
 	mode._tag === "Editing" ? mode.points : null
@@ -65,7 +71,7 @@ export const leaving = (mode: Mode): "keep-path" | "nothing" =>
 
 /** The mode once the typing of `layer` ends: Idle, unless something else has started since. */
 export const typed = (mode: Mode, layer: string): Mode =>
-	mode._tag === "Typing" && mode.layer === layer ? Mode.Idle() : mode
+	(mode._tag === "Typing" || mode._tag === "Ending") && mode.layer === layer ? Mode.Idle() : mode
 
 /** The mode once the pen is put away: Idle, unless it was not the pen's. */
 export const penAway = (mode: Mode): Mode => (mode._tag === "Drawing" ? Mode.Idle() : mode)

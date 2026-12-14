@@ -1172,17 +1172,21 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 		case "PressedKey": {
 			const k = message.key
 			const g = m.gesture
-			if (k === " ") return m.space ? none : { model: { ...m, space: true }, events: [] }
-			if (k === "Alt") return { model: { ...m, alt: true }, events: [] }
-			// words just opened take the caret a moment later: a letter typed in that moment reaches the
-			// canvas, and is one of the words' first letters, never a tool key. On a busy page it may
-			// arrive after letters typed into the field once it had the caret, so it goes after the
-			// letters that came this way before it, not at the end
+			// words just opened take the caret a moment later: a key pressed in that moment reaches the
+			// canvas, and is the words' own, never the canvas's: a letter or a space is one of their
+			// first letters (not a tool key, not the hand), Backspace takes the one before, and Escape
+			// ends them as it does in the field. On a busy page a letter may arrive after letters typed
+			// into the field once it had the caret, so it goes after the letters that came this way
+			// before it, not at the end
 			if (m.editing !== null) {
-				if ([...k].length !== 1 || message.mod || message.alt || message.repeat) return none
+				if (k === "Escape" && !message.repeat) return finishDraft()
 				const at = m.lead ?? 0
+				if (k === "Backspace" && !message.mod && !message.alt) return at === 0 ? none : { model: { ...m, draft: m.draft.slice(0, at - 1) + m.draft.slice(at), lead: at - 1 }, events: [] }
+				if ([...k].length !== 1 || message.mod || message.alt || message.repeat) return none
 				return { model: { ...m, draft: m.draft.slice(0, at) + k + m.draft.slice(at), lead: at + k.length }, events: [] }
 			}
+			if (k === " ") return m.space ? none : { model: { ...m, space: true }, events: [] }
+			if (k === "Alt") return { model: { ...m, alt: true }, events: [] }
 			const ids = props.selection
 			const shortcut = `${message.mod ? "mod+" : ""}${message.alt ? "alt+" : ""}${message.shift ? "shift+" : ""}${k.toLowerCase()}`
 			if (g._tag === "Penning" && (k === "Escape" || k === "Enter")) return finishPath(g.nodes, false)
