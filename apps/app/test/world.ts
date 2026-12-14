@@ -78,6 +78,8 @@ export const world = (
 	 * refused. Nothing by default: it is taken at once.
 	 */
 	archives: Effect.Effect<void, Refused> | null = null,
+	/** What a read of the workspace's labels waits for before the board answers it, as `designEdits`. */
+	labelReads: Effect.Effect<void> | null = null,
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
@@ -159,6 +161,10 @@ export const world = (
 								args[0].field === "archived"
 									? Effect.andThen(archives, answers.TableEdit(...args))
 									: answers.TableEdit(...args),
+						}),
+						...(labelReads !== null && {
+							Labels: (...args: Parameters<typeof answers.Labels>) =>
+								Effect.andThen(labelReads, answers.Labels(...args)),
 						}),
 						...(whiteboardChanges !== null && {
 							WhiteboardChange: (...args: Parameters<typeof answers.WhiteboardChange>) =>
