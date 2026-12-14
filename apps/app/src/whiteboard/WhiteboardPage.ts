@@ -26,6 +26,7 @@ import { Button } from "../ui/uicontext/components/Button.ts"
 import { WHITEBOARD_PAGE } from "@kira/board/Messages"
 import { whiteboardsHref } from "../routes.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
+import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
@@ -92,12 +93,20 @@ const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	Sent: { mark: Schema.NullOr(Schema.Int), reason: Schema.NullOr(Schema.String) },
 })
 
+/** Narrower than this the page is a phone's. As the board's own NARROW says. */
+const NARROW = "@media (max-width: 639px)"
+
 const styles = stylex.create({
+	// beside the board; on a phone there is no beside, so they lie over it, the whole width, and
+	// the Comments button in the header puts them away again
 	comments: {
-		width: 280,
+		width: { default: 280, [NARROW]: "auto" },
 		flexShrink: 0,
 		overflow: "auto",
-		position: "relative",
+		position: { default: "relative", [NARROW]: "absolute" },
+		inset: { default: "auto", [NARROW]: 0 },
+		zIndex: { default: "auto", [NARROW]: 3 },
+		backgroundColor: color.panel,
 		padding: 12,
 		borderInlineStartWidth: 1,
 		borderInlineStartStyle: "solid",
@@ -150,6 +159,8 @@ export const WhiteboardPage = Html.component({
 	// Back, forward and a reload start no call again: nothing is on its way, and who is here is
 	// heard afresh
 	restore: (model) => ({ ...model, saving: savingAtRest(model.saving), here: [], points: [] }),
+	// its labels and formats are the workspace's: the board's tools and panels read them
+	reads: { locale: localeSource },
 	queries: {
 		file: { query: DocGet, args: ({ props }) => ({ id: props.id }) },
 		board: { query: Whiteboard, args: ({ props }) => ({ id: props.id }) },
