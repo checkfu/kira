@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import { ageOf, harnessLabel, RenameMachine, RevokeMachine } from "./Code.ts"
 import {
 	failureText,
@@ -124,10 +124,15 @@ const styles = stylex.create({
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
 })
 
+/** The field a machine is renamed in: one at a time, since one machine is renamed at a time. */
+const NameField = Html.ref("CodeMachines.name", "input")
+
 const MachinesMessage = UiSchema.TaggedEnum({
 	ClickedDisconnect: { id: Schema.String },
 	Disconnected: { error: Schema.NullOr(Schema.String) },
 	ClickedRename: { id: Schema.String, name: Schema.String },
+	/** the name's field has the caret */
+	FocusedName: {},
 	TypedName: { name: Schema.String },
 	CanceledRename: {},
 	SubmittedName: {},
@@ -167,7 +172,13 @@ export const CodeMachinesPage = Html.component({
 						),
 					),
 				Disconnected: ({ error }) => $.evolve({ error }),
-				ClickedRename: ({ id, name }) => $.evolve({ error: null, naming: { id, name } }),
+				// the field that opens takes the caret, every time it opens: the `autofocus` attribute
+				// is honoured once for a page, so a second rename typed into nothing
+				ClickedRename: ({ id, name }) =>
+					$.evolve({ error: null, naming: { id, name } }).run(
+						HtmlCommand.focus(NameField, () => MachinesMessage.FocusedName()),
+					),
+				FocusedName: () => $.model,
 				TypedName: ({ name }) =>
 					$.evolve({ naming: (naming) => (naming === null ? null : { ...naming, name }) }),
 				CanceledRename: () => $.evolve({ naming: null }),
@@ -241,9 +252,9 @@ export const CodeMachinesPage = Html.component({
 															name: "machine-name",
 															"aria-label": `Name of ${machine.name}`,
 															autocomplete: "off",
-															autofocus: "",
 															maxlength: "80",
 														})
+														.ref(NameField)
 														.value(model.naming.name)
 														.on("input", ({ value }) => MachinesMessage.TypedName({ name: value })),
 													Button(h, { size: "sm", type: "submit" }).children("Save"),
