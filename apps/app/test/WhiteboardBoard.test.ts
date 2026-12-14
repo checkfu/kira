@@ -10,14 +10,19 @@ import { world } from "./world.ts"
 
 const TheBoard = Html.component({
 	name: "TheBoard",
-	model: Schema.Struct({}),
-	message: Schema.Never,
+	model: Schema.Struct({ shown: Schema.NullOr(Schema.String) }),
+	message: Schema.TaggedStruct("Showed", {}),
 	props: Schema.Struct({ locked: Schema.Boolean, bare: Schema.Boolean }),
 }).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
+	init: () => ({ shown: null }),
+	update: ($) => $.evolve({ shown: "a" }),
+	view: (h, m) =>
 		h.div.children(
+			// the page showing one of its shapes picks it: how these scenes select without a pointer
+			h.button
+				.attrs({ type: "button" })
+				.on("click", { _tag: "Showed" as const })
+				.children("Show a"),
 			Board(h, {
 				key: "board",
 				props: {
@@ -30,7 +35,7 @@ const TheBoard = Html.component({
 					sending: false,
 					peers: [],
 					pins: [],
-					shown: null,
+					shown: m.shown,
 					locked: h.props.locked,
 					prefix: "t",
 				},
@@ -85,6 +90,37 @@ describe("a whiteboard's canvas", () => {
 			yield* page.mounted(MeasureWidth, { _tag: "MeasuredWidth", narrow: false })
 			yield* page.expect(tool(/^Diamond/u)).toExist()
 			yield* page.expect(HtmlLocator.role("group", { name: "Style" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("on a phone keeps the look off the board: a sheet over the tools, opened from the bar, closed by a touch of the board", async () => {
+		const { layer } = world(() => {})
+		const look = HtmlLocator.role("group", { name: "Style" })
+		const opener = HtmlLocator.role("button", { name: "Style" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBoard, { locked: false, bare: false })
+			yield* page.mounted(MeasureWidth, { _tag: "MeasuredWidth", narrow: true })
+			// nothing picked: nothing to style
+			yield* page.expect(opener).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Show a" }))
+			// picked: the board stays clear, and the bar offers the look
+			yield* page.expect(look).toBeAbsent()
+			yield* page.expect(opener).toHaveAttribute("aria-expanded", "false")
+			yield* page.click(opener)
+			yield* page.expect(look).toExist()
+			yield* page.expect(opener).toHaveAttribute("aria-expanded", "true")
+			// any touch of the board puts it away
+			yield* page.fire(Locator.attr("data-board-canvas", ""), "pointerdown", {})
+			yield* page.expect(look).toBeAbsent()
+			yield* page.expect(opener).toHaveAttribute("aria-expanded", "false")
+			// the button closes it too
+			yield* page.click(opener)
+			yield* page.click(opener)
+			yield* page.expect(look).toBeAbsent()
+			// wide: the look is beside the board whenever something is picked, with no button for it
+			yield* page.mounted(MeasureWidth, { _tag: "MeasuredWidth", narrow: false })
+			yield* page.expect(look).toExist()
+			yield* page.expect(opener).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

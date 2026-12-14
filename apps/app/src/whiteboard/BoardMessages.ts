@@ -66,6 +66,16 @@ const Arrange = Schema.Literals([
 	"library",
 ])
 
+/**
+ * The screen the board is on. A phone's look is a sheet over its tools, open or put away; a wide
+ * screen keeps the look beside the board, with nothing to open.
+ */
+export const Screen = UiSchema.TaggedEnum({
+	Wide: {},
+	Phone: { look: Schema.Literals(["away", "open"]) },
+})
+export type Screen = typeof Screen.Type
+
 export const BoardMessage = UiSchema.TaggedEnum({
 	RequestedCanvas: { event: CanvasViewportEvents },
 	PickedTool: { tool: CanvasTool },
@@ -74,6 +84,10 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	MeasuredWidth: { narrow: Schema.Boolean },
 	/** whether this person keeps the grid on their boards, as this browser remembers */
 	ReadGrid: { shown: Schema.Boolean },
+	/** a phone's Style button: its look opens over the tools, or is put away */
+	ToggledLook: {},
+	/** the board itself was touched */
+	TouchedBoard: {},
 	PickedStyle: { pick: Pick, group: Schema.optional(Schema.String) },
 	PickedArrange: { action: Arrange },
 	ClickedUndo: {},
