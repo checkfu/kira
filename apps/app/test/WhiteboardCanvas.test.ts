@@ -6,6 +6,7 @@ import { assert, describe, it } from "vitest"
 // page. What is sent to the board after that has its own tests (WhiteboardSync, the contract).
 import { answerCanvas, canvasState } from "../src/ui/uicontext/components/canvas/Editor.ts"
 import type { CanvasState } from "../src/ui/uicontext/components/canvas/Editor.ts"
+import { connectorEnds, indexScene } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import { CanvasTool, reduce } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
 import type {
@@ -175,6 +176,45 @@ describe("a whiteboard's canvas, drawn on", () => {
 				{ x: 220, y: 180 },
 			],
 		)
+	})
+
+	it("attaches an arrow ended just short of a box, and the box carries it when it moves", () => {
+		// 5 px outside the box's right edge (220): near enough to take the arrow
+		const near = board([box])
+		near.tool("arrow")
+		near.drag([400, 140], [225, 140])
+		const arrow = () => near.shapes().find((each) => each.kind === "arrow")
+		assert.strictEqual(arrow()?.to?.shape, "a")
+		assert.strictEqual(arrow()?.from?.shape, undefined)
+		const end = () => {
+			const drawn = arrow()
+			return drawn === undefined ? null : connectorEnds(indexScene(near.shapes()), drawn)[1]
+		}
+		near.tool("select")
+		near.drag([160, 140], [160, 190], "a")
+		assert.deepStrictEqual(placed(near.shapes().find((each) => each.id === "a")), [
+			"rect",
+			100,
+			150,
+			120,
+			80,
+		])
+		// the end is still at the box, where the line to its other end now meets it
+		const moved = end()
+		assert.isNotNull(moved)
+		assert.isAtMost(Math.abs((moved?.x ?? 0) - 220), 8)
+		assert.isAtLeast(moved?.y ?? 0, 150)
+		assert.isAtMost(moved?.y ?? 0, 230)
+		// started just short of it: the same
+		const from = board([box])
+		from.tool("arrow")
+		from.drag([226, 140], [400, 140])
+		assert.strictEqual(from.shapes().find((each) => each.kind === "arrow")?.from?.shape, "a")
+		// 20 px outside: the arrow is its own
+		const far = board([box])
+		far.tool("arrow")
+		far.drag([400, 140], [240, 140])
+		assert.strictEqual(far.shapes().find((each) => each.kind === "arrow")?.to?.shape, undefined)
 	})
 
 	it("keeps the pen in hand after a stroke, and the stroke's points", () => {
