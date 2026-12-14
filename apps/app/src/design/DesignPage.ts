@@ -2411,7 +2411,6 @@ const DesignPageMade = Html.component({
 				? h.div.attrs(sx(styles.root)).children(
 						missing === "none"
 							? EmptyState(h, {
-									key: "none",
 									title: "There's no such design.",
 									density: "comfortable",
 									placement: "page",

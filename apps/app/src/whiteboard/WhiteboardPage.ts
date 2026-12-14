@@ -367,7 +367,6 @@ export const WhiteboardPage = Html.component({
 					{
 						none: () =>
 							EmptyState(h, {
-								key: "none",
 								title: "There's no such whiteboard.",
 								density: "comfortable",
 								placement: "page",
