@@ -44,7 +44,12 @@ const Stage = Html.component({
 						field: "description",
 						was: textOf($.queries.detail),
 						to: THEIRS,
-					}).pipe(Command.as(StageMessage.Noop())),
+					}).pipe(
+						Command.match({
+							onSuccess: () => StageMessage.Noop(),
+							onFailure: () => StageMessage.Noop(),
+						}),
+					),
 				),
 			Noop: () => $.model,
 		}),
@@ -86,10 +91,8 @@ const read = Locator.attr("title", "Edit description")
 const kept = HtmlLocator.label("Kept")
 
 /** A world's services, a file picker with nothing to pick from as a browser has, and a test clock. */
-const services = (layer: ReturnType<typeof made>["layer"]) => [
-	Layer.merge(layer, filePickerLayer({})),
-	TestClock.layer(),
-]
+const services = (layer: ReturnType<typeof made>["layer"]) =>
+	Layer.mergeAll(layer, filePickerLayer({}), TestClock.layer())
 
 /** The stage drawn, once it has read the issue. */
 const opened = Effect.gen(function* () {
