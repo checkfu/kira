@@ -67,6 +67,8 @@ const styles = stylex.create({
 	chevronIcon: { width: 14, height: 14, flexShrink: 0 },
 	markIcon: { width: icon.size, height: icon.size, flexShrink: 0, fill: "none", stroke: "currentColor", strokeWidth: `calc(${icon.stroke} * 1.5)`, strokeLinecap: "round", strokeLinejoin: "round" },
 	triggerOpen: { backgroundColor: color.hover },
+	// a quiet trigger (`quiet`): dim at rest, the text colour once it's pointed at, focused or open
+	triggerQuiet: { color: { default: color.muted, ":hover": color.fg, ":focus-visible": color.fg } },
 	iconRoot: { display: "flex" },
 	// a menu button with words is a full touch target on a phone
 	touchTarget: { minHeight: { default: null, "@media (pointer: coarse)": density.control } },
@@ -366,6 +368,9 @@ export const menuRows = <M>(h: Html.H<M>, menu: KitMenuParts<M>, entries: Readon
 /** The popup's look, for a menu drawn by another kit part. */
 export const menuPopupStyle = { positioner: styles.positioner, popup: styles.popup } as const
 
+/** A menu trigger's looks, for a trigger drawn by another kit part: quiet at rest, and open. */
+export const menuTriggerStyle = { quiet: styles.triggerQuiet, open: styles.triggerOpen } as const
+
 /** "mod+k" as `aria-keyshortcuts` writes it: "Meta+K" (it names keys, not symbols). */
 export const ariaShortcut = (keys: string) =>
 	formatKeys(keys, { mac: false })
@@ -425,6 +430,7 @@ export const Menu = /* @__PURE__ */ Html.component(MenuLogic).make({
 								props.size === "xs" && styles.xs,
 								props.iconOnly !== true && props.size !== "xs" && styles.touchTarget,
 								model.open && styles.triggerOpen,
+								props.quiet === true && !model.open && styles.triggerQuiet,
 							),
 						})
 						.children(

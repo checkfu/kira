@@ -127,7 +127,7 @@ export const DisplayMenu = <M>(
 		key: "display",
 		props: {
 			label: "Display",
-			...toolbarTrigger,
+			...toolbarTrigger(false),
 			icon: "sliders",
 			iconOnly: false,
 			entries: displayEntries(shown, picked.grouping !== undefined),
