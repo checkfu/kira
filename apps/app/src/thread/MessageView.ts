@@ -160,10 +160,12 @@ export interface Shown {
 	/** the shell's shared time, for "5m ago" */
 	readonly now: number | null
 	/**
-	 * Whether a message offers to start a Code session with its words. A comment on a doc, a
-	 * design or a whiteboard does not: it is about what is on the page, not work for the code.
+	 * What a message here is called where it offers to start a Code session with its words, said
+	 * in the offer's hint; null where it does not. A comment on a doc, a design or a whiteboard
+	 * does not: it is about what is on the page, not work for the code. Nor does a message only its
+	 * channel's people read: a session is the whole workspace's to read.
 	 */
-	readonly offersCode: boolean
+	readonly offersCode: "message" | "comment" | null
 }
 
 // the kinds the server serves to be shown: any other would be a thumbnail that only downloads
@@ -394,10 +396,12 @@ export const messageView = (
 									)
 									.children(resolved ? "Reopen" : "Resolve"),
 							// a message's words as a Code session's first
-							offersCode &&
+							offersCode !== null &&
 								!message.archived &&
 								message.body.trim() !== "" &&
-								ButtonLink(h, codeFromMessageHref(message.id), ghost).children("Start a session"),
+								ButtonLink(h, codeFromMessageHref(message.id), ghost)
+									.attrs({ title: `Start a Code session from this ${offersCode}` })
+									.children("Start a session"),
 							mine &&
 								!message.archived &&
 								Button(h, ghost)

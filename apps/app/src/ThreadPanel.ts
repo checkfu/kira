@@ -303,6 +303,11 @@ export const ThreadPanel = Html.component({
 		repliesOnly: Schema.optional(Schema.Boolean),
 		/** a direct conversation: who else is in it, by name, whom the composer writes to */
 		to: Schema.optional(Schema.String),
+		/**
+		 * a channel only its people read: a direct conversation or a private channel. Its messages
+		 * do not offer a Code session, which the whole workspace reads (the server refuses one too).
+		 */
+		membersOnly: Schema.optional(Schema.Boolean),
 		/** a channel's: what its first page says while nobody has written: what this is, and who reads it */
 		opening: Schema.optional(Schema.Struct({ title: Schema.String, hint: Schema.String })),
 		/**
@@ -636,7 +641,12 @@ export const ThreadPanel = Html.component({
 			editing: model.editing,
 			prefix: prefixShown(h.queries.me),
 			picking: model.picking,
-			offersCode: !inDoc,
+			offersCode:
+				inDoc || h.props.membersOnly === true
+					? null
+					: h.props.homeType === "channel"
+						? "message"
+						: "comment",
 		}
 		const replyingTo =
 			h.props.thread === undefined
