@@ -1927,3 +1927,91 @@ describe("a copy of an automation", () => {
 		assert.strictEqual(at, automationHref(copy?.id ?? ""))
 	})
 })
+
+// SEEN on a dev stage: Cara opened Ben's automation, "Runs as Ben via Rex", turned it on and it
+// acted as Ben. An automation acts and spends as one person: to anyone else its page only reads,
+// and offers Duplicate, whose copy runs as them.
+describe("an automation that runs as someone else", () => {
+	const BEN = "ben@example.com"
+	const REX = `agent_${"f".repeat(32)}`
+	/** Ben's automation, on, running as his Rex; Bea, who reads it, has a bot of her own. */
+	const bens = (made: Parameters<Parameters<typeof world>[0]>[0]) => {
+		made.people.invite(BEN, person(BEA, 1))
+		made.people.join(BEN, "Ben", person(BEN, 2))
+		made.bots.connect(REX, "Rex", person(BEN, 2))
+		made.bots.connect(BOT, "Claude", person(BEA, 2))
+		made.automations.create({ id: "a1", title: "Morning summary" }, person(BEN, 3), "a1")
+		const saved = made.automations.saveDraft(
+			"a1",
+			0,
+			{ ...morning, bot: REX },
+			person(BEN, 4),
+			"d1",
+		)
+		made.automations.turnOn("a1", 1, saved.digest, {}, person(BEN, 5), "on")
+	}
+
+	it("reads only: its state said, no action, Duplicate alone, and whose it is to change", async () => {
+		const { board, layer } = world(bens)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const side = HtmlLocator.role("complementary", { name: "Properties" })
+			yield* page.expect(Locator.inside(side, Locator.text("Runs as Ben via Rex"))).toExist()
+			yield* page.expect(Locator.text("Runs as Ben. Duplicate it to make your own.")).toExist()
+			// where it stands is said, not picked
+			yield* page.expect(Locator.inside(side, Locator.text("On · version 1"))).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "State: On · version 1" })).toBeAbsent()
+			// its title is read, not typed into
+			yield* page.expect(HtmlLocator.role("heading", { name: "Morning summary" })).toExist()
+			yield* page.expect(HtmlLocator.role("textbox", { name: "Title" })).toBeAbsent()
+			for (const action of ["Run now", "Turn on version 1", "Make a new address"]) {
+				yield* page.expect(HtmlLocator.role("button", { name: action })).toBeAbsent()
+			}
+			yield* page.expect(Locator.text("Test to here")).toBeAbsent()
+			yield* page.expect(HtmlLocator.label("Post: each run")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Duplicate" })).toExist()
+			for (const item of ["Archive", "Edit as a new draft", "Try it"]) {
+				yield* page.expect(HtmlLocator.role("menuitem", { name: item })).toBeAbsent()
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(
+			[board.automations.get("a1")?.on, board.automations.get("a1")?.title],
+			[true, "Morning summary"],
+		)
+	})
+
+	it("is the page it always was to the person it runs as", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Run now" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "State: On · version 1" })).toExist()
+			yield* page.expect(HtmlLocator.role("textbox", { name: "Title" })).toExist()
+			yield* page.expect(Locator.text("Duplicate it to make your own.")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			for (const item of ["Edit as a new draft", "Duplicate", "Archive"]) {
+				yield* page.expect(HtmlLocator.role("menuitem", { name: item })).toExist()
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("duplicated, the copy runs as the one who saved it, on a bot of theirs", async () => {
+		const { board, layer } = world(bens)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCopy, {})
+			// Ben's Rex is not offered to her, so it runs as her own Claude
+			yield* page.expect(HtmlLocator.role("option", { name: /^Rex/u })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const copy = board.automations.list().find((each) => each.id !== "a1")
+		assert.strictEqual(board.automations.version(copy?.id ?? "", 1)?.definition.bot, BOT)
+		assert.strictEqual(copy === undefined ? null : board.automations.runsAs(copy), BEA)
+	})
+})

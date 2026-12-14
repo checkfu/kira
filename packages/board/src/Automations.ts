@@ -7,7 +7,7 @@ import type { Translated } from "./AutomationGraph.ts"
 import { isZone, nextSlot, parseCron } from "./Cron.ts"
 import { digestOf } from "./Docs.ts"
 import { prefixHere } from "./Issues.ts"
-import { personOnly } from "./People.ts"
+import { emailOf, personOnly } from "./People.ts"
 import type { Line, Notices } from "./Notices.ts"
 import type { Approvals } from "./Approvals.ts"
 import type { Records, RecordType } from "./Records.ts"
@@ -1208,12 +1208,21 @@ const VersionRow = Schema.Struct({
 })
 const VERSION = `SELECT automation, number, digest, definition, problems, by, outside, at FROM automation_versions`
 
+/** Whose a bot is, and what a person is called: what decides and says who an automation runs as. */
+export interface Whose {
+	/** a bot's person, by its id; undefined for anything that isn't a bot of this workspace */
+	readonly ownerOf: (bot: string) => string | undefined
+	/** a person's name, by their email, or the email when they have none */
+	readonly nameOf: (person: string) => string
+}
+
 export const makeAutomations = (
 	sql: Sql,
 	records: Records,
 	approvals: Approvals,
 	notices: Pick<Notices, "fromAutomation">,
 	botCannot: (bot: string) => { readonly why: CannotRun; readonly name: string } | null,
+	whose: Whose,
 ) => {
 	const read = (id: string): Automation | undefined =>
 		rows(sql, Row, `${SELECT} WHERE id = ?`, id).map(automationOf)[0]
@@ -1223,6 +1232,32 @@ export const makeAutomations = (
 			throw refusal("NotFound")
 		}
 		return found
+	}
+	/** A person by their email, or a bot's person by the bot's id: as a change's `by` names either. */
+	const personOf = (by: string): string => emailOf(whose.ownerOf(by) ?? by)
+	/**
+	 * The person an automation acts and spends as: whose its newest version's bot is, as its page
+	 * says "Runs as". Before its first version, or with a bot this workspace doesn't have, the
+	 * person who saved that version, or who made it.
+	 */
+	const runsAsPerson = (automation: Automation): string => {
+		const newest = automation.latest === 0 ? undefined : version(automation.id, automation.latest)
+		const owner = newest === undefined ? undefined : whose.ownerOf(newest.definition.bot)
+		return owner === undefined ? personOf(newest?.by ?? automation.createdBy) : emailOf(owner)
+	}
+	/**
+	 * The one rule for every command that makes an automation act or changes what it does: only
+	 * the person it runs as, or an agent acting for them. Everyone may read it, and duplicate it.
+	 */
+	const mustRunAs = (automation: Automation, actor: Actor): void => {
+		const person = runsAsPerson(automation)
+		if (emailOf(actor.for ?? actor.by) !== person) {
+			const name = whose.nameOf(person)
+			throw refusal(
+				"NotYours",
+				`This automation runs as ${name}: only ${name} can turn it on, run it or change it. Duplicate it to make your own.`,
+			)
+		}
 	}
 	/** The automations that are on with a schedule: each with its line read, and its last slot. */
 	const scheduled = () =>
@@ -1531,6 +1566,14 @@ export const makeAutomations = (
 		if (was !== automation.latest) {
 			throw refusal("Changed")
 		}
+		// it acts and spends as its bot's person: a bot of someone else's would act as them
+		const owner = whose.ownerOf(asked.bot)
+		if (owner !== undefined && emailOf(owner) !== emailOf(actor.for ?? actor.by)) {
+			throw refusal(
+				"NotYours",
+				`That bot is ${whose.nameOf(emailOf(owner))}'s: an automation runs as a bot of the person who saves it. Pick one of yours.`,
+			)
+		}
 		// SEEN: a reply posted as {"text":"…"}, the drafting step's whole output
 		const definition = withAgentWords(withLabelIds(asked))
 		const text = canonicalText(definition)
@@ -1778,6 +1821,11 @@ export const makeAutomations = (
 				id,
 			).map((row) => ({ ...row, outside: row.outside === 1 })),
 
+		/** The person it acts and spends as: the one who alone makes it act or changes it. */
+		runsAs: runsAsPerson,
+		/** Refuses anyone but that person, or an agent acting for them: the one rule, for an undo too. */
+		mustRunAs: (id: string, actor: Actor): void => mustRunAs(existing(id), actor),
+
 		/** Makes an automation with no draft yet, off. Sent again with the same key, it answers the one made. */
 		create: (given: NewAutomation, actor: Actor, key: string): Automation =>
 			existing(
@@ -1833,6 +1881,7 @@ export const makeAutomations = (
 		): Automation =>
 			existing(
 				records.once(key, () => {
+					mustRunAs(existing(id), actor)
 					records.edit("automation", id, field, was, to, actor, key)
 					return id
 				}),
@@ -1849,7 +1898,10 @@ export const makeAutomations = (
 			actor: Actor,
 			key: string,
 		): DraftSaved => {
-			const run = (): DraftSaved => saveVersion(id, was, asked, actor, key)
+			const run = (): DraftSaved => {
+				mustRunAs(existing(id), actor)
+				return saveVersion(id, was, asked, actor, key)
+			}
 			let saved: DraftSaved | undefined
 			records.once(key, () => {
 				saved = run()
@@ -1887,6 +1939,7 @@ export const makeAutomations = (
 				records.once(key, () => {
 					personOnly("TurnOnAutomation", actor)
 					const automation = existing(id)
+					mustRunAs(automation, actor)
 					if (automation.archived) {
 						throw refusal("Archived")
 					}
@@ -2237,6 +2290,7 @@ export const makeAutomations = (
 			if (dry || how.version !== undefined) {
 				personOnly("RunDry", actor)
 			}
+			mustRunAs(existing(id), actor)
 			if (paused()) {
 				throw refusal("NotAllowedHere", PAUSED)
 			}
@@ -2369,6 +2423,7 @@ export const makeAutomations = (
 					if (going === undefined || life === undefined) {
 						throw refusal("NotFound")
 					}
+					mustRunAs(existing(going.automation), actor)
 					if (life._tag === "Ended") {
 						throw refusal("NotAllowedHere", "It has ended already.")
 					}
@@ -2430,6 +2485,7 @@ export const makeAutomations = (
 					if (failed === undefined) {
 						throw refusal("NotFound")
 					}
+					mustRunAs(existing(failed.automation), actor)
 					const life = lifeOf(was)
 					if (life?._tag !== "Ended" || life.how !== "failed") {
 						throw refusal("NotAllowedHere", "Only a run that failed is retried.")
@@ -2508,6 +2564,7 @@ export const makeAutomations = (
 			existing(
 				records.once(key, () => {
 					const automation = existing(id)
+					mustRunAs(automation, actor)
 					if (automation.on) {
 						records.set("automation", id, "turned_on", false, actor, key)
 					}
@@ -2660,6 +2717,7 @@ export const makeAutomations = (
 			records.once(key, () => {
 				personOnly("MakeAutomationHook", actor)
 				const automation = existing(id)
+				mustRunAs(automation, actor)
 				if (automation.archived) {
 					throw refusal("Archived")
 				}

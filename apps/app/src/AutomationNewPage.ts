@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import { firstRunsAs, runsAsChoices } from "./RunsAs.ts"
+import type { RunsAsChoice } from "./RunsAs.ts"
 import { HostedBots, Bots, CreateAutomation, failureText, SaveAutomationDraft } from "./Kira.ts"
 import { Definition } from "@kira/board/Automations"
 import { Option, Schema } from "effect"
@@ -67,13 +68,19 @@ const styles = stylex.create({
 })
 
 /**
- * A draft in the builder that names no bot, on the first that can run one. SEEN: a person who
- * typed before their bots were read was left on "Pick a bot", though one of theirs could run it.
+ * A draft in the builder that names no bot of the person's, on the first of theirs that can run
+ * one. SEEN: a person who typed before their bots were read was left on "Pick a bot", though one
+ * of theirs could run it; and a copy of a teammate's automation kept the teammate's bot, so it
+ * would have acted and spent as them (the board refuses that save).
  */
-const onBot = <D extends Draft>(draft: D, bot: string): D =>
-	draft._tag === "Building" && draft.form.bot === "" && bot !== ""
+const onBot = <D extends Draft>(draft: D, choices: ReadonlyArray<RunsAsChoice>): D => {
+	const bot = firstRunsAs(choices)
+	return draft._tag === "Building" &&
+		bot !== "" &&
+		!choices.some((each) => each.id === draft.form.bot)
 		? { ...draft, form: { ...draft.form, bot } }
 		: draft
+}
 
 /** A copied draft as it opens: in the builder, or as text when the builder can't show it. */
 const copied = (definition: Definition): Draft => {
@@ -145,20 +152,18 @@ export const AutomationNewPage = Html.component({
 	}),
 	update: ($, message) => {
 		// the first of theirs that can run one: never one a save would refuse
-		const firstBot = () =>
-			firstRunsAs(
-				runsAsChoices(
-					Option.getOrElse(AsyncResult.value($.queries.bots), () => []),
-					Option.getOrElse(AsyncResult.value($.queries.hosted), () => []),
-				),
+		const theirs = () =>
+			runsAsChoices(
+				Option.getOrElse(AsyncResult.value($.queries.bots), () => []),
+				Option.getOrElse(AsyncResult.value($.queries.hosted), () => []),
 			)
+		const firstBot = () => firstRunsAs(theirs())
 		/** The draft as it stands: the starter, on the first bot, until it is changed. */
 		const draft = (): Draft => {
-			const bot = firstBot()
 			if ($.model.draft._tag !== "Starter") {
-				return onBot($.model.draft, bot)
+				return onBot($.model.draft, theirs())
 			}
-			const shown = formOf(STARTER(bot))
+			const shown = formOf(STARTER(firstBot()))
 			if (!("form" in shown)) {
 				throw new Error(shown.why)
 			}
@@ -289,7 +294,7 @@ export const AutomationNewPage = Html.component({
 		// the form in the builder: the starter until the draft is first changed; none while it is text
 		const shown =
 			model.draft._tag === "Building"
-				? onBot(model.draft, firstRunsAs(choices)).form
+				? onBot(model.draft, choices).form
 				: model.draft._tag === "Starter" && "form" in starter
 					? starter.form
 					: null
