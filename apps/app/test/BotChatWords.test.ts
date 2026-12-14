@@ -1,0 +1,223 @@
+import { makeBoard } from "@kira/board/Board"
+import type { CodeEvent } from "@kira/board/CodeFeed"
+import { person } from "@kira/board/Values"
+import { Effect, Option, Schema } from "effect"
+import { HtmlScene } from "effect/ui/html/testing"
+import { assert, describe, it } from "vitest"
+import { nameWords, spoken, targetWords } from "../src/bots/CallWords.ts"
+import { BotChatPage } from "../src/bots/ChatPage.ts"
+import { ToolCall } from "../src/ui/uicontext/components/domain/ToolCall.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { BEA } from "./world.ts"
+
+// What a bot's chat says of its steps: each in a person's words, never a tool's own name, and no
+// time for a step that took under a second.
+
+const MAX = `agent_${"d".repeat(32)}`
+const CHAT = `chat_${"1".repeat(32)}`
+const FEED = `bot-chat-feed:${JSON.stringify(CHAT)}`
+const ME = { email: BEA, name: "Bea", prefix: "KIR" }
+
+const at = (second: number) => `2026-01-01T00:00:${String(second).padStart(2, "0")}.000Z`
+
+const event = (
+	seq: number,
+	type: string,
+	second: number,
+	more: Partial<CodeEvent> = {},
+): CodeEvent => ({
+	seq,
+	id: `e${seq}`,
+	type,
+	at: at(second),
+	text: "",
+	tool: null,
+	toolId: null,
+	kind: null,
+	isError: false,
+	tokens: 0,
+	change: null,
+	...more,
+})
+
+const got = (e: CodeEvent) => ({ _tag: "GotEvent", event: e }) as const
+
+/** A chat that has its run, with its board to move it on as the server would. */
+const chatOf = () => {
+	const board = makeBoard(memory())
+	board.people.join(BEA, "Bea", person(BEA, 1))
+	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
+	board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+	board.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
+	board.hosted.attach(CHAT, "run_1", 6)
+	return board
+}
+
+const readCalls = Schema.decodeUnknownOption(Schema.Array(ToolCall))
+
+/** The steps a view hands its tool-call groups to draw, as each one's words, target and time. */
+const callsShown = (view: unknown) => {
+	const found: Array<{ label: string | undefined; target: string; duration: number | undefined }> =
+		[]
+	const seen = new Set<unknown>()
+	const walk = (node: unknown): void => {
+		if (node === null || typeof node !== "object" || seen.has(node)) {
+			return
+		}
+		seen.add(node)
+		if ("_tag" in node && node._tag === "Child" && "props" in node) {
+			const props: unknown = node.props
+			if (props !== null && typeof props === "object" && "calls" in props) {
+				for (const call of Option.getOrElse(readCalls(props.calls), () => [])) {
+					found.push({ label: call.label, target: call.target, duration: call.duration })
+				}
+			}
+		}
+		for (const value of Object.values(node)) {
+			walk(value)
+		}
+	}
+	walk(view)
+	return found
+}
+
+/** A call Kira labeled by the tool it called, as the chat says it. */
+const call = (label: string, target: string, status: "running" | "succeeded" = "succeeded") =>
+	spoken({ id: "c", kind: "other", target, status, label: `Called ${label}` })
+
+describe("a bot's steps in its chat", () => {
+	it("are said in words, not by the tool's name, and a step under a second shows no time", () => {
+		const board = chatOf()
+		// as the agent service gives them: each tool by its own name, its server apart
+		const steps = [
+			{ type: "agent.tool_use", tool: "tool_search", text: "kira whoami search act describe" },
+			{ type: "agent.mcp_tool_use", tool: "whoami", text: "" },
+			{ type: "agent.mcp_tool_use", tool: "describe", text: "IssueFile" },
+			{ type: "agent.mcp_tool_use", tool: "act", text: "IssueFile" },
+		]
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
+						.loaded("bots", board.hosted.of(BEA))
+						.loaded("shared", [])
+						.loaded("files", [])
+						.loaded("me", ME)
+						.subscription(FEED, got(event(1, "user.message", 1, { text: "File the bug" })))
+					for (const [i, step] of steps.entries()) {
+						const id = `t${i}`
+						s.subscription(FEED, got(event(2 + i * 2, step.type, 2, { ...step, toolId: id })))
+						if (i < steps.length - 1) {
+							// each answered in the same second it was asked
+							s.subscription(
+								FEED,
+								got(
+									event(
+										3 + i * 2,
+										step.type === "agent.tool_use" ? "agent.tool_result" : "agent.mcp_tool_result",
+										2,
+										{ toolId: id },
+									),
+								),
+							)
+						}
+					}
+					assert.deepStrictEqual(callsShown(s.view).at(-1), {
+						label: "Filing an issue",
+						target: "",
+						duration: undefined,
+					})
+					s.subscription(FEED, got(event(9, "agent.mcp_tool_result", 2, { toolId: "t3" })))
+						.subscription(FEED, got(event(10, "agent.message", 7, { text: "Filed KIR-1." })))
+						.subscription(FEED, got(event(11, "session.status_idle", 7, { text: "end_turn" })))
+						.loaded("files", [])
+					assert.deepStrictEqual(callsShown(s.view), [
+						{ label: "Looked for the right tool", target: "", duration: undefined },
+						{ label: "Checked who it acts as", target: "", duration: undefined },
+						{ label: "Read up on filing an issue", target: "", duration: undefined },
+						{ label: "Filed an issue", target: "", duration: undefined },
+					])
+				}),
+			),
+		)
+	})
+
+	it("read as code run when the bot runs code, and the code is never shown", () => {
+		const board = chatOf()
+		// as a real chat gave them: the agent service's code tool, its code calling the door
+		const code = [
+			"const who = await tools.mcp__kira__whoami({}); text(who);",
+			'const d = await tools.mcp__kira__describe({}); text(typeof d === "string" ? d.slice(0, 4000) : JSON.stringify(d).slice(0, 4000));',
+			'const r = await tools.mcp__kira__act({ command: "IssueFile", input: { title: "Words check two" } }); text(typeof r === "string" ? r : JSON.stringify(r));',
+		]
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
+						.loaded("bots", board.hosted.of(BEA))
+						.loaded("shared", [])
+						.loaded("files", [])
+						.loaded("me", ME)
+						.subscription(FEED, got(event(1, "user.message", 1, { text: "File the bug" })))
+					for (const [i, text] of code.entries()) {
+						const toolId = `t${i}`
+						s.subscription(
+							FEED,
+							got(event(2 + i * 2, "agent.tool_use", 2, { tool: "codemode", toolId, text })),
+						).subscription(FEED, got(event(3 + i * 2, "agent.tool_result", 2, { toolId })))
+					}
+					s.subscription(FEED, got(event(8, "agent.message", 7, { text: "Filed KIR-2." })))
+						.subscription(FEED, got(event(9, "session.status_idle", 7, { text: "end_turn" })))
+						.loaded("files", [])
+					assert.deepStrictEqual(callsShown(s.view), [
+						{ label: "Ran some code", target: "", duration: undefined },
+						{ label: "Ran some code", target: "", duration: undefined },
+						{ label: "Ran some code", target: "", duration: undefined },
+					])
+				}),
+			),
+		)
+		assert.strictEqual(
+			spoken({ id: "c", kind: "other", target: "text(1)", status: "running" }, "Codemode").label,
+			"Running some code",
+		)
+	})
+
+	it("say each of the door's tools and commands in words, and any other tool by its name made words", () => {
+		assert.deepStrictEqual(
+			[
+				call("mcp__kira__act", "IssueFile", "running"),
+				call("mcp__kira__act", "DocWrite"),
+				call("mcp__kira__act", "SomethingNew"),
+				call("mcp__kira__get", '{"key":"KIR-12"}'),
+				call("mcp__kira__whoami", "{}"),
+				call("mcp__kira__act_many", '{"commands":[{},{},{}]}', "running"),
+				call("mcp__tracker__issues_list", '{"limit":5}'),
+				call("IssueFile", ""),
+			].map(({ label, target }) => [label, target]),
+			[
+				["Filing an issue", ""],
+				["Wrote a doc", ""],
+				["Something new", ""],
+				["Read", "KIR-12"],
+				["Checked who it acts as", ""],
+				["Making 3 changes", ""],
+				["Issues list", ""],
+				["Issue file", ""],
+			],
+		)
+		assert.strictEqual(nameWords("issues_list"), "Issues list")
+		assert.strictEqual(nameWords("DocWrite"), "Doc write")
+		assert.strictEqual(targetWords("src/main.ts"), "src/main.ts")
+		assert.strictEqual(targetWords('{"text":"login bug","status":"open"}'), "login bug")
+		// a step that took a second or more keeps its time; one under a second shows none
+		assert.strictEqual(
+			spoken({ id: "c", kind: "run", target: "ls", status: "succeeded", duration: 0 }).duration,
+			undefined,
+		)
+		assert.strictEqual(
+			spoken({ id: "c", kind: "run", target: "ls", status: "succeeded", duration: 2500 }).duration,
+			2500,
+		)
+	})
+})
