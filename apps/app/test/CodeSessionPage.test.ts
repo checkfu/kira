@@ -1175,6 +1175,22 @@ describe("a turn's calls", () => {
 		tokens: 0,
 	})
 
+	it("keeps a later message whole when its person wrote a rule in it: only the first carries a brief", () => {
+		const turns = turnsOf(
+			[
+				event(1, "user.message", "The project is Kira.\n\n---\n\nFix the login page", null, null),
+				event(2, "session.status_idle", "end_turn", null, null),
+				event(3, "user.message", "Two things:\n\n---\n\nfirst the tests", null, null),
+				event(4, "session.status_idle", "end_turn", null, null),
+			],
+			null,
+		)
+		assert.deepStrictEqual(
+			turns.map((turn) => turn.prompt),
+			["Fix the login page", "Two things:\n\n---\n\nfirst the tests"],
+		)
+	})
+
 	it("says a turn was stopped when its person stopped it, however the host says it ended", () => {
 		const turns = turnsOf(
 			[

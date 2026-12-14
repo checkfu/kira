@@ -255,11 +255,8 @@ describe("the agent a coding session runs as", () => {
 			Effect.gen(function* () {
 				const { agents, made, layer } = host([], true)
 				const error = yield* Effect.flip(start(undefined, layer, { asks: "commands_and_files" }))
-				assert.instanceOf(error, CheckfuError)
-				assert.include(
-					error instanceof CheckfuError ? error.message : "",
-					"can't stop to ask before commands or file changes",
-				)
+				// a failure of its own kind: nothing has to read a sentence to know it
+				assert.strictEqual(error._tag, "CantAsk")
 				assert.strictEqual(agents.length, 0)
 				assert.strictEqual(made.length, 0)
 			}),

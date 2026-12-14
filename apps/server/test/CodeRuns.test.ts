@@ -6,7 +6,7 @@ import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { DatabaseSync } from "node:sqlite"
-import { CANT_ASK, CheckfuError } from "../src/Checkfu.ts"
+import { CantAsk, CheckfuError } from "../src/Checkfu.ts"
 import { attemptOf, BRIEF_END, briefOf, startFailureOf, startRun } from "../src/CodeRuns.ts"
 
 const ADA = "ada@example.com"
@@ -176,7 +176,7 @@ describe("starting a run", () => {
 					start: (options: { readonly asks?: string | undefined }) => {
 						asked.push(options.asks)
 						return fails
-							? Effect.fail(new CheckfuError({ status: 400, message: `${CANT_ASK}: unknown tool` }))
+							? Effect.fail(new CantAsk({ said: "unknown tool" }))
 							: Effect.succeed("cf_1")
 					},
 				})

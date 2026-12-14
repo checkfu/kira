@@ -557,21 +557,33 @@ const kindOf = (name: string | null, kind: string | null): ToolCallKind => {
 	}
 }
 
-/** The message as the person wrote it, without the project brief Kira put in front of the first one. */
+/**
+ * A session's first message without the project brief Kira put in front of it. Only the first
+ * carries one, and only where the page does not hold what was asked (it does for a session: see
+ * CodeSessionPage): there the end of the brief is the last rule in the text.
+ */
 const promptOf = (text: string) => {
 	const at = text.lastIndexOf(BRIEF_END)
 	return at === -1 ? text : text.slice(at + BRIEF_END.length)
 }
 const BRIEF_END = "\n\n---\n\n"
 
-const stopState = (reason: string): Turn["state"] =>
-	reason === "" || reason === "end_turn"
-		? "done"
-		: /interrupt|cancel/u.test(reason)
-			? "stopped"
-			: /retries|error|fail/u.test(reason)
-				? "failed"
-				: "done"
+/**
+ * How a turn ended, by the host's own name for why it stopped. Those are a closed set, read
+ * exactly; one Kira has not met (a newer host's) ends the turn as done, never as a failure it
+ * did not say.
+ */
+const STOPPED: ReadonlyMap<string, Turn["state"]> = new Map([
+	["end_turn", "done"],
+	["interrupted", "stopped"],
+	["retries_exhausted", "failed"],
+	// the host's other three end a turn that did not finish its work; shown as done until the
+	// page has words for each (as before this was read exactly)
+	["budget_reached", "done"],
+	["budget_unavailable", "done"],
+	["refusal", "done"],
+])
+const stopState = (reason: string): Turn["state"] => STOPPED.get(reason) ?? "done"
 
 /**
  * Who gives the yes a turn stops to ask for: nobody (a bot's chat, where Kira asks before each
@@ -685,7 +697,8 @@ export const turnsOf = (
 		if (event.type === "user.message") {
 			turns.push({
 				id: event.id,
-				prompt: promptOf(event.text),
+				// a later message is the person's own words whole: a rule they wrote is theirs
+				prompt: turns.length === 0 ? promptOf(event.text) : event.text,
 				startedAt: event.at,
 				endedAt: null,
 				lastAt: event.at,
