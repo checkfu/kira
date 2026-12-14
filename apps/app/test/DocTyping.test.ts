@@ -1,105 +1,26 @@
 import { person } from "@kira/board/Values"
-import type { Board } from "@kira/board/Board"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlPlay } from "effect/ui/html/testing"
-import { Case, Locator, TestHost } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { DocBody } from "../src/doc/Body.ts"
 import { drawn } from "../src/doc/Items.ts"
-import { DIRTY as UNSENT } from "../src/doc/Sync.ts"
-import type { Held } from "../src/doc/Items.ts"
 import { DocPage } from "../src/DocPage.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
-import type { Block, Inline, Range } from "../src/ui/uicontext/components/Blocks.ts"
+import type { Inline, Range } from "../src/ui/uicontext/components/Blocks.ts"
 import { setLink, toggleMark } from "../src/ui/uicontext/components/Blocks.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
+import { heldOf, SITE, typing } from "./docCase.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // Typing in a doc on a real board in memory. The editor's own typing is the browser's, so a
 // page here starts from the state typing leaves (its blocks changed, not yet sent) and the
 // test watches what the page then does: send ops, and take in what others changed.
-
-const SITE = "https://kira.test"
-
-/** What a page that has read the doc holds of it. */
-const heldOf = (board: Board): Held => {
-	const read = board.docs.editBody("d", 0, [], person(BEA, 5), "held")
-	return { seq: read.seq, items: read.items }
-}
-
-const retyped = (block: Block, words: string | ReadonlyArray<Inline>): Block => ({
-	...block,
-	content: typeof words === "string" ? [{ text: words }] : words,
-})
-
-/** The doc's body with one block retyped and not yet sent: what typing leaves. */
-const typing = (
-	board: Board,
-	held: Held,
-	index: number,
-	words: string | ReadonlyArray<Inline>,
-	known: ReadonlyArray<string>,
-) => {
-	const doc = board.docs.get("d")
-	const page = drawn(held.items)
-	return Case.make(DocBody, {
-		typed: {
-			props: {
-				id: "d",
-				title: "Plan",
-				text: doc?.text ?? "",
-				body: doc?.body ?? "",
-				archived: false,
-				restorable: false,
-				versions: [],
-				by: "Bea",
-				project: null,
-				projectHref: null,
-				projectId: null,
-				top: true,
-				under: null,
-				home: null,
-				site: SITE,
-			},
-			model: {
-				blocks: page.blocks.map((block, at) => (at === index ? retyped(block, words) : block)),
-				mentionQuery: "",
-				leave: "alone" as const,
-				held,
-				owners: page.owners,
-				agreed: Object.fromEntries(held.items.map((item) => [item.id, item.content])),
-				known,
-				asked: 0,
-				met: false,
-				sync: UNSENT,
-				said: { _tag: "Quiet" as const },
-				tick: 1,
-				wait: 1500,
-				stopped: false,
-				leaving: null,
-				error: null,
-				title: null,
-				titleSent: null,
-				spot: null,
-				comment: null,
-				clash: {},
-				letGo: null,
-				commentAsks: 0,
-				stored: [],
-				card: null,
-				here: [],
-				carets: [],
-				archiving: { _tag: "AsRead" as const },
-			},
-		},
-	}).typed
-}
 
 const seeded = () =>
 	world((board) => {
@@ -112,7 +33,7 @@ describe("typing in a doc", () => {
 		const held = heldOf(board)
 		const body = board.docs.get("d")?.body ?? ""
 		await Effect.gen(function* () {
-			yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed.", [body]))
+			yield* HtmlPlay.fromCase(typing(board, held, 0, "One, typed.", { known: [body] }))
 			// not at once: the save waits for typing to stop
 			assert.strictEqual(board.docs.get("d")?.text, "One.\n\nTwo.\n")
 			yield* TestClock.adjust("2 seconds")
@@ -137,12 +58,14 @@ describe("typing in a doc", () => {
 		const body = board.docs.get("d")?.body ?? ""
 		await Effect.gen(function* () {
 			// the first page typed in the first block and saved
-			yield* HtmlPlay.fromCase(typing(board, held, 0, "One, by the first.", [body]))
+			yield* HtmlPlay.fromCase(typing(board, held, 0, "One, by the first.", { known: [body] }))
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle
 			assert.strictEqual(board.docs.get("d")?.text, "One, by the first.\n\nTwo.\n")
 			// the second still holds the doc as it was, and typed in the second block
-			const second = yield* HtmlPlay.fromCase(typing(board, held, 1, "Two, by the second.", []))
+			const second = yield* HtmlPlay.fromCase(
+				typing(board, held, 1, "Two, by the second.", { known: [] }),
+			)
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle
 			assert.strictEqual(board.docs.get("d")?.text, "One, by the first.\n\nTwo, by the second.\n")
@@ -190,7 +113,7 @@ describe("three words on a line marked one after another", () => {
 			{ text: "linkword", href: "https://example.com" },
 		]
 		await Effect.gen(function* () {
-			yield* HtmlPlay.fromCase(typing(board, held, 0, linked[0]!.content, [body]))
+			yield* HtmlPlay.fromCase(typing(board, held, 0, linked[0]!.content, { known: [body] }))
 			yield* TestClock.adjust("2 seconds")
 			yield* TestHost.settle
 			assert.strictEqual(
