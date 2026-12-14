@@ -77,6 +77,7 @@ const COMMAND_WORDS: Record<Command, Said> = {
 	AutomationCreate: ["Making an automation", "Made an automation"],
 	AutomationSaveDraft: ["Saving an automation's draft", "Saved an automation's draft"],
 	AutomationTurnOff: ["Turning off an automation", "Turned off an automation"],
+	AutomationArchive: ["Archiving an automation", "Archived an automation"],
 	AutomationRun: ["Running an automation", "Ran an automation"],
 	TaskAdd: ["Adding a task", "Added a task"],
 	TaskChange: ["Changing a task", "Changed a task"],

@@ -1,5 +1,5 @@
 import { Effect, Schema } from "effect"
-import { BotId, ClientName, MAY_ACT_NOW } from "./Bots.ts"
+import { BotId, cannotRun, ClientName, MAY_ACT_NOW } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
 import type { Bot } from "./Bots.ts"
 import { emailOf, personOnly } from "./People.ts"
@@ -81,6 +81,15 @@ export const HostedBot = Schema.Struct({
 	remadeAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type HostedBot = typeof HostedBot.Type
+
+/**
+ * Whether an automation can run as this bot now, as its person picks one under Runs as: what a
+ * save checks (`cannotRun`), and a bot made here only once the host has made it.
+ */
+export const runsAutomations = (
+	bot: Pick<Bot, "connected" | "paused" | "disconnectedAt" | "mayWrite">,
+	made: Pick<HostedBot, "state"> | undefined,
+): boolean => cannotRun(bot) === null && (made === undefined || made.state === "ready")
 
 /**
  * A teammate's bot offered as a template: what a copy starts with. Its name, what it was told

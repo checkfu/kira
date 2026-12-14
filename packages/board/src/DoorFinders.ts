@@ -7,7 +7,8 @@ import type { Doc } from "./Docs.ts"
 import type { ProjectListed } from "./Projects.ts"
 import { refusal } from "./Refused.ts"
 import type { IssueListed } from "./Issues.ts"
-import type { DoorCall } from "./DoorSchemas.ts"
+import type { DoorCall, RunsAsLine } from "./DoorSchemas.ts"
+import { runsAutomations } from "./HostedBots.ts"
 
 /** How many channels a refusal for a name it can't find names. */
 const CHANNELS_NAMED = 10
@@ -206,6 +207,26 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		}
 		return only.id
 	}
+	/**
+	 * The bots an automation may run as for a person: their own that are still connected, bots
+	 * that live in Kira first, as Runs as on an automation's page lists them. The first that runs
+	 * is the one a new draft starts as.
+	 */
+	const runsAsOf = (person: string): ReadonlyArray<RunsAsLine> => {
+		const lines = board.bots
+			.of(person)
+			.filter((bot) => bot.connected)
+			.map((bot): RunsAsLine => {
+				const made = board.hosted.get(bot.id)
+				return {
+					id: bot.id,
+					name: made?.name ?? bot.client,
+					inKira: made !== undefined,
+					runs: runsAutomations(bot, made),
+				}
+			})
+		return [...lines.filter((line) => line.inKira), ...lines.filter((line) => !line.inKira)]
+	}
 	const botOrNone = (value: string | null, call: DoorCall) =>
 		value === null ? null : botNamed(value, call)
 
@@ -245,6 +266,7 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		onHost,
 		personNamed,
 		botNamed,
+		runsAsOf,
 		botOrNone,
 		personOrNone,
 		projectOrNone,

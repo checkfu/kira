@@ -1,11 +1,11 @@
-import { cannotRun } from "@kira/board/Bots"
 import type { Bot } from "@kira/board/Bots"
+import { runsAutomations } from "@kira/board/HostedBots"
 import type { HostedBot } from "@kira/board/HostedBots"
 import { fullDay } from "./Dates.ts"
 
 // What an automation may run as, as its person picks one: each named for what it is, and only
-// those that can run one now. The rule is the board's own (`cannotRun`), so the list never offers
-// what a save would refuse.
+// those that can run one now. The rule is the board's own (`runsAutomations`), the one the door
+// picks by when a draft leaves its bot out, so the list never offers what a save would refuse.
 
 /** One thing an automation may run as. */
 export interface RunsAsChoice {
@@ -32,14 +32,14 @@ export const runsAsChoices = (
 					id: bot.id,
 					name: `${bot.client} · connected ${fullDay(bot.connectedAt)}`,
 					kind: "app",
-					runs: cannotRun(bot) === null,
+					runs: runsAutomations(bot, undefined),
 				}
 			: {
 					id: bot.id,
 					name: `${made.emoji} ${made.name}`,
 					kind: "bot",
 					// one still being made, or that failed, has nothing on the host to run as
-					runs: cannotRun(bot) === null && made.state === "ready",
+					runs: runsAutomations(bot, made),
 				}
 	})
 	// two that still read alike (one app connected twice in a day) are told apart by their ids' ends
