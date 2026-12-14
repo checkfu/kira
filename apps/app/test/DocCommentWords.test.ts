@@ -82,7 +82,7 @@ describe("a doc's comments, with words chosen", () => {
 					.mounts()
 					.filter((mount) => mount.mount.name === "Composer.FocusDraft")
 					.map((mount) => mount.mount.args),
-				{ focus: false, reveal: "1:one click from Settings" },
+				{ focus: false, reveal: "1:one click from Settings|0" },
 			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
