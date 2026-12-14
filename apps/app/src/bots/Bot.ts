@@ -17,6 +17,7 @@ import {
 	BotChats,
 	Bots,
 	EditHostedBot,
+	GetMe,
 	HostedBots,
 	HostedBotsShared,
 	People,
@@ -27,6 +28,7 @@ import {
 	StartBotChat,
 } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
+import { keptAs } from "../Drafts.ts"
 import { AppRoute, botChatHref, botsYoursHref, docHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
@@ -234,6 +236,8 @@ export const BotHome = Html.component({
 		// the bots teammates share with the caller: one of these opens here to chat with
 		shared: { query: HostedBotsShared, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		// who is writing: a new chat's half-written first message is kept for them alone
+		me: { query: GetMe, args: () => ({}) },
 		chats: { query: BotChats, args: ({ props }) => ({ bot: props.id }) },
 		// the caller's connected bots, this one among them: where its memory doc is, once it has one
 		connected: { query: Bots, args: () => ({}) },
@@ -490,6 +494,7 @@ export const BotHome = Html.component({
 						props: {
 							label: `Message ${bot.name}`,
 							agentId: `bot-new-chat:${bot.id}`,
+							...keptAs(h.queries.me, `new-chat:${bot.id}`),
 							placeholder: `Ask ${bot.name} anything about your work…`,
 							busy: model.mode._tag === "Starting",
 							running: false,

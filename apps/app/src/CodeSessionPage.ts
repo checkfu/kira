@@ -1,4 +1,5 @@
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
+import { keptAs } from "./Drafts.ts"
 import { factLook } from "./HeaderFacts.ts"
 import { HOSTED_SLOTS, isLive, standingIn, startFailedWords } from "@kira/board/CodeSessions"
 import { cloneRoot } from "@kira/board/Projects"
@@ -1233,6 +1234,7 @@ export const CodeSessionPage = Html.component({
 							props: {
 								label: "Message the agent",
 								agentId: `code-composer:${h.props.id}`,
+								...keptAs(h.queries.me, `code:${h.props.id}`),
 								placeholder: starting
 									? "The agent is starting…"
 									: card.owner !== me?.email
