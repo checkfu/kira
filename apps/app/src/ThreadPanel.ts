@@ -251,6 +251,10 @@ export const LIST_CONTROLS = [
 	'[role="dialog"]',
 ].join(", ")
 
+/** Whether an event's target is an element, which `closest` can read up from (a text node is not). */
+const isElement = (target: EventTarget | null): target is Element =>
+	target !== null && "closest" in target
+
 /** How far, in CSS pixels, a press may move before it is a drag (to select words), not a press. */
 export const DRAG_FROM = 4
 
@@ -297,7 +301,7 @@ export const PressedListSpace = Mount.makeStream(
 						const target = event.target
 						if (
 							event.button === 0 &&
-							target instanceof Element &&
+							isElement(target) &&
 							pressGivesCaret({
 								pointer: from.pointer,
 								onControl: target.closest(LIST_CONTROLS) !== null,
