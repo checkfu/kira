@@ -101,6 +101,7 @@ import {
 	syncAtRest,
 	unsent,
 } from "./Sync.ts"
+import { ArchivedBanner } from "../ArchivedBanner.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Editor } from "../ui/uicontext/components/Editor.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -201,6 +202,10 @@ const Said = Schema.Union([
 	Schema.TaggedStruct("Saved", { n: Schema.Int }),
 ])
 const QUIET: typeof Said.Type = { _tag: "Quiet" }
+
+/** Why an archived doc under an archived one offers no Restore: it comes back with the one above. */
+export const ARCHIVED_ABOVE =
+	"It came with an archived doc above it: restore that one to bring it back."
 
 const styles = stylex.create({
 	// the comments, set apart from the text above them
@@ -1281,17 +1286,12 @@ export const DocBody = Html.component({
 				.attrs(sx(styles.meta))
 				.children(props.project === null ? `By ${props.by}` : `By ${props.by} · ${props.project}`),
 			props.archived &&
-				h.p
-					.attrs({ role: "status", ...sx(record.archived) })
-					.children(
-						props.restorable
-							? "This doc is archived. "
-							: "This doc is put away with an archived doc above it. Restore that one to bring it back.",
-						props.restorable &&
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", DocBodyMessage.ClickedRestore())
-								.children("Restore"),
-					),
+				ArchivedBanner(h, {
+					what: "doc",
+					...(props.restorable
+						? { restore: { pressed: DocBodyMessage.ClickedRestore() } }
+						: { more: h.span.children(ARCHIVED_ABOVE) }),
+				}),
 			clashing &&
 				h.div
 					.key("clash")

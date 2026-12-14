@@ -1,4 +1,5 @@
 import { nowOf, nowSource } from "./Now.ts"
+import { NoSuchPage } from "./NoSuchPage.ts"
 import { dayLabel } from "./Dates.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
@@ -17,6 +18,7 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
 import { ProjectActions } from "./ProjectActions.ts"
+import { ArchivedBanner } from "./ArchivedBanner.ts"
 import type { Actor, Person } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
 import type { DetailedProject, ProjectChange } from "./Project.ts"
@@ -87,6 +89,7 @@ import {
 	Projects,
 	readFailed,
 	refusedAs,
+	settledAs,
 	totalOf,
 	UpdatesOf,
 } from "./Kira.ts"
@@ -119,6 +122,8 @@ export const ProjectPageMessage = UiSchema.TaggedEnum({
 	Overtaken: { field: Schema.Literals(["title", "repo"]), words: Schema.String },
 	ChangedRepo: { repo: Schema.String },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	/** Restore, in the archived project's banner */
+	ClickedRestore: {},
 	/**
 	 * A day picked past the project's other date was kept, and the board took the other date to
 	 * it, as a project never ends before it starts: the page says so, since the person moved one.
@@ -506,6 +511,18 @@ export const ProjectPage = Html.component({
 					ToastProvider,
 					showToast({ id: `took-along:${field}`, title: tookAlongSaid(field, day) }),
 				),
+			ClickedRestore: () => {
+				const project = shown()
+				return project === undefined || !project.archived
+					? $.model
+					: $.evolve({ error: null }).run(
+							EditProject.make({ id: project.id, field: "archived", was: true, to: false }).pipe(
+								settledAs((reason) =>
+									ProjectPageMessage.EditSettled({ request: ON_ITS_PAGE, reason }),
+								),
+							),
+						)
+			},
 			EditSettled: ({ request, reason }) => {
 				// the description's own answer goes on to its field, which holds what was sent
 				const told =
@@ -521,6 +538,9 @@ export const ProjectPage = Html.component({
 	],
 	view: (h, model) => {
 		const project = projectOf(h.queries.detail)
+		if (Option.isNone(project) && refusedAs(h.queries.detail, "NotFound")) {
+			return NoSuchPage(h, { key: "no-such-project", props: { what: "project" } })
+		}
 		const byStatus = countsOf(h.queries.counts) ?? {}
 		return Page(
 			h,
@@ -551,13 +571,9 @@ export const ProjectPage = Html.component({
 			ProjectTabs(h, h.props.id, "overview", totalOf(h.queries.counts) ?? 0),
 			Option.match(project, {
 				onNone: () =>
-					readFailed(h.queries.detail) && !refusedAs(h.queries.detail, "NotFound")
+					readFailed(h.queries.detail)
 						? NotLoaded(h, { key: "not-loaded", props: { what: "this project", page: true } })
-						: h.p
-								.attrs(sx(record.muted))
-								.children(
-									refusedAs(h.queries.detail, "NotFound") ? "There's no such project." : "Loading…",
-								),
+						: h.p.attrs(sx(record.muted)).children("Loading…"),
 				onSome: (loaded) =>
 					projectView(
 						h,
@@ -788,9 +804,10 @@ const projectView = (
 		kind: "project",
 		head: [
 			project.archived &&
-				h.p
-					.attrs({ role: "status", ...sx(record.archived) })
-					.children("This project is archived. Restore it to change it."),
+				ArchivedBanner(h, {
+					what: "project",
+					restore: { pressed: ProjectPageMessage.ClickedRestore() },
+				}),
 			h.textarea
 				.attrs({ "aria-label": "Project name", rows: "1", ...sx(record.field, record.title) })
 				.value(model.typing.title?.words ?? project.title)

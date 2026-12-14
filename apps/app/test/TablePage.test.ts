@@ -538,7 +538,7 @@ describe("a table's page", () => {
 		const { layer } = world(() => undefined)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
-			yield* page.expect(Locator.text("There's no such table.")).toExist()
+			yield* page.expect(Locator.text("There's no such table")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

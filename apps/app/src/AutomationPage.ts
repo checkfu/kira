@@ -1,3 +1,4 @@
+import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import * as stylex from "@stylexjs/stylex"
 import { firstRunsAs, runsAsChoices } from "./RunsAs.ts"
 import {
@@ -512,8 +513,7 @@ export const ARCHIVE_MEANS =
 	"It is turned off and moves from the automations list to Archived, so nothing starts it again. Its versions and runs are kept, and it can be restored."
 
 /** What an archived one's page says above its title, beside Restore. */
-export const ARCHIVED_SAYS =
-	"This automation is archived: it is off, and its versions and runs are kept. Restore it to change it or turn it on again."
+export const ARCHIVED_SAYS = archivedWords("automation")
 
 /** What a test of a draft up to one step is, on the button that starts one. */
 const TEST_TO_HERE =
@@ -1267,15 +1267,12 @@ export const AutomationPage = Html.component({
 				head: [
 					// archived: put back from here by the person it runs as; to anyone else, said
 					automation.archived &&
-						(mine
-							? InlineNotice(h, {
-									text: ARCHIVED_SAYS,
-									action: Button(h, { size: "sm", emphasis: "outline" })
-										.attrs({ disabled: busy ? "" : undefined })
-										.on("click", AutomationPageMessage.ClickedRestore())
-										.children("Restore"),
-								})
-							: InlineNotice(h, { text: ARCHIVED_SAYS })),
+						ArchivedBanner(h, {
+							what: "automation",
+							...(mine
+								? { restore: { pressed: AutomationPageMessage.ClickedRestore(), busy } }
+								: {}),
+						}),
 					mine
 						? h.textarea
 								.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
