@@ -1,8 +1,9 @@
 import type { BotChat, HostedBot } from "@kira/board/HostedBots"
 import { chatLifeOf } from "@kira/board/HostedBots"
+import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ageOf } from "../Code.ts"
 import { SHOWN } from "../CodeRows.ts"
@@ -10,7 +11,16 @@ import type { Standing } from "../CodeRows.ts"
 import { BotChatsMine, HostedBots, HostedBotsShared, People } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { AppRoute, botChatHref, hostedBotHref } from "../routes.ts"
-import { sidebar, sidebarHeading, sidebarLink } from "../Sidebar.ts"
+import {
+	Shelf,
+	shelfShown,
+	sidebar,
+	sidebarHeading,
+	sidebarIcon,
+	sidebarLink,
+	sidebarShelf,
+	toggledShelf,
+} from "../Sidebar.ts"
 import { text } from "../text.stylex.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
@@ -22,7 +32,7 @@ import type { WorkspaceStatus } from "../ui/uicontext/components/WorkspaceList.t
 // The Bots sidebar: a way to make a bot, then your bots, then the bots teammates share with you. Each bot is a row with its face, its name
 // and what it last did; a plus beside it starts a session with it. The bot that is open shows the
 // sessions you have had with it under its name. At the foot, the pages about every bot in the
-// workspace: what they changed, what was refused, which are connected.
+// workspace: what they changed, which are connected, and, folded under Operator, what was refused.
 
 /** The most sessions shown under the open bot: the rest are on the bot's own page. */
 export const SESSIONS_SHOWN = 8
@@ -224,6 +234,11 @@ export const botsListed = (
 		return say(sessions[0]?.title || "No chats yet")
 	})
 
+const BotsSidebarMessage = UiSchema.TaggedEnum({
+	/** Operator's name pressed: its pages shown, or folded away */
+	ToggledOperator: {},
+})
+
 export const BotsSidebar = Html.component({
 	name: "BotsSidebar",
 	// the pieces' words: Kira's, from the shell
@@ -236,8 +251,14 @@ export const BotsSidebar = Html.component({
 		/** which of the section's other pages is open, if one is */
 		page: Schema.NullOr(Schema.Literals(["new", "changes", "refused", "connected", "connections"])),
 	}),
-	model: Schema.Struct({}),
-	message: Schema.Never,
+	model: Schema.Struct({
+		/**
+		 * Operator as its person last set it: null until they press it. A sidebar kept in the
+		 * browser's history by an earlier build has none: as if never pressed
+		 */
+		operator: Schema.NullOr(Shelf).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	}),
+	message: BotsSidebarMessage,
 	queries: {
 		bots: { query: HostedBots, args: () => ({}) },
 		shared: { query: HostedBotsShared, args: () => ({}) },
@@ -245,9 +266,15 @@ export const BotsSidebar = Html.component({
 		people: { query: People, args: () => ({}) },
 	},
 }).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) => {
+	init: () => ({ operator: null }),
+	update: ($, message) =>
+		BotsSidebarMessage.match(message, {
+			ToggledOperator: () =>
+				$.evolve({
+					operator: toggledShelf(shelfShown($.model.operator, $.props.page === "refused")),
+				}),
+		}),
+	view: (h, model) => {
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const shared = Option.getOrElse(AsyncResult.value(h.queries.shared), () => [])
 		const chats = Option.getOrElse(AsyncResult.value(h.queries.chats), () => [])
@@ -381,12 +408,6 @@ export const BotsSidebar = Html.component({
 					label: "Sessions",
 				}),
 				sidebarLink(h, {
-					href: AppRoute.print(AppRoute.BotsRefused()),
-					current: h.props.page === "refused",
-					icon: "alert",
-					label: "Refused",
-				}),
-				sidebarLink(h, {
 					href: AppRoute.print(AppRoute.BotsConnected()),
 					current: h.props.page === "connected",
 					icon: "plug",
@@ -398,6 +419,21 @@ export const BotsSidebar = Html.component({
 					current: h.props.page === "connections",
 					icon: "link",
 					label: "Tools from other apps",
+				}),
+				// what the workspace's operator reads, not every member: folded until wanted
+				sidebarShelf(h, {
+					name: "Operator",
+					shelf: shelfShown(model.operator, h.props.page === "refused"),
+					onToggle: BotsSidebarMessage.ToggledOperator(),
+					rows: [
+						{
+							id: "refused",
+							title: "Refused",
+							href: AppRoute.print(AppRoute.BotsRefused()),
+							current: h.props.page === "refused",
+							mark: sidebarIcon(h, "alert"),
+						},
+					],
 				}),
 			),
 		)
