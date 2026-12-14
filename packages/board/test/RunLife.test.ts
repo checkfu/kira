@@ -118,6 +118,8 @@ const MAKES_A_RUN = {
 	queueMatching: "its backlog was worked on turning on",
 } as const
 const NOT_MOVES = {
+	runsAs: "a read: the person it acts and spends as",
+	mustRunAs: "a guard: refuses anyone but that person, moves nothing",
 	get: "a read",
 	version: "a read",
 	paused: "a read: whether automations are paused",
