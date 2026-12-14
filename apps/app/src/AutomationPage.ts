@@ -1117,11 +1117,10 @@ export const AutomationPage = Html.component({
 															// were squeezed beside it, and cut off at 390 wide
 															h.div.attrs(sx(styles.runLine)).children(
 																h.span.attrs(sx(styles.name)).children(`#${run.number}`),
-																h.span
-																	.attrs(sx(styles.kind))
-																	.children(
-																		`${run.dry ? "try · " : ""}${run.endedHow ?? run.state}`,
-																	),
+																h.span.attrs(sx(styles.kind)).children(
+																	// a test says where it stopped: the steps after it didn't run because it was a test
+																	`${run.only !== null ? `test to ${run.only} · ` : run.dry ? "try · " : ""}${run.endedHow ?? run.state}`,
+																),
 																h.span
 																	.attrs(sx(styles.summary))
 																	.children(

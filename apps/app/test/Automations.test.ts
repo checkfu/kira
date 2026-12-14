@@ -892,6 +892,8 @@ describe("an automation's page", () => {
 				],
 				[true, 1, "summarize"],
 			)
+			// its run says it is a test, and where it stops
+			yield* page.expect(Locator.text("test to summarize · queued")).toExist()
 			// one at a time: a second is refused in the board's words while the first goes
 			yield* page.click(HtmlLocator.role("button", { name: "Test to post" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Run the test" }))
