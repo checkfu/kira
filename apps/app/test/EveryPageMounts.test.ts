@@ -452,3 +452,252 @@ describe("every page's main actions run in the app as the browser has it", () =>
 		})
 	}
 })
+
+/** The keys a page's shortcuts use: in a text field each must type itself and do nothing else. */
+const KEYS = "cspamjk123?/"
+
+/** A text field a person types into: a text input (not a checkbox, a date, a file) or a textarea. */
+const isTextField = (node: TestHost.TestElement) =>
+	node.tag === "textarea" ||
+	(node.tag === "input" &&
+		["", "text", "search", "email", "url"].includes(node.attrs["type"] ?? ""))
+
+/** Every text field on the page, the hidden and inert ones too: those refuse the caret. */
+const textFields = (root: TestHost.TestElement) =>
+	Locator.all(
+		root,
+		Locator.make("a text field", (at) => Locator.elements(at)),
+	).flatMap((node) => (node._tag === "Element" && isTextField(node) ? [node] : []))
+
+/** That one element, as a locator. */
+const theOne = (node: TestHost.TestElement, name: string) =>
+	Locator.make(name, () => [node] as never)
+
+/**
+ * The dialogs, menus, pickers and lists of choices drawn on the page. A dialog the page opens by
+ * the browser's own showing is drawn closed here, so what opened is what was not drawn before.
+ */
+const overlays = (root: TestHost.TestElement) => [
+	...HtmlLocator.queryAllByRole(root, "dialog"),
+	...HtmlLocator.queryAllByRole(root, "alertdialog"),
+	...HtmlLocator.queryAllByRole(root, "menu"),
+	...HtmlLocator.queryAllByRole(root, "listbox"),
+]
+
+const openOver = (root: TestHost.TestElement) => overlays(root).length
+
+/** Who fixes a page, by its route: the board's pages, the bots', or the canvases'. */
+const ownerOf = (tag: string) =>
+	/^(Bot|Bots|HostedBot|Automation|Code)/u.test(tag)
+		? "Bots agent"
+		: /^(Design|Whiteboard)/u.test(tag)
+			? "Design agent"
+			: "Board"
+
+/**
+ * Routes where a key typed in a field still does something else today, each with who fixes it:
+ * the test is marked failing until the fix flips it.
+ */
+const KEYS_FAIL: Partial<Record<string, string>> = {}
+
+/**
+ * Types the shortcut keys, one by one, into each text field on the page that takes the caret, as
+ * a person would: the key goes down (to the page's listeners), then the field holds it. Answers
+ * what went wrong: a key that opened something over the page or went elsewhere.
+ */
+const typeShortcutsIn = (page: HtmlPlay.HtmlPlay<unknown, unknown, unknown, unknown>) =>
+	Effect.gen(function* () {
+		const router = yield* Router.Router
+		const root = page.root.container
+		const wrong: Array<string> = []
+		// a step nothing turned into a message is taken as such: here that is no fault
+		const step = <E>(effect: Effect.Effect<void, E>) =>
+			Effect.andThen(Effect.exit(effect), Effect.exit(page.expectIgnored()))
+		for (const [index, node] of textFields(root).entries()) {
+			const field = theOne(node, `field ${index} "${HtmlLocator.nameOf(root, node) ?? ""}"`)
+			// a field hidden, inert or shut refuses the caret: a person can't type there either
+			const focused = yield* Effect.exit(page.focus(field))
+			if (focused._tag === "Failure") {
+				continue
+			}
+			const before = { url: router.location().url, open: openOver(root) }
+			yield* step(page.type(field, ""))
+			let typed = ""
+			for (const key of KEYS) {
+				// a key nothing listens for is a key typed, as in a browser
+				const pressed = yield* Effect.exit(page.press(key))
+				yield* Effect.exit(page.expectIgnored())
+				if (pressed._tag === "Failure" && !String(pressed.cause).includes("nothing listens")) {
+					wrong.push(
+						`${field.description}: "${key}" failed: ${String(pressed.cause).slice(0, 200)}`,
+					)
+					break
+				}
+				typed += key
+				if (node.attrs["readonly"] === undefined) {
+					yield* step(page.type(field, typed))
+				}
+				yield* TestHost.settle
+				const now = { url: router.location().url, open: openOver(root) }
+				if (now.url !== before.url || now.open !== before.open) {
+					wrong.push(
+						`${field.description}: "${key}" ${now.url === before.url ? "opened something" : `went to ${now.url}`}`,
+					)
+					break
+				}
+			}
+			yield* step(page.type(field, ""))
+			yield* TestHost.settle
+		}
+		return wrong
+	})
+
+/** The whole app at the route its layer opens, settled. */
+const opened = Effect.gen(function* () {
+	const props = yield* Router.props(AppRoute)
+	const page = yield* closed(HtmlPlay.make(app.App, props))
+	yield* TestHost.settle
+	return page
+})
+
+/**
+ * The actions that open a field or a dialog to write in, and who fixes each where the caret does
+ * not land in it today: the test is marked failing until the fix flips it.
+ */
+const OPENS: ReadonlyArray<
+	readonly [name: string, at: string, steps: ReadonlyArray<Step>, fails?: string]
+> = [
+	["New issue", "/", [press("New issue", main)]],
+	["New project", "/projects", [press("New project", main)]],
+	["New channel", "/chat", [press("New channel")]],
+	["New message", "/chat", [press("New message")]],
+	["New bot", "/bots/yours", [press("New bot")]],
+	[
+		"a bot's instructions, Change",
+		`/bots/yours/${BOT}`,
+		[press("Change", region("Instructions"))],
+		"Bots agent: the instructions box opens in place and nothing moves the caret into it",
+	],
+	[
+		"a column's Rename",
+		"/table/t1",
+		[
+			press("Name column menu", main),
+			press("Rename column", HtmlLocator.role("dialog", { name: "Name column" })),
+		],
+		"Board: the column dialog's name field has no autofocus",
+	],
+	[
+		"a table's new column",
+		"/table/t1",
+		[press("Add a column", main)],
+		"Board: the column dialog's name field has no autofocus",
+	],
+	[
+		"a private channel's Details",
+		"/chat/c2",
+		[press("Details", main)],
+		"Board: Channel details puts the caret in no field (Name would be first)",
+	],
+]
+
+describe("in every text field, the shortcut keys type themselves and do nothing else", () => {
+	it("sees a shortcut when one runs: c with no field focused opens New issue", async () => {
+		await Effect.gen(function* () {
+			const page = yield* opened
+			const before = openOver(page.root.container)
+			yield* page.press("c")
+			assert.strictEqual(openOver(page.root.container), before + 1)
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/")), Effect.runPromise)
+	})
+
+	it("sees a shortcut typed in a field: c, typed in a field that does not stop it, opens New issue", async () => {
+		await Effect.gen(function* () {
+			const page = yield* opened
+			// a field that says it is not editable, which is how the page's keys tell typing apart
+			yield* page.focus(HtmlLocator.role("textbox", { name: "Description" }).pipe(firstOf))
+			const before = openOver(page.root.container)
+			yield* page.press("c", { editable: false })
+			assert.strictEqual(openOver(page.root.container), before + 1)
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/issue/KIR-1")), Effect.runPromise)
+	})
+
+	it("Search, opened with its key", async () => {
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.press("k", { code: "KeyK", meta: true })
+			yield* TestHost.settle
+			assert.deepStrictEqual(yield* typeShortcutsIn(page), [])
+		}).pipe(Effect.scoped, Effect.provide(appLayer("/")), Effect.runPromise)
+	})
+
+	// a form's own boxes, once it is open: New issue's title, a column's name, a bot's instructions
+	for (const [name, at, steps] of OPENS) {
+		it(`${name}, opened, at ${at}`, async () => {
+			await Effect.gen(function* () {
+				const page = yield* opened
+				for (const each of steps) {
+					yield* run(page, each)
+				}
+				yield* TestHost.settle
+				assert.deepStrictEqual(yield* typeShortcutsIn(page), [])
+			}).pipe(Effect.scoped, Effect.provide(appLayer(at)), Effect.runPromise)
+		})
+	}
+
+	for (const [name, at] of [...ROUTES, ...MORE]) {
+		const owner = KEYS_FAIL[name]
+		const test = owner === undefined ? it : it.fails
+		test(`${name} at ${at}${owner === undefined ? "" : ` (fails today: ${owner})`}`, async () => {
+			await Effect.gen(function* () {
+				const page = yield* opened
+				const { log } = yield* TestHost.TestHost
+				const wrong = yield* typeShortcutsIn(page)
+				assert.strictEqual(failuresIn(log.entries()), "", `${at}: something failed`)
+				assert.deepStrictEqual(wrong, [], `${at} (${ownerOf(name)})`)
+			}).pipe(Effect.scoped, Effect.provide(appLayer(at)), Effect.runPromise)
+		})
+	}
+})
+
+/** The text field with the caret, if one has it. */
+const caretIn = (page: HtmlPlay.HtmlPlay<unknown, unknown, unknown, unknown>) =>
+	Effect.gen(function* () {
+		for (const node of textFields(page.root.container)) {
+			const has = yield* Effect.exit(page.expect(theOne(node, "a field")).toBeFocused())
+			if (has._tag === "Success") {
+				return node
+			}
+		}
+		return undefined
+	})
+
+describe("a form opened to write in has the caret in its first field", () => {
+	for (const [name, at, steps, owner] of OPENS) {
+		const test = owner === undefined ? it : it.fails
+		test(`${name} at ${at}${owner === undefined ? "" : ` (fails today: ${owner})`}`, async () => {
+			await Effect.gen(function* () {
+				const page = yield* opened
+				const root = page.root.container
+				const before = new Set(overlays(root))
+				for (const each of steps) {
+					yield* run(page, each)
+				}
+				yield* TestHost.settle
+				const opening = overlays(root).filter((node) => !before.has(node))
+				// a dialog the browser shows puts the caret in its field marked autofocus; a form
+				// drawn in place has to move the caret there itself
+				const caret =
+					opening
+						.flatMap((each) => textFields(each))
+						.find((node) => node.attrs["autofocus"] !== undefined) ?? (yield* caretIn(page))
+				assert.isDefined(
+					caret,
+					opening.length > 0
+						? `${name}: no field in what opened (${opening.map((each) => HtmlLocator.nameOf(root, each)).join(", ")}) takes the caret`
+						: `${name}: the caret is in no text field`,
+				)
+			}).pipe(Effect.scoped, Effect.provide(appLayer(at)), Effect.runPromise)
+		})
+	}
+})
