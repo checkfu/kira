@@ -425,6 +425,9 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	CanceledArchive: {},
 	ConfirmedArchive: {},
 	Archived: { error: Schema.NullOr(Schema.String) },
+	/** an archived one back among the others, off as it was archived */
+	ClickedRestore: {},
+	Restored: { error: Schema.NullOr(Schema.String) },
 	Went: {},
 	/** Enter in the title: it is kept as the field is left, and a title has one line */
 	EnteredTitle: {},
@@ -447,7 +450,11 @@ const titleKey = ({ key, composing }: { readonly key: string; readonly composing
 
 /** What archiving an automation does, asked before it is done. */
 export const ARCHIVE_MEANS =
-	"It is turned off and leaves the automations list, so nothing starts it again. Its versions and runs are kept."
+	"It is turned off and moves from the automations list to Archived, so nothing starts it again. Its versions and runs are kept, and it can be restored."
+
+/** What an archived one's page says above its title, beside Restore. */
+export const ARCHIVED_SAYS =
+	"This automation is archived: it is off, and its versions and runs are kept. Restore it to change it or turn it on again."
 
 /** What a test of a draft up to one step is, on the button that starts one. */
 const TEST_TO_HERE =
@@ -907,6 +914,16 @@ export const AutomationPage = Html.component({
 								Command.as(AutomationPageMessage.Went()),
 							),
 						),
+			ClickedRestore: () =>
+				isBusy($.model.asked)
+					? $.model
+					: $.evolve({ asked: BUSY }).run(
+							EditAutomation.make({ id: $.props.id, field: "archived", was: true, to: false }).pipe(
+								finished((error) => AutomationPageMessage.Restored({ error })),
+							),
+						),
+			// restored, it stays here: off, among the others again
+			Restored: ({ error }) => $.evolve({ asked: error === null ? IDLE : ended(error) }),
 			Went: () => $.model,
 			// leaving the field sends its change, which keeps the title
 			EnteredTitle: () =>
@@ -1180,6 +1197,14 @@ export const AutomationPage = Html.component({
 				id: automation.id,
 				kind: "issue",
 				head: [
+					automation.archived &&
+						InlineNotice(h, {
+							text: ARCHIVED_SAYS,
+							action: Button(h, { size: "sm", emphasis: "outline" })
+								.attrs({ disabled: busy ? "" : undefined })
+								.on("click", AutomationPageMessage.ClickedRestore())
+								.children("Restore"),
+						}),
 					h.textarea
 						.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
 						.value(model.title ?? automation.title)
