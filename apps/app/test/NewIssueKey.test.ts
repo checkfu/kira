@@ -3,7 +3,7 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { NewIssueKey } from "../src/NewIssueKey.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -59,6 +59,14 @@ describe("C, from any page", () => {
 			const title = HtmlLocator.label("Issue title")
 			const description = HtmlLocator.label("Description")
 			yield* page.type(title, "Fix the login")
+			// the button that files says which key files, and is still named by its words alone
+			yield* page
+				.expect(
+					HtmlLocator.role("button", { name: "Create issue" }).pipe(
+						Locator.and(Locator.attr("aria-keyshortcuts", /^(Meta|Control)\+Enter$/u)),
+					),
+				)
+				.toExist()
 			yield* page.keydown(title, "Enter")
 			yield* TestHost.settle
 			// nothing is filed yet, and the caret is in the description
