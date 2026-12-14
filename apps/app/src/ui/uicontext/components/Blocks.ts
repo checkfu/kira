@@ -736,6 +736,9 @@ export const idsIn = (blocks: ReadonlyArray<Block>, range: Range) => {
 // Tables
 // ---------------------------------------------------------------------------
 
+/** In Markdown, the first cell of a header row that has no words yet; see where a table is written. */
+const EMPTY_HEAD = "<!---->"
+
 /** An empty table, `rows` by `columns`, with a header row. */
 export const emptyTable = (rows = 3, columns = 3): BlockTable => ({
 	rows: Array.from({ length: rows }, () => Array.from({ length: columns }, () => [])),
@@ -1465,7 +1468,16 @@ export const toMarkdown = (blocks: ReadonlyArray<Block>): string => {
 				const rows = tableRows(block).map((r) => `| ${r.map((c) => inlineMarkdown(c).replaceAll("\\\n", "<br>") || " ").join(" | ")} |`)
 				const rule = `|${tableRows(block)[0]!.map(() => " --- ").join("|")}|`
 				// Markdown tables always have a header: without one, an empty row names the columns
-				const head = block.table?.header === true ? rows.slice(0, 1) : [`|${tableRows(block)[0]!.map(() => "   ").join("|")}|`]
+				// A header row nobody has named yet is still a row of the table: it is written with a mark
+				// (EMPTY_HEAD, a comment a Markdown reader shows as nothing), so reading it back does not
+				// take it for "no header" and drop it
+				const blankHead = block.table?.header === true && tableRows(block)[0]!.every((c) => inlineMarkdown(c) === "")
+				const head =
+					block.table?.header === true
+						? blankHead
+							? [`| ${tableRows(block)[0]!.map((_, j) => (j === 0 ? EMPTY_HEAD : " ")).join(" | ")} |`]
+							: rows.slice(0, 1)
+						: [`|${tableRows(block)[0]!.map(() => "   ").join("|")}|`]
 				lines.push([...head, rule, ...(block.table?.header === true ? rows.slice(1) : rows)].join("\n"))
 				break
 			}
@@ -1675,7 +1687,9 @@ export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): Reado
 		if (trimmed.startsWith("|") && /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/u.test(lines[i + 1]?.trim() ?? "")) {
 			// a table: its header row, the rule under it, then its rows
 			flush()
-			const head = tableCells(trimmed)
+			// a header row written empty on purpose (EMPTY_HEAD): a row of the table, with nothing in it
+			const blankHead = trimmed.includes(EMPTY_HEAD)
+			const head = tableCells(trimmed.replace(EMPTY_HEAD, ""))
 			i += 2
 			const body: Array<ReadonlyArray<ReadonlyArray<Inline>>> = []
 			while (i < lines.length && lines[i]!.trim().startsWith("|")) {
@@ -1685,7 +1699,7 @@ export const fromMarkdown = (source: string, makeId: MakeId = newBlockId): Reado
 			const width = head.length
 			const fit = (r: ReadonlyArray<ReadonlyArray<Inline>>) => [...r.slice(0, width), ...Array.from({ length: Math.max(0, width - r.length) }, () => [])]
 			// an empty header row is how Markdown writes a table without one
-			const named = head.some((c) => c.length > 0)
+			const named = blankHead || head.some((c) => c.length > 0)
 			out.push({ id: makeId(), type: "table", content: [], table: { rows: (named ? [head, ...body] : body.length === 0 ? [head] : body).map(fit), ...(named ? { header: true } : {}) } })
 			continue
 		}
