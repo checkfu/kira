@@ -2010,6 +2010,10 @@ describe("a design file's page", () => {
 		assert.closeTo(fitted.zoom, 358 / 390, 1e-9)
 		assert.closeTo((0 - fitted.x) * fitted.zoom, 16, 1e-9)
 		assert.closeTo((0 - fitted.y) * fitted.zoom, 56, 1e-9)
+		// a 320 frame at 64 on a 390 page ends 6 from the edge: it comes in, centred, at its own size
+		const phone = widthFitted(first, { x: 64, y: 56, width: 320 }, 390)
+		assert.strictEqual(phone.zoom, 1)
+		assert.closeTo((0 - phone.x) * phone.zoom, 35, 1e-9)
 		// what fits already keeps the view: 100%, never zoomed up to fill the page
 		assert.deepStrictEqual(widthFitted(first, { x: 64, y: 56, width: 300 }, 1280), first)
 		assert.isAtMost(widthFitted(first, { x: -20, y: 56, width: 100 }, 1280).zoom, 1)

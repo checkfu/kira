@@ -2458,7 +2458,7 @@ const DesignPageMade = Html.component({
 								),
 						),
 					h.div.attrs({ role: "group", "aria-label": "Zoom", ...sx(styles.zoom) }).children(
-						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true, style: styles.zoomStep })
 							.attrs({ "aria-label": "Zoom out" })
 							.on("click", DesignPageMessage.ClickedZoom({ direction: -1 }))
 							.children(FrameIcon(h, "minus")),
@@ -2470,7 +2470,7 @@ const DesignPageMade = Html.component({
 							})
 							.on("click", DesignPageMessage.ClickedZoom({ direction: 0 }))
 							.children(zoomLabel(model.camera.zoom)),
-						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true, style: styles.zoomStep })
 							.attrs({ "aria-label": "Zoom in" })
 							.on("click", DesignPageMessage.ClickedZoom({ direction: 1 }))
 							.children(FrameIcon(h, "plus")),
