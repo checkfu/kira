@@ -1389,7 +1389,6 @@ export const TablePage = Html.component({
 						h.label.attrs(sx(styles.label)).children(
 							"Name",
 							Input(h)
-								.ref(ColumnName)
 								.attrs({
 									name: "field-name",
 									"aria-label": "Column name",
@@ -1398,6 +1397,7 @@ export const TablePage = Html.component({
 									// the longest name a field may have: the board refuses a longer one
 									maxlength: String(FIELD_NAME_MAX),
 								})
+								.ref(ColumnName)
 								// the field's own value, not its attribute: a browser stops reading the
 								// attribute once the field has been typed in, and the form opened again
 								// would show what was typed the last time
