@@ -168,7 +168,7 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	peek: Schema.optional(Schema.Literals(["card", "sheet"])),
 	/** column edges can be dragged, or moved with Alt+Arrow keys on a header; each asks for a new view */
 	resizable: Schema.optional(Schema.Boolean),
-	/** a "+" header after the last column, emitting `RequestedAddColumn`: its label, "Add a field" */
+	/** a "+" header after the last column, emitting `RequestedAddColumn`: its label, "Add a column" */
 	addColumn: Schema.optional(Schema.String),
 	/** a menu on each header ("Edit field", "Delete field"), emitting `RequestedColumnAction` */
 	columnActions: Schema.optional(Schema.Array(ItemAction)),

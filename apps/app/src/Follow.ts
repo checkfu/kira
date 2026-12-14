@@ -49,10 +49,11 @@ export const FollowButton = Html.component({
 			{
 				icon: "bell",
 				on,
-				label: on ? "Unfollow" : "Follow",
+				// the bell says what it is, on or off, as well as what a press does
+				label: on ? "Following: you hear about changes" : "Not following",
 				title: on
-					? "Following: its thread reaches your inbox"
-					: "Follow: hear of its thread in your inbox",
+					? "Following: you hear about changes in your inbox. Press to stop."
+					: "Not following. Press to hear about changes in your inbox.",
 				tone: "accent",
 			},
 			FollowButtonMessage.Clicked({ on: !on }),

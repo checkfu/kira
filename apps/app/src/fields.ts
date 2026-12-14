@@ -158,9 +158,13 @@ export const toItem =
 			subIssues: issue.subIssues === 0 ? null : issue.subIssuesDone / issue.subIssues,
 			due: dayToIso(issue.due),
 		},
-		...(dueStanding(issue, on) === "overdue"
-			? { cells: { due: { tone: "danger" as const } } }
-			: {}),
+		cells: {
+			...(dueStanding(issue, on) === "overdue" ? { due: { tone: "danger" as const } } : {}),
+			// a percent alone ("0%") doesn't say of what: its hint counts them
+			...(issue.subIssues === 0
+				? {}
+				: { subIssues: { note: `${issue.subIssuesDone} of ${issue.subIssues} sub-issues done` } }),
+		},
 	})
 
 const decodeStatus = Schema.decodeUnknownOption(Status)

@@ -220,9 +220,9 @@ export const activityLines = (options: Told): ReadonlyArray<StreamLine> =>
 					? [
 							{
 								key: "go-back",
-								label: "Go back here",
-								name: `Go back to just after: ${said}`,
-								title: "Set it back to how it was just after this change",
+								label: "Restore",
+								name: `Restore it as it was after this change: ${said}`,
+								title: "Restore it as it was after this change",
 							},
 						]
 					: []),

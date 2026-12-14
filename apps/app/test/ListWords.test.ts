@@ -1,0 +1,91 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { describe, it } from "vitest"
+import { IssuesPage, TRIAGE_SAYS } from "../src/IssuesPage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// The issue lists read by someone who meets them first: each says what it is and what its
+// marks count, in plain words.
+
+/** An issue list as the shell draws it: under the words, the clock and the toasts. */
+const TheList = Html.component({
+	name: "TheList",
+	props: Schema.Struct({ list: Schema.Literals(["all", "triage"]) }),
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								IssuesPage(h, {
+									key: "page",
+									props: { project: null, list: h.props.list, layout: "list" },
+								}),
+						}),
+				}),
+		}),
+})
+
+describe("an issue list's words", () => {
+	it("says at Triage's top what waits there, and nowhere else", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const triage = yield* HtmlPlay.make(TheList, { list: "triage" })
+			yield* triage.expect(Locator.text(TRIAGE_SAYS)).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		await Effect.gen(function* () {
+			const all = yield* HtmlPlay.make(TheList, { list: "all" })
+			yield* all.expect(Locator.text(TRIAGE_SAYS)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
+	})
+
+	it("counts a row's sub-issues in words where it shows a percent", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Launch" }, person(BEA, 2), "k1")
+			board.issues.file(
+				{ id: "issue_b", title: "Write the notes", parent: "issue_a", status: "todo" },
+				person(BEA, 2),
+				"k2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, { list: "all" })
+			yield* page.expect(Locator.text("Launch")).toExist()
+			yield* page
+				.expect(Locator.text("0 of 1 sub-issues done · Worked out from its sub-issues"))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("names the filter's fields for what they mean", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, { list: "all" })
+			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
+			yield* page
+				.expect(HtmlLocator.role("menuitemcheckbox", { name: "Handed to a bot" }))
+				.toExist()
+			yield* page
+				.expect(HtmlLocator.role("menuitemcheckbox", { name: "Written by a connected app" }))
+				.toExist()
+			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Sub-issue of" })).toExist()
+			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Delegate" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

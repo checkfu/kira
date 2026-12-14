@@ -1742,8 +1742,14 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							.children(ValueView(h, { property, value, iconOnly: compact, locale: localeOf(h, props.locale) }), CellMarks(h, state))
 						const name = `${property.label}: ${formatValue(property, value, localeOf(h, props.locale)) || "empty"}`
 						const editor = editorOf(property)
-						// why it can't change, why a change was refused, or a note on its value
-						const note = locked ?? (shown._tag === "Refused" ? shown.message : (state?.note ?? undefined))
+						// why a change was refused, or the cell's note on its value ("0 of 1 sub-issues done")
+						// then why it can't change, both when it has both
+						const note =
+							shown._tag === "Refused"
+								? shown.message
+								: state?.note !== undefined && locked !== undefined
+									? `${state.note} · ${locked}`
+									: (state?.note ?? locked)
 						const hint = note === undefined || editing ? undefined : cellHintId(hintPrefix, item.id, key)
 						const content =
 							editing && menuOpen
