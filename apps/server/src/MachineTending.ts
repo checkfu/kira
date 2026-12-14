@@ -1,5 +1,6 @@
 import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
+import { recovering } from "./Recover.ts"
 
 /** What tending needs of a machine's object: to drop its lines, and to be told to look. */
 interface MachineLine<E> {
@@ -29,6 +30,11 @@ export const makeMachineTending = <E>(
 	/** The sessions whose machine has been told they wait for a terminal. */
 	let poked = new Set<string>()
 	/**
+	 * The machines still owed a drop: one whose drop failed keeps a line open that may no longer
+	 * be allowed, so it is asked again after the next change until it answers.
+	 */
+	const owedDrop = new Set<string>()
+	/**
 	 * Keeps the machines in step with the board, read after every change
 	 * so it holds however the change was made.
 	 *
@@ -43,11 +49,11 @@ export const makeMachineTending = <E>(
 		const now = standing()
 		const lostMember = [...stood.members].some((member) => !now.members.has(member))
 		const still = new Set(now.sessions.map(({ session }) => session))
-		const drops = new Set(
-			stood.sessions
-				.filter(({ session }) => lostMember || !still.has(session))
-				.map(({ machine }) => machine),
-		)
+		for (const { session, machine } of stood.sessions) {
+			if (lostMember || !still.has(session)) {
+				owedDrop.add(machine)
+			}
+		}
 		const owed = now.sessions.filter(({ terminal }) => terminal === null)
 		const fresh = new Set(
 			owed.filter(({ session }) => !poked.has(session)).map(({ machine }) => machine),
@@ -56,13 +62,28 @@ export const makeMachineTending = <E>(
 		poked = new Set(owed.map(({ session }) => session))
 		return Effect.andThen(
 			Effect.forEach(
-				drops,
-				(machine) => Effect.ignore(machines.getByName(machine).drop("Access to this changed")),
+				[...owedDrop],
+				(machine) =>
+					machines
+						.getByName(machine)
+						.drop("Access to this changed")
+						.pipe(
+							// only a drop that was heard is done with
+							Effect.andThen(Effect.sync(() => void owedDrop.delete(machine))),
+							recovering("machines: a machine could not be told to drop its lines", undefined),
+						),
 				{ discard: true },
 			),
-			Effect.forEach(fresh, (machine) => Effect.ignore(machines.getByName(machine).poke()), {
-				discard: true,
-			}),
+			Effect.forEach(
+				fresh,
+				(machine) =>
+					machines
+						.getByName(machine)
+						.poke()
+						// a machine that is away reads its sessions when it is back
+						.pipe(recovering("machines: a machine could not be told to look", undefined, "Warn")),
+				{ discard: true },
+			),
 		)
 	})
 }
