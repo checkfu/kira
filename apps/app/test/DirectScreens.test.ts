@@ -285,6 +285,26 @@ describe("direct conversations in Chat's sidebar", () => {
 	})
 })
 
+describe("New message's open button", () => {
+	it("rests quiet while nobody is chosen, filled once someone is; a line says bots are under Bots", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
+			yield* page.click(HtmlLocator.role("button", { name: "New message" }))
+			const nobody = HtmlLocator.role("button", { name: "Choose who to write to" })
+			yield* page.expect(nobody).toHaveAttributes({ "data-look": "quiet", disabled: /^/u })
+			yield* page.expect(Locator.text("To talk to a bot, open Bots.")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Cy" }))
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Message Cy" }))
+				.toHaveAttributes({ "data-look": "filled", disabled: false })
+			// chosen again, nobody is: quiet again
+			yield* page.click(HtmlLocator.role("button", { name: "Cy" }))
+			yield* page.expect(nobody).toHaveAttributes({ "data-look": "quiet", disabled: /^/u })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("a direct conversation's page", () => {
 	it("is named by who else is in it, lists its people, and writes to them", async () => {
 		const { layer } = seeded()
