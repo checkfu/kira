@@ -10,7 +10,7 @@ import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { countsOf, loading, part, sessionName } from "./parts.ts"
 
-/** What each connected bot changed, a day at a time: each opens to its changes. */
+/** What each bot changed, a day at a time: each opens to its changes. */
 export const Sessions = Html.component({
 	name: "BotSessions",
 	model: Schema.Struct({}),
@@ -37,7 +37,7 @@ export const Sessions = Html.component({
 				h.p
 					.attrs(sx(part.lede))
 					.children(
-						"What each connected bot changed, a day at a time. Open one to see every change and put back any of them.",
+						"What each bot changed, a day at a time. Open one to see every change and put back any of them.",
 					),
 				sessions === undefined
 					? loading(h, h.queries.sessions)
