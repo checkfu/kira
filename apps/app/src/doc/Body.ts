@@ -41,7 +41,7 @@ import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { NameFirst, record, recordActions, recordButton, RecordLayout } from "../RecordPage.ts"
 import { AppRoute, docHref, docsHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
-import { FrameIcon, Page } from "../ui/uicontext/components/AppFrame.ts"
+import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { BodyEdited } from "@kira/board/Docs"
 import {
 	Block,
@@ -181,14 +181,10 @@ const unnamed = (doc: {
 /** The most ops one call carries; the board takes no more. */
 const OPS_A_CALL = 200
 
-/** What the bar's button for a doc inside this one says, in words or as its name. */
-const NEW_INSIDE = "New doc inside"
 /** Duplicate pressed while typed words are still on their way: the copy would miss them. */
 export const DUPLICATE_UNSAVED = "Wait until your text is saved, then duplicate it."
 
 const styles = stylex.create({
-	// a bar button's words, which a phone-wide frame leaves out (the frame's own narrow width)
-	barWords: { display: { default: "inline", "@container shell (max-width: 639px)": "none" } },
 	// the comments, set apart from the text above them
 	comments: {
 		marginBlockStart: 4,
@@ -332,6 +328,24 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 		reason: Schema.NullOr(Schema.String),
 	},
 })
+
+/** The doc's More menu: what each item says, and what picking it does. */
+const MORE = {
+	inside: { _tag: "Item" as const, value: "inside", label: "New doc inside" },
+	download: { _tag: "Item" as const, value: "download", label: "Download as markdown" },
+	duplicate: { _tag: "Item" as const, value: "duplicate", label: "Duplicate" },
+	archive: { _tag: "Item" as const, value: "archive", label: "Archive doc" },
+}
+const moreMessage = (value: string) =>
+	value === MORE.inside.value
+		? DocBodyMessage.ClickedNewInside()
+		: value === MORE.download.value
+			? DocBodyMessage.ClickedDownload()
+			: value === MORE.duplicate.value
+				? DocBodyMessage.ClickedDuplicate()
+				: value === MORE.archive.value
+					? DocBodyMessage.ClickedArchive()
+					: undefined
 
 /**
  * What leaving the page may do to a doc still untouched. `alone`: nobody else has been on it since
@@ -1095,13 +1109,6 @@ export const DocBody = Html.component({
 			// a doc of one's own to come back to: listed in the Home sidebar's Favorites
 			!props.archived &&
 				StarButton(h, { key: `star:${props.id}`, props: { type: "doc", id: props.id } }),
-			!props.archived &&
-				// on a phone its words leave: with them the bar's last buttons (Download, Archive) were
-				// off the screen's edge, where nothing could reach them
-				Button(h, { size: "sm", emphasis: "ghost" })
-					.attrs({ "aria-label": NEW_INSIDE, title: NEW_INSIDE })
-					.on("click", DocBodyMessage.ClickedNewInside())
-					.children(FrameIcon(h, "plus"), h.span.attrs(sx(styles.barWords)).children(NEW_INSIDE)),
 			// its whole address; the button itself says it's copied
 			CopyButton(h, {
 				key: `copy:${props.id}`,
@@ -1114,25 +1121,28 @@ export const DocBody = Html.component({
 				},
 			}),
 			!props.archived && recordButton(h, "chat", "Comments", DocBodyMessage.ClickedComment()),
-			recordButton(h, "download", "Download as markdown", DocBodyMessage.ClickedDownload()),
-			!props.archived && recordButton(h, "archive", "Archive doc", DocBodyMessage.ClickedArchive()),
-			// what is not done every minute waits behind one quiet button, last in the bar
-			!props.archived &&
-				Menu(h, {
-					key: "more",
-					props: {
-						label: "More",
-						iconOnly: true,
-						emphasis: "ghost",
-						size: "sm",
-						align: "end",
-						entries: [{ _tag: "Item" as const, value: "duplicate", label: "Duplicate" }],
-					},
-					onEmit: only({
-						RequestedPick: ({ value }) =>
-							value === "duplicate" ? DocBodyMessage.ClickedDuplicate() : undefined,
-					}),
-				}),
+			// the rest waits behind one quiet button, last in the bar; an archived doc can only be
+			// downloaded, until it is restored
+			Menu(h, {
+				key: "more",
+				props: {
+					label: "More",
+					iconOnly: true,
+					emphasis: "ghost",
+					size: "sm",
+					align: "end",
+					entries: props.archived
+						? [MORE.download]
+						: [
+								MORE.inside,
+								MORE.download,
+								MORE.duplicate,
+								{ _tag: "Separator" as const },
+								MORE.archive,
+							],
+				},
+				onEmit: only({ RequestedPick: ({ value }) => moreMessage(value) }),
+			}),
 		])
 		const prefix = prefixShown(h.queries.me)
 		const people = peopleOf(h.queries.people)
