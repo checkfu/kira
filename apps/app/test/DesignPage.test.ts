@@ -1700,6 +1700,14 @@ describe("a design file's page", () => {
 			read(board).find((each) => each.id === "title")?.parent,
 			frameNamed(board, "Frame 2"),
 		)
+		// a new screen keeps what is put in it off its edges, and apart: the room a frame starts with
+		const screen = read(board).find((each) => each.id === frameNamed(board, "Frame 2"))?.styles
+		assert.deepStrictEqual(
+			["padding-top", "padding-right", "padding-bottom", "padding-left", "row-gap"].map(
+				(prop) => screen?.[prop],
+			),
+			["16px", "16px", "16px", "16px", "8px"],
+		)
 	})
 
 	it("shows who else has the design open", async () => {
