@@ -104,6 +104,8 @@ const pickers = <M>(
 					title: "Runs on",
 					emphasis: "ghost",
 					size: "sm",
+					// one choice, as a picker's: taking it shuts the list
+					closeOnPick: true,
 					entries: [
 						{
 							_tag: "Radio",
