@@ -199,8 +199,15 @@ export const RowFound = Schema.Struct({
 })
 export type RowFound = typeof RowFound.Type
 
-/** Words as a LIKE pattern that holds them: a % or _ asked is that character, not a wildcard. */
-const holding = (words: string) => `%${words.replaceAll(/[\\%_]/gu, (c) => `\\${c}`)}%`
+/**
+ * What a search asks, word by word. Each is looked for as itself with `instr`, never as a LIKE
+ * pattern: a deployed board refuses a pattern past 50 bytes, and a % or _ asked is a character.
+ */
+const wordsOf = (asked: string): ReadonlyArray<string> =>
+	asked
+		.trim()
+		.split(/\s+/u)
+		.filter((word) => word !== "")
 
 /** The most rows one read of cards answers. */
 export const ROW_CARDS_A_READ = 50
@@ -853,11 +860,16 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 			),
 
 		/**
-		 * Rows whose name (their first text cell) holds the words, archived ones too, at most
-		 * `take` read: a search's. A row whose other cells hold them is not found by its name.
+		 * Rows whose name (their first text cell) holds every word, in any order, archived ones too,
+		 * at most `take` read: a search's. A row whose other cells hold some of them is not found by
+		 * its name.
 		 */
-		found: (words: string, take: number): ReadonlyArray<RowFound> =>
-			rows(
+		found: (asked: string, take: number): ReadonlyArray<RowFound> => {
+			const words = wordsOf(asked)
+			if (words.length === 0) {
+				return []
+			}
+			return rows(
 				sql,
 				Schema.Struct({
 					...RowRow.fields,
@@ -869,16 +881,22 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					r.created_by AS createdBy, r.created_at AS createdAt, r.updated_at AS updatedAt,
 					t.title AS tableTitle, t.fields, t.archived AS tableArchived
 				FROM data_rows AS r JOIN data_tables AS t ON t.id = r.table_id
-				WHERE EXISTS (SELECT 1 FROM json_each(r.cells) WHERE json_each.value LIKE ? ESCAPE '\\')
+				WHERE NOT EXISTS (
+					SELECT 1 FROM json_each(?) AS word WHERE NOT EXISTS (
+						SELECT 1 FROM json_each(r.cells) AS cell
+						WHERE instr(lower(cell.value), lower(word.value)) > 0
+					)
+				)
 				ORDER BY r.updated_at DESC, r.id LIMIT ?`,
-				holding(words.trim()),
+				JSON.stringify(words),
 				take,
 			).flatMap((each) => {
 				const fields = fieldsOf(each.fields)
 				const row = shownRow(each, fields)
 				const text = fields.find((field) => field.kind === "text" && !field.retired)
 				const name = text === undefined ? undefined : row.cells[text.id]
-				return typeof name === "string" && name.toLowerCase().includes(words.trim().toLowerCase())
+				return typeof name === "string" &&
+					words.every((word) => name.toLowerCase().includes(word.toLowerCase()))
 					? [
 							{
 								id: row.id,
@@ -889,7 +907,8 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 							},
 						]
 					: []
-			}),
+			})
+		},
 
 		/** Rows as their cards show them, by id; a row that is gone is left out. */
 		cardsOf: (ids: ReadonlyArray<string>): ReadonlyArray<RowCard> =>

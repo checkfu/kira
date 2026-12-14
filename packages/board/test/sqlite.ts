@@ -9,8 +9,12 @@ import type { Sql } from "../src/Sql.ts"
 //   (developers.cloudflare.com/d1/platform/limits), the Durable Objects page says nothing of it
 // - bound parameters in one statement: Cloudflare's Durable Objects limits page gives 100 per
 //   query (developers.cloudflare.com/durable-objects/platform/limits)
+// - the bytes of one LIKE or GLOB pattern: a deployed board refused Search on a sentence of 14
+//   words with "LIKE or GLOB pattern too complex", a pattern of 56 bytes; the platform caps
+//   SQLITE_LIMIT_LIKE_PATTERN_LENGTH at 50, where SQLite's default is 50,000
 export const COMPOUND_TERMS = MAX_COMPOUND_TERMS
 export const BOUND_PARAMETERS = 100
+export const LIKE_PATTERN_BYTES = 50
 
 /** A statement the platform would refuse, named, with the limit it is past. */
 const pastLimit = (query: string, error: unknown): Error => {
@@ -19,7 +23,9 @@ const pastLimit = (query: string, error: unknown): Error => {
 		? `more than ${COMPOUND_TERMS} terms in a compound SELECT`
 		: said.includes("too many SQL variables")
 			? `more than ${BOUND_PARAMETERS} bound parameters`
-			: undefined
+			: said.includes("LIKE or GLOB pattern too complex")
+				? `a LIKE or GLOB pattern of more than ${LIKE_PATTERN_BYTES} bytes`
+				: undefined
 	return limit === undefined
 		? error instanceof Error
 			? error
@@ -30,7 +36,11 @@ const pastLimit = (query: string, error: unknown): Error => {
 /** A database in memory, as a Durable Object's would be, with its limits. */
 export const memory = (): Sql => {
 	const database = new DatabaseSync(":memory:", {
-		limits: { compoundSelect: COMPOUND_TERMS, variableNumber: BOUND_PARAMETERS },
+		limits: {
+			compoundSelect: COMPOUND_TERMS,
+			variableNumber: BOUND_PARAMETERS,
+			likePatternLength: LIKE_PATTERN_BYTES,
+		},
 	})
 	const prepare = (query: string) => {
 		try {
@@ -39,11 +49,19 @@ export const memory = (): Sql => {
 			throw pastLimit(query, error)
 		}
 	}
+	// a pattern's length is checked as the statement runs, with its binds
+	const running = <A>(query: string, work: () => A): A => {
+		try {
+			return work()
+		} catch (error) {
+			throw pastLimit(query, error)
+		}
+	}
 	let depth = 0
 	return {
-		all: (query, ...binds) => prepare(query).all(...binds),
+		all: (query, ...binds) => running(query, () => prepare(query).all(...binds)),
 		run: (query, ...binds) => {
-			prepare(query).run(...binds)
+			running(query, () => prepare(query).run(...binds))
 		},
 		atomically: (work) => {
 			if (depth > 0) {

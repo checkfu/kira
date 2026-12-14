@@ -81,9 +81,6 @@ const shown = ({ seenAt: _seenAt, ...row }: typeof WatchRow.Type): BotWatch => (
 export const watchChatId = (watch: string, latest: number) =>
 	`chat_w${watch.replace(/^watch_/u, "").slice(0, 40)}x${latest.toString(36)}`
 
-/** LIKE's own marks in a phrase, taken as themselves. */
-const likeOf = (phrase: string) => `%${phrase.replaceAll(/[\\%_]/gu, (mark) => `\\${mark}`)}%`
-
 /** What the bot is told: the watch's words, then the messages that matched, said to be Kira's telling. */
 const wordsOf = (
 	watch: { readonly prompt: string; readonly phrase: string },
@@ -155,12 +152,14 @@ export const makeBotWatches = (
 			`SELECT m.id, c.title AS channel, m.author, m.body, m.created_at AS at FROM messages m
 			JOIN channels c ON c.id = m.home AND c.archived = 0
 			WHERE m.home_type = 'channel' AND m.archived = 0 AND m.placeholder = 0
-				AND m.created_at > ? AND m.by = m.author AND m.body LIKE ? ESCAPE '\\'
+				-- the phrase as itself, in any case: never a LIKE pattern, which a deployed board
+				-- refuses past 50 bytes, and a phrase may be 80 characters
+				AND m.created_at > ? AND m.by = m.author AND instr(lower(m.body), lower(?)) > 0
 				-- what the bot may read: never a direct conversation, which no bot is in
 				AND ${readable.channel("c")}
 			ORDER BY m.created_at, m.id`,
 			found.seenAt,
-			likeOf(found.phrase),
+			found.phrase,
 			found.bot,
 		)
 
