@@ -3,7 +3,7 @@ import type { HostedBot } from "@kira/board/HostedBots"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { BOT_INSTRUCTIONS_MOST } from "@kira/board/HostedBots"
-import { Command, Head, Router, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
@@ -35,6 +35,7 @@ import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
+import { KeepDraft, keptDraftLayer } from "../ui/uicontext/components/KeptDraft.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner } from "../ui/uicontext/components/tokens.stylex.ts"
 import { PersonaAvatar } from "../ui/uicontext/components/Persona.ts"
@@ -70,6 +71,8 @@ const YoursMessage = UiSchema.TaggedEnum({
 	PickedModel: { value: Schema.String },
 	ClickedMake: {},
 	Made: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
+	/** made: what it should do, kept for a new one, is let go before its page opens */
+	LetGoOf: { made: Schema.String },
 	Navigated: {},
 	/** a move away while what it should do is typed and the bot not made: asked about first */
 	Leaving: { attempt: Router.Attempt },
@@ -152,12 +155,21 @@ const unsavedHere = (model: {
 		? { _tag: "Dirty", typed: model.instructions }
 		: CLEAN
 
+/** Where what a new bot should do is kept for its person until the bot is made. */
+const NEW_BOT_KEPT = "new-bot-instructions"
+
+/** Opens a bot just made: its page. */
+const openBot = (id: string) =>
+	Router.push(AppRoute, AppRoute.HostedBot({ params: { id } })).pipe(
+		Command.as(YoursMessage.Navigated()),
+	)
+
 /** What a bot's row says after its name: how it stands, and the first line of what it was told. */
 const noteOf = (bot: HostedBot) =>
 	`${standingOf(bot)}${bot.instructions === "" ? "" : ` · ${bot.instructions.split("\n")[0] ?? ""}`}`
 
 /** A person's bots, and a dialog to make another, as the issue list's New issue. */
-export const Yours = Html.component({
+const YoursShown = Html.component({
 	name: "BotsYours",
 	reads: { locale: localeSource },
 	model: Schema.Struct({
@@ -248,14 +260,22 @@ export const Yours = Html.component({
 							),
 						),
 			// not made: the dialog stays open with what was typed, and says why
-			Made: ({ id, error }) =>
-				id === null
-					? $.evolve({ asked: ended(error) })
-					: $.evolve({ open: false, ...BLANK }).run(
-							Router.push(AppRoute, AppRoute.HostedBot({ params: { id } })).pipe(
-								Command.as(YoursMessage.Navigated()),
+			// made: what it should do is let go before its page opens (this one goes, and with it the box
+			// that would let it go), so the next Make a bot opens blank. Not made, it stays, to try again
+			Made: ({ id, error }) => {
+				if (id === null) {
+					return $.evolve({ asked: ended(error) })
+				}
+				const key = unsavedKey($.queries.me, NEW_BOT_KEPT)
+				return $.evolve({ open: false, ...BLANK }).run(
+					key === null
+						? openBot(id)
+						: KeepDraft.make({ key, text: "" }).pipe(
+								Command.as(YoursMessage.LetGoOf({ made: id })),
 							),
-						),
+				)
+			},
+			LetGoOf: ({ made }) => $.run(openBot(made)),
 			Navigated: () => $.model,
 			Leaving: ({ attempt }) => $.evolve({ leaving: { _tag: "Asking", attempt } }),
 			KeptEditing: () => $.evolve({ leaving: STAYING }),
@@ -361,7 +381,7 @@ export const Yours = Html.component({
 				UnsavedText(h, {
 					key: "unsaved:new-bot",
 					props: {
-						draftKey: unsavedKey(h.queries.me, "new-bot-instructions"),
+						draftKey: unsavedKey(h.queries.me, NEW_BOT_KEPT),
 						saved: "",
 						typed: model.open ? model.instructions : null,
 						leaving: model.leaving,
@@ -458,3 +478,6 @@ export const Yours = Html.component({
 		)
 	},
 })
+
+/** Your bots, with where what a new bot should do is kept: let go here once one is made. */
+export const Yours = YoursShown.pipe(Component.provide(keptDraftLayer))
