@@ -155,11 +155,10 @@ import { Backup } from "./Backup.ts"
 const Key = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 /**
  * A key a command took after pages were already sending it: a page from before a deploy sends
- * none, and its command runs as it did then, once for each send.
+ * none, and the handler then keys that one send itself, so it runs as it did then, once for
+ * each send.
  */
-const KeyTakenLater = Key.pipe(
-	Schema.withDecodingDefaultKey(Effect.sync(() => crypto.randomUUID())),
-)
+const KeyTakenLater = Schema.optional(Key)
 const Take = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))
 const page = <S extends Schema.Top>(entry: S) =>
 	Schema.Struct({ entries: Schema.Array(entry), cursor: Schema.NullOr(Schema.String) })
