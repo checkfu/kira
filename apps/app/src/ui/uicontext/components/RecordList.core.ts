@@ -19,6 +19,8 @@ export const RecordListColumn = /* @__PURE__ */ Schema.Struct({
 	at: Schema.optional(Schema.Literals(["start", "end"])),
 	/** only the value's glyph, as in a dense row */
 	iconOnly: Schema.optional(Schema.Boolean),
+	/** an icon-only column's name still shows in the row of names: "Lead" over a column of faces */
+	headed: Schema.optional(Schema.Boolean),
 	/** @deprecated Use `iconOnly`. */
 	compact: Schema.optional(Schema.Boolean),
 	/** left out of rows on a phone-sized screen, by CSS, so a server-rendered list already has its phone height */

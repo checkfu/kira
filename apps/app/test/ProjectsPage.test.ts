@@ -123,6 +123,20 @@ describe("the projects list's columns", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN in a browser: every column had its name but the last, the faces at the row's end
+	it("heads the column of faces Lead", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllProjects, {})
+			yield* page.expect(Locator.text("Launch")).toExist()
+			yield* page
+				.expect(Locator.text("Lead", { exact: true }).pipe(Locator.inside(headRow)))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// a project's status is the group it sits under; the column holds how far along its issues are
 	it("heads the percent column Progress, not Status", async () => {
 		const { layer } = world((board) => {
