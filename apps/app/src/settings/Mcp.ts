@@ -60,8 +60,8 @@ export const Mcp = Html.component({
 			return h.div.attrs(sx(part.section)).children(
 				...header(
 					h,
-					"MCP server",
-					"Let bots like Claude Code read and change issues. A bot signs in as you through Cloudflare Access, and everything it does is recorded as that bot.",
+					"Connect an AI app",
+					"Let an AI app read and change this workspace as you. It signs in as you and everything it does is recorded and can be undone.",
 				),
 				h.div
 					.attrs(sx(part.card))

@@ -11,7 +11,7 @@ describe("settings: the tab's title", () => {
 	it("names the section the address names, then Settings", () => {
 		expect(settingsTitle("members")).toBe("Members · Settings")
 		expect(settingsTitle("workspace")).toBe("General · Settings")
-		expect(settingsTitle("mcp")).toBe("MCP server · Settings")
+		expect(settingsTitle("mcp")).toBe("Connect an AI app · Settings")
 	})
 
 	it("names the first section for /settings and for a section it does not know", () => {

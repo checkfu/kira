@@ -19,6 +19,9 @@ import { failed, header, part, row } from "./parts.ts"
 /** The workspace's name, until it is chosen at claim. */
 const WORKSPACE_NAME = "Kira"
 
+/** Why the workspace's name and prefix are shown, not offered to change. */
+export const FIXED = "Set when this workspace was started; it cannot be changed."
+
 /** What the pause switch says: what pausing does, or who paused and what it stopped. */
 const pauseWords = (
 	pause:
@@ -74,16 +77,13 @@ export const Workspace = Html.component({
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
 		const people = Option.getOrUndefined(AsyncResult.value(h.queries.directory)) ?? []
 		return h.div.attrs(sx(part.section)).children(
-			...header(
-				h,
-				"Workspace",
-				"The workspace everyone here works in. Its prefix is chosen when it is claimed.",
-			),
+			...header(h, "Workspace", "The workspace everyone here works in."),
 			h.div.attrs(sx(part.card)).children(
+				// neither can be changed: each is plain text, with why said dimly beside it
 				row(
 					h,
 					"Name",
-					null,
+					h.span.attrs(sx(part.hint, part.hintWrap)).children(FIXED),
 					h.div
 						.attrs(sx(part.named))
 						.children(
@@ -95,8 +95,10 @@ export const Workspace = Html.component({
 					h,
 					"Issue prefix",
 					h.span
-						.attrs(sx(part.hint))
-						.children(`Before each issue's number, as in ${issueKey(prefix, { number: 12 })}`),
+						.attrs(sx(part.hint, part.hintWrap))
+						.children(
+							`Before each issue's number, as in ${issueKey(prefix, { number: 12 })}. ${FIXED}`,
+						),
 					h.span.attrs(sx(part.value)).children(prefix),
 				),
 				row(
