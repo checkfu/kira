@@ -221,6 +221,39 @@ describe("a whiteboard's canvas, drawn on", () => {
 		assert.strictEqual(far.shapes().find((each) => each.kind === "arrow")?.to?.shape, undefined)
 	})
 
+	it("attaches an arrow already drawn when one of its ends is dragged onto a shape, and lets it go when dragged off", () => {
+		// an arrow in the open, right of the box (100, 100, 120 by 80), selected
+		const made = board([box])
+		made.tool("arrow")
+		made.drag([400, 140], [600, 140])
+		const arrow = () => made.shapes().find((each) => each.kind === "arrow")
+		assert.strictEqual(arrow()?.from?.shape, undefined)
+		made.tool("select")
+		// its start pulled onto the box: attached, its other end where it was
+		made.pull("end-from", [400, 140], [200, 140])
+		assert.strictEqual(arrow()?.from?.shape, "a")
+		assert.deepStrictEqual(
+			[arrow()?.to?.x, arrow()?.to?.y, arrow()?.to?.shape],
+			[600, 140, undefined],
+		)
+		// stopped 5 px short of a side: attached as a new arrow is
+		made.pull("end-from", [200, 140], [400, 300])
+		assert.strictEqual(arrow()?.from?.shape, undefined)
+		made.pull("end-from", [400, 300], [225, 140])
+		assert.strictEqual(arrow()?.from?.shape, "a")
+		// pulled off into the open: its own again, the end where it was let go
+		made.pull("end-from", [225, 140], [300, 300])
+		assert.deepStrictEqual(
+			[arrow()?.from?.x, arrow()?.from?.y, arrow()?.from?.shape],
+			[300, 300, undefined],
+		)
+		// the box around it follows its ends
+		assert.deepStrictEqual(placed(arrow()), ["arrow", 300, 140, 300, 160])
+		// one step back undoes one pull
+		made.undo()
+		assert.strictEqual(arrow()?.from?.shape, "a")
+	})
+
 	it("hears a tool's key on a page just opened, before the pointer has moved", () => {
 		// focus on nothing, the pointer not over the canvas: the page is the canvas's when its app says so
 		assert.isTrue(keysReach({ focus: "nothing", hovered: false, marked: true }))

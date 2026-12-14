@@ -528,6 +528,7 @@ const styles = stylex.create({
 	uploading: { "::after": { content: '""', position: "absolute", inset: 0, backgroundColor: color.panel, opacity: 0.45, pointerEvents: "none" } },
 	overlay: { position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible", pointerEvents: "none" },
 	handle: { pointerEvents: "all" },
+	endHandle: { cursor: "move" },
 	guideX: { pointerEvents: "stroke", cursor: "ew-resize" },
 	guideY: { pointerEvents: "stroke", cursor: "ns-resize" },
 	ruler: { position: "absolute", overflow: "hidden", backgroundColor: color.panel, color: color.muted, userSelect: "none", touchAction: "none" },
@@ -1409,9 +1410,10 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					singleConnector
 						? (() => {
 							const [a, b] = connectorEnds(live, selectionShape)
+							// each end is a handle when the connector can be changed: dragged, it moves alone
 							return [a, b].map((p, i) => {
 								const s = toScreen(camera, p)
-								return h.circle.key(`end-${i}`).attrs({ cx: String(s.x), cy: String(s.y), r: "4.5", fill: "white", stroke: "currentColor", "stroke-width": "1.5" })
+								return h.circle.key(`end-${i}`).attrs({ cx: String(s.x), cy: String(s.y), r: "4.5", fill: "white", stroke: "currentColor", "stroke-width": "1.5", ...(edit && !isLocked(index, selectionShape) && { "data-handle": i === 0 ? "end-from" : "end-to", ...sx(styles.handle, styles.endHandle) }) })
 							})
 						})()
 						: SelectionBox(h, camera, selBox, selRotation, {
@@ -1424,6 +1426,13 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					...(() => { const b = boxToScreen(camera, marqueeArea); return { x: String(b.x), y: String(b.y), width: String(b.w), height: String(b.h) } })(),
 					fill: "rgb(11 132 243 / 0.08)", stroke: "currentColor", "stroke-width": "1", ...sx(overlayTone.selection),
 				}),
+				// the shape a dragged end will attach to lights up, as it does for a new arrow
+				gesture._tag === "Ending" && gesture.onto !== null && (() => {
+					const s = live.byId.get(gesture.onto)
+					return s !== undefined && h.g.key("ending").attrs(sx(overlayTone.selection)).children(
+						h.polygon.key(`bind-${s.id}`).attrs({ points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0)), fill: "none", stroke: "currentColor", "stroke-width": "2" }),
+					)
+				})(),
 				gesture._tag === "Creating" && (() => {
 					const b = boxToScreen(camera, boxFromPoints(gesture.start, gesture.current))
 					const a = toScreen(camera, gesture.start), z = toScreen(camera, gesture.current)
