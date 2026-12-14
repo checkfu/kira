@@ -23,11 +23,12 @@ import {
 } from "./Kira.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { AppRoute, automationHref } from "./routes.ts"
+import { AppRoute, automationHref, automationsArchivedHref } from "./routes.ts"
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { text } from "./text.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
+import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
@@ -165,6 +166,8 @@ export const AutomationsPage = Html.component({
 			query: AutomationsOf,
 			args: ({ props }) => ({ archived: props.archived === true }),
 		},
+		// the archived ones, counted when the others are none: the list says where they went
+		archivedOnes: { query: AutomationsOf, args: () => ({ archived: true }) },
 		glances: {
 			query: AutomationGlancesOf,
 			args: ({ props }) => ({ archived: props.archived === true }),
@@ -199,6 +202,9 @@ export const AutomationsPage = Html.component({
 		const on = h.props.on === true
 		const archived = h.props.archived === true
 		const all = AsyncResult.getOrElse(h.queries.automations, () => [])
+		const away = archived ? 0 : AsyncResult.getOrElse(h.queries.archivedOnes, () => []).length
+		// SEEN: "No automations yet" while Archived held one
+		const onlyArchived = !failed && !on && all.length === 0 && away > 0
 		return Page(
 			h,
 			{
@@ -236,28 +242,44 @@ export const AutomationsPage = Html.component({
 						noun: { one: "automation", other: "automations" },
 						empty: failed
 							? { title: "Couldn't load the automations", hint: NOT_LOADED, art: "statuses" }
-							: archived
+							: onlyArchived
 								? {
-										title: "Nothing is archived",
-										hint: "An archived automation is off, and its versions and runs are kept. Archive one from its page's More menu, and restore it from its page here.",
+										title: "No automations here",
+										hint: away === 1 ? "1 is archived." : `${away} are archived.`,
 										art: "statuses",
 									}
-								: on && all.length > 0
+								: archived
 									? {
-											title: "No automation is on",
-											hint: "One runs once it is turned on, from its own page.",
+											title: "Nothing is archived",
+											hint: "An archived automation is off, and its versions and runs are kept. Archive one from its page's More menu, and restore it from its page here.",
 											art: "statuses",
 										}
-									: {
-											title: "No automations yet",
-											hint: "An automation is a trigger and steps: a schedule, a webhook or something in Kira starts a run, and its bot does the rest. Start one with New automation.",
-											art: "statuses",
-										},
+									: on && all.length > 0
+										? {
+												title: "No automation is on",
+												hint: "One runs once it is turned on, from its own page.",
+												art: "statuses",
+											}
+										: {
+												title: "No automations yet",
+												hint: "An automation is a trigger and steps: a schedule, a webhook or something in Kira starts a run, and its bot does the rest. Start one with New automation.",
+												art: "statuses",
+											},
 					},
 					slots: {
 						empty: failed
 							? NotLoaded(h, { key: "not-loaded", props: { what: "the automations" } })
-							: null,
+							: onlyArchived
+								? EmptyState(h, {
+										title: "No automations here",
+										hint: away === 1 ? "1 is archived." : `${away} are archived.`,
+										density: "compact",
+										art: "statuses",
+										actions: ButtonLink(h, automationsArchivedHref(), { size: "sm" }).children(
+											"Show archived",
+										),
+									})
+								: null,
 					},
 				}),
 			),

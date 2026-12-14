@@ -21,12 +21,13 @@ import {
 import { cronWords } from "../src/ScheduleWords.ts"
 import { hookAddress } from "../src/kira/Automations.ts"
 import { AutomationsPage, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
-import { beganAt, COULD_NOT_REACH, STEP_FAILED } from "../src/RunSteps.ts"
+import { beganAt, COULD_NOT_REACH, NO_STEP_FAILED, STEP_FAILED } from "../src/RunSteps.ts"
 import { AutomationNewPage } from "../src/AutomationNewPage.ts"
 import { AutomationCopyPage } from "../src/AutomationCopyPage.ts"
 import {
 	automationCopyHref,
 	automationHref,
+	automationsArchivedHref,
 	automationNewHref,
 	automationsHref,
 } from "../src/routes.ts"
@@ -848,7 +849,13 @@ describe("an automation's page", () => {
 		assert.isFalse(board.automations.get("a1")?.on)
 		await Effect.gen(function* () {
 			const list = yield* HtmlPlay.make(TheList, {})
-			yield* list.expect(Locator.text("No automations yet")).toExist()
+			// SEEN: "No automations yet" while Archived held one
+			yield* list.expect(Locator.text("No automations here")).toExist()
+			yield* list.expect(Locator.text("1 is archived.")).toExist()
+			yield* list
+				.expect(HtmlLocator.role("link", { name: "Show archived" }))
+				.toHaveAttribute("href", automationsArchivedHref())
+			yield* list.expect(Locator.text("No automations yet")).toBeAbsent()
 			yield* list.expect(Locator.text("Morning summary")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -963,6 +970,36 @@ describe("an automation's page", () => {
 			yield* TestHost.settle
 			assert.isDefined(board.automations.run("a1.1"))
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	it("puts Turn off where Turn on was, and Run now before it, never under the pointer that turned it on", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		})
+		// the page's bar: the header that holds its More
+		const more = HtmlLocator.role("button", { name: "More" })
+		const bar = Locator.make("the page's bar", (root) =>
+			Locator.all(root, Locator.tag("header")).filter(
+				(header) => Locator.query(header, more) !== undefined,
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			// off: Turn on is the header's last button
+			yield* page.expect(bar).toHaveText(/Turn on version 1\s*$/u)
+			yield* page.click(HtmlLocator.role("button", { name: "Turn on version 1" }))
+			yield* TestHost.settle
+			assert.isTrue(board.automations.get("a1")?.on)
+			// on: Turn off in its spot, so a second press there undoes; Run now before it
+			yield* page.expect(bar).toHaveText(/Run now\s*Turn off\s*$/u)
+			yield* page.click(HtmlLocator.role("button", { name: "Turn off" }))
+			yield* TestHost.settle
+			assert.isFalse(board.automations.get("a1")?.on)
+			assert.isUndefined(board.automations.run("a1.1"))
+			yield* page.expect(bar).toHaveText(/Turn on version 1\s*$/u)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
 	it("says what it is in a column of properties, and turns it on and off from its state there", async () => {
@@ -1623,9 +1660,9 @@ describe("an automation's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
-			// a failed run says it failed in plain words, and keeps the host's line under Details
+			// a failed run says at which step, by its title, and keeps the host's line under Details
 			const failed = HtmlLocator.role("listitem", { name: /Run 1 failed/u })
-			yield* page.expect(Locator.inside(failed, Locator.text(STEP_FAILED))).toExist()
+			yield* page.expect(Locator.inside(failed, Locator.text("Failed at Summarize."))).toExist()
 			yield* page.expect(Locator.inside(failed, Locator.text("Details"))).toExist()
 			yield* page.expect(failed).toHaveText(/summarize: The model refused\./u)
 			yield* page.click(HtmlLocator.role("button", { name: "Retry run 1" }))
@@ -1671,6 +1708,50 @@ describe("an automation's page", () => {
 			yield* page.expect(Locator.inside(failed, Locator.text(why))).toExist()
 			yield* page.expect(Locator.inside(failed, Locator.text("Details"))).toBeAbsent()
 			yield* page.expect(Locator.inside(failed, Locator.text(STEP_FAILED))).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says a run failed before any step when its line names none", async () => {
+		const raw = "The workflow script could not complete."
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			made.automations.runNow("a1", person(BEA, 6), "k1")
+			made.automations.ended("a1.1", "failed", 0, 7, undefined, undefined, raw)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const failed = HtmlLocator.role("listitem", { name: /Run 1 failed/u })
+			yield* page.expect(Locator.inside(failed, Locator.text(NO_STEP_FAILED))).toExist()
+			yield* page.expect(Locator.inside(failed, Locator.text(STEP_FAILED))).toBeAbsent()
+			yield* page.expect(Locator.inside(failed, Locator.text(raw))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("offers no Retry and no drafting on an archived one: only Restore and Duplicate act", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			made.automations.runNow("a1", person(BEA, 6), "k1")
+			made.automations.ended("a1.1", "failed", 0, 7, undefined, undefined, "It broke.")
+			made.automations.edit("a1", "archived", false, true, person(BEA, 8), "archive")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Restore" })).toExist()
+			yield* page.expect(HtmlLocator.role("listitem", { name: /Run 1 failed/u })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Retry run 1" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.label("Write it in plain words")).toBeAbsent()
+			yield* page
+				.expect(Locator.text("One of your own bots can draft it", { exact: false }))
+				.toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Duplicate" })).toExist()
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Edit as a new draft" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

@@ -3176,7 +3176,9 @@ export const makeAutomations = (
 				)[0]
 				if (failed && count !== undefined && count.on === 1 && count.errors >= count.limit) {
 					records.set("automation", known.automation, "turned_on", false, actor, `end:${run}:off`)
-					const why = `${count.errors} runs in a row failed.`
+					// SEEN: "1 runs in a row failed." when it turns off after one
+					const why =
+						count.errors === 1 ? "Its run failed." : `${count.errors} runs in a row failed.`
 					stopQueued(known.automation, why, at)
 					told(
 						known.automation,
