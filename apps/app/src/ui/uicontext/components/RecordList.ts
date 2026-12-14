@@ -29,7 +29,8 @@ import { Kbd } from "./Kbd.ts"
 import { color, corner, density, font, icon, motion, space, stroke, weight } from "./tokens.stylex.ts"
 import { collectionTouch, listRows } from "./collection.stylex.ts"
 import { CellHint, cellHintHost, cellHintId } from "./CellHint.ts"
-import { RestoreCollectionFocus, RestoreCollectionFocusWithPageKeys } from "./CollectionFocus.ts"
+import { RestoreCollectionFocus } from "./CollectionFocus.ts"
+import { pageKeys } from "./PageKeys.ts"
 import { Peek } from "./Peek.ts"
 import { SelectionBar } from "./SelectionBar.ts"
 import { ChoicePicker, type ChoicePickerItem, choicePickerStyle, digitPick, NEW_CHOICE, newChoiceItem } from "./ChoicePicker.ts"
@@ -100,6 +101,11 @@ export { RecordListColumn, RecordListEvents, RecordListProps } from "./RecordLis
 //   Mod+A, Escape                select every row, clear the selection
 //   Alt+ArrowUp / ArrowDown      move the row, when the list is reorderable
 //
+// The page's main list (`pageKeys`) also hears j, k, ↓, ↑ and x pressed outside it, wherever the
+// page keys' rule lets a single key through (not in a field, no menu or dialog open): the reader
+// comes into the list at its current row, as if they had tabbed to it, and x selects that row.
+// Space and Enter stay with the focused control (a link follows, a button presses).
+//
 // Only the rows near the visible part are rendered (the kit's VirtualList), so a list of ten
 // thousand rows costs what forty do. The trailing cells are chips: a click, or Enter on one, opens
 // its picker in place. A row's hover action, or Space, opens Peek; Escape closes it and focus goes
@@ -144,6 +150,8 @@ export const RecordListMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	FocusedCell: { item: Schema.String, key: Schema.String },
 	ClickedCell: { item: Schema.String, key: Schema.String },
 	PressedKey: { key: Schema.String, shift: Schema.Boolean, alt: Schema.Boolean, mod: Schema.Boolean },
+	/** a list key pressed outside the list, on a page whose main list it is (`pageKeys`) */
+	PressedPageKey: { key: Schema.String },
 	ClickedSelect: { item: Schema.String, shift: Schema.Boolean },
 	RequestedSelection: { items: Schema.Array(Schema.String) },
 	ClickedClearSelection: {},
@@ -1095,6 +1103,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 	}),
 	subscriptions: ($) => [
 		ListAgent($),
+		// pressed inside the list, its own keydown takes these and cancels them, so this never hears them
+		$.props.pageKeys === true &&
+			pageKeys(PAGE_KEYS.map((key) => ({ key, shift: false, message: RecordListMessage.PressedPageKey({ key }) }))),
 		RefusalToasts(untoasted($.model.pending, $.props.records, $.props.outcomes, $.model.toasted), (requests) =>
 			RecordListMessage.RefusedEdits({ requests }),
 		),
@@ -1201,18 +1212,22 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			return sameValue(next, model.selected) ? step : step.emit(RecordListEvents.Selected({ items: next }))
 		}
 
+		/** the row in the selection, or out of it */
+		const flipped = (itemId: string) =>
+			model.selected.includes(itemId)
+				? changeSelection(
+						model.selected.filter((id) => id !== itemId),
+						itemId,
+					)
+				: changeSelection([...model.selected, itemId], itemId)
+
 		const toggleOne = (itemId: string, shift: boolean) => {
 			if (props.selectable === false || !layout.byId.has(itemId)) return $.model
 			if (shift && model.anchor !== null) {
 				const span = range(layout, model.anchor, itemId)
 				return changeSelection([...model.selected, ...span], model.anchor)
 			}
-			return model.selected.includes(itemId)
-				? changeSelection(
-						model.selected.filter((id) => id !== itemId),
-						itemId,
-					)
-				: changeSelection([...model.selected, itemId], itemId)
+			return flipped(itemId)
 		}
 
 		const scrollTo = (index: number) => ({
@@ -1347,6 +1362,17 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					: $.evolve({ focus: { item, key } })
 			},
 			ClickedCell: ({ item, key }) => (key === TITLE ? $.evolve({ focus: { item, key } }) : edit(item, key)),
+			PressedPageKey: ({ key }) => {
+				// the reader comes into the list at its current entry; x also selects it, as there
+				const focus = effectiveFocus(layout, model.focus)
+				const index = focus === null ? undefined : layout.at.get(focus.item)
+				if (focus === null || index === undefined) return $.model
+				const entry = layout.entries[index]
+				const selects = key === "x" && entry?._tag === "Row" && props.selectable !== false
+				return (selects ? flipped(focus.item) : $.evolve({}))
+					.evolve({ focus, scroll: scrollTo(index), seq: model.seq + 1 })
+					.run(focusCell(focus.item, focus.key))
+			},
 			PressedKey: ({ key, shift, alt, mod }) => {
 				const focus = effectiveFocus(layout, model.focus)
 				if (focus === null) return $.model
@@ -1732,7 +1758,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 
 		const root = h.div
 			.attrs({ "data-uicontext-collection": "", ...sx(styles.root) })
-			.onMount(props.pageKeys === true ? RestoreCollectionFocusWithPageKeys() : RestoreCollectionFocus())
+			.onMount(RestoreCollectionFocus())
 		return root.children(
 			actionBar,
 			live,
@@ -2190,6 +2216,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 /** The list's own keys; the shared keymap's (j, k, x, Space, shortcuts) are added per render. */
 /** The letters this list answers with Ctrl or ⌘ held: Mod+A selects all. Every other is not its. */
 const MOD_LETTERS: ReadonlySet<string> = new Set(["a"])
+
+/** the list keys a page's main list hears from outside it: those that bring the reader in */
+const PAGE_KEYS = ["j", "k", "ArrowDown", "ArrowUp", "x"] as const
 
 const HANDLED = new Set([
 	"ArrowDown",
