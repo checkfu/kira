@@ -40,6 +40,10 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 //
 // Design files are docs of another kind and have the same sidebar: listed flat under their
 // project, since nothing sits inside one.
+//
+// An archived doc leaves the list. At the foot, folded away until asked for and there only while
+// something is archived, the archived ones are listed flat: each opens its page, which offers to
+// restore it. A doc put away with an archived doc above it is not listed: it comes back with that one.
 
 /** What differs between the two kinds: the words, the icon, and where a row leads. */
 const KINDS = {
@@ -123,6 +127,18 @@ const styles = stylex.create({
 	},
 	chevron: { display: "flex", transitionProperty: "transform", transitionDuration: "120ms" },
 	folded: { transform: "rotate(-90deg)" },
+	// the archived list's name is the button that folds it: a group's name, pressable
+	shelf: {
+		gap: 4,
+		width: "100%",
+		borderWidth: 0,
+		borderRadius: 6,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		fontFamily: "inherit",
+		textAlign: "start",
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
 })
 
 /** The chevron sits over the icon, which moves in with the doc's level. */
@@ -157,7 +173,13 @@ const DocsSidebarMessage = UiSchema.TaggedEnum({
 	/** an arrow key, Home or End on a doc: focus goes to the doc it leads to */
 	MovedTo: { id: Schema.String },
 	ToggledFold: { id: Schema.String, fold: Schema.Boolean },
+	ToggledArchived: {},
 })
+
+/** The archived list at the foot: folded away, or open. */
+const Shelf = Schema.Union([Schema.TaggedStruct("Shut", {}), Schema.TaggedStruct("Open", {})])
+const SHUT: typeof Shelf.Type = { _tag: "Shut" }
+const OPEN: typeof Shelf.Type = { _tag: "Open" }
 
 /** A doc's row, by the doc's id: where the arrow keys put focus. */
 const Row = Html.ref("DocsSidebar.doc", "a")
@@ -200,15 +222,18 @@ export const DocsSidebar = Html.component({
 	model: Schema.Struct({
 		error: Schema.NullOr(Schema.String),
 		folded: Schema.Record(Schema.String, Schema.NullOr(Schema.String)),
+		archived: Shelf,
 	}),
 	message: DocsSidebarMessage,
 	queries: {
 		docs: { query: Docs, args: ({ props }) => ({ filter: { kind: props.kind } }) },
+		// the archived ones too: the list at the foot keeps those archived themselves
+		all: { query: Docs, args: ({ props }) => ({ filter: { kind: props.kind, archived: true } }) },
 		projects: { query: Projects, args: () => ({}) },
 		tables: { query: TablesOf, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ error: null, folded: {} }),
+	init: () => ({ error: null, folded: {}, archived: SHUT }),
 	update: ($, message) =>
 		DocsSidebarMessage.match(message, {
 			ClickedNew: () =>
@@ -260,6 +285,8 @@ export const DocsSidebar = Html.component({
 				$.evolve({
 					folded: ({ [id]: _, ...rest }) => (fold ? { ...rest, [id]: $.props.current } : rest),
 				}),
+			ToggledArchived: () =>
+				$.evolve({ archived: (shelf) => (shelf._tag === "Shut" ? OPEN : SHUT) }),
 		}),
 	view: (h, model) => {
 		const props = h.props
@@ -295,6 +322,11 @@ export const DocsSidebar = Html.component({
 		const order = [...loose, ...sections.flatMap((section) => section.docs)].map(
 			({ doc }) => doc.id,
 		)
+		// archived themselves; those put away with one above them come back with it
+		const archived = Option.getOrElse(AsyncResult.value(h.queries.all), () => []).filter(
+			(doc) => doc.archived,
+		)
+		const shelfOpen = model.archived._tag === "Open"
 		const link = (doc: DocListed, level: number, branch: boolean) =>
 			h.a
 				.attrs({
@@ -404,6 +436,41 @@ export const DocsSidebar = Html.component({
 							.attrs({ type: "button", ...sx(sidebar.link, indent.l0) })
 							.on("click", DocsSidebarMessage.ClickedNewTable())
 							.children(FrameIcon(h, "plus"), "New table"),
+					),
+			archived.length > 0 &&
+				h.section
+					.key("archived")
+					.attrs({ "aria-label": "Archived", ...sx(sidebar.group) })
+					.children(
+						h.h3.attrs(sx(sidebar.headingWords)).children(
+							h.button
+								.attrs({
+									type: "button",
+									"aria-expanded": shelfOpen ? "true" : "false",
+									...sx(sidebar.groupName, styles.shelf),
+								})
+								.on("click", DocsSidebarMessage.ToggledArchived())
+								.children(
+									"Archived",
+									h.span
+										.attrs(sx(styles.chevron, !shelfOpen && styles.folded))
+										.children(FrameIcon(h, "chevronDown", 14)),
+								),
+						),
+						shelfOpen &&
+							archived.map((doc) =>
+								h.a
+									.key(doc.id)
+									.attrs({
+										href: kind.href(doc.id),
+										"aria-current": props.current === doc.id ? "page" : undefined,
+										...sx(sidebar.link, indent.l0, props.current === doc.id && sidebar.current),
+									})
+									.children(
+										FrameIcon(h, kind.icon),
+										h.span.attrs(sx(styles.title)).children(doc.title),
+									),
+							),
 					),
 		)
 	},
