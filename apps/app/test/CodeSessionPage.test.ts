@@ -1191,6 +1191,31 @@ describe("a turn's calls", () => {
 		)
 	})
 
+	const ends = (reason: string) =>
+		turnsOf(
+			[
+				event(1, "user.message", "Build it", null, null),
+				event(2, "session.status_running", "", null, null),
+				event(3, "session.status_idle", reason, null, null),
+			],
+			null,
+		)[0]
+
+	it("says why a turn stopped short when the host names a limit or a refusal, never just that it is done", () => {
+		const said = (reason: string) =>
+			ends(reason)?.items.flatMap((item) => (item._tag === "Text" ? [item.body] : [])) ?? []
+		assert.strictEqual(ends("budget_reached")?.state, "stopped")
+		assert.match(said("budget_reached")[0] ?? "", /spending limit/u)
+		assert.strictEqual(ends("budget_unavailable")?.state, "stopped")
+		assert.match(said("budget_unavailable")[0] ?? "", /could not check/u)
+		assert.strictEqual(ends("refusal")?.state, "done")
+		assert.match(said("refusal")[0] ?? "", /declined/u)
+		// the ordinary end, and a reason from a newer host, say nothing more
+		assert.deepStrictEqual(said("end_turn"), [])
+		assert.strictEqual(ends("something_new")?.state, "done")
+		assert.deepStrictEqual(said("something_new"), [])
+	})
+
 	it("says a turn was stopped when its person stopped it, however the host says it ended", () => {
 		const turns = turnsOf(
 			[
