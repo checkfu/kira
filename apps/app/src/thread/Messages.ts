@@ -46,6 +46,8 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	SavedEdit: { id: Schema.String, was: Schema.String },
 	ClickedRetract: { id: Schema.String, archived: Schema.Boolean },
 	Edited: { reason: Schema.NullOr(Schema.String) },
+	/** the write of a message's rewritten words has its answer: kept, or why not */
+	SavedWords: { reason: Schema.NullOr(Schema.String) },
 	/** the emoji picker under one message opened or closed */
 	ToggledPicker: { id: Schema.String, open: Schema.Boolean },
 	PickedEmoji: { id: Schema.String, emoji: Schema.String, on: Schema.Boolean },
