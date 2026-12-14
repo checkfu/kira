@@ -127,6 +127,25 @@ describe("a row's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// one rule for a record's header: More, archived or not, holds Archive or Restore
+	it("keeps More in its header when archived, and Restore row there restores it", async () => {
+		const { board, layer } = launch()
+		const header = HtmlLocator.role("toolbar", { name: "Row" })
+		const more = Locator.inside(header, HtmlLocator.role("button", { name: "More" }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRow, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Write the post" })).toExist()
+			yield* page.click(more)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive row" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.archived, true)
+			yield* page.click(more)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Restore row" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r1")?.archived, false)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says so when there's no such row", async () => {
 		const { layer } = world(() => undefined)
 		await Effect.gen(function* () {
