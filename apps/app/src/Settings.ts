@@ -279,6 +279,8 @@ export const Settings = Html.component({
 										.attrs({
 											type: "button",
 											"aria-current": item.id === model.section ? "page" : undefined,
+											// the dialog's first focus is the section it opened on, not the list's first
+											autofocus: item.id === model.section ? "" : undefined,
 											...sx(styles.item, item.id === model.section && styles.itemCurrent),
 										})
 										.on("click", SettingsMessage.Picked({ section: item.id }))

@@ -45,6 +45,17 @@ describe("settings: members", () => {
 		})
 	})
 
+	// SEEN: the page said "Members" twice, its name and then the list's heading under it
+	it("names itself once: the list of who has joined is headed by their count", () => {
+		scene((s) => {
+			loaded(s)
+				.expect(Locator.text("Members", { exact: true }))
+				.toHaveCount(1)
+				.expect(Locator.text("2 people", { exact: true }))
+				.toExist()
+		})
+	})
+
 	it("offers Remove for everyone but the reader", () => {
 		scene((s) => {
 			loaded(s)

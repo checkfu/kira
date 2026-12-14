@@ -75,6 +75,12 @@ describe("Settings opened by an address that comes after it is drawn", () => {
 						.props({ at: "members" })
 						.expect(HtmlLocator.role("button", { name: "Members" }))
 						.toHaveAttribute("aria-current", "page")
+						// SEEN: the dialog's first focus was the list's first section, not the one opened:
+						// the current section alone asks for it
+						.expect(HtmlLocator.role("button", { name: "Members" }))
+						.toHaveAttribute("autofocus", "")
+						.expect(Locator.attr("autofocus"))
+						.toHaveCount(1)
 				}),
 			),
 		)
