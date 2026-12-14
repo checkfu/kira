@@ -18,6 +18,7 @@ import { GlyphView } from "./Glyph.ts"
 import { groupValue, sortedDropValues } from "./domain/RecordQuery.ts"
 import { createIn, type Entry, foldKey, groupKey, iconOnly, type Layout, layoutOf, type Moves, placingKeys, type RecordListColumn, RecordListEvents, RecordListProps, unfiltered } from "./RecordList.core.ts"
 import { slot } from "./Slot.ts"
+import { iconPaths } from "./icons/paths.ts"
 import { EmptyState } from "./EmptyState.ts"
 import { type Style, sx, visuallyHidden } from "./Sx.ts"
 import "./Truncated.ts"
@@ -681,6 +682,18 @@ const styles = stylex.create({
 	// height for a finger and overflow the line, so the two lines read as one row
 	lineTwo: { order: { default: 0, [NARROW]: 1 }, height: { default: null, [NARROW]: 20 }, alignItems: { default: null, [NARROW]: "center" } },
 	lineBreak: { display: { default: "none", [NARROW]: "block" }, order: 1, flexBasis: "100%", height: 0 },
+	// The second line ends where the first does, so a row has one right edge: what the line holds
+	// first (the pills), then this, which takes the room between, then the trailing dates and last
+	// the people (the compact cells), whom the row is for
+	lineSpacer: { display: { default: "none", [NARROW]: "block" }, order: 2, flexGrow: 1, height: 0 },
+	lineTrail: { order: { default: 0, [NARROW]: 3 } },
+	// a row with nothing for a second line but its dates and its people: one line, the title giving
+	// way to them at its end
+	rowOneLine: { flexWrap: "nowrap" },
+	titleOneLine: { flexBasis: 0 },
+	linePeople: { order: { default: 0, [NARROW]: 4 } },
+	// a cell's mark before its value, in the value's own colour
+	cellGlyph: { flexShrink: 0, width: 13, height: 13 },
 	check: { margin: 0, accentColor: color.accent, flexShrink: 0 },
 	// The checkbox sits in the row's start gutter, out of sight until the row is hovered or
 	// focused, and stays once anything is selected
@@ -893,6 +906,25 @@ const styles = stylex.create({
 })
 
 const depthStyles = [null, styles.depth1, styles.depth2, styles.depth3, styles.depth4, styles.depth5]
+/** A cell's mark, by its name in the kit's icons; none for a name the kit lacks. */
+const glyphPath = (name: string | undefined) =>
+	name === undefined ? undefined : Object.entries(iconPaths).find(([key]) => key === name)?.[1]
+
+/** A cell's mark before its value: drawn in the value's colour, said by the value's words. */
+const CellGlyph = <M>(h: Html.H<M>, path: string) =>
+	h.svg
+		.attrs({
+			viewBox: "0 0 24 24",
+			fill: "none",
+			stroke: "currentColor",
+			"stroke-width": "1.8",
+			"stroke-linecap": "round",
+			"stroke-linejoin": "round",
+			"aria-hidden": "true",
+			...sx(styles.cellGlyph),
+		})
+		.children(h.path.attr("d", path))
+
 const reserves = [styles.reserve0, styles.reserve1, styles.reserve2, styles.reserve3, styles.reserve4, styles.reserve5, styles.reserve6]
 /** A record's key in its own column (KIR-12) is wider than a mark: it takes two marks' room on the title's line. */
 const PREFIX_ROOM = 2
@@ -1739,9 +1771,14 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						const isFocus = focusItem?.item === item.id && focusItem.key === key
 						const editing = model.editing?.item === item.id && model.editing.key === key
 						const state = item.cells?.[key]
+						const glyph = isEmpty(value) ? undefined : glyphPath(column.glyph)
 						const display = h.span
 							.attrs(sx(styles.display, state?.tone === "danger" && styles.danger))
-							.children(ValueView(h, { property, value, iconOnly: compact, locale: localeOf(h, props.locale) }), CellMarks(h, state))
+							.children(
+								glyph !== undefined && CellGlyph(h, glyph),
+								ValueView(h, { property, value, iconOnly: compact, locale: localeOf(h, props.locale) }),
+								CellMarks(h, state),
+							)
 						const name = `${property.label}: ${formatValue(property, value, localeOf(h, props.locale)) || "empty"}`
 						const editor = editorOf(property)
 						// why a change was refused, or the cell's note on its value ("0 of 1 sub-issues done")
@@ -1836,7 +1873,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 											column.wide && styles.wideOnly,
 											// a blank cell on a phone would leave its second line empty
 											!editing && emptyLook(property) === "blank" && (value === null || value === "" || (Array.isArray(value) && value.length === 0)) && styles.wideOnly,
-											!compact && styles.lineTwo,
+											// on a phone, another column says it instead: the due day, for the filed day
+											!editing && column.narrowYieldsTo !== undefined && !isEmpty(item.values[column.narrowYieldsTo] ?? null) && styles.wideOnly,
+											// on a phone every trailing cell is on the second line: the title has the first
+											styles.lineTwo,
+											compact ? styles.linePeople : column.trail === true && styles.lineTrail,
 										),
 									)
 									.children(cell)
@@ -1851,16 +1892,20 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						const titleFocus = focusItem?.item === item.id && focusItem.key === TITLE
 						const starts = layout.columns.filter((c) => c.column.at === "start")
 						const ends = layout.columns.filter((c) => c.column.at !== "start")
-						// the cells that share the title's line on a phone
+						// a second line on a phone only for what reads there: pills (labels, a project, a count).
+						// The dates and the people end whichever line is the last
+						const pills = ends.some(
+							(c) => !iconOnly(c.column) && c.column.trail !== true && c.column.wide !== true && !isEmpty(item.values[c.property.key] ?? null),
+						)
+						// the cells that share the title's line on a phone: the marks before it; the rest go under
 						const firstLine =
 							starts.filter((c) => c.column.wide !== true).length +
-							ends.filter((c) => iconOnly(c.column) && c.column.wide !== true).length +
 							(props.prefixAt !== undefined && item.prefix !== undefined ? PREFIX_ROOM : 0)
 						const name = recordName(item)
 						const title = h.div
 							.key(TITLE)
 							.ref(cellRef(item.id, TITLE))
-							.attrs({ role: "gridcell", tabindex: titleFocus ? "0" : "-1", "data-title-cell": "", ...sx(styles.cell, styles.title, reserves[Math.min(firstLine, reserves.length - 1)]) })
+							.attrs({ role: "gridcell", tabindex: titleFocus ? "0" : "-1", "data-title-cell": "", ...sx(styles.cell, styles.title, pills ? reserves[Math.min(firstLine, reserves.length - 1)] : styles.titleOneLine) })
 							.on("focusin", RecordListMessage.FocusedCell({ item: item.id, key: TITLE }))
 							// Shift+click on a row extends the selection to it, as it does on its checkbox
 							.on("click", ({ shift }) => (shift && selectable ? RecordListMessage.ClickedSelect({ item: item.id, shift: true }) : RecordListMessage.ClickedCell({ item: item.id, key: TITLE })))
@@ -1949,6 +1994,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							stylex.defaultMarker(),
 							styles.row,
 							styles.rowKeyed,
+							!pills && styles.rowOneLine,
 							motionStyles.hoverFade,
 							isSelected && styles.rowSelected,
 							item.attention === true && !isSelected && styles.rowAttention,
@@ -1986,8 +2032,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							...starts.slice(at).map((c) => cellView(item, c.column, c.property, false)),
 							title,
 							// on a phone the quiet cells start their own line, however much room the first has left
-							h.span.key("line-two").attrs({ "aria-hidden": "true", ...sx(styles.lineBreak) }),
+							pills && h.span.key("line-two").attrs({ "aria-hidden": "true", ...sx(styles.lineBreak) }),
 							...ends.map((c) => cellView(item, c.column, c.property, true)),
+							pills && h.span.key("line-end").attrs({ "aria-hidden": "true", ...sx(styles.lineSpacer) }),
 						)
 					}
 
