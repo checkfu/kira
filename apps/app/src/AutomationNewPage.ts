@@ -61,6 +61,14 @@ const onBot = <D extends Draft>(draft: D, bot: string): D =>
 		? { ...draft, form: { ...draft.form, bot } }
 		: draft
 
+/** A copied draft as it opens: in the builder, or as text when the builder can't show it. */
+const copied = (definition: Definition): Draft => {
+	const shown = formOf(definition)
+	return "form" in shown
+		? { _tag: "Building", form: shown.form }
+		: { _tag: "Writing", text: JSON.stringify(definition, null, 2) }
+}
+
 const NewAutomationMessage = UiSchema.TaggedEnum({
 	TypedTitle: { value: Schema.String },
 	EditedForm: { edit: FormEdit },
@@ -85,7 +93,10 @@ const NewAutomationMessage = UiSchema.TaggedEnum({
 
 export const AutomationNewPage = Html.component({
 	name: "AutomationNewPage",
-	props: Schema.Struct({}),
+	props: Schema.Struct({
+		/** What it begins as, when it is a copy of another: its name and that one's newest draft. */
+		copy: Schema.optional(Schema.Struct({ title: Schema.String, definition: Definition })),
+	}),
 	model: Schema.Struct({
 		title: Schema.String,
 		/**
@@ -111,9 +122,10 @@ export const AutomationNewPage = Html.component({
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 	},
 }).make({
-	init: () => ({
-		title: "",
-		draft: { _tag: "Starter" as const },
+	init: ($) => ({
+		title: $.props.copy?.title ?? "",
+		draft:
+			$.props.copy === undefined ? { _tag: "Starter" as const } : copied($.props.copy.definition),
 		asked: IDLE,
 		made: { _tag: "NotYet" as const },
 	}),

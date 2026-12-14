@@ -21,7 +21,13 @@ import { cronWords } from "../src/ScheduleWords.ts"
 import { hookAddress } from "../src/kira/Automations.ts"
 import { AutomationsPage, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
 import { AutomationNewPage } from "../src/AutomationNewPage.ts"
-import { automationHref, automationNewHref, automationsHref } from "../src/routes.ts"
+import { AutomationCopyPage } from "../src/AutomationCopyPage.ts"
+import {
+	automationCopyHref,
+	automationHref,
+	automationNewHref,
+	automationsHref,
+} from "../src/routes.ts"
 import { draftAsk, draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -1508,5 +1514,89 @@ describe("an automation's words", () => {
 			draftingWords("Max", 0, 1),
 			"Max saved a draft: version 1. Read it, try it, then turn it on. ",
 		)
+	})
+})
+
+const TheCopy = Html.component({
+	name: "TheCopy",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () => AutomationCopyPage(h, { key: "page", props: { id: "a1" } }),
+				}),
+		}),
+})
+
+describe("a copy of an automation", () => {
+	/** Its newest draft, after the version that is on: the copy begins from this one. */
+	const evening: Definition = {
+		...morning,
+		steps: {
+			...morning.steps,
+			summarize: { kind: "agent", prompt: "Summarize today's issues.", next: "post" },
+		},
+	}
+
+	it("is offered on its page, on or off", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Duplicate" }))
+				.toHaveAttribute("href", automationCopyHref("a1"))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("opens named as a copy, with its newest draft, and makes one that is off only when saved", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			made.automations.saveDraft("a1", 1, evening, person(BEA, 6), "d2")
+		})
+		const at = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheCopy, {})
+			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Copy of Morning summary")
+			// it begins from the one copied: no starting drafts to pick over it
+			yield* page.expect(HtmlLocator.role("group", { name: "Start from" })).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.label("What its bot is asked"))
+				.toHaveValue("Summarize today's issues.")
+			assert.strictEqual(board.automations.list().length, 1)
+			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
+			yield* TestHost.settle
+			const router = yield* Router.Router
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const copy = board.automations.list().find((each) => each.id !== "a1")
+		assert.deepStrictEqual(
+			[copy?.title, copy?.latest, copy?.on],
+			["Copy of Morning summary", 1, false],
+		)
+		const definition = board.automations.version(copy?.id ?? "", 1)?.definition
+		assert.deepStrictEqual(
+			[definition?.trigger, definition?.start, definition?.steps, definition?.bot],
+			[evening.trigger, evening.start, evening.steps, evening.bot],
+		)
+		// the one copied is as it was
+		assert.deepStrictEqual(
+			[board.automations.get("a1")?.on, board.automations.get("a1")?.latest],
+			[true, 2],
+		)
+		assert.strictEqual(at, automationHref(copy?.id ?? ""))
 	})
 })
