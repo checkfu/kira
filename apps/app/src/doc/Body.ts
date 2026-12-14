@@ -1166,7 +1166,8 @@ export const DocBody = Html.component({
 			!props.archived &&
 				StarButton(h, { key: `star:${props.id}`, props: { type: "doc", id: props.id } }),
 			// its whole address; the button itself says it's copied. In words, as the design and
-			// whiteboard pages say theirs: only the star and More are icons
+			// whiteboard pages say theirs: only the star and More are icons. Ghost, the one button
+			// Comments beside it is
 			CopyButton(h, {
 				key: `copy:${props.id}`,
 				props: {
