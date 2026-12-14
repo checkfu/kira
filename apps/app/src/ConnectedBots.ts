@@ -185,7 +185,7 @@ export const ConnectedBots = Html.component({
 					? h.p
 							.attrs(sx(styles.empty))
 							.children(
-								"No apps connected yet. Add Kira's MCP server to your app (Settings has its address); its first call opens a page to sign in and allow it.",
+								"No apps connected yet. Add Kira to your app (Settings, Connect an AI app, has its address); its first call opens a page to sign in and allow it.",
 							)
 					: bots.map((bot) =>
 							h.div

@@ -160,14 +160,14 @@ const MembersShown = Html.component({
 							})
 							// the page opens behind: Settings steps aside for it
 							.on("click", MembersMessage.ClickedChanges())
-							.children("Changes"),
+							.children("What they changed"),
 					end,
 				)
 		return h.div.attrs(sx(part.section)).children(
 			...header(
 				h,
 				"Members",
-				"Everyone in this workspace. Only an invited address can join, within 7 days of its invitation. An invitation does not open sign-in by itself: whoever runs this deployment also lets the address, or its domain, sign in (KIRA_ALLOW in the README). Everyone who joins can do all a member can, inviting and removing people included.",
+				"Everyone in this workspace. Only an invited address can join, within 7 days of its invitation. An invited person signs in with this address. If sign-in refuses them, whoever set up this Kira needs to allow the address. Everyone who joins can do all a member can, inviting and removing people included.",
 			),
 			h.form
 				.attrs(sx(part.inviteForm))
