@@ -1,4 +1,6 @@
 import type { Definition, Step } from "@kira/board/Automations"
+import { nameWords } from "./AutomationForm.ts"
+import { listed } from "./ScheduleWords.ts"
 
 // An automation's steps as a person reads them: in the order a run takes them from its start, each
 // path, loop and branch set in under the step it leaves from, and what each step fills in at run time.
@@ -120,3 +122,82 @@ export const filledIn = (step: Step): ReadonlyArray<string> => [
 		textsOf(step).flatMap((text) => [...text.matchAll(FILLED)].map((found) => found[1] ?? "")),
 	),
 ]
+
+/** A step as a person reads it on its automation's page: "step 1, Work", by where a run takes it. */
+export const stepCalled = (definition: Definition, name: string): string => {
+	const at = stepsInOrder(definition).findIndex((placed) => placed.name === name)
+	return at === -1 ? nameWords(name) : `step ${at + 1}, ${nameWords(name)}`
+}
+
+/** What a step fills in at run time that can't be said from the definition, in words. */
+export const FILLED_WHEN_IT_RUNS = "a value filled in when it runs"
+
+/**
+ * What one thing filled in at run time is, in words, read against the definition's steps: another
+ * step's output is what that step wrote or gave, the trigger's body is what started the run, and
+ * anything else is a value filled in when it runs.
+ */
+export const filledWords = (definition: Definition, path: string): string => {
+	const [root, id, ...rest] = path.split(".")
+	if (root === "nodes" && id !== undefined) {
+		const step = definition.steps[id]
+		return step === undefined
+			? FILLED_WHEN_IT_RUNS
+			: `what ${stepCalled(definition, id)}, ${step.kind === "agent" ? "wrote" : "gave"}`
+	}
+	if (root === "trigger" && id === "body") {
+		return rest.length === 0 ? "what started it" : `the ${rest.join(" ")} of what started it`
+	}
+	return FILLED_WHEN_IT_RUNS
+}
+
+/** A text with each thing it fills in at run time said in words: never a `{{…}}`. */
+export const inWords = (definition: Definition, text: string): string =>
+	text.replaceAll(FILLED, (_, path: string) => filledWords(definition, path))
+
+/** ", using what step 1, Work, wrote": what a step fills in that its sentence doesn't show. */
+const using = (definition: Definition, step: Step): string => {
+	const words = [...new Set(filledIn(step).map((path) => filledWords(definition, path)))]
+	return words.length === 0 ? "" : `, using ${listed(words)}`
+}
+
+/** Where a web step sends, by its host; null when the address is filled in when it runs. */
+const hostOf = (url: string): string | null => /^[a-z]+:\/\/([^/?#{}]+)/iu.exec(url)?.[1] ?? null
+
+/**
+ * What a step does, in one plain sentence for its automation's page: what it fills in at run time
+ * in words, and no step's id.
+ */
+export const stepSentence = (definition: Definition, step: Step): string => {
+	switch (step.kind) {
+		case "agent":
+			return inWords(definition, step.prompt)
+		case "tool":
+			return `Calls ${step.tool ?? "a tool picked when it runs"} in ${step.connection ?? "an app picked when it runs"}${using(definition, step)}`
+		case "web":
+			return `Sends a ${step.method} request to ${hostOf(step.url) ?? "an address filled in when it runs"}${using(definition, step)}`
+		case "code":
+			return `Runs a script${step.tools.length === 0 ? "" : ` that calls ${listed(step.tools.map((tool) => tool.tool))}`}${using(definition, step)}`
+		case "if":
+			return `Goes one way of ${step.rules.length + 1}, by ${step.rules.length === 1 ? "a rule" : `${step.rules.length} rules`}${using(definition, step)}`
+		case "decide":
+			return inWords(definition, step.question)
+		case "transform":
+			return `Reshapes ${inWords(definition, step.template)}`
+		case "loop":
+			return `For each of ${inWords(definition, step.items)}, at most ${step.max}`
+		case "wait":
+			return `Waits ${step.seconds} ${step.seconds === 1 ? "second" : "seconds"}`
+		case "approve":
+			return `Asks a person: ${inWords(definition, step.message)}`
+		case "sub":
+			// Checkfu cannot hand a woken run a value yet: what the other automation answers stays there
+			return `Runs automation ${step.automation}; its result isn't passed on yet`
+		case "parallel":
+			return `Runs ${listed(step.branches.map((branch) => stepCalled(definition, branch)))} at once`
+		case "end":
+			return step.result === undefined || step.result === ""
+				? "Ends the run"
+				: `Ends the run, answering ${inWords(definition, step.result)}`
+	}
+}
