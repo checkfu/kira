@@ -69,6 +69,7 @@ import {
 	RefusalToasts,
 	refusalToasts,
 	shortcutTargets,
+	someoneElses,
 	untoasted,
 	usableShortcuts,
 } from "./RecordKeys.ts"
@@ -1565,7 +1566,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 			...(props.actions ?? []).flatMap((a) => (a.key === undefined ? [] : [a.key.toLowerCase(), a.key.toUpperCase()])),
 		])
 		const listKeys = ({ key, shift, alt, ctrl, meta, editable }: { readonly key: string; readonly shift: boolean; readonly alt: boolean; readonly ctrl: boolean; readonly meta: boolean; readonly editable: boolean }) =>
-			!editable && handled.has(key) ? RecordListMessage.PressedKey({ key, shift, alt, mod: ctrl || meta }) : undefined
+			!editable && handled.has(key) && !someoneElses({ key, ctrl, meta }, MOD_LETTERS) ? RecordListMessage.PressedKey({ key, shift, alt, mod: ctrl || meta }) : undefined
 		const editingProperty = model.editing === null ? undefined : propertyOf(props, model.editing.key)
 		const editingItem = model.editing === null ? undefined : layout.byId.get(model.editing.item)
 		const menuOpen = editingProperty !== undefined && editingItem !== undefined && editorOf(editingProperty) === "menu"
@@ -2118,6 +2119,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 })
 
 /** The list's own keys; the shared keymap's (j, k, x, Space, shortcuts) are added per render. */
+/** The letters this list answers with Ctrl or ⌘ held: Mod+A selects all. Every other is not its. */
+const MOD_LETTERS: ReadonlySet<string> = new Set(["a"])
+
 const HANDLED = new Set([
 	"ArrowDown",
 	"ArrowUp",

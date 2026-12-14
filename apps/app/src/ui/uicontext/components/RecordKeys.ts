@@ -56,6 +56,20 @@ export const collectionIntent = (
 	return shortcut === undefined ? null : { _tag: "Shortcut", field: shortcut.field }
 }
 
+/**
+ * Whether a press is someone else's and a record view must leave it alone: a letter held with
+ * Ctrl or ⌘ that the view does not itself name (`own`, lower case).
+ *
+ * A view's keydown handler takes the keys it answers and stops them there, so the page's own
+ * shortcuts never hear them. Taken by letter alone, ⌘K (search, "anywhere") did nothing while a
+ * row or a cell had focus, since K is also "previous"; and the browser's own (⌘R, ⌘P, ⌘F) were
+ * stopped too. Keys that are not letters (arrows, Home, Enter) are not this function's to judge.
+ */
+export const someoneElses = (
+	press: { readonly key: string; readonly ctrl: boolean; readonly meta: boolean },
+	own: ReadonlySet<string>,
+): boolean => (press.ctrl || press.meta) && press.key.length === 1 && !own.has(press.key.toLowerCase())
+
 /** Every key a record view's keydown handler should take for the shared keymap. */
 export const collectionKeys = (shortcuts: ReadonlyArray<FieldShortcut> = []): ReadonlySet<string> =>
 	new Set(["j", "k", "J", "K", "x", " ", ...shortcuts.flatMap((s) => [s.key.toLowerCase(), s.key.toUpperCase()])])
