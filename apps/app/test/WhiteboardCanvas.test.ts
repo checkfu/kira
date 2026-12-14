@@ -8,7 +8,11 @@ import { answerCanvas, canvasState } from "../src/ui/uicontext/components/canvas
 import type { CanvasState } from "../src/ui/uicontext/components/canvas/Editor.ts"
 import { connectorEnds, indexScene } from "../src/ui/uicontext/components/canvas/Scene.ts"
 import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
-import { CanvasTool, reduce } from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
+import {
+	CanvasTool,
+	keysReach,
+	reduce,
+} from "../src/ui/uicontext/components/canvas/Viewport.core.ts"
 import type {
 	CanvasViewportMessage,
 	CanvasViewportModel,
@@ -215,6 +219,18 @@ describe("a whiteboard's canvas, drawn on", () => {
 		far.tool("arrow")
 		far.drag([400, 140], [240, 140])
 		assert.strictEqual(far.shapes().find((each) => each.kind === "arrow")?.to?.shape, undefined)
+	})
+
+	it("hears a tool's key on a page just opened, before the pointer has moved", () => {
+		// focus on nothing, the pointer not over the canvas: the page is the canvas's when its app says so
+		assert.isTrue(keysReach({ focus: "nothing", hovered: false, marked: true }))
+		assert.isFalse(keysReach({ focus: "nothing", hovered: false, marked: false }))
+		// focus in the canvas or on one of its panels: always
+		assert.isTrue(keysReach({ focus: "canvas", hovered: false, marked: false }))
+		assert.isTrue(keysReach({ focus: "panel", hovered: false, marked: true }))
+		// focus somewhere else on the page: only with the pointer over the canvas
+		assert.isFalse(keysReach({ focus: "elsewhere", hovered: false, marked: true }))
+		assert.isTrue(keysReach({ focus: "elsewhere", hovered: true, marked: true }))
 	})
 
 	it("keeps the pen in hand after a stroke, and the stroke's points", () => {

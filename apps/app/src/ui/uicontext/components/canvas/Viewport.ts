@@ -21,7 +21,7 @@ import { boundsOf, connectorEnds, connectorVia, type HandleName, handles, type P
 import { headPath, inkOutline, inkSize, labelBox, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
-	canEdit, CanvasViewportLogic, CanvasViewportMessage, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen,
+	canEdit, CanvasViewportLogic, CanvasViewportMessage, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen,
 } from "./Viewport.core.ts"
 import { TextBar } from "./TextBar.ts"
 import { paintImage } from "./Paint.ts"
@@ -326,12 +326,14 @@ const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}, (node
 				// has the caret: shortcuts work with the inspector focused, as people expect. An app that
 				// marks the region around the canvas and its panels (`data-canvas-keys`) sends it the keys
 				// pressed on the panels too, all but those that work the focused control
-				const panel = () => {
+				const focus = (): KeyFocus => {
 					const focused = document.activeElement
+					if (focused === null || focused === document.body) return "nothing"
+					if (node.contains(focused)) return "canvas"
 					const region = node.closest("[data-canvas-keys]")
-					return region !== null && focused !== null && focused !== document.body && region.contains(focused) && focused.closest("[role=dialog], [role=menu], [role=listbox]") === null
+					return region !== null && region.contains(focused) && focused.closest("[role=dialog], [role=menu], [role=listbox]") === null ? "panel" : "elsewhere"
 				}
-				const active = () => node.contains(document.activeElement) || hovered || panel()
+				const active = () => keysReach({ focus: focus(), hovered, marked: node.closest("[data-canvas-keys]") !== null })
 				const controlKey = (e: KeyboardEvent) => e.key === " " || e.key === "Enter" || e.key === "Tab" || e.key === "Escape" || e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End"
 				const handled = (e: KeyboardEvent) => {
 					const mod = e.metaKey || e.ctrlKey
