@@ -19,6 +19,7 @@ import {
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
+import { ProjectActions } from "./ProjectActions.ts"
 import { AppRoute, docHref, tableHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
 import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
@@ -158,6 +159,19 @@ export const ProjectDocs = Html.component({
 		return Page(
 			h,
 			{
+				// the project's own actions, as on its other tabs
+				...(detail === undefined
+					? {}
+					: {
+							actions: ProjectActions(h, {
+								key: `actions:${detail.project.id}`,
+								props: {
+									id: detail.project.id,
+									title: detail.project.title,
+									archived: detail.project.archived,
+								},
+							}),
+						}),
 				trail: [
 					{ label: "Projects", href: AppRoute.print(AppRoute.Projects()) },
 					{ label: detail?.project.title ?? "Project" },

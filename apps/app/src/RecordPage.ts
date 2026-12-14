@@ -238,8 +238,12 @@ export const RecordLayout = <
 		 */
 		readonly head?: Head
 		readonly main: Main
-		/** under the side's heading: "Properties", or "Details" on a doc */
-		readonly side: Side
+		/**
+		 * Under the side's heading: "Properties", or "Details" on a doc. Left out (a project's
+		 * Updates), the side's place stays empty, so the content sits where it does on the record's
+		 * other pages.
+		 */
+		readonly side?: Side
 	},
 ) => {
 	const split = options.head !== undefined
@@ -250,15 +254,19 @@ export const RecordLayout = <
 			sx(styles.main, split ? styles.underHead : issue ? styles.mainIssue : styles.mainProject),
 		)
 		.children(h.div.attrs(sx(styles.column, underTitle)).children(...options.main))
-	const sideView = h.aside
-		.attrs({
-			"aria-label": name,
-			...sx(styles.side, split ? styles.sideSplit : issue ? styles.sideIssue : styles.sideProject),
-		})
-		.children(
-			h.h2.attrs(sx(record.sideLabel, split && styles.labelSplit)).children(name),
-			...options.side,
-		)
+	const sideStyle = sx(
+		styles.side,
+		split ? styles.sideSplit : issue ? styles.sideIssue : styles.sideProject,
+	)
+	const sideView =
+		options.side === undefined
+			? h.div.attrs({ "aria-hidden": "true", ...sideStyle })
+			: h.aside
+					.attrs({ "aria-label": name, ...sideStyle })
+					.children(
+						h.h2.attrs(sx(record.sideLabel, split && styles.labelSplit)).children(name),
+						...options.side,
+					)
 	return h.div
 		.key(options.id)
 		.attrs(sx(styles.layout, split && styles.split))

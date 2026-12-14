@@ -3,25 +3,23 @@ import { dayLabel } from "./Dates.ts"
 import { AttachmentsOn } from "./AttachmentsOn.ts"
 import { DocsOn } from "./DocsOn.ts"
 import { REFUSALS } from "@kira/board/Refused"
-import { Command, Component, Head, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Command, Head, UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Change } from "@kira/board/Values"
 import { Day } from "@kira/board/Values"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
-import { recordActions, record, recordButton, RecordLayout } from "./RecordPage.ts"
-import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+import { record, RecordLayout } from "./RecordPage.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
-import { CopyText } from "./Clipboard.ts"
-import { StarButton } from "./Stars.ts"
+import { ProjectActions } from "./ProjectActions.ts"
 import type { Actor, Person } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
 import type { DetailedProject, ProjectChange } from "./Project.ts"
-import { percentOf, progressOf, projectStatusLabel } from "./Project.ts"
+import { percentOf, progressOf } from "./Project.ts"
 import {
 	closedProjectPicker,
 	openProjectPicker,
@@ -48,7 +46,6 @@ import type { LinkShown } from "@kira/board/Links"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import {
 	AppRoute,
-	projectHref,
 	projectIssuesHref,
 	projectUpdatesHref,
 	issueHref,
@@ -65,7 +62,6 @@ import type { Automation } from "@kira/board/Automations"
 import { standingDot } from "./AutomationWords.ts"
 import {
 	actorsOf,
-	archiveProject,
 	AutomationsOf,
 	BotNames,
 	Bots,
@@ -90,14 +86,14 @@ import {
 	Projects,
 	readFailed,
 	refusedAs,
-	restoreProject,
 	totalOf,
 	UpdatesOf,
 } from "./Kira.ts"
 import { RecordActivity } from "./RecordActivity.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { FollowButton } from "./Follow.ts"
+import { pickerEmpty, pickerIcon, pickerTrigger } from "./PropertyPickers.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 
 export const ProjectPageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { title: Schema.String },
@@ -110,18 +106,18 @@ export const ProjectPageMessage = UiSchema.TaggedEnum({
 	TypedQuery: { query: Schema.String },
 	PickedChoice: { value: Schema.String },
 	PickedDay: { key: Schema.Literals(["start", "target"]), day: Schema.NullOr(Day) },
+	/** the repository's row was pressed: its address is edited in its place */
+	ClickedRepo: {},
+	/** the repository's field has the keyboard */
+	RepoFocused: {},
+	/** Escape in the repository's field: what was typed goes, and the row comes back */
+	CanceledRepo: {},
+	/** the repository's field was left: with nothing typed that waits, the row comes back */
+	LeftRepo: {},
 	TypedRepo: { repo: Schema.String },
 	/** the board kept someone else's name or repository: these words were not saved */
 	Overtaken: { field: Schema.Literals(["title", "repo"]), words: Schema.String },
 	ChangedRepo: { repo: Schema.String },
-	ClickedCopy: {
-		text: Schema.String,
-		title: Schema.String,
-		/** a path on this site: its whole address is copied */
-		here: Schema.optional(Schema.Boolean),
-	},
-	ClickedArchive: { archived: Schema.Boolean },
-	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	EditSettled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 })
 type ProjectPageMessage = typeof ProjectPageMessage.Type
@@ -164,9 +160,17 @@ export const NOT_SAVED = {
 /** Said when what was typed for a repository is not one's address. */
 export const NOT_A_REPO = "A repository is its whole address, like https://github.com/owner/name."
 
+/** The repository in the properties: a row like the others, or its address being edited there. */
+const RepoRow = Schema.Literals(["row", "editing"])
+
+/** The repository's field, given the keyboard when its row is pressed. */
+const RepoField = Html.ref("ProjectPage.repo", "input")
+
+/** A repository's address as its row shows it: without the scheme every one of them has. */
+export const repoWords = (repo: string) => repo.replace(/^https?:\/\//u, "")
+
 const styles = stylex.create({
-	repo: { display: "grid", gap: "4px", paddingBlockStart: "8px" },
-	repoLabel: { color: color.muted, fontSize: "12px" },
+	repoWords: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	summary: {
 		display: "flex",
 		alignItems: "center",
@@ -295,6 +299,8 @@ export const ProjectPage = Html.component({
 		described: DescriptionSaves.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NO_SAVES))),
 		/** how many times Enter in the name has sent the reader on to the description */
 		starts: Schema.Int,
+		// a page kept in the browser's history by an earlier build has none: the row
+		repoRow: RepoRow.pipe(Schema.withDecodingDefaultKey(Effect.succeed("row" as const))),
 	}),
 	message: ProjectPageMessage,
 	queries: {
@@ -321,212 +327,219 @@ export const ProjectPage = Html.component({
 		// the people outside the team, by name: who wrote what an import brought in
 		contacts: { query: Contacts, args: () => ({ take: CONTACTS_A_READ }) },
 	},
-})
-	.make({
-		init: () => ({
-			picker: closedProjectPicker,
-			typing: {},
-			error: null,
-			described: NO_SAVES,
-			starts: 0,
-		}),
-		update: ($, message) => {
-			const shown = () => Option.getOrUndefined(projectOf($.queries.detail))
-			const save = (change: ProjectChange) => {
-				const project = shown()
-				if (project === undefined) {
-					return $.evolve({ error: REFUSALS.NotFound })
-				}
-				const { description, ...rest } = change
-				return $.evolve({ picker: closedProjectPicker, error: null }).run(
-					description === undefined
-						? editProject(ON_ITS_PAGE, project, rest)
-						: describeProject(OF_ITS_DESCRIPTION, project, description),
-				)
+}).make({
+	init: () => ({
+		picker: closedProjectPicker,
+		typing: {},
+		error: null,
+		described: NO_SAVES,
+		starts: 0,
+		repoRow: "row" as const,
+	}),
+	update: ($, message) => {
+		const shown = () => Option.getOrUndefined(projectOf($.queries.detail))
+		const save = (change: ProjectChange) => {
+			const project = shown()
+			if (project === undefined) {
+				return $.evolve({ error: REFUSALS.NotFound })
 			}
-			/**
-			 * Writes a name or a repository typed in its field: against what the page showed as
-			 * the typing began, so someone else's newer words are not replaced unseen.
-			 */
-			const write = (field: "title" | "repo", to: string | null) => {
-				const project = shown()
-				if (project === undefined) {
-					return $.evolve({ error: REFUSALS.NotFound })
-				}
-				return $.evolve({
-					picker: closedProjectPicker,
-					error: null,
-					typing: ({ [field]: _, ...t }) => t,
-				}).run(
-					EditProject.make({
-						id: project.id,
-						field,
-						was: wasOf($.model.typing[field], project[field]),
-						to,
-					}).pipe(
-						Command.match({
-							onSuccess: () =>
-								ProjectPageMessage.EditSettled({ request: ON_ITS_PAGE, reason: null }),
-							onFailure: (failure) =>
-								failure._tag === "Refused" && failure.tag === "Changed" && to !== null
-									? ProjectPageMessage.Overtaken({ field, words: to })
-									: ProjectPageMessage.EditSettled({
-											request: ON_ITS_PAGE,
-											reason: failureText(failure),
-										}),
-						}),
-					),
-				)
-			}
-			return ProjectPageMessage.match(message, {
-				TypedTitle: ({ title }) => {
-					const project = shown()
-					return project === undefined
-						? $.model
-						: $.evolve({
-								typing: (t) => ({ ...t, title: typedOver(t.title, title, project.title) }),
-							})
-				},
-				// theirs is kept and shown; the words refused go back in the field, or the newer
-				// ones if the person has typed on since
-				Overtaken: ({ field, words }) =>
-					$.evolve({
-						typing: (t) => ({
-							...t,
-							[field]: { _tag: "NotSaved" as const, words: t[field]?.words ?? words },
-						}),
-					}),
-				EnteredTitle: () => $.evolve({ starts: (n) => n + 1 }),
-				ChangedTitle: ({ title }) => {
-					const line = title.replaceAll(/\s+/gu, " ").trim()
-					const done = $.evolve({ typing: ({ title: _, ...t }) => t })
-					return line === "" ? done : write("title", line)
-				},
-				ChangedDescription: ({ description }) =>
-					// with no project to write to nothing is asked, so no answer comes: it is one that failed
-					shown() === undefined
-						? save({ description }).evolve({ described: (saves) => settledSave(saves, false) })
-						: save({ description }),
-				OpenedPicker: ({ key }) => $.evolve({ picker: openProjectPicker(key) }),
-				ClosedPicker: () => $.evolve({ picker: closedProjectPicker }),
-				TypedQuery: ({ query }) =>
-					$.evolve({ picker: (p) => (p === null ? null : { ...p, query }) }),
-				PickedChoice: ({ value }) => {
-					const change = pickedProjectChange(
-						$.model.picker?.key ?? null,
-						value,
-						shown()?.vaults ?? null,
-					)
-					return change === undefined ? $.evolve({ picker: closedProjectPicker }) : save(change)
-				},
-				PickedDay: ({ key, day }) => save(key === "start" ? { start: day } : { target: day }),
-				// what is typed is the page's own until it is saved, so a redraw meanwhile keeps it
-				TypedRepo: ({ repo }) => {
-					const project = shown()
-					return project === undefined
-						? $.model
-						: $.evolve({
-								typing: (t) => ({ ...t, repo: typedOver(t.repo, repo, project.repo) }),
-							})
-				},
-				ChangedRepo: ({ repo }) => {
-					const typed = { typing: ({ repo: _, ...t }: typeof $.model.typing) => t }
-					const done = $.evolve(typed)
-					if (repo.trim() === "") {
-						return shown()?.repo === null ? done : write("repo", null)
-					}
-					const address = repoFrom(repo)
-					if (address === undefined) {
-						// kept as typed, to be put right
-						return $.evolve({ error: NOT_A_REPO })
-					}
-					return address === shown()?.repo ? done : write("repo", address)
-				},
-				ClickedCopy: ({ text, title, here }) =>
-					$.run(CopyText.make({ text, title, ...(here === true ? { here } : {}) })),
-				ClickedArchive: ({ archived }) => {
-					const projectId = $.props.id
-					return $.evolve({ error: null }).run(
-						archived
-							? restoreProject(ON_ITS_PAGE, projectId)
-							: archiveProject(ON_ITS_PAGE, projectId),
-					)
-				},
-				CopySettled: ({ title, copied }) =>
-					$.send(
-						ToastProvider,
-						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
-					),
-				EditSettled: ({ request, reason }) => {
-					// the description's own answer goes on to its field, which holds what was sent
-					const told =
-						request === OF_ITS_DESCRIPTION
-							? $.evolve({ described: (saves) => settledSave(saves, reason === null) })
-							: $.evolve({})
-					return reason === null ? told : told.evolve({ error: reason })
-				},
-			})
-		},
-		head: ({ queries }) => [
-			Head.title(Option.getOrUndefined(projectOf(queries.detail))?.title ?? "Project"),
-		],
-		view: (h, model) => {
-			const project = projectOf(h.queries.detail)
-			const byStatus = countsOf(h.queries.counts) ?? {}
-			return Page(
-				h,
-				{
-					contained: true,
-					...(Option.isSome(project)
-						? { actions: recordActions(h, "Project", projectActions(h, project.value)) }
-						: {}),
-					trail: [
-						{ label: "Projects", href: AppRoute.print(AppRoute.Projects()) },
-						{
-							label: Option.match(project, {
-								onNone: () => "Project",
-								onSome: (loaded) => loaded.title,
-							}),
-						},
-					],
-				},
-				ProjectTabs(h, h.props.id, "overview", totalOf(h.queries.counts) ?? 0),
-				Option.match(project, {
-					onNone: () =>
-						readFailed(h.queries.detail) && !refusedAs(h.queries.detail, "NotFound")
-							? NotLoaded(h, { key: "not-loaded", props: { what: "this project", page: true } })
-							: h.p
-									.attrs(sx(record.muted))
-									.children(
-										refusedAs(h.queries.detail, "NotFound")
-											? "There's no such project."
-											: "Loading…",
-									),
-					onSome: (loaded) =>
-						projectView(
-							h,
-							loaded,
-							model,
-							peopleOf(h.queries.people),
-							actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts),
-							activityOf(h.queries.detail),
-							linksOf(h.queries.detail),
-							prefixShown(h.queries.me),
-							byStatus,
-							Option.getOrUndefined(AsyncResult.value(h.queries.updates))?.[0],
-							loadedIssues(h.queries.open),
-							nowOf(h),
-							Option.getOrUndefined(AsyncResult.value(h.queries.host)),
-							Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
-							Option.getOrElse(AsyncResult.value(h.queries.automations), () => []).filter(
-								(automation) => automation.project === h.props.id,
-							),
-						),
-				}),
+			const { description, ...rest } = change
+			return $.evolve({ picker: closedProjectPicker, error: null }).run(
+				description === undefined
+					? editProject(ON_ITS_PAGE, project, rest)
+					: describeProject(OF_ITS_DESCRIPTION, project, description),
 			)
-		},
-	})
-	.pipe(Component.provide(CopyText.layer))
+		}
+		/**
+		 * Writes a name or a repository typed in its field: against what the page showed as
+		 * the typing began, so someone else's newer words are not replaced unseen.
+		 */
+		const write = (field: "title" | "repo", to: string | null) => {
+			const project = shown()
+			if (project === undefined) {
+				return $.evolve({ error: REFUSALS.NotFound })
+			}
+			return $.evolve({
+				picker: closedProjectPicker,
+				error: null,
+				typing: ({ [field]: _, ...t }) => t,
+			}).run(
+				EditProject.make({
+					id: project.id,
+					field,
+					was: wasOf($.model.typing[field], project[field]),
+					to,
+				}).pipe(
+					Command.match({
+						onSuccess: () => ProjectPageMessage.EditSettled({ request: ON_ITS_PAGE, reason: null }),
+						onFailure: (failure) =>
+							failure._tag === "Refused" && failure.tag === "Changed" && to !== null
+								? ProjectPageMessage.Overtaken({ field, words: to })
+								: ProjectPageMessage.EditSettled({
+										request: ON_ITS_PAGE,
+										reason: failureText(failure),
+									}),
+					}),
+				),
+			)
+		}
+		return ProjectPageMessage.match(message, {
+			TypedTitle: ({ title }) => {
+				const project = shown()
+				return project === undefined
+					? $.model
+					: $.evolve({
+							typing: (t) => ({ ...t, title: typedOver(t.title, title, project.title) }),
+						})
+			},
+			// theirs is kept and shown; the words refused go back in the field, or the newer
+			// ones if the person has typed on since
+			Overtaken: ({ field, words }) =>
+				$.evolve({
+					typing: (t) => ({
+						...t,
+						[field]: { _tag: "NotSaved" as const, words: t[field]?.words ?? words },
+					}),
+				}),
+			EnteredTitle: () => $.evolve({ starts: (n) => n + 1 }),
+			ChangedTitle: ({ title }) => {
+				const line = title.replaceAll(/\s+/gu, " ").trim()
+				const done = $.evolve({ typing: ({ title: _, ...t }) => t })
+				return line === "" ? done : write("title", line)
+			},
+			ChangedDescription: ({ description }) =>
+				// with no project to write to nothing is asked, so no answer comes: it is one that failed
+				shown() === undefined
+					? save({ description }).evolve({ described: (saves) => settledSave(saves, false) })
+					: save({ description }),
+			OpenedPicker: ({ key }) => $.evolve({ picker: openProjectPicker(key) }),
+			ClosedPicker: () => $.evolve({ picker: closedProjectPicker }),
+			TypedQuery: ({ query }) => $.evolve({ picker: (p) => (p === null ? null : { ...p, query }) }),
+			PickedChoice: ({ value }) => {
+				const change = pickedProjectChange(
+					$.model.picker?.key ?? null,
+					value,
+					shown()?.vaults ?? null,
+				)
+				return change === undefined ? $.evolve({ picker: closedProjectPicker }) : save(change)
+			},
+			PickedDay: ({ key, day }) => save(key === "start" ? { start: day } : { target: day }),
+			// what is typed is the page's own until it is saved, so a redraw meanwhile keeps it
+			TypedRepo: ({ repo }) => {
+				const project = shown()
+				return project === undefined
+					? $.model
+					: $.evolve({
+							typing: (t) => ({ ...t, repo: typedOver(t.repo, repo, project.repo) }),
+						})
+			},
+			// an address that is saved, or none, puts the row back; one that is not an address
+			// stays in the field, to be put right
+			ChangedRepo: ({ repo }) => {
+				const typed = { typing: ({ repo: _, ...t }: typeof $.model.typing) => t }
+				const done = $.evolve({ ...typed, repoRow: "row" as const })
+				if (repo.trim() === "") {
+					return shown()?.repo === null
+						? done
+						: write("repo", null).evolve({ repoRow: "row" as const })
+				}
+				const address = repoFrom(repo)
+				if (address === undefined) {
+					return $.evolve({ error: NOT_A_REPO })
+				}
+				return address === shown()?.repo
+					? done
+					: write("repo", address).evolve({ repoRow: "row" as const })
+			},
+			ClickedRepo: () =>
+				$.evolve({ repoRow: "editing" as const }).run(
+					HtmlCommand.focus(RepoField, () => ProjectPageMessage.RepoFocused()),
+				),
+			RepoFocused: () => $.model,
+			CanceledRepo: () =>
+				$.evolve({
+					repoRow: "row" as const,
+					typing: ({ repo: _, ...t }) => t,
+					error: (error) => (error === NOT_A_REPO ? null : error),
+				}),
+			LeftRepo: () =>
+				$.model.typing.repo === undefined ? $.evolve({ repoRow: "row" as const }) : $.model,
+			EditSettled: ({ request, reason }) => {
+				// the description's own answer goes on to its field, which holds what was sent
+				const told =
+					request === OF_ITS_DESCRIPTION
+						? $.evolve({ described: (saves) => settledSave(saves, reason === null) })
+						: $.evolve({})
+				return reason === null ? told : told.evolve({ error: reason })
+			},
+		})
+	},
+	head: ({ queries }) => [
+		Head.title(Option.getOrUndefined(projectOf(queries.detail))?.title ?? "Project"),
+	],
+	view: (h, model) => {
+		const project = projectOf(h.queries.detail)
+		const byStatus = countsOf(h.queries.counts) ?? {}
+		return Page(
+			h,
+			{
+				contained: true,
+				...(Option.isSome(project)
+					? {
+							actions: ProjectActions(h, {
+								key: `actions:${project.value.id}`,
+								props: {
+									id: project.value.id,
+									title: project.value.title,
+									archived: project.value.archived,
+								},
+							}),
+						}
+					: {}),
+				trail: [
+					{ label: "Projects", href: AppRoute.print(AppRoute.Projects()) },
+					{
+						label: Option.match(project, {
+							onNone: () => "Project",
+							onSome: (loaded) => loaded.title,
+						}),
+					},
+				],
+			},
+			ProjectTabs(h, h.props.id, "overview", totalOf(h.queries.counts) ?? 0),
+			Option.match(project, {
+				onNone: () =>
+					readFailed(h.queries.detail) && !refusedAs(h.queries.detail, "NotFound")
+						? NotLoaded(h, { key: "not-loaded", props: { what: "this project", page: true } })
+						: h.p
+								.attrs(sx(record.muted))
+								.children(
+									refusedAs(h.queries.detail, "NotFound") ? "There's no such project." : "Loading…",
+								),
+				onSome: (loaded) =>
+					projectView(
+						h,
+						loaded,
+						model,
+						peopleOf(h.queries.people),
+						actorsOf(h.queries.people, h.queries.bots, h.queries.named, h.queries.contacts),
+						activityOf(h.queries.detail),
+						linksOf(h.queries.detail),
+						prefixShown(h.queries.me),
+						byStatus,
+						Option.getOrUndefined(AsyncResult.value(h.queries.updates))?.[0],
+						loadedIssues(h.queries.open),
+						nowOf(h),
+						Option.getOrUndefined(AsyncResult.value(h.queries.host)),
+						Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),
+						Option.getOrElse(AsyncResult.value(h.queries.automations), () => []).filter(
+							(automation) => automation.project === h.props.id,
+						),
+					),
+			}),
+		)
+	},
+})
 
 /** The project's latest update on its Overview, or where to post the first. */
 const latestView = (
@@ -536,26 +549,23 @@ const latestView = (
 	actors: ReadonlyArray<Actor>,
 	now: number | null,
 ) =>
-	h.section
-		.attrs({ "aria-labelledby": "latest-heading", ...sx(styles.progress) })
-		.children(
-			h.div
-				.attrs(sx(styles.progressHead))
-				.children(
-					h.h2
-						.attrs({ id: "latest-heading", ...sx(styles.progressTitle) })
-						.children("Latest update"),
-					h.a
-						.attrs({ href: projectUpdatesHref(projectId), ...sx(styles.progressLink) })
-						.children(latest === undefined ? "Post an update →" : "All updates →"),
+	h.section.attrs({ "aria-labelledby": "latest-heading", ...sx(styles.progress) }).children(
+		h.div.attrs(sx(styles.progressHead)).children(
+			h.h2.attrs({ id: "latest-heading", ...sx(styles.progressTitle) }).children("Latest update"),
+			h.a
+				.attrs({
+					href: projectUpdatesHref(projectId, latest === undefined),
+					...sx(styles.progressLink),
+				})
+				.children(latest === undefined ? "Post an update →" : "All updates →"),
+		),
+		latest === undefined
+			? h.p.attrs(sx(styles.latestEmpty)).children("No updates yet.")
+			: h.div.children(
+					updateLine(h, latest, actors, now),
+					h.p.attrs(sx(styles.latestSaid)).children(latest.description),
 				),
-			latest === undefined
-				? h.p.attrs(sx(styles.latestEmpty)).children("No updates yet.")
-				: h.div.children(
-						updateLine(h, latest, actors, now),
-						h.p.attrs(sx(styles.latestSaid)).children(latest.description),
-					),
-		)
+	)
 
 /** The issues still to do in the project, the first few, each linked. */
 const openView = (
@@ -699,31 +709,6 @@ const count = (h: Html.H<ProjectPageMessage>, label: string, value: string) =>
 		.attrs(sx(styles.count))
 		.children(h.span.children(label), h.span.attrs(sx(styles.countValue)).children(value))
 
-/** What the bar of a project's page offers: star, follow, copy its link, archive. */
-const projectActions = (h: Html.H<ProjectPageMessage>, project: DetailedProject) => [
-	StarButton(h, { key: `star:${project.id}`, props: { type: "project", id: project.id } }),
-	FollowButton(h, {
-		key: `follow:${project.id}`,
-		props: { type: "project", id: project.id },
-	}),
-	recordButton(
-		h,
-		"link",
-		"Copy project link",
-		ProjectPageMessage.ClickedCopy({
-			text: projectHref(project.id),
-			here: true,
-			title: `Copied the link to ${project.title}`,
-		}),
-	),
-	recordButton(
-		h,
-		"archive",
-		project.archived ? "Restore project" : "Archive project",
-		ProjectPageMessage.ClickedArchive({ archived: project.archived }),
-	),
-]
-
 const projectView = (
 	h: Html.H<ProjectPageMessage>,
 	project: DetailedProject,
@@ -731,6 +716,7 @@ const projectView = (
 		readonly picker: ProjectPickerState
 		readonly error: string | null
 		readonly starts: number
+		readonly repoRow: "row" | "editing"
 		readonly described: typeof DescriptionSaves.Type
 		readonly typing: {
 			readonly title?: Typed | undefined
@@ -866,22 +852,48 @@ const projectView = (
 							},
 						}),
 			}),
-			// where its code is kept: coding sessions of the project work on it
-			h.label.attrs(sx(styles.repo)).children(
-				h.span.attrs(sx(styles.repoLabel)).children("Repository"),
-				Input(h, { size: "sm" })
-					.attrs({
-						type: "url",
-						inputmode: "url",
-						autocomplete: "off",
-						spellcheck: "false",
-						placeholder: "https://github.com/owner/name",
-						...(project.archived ? { disabled: "" } : {}),
-					})
-					.value(model.typing.repo?.words ?? project.repo ?? "")
-					.on("input", ({ value }) => ProjectPageMessage.TypedRepo({ repo: value }))
-					.on("change", ({ value }) => ProjectPageMessage.ChangedRepo({ repo: value })),
-			),
+			// where its code is kept: coding sessions of the project work on it. A row like the
+			// others; pressed, its address is edited in its place
+			model.repoRow === "editing" || model.typing.repo !== undefined
+				? Input(h, { size: "sm" })
+						.ref(RepoField)
+						.attrs({
+							type: "url",
+							inputmode: "url",
+							autocomplete: "off",
+							spellcheck: "false",
+							"aria-label": "Repository",
+							placeholder: "https://github.com/owner/name",
+							...(project.archived ? { disabled: "" } : {}),
+						})
+						.value(model.typing.repo?.words ?? project.repo ?? "")
+						.on("input", ({ value }) => ProjectPageMessage.TypedRepo({ repo: value }))
+						.on("change", ({ value }) => ProjectPageMessage.ChangedRepo({ repo: value }))
+						.on("blur", ProjectPageMessage.LeftRepo())
+						.on("keydown", ({ key }) =>
+							key === "Escape" ? ProjectPageMessage.CanceledRepo() : undefined,
+						)
+				: h.button
+						.attrs({
+							type: "button",
+							// the words shown say an empty one already: "Repository", not "Repository: Repository"
+							"aria-label":
+								project.repo === null ? "Repository" : `Repository: ${repoWords(project.repo)}`,
+							title: project.repo ?? "Where this project's code is kept",
+							...(project.archived ? { disabled: "" } : {}),
+							...pickerTrigger("rows"),
+						})
+						.on("click", ProjectPageMessage.ClickedRepo())
+						.children(
+							h.span.attrs(pickerIcon(project.repo === null)).children(FrameIcon(h, "branch", 14)),
+							h.span
+								.attrs(sx(styles.repoWords))
+								.children(
+									project.repo === null
+										? h.span.attrs(pickerEmpty(true)).children("Repository")
+										: repoWords(project.repo),
+								),
+						),
 		],
 	})
 
@@ -891,8 +903,8 @@ const summary = (
 	project: DetailedProject,
 	people: ReadonlyArray<Person>,
 ) => {
+	// its status is in its properties beside it, and said once
 	const parts = [
-		projectStatusLabel[project.status],
 		project.lead === null
 			? null
 			: `Led by ${people.find((person) => person.email === project.lead)?.name ?? project.lead}`,
