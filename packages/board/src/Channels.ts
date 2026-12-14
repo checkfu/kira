@@ -469,6 +469,18 @@ export const makeChannels = (sql: Sql, records: Records) => {
 		},
 
 		/**
+		 * Refuses, in words, the call from before that made a private channel: every channel is open,
+		 * and one asked for as private is never made open in its stead.
+		 */
+		refusePrivate: (actor: Actor): never => {
+			personOnly("Channel", actor)
+			throw refusal(
+				"BadInput",
+				"Every channel is open to everyone in the workspace: make an open channel, or start a direct conversation with the people you want.",
+			)
+		},
+
+		/**
 		 * Makes a channel, open to everyone in the workspace, as every channel is. Only a person may.
 		 * `_access` is what a caller from before asks, "private" too: taken, and not read.
 		 */

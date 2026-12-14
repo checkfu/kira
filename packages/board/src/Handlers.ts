@@ -604,11 +604,9 @@ export const handlers = (
 			change("DirectStart", headers, (actor) => board.channels.start(direct, actor, key)),
 		ChannelCreate: ({ channel, key }, { headers }) =>
 			change("ChannelCreate", headers, (actor) => board.channels.create(channel, actor, key)),
-		// from before every channel was open: it makes an open channel, as ChannelCreate does
-		PrivateChannelCreate: ({ channel, key }, { headers }) =>
-			change("PrivateChannelCreate", headers, (actor) =>
-				board.channels.create(channel, actor, key),
-			),
+		// from before every channel was open: refused in words, never made open in its stead
+		PrivateChannelCreate: (_, { headers }) =>
+			change("PrivateChannelCreate", headers, (actor) => board.channels.refusePrivate(actor)),
 		// every channel is open: answered in words, for a page or an agent from before
 		ChannelMemberAdd: ({ id, person, key }, { headers }) =>
 			change("ChannelMemberAdd", headers, (actor) =>

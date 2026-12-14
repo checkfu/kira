@@ -292,7 +292,7 @@ const ROWS = {
 	CodeHost: { none: "sessions" },
 	CodeRetry: { none: "sessions" },
 	ChannelCreate: { none: "makes a channel with a name" },
-	PrivateChannelCreate: { none: "makes a channel with a name" },
+	PrivateChannelCreate: { none: "refused: every channel is open" },
 	ChannelMemberAdd: {
 		// Cy adding himself: refused, as to anyone not in it there is nothing to add to
 		ask: (api, as) => api.ChannelMemberAdd({ id: "dm1", person: CY, key: "add-cy" }, as),
@@ -768,13 +768,18 @@ describe("a channel stored as private, from before every channel was open", () =
 					],
 				)
 			}
-			// the old call that made a private channel makes an open one
-			const made = yield* api.PrivateChannelCreate(
-				{ channel: { id: "p2", title: "hiring" }, key: "p2" },
-				AS_BOB,
+			// the old call that made a private channel is refused too, and makes nothing open instead
+			const made = yield* Effect.result(
+				api.PrivateChannelCreate({ channel: { id: "p2", title: "hiring" }, key: "p2" }, AS_BOB),
 			)
-			assert.deepStrictEqual([made.private, made.members], [false, []])
-			assert.isTrue(board.channels.mayRead("p2", CY))
+			assert.deepStrictEqual(
+				made._tag === "Failure" ? [made.failure.tag, made.failure.message] : "ran",
+				[
+					"BadInput",
+					"Every channel is open to everyone in the workspace: make an open channel, or start a direct conversation with the people you want.",
+				],
+			)
+			assert.isUndefined(board.channels.get("p2"))
 		}),
 	)
 
