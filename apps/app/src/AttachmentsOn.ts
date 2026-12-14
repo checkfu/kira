@@ -42,6 +42,8 @@ export const AttachmentsOn = Html.component({
 		home: Schema.String,
 		/** in a row of small controls until it holds a link */
 		quiet: Schema.optional(Schema.Boolean),
+		/** an archived record: its links are read, and none is added or taken off */
+		readOnly: Schema.optional(Schema.Boolean),
 	}),
 	model: Schema.Struct({ outcome: Schema.NullOr(Outcome) }),
 	message: AttachmentsMessage,
@@ -114,7 +116,8 @@ export const AttachmentsOn = Html.component({
 							url: attachment.address,
 							title: attachment.title,
 						})),
-						can: ["attach", "detach"],
+						// an archived record's attachments are read: none added or taken off
+						can: h.props.readOnly === true ? [] : ["attach", "detach"],
 						outcome: model.outcome,
 						...(h.props.quiet === true ? { quiet: true } : {}),
 					},

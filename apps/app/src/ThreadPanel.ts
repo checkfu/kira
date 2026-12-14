@@ -1,4 +1,5 @@
 import { nowOf, nowSource } from "./Now.ts"
+import { archivedWords } from "./ArchivedBanner.ts"
 import { keptAs } from "./Drafts.ts"
 
 import { HomeType, Spot } from "@kira/board/Messages"
@@ -340,6 +341,10 @@ const openedBy = <M extends { readonly id: string; readonly parent: string | nul
 	const at = id === null ? undefined : messages.find((m) => m.id === id)
 	return at === undefined || at.parent === null ? at : messages.find((m) => m.id === at.parent)
 }
+
+/** What an archived thread's home is called: a direct conversation is not "a channel". */
+const archivedWhat = (props: { readonly homeType: HomeType; readonly to?: string | undefined }) =>
+	props.homeType === "channel" && props.to !== undefined ? "conversation" : props.homeType
 
 export const ThreadPanel = Html.component({
 	name: "ThreadPanel",
@@ -785,9 +790,12 @@ export const ThreadPanel = Html.component({
 					// pointer is fine: the first letters typed are a message, not the page's keys. On a
 					// touch screen it does not (the keyboard would cover what was said), and never while
 					// a thread's reply is open or a message is being edited: that is where the cursor is
-					autoFocus:
-						replying ||
-						(where === "top" && AsyncResult.isSuccess(h.queries.thread) && messages.length === 0)
+					autoFocus: h.props.archived
+						? false
+						: replying ||
+							  (where === "top" &&
+									AsyncResult.isSuccess(h.queries.thread) &&
+									messages.length === 0)
 							? true
 							: where === "top" && replyingTo === undefined && model.editing === null
 								? "fine"
@@ -808,6 +816,8 @@ export const ThreadPanel = Html.component({
 								? "Message the channel…"
 								: "Leave a comment…",
 					outcome: outcomeOf(model.send),
+					// an archived record's thread is read, and its composer says why it takes nothing
+					...(h.props.archived ? { disabledReason: archivedWords(archivedWhat(h.props)) } : {}),
 					hints: false,
 					mentionables: mentionablesOf(namedIn(h.queries)),
 					attachments: true,
@@ -929,9 +939,7 @@ export const ThreadPanel = Html.component({
 							.on("click", ThreadMessage.CanceledReply())
 							.children("Cancel"),
 					),
-			!h.props.archived &&
-				(h.props.repliesOnly !== true || replyingTo !== undefined) &&
-				composer("thread"),
+			(h.props.repliesOnly !== true || replyingTo !== undefined) && composer("thread"),
 		]
 		const label = h.props.heading ?? (inDoc ? "Comments" : chat ? "Messages" : "Thread")
 		// a channel reads as a conversation: what was said scrolls above, newest at the bottom, and
@@ -1108,7 +1116,7 @@ export const ThreadPanel = Html.component({
 								.children(
 									model.error !== null &&
 										h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-									!h.props.archived && h.props.repliesOnly !== true && composer("top"),
+									h.props.repliesOnly !== true && composer("top"),
 								),
 						),
 						pane,

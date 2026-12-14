@@ -64,6 +64,14 @@ const underTitle = stylex.createTheme(editor, BODY_HEADINGS)
 const NARROW_PAGE = "@container page (max-width: 759px)"
 
 const styles = stylex.create({
+	// an archived record's properties: the browser's own disabled group, drawn as no box at all
+	readOnly: {
+		display: "contents",
+		margin: 0,
+		padding: 0,
+		borderWidth: 0,
+		minInlineSize: 0,
+	},
 	layout: {
 		position: "relative",
 		display: "grid",
@@ -244,6 +252,11 @@ export const RecordLayout = <
 		 * other pages.
 		 */
 		readonly side?: Side
+		/**
+		 * An archived record: its properties are drawn as they are and take no change, in a
+		 * disabled fieldset, so every picker in it reads and none opens.
+		 */
+		readonly readOnly?: boolean
 	},
 ) => {
 	const split = options.head !== undefined
@@ -261,12 +274,17 @@ export const RecordLayout = <
 	const sideView =
 		options.side === undefined
 			? h.div.attrs({ "aria-hidden": "true", ...sideStyle })
-			: h.aside
-					.attrs({ "aria-label": name, ...sideStyle })
-					.children(
-						h.h2.attrs(sx(record.sideLabel, split && styles.labelSplit)).children(name),
-						...options.side,
-					)
+			: h.aside.attrs({ "aria-label": name, ...sideStyle }).children(
+					h.h2.attrs(sx(record.sideLabel, split && styles.labelSplit)).children(name),
+					...(options.readOnly === true
+						? [
+								h.fieldset
+									.attrs({ "aria-label": name, ...sx(styles.readOnly) })
+									.disabled(true)
+									.children(...options.side),
+							]
+						: options.side),
+				)
 	return h.div
 		.key(options.id)
 		.attrs(sx(styles.layout, split && styles.split))

@@ -842,6 +842,7 @@ const projectView = (
 	RecordLayout(h, {
 		id: project.id,
 		kind: "project",
+		readOnly: project.archived,
 		head: [
 			project.archived &&
 				ArchivedBanner(h, {
@@ -849,7 +850,13 @@ const projectView = (
 					restore: { pressed: ProjectPageMessage.ClickedRestore() },
 				}),
 			h.textarea
-				.attrs({ "aria-label": "Project name", rows: "1", ...sx(record.field, record.title) })
+				.attrs({
+					"aria-label": "Project name",
+					rows: "1",
+					// an archived project is read, not written: Restore first
+					readonly: project.archived ? "" : undefined,
+					...sx(record.field, record.title),
+				})
 				.value(model.typing.title?.words ?? project.title)
 				.on("input", ({ value }) => ProjectPageMessage.TypedTitle({ title: value }))
 				.on("change", ({ value }) => ProjectPageMessage.ChangedTitle({ title: value }))
@@ -877,7 +884,7 @@ const projectView = (
 				}),
 				AttachmentsOn(h, {
 					key: `attachments:${project.id}`,
-					props: { homeType: "project", home: project.id, quiet: true },
+					props: { homeType: "project", home: project.id, readOnly: project.archived, quiet: true },
 				}),
 				DocsOn(h, {
 					key: `docs:${project.id}`,
