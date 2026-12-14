@@ -42,8 +42,11 @@ export const CopyButtonProps = /* @__PURE__ */ Schema.Struct({
 	label: Schema.String,
 	/** A fuller name for assistive technology when several copy buttons share a label: "Copy API key". */
 	accessibleName: Schema.optionalKey(Schema.String),
-	/** "ghost" for a quiet button among other facts, such as a turn's footer; "outline" by default */
-	emphasis: Schema.optionalKey(Schema.Literals(["outline", "ghost"])),
+	/**
+	 * "outline" by default; "ghost" as a bar's other word buttons, such as a doc's Comments; "quiet"
+	 * for a short, small-lettered ghost among other facts, such as a turn's footer
+	 */
+	emphasis: Schema.optionalKey(Schema.Literals(["outline", "ghost", "quiet"])),
 	/** a square button with a copy glyph, for a row with no room for words; `label` names it and shows on hover */
 	iconOnly: Schema.optionalKey(Schema.Boolean),
 	/** with `iconOnly`, the glyph: "link" for an address, "copy" by default */

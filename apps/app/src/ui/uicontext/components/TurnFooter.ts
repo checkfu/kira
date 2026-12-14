@@ -180,7 +180,7 @@ export const TurnFooter = <M>(h: Html.H<M>, o: TurnFooterOptions<M>) => {
 			facts.flatMap((fact, i) => (i === 0 ? [fact] : [h.span.attrs({ "aria-hidden": "true", ...sx(styles.sep) }).children("·"), fact])),
 		),
 		o.copy !== undefined && state !== "running" && h.span.attrs(sx(styles.copy)).children(
-			CopyButton(h, { key: `copy:${o.key}`, props: { value: o.copy, label: t(h, "turnFooter.copy"), accessibleName: "Copy the answer", emphasis: "ghost" } }),
+			CopyButton(h, { key: `copy:${o.key}`, props: { value: o.copy, label: t(h, "turnFooter.copy"), accessibleName: "Copy the answer", emphasis: "quiet" } }),
 		),
 		o.quoted !== undefined && state !== "running" && action(h, "quote", t(h, "turnFooter.quote"), o.quoted),
 		o.branched !== undefined && state !== "running" && action(h, "branch", t(h, "turnFooter.branch"), o.branched),

@@ -246,7 +246,7 @@ const PlaceLine = <M>(h: Html.H<M>, said: PlaceSaid, above: boolean) =>
 					props: {
 						value: said.path,
 						label: "Copy the path",
-						emphasis: "ghost",
+						emphasis: "quiet",
 						iconOnly: true,
 					},
 				}),
