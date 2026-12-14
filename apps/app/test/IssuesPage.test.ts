@@ -299,3 +299,37 @@ describe("the issue list, by keyboard", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
+
+describe("the issue list's row", () => {
+	// SEEN: a row ended with its date, a wide gap, then the assignee at the edge; the assignee comes
+	// before the date, and the date ends the row
+	it("ends with the assignee, then the day it was filed", async () => {
+		const { layer } = world((board) => {
+			board.issues.file(
+				{ id: "issue_a", title: "Ship it", assignee: BEA, due: 20_261_220 },
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		// what each of the row's cells after its title says it is: "Assignee", "Created"
+		let cells: ReadonlyArray<string> = []
+		const row = Locator.make("the row of Ship it", (root) => {
+			const rows = Locator.elements(root).filter(
+				(node) => node.attrs?.["role"] === "row" && Locator.textOf(node).includes("Ship it"),
+			)
+			cells = rows.flatMap((found) =>
+				Locator.elements(found).flatMap((node) =>
+					node.attrs?.["role"] === "gridcell" && /^[A-Z][a-z ]+: /u.test(Locator.textOf(node))
+						? [Locator.textOf(node).split(":")[0] ?? ""]
+						: [],
+				),
+			)
+			return rows
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(row).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(cells.slice(-4), ["Due date", "Delegate", "Assignee", "Created"])
+	})
+})
