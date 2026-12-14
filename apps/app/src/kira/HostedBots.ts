@@ -1,7 +1,8 @@
 import { Api, BotTemplateWhole } from "@kira/board/Api"
 import { BotTask } from "@kira/board/BotTasks"
 import { BotWatch } from "@kira/board/BotWatches"
-import { BotChat, HostedBot } from "@kira/board/HostedBots"
+import { BotChat, BotChatField, HostedBot } from "@kira/board/HostedBots"
+import { Value } from "@kira/board/Sql"
 import { Effect, pipe, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
 import { Failure, KiraClient, and, held, refreshed, withClient } from "./Client.ts"
@@ -204,6 +205,22 @@ export class StartBotChat extends Command.Service<StartBotChat>()("kira/StartBot
 	)
 }
 
+/** Renames one of the caller's chats with a bot, or puts it away or back: put away, it leaves their lists. */
+export class EditBotChat extends Command.Service<EditBotChat>()("kira/EditBotChat", {
+	args: { id: Schema.String, field: BotChatField, was: Value, to: Value },
+	success: BotChat,
+	error: Failure,
+	invalidates: ({ id }) => [BotChats, BotChatsMine, BotChatGet.entry({ id })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ id, field, was, to }) =>
+					UiRpc.wrap(keyed((key) => client.BotChatEdit({ id, field, was, to, key }))),
+		),
+	)
+}
+
 /** Asks the host again to start a chat it refused. */
 export class RetryBotChat extends UiRpc.CommandService<RetryBotChat>()("kira/RetryBotChat", {
 	group: Api,
@@ -328,6 +345,7 @@ export const HostedBotsData = pipe(
 	and(held(RetryHostedBot)),
 	and(held(StartBotChat)),
 	and(held(RetryBotChat)),
+	and(held(EditBotChat)),
 	and(refreshed(BotTasks)),
 	and(held(AddBotTask)),
 	and(held(EditBotTask)),

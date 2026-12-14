@@ -318,6 +318,7 @@ export {
 	RetryHostedBot,
 	StartBotChat,
 	RetryBotChat,
+	EditBotChat,
 	BotTasks,
 	AddBotTask,
 	EditBotTask,
