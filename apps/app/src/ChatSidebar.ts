@@ -373,6 +373,12 @@ const directGroup = <M>(
 								: `Message ${directName(chosen, me, people)}`,
 						),
 				),
+			// a pick past the most is not taken: what the form says while that many are chosen
+			chosen.length >= DIRECT_OTHERS_MOST &&
+				h.p
+					.key("full")
+					.attrs({ role: "status", ...sx(styles.note) })
+					.children(`A direct message holds you and ${DIRECT_OTHERS_MOST} others at most.`),
 			given.failed !== null &&
 				h.p
 					.key("failed")
@@ -508,7 +514,7 @@ export const ChatSidebar = Html.component({
 						asked: withoutFailure,
 						form: {
 							...form,
-							// the board takes up to eight others
+							// the board takes up to DIRECT_OTHERS_MOST others; the form says so once that many are chosen
 							chosen: chosen.includes(email)
 								? chosen.filter((each) => each !== email)
 								: chosen.length >= DIRECT_OTHERS_MOST
