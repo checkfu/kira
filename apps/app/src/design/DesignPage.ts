@@ -128,7 +128,7 @@ import { only } from "../ui/uicontext/components/Emit.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { CLOSE_REACH, drawingOf, framedDrawingOf, penShown } from "./Pen.ts"
-import { aligned, spread } from "./Align.ts"
+import { aligned, HELD_BY_FRAME, heldByFrame, spread } from "./Align.ts"
 import type { Alignment, Spread } from "./Align.ts"
 import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
@@ -744,7 +744,11 @@ const DesignPageMade = Html.component({
 			const zoom = $.model.camera.zoom
 			const changes =
 				how === "across" || how === "down" ? spread(picked, how, zoom) : aligned(picked, how, zoom)
-			return changes.length === 0 ? $.model : edit(changes)
+			if (changes.length > 0) {
+				return edit(changes)
+			}
+			// nothing to move: said when that is because their frame lays them out
+			return heldByFrame(picked, how) ? $.evolve({ error: HELD_BY_FRAME }) : $.model
 		}
 		const group = () => {
 			const grouping =
