@@ -388,10 +388,13 @@ describe("filling in the form", () => {
 		assert.deepStrictEqual(savedOf(empty), {
 			refused: "Add a step: an automation does at least one thing.",
 		})
-		assert.deepStrictEqual(turned(empty), savedOf(empty))
+		assert.deepStrictEqual(turned(empty), {
+			refused: "Add a step: an automation does at least one thing.",
+		})
 		const notOne = { _tag: "Writing" as const, text: "{ not json" }
-		assert.isTrue("refused" in savedOf(notOne))
-		assert.deepStrictEqual(turned(notOne), savedOf(notOne))
+		const refused = savedOf(notOne)
+		assert.isTrue("refused" in refused)
+		assert.deepStrictEqual<unknown>(turned(notOne), refused)
 	})
 
 	it("takes a budget in dollars, with or without its sign, as cents", () => {
