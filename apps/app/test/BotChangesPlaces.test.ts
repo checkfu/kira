@@ -1,0 +1,112 @@
+import { makeBoard } from "@kira/board/Board"
+import type { Board } from "@kira/board/Board"
+import type { SessionLine, UndoGroup } from "@kira/board/Sessions"
+import { person } from "@kira/board/Values"
+import { Effect } from "effect"
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { describe, it } from "vitest"
+import { Changes } from "../src/bots/Changes.ts"
+import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
+import {
+	automationHref,
+	channelHref,
+	docHref,
+	projectHref,
+	rowHref,
+	tableHref,
+	whiteboardHref,
+} from "../src/routes.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { BEA } from "./world.ts"
+
+// A list of changes, a group a record: each group's heading leads to that record's own page, and
+// only a record that is really gone is "Erased since".
+
+/** Everything Bea changed since the start, as the page asks for it. */
+const GROUP: UndoGroup = { by: BEA, from: 0, until: Number.MAX_SAFE_INTEGER }
+
+/** The page on what the board answers of Bea's changes. */
+const page = (lines: ReadonlyArray<SessionLine>) =>
+	Effect.map(HtmlScene.make(Changes, { shows: { _tag: "Changes", by: BEA, from: 0 } }), (s) =>
+		s
+			.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+			.loaded("people", [])
+			.loaded("bots", [])
+			.loaded("projects", [])
+			.loaded("sessions", [])
+			.loaded("group", lines)
+			.expectMount(DialogFrame({})),
+	)
+
+const scene = (
+	seed: (board: Board) => void,
+	work: (s: Effect.Success<ReturnType<typeof page>>) => void,
+) => {
+	const board = makeBoard(memory())
+	board.people.join(BEA, "Bea", person(BEA, 1))
+	seed(board)
+	const lines = board.undoGroups.changes(GROUP, person(BEA, 100))
+	Effect.runSync(Effect.scoped(Effect.map(page(lines), work)))
+}
+
+const heading = (name: string) => HtmlLocator.role("link", { name })
+
+describe("a list of changes, by record", () => {
+	it("heads each group with a link to its own record's page", () => {
+		scene(
+			(board) => {
+				board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "p1")
+				board.docs.create({ id: "d1", title: "Plan", text: "Words.\n" }, person(BEA, 3), "d1")
+				board.docs.create({ id: "w1", kind: "whiteboard", title: "Sketch" }, person(BEA, 4), "w1")
+				board.channels.create({ id: "c1", title: "general" }, person(BEA, 5), "c1")
+				board.tables.create({ id: "t1", title: "Hires" }, person(BEA, 6), "t1")
+				board.tables.addRow({ id: "r1", table: "t1", cells: {} }, person(BEA, 7), "r1")
+				board.automations.create({ id: "a1", title: "Weekly notes" }, person(BEA, 8), "a1")
+			},
+			(s) => {
+				s.expect(heading("Launch"))
+					.toHaveAttribute("href", projectHref("p1"))
+					.expect(heading("Plan"))
+					.toHaveAttribute("href", docHref("d1"))
+					// a whiteboard has its own page
+					.expect(heading("Sketch"))
+					.toHaveAttribute("href", whiteboardHref("w1"))
+					.expect(heading("general"))
+					.toHaveAttribute("href", channelHref("c1"))
+					// a row's group is named for its table and leads to the row
+					.expect(HtmlLocator.role("link", { name: "Hires" }))
+					.toHaveCount(2)
+					.expect(Locator.attr("href", rowHref("r1")))
+					.toExist()
+					.expect(Locator.attr("href", tableHref("t1")))
+					.toExist()
+					.expect(heading("Weekly notes"))
+					.toHaveAttribute("href", automationHref("a1"))
+					// none of them is gone
+					.expect(Locator.text("Erased since"))
+					.toBeAbsent()
+			},
+		)
+	})
+
+	it("says erased only of a record that is gone, and never links one that has no page", () => {
+		scene(
+			(board) => {
+				board.issues.file({ id: "i1", title: "Login fails" }, person(BEA, 2), "i1")
+				board.issues.edit("i1", "archived", false, true, person(BEA, 3), "i1a")
+				board.issues.purge("i1", person(BEA, 4), "i1p")
+				board.labels.create({ id: "l1", name: "Bug" }, person(BEA, 5), "l1")
+			},
+			(s) => {
+				s.expect(Locator.text("Erased since"))
+					.toHaveCount(1)
+					// a label is still here, with no page of its own: not erased, not a wrong link
+					.expect(Locator.text("Can't be shown here"))
+					.toHaveCount(1)
+					.expect(HtmlLocator.role("link", { name: /Bug|Login fails/u }))
+					.toBeAbsent()
+			},
+		)
+	})
+})

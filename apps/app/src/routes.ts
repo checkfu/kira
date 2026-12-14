@@ -226,24 +226,6 @@ export const channelHref = (id: string, thread?: string) =>
 export const channelAtHref = (id: string, message: string) =>
 	`${channelHref(id, message)}#${messageAnchor(message)}`
 
-/**
- * Where a found message opens, at the message: on its issue, doc, row or project, or in its channel
- * with its thread beside it.
- */
-export const messageHref = (
-	prefix: string,
-	message: Pick<MessageFound, "id" | "homeType" | "home" | "homeNumber" | "homeTitle">,
-): string =>
-	message.homeNumber !== null
-		? `${issueHref(prefix, { number: message.homeNumber, title: message.homeTitle })}${atMessage(message.id)}`
-		: message.homeType === "channel"
-			? channelAtHref(message.home, message.id)
-			: message.homeType === "doc"
-				? `${docHref(message.home)}${atMessage(message.id)}`
-				: message.homeType === "row"
-					? `${rowHref(message.home)}${atMessage(message.id)}`
-					: `${projectHref(message.home)}${atMessage(message.id)}`
-
 export const codeMachinesHref = () => AppRoute.print(AppRoute.CodeMachines())
 export const codeReviewsHref = () => AppRoute.print(AppRoute.CodeReviews())
 export const errorsHref = () => AppRoute.print(AppRoute.Errors())
@@ -269,6 +251,68 @@ export const machineHref = (id: string) => `${codeMachinesHref()}#${id}`
 
 export const codeSessionHref = (id: string) =>
 	AppRoute.print(AppRoute.CodeSession({ params: { id } }))
+
+/** A record, as far as its page needs it: its type, id, an issue's number and title, a doc's kind. */
+export interface Placed {
+	readonly type: string
+	readonly id: string
+	readonly number: number | null
+	readonly title: string
+	readonly kind?: string
+}
+
+/**
+ * A record's own page, by its type: an issue by its key, a project, a channel, a doc (a design's
+ * or a whiteboard's own page by its kind), a table's row, a table, an automation, a coding
+ * session. Undefined for a record with no page of its own: no link rather than a wrong one.
+ */
+export const placeHref = (prefix: string, record: Placed): string | undefined => {
+	switch (record.type) {
+		case "issue":
+			return record.number === null
+				? undefined
+				: issueHref(prefix, { number: record.number, title: record.title })
+		case "project":
+			return projectHref(record.id)
+		case "channel":
+			return channelHref(record.id)
+		case "doc":
+			return record.kind === "design"
+				? designHref(record.id)
+				: record.kind === "whiteboard"
+					? whiteboardHref(record.id)
+					: docHref(record.id)
+		case "row":
+			return rowHref(record.id)
+		case "table":
+			return tableHref(record.id)
+		case "automation":
+			return automationHref(record.id)
+		case "code_session":
+			return codeSessionHref(record.id)
+		default:
+			return undefined
+	}
+}
+
+/**
+ * Where a found message opens, at the message: on its issue, doc, row or project, or in its channel
+ * with its thread beside it.
+ */
+export const messageHref = (
+	prefix: string,
+	message: Pick<MessageFound, "id" | "homeType" | "home" | "homeNumber" | "homeTitle">,
+): string =>
+	message.homeType === "channel" && message.homeNumber === null
+		? channelAtHref(message.home, message.id)
+		: `${
+				placeHref(prefix, {
+					type: message.homeNumber === null ? message.homeType : "issue",
+					id: message.home,
+					number: message.homeNumber,
+					title: message.homeTitle,
+				}) ?? projectHref(message.home)
+			}${atMessage(message.id)}`
 
 export const codeFromMessageHref = (message: string) =>
 	AppRoute.print(AppRoute.CodeFromMessage({ params: { message } }))
