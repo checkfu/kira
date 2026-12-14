@@ -797,6 +797,8 @@ describe("a new automation", () => {
 		assert.strictEqual(made?.latest, 0)
 		assert.strictEqual(board.hosted.chats(HELPER, BEA).length, 1)
 		assert.include(board.hosted.chats(HELPER, BEA)[0]?.title ?? "", "Post yesterday")
+		// the chat keeps what it drafts: the page it opens says the bot is at work on it
+		assert.strictEqual(board.hosted.chats(HELPER, BEA)[0]?.drafts, made?.id)
 		assert.strictEqual(at, automationHref(made?.id ?? ""))
 	})
 })
@@ -1434,14 +1436,14 @@ describe("an automation's page", () => {
 			)
 			yield* page.click(HtmlLocator.role("button", { name: "Draft it with Max" }))
 			yield* TestHost.settle
-			yield* page.expect(Locator.text("Max is drafting it.")).toExist()
+			// the page says so as it would on coming back to it: from the chat, which holds what was
+			// asked, and it isn't asked again meanwhile
+			yield* page.expect(Locator.text("Max is drafting it…")).toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: "Open the chat" })).toExist()
-			// what was asked stays, beside the chat drafting it
-			yield* page
-				.expect(HtmlLocator.label("Write it in plain words"))
-				.toHaveValue("post yesterday's new issues at 9.")
+			yield* page.expect(HtmlLocator.label("Write it in plain words")).toBeAbsent()
 			const chats = board.hosted.chats(HELPER, BEA)
 			assert.strictEqual(chats.length, 1)
+			assert.strictEqual(chats[0]?.drafts, "a1")
 			// an untitled one is named from the person's own words
 			assert.strictEqual(board.automations.get("a1")?.title, "Post yesterday's new issues at 9")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)

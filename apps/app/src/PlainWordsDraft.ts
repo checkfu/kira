@@ -177,6 +177,8 @@ export const PlainWordsDraft = Html.component({
 				StartBotChat.make({
 					bot: bot.id,
 					text: draftAsk({ id, title: titleFrom($.model.words), was: 0, words: $.model.words }),
+					// its page says the bot is at work on it, with this chat
+					drafts: id,
 				}).pipe(
 					Command.match({
 						onSuccess: (chat) => PlainWordsMessage.Started({ chat: chat.id, error: null }),
@@ -220,6 +222,7 @@ export const PlainWordsDraft = Html.component({
 				}).run(
 					StartBotChat.make({
 						bot: bot.id,
+						drafts: $.props.id,
 						text: draftAsk({
 							id: $.props.id,
 							title: $.props.title,
