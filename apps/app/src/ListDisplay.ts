@@ -2,7 +2,9 @@ import type { IssueGroup, IssueOrder } from "@kira/board/Issues"
 import type { ViewGrouping, ViewOrdering } from "@kira/board/Views"
 import type { Html } from "effect/ui/html"
 import { only } from "./ui/uicontext/components/Emit.ts"
+import { Schema } from "effect"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
+import type { MenuEntry } from "./ui/uicontext/components/Menu.ts"
 
 // How a list shows its rows: what keeps them together (grouping) and their order. Null is the
 // list's own: grouped by status, by priority then number. The board reads in the same order, so
@@ -24,7 +26,7 @@ const ORDERINGS: ReadonlyArray<{ readonly value: ViewOrdering; readonly label: s
 ]
 
 /** A list's two layouts: rows, or a column per status. */
-type Layout = "list" | "board"
+export type Layout = "list" | "board"
 const LAYOUTS: ReadonlyArray<{ readonly value: Layout; readonly label: string }> = [
 	{ value: "list", label: "List" },
 	{ value: "board", label: "Board" },
@@ -60,19 +62,65 @@ export const shownOf = (grouping: ViewGrouping | null, ordering: ViewOrdering | 
 		(ordering ?? "priority") === "priority" ? [{ key: "priority", direction: "asc" as const }] : [],
 })
 
+/** What Display's choices are named in a menu's picks: each is a radio group of its own. */
+export const DisplayChoice = Schema.Literals(["layout", "grouping", "ordering"])
+export type DisplayChoice = typeof DisplayChoice.Type
+
+/**
+ * What Display offers, as a menu's entries: the List and Board switch where asked (a narrow
+ * frame has no room for it beside the menu), the grouping where the list has groups (a board's
+ * columns are its groups), and the order.
+ */
+export const displayEntries = (
+	shown: {
+		readonly layout?: Layout | undefined
+		readonly grouping: ViewGrouping | null
+		readonly ordering: ViewOrdering | null
+	},
+	groups: boolean,
+): ReadonlyArray<MenuEntry> => [
+	...(shown.layout === undefined
+		? []
+		: [
+				{
+					_tag: "Radio" as const,
+					group: "layout",
+					label: "Layout",
+					value: shown.layout,
+					options: LAYOUTS,
+				},
+				{ _tag: "Separator" as const },
+			]),
+	...(groups
+		? [
+				{
+					_tag: "Radio" as const,
+					group: "grouping",
+					label: "Grouping",
+					value: shown.grouping ?? "status",
+					options: GROUPINGS,
+				},
+				{ _tag: "Separator" as const },
+			]
+		: []),
+	{
+		_tag: "Radio" as const,
+		group: "ordering",
+		label: "Ordering",
+		value: shown.ordering ?? "priority",
+		options: ORDERINGS,
+	},
+]
+
 /**
  * The list toolbar's Display menu: Grouping and Ordering, each one choice among a few. A board's
- * columns are its groups: without `picked.grouping` the menu offers the ordering alone.
+ * columns are its groups: without `picked.grouping` the menu offers the ordering alone. On a
+ * narrow frame the saved views' menu is Display (SavedViews), with the same entries.
  */
 export const DisplayMenu = <M>(
 	h: Html.H<M>,
 	shown: { readonly grouping: ViewGrouping | null; readonly ordering: ViewOrdering | null },
 	picked: { readonly grouping?: (value: string) => M; readonly ordering: (value: string) => M },
-	/**
-	 * A narrow frame's toolbar: the button is its icon alone, and the menu holds the List and
-	 * Board switch that has no room beside it.
-	 */
-	narrow?: { readonly layout: Layout; readonly chose: (layout: Layout) => M },
 ) =>
 	Menu(h, {
 		key: "display",
@@ -81,47 +129,11 @@ export const DisplayMenu = <M>(
 			emphasis: "ghost",
 			size: "sm",
 			icon: "sliders",
-			iconOnly: narrow !== undefined,
-			entries: [
-				...(narrow === undefined
-					? []
-					: [
-							{
-								_tag: "Radio" as const,
-								group: "layout",
-								label: "Layout",
-								value: narrow.layout,
-								options: LAYOUTS,
-							},
-							{ _tag: "Separator" as const },
-						]),
-				...(picked.grouping === undefined
-					? []
-					: [
-							{
-								_tag: "Radio" as const,
-								group: "grouping",
-								label: "Grouping",
-								value: shown.grouping ?? "status",
-								options: GROUPINGS,
-							},
-							{ _tag: "Separator" as const },
-						]),
-				{
-					_tag: "Radio" as const,
-					group: "ordering",
-					label: "Ordering",
-					value: shown.ordering ?? "priority",
-					options: ORDERINGS,
-				},
-			],
+			iconOnly: false,
+			entries: displayEntries(shown, picked.grouping !== undefined),
 		},
 		onEmit: only({
 			RequestedPickRadio: ({ group, value }) =>
-				group === "layout"
-					? narrow?.chose(value === "board" ? "board" : "list")
-					: group === "grouping"
-						? picked.grouping?.(value)
-						: picked.ordering(value),
+				group === "grouping" ? picked.grouping?.(value) : picked.ordering(value),
 		}),
 	})

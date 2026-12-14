@@ -8,6 +8,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { IssuePage } from "../src/IssuePage.ts"
 import { IssuesPage } from "../src/IssuesPage.ts"
+import { nothingChosen } from "../src/FilterBar.ts"
 import { NARROW_QUERY } from "../src/Narrow.ts"
 import { NowProvider } from "../src/Now.ts"
 import { AppRoute } from "../src/routes.ts"
@@ -69,10 +70,21 @@ const AllIssues = Html.component({
 		}),
 })
 
-/** A board with one issue, KIR-1, and the window as wide or as narrow as asked. */
+/** A board with one issue, KIR-1, a saved view of the list, "Still to do", and the window as wide or as narrow as asked. */
 const at = (narrow: boolean) => {
 	const { board, layer } = world((made) => {
 		made.issues.file({ id: "issue_a", title: "Login breaks" }, person(BEA, 2), "k1")
+		made.views.save(
+			{
+				id: "v1",
+				name: "Still to do",
+				home: "all",
+				tab: "all",
+				chosen: { ...nothingChosen, status: ["todo"] },
+				layout: "list",
+			},
+			person(BEA, 3),
+		)
 	})
 	return {
 		board,
@@ -133,6 +145,7 @@ describe("an issue's header at the frame's narrow width", () => {
 const filter = HtmlLocator.role("button", { name: "Filter" })
 const display = HtmlLocator.role("button", { name: "Display" })
 const layoutSwitch = HtmlLocator.role("radiogroup", { name: "Layout" })
+const views = HtmlLocator.role("button", { name: "Views" })
 
 describe("the issue list's toolbar at the frame's narrow width", () => {
 	it("draws Filter and Display as their icons, and Display holds List and Board", async () => {
@@ -147,7 +160,11 @@ describe("the issue list's toolbar at the frame's narrow width", () => {
 			assert.strictEqual(Locator.textOf(page.root.get(filter)).trim(), "")
 			assert.strictEqual(Locator.textOf(page.root.get(display)).trim(), "")
 			yield* page.expect(layoutSwitch).toBeAbsent()
+			// SEEN at 390: Views and Display took a row of their own. Views is in Display now
+			yield* page.expect(views).toBeAbsent()
 			yield* page.click(display)
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Still to do" })).toExist()
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Save view…" })).toExist()
 			yield* page.expect(HtmlLocator.role("menuitemradio", { name: "List" })).toExist()
 			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Board" }))
 			yield* TestHost.settle
@@ -165,8 +182,24 @@ describe("the issue list's toolbar at the frame's narrow width", () => {
 			assert.include(Locator.textOf(page.root.get(filter)), "Filter")
 			assert.include(Locator.textOf(page.root.get(display)), "Display")
 			yield* page.expect(layoutSwitch).toExist()
+			yield* page.expect(views).toExist()
 			yield* page.click(display)
 			yield* page.expect(HtmlLocator.role("menuitemradio", { name: "Board" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Still to do" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("opens a saved view from Display", async () => {
+		const { layer, narrow } = at(true)
+		await Effect.gen(function* () {
+			yield* narrow
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Login breaks")).toExist()
+			yield* page.click(display)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Still to do" }))
+			yield* TestHost.settle
+			const router = yield* Router.Router
+			assert.include(router.location().url, "/view/v1")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
