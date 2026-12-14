@@ -216,7 +216,7 @@ describe("a private channel's page", () => {
 			yield* page.expect(Locator.inside(people, Locator.text("Sam"))).toExist()
 			yield* page.expect(Locator.text("Private: only the people in it can read it.")).toExist()
 			// no bot reads it, so none listens; its name and topic are its people's to set
-			yield* page.expect(HtmlLocator.label("Listener")).toBeAbsent()
+			yield* page.expect(HtmlLocator.label("Bot that answers here")).toBeAbsent()
 			yield* page.expect(HtmlLocator.label("Name")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
@@ -319,7 +319,7 @@ describe("a private channel's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(General, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
-			yield* page.expect(HtmlLocator.label("Listener")).toExist()
+			yield* page.expect(HtmlLocator.label("Bot that answers here")).toExist()
 			yield* page.expect(HtmlLocator.role("list", { name: "People in it" })).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Leave channel" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)

@@ -206,6 +206,13 @@ export const CHANNEL_ARCHIVED = archivedWords("channel")
 /** Said on an archived direct conversation's page, beside Restore. */
 export const DIRECT_ARCHIVED = archivedWords("conversation")
 
+/**
+ * A channel's listener, as its Details name it: words a stranger reads, not the code's name. Its
+ * one hint, under the choice, says what one does whether one is set or not.
+ */
+export const ANSWERS_HERE = "Bot that answers here"
+export const ANSWERS_HINT = "A bot set here reads each message and may answer."
+
 /** The values of a conversation's More menu's items. */
 const MORE = { mute: "mute", archive: "archive" } as const
 
@@ -893,10 +900,11 @@ export const ChatPage = Html.component({
 													h.div.attrs(sx(styles.about)).children(
 														h.label
 															.attrs({ for: "channel-listener", ...sx(styles.topic) })
-															.children("Listener"),
+															.children(ANSWERS_HERE),
 														Select(h, { size: "sm" })
 															.attrs({
 																id: "channel-listener",
+																"aria-describedby": "channel-listener-hint",
 																disabled: channel.archived ? "" : undefined,
 															})
 															.on("change", ({ value }) =>
@@ -909,7 +917,7 @@ export const ChatPage = Html.component({
 																		value: "",
 																		selected: channel.listener === null ? "" : undefined,
 																	})
-																	.children("Nobody"),
+																	.children("None"),
 																bots.map((bot) =>
 																	h.option
 																		.key(bot.id)
@@ -920,6 +928,9 @@ export const ChatPage = Html.component({
 																		.children(`${bot.client} (${nameOf(people, bot.owner)})`),
 																),
 															),
+														h.p
+															.attrs({ id: "channel-listener-hint", ...sx(styles.note) })
+															.children(ANSWERS_HINT),
 													),
 											),
 										// who reads a private channel: its people, who add others and may leave
@@ -961,14 +972,6 @@ export const ChatPage = Html.component({
 													Button(h, { size: "sm", emphasis: "ghost" })
 														.on("click", ChatPageMessage.ClickedLeave())
 														.children("Leave channel"),
-												),
-										channel.bridged === null &&
-											!channel.private &&
-											channel.listener !== null &&
-											h.p
-												.attrs(sx(styles.note))
-												.children(
-													"It hears every message someone starts here without naming anyone, and may answer in its thread.",
 												),
 									],
 								}),
