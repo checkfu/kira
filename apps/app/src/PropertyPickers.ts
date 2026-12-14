@@ -411,15 +411,20 @@ export const PropertyPickers = <K extends string, M>(
 										: picking === undefined
 											? ""
 											: `Change ${picking.field.label.toLowerCase()}…`,
-									items: items.map((item) => ({
-										...item,
-										glyph:
-											item.value === NONE
-												? picking === undefined
-													? undefined
-													: noneMark(picking)
-												: picking?.field.options?.find((o) => o.value === item.value)?.glyph,
-									})),
+									items: items.map((item) => {
+										const option = picking?.field.options?.find((o) => o.value === item.value)
+										return {
+											...item,
+											glyph:
+												item.value === NONE
+													? picking === undefined
+														? undefined
+														: noneMark(picking)
+													: option?.glyph,
+											// dim words that tell like-named choices apart, where the field gives them
+											hint: option?.hint,
+										}
+									}),
 									none: NONE,
 									multi: picking?.values !== undefined,
 									empty: "No matches",
