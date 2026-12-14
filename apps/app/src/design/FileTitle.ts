@@ -115,6 +115,9 @@ const styles = stylex.create({
 		paddingBlock: 2,
 		paddingInline: 4,
 		marginInline: -4,
+		// SEEN: "Untitled" drawn as "Unti…" with the header empty beside it. The button reaches
+		// 4px past each side of the crumb, so a limit of the crumb's own width cut its words short
+		maxWidth: "calc(100% + 8px)",
 		fontSize: "inherit",
 		fontWeight: "inherit",
 		letterSpacing: "inherit",
