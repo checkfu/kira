@@ -23,6 +23,13 @@ const ORDERINGS: ReadonlyArray<{ readonly value: ViewOrdering; readonly label: s
 	{ value: "due", label: "Due date" },
 ]
 
+/** A list's two layouts: rows, or a column per status. */
+type Layout = "list" | "board"
+const LAYOUTS: ReadonlyArray<{ readonly value: Layout; readonly label: string }> = [
+	{ value: "list", label: "List" },
+	{ value: "board", label: "Board" },
+]
+
 export const groupingOf = (value: string): ViewGrouping | undefined =>
 	GROUPINGS.find((each) => each.value === value)?.value
 export const orderingOf = (value: string): ViewOrdering | undefined =>
@@ -61,6 +68,11 @@ export const DisplayMenu = <M>(
 	h: Html.H<M>,
 	shown: { readonly grouping: ViewGrouping | null; readonly ordering: ViewOrdering | null },
 	picked: { readonly grouping?: (value: string) => M; readonly ordering: (value: string) => M },
+	/**
+	 * A narrow frame's toolbar: the button is its icon alone, and the menu holds the List and
+	 * Board switch that has no room beside it.
+	 */
+	narrow?: { readonly layout: Layout; readonly chose: (layout: Layout) => M },
 ) =>
 	Menu(h, {
 		key: "display",
@@ -69,8 +81,20 @@ export const DisplayMenu = <M>(
 			emphasis: "ghost",
 			size: "sm",
 			icon: "sliders",
-			iconOnly: false,
+			iconOnly: narrow !== undefined,
 			entries: [
+				...(narrow === undefined
+					? []
+					: [
+							{
+								_tag: "Radio" as const,
+								group: "layout",
+								label: "Layout",
+								value: narrow.layout,
+								options: LAYOUTS,
+							},
+							{ _tag: "Separator" as const },
+						]),
 				...(picked.grouping === undefined
 					? []
 					: [
@@ -94,6 +118,10 @@ export const DisplayMenu = <M>(
 		},
 		onEmit: only({
 			RequestedPickRadio: ({ group, value }) =>
-				group === "grouping" ? picked.grouping?.(value) : picked.ordering(value),
+				group === "layout"
+					? narrow?.chose(value === "board" ? "board" : "list")
+					: group === "grouping"
+						? picked.grouping?.(value)
+						: picked.ordering(value),
 		}),
 	})
