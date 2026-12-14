@@ -3,7 +3,7 @@ import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	AddBotTask,
@@ -17,11 +17,13 @@ import {
 	settledAs,
 } from "../Kira.ts"
 import {
+	Kept,
+	KEPT,
 	leaveAsked,
 	Leaving,
-	notSavedYet,
 	SENT,
 	STAYING,
+	submitRow,
 	typedWords,
 	UnsavedText,
 	unsavedGuard,
@@ -139,6 +141,8 @@ const TasksMessage = UiSchema.TaggedEnum({
 	RestoredPrompt: { text: Schema.String },
 	/** Discard: what to do, typed and not set, is let go of */
 	DiscardedPrompt: {},
+	/** Undo, after Discard: the form is as it was, the task it was changing too */
+	UndidDiscard: {},
 	PickedTime: { value: Schema.String },
 	PickedDays: { value: Schema.String },
 	ClickedAdd: {},
@@ -168,6 +172,20 @@ const TasksMessage = UiSchema.TaggedEnum({
  * the form makes, so the form shows it; else (one set in a chat) the form changes its words only.
  */
 const Editing = Schema.Struct({ id: Schema.String, schedule: Schema.Boolean })
+
+/**
+ * What Discard let go of: the form as it was, and the task it was changing, if any. Until it is
+ * typed over, used, or brought back with Undo.
+ */
+const LetGo = Schema.Union([
+	Kept,
+	Schema.TaggedStruct("Discarded", {
+		prompt: Schema.String,
+		time: Schema.String,
+		days: Schema.String,
+		editing: Schema.NullOr(Editing),
+	}),
+])
 
 /**
  * What to do, against what is set: nothing for a new task, the task's own words for one being
@@ -241,7 +259,6 @@ const styles = stylex.create({
 	// in a task's row, in place of its words: the row's whole width
 	formInRow: { flexBasis: "100%", marginBlockStart: 0 },
 	when: { display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" },
-	actions: { display: "flex", justifyContent: "flex-end" },
 })
 
 /** How a time a task ran went, in a few words. */
@@ -328,6 +345,8 @@ export const Tasks = Html.component({
 		starting: Schema.NullOr(Schema.String),
 		/** a move away asked about while what to do is not set or saved */
 		leaving: Leaving,
+		/** what Discard let go of, for Undo */
+		letGo: LetGo.pipe(Schema.withDecodingDefaultKey(Effect.succeed(KEPT))),
 	}),
 	message: TasksMessage,
 	queries: {
@@ -344,6 +363,7 @@ export const Tasks = Html.component({
 		removing: null,
 		starting: null,
 		leaving: STAYING,
+		letGo: KEPT,
 	}),
 	subscriptions: ($) =>
 		unsavedGuard(
@@ -357,10 +377,30 @@ export const Tasks = Html.component({
 		),
 	update: ($, message) => {
 		const settled = settledAs((reason) => TasksMessage.Settled({ reason }))
+		/** The form as it is, for Undo after Discard. */
+		const letGoNow = (): typeof LetGo.Type => ({
+			_tag: "Discarded",
+			prompt: $.model.prompt,
+			time: $.model.time,
+			days: $.model.days,
+			editing: $.model.editing,
+		})
 		return TasksMessage.match(message, {
-			TypedPrompt: ({ value }) => $.evolve({ prompt: value }),
-			RestoredPrompt: ({ text }) => $.evolve({ prompt: text }),
-			DiscardedPrompt: () => $.evolve({ prompt: "" }),
+			TypedPrompt: ({ value }) => $.evolve({ prompt: value, letGo: KEPT }),
+			RestoredPrompt: ({ text }) => $.evolve({ prompt: text, letGo: KEPT }),
+			DiscardedPrompt: () => $.evolve({ prompt: "", letGo: letGoNow() }),
+			UndidDiscard: () => {
+				const letGo = $.model.letGo
+				return letGo._tag === "Discarded" && !isBusy($.model.asked)
+					? $.evolve({
+							prompt: letGo.prompt,
+							time: letGo.time,
+							days: letGo.days,
+							editing: letGo.editing,
+							letGo: KEPT,
+						})
+					: $.model
+			},
 			PickedTime: ({ value }) => $.evolve({ time: value }),
 			PickedDays: ({ value }) => $.evolve({ days: value }),
 			ClickedAdd: () =>
@@ -376,7 +416,7 @@ export const Tasks = Html.component({
 						),
 			Added: ({ reason }) =>
 				reason === null
-					? $.evolve({ asked: IDLE, prompt: "" })
+					? $.evolve({ asked: IDLE, prompt: "", letGo: KEPT })
 					: $.evolve({ asked: ended(reason) }),
 			// the form takes the task's words and time, in place of a new one half written
 			ClickedEdit: ({ id, prompt, cron }) => {
@@ -390,12 +430,25 @@ export const Tasks = Html.component({
 					prompt,
 					editing: { id, schedule: when !== null },
 					asked: withoutFailure($.model.asked),
+					letGo: KEPT,
 				}).run(HtmlCommand.Focus.make({ ref: PromptField }).pipe(Command.asNoop))
 			},
+			// its words changed and not saved, Discard lets them go, and Undo brings the change back
 			CanceledEdit: () =>
 				isBusy($.model.asked)
 					? $.model
-					: $.evolve({ ...BLANK, editing: null, asked: withoutFailure($.model.asked) }),
+					: $.evolve({
+							...BLANK,
+							editing: null,
+							asked: withoutFailure($.model.asked),
+							letGo:
+								unsavedHere(
+									$.model,
+									Option.getOrElse(AsyncResult.value($.queries.tasks), () => []),
+								).unsaved._tag === "Dirty"
+									? letGoNow()
+									: KEPT,
+						}),
 			ClickedSave: () => {
 				const editing = $.model.editing
 				const prompt = $.model.prompt.trim()
@@ -412,7 +465,7 @@ export const Tasks = Html.component({
 			},
 			Saved: ({ reason }) =>
 				reason === null
-					? $.evolve({ ...BLANK, editing: null, asked: IDLE })
+					? $.evolve({ ...BLANK, editing: null, asked: IDLE, letGo: KEPT })
 					: $.evolve({ asked: ended(reason) }),
 			ClickedPause: ({ id, paused }) =>
 				$.evolve({ asked: withoutFailure($.model.asked) }).run(
@@ -512,9 +565,9 @@ export const Tasks = Html.component({
 								.on("input", ({ value }) => TasksMessage.PickedTime({ value })),
 						),
 					],
-					h.div.attrs(sx(styles.actions)).children(
+					submitRow(h, {
 						// what to do, typed and not set or saved: kept for a reload, asked about before leaving
-						UnsavedText(h, {
+						before: UnsavedText(h, {
 							key: `unsaved:task:${h.props.bot}`,
 							props: {
 								draftKey: unsavedKey(
@@ -531,18 +584,7 @@ export const Tasks = Html.component({
 								Left: () => TasksMessage.Left(),
 							},
 						}),
-						editing !== null &&
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ type: "button", disabled: busy ? "" : undefined })
-								.on("click", TasksMessage.CanceledEdit())
-								.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel"),
-						editing === null &&
-							unsaved._tag === "Dirty" &&
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", TasksMessage.DiscardedPrompt())
-								.children("Discard"),
-						notSavedYet(h, unsaved),
-						Button(h, { size: "sm" })
+						submit: Button(h, { size: "sm" })
 							.attrs({
 								type: "submit",
 								disabled: busy || model.prompt.trim() === "" ? "" : undefined,
@@ -550,7 +592,18 @@ export const Tasks = Html.component({
 							.children(
 								editing === null ? (busy ? "Setting…" : "Set task") : busy ? "Saving…" : "Save",
 							),
-					),
+						unsaved,
+						letGo: model.letGo,
+						// a task being changed lets its words go by its own Cancel, said Discard once they changed
+						discard: editing === null ? TasksMessage.DiscardedPrompt() : null,
+						undo: TasksMessage.UndidDiscard(),
+						after:
+							editing !== null &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ type: "button", disabled: busy ? "" : undefined })
+								.on("click", TasksMessage.CanceledEdit())
+								.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel"),
+					}),
 				),
 			)
 		return h.div.children(

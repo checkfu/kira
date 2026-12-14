@@ -11,7 +11,7 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	BotChats,
@@ -30,10 +30,13 @@ import {
 import type { Failure } from "../kira/Client.ts"
 import { keptAs } from "../Drafts.ts"
 import {
+	CLEAN,
+	Kept,
+	KEPT,
 	leaveAsked,
 	Leaving,
-	notSavedYet,
 	STAYING,
+	submitRow,
 	typedWords,
 	UnsavedText,
 	unsavedGuard,
@@ -104,6 +107,8 @@ const BotMessage = UiSchema.TaggedEnum({
 	RestoredInstructions: { text: Schema.String },
 	ClickedSave: {},
 	CanceledEdit: {},
+	/** Undo, after Discard: its instructions are being changed to what was let go again */
+	UndidDiscard: {},
 	ClickedRetry: {},
 	PickedModel: { value: Schema.String },
 	ModelSaved: { reason: Schema.NullOr(Schema.String) },
@@ -141,6 +146,8 @@ const styles = stylex.create({
 		lineHeight: 1.5,
 	},
 	actions: { display: "flex", justifyContent: "flex-end", gap: 8, marginBlockStart: 8 },
+	// a form's row under what it holds: as far below as a row of actions
+	below: { marginBlockStart: 8 },
 	composer: { marginBlockStart: 8 },
 	// the same room above as below: not pressed against the line of what was used
 	find: { marginBlockStart: 8, marginBlockEnd: 8 },
@@ -185,6 +192,9 @@ const Mode = Schema.Union([
 type Mode = typeof Mode.Type
 
 const IDLE: Mode = { _tag: "Idle" }
+
+/** What Discard let go of, the instructions being typed: until they are changed again, or brought back with Undo. */
+const LetGo = Schema.Union([Kept, Schema.TaggedStruct("Discarded", { text: Schema.String })])
 
 /** What its instructions are being changed to, while they are. */
 const draftOf = (mode: Mode): string | null => {
@@ -254,6 +264,8 @@ export const BotHome = Html.component({
 		),
 		/** a move away asked about while its instructions are changed and not saved */
 		leaving: Leaving,
+		/** what Discard let go of, for Undo */
+		letGo: LetGo.pipe(Schema.withDecodingDefaultKey(Effect.succeed(KEPT))),
 	}),
 	message: BotMessage,
 	reads: { locale: localeSource, now: nowSource },
@@ -279,6 +291,7 @@ export const BotHome = Html.component({
 		find: "",
 		held: [],
 		leaving: STAYING,
+		letGo: KEPT,
 	}),
 	// a Save closes the edit as it is sent: from then on its words are not being changed
 	subscriptions: ($) => {
@@ -367,12 +380,32 @@ export const BotHome = Html.component({
 			},
 			// the box that opens takes the caret, every time it opens
 			ClickedEdit: ({ instructions }) =>
-				$.evolve({ mode: withDraft(mode, instructions) }).run(
+				$.evolve({ mode: withDraft(mode, instructions), letGo: KEPT }).run(
 					HtmlCommand.Focus.make({ ref: InstructionsField }).pipe(Command.asNoop),
 				),
-			TypedInstructions: ({ value }) => $.evolve({ mode: withDraft(mode, value) }),
-			RestoredInstructions: ({ text }) => $.evolve({ mode: withDraft(mode, text) }),
-			CanceledEdit: () => $.evolve({ mode: withDraft(mode, null) }),
+			TypedInstructions: ({ value }) => $.evolve({ mode: withDraft(mode, value), letGo: KEPT }),
+			RestoredInstructions: ({ text }) => $.evolve({ mode: withDraft(mode, text), letGo: KEPT }),
+			// changed and not saved, Discard lets the words go, and Undo brings them back
+			CanceledEdit: () => {
+				const draft = draftOf(mode)
+				const saved = Option.getOrElse(AsyncResult.value($.queries.bots), () => []).find(
+					(each) => each.id === $.props.id,
+				)?.instructions
+				return $.evolve({
+					mode: withDraft(mode, null),
+					letGo:
+						draft !== null && saved !== undefined && draft !== saved
+							? { _tag: "Discarded", text: draft }
+							: KEPT,
+				})
+			},
+			// the box opens again with them, and takes the caret
+			UndidDiscard: () =>
+				$.model.letGo._tag === "Discarded"
+					? $.evolve({ mode: withDraft(mode, $.model.letGo.text), letGo: KEPT }).run(
+							HtmlCommand.Focus.make({ ref: InstructionsField }).pipe(Command.asNoop),
+						)
+					: $.model,
 			ClickedSave: () => {
 				const draft = draftOf(mode)
 				return draft === null
@@ -697,12 +730,18 @@ export const BotHome = Html.component({
 											? "Nothing yet: it helps however you ask."
 											: bot.instructions,
 									),
+								// Change opens the box in the row its Save stands in, Save where Change was
 								!teammate &&
-									h.div.attrs(sx(styles.actions)).children(
-										Button(h, { size: "sm", emphasis: "ghost" })
+									submitRow(h, {
+										submit: Button(h, { size: "sm", emphasis: "ghost" })
 											.on("click", BotMessage.ClickedEdit({ instructions: bot.instructions }))
 											.children("Change"),
-									),
+										unsaved: CLEAN,
+										letGo: model.letGo,
+										discard: null,
+										undo: BotMessage.UndidDiscard(),
+										style: styles.below,
+									}),
 							]
 						: [
 								FormField(h, { id: "bot-instructions", label: "Instructions" }, (attrs) =>
@@ -712,13 +751,20 @@ export const BotHome = Html.component({
 										.value(draft)
 										.on("input", ({ value }) => BotMessage.TypedInstructions({ value })),
 								),
-								h.div.attrs(sx(styles.actions)).children(
-									Button(h, { size: "sm", emphasis: "ghost" })
+								submitRow(h, {
+									submit: Button(h, { size: "sm" })
+										.on("click", BotMessage.ClickedSave())
+										.children("Save"),
+									unsaved,
+									letGo: model.letGo,
+									// its Cancel lets the words go, said Discard once they changed
+									discard: null,
+									undo: BotMessage.UndidDiscard(),
+									after: Button(h, { size: "sm", emphasis: "ghost" })
 										.on("click", BotMessage.CanceledEdit())
 										.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel"),
-									notSavedYet(h, unsaved),
-									Button(h, { size: "sm" }).on("click", BotMessage.ClickedSave()).children("Save"),
-								),
+									style: styles.below,
+								}),
 							],
 				),
 				// the host's models, once it has listed more than one: a change is heard by the host as
