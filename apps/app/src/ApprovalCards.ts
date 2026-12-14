@@ -37,6 +37,8 @@ const styles = stylex.create({
 		color: color.muted,
 	},
 	list: { display: "flex", flexDirection: "column", gap: 8, paddingBlockEnd: 8 },
+	// the inbox's: rows of the list the notices under them are, a hairline between
+	rows: { gap: 0, minWidth: 0 },
 })
 
 const CHOICES = [
@@ -389,7 +391,7 @@ export const ApprovalCards = Html.component({
 			: h.section
 					.attrs({
 						"aria-label": chat === undefined ? "Waiting for approval" : "Waiting for your approval",
-						...sx(styles.list),
+						...sx(styles.list, chat === undefined && styles.rows),
 					})
 					.children(
 						...shown.map((approval) =>
@@ -426,6 +428,8 @@ export const ApprovalCards = Html.component({
 												: "Any member",
 									state: { _tag: "Pending" },
 									listed: true,
+									// in the inbox a row like the notices under it; in a chat, a card among the messages
+									look: chat === undefined ? "row" : "card",
 									outcome: model.outcome,
 								},
 								onEmit: only({

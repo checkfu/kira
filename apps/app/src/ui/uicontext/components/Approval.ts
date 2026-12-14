@@ -38,6 +38,9 @@ const { t } = labels(approvalLabels)
 // the main one is solid. While focus is inside the card, ⌘↵ (Ctrl+↵) picks the main one, as its keycap
 // says; in a list, only the card with focus shows it. No key denies: Escape, what everyone presses to
 // close a menu or a dialog, only shuts an open Details.
+//
+// As a row (`look: "row"`) it is drawn like the rows of the list under it: no outline or shadow, a
+// hairline under it, the rows' own inline padding, and its answers small at the row's end.
 
 export {
 	ApprovalChoice,
@@ -128,26 +131,17 @@ const styles = stylex.create({
 		paddingInlineEnd: space.xl,
 		paddingInlineStart: { default: `calc(${space.xl} + 32px + ${space.lg})`, [narrow]: space.xl },
 	},
-	// the kit's disclosure, as a tool call's: no browser triangle, a chevron that turns when open
-	detailsSummary: {
-		display: "flex",
-		alignItems: "center",
-		gap: space.xs,
-		width: "fit-content",
-		listStyle: "none",
-		"::-webkit-details-marker": { display: "none" },
-		fontSize: font.sm,
-		color: { default: color.faint, ":hover": color.muted },
-		cursor: "pointer",
-		marginBlockEnd: space.sm,
-	},
+	// Details is a quiet button that shows the request under it and says whether it is open; its
+	// chevron turns when it is
+	detailsToggle: { gap: space.xs, color: { default: color.faint, ":hover": color.muted } },
 	detailsChevron: {
 		flexShrink: 0,
 		transitionProperty: "transform",
 		transitionDuration: motion.move,
 		transitionTimingFunction: motion.easeOut,
-		transform: { default: "rotate(0deg)", [stylex.when.ancestor("[open]")]: "rotate(180deg)" },
+		transform: { default: "rotate(0deg)", [stylex.when.ancestor('[aria-expanded="true"]')]: "rotate(180deg)" },
 	},
+	detailsOpen: { marginBlockStart: space.sm },
 	// what to watch for, between the title and the action's details
 	warnings: {
 		display: "flex",
@@ -189,6 +183,38 @@ const styles = stylex.create({
 	choice: { gap: space.sm, minBlockSize: { default: null, "@media (pointer: coarse)": density.control } },
 	// a keycap inside a button: quieter than the label, and gone where there's no keyboard
 	cap: { opacity: 0.75, display: { default: "inline-flex", "@media (hover: none)": "none" } },
+	// a row of a list: a hairline under it, the inline padding of the list's rows (the list pads the
+	// rest, InboxPage `cards`), never wider than the list
+	row: {
+		boxSizing: "border-box",
+		maxWidth: "100%",
+		borderRadius: 0,
+		borderWidth: 0,
+		borderBottomWidth: stroke.hairline,
+		borderColor: color.line,
+		backgroundColor: "transparent",
+		boxShadow: "none",
+	},
+	rowHeader: { paddingBlock: space.md, paddingInline: space.sm },
+	rowIndent: {
+		paddingInlineEnd: space.sm,
+		paddingInlineStart: { default: `calc(${space.sm} + 32px + ${space.lg})`, [narrow]: space.sm },
+	},
+	rowWarnings: {
+		marginInlineEnd: space.sm,
+		marginInlineStart: { default: `calc(${space.sm} + 32px + ${space.lg})`, [narrow]: space.sm },
+	},
+	// what is said after an answer, or who may answer, under the facts: no band of its own
+	rowFooter: {
+		minHeight: 0,
+		paddingBlockStart: 0,
+		paddingBlockEnd: space.md,
+		paddingInline: space.sm,
+		borderTopWidth: 0,
+		backgroundColor: "transparent",
+	},
+	// the answers at the header's end, as small as the row's other controls, at any width
+	rowButtons: { flexShrink: 0, width: "auto" },
 })
 
 const AlertIcon = <M>(h: Html.H<M>) =>
@@ -276,12 +302,41 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 		// keys still work while the card has focus, and the card says so to assistive tech
 		const shortcutOf = (c: ApprovalChoice) => (c.id === primary?.id ? "mod+enter" : null)
 		const detailsOpen = model.details === "Open"
+		const row = h.props.look === "row"
+		const listed = row || h.props.listed === true
+		const detailsId = h.id("details")
+		// secondary choices first, the main one last at the right edge
+		const buttons =
+			showButtons &&
+			h.div.attrs(sx(styles.buttons, row && styles.rowButtons)).children(
+				orderedChoices(choices).map((c) => {
+					const shortcut = shortcutOf(c)
+					return h.button
+						.key(c.id)
+						.attrs({
+							type: "button",
+							"aria-keyshortcuts": shortcut === null ? undefined : modEnter,
+							...sx(
+								...buttonStyle({
+									size: "sm",
+									tone: c.tone ?? (c.primary === true ? "primary" : "neutral"),
+									emphasis: c.primary === true ? "solid" : c.id === dismiss?.id ? (row ? "ghost" : "outline") : "soft",
+									style: styles.choice,
+								}),
+							),
+						})
+						.attrs({ "aria-busy": busy && model.chosen === c.id ? "true" : undefined })
+						.disabled(busy)
+						.on("click", ApprovalMessage.ClickedChoice({ choice: c.id }))
+						.children(busy && model.chosen === c.id ? `${c.label}…` : c.label, !busy && shortcut !== null && !listed && h.span.attrs({ "aria-hidden": "true", ...sx(styles.cap) }).children(Kbd(h, shortcut, { size: "sm", mac, tone: "inherit" })))
+				}),
+			)
 		return h.section
 			.attrs({
 				"aria-label": t(h, "approval.approvalTitle", { title }),
 				tabindex: showButtons ? "-1" : undefined,
 				"aria-keyshortcuts": showButtons && primary !== undefined ? modEnter : undefined,
-				...sx(styles.card, pending && styles.pending, stylex.defaultMarker()),
+				...sx(styles.card, pending && styles.pending, row && styles.row, stylex.defaultMarker()),
 			})
 			.on(
 				"keydown",
@@ -296,7 +351,7 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 				{ preventDefault: true },
 			)
 			.children(
-				h.header.attrs(sx(styles.header)).children(
+				h.header.attrs(sx(styles.header, row && styles.rowHeader)).children(
 					h.span.attrs({ "aria-hidden": "true", ...sx(styles.toolIcon) }).children(ToolIcon(h)),
 					h.div.attrs(sx(styles.heading)).children(
 						h.h3.attrs(sx(styles.title)).children(title),
@@ -306,13 +361,15 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 							h.props.tool !== undefined && h.code.attrs(sx(styles.tool)).children(h.props.tool),
 						),
 					),
+					// a row's answers are at its end, on its first line
+					row && buttons,
 				),
 				(h.props.warnings ?? []).length > 0 &&
-					h.ul.attrs({ "aria-label": t(h, "approval.headsUp"), ...sx(styles.warnings) }).children(
+					h.ul.attrs({ "aria-label": t(h, "approval.headsUp"), ...sx(styles.warnings, row && styles.rowWarnings) }).children(
 						...(h.props.warnings ?? []).map((w, i) => h.li.key(`${i}`).attrs(sx(styles.warning)).children(AlertIcon(h), h.span.children(w))),
 					),
 				fields.length > 0 &&
-					h.dl.attrs(sx(styles.fields)).children(
+					h.dl.attrs(sx(styles.fields, row && styles.rowIndent)).children(
 						...fields.flatMap((f) => [
 							h.dt.attrs(sx(styles.dt)).children(f.label),
 							h.dd
@@ -327,16 +384,19 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 						]),
 					),
 				h.props.details !== undefined &&
-					h.details
-						.attrs({ open: detailsOpen ? "" : undefined, ...sx(styles.details) })
-						.children(
-							h.summary
-								.attrs(sx(styles.detailsSummary))
-								.on("click", ApprovalMessage.ClickedDetails(), { preventDefault: true })
-								.children(t(h, "approval.details"), Chevron(h)),
-							h.pre.attrs({ dir: "auto", ...sx(styles.code) }).children(h.props.details),
-						),
-				h.div.attrs({ role: "status", ...sx(styles.footer) }).children(
+					h.div.attrs(sx(styles.details, row && styles.rowIndent)).children(
+						h.button
+							.attrs({
+								type: "button",
+								"aria-expanded": detailsOpen ? "true" : "false",
+								"aria-controls": detailsOpen ? detailsId : undefined,
+								...sx(...buttonStyle({ size: "sm", emphasis: "ghost", style: styles.detailsToggle })),
+							})
+							.on("click", ApprovalMessage.ClickedDetails())
+							.children(t(h, "approval.details"), Chevron(h)),
+						detailsOpen && h.pre.attrs({ id: detailsId, dir: "auto", ...sx(styles.code, styles.detailsOpen) }).children(h.props.details),
+					),
+				h.div.attrs({ role: "status", ...sx(styles.footer, row && styles.rowFooter) }).children(
 					pending && expires !== undefined && h.span.attrs(sx(styles.note)).children(expires),
 					pending && !canAnswer && h.span.attrs(sx(styles.note)).children(whoMayAnswer ?? t(h, "approval.someoneElseAnswersThis")),
 					state._tag === "Answered" &&
@@ -349,31 +409,7 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 					state._tag === "Expired" && h.span.attrs(sx(styles.outcome)).children(t(h, "approval.expiredWithoutAnAnswer")),
 					state._tag === "Retired" && h.span.attrs(sx(styles.outcome)).children(state.reason),
 					refusal !== null && h.p.attrs({ role: "alert", ...sx(styles.refusal) }).children(refusal),
-					// secondary choices first, the main one last at the right edge
-					showButtons &&
-						h.div.attrs(sx(styles.buttons)).children(
-							orderedChoices(choices).map((c) => {
-								const shortcut = shortcutOf(c)
-								return h.button
-									.key(c.id)
-									.attrs({
-										type: "button",
-										"aria-keyshortcuts": shortcut === null ? undefined : modEnter,
-										...sx(
-											...buttonStyle({
-												size: "sm",
-												tone: c.tone ?? (c.primary === true ? "primary" : "neutral"),
-												emphasis: c.primary === true ? "solid" : c.id === dismiss?.id ? "outline" : "soft",
-												style: styles.choice,
-											}),
-										),
-									})
-									.attrs({ "aria-busy": busy && model.chosen === c.id ? "true" : undefined })
-									.disabled(busy)
-									.on("click", ApprovalMessage.ClickedChoice({ choice: c.id }))
-									.children(busy && model.chosen === c.id ? `${c.label}…` : c.label, !busy && shortcut !== null && h.props.listed !== true && h.span.attrs({ "aria-hidden": "true", ...sx(styles.cap) }).children(Kbd(h, shortcut, { size: "sm", mac, tone: "inherit" })))
-							}),
-						),
+					!row && buttons,
 				),
 			)
 	},

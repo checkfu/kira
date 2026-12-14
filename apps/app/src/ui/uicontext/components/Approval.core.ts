@@ -45,6 +45,11 @@ export const ApprovalProps = /* @__PURE__ */ Schema.Struct({
 	state: ApprovalState,
 	/** one of several cards: its buttons draw no keycap, and its keys work while it has focus */
 	listed: Schema.optional(Schema.Boolean),
+	/**
+	 * How it is drawn: a card of its own (the default), or a row of a list, as the rows under it are
+	 * drawn: no outline, a hairline under it, its answers small at the row's end. A row is listed.
+	 */
+	look: Schema.optional(Schema.Literals(["card", "row"])),
 	/** ⌘ on a Mac, Ctrl elsewhere, for the keycaps; true by default */
 	mac: Schema.optional(Schema.Boolean),
 	/** formats the answer's ISO time; the reader's own when left out */
