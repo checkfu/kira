@@ -76,6 +76,7 @@ import { Suggestions } from "./Suggestions.ts"
 import { Details } from "./Details.ts"
 import { fileSrc, withLinks, withoutLinks, withoutUploads } from "./Pictures.ts"
 import { docsAbove } from "./Above.ts"
+import { addressToTellApart } from "../Mentions.ts"
 import { issuePath, namedMentions, readMentions, writtenMentions } from "./Mentions.ts"
 import {
 	drawn,
@@ -1205,6 +1206,8 @@ export const DocBody = Html.component({
 		])
 		const prefix = prefixShown(h.queries.me)
 		const people = peopleOf(h.queries.people)
+		// whom `@` offers: members, not someone invited or removed
+		const members = people.filter((person) => person.state === "active")
 		// the named issues as they are now; undefined until the read answers, and with no card to draw
 		// each issue named in the words, by key: drawn with its title
 		const issueTitles = new Map(
@@ -1392,14 +1395,15 @@ export const DocBody = Html.component({
 					// name another doc: the text keeps a link to it
 					mentions: !props.archived,
 					mentionOptions: [
-						...people
-							.filter((person) => person.state === "active")
-							.map((person) => ({
+						...members.map((person) => {
+							const detail = addressToTellApart(person, members)
+							return {
 								kind: "person",
 								id: person.email,
 								label: person.name,
-								detail: person.email,
-							})),
+								...(detail === undefined ? {} : { detail }),
+							}
+						}),
 						...AsyncResult.getOrElse(h.queries.mentionHits, () => ({ issues: [] })).issues.map(
 							(issue) => {
 								const key = issueKey(prefix, issue)
