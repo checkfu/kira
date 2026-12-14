@@ -12,6 +12,7 @@ import {
 	canvasState,
 	changeCanvas,
 	commandCanvas,
+	clipboardWith,
 	copyShapes,
 	pasteCanvas,
 } from "../ui/uicontext/components/canvas/Editor.ts"
@@ -50,6 +51,7 @@ import {
 } from "../ui/uicontext/components/whiteboard/style.ts"
 import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import { BoardToolbar, boardTools } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
+import { forClipboard, KeepCopy } from "./BoardClipboard.ts"
 import { BoardEvents, BoardMessage, COMMANDS, Screen } from "./BoardMessages.ts"
 import {
 	CopyPicture,
@@ -172,7 +174,22 @@ const styles = stylex.create({
 		maxHeight: { default: "calc(100% - 140px)", [NARROW]: "50%" },
 		overflow: "auto",
 		zIndex: { default: "auto", [NARROW]: 1 },
+		paddingBlockEnd: { default: space.md, [NARROW]: 28 },
+	}, // a phone's look scrolls: a fade stays at its foot over the rows still under it, and the last
+	// row scrolls clear of the fade
+	lookFoot: {
+		"::after": {
+			content: '""',
+			position: "sticky",
+			insetBlockEnd: -28,
+			height: 28,
+			marginBlockStart: -40,
+			marginInline: `calc(${space.md} * -1)`,
+			backgroundImage: `linear-gradient(to bottom, transparent, ${color.overlay})`,
+			pointerEvents: "none",
+		},
 	},
+
 	// a narrow screen: the tools take the bottom, so the steps sit just above them at the end,
 	// under the thumb, and the top of the board stays clear
 	steps: {
@@ -305,6 +322,11 @@ export const Board = Html.component({
 				: next.emit(BoardEvents.Changed({ changes: [...forBoard(changes)] }))
 		}
 		const prefix = `${$.props.prefix}-${m.canvas.made}`
+		// what was just copied, on the system clipboard as well
+		const out = (next: ReturnType<typeof stepped>, ids: ReadonlyArray<string>) => {
+			const copy = forClipboard(m.canvas.shapes, ids)
+			return copy === null ? next : next.run(KeepCopy.make(copy).pipe(Command.asNoop))
+		}
 		return BoardMessage.match(message, {
 			// what is picked, or the whole board when nothing is; on white, as ink is drawn for
 			ClickedPicture: ({ how }) => {
@@ -388,28 +410,28 @@ export const Board = Html.component({
 										uri: event.preview,
 									}),
 								)
+					// a copy leaves the board too: it pastes in another one, and as a picture elsewhere
 					case "RequestedCopy":
-						return $.evolve({ clipboard: copyShapes(m.canvas.shapes, event.ids) })
+						return out($.evolve({ clipboard: copyShapes(m.canvas.shapes, event.ids) }), event.ids)
 					case "RequestedCut":
 						return $.props.locked
 							? m
-							: stepped(
-									commandCanvas({ ...m.canvas, selection: [...event.ids] }, "delete", prefix),
-									{ clipboard: copyShapes(m.canvas.shapes, event.ids) },
+							: out(
+									stepped(
+										commandCanvas({ ...m.canvas, selection: [...event.ids] }, "delete", prefix),
+										{ clipboard: copyShapes(m.canvas.shapes, event.ids) },
+									),
+									event.ids,
 								)
 					case "RequestedPaste": {
 						if ($.props.locked) {
 							return m
 						}
-						const pasted = pasteCanvas(
-							m.canvas,
-							event.shapes === undefined ? m.clipboard : { shapes: event.shapes, pastes: 0 },
-							prefix,
-						)
-						return stepped(
-							pasted.canvas,
-							event.shapes === undefined ? { clipboard: pasted.clipboard } : {},
-						)
+						// the clipboard holding this board's own copy is that copy; another board's is its shapes
+						const from = clipboardWith(m.clipboard, event.shapes)
+						const own = from === m.clipboard
+						const pasted = pasteCanvas(m.canvas, from, prefix)
+						return stepped(pasted.canvas, own ? { clipboard: pasted.clipboard } : {})
 					}
 					case "RequestedChange": {
 						if ($.props.locked) {
@@ -606,7 +628,9 @@ export const Board = Html.component({
 										Kbd(h, "O", { size: "sm" }),
 										" ",
 										Kbd(h, "A", { size: "sm" }),
-										". Double-click to write.",
+										". Double-click a shape, or press ",
+										Kbd(h, "Enter", { size: "sm" }),
+										" with it picked, to write in it.",
 									),
 					),
 				!locked &&
@@ -647,7 +671,7 @@ export const Board = Html.component({
 						onChange: (pick, group) =>
 							BoardMessage.PickedStyle({ pick, ...(group === undefined ? {} : { group }) }),
 						onArrange: (action) => BoardMessage.PickedArrange({ action }),
-						style: styles.look,
+						style: [styles.look, phone && styles.lookFoot],
 					}),
 				!locked &&
 					h.div
