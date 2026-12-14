@@ -140,6 +140,7 @@ describe("the last one who can open a private channel", () => {
 	it.effect("one whose only other member was removed from the workspace is refused too", () =>
 		Effect.gen(function* () {
 			const board = world("private")
+			// removed as a board did before removal took people out of private channels
 			board.people.remove(BOB, person(ADA, 10))
 			// Bob is still listed in it, and can sign in to nothing: Ada leaving would leave it to nobody
 			assert.deepStrictEqual(board.channels.get("held")?.members, [ADA, BOB])
@@ -243,4 +244,46 @@ describe("who is in a private channel is history", () => {
 			assert.strictEqual(got._tag === "Failure" ? got.failure.tag : "read", "NotFound")
 		}),
 	)
+})
+
+describe("a person removed from the workspace", () => {
+	it.effect("is out of every private channel, invited back or not; their direct ones stay", () =>
+		Effect.gen(function* () {
+			const board = world("private")
+			board.channels.start({ id: "talk", with: [BOB] }, person(ADA, 8), "t0")
+			board.removePerson(BOB, person(ADA, 10), "rm-bob")
+			assert.deepStrictEqual(board.channels.get("held")?.members, [ADA])
+			// the line says who took them out, and when
+			assert.deepStrictEqual((yield* membersLines(board, "held", as(ADA))).at(-1), {
+				by: ADA,
+				was: BOB,
+				now: null,
+			})
+			board.people.invite(BOB, person(ADA, 11))
+			board.people.join(BOB, "Bob", person(BOB, 12))
+			// back in the workspace, and nothing of the private channel comes back with them
+			assert.isFalse(board.channels.mayRead("held", BOB))
+			assert.deepStrictEqual(board.channels.get("held")?.members, [ADA])
+			const api = yield* clientOf(board)
+			assert.notInclude(
+				(yield* api.Channels({}, as(BOB))).map((each) => each.id),
+				"held",
+			)
+			assert.deepStrictEqual(yield* mentionedIn(board, as(BOB)), ["open"])
+			// the direct conversation is theirs still: its history is theirs
+			assert.isTrue(board.channels.mayRead("talk", BOB))
+			assert.deepStrictEqual(board.channels.get("talk")?.members, [ADA, BOB])
+		}),
+	)
+
+	it("the last one in a private channel is removed all the same, and it is left to nobody", () => {
+		const board = world("private")
+		board.channels.create({ id: "solo", title: "solo" }, person(BOB, 9), "s0", "private")
+		board.removePerson(BOB, person(ADA, 10), "rm-bob")
+		assert.isFalse(board.people.has(BOB))
+		assert.deepStrictEqual(board.channels.get("solo")?.members, [])
+		for (const reader of [ADA, BOB, CY]) {
+			assert.isFalse(board.channels.mayRead("solo", reader))
+		}
+	})
 })
