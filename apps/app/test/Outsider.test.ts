@@ -5,6 +5,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { app } from "../src/app.ts"
+import { closed } from "../src/ui/uicontext/components/app/closed.ts"
 import { AppRoute } from "../src/routes.ts"
 import { BEA, world } from "./world.ts"
 
@@ -30,21 +31,17 @@ const more = HtmlLocator.role("button", { name: "More" })
 const settings = HtmlLocator.role("dialog", { name: "Settings" })
 const search = HtmlLocator.role("dialog")
 
-const play = (
-	layer: ReturnType<typeof world>["layer"],
-	at: string,
-	work: (
-		page: Effect.Success<ReturnType<typeof HtmlPlay.make<typeof app.App>>>,
-	) => Effect.Effect<void>,
-) =>
+/** The whole app, opened at an address and settled. */
+const opened = (at: string) =>
 	Effect.gen(function* () {
 		const router = yield* Router.Router
 		yield* router.navigate(at)
 		const props = yield* Router.props(AppRoute)
-		const page = yield* HtmlPlay.make(app.App, props)
+		// @effect-diagnostics-next-line anyUnknownInErrorContext:off
+		const page = yield* closed(HtmlPlay.make(app.App, props))
 		yield* TestHost.settle
-		yield* work(page)
-	}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		return page
+	})
 
 describe("the app for someone who has not joined", () => {
 	// the shell reads the page's own address (starred links, a notice's site): a test has no browser
@@ -56,56 +53,51 @@ describe("the app for someone who has not joined", () => {
 	})
 
 	it("sees the rail, Search and the page when they are a member: the matchers below find them", async () => {
-		await play(world().layer, "/issues", (page) =>
-			Effect.gen(function* () {
-				yield* page.expect(home).toExist()
-				yield* page.expect(more).toExist()
-				yield* page.expect(welcome).toBeAbsent()
-			}),
-		)
+		await Effect.gen(function* () {
+			const page = yield* opened("/issues")
+			yield* page.expect(home).toExist()
+			yield* page.expect(more).toExist()
+			yield* page.expect(welcome).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
 	})
 
 	it("opens Settings by its address for a member: the matcher below finds it", async () => {
-		await play(world().layer, "/settings/members", (page) =>
-			Effect.gen(function* () {
-				yield* page.expect(settings).toExist()
-			}),
-		)
+		await Effect.gen(function* () {
+			const page = yield* opened("/settings/members")
+			yield* page.expect(settings).toExist()
+		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
 	})
 
 	for (const at of ["/issues", "/settings/members", "/settings", "/inbox"]) {
 		it(`meets the welcome alone at ${at}`, async () => {
-			await play(outside().layer, at, (page) =>
-				Effect.gen(function* () {
-					yield* page.expect(welcome).toExist()
-					yield* page.expect(home).toBeAbsent()
-					yield* page.expect(inbox).toBeAbsent()
-					yield* page.expect(more).toBeAbsent()
-					yield* page.expect(settings).toBeAbsent()
-				}),
-			)
+			await Effect.gen(function* () {
+				const page = yield* opened(at)
+				yield* page.expect(welcome).toExist()
+				yield* page.expect(home).toBeAbsent()
+				yield* page.expect(inbox).toBeAbsent()
+				yield* page.expect(more).toBeAbsent()
+				yield* page.expect(settings).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(outside().layer), Effect.runPromise)
 		})
 	}
 
 	it("opens Search with its key for a member: the matcher below finds it", async () => {
-		await play(world().layer, "/issues", (page) =>
-			Effect.gen(function* () {
-				yield* page.expect(search).toBeAbsent()
-				yield* page.press("k", { code: "KeyK", meta: true })
-				yield* page.expect(search).toExist()
-			}),
-		)
+		await Effect.gen(function* () {
+			const page = yield* opened("/issues")
+			yield* page.expect(search).toBeAbsent()
+			yield* page.press("k", { code: "KeyK", meta: true })
+			yield* page.expect(search).toExist()
+		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
 	})
 
 	it("opens nothing with the search key: no key is listened for at all", async () => {
-		await play(outside().layer, "/issues", (page) =>
-			Effect.gen(function* () {
-				const pressed = yield* Effect.exit(page.press("k", { code: "KeyK", meta: true }))
-				assert.include(String(pressed), "nothing listens")
-				yield* page.expect(search).toBeAbsent()
-				yield* page.expect(welcome).toExist()
-			}),
-		)
+		await Effect.gen(function* () {
+			const page = yield* opened("/issues")
+			const pressed = yield* Effect.exit(page.press("k", { code: "KeyK", meta: true }))
+			assert.include(String(pressed), "nothing listens")
+			yield* page.expect(search).toBeAbsent()
+			yield* page.expect(welcome).toExist()
+		}).pipe(Effect.scoped, Effect.provide(outside().layer), Effect.runPromise)
 	})
 
 	it("an invited person meets the join screen, also alone", async () => {
@@ -116,13 +108,12 @@ describe("the app for someone who has not joined", () => {
 			// an invitation lasts a week from when it was sent: this one, now
 			board.people.invite(BEA, person(ADA, Date.now()))
 		})
-		await play(layer, "/settings/members", (page) =>
-			Effect.gen(function* () {
-				yield* page.expect(HtmlLocator.role("button", { name: "Join" })).toExist()
-				yield* page.expect(home).toBeAbsent()
-				yield* page.expect(more).toBeAbsent()
-				yield* page.expect(settings).toBeAbsent()
-			}),
-		)
+		await Effect.gen(function* () {
+			const page = yield* opened("/settings/members")
+			yield* page.expect(HtmlLocator.role("button", { name: "Join" })).toExist()
+			yield* page.expect(home).toBeAbsent()
+			yield* page.expect(more).toBeAbsent()
+			yield* page.expect(settings).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
