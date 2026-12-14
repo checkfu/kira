@@ -1,4 +1,4 @@
-import { Mount } from "effect/ui"
+import { Mount, type Renderer } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { Effect, Stream } from "effect"
 import type { Menu as KitMenu } from "effect/ui/kit"
@@ -58,6 +58,8 @@ export interface ChoicePickerOptions {
 	readonly marks?: boolean | undefined
 	/** shown when the search matches nothing: "No matches" */
 	readonly empty: string
+	/** the search field's name, so the update that opens the picker by a key can focus it (`focusOpened`) */
+	readonly field?: Renderer.Ref<HTMLInputElement> | undefined
 }
 
 const styles = stylex.create({
@@ -214,7 +216,7 @@ export const ChoicePicker = <M>(h: Html.H<M>, menu: KitMenuParts<M>, options: Ch
 	const digit = (value: string) => h.span.attrs({ "aria-hidden": "true", ...sx(styles.digit) }).children(digits.get(value) ?? "")
 	return [
 		h.div.attrs(sx(styles.search)).onMount(EnterAddsChoice({})).children(
-			menu.input(h.input).attrs({
+			(options.field === undefined ? menu.input(h.input) : menu.input(h.input).ref(options.field)).attrs({
 				placeholder: options.placeholder,
 				"aria-label": options.placeholder,
 				autocomplete: "off",

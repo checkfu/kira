@@ -1,5 +1,5 @@
 import type { View } from "effect/ui"
-import type { Html } from "effect/ui/html"
+import { Html } from "effect/ui/html"
 import { Menu } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import {
@@ -224,6 +224,9 @@ export const dayPicker = <M>(
 	})
 }
 
+/** The open picker's search field: its owner runs `focusOpened(PickerSearch)` as a key opens it. */
+export const PickerSearch = Html.ref("PropertyPickers.search", "input")
+
 /**
  * The mark a menu's "none" row carries: the one its trigger shows while the property is empty,
  * where that is a glyph (a priority's three dots).
@@ -405,6 +408,7 @@ export const PropertyPickers = <K extends string, M>(
 							.attrs(sx(choicePickerStyle.popup, styles.popup))
 							.children(
 								...ChoicePicker(h, menu, {
+									field: PickerSearch,
 									label: adding ? "Add a property" : (picking?.field.label ?? ""),
 									placeholder: adding
 										? "Add…"

@@ -38,11 +38,11 @@ import {
 	draftShown,
 	writing,
 	toDescription,
-	toTitle,
+	NewIssueTitle,
 } from "./NewIssue.ts"
 import type { Writing } from "./NewIssue.ts"
 import type { Label } from "./Kira.ts"
-import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
+import { focusOpened, pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import type { AppRoute } from "./routes.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
@@ -125,12 +125,10 @@ export const NewIssueKey = Html.component({
 	update: ($, message) => {
 		const writes = (change: (d: Writing) => Writing) =>
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
-		// the dialog opens with the caret in its title, in this same turn (`toTitle`)
+		// the dialog opens with the caret in its title, in this same turn (`focusOpened`)
 		const opens = () => {
 			const opened = $.evolve({ draft: (d) => openDraft(d, writing("backlog", $.props.project)) })
-			return draftShown($.model.draft)
-				? opened
-				: opened.run(toTitle(() => NewIssueKeyMessage.Focused()))
+			return draftShown($.model.draft) ? opened : opened.run(focusOpened(NewIssueTitle))
 		}
 		return NewIssueKeyMessage.match(message, {
 			Pressed: () => opens(),
