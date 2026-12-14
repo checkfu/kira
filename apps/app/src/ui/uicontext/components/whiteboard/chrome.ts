@@ -66,6 +66,7 @@ export const chrome = stylex.create({
 		overflowY: "auto",
 		overscrollBehavior: "contain",
 	},
-	heading: { margin: 0, color: color.muted, fontSize: font.xs, fontWeight: weight.medium },
+	// the size a design's inspector names its fields in: at 11px these were the smallest words on a board
+	heading: { margin: 0, color: color.muted, fontSize: font.sm, fontWeight: weight.medium },
 	text: { margin: 0, color: color.muted, fontSize: font.sm, lineHeight: leading.body },
 })
