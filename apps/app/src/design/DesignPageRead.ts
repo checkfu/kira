@@ -1,4 +1,5 @@
 import type { CanvasChange, CanvasEdited, TextStyleValue } from "@kira/board/Designs"
+import { LayerTold } from "@kira/board/Designs"
 import { fromHtml } from "@kira/board/CanvasHtml"
 import type { Doc } from "@kira/board/Docs"
 import { Command } from "effect/ui"
@@ -139,6 +140,53 @@ export const STARTS = {
 		},
 	},
 } as const
+
+/**
+ * The name a new frame straight on a page takes: the number after the frames there, or the next
+ * one free when a frame already has it.
+ */
+export const frameName = (tops: ReadonlyArray<{ readonly name: string }>): string => {
+	const taken = new Set(tops.map((each) => each.name))
+	// of these, at most tops.length are taken
+	const names = Array.from({ length: tops.length + 1 }, (_, at) => `Frame ${tops.length + 1 + at}`)
+	return names.find((name) => !taken.has(name)) ?? `Frame ${tops.length + 1}`
+}
+
+const asRead = Schema.decodeUnknownOption(LayerTold)
+
+/** The layers these changes add, as the canvas will read once the board has taken them. */
+export const comingOf = (changes: ReadonlyArray<Change>): ReadonlyArray<Layer> =>
+	changes.flatMap((change) =>
+		change._tag === "AddLayer"
+			? Option.toArray(
+					asRead({
+						id: change.layer,
+						kind: change.kind,
+						page: "page" in change.home ? change.home.page : null,
+						parent: "parent" in change.home ? change.home.parent : null,
+						place: change.place,
+						name: change.name ?? "",
+						content: change.content ?? "",
+						deleted: false,
+						hidden: false,
+						locked: false,
+						styles: change.styles ?? {},
+					}),
+				)
+			: [],
+	)
+
+/**
+ * The layers as the page will hold them: those read, and those this page asked for that the
+ * read does not show yet.
+ */
+export const withComing = (
+	layers: ReadonlyArray<Layer>,
+	coming: ReadonlyArray<Layer>,
+): ReadonlyArray<Layer> => [
+	...layers,
+	...coming.filter((each) => !layers.some((layer) => layer.id === each.id)),
+]
 
 /**
  * Where a layer added by its tool goes: into the frame picked (or the one holding the layer
