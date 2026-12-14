@@ -37,6 +37,7 @@ import {
 	labelsMissed,
 	putPickedLabels,
 	closedDraft,
+	draftAtRest,
 	DraftSchema,
 	NewIssueDialog,
 	newIssueOf,
@@ -280,6 +281,7 @@ const IssuesPageShown = Html.component({
 		ordering: Schema.NullOr(ViewOrdering),
 	}),
 	message: IssuesPageMessage,
+	restore: (model) => ({ ...model, draft: draftAtRest(model.draft) }),
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		// A page at a time, in the order the list shows them: more as the reader scrolls.

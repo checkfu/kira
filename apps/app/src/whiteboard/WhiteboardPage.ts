@@ -38,6 +38,7 @@ import {
 	answered,
 	holdsBack,
 	readsNow,
+	savingAtRest,
 	cleared,
 	openComment,
 	pinned,
@@ -146,6 +147,9 @@ export const WhiteboardPage = Html.component({
 		refused: Schema.optional(Schema.Int),
 	}),
 	message: WhiteboardPageMessage,
+	// Back, forward and a reload start no call again: nothing is on its way, and who is here is
+	// heard afresh
+	restore: (model) => ({ ...model, saving: savingAtRest(model.saving), here: [], points: [] }),
 	queries: {
 		file: { query: DocGet, args: ({ props }) => ({ id: props.id }) },
 		board: { query: Whiteboard, args: ({ props }) => ({ id: props.id }) },

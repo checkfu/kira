@@ -36,6 +36,7 @@ import {
 	dateProject,
 	NewProjectDialog,
 	pickProject,
+	projectDraftAtRest,
 	ProjectDraftSchema,
 	writingProject,
 	toProjectDescription,
@@ -186,6 +187,7 @@ export const ProjectsPage = Html.component({
 		outcomes: Schema.Array(Outcome),
 	}),
 	message: ProjectsPageMessage,
+	restore: (model) => ({ ...model, draft: projectDraftAtRest(model.draft) }),
 	queries: {
 		projects: { query: Projects, args: () => ({}) },
 		people: { query: People, args: () => ({}) },

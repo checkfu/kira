@@ -67,6 +67,16 @@ export const holdsBack = (saving: Saving, mark: number): boolean =>
 		Sending: () => true,
 	})
 
+/**
+ * Saving as Back, forward or a reload bring it back: no call is out after one, so nothing is
+ * on its way; what was queued was never sent, and the canvas takes the board's scene.
+ */
+export const savingAtRest = (saving: Saving): Saving =>
+	Saving.match(saving, {
+		Saved: () => saving,
+		Sending: ({ taken }) => Saving.Saved({ taken }),
+	})
+
 /** What is beside the canvas: nothing, or the comments with at most one of them open. */
 export const Side = UiSchema.TaggedEnum({
 	Canvas: {},

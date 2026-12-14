@@ -44,6 +44,16 @@ export type ProjectWriting = Extract<ProjectDraft, { readonly _tag: "Writing" }>
 
 export const closedProjectDraft: ProjectDraft = { _tag: "Closed" }
 
+/** Said when a dialog comes back from history while its save was on its way. */
+export const MAY_BE_CREATED =
+	"This may have been created already. Look in the list before creating it again."
+
+/** The draft after Back, forward or a reload: one that was being created is open again, saying it may be. */
+export const projectDraftAtRest = (draft: ProjectDraft): ProjectDraft =>
+	draft._tag === "Saving"
+		? { ...draft, _tag: "Writing", picker: closedProjectPicker, error: MAY_BE_CREATED }
+		: draft
+
 export const writingProject = (status: ProjectStatus = "backlog"): ProjectWriting => ({
 	_tag: "Writing",
 	title: "",

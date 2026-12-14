@@ -25,6 +25,8 @@ export const UndoKey = Html.component({
 	name: "UndoKey",
 	model: Schema.Struct({ busy: Schema.Boolean }),
 	message: UndoKeyMessage,
+	// an undo on its way is not after Back, forward or a reload: the key starts ready
+	restore: false,
 }).make({
 	init: () => ({ busy: false }),
 	subscriptions: () => [

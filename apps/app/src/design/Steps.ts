@@ -22,6 +22,9 @@ export type Steps = typeof Steps.Type
 
 export const NO_STEPS: Steps = { busy: false, redo: [], again: [] }
 
+/** The steps after Back, forward or a reload: an undo or redo that was on its way is not. */
+export const stepsAtRest = (steps: Steps): Steps => ({ ...steps, busy: false })
+
 /** What ⌘Z or ⌘⇧Z asks for: a line undone by its number, the latest change, or nothing. */
 export type Step =
 	| { readonly _tag: "Line"; readonly seq: number }

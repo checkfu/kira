@@ -287,6 +287,9 @@ export const Board = Html.component({
 	}),
 	message: BoardMessage,
 	events: BoardEvents,
+	// after Back, forward or a reload the canvas starts from the board's scene in its props: its
+	// own undo steps and picked tool are not kept, which is the price of never showing unsent steps
+	restore: false,
 }).make({
 	init: ({ props }) => ({
 		canvas: canvasState(props.shapes),
