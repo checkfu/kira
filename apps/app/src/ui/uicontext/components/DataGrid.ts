@@ -187,6 +187,12 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	movable: Schema.optional(Schema.Boolean),
 	/** why nothing here can be edited: "You can view this table, not edit it" */
 	readOnly: Schema.optional(Schema.String),
+	/**
+	 * said as a toast when Escape throws away words typed in a cell; Mod+Z on that cell, before
+	 * anything else is edited or the focus moves, opens its editor with them again. Left out,
+	 * Escape drops them silently, as a spreadsheet does
+	 */
+	droppedNotice: Schema.optional(Schema.String),
 	/** show placeholder rows while the records load */
 	loading: Schema.optional(Schema.Boolean),
 	/** what the grid says when there are no records: a title and a hint */
@@ -222,6 +228,21 @@ const Opened = /* @__PURE__ */ Schema.Struct({ item: Schema.String, key: Schema.
 const Change = /* @__PURE__ */ Schema.Struct({ item: Schema.String, key: Schema.String, before: Value, after: Value })
 type Change = typeof Change.Type
 const HISTORY = 50
+
+/** Words Escape threw away from a cell's editor, which Mod+Z on that cell brings back; none by default. */
+const Dropped = /* @__PURE__ */ Schema.Union([
+	Schema.TaggedStruct("NothingDropped", {}),
+	Schema.TaggedStruct("Dropped", { item: Schema.String, key: Schema.String, text: Schema.String }),
+])
+type Dropped = typeof Dropped.Type
+const NOTHING_DROPPED: Dropped = { _tag: "NothingDropped" }
+
+/** Dropped words outlive nothing: any edit, or a move off their cell, forgets them. */
+const stillDropped = (model: Pick<DataGridModel, "dropped" | "focus" | "editing">): boolean =>
+	model.dropped._tag === "Dropped" &&
+	model.editing === null &&
+	model.focus?.item === model.dropped.item &&
+	model.focus.key === model.dropped.key
 
 export const DataGridModel = /* @__PURE__ */ Schema.Struct({
 	nonce: Schema.String,
@@ -270,6 +291,8 @@ export const DataGridModel = /* @__PURE__ */ Schema.Struct({
 	said: Schema.String,
 	/** the device's pointer is coarse (a finger), so rows default to a taller height */
 	coarse: Schema.Boolean,
+	/** words Escape threw away, while Mod+Z on their cell can bring them back (`droppedNotice`) */
+	dropped: Dropped.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NOTHING_DROPPED))),
 })
 export type DataGridModel = typeof DataGridModel.Type
 
@@ -1706,6 +1729,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 		dragging: null,
 		said: "",
 		coarse: false,
+		dropped: NOTHING_DROPPED,
 	}),
 	onPropsChange: (props, previous) =>
 		props.focusRecord !== undefined && (props.focusAsks ?? 0) !== (previous.focusAsks ?? 0)
@@ -1717,7 +1741,11 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			DataGridMessage.RefusedEdits({ requests }),
 		),
 	],
-	update: ($, message) => {
+	// the grid's own update, then one rule after every message: dropped words are forgotten once
+	// anything is edited or the focus leaves their cell
+	update: (grid, message) =>
+		grid.combine(
+			($) => {
 		const props = $.props
 		const model = $.model
 		const layout = layoutOf(withLocale($, props), model.collapsed)
@@ -2124,6 +2152,10 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					const copy = CopyText.make({ text: rangeText(range) })
 					return key === "x" && props.readOnly === undefined ? clearRange(range).run(copy) : $.run(copy)
 				}
+				// Mod+Z first brings back words Escape dropped from this cell
+				if (mod && key === "z" && !shift && model.dropped._tag === "Dropped" && stillDropped(model)) {
+					return edit(model.dropped.item, model.dropped.key, model.dropped.text)
+				}
 				if (mod && (key === "z" || key === "y")) return replay(key === "y" || shift ? "redo" : "undo")
 				if (mod && key === "d") {
 					// fill down: the range's top row into the rows below it, or the row above into this cell
@@ -2338,7 +2370,15 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				if (model.editing === null) return $.model
 				const { item, key: cell } = model.editing
 				if (key === "Escape") {
-					return $.evolve({ editing: null, draft: "", query: "", targets: [], said: "" }).run(focusCell(item, cell))
+					const shut = $.evolve({ editing: null, draft: "", query: "", targets: [], said: "", focus: { item, key: cell } }).run(focusCell(item, cell))
+					// words changed from what the cell showed: kept for Mod+Z, and said, where the page asks
+					const opened = model.editing
+					const changed = opened.seen !== undefined && model.draft !== inputText(opened.seen)
+					return props.droppedNotice === undefined || !changed
+						? shut
+						: shut
+								.evolve({ dropped: { _tag: "Dropped", item, key: cell, text: model.draft } })
+								.send(ToastProvider, showToast({ id: `dropped:${model.nonce}.${model.seq}`, title: props.droppedNotice }))
 				}
 				if (key !== "Tab") return $.model
 				// Tab saves and moves to the next cell, as a spreadsheet does
@@ -2561,7 +2601,12 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					: $.run(HtmlCommand.waitForPaint(() => DataGridMessage.CompletedWaitForPaint({ item, key, retry: retry + 1 }))),
 			CompletedWaitForPaint: ({ item, key, retry }) => $.run(focusCell(item, key, retry)),
 		})
-	},
+			},
+			($) =>
+				$.model.dropped._tag === "NothingDropped" || stillDropped($.model)
+					? $.model
+					: $.evolve({ dropped: NOTHING_DROPPED }),
+		),
 	view: (h, model) => {
 		const props = h.props
 		const layout = layoutOf(withLocale(h, props), model.collapsed)
