@@ -22,13 +22,15 @@ import {
 } from "./AutomationForm.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { PlainWordsDraft, UNTITLED } from "./PlainWordsDraft.ts"
+import { STARTING_DRAFTS, startingDefinition } from "./AutomationStartingDrafts.ts"
 import { AppRoute, automationsHref, botsYoursHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
+import { readerTimeZone } from "./ui/uicontext/components/domain/Time.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A new automation, before it is one: its name and its first draft, written in the builder or by a
 // bot from plain words. Nothing is made until it is saved, or a bot is asked to draft it, so one
@@ -45,6 +47,8 @@ const styles = stylex.create({
 	section: { display: "flex", flexDirection: "column", gap: space.sm },
 	heading: { margin: 0, fontSize: font.sm, fontWeight: weight.semibold },
 	actions: { display: "flex", gap: space.sm },
+	starts: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
+	startsWords: { fontSize: font.sm, color: color.muted },
 	editor: { minBlockSize: 280, fontFamily: "ui-monospace, monospace", fontSize: font.sm },
 })
 
@@ -61,6 +65,8 @@ const NewAutomationMessage = UiSchema.TaggedEnum({
 	TypedTitle: { value: Schema.String },
 	EditedForm: { edit: FormEdit },
 	TypedDefinition: { text: Schema.String },
+	/** a starting draft, by its name, with the clock of the person who picked it */
+	PickedStartingDraft: { name: Schema.String, zone: Schema.String },
 	ClickedAsText: {},
 	ClickedAsForm: {},
 	ClickedSave: {},
@@ -112,15 +118,17 @@ export const AutomationNewPage = Html.component({
 		made: { _tag: "NotYet" as const },
 	}),
 	update: ($, message) => {
-		/** The draft as it stands: the starter, on the first bot, until it is changed. */
-		const draft = (): Draft => {
-			// the first of theirs that can run one: never one a save would refuse
-			const bot = firstRunsAs(
+		// the first of theirs that can run one: never one a save would refuse
+		const firstBot = () =>
+			firstRunsAs(
 				runsAsChoices(
 					Option.getOrElse(AsyncResult.value($.queries.bots), () => []),
 					Option.getOrElse(AsyncResult.value($.queries.hosted), () => []),
 				),
 			)
+		/** The draft as it stands: the starter, on the first bot, until it is changed. */
+		const draft = (): Draft => {
+			const bot = firstBot()
 			if ($.model.draft._tag !== "Starter") {
 				return onBot($.model.draft, bot)
 			}
@@ -166,6 +174,22 @@ export const AutomationNewPage = Html.component({
 			},
 			TypedDefinition: ({ text }) =>
 				$.model.draft._tag === "Writing" ? $.evolve({ draft: { _tag: "Writing", text } }) : $.model,
+			// only while the draft is the untouched starter, so nothing written is lost; a name typed stays
+			PickedStartingDraft: ({ name, zone }) => {
+				const picked = STARTING_DRAFTS.find((each) => each.name === name)
+				if ($.model.draft._tag !== "Starter" || picked === undefined) {
+					return $.model
+				}
+				const shown = formOf(startingDefinition(picked, firstBot(), zone))
+				if (!("form" in shown)) {
+					throw new Error(shown.why)
+				}
+				return $.evolve({
+					title: $.model.title.trim() === "" ? picked.name : $.model.title,
+					draft: { _tag: "Building", form: shown.form },
+					asked: IDLE,
+				})
+			},
 			ClickedAsText: () => turn("Building"),
 			ClickedAsForm: () => turn("Writing"),
 			ClickedSave: () => {
@@ -253,6 +277,23 @@ export const AutomationNewPage = Html.component({
 			PageColumn(
 				h,
 				{ width: "reading", style: styles.column },
+				// offered only while the draft is the untouched starter: picking one never loses an edit
+				model.draft._tag === "Starter" &&
+					h.div.attrs({ role: "group", "aria-label": "Start from", ...sx(styles.starts) }).children(
+						h.span.attrs(sx(styles.startsWords)).children("Start from:"),
+						STARTING_DRAFTS.map((each) =>
+							Button(h, { size: "sm" })
+								.key(each.name)
+								.on(
+									"click",
+									NewAutomationMessage.PickedStartingDraft({
+										name: each.name,
+										zone: readerTimeZone(),
+									}),
+								)
+								.children(each.name),
+						),
+					),
 				h.label.attrs(sx(styles.section)).children(
 					h.span.attrs(sx(styles.heading)).children("Name"),
 					Input(h)
