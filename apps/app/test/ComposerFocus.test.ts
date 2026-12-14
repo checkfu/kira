@@ -14,8 +14,8 @@ import { BEA, StageMessage, world } from "./world.ts"
 
 // SEEN in Chat: with a picture attached the message box grew, a click where it had been landed on
 // the list of messages, and the next keys ran the page's shortcuts ("C" opened New issue). The box
-// keeps the caret when a file is attached, and a press on the list's own empty space gives the
-// caret back to the box.
+// keeps the caret when a file is attached, and a press in the list that is not on a control gives
+// the caret back to the box (which presses those are: ListPressCaret.test.ts).
 
 const General = Html.component({
 	name: "General",
@@ -79,14 +79,14 @@ describe("the channel's message box", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("takes the caret back on a press on the list's empty space", async () => {
+	it("takes the caret back on a press in the list", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(General, {})
 			yield* page.expect(Locator.text("Hello")).toExist()
 			yield* page.expect(box).toBeFocused(false)
 			const before = yield* reveals
-			// what the list's own listener sends for a press on its background, not on a message
+			// what the list's own listener sends for a press that is not on a control
 			yield* page.mounted(PressedListSpace, undefined)
 			yield* TestHost.settle
 			// the box is asked to take the caret, in view, anew: once per press

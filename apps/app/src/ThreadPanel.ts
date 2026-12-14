@@ -229,21 +229,57 @@ const styles = stylex.create({
 })
 
 /**
- * Whether a press landed on the message list's own background: the list, the region that scrolls
- * it, or the box that holds it, and not anything in a message (its words, a link, a button).
+ * What a press in the message list means on its own, read with `closest`: a link, a button (a
+ * picture's thumbnail, which opens the viewer, is one), a field, a menu open in a message. A press on one is
+ * that control's, never a press to write.
  */
-const onListSpace = (node: HTMLElement, target: EventTarget | null) =>
-	target === node ||
-	(target instanceof HTMLElement &&
-		node.contains(target) &&
-		(target.hasAttribute("data-list-space") ||
-			target.getAttribute("role") === "region" ||
-			target.parentElement?.getAttribute("role") === "region"))
+export const LIST_CONTROLS = [
+	"a[href]",
+	"button",
+	"input",
+	"textarea",
+	"select",
+	"summary",
+	"label",
+	'[role="button"]',
+	'[role="link"]',
+	'[role="menuitem"]',
+	'[contenteditable="true"]',
+	// a menu, a picker or a question open in the list: a press in it is its own, not the box's
+	'[role="menu"]',
+	'[role="listbox"]',
+	'[role="dialog"]',
+].join(", ")
+
+/** How far, in CSS pixels, a press may move before it is a drag (to select words), not a press. */
+export const DRAG_FROM = 4
+
+/** What the listener reads off a press in the message list as it ends. */
+export interface ListPress {
+	/** the press's `pointerType`: "mouse", "pen" or "touch" */
+	readonly pointer: string
+	/** it ended on a control (LIST_CONTROLS) or inside one */
+	readonly onControl: boolean
+	/** words are selected on the page: it chose them to copy */
+	readonly selected: boolean
+	/** how far it moved between going down and coming up */
+	readonly moved: number
+}
 
 /**
- * A press of a mouse or a pen on the message list's empty space: it gives the caret back to the
- * box, so the next keys are a message, not the page's keys. A press on a message, or a drag to
- * select its words, is the list's own; a finger's is too (the keyboard would cover the list).
+ * Whether a press in the message list gives the caret to the box: anywhere in the list, words or
+ * blank, that is not a control, ended with no drag and no words selected. A finger's never does
+ * (the keyboard would cover the list).
+ */
+export const pressGivesCaret = (press: ListPress): boolean =>
+	press.pointer !== "touch" && !press.onControl && !press.selected && press.moved < DRAG_FROM
+
+/**
+ * A press of a mouse or a pen in the message list that gives the caret back to the box
+ * (`pressGivesCaret`), so the next keys are a message, not the page's keys. Read on click, once
+ * the press has ended and any words it chose are selected: the list scrolls and can be focused, so
+ * the press first focuses it, and the box then takes the caret from it. Tab still reaches the list
+ * and its keys still scroll it.
  */
 export const PressedListSpace = Mount.makeStream(
 	"ThreadPanel.PressedListSpace",
@@ -252,17 +288,32 @@ export const PressedListSpace = Mount.makeStream(
 		Stream.callback<void>((queue) =>
 			Effect.acquireRelease(
 				Effect.sync(() => {
+					// where the press went down, and with what: a click carries neither everywhere
+					let from = { x: 0, y: 0, pointer: "mouse" }
 					const down = (event: PointerEvent) => {
+						from = { x: event.clientX, y: event.clientY, pointer: event.pointerType }
+					}
+					const click = (event: MouseEvent) => {
+						const target = event.target
 						if (
 							event.button === 0 &&
-							event.pointerType !== "touch" &&
-							onListSpace(node, event.target)
+							target instanceof Element &&
+							pressGivesCaret({
+								pointer: from.pointer,
+								onControl: target.closest(LIST_CONTROLS) !== null,
+								selected: node.ownerDocument.getSelection()?.isCollapsed === false,
+								moved: Math.hypot(event.clientX - from.x, event.clientY - from.y),
+							})
 						) {
 							Queue.offerUnsafe(queue, undefined)
 						}
 					}
 					node.addEventListener("pointerdown", down)
-					return () => node.removeEventListener("pointerdown", down)
+					node.addEventListener("click", click)
+					return () => {
+						node.removeEventListener("pointerdown", down)
+						node.removeEventListener("click", click)
+					}
 				}),
 				(stop) => Effect.sync(stop),
 			),
@@ -271,7 +322,7 @@ export const PressedListSpace = Mount.makeStream(
 
 /**
  * When the composer takes the caret, in view: each time `asked` changes (a quote to comment on, the
- * page's bar) and each time the list's empty space is pressed (`again`).
+ * page's bar) and each time a press in the list gives it back (`again`).
  */
 const revealOf = (asked: string | undefined, again: number) =>
 	asked === undefined && again === 0 ? {} : { reveal: `${asked ?? ""}|${again}` }
@@ -478,7 +529,7 @@ export const ThreadPanel = Html.component({
 		resolvedShown: Schema.Boolean,
 		/** how many messages the reader has sent here this visit: each one, the view follows */
 		sends: Schema.Int,
-		/** how many times a press on the list's empty space gave the caret back to the box */
+		/** how many times a press in the message list gave the caret back to the box */
 		refocused: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 		/** the posted picture open in the viewer, if any */
 		viewing: viewingField,
@@ -837,7 +888,7 @@ export const ThreadPanel = Html.component({
 					// a channel nobody has written in: the only thing to do there is say the first thing
 					// words just chosen to comment on: the field takes the cursor, in view, under their quote
 					// asked for from the page's bar: the same, each time it is asked
-					// and a press on the list's empty space gives a channel's own box the caret again
+					// and a press in the list, not on a control, gives a channel's own box the caret again
 					...revealOf(
 						where !== "reply" && h.props.spot !== undefined && h.props.spot !== null
 							? `${h.props.spot.at}:${h.props.spot.quote}`
@@ -1143,7 +1194,7 @@ export const ThreadPanel = Html.component({
 						h.div.attrs(sx(styles.chatMain, pane !== false && styles.chatMainCovered)).children(
 							h.div
 								.attrs(sx(styles.chatViewport))
-								// the list's own empty space, pressed, gives the caret back to the box
+								// a press in the list that is not on a control gives the caret back to the box
 								.onMount(PressedListSpace().pipe(Mount.map(() => ThreadMessage.PressedListSpace())))
 								.children(
 									ConversationViewport(h, {
@@ -1161,21 +1212,17 @@ export const ThreadPanel = Html.component({
 													}),
 										},
 										slots: {
-											content: h.div
-												.attrs({ "data-list-space": "", ...sx(styles.chatList) })
-												.children(
-													// a read that failed says so, in the messages' own place
-													failedRead(h, "the messages", h.queries.thread),
-													// a channel nobody has written in says so, not nothing
-													AsyncResult.isSuccess(h.queries.thread) &&
-														messages.length === 0 &&
-														(h.props.opening === undefined
-															? h.p
-																	.attrs(sx(styles.nobody))
-																	.children("Nobody has written here yet.")
-															: opening(h, h.props.opening)),
-													...said,
-												),
+											content: h.div.attrs(sx(styles.chatList)).children(
+												// a read that failed says so, in the messages' own place
+												failedRead(h, "the messages", h.queries.thread),
+												// a channel nobody has written in says so, not nothing
+												AsyncResult.isSuccess(h.queries.thread) &&
+													messages.length === 0 &&
+													(h.props.opening === undefined
+														? h.p.attrs(sx(styles.nobody)).children("Nobody has written here yet.")
+														: opening(h, h.props.opening)),
+												...said,
+											),
 										},
 									}),
 								),
