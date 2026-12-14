@@ -182,6 +182,9 @@ const COLUMN_ACTIONS = [
 /** How many settled edits the grid is told about: enough for those still on screen. */
 const OUTCOMES_KEPT = 50
 
+/** The longest name a field may have, as the board holds it. */
+const FIELD_NAME_MAX = 100
+
 /**
  * The field form: shut, adding a field (its name, its kind, and a choice field's choices,
  * separated by commas), or renaming one. A rename has a name and nothing else to choose.
@@ -869,7 +872,10 @@ export const TablePage = Html.component({
 									: TablePageMessage.EnteredTitle({ first: rows[0].id }),
 						{ preventDefault: true },
 					),
-				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+				// while the field form is open a refusal is said in the form, which covers this line
+				model.error !== null &&
+					form._tag === "Shut" &&
+					InlineNotice(h, { tone: "danger", text: model.error }),
 				model.title?._tag === "NotSaved" &&
 					InlineNotice(h, { tone: "danger", text: NAME_NOT_SAVED }),
 				status !== undefined && layout === "board"
@@ -992,10 +998,15 @@ export const TablePage = Html.component({
 								.attrs({
 									name: "field-name",
 									"aria-label": "Field name",
-									value: form._tag === "Shut" ? "" : form.name,
 									autocomplete: "off",
 									required: "",
+									// the longest name a field may have: the board refuses a longer one
+									maxlength: String(FIELD_NAME_MAX),
 								})
+								// the field's own value, not its attribute: a browser stops reading the
+								// attribute once the field has been typed in, and the form opened again
+								// would show what was typed the last time
+								.value(form._tag === "Shut" ? "" : form.name)
 								.on("input", ({ value }) => TablePageMessage.TypedName({ value })),
 						),
 						form._tag === "Adding" &&
@@ -1024,11 +1035,13 @@ export const TablePage = Html.component({
 									.attrs({
 										name: "field-choices",
 										"aria-label": "Choices",
-										value: form.choices,
 										autocomplete: "off",
 									})
+									.value(form.choices)
 									.on("input", ({ value }) => TablePageMessage.TypedChoices({ value })),
 							),
+						// a refusal of this form is said in it: the page's own line is behind the dialog
+						model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 					),
 				),
 				footer: [
