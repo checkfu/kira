@@ -207,6 +207,8 @@ const ChatMessage = UiSchema.TaggedEnum({
 		),
 	},
 	RequestedStop: {},
+	/** the bot is told its person's answer to what it held: not the composer's message */
+	ToldAnswer: { text: Schema.String },
 	Sent: { error: Schema.NullOr(Schema.String) },
 	/** a message's send ended, by the composer's name for it: it went, or not, with why */
 	SentTo: { request: Schema.String, error: Schema.NullOr(Schema.String) },
@@ -368,6 +370,12 @@ export const BotChatPage = Html.component({
 					}),
 				Attached: ({ ids, added }) =>
 					$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
+				// said for its person, beside whatever they are writing: the composer's own send is not touched
+				ToldAnswer: ({ text }) =>
+					$.evolve({
+						error: null,
+						latest: (sends) => String(Number(sends || "0") + 1),
+					}).run(SendToBot.make({ id: $.props.id, text, files: [] }).pipe(sent)),
 				RequestedStop: () =>
 					$.evolve({ error: null }).run(SendToBot.make({ id: $.props.id, text: null }).pipe(sent)),
 				Sent: ({ error }) => $.evolve({ error }),
@@ -518,7 +526,7 @@ export const BotChatPage = Html.component({
 						props: { whenNone: null, chat: { id: chat.id, bot: chat.bot } },
 						// the bot hears its person's answer in the chat, as if they had said it
 						onEmit: {
-							Answered: ({ tell }) => ChatMessage.SentMessage({ text: tell, files: [] }),
+							Answered: ({ tell }) => ChatMessage.ToldAnswer({ text: tell }),
 						},
 					}),
 					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
