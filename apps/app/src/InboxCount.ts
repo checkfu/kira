@@ -98,9 +98,9 @@ const newestOf = (inbox: Inbox | undefined) =>
 		)
 
 /**
- * A blue dot on the rail's Inbox while anything in the inbox is unread or a
- * held command waits. It reads both again when the tab comes back: a held
- * command moves no pulse.
+ * A blue dot on the rail's Inbox while any notice in it is unread. A held
+ * command waiting for a yes is not a dot: it is counted on its own, beside
+ * Approvals. The inbox is read again when the tab comes back.
  */
 export const InboxDot = Html.component({
 	name: "InboxDot",
@@ -112,7 +112,6 @@ export const InboxDot = Html.component({
 	message: InboxDotMessage,
 	queries: {
 		inbox: { query: InboxOf, args: () => ({}) },
-		approvals: { query: ApprovalsOf, args: () => ({}) },
 		notify: { query: NotifySettingsOf, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
@@ -170,9 +169,7 @@ export const InboxDot = Html.component({
 		]
 	},
 	view: (h) =>
-		unreadOf(Option.getOrUndefined(AsyncResult.value(h.queries.inbox))) +
-			waitingOf(Option.getOrUndefined(AsyncResult.value(h.queries.approvals))) ===
-		0
+		unreadOf(Option.getOrUndefined(AsyncResult.value(h.queries.inbox))) === 0
 			? h.span.attrs({ hidden: "" })
 			: h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot) }),
 })
