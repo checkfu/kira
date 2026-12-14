@@ -95,7 +95,7 @@ const latestOf = (bots: ReadonlyArray<Bot>): ReadonlySet<string> => {
 		const was = seen.get(bot.client)
 		seen.set(bot.client, { first: was?.first ?? bot.id, count: (was?.count ?? 0) + 1 })
 	}
-	return new Set([...seen.values()].filter((each) => each.count > 1).map((each) => each.first))
+	return new Set([...seen.values()].flatMap((each) => (each.count > 1 ? [each.first] : [])))
 }
 
 /** A person's connected bots, with pause, write, trust and disconnect for each. */
