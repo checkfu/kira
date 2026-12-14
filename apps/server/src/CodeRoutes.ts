@@ -15,6 +15,7 @@ import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { CheckfuError, feedBody, hostSaid } from "./Checkfu.ts"
 import { stand, standingAfter } from "./CodeRuns.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
+import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import { answeringFault } from "./Recover.ts"
 
 /**
@@ -24,7 +25,7 @@ import { answeringFault } from "./Recover.ts"
  *   GET  /api/code/environments            the host's environments → { environments: [{ id, name }] }
  *   GET  /api/code/vaults                  the host's vaults → { vaults: [{ id, name }] }
  *   GET  /api/code/sessions/:id/feed       the session's feed (server-sent events), after ?after=
- *   POST /api/code/sessions/:id/messages   { text }
+ *   POST /api/code/sessions/:id/messages   { text, pictures? }: pictures as for a bot's chat
  *   POST /api/code/sessions/:id/interrupt
  *   POST /api/code/sessions/:id/end        ends its run on the host, for good
  *   GET  /api/code/sessions/:id/asks       what its turn waits on a yes for → { asks, owner, answerable }
@@ -47,8 +48,10 @@ type Checkfu = Pick<
 	| "confirm"
 >
 
+// pictures only once its agent is running: a session's first words go with its start, as text
 const MessageRequest = Schema.Struct({
-	text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(16_000)),
+	text: Schema.String.check(Schema.isMaxLength(16_000)),
+	pictures: Schema.optional(MessagePictures),
 })
 const SESSION_ROUTE =
 	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|interrupt|end|asks)$/u
@@ -204,11 +207,16 @@ export const makeCodeRoutes = (
 			const request = yield* HttpServerRequest
 			const body = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(MessageRequest)),
-				() => new Answered({ status: 400, message: "Send some text" }),
+				() => new Answered({ status: 400, message: UNREAD_MESSAGE }),
 			)
+			const pictures = body.pictures ?? []
+			const refused = refusedMessage(body.text.trim(), pictures)
+			if (refused !== undefined) {
+				return yield* refused
+			}
 			// SEEN: while its turn waits on a yes the host takes no message, and says so in a 409
 			yield* checkfu
-				.message(run, body.text)
+				.message(run, body.text, pictures)
 				.pipe(
 					Effect.mapError((failed) =>
 						hostSaid(failed)._tag === "AwaitsAction"
