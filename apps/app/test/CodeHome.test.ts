@@ -1,5 +1,5 @@
 import { Command, Router } from "effect/ui"
-import { HtmlScene } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { Effect } from "effect"
 import { makeBoard } from "@kira/board/Board"
@@ -40,6 +40,21 @@ describe("Code's home", () => {
 					),
 				)
 				.resolve(Router.Push, "navigated")
+		})
+	})
+
+	it("has the page bar every Code page has, naming it; the question is the start field's own", () => {
+		scene((s) => {
+			s.loaded("projects", [])
+				.loaded("sessions", [])
+				.loaded("models", ["sonnet"])
+				.loaded("machines", [])
+				.loaded("me", { email: "bea@example.com", name: "Bea", prefix: "KIR" })
+				.loaded("reviews", { open: [], seen: 0 })
+				.expect(HtmlLocator.role("heading", { name: "New session", level: 1 }))
+				.toExist()
+				.expect(HtmlLocator.role("heading", { name: "What should we build?", level: 2 }))
+				.toExist()
 		})
 	})
 
