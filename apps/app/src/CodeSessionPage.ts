@@ -12,6 +12,7 @@ import { harnessLabel, modelLabel } from "./Code.ts"
 import { OutsideMark, SESSION_OUTSIDE_TITLE } from "./Outside.ts"
 import {
 	CodeFeed,
+	footerState,
 	isWorking,
 	RetryCode,
 	EndCode,
@@ -65,8 +66,8 @@ import { askedFirst, carriedFrom, carryOnOf } from "./CodeCarryOn.ts"
 import { PullRequestChecks, pullStanding } from "./IssuePullRequests.ts"
 import { ChangedFiles } from "./ui/uicontext/components/Diff.ts"
 import { changeCount, sumChanges } from "./ui/uicontext/components/DiffStat.ts"
-import { endedSentence, standingOf, wordsOf, worksIn } from "./CodeRows.ts"
-import type { Standing } from "./CodeRows.ts"
+import { endedAs, endedSentence, standingOf, wordsOf, worksIn } from "./CodeRows.ts"
+import type { EndedSeen, Standing } from "./CodeRows.ts"
 import { color, corner, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // One Code session, wherever it runs, in one frame: its title and how it stands above, what
@@ -182,7 +183,10 @@ const lostWords = (feed: Feed): string | null => {
  * work, it rests, whatever the server last heard.
  */
 export const stateWord = (
-	session: Pick<SessionRecord, "life" | "endedWhy"> & { readonly waitsForSlot: boolean },
+	session: Pick<SessionRecord, "life"> & {
+		readonly endedWhy: EndedSeen | null
+		readonly waitsForSlot: boolean
+	},
 	theirs: boolean,
 	busy: boolean,
 	unread: boolean,
@@ -783,6 +787,9 @@ export const CodeSessionPage = Html.component({
 			// as every screen names a person: SEEN, "ben" here beside "Ben" on its ask
 			const person = card === undefined ? "" : nameOf(peopleOf(h.queries.people), card.owner)
 			const ended = card?.life._tag === "Ended" || card?.life._tag === "Closed"
+			// why it ended, as its turns tell it: one whose last turn waited on a yes that never
+			// came stopped waiting for it, though the server keeps it as finished
+			const endedWhy = card === undefined ? null : endedAs(card.endedWhy, turns.at(-1))
 			// its turn rests on a yes, on the host: as its feed says, and before a turn of it is read,
 			// as the server last heard. A machine's agent asks in its terminal, and is answered there.
 			const asking =
@@ -798,7 +805,7 @@ export const CodeSessionPage = Html.component({
 						? // the one thing to do is the card's: the header says whose it is to do
 							wordsOf(card.owner === me?.email ? "needs_you" : "waits_on_them")
 						: stateWord(
-								{ life: card.life, endedWhy: card.endedWhy, waitsForSlot: queued },
+								{ life: card.life, endedWhy, waitsForSlot: queued },
 								card.owner !== me?.email,
 								working,
 								turns.length === 0,
@@ -1145,7 +1152,7 @@ export const CodeSessionPage = Html.component({
 									// a terminal's screen is its machine's: what it changed is in its folder there
 									onMachine
 										? machineEndedWords(card?.place ?? null, landing._tag === "BranchOnly")
-										: `${endedSentence(card?.endedWhy ?? null)} What it said and changed stays here. `,
+										: `${endedSentence(endedWhy)} What it said and changed stays here. `,
 									// its owner can go on from it: the same ask, told of this session
 									carryOn._tag === "Offered" && [
 										h.a
@@ -1347,8 +1354,7 @@ const turnView = <M>(
 					key: `${session}:${turn.id}`,
 					elapsed: Math.max(0, Number.isNaN(elapsed) ? 0 : elapsed),
 					at: turn.endedAt ?? undefined,
-					// one that rests on a yes is not at work: it stopped, and its words say what for
-					state: turn.state === "asked" ? "stopped" : turn.state,
+					state: footerState(turn.state),
 					model,
 					...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
 					copy: answer?._tag === "Text" ? answer.body : undefined,

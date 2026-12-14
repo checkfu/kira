@@ -505,14 +505,23 @@ export interface Turn {
 	readonly lastAt: string
 	/**
 	 * `asked`: it rests on a yes its person can give (the host waits for a tool to be allowed).
+	 * `unanswered`: it rested on such a yes, none came, and it was stopped (or its run ended)
+	 * while it waited: its work ended when it asked, so its `endedAt` is when it asked.
 	 * Where nobody can give one, such a turn is `stopped`.
 	 */
-	readonly state: "running" | "done" | "stopped" | "failed" | "asked"
+	readonly state: "running" | "done" | "stopped" | "failed" | "asked" | "unanswered"
 	readonly items: ReadonlyArray<TurnItem>
 	readonly tokens: number
 	/** how long it rested on a yes that then came, in ms: not time it worked */
 	readonly waited: number
 }
+
+/**
+ * A turn's state as its footer says it: one that rests on a yes, or rested on one that never
+ * came, is not at work and did not finish. It stopped, and its words say what for.
+ */
+export const footerState = (state: Turn["state"]): "running" | "done" | "stopped" | "failed" =>
+	state === "asked" || state === "unanswered" ? "stopped" : state
 
 /** The words a tool call reads with: what it is, by its name first and Checkfu's category second. */
 /** The kinds of call whose target is one file's path. */
@@ -771,6 +780,13 @@ export const turnsOf = (
 				if (stop.says !== null) {
 					turn.items.push({ _tag: "Text", id: event.id, body: stop.says })
 				}
+				turn.tokens += event.tokens
+				// it rested on its person's yes and none came: it was stopped where it waited. Its work
+				// ended when it asked; the wait since was its person's, not time it worked.
+				if (turn.state === "asked") {
+					turn.state = "unanswered"
+					break
+				}
 				turn.state =
 					turn.state === "failed"
 						? "failed"
@@ -778,12 +794,12 @@ export const turnsOf = (
 							? "stopped"
 							: ended
 				turn.endedAt = event.at
-				turn.tokens += event.tokens
 				break
 			}
 			case "session.status_terminated":
-				// over with its run: one at work, or resting on a yes that never came, was stopped
-				turn.state = turn.state === "running" || turn.state === "asked" ? "stopped" : turn.state
+				// over with its run: one at work was stopped; one resting on a yes, none came
+				turn.state =
+					turn.state === "running" ? "stopped" : turn.state === "asked" ? "unanswered" : turn.state
 				turn.endedAt = turn.endedAt ?? event.at
 				break
 			case "session.error":

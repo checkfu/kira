@@ -5,7 +5,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { chatLifeOf, chatLifeSeen, chatWord } from "@kira/board/HostedBots"
-import { isWorking, turnsOf } from "../CodeRun.ts"
+import { footerState, isWorking, turnsOf } from "../CodeRun.ts"
 import type { Turn } from "../CodeRun.ts"
 import {
 	BotChatGet,
@@ -615,7 +615,7 @@ const turnView = <M>(h: Html.H<M>, chat: string, turn: Turn, last: boolean, pref
 					elapsed: Math.max(0, Number.isNaN(elapsed) ? 0 : elapsed),
 					at: turn.endedAt ?? undefined,
 					// a bot's chat has nobody to give a yes: its turns are never `asked`, and read as stopped
-					state: turn.state === "asked" ? "stopped" : turn.state,
+					state: footerState(turn.state),
 					...(turn.tokens > 0 ? { tokens: turn.tokens } : {}),
 					copy: answer?._tag === "Text" ? answer.body : undefined,
 				}),
