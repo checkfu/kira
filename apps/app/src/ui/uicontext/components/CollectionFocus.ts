@@ -63,36 +63,3 @@ const restoreFocus = (node: HTMLElement) =>
 
 /** Restores the grid's tab stop if a render removes its focused cell. VirtualList may already have moved focus. */
 export const RestoreCollectionFocus = /* @__PURE__ */ Mount.makeStream("Collection.RestoreFocus", {}, restoreFocus)
-
-/**
- * The page's main list takes the list keys while nothing has focus: on a fresh page, j, k, ↓ or ↑
- * move focus into the grid at its current cell, as if it had been tabbed to.
- */
-const pageKeys = (node: HTMLElement, find: (node: HTMLElement) => HTMLElement | undefined) =>
-	Stream.callback<never>(() =>
-		Effect.acquireRelease(
-			Effect.sync(() => {
-				const doc = node.ownerDocument
-				const keydown = (event: KeyboardEvent) => {
-					if (doc.activeElement !== doc.body || event.repeat || event.isComposing) return
-					if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
-					if (!["j", "k", "ArrowDown", "ArrowUp"].includes(event.key)) return
-					const target = find(node)
-					if (target === undefined) return
-					event.preventDefault()
-					target.focus()
-				}
-				doc.addEventListener("keydown", keydown)
-				return () => doc.removeEventListener("keydown", keydown)
-			}),
-			(cleanup) => Effect.sync(cleanup),
-		),
-	)
-
-/**
- * The list keys for a page whose main list keeps one tab stop of its own (a roving
- * `tabindex="0"`, as the inbox's rows do): j, k, ↓ or ↑ on a fresh page move focus to it.
- */
-export const ListPageKeys = /* @__PURE__ */ Mount.makeStream("Collection.ListPageKeys", {}, (node: HTMLElement) =>
-	pageKeys(node, (list) => list.querySelector<HTMLElement>('[tabindex="0"]') ?? undefined),
-)
