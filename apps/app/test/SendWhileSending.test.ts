@@ -109,7 +109,12 @@ const heldSend = () => {
  */
 const answered = Effect.repeat(
 	Effect.andThen(
-		Effect.promise(() => new Promise((done) => setTimeout(done, 0))),
+		Effect.promise(
+			() =>
+				new Promise<void>((done) => {
+					setTimeout(done, 0)
+				}),
+		),
 		TestHost.settle,
 	),
 	{ times: 9 },
@@ -123,8 +128,8 @@ const boxNamed = (box: string) =>
 	Locator.inside(
 		main,
 		Locator.make(`the box "${box}"`, (at) => [
-			...HtmlLocator.queryAllByRole(at, "combobox", { name: box }),
-			...HtmlLocator.queryAllByRole(at, "textbox", { name: box }),
+			...Locator.all(at, HtmlLocator.role("combobox", { name: box })),
+			...Locator.all(at, HtmlLocator.role("textbox", { name: box })),
 		]),
 	)
 
@@ -140,10 +145,11 @@ const onItsWay = Locator.inside(main, Locator.text("Sending…"))
 
 const sendButton = Locator.inside(main, HtmlLocator.role("button", { name: "Send" }))
 
-type Page = HtmlPlay.HtmlPlay<unknown, unknown, unknown, unknown>
-
 /** Sends the first message from the box with Send, and leaves the answer held. */
-const sendFirst = (page: Page, box: string) =>
+const sendFirst = <Model, Msg, Events, Props>(
+	page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
+	box: string,
+) =>
 	Effect.gen(function* () {
 		yield* page.focus(boxNamed(box))
 		yield* page.type(boxNamed(box), FIRST)
@@ -152,20 +158,25 @@ const sendFirst = (page: Page, box: string) =>
 	})
 
 /** Writes the next message while the first is on its way. */
-const writeSecond = (page: Page, box: string) =>
-	Effect.andThen(page.type(boxNamed(box), SECOND), TestHost.settle)
+const writeSecond = <Model, Msg, Events, Props>(
+	page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
+	box: string,
+) => Effect.andThen(page.type(boxNamed(box), SECOND), TestHost.settle)
+
+/** The whole app's page, as `opened` gives it. */
+type Page = Effect.Success<typeof opened>
 
 /** The page as a test opens it: at `at`, over `board`, its sends held by `send`. */
-const run = (
+const run = <E>(
 	at: string,
 	board: Board,
 	send: ReturnType<typeof heldSend>,
 	heard: Array<string>,
-	body: (page: Page) => Effect.Effect<void, unknown, Router.Router | TestHost.TestHost>,
+	body: (page: Page) => Effect.Effect<void, E, Router.Router | TestHost.TestHost>,
 ) =>
 	Effect.gen(function* () {
 		const page = yield* opened
-		yield* body(page as Page)
+		yield* body(page)
 		const { log } = yield* TestHost.TestHost
 		assert.strictEqual(failuresIn(log.entries()), "", `${at}: something failed`)
 	}).pipe(

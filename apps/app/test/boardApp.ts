@@ -4,21 +4,20 @@ import { MachineHarness } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
 import type { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { FetchHttpClient, Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
 import type { MessageLog } from "effect/ui"
 import { Router } from "effect/ui"
-import { HtmlLocator, HtmlPlay, TestHtmlHost } from "effect/ui/html/testing"
-import { TestHost } from "effect/ui/testing"
+import { HtmlLocator, TestHtmlHost } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { vi } from "vitest"
 import { memory } from "../../../packages/board/test/sqlite.ts"
-import { app } from "../src/app.ts"
 import { KiraClient } from "../src/kira/Client.ts"
 import { AppRoute } from "../src/routes.ts"
 import { servicesOver } from "../src/services.ts"
-import { closed } from "../src/ui/uicontext/components/app/closed.ts"
 import { BackOr, FollowLink } from "../src/ui/uicontext/components/app/FollowLink.ts"
+import { wholeApp } from "./wholeApp.ts"
 import { BEA } from "./world.ts"
 
 // The whole app as the browser gets it, over a board in memory: the shell, the pages, and the
@@ -32,10 +31,12 @@ export const DIRECT = `channel_${"d".repeat(32)}`
 export const BOT = `agent_${"b".repeat(32)}`
 export const CHAT = `chat_${"c".repeat(32)}`
 
+/** Bea, at `at`. */
+const bea = (at: number) => person(BEA, at)
+
 /** A board with one of each record a page shows, made by Bea. */
 export const seeded = () => {
 	const board = makeBoard(memory())
-	const bea = (at: number) => person(BEA, at)
 	board.people.join(BEA, "Bea", bea(1))
 	board.people.invite(SAM, bea(2))
 	board.people.join(SAM, "Sam", person(SAM, 3))
@@ -108,12 +109,32 @@ export const clientOver = (board: Board, held: Held | null = null) =>
  * What the server answers besides the board's calls, as one with an agents' host set up: a model
  * to run, no environments or vaults, no door.
  */
-const SERVER: Readonly<Record<string, unknown>> = {
+const SERVER = {
 	"/api/code/models": { models: ["model-one"] },
 	"/api/code/environments": { environments: [] },
 	"/api/code/vaults": { vaults: [] },
 	"/api/door": { url: null },
 }
+
+/** An address is one the server answers above. */
+const isServerPath = (path: string): path is keyof typeof SERVER => Object.hasOwn(SERVER, path)
+
+/** An import's start, as the page asks for it. */
+const ImportAsked = Schema.Struct({
+	id: Schema.String,
+	source: Schema.String,
+	key: Schema.optional(Schema.String),
+	target: Schema.optional(Schema.String),
+})
+
+/** Words to a bot's chat or a coding session, as the page sends them. */
+const WordsAsked = Schema.Struct({ text: Schema.String })
+
+/** A request's JSON body, as the schema reads it. */
+const bodyOf = async <S extends Schema.Top & { readonly DecodingServices: never }>(
+	schema: S,
+	body: BodyInit | null | undefined,
+): Promise<S["Type"]> => Schema.decodeUnknownSync(schema)(await new Response(body).json())
 
 /** Where a person's words go to a bot's chat or a coding session: to the host, through the server. */
 const TO_THE_HOST = /^\/api\/(bots\/chats|code\/sessions)\/[^/]+\/messages$/u
@@ -128,7 +149,10 @@ const TO_THE_HOST = /^\/api\/(bots\/chats|code\/sessions)\/[^/]+\/messages$/u
 export const serverOver =
 	(board: Board, held: Held | null = null, heard: Array<string> = []): typeof globalThis.fetch =>
 	async (input, init) => {
-		const url = new URL(input instanceof Request ? input.url : String(input), "http://localhost/")
+		const url = new URL(
+			typeof input === "string" ? input : "url" in input ? input.url : input.href,
+			"http://localhost/",
+		)
 		const file = /^\/api\/files\/([^/]+)$/u.exec(url.pathname)
 		if (file !== null && init?.method === "PUT") {
 			const id = file[1] ?? ""
@@ -143,17 +167,17 @@ export const serverOver =
 					digest: asked.get("digest") ?? "",
 				},
 				`files/${id}`,
-				person(BEA, Date.now()),
+				bea(Date.now()),
 			)
 			return Response.json(board.files.get(id), { status: 201 })
 		}
 		if (url.pathname === "/api/imports/start" && init?.method === "POST") {
-			const { id, source, key, target } = await new Response(init.body).json()
-			board.imports.start(id, source, person(BEA, Date.now()), key, target)
+			const { id, source, key, target } = await bodyOf(ImportAsked, init.body)
+			board.imports.start(id, source, bea(Date.now()), key, target)
 			return Response.json(board.imports.get(id))
 		}
 		if (TO_THE_HOST.test(url.pathname) && init?.method === "POST") {
-			const { text } = await new Response(init.body).json()
+			const { text } = await bodyOf(WordsAsked, init.body)
 			heard.push(text)
 			// refused: its reason, as the server answers a refusal
 			const why =
@@ -167,8 +191,9 @@ export const serverOver =
 						)
 			return why === null ? Response.json({}) : Response.json({ error: why }, { status: 409 })
 		}
-		const body = SERVER[url.pathname]
-		return body === undefined ? new Response(null, { status: 404 }) : Response.json(body)
+		return isServerPath(url.pathname)
+			? Response.json(SERVER[url.pathname])
+			: new Response(null, { status: 404 })
 	}
 
 /** The app's services as `entry.ts` gives them, over the board; the router and host a test's. */
@@ -197,12 +222,7 @@ export const appLayer = (
 	)
 
 /** The whole app at the route its layer opens, settled. */
-export const opened = Effect.gen(function* () {
-	const props = yield* Router.props(AppRoute)
-	const page = yield* closed(HtmlPlay.make(app.App, props))
-	yield* TestHost.settle
-	return page
-})
+export const opened = Effect.tap(wholeApp, () => TestHost.settle)
 
 /**
  * What failed while the app ran, as its log says: a component, or a layer one was given. A
@@ -215,10 +235,10 @@ export const main = HtmlLocator.role("main")
 
 /** The dialogs, menus, pickers and lists of choices drawn on the page. */
 export const overlays = (root: TestHost.TestElement) => [
-	...HtmlLocator.queryAllByRole(root, "dialog"),
-	...HtmlLocator.queryAllByRole(root, "alertdialog"),
-	...HtmlLocator.queryAllByRole(root, "menu"),
-	...HtmlLocator.queryAllByRole(root, "listbox"),
+	...Locator.all(root, HtmlLocator.role("dialog")),
+	...Locator.all(root, HtmlLocator.role("alertdialog")),
+	...Locator.all(root, HtmlLocator.role("menu")),
+	...Locator.all(root, HtmlLocator.role("listbox")),
 ]
 
 /** Where the focus is, in words: its tag, role and name. */
