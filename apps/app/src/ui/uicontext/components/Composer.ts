@@ -407,16 +407,30 @@ type ComposerModel = typeof ComposerModel.Type
 
 const Draft = Html.ref("Composer.draft", "textarea")
 /** Takes focus when the composer mounts asking for it, and again each time it is asked anew, as a Reply opens it. */
-const FocusDraft = Mount.make("Composer.FocusDraft", { args: { focus: Schema.Boolean } }, (node: HTMLTextAreaElement, args, changes) => {
-	let asked = args.focus
-	if (asked) node.focus({ preventScroll: true })
-	return Stream.runForEach(changes, ({ focus }) =>
-		Effect.sync(() => {
-			if (focus && !asked) node.focus({ preventScroll: true })
-			asked = focus
-		}),
-	).pipe(Effect.as(Component.noop))
-})
+// `reveal`, when given, asks for the cursor again each time it changes, with the field scrolled into
+// view: what a comment will be about was just chosen somewhere else on the page.
+export const FocusDraft = Mount.make(
+	"Composer.FocusDraft",
+	{ args: { focus: Schema.Boolean, reveal: Schema.optional(Schema.String) } },
+	(node: HTMLTextAreaElement, args, changes) => {
+		let asked = args.focus
+		let revealed = args.reveal
+		const reveal = () => {
+			node.focus({ preventScroll: true })
+			node.scrollIntoView({ block: "nearest" })
+		}
+		if (revealed !== undefined) reveal()
+		else if (asked) node.focus({ preventScroll: true })
+		return Stream.runForEach(changes, ({ focus, reveal: next }) =>
+			Effect.sync(() => {
+				if (next !== undefined && next !== revealed) reveal()
+				else if (focus && !asked) node.focus({ preventScroll: true })
+				asked = focus
+				revealed = next
+			}),
+		).pipe(Effect.as(Component.noop))
+	},
+)
 
 /** Anchors the typeahead to the field through the CSSOM (anchor names are per instance). */
 const AnchorTo = Mount.makeStream("Composer.AnchorTo", { args: { anchor: Schema.String } }, (node: HTMLElement, args) =>
@@ -658,6 +672,8 @@ export const Composer = Html.component({
 		agentId: Schema.optional(Schema.String),
 		/** puts the cursor in the field when it appears: a screen whose only job is to write */
 		autoFocus: Schema.optional(Schema.Boolean),
+		/** puts the cursor in the field, scrolled into view, each time this changes: the words a comment is about */
+		reveal: Schema.optional(Schema.String),
 		/** the field's accessible name: "Message the agent" */
 		label: Schema.String,
 		/** hint text in the empty field; "Write a message…" when left out */
@@ -966,7 +982,7 @@ export const Composer = Html.component({
 					),
 					h.textarea.key("draft")
 						.ref(Draft)
-						.onMount(FocusDraft({ focus: h.props.autoFocus === true }))
+						.onMount(FocusDraft({ focus: h.props.autoFocus === true, ...(h.props.reveal === undefined ? {} : { reveal: h.props.reveal }) }))
 						.attrs({
 							// typed text runs the way its language does, whatever the page's direction
 							dir: "auto",
