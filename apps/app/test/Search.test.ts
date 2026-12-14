@@ -49,6 +49,8 @@ const ThePalette = Html.component({
 		}),
 })
 
+const option = (title: string) => HtmlLocator.role("option", { name: new RegExp(title) })
+
 describe("search", () => {
 	it("finds a doc and a design file of one title, and says which is the design", async () => {
 		const { layer } = world((board) => {
@@ -135,7 +137,6 @@ describe("search", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(ThePalette, {})
 			const box = HtmlLocator.role("searchbox", { name: "Search" })
-			const option = (title: string) => HtmlLocator.role("option", { name: new RegExp(title) })
 			yield* page.press("k", { meta: true })
 			yield* page.type(box, "login")
 			yield* TestClock.adjust("200 millis")
