@@ -26,6 +26,7 @@ import {
 } from "./Kira.ts"
 import type { Person } from "./Issue.ts"
 import { NotLoaded } from "./NotLoaded.ts"
+import { text } from "./text.stylex.ts"
 import { excerpt } from "./Search.ts"
 import type { Failure } from "./kira/Client.ts"
 import {
@@ -53,7 +54,7 @@ import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { channelMark, mutedMark } from "./ChannelMark.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Chat's sidebar: the channels by name, each with how much is new to the reader, a field to make
 // one; the reader's direct conversations, named by who else is in them, and a field to start one;
@@ -99,7 +100,25 @@ const styles = stylex.create({
 	choice: { marginBlockStart: space.xs, fontSize: font.sm, color: color.muted },
 	// a dim line under New message's button
 	aside: { margin: 0, marginBlockStart: space.xs, fontSize: font.sm, color: color.muted },
-	search: { paddingInline: space.sm, paddingBlockEnd: space.xs },
+	search: { paddingBlockEnd: space.xs },
+	// the search field as a row among the sidebar's rows: no ring at rest, a row's hover, the focus
+	// ring with the caret
+	searchField: {
+		blockSize: density.navRow,
+		minBlockSize: density.navRow,
+		paddingInline: 8,
+		borderRadius: 6,
+		fontSize: text.base,
+		borderColor: {
+			default: "transparent",
+			":focus-visible": color.focusRing,
+		},
+		backgroundColor: {
+			default: "transparent",
+			":hover": color.hover,
+			":focus-visible": "transparent",
+		},
+	},
 	note: {
 		margin: 0,
 		paddingInline: space.md,
@@ -634,7 +653,7 @@ export const ChatSidebar = Html.component({
 				(thread) => thread.unread > 0 && !thread.muted,
 			).length
 			const finding = model.query.trim() !== ""
-			const field = Input(h)
+			const field = Input(h, { style: styles.searchField })
 				.ref(SearchField)
 				.attrs({
 					type: "search",
