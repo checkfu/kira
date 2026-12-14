@@ -699,13 +699,15 @@ const IssuesPageShown = Html.component({
 							removed: (field) => IssuesPageMessage.RemovedFilter({ field }),
 						},
 					}),
+					// on the board the columns are the groups: Display offers the order alone
 					h.props.list !== "triage" &&
-						!onBoard(h.props.list, h.props.layout) &&
 						DisplayMenu(
 							h,
 							{ grouping: model.grouping, ordering: model.ordering },
 							{
-								grouping: (value) => IssuesPageMessage.ChoseGrouping({ value }),
+								...(onBoard(h.props.list, h.props.layout)
+									? {}
+									: { grouping: (value: string) => IssuesPageMessage.ChoseGrouping({ value }) }),
 								ordering: (value) => IssuesPageMessage.ChoseOrdering({ value }),
 							},
 						),
@@ -730,6 +732,8 @@ const IssuesPageShown = Html.component({
 					: IssueBoard(h, {
 							props: {
 								filter: boardFilter,
+								// each column in the order Display picked: a column is one status
+								order: readOf(null, model.ordering).order,
 								statuses: BOARD_COLUMNS.filter(
 									(status) =>
 										(statusesOf(model.tab)?.includes(status) ?? true) &&

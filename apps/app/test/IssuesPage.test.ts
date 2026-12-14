@@ -49,6 +49,33 @@ const AllIssues = Html.component({
 		}),
 })
 
+/** The issues as a board: a column per status. */
+const IssuesBoard = Html.component({
+	name: "IssuesBoard",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								IssuesPage(h, {
+									key: "page",
+									props: { project: null, list: "all", layout: "board" },
+								}),
+						}),
+				}),
+		}),
+})
+
 /** The list opened from an address that filters it: `/?status=todo,flying&priority=urgent,soonish`. */
 const TodoIssues = Html.component({
 	name: "TodoIssues",
@@ -342,6 +369,40 @@ describe("the issue list's status groups", () => {
 					["Backlog", "In Progress", "In Review", "Done"],
 				)
 			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+/** The cards' titles, in the order the page shows them. */
+const titlesShown = Locator.make("the titles shown", (root) =>
+	Locator.elements(root).filter(
+		(node) =>
+			node.tag !== undefined &&
+			/^Filed (first|second)$/u.test(Locator.textOf(node)) &&
+			!(node.children ?? []).some(
+				(child) => child.tag !== undefined && Locator.textOf(child) === Locator.textOf(node),
+			),
+	),
+)
+
+describe("the issue board's Display", () => {
+	// SEEN: the board dropped the Display button; its columns are the groups, so it offers the order
+	it("offers the order alone, and each column reads in the order picked", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "a", title: "Filed first" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "b", title: "Filed second" }, person(BEA, 2), "k2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(IssuesBoard, {})
+			yield* page.expect(Locator.text("Filed first")).toExist()
+			const shown = () => page.root.all(titlesShown).map((node) => Locator.textOf(node))
+			// the board's own order: by priority, the newest first
+			assert.deepStrictEqual(shown(), ["Filed second", "Filed first"])
+			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* page.expect(HtmlLocator.role("menuitemradio", { name: "No grouping" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Oldest" }))
+			yield* TestHost.settle
+			assert.deepStrictEqual(shown(), ["Filed first", "Filed second"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
