@@ -754,6 +754,7 @@ export const handlers = (
 					queueMatching: board.automations.queueMatching(id, automation.latest, actor.at),
 					offWhy: board.automations.offWhy(id),
 					remadeAt: board.automations.remadeAt(id),
+					runsAs: board.automations.runsAs(automation),
 				}
 			}),
 		AutomationCreate: ({ automation, key }, { headers }) =>

@@ -6,7 +6,7 @@ import { shownOf } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import type { BotTask } from "./BotTasks.ts"
-import { personOnly } from "./People.ts"
+import { emailOf, personOnly } from "./People.ts"
 import { NO_HOST, pushesTo, secretsFrom, SENT_TO_HOST } from "./CodeSessions.ts"
 import { vaultsOf } from "./Projects.ts"
 import { isRefused, RefusalTag, REFUSALS, refusal } from "./Refused.ts"
@@ -801,6 +801,15 @@ export const makeDoor = (board: Board, hosted = false) => {
 					held.command === "CodeSay"
 						? `Only ${whose} can answer this: it speaks in their coding session.`
 						: `Only ${whose} can answer this: it starts a coding session for them.`,
+				)
+			}
+			if (held.command === STEP_HELD && emailOf(actor.by) !== emailOf(approval.for)) {
+				// the run acts and spends as the person its automation runs as: the yes is theirs
+				const whose =
+					board.people.list().find((each) => each.email === approval.for)?.name || approval.for
+				throw refusal(
+					"NotYours",
+					`This automation runs as ${whose}: only ${whose} can answer for its run. Duplicate it to make your own.`,
 				)
 			}
 			if (held.command === STEP_HELD) {

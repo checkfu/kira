@@ -8,6 +8,7 @@ import {
 	Bots,
 	EditAutomation,
 	failureText,
+	GetMe,
 	nameOf,
 	MakeAutomationHook,
 	People,
@@ -612,6 +613,8 @@ export const AutomationPage = Html.component({
 		// where a webhook is delivered: the public door, since sign-in stands in front of the app
 		door: { query: GetDoor, args: () => ({}) },
 		detail: { query: AutomationOf, args: ({ props }) => ({ id: props.id }) },
+		// who reads it: only the person it runs as makes it act or changes it
+		me: { query: GetMe, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		hosted: { query: HostedBots, args: () => ({}) },
@@ -967,6 +970,10 @@ export const AutomationPage = Html.component({
 		}
 		const { automation, versions, outward, policies, runs, queueMatching: matching } = detail
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
+		// it acts and spends as one person, the one "Runs as" names: only they turn it on or off, run
+		// it or change it, as the board refuses everyone else. Anyone else reads it, and duplicates it
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email.toLowerCase()
+		const mine = detail.runsAs !== null && me === detail.runsAs.toLowerCase()
 		const labels = Option.getOrElse(AsyncResult.value(h.queries.labels), () => [])
 		const labelName = (id: string) => labels.find((label) => label.id === id)?.name ?? id
 		const now = nowOf(h)
@@ -994,17 +1001,20 @@ export const AutomationPage = Html.component({
 				: null
 		// the version shown may be turned on: none of its problems, and not on already
 		const turnable =
+			mine &&
 			latest !== undefined &&
 			latest.problems.length === 0 &&
 			!automation.archived &&
 			!(automation.on && automation.live === latest.number)
 		// a version with no problems may be tested up to a step, and a test that meets a bot spends
-		const testable = latest !== undefined && latest.problems.length === 0 && !automation.archived
+		const testable =
+			mine && latest !== undefined && latest.problems.length === 0 && !automation.archived
 		const spends =
 			latest !== undefined &&
 			Object.values(latest.definition.steps).some((step) => step.kind === "agent")
 		// a draft may be tried before it is turned on: one that is not live, with no problems
 		const draft =
+			mine &&
 			latest !== undefined &&
 			latest.problems.length === 0 &&
 			latest.number !== automation.live &&
@@ -1032,7 +1042,7 @@ export const AutomationPage = Html.component({
 							disabled: busy,
 						},
 					]),
-			...(automation.on
+			...(mine && automation.on
 				? [
 						{
 							_tag: "Item" as const,
@@ -1043,14 +1053,14 @@ export const AutomationPage = Html.component({
 						},
 					]
 				: []),
-			...(written._tag === "Closed" && latest !== undefined
+			...(mine && written._tag === "Closed" && latest !== undefined
 				? [{ _tag: "Item" as const, value: "edit", label: "Edit as a new draft" }]
 				: []),
 			// a new one begun from its newest draft, unsaved until its person saves it
 			...(latest === undefined
 				? []
 				: [{ _tag: "Item" as const, value: "duplicate", label: "Duplicate" }]),
-			...(automation.archived
+			...(!mine || automation.archived
 				? []
 				: [
 						{ _tag: "Separator" as const },
@@ -1118,7 +1128,10 @@ export const AutomationPage = Html.component({
 		const facts: ReadonlyArray<Fact> = [
 			...(automation.archived
 				? [{ label: "State", words: "Archived", icon: "archive" as const }]
-				: []),
+				: mine
+					? []
+					: // where it stands, said: only the person it runs as changes it
+						[{ label: "State", words: standingWords(automation), icon: "check" as const }]),
 			...(latest === undefined
 				? []
 				: [
@@ -1157,17 +1170,19 @@ export const AutomationPage = Html.component({
 					]),
 		]
 		// the one thing a person most likely wants here: run it when it is on, else turn it on
-		const primary = automation.on
-			? Button(h, { size: "sm" })
-					.attrs({ disabled: busy ? "" : undefined })
-					.on("click", AutomationPageMessage.ClickedRun())
-					.children("Run now")
-			: turnOn === undefined
-				? null
-				: Button(h, { size: "sm" })
+		const primary = !mine
+			? null
+			: automation.on
+				? Button(h, { size: "sm" })
 						.attrs({ disabled: busy ? "" : undefined })
-						.on("click", AutomationPageMessage.ClickedTurnOn({ backlog: null }))
-						.children(`Turn on version ${turnOn.number}`)
+						.on("click", AutomationPageMessage.ClickedRun())
+						.children("Run now")
+				: turnOn === undefined
+					? null
+					: Button(h, { size: "sm" })
+							.attrs({ disabled: busy ? "" : undefined })
+							.on("click", AutomationPageMessage.ClickedTurnOn({ backlog: null }))
+							.children(`Turn on version ${turnOn.number}`)
 		return Page(
 			h,
 			{
@@ -1197,21 +1212,32 @@ export const AutomationPage = Html.component({
 				id: automation.id,
 				kind: "issue",
 				head: [
+					// archived: put back from here by the person it runs as; to anyone else, said
 					automation.archived &&
-						InlineNotice(h, {
-							text: ARCHIVED_SAYS,
-							action: Button(h, { size: "sm", emphasis: "outline" })
-								.attrs({ disabled: busy ? "" : undefined })
-								.on("click", AutomationPageMessage.ClickedRestore())
-								.children("Restore"),
-						}),
-					h.textarea
-						.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
-						.value(model.title ?? automation.title)
-						.ref(TitleField)
-						.on("input", ({ value }) => AutomationPageMessage.TypedTitle({ title: value }))
-						.on("change", ({ value }) => AutomationPageMessage.ChangedTitle({ title: value }))
-						.on("keydown", titleKey, { preventDefault: true }),
+						(mine
+							? InlineNotice(h, {
+									text: ARCHIVED_SAYS,
+									action: Button(h, { size: "sm", emphasis: "outline" })
+										.attrs({ disabled: busy ? "" : undefined })
+										.on("click", AutomationPageMessage.ClickedRestore())
+										.children("Restore"),
+								})
+							: InlineNotice(h, { text: ARCHIVED_SAYS })),
+					mine
+						? h.textarea
+								.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
+								.value(model.title ?? automation.title)
+								.ref(TitleField)
+								.on("input", ({ value }) => AutomationPageMessage.TypedTitle({ title: value }))
+								.on("change", ({ value }) => AutomationPageMessage.ChangedTitle({ title: value }))
+								.on("keydown", titleKey, { preventDefault: true })
+						: h.h1.attrs(sx(record.field, record.title)).children(automation.title),
+					// whose it is to change, said once, quietly: the copy is theirs
+					!mine &&
+						detail.runsAs !== null &&
+						h.p
+							.attrs(sx(styles.note))
+							.children(`Runs as ${nameOf(actors, detail.runsAs)}. Duplicate it to make your own.`),
 					automation.description !== "" &&
 						h.p.attrs(sx(styles.note)).children(automation.description),
 				],
@@ -1233,7 +1259,7 @@ export const AutomationPage = Html.component({
 					model.asked._tag === "Said" &&
 						stillTrue(model.about, runs) &&
 						InlineNotice(h, { tone: "info", text: model.asked.text }),
-					written._tag === "Building"
+					mine && written._tag === "Building"
 						? h.section
 								.attrs({ "aria-labelledby": "automation-builder", ...sx(styles.section) })
 								.children(
@@ -1261,7 +1287,7 @@ export const AutomationPage = Html.component({
 											.children("Cancel"),
 									),
 								)
-						: written._tag === "Writing"
+						: mine && written._tag === "Writing"
 							? h.section.attrs(sx(styles.section)).children(
 									h.label
 										.attrs({ for: "automation-definition", ...sx(quietList.heading) })
@@ -1292,18 +1318,25 @@ export const AutomationPage = Html.component({
 							: latest === undefined
 								? [
 										// with no version yet, a bot drafting it from plain words is a first way in
-										PlainWordsDraft(h, {
-											key: "plain-words",
-											props: { id: automation.id, title: automation.title, was: 0 },
-										}),
-										EmptyState(h, {
-											title: "No draft yet",
-											hint: "A bot can save one, or write one here. Nothing runs until a person turns a version on.",
-											density: "comfortable",
-											actions: Button(h, { size: "sm" })
-												.on("click", opened)
-												.children("Write a draft"),
-										}),
+										mine &&
+											PlainWordsDraft(h, {
+												key: "plain-words",
+												props: { id: automation.id, title: automation.title, was: 0 },
+											}),
+										mine
+											? EmptyState(h, {
+													title: "No draft yet",
+													hint: "A bot can save one, or write one here. Nothing runs until a person turns a version on.",
+													density: "comfortable",
+													actions: Button(h, { size: "sm" })
+														.on("click", opened)
+														.children("Write a draft"),
+												})
+											: EmptyState(h, {
+													title: "No draft yet",
+													hint: "Nothing runs until the person it runs as saves a draft and turns it on.",
+													density: "comfortable",
+												}),
 									]
 								: [
 										latest.outside &&
@@ -1447,10 +1480,11 @@ export const AutomationPage = Html.component({
 													),
 											),
 										// another way to write the next version, after the one there is
-										PlainWordsDraft(h, {
-											key: "plain-words",
-											props: { id: automation.id, title: automation.title, was: latest.number },
-										}),
+										mine &&
+											PlainWordsDraft(h, {
+												key: "plain-words",
+												props: { id: automation.id, title: automation.title, was: latest.number },
+											}),
 										live?.definition.trigger.kind === "webhook" &&
 											h.section.attrs(sx(styles.section)).children(
 												h.h2.attrs(sx(quietList.heading)).children("Webhook"),
@@ -1470,12 +1504,13 @@ export const AutomationPage = Html.component({
 																	"Copy it now: Kira keeps only a digest, and won't show it again.",
 																),
 														),
-												h.div.attrs(sx(styles.actions)).children(
-													Button(h, { size: "sm", emphasis: "ghost" })
-														.attrs({ disabled: busy ? "" : undefined })
-														.on("click", AutomationPageMessage.ClickedMakeHook())
-														.children("Make a new address"),
-												),
+												mine &&
+													h.div.attrs(sx(styles.actions)).children(
+														Button(h, { size: "sm", emphasis: "ghost" })
+															.attrs({ disabled: busy ? "" : undefined })
+															.on("click", AutomationPageMessage.ClickedMakeHook())
+															.children("Make a new address"),
+													),
 											),
 										runs.length > 0 &&
 											h.section.attrs(sx(styles.section)).children(
@@ -1507,7 +1542,8 @@ export const AutomationPage = Html.component({
 																	h.span
 																		.attrs(sx(quietList.state))
 																		.children(ago(run.createdAt, now)),
-																	run.endedHow === "failed" &&
+																	mine &&
+																		run.endedHow === "failed" &&
 																		Button(h, { size: "sm", emphasis: "ghost" })
 																			.attrs({
 																				disabled: busy ? "" : undefined,
@@ -1518,7 +1554,8 @@ export const AutomationPage = Html.component({
 																				AutomationPageMessage.ClickedRetry({ run: run.id }),
 																			)
 																			.children("Retry"),
-																	run.state !== "ended" &&
+																	mine &&
+																		run.state !== "ended" &&
 																		Button(h, { size: "sm", emphasis: "ghost" })
 																			.attrs({
 																				disabled: busy ? "" : undefined,
@@ -1612,7 +1649,7 @@ export const AutomationPage = Html.component({
 				// what it is, as an issue's properties are: where it stands acts, the rest is read
 				side: [
 					PropertyPickers(h, {
-						rows: automation.archived ? [] : [stateRow],
+						rows: automation.archived || !mine ? [] : [stateRow],
 						state: model.picker,
 						messages: {
 							opened: () => AutomationPageMessage.OpenedState(),
