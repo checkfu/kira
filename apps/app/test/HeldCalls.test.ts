@@ -60,7 +60,7 @@ describe("a call Kira held for approval", () => {
 			calls.map((call) => [call.id, call.status]),
 			[
 				["c_ran", "succeeded"],
-				["c_held", "waiting"],
+				["c_held", "held"],
 				["c_failed", "failed"],
 			],
 		)
@@ -70,6 +70,22 @@ describe("a call Kira held for approval", () => {
 				Effect.map(HtmlScene.make(ToolCallGroup, { id: "turn", calls }), (s) => {
 					const header = HtmlLocator.role("button", { expanded: false })
 					s.expect(header).toHaveText("Searched once, called 1 tool, 1 waits for approval1 failed")
+				}),
+			),
+		)
+	})
+
+	it("gives way to the session's own ask: while it asks, the header says what it wants", () => {
+		const calls = [
+			{ id: "held", kind: "other" as const, target: "KIR-1", status: "held" as const },
+			{ id: "asks", kind: "create" as const, target: "notes.txt", status: "waiting" as const },
+		]
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(ToolCallGroup, { id: "turn", calls }), (s) => {
+					s.expect(HtmlLocator.role("button", { expanded: false })).toHaveText(
+						"Wants to create notes.txt",
+					)
 				}),
 			),
 		)

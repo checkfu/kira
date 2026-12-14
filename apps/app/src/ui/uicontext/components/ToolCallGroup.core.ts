@@ -71,9 +71,9 @@ export const ran = (status: RunStatus) => status === "running" || status === "su
 
 /**
  * "Read 4 files, edited 2 files, ran 3 commands": the calls that ran in one sentence, by kind; in the
- * reader's language when given `h`. Calls a person refused, ones that wait for approval, and ones
+ * reader's language when given `h`. Calls a person refused, ones Kira held for approval, and ones
  * asked about that never ran, are said as that, after: "denied 1 tool call", "1 waits for approval",
- * "asked about 1 tool call". One that waits has not failed and has not run.
+ * "asked about 1 tool call". One that is held has not failed and has not run.
  */
 export const toolCallSummary = (calls: ReadonlyArray<ToolCall>, locale?: string, from: object = {}) => {
 	const did = order.flatMap((kind) => {
@@ -87,12 +87,12 @@ export const toolCallSummary = (calls: ReadonlyArray<ToolCall>, locale?: string,
 		return [t(from, key, { count: countLabel(from, n, noun, locale) })]
 	})
 	const refused = calls.filter((c) => c.status === "refused").length
-	const waits = calls.filter((c) => c.status === "waiting").length
-	const unasked = calls.filter((c) => c.status === "skipped").length
+	const held = calls.filter((c) => c.status === "held").length
+	const unasked = calls.filter((c) => c.status === "skipped" || c.status === "waiting").length
 	const parts = [
 		...did,
 		...(refused === 0 ? [] : [t(from, "toolCallGroup.deniedCount", { count: countLabel(from, refused, "toolCall", locale) })]),
-		...(waits === 0 ? [] : [waits === 1 ? t(from, "toolCallGroup.waitsOne") : t(from, "toolCallGroup.waitsMany", { formatNumber: formatNumber(waits, locale) })]),
+		...(held === 0 ? [] : [held === 1 ? t(from, "toolCallGroup.waitsOne") : t(from, "toolCallGroup.waitsMany", { formatNumber: formatNumber(held, locale) })]),
 		...(unasked === 0 ? [] : [t(from, "toolCallGroup.askedCount", { count: countLabel(from, unasked, "toolCall", locale) })]),
 	]
 	return parts.map((p, i) => (i === 0 ? p : p.charAt(0).toLowerCase() + p.slice(1))).join(", ")
@@ -105,6 +105,7 @@ export const toolCallSummary = (calls: ReadonlyArray<ToolCall>, locale?: string,
 export const callWords = (call: ToolCall) => {
 	switch (call.status) {
 		case "waiting":
+		case "held":
 			return `Wants to ${verbs[call.kind]}`
 		case "refused":
 			return `Denied: ${verbs[call.kind]}`
