@@ -1042,6 +1042,30 @@ const domPointIn = (container: HTMLElement, offset: number): readonly [Node, num
 
 const isMac = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/u.test(navigator.platform)
 
+type HeldKey = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "shiftKey">
+
+/**
+ * Whether a key is the page's and the browser's, not the place in the editor it was pressed in: a
+ * function key (F5 reloads, F6 moves between regions), or a key held with Ctrl or Cmd (search,
+ * reload, find, the frame's keys) other than the Mod keys that place uses itself (`own`).
+ */
+export const goesToPage = (event: HeldKey, mod: boolean, own: ReadonlySet<string>): boolean =>
+	/^F\d{1,2}$/u.test(event.key) || ((event.ctrlKey || event.metaKey) && !(mod && own.has(event.key.toLowerCase())))
+
+/** The Mod keys used after a second Escape (nothing chosen, no caret): Mod+A chooses every block. A plain key does nothing there. */
+export const RESTING_KEYS: ReadonlySet<string> = new Set(["a"])
+
+/** The Mod keys a table cell uses (`cellKey`): undo, redo (Mod+Shift+Z, and Mod+Y), and the cell's menu. */
+export const CELL_KEYS: ReadonlySet<string> = new Set(["z", "y", "/"])
+
+/**
+ * Whether a table's event stops at the editor, so the page's own handlers leave a table to its
+ * listener. A key the page should have goes on (`goesToPage`), and the text's own key handlers
+ * pass over it instead; a plain key typed in a cell still stops. Focus moving in and out is everyone's.
+ */
+export const stopsAtTable = (type: string, key: HeldKey | null, mod: boolean): boolean =>
+	type === "keydown" ? key === null || !goesToPage(key, mod, CELL_KEYS) : type !== "focusin" && type !== "focusout"
+
 const unsent = new WeakMap<Element, () => ReadonlyArray<Block> | null>()
 
 /**
@@ -2554,15 +2578,16 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				return
 		}
 	}
+	/** Whether an event is a table's: one the listener below gives the table, and the text's handlers leave alone. */
+	const inTable = (event: Event) => (event.target as Element | null)?.closest?.("[data-table]") != null
 	for (const type of ["beforeinput", "input", "keydown", "keyup", "paste", "copy", "cut", "drop", "dragstart", "compositionstart", "compositionend", "mousedown", "click", "focusin", "focusout"]) {
 		on(
 			root,
 			type,
 			(event) => {
-				const target = event.target as Element | null
-				if (target?.closest?.("[data-table]") == null) return
-				// the page's own handlers leave a table to this one
-				if (type !== "focusin" && type !== "focusout") event.stopPropagation()
+				if (!inTable(event)) return
+				const key = event instanceof KeyboardEvent ? event : null
+				if (stopsAtTable(type, key, key !== null && (isMac() ? key.metaKey : key.ctrlKey))) event.stopPropagation()
 				tableEvent(event)
 			},
 			{ capture: true },
@@ -2734,6 +2759,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const was = resting.filter((id) => byId.has(id))
 		// Tab leaves; undo and redo work; a modifier alone waits for its key
 		if (key === "Tab" || key === "Shift" || key === "Alt" || key === "Meta" || key === "Control" || (mod && (key === "z" || key === "Z" || key === "y"))) return false
+		// handled by leaving it alone: the page's and the browser's keys work here too
+		if (goesToPage(event, mod, RESTING_KEYS)) return true
 		event.preventDefault()
 		if (was.length === 0) {
 			resting = []
@@ -2991,6 +3018,8 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		pressedAt = null
 	})
 	on<KeyboardEvent>(root, "keydown", (event) => {
+		// a table's keys were its own, in the capture phase
+		if (inTable(event)) return
 		pressedAt = event.timeStamp
 		if (event.isComposing || composing) return
 		// a button inside the page (a button block's) takes its own Enter and Space
@@ -3427,6 +3456,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	})
 	// typing puts the gutter away; the next move of the pointer brings it back
 	on<KeyboardEvent>(root, "keydown", (event) => {
+		if (inTable(event)) return
 		if (!args.handles || event.metaKey || event.ctrlKey || event.key === "Shift" || event.key === "Alt" || event.key === "Escape") return
 		if (drag !== null || blockSel.length > 0 || gutterBusy()) return
 		cancelHide()
