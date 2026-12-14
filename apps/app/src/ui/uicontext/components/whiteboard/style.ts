@@ -202,7 +202,8 @@ export const styleRows = (tool: string, selected: ReadonlyArray<Shape>, reached:
 		sticky: has("sticky"),
 		roughness: has("rect", "ellipse", "diamond", "arrow", "line"),
 		edges: has("rect"),
-		align: has("text", "sticky") || reached.some(textual),
+		// a note's words are always drawn centred: offering to align them would be a control that does nothing
+		align: has("text") || reached.some((s) => s.kind === "text"),
 		any: kinds.size > 0,
 	}
 }

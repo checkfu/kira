@@ -141,4 +141,11 @@ describe("the rows the panel shows", () => {
 		assert.deepStrictEqual(rows([], "rect"), [true, true, false])
 		assert.deepStrictEqual(rows([], "text"), [false, false, true])
 	})
+
+	// a note's words are always drawn centred, so offering to align them was a control that did nothing
+	it("offers no text alignment for a sticky note, and still does for a text", () => {
+		assert.strictEqual(styleRows("select", [shape("note", "sticky")]).align, false)
+		assert.strictEqual(styleRows("sticky", []).align, false)
+		assert.strictEqual(styleRows("select", [shape("words", "text")]).align, true)
+	})
 })
