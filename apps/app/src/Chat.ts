@@ -13,13 +13,12 @@ import { formatList } from "./ui/uicontext/components/domain/Format.ts"
 // Chat's own commands. A channel is a name and a topic; what is said in it is a Thread whose
 // home is the channel, read and posted with the same parts an issue's thread uses.
 
-/** Who reads a channel made: everyone in the workspace, or only the people in it. */
-export const ChannelAccess = Schema.Literals(["open", "private"])
-export type ChannelAccess = typeof ChannelAccess.Type
-
-/** Makes a channel with this name: one everyone reads, or a private one its maker is the first in. */
+/**
+ * Makes a channel with this name, which everyone in the workspace reads: a small team's workspace,
+ * every channel open.
+ */
 export class CreateChannel extends Command.Service<CreateChannel>()("kira/CreateChannel", {
-	args: { title: Schema.String, access: ChannelAccess },
+	args: { title: Schema.String },
 	success: Channel,
 	error: Failure,
 	invalidates: () => [Channels],
@@ -28,55 +27,13 @@ export class CreateChannel extends Command.Service<CreateChannel>()("kira/Create
 		Effect.gen(function* () {
 			const client = yield* KiraClient
 			const random = yield* SecureRandom.SecureRandom
-			return ({ title, access }: { readonly title: string; readonly access: ChannelAccess }) =>
+			return ({ title }: { readonly title: string }) =>
 				Effect.gen(function* () {
 					const id = `channel_${(yield* random.uuidV4()).replaceAll("-", "")}`
 					const key = yield* random.uuidV4()
 					// a name is written without its "#"
 					const channel = { id, title: title.trim().replace(/^#\s*/u, "") }
-					return yield* access === "private"
-						? client.PrivateChannelCreate({ channel, key })
-						: client.ChannelCreate({ channel, key })
-				}).pipe(UiRpc.wrap)
-		}),
-	)
-}
-
-/** Adds a person to a private channel the reader is in. */
-export class AddChannelMember extends Command.Service<AddChannelMember>()("kira/AddChannelMember", {
-	args: { id: Schema.String, person: Schema.String },
-	success: Channel,
-	error: Failure,
-	invalidates: () => [Channels],
-}) {
-	static readonly layer = this.toLayer(
-		Effect.gen(function* () {
-			const client = yield* KiraClient
-			const random = yield* SecureRandom.SecureRandom
-			return ({ id, person }: { readonly id: string; readonly person: string }) =>
-				Effect.gen(function* () {
-					const key = yield* random.uuidV4()
-					return yield* client.ChannelMemberAdd({ id, person, key })
-				}).pipe(UiRpc.wrap)
-		}),
-	)
-}
-
-/** The reader leaves a private channel: they read nothing of it from now on. */
-export class LeaveChannel extends Command.Service<LeaveChannel>()("kira/LeaveChannel", {
-	args: { id: Schema.String },
-	success: Schema.Void,
-	error: Failure,
-	invalidates: () => [Channels, ThreadsMine, InboxOf],
-}) {
-	static readonly layer = this.toLayer(
-		Effect.gen(function* () {
-			const client = yield* KiraClient
-			const random = yield* SecureRandom.SecureRandom
-			return ({ id }: { readonly id: string }) =>
-				Effect.gen(function* () {
-					const key = yield* random.uuidV4()
-					return yield* client.ChannelLeave({ id, key })
+					return yield* client.ChannelCreate({ channel, key })
 				}).pipe(UiRpc.wrap)
 		}),
 	)
@@ -181,12 +138,8 @@ export class SeeReplies extends Command.Service<SeeReplies>()("kira/SeeReplies",
 	)
 }
 
-/**
- * A channel's name as words show it: "# general". A private one has no "#": where a mark is drawn
- * it is a lock (ChannelMark.ts), and in words it is its name alone.
- */
-export const channelName = (channel: { readonly title: string; readonly private: boolean }) =>
-	channel.private ? channel.title : `# ${channel.title}`
+/** A channel's name as words show it: "# general". */
+export const channelName = (title: string) => `# ${title}`
 
 /**
  * The others in a direct conversation, by name, as every screen calls it: "Sam", "Sam and Ada".
@@ -208,22 +161,22 @@ export const directName = (
  * name. Its stored title is never shown for a direct one: that is only its id.
  */
 export const channelLabel = (
-	channel: Pick<Channel, "title" | "direct" | "private" | "members">,
+	channel: Pick<Channel, "title" | "direct" | "members">,
 	me: string | null,
 	people: ReadonlyArray<Person>,
-): string => (channel.direct ? directName(channel.members, me, people) : channelName(channel))
+): string => (channel.direct ? directName(channel.members, me, people) : channelName(channel.title))
 
 /**
  * What a channel's first page says while nobody has written in it: what this is, what it is for
  * when it says, and who reads it. A channel's own name ends its first line, drawn with its mark.
  */
 export const openingOf = (
-	channel: Pick<Channel, "title" | "direct" | "private" | "members" | "description">,
+	channel: Pick<Channel, "title" | "direct" | "members" | "description">,
 	me: string | null,
 	people: ReadonlyArray<Person>,
 ): {
 	readonly title: string
-	readonly channel?: { readonly title: string; readonly private: boolean }
+	readonly channel?: { readonly title: string }
 	readonly hint: string
 } =>
 	channel.direct
@@ -231,21 +184,15 @@ export const openingOf = (
 				title: `This is the start of your conversation with ${directName(channel.members, me, people)}`,
 				hint: "Only the people in it read it.",
 			}
-		: channel.private
-			? {
-					title: "This is the start of",
-					channel: { title: channel.title, private: true },
-					hint: `${channel.description.trim() === "" ? "" : `${channel.description.trim()} `}It's private: only the people in it can read it. Details lists them, and adds others.`,
-				}
-			: {
-					title: "This is the start of",
-					channel: { title: channel.title, private: false },
-					hint:
-						channel.description.trim() === ""
-							? // the header's Details is a gear, named Details: said as a person finds it
-								"Everyone in this workspace, people and bots, can read it. Say what it is for in Details, the gear above."
-							: `${channel.description.trim()} Everyone in this workspace, people and bots, can read it.`,
-				}
+		: {
+				title: "This is the start of",
+				channel: { title: channel.title },
+				hint:
+					channel.description.trim() === ""
+						? // the header's Details is a gear, named Details: said as a person finds it
+							"Everyone in this workspace, people and bots, can read it. Say what it is for in Details, the gear above."
+						: `${channel.description.trim()} Everyone in this workspace, people and bots, can read it.`,
+			}
 
 /**
  * A channel's title, by its id and stored title, where a screen shows it bare: a direct
@@ -267,13 +214,10 @@ export const channelTitle = (
  */
 export const homeLabel = (
 	home: { readonly id: string; readonly title: string },
-	channels: ReadonlyArray<Pick<Channel, "id" | "title" | "direct" | "private" | "members">>,
+	channels: ReadonlyArray<Pick<Channel, "id" | "title" | "direct" | "members">>,
 	me: string | null,
 	people: ReadonlyArray<Person>,
 ): string => {
 	const channel = channels.find((each) => each.id === home.id)
-	// one the reader does not have is not one of their private ones: an open channel's "#"
-	return channel === undefined
-		? channelName({ title: home.title, private: false })
-		: channelLabel(channel, me, people)
+	return channel === undefined ? channelName(home.title) : channelLabel(channel, me, people)
 }

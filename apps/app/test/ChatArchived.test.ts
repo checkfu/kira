@@ -14,13 +14,12 @@ import { withOutside } from "./outside.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // The channels someone archived, found again: at the foot of Chat's sidebar, folded away, then the
-// archived channel's page, which offers Restore. Never a direct conversation, and never a private
-// channel the reader is not in. On a real board in memory.
+// archived channel's page, which offers Restore. Never a direct conversation the reader is not in.
+// On a real board in memory.
 
 const SAM = "sam@example.com"
-/** Bea and Sam's private channel, archived; Sam's own that Bea is not in, archived too. */
+/** A channel Sam made, archived. */
 const OURS = `channel_${"a".repeat(32)}`
-const THEIRS = `channel_${"b".repeat(32)}`
 const DIRECT = `channel_${"d".repeat(32)}`
 
 /** Chat's sidebar beside an archived channel's page, as the shell draws them. */
@@ -50,7 +49,7 @@ const Shelf = Html.component({
 		}),
 })
 
-/** One live channel, one archived; an archived private channel of Bea's and one of Sam's alone; an archived direct one. */
+/** One live channel, two archived (one made by Sam); an archived direct one. */
 const seeded = () =>
 	world((board) => {
 		board.people.invite(SAM, person(BEA, 1))
@@ -58,11 +57,8 @@ const seeded = () =>
 		board.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
 		board.channels.create({ id: "c2", title: "old-plans" }, person(BEA, 2), "c2")
 		board.channels.edit("c2", "archived", false, true, person(BEA, 3), "c2-away")
-		board.channels.create({ id: OURS, title: "hiring" }, person(BEA, 2), "p1", "private")
-		board.channels.addMember(OURS, SAM, person(BEA, 2), "add-sam")
-		board.channels.edit(OURS, "archived", false, true, person(BEA, 3), "p1-away")
-		board.channels.create({ id: THEIRS, title: "surprise-party" }, person(SAM, 2), "p2", "private")
-		board.channels.edit(THEIRS, "archived", false, true, person(SAM, 3), "p2-away")
+		board.channels.create({ id: OURS, title: "hiring" }, person(SAM, 2), "p1")
+		board.channels.edit(OURS, "archived", false, true, person(SAM, 3), "p1-away")
 		board.channels.start({ id: DIRECT, with: [BEA] }, person(SAM, 2), "d1")
 		board.channels.edit(DIRECT, "archived", false, true, person(BEA, 3), "d1-away")
 	})
@@ -89,15 +85,14 @@ describe("archived channels in Chat's sidebar", () => {
 			yield* page.expect(listed(/old-plans/u)).toBeAbsent()
 			yield* page.click(toggle)
 			yield* page.expect(toggle).toHaveAttribute("aria-expanded", "true")
-			// an archived channel, and Bea's own private one with its lock; not Sam's, not the direct one
+			// both archived channels, Sam's too (every channel is open); not the direct one
 			yield* page.expect(shelved).toHaveCount(2)
 			yield* page
 				.expect(Locator.inside(shelf, HtmlLocator.role("link", { name: /old-plans/u })))
 				.toHaveAttribute("href", "/chat/c2")
 			yield* page
-				.expect(Locator.inside(shelf, HtmlLocator.role("link", { name: /^Private\s*hiring/u })))
+				.expect(Locator.inside(shelf, HtmlLocator.role("link", { name: /hiring/u })))
 				.toHaveAttribute("href", `/chat/${OURS}`)
-			yield* page.expect(Locator.text("surprise-party")).toBeAbsent()
 			yield* page
 				.expect(Locator.inside(shelf, HtmlLocator.role("link", { name: /Sam/u })))
 				.toBeAbsent()
@@ -134,13 +129,6 @@ describe("archived channels in Chat's sidebar", () => {
 			board.people.invite(SAM, person(BEA, 1))
 			board.people.join(SAM, "Sam", person(SAM, 1))
 			board.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "c1")
-			board.channels.create(
-				{ id: THEIRS, title: "surprise-party" },
-				person(SAM, 2),
-				"p2",
-				"private",
-			)
-			board.channels.edit(THEIRS, "archived", false, true, person(SAM, 3), "p2-away")
 			board.channels.start({ id: DIRECT, with: [BEA] }, person(SAM, 2), "d1")
 			board.channels.edit(DIRECT, "archived", false, true, person(BEA, 3), "d1-away")
 		})
