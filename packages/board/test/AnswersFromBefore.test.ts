@@ -30,11 +30,18 @@ import { WhiteboardRead } from "../src/Whiteboards.ts"
 import { DocInFull, IssueSummary } from "../src/DoorSchemas.ts"
 import { Doc } from "../src/Docs.ts"
 import { callStates, CodeEvent } from "../src/CodeFeed.ts"
+import { Change } from "../src/Values.ts"
 
 // For a while after a deploy, a page on the new version still meets a Durable Object running
 // the one before: a field an answer gained reads as its default when that answer lacks it.
 
 describe("an answer from the version before", () => {
+	it("reads a line of history without what took it along as made for itself", () => {
+		const { along } = Change.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ along }))
+		assert.deepStrictEqual(read({}), { along: null })
+	})
+
 	it("reads an issue without the pull requests it gained", () => {
 		const { pullRequests } = IssueGet.successSchema.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ pullRequests }))

@@ -56,7 +56,59 @@ const TheProject = Html.component({
 		}),
 })
 
+/**
+ * A project date's type-a-date field. Opening its popover focuses a field, which a page on the
+ * test host has no document for, so the field is typed into as it stands.
+ */
+const typedDay = (key: "start" | "target") =>
+	Locator.make(`the ${key} date's type-a-date field`, (root) =>
+		Locator.elements(root).filter(
+			(node) =>
+				node.tag === "input" &&
+				node.attrs?.["aria-label"] === "Type a date" &&
+				(node.attrs["aria-describedby"] ?? "").includes(key),
+		),
+	)
+
 describe("a record's activity", () => {
+	// SEEN on live: a target picked before the start took the start along unsaid, and the
+	// history read as if the person had moved the start themselves
+	it("says when a picked date took the project's other date along, on the page and in its history", async () => {
+		const { board, layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "p1")
+			board.projects.edit("p1", "start", null, 20_261_215, person(BEA, 2), "p1s")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.type(typedDay("target"), "2026-12-11")
+			yield* page.keydown(typedDay("target"), "Enter")
+			const project = board.projects.get("p1")
+			assert.deepStrictEqual([project?.start, project?.target], [20_261_211, 20_261_211])
+			yield* page
+				.expect(
+					Locator.text("Start date moved to Dec 11 so the project doesn't end before it starts."),
+				)
+				.toExist()
+			yield* page
+				.expect(Locator.text("moved the start date to Dec 11 to match the target date"))
+				.toExist()
+			yield* page.expect(Locator.text("changed the start date from Dec 15 to Dec 11")).toBeAbsent()
+			// and the mirror: a start picked after the target takes the target along
+			yield* page.type(typedDay("start"), "2026-12-20")
+			yield* page.keydown(typedDay("start"), "Enter")
+			const later = board.projects.get("p1")
+			assert.deepStrictEqual([later?.start, later?.target], [20_261_220, 20_261_220])
+			yield* page
+				.expect(
+					Locator.text("Target date moved to Dec 20 so the project doesn't end before it starts."),
+				)
+				.toExist()
+			yield* page
+				.expect(Locator.text("moved the target date to Dec 20 to match the start date"))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("undoes a line of an issue's history from the stream, and says so", async () => {
 		const { board, layer } = world((board) => {
 			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k1")

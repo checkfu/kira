@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 
 /** The values every record type shares. Screens, the door and the store all read these. */
 
@@ -100,6 +100,12 @@ export const Change = Schema.Struct({
 	undoes: Schema.NullOr(Schema.Int),
 	/** Written by an agent its person doesn't trust. */
 	outside: Schema.Boolean,
+	/**
+	 * The field whose change took this one along, such as a project's target picked before its
+	 * start, which moves the start to it; null for a change made for itself. Null from a board
+	 * from before it was told.
+	 */
+	along: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type Change = typeof Change.Type
 

@@ -368,7 +368,7 @@ describe("projects", () => {
 	})
 
 	it("keeps live projects' names apart, and a project's start on or before its target", () => {
-		const { projects } = board()
+		const { projects, history } = board()
 		projects.create(
 			{ id: "p1", title: "Launch", start: 20_270_101, target: 20_270_301 },
 			ada(),
@@ -387,6 +387,18 @@ describe("projects", () => {
 		assert.deepStrictEqual([later.start, later.target], [20_270_401, 20_270_401])
 		const earlier = projects.edit("p2", "target", 20_270_401, 20_270_115, ada(), "k11")
 		assert.deepStrictEqual([earlier.start, earlier.target], [20_270_115, 20_270_115])
+		// a date taken along says which pick took it, so its line reads as that pick's, not a second act
+		assert.deepStrictEqual(
+			history("project", "p2")
+				.slice(-4)
+				.map((line) => [line.field, line.now, line.along]),
+			[
+				["target", 20_270_401, "start"],
+				["start", 20_270_401, null],
+				["start", 20_270_115, "target"],
+				["target", 20_270_115, null],
+			],
+		)
 	})
 
 	it("purges only an archived project that holds no issue, and only for a person", () => {

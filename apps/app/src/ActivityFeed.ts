@@ -78,6 +78,12 @@ export const saidOf = (
 	if (to === "") {
 		return `changed the ${label}`
 	}
+	// a change made only because another was (a start taken to a target picked before it) is
+	// that one's consequence, not a second thing the person did
+	if (line.along !== null) {
+		const by = record.fields.find((each) => each.key === line.along)
+		return `moved the ${label} to ${to} to match the ${(by?.label ?? line.along).toLowerCase()}`
+	}
 	// a field named for what the record is of another ("Duplicate of") reads as that
 	if (label.endsWith(" of")) {
 		return from === null || from === ""
