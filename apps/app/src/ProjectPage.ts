@@ -843,12 +843,13 @@ const projectView = (
 		id: project.id,
 		kind: "project",
 		readOnly: project.archived,
-		head: [
+		banner:
 			project.archived &&
-				ArchivedBanner(h, {
-					what: "project",
-					restore: { pressed: ProjectPageMessage.ClickedRestore() },
-				}),
+			ArchivedBanner(h, {
+				what: "project",
+				restore: { pressed: ProjectPageMessage.ClickedRestore() },
+			}),
+		head: [
 			h.textarea
 				.attrs({
 					"aria-label": "Project name",

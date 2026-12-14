@@ -298,7 +298,7 @@ export const RowPage = Html.component({
 			PageColumn(
 				h,
 				{ width: "reading", style: styles.body },
-				h.h1.attrs(sx(styles.title)).children(title),
+				// archived: said first, above the title, as on every record's page
 				row.archived &&
 					ArchivedBanner(h, {
 						what: "row",
@@ -307,6 +307,7 @@ export const RowPage = Html.component({
 							busy: model.archiving._tag === "OnItsWay",
 						},
 					}),
+				h.h1.attrs(sx(styles.title)).children(title),
 				h.dl.attrs({ "aria-label": "Cells", ...sx(styles.fields) }).children(
 					live
 						.filter((field) => field !== titleField)

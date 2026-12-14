@@ -1303,13 +1303,6 @@ export const DocBody = Html.component({
 			h.p
 				.attrs(sx(styles.meta))
 				.children(props.project === null ? `By ${props.by}` : `By ${props.by} · ${props.project}`),
-			props.archived &&
-				ArchivedBanner(h, {
-					what: "doc",
-					...(props.restorable
-						? { restore: { pressed: DocBodyMessage.ClickedRestore() } }
-						: { more: h.span.children(ARCHIVED_ABOVE) }),
-				}),
 			clashing &&
 				h.div
 					.key("clash")
@@ -1578,7 +1571,21 @@ export const DocBody = Html.component({
 				// the side goes under the text when the page is too narrow for both
 				contained: true,
 			},
-			RecordLayout(h, { id: props.id, kind: "doc", main: body, side, readOnly: props.archived }),
+			RecordLayout(h, {
+				id: props.id,
+				kind: "doc",
+				banner:
+					props.archived &&
+					ArchivedBanner(h, {
+						what: "doc",
+						...(props.restorable
+							? { restore: { pressed: DocBodyMessage.ClickedRestore() } }
+							: { more: h.span.children(ARCHIVED_ABOVE) }),
+					}),
+				main: body,
+				side,
+				readOnly: props.archived,
+			}),
 		)
 	},
 })
