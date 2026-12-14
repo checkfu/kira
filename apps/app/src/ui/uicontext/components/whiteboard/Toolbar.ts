@@ -64,6 +64,11 @@ export interface ToolbarOptions<M> {
 	readonly onLock: M
 	/** the assistant's button; left out, the bar has none */
 	readonly assistant?: { readonly open: boolean; readonly onToggle: M }
+	/**
+	 * the look of what is picked, a press away: a phone's bar has it, where the look is a sheet
+	 * the bar opens; left out, the bar has no such button
+	 */
+	readonly look?: { readonly open: boolean; readonly onToggle: M }
 	/** tools the app has no use for yet */
 	readonly without?: ReadonlyArray<CanvasTool>
 	/** a phone: fewer tools, the rest in More */
@@ -148,6 +153,13 @@ export const BoardToolbar = <M>(h: Html.H<M>, options: ToolbarOptions<M>) => {
 			},
 			onEmit: (event) => (event._tag === "RequestedPick" ? options.onToolChange(event.value as CanvasTool) : undefined),
 		})),
+		options.look !== undefined && h.button.key("look").attrs({
+			type: "button",
+			"aria-expanded": options.look.open ? "true" : "false",
+			"aria-label": "Style",
+			title: "Style",
+			...sx(chrome.icon, options.look.open && chrome.iconSoft),
+		}).on("click", options.look.onToggle).children(Icon(h, "style")),
 		options.assistant !== undefined && h.span.key("sep-ai").attrs({ "aria-hidden": "true", ...sx(chrome.sep) }),
 		options.assistant !== undefined && h.button.key("assistant").attrs({
 			type: "button",

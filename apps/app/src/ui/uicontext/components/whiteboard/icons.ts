@@ -21,6 +21,8 @@ const paths = {
 	comment: "M4 5h16v11H9l-5 4z",
 	lock: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z",
 	unlock: "M7 11V8a5 5 0 0 1 9.6-2M5 11h14v10H5z",
+	// two sliders: the look of what is picked
+	style: "M4 8h9m4 0h3M4 16h3m4 0h9M15 6v4M9 14v4",
 	sparkle: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z",
 	menu: "M4 7h16M4 12h16M4 17h16",
 	library: "M5 4h4v16H5zM10 4h4v16h-4zM15.5 4.5l3.9-1 4 15.5-3.9 1z",
