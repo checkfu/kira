@@ -1219,7 +1219,8 @@ const turnView = <M>(
 	bot?: string,
 ) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
-	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
+	// how long it worked: the time it rested on its person's yes is theirs, not its
+	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt) - turn.waited
 	return h.article
 		.key(turn.id)
 		.attrs({ "aria-label": `Turn: ${turn.prompt.split("\n")[0] ?? ""}`, ...sx(styles.turn) })
