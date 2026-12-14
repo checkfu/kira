@@ -35,6 +35,19 @@ const seeded = () => {
 	return board
 }
 
+const BOT = `agent_${"b".repeat(32)}`
+const CHAT = `chat_${"c".repeat(32)}`
+
+/** Bea's board with her bot Rex and one chat with it. */
+const withChat = () => {
+	const board = makeBoard(memory())
+	board.people.join(BEA, "Bea", person(BEA, 1))
+	board.hosted.make({ id: BOT, name: "Rex", emoji: "🦖", instructions: "" }, person(BEA, 2), null)
+	board.hosted.made(BOT, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 3)
+	board.hosted.startChat({ id: CHAT, bot: BOT, text: "Find a slot" }, person(BEA, 4))
+	return board
+}
+
 /** The board over the RPC protocol in memory, reached as Bea: the one edge replaced. */
 const clientOver = (board: ReturnType<typeof makeBoard>) =>
 	Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
@@ -44,12 +57,12 @@ const clientOver = (board: ReturnType<typeof makeBoard>) =>
 		),
 	)
 
-/** The app's services as `entry.ts` gives them, over the board, opened on the issue list. */
-const appLayer = (board: ReturnType<typeof makeBoard>) =>
+/** The app's services as `entry.ts` gives them, over the board, opened at `url`. */
+const appLayer = (board: ReturnType<typeof makeBoard>, url = "/") =>
 	servicesOver(clientOver(board)).pipe(
 		Layer.provideMerge(FollowLink.layer),
 		Layer.provideMerge(BackOr.layer),
-		Layer.provideMerge(Router.memory({ routes: AppRoute, url: "/" })),
+		Layer.provideMerge(Router.memory({ routes: AppRoute, url })),
 		Layer.provideMerge(TestHost.layer({ logSize: 100_000 })),
 	)
 
@@ -112,5 +125,54 @@ describe("C, then a title typed at once", () => {
 		// and as the Filter menu closes, focus comes back to its button, so C is heard at once
 		assert.isString(popupId)
 		assert.strictEqual(finalFocus, popupId)
+	}, 60_000)
+})
+
+// SEEN by a tester: a click in a chat's messages gave their scroller focus (it can take it, to be
+// scrolled by keys), and " cat" typed next opened New issue, titled "at". Letters typed while focus
+// rests on a region that isn't a control run no page key.
+describe("a letter typed in a chat's messages", () => {
+	beforeEach(() => {
+		vi.stubGlobal("location", new URL("http://localhost/"))
+		vi.stubGlobal("WebSocket", ClosedSocket)
+		vi.stubGlobal("window", new EventTarget())
+	})
+	afterEach(() => {
+		vi.unstubAllGlobals()
+	})
+
+	it("runs no page key: C there does not start a new issue", async () => {
+		const { ran, dialogs } = await Effect.gen(function* () {
+			const props = yield* Router.props(AppRoute)
+			const page = yield* closed(HtmlPlay.make(app.App, props))
+			yield* TestHost.settle
+			const { log } = yield* TestHost.TestHost
+			// the messages' scroller, as a click there leaves it
+			yield* page.focus(HtmlLocator.role("region", { name: "Chat with Rex" }))
+			const before = log.entries().length
+			for (const key of [" ", "c", "a", "t"]) {
+				yield* page.press(key)
+				yield* Effect.exit(page.expectIgnored())
+			}
+			const ran = log
+				.entries()
+				.slice(before)
+				.flatMap((entry) =>
+					entry._tag === "Update"
+						? [String((entry.message as { _tag?: string })._tag)].filter(
+								(tag) => tag !== "KeptLetter",
+							)
+						: [],
+				)
+			const dialogs = (yield* Effect.exit(page.expect(titleField).toBeFocused()))._tag
+			return { ran, dialogs }
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(appLayer(withChat(), `/bots/chats/${CHAT}`)),
+			Effect.runPromise,
+		)
+		// nothing ran: no New issue opened, no other page key
+		assert.deepStrictEqual(ran, [])
+		assert.strictEqual(dialogs, "Failure", "no New issue dialog took focus")
 	}, 60_000)
 })
