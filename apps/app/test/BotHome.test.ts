@@ -212,6 +212,70 @@ const question = HtmlLocator.role("dialog", { name: "Remove Max?" })
 const field = HtmlLocator.role("textbox", { name: "Instructions" })
 const send = { _tag: "Sent", text: "What is stuck?", mode: null, queued: false } as const
 
+/** A chat's link on the page, by words of its title. */
+const chatLink = (name: string) => HtmlLocator.role("link", { name: new RegExp(name, "u") })
+
+describe("finding one of a bot's chats", () => {
+	// SEEN: with more chats than the sidebar lists, one could only be found by reading them all
+	it("narrows the chats read by title, as typed in any case, and says so when none has it", () => {
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
+		board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+		const asks = [
+			"What is stuck?",
+			"Weekly report",
+			"Plan the launch",
+			"Tidy the board",
+			"Notes for Ada",
+		]
+		for (const [at, text] of [...asks, "One", "Two", "Three", "Four"].entries()) {
+			board.hosted.startChat(
+				{ id: `chat_${String(at + 1).repeat(32)}`, bot: MAX, text },
+				person(BEA, 10 + at),
+			)
+		}
+		const chats = board.hosted.chats(MAX, BEA)
+		assert.strictEqual(chats.length, 9)
+		const find = HtmlLocator.role("searchbox", { name: "Find a chat with Max" })
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) => {
+					s.loaded("bots", board.hosted.of(BEA))
+						.loaded("shared", [])
+						.loaded("people", [])
+						.loaded("connected", [])
+						.loaded("models", ["anthropic/model-1"])
+						// as few as the sidebar lists: nothing to find them with
+						.loaded("chats", chats.slice(0, 2))
+						.expectMount(DialogFrame({}))
+						.expect(find)
+						.toBeAbsent()
+						.loaded("chats", chats)
+						.type(find, "STUCK")
+						.expect(chatLink("What is stuck"))
+						.toExist()
+						.expect(chatLink("Weekly report"))
+						.toBeAbsent()
+						.type(find, "the")
+						.expect(chatLink("Plan the launch"))
+						.toExist()
+						.expect(chatLink("Tidy the board"))
+						.toExist()
+						.expect(chatLink("What is stuck"))
+						.toBeAbsent()
+						.type(find, "invoices")
+						.expect(Locator.text(`None of Max's chats has "invoices" in its title.`))
+						.toExist()
+						.type(find, "")
+						.expect(chatLink("Weekly report"))
+						.toExist()
+				}),
+			),
+		)
+	})
+})
+
 describe("what a bot remembers", () => {
 	const read = HtmlLocator.role("link", { name: "Read Max's memory" })
 
