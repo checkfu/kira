@@ -361,6 +361,50 @@ export const Inspector = <M>(
 	},
 ) => {
 	const { layer, to, locked } = options
+	// the file's color tokens: made, changed and deleted here, with a layer selected or none, so a
+	// token can be made at the moment a layer wants one
+	const tokens = h.section.attrs({ "aria-label": "Tokens", ...sx(styles.group) }).children(
+		h.div
+			.attrs(sx(styles.headed))
+			.children(
+				h.h3.attrs(sx(styles.heading)).children("Tokens"),
+				!locked &&
+					Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+						.attrs({ "aria-label": "New color token", title: "New color token" })
+						.on("click", to.tokenAdded())
+						.children(FrameIcon(h, "plus")),
+			),
+		options.tokens.map((token) =>
+			h.div
+				.key(token.name)
+				.attrs(sx(styles.field, styles.wide))
+				.children(
+					h.span.children(token.name),
+					h.div.attrs(sx(styles.tinted)).children(
+						h.span.attrs({
+							"aria-hidden": "true",
+							...sx(styles.swatch, styles.shade(token.value)),
+						}),
+						Input(h, { size: "sm", style: styles.control })
+							.key(`token:${token.name}:${token.value}`)
+							.attrs({
+								"aria-label": `Token ${token.name}`,
+								value: token.value,
+								disabled: locked ? "" : undefined,
+								spellcheck: "false",
+							})
+							.on("change", ({ value }) =>
+								to.tokenSet(token.name, value.trim() === "" ? null : value.trim()),
+							),
+						!locked &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ "aria-label": `Delete token ${token.name}` })
+								.on("click", to.tokenSet(token.name, null))
+								.children("×"),
+					),
+				),
+		),
+	)
 	if (layer === undefined) {
 		return h.aside.attrs({ "aria-label": "Inspector", ...sx(styles.root) }).children(
 			options.page !== undefined &&
@@ -379,48 +423,7 @@ export const Inspector = <M>(
 							.on("click", to.pageRemoved())
 							.children("Delete page"),
 				),
-			h.section.attrs({ "aria-label": "Tokens", ...sx(styles.group) }).children(
-				h.div
-					.attrs(sx(styles.headed))
-					.children(
-						h.h3.attrs(sx(styles.heading)).children("Tokens"),
-						!locked &&
-							Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
-								.attrs({ "aria-label": "New color token", title: "New color token" })
-								.on("click", to.tokenAdded())
-								.children(FrameIcon(h, "plus")),
-					),
-				options.tokens.map((token) =>
-					h.div
-						.key(token.name)
-						.attrs(sx(styles.field, styles.wide))
-						.children(
-							h.span.children(token.name),
-							h.div.attrs(sx(styles.tinted)).children(
-								h.span.attrs({
-									"aria-hidden": "true",
-									...sx(styles.swatch, styles.shade(token.value)),
-								}),
-								Input(h, { size: "sm", style: styles.control })
-									.key(`token:${token.name}:${token.value}`)
-									.attrs({
-										"aria-label": `Token ${token.name}`,
-										value: token.value,
-										disabled: locked ? "" : undefined,
-										spellcheck: "false",
-									})
-									.on("change", ({ value }) =>
-										to.tokenSet(token.name, value.trim() === "" ? null : value.trim()),
-									),
-								!locked &&
-									Button(h, { size: "sm", emphasis: "ghost" })
-										.attrs({ "aria-label": `Delete token ${token.name}` })
-										.on("click", to.tokenSet(token.name, null))
-										.children("×"),
-							),
-						),
-				),
-			),
+			tokens,
 			h.section.attrs({ "aria-label": "Text styles", ...sx(styles.group) }).children(
 				h.div
 					.attrs(sx(styles.headed))
@@ -1464,5 +1467,6 @@ export const Inspector = <M>(
 				// how its lines break: balanced for a heading, pretty for a paragraph, or not at all
 				choice("Wrap", "text-wrap", ["wrap", "balance", "pretty", "nowrap"]),
 			),
+		tokens,
 	)
 }
