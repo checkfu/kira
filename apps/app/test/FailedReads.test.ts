@@ -26,35 +26,118 @@ import { BEA, StageMessage, world } from "./world.ts"
 /** A read that fails, as with the workspace away. */
 const down = () => Effect.fail(new Refused({ tag: "Unavailable", message: "Not now." }))
 
-/** A page as the shell draws it: under the words, the clock and the toasts. */
-const staged = <P>(name: string, page: (h: Html.H<typeof StageMessage.Type>) => P) =>
-	Html.component({
-		name,
-		model: Schema.Struct({}),
-		message: StageMessage,
-	}).make({
-		init: () => ({}),
-		update: ($) => $.model,
-		view: (h) =>
-			LocaleProvider(h, {
-				props: { locale: "en", labels: KIRA_WORDS },
-				view: () =>
-					NowProvider(h, {
-						key: "now",
-						view: () => ToastProvider(h, { props: {}, view: () => page(h) }),
-					}),
-			}),
-	})
+// Each page as the shell draws it: under the words, the clock and the toasts.
 
-const TheThreads = staged("TheThreads", (h) => ThreadsPage(h, { key: "page", props: {} }))
-const TheDocs = staged("TheDocs", (h) => DocsPage(h, { key: "page", props: { kind: "doc" } }))
-const TheChat = staged("TheChat", (h) => ChatPage(h, { key: "page", props: { id: null } }))
-const TheChannel = staged("TheChannel", (h) =>
-	ThreadPanel(h, { key: "panel", props: { homeType: "channel", home: "c1", archived: false } }),
-)
-const TheTable = staged("TheTable", (h) =>
-	TablePage(h, { key: "page", props: { id: "t1", layout: null } }),
-)
+const TheThreads = Html.component({
+	name: "TheThreads",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, { props: {}, view: () => ThreadsPage(h, { key: "page", props: {} }) }),
+				}),
+		}),
+})
+
+const TheDocs = Html.component({
+	name: "TheDocs",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => DocsPage(h, { key: "page", props: { kind: "doc" } }),
+						}),
+				}),
+		}),
+})
+
+const TheChat = Html.component({
+	name: "TheChat",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => ChatPage(h, { key: "page", props: { id: null } }),
+						}),
+				}),
+		}),
+})
+
+const TheChannel = Html.component({
+	name: "TheChannel",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								ThreadPanel(h, {
+									key: "panel",
+									props: { homeType: "channel", home: "c1", archived: false },
+								}),
+						}),
+				}),
+		}),
+})
+
+const TheTable = Html.component({
+	name: "TheTable",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => TablePage(h, { key: "page", props: { id: "t1", layout: null } }),
+						}),
+				}),
+		}),
+})
 
 const seeded = () =>
 	world((board) => {
@@ -63,34 +146,75 @@ const seeded = () =>
 	})
 
 describe("a read that failed", () => {
-	const places = [
-		["your threads", TheThreads, ThreadsMine.toLayer(Effect.succeed(down)), "No threads yet"],
-		["the docs", TheDocs, Docs.toLayer(Effect.succeed(down)), "No docs yet"],
-		["the channels", TheChat, Channels.toLayer(Effect.succeed(down)), "No channels yet"],
-		[
-			"the messages",
-			TheChannel,
-			Thread.toLayer(Effect.succeed(down)),
-			"Nobody has written here yet.",
-		],
-		["the rows", TheTable, RowsOf.toLayer(Effect.succeed(down)), "No rows yet"],
-	] as const
+	it("says it couldn't load your threads, and not that there are none", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheThreads, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Couldn't load your threads")).toExist()
+			yield* page.expect(Locator.text("No threads yet")).toHaveCount(0)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), ThreadsMine.toLayer(Effect.succeed(down)))),
+			Effect.runPromise,
+		)
+	})
 
-	for (const [what, Stage, failing, emptyWords] of places) {
-		it(`says it couldn't load ${what}, and not that there are none`, async () => {
-			const { layer } = seeded()
-			await Effect.gen(function* () {
-				const page = yield* HtmlPlay.make(Stage, {})
-				yield* TestHost.settle
-				yield* page.expect(Locator.text(`Couldn't load ${what}`)).toExist()
-				yield* page.expect(Locator.text(emptyWords)).toHaveCount(0)
-			}).pipe(
-				Effect.scoped,
-				Effect.provide(Layer.merge(withOutside(layer), failing)),
-				Effect.runPromise,
-			)
-		})
-	}
+	it("says it couldn't load the docs, and not that there are none", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDocs, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Couldn't load the docs")).toExist()
+			yield* page.expect(Locator.text("No docs yet")).toHaveCount(0)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), Docs.toLayer(Effect.succeed(down)))),
+			Effect.runPromise,
+		)
+	})
+
+	it("says it couldn't load the channels, and not that there are none", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChat, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Couldn't load the channels")).toExist()
+			yield* page.expect(Locator.text("No channels yet")).toHaveCount(0)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), Channels.toLayer(Effect.succeed(down)))),
+			Effect.runPromise,
+		)
+	})
+
+	it("says it couldn't load the messages, and not that there are none", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChannel, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Couldn't load the messages")).toExist()
+			yield* page.expect(Locator.text("Nobody has written here yet.")).toHaveCount(0)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), Thread.toLayer(Effect.succeed(down)))),
+			Effect.runPromise,
+		)
+	})
+
+	it("says it couldn't load the rows, and not that there are none", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Couldn't load the rows")).toExist()
+			yield* page.expect(Locator.text("No rows yet")).toHaveCount(0)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), RowsOf.toLayer(Effect.succeed(down)))),
+			Effect.runPromise,
+		)
+	})
 
 	it("says the place's own empty words when the read gave nothing", async () => {
 		const { layer } = seeded()
