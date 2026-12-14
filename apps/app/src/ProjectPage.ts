@@ -34,7 +34,7 @@ import {
 	ProjectPickerState,
 } from "./ProjectPickers.ts"
 import { activityLines } from "./ActivityFeed.ts"
-import { DescriptionOn, DescriptionSaves, NO_SAVES, settledSave } from "./DescriptionOn.ts"
+import { DescriptionOn } from "./DescriptionOn.ts"
 import { quiet } from "./QuietRow.ts"
 import { priorityField, statusField } from "./fields.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
@@ -71,7 +71,6 @@ import {
 	Contacts,
 	CONTACTS_A_READ,
 	countsOf,
-	describeProject,
 	editProject,
 	EditProject,
 	failureText,
@@ -79,7 +78,6 @@ import {
 	IssueCounts,
 	Issues,
 	loadedIssues,
-	OF_ITS_DESCRIPTION,
 	ON_ITS_PAGE,
 	People,
 	peopleOf,
@@ -103,7 +101,6 @@ export const ProjectPageMessage = UiSchema.TaggedEnum({
 	ChangedTitle: { title: Schema.String },
 	/** Enter in the name: a name has one line, and the description is next */
 	EnteredTitle: {},
-	ChangedDescription: { description: Schema.String },
 	OpenedPicker: { key: ProjectPickerKey },
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
@@ -311,9 +308,6 @@ export const ProjectPage = Html.component({
 			repo: Schema.optional(Typed),
 		}),
 		error: Schema.NullOr(Schema.String),
-		/** how the writes of the description have gone: its field is told, and keeps what failed */
-		// a page kept in the browser's history by an earlier build has none: no writes yet
-		described: DescriptionSaves.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NO_SAVES))),
 		/** how many times Enter in the name has sent the reader on to the description */
 		starts: Schema.Int,
 		// a page kept in the browser's history by an earlier build has none: the row
@@ -349,7 +343,6 @@ export const ProjectPage = Html.component({
 		picker: closedProjectPicker,
 		typing: {},
 		error: null,
-		described: NO_SAVES,
 		starts: 0,
 		repoRow: "row" as const,
 	}),
@@ -360,11 +353,10 @@ export const ProjectPage = Html.component({
 			if (project === undefined) {
 				return $.evolve({ error: REFUSALS.NotFound })
 			}
-			const { description, ...rest } = change
+			// the description is written by its own field (DescriptionOn), never from here
+			const { description: _, ...rest } = change
 			return $.evolve({ picker: closedProjectPicker, error: null }).run(
-				description === undefined
-					? editProject(ON_ITS_PAGE, project, rest)
-					: describeProject(OF_ITS_DESCRIPTION, project, description),
+				editProject(ON_ITS_PAGE, project, rest),
 			)
 		}
 		/**
@@ -424,11 +416,6 @@ export const ProjectPage = Html.component({
 				const done = $.evolve({ typing: ({ title: _, ...t }) => t })
 				return line === "" ? done : write("title", line)
 			},
-			ChangedDescription: ({ description }) =>
-				// with no project to write to nothing is asked, so no answer comes: it is one that failed
-				shown() === undefined
-					? save({ description }).evolve({ described: (saves) => settledSave(saves, false) })
-					: save({ description }),
 			OpenedPicker: ({ key }) => $.evolve({ picker: openProjectPicker(key) }),
 			ClosedPicker: () => $.evolve({ picker: closedProjectPicker }),
 			TypedQuery: ({ query }) => $.evolve({ picker: (p) => (p === null ? null : { ...p, query }) }),
@@ -523,14 +510,7 @@ export const ProjectPage = Html.component({
 							),
 						)
 			},
-			EditSettled: ({ request, reason }) => {
-				// the description's own answer goes on to its field, which holds what was sent
-				const told =
-					request === OF_ITS_DESCRIPTION
-						? $.evolve({ described: (saves) => settledSave(saves, reason === null) })
-						: $.evolve({})
-				return reason === null ? told : told.evolve({ error: reason })
-			},
+			EditSettled: ({ reason }) => (reason === null ? $.evolve({}) : $.evolve({ error: reason })),
 		})
 	},
 	head: ({ queries }) => [
@@ -775,7 +755,6 @@ const projectView = (
 		readonly error: string | null
 		readonly starts: number
 		readonly repoRow: "row" | "editing"
-		readonly described: typeof DescriptionSaves.Type
 		readonly typing: {
 			readonly title?: Typed | undefined
 			readonly repo?: Typed | undefined
@@ -829,14 +808,11 @@ const projectView = (
 				DescriptionOn(h, {
 					key: `description:${project.id}`,
 					props: {
-						homeType: "project",
-						home: project.id,
+						home: { _tag: "Project", id: project.id },
 						text: project.description,
 						quiet: true,
 						starts: model.starts,
-						saves: model.described,
 					},
-					onEmit: ({ description }) => ProjectPageMessage.ChangedDescription({ description }),
 				}),
 				AttachmentsOn(h, {
 					key: `attachments:${project.id}`,

@@ -1,5 +1,5 @@
 import { WhiteboardChange } from "@kira/board/Whiteboards"
-import { Effect, Schema, Stream } from "effect"
+import { Schema } from "effect"
 import { Command, Component, Subscription, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -8,6 +8,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import type { Style } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { answered, Saving, savingAtRest, stepped } from "./PageState.ts"
+import { leavePrompt } from "../SaveAfterPause.ts"
 
 // Every whiteboard's steps on their way to the board, owned by the layout. A call belongs to
 // the component that issued it and ends with it, so a page that sent its own steps lost the one
@@ -89,17 +90,6 @@ const put = (saves: ReadonlyArray<Held>, held: Held): ReadonlyArray<Held> => [
 /** What is said of a step refused on a whiteboard nobody is looking at. */
 export const refusedWords = (title: string, reason: string) =>
 	`"${title}" could not save a change. ${reason}`
-
-const askToStay = (event: BeforeUnloadEvent) => {
-	event.preventDefault()
-}
-/** The browser's own "leave this page?" for as long as it is subscribed to: a reload or a closed tab ends the saver too. */
-const leavePrompt: Stream.Stream<never> = Stream.callback<never>(() =>
-	Effect.acquireRelease(
-		Effect.sync(() => globalThis.addEventListener?.("beforeunload", askToStay)),
-		() => Effect.sync(() => globalThis.removeEventListener?.("beforeunload", askToStay)),
-	).pipe(Effect.andThen(Effect.never)),
-)
 
 const SaverOwner = Html.component({
 	name: "WhiteboardSaver",

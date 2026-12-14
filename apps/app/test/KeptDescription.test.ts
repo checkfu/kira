@@ -1,11 +1,15 @@
 import { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { DESCRIPTION_RUN, foldedDescriptions } from "../src/ActivityFeed.ts"
+import { descriptionFailed } from "../src/DescriptionOn.ts"
+import type { ActivityLine } from "../src/Issue.ts"
 import { IssuePage } from "../src/IssuePage.ts"
 import { EditIssue, EditProject } from "../src/Kira.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -67,6 +71,25 @@ const TheProject = Html.component({
 		}),
 })
 
+/** A line of an issue's history: Bea's change of its description, unless told otherwise. */
+const lineOf = (seq: number, at: number, change: Partial<ActivityLine> = {}): ActivityLine => ({
+	seq,
+	type: "issue",
+	record: "issue_a",
+	field: "description",
+	was: `words ${seq - 1}`,
+	now: `words ${seq}`,
+	by: BEA,
+	kind: "person",
+	for: null,
+	door: "screen",
+	at,
+	undoes: null,
+	outside: false,
+	along: null,
+	...change,
+})
+
 const field = Locator.tag("textarea").pipe(Locator.and(Locator.attr("aria-label", "Description")))
 const read = Locator.attr("title", "Edit description")
 
@@ -87,7 +110,9 @@ describe("a description whose save failed", () => {
 			yield* page.type(field, "New words")
 			yield* page.blur(field)
 			yield* TestHost.settle
-			yield* page.expect(HtmlLocator.role("alert")).toHaveText(WHY)
+			yield* page
+				.expect(HtmlLocator.role("alert"))
+				.toHaveText(new RegExp(`^${descriptionFailed(WHY)}`, "u"))
 			yield* page.expect(field).toHaveValue("New words")
 			assert.strictEqual(board.issues.get("issue_a")?.description, "Old words")
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
@@ -135,9 +160,108 @@ describe("a description whose save failed", () => {
 			yield* page.type(field, "New words")
 			yield* page.blur(field)
 			yield* TestHost.settle
-			yield* page.expect(HtmlLocator.role("alert")).toHaveText(WHY)
+			yield* page
+				.expect(HtmlLocator.role("alert"))
+				.toHaveText(new RegExp(`^${descriptionFailed(WHY)}`, "u"))
 			yield* page.expect(field).toHaveValue("New words")
 			assert.strictEqual(board.projects.get("p1")?.description, "Old words")
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
+	})
+})
+
+describe("a description typed in and never left", () => {
+	it("on an issue: once typing pauses, the board holds the words, and the field stays open", async () => {
+		const { board, layer } = world((board) => {
+			board.issues.file(
+				{ id: "issue_a", title: "Ship it", description: "Old words" },
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.click(read)
+			yield* TestHost.settle
+			yield* page.type(field, "New words")
+			yield* TestHost.settle
+			assert.strictEqual(board.issues.get("issue_a")?.description, "Old words")
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(board.issues.get("issue_a")?.description, "New words")
+			yield* page.expect(field).toHaveValue("New words")
+			yield* page.expect(Locator.text("Saved")).toExist()
+			// typing on saves again, after the next pause
+			yield* page.type(field, "New words, and more")
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(board.issues.get("issue_a")?.description, "New words, and more")
+			yield* page.expect(field).toHaveValue("New words, and more")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer()]),
+			Effect.runPromise,
+		)
+	})
+
+	it("on a project: once typing pauses, the board holds the words", async () => {
+		const { board, layer } = world((board) => {
+			board.projects.create(
+				{ id: "p1", title: "Launch", description: "Old words" },
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			yield* page.click(read)
+			yield* TestHost.settle
+			yield* page.type(field, "New words")
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(board.projects.get("p1")?.description, "New words")
+			yield* page.expect(field).toHaveValue("New words")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([withOutside(layer), TestClock.layer()]),
+			Effect.runPromise,
+		)
+	})
+})
+
+describe("a description's saves in its activity", () => {
+	it("read as one line per run of one person's typing, from what it was before the run", () => {
+		const minute = 60_000
+		const folded = foldedDescriptions([
+			lineOf(1, 0),
+			lineOf(2, minute),
+			lineOf(3, 2 * minute),
+			// someone else's change ends the run
+			lineOf(4, 3 * minute, { by: "sam@example.com" }),
+			lineOf(5, 4 * minute),
+			// a pause longer than a run ends it too
+			lineOf(6, 4 * minute + DESCRIPTION_RUN + 1),
+			// and a change of another field is a line of its own between them
+			lineOf(7, 5 * minute + DESCRIPTION_RUN, { field: "title" }),
+			lineOf(8, 6 * minute + DESCRIPTION_RUN),
+		])
+		assert.deepStrictEqual(
+			folded.map((line) => [line.seq, line.was, line.now]),
+			[
+				[3, "words 0", "words 3"],
+				[4, "words 3", "words 4"],
+				[5, "words 4", "words 5"],
+				[6, "words 5", "words 6"],
+				[7, "words 6", "words 7"],
+				[8, "words 7", "words 8"],
+			],
+		)
+	})
+
+	it("keeps an undo a line of its own", () => {
+		const folded = foldedDescriptions([lineOf(1, 0), lineOf(2, 1000, { undoes: 1 })])
+		assert.deepStrictEqual(
+			folded.map((line) => line.seq),
+			[1, 2],
+		)
 	})
 })
