@@ -23,6 +23,7 @@ const HONOURED = new Map<string, string>([
 	],
 	["Search.ts", "the palette's own field, inside its popover"],
 	["Welcome.ts", "the first field of a page loaded fresh"],
+	["bots/Yours.ts", "the make-a-bot form is a dialog the browser opens"],
 	["ui/uicontext/components/DataGrid.ts", "a column's menu is a popover the browser opens"],
 	["ui/uicontext/components/agent/AgentConfirm.ts", "a confirmation is a dialog the browser opens"],
 ])
