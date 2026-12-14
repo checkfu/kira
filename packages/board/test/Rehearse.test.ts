@@ -52,6 +52,11 @@ const workspace = () => {
 	made.tables.create({ id: "t", title: "Vendors" }, ada(18), "t")
 	made.tables.create({ id: "t_old", title: "Old vendors" }, ada(19), "t_old")
 	made.tables.edit("t_old", "archived", false, true, ada(20), "t_old2")
+	// SEEN on a real board: a table's rows that are not archived were called left out, because
+	// the rows were asked for on the archived side alone. One row of each side.
+	made.tables.addRow({ id: "r", table: "t", cells: {} }, ada(21), "r")
+	made.tables.addRow({ id: "r_old", table: "t", cells: {} }, ada(22), "r_old")
+	made.tables.editRow("r_old", "archived", false, true, ada(23), "r_old2")
 	return { sql, made }
 }
 
