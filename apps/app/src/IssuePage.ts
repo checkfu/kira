@@ -23,6 +23,8 @@ import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { listFields, originalField, parentField, ISSUE_KEYS, today } from "./fields.ts"
 import { CopyText } from "./Clipboard.ts"
 import { StarButton } from "./Stars.ts"
+import { IssueMore } from "./IssueMore.ts"
+import { onNarrow } from "./Narrow.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { text } from "./text.stylex.ts"
@@ -137,6 +139,8 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 	ClickedUnlink: { id: Schema.String },
 	LinkSettled: { reason: Schema.NullOr(Schema.String) },
+	/** the window turned as narrow as the frame's phone layout, or wide again */
+	ChangedWidth: { narrow: Schema.Boolean },
 })
 type IssuePageMessage = typeof IssuePageMessage.Type
 
@@ -262,6 +266,8 @@ export const IssuePage = Html.component({
 		described: DescriptionSaves.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NO_SAVES))),
 		/** how many times Enter in the title has sent the reader on to the description */
 		starts: Schema.Int,
+		/** the frame is narrow: the header is the star and More (Narrow.ts) */
+		narrow: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	}),
 	message: IssuePageMessage,
 	queries: {
@@ -296,10 +302,12 @@ export const IssuePage = Html.component({
 			error: null,
 			described: NO_SAVES,
 			starts: 0,
+			narrow: false,
 		}),
 		// the issue's field keys, as in the list, not while a picker is open; and Escape on the page
 		// itself (nothing focused), which `escapeDoes` reads with whether a picker is open
 		subscriptions: ($) => [
+			onNarrow((narrow) => IssuePageMessage.ChangedWidth({ narrow })),
 			pageKeys([
 				...($.model.picker === null
 					? [
@@ -461,6 +469,7 @@ export const IssuePage = Html.component({
 					return change === undefined ? $.evolve({ picker: closedPicker }) : save(id, change)
 				},
 				PickedDue: ({ id, day }) => save(id, { due: day }),
+				ChangedWidth: ({ narrow }) => $.evolve({ narrow }),
 				ClickedCopy: ({ text, title, here }) =>
 					$.run(CopyText.make({ text, title, ...(here === true ? { here } : {}) })),
 				ClickedArchive: ({ archived }) => {
@@ -515,8 +524,18 @@ export const IssuePage = Html.component({
 				{
 					contained: true,
 					...(Option.isSome(issue)
-						? { actions: recordActions(h, "Issue", issueActions(h, prefix, issue.value)) }
+						? {
+								actions: recordActions(
+									h,
+									"Issue",
+									model.narrow
+										? narrowActions(h, prefix, issue.value)
+										: issueActions(h, prefix, issue.value),
+								),
+							}
 						: {}),
+					// the title stands in full right under the bar: on a narrow frame the trail leaves it out
+					titleBelow: true,
 					trail: [
 						{ label: "Issues", href: AppRoute.print(AppRoute.Issues()) },
 						{
@@ -614,45 +633,49 @@ const issueOf = (detail: Detail): Option.Option<DetailedIssue> =>
 const activityOf = (detail: Detail): ReadonlyArray<ActivityLine> =>
 	Option.match(AsyncResult.value(detail), { onNone: () => [], onSome: (d) => d.history })
 
+/** What each of the header's actions asks of the page, the round buttons' and More's alike. */
+const actionOf = (prefix: string, issue: DetailedIssue) => ({
+	link: IssuePageMessage.ClickedCopy({
+		text: issueHref(prefix, issue),
+		here: true,
+		title: `Copied the link to ${issueKey(prefix, issue)}`,
+	}),
+	key: IssuePageMessage.ClickedCopy({
+		text: issueKey(prefix, issue),
+		title: `Copied ${issueKey(prefix, issue)}`,
+	}),
+	branch: IssuePageMessage.ClickedCopy({
+		text: issueBranchName(prefix, issue),
+		title: `Copied the branch name for ${issueKey(prefix, issue)}`,
+	}),
+	archive: IssuePageMessage.ClickedArchive({ id: issue.id, archived: issue.archived }),
+})
+
 /** What the bar of an issue's page offers: star, follow, copy its link, key or branch, archive. */
-const issueActions = (h: Html.H<IssuePageMessage>, prefix: string, issue: DetailedIssue) => [
-	StarButton(h, { key: `star:${issue.id}`, props: { type: "issue", id: issue.id } }),
-	FollowButton(h, { key: `follow:${issue.id}`, props: { type: "issue", id: issue.id } }),
-	recordButton(
-		h,
-		"link",
-		"Copy issue link",
-		IssuePageMessage.ClickedCopy({
-			text: issueHref(prefix, issue),
-			here: true,
-			title: `Copied the link to ${issueKey(prefix, issue)}`,
+const issueActions = (h: Html.H<IssuePageMessage>, prefix: string, issue: DetailedIssue) => {
+	const action = actionOf(prefix, issue)
+	return [
+		StarButton(h, { key: `star:${issue.id}`, props: { type: "issue", id: issue.id } }),
+		FollowButton(h, { key: `follow:${issue.id}`, props: { type: "issue", id: issue.id } }),
+		recordButton(h, "link", "Copy issue link", action.link),
+		recordButton(h, "copy", "Copy issue ID", action.key),
+		recordButton(h, "branch", "Copy git branch name", action.branch),
+		recordButton(h, "archive", issue.archived ? "Restore issue" : "Archive issue", action.archive),
+	]
+}
+
+/** The same on a narrow frame: the star, and More with the rest, so the bar keeps its room. */
+const narrowActions = (h: Html.H<IssuePageMessage>, prefix: string, issue: DetailedIssue) => {
+	const action = actionOf(prefix, issue)
+	return [
+		StarButton(h, { key: `star:${issue.id}`, props: { type: "issue", id: issue.id } }),
+		IssueMore(h, {
+			key: `more:${issue.id}`,
+			props: { id: issue.id, archived: issue.archived },
+			onEmit: ({ action: picked }) => action[picked],
 		}),
-	),
-	recordButton(
-		h,
-		"copy",
-		"Copy issue ID",
-		IssuePageMessage.ClickedCopy({
-			text: issueKey(prefix, issue),
-			title: `Copied ${issueKey(prefix, issue)}`,
-		}),
-	),
-	recordButton(
-		h,
-		"branch",
-		"Copy git branch name",
-		IssuePageMessage.ClickedCopy({
-			text: issueBranchName(prefix, issue),
-			title: `Copied the branch name for ${issueKey(prefix, issue)}`,
-		}),
-	),
-	recordButton(
-		h,
-		"archive",
-		issue.archived ? "Restore issue" : "Archive issue",
-		IssuePageMessage.ClickedArchive({ id: issue.id, archived: issue.archived }),
-	),
-]
+	]
+}
 
 const issueView = (
 	h: Html.H<IssuePageMessage>,

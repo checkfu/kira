@@ -259,6 +259,8 @@ export const FilterBar = <M>(
 		readonly messages: FilterMessages<M>
 		/** fields the list already decides, such as status on Triage */
 		readonly fixed?: ReadonlyArray<FilterField>
+		/** its button is its icon alone, named Filter: a narrow frame's toolbar */
+		readonly iconOnly?: boolean
 	},
 ) => {
 	const { chosen, menu, messages } = options
@@ -335,6 +337,7 @@ export const FilterBar = <M>(
 			const add = h.button.attrs({
 				type: "button",
 				"aria-haspopup": "menu",
+				...(options.iconOnly === true && { "aria-label": "Filter", title: "Filter" }),
 				id: menu === null ? undefined : triggerId,
 				...sx(styles.add),
 			})
@@ -361,7 +364,7 @@ export const FilterBar = <M>(
 				(menu === null
 					? add.on("click", messages.opened)
 					: parts.trigger({ element: add })
-				).children(FrameIcon(h, "plus"), "Filter"),
+				).children(FrameIcon(h, "plus"), options.iconOnly !== true && "Filter"),
 				parts
 					.positioner(h.div)
 					.attrs(sx(styles.positioner))
