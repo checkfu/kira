@@ -7,7 +7,8 @@ import { ISSUE_KEYS } from "./fields.ts"
 import { text } from "./text.stylex.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
-import { collectionKeymap, KeymapLegend } from "./ui/uicontext/components/RecordKeys.ts"
+import { INBOX_KEYMAP } from "./ui/uicontext/components/Inbox.core.ts"
+import { collectionKeymap, gridKeymap, KeymapLegend } from "./ui/uicontext/components/RecordKeys.ts"
 import type { KeymapEntry } from "./ui/uicontext/components/RecordKeys.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -17,8 +18,8 @@ import {
 	WHITEBOARD_VIEW,
 } from "./ui/uicontext/components/whiteboard/keys.ts"
 
-// ? shows the keys: what works from anywhere, in an issue list, and on an issue's page; on an open
-// whiteboard or design, the canvas's own. Each part is read from where the keys are defined, so
+// ? shows the keys: what works from anywhere, in an issue list, and on an issue's page; in the
+// inbox and in a table, theirs; on an open whiteboard or design, the canvas's own. Each part is read from where the keys are defined, so
 // the sheet says what the keys do.
 
 const FIELD_NAMES: Readonly<Record<(typeof ISSUE_KEYS)[number]["field"], string>> = {
@@ -35,6 +36,9 @@ export const ANYWHERE: ReadonlyArray<KeymapEntry> = [
 	{ keys: ["mod+z"], does: "Undo your last change" },
 	{ keys: ["?"], does: "Show these keys" },
 ]
+
+/** The inbox's tools this app turns on: a notice can be marked done and read; none is snoozed or undone here. */
+const INBOX_TOOLS: ReadonlySet<string> = new Set(["done", "read"])
 
 type Parts = ReadonlyArray<{
 	readonly heading: string
@@ -54,6 +58,19 @@ const SHEETS = {
 		{ heading: "The board", entries: WHITEBOARD_VIEW },
 	],
 	design: () => [{ heading: "Anywhere", entries: ON_A_CANVAS() }, ...DESIGN_PARTS],
+	inbox: () => [
+		{ heading: "Anywhere", entries: ANYWHERE },
+		{
+			heading: "In the inbox",
+			entries: INBOX_KEYMAP.filter(
+				(entry) => entry.needs === undefined || INBOX_TOOLS.has(entry.needs),
+			),
+		},
+	],
+	table: () => [
+		{ heading: "Anywhere", entries: ANYWHERE },
+		{ heading: "In a table", entries: gridKeymap },
+	],
 	issues: () => [
 		{ heading: "Anywhere", entries: ANYWHERE },
 		{ heading: "In an issue list", entries: IN_A_LIST },

@@ -203,8 +203,30 @@ export const focusedRow = (rows: ReadonlyArray<InboxItem>, focus: string | null)
 /** The keys that move between rows; a host moves its own focus after them. */
 export const MOVE_KEYS: ReadonlySet<string> = new Set(["ArrowDown", "ArrowUp", "Home", "End", "j", "k"])
 
+/**
+ * Every key the list answers, once: the names it listens for (`on`), how a sheet of keys shows them
+ * (`keys`), what each does, and the tool a host must have turned on for it (`needs`). The list's
+ * own set of keys is read from here, so a sheet that lists these rows cannot name a key it lacks.
+ */
+export const INBOX_KEYMAP: ReadonlyArray<{
+	readonly on: ReadonlyArray<string>
+	readonly keys: ReadonlyArray<string>
+	readonly does: string
+	readonly needs?: "done" | "read" | "snooze" | "undo"
+}> = [
+	{ on: ["j", "ArrowDown"], keys: ["j", "↓"], does: "Next notice" },
+	{ on: ["k", "ArrowUp"], keys: ["k", "↑"], does: "Previous notice" },
+	{ on: ["Home", "End"], keys: ["Home", "End"], does: "First or last notice" },
+	// a row is a link: the browser's own Enter opens it
+	{ on: [], keys: ["enter"], does: "Open the notice" },
+	{ on: ["e"], keys: ["e"], does: "Mark it done", needs: "done" },
+	{ on: ["u"], keys: ["u"], does: "Mark it read, or unread", needs: "read" },
+	{ on: ["s"], keys: ["s"], does: "Snooze it; on a snoozed one, wake it", needs: "snooze" },
+	{ on: ["z"], keys: ["z"], does: "Undo what you last did here", needs: "undo" },
+]
+
 /** Every key the list answers, by name. */
-export const INBOX_KEYS: ReadonlySet<string> = new Set([...MOVE_KEYS, "e", "u", "s", "z"])
+export const INBOX_KEYS: ReadonlySet<string> = new Set(INBOX_KEYMAP.flatMap((entry) => entry.on))
 
 const InboxDefinition = /* @__PURE__ */ Component.define({
 	name: "Inbox",
