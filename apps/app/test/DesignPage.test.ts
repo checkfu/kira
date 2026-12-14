@@ -11,6 +11,7 @@ import { givenUp, LeaveOnEscape, leftBy } from "../src/design/LeaveField.ts"
 import { assert, describe, it } from "vitest"
 import { anchors, centredOn, DesignPage, designTrail, nudged } from "../src/design/DesignPage.ts"
 import { familyOf } from "../src/design/Fonts.ts"
+import { INSPECTOR_SAYS } from "../src/design/Inspector.ts"
 import { colorsIn, dropped, grouped, ungrouped, widened } from "../src/design/Layers.ts"
 import { linkAt, presented } from "../src/design/Present.ts"
 import { computedOf } from "../src/design/Computed.ts"
@@ -673,6 +674,42 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.expect(HtmlLocator.label("Min height")).toHaveValue("64")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says what the inspector's design words mean when they are pointed at", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			// the words on the controls stay; pointed at, each says plainly what it does
+			const width = HtmlLocator.role("radiogroup", { name: "Width sizing" })
+			for (const [name, says] of [
+				["Hug", INSPECTOR_SAYS.hug],
+				["Fill", INSPECTOR_SAYS.fill],
+			] as const) {
+				yield* page
+					.expect(Locator.inside(width, HtmlLocator.role("radio", { name })))
+					.toHaveAttribute("title", says)
+			}
+			for (const says of [
+				INSPECTOR_SAYS.grow,
+				INSPECTOR_SAYS.direction,
+				INSPECTOR_SAYS.justify,
+				INSPECTOR_SAYS.gap,
+				INSPECTOR_SAYS.padding,
+				INSPECTOR_SAYS.linkTo,
+				INSPECTOR_SAYS.colorTokens,
+				INSPECTOR_SAYS.newColorToken,
+			]) {
+				yield* page.expect(Locator.attr("title", says)).toHaveCount(1)
+			}
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Make component" }))
+				.toHaveAttribute("title", INSPECTOR_SAYS.makeComponent)
+			// the limits say theirs once they are opened
+			yield* page.click(HtmlLocator.role("button", { name: "Min and max sizes" }))
+			yield* page.expect(Locator.attr("title", INSPECTOR_SAYS.maxWidth)).toHaveCount(1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

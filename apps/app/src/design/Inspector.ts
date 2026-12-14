@@ -184,6 +184,35 @@ const inPx = (each: string) => PX.exec(each)?.[1]
 const captionOf = (label: string): string =>
 	Object.entries(CAPTIONS).find(([name]) => name === label)?.[1] ?? label
 
+/**
+ * What a control means, in plain words, shown when it is pointed at. Its own word stays on it: a
+ * designer knows it, and someone who does not reads this.
+ */
+export const INSPECTOR_SAYS = {
+	fixed: "Stays the size you set.",
+	hug: "As big as its content.",
+	fill: "Fills its frame.",
+	grow: "Takes a share of the room left over in its frame; 0 takes none.",
+	minWidth: "It never gets narrower than this.",
+	minHeight: "It never gets shorter than this.",
+	maxWidth: "It never gets wider than this.",
+	maxHeight: "It never gets taller than this.",
+	position:
+		"Static and relative keep it in line with the other layers; absolute lets you place it anywhere in its frame.",
+	display:
+		"How it lays out what is inside it: flex in a row or a column, grid in a grid, and none hides it.",
+	direction: "Whether the layers inside it sit side by side (row) or one under another (column).",
+	align: "Where the layers inside it line up across their row or column.",
+	justify: "How the layers inside it spread out along their row or column.",
+	wrap: "Whether the layers inside it move onto a new line when they run out of room.",
+	gap: "The space between the layers inside it.",
+	padding: "The space between its edge and the layers inside it.",
+	colorTokens: "Colors named once for this file: change one and everything using it changes too.",
+	newColorToken: "Name a color to use again across this file.",
+	makeComponent: "Turn it into a part you can copy, whose copies follow its changes.",
+	linkTo: "The frame that opens when this is clicked while you present the design.",
+} as const
+
 // the folded Min and max sizes: opened, they are kept open as a box's sides are kept split
 const LIMITS = "Min and max sizes"
 const LIMIT_PROPS = ["min-width", "min-height", "max-width", "max-height"]
@@ -370,10 +399,12 @@ export const Inspector = <M>(
 		h.div
 			.attrs(sx(styles.headed))
 			.children(
-				h.h3.attrs(sx(styles.heading)).children("Color tokens"),
+				h.h3
+					.attrs({ title: INSPECTOR_SAYS.colorTokens, ...sx(styles.heading) })
+					.children("Color tokens"),
 				!locked &&
 					Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
-						.attrs({ "aria-label": "New color token", title: "New color token" })
+						.attrs({ "aria-label": "New color token", title: INSPECTOR_SAYS.newColorToken })
 						.on("click", to.tokenAdded())
 						.children(FrameIcon(h, "plus")),
 			),
@@ -540,12 +571,22 @@ export const Inspector = <M>(
 	const limitsShown =
 		options.eachSide?.includes(LIMITS) === true ||
 		LIMIT_PROPS.some((prop) => shared(layer, [prop]) !== "")
-	const field = (label: string, props: ReadonlyArray<string>, wide = false, named?: string) => {
+	const field = (
+		label: string,
+		props: ReadonlyArray<string>,
+		{
+			wide = false,
+			named,
+			says,
+		}: { wide?: boolean; named?: string; says?: string | undefined } = {},
+	) => {
 		const value = shared(layer, props)
 		const hint = drawnAs(props)
 		const px = value === "" ? inPx(hint) !== undefined : inPx(value) !== undefined
 		const caption = captionOf(label)
-		return h.label.attrs({ title: label, ...sx(styles.field, wide && styles.wide) }).children(
+		// pointed at, it says what it does when its name alone would not
+		const title = says ?? label
+		return h.label.attrs({ title, ...sx(styles.field, wide && styles.wide) }).children(
 			InputGroup(
 				h,
 				{
@@ -580,6 +621,7 @@ export const Inspector = <M>(
 		label: string,
 		props: ReadonlyArray<string>,
 		names: ReadonlyArray<readonly [string, string]>,
+		says?: string,
 	) => {
 		const split = options.eachSide?.includes(label) === true
 		const toggle = Button(h, {
@@ -595,26 +637,24 @@ export const Inspector = <M>(
 			.on("click", to.eachSide(label))
 			.children(SidesIcon(h))
 		return split
-			? h.div
-					.attrs(sx(styles.field, styles.wide))
-					.children(
-						h.div.attrs(sx(styles.sidesHead)).children(h.span.children(label), toggle),
-						h.div
-							.attrs(sx(styles.pair))
-							.children(
-								props.map((prop, index) =>
-									field(
-										names[index]?.[0] ?? prop,
-										[prop],
-										false,
-										`${label} ${names[index]?.[1] ?? prop}`,
-									),
-								),
-							),
-					)
+			? h.div.attrs(sx(styles.field, styles.wide)).children(
+					h.div
+						.attrs(sx(styles.sidesHead))
+						.children(h.span.attrs({ title: says }).children(label), toggle),
+					h.div.attrs(sx(styles.pair)).children(
+						props.map((prop, index) =>
+							field(names[index]?.[0] ?? prop, [prop], {
+								named: `${label} ${names[index]?.[1] ?? prop}`,
+							}),
+						),
+					),
+				)
 			: h.div
 					.attrs(sx(styles.sides, styles.wide))
-					.children(h.div.attrs(sx(styles.grow)).children(field(label, props, true)), toggle)
+					.children(
+						h.div.attrs(sx(styles.grow)).children(field(label, props, { wide: true, says })),
+						toggle,
+					)
 	}
 	// a grid's columns or rows: a count of equal ones, or any tracks as CSS writes them
 	const tracks = (label: string, prop: string) =>
@@ -828,7 +868,7 @@ export const Inspector = <M>(
 		const now = shared(layer, props)
 		const read = readShadows(now)
 		if (read === undefined) {
-			return field("Shadow", props, true)
+			return field("Shadow", props, { wide: true })
 		}
 		return h.div.attrs(sx(styles.field, styles.wide)).children(
 			read.length > 0 && h.span.children("Shadow"),
@@ -1028,9 +1068,9 @@ export const Inspector = <M>(
 					disabled: locked,
 					value: sizingOf(layer, options.parent, axis),
 					options: [
-						{ value: "fixed", label: "Fixed" },
-						{ value: "hug", label: "Hug" },
-						{ value: "fill", label: "Fill" },
+						{ value: "fixed", label: "Fixed", title: INSPECTOR_SAYS.fixed },
+						{ value: "hug", label: "Hug", title: INSPECTOR_SAYS.hug },
+						{ value: "fill", label: "Fill", title: INSPECTOR_SAYS.fill },
 					],
 					onChange: (value) =>
 						to.restyled(
@@ -1048,6 +1088,7 @@ export const Inspector = <M>(
 		label: string,
 		over: string | ReadonlyArray<string>,
 		given: ReadonlyArray<string>,
+		says?: string,
 	) => {
 		const props = typeof over === "string" ? [over] : over
 		const prop = props[0] ?? label
@@ -1058,7 +1099,7 @@ export const Inspector = <M>(
 		const drawn = now === "" ? drawnAs(props) : ""
 		// its caption inside the frame before the choice, as every field here has it; a caption and a
 		// word chosen need the panel's width, so a choice has a row of its own
-		return h.label.attrs({ title: label, ...sx(styles.field, styles.wide) }).children(
+		return h.label.attrs({ title: says ?? label, ...sx(styles.field, styles.wide) }).children(
 			InputGroup(
 				h,
 				{ quiet: true, start: captionOf(label), style: styles.frame },
@@ -1106,6 +1147,7 @@ export const Inspector = <M>(
 								.children("Create instance"),
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.on("click", to.componentToggled())
+							.attrs({ title: layer.component ? undefined : INSPECTOR_SAYS.makeComponent })
 							.children(layer.component ? "Stop being a component" : "Make component"),
 					),
 			)
@@ -1220,7 +1262,7 @@ export const Inspector = <M>(
 							),
 					),
 				// where a click on it goes when the design is presented
-				h.div.attrs(sx(styles.field, styles.wide)).children(
+				h.div.attrs({ title: INSPECTOR_SAYS.linkTo, ...sx(styles.field, styles.wide) }).children(
 					h.span.children("Link to"),
 					Select(h, { size: "sm", style: styles.control })
 						.key(`${layer.id}:link:${layer.link ?? ""}`)
@@ -1298,10 +1340,10 @@ export const Inspector = <M>(
 				// the limits are rarely set: they take room only when one is, or when asked for
 				limitsShown
 					? [
-							field("Min width", ["min-width"]),
-							field("Min height", ["min-height"]),
-							field("Max width", ["max-width"]),
-							field("Max height", ["max-height"]),
+							field("Min width", ["min-width"], { says: INSPECTOR_SAYS.minWidth }),
+							field("Min height", ["min-height"], { says: INSPECTOR_SAYS.minHeight }),
+							field("Max width", ["max-width"], { says: INSPECTOR_SAYS.maxWidth }),
+							field("Max height", ["max-height"], { says: INSPECTOR_SAYS.maxHeight }),
 						]
 					: !locked &&
 							h.div
@@ -1314,7 +1356,12 @@ export const Inspector = <M>(
 								),
 				// in its frame's flow, or placed by offsets from the frame's top left corner
 				options.parent !== undefined &&
-					choice("Position", "position", ["static", "relative", "absolute"]),
+					choice(
+						"Position",
+						"position",
+						["static", "relative", "absolute"],
+						INSPECTOR_SAYS.position,
+					),
 				choice("Align in its frame", "align-self", [
 					"auto",
 					"stretch",
@@ -1326,7 +1373,7 @@ export const Inspector = <M>(
 				placed && field("Y", ["top"]),
 				// turned about its center: 45deg, or -0.25turn
 				field("Rotation", ["rotate"]),
-				field("Grow", ["flex-grow"]),
+				field("Grow", ["flex-grow"], { says: INSPECTOR_SAYS.grow }),
 				// in a grid, how many of its columns and rows the layer takes
 				inGrid && choice("Column span", "grid-column-end", ["span 2", "span 3", "span 4", "-1"]),
 				inGrid && choice("Row span", "grid-row-end", ["span 2", "span 3", "span 4"]),
@@ -1334,53 +1381,60 @@ export const Inspector = <M>(
 			layer.kind === "frame" &&
 				group(
 					"Layout",
-					choice("Display", "display", ["flex", "block", "grid", "none"]),
+					choice("Display", "display", ["flex", "block", "grid", "none"], INSPECTOR_SAYS.display),
 					flex &&
-						choice("Direction", "flex-direction", [
-							"row",
-							"column",
-							"row-reverse",
-							"column-reverse",
-						]),
+						choice(
+							"Direction",
+							"flex-direction",
+							["row", "column", "row-reverse", "column-reverse"],
+							INSPECTOR_SAYS.direction,
+						),
 					flex &&
-						choice("Align", "align-items", [
-							"stretch",
-							"flex-start",
-							"center",
-							"flex-end",
-							"baseline",
-						]),
+						choice(
+							"Align",
+							"align-items",
+							["stretch", "flex-start", "center", "flex-end", "baseline"],
+							INSPECTOR_SAYS.align,
+						),
 					flex &&
-						choice("Justify", "justify-content", [
-							"flex-start",
-							"center",
-							"flex-end",
-							"space-between",
-							"space-around",
-							"space-evenly",
-						]),
-					flex && field("Gap", ["row-gap", "column-gap"]),
-					flex && choice("Wrap", "flex-wrap", ["nowrap", "wrap"]),
+						choice(
+							"Justify",
+							"justify-content",
+							["flex-start", "center", "flex-end", "space-between", "space-around", "space-evenly"],
+							INSPECTOR_SAYS.justify,
+						),
+					flex && field("Gap", ["row-gap", "column-gap"], { says: INSPECTOR_SAYS.gap }),
+					flex && choice("Wrap", "flex-wrap", ["nowrap", "wrap"], INSPECTOR_SAYS.wrap),
 					// a grid: its columns and rows as tracks, such as repeat(3, 1fr) or 200px 1fr
 					grid && tracks("Columns", "grid-template-columns"),
 					grid && tracks("Rows", "grid-template-rows"),
-					grid && field("Gap", ["row-gap", "column-gap"]),
+					grid && field("Gap", ["row-gap", "column-gap"], { says: INSPECTOR_SAYS.gap }),
 					grid && choice("Flow", "grid-auto-flow", ["row", "column", "row dense", "column dense"]),
-					grid && choice("Align", "align-items", ["stretch", "start", "center", "end"]),
 					grid &&
-						choice("Justify", "justify-content", [
-							"start",
-							"center",
-							"end",
-							"space-between",
-							"stretch",
-						]),
-					sides("Padding", PADDING, [
-						["Top", "top"],
-						["Right", "right"],
-						["Bottom", "bottom"],
-						["Left", "left"],
-					]),
+						choice(
+							"Align",
+							"align-items",
+							["stretch", "start", "center", "end"],
+							INSPECTOR_SAYS.align,
+						),
+					grid &&
+						choice(
+							"Justify",
+							"justify-content",
+							["start", "center", "end", "space-between", "stretch"],
+							INSPECTOR_SAYS.justify,
+						),
+					sides(
+						"Padding",
+						PADDING,
+						[
+							["Top", "top"],
+							["Right", "right"],
+							["Bottom", "bottom"],
+							["Left", "left"],
+						],
+						INSPECTOR_SAYS.padding,
+					),
 				),
 			// a drawing's line and fill, set on its svg for every shape in it that sets none of its own
 			layer.kind === "vector" &&
@@ -1410,7 +1464,7 @@ export const Inspector = <M>(
 				// a background neither the gradient nor the picture reads is written as CSS
 				layer.kind !== "text" &&
 					unreadFill() &&
-					field("Gradient or image", ["background-image"], true),
+					field("Gradient or image", ["background-image"], { wide: true }),
 				layer.kind === "image" &&
 					choice("Fit", "object-fit", ["cover", "contain", "fill", "none", "scale-down"]),
 				layer.kind === "image" && field("Position", ["object-position"]),
@@ -1441,9 +1495,9 @@ export const Inspector = <M>(
 			group(
 				"Effects",
 				shadows(),
-				field("Filter", ["filter"], true),
+				field("Filter", ["filter"], { wide: true }),
 				// what is behind the layer, blurred or tinted through it
-				field("Backdrop", ["backdrop-filter"], true),
+				field("Backdrop", ["backdrop-filter"], { wide: true }),
 				choice("Blend", "mix-blend-mode", [
 					"normal",
 					"multiply",

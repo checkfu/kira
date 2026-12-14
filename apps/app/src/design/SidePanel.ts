@@ -78,6 +78,13 @@ const SHOWN_VERSIONS = 12
 /** The versions' list's id, which its button opens. */
 const VERSIONS = "design-versions"
 
+/**
+ * What makes a version, said on its button: the board keeps the design whole after each edit a
+ * person makes, and after each turn of a bot's edits.
+ */
+export const VERSIONS_SAY =
+	"Each change a person makes saves the design as a version, and so does each turn of a bot's changes; bring any of them back from here."
+
 /** The side's own styles; the page borrows a row's for its zoom label. */
 /** Below this the page is a phone's: the canvas alone, its sides put away. */
 const NARROW = "@media (max-width: 639px)"
@@ -381,7 +388,7 @@ export const SidePanel = <M, R = never>(
 					target: VERSIONS,
 					style: buttonStyle({ size: "sm", emphasis: "ghost" }),
 				})
-					.attrs({ "aria-label": `Versions ${versions.length}` })
+					.attrs({ "aria-label": `Versions ${versions.length}`, title: VERSIONS_SAY })
 					.children("Versions", h.span.attrs(sx(panel.count)).children(String(versions.length))),
 				Popover(h, {
 					id: VERSIONS,
