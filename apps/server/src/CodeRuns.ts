@@ -7,7 +7,7 @@ import { isRefused } from "@kira/board/Refused"
 import type { Actor } from "@kira/board/Values"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
-import { CANT_ASK, CheckfuError } from "./Checkfu.ts"
+import { CheckfuError } from "./Checkfu.ts"
 import type { HostTurn, makeCheckfu } from "./Checkfu.ts"
 import { recovering } from "./Recover.ts"
 
@@ -365,7 +365,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			session.id,
 			started.failure._tag === "SettingsGone"
 				? "settings"
-				: started.failure._tag === "CheckfuError" && started.failure.message.startsWith(CANT_ASK)
+				: started.failure._tag === "CantAsk"
 					? "asks"
 					: startFailureOf(started.failure),
 			actor,
