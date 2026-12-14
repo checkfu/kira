@@ -49,13 +49,16 @@ const seeded = () =>
 		)
 	})
 
+/** The part of the box's focus mount these tests read: what it asks its field to reveal. */
+const RevealArgs = Schema.Struct({ reveal: Schema.optional(Schema.String) })
+
 /** What the channel's box asks its field to reveal: the caret, in view, each time this changes. */
 const reveals = Effect.gen(function* () {
 	const { host } = yield* TestHost.TestHost
 	return host
 		.mounts()
 		.filter((m) => m.mount.name === "Composer.FocusDraft")
-		.map((m) => m.mount.args.reveal)
+		.map((m) => Schema.decodeUnknownSync(RevealArgs)(m.mount.args).reveal)
 })
 
 const box = HtmlLocator.role("combobox", { name: "Message the channel" })

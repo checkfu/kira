@@ -416,7 +416,10 @@ const ACTS: ReadonlyArray<readonly [name: string, at: string, steps: ReadonlyArr
 ]
 
 /** One step, as the play does it. */
-const run = (page: HtmlPlay.HtmlPlay<unknown, unknown, unknown, unknown>, step: Step) => {
+const run = <Model, Msg, Events, Props>(
+	page: HtmlPlay.HtmlPlay<Model, Msg, Events, Props>,
+	step: Step,
+) => {
 	switch (step._tag) {
 		case "Press":
 			return page.click(step.what)
