@@ -48,6 +48,15 @@ const styles = stylex.create({
 	editor: { minBlockSize: 280, fontFamily: "ui-monospace, monospace", fontSize: font.sm },
 })
 
+/**
+ * A draft in the builder that names no bot, on the first that can run one. SEEN: a person who
+ * typed before their bots were read was left on "Pick a bot", though one of theirs could run it.
+ */
+const onBot = <D extends Draft>(draft: D, bot: string): D =>
+	draft._tag === "Building" && draft.form.bot === "" && bot !== ""
+		? { ...draft, form: { ...draft.form, bot } }
+		: draft
+
 const NewAutomationMessage = UiSchema.TaggedEnum({
 	TypedTitle: { value: Schema.String },
 	EditedForm: { edit: FormEdit },
@@ -105,9 +114,6 @@ export const AutomationNewPage = Html.component({
 	update: ($, message) => {
 		/** The draft as it stands: the starter, on the first bot, until it is changed. */
 		const draft = (): Draft => {
-			if ($.model.draft._tag !== "Starter") {
-				return $.model.draft
-			}
 			// the first of theirs that can run one: never one a save would refuse
 			const bot = firstRunsAs(
 				runsAsChoices(
@@ -115,6 +121,9 @@ export const AutomationNewPage = Html.component({
 					Option.getOrElse(AsyncResult.value($.queries.hosted), () => []),
 				),
 			)
+			if ($.model.draft._tag !== "Starter") {
+				return onBot($.model.draft, bot)
+			}
 			const shown = formOf(STARTER(bot))
 			if (!("form" in shown)) {
 				throw new Error(shown.why)
@@ -230,7 +239,7 @@ export const AutomationNewPage = Html.component({
 		// the form in the builder: the starter until the draft is first changed; none while it is text
 		const shown =
 			model.draft._tag === "Building"
-				? model.draft.form
+				? onBot(model.draft, firstRunsAs(choices)).form
 				: model.draft._tag === "Starter" && "form" in starter
 					? starter.form
 					: null
@@ -250,7 +259,6 @@ export const AutomationNewPage = Html.component({
 						.attrs({ value: model.title, placeholder: UNTITLED })
 						.on("input", ({ value }) => NewAutomationMessage.TypedTitle({ value })),
 				),
-				failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 				writing === null &&
 					PlainWordsDraft(h, {
 						key: "plain-words",
@@ -281,6 +289,8 @@ export const AutomationNewPage = Html.component({
 								.value(writing ?? "")
 								.on("input", ({ value }) => NewAutomationMessage.TypedDefinition({ text: value })),
 						),
+				// beside what was pressed. SEEN: above the builder, it was off a 390 screen and Save looked dead
+				failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 				h.div.attrs(sx(styles.actions)).children(
 					Button(h, { size: "sm" })
 						.attrs({ disabled: busy ? "" : undefined })
