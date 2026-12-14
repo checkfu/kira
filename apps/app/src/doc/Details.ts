@@ -612,17 +612,17 @@ export const Details = Html.component({
 						parent,
 					])
 				: [
-						h.dl
-							.attrs(sx(styles.details))
-							.children(
-								detail(
-									"Project",
-									props.project === null || props.projectHref === null
-										? null
-										: { label: props.project, href: props.projectHref },
-									"No project",
-								),
+						h.dl.attrs(sx(styles.details)).children(
+							detail(
+								"Project",
+								props.project === null || props.projectHref === null
+									? null
+									: { label: props.project, href: props.projectHref },
+								"No project",
 							),
+							// what it sits under opens from here; the picker below moves it
+							detail("Parent", props.under, "None"),
+						),
 						pickers([parent]),
 					],
 			edits.length > 0 &&

@@ -159,10 +159,27 @@ describe("a doc's details", () => {
 		scene(inside, (s) => {
 			s.expect(HtmlLocator.role("button", { name: "Parent: Plan" }))
 				.toExist()
+				.expect(HtmlLocator.role("link", { name: "Plan" }))
+				.toExist()
 				.expect(HtmlLocator.role("link", { name: "Launch" }))
 				.toExist()
 				.expect(Locator.text("No project"))
 				.toBeAbsent()
+		})
+	})
+
+	it("links a doc on an issue to that issue, beside the picker that moves it", () => {
+		const onIssue = {
+			...doc,
+			top: false,
+			under: { label: "KIR-7 Checkout", href: "/issue/KIR-7" },
+			home: "issue:i7",
+		}
+		scene(onIssue, (s) => {
+			s.expect(HtmlLocator.role("link", { name: "KIR-7 Checkout" }))
+				.toExist()
+				.expect(HtmlLocator.role("button", { name: "Parent: KIR-7 Checkout" }))
+				.toExist()
 		})
 	})
 
