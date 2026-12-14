@@ -988,15 +988,14 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		 * are disconnected (and the questions those left open withdrawn), their
 		 * machines are revoked, the
 		 * issues assigned to them are unassigned and lose those bots as
-		 * delegates, the projects they lead have no lead, and they are out of
-		 * every private channel. Each is a change in history by whoever removed
-		 * them; all but the channels can be put back.
+		 * delegates, and the projects they lead have no lead. Each is a change in
+		 * history by whoever removed them, and can be put back. Their direct
+		 * conversations keep them: what was said there is theirs too.
 		 */
 		removePerson: (email: string, actor: Actor, key: string): void =>
 			sql.atomically(() => {
 				people.remove(email, actor)
 				const gone = emailOf(email)
-				channels.removedFromWorkspace(gone, actor, key)
 				const theirs = bots.of(gone)
 				sql.run(
 					"UPDATE bots SET connected = 0, disconnected_at = ? WHERE owner = ? AND connected = 1",

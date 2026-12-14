@@ -1117,9 +1117,8 @@ export class ChannelCreate extends Rpc.make("ChannelCreate", {
 }) {}
 
 /**
- * Makes a private channel: only its members read it, the caller the first of them. A person's
- * alone. Its own RPC, not a flag on ChannelCreate: a server from before would drop the flag and
- * make the channel open to everyone, where it does not know this one and makes nothing.
+ * From before every channel was open: it makes an open channel, as ChannelCreate does, so a page
+ * from before still makes one. A person's alone.
  */
 export class PrivateChannelCreate extends Rpc.make("PrivateChannelCreate", {
 	payload: { channel: NewChannel, key: Key },
@@ -1127,14 +1126,20 @@ export class PrivateChannelCreate extends Rpc.make("PrivateChannelCreate", {
 	error: Refused,
 }) {}
 
-/** Adds a person in the workspace to a private channel the caller is in. A person's alone. */
+/**
+ * From before every channel was open: refused, with words that say channels are open to everyone
+ * (a direct conversation's people are fixed). Kept so a page or an agent from before is answered.
+ */
 export class ChannelMemberAdd extends Rpc.make("ChannelMemberAdd", {
 	payload: { id: Id, person: Schema.String, key: KeyTakenLater },
 	success: Channel,
 	error: Refused,
 }) {}
 
-/** The caller leaves a private channel: they read nothing of it from now on. A person's alone. */
+/**
+ * From before every channel was open: refused, with words that say channels are open to everyone
+ * (a direct conversation keeps its people). Kept so a page or an agent from before is answered.
+ */
 export class ChannelLeave extends Rpc.make("ChannelLeave", {
 	payload: { id: Id, key: KeyTakenLater },
 	success: Schema.Void,
