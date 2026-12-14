@@ -81,6 +81,16 @@ describe("a whiteboard's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// A bookmark or a notice to a whiteboard that was erased: a blank page reads as an empty board.
+	it("says there is no such whiteboard, in place of a board to draw on", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("There's no such whiteboard.")).toExist()
+			yield* page.expect(HtmlLocator.role("toolbar", { name: "Tools" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("is named from its own page, and the list says the new name", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

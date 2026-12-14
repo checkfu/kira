@@ -2706,6 +2706,16 @@ describe("a design file's page", () => {
 		assert.strictEqual(givenUp({ drawn: null, now: "24" }), "24")
 	})
 
+	// A bookmark or a notice to a design that was erased: an empty canvas reads as an empty design.
+	it("says there is no such design, in place of a canvas and its panels", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("There's no such design.")).toExist()
+			yield* page.expect(HtmlLocator.role("complementary", { name: "Inspector" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("is named and archived from its own page", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
