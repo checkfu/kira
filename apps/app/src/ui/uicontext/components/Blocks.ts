@@ -1394,24 +1394,146 @@ const inlineCode = (text: string) => {
 	return padded ? `${fence} ${text} ${fence}` : `${fence}${text}${fence}`
 }
 
-const inlineMarkdown = (content: ReadonlyArray<Inline>) =>
-	content
-		.map((inline) => {
-			if (inline.mention !== undefined) {
-				const label = `@${escapeMarkdown(inline.mention.label)}`
-				return inline.mention.href === undefined ? label : `[${label}](${inline.mention.href})`
+/** The marks written as delimiters around their words, in the order they are tried. */
+const EMPHASIS: ReadonlyArray<Mark> = ["strike", "bold", "italic"]
+
+const isBlank = (char: string | undefined) => char === undefined || /\s/u.test(char)
+const isPunctuation = (char: string | undefined) => char !== undefined && /[\p{P}\p{S}]/u.test(char)
+
+/** A piece of a line as Markdown writes it: its own text, and the marks written around it. */
+interface Piece {
+	readonly body: string
+	readonly blank: boolean
+	marks: ReadonlyArray<Mark>
+}
+
+const emphasisOf = (inline: Inline) => EMPHASIS.filter((mark) => (inline.marks ?? []).includes(mark))
+
+/** A run's text cut into its spaces at either end and the words between, each with the run's marks. */
+const textPieces = (text: string, marks: ReadonlyArray<Mark>, write: (text: string) => string): ReadonlyArray<Piece> => {
+	const [, lead = "", words = "", trail = ""] = /^(\s*)([\s\S]*?)(\s*)$/u.exec(text) ?? []
+	return [lead, words, trail].flatMap((part) => (part === "" ? [] : [{ body: write(part), blank: part !== words, marks }]))
+}
+
+/**
+ * Writes pieces with their marks: a mark opens where its stretch of pieces starts and closes
+ * where it ends, nested in one another, so that no two neighbours share a delimiter. A mark
+ * never starts or ends on a space (Markdown can't say that): the spaces at its ends go outside.
+ */
+const writeEmphasis = (pieces: ReadonlyArray<Piece>): string => {
+	for (const mark of EMPHASIS) {
+		let i = 0
+		while (i < pieces.length) {
+			if (!pieces[i]!.marks.includes(mark)) {
+				i += 1
+				continue
 			}
-			const marks = inline.marks ?? []
-			let text = marks.includes("code")
-				? inlineCode(inline.text)
-				: escapeMarkdown(inline.text).replaceAll("\n", "\\\n")
-			if (marks.includes("strike")) text = `~~${text}~~`
-			if (marks.includes("italic")) text = `_${text}_`
-			if (marks.includes("bold")) text = `**${text}**`
-			if (inline.href !== undefined) text = `[${text}](${inline.href})`
-			return text
-		})
-		.join("")
+			let end = i
+			while (end + 1 < pieces.length && pieces[end + 1]!.marks.includes(mark)) end += 1
+			const drop = (at: number) => (pieces[at]!.marks = pieces[at]!.marks.filter((m) => m !== mark))
+			let from = i
+			while (from <= end && pieces[from]!.blank) drop(from++)
+			let to = end
+			while (to >= from && pieces[to]!.blank) drop(to--)
+			i = end + 1
+		}
+	}
+	const reach = (at: number, mark: Mark) => {
+		let end = at
+		while (end + 1 < pieces.length && pieces[end + 1]!.marks.includes(mark)) end += 1
+		return end
+	}
+	// Italic is `_` unless that would not read back: `_` can't open or close against a letter, and
+	// a delimiter run opens or closes by the characters either side of it (`word**_both_**` is
+	// not marked at all; `word***both***` is). Which one is known once the line is written.
+	type Delimiter = { readonly mark: Mark; use: string }
+	type Token = string | { readonly delimiter: Delimiter; readonly opens: boolean }
+	const tokens: Array<Token> = []
+	const open: Array<Delimiter> = []
+	pieces.forEach((piece, at) => {
+		let kept = 0
+		while (kept < open.length && piece.marks.includes(open[kept]!.mark)) kept += 1
+		while (open.length > kept) tokens.push({ delimiter: open.pop()!, opens: false })
+		const opening = piece.marks.filter((mark) => !open.some((o) => o.mark === mark)).toSorted((a, b) => reach(at, b) - reach(at, a))
+		for (const mark of opening) {
+			const delimiter = { mark, use: mark === "bold" ? "**" : mark === "strike" ? "~~" : "_" }
+			open.push(delimiter)
+			tokens.push({ delimiter, opens: true })
+		}
+		tokens.push(piece.body)
+	})
+	while (open.length > 0) tokens.push({ delimiter: open.pop()!, opens: false })
+	const textOf = (token: Token) => (typeof token === "string" ? token : token.delimiter.use)
+	/** Whether each run of delimiters beside the one at `at` reads as the opener or closer it is there to be. */
+	const reads = (at: number) => {
+		let from = at
+		while (typeof tokens[from - 1] === "object") from -= 1
+		let to = at
+		while (typeof tokens[to + 1] === "object") to += 1
+		const before = tokens[from - 1]
+		const after = tokens[to + 1]
+		const group = tokens.slice(from, to + 1).flatMap((token) => (typeof token === "string" ? [] : [token]))
+		let i = 0
+		while (i < group.length) {
+			const char = group[i]!.delimiter.use[0]
+			let j = i
+			while (j + 1 < group.length && group[j + 1]!.delimiter.use[0] === char) j += 1
+			const run = delimiters(
+				char!,
+				group.slice(i, j + 1).reduce((length, token) => length + token.delimiter.use.length, 0),
+				i === 0 ? (before === undefined ? undefined : textOf(before).at(-1)) : char,
+				j === group.length - 1 ? (after === undefined ? undefined : textOf(after)[0]) : group[j + 1]!.delimiter.use[0],
+			)
+			const part = group.slice(i, j + 1)
+			if (run._tag !== "Delimiters") return false
+			if (part.some((token) => token.opens) && !run.canOpen) return false
+			if (part.some((token) => !token.opens) && !run.canClose) return false
+			i = j + 1
+		}
+		return true
+	}
+	tokens.forEach((token, at) => {
+		if (typeof token === "string" || !token.opens || token.delimiter.mark !== "italic") return
+		const closing = tokens.findIndex((other) => typeof other === "object" && other.delimiter === token.delimiter && !other.opens)
+		if (!reads(at) || !reads(closing)) token.delimiter.use = "*"
+	})
+	return tokens.map(textOf).join("")
+}
+
+/** A line's runs as Markdown: one writer for every mark, so that what it writes reads back the same. */
+const inlineMarkdown = (line: ReadonlyArray<Inline>): string => {
+	// what Markdown can't say (a color, underline) is left out first, so runs it can't tell apart
+	// are one: two code spans side by side would read back as one with backticks in it
+	const content = normalize(
+		line.map(({ color: _color, highlight: _highlight, ...inline }) => ({ ...inline, marks: (inline.marks ?? []).filter((mark) => mark !== "underline") })),
+	)
+	const pieces: Array<Piece> = []
+	let i = 0
+	while (i < content.length) {
+		const inline = content[i]!
+		if (inline.mention !== undefined) {
+			const label = `@${escapeMarkdown(inline.mention.label)}`
+			pieces.push({ body: inline.mention.href === undefined ? label : `[${label}](${inline.mention.href})`, blank: false, marks: [] })
+			i += 1
+			continue
+		}
+		if (inline.href !== undefined) {
+			// the runs of one link go inside its brackets, marks and all: a mark written around
+			// the brackets could not open after a word (`word**[` is not bold in Markdown)
+			let end = i
+			while (end + 1 < content.length && content[end + 1]!.mention === undefined && content[end + 1]!.href === inline.href) end += 1
+			const inside = content.slice(i, end + 1).map(({ href: _, ...run }) => run)
+			pieces.push({ body: `[${inlineMarkdown(inside)}](${inline.href})`, blank: false, marks: [] })
+			i = end + 1
+			continue
+		}
+		const marks = emphasisOf(inline)
+		if ((inline.marks ?? []).includes("code")) pieces.push({ body: inlineCode(inline.text), blank: false, marks })
+		else pieces.push(...textPieces(inline.text, marks, (text) => escapeMarkdown(text).replaceAll("\n", "\\\n")))
+		i += 1
+	}
+	return writeEmphasis(pieces)
+}
 
 /** The document as Markdown (with task lists, strikethrough, and alerts for callouts). */
 export const toMarkdown = (blocks: ReadonlyArray<Block>): string => {
@@ -1575,12 +1697,55 @@ export const toHtml = (blocks: ReadonlyArray<Block>): string => {
 	return out.join("")
 }
 
-/** Reads `**bold**`, `_italic_`, `` `code` ``, `~~strike~~` and `[text](url)`. Anything else is text. */
+/** A part of a line being read: words already read, or a run of `*`, `_` or `~` that may mark them. */
+type Reading =
+	| { readonly _tag: "Read"; readonly content: ReadonlyArray<Inline>; readonly added: Array<Mark> }
+	| {
+			readonly _tag: "Delimiters"
+			readonly char: string
+			readonly length: number
+			left: number
+			canOpen: boolean
+			canClose: boolean
+			readonly added: Array<Mark>
+	  }
+
+/** A run of delimiters, and whether it can open or close a mark by the characters on either side. */
+const delimiters = (char: string, length: number, before: string | undefined, after: string | undefined): Reading => {
+	const leftFlanking = !isBlank(after) && (!isPunctuation(after) || isBlank(before) || isPunctuation(before))
+	const rightFlanking = !isBlank(before) && (!isPunctuation(before) || isBlank(after) || isPunctuation(after))
+	const underscore = char === "_"
+	return {
+		_tag: "Delimiters",
+		char,
+		length,
+		left: length,
+		canOpen: leftFlanking && (!underscore || !rightFlanking || isPunctuation(before)),
+		canClose: rightFlanking && (!underscore || !leftFlanking || isPunctuation(after)),
+		added: [],
+	}
+}
+
+type Run = Extract<Reading, { readonly _tag: "Delimiters" }>
+
+/** Whether an opener and a closer may pair: their char, and the rule of three for runs that can do both. */
+const pairs = (opener: Run, closer: Run) => {
+	if (opener.char !== closer.char || !opener.canOpen || opener.left === 0) return false
+	if (opener.char === "~") return opener.left === 2 && closer.left === 2
+	const both = opener.canClose || closer.canOpen
+	return !(both && (opener.length + closer.length) % 3 === 0 && !(opener.length % 3 === 0 && closer.length % 3 === 0))
+}
+
+/**
+ * Reads `**bold**`, `*italic*` (or `_`), `` `code` ``, `~~strike~~` and `[text](url)`, as
+ * Markdown pairs its delimiters: by the characters on either side of each run, nearest opener
+ * first, never into or out of a link's text. Anything else is text.
+ */
 export const parseInline = (source: string, marks: ReadonlyArray<Mark> = []): ReadonlyArray<Inline> => {
-	const out: Array<Inline> = []
+	const parts: Array<Reading> = []
 	let text = ""
 	const flush = () => {
-		if (text !== "") out.push(marks.length > 0 ? { text, marks } : { text })
+		if (text !== "") parts.push({ _tag: "Read", content: [{ text }], added: [] })
 		text = ""
 	}
 	let i = 0
@@ -1604,7 +1769,7 @@ export const parseInline = (source: string, marks: ReadonlyArray<Mark> = []): Re
 			flush()
 			const value = body.slice(0, closing.index).replace(/\r\n|[\r\n]/gu, " ")
 			const trim = value.startsWith(" ") && value.endsWith(" ") && /[^ ]/u.test(value)
-			out.push({ text: trim ? value.slice(1, -1) : value, marks: [...marks, "code"] })
+			parts.push({ _tag: "Read", content: [{ text: trim ? value.slice(1, -1) : value, marks: ["code"] }], added: [] })
 			i += opening.length + closing.index + closing[0].length
 			continue
 		}
@@ -1612,24 +1777,56 @@ export const parseInline = (source: string, marks: ReadonlyArray<Mark> = []): Re
 		if (link !== null) {
 			flush()
 			const href = safeHref(link[2]!)
-			const inner = parseInline(link[1]!, marks)
-			out.push(...(href === undefined ? inner : inner.map((x) => ({ ...x, href }))))
+			const inner = parseInline(link[1]!)
+			parts.push({ _tag: "Read", content: href === undefined ? inner : inner.map((x) => ({ ...x, href })), added: [] })
 			i += link[0].length
 			continue
 		}
-		const wrapped = /^(\*\*|__|~~|\*|_)(?=\S)([\s\S]*?\S)\1(?![*_~])/u.exec(rest)
-		if (wrapped !== null && !(wrapped[1] === "_" && /\w/u.test(source[i - 1] ?? ""))) {
+		if (ch === "*" || ch === "_" || ch === "~") {
+			let length = 1
+			while (source[i + length] === ch) length += 1
+			const run = ch.repeat(length)
+			// strike is two tildes; any other number of them is text
+			if (ch === "~" && run.length !== 2) {
+				text += run
+				i += run.length
+				continue
+			}
 			flush()
-			const mark: Mark = wrapped[1] === "~~" ? "strike" : wrapped[1]!.length === 2 ? "bold" : "italic"
-			out.push(...parseInline(wrapped[2]!, [...marks, mark]))
-			i += wrapped[0].length
+			parts.push(delimiters(ch, run.length, source[i - 1], source[i + run.length]))
+			i += run.length
 			continue
 		}
 		text += ch
 		i += 1
 	}
 	flush()
-	return normalize(out)
+	parts.forEach((closer, at) => {
+		if (closer._tag !== "Delimiters" || !closer.canClose) return
+		while (closer.left > 0) {
+			const from = parts.findLastIndex((part, j) => j < at && part._tag === "Delimiters" && pairs(part, closer))
+			const opener = parts[from]
+			if (opener?._tag !== "Delimiters") return
+			const used = opener.char === "~" ? 2 : opener.left >= 2 && closer.left >= 2 ? 2 : 1
+			const mark: Mark = opener.char === "~" ? "strike" : used === 2 ? "bold" : "italic"
+			for (const part of parts.slice(from + 1, at)) {
+				part.added.push(mark)
+				// a run inside the pair can no longer pair across it
+				if (part._tag === "Delimiters") {
+					part.canOpen = false
+					part.canClose = false
+				}
+			}
+			opener.left -= used
+			closer.left -= used
+		}
+	})
+	return normalize(
+		parts.flatMap((part) => {
+			if (part._tag === "Read") return part.content.map((x) => ({ ...x, marks: [...marks, ...(x.marks ?? []), ...part.added] }))
+			return part.left === 0 ? [] : [{ text: part.char.repeat(part.left), marks: [...marks, ...part.added] }]
+		}),
+	)
 }
 
 /** Reads Markdown into blocks, line by line. It never fails: what it doesn't know stays text. */

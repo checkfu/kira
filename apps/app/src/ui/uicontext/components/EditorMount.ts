@@ -2315,6 +2315,9 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 	// ---- commands on the model ----
 
 	const markRange = (mark: Mark) => {
+		// the selection as it is now: Cmd+B pressed straight after selecting comes before the frame
+		// that reads the new selection, and would mark the old one (as Cmd+K already knows)
+		syncSelection()
 		const sel = selection ?? read()
 		if (sel === null) return
 		if (isCollapsed(sel)) {

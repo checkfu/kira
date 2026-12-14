@@ -14,7 +14,8 @@ import type { Held } from "../src/doc/Items.ts"
 import { DocPage } from "../src/DocPage.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
-import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
+import type { Block, Inline, Range } from "../src/ui/uicontext/components/Blocks.ts"
+import { setLink, toggleMark } from "../src/ui/uicontext/components/Blocks.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
@@ -32,14 +33,17 @@ const heldOf = (board: Board): Held => {
 	return { seq: read.seq, items: read.items }
 }
 
-const retyped = (block: Block, words: string): Block => ({ ...block, content: [{ text: words }] })
+const retyped = (block: Block, words: string | ReadonlyArray<Inline>): Block => ({
+	...block,
+	content: typeof words === "string" ? [{ text: words }] : words,
+})
 
 /** The doc's body with one block retyped and not yet sent: what typing leaves. */
 const typing = (
 	board: Board,
 	held: Held,
 	index: number,
-	words: string,
+	words: string | ReadonlyArray<Inline>,
 	known: ReadonlyArray<string>,
 ) => {
 	const doc = board.docs.get("d")
@@ -146,6 +150,55 @@ describe("typing in a doc", () => {
 			yield* second.expect(Locator.text("Two, by the second.")).toExist()
 			yield* second.expect(Locator.text("Someone else saved")).toBeAbsent()
 			yield* second.expect(Locator.text("changed while you were typing")).toBeAbsent()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+})
+
+describe("three words on a line marked one after another", () => {
+	// SEEN on live: bold on the first word, italic on the second, a link on the third; after a
+	// reload the line read as literal asterisks and brackets, the link dead
+	it("are saved and read back with exactly those marks on exactly those words", async () => {
+		const { board, layer } = world((board) => {
+			board.docs.create(
+				{ id: "d", title: "Plan", text: "boldword italicword linkword\n" },
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		const held = heldOf(board)
+		const body = board.docs.get("d")?.body ?? ""
+		const typed = drawn(held.items).blocks
+		const id = typed[0]!.id
+		// each word as a double-click on Windows selects it: with the space after it
+		const word = (from: number, to: number): Range => ({
+			anchor: { block: id, offset: from },
+			focus: { block: id, offset: to },
+		})
+		const bold = toggleMark(typed, word(0, 9), "bold")
+		const italic = toggleMark(bold, word(9, 20), "italic")
+		const linked = setLink(italic, word(20, 28), "https://example.com")
+		const three = [
+			{ text: "boldword", marks: ["bold"] },
+			{ text: " " },
+			{ text: "italicword", marks: ["italic"] },
+			{ text: " " },
+			{ text: "linkword", href: "https://example.com" },
+		]
+		await Effect.gen(function* () {
+			yield* HtmlPlay.fromCase(typing(board, held, 0, linked[0]!.content, [body]))
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			assert.strictEqual(
+				board.docs.get("d")?.text,
+				"**boldword** _italicword_ [linkword](https://example.com)\n",
+			)
+			// a reload reads the doc's items afresh
+			const reloaded = drawn(heldOf(board).items).blocks
+			assert.deepStrictEqual(reloaded[0]?.content, three)
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
