@@ -234,6 +234,42 @@ describe("docs", () => {
 		assert.strictEqual(docs.get("d")?.text, "Intro.\n\nAda's goal.\n\nBen's note.\n\n")
 	})
 
+	// SEEN: every New doc pressed and left stayed in the list as an empty "Untitled"
+	it("removes a doc its maker opened and left untouched, and keeps one anything was done in", () => {
+		const made = board()
+		const { docs } = made
+		const fresh = (id: string) => docs.create({ id, title: "Untitled", text: "" }, ada(), key())
+		fresh("a")
+		docs.discard("a", ada(2), key())
+		assert.isUndefined(docs.get("a"))
+		// only its maker removes it
+		fresh("b")
+		assert.strictEqual(
+			tagOf(() => docs.discard("b", ben(2), key())),
+			"Changed",
+		)
+		// written in, renamed, commented on, a doc put under it: each keeps it
+		const typed = fresh("c")
+		docs.save("c", typed.body, "Words.", ada(2), key())
+		fresh("d")
+		docs.edit("d", "title", "Untitled", "Plan", ada(2), key())
+		docs.edit("d", "title", "Plan", "Untitled", ada(3), key())
+		fresh("e")
+		made.messages.post({ id: "m1", homeType: "doc", home: "e", body: "Hi" }, ben(2), key())
+		fresh("f")
+		docs.create({ id: "g", title: "Inside", text: "", home: "doc:f" }, ada(2), key())
+		// a bot's, made for its person: about to be written in
+		docs.create({ id: "h", title: "Untitled", text: "" }, claude(2), key())
+		for (const id of ["c", "d", "e", "f", "h"]) {
+			assert.strictEqual(
+				tagOf(() => docs.discard(id, ada(9), key())),
+				"Changed",
+				id,
+			)
+			assert.isDefined(docs.get(id), id)
+		}
+	})
+
 	it("sits at the top, on an issue or under a doc, five levels at most and never under itself", () => {
 		const made = board()
 		const { docs, issues, projects } = made

@@ -16,6 +16,7 @@ import {
 	Projects,
 	projectsOf,
 	DownloadDoc,
+	DiscardDoc,
 	EditDocBody,
 	EditIssue,
 	SaveDoc,
@@ -27,6 +28,7 @@ import {
 	Issues,
 	Thread,
 	settledAs,
+	UNTITLED,
 } from "../Kira.ts"
 import { DOC_BLOCKS } from "../DocBlocks.ts"
 import { CopyButton } from "../ui/uicontext/components/CopyButton.ts"
@@ -233,6 +235,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	SaveDue: {},
 	LeftEditor: {},
 	Leaving: { attempt: Router.Attempt },
+	/** the untouched doc was removed on the way out, or kept: the move goes on */
+	Discarded: { attempt: Router.Attempt },
 	ClickedDownload: {},
 	/** what the page lacks should be read: it has no items yet, or the board's text moved on */
 	ReadDue: {},
@@ -303,6 +307,25 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 		reason: Schema.NullOr(Schema.String),
 	},
 })
+
+/**
+ * A doc opened here and left as it was made: still "Untitled", nothing in it, nothing on its way,
+ * nobody else on it meanwhile. Leaving it removes it.
+ */
+const untouched = (
+	model: {
+		readonly title: string | null
+		readonly blocks: ReadonlyArray<Block>
+		readonly others: boolean
+		readonly stored: ReadonlyArray<string>
+	},
+	props: { readonly title: string; readonly archived: boolean },
+): boolean =>
+	!props.archived &&
+	!model.others &&
+	model.stored.length === 0 &&
+	(model.title ?? props.title) === UNTITLED &&
+	toMarkdown(writtenMentions(model.blocks)).trim() === ""
 
 export const DocBody = Html.component({
 	name: "DocBody",
@@ -379,6 +402,10 @@ export const DocBody = Html.component({
 		card: Schema.NullOr(Schema.String),
 		/** who has this doc open now, as the workspace last said */
 		here: Schema.Array(Schema.String),
+		/** someone else has been on the doc while it was open here: it is never removed on leaving */
+		others: Schema.Boolean,
+		/** an untouched doc is being removed on the way out */
+		discarding: Schema.Boolean,
 		/** where the others on this doc are in its text: one for each of their tabs */
 		carets: Schema.Array(Caret),
 	}),
@@ -447,6 +474,8 @@ export const DocBody = Html.component({
 		stored: [],
 		card: null,
 		here: [],
+		others: false,
+		discarding: false,
 		carets: [],
 	}),
 	subscriptions: ($) => {
@@ -506,7 +535,8 @@ export const DocBody = Html.component({
 				),
 			// a move to another page waits until the text is kept
 			// (words that wait on a choice hold it too: leaving is the one way they can still go)
-			holdsReader(sync) &&
+			// and so does one left untouched, while it is removed
+			(holdsReader(sync) || (untouched($.model, $.props) && !$.model.discarding)) &&
 				Router.blocked(`doc:${$.props.id}`, (attempt) => DocBodyMessage.Leaving({ attempt })),
 			// and a reload or a closed tab is asked about by the browser, only while it would lose words
 			holdsReader(sync) && Subscription.make("doc-leave-prompt", "", () => leavePrompt),
@@ -600,7 +630,14 @@ export const DocBody = Html.component({
 					stopped: false,
 					tick: (tick) => tick + 1,
 				}),
-			Here: ({ people }) => $.evolve({ here: people, carets: (carets) => present(carets, people) }),
+			Here: ({ people }) => {
+				const mine = meOf($.queries.me)?.email
+				return $.evolve({
+					here: people,
+					carets: (carets) => present(carets, people),
+					others: (others) => others || people.some((email) => email !== mine),
+				})
+			},
 			MovedCaret: ({ range }) =>
 				$.run(
 					PointAt.make({ id: $.props.id, at: range }).pipe(Command.as(DocBodyMessage.Pointed())),
@@ -717,7 +754,21 @@ export const DocBody = Html.component({
 			OpenedComment: ({ id }) => $.evolve({ comment: (open) => (open === id ? null : id) }),
 			Followed: ({ href }) => $.run(FollowLink.make({ href }).pipe(Command.asNoop)),
 			// moving to another page waits for the save: the move is run again once the text is kept
-			Leaving: ({ attempt }) => save(attempt),
+			// a doc opened and left untouched is removed on the way out: a New doc pressed by mistake
+			// leaves no empty "Untitled" behind (the board keeps it if its maker is someone else, or
+			// anything was done in it)
+			Leaving: ({ attempt }) =>
+				!holdsReader($.model.sync) && untouched($.model, $.props)
+					? $.evolve({ discarding: true }).run(
+							DiscardDoc.make({ id: $.props.id }).pipe(
+								Command.match({
+									onSuccess: () => DocBodyMessage.Discarded({ attempt }),
+									onFailure: () => DocBodyMessage.Discarded({ attempt }),
+								}),
+							),
+						)
+					: save(attempt),
+			Discarded: ({ attempt }) => $.run(Router.Retry.make({ attempt }).pipe(Command.asNoop)),
 			// the text as it is here now, with the docs inside it read and added by the command
 			ClickedDownload: () =>
 				$.run(
@@ -872,7 +923,7 @@ export const DocBody = Html.component({
 				$.evolve({ error: null }).run(
 					CreateDoc.make({
 						doc: {
-							title: "Untitled",
+							title: UNTITLED,
 							home: `doc:${$.props.id}`,
 						},
 					}).pipe(

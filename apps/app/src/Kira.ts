@@ -80,6 +80,8 @@ export {
 	RereadDoc,
 	CreateDoc,
 	EditDoc,
+	DiscardDoc,
+	UNTITLED,
 	SaveDoc,
 	EditDocBody,
 	ReadDoc,

@@ -14,6 +14,7 @@ import {
 	ProjectGet,
 	TablesOf,
 	totalOf,
+	UNTITLED,
 } from "./Kira.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
@@ -103,7 +104,7 @@ export const ProjectDocs = Html.component({
 		ProjectDocsMessage.match(message, {
 			ClickedNew: () =>
 				$.evolve({ error: null }).run(
-					CreateDoc.make({ doc: { title: "Untitled", project: $.props.id } }).pipe(
+					CreateDoc.make({ doc: { title: UNTITLED, project: $.props.id } }).pipe(
 						Command.match({
 							onSuccess: (doc) => ProjectDocsMessage.Created({ id: doc.id, reason: null }),
 							onFailure: (failure) =>

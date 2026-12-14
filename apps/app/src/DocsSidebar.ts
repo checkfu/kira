@@ -12,6 +12,7 @@ import {
 	liveProjectsOf,
 	Projects,
 	TablesOf,
+	UNTITLED,
 } from "./Kira.ts"
 import { docsAbove } from "./doc/Above.ts"
 import { docBranch } from "./docBranch.stylex.ts"
@@ -174,7 +175,7 @@ export const DocsSidebar = Html.component({
 		DocsSidebarMessage.match(message, {
 			ClickedNew: () =>
 				$.evolve({ error: null }).run(
-					CreateDoc.make({ doc: { kind: $.props.kind, title: "Untitled" } }).pipe(
+					CreateDoc.make({ doc: { kind: $.props.kind, title: UNTITLED } }).pipe(
 						Command.match({
 							onSuccess: (doc) => DocsSidebarMessage.Created({ id: doc.id, reason: null }),
 							onFailure: (failure) =>

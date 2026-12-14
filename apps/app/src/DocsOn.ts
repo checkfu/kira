@@ -4,7 +4,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { CreateDoc, Docs, failureText } from "./Kira.ts"
+import { CreateDoc, Docs, failureText, UNTITLED } from "./Kira.ts"
 import { QuietAction, quiet } from "./QuietRow.ts"
 import { AppRoute, docHref } from "./routes.ts"
 import { text } from "./text.stylex.ts"
@@ -84,7 +84,7 @@ export const DocsOn = Html.component({
 				$.evolve({ error: null }).run(
 					CreateDoc.make({
 						doc: {
-							title: "Untitled",
+							title: UNTITLED,
 							...($.props.homeType === "issue"
 								? { home: `issue:${$.props.home}` }
 								: { project: $.props.home }),

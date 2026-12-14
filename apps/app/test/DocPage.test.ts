@@ -533,6 +533,60 @@ describe("a doc's page", () => {
 		assert.strictEqual(went, "/doc/doc_b")
 	})
 
+	// SEEN: every New doc pressed and left stayed in the list, an empty "Untitled"
+	it("removes a doc its maker opened and left untouched, on the way out", async () => {
+		const { board, layer } = world((made) => {
+			made.docs.create({ id: "doc_a", title: "Untitled", text: "" }, person(BEA, 2), "k1")
+		})
+		const went = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(HtmlLocator.role("textbox", { name: "Title" })).toExist()
+			yield* TestHost.settle
+			const router = yield* Router.Router
+			yield* router.navigate("/docs")
+			yield* TestHost.settle
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		assert.strictEqual(went, "/docs")
+		assert.isUndefined(board.docs.get("doc_a"))
+	})
+
+	it("keeps an untouched doc someone else came to while it was open", async () => {
+		const { board, layer, here } = world((made) => {
+			made.docs.create({ id: "doc_a", title: "Untitled", text: "" }, person(BEA, 2), "k1")
+		})
+		const went = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(HtmlLocator.role("textbox", { name: "Title" })).toExist()
+			yield* TestHost.settle
+			// Cy opened it, and left again before Bea did
+			yield* here("doc_a", [BEA, CY])
+			yield* TestHost.settle
+			yield* here("doc_a", [BEA])
+			yield* TestHost.settle
+			const router = yield* Router.Router
+			yield* router.navigate("/docs")
+			yield* TestHost.settle
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		assert.strictEqual(went, "/docs")
+		assert.isDefined(board.docs.get("doc_a"))
+	})
+
+	it("keeps a doc with words in it, and one named", async () => {
+		const { board, layer } = world((made) => {
+			made.docs.create({ id: "doc_a", title: "Untitled", text: "A start.\n" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(Locator.text("A start.")).toExist()
+			yield* TestHost.settle
+			yield* (yield* Router.Router).navigate("/docs")
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		assert.isDefined(board.docs.get("doc_a"))
+	})
+
 	it("names the docs it sits inside in its breadcrumb, the top first", async () => {
 		const { layer } = world((board) => {
 			board.docs.create({ id: "doc_top", title: "Handbook", text: "" }, person(BEA, 1), "k0")
