@@ -893,7 +893,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					doc: docSummaryOf(findDoc(result.doc), call),
 					...(result.made === undefined
 						? {}
-						: { blocks: blocksOfDoc(result.doc).filter((block) => made.has(block.id)) }),
+						: { blocks: blocksOfDoc(result.doc, call.link).filter((block) => made.has(block.id)) }),
 				}
 			}
 			return {

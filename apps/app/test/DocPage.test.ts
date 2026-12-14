@@ -402,6 +402,35 @@ describe("a doc's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	// SEEN: "KIR-2" typed in a doc stayed words; an issue named by @ is a link by its key
+	it("draws an issue its words name by key with the title it has now", async () => {
+		const { board, layer } = world((board) => {
+			board.issues.file({ id: "i1", title: "Fix the list" }, person(BEA, 2), "k0")
+			const number = board.issues.get("i1")?.number ?? 0
+			board.docs.create(
+				{
+					id: "doc_a",
+					title: "Plan",
+					text: `Blocked by [KIR-${number}](/issue/KIR-${number}) for now.\n`,
+				},
+				person(BEA, 3),
+				"k1",
+			)
+		})
+		const number = board.issues.get("i1")?.number ?? 0
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(Locator.text(`KIR-${number} Fix the list`)).toExist()
+			// renamed: drawn with the new title, and the doc's text never changes for it
+			board.issues.edit("i1", "title", "Fix the list", "Fix the whole list", person(BEA, 4), "k2")
+			yield* TestHost.settle
+			assert.strictEqual(
+				board.docs.get("doc_a")?.text,
+				`Blocked by [KIR-${number}](/issue/KIR-${number}) for now.\n`,
+			)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("sets an issue's status from its card in the doc, and the card says the new one", async () => {
 		const { board, layer } = world((board) => {
 			board.issues.file({ id: "i1", title: "Fix the list" }, person(BEA, 2), "k0")
