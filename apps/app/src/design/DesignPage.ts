@@ -153,6 +153,7 @@ import {
 import { sidesOf, withUnit } from "./Units.ts"
 import type { Layer } from "./Stage.ts"
 import {
+	allBeside,
 	byPlace,
 	colorsIn,
 	dropped,
@@ -1582,6 +1583,20 @@ const DesignPageMade = Html.component({
 						return removePicked()
 					case "deselect":
 						return $.evolve({ selected: null })
+					// the selected one stays the one the inspector shows; the rest are picked beside it
+					case "selectAll": {
+						const all = allBeside(layers, selected, shownPage()?.id)
+						const first = selected?.id ?? all[0]
+						return first === undefined
+							? $.model
+							: $.evolve({
+									selected: first,
+									also: { with: first, layers: all.filter((each) => each !== first) },
+									picking: null,
+									tint: null,
+									sizing: null,
+								})
+					}
 					// what is placed by offsets is moved a pixel, or ten with shift
 					case "nudgeLeft":
 					case "nudgeRight":

@@ -2539,6 +2539,59 @@ describe("a design file's page", () => {
 		assert.deepStrictEqual(widened("a", [], "a"), { selected: null, also: [] })
 	})
 
+	it("selects every layer a click could pick beside the selected one with mod+A, or every frame", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{
+					id: "a1",
+					_tag: "AddLayer",
+					layer: "side",
+					kind: "frame",
+					home: { page: FIRST_PAGE },
+					place: "j",
+					name: "Side",
+				},
+				{
+					id: "a2",
+					_tag: "AddLayer",
+					layer: "sub",
+					kind: "text",
+					home: { parent: "card" },
+					place: "j",
+					content: "Under it",
+				},
+				{
+					id: "a3",
+					_tag: "AddLayer",
+					layer: "fixed",
+					kind: "text",
+					home: { parent: "card" },
+					place: "k",
+					content: "Kept still",
+				},
+				{ id: "a4", _tag: "SetLayer", layer: "fixed", slot: "locked", value: "1" },
+			],
+			person(BEA, 30),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const canvas = HtmlLocator.role("application", { name: "Canvas" })
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			// nothing selected: every frame on the page
+			yield* page.keydown(canvas, "a", { meta: true, code: "KeyA" })
+			yield* page.expect(canvas).toHaveAttribute("data-selected", "card")
+			yield* page.expect(canvas).toHaveAttribute("data-also", "side")
+			// a layer selected: every layer beside it in its frame, but not a locked one
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.keydown(canvas, "a", { meta: true, code: "KeyA" })
+			yield* page.expect(canvas).toHaveAttribute("data-selected", "title")
+			yield* page.expect(canvas).toHaveAttribute("data-also", "sub")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("copies a layer's look and puts it on another, by the keys", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

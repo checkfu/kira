@@ -325,6 +325,23 @@ const besideOf = (layers: ReadonlyArray<Layer>, layer: Layer): ReadonlyArray<Lay
 	return layer.parent === null ? tops : inside(layer.parent)
 }
 
+/**
+ * What mod+A picks, as a click would: every layer beside the selected one in its frame, or every
+ * frame on the page with nothing selected; none locked or hidden, which a click does not pick.
+ */
+export const allBeside = (
+	layers: ReadonlyArray<Layer>,
+	selected: Layer | undefined,
+	page: string | undefined,
+): ReadonlyArray<string> =>
+	(selected === undefined
+		? arranged(
+				layers.filter((each) => !each.deleted),
+				page,
+			).tops
+		: besideOf(layers, selected)
+	).flatMap((each) => (each.locked || each.hidden ? [] : [each.id]))
+
 /** A group being made: a new frame where the first of its layers stood, and their places in it. */
 export interface Grouping {
 	readonly home: Home

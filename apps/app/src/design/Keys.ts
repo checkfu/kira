@@ -24,6 +24,7 @@ export type DesignAction =
 	| "back"
 	| "delete"
 	| "deselect"
+	| "selectAll"
 	| "zoomIn"
 	| "zoomOut"
 	| "zoomReset"
@@ -327,6 +328,12 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		action: "delete",
 		matches: (pressed) =>
 			plain(pressed) && (pressed.key === "Backspace" || pressed.key === "Delete"),
+	},
+	{
+		keys: "mod+a",
+		label: "Select every layer beside the selected one, or every frame",
+		action: "selectAll",
+		matches: (pressed) => held(true, false, false)(pressed) && pressed.code === "KeyA",
 	},
 	{
 		keys: "escape",
