@@ -387,7 +387,10 @@ export const app = createApp({
 					props: { id: route.params.id, thread: route.search.thread ?? null },
 				})
 			case "Automations":
-				return AutomationsPage(h, { key: "automations", props: {} })
+				return AutomationsPage(h, {
+					key: "automations",
+					props: { on: route.search.state === "on" },
+				})
 			case "AutomationRuns":
 				return AutomationRunsPage(h, { key: "automation-runs", props: {} })
 			case "AutomationNew":
@@ -546,8 +549,8 @@ export const app = createApp({
 						AutomationsSidebar(h, {
 							key: "automations-sidebar",
 							props: {
-								current: route._tag === "Automation" ? route.params.id : null,
-								list: route._tag === "Automations",
+								list: route._tag === "Automations" && route.search.state === undefined,
+								on: route._tag === "Automations" && route.search.state === "on",
 								runs: route._tag === "AutomationRuns",
 							},
 						}),

@@ -68,6 +68,25 @@ const TheList = Html.component({
 		}),
 })
 
+/** The list as the sidebar's On opens it: the turned-on automations only. */
+const TheOnList = Html.component({
+	name: "TheOnList",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () => AutomationsPage(h, { key: "page", props: { on: true } }),
+				}),
+		}),
+})
+
 const TheNew = Html.component({
 	name: "TheNew",
 	model: Schema.Struct({}),
@@ -204,6 +223,21 @@ describe("the automations page", () => {
 			const page = yield* HtmlPlay.make(TheList, {})
 			yield* page.expect(Locator.text("No automations yet")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "New automation" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("lists only the turned-on ones under On", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.create({ id: "a2", title: "Evening digest" }, person(BEA, 3), "a2")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheOnList, {})
+			yield* page.expect(Locator.text("Morning summary")).toExist()
+			yield* page.expect(Locator.text("Evening digest")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
