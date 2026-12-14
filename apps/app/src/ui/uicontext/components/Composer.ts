@@ -2,7 +2,7 @@ import { Command, Component, Mount, Subscription, UiSchema } from "effect/ui"
 import { canDictate, hear, saidAfter, withSaid } from "./Dictation.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Effect, Layer, Option, Queue, Schema, Stream } from "effect"
+import { Effect, Queue, Schema, Stream } from "effect"
 import * as Agent from "./agent/Agent.ts"
 import { Actor } from "./domain/Actor.ts"
 import { Outcome, refusalOf } from "./domain/Outcome.ts"
@@ -12,6 +12,7 @@ import { Kbd } from "./Kbd.ts"
 import { sx } from "./Sx.ts"
 import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
 import { emojiMatches, emojiQuery, insertEmoji } from "./Emoji.ts"
+import { KeepDraft, keptDraftLayer, ReadDraft } from "./KeptDraft.ts"
 import { insertMention, mentionMatches, mentionQuery, mentionSegments, mentionsIn } from "./Mention.ts"
 import { makeRequestNonce } from "./RequestNonce.ts"
 import { type Received, ReceiveFiles } from "./upload/Receive.ts"
@@ -127,57 +128,11 @@ export const ComposerEvents = UiSchema.TaggedEnum({
 	Drafted: { text: Schema.String },
 })
 
-// The draft a composer with `draftKey` keeps: in the tab's session storage, so a reload brings it
-// back and closing the tab lets it go. A browser that refuses storage (private mode, quota) just
-// doesn't keep it. Both are Commands, so a test can answer them.
+/** The draft kept under `key`, read back into the field. */
+const restored = (key: string) =>
+	ReadDraft.make({ key }).pipe(Command.map((text) => ComposerMessage.RestoredDraft({ text })))
 
-/** What a kept draft is stored as: its words, read back through this schema or not at all. */
-const KeptDraft = /* @__PURE__ */ Schema.Struct({ text: Schema.String })
-const decodeKeptDraft = /* @__PURE__ */ Schema.decodeUnknownOption(Schema.fromJsonString(KeptDraft))
-const encodeKeptDraft = /* @__PURE__ */ Schema.encodeSync(Schema.fromJsonString(KeptDraft))
-const storedAt = (key: string) => `composer-draft:${key}`
-
-/** How long the words rest before they are kept: one write when the typing pauses, not one a letter. */
-const KEEP_AFTER = "300 millis"
-
-class ReadDraft extends Command.Service<ReadDraft>()("uicontext/Composer/ReadDraft", {
-	args: { key: Schema.String },
-	success: ComposerMessage,
-}) {
-	static readonly layer = this.toLayer(({ key }) =>
-		Effect.sync(() => {
-			try {
-				const stored = sessionStorage.getItem(storedAt(key))
-				return ComposerMessage.RestoredDraft({
-					text: stored === null ? "" : Option.match(decodeKeptDraft(stored), { onNone: () => "", onSome: (draft) => draft.text }),
-				})
-			} catch {
-				return ComposerMessage.RestoredDraft({ text: "" })
-			}
-		}),
-	)
-}
-
-/** Keeps the words once they rest; no words lets go of the draft at once (a send emptied the field). */
-class KeepDraft extends Command.Service<KeepDraft>()("uicontext/Composer/KeepDraft", {
-	args: { key: Schema.String, text: Schema.String },
-	// the latest words replace the ones still waiting
-	mode: "switch",
-}) {
-	static readonly layer = this.toLayer(({ key, text }) => {
-		const write = Effect.sync(() => {
-			try {
-				if (text.trim() === "") sessionStorage.removeItem(storedAt(key))
-				else sessionStorage.setItem(storedAt(key), encodeKeptDraft({ text }))
-			} catch {
-				// nothing to keep it in
-			}
-		})
-		return text.trim() === "" ? write : Effect.andThen(Effect.sleep(KEEP_AFTER), write)
-	})
-}
-
-/** The keeping of the words, for a composer with a `draftKey`. */
+/** The keeping of the words, for a composer with a `draftKey` (see KeptDraft). */
 const kept = (props: { readonly draftKey?: string | undefined }, text: string) =>
 	props.draftKey === undefined ? [] : [KeepDraft.make({ key: props.draftKey, text })]
 
@@ -851,7 +806,7 @@ const ComposerShown = Html.component({
 		// the words the app gave come first; otherwise the draft kept here, if any
 		return $.props.draftKey === undefined || $.props.initialDraft !== undefined
 			? model
-			: $.set(model).run(ReadDraft.make({ key: $.props.draftKey }))
+			: $.set(model).run(restored($.props.draftKey))
 	},
 	onPropsChange: (props, previous) =>
 		props.draftKey !== previous.draftKey && props.draftKey !== undefined ? ComposerMessage.ChangedDraftKey() : undefined,
@@ -879,7 +834,7 @@ const ComposerShown = Html.component({
 		RestoredDraft: ($, { text }) =>
 			text === "" || $.model.draft !== "" || isSending($.model) ? $.model : $.evolve({ draft: text, caret: null }),
 		ChangedDraftKey: ($) =>
-			$.props.draftKey === undefined || $.model.draft !== "" ? $.model : $.run(ReadDraft.make({ key: $.props.draftKey })),
+			$.props.draftKey === undefined || $.model.draft !== "" ? $.model : $.run(restored($.props.draftKey)),
 		// typing ends dictation: the person has taken the field back
 		ChangedDraft: ($, { text, caret }) =>
 			isSending($.model) ? $.model : $.evolve({ draft: text, caret: caret ?? null, mention: 0, hearing: undefined }).emit(ComposerEvents.Drafted({ text })).run(...kept($.props, text)),
@@ -1291,4 +1246,4 @@ const ComposerShown = Html.component({
 })
 
 /** The composer, with where it keeps a draft under `draftKey`: this tab's session storage. */
-export const Composer = ComposerShown.pipe(Component.provide(Layer.mergeAll(ReadDraft.layer, KeepDraft.layer)))
+export const Composer = ComposerShown.pipe(Component.provide(keptDraftLayer))

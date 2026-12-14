@@ -10,7 +10,8 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { modelChoices } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
-import { failureText, HostedBots, MakeHostedBot, readFailed } from "../Kira.ts"
+import { failureText, GetMe, HostedBots, MakeHostedBot, readFailed } from "../Kira.ts"
+import { notSavedYet, UnsavedText, unsavedKey, unsavedOf } from "../UnsavedText.ts"
 import type { Failure } from "../kira/Client.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { AppRoute, hostedBotHref } from "../routes.ts"
@@ -47,6 +48,8 @@ const MARKS = ["🦊", "🐙", "🦉", "🐝", "🤖", "🌱", "⚡️", "🧭"]
 const YoursMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
 	TypedName: { value: Schema.String },
+	/** what it should do, typed before a reload and not used: the dialog's again */
+	RestoredInstructions: { text: Schema.String },
 	PickedMark: { value: Schema.String },
 	TypedInstructions: { value: Schema.String },
 	PickedModel: { value: Schema.String },
@@ -116,6 +119,8 @@ export const Yours = Html.component({
 	queries: {
 		bots: { query: HostedBots, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
+		// who is typing: what a new bot should do is kept for them alone until it is made
+		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
 	init: () => ({ open: false, ...BLANK }),
@@ -132,6 +137,7 @@ export const Yours = Html.component({
 			TypedName: ({ value }) => $.evolve({ name: value }),
 			PickedMark: ({ value }) => $.evolve({ mark: value }),
 			TypedInstructions: ({ value }) => $.evolve({ instructions: value }),
+			RestoredInstructions: ({ text }) => $.evolve({ instructions: text }),
 			PickedModel: ({ value }) => $.evolve({ model: value }),
 			ClickedMake: () =>
 				isBusy($.model.asked) || $.model.name.trim() === ""
@@ -164,6 +170,7 @@ export const Yours = Html.component({
 	view: (h, model) => {
 		const making = isBusy(model.asked)
 		const failed = failureOf(model.asked)
+		const unsaved = unsavedOf("", model.open ? model.instructions : null)
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
 		// the host's models, read and none: this workspace has no host (one that cannot be reached
@@ -252,9 +259,20 @@ export const Yours = Html.component({
 				),
 			),
 			footer: [
+				// what it should do, typed and the bot not made: kept for a reload, asked about before leaving
+				UnsavedText(h, {
+					key: "unsaved:new-bot",
+					props: {
+						draftKey: unsavedKey(h.queries.me, "new-bot-instructions"),
+						saved: "",
+						typed: model.open ? model.instructions : null,
+					},
+					onEmit: { Restored: ({ text }) => YoursMessage.RestoredInstructions({ text }) },
+				}),
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.on("click", YoursMessage.ChangedOpen({ open: false }))
-					.children("Cancel"),
+					.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel"),
+				notSavedYet(h, unsaved),
 				Button(h, { size: "sm", tone: "primary", type: "submit" })
 					.disabled(making || model.name.trim() === "")
 					.children(making ? "Making…" : "Make bot"),

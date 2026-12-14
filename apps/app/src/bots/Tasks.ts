@@ -10,11 +10,13 @@ import {
 	BotTaskRuns,
 	BotTasks,
 	EditBotTask,
+	GetMe,
 	readFailed,
 	RemoveBotTask,
 	RunBotTask,
 	settledAs,
 } from "../Kira.ts"
+import { notSavedYet, UnsavedText, unsavedKey, unsavedOf } from "../UnsavedText.ts"
 import { botChatHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -122,6 +124,10 @@ const BLANK = { prompt: "", time: "09:00", days: "1-5" }
 
 const TasksMessage = UiSchema.TaggedEnum({
 	TypedPrompt: { value: Schema.String },
+	/** what to do, typed before a reload and not set or saved: the form's again */
+	RestoredPrompt: { text: Schema.String },
+	/** Discard: what to do, typed and not set, is let go of */
+	DiscardedPrompt: {},
 	PickedTime: { value: Schema.String },
 	PickedDays: { value: Schema.String },
 	ClickedAdd: {},
@@ -284,7 +290,11 @@ export const Tasks = Html.component({
 		starting: Schema.NullOr(Schema.String),
 	}),
 	message: TasksMessage,
-	queries: { tasks: { query: BotTasks, args: ({ props }) => ({ bot: props.bot }) } },
+	queries: {
+		tasks: { query: BotTasks, args: ({ props }) => ({ bot: props.bot }) },
+		// who is typing: a task's words are kept for them alone until set or saved
+		me: { query: GetMe, args: () => ({}) },
+	},
 }).make({
 	init: () => ({
 		...BLANK,
@@ -298,6 +308,8 @@ export const Tasks = Html.component({
 		const settled = settledAs((reason) => TasksMessage.Settled({ reason }))
 		return TasksMessage.match(message, {
 			TypedPrompt: ({ value }) => $.evolve({ prompt: value }),
+			RestoredPrompt: ({ text }) => $.evolve({ prompt: text }),
+			DiscardedPrompt: () => $.evolve({ prompt: "" }),
 			PickedTime: ({ value }) => $.evolve({ time: value }),
 			PickedDays: ({ value }) => $.evolve({ days: value }),
 			ClickedAdd: () =>
@@ -390,6 +402,9 @@ export const Tasks = Html.component({
 		const editing = model.editing
 		const changing = editing === null ? undefined : tasks.find((task) => task.id === editing.id)
 		const busy = isBusy(model.asked)
+		// what is set: nothing for a new task; the task's own words for one being changed
+		const saved = editing === null ? "" : (changing?.prompt ?? model.prompt)
+		const unsaved = unsavedOf(saved, model.prompt)
 		// one form: it sets a new task, or, in a task's row, changes that one
 		const form = h.form
 			.attrs({
@@ -441,11 +456,30 @@ export const Tasks = Html.component({
 						),
 					],
 					h.div.attrs(sx(styles.actions)).children(
+						// what to do, typed and not set or saved: kept for a reload, asked about before leaving
+						UnsavedText(h, {
+							key: `unsaved:task:${h.props.bot}`,
+							props: {
+								draftKey: unsavedKey(
+									h.queries.me,
+									`task-prompt:${h.props.bot}:${editing?.id ?? "new"}`,
+								),
+								saved,
+								typed: model.prompt,
+							},
+							onEmit: { Restored: ({ text }) => TasksMessage.RestoredPrompt({ text }) },
+						}),
 						editing !== null &&
 							Button(h, { size: "sm", emphasis: "ghost" })
 								.attrs({ type: "button", disabled: busy ? "" : undefined })
 								.on("click", TasksMessage.CanceledEdit())
-								.children("Cancel"),
+								.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel"),
+						editing === null &&
+							unsaved._tag === "Dirty" &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", TasksMessage.DiscardedPrompt())
+								.children("Discard"),
+						notSavedYet(h, unsaved),
 						Button(h, { size: "sm" })
 							.attrs({
 								type: "submit",

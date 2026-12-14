@@ -29,6 +29,7 @@ import {
 } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
 import { keptAs } from "../Drafts.ts"
+import { notSavedYet, UnsavedText, unsavedKey, unsavedOf } from "../UnsavedText.ts"
 import { AppRoute, botChatHref, botsYoursHref, docHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
@@ -84,6 +85,8 @@ const BotMessage = UiSchema.TaggedEnum({
 	Started: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	ClickedEdit: { instructions: Schema.String },
 	TypedInstructions: { value: Schema.String },
+	/** instructions typed before a reload and not saved: being changed to them again */
+	RestoredInstructions: { text: Schema.String },
 	ClickedSave: {},
 	CanceledEdit: {},
 	ClickedRetry: {},
@@ -319,6 +322,7 @@ export const BotHome = Html.component({
 			},
 			ClickedEdit: ({ instructions }) => $.evolve({ mode: withDraft(mode, instructions) }),
 			TypedInstructions: ({ value }) => $.evolve({ mode: withDraft(mode, value) }),
+			RestoredInstructions: ({ text }) => $.evolve({ mode: withDraft(mode, text) }),
 			CanceledEdit: () => $.evolve({ mode: withDraft(mode, null) }),
 			ClickedSave: () => {
 				const draft = draftOf(mode)
@@ -424,6 +428,7 @@ export const BotHome = Html.component({
 				(one) => one.email === bot.owner,
 			)?.name ?? "A teammate"
 		const draft = draftOf(model.mode)
+		const unsaved = unsavedOf(bot.instructions, draft)
 		const picker = ModelPicker(h, {
 			id: "bot-model",
 			picked: model.picking ?? bot.model ?? "",
@@ -611,6 +616,19 @@ export const BotHome = Html.component({
 						),
 				h.section.attrs({ "aria-label": "Instructions", ...sx(styles.section) }).children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("What it should do"),
+					// typed and not saved: kept for a reload, and asked about before leaving
+					!teammate &&
+						UnsavedText(h, {
+							key: `unsaved:instructions:${bot.id}`,
+							props: {
+								draftKey: unsavedKey(h.queries.me, `bot-instructions:${bot.id}`),
+								saved: bot.instructions,
+								typed: draft,
+							},
+							onEmit: {
+								Restored: ({ text }) => BotMessage.RestoredInstructions({ text }),
+							},
+						}),
 					draft === null
 						? [
 								h.p
@@ -634,16 +652,13 @@ export const BotHome = Html.component({
 										.value(draft)
 										.on("input", ({ value }) => BotMessage.TypedInstructions({ value })),
 								),
-								h.div
-									.attrs(sx(styles.actions))
-									.children(
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.on("click", BotMessage.CanceledEdit())
-											.children("Cancel"),
-										Button(h, { size: "sm" })
-											.on("click", BotMessage.ClickedSave())
-											.children("Save"),
-									),
+								h.div.attrs(sx(styles.actions)).children(
+									Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", BotMessage.CanceledEdit())
+										.children(unsaved._tag === "Dirty" ? "Discard" : "Cancel"),
+									notSavedYet(h, unsaved),
+									Button(h, { size: "sm" }).on("click", BotMessage.ClickedSave()).children("Save"),
+								),
 							],
 				),
 				// the host's models, once it has listed more than one: a change is heard by the host as

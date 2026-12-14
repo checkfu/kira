@@ -5,7 +5,15 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { AddBotWatch, BotWatches, PauseBotWatch, RemoveBotWatch, settledAs } from "../Kira.ts"
+import {
+	AddBotWatch,
+	BotWatches,
+	GetMe,
+	PauseBotWatch,
+	RemoveBotWatch,
+	settledAs,
+} from "../Kira.ts"
+import { notSavedYet, UnsavedText, unsavedKey, unsavedOf } from "../UnsavedText.ts"
 import { botChatHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -22,6 +30,10 @@ import { notRead, part } from "./parts.ts"
 
 const WatchesMessage = UiSchema.TaggedEnum({
 	TypedPrompt: { value: Schema.String },
+	/** what to do, typed before a reload and not set: the form's again */
+	RestoredPrompt: { text: Schema.String },
+	/** Discard: what to do, typed and not set, is let go of */
+	DiscardedPrompt: {},
 	TypedPhrase: { value: Schema.String },
 	ClickedAdd: {},
 	ClickedPause: { id: Schema.String, paused: Schema.Boolean },
@@ -82,13 +94,19 @@ export const Watches = Html.component({
 		removing: Schema.NullOr(Schema.String),
 	}),
 	message: WatchesMessage,
-	queries: { watches: { query: BotWatches, args: ({ props }) => ({ bot: props.bot }) } },
+	queries: {
+		watches: { query: BotWatches, args: ({ props }) => ({ bot: props.bot }) },
+		// who is typing: what a new watch should do is kept for them alone until it is set
+		me: { query: GetMe, args: () => ({}) },
+	},
 }).make({
 	init: () => ({ prompt: "", phrase: "", asked: IDLE, removing: null }),
 	update: ($, message) => {
 		const settled = settledAs((reason) => WatchesMessage.Settled({ reason }))
 		return WatchesMessage.match(message, {
 			TypedPrompt: ({ value }) => $.evolve({ prompt: value }),
+			RestoredPrompt: ({ text }) => $.evolve({ prompt: text }),
+			DiscardedPrompt: () => $.evolve({ prompt: "" }),
 			TypedPhrase: ({ value }) => $.evolve({ phrase: value }),
 			ClickedAdd: () =>
 				isBusy($.model.asked) || $.model.prompt.trim() === "" || $.model.phrase.trim().length < 2
@@ -130,6 +148,7 @@ export const Watches = Html.component({
 			() => [],
 		)
 		const ready = model.prompt.trim() !== "" && model.phrase.trim().length >= 2
+		const unsaved = unsavedOf("", model.prompt)
 		const unread = notRead(h, h.queries.watches)
 		return h.div.children(
 			// what a watch is, said once where the word first comes on a bot's page
@@ -218,6 +237,21 @@ export const Watches = Html.component({
 							.on("input", ({ value }) => WatchesMessage.TypedPrompt({ value })),
 					),
 					h.div.attrs(sx(styles.actions)).children(
+						// what to do, typed and not set: kept for a reload, asked about before leaving
+						UnsavedText(h, {
+							key: `unsaved:watch:${h.props.bot}`,
+							props: {
+								draftKey: unsavedKey(h.queries.me, `watch-prompt:${h.props.bot}`),
+								saved: "",
+								typed: model.prompt,
+							},
+							onEmit: { Restored: ({ text }) => WatchesMessage.RestoredPrompt({ text }) },
+						}),
+						unsaved._tag === "Dirty" &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", WatchesMessage.DiscardedPrompt())
+								.children("Discard"),
+						notSavedYet(h, unsaved),
 						Button(h, { size: "sm" })
 							.attrs({ type: "submit", disabled: !ready || isBusy(model.asked) ? "" : undefined })
 							.children(isBusy(model.asked) ? "Setting…" : "Set watch"),
