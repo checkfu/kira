@@ -796,6 +796,20 @@ const LEFT_FOCUS: ReadonlyArray<
 		"cat",
 		"Board: after Send the focus is nowhere (the composer does not take it back), and c opens New issue",
 	],
+	[
+		"a comment sent with Send on a project",
+		"/project/p1",
+		[...writeIn("Write in the thread"), press("Send", main)],
+		"cat",
+		"Board: after Send the focus is nowhere (the composer does not take it back), and c opens New issue",
+	],
+	[
+		"a comment sent with Send on a row",
+		"/row/r1",
+		[...writeIn("Write in the thread"), press("Send", main)],
+		"cat",
+		"Board: after Send the focus is nowhere (the composer does not take it back), and c opens New issue",
+	],
 ]
 
 describe("letters typed where an action leaves the focus run no page command", () => {
