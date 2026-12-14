@@ -1520,8 +1520,12 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 						? { x: s.x, y: s.y, w: Math.max(s.w, 40), h: Math.max(s.h, font.size * font.lineHeight) }
 						: { x: mid.x - 110, y: mid.y - (lines * font.size * 1.25) / 2, w: 220, h: lines * font.size * 1.25 }
 					const at = toScreen(camera, { x: box0.x, y: box0.y })
+					// SEEN on the live board in dark: words being typed were the stored ink, near black on a
+					// dark sheet, and turned readable only once the caret left. A board's ink follows the
+					// theme while typed as it does once drawn
+					const css: Css = props.sketch !== undefined ? boardCss : toCss
 					const textColor = s.kind === "sticky" ? inkOn(s.fills?.[0]?.color ?? defaultSticky)
-						: conn ? toCss(s.strokes?.[0]?.color ?? defaultInk) : toCss(s.fills?.[0]?.color ?? defaultInk)
+						: conn ? css(s.strokes?.[0]?.color ?? defaultInk) : css(s.fills?.[0]?.color ?? defaultInk)
 					return h.textarea.key(`editor-${s.id}`).ref(DraftRef).attrs({
 						"data-canvas-ui": "",
 						"aria-label": s.kind === "sticky" ? t(h, "viewport.noteText") : (conn ? t(h, "viewport.label") : t(h, "viewport.text")),
