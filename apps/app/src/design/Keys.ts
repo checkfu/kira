@@ -233,13 +233,13 @@ const BINDINGS: ReadonlyArray<Binding> = [
 	})),
 	{
 		keys: "1",
-		label: "Opacity: 1 is 10%, each digit its tenth",
+		label: "Opacity: 10%, and 2 to 9 for 20% to 90%",
 		action: "opacity",
 		matches: (pressed) => plain(pressed) && /^Digit[1-9]$/u.test(pressed.code),
 	},
 	{
 		keys: "0",
-		label: "Opacity: all of it",
+		label: "Opacity: 100%",
 		action: "opacity",
 		matches: (pressed) => plain(pressed) && pressed.code === "Digit0",
 	},
