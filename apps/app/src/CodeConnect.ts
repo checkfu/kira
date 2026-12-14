@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Html } from "effect/ui/html"
-import { GetDoor } from "./settings/Door.ts"
+import { DOOR_UNREAD, GetDoor } from "./settings/Door.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -115,7 +115,11 @@ export const ConnectMachine = Html.component({
 						h.p.attrs(sx(styles.note)).children(CONNECT_STEP),
 						h.p
 							.attrs({ role: "status", ...sx(styles.note) })
-							.children("Reading this workspace's address for that command…"),
+							.children(
+								AsyncResult.isFailure(h.queries.door)
+									? DOOR_UNREAD
+									: "Reading this workspace's address for that command…",
+							),
 					]
 				: step("copy-connect", CONNECT_STEP, connect)),
 			...(folder === null
