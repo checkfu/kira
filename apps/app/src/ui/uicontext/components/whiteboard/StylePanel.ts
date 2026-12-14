@@ -74,7 +74,8 @@ const styles = stylex.create({
 	},
 	// the picked one is tinted with the accent, its icon in the accent: no ring
 	optionOn: { backgroundColor: `color-mix(in srgb, ${color.accent} 14%, ${color.panel})`, color: color.accent },
-	word: { width: "auto", paddingInline: space.sm },
+	// a word is a tile as the icons are: never narrower than one, wider when the word is
+	word: { width: "auto", minWidth: density.field, paddingInline: space.sm },
 })
 
 const dyn = stylex.create({ fill: (backgroundColor: string) => ({ backgroundColor }), family: (fontFamily: string) => ({ fontFamily }) })
