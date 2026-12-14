@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { Command, Router, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { EditDoc, failureText } from "../Kira.ts"
 import { AppRoute } from "../routes.ts"
@@ -19,7 +19,12 @@ const Naming = UiSchema.TaggedEnum({
 	Typing: {},
 })
 
+/** The field the name is typed in: it is given the caret, its words picked, each time it opens. */
+const NameField = Html.ref("FileMenu.name", "input")
+
 const FileMenuMessage = UiSchema.TaggedEnum({
+	/** the name's field took the caret, or was not there to take it */
+	Opened: {},
 	Picked: { value: Schema.String },
 	Named: { name: Schema.String },
 	Canceled: {},
@@ -80,7 +85,12 @@ export const FileMenu = Html.component({
 				exportsOf($.props).some((each) => each.value === value)
 					? $.emit(FileMenuEvents.PickedExport({ value }))
 					: value === "rename"
-						? $.evolve({ naming: Naming.Typing() })
+						? // by a command, not the autofocus attribute: a page honours that once, so the second
+							// Rename would leave the caret on the page. The name is picked: typing replaces it
+							$.evolve({ naming: Naming.Typing() }).run(
+								HtmlCommand.focus(NameField, () => FileMenuMessage.Opened()),
+								HtmlCommand.select(NameField, () => FileMenuMessage.Opened()),
+							)
 						: value === "archive"
 							? $.set($.model).run(
 									EditDoc.make({ id: $.props.id, field: "archived", was: false, to: true }).pipe(
@@ -109,6 +119,7 @@ export const FileMenu = Html.component({
 						)
 			},
 			Canceled: () => $.evolve({ naming: Naming.Menu() }),
+			Opened: () => $.model,
 			Settled: ({ reason }) =>
 				reason === null
 					? $.model
@@ -130,12 +141,8 @@ export const FileMenu = Html.component({
 			Typing: () =>
 				Input(h, { style: styles.name })
 					.key("name")
-					.attrs({
-						"aria-label": "Name",
-						value: h.props.title,
-						maxlength: "256",
-						autofocus: "",
-					})
+					.ref(NameField)
+					.attrs({ "aria-label": "Name", value: h.props.title, maxlength: "256" })
 					.on("change", ({ value }) => FileMenuMessage.Named({ name: value }))
 					.on("keydown", ({ key }) => (key === "Escape" ? FileMenuMessage.Canceled() : undefined)),
 			Menu: () =>

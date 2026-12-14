@@ -126,9 +126,13 @@ describe("a whiteboard's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "File" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Rename" }))
+			// the field has the caret as it opens: the next keys are the name
+			yield* page.expect(HtmlLocator.label("Name")).toBeFocused()
 			yield* page.change(HtmlLocator.label("Name"), "   ")
 			yield* page.click(HtmlLocator.role("button", { name: "File" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Rename" }))
+			// and the second time too, which an attribute read once for a page did not give
+			yield* page.expect(HtmlLocator.label("Name")).toBeFocused()
 			yield* page.keydown(HtmlLocator.label("Name"), "Escape")
 			yield* page.expect(HtmlLocator.role("button", { name: "File" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
