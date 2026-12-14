@@ -141,6 +141,23 @@ export const codeSessionsOf = (result: SessionsResult): ReadonlyArray<CodeSessio
 		onSome: (sessions) => sessions.toSorted((a, b) => b.updatedAt - a.updatedAt),
 	})
 
+/** A model's id without the route it is reached by. */
+const unrouted = (id: string) => id.split("/").at(-1) ?? id
+
+/**
+ * The models a person picks from, where the route is not theirs to choose: one row a model, named
+ * without its route, the first way the host lists it kept. SEEN: "claude-sonnet-5-5" and
+ * "cloudflare-ai-gateway/claude-sonnet-5-5" were both offered, as ids, and read as one model twice.
+ */
+export const modelChoices = (
+	ids: ReadonlyArray<string>,
+): ReadonlyArray<{ readonly id: string; readonly name: string }> =>
+	ids.flatMap((id, at) =>
+		ids.findIndex((other) => unrouted(other) === unrouted(id)) === at
+			? [{ id, name: modelLabel(unrouted(id)) }]
+			: [],
+	)
+
 const PROVIDER_NAMES = new Map([
 	["openrouter", "OpenRouter"],
 	["cloudflare-ai-gateway", "AI Gateway"],

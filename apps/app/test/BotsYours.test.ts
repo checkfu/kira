@@ -71,6 +71,24 @@ describe("your bots when the agents' host does not answer", () => {
 })
 
 describe("making a bot of your own", () => {
+	// SEEN: the choice listed the host's ids, and one model twice: once plain, once by a route
+	it("offers each model once, by a name a person knows, the usual one first", async () => {
+		const { layer } = world(undefined, [
+			"claude-sonnet-5-5",
+			"cloudflare-ai-gateway/claude-sonnet-5-5",
+			"claude-haiku-5-5",
+		])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheYours, {})
+			const model = HtmlLocator.label("Model")
+			yield* page.expect(Locator.inside(model, HtmlLocator.role("option"))).toHaveCount(2)
+			yield* page
+				.expect(HtmlLocator.role("option", { name: "Claude Sonnet 5.5 (the usual)" }))
+				.toExist()
+			yield* page.expect(HtmlLocator.role("option", { name: "Claude Haiku 5.5" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("names what it looks like as a group, one mark picked at a time", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
