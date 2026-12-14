@@ -44,7 +44,7 @@ const MAX = `agent_${"d".repeat(32)}`
 const NOTHING = Locator.text("Nothing needs you")
 /** the list's own words for an empty inbox, said when the page passes none */
 const CAUGHT_UP = Locator.text("You're all caught up.")
-const CARDS = HtmlLocator.role("region", { name: "Waiting for a yes" })
+const CARDS = HtmlLocator.role("region", { name: "Waiting for approval" })
 
 /** Bea's workspace with no notice; with `waiting`, a bot's command held for her yes. */
 const seeded = (waiting: boolean) =>

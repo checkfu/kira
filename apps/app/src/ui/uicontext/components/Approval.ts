@@ -22,7 +22,7 @@ import { Avatar } from "./Glyph.ts"
 import { Kbd } from "./Kbd.ts"
 import { sx } from "./Sx.ts"
 import { tint } from "./tints.stylex.ts"
-import { color, corner, density, elevation, font, leading, space, stroke, tracking, weight, family } from "./tokens.stylex.ts"
+import { color, corner, density, elevation, font, leading, motion, space, stroke, tracking, weight, family } from "./tokens.stylex.ts"
 import { labels } from "./Locale.ts"
 import { approvalLabels } from "./locale/en/approval.ts"
 
@@ -128,12 +128,25 @@ const styles = stylex.create({
 		paddingInlineEnd: space.xl,
 		paddingInlineStart: { default: `calc(${space.xl} + 32px + ${space.lg})`, [narrow]: space.xl },
 	},
+	// the kit's disclosure, as a tool call's: no browser triangle, a chevron that turns when open
 	detailsSummary: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.xs,
 		width: "fit-content",
+		listStyle: "none",
+		"::-webkit-details-marker": { display: "none" },
 		fontSize: font.sm,
 		color: { default: color.faint, ":hover": color.muted },
 		cursor: "pointer",
 		marginBlockEnd: space.sm,
+	},
+	detailsChevron: {
+		flexShrink: 0,
+		transitionProperty: "transform",
+		transitionDuration: motion.move,
+		transitionTimingFunction: motion.easeOut,
+		transform: { default: "rotate(0deg)", [stylex.when.ancestor("[open]")]: "rotate(180deg)" },
 	},
 	// what to watch for, between the title and the action's details
 	warnings: {
@@ -181,6 +194,11 @@ const styles = stylex.create({
 const AlertIcon = <M>(h: Html.H<M>) =>
 	h.svg.attrs({ width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", "aria-hidden": "true", ...sx(styles.warningIcon) }).children(
 		h.path.attrs({ d: "M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" }),
+	)
+
+const Chevron = <M>(h: Html.H<M>) =>
+	h.svg.attrs({ width: "12", height: "12", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true", ...sx(styles.detailsChevron) }).children(
+		h.path.attrs({ d: "M4 6l4 4 4-4", stroke: "currentColor", "stroke-width": "1.4", "stroke-linecap": "round", "stroke-linejoin": "round" }),
 	)
 
 const ToolIcon = <M>(h: Html.H<M>) =>
@@ -315,7 +333,7 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 							h.summary
 								.attrs(sx(styles.detailsSummary))
 								.on("click", ApprovalMessage.ClickedDetails(), { preventDefault: true })
-								.children(t(h, "approval.details")),
+								.children(t(h, "approval.details"), Chevron(h)),
 							h.pre.attrs({ dir: "auto", ...sx(styles.code) }).children(h.props.details),
 						),
 				h.div.attrs({ role: "status", ...sx(styles.footer) }).children(
