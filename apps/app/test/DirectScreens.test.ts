@@ -264,6 +264,14 @@ describe("a direct conversation's page", () => {
 			// no topic, project or listener: a direct conversation is its people's
 			yield* page.expect(HtmlLocator.label("About")).toBeAbsent()
 			yield* page.expect(HtmlLocator.label("Listener")).toBeAbsent()
+			// as a channel's header: Details and More, with Mute and Archive behind More
+			for (const name of ["Mute", "Archive"]) {
+				yield* page.expect(HtmlLocator.role("button", { name })).toBeAbsent()
+			}
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			for (const name of ["Mute", "Archive"]) {
+				yield* page.expect(HtmlLocator.role("menuitem", { name })).toExist()
+			}
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
