@@ -158,6 +158,13 @@ import {
 /** The most letters held for a text while it waits to be made. */
 const HELD_MOST = 300
 
+/**
+ * A size or a color that was dragged is drawn, until the board's answer is read, for as long as
+ * the layer still holds what it held before the drag. An undo or a redo is what makes a layer
+ * hold that again, so a step asked for draws neither: the canvas is the board's from there.
+ */
+const NOT_DRAGGED = { sizing: null, tint: null } as const
+
 /** The keys held for a waiting text beside the letters: a line, a letter taken back, giving up. */
 const HELD_KEYS: ReadonlySet<string> = new Set(["Enter", "Backspace", "Escape"])
 
@@ -2019,7 +2026,7 @@ const DesignPageMade = Html.component({
 					return $.model
 				}
 				const from = step._tag === "Line" ? step.seq : null
-				const busy = $.evolve({ steps: (steps) => ({ ...steps, busy: true }) })
+				const busy = $.evolve({ steps: (steps) => ({ ...steps, busy: true }), ...NOT_DRAGGED })
 				const heard = Command.map((settled: typeof UndoSettled.Type) =>
 					steppedBy("undo", from, settled),
 				)
@@ -2034,7 +2041,7 @@ const DesignPageMade = Html.component({
 					return $.model
 				}
 				return step._tag === "Line"
-					? $.evolve({ steps: (steps) => ({ ...steps, busy: true }) }).run(
+					? $.evolve({ steps: (steps) => ({ ...steps, busy: true }), ...NOT_DRAGGED }).run(
 							undoChange(step.seq).pipe(
 								Command.map((settled) => steppedBy("redo", step.seq, settled)),
 							),
