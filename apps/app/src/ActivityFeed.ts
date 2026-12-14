@@ -52,6 +52,10 @@ const both = new Intl.ListFormat("en", { type: "conjunction" })
 const factsListed = (names: ReadonlyArray<string>): Said =>
 	both.formatToParts(names).map((part) => (part.type === "element" ? fact(part.value) : part.value))
 
+/** An archive or a restore of a record, in the words every place that draws one uses. */
+export const archiveSaid = (now: unknown, what: string): string =>
+	now === true ? `archived the ${what}` : `restored the ${what}`
+
 /**
  * What a line says, worded from the record's own field descriptions: the
  * same for an issue, a project or any record that describes its fields. The
@@ -67,7 +71,7 @@ const wordsOf = (line: ActivityLine, record: Described, actors: ReadonlyArray<Ac
 		case "purged":
 			return [`erased the ${what}`]
 		case "archived":
-			return [line.now === true ? `archived the ${what}` : `restored the ${what}`]
+			return [archiveSaid(line.now, what)]
 		case "title":
 			return words`renamed the ${what} to “${fact(typeof line.now === "string" ? line.now : "")}”`
 		case "description":

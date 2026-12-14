@@ -1,3 +1,4 @@
+import { archiveSaid } from "./ActivityFeed.ts"
 import { Command, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -102,7 +103,7 @@ export const rowSaid = (
 		case "purged":
 			return "erased the row"
 		case "archived":
-			return line.now === true ? "archived the row" : "restored the row"
+			return archiveSaid(line.now, "row")
 		case "assignee":
 			return typeof line.now === "string"
 				? `assigned it to ${names.get(line.now) ?? line.now}`
