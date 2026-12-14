@@ -144,16 +144,15 @@ const columnsOf = (sql: Sql, table: string) =>
 		(column) => column.name,
 	)
 
-/** Direct conversations ?1 is not in. */
-const HIDDEN_CHANNELS =
-	"(SELECT id FROM channels WHERE direct IS NOT NULL AND id NOT IN (SELECT channel FROM channel_members WHERE person = ?1))"
+/** The channels ?1 may not read: direct conversations and private channels they are not in (the rule). */
+const HIDDEN_CHANNELS = `(SELECT id FROM channels WHERE NOT ${readable.channel("channels", "?1")})`
 /** What was said in them. */
 const HIDDEN_MESSAGES = `(SELECT id FROM messages WHERE home_type = 'channel' AND home IN ${HIDDEN_CHANNELS})`
 
 /**
- * What a person's own backup leaves out: the direct conversations they are not in, and every
- * row that is of one (what was said there, its files, emoji, follows, marks, notices and lines
- * of history). The whole workspace is the deployer's dump, and the database's.
+ * What a person's own backup leaves out: the direct conversations and private channels they are
+ * not in, and every row that is of one (what was said there, its files, emoji, follows, marks,
+ * notices and lines of history). The whole workspace is the deployer's dump, and the database's.
  */
 const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	channels: `id NOT IN ${HIDDEN_CHANNELS}`,

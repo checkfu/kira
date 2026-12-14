@@ -1858,4 +1858,10 @@ ALTER TABLE code_sessions ADD COLUMN tokens INTEGER NOT NULL DEFAULT 0;
 	`
 ALTER TABLE issues ADD COLUMN due INTEGER;
 `,
+	// a private channel: only its members read it (Channels.ts, readable), each a row of
+	// channel_members as a direct conversation's are; its maker is the first, and a member adds
+	// others. 0 for every other channel, a direct conversation too (that one is held by `direct`).
+	`
+ALTER TABLE channels ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
+`,
 ]

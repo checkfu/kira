@@ -531,11 +531,19 @@ export const handlers = (
 				if (askedIn !== undefined) {
 					inReach("message", askedIn, actor)
 					const asked = standingMessage(askedIn)
-					// a session is the workspace's to see: one started from a direct conversation would show it
-					if (board.channels.get(asked.home)?.direct === true) {
+					// a session is the workspace's to see: one started from a direct conversation or a
+					// private channel would show it
+					const home = board.channels.get(asked.home)
+					if (home?.direct === true) {
 						throw refusal(
 							"BadInput",
 							"A session can't start from a direct conversation: start it from a channel or an issue.",
+						)
+					}
+					if (home?.private === true) {
+						throw refusal(
+							"BadInput",
+							"A session can't start from a private channel: start it from another channel or an issue.",
 						)
 					}
 				}
@@ -596,6 +604,14 @@ export const handlers = (
 			change("DirectStart", headers, (actor) => board.channels.start(direct, actor, key)),
 		ChannelCreate: ({ channel, key }, { headers }) =>
 			change("ChannelCreate", headers, (actor) => board.channels.create(channel, actor, key)),
+		PrivateChannelCreate: ({ channel, key }, { headers }) =>
+			change("PrivateChannelCreate", headers, (actor) =>
+				board.channels.create(channel, actor, key, "private"),
+			),
+		ChannelMemberAdd: ({ id, person }, { headers }) =>
+			change("ChannelMemberAdd", headers, (actor) => board.channels.addMember(id, person, actor)),
+		ChannelLeave: ({ id }, { headers }) =>
+			change("ChannelLeave", headers, (actor) => board.channels.leave(id, actor)),
 		Connections: ({ owner }, { headers }) =>
 			read("Connections", headers, () => board.connections.list(owner)),
 		ConnectionGet: ({ id }, { headers }) =>
@@ -658,7 +674,9 @@ export const handlers = (
 				return board.channels.threadSeen(top, actor)
 			}),
 		ProjectChannels: ({ project }, { headers }) =>
-			read("ProjectChannels", headers, () => board.channels.of(project)),
+			read("ProjectChannels", headers, (actor) =>
+				board.channels.of(project, board.readerOf(actor)),
+			),
 		Stars: (_, { headers }) =>
 			read("Stars", headers, (actor) => board.stars.of(actor.for ?? actor.by)),
 		Views: (_, { headers }) =>

@@ -5,12 +5,14 @@ import { nowOf, nowSource } from "./Now.ts"
 import { Effect, Layer, Option, Schema, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import {
+	AddChannelMember,
 	channelLabel,
 	directName,
 	EditChannel,
+	LeaveChannel,
 	MuteChannel,
 	SeeReplies,
 	SeeThread,
@@ -32,9 +34,9 @@ import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.
 import type { Failure } from "./kira/Client.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { ChatSidebar } from "./ChatSidebar.ts"
-import { channelHref, chatHref } from "./routes.ts"
+import { AppRoute, channelHref, chatHref } from "./routes.ts"
 import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
-import { buttonStyle } from "./ui/uicontext/components/Button.ts"
+import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
@@ -238,6 +240,23 @@ const moreMenu = <M>(
 		}),
 	})
 
+/** Who is in a direct conversation or a private channel, each with their avatar, the reader marked. */
+const memberList = <M>(
+	h: Html.H<M>,
+	members: ReadonlyArray<string>,
+	me: string | null,
+	people: ReadonlyArray<Person>,
+) =>
+	h.ul.attrs({ "aria-label": "People in it", ...sx(styles.members) }).children(
+		members.map((member) => {
+			const name = nameOf(people, member)
+			return h.li
+				.key(member)
+				.attrs(sx(styles.member))
+				.children(Avatar(h, { id: member, name }, 18), member === me ? `${name} (you)` : name)
+		}),
+	)
+
 /**
  * A direct conversation's actions: who is in it, behind Details, said to be theirs alone; then
  * mute and archive, behind More. It has no topic, project or listener: a direct conversation is
@@ -265,18 +284,7 @@ const directActions = <M>(
 		style: styles.details,
 		children: [
 			h.p.attrs(sx(styles.note)).children("Only the people in it can read it."),
-			h.ul.attrs({ "aria-label": "People in it", ...sx(styles.members) }).children(
-				given.channel.members.map((member) => {
-					const name = nameOf(given.people, member)
-					return h.li
-						.key(member)
-						.attrs(sx(styles.member))
-						.children(
-							Avatar(h, { id: member, name }, 18),
-							member === given.me ? `${name} (you)` : name,
-						)
-				}),
-			),
+			memberList(h, given.channel.members, given.me, given.people),
 		],
 	}),
 	moreMenu(h, given),
@@ -360,6 +368,11 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
 	Refused: { field: Field, words: Schema.String, was: Schema.String, reason: Schema.String },
 	/** the browser opened or closed the channel's details */
 	ToggledDetails: { open: Schema.Boolean },
+	/** a person chosen to add to the private channel; "" for none */
+	PickedMember: { person: Schema.String },
+	ClickedLeave: {},
+	/** the reader left the private channel: it is gone from their Chat */
+	Left: {},
 })
 
 export const ChatPage = Html.component({
@@ -573,6 +586,35 @@ export const ChatPage = Html.component({
 									}),
 								),
 							),
+				PickedMember: ({ person }) =>
+					channel === undefined || person === "" || channel.members.includes(person)
+						? $.model
+						: $.evolve({ error: null }).run(
+								AddChannelMember.make({ id: channel.id, person }).pipe(
+									Command.match({
+										onSuccess: () => ChatPageMessage.Edited({ error: null }),
+										onFailure: (failure: typeof Failure.Type) =>
+											ChatPageMessage.Edited({ error: failureText(failure) }),
+									}),
+								),
+							),
+				ClickedLeave: () =>
+					channel === undefined
+						? $.model
+						: $.evolve({ error: null, details: false }).run(
+								LeaveChannel.make({ id: channel.id }).pipe(
+									Command.match({
+										onSuccess: () => ChatPageMessage.Left(),
+										onFailure: (failure: typeof Failure.Type) =>
+											ChatPageMessage.Edited({ error: failureText(failure) }),
+									}),
+								),
+							),
+				// what is left of it to the reader is nothing: Chat's own page
+				Left: () =>
+					$.evolve({ error: null }).run(
+						Router.push(AppRoute, AppRoute.Chat()).pipe(Command.as(ChatPageMessage.Seen())),
+					),
 				Edited: ({ error }) => $.evolve({ error }),
 				ToggledDetails: ({ open }) => $.evolve({ details: open }),
 			})
@@ -605,7 +647,11 @@ export const ChatPage = Html.component({
 										16,
 									),
 								)
-							: h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children("#"),
+							: each.private
+								? h.span
+										.attrs({ "aria-label": "Private", role: "img", ...sx(styles.mark) })
+										.children(FrameIcon(h, "lock", 13))
+								: h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children("#"),
 						h.span
 							.attrs(sx(styles.rowName))
 							.children(each.direct ? directName(each.members, me, people) : each.title),
@@ -634,7 +680,9 @@ export const ChatPage = Html.component({
 						{ width: "narrow", style: styles.column },
 						h.p
 							.attrs(sx(styles.note))
-							.children("Everyone in this workspace, people and bots, can read every channel."),
+							.children(
+								"Everyone in this workspace, people and bots, can read every channel but a private one.",
+							),
 						// a phone has no sidebar beside the page: the page is it, with its search and its
 						// two starts, so nothing waits behind the button that shows the sidebar
 						h.div
@@ -696,6 +744,11 @@ export const ChatPage = Html.component({
 					),
 				)
 			}
+			// who may be added to a private channel: the people here, not in it yet
+			const inIt = new Set(channel.members)
+			const addable = people.filter(
+				(person) => (person.state ?? "active") === "active" && !inIt.has(person.email),
+			)
 			return Page(
 				h,
 				{
@@ -802,8 +855,10 @@ export const ChatPage = Html.component({
 														),
 												),
 												// the bot that hears every top-level message a person posts here naming nobody: none
-												// in a mirrored channel, where only its bridge posts them
+												// in a mirrored channel, where only its bridge posts them, nor in a private one,
+												// which no bot reads
 												channel.bridged === null &&
+													!channel.private &&
 													h.div.attrs(sx(styles.about)).children(
 														h.label
 															.attrs({ for: "channel-listener", ...sx(styles.topic) })
@@ -836,7 +891,48 @@ export const ChatPage = Html.component({
 															),
 													),
 											),
+										// who reads a private channel: its people, who add others and may leave
+										channel.private &&
+											h.div
+												.attrs({ role: "group", "aria-label": "Members", ...sx(styles.settings) })
+												.children(
+													h.p
+														.attrs(sx(styles.note))
+														.children("Private: only the people in it can read it."),
+													memberList(h, channel.members, me, people),
+													h.div.attrs(sx(styles.about)).children(
+														h.label
+															.attrs({ for: "channel-add", ...sx(styles.topic) })
+															.children("Add a person"),
+														Select(h, { size: "sm" })
+															.attrs({
+																id: "channel-add",
+																disabled: channel.archived || addable.length === 0 ? "" : undefined,
+															})
+															.on("change", ({ value }) =>
+																ChatPageMessage.PickedMember({ person: value }),
+															)
+															.children(
+																h.option
+																	.key("none")
+																	.attrs({ value: "", selected: "" })
+																	.children(
+																		addable.length === 0 ? "Everyone is in it" : "Choose a person",
+																	),
+																addable.map((person) =>
+																	h.option
+																		.key(person.email)
+																		.attrs({ value: person.email })
+																		.children(person.name),
+																),
+															),
+													),
+													Button(h, { size: "sm", emphasis: "ghost" })
+														.on("click", ChatPageMessage.ClickedLeave())
+														.children("Leave channel"),
+												),
 										channel.bridged === null &&
+											!channel.private &&
 											channel.listener !== null &&
 											h.p
 												.attrs(sx(styles.note))
@@ -911,6 +1007,8 @@ export const ChatPage = Html.component({
 	})
 	.pipe(
 		Component.provide(EditChannel.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))),
+		Component.provide(AddChannelMember.layer),
+		Component.provide(LeaveChannel.layer),
 		Component.provide(SeeThread.layer),
 		Component.provide(MuteChannel.layer),
 		Component.provide(SeeReplies.layer),
