@@ -87,7 +87,10 @@ export const Change = Schema.Struct({
 	seq: Schema.Int,
 	type: Schema.String,
 	record: Schema.String,
-	/** A field's name, or "created" or "purged". */
+	/**
+	 * A field's name, or "created" or "purged", or what a record holds beside its row (see
+	 * `Records.noted`): a private channel's "members".
+	 */
 	field: Schema.String,
 	was: Schema.NullOr(Schema.Json),
 	now: Schema.NullOr(Schema.Json),

@@ -52,8 +52,12 @@ export class AddChannelMember extends Command.Service<AddChannelMember>()("kira/
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
 			const client = yield* KiraClient
+			const random = yield* SecureRandom.SecureRandom
 			return ({ id, person }: { readonly id: string; readonly person: string }) =>
-				client.ChannelMemberAdd({ id, person }).pipe(UiRpc.wrap)
+				Effect.gen(function* () {
+					const key = yield* random.uuidV4()
+					return yield* client.ChannelMemberAdd({ id, person, key })
+				}).pipe(UiRpc.wrap)
 		}),
 	)
 }
@@ -68,7 +72,12 @@ export class LeaveChannel extends Command.Service<LeaveChannel>()("kira/LeaveCha
 	static readonly layer = this.toLayer(
 		Effect.gen(function* () {
 			const client = yield* KiraClient
-			return ({ id }: { readonly id: string }) => client.ChannelLeave({ id }).pipe(UiRpc.wrap)
+			const random = yield* SecureRandom.SecureRandom
+			return ({ id }: { readonly id: string }) =>
+				Effect.gen(function* () {
+					const key = yield* random.uuidV4()
+					return yield* client.ChannelLeave({ id, key })
+				}).pipe(UiRpc.wrap)
 		}),
 	)
 }
