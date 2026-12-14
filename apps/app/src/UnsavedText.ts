@@ -1,0 +1,173 @@
+import * as stylex from "@stylexjs/stylex"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
+import { Command, Component, Router, Subscription, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { leavePrompt } from "./SaveAfterPause.ts"
+import { text } from "./text.stylex.ts"
+import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
+import { KeepDraft, keptDraftLayer, ReadDraft } from "./ui/uicontext/components/KeptDraft.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+
+// A form whose words are saved by its own Save (a bot's instructions, a task's prompt): until they
+// are, nothing is lost without a question. The words are kept in the tab's session storage for
+// this form and this person, and come back after a reload; a reload or a closed tab asks first, and
+// so does a move to another page of the app. Saving or discarding lets the kept words go.
+
+/**
+ * What a form's words are, against what is saved: the same (or not being changed), or typed and
+ * not saved. Forms keep their own words; this is read from them, never stored beside them.
+ */
+export type Unsaved =
+	| { readonly _tag: "Clean" }
+	| { readonly _tag: "Dirty"; readonly typed: string }
+
+/** The form's words against what is saved: `typed` null while they are not being changed. */
+export const unsavedOf = (saved: string, typed: string | null): Unsaved =>
+	typed === null || typed === saved ? { _tag: "Clean" } : { _tag: "Dirty", typed }
+
+/** A move to another page while words are not saved: going on, asked about, or let go on. */
+const Leaving = Schema.Union([
+	Schema.TaggedStruct("Staying", {}),
+	Schema.TaggedStruct("Asking", { attempt: Router.Attempt }),
+	Schema.TaggedStruct("Going", {}),
+])
+type Leaving = typeof Leaving.Type
+
+const STAYING: Leaving = { _tag: "Staying" }
+
+const UnsavedMessage = UiSchema.TaggedEnum({
+	/** the words kept under the key, read as the form is drawn or as the key comes */
+	Read: { text: Schema.String },
+	/** the key changed: the person became known, or the form is now for another thing */
+	KeyChanged: { from: Schema.NullOr(Schema.String) },
+	/** the form's words or what is saved changed: keep them, or let them go */
+	Changed: {},
+	Leaving: { attempt: Router.Attempt },
+	KeptEditing: {},
+	Left: {},
+	Noop: {},
+})
+
+export const UnsavedEvents = UiSchema.TaggedEnum({
+	/** words kept from before (a reload) for a form not being changed: they are the form's again */
+	Restored: { text: Schema.String },
+})
+
+/** "Not saved yet", dim, by the form's Save while its words are not saved. */
+export const NOT_SAVED_YET = "Not saved yet"
+
+const styles = stylex.create({
+	notSaved: { color: color.muted, fontSize: text.base, whiteSpace: "nowrap" },
+})
+
+/** Said by the Save button while the words are not saved; nothing while they are. */
+export const notSavedYet = <M>(h: Html.H<M>, unsaved: Unsaved) =>
+	unsaved._tag === "Dirty" && h.span.attrs(sx(styles.notSaved)).children(NOT_SAVED_YET)
+
+/**
+ * Where a form's unsaved words are kept for the person: their address and the form's place
+ * ("bot-instructions:b1"). None until the person is known.
+ */
+export const unsavedKey = (
+	me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>,
+	place: string,
+): string | null =>
+	Option.match(AsyncResult.value(me), {
+		onNone: () => null,
+		onSome: ({ email }) => `${email}:unsaved:${place}`,
+	})
+
+const UnsavedShown = Html.component({
+	name: "UnsavedText",
+	props: Schema.Struct({
+		/** where the words are kept: `unsavedKey`; null until the person is known */
+		draftKey: Schema.NullOr(Schema.String),
+		/** what is saved */
+		saved: Schema.String,
+		/** what the form holds; null while it is not being changed */
+		typed: Schema.NullOr(Schema.String),
+	}),
+	model: Schema.Struct({ leaving: Leaving }),
+	message: UnsavedMessage,
+	events: UnsavedEvents,
+}).make({
+	init: ($) =>
+		$.props.draftKey === null
+			? { leaving: STAYING }
+			: $.set({ leaving: STAYING }).run(read($.props.draftKey)),
+	onPropsChange: (props, previous) =>
+		props.draftKey !== previous.draftKey
+			? UnsavedMessage.KeyChanged({ from: previous.draftKey })
+			: props.typed !== previous.typed || props.saved !== previous.saved
+				? UnsavedMessage.Changed()
+				: undefined,
+	subscriptions: ($) => {
+		const dirty = unsavedOf($.props.saved, $.props.typed)._tag === "Dirty"
+		return [
+			// a move to another page asks first, until the person says to go
+			dirty &&
+				$.model.leaving._tag !== "Going" &&
+				Router.blocked("unsaved-text", (attempt) => UnsavedMessage.Leaving({ attempt })),
+			// and so do a reload and a closed tab, in the browser's own words
+			dirty && Subscription.make("unsaved-text-leave-prompt", "", () => leavePrompt),
+		]
+	},
+	update: ($, message) => {
+		const unsaved = unsavedOf($.props.saved, $.props.typed)
+		const key = $.props.draftKey
+		/** The words kept under the key now: the unsaved ones, or none. */
+		const keep = () =>
+			key === null
+				? $.model
+				: $.run(KeepDraft.make({ key, text: unsaved._tag === "Dirty" ? unsaved.typed : "" }))
+		return UnsavedMessage.match(message, {
+			Read: ({ text }) =>
+				// only into a form nothing has been typed in, and only words that differ from what is saved
+				text === "" || text === $.props.saved || unsaved._tag === "Dirty"
+					? $.model
+					: $.emit(UnsavedEvents.Restored({ text })),
+			// only the form's current words are kept: what was kept for what it was on before goes
+			KeyChanged: ({ from }) =>
+				$.run(
+					...(from === null ? [] : [KeepDraft.make({ key: from, text: "" })]),
+					...(key === null ? [] : [read(key)]),
+				),
+			Changed: keep,
+			Leaving: ({ attempt }) => $.evolve({ leaving: { _tag: "Asking", attempt } }),
+			KeptEditing: () => $.evolve({ leaving: STAYING }),
+			// leaving without saving lets the words go, and lets the move go on
+			Left: () =>
+				$.model.leaving._tag !== "Asking"
+					? $.model
+					: $.evolve({ leaving: { _tag: "Going" } }).run(
+							Router.Retry.make({ attempt: $.model.leaving.attempt }).pipe(
+								Command.as(UnsavedMessage.Noop()),
+							),
+							...(key === null ? [] : [KeepDraft.make({ key, text: "" })]),
+						),
+			Noop: () => $.model,
+		})
+	},
+	view: (h, model) =>
+		ConfirmDialog(h, {
+			key: "leave-unsaved",
+			open: model.leaving._tag === "Asking",
+			title: "Leave without saving?",
+			description: "What you typed here is not saved, and leaving drops it.",
+			confirmLabel: "Leave",
+			cancelLabel: "Keep editing",
+			onCancel: UnsavedMessage.KeptEditing(),
+			onConfirm: UnsavedMessage.Left(),
+		}),
+})
+
+const read = (key: string) =>
+	ReadDraft.make({ key }).pipe(Command.map((text) => UnsavedMessage.Read({ text })))
+
+/**
+ * Put beside a form whose words wait for its Save. `Restored` hands back words kept from before:
+ * the form takes them as typed.
+ */
+export const UnsavedText = UnsavedShown.pipe(Component.provide(keptDraftLayer))
