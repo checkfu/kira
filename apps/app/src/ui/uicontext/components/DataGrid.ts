@@ -2689,6 +2689,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			...layout.columns.map((c) => widthOf(model, c)),
 			...(props.addColumn === undefined ? [] : [ADD_WIDTH]),
 		]
+		const colKeys = [":lead", ...layout.columns.map((c) => c.key), ...(props.addColumn === undefined ? [] : [":add"])]
 		// the title column narrows on a phone, so the table's width is the rest plus the title's
 		const titlePixels = widthOf(model, layout.columns[0]!)
 		const tableWidth = `calc(${leadOf(props)} + ${widths.reduce((total, width) => total + width, 0) - titlePixels}px + ${titleWidth(titlePixels)})`
@@ -3005,7 +3006,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			))
 
 		const colgroup = h.colgroup.children(
-			...widths.map((width, i) => h.col.key(String(i)).attrs(sx(styles.width(i === 0 ? leadOf(props) : i === 1 ? titleWidth(width) : `${width}px`)))),
+			// each column's own, by its key as its cells are: a column added takes a new one, and none
+			// is handed another's width
+			...widths.map((width, i) => h.col.key(colKeys[i]!).attrs(sx(styles.width(i === 0 ? leadOf(props) : i === 1 ? titleWidth(width) : `${width}px`)))),
 		)
 
 		if (props.loading === true) {
