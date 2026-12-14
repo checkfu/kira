@@ -52,6 +52,25 @@ describe("a bot's watches on its page", () => {
 		)
 	})
 
+	// SEEN: "with 1 task and 2 watches", and the word said nowhere what a watch is
+	it("says what a watch is, before and after there are any", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
+					const said = Locator.text(
+						"A watch starts a chat with Max when someone writes words you choose in a channel Max can read. You hear its answer in your inbox.",
+					)
+					s.expectMount(DialogFrame({}))
+						.expect(said)
+						.toExist()
+						.loaded("watches", [])
+						.expect(said)
+						.toExist()
+				}),
+			),
+		)
+	})
+
 	it("sets one once it has a phrase and what to do, and says why when it can't", () => {
 		Effect.runSync(
 			Effect.scoped(
