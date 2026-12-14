@@ -314,6 +314,31 @@ describe("Chat's own page on a phone", () => {
 			assert.isTrue(board.channels.list(BEA).some((each) => each.title === "plans"))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
+
+	// with no channels yet the page said "Make one with New channel in the sidebar", and a
+	// phone's sidebar is put away
+	it("with no channels yet, carries New channel itself; the words naming the sidebar are a wide page's", async () => {
+		const { layer, board } = world(() => {})
+		const TheChat = staged("TheChat", (h) => ChatPage(h, { key: "page", props: { id: null } }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChat, {})
+			const wide = Locator.testId("chat-lists")
+			const sidebarWords = Locator.text("Make one with New channel.")
+			yield* page.expect(Locator.inside(wide, Locator.text("No channels yet"))).toExist()
+			yield* page.expect(sidebarWords).toHaveCount(1)
+			yield* page.expect(Locator.inside(wide, sidebarWords)).toExist()
+			// the phone's own: New channel on the page, outside what only a wide page shows
+			yield* page
+				.expect(Locator.inside(wide, HtmlLocator.role("button", { name: "New channel" })))
+				.toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "New channel" }))
+			const name = HtmlLocator.role("textbox", { name: "New channel's name" })
+			yield* page.type(name, "plans")
+			yield* page.submit(name)
+			yield* TestHost.settle
+			assert.isTrue(board.channels.list(BEA).some((each) => each.title === "plans"))
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
 })
 
 describe("a direct conversation elsewhere", () => {
