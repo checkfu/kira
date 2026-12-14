@@ -126,7 +126,6 @@ export const FEW_BLOCKS = 3
 /** How long "Put back" is offered after a revert: as long as a toast stays. */
 export const PUT_BACK_FOR = 5000
 /** What the side says after a revert that put everything back */
-const REVERTED = "Reverted."
 
 /** The length of the text a digest names: a digest ends in it ("…-12"). */
 const lengthOf = (digest: string): number => Number(digest.slice(digest.lastIndexOf("-") + 1))
@@ -236,12 +235,19 @@ const textOf = (side: Side): string | null => {
 const Flash = Schema.Union([
 	Schema.TaggedStruct("Quiet", {}),
 	Schema.TaggedStruct("Failed", { text: Schema.String }),
-	Schema.TaggedStruct("Said", { text: Schema.String }),
+	// a revert happened: how many blocks changed since were left as they are, and the revert's own
+	// line while it can still be put back (for a few seconds)
+	Schema.TaggedStruct("Reverted", { left: Schema.Int, putBack: Schema.NullOr(Schema.Int) }),
 ])
 type Flash = typeof Flash.Type
 
 const QUIET: Flash = { _tag: "Quiet" }
 const failed = (text: string): Flash => ({ _tag: "Failed", text })
+/** What a revert says it did. */
+const revertedText = (left: number): string =>
+	left === 0
+		? "Reverted."
+		: `Reverted. ${blocksText(left)} changed since ${left === 1 ? "was" : "were"} left as ${left === 1 ? "it is" : "they are"}.`
 /** A new ask takes down the last failure; what a revert said stays until something else is said. */
 const withoutFailure = (flash: Flash): Flash => (flash._tag === "Failed" ? QUIET : flash)
 
@@ -286,7 +292,6 @@ export const Details = Html.component({
 		/** the edit whose revert waits on a yes: it would take back a lot, or leave the doc empty */
 		asking: Schema.NullOr(Schema.Int),
 		/** the edit just reverted, while its revert can be put back with one press */
-		putBack: Schema.NullOr(Schema.Int),
 	}),
 	message: DetailsMessage,
 	events: DetailsEvents,
@@ -298,10 +303,10 @@ export const Details = Html.component({
 		named: { query: BotNames, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ picker: null, flash: QUIET, compare: null, asking: null, putBack: null }),
+	init: () => ({ picker: null, flash: QUIET, compare: null, asking: null }),
 	update: ($, message) => {
 		const revert = (seq: number) =>
-			$.evolve({ flash: QUIET, compare: null, asking: null, putBack: null }).run(
+			$.evolve({ flash: QUIET, compare: null, asking: null }).run(
 				UndoChange.make({ seq }).pipe(
 					Command.match({
 						onSuccess: (undone) => DetailsMessage.Reverted({ seq, left: undone.left ?? 0 }),
@@ -409,29 +414,26 @@ export const Details = Html.component({
 			Reverted: ({ seq, left }) =>
 				left === null
 					? $.evolve({
-							putBack: null,
 							flash: failed(
 								"That edit couldn't be reverted: nothing it did still stands, or its text isn't kept.",
 							),
 						})
-					: $.evolve({
-							putBack: seq,
-							flash: {
-								_tag: "Said" as const,
-								text:
-									left === 0
-										? REVERTED
-										: `Reverted. ${blocksText(left)} changed since ${left === 1 ? "was" : "were"} left as ${left === 1 ? "it is" : "they are"}.`,
-							},
-						}).run(PutBackDue.make({ seq })),
+					: $.evolve({ flash: { _tag: "Reverted" as const, left, putBack: seq } }).run(
+							PutBackDue.make({ seq }),
+						),
 			// the revert is a line of its own: undoing it puts the edit back
 			ClickedPutBack: () => {
-				const line = AsyncResult.getOrElse($.queries.edits, () => []).find(
-					(each) => each.undoes === $.model.putBack && !each.undone,
-				)
+				const flash = $.model.flash
+				const reverted = flash._tag === "Reverted" ? flash.putBack : null
+				const line =
+					reverted === null
+						? undefined
+						: AsyncResult.getOrElse($.queries.edits, () => []).find(
+								(each) => each.undoes === reverted && !each.undone,
+							)
 				return line === undefined
-					? $.evolve({ putBack: null, flash: failed("That revert couldn't be put back.") })
-					: $.evolve({ putBack: null, flash: QUIET }).run(
+					? $.evolve({ flash: failed("That revert couldn't be put back.") })
+					: $.evolve({ flash: QUIET }).run(
 							UndoChange.make({ seq: line.seq }).pipe(
 								Command.match({
 									onSuccess: () => DetailsMessage.PutBack({ done: true }),
@@ -447,13 +449,15 @@ export const Details = Html.component({
 							flash: failed("That revert couldn't be put back: the text has changed since."),
 						}),
 			PutBackDue: ({ seq }) =>
-				$.model.putBack !== seq
-					? $.model
-					: $.evolve({
-							putBack: null,
-							// a plain "Reverted." goes with its button; what was left as it is stays said
-							flash: (flash) => (flash._tag === "Said" && flash.text === REVERTED ? QUIET : flash),
-						}),
+				// a revert that left nothing behind goes with its button; what was left as it is stays said
+				$.evolve({
+					flash: (flash) =>
+						flash._tag !== "Reverted" || flash.putBack !== seq
+							? flash
+							: flash.left === 0
+								? QUIET
+								: { ...flash, putBack: null },
+				}),
 			ClosedCompare: () => $.evolve({ compare: null }),
 			Settled: ({ reason }) =>
 				$.evolve({ flash: reason === null ? withoutFailure : failed(reason) }),
@@ -669,11 +673,11 @@ export const Details = Html.component({
 		return h.div.attrs(sx(styles.root)).children(
 			...side,
 			model.flash._tag === "Failed" && InlineNotice(h, { tone: "danger", text: model.flash.text }),
-			model.flash._tag === "Said" &&
+			model.flash._tag === "Reverted" &&
 				InlineNotice(h, {
 					tone: "info",
-					text: model.flash.text,
-					...(model.putBack === null
+					text: revertedText(model.flash.left),
+					...(model.flash.putBack === null
 						? {}
 						: {
 								action: Button(h, { size: "sm", emphasis: "ghost" })
