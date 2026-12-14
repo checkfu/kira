@@ -1,10 +1,13 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
+import { SecureRandom } from "effect/crypto"
 import { FetchHttpClient } from "effect/http"
 import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, expect, it } from "vitest"
+import { BotChatFiles, SendToBot, WatchBrowser } from "../src/bots/Chat.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { CodeMachinesPage } from "../src/CodeMachinesPage.ts"
 import { CodeSessionPage } from "../src/CodeSessionPage.ts"
@@ -40,58 +43,73 @@ const Framed = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () =>
-						AppShell(h, {
-							key: "shell",
-							props: {
-								label: "Lists",
-								title: "App",
-								sidebarToggle: false,
-								showSidebarAt: "page",
-								wide: h.props.page,
-							},
-							onEmit: {},
-							slots: {
-								rail: h.div.children(h.a.attrs({ href: "/", "aria-label": "Home" }).children("H")),
-								sidebar: h.nav.attrs({ "aria-label": "The list" }).children("list"),
-								main:
-									h.props.page === "machines"
-										? CodeMachinesPage(h, { key: "page", props: {} })
-										: h.props.page === "chat"
-											? BotChatPage(h, { key: "page", props: { id: CHAT } })
-											: CodeSessionPage(h, {
-													key: "page",
-													props: { id: h.props.page === "session" ? "code_one" : "code_none" },
-												}),
-							},
+						// a chat's page says what happened in a toast, as the app's frame has them
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								AppShell(h, {
+									key: "shell",
+									props: {
+										label: "Lists",
+										title: "App",
+										sidebarToggle: false,
+										showSidebarAt: "page",
+										wide: h.props.page,
+									},
+									onEmit: {},
+									slots: {
+										rail: h.div.children(
+											h.a.attrs({ href: "/", "aria-label": "Home" }).children("H"),
+										),
+										sidebar: h.nav.attrs({ "aria-label": "The list" }).children("list"),
+										main:
+											h.props.page === "machines"
+												? CodeMachinesPage(h, { key: "page", props: {} })
+												: h.props.page === "chat"
+													? BotChatPage(h, { key: "page", props: { id: CHAT } })
+													: CodeSessionPage(h, {
+															key: "page",
+															props: { id: h.props.page === "session" ? "code_one" : "code_none" },
+														}),
+									},
+								}),
 						}),
 				}),
 		}),
 })
 
-/** A board with a session of Bea's on the host, and her chat with her bot. */
+/**
+ * A board with a session of Bea's on the host, and her chat with her bot; with what a chat's page
+ * asks for that the app wires beside the board (`services.ts`), on the same client.
+ */
 const board = () =>
-	world(
-		(board) => {
-			board.code.host(
-				{
-					id: "code_one",
-					title: "Fix the login bug",
-					prompt: "Fix the login bug",
-					model: "sonnet",
+	Layer.mergeAll(SendToBot.layer, WatchBrowser.layer, BotChatFiles.layer).pipe(
+		Layer.provide(SecureRandom.layerWebCrypto),
+		Layer.provideMerge(
+			world(
+				(board) => {
+					board.code.host(
+						{
+							id: "code_one",
+							title: "Fix the login bug",
+							prompt: "Fix the login bug",
+							model: "sonnet",
+						},
+						person(BEA, Date.now()),
+						"s1",
+					)
+					board.hosted.make(
+						{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+						person(BEA, 3),
+						null,
+					)
+					board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+					board.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
 				},
-				person(BEA, Date.now()),
-				"s1",
-			)
-			board.hosted.make(
-				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
-				person(BEA, 3),
-				null,
-			)
-			board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
-			board.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
-		},
-		["sonnet"],
-	).layer
+				["sonnet"],
+			).layer,
+		),
+	)
 
 /** The door's address, which the server gives and the board does not: none, as in local dev. */
 const door = GetDoor.toLayer(Effect.succeed(() => Effect.succeed({ url: null })))
