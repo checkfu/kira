@@ -166,8 +166,8 @@ describe("the list's keys, with focus outside the list", () => {
 			// back in the list, on the row it was on, and that row is selected
 			yield* page.expect(cellWith("Mend the logout")).toBeFocused()
 			yield* page
-				.expect(HtmlLocator.role("row", { name: /Mend the logout/, selected: true }))
-				.toExist()
+				.expect(HtmlLocator.role("row", { name: /Mend the logout/ }))
+				.toHaveAttribute("aria-selected", "true")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
