@@ -9,7 +9,8 @@ import { makeBoard } from "@kira/board/Board"
 import { Refused } from "@kira/board/Refused"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { EditHostedBot, RemoveHostedBot, StartBotChat } from "../src/Kira.ts"
-import { Composer } from "../src/ui/uicontext/components/Composer.ts"
+import { Composer, FocusDraft } from "../src/ui/uicontext/components/Composer.ts"
+import { KeepDraft } from "../src/ui/uicontext/components/KeptDraft.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { assert, describe, it } from "vitest"
 import { BotHome, chatState, usedWords } from "../src/bots/Bot.ts"
@@ -817,5 +818,75 @@ describe("a chat's address", () => {
 		assert.strictEqual(tagOf(`/bots/chats/${CHAT}`), "BotChat")
 		assert.strictEqual(tagOf("/bots/chats/chat_1"), "NotFound")
 		assert.strictEqual(tagOf("/bots/chats/nonsense"), "NotFound")
+	})
+})
+
+describe("words written while a chat starts", () => {
+	// SEEN: the box takes the next words at once after Send ("cat e2"), and the move to the new chat
+	// dropped them; its box there holds them, and has the caret (BotChatCaret.test.ts)
+	it("are kept for the new chat's box before the page moves there, and let go of here", () => {
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
+		board.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
+		const [chat] = board.hosted.chats(MAX, BEA)
+		const box = `new-chat:${MAX}`
+		scene((s) => {
+			s.childEmit(Composer, box, send)
+				.expectExact(StartBotChat.make({ bot: MAX, text: "What is stuck?" }).pipe(asked))
+				.keepPending(StartBotChat)
+				.childEmit(Composer, box, { _tag: "Drafted", text: "" })
+				.childEmit(Composer, box, { _tag: "Drafted", text: "cat e2" })
+				.resolve(StartBotChat, chat)
+				.expectExact(
+					KeepDraft.make({ key: `${BEA}:bot-chat:${CHAT}`, text: "cat e2" }).pipe(
+						Command.as("carried"),
+					),
+				)
+				.resolve(KeepDraft, undefined)
+				// let go of under this page's box as the page moves, so they are not here again on coming back
+				.expectExact(
+					KeepDraft.make({ key: `${BEA}:new-chat:${MAX}`, text: "" }).pipe(Command.asNoop),
+					Router.push(AppRoute, AppRoute.BotChat({ params: { id: CHAT } })).pipe(
+						Command.as("there"),
+					),
+				)
+				.resolve(KeepDraft, undefined)
+				.resolve(Router.Push, "navigated")
+		})
+	})
+
+	it("none written, the page moves at once", () => {
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
+		board.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
+		const [chat] = board.hosted.chats(MAX, BEA)
+		scene((s) => {
+			s.childEmit(Composer, `new-chat:${MAX}`, send)
+				.keepPending(StartBotChat)
+				.childEmit(Composer, `new-chat:${MAX}`, { _tag: "Drafted", text: "" })
+				.resolve(StartBotChat, chat)
+				.expectExact(
+					Router.push(AppRoute, AppRoute.BotChat({ params: { id: CHAT } })).pipe(
+						Command.as("there"),
+					),
+				)
+				.resolve(Router.Push, "navigated")
+		})
+	})
+})
+
+describe("arriving on a bot's page", () => {
+	// SEEN: the sidebar's "+" opened the page with focus left on the "+": a key typed went nowhere
+	it("puts the caret in the ask box", async () => {
+		const { layer } = told()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page.expectMount(
+				HtmlLocator.role("textbox", { name: "Message Max" }),
+				FocusDraft({ focus: true, fine: true }),
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
