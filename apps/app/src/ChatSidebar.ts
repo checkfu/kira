@@ -297,7 +297,6 @@ const directGroup = <M>(
 							"aria-label": "Who to write to",
 							placeholder: "Find a person…",
 							autocomplete: "off",
-							autofocus: "",
 							maxlength: "80",
 							readonly: given.busy ? "" : undefined,
 						})
@@ -632,7 +631,6 @@ export const ChatSidebar = Html.component({
 											"aria-label": "New channel's name",
 											placeholder: "Name, then Enter",
 											autocomplete: "off",
-											autofocus: "",
 											maxlength: "80",
 											readonly: isBusy(model.asked) ? "" : undefined,
 										})
