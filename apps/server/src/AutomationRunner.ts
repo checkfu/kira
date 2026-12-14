@@ -301,9 +301,12 @@ export const makeAutomationRunner = (
 			)
 			if (queued._tag === "Success") {
 				if (!board.automations.started(run.id, queued.success, now())) {
-					// stopped while it was being started: the board has ended it, so no later pass
-					// follows it, and the host's run would go on for no one. It stops there too.
-					yield* cancel({ run: run.id, checkfuRun: queued.success })
+					// stopped while it was being started: the board has ended it, so the follow pass does
+					// not read it, and the host's run would go on for no one. It stops there too, and
+					// one the host would not stop is kept, to be asked again each pass
+					if (!(yield* cancel({ run: run.id, checkfuRun: queued.success }))) {
+						board.automations.leftOnHost(run.id, queued.success, now())
+					}
 				}
 			} else if (
 				retrying === null &&
@@ -333,6 +336,12 @@ export const makeAutomationRunner = (
 			}
 		}
 		const following = board.automations.work()
+		// a host's run still going for one that ended in Kira: asked again until it is stopped
+		for (const left of following.unstopped) {
+			if (yield* cancel(left)) {
+				board.automations.stoppedOnHost(left.checkfuRun)
+			}
+		}
 		for (const going of following.follow) {
 			// turned off, every automation paused, or a person stopped it: it stops, and a stop is not
 			// counted as an error

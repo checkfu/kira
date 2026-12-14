@@ -902,6 +902,8 @@ export interface Work {
 		/** a person asked it to stop: it is cancelled, and ends stopped for them */
 		readonly stopBy: string | null
 	}>
+	/** Runs on the host still to stop: their runs ended in Kira, but the host's cancel failed. */
+	readonly unstopped: ReadonlyArray<{ readonly run: string; readonly checkfuRun: string }>
 }
 
 /** The records an event trigger listens to, by type, and the table each is kept in. */
@@ -2715,6 +2717,11 @@ export const makeAutomations = (
 					retrying,
 				})),
 				follow: follow.map((each) => ({ ...each, on: each.on === 1 })),
+				unstopped: rows(
+					sql,
+					Schema.Struct({ run: Schema.String, checkfuRun: Schema.String }),
+					"SELECT run, checkfu_run AS checkfuRun FROM host_runs_to_stop ORDER BY since, checkfu_run",
+				),
 			}
 		},
 
@@ -3047,6 +3054,24 @@ export const makeAutomations = (
 				stopQueued(id, why, at)
 				told(id, "automation_off", `It turned itself off. ${why}`, `off:${id}:${at}`, at)
 			}),
+
+		/**
+		 * The host's run for one that ended in Kira is still going there: its cancel failed. It is
+		 * kept to stop, and each pass asks the host again until `stoppedOnHost`.
+		 */
+		leftOnHost: (run: string, checkfuRun: string, at: number): void => {
+			sql.run(
+				"INSERT OR IGNORE INTO host_runs_to_stop (checkfu_run, run, since) VALUES (?, ?, ?)",
+				checkfuRun,
+				run,
+				at,
+			)
+		},
+
+		/** The host stopped a run kept to stop, or no longer has it: nothing is left to ask. */
+		stoppedOnHost: (checkfuRun: string): void => {
+			sql.run("DELETE FROM host_runs_to_stop WHERE checkfu_run = ?", checkfuRun)
+		},
 
 		/**
 		 * Checkfu took the run: it is the one in flight now. False when the run is no longer

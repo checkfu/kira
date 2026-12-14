@@ -419,6 +419,56 @@ describe("running automations on Checkfu", () => {
 		}),
 	)
 
+	/** A run stopped while it was being started, whose cancel the host fails through every retry. */
+	const leftGoing = () =>
+		Effect.gen(function* () {
+			const made = setUp()
+			const { board, runner, whileStarting, failsCancels } = made
+			whileStarting((run) => void board.automations.stop(run, person(ADA, 11), "s1"))
+			// the first ask and each of its retries, twice: once after the start, once more by the
+			// same pass, which asks again for each host's run kept to stop
+			failsCancels(8)
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			const passing = yield* Effect.forkChild(runner.pass)
+			yield* TestClock.adjust("10 seconds")
+			yield* Fiber.join(passing)
+			return made
+		})
+
+	it.effect("keeps a host's run to stop when its cancel fails through every retry", () =>
+		Effect.gen(function* () {
+			const { board, asked } = yield* leftGoing()
+			assert.strictEqual(asked.filter((line) => line === "cancel cr_a1.1 failed").length, 8)
+			// ended stopped in Kira all the same, and the host's run is kept to stop
+			const run = board.automations.run("a1.1")
+			assert.deepStrictEqual([run?.state, run?.endedHow], ["ended", "stopped"])
+			assert.deepStrictEqual(board.automations.work().unstopped, [
+				{ run: "a1.1", checkfuRun: "cr_a1.1" },
+			])
+		}),
+	)
+
+	it.effect("stops a kept host's run on the next pass, and keeps it no more", () =>
+		Effect.gen(function* () {
+			const { board, runner, asked } = yield* leftGoing()
+			yield* runner.pass
+			assert.strictEqual(asked.at(-1), "cancel cr_a1.1")
+			assert.deepStrictEqual(board.automations.work().unstopped, [])
+			// nothing is asked of it again
+			yield* runner.pass
+			assert.strictEqual(asked.filter((line) => line === "cancel cr_a1.1").length, 1)
+		}),
+	)
+
+	it.effect("keeps a host's run no more once the host no longer has it", () =>
+		Effect.gen(function* () {
+			const { board, runner, forgets } = yield* leftGoing()
+			forgets("cr_a1.1")
+			yield* runner.pass
+			assert.deepStrictEqual(board.automations.work().unstopped, [])
+		}),
+	)
+
 	it.effect("ends a run the host no longer has, so its automation runs again", () =>
 		Effect.gen(function* () {
 			const { board, runner, forgets, asked } = setUp()

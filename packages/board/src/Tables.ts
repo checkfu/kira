@@ -1864,4 +1864,15 @@ ALTER TABLE issues ADD COLUMN due INTEGER;
 	`
 ALTER TABLE channels ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
 `,
+	// a run on the host still to stop: one stopped in Kira while it was being started, whose
+	// cancel the host failed. Each pass asks the host again; once it answers, the row goes. Kept
+	// apart from the run's own row, which ended when it was stopped, and kept past a purge: the
+	// host's run spends whether or not Kira still holds its automation.
+	`
+CREATE TABLE host_runs_to_stop (
+	checkfu_run TEXT PRIMARY KEY,
+	run TEXT NOT NULL,
+	since INTEGER NOT NULL
+) STRICT;
+`,
 ]
