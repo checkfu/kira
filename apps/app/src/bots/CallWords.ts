@@ -1,3 +1,4 @@
+import { an } from "@kira/board/Automations"
 import type { Command } from "@kira/board/DoorSchemas"
 import type { Rpc } from "@kira/board/Gate"
 import { Option, Schema } from "effect"
@@ -125,7 +126,6 @@ const TOOL_SEARCH = /tool/iu
 const SERVED = /^mcp__.+?__(.+)$/u
 /** A screen's edit of a record: "IssueEdit" edits an issue. */
 const EDIT = /^(.+)Edit$/u
-const VOWEL = /^[aeiou]/u
 
 /**
  * A name made into words, for a tool with none of its own: "issues_list" and "IssuesList" both
@@ -277,7 +277,7 @@ export const commandSaid = (command: string): string => {
 		return nameWords(command)
 	}
 	const thing = nameWords(edited).toLowerCase()
-	return `Changing ${VOWEL.test(thing) ? "an" : "a"} ${thing}`
+	return `Changing ${an(thing)}`
 }
 
 /**

@@ -1,3 +1,4 @@
+import { an } from "@kira/board/Automations"
 import { BotId } from "@kira/board/Bots"
 import { UndoRun } from "@kira/board/Sessions"
 import type { SessionLine, UndoGroup } from "@kira/board/Sessions"
@@ -101,12 +102,17 @@ const ARCHIVED_WHAT: Readonly<Record<string, (line: SessionLine) => string>> = {
 
 /** A line on something other than an issue or project itself, in words. */
 export const otherSaid = (line: SessionLine): string => {
-	const what =
-		{ message: "a message", update: "an update", link: "a link" }[line.type] ?? `a ${line.type}`
+	// "an automation", "a code session": the type's own name, with its article
+	const what = an(line.type.replaceAll("_", " "))
 	const archived = ARCHIVED_WHAT[line.type]
 	switch (line.field) {
 		case "created":
-			return line.type === "link" ? "added a link" : `posted ${what}`
+			// what is said (a message, an update) is posted; anything else is made
+			return line.type === "link"
+				? "added a link"
+				: line.type === "message" || line.type === "update"
+					? `posted ${what}`
+					: `made ${what}`
 		case "archived":
 			// a record is archived and restored; what is said on one (a message) is taken back
 			return archived !== undefined
@@ -437,9 +443,10 @@ export const Changes = Html.component({
 				? `${who} since ${sinceText(shows.from)}`
 				: shows._tag === "Import"
 					? "What an import brought in"
-					: session === undefined
-						? shows.day
-						: `${sessionName(session, actors)} · ${shows.day}`
+					: // a session's day is cut at UTC, not the reader's midnight: the title says so
+						session === undefined
+						? `${shows.day} (UTC)`
+						: `${sessionName(session, actors)} · ${shows.day} (UTC)`
 		const preview = previewOf(model.undo)
 		const read = isGroup(shows) ? h.queries.group : h.queries.changes
 		const lines = Option.getOrUndefined(AsyncResult.value(read))
