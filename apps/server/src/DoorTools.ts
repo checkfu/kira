@@ -7,6 +7,7 @@ import {
 	makeDoor,
 	AutomationInFull,
 	ChannelInFull,
+	ChannelHit,
 	DocHit,
 	DocInFull,
 	DocBlock,
@@ -117,7 +118,7 @@ const Whoami = Tool.make("whoami", {
 	.annotate(Tool.OpenWorld, false)
 
 const Search = Tool.make("search", {
-	description: `Find issues by words in the title or description, or by key (such as KIR-12), newest first. A first page that asks only for words also answers the projects whose names match and the messages in threads that say them. Leave text out to list every issue the filters allow, and the newest projects. Pass the cursor of one answer as after to read the next page.`,
+	description: `Find issues by words in the title or description, or by key (such as KIR-12), newest first. A first page that asks only for words also answers the projects and the channels whose names match and the messages in threads that say them. Leave text out to list every issue the filters allow, the newest projects and the channels. Pass the cursor of one answer as after to read the next page.`,
 	parameters: Schema.Struct({
 		text: Schema.optional(Schema.String),
 		status: Schema.optional(
@@ -154,6 +155,12 @@ const Search = Tool.make("search", {
 			description: "Pass as after for the next page; null on the last",
 		}),
 		projects: Schema.Array(ProjectSummary),
+		channels: Schema.Array(ChannelHit)
+			.annotate({
+				description:
+					"The channels you may read whose names hold the words, or every one with no words, on a first page that asks only for words",
+			})
+			.pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 		messages: Schema.Array(MessageHit).annotate({
 			description: "Messages in threads with the words, on a first page that asks only for words",
 		}),

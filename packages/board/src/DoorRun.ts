@@ -296,7 +296,16 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					call.actor,
 					key,
 				)
-				return issue(filed.number, "Filed")
+				// the board files an untrusted agent's issue in triage whatever status it asked for
+				// (Issues.file): say so, or the agent takes the status it sent as set
+				if (call.actor.untrusted !== true || given.status === "triage") {
+					return issue(filed.number, "Filed")
+				}
+				const asked = given.status === undefined ? "" : `, not ${given.status}`
+				return {
+					done: `Filed ${keyOf(filed.number)} in triage${asked}: your person doesn't trust this agent, so its new issues wait in triage for a person to sort.`,
+					issue: filed.number,
+				}
 			}
 			case "IssueRename": {
 				const given = decode(Acts.IssueRename.input, input)
@@ -397,7 +406,7 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 						: given.project !== undefined
 							? { homeType: "project" as const, project: findProject(given.project) }
 							: given.channel !== undefined
-								? { homeType: "channel" as const, channel: findChannel(given.channel) }
+								? { homeType: "channel" as const, channel: findChannel(given.channel, call) }
 								: given.doc !== undefined
 									? { homeType: "doc" as const, doc: findDoc(given.doc) }
 									: undefined
@@ -695,13 +704,19 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 			}
 			case "ProjectPostUpdate": {
 				const given = decode(Acts.ProjectPostUpdate.input, input)
+				// body is another name for description; given both, description wins: no check that
+				// two texts agree, and the name the command always took stays the one that counts
+				const said = given.description ?? given.body
+				if (said === undefined) {
+					throw refusal("BadInput", "ProjectPostUpdate needs what to say, as description or body.")
+				}
 				const project = findProject(given.project)
 				board.updates.post(
 					{
 						id: call.newId("update"),
 						project: project.id,
 						health: given.health,
-						description: given.description.trim(),
+						description: said.trim(),
 					},
 					call.actor,
 					key,
