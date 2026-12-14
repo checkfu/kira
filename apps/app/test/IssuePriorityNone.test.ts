@@ -1,0 +1,71 @@
+import { person } from "@kira/board/Values"
+import { Effect, Layer, Schema } from "effect"
+import { Router } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { IssuePage } from "../src/IssuePage.ts"
+import { NowProvider } from "../src/Now.ts"
+import { AppRoute } from "../src/routes.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { sampleFilePicker } from "../src/ui/uicontext/components/FilePicker.core.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// An issue's priority on its page, on a real board in memory: one set can be cleared from its own
+// menu, by a "No priority" row marked as the property is while it has none.
+
+const TheIssue = Html.component({
+	name: "TheIssue",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => IssuePage(h, { key: "page", props: { number: 1 } }),
+						}),
+				}),
+		}),
+})
+
+describe("an issue's priority on its page", () => {
+	it("is cleared from its menu's first row, No priority, with the mark an empty one shows", async () => {
+		const { layer, board } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Login breaks" }, person(BEA, 2), "k1")
+			board.issues.edit("issue_a", "priority", "none", "high", person(BEA, 3), "k2")
+		})
+		await Effect.gen(function* () {
+			const router = yield* Router.Router
+			yield* router.push(AppRoute.Issue({ params: { key: "KIR-1", slug: "login-breaks" } }))
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Priority: High" }))
+			const none = HtmlLocator.role("menuitem", { name: "No priority" })
+			yield* page.expect(HtmlLocator.role("menuitem")).toHaveCount(5)
+			yield* page
+				.expect(Locator.inside(HtmlLocator.role("menu"), Locator.tag("svg")))
+				.toHaveCount(5)
+			// the three dots the property shows with none
+			yield* page.expect(Locator.inside(none, Locator.tag("svg"))).toHaveCount(1)
+			yield* page.expect(Locator.inside(none, Locator.tag("rect"))).toHaveCount(3)
+			yield* page.click(none)
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "Priority: Priority" })).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(layer, sampleFilePicker())),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.issues.get("issue_a")?.priority, "none")
+	})
+})
