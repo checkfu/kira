@@ -157,6 +157,7 @@ import {
 import { sidesOf, withUnit } from "./Units.ts"
 import type { Layer } from "./Stage.ts"
 import {
+	allBeside,
 	byPlace,
 	colorsIn,
 	dropped,
@@ -167,6 +168,7 @@ import {
 	layerHtml,
 	nextToken,
 	pageOf,
+	pickedHtml,
 	draggedSize,
 	sizedBy,
 	writtenBy,
@@ -1623,6 +1625,20 @@ const DesignPageMade = Html.component({
 						return removePicked()
 					case "deselect":
 						return $.evolve({ selected: null })
+					// the selected one stays the one the inspector shows; the rest are picked beside it
+					case "selectAll": {
+						const all = allBeside(layers, selected, shownPage()?.id)
+						const first = selected?.id ?? all[0]
+						return first === undefined
+							? $.model
+							: $.evolve({
+									selected: first,
+									also: { with: first, layers: all.filter((each) => each !== first) },
+									picking: null,
+									tint: null,
+									sizing: null,
+								})
+					}
 					// what is placed by offsets is moved a pixel, or ten with shift
 					case "nudgeLeft":
 					case "nudgeRight":
@@ -2643,7 +2659,11 @@ const DesignPageMade = Html.component({
 								shows: model.mode._tag === "Typing" ? model.mode.shows : undefined,
 								ended: model.mode._tag === "Ending",
 								drop: model.drop,
-								html: selected === undefined ? null : layerHtml(engineCanvas(canvas), selected.id),
+								// what a copy or a cut puts on the clipboard: every layer picked
+								html:
+									selected === undefined
+										? null
+										: pickedHtml(engineCanvas(canvas), layers, [selected.id, ...also]),
 								pointers: model.points.flatMap((point) =>
 									point.page === page?.id && point.x !== null && point.y !== null
 										? [
