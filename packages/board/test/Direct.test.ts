@@ -106,6 +106,8 @@ const ROWS = {
 	DocGet: { none: "a doc and its comments" },
 	DocVersionGet: { none: "a doc's version" },
 	DocEdits: { none: "a doc's edits" },
+	// a message in a direct conversation that links to a doc: Docs.test.ts
+	DocMentionedIn: { ask: (api, as) => api.DocMentionedIn({ id: "plan" }, as) },
 	DocSuggestions: { none: "a doc's suggestions" },
 	CodeList: { none: "sessions: none starts from a direct conversation (CodeStart)" },
 	CodeGet: {
@@ -411,7 +413,10 @@ describe("direct conversations", () => {
 	> = [
 		// the server's GET /api/files/:id
 		["the file bytes route", (board) => board.files.bytesOf("file1", person(CY, 20))],
-		["a session's mentions (CodeGet's discussed)", (board) => board.messages.naming("dm1", 20, CY)],
+		[
+			"a session's mentions (CodeGet's discussed)",
+			(board) => board.messages.naming("/code/dm1", 20, CY),
+		],
 		["the door's search", (board) => board.messages.find(SECRET, 50, CY)],
 		["the door's activity", (board) => board.changesSince(undefined, 1000, CY)],
 		["the room's seats and nudges", (board) => (board.channels.mayRead("dm1", CY) ? ["dm1"] : [])],

@@ -189,6 +189,14 @@ export class DocEditsOf extends UiRpc.QueryService<DocEditsOf>()("kira/DocEdits"
 	staleTime: "30 seconds",
 }) {}
 
+/** Where a doc is linked from: the issues, docs and messages that link to it. */
+export class DocMentionsOf extends UiRpc.QueryService<DocMentionsOf>()("kira/DocMentionedIn", {
+	group: Api,
+	client: KiraClient,
+	tag: "DocMentionedIn",
+	staleTime: "1 minute",
+}) {}
+
 /** The text of one kept version of a doc. */
 export class ReadDocVersion extends Command.Service<ReadDocVersion>()("kira/ReadDocVersion", {
 	args: { id: Id, digest: BodyDigest },
@@ -256,6 +264,7 @@ export const DocsData = pipe(
 	refreshed(Docs),
 	and(refreshed(DocGet)),
 	and(refreshed(DocEditsOf)),
+	and(refreshed(DocMentionsOf)),
 	and(refreshed(DocSuggestions)),
 	// the rest: commands
 	and(held(RereadDoc)),

@@ -1,5 +1,6 @@
 import { Route } from "effect/ui"
 import { ChatId } from "@kira/board/HostedBots"
+import type { MessageFound } from "@kira/board/Messages"
 import { Schema } from "effect"
 import type { Issue } from "./Issue.ts"
 import { issueKey } from "./Issue.ts"
@@ -218,6 +219,24 @@ export const channelHref = (id: string, thread?: string) =>
 /** A channel opened at a message: the thread it is in beside the channel, the message in view. */
 export const channelAtHref = (id: string, message: string) =>
 	`${channelHref(id, message)}#${messageAnchor(message)}`
+
+/**
+ * Where a found message opens, at the message: on its issue, doc, row or project, or in its channel
+ * with its thread beside it.
+ */
+export const messageHref = (
+	prefix: string,
+	message: Pick<MessageFound, "id" | "homeType" | "home" | "homeNumber" | "homeTitle">,
+): string =>
+	message.homeNumber !== null
+		? `${issueHref(prefix, { number: message.homeNumber, title: message.homeTitle })}${atMessage(message.id)}`
+		: message.homeType === "channel"
+			? channelAtHref(message.home, message.id)
+			: message.homeType === "doc"
+				? `${docHref(message.home)}${atMessage(message.id)}`
+				: message.homeType === "row"
+					? `${rowHref(message.home)}${atMessage(message.id)}`
+					: `${projectHref(message.home)}${atMessage(message.id)}`
 
 export const codeMachinesHref = () => AppRoute.print(AppRoute.CodeMachines())
 export const codeReviewsHref = () => AppRoute.print(AppRoute.CodeReviews())

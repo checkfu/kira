@@ -51,6 +51,7 @@ export const REACH = {
 	DocGet: "read",
 	DocVersionGet: "read",
 	DocEdits: "read",
+	DocMentionedIn: "read",
 	DocSuggestions: "read",
 	CodeList: "read",
 	CodeGet: "read",

@@ -1,5 +1,6 @@
 import { Effect, Schema } from "effect"
 import { BotId } from "./Bots.ts"
+import { namesPath } from "./DocLinks.ts"
 import { labelIdsOf, labelIdsText, LabelIds, LABELS_ON_AN_ISSUE } from "./Labels.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { personOnly } from "./People.ts"
@@ -820,6 +821,17 @@ export const makeIssues = (sql: Sql, records: Records) => {
 				"SELECT id, number, title, status FROM issues WHERE parent = ? AND archived = 0 ORDER BY number",
 				id,
 			),
+		/**
+		 * The issues whose description links to this app's page at `path` ("/doc/x"), in the order
+		 * they were filed: archived ones left out.
+		 */
+		linkingTo: (path: string): ReadonlyArray<IssueRef> =>
+			rows(
+				sql,
+				Schema.Struct({ ...IssueRef.fields, description: Schema.String }),
+				"SELECT id, number, title, description FROM issues WHERE archived = 0 AND instr(description, ?) > 0 ORDER BY number LIMIT 200",
+				path,
+			).flatMap(({ description, ...issue }) => (namesPath(description, path) ? [issue] : [])),
 		/** The issues marked duplicates of this one, oldest first. */
 		duplicatesOf: (id: string): ReadonlyArray<IssueRef> =>
 			rows(

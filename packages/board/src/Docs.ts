@@ -5,6 +5,7 @@ import { canvasOf, hasVersion, keepVersion, opened, show, versionOf } from "./Ca
 import { undoneOver } from "./CanvasUndo.ts"
 import { attachedTo } from "./Files.ts"
 import { makeDocBody, SITTING_OPS } from "./DocBody.ts"
+import { docPath, namesPath } from "./DocLinks.ts"
 import { personOnly } from "./People.ts"
 import type { Notices } from "./Notices.ts"
 import type { RecordType, Records } from "./Records.ts"
@@ -540,6 +541,9 @@ const DocRow = Schema.Struct({
 	...Doc.mapFields(({ hidden: _, ...fields }) => fields).fields,
 	archived: Flag,
 })
+/** A listed doc's columns, over `docs` and the doc at the top of its tree as `top`. */
+const LISTED_COLUMNS = `docs.id, docs.kind, docs.title, docs.home, top.project, docs.created_by AS createdBy,
+	docs.archived, docs.created_at AS createdAt, docs.updated_at AS updatedAt`
 /** Each doc with the doc at the top of its tree, and the docs put away by an archive above them. */
 const TREE = `WITH RECURSIVE
 	up(id, top) AS (
@@ -1151,8 +1155,7 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			return rows(
 				sql,
 				ListedRow,
-				`${TREE} SELECT docs.id, docs.kind, docs.title, docs.home, top.project, docs.created_by AS createdBy,
-					docs.archived, docs.created_at AS createdAt, docs.updated_at AS updatedAt
+				`${TREE} SELECT ${LISTED_COLUMNS}
 				FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top
 				${where.length === 0 ? "" : `WHERE ${where.join(" AND ")}`}
 				ORDER BY docs.created_at, docs.id LIMIT 1000`,
@@ -1160,6 +1163,27 @@ export const makeDocs = (sql: Sql, records: Records, notices: Notices) => {
 			)
 				.filter((row) => named(row.id))
 				.map((row) => ({ ...row, archived: row.archived === 1 }))
+		},
+
+		/**
+		 * The docs whose text links to this doc, oldest first: those in the tree and not put away,
+		 * never the doc itself.
+		 */
+		linkingTo: (id: string): ReadonlyArray<DocListed> => {
+			const path = docPath(id)
+			return rows(
+				sql,
+				Schema.Struct({ ...ListedRow.fields, text: Schema.String }),
+				`${TREE} SELECT ${LISTED_COLUMNS}, docs.text
+				FROM docs JOIN up ON up.id = docs.id JOIN docs AS top ON top.id = up.top
+				WHERE docs.id NOT IN (SELECT id FROM gone) AND docs.kind = 'doc' AND docs.memory_of IS NULL
+					AND docs.id <> ? AND instr(docs.text, ?) > 0
+				ORDER BY docs.created_at, docs.id LIMIT 200`,
+				id,
+				path,
+			).flatMap(({ text, ...row }) =>
+				namesPath(text, path) ? [{ ...row, archived: row.archived === 1 }] : [],
+			)
 		},
 	}
 	return docs

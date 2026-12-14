@@ -4,6 +4,7 @@ import type { RecordType, Records, Row } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { containing } from "./Issues.ts"
 import { mayReadHome, readable } from "./Channels.ts"
+import { namesPath } from "./DocLinks.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Id, ownWork } from "./Values.ts"
@@ -551,26 +552,12 @@ export const makeMessages = (sql: Sql, records: Records) => {
 		},
 
 		/**
-		 * The messages that name a Code session by its address, newest first:
-		 * where it was talked about. Only ones that stand, in a home that stands.
+		 * The messages that name a page of this app by its path ("/code/x", "/doc/x"), newest
+		 * first: where it was talked about. Only ones that stand, in a home that stands, and that
+		 * the reader may read.
 		 */
-		naming: (session: string, take: number, reader: string): ReadonlyArray<MessageFound> => {
-			const address = `/code/${session}`
-			// the address whole: not the start of a longer one, nor the end of another path
-			const whole = (body: string) => {
-				for (let at = body.indexOf(address); at !== -1; at = body.indexOf(address, at + 1)) {
-					const before = body.slice(0, at)
-					const after = body.charAt(at + address.length)
-					if (
-						!/[\w-]/u.test(after) &&
-						(/(?:^|[^\w/#-])$/u.test(before) || /https?:\/\/[\w.:-]+$/u.test(before))
-					) {
-						return true
-					}
-				}
-				return false
-			}
-			return rows(
+		naming: (address: string, take: number, reader: string): ReadonlyArray<MessageFound> =>
+			rows(
 				sql,
 				FoundRow,
 				`${FOUND}
@@ -581,10 +568,9 @@ export const makeMessages = (sql: Sql, records: Records) => {
 				reader,
 				take * 5,
 			)
-				.filter((row) => whole(row.body))
+				.filter((row) => namesPath(row.body, address))
 				.slice(0, take)
-				.map(shaped)
-		},
+				.map(shaped),
 
 		/**
 		 * The live projects whose thread holds a message that stands, the one

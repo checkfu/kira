@@ -414,6 +414,11 @@ export const handlers = (
 			})),
 		DocVersionGet: ({ id, digest }, { headers }) =>
 			read("DocVersionGet", headers, () => found(board.docs.version(id, digest))),
+		DocMentionedIn: ({ id }, { headers }) =>
+			read("DocMentionedIn", headers, (actor) => {
+				found(board.docs.get(id))
+				return board.mentionsOfDoc(id, board.readerOf(actor))
+			}),
 		DocEdits: ({ id }, { headers }) =>
 			read("DocEdits", headers, () => {
 				found(board.docs.get(id))
@@ -505,7 +510,7 @@ export const handlers = (
 					work: board.code.work(id),
 					shown: board.code.shown(id),
 					asked: door.asked(session.askedIn),
-					discussed: board.messages.naming(id, 20, board.readerOf(actor)),
+					discussed: board.messages.naming(`/code/${id}`, 20, board.readerOf(actor)),
 					issue:
 						worksOn === undefined
 							? null
