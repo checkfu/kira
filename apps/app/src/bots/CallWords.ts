@@ -1,4 +1,5 @@
 import type { Command } from "@kira/board/DoorSchemas"
+import type { Rpc } from "@kira/board/Gate"
 import { Option, Schema } from "effect"
 import type { ToolCall } from "../ui/uicontext/components/ToolCallGroup.ts"
 
@@ -159,13 +160,117 @@ const Input = Schema.Struct({
 const readInput = Schema.decodeUnknownOption(Schema.fromJsonString(Input))
 
 /**
+ * What each of the screens' own commands does, said as it runs: the ones a person sends that the
+ * door's words don't name, or that a name made into words would say badly ("Table discard").
+ */
+const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
+	["BotDisconnect", "Disconnecting an app"],
+	["HostedBotMake", "Making a bot"],
+	["HostedBotEdit", "Changing a bot"],
+	["HostedBotRemove", "Removing a bot"],
+	["HostedBotRetry", "Starting a bot again"],
+	["BotChatStart", "Starting a chat with a bot"],
+	["BotChatRetry", "Retrying a chat"],
+	["BotTaskAdd", "Adding a bot task"],
+	["BotTaskRun", "Running a bot task"],
+	["BotTaskRemove", "Removing a bot task"],
+	["BotWatchAdd", "Adding a watch"],
+	["BotWatchPause", "Pausing a watch"],
+	["BotWatchRemove", "Removing a watch"],
+	["IssueImport", "Importing issues"],
+	["IssuePurge", "Erasing an issue"],
+	["ProjectPurge", "Erasing a project"],
+	["DocSave", "Saving a doc"],
+	["DocBodyEdit", "Writing a doc"],
+	["DocDiscard", "Discarding a new doc"],
+	["DocPurge", "Erasing a doc"],
+	["HunkAccept", "Accepting a suggested change"],
+	["HunkReject", "Turning down a suggested change"],
+	["DesignPaste", "Pasting into a design"],
+	["DesignRestore", "Restoring an earlier version of a design"],
+	["WhiteboardChange", "Changing a whiteboard"],
+	["CodeHost", "Starting a coding session"],
+	["CodeRetry", "Starting a coding session again"],
+	["CodeEdit", "Changing a coding session"],
+	["GroupUndo", "Undoing a group of changes"],
+	["ImportConfirm", "Starting an import"],
+	["ImportStop", "Stopping an import"],
+	["GoBack", "Going back to an earlier version"],
+	["UndoLast", "Undoing your last change"],
+	["BackupTake", "Taking a backup"],
+	["BackupRestore", "Restoring a backup"],
+	["SessionUndo", "Undoing a bot's session"],
+	["SessionReview", "Marking a session reviewed"],
+	["PersonInvite", "Inviting someone"],
+	["PersonWithdraw", "Withdrawing an invitation"],
+	["PersonRemove", "Removing someone from the workspace"],
+	["BotSet", "Changing a bot's settings"],
+	["ApprovalAnswer", "Answering an approval"],
+	["MachineRename", "Renaming a machine"],
+	["MachineRevoke", "Revoking a machine"],
+	["DirectStart", "Starting a direct conversation"],
+	["ChannelCreate", "Making a channel"],
+	["PrivateChannelCreate", "Making a private channel"],
+	["ChannelMemberAdd", "Adding someone to a channel"],
+	["ChannelLeave", "Leaving a channel"],
+	["ChannelMute", "Muting a channel"],
+	["ChannelPurge", "Erasing a channel"],
+	["LabelCreate", "Making a label"],
+	["ConnectionStart", "Adding a connection"],
+	["ConnectionConfirm", "Confirming a connection's tools"],
+	["ConnectionBringsOutside", "Changing whether a connection brings in outside words"],
+	["ToolPolicySet", "Setting a tool's policy"],
+	["ConnectionReconnect", "Reconnecting a connection"],
+	["ConnectionDisconnect", "Disconnecting a connection"],
+	["StandingGrant", "Granting a standing approval"],
+	["StandingRevoke", "Taking back a standing approval"],
+	["StarSet", "Starring"],
+	["FollowSet", "Following a thread"],
+	["ViewSave", "Saving a view"],
+	["ViewRename", "Renaming a view"],
+	["ViewDelete", "Deleting a view"],
+	["ViewShare", "Sharing a view"],
+	["DashboardCreate", "Making a dashboard"],
+	["AutomationRunNow", "Running an automation"],
+	["AutomationRunRetry", "Retrying an automation's run"],
+	["AutomationRunStop", "Stopping an automation's run"],
+	["AutomationTurnOn", "Turning on an automation"],
+	["AutomationHookMake", "Making an automation's webhook"],
+	["AutomationsPause", "Pausing all automations"],
+	["TableCreate", "Making a table"],
+	["TableDiscard", "Discarding a new table"],
+	["FieldAdd", "Adding a field to a table"],
+	["FieldEdit", "Changing a table's field"],
+	["RowAdd", "Adding a row"],
+	["RowCells", "Changing a row's cells"],
+	["NotificationsSet", "Changing your notifications"],
+	["NoticeMark", "Marking a notice"],
+	["AutomationNoticeMark", "Marking an automation's notice"],
+	["LinkSet", "Linking records"],
+	["Unlink", "Unlinking records"],
+	["UpdateImport", "Importing a project update"],
+	["MessageImport", "Importing messages"],
+	["EmojiSet", "Reacting to a message"],
+	["AttachmentAttach", "Attaching a link"],
+	["FileAttach", "Attaching a file"],
+	["ContactMirror", "Recording a contact"],
+	["UpdatePost", "Posting a project update"],
+	["UpdateEdit", "Changing a project update"],
+	["Join", "Joining the workspace"],
+])
+
+/**
  * A command the board refused, in the words a bot's chat says it with while it runs: "Changing an
- * issue's status". A screen's edit of a record ("IssueEdit") says which record; any other name is
- * made into words.
+ * issue's status". A screen's own command has its words too ("Discarding a new table"); another
+ * screen's edit of a record ("IssueEdit") says which record; any other name is made into words.
  */
 export const commandSaid = (command: string): string => {
 	if (isCommand(command)) {
 		return COMMAND_WORDS[command][0]
+	}
+	const screen = SCREEN_WORDS.get(command)
+	if (screen !== undefined) {
+		return screen
 	}
 	const edited = EDIT.exec(command)?.[1]
 	if (edited === undefined) {

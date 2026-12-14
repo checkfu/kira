@@ -73,9 +73,12 @@ export const Refused = Html.component({
 						),
 						loading: AsyncResult.isInitial(h.queries.refusals),
 						fields: FIELDS,
-						columns: [{ key: "by" }, { key: "at" }],
+						// on a phone when ends the second line, after the reason and who sent it
+						columns: [{ key: "by" }, { key: "at", trail: true }],
 						barFields: false,
 						noPeekButton: true,
+						// why it was refused is the point of the page: on a phone too
+						noteOnPhone: true,
 						selectable: false,
 						noun: { one: "refused command", other: "refused commands" },
 						empty: failed

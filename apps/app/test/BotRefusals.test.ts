@@ -1,4 +1,5 @@
 import type { Board } from "@kira/board/Board"
+import type { RefusalTag } from "@kira/board/Refused"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -36,7 +37,7 @@ const TheRefused = Html.component({
 		}),
 })
 
-const refused = (board: Board, command: string, tag: "NotFound" | "BadInput") =>
+const refused = (board: Board, command: string, tag: RefusalTag) =>
 	board.refusals.note(command, tag, { by: BEA, kind: "person", for: null, door: null, at: 1 })
 
 describe("bots: refused", () => {
@@ -52,19 +53,26 @@ describe("bots: refused", () => {
 		const { layer } = world((board) => {
 			refused(board, "IssueEdit", "NotFound")
 			refused(board, "IssueSetStatus", "BadInput")
-			refused(board, "BotWatchPause", "BadInput")
+			refused(board, "AutomationRunRetry", "BadInput")
+			refused(board, "TableDiscard", "Changed")
+			refused(board, "RowsOpen", "NeedsApproval")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRefused, {})
 			yield* page.expect(HtmlLocator.role("treegrid", { name: "Refused commands" })).toExist()
 			// the command in words, not as the board names it: a screen's edit says which record
 			yield* page.expect(Locator.text("Changing an issue")).toExist()
-			yield* page.expect(Locator.text("That isn't here. It may have been removed.")).toExist()
 			// the door's command in the words a chat says it with, naming the field it changes
 			yield* page.expect(Locator.text("Changing an issue's status")).toExist()
+			// a screen's own command in words of its own
+			yield* page.expect(Locator.text("Retrying an automation's run")).toExist()
+			yield* page.expect(Locator.text("Discarding a new table")).toExist()
 			// any other command's name made into words
-			yield* page.expect(Locator.text("Bot watch pause")).toExist()
-			yield* page.expect(Locator.text("That value can't be used here.")).toHaveCount(2)
+			yield* page.expect(Locator.text("Rows open")).toExist()
+			yield* page.expect(Locator.text("This waits for a person's approval.")).toExist()
+			// each reason twice: the row's note, and the phone's second line, where it leads
+			yield* page.expect(Locator.text("That value can't be used here.")).toHaveCount(4)
+			yield* page.expect(Locator.text("That isn't here. It may have been removed.")).toHaveCount(2)
 			yield* page.expect(Locator.text("Sent by")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

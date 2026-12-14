@@ -117,6 +117,8 @@ export const RecordListProps = /* @__PURE__ */ Schema.Struct({
 	barFields: Schema.optional(Schema.Boolean),
 	/** rows have no peek button: the row's link opens the record */
 	noPeekButton: Schema.optional(Schema.Boolean),
+	/** on a phone a row's note leads its second line, rather than being left out: a note that is the point of the row */
+	noteOnPhone: Schema.optional(Schema.Boolean),
 	/**
 	 * the page's main list: j, k, ↓, ↑ and x pressed outside it, where the page keys' rule lets a
 	 * single key through, bring focus into it at its current row (x also selects the row)

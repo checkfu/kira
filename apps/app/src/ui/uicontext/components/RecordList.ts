@@ -809,6 +809,20 @@ const styles = stylex.create({
 		fontSize: font.sm,
 		display: { default: "inline", [NARROW]: "none" },
 	},
+	// the note on a phone, where it leads the second line: only there, so it is read once
+	notePhone: {
+		display: { default: "none", [NARROW]: "block" },
+		order: 1,
+		flexShrink: 1,
+		minWidth: 0,
+		height: 20,
+		lineHeight: "20px",
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		color: color.faint,
+		fontSize: font.sm,
+	},
 	peekButton: {
 		marginInlineStart: "auto",
 		flexShrink: 0,
@@ -1929,6 +1943,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						const pills = ends.some(
 							(c) => !iconOnly(c.column) && c.column.trail !== true && c.column.wide !== true && !isEmpty(item.values[c.property.key] ?? null),
 						)
+						// a note that is the point of the row leads the second line, before the pills
+						const phoneNote = props.noteOnPhone === true && item.note !== undefined
+						const lineTwo = pills || phoneNote
 						// the cells that share the title's line on a phone: the marks before it; the rest go under
 						const firstLine =
 							starts.filter((c) => c.column.wide !== true).length +
@@ -1937,7 +1954,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						const title = h.div
 							.key(TITLE)
 							.ref(cellRef(item.id, TITLE))
-							.attrs({ role: "gridcell", tabindex: titleFocus ? "0" : "-1", "data-title-cell": "", ...sx(styles.cell, styles.title, pills ? reserves[Math.min(firstLine, reserves.length - 1)] : styles.titleOneLine) })
+							.attrs({ role: "gridcell", tabindex: titleFocus ? "0" : "-1", "data-title-cell": "", ...sx(styles.cell, styles.title, lineTwo ? reserves[Math.min(firstLine, reserves.length - 1)] : styles.titleOneLine) })
 							.on("focusin", RecordListMessage.FocusedCell({ item: item.id, key: TITLE }))
 							// Shift+click on a row extends the selection to it, as it does on its checkbox
 							.on("click", ({ shift }) => (shift && selectable ? RecordListMessage.ClickedSelect({ item: item.id, shift: true }) : RecordListMessage.ClickedCell({ item: item.id, key: TITLE })))
@@ -2026,7 +2043,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							stylex.defaultMarker(),
 							styles.row,
 							styles.rowKeyed,
-							!pills && styles.rowOneLine,
+							!lineTwo && styles.rowOneLine,
 							motionStyles.hoverFade,
 							isSelected && styles.rowSelected,
 							item.attention === true && !isSelected && styles.rowAttention,
@@ -2064,9 +2081,10 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							...starts.slice(at).map((c) => cellView(item, c.column, c.property, false)),
 							title,
 							// on a phone the quiet cells start their own line, however much room the first has left
-							pills && h.span.key("line-two").attrs({ "aria-hidden": "true", ...sx(styles.lineBreak) }),
+							lineTwo && h.span.key("line-two").attrs({ "aria-hidden": "true", ...sx(styles.lineBreak) }),
+							phoneNote && h.span.key("phone-note").attrs(sx(styles.notePhone)).children(item.note),
 							...ends.map((c) => cellView(item, c.column, c.property, true)),
-							pills && h.span.key("line-end").attrs({ "aria-hidden": "true", ...sx(styles.lineSpacer) }),
+							lineTwo && h.span.key("line-end").attrs({ "aria-hidden": "true", ...sx(styles.lineSpacer) }),
 						)
 					}
 
