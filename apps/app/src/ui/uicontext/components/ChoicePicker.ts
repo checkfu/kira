@@ -51,6 +51,11 @@ export interface ChoicePickerOptions {
 	readonly none: string
 	/** a box per choice, ticked or not, and picks leave the popup open */
 	readonly multi?: boolean | undefined
+	/**
+	 * With `multi`, `false` draws no box: each choice opens something (a filter's fields) rather than
+	 * being ticked, and shows a chevron to say so. Picks still leave the popup open. Boxes by default.
+	 */
+	readonly marks?: boolean | undefined
 	/** shown when the search matches nothing: "No matches" */
 	readonly empty: string
 }
@@ -129,6 +134,9 @@ const styles = stylex.create({
 	},
 	boxOn: { borderColor: color.accent, backgroundColor: color.accent, color: color.accentFg },
 	empty: { padding: space.md, color: color.faint, fontSize: font.sm },
+	// where a choice that opens something leads, at the row's end
+	chevron: { width: 12, height: 12, flexShrink: 0, color: color.faint },
+	stroke: { fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" },
 	plus: { width: 16, flexShrink: 0, textAlign: "center", color: color.muted },
 	lead: { flexShrink: 0, color: color.muted },
 	name: { fontWeight: weight.medium },
@@ -195,11 +203,12 @@ export const ChoicePicker = <M>(h: Html.H<M>, menu: KitMenuParts<M>, options: Ch
 							.checkboxItem({ element: h.div, value: item.value })
 							.attrs(sx(motionStyles.highlightFade, styles.item))
 							.children(
-								h.span.attrs({ "aria-hidden": "true", ...sx(styles.box, item.checked === true && styles.boxOn) }).children("✓"),
+								options.marks !== false && h.span.attrs({ "aria-hidden": "true", ...sx(styles.box, item.checked === true && styles.boxOn) }).children("✓"),
 								mark(item.glyph),
 								h.span.attrs(sx(styles.text)).children(item.label),
 								hint(item.hint),
 								digit(item.value),
+								options.marks === false && h.svg.attrs({ viewBox: "0 0 12 12", "aria-hidden": "true", ...sx(styles.chevron) }).children(h.path.attrs({ d: "M4.75 3l3 3-3 3", ...sx(styles.stroke) })),
 							)
 					: menu
 							.item({ element: h.div, value: item.value })
