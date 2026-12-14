@@ -16,12 +16,22 @@ export const DoorKind = Schema.Literals(DOOR_KINDS)
 export type DoorKind = typeof DoorKind.Type
 
 /**
- * The size a person's single click on the whiteboard gives a new text or sticky note: the
- * canvas's click sizes (`sizes` in Viewport.core.ts, which this package cannot import). Drawn
- * without w or h, a shape of these kinds takes this size, grown to hold its words as the canvas
- * grows one a person types into. A rect, ellipse or diamond needs its w and h.
+ * The size a person's single click on the whiteboard gives a new shape of each kind placed by a
+ * box: the canvas's click sizes (`sizes` in Viewport.core.ts, which this package cannot import).
+ * Drawn without w or h, a shape takes its kind's size; a text or a sticky note grown to hold its
+ * words, as the canvas grows one a person types into.
  */
-export const CLICK_SIZES = { text: { w: 120, h: 24 }, sticky: { w: 200, h: 200 } } as const
+export const CLICK_SIZES = {
+	rect: { w: 100, h: 100 },
+	ellipse: { w: 100, h: 100 },
+	diamond: { w: 120, h: 100 },
+	text: { w: 120, h: 24 },
+	sticky: { w: 200, h: 200 },
+} as const
+
+const CLICKED: ReadonlyMap<string, { readonly w: number; readonly h: number }> = new Map(
+	Object.entries(CLICK_SIZES),
+)
 
 /** The hand's size and line height in a text and in a sticky note, as the screen draws them. */
 const TEXT_FONT = { size: 20, lineHeight: 1.4 }
@@ -64,12 +74,12 @@ const settable = {
 	y: Schema.optional(Place.annotate({ description: "Its top edge. Not for a line or an arrow" })),
 	w: Schema.optional(
 		Size.annotate({
-			description: `Its width. Not for a line or an arrow. A rect, ellipse or diamond is drawn with one; drawn without one, a text is ${CLICK_SIZES.text.w} wide and a sticky note ${CLICK_SIZES.sticky.w}, as a click draws them, wider for a text's words`,
+			description: `Its width. Not for a line or an arrow. Drawn without one, a shape is as wide as a click draws it: a rect or an ellipse ${CLICK_SIZES.rect.w}, a diamond ${CLICK_SIZES.diamond.w}, a text ${CLICK_SIZES.text.w} (wider for its words) and a sticky note ${CLICK_SIZES.sticky.w}`,
 		}),
 	),
 	h: Schema.optional(
 		Size.annotate({
-			description: `Its height. Not for a line or an arrow. A rect, ellipse or diamond is drawn with one; drawn without one, a text is ${CLICK_SIZES.text.h} high and a sticky note ${CLICK_SIZES.sticky.h}, as a click draws them, taller for their words`,
+			description: `Its height. Not for a line or an arrow. Drawn without one, a shape is as high as a click draws it: a rect, an ellipse or a diamond ${CLICK_SIZES.rect.h}, a text ${CLICK_SIZES.text.h} and a sticky note ${CLICK_SIZES.sticky.h} (taller for their words)`,
 		}),
 	),
 	text: Schema.optional(
@@ -146,13 +156,13 @@ const listed = (names: ReadonlyArray<string>) =>
 	names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`
 
 /**
- * A new shape's values with its box whole: a text or a sticky note left without w or h takes
- * the size a click gives it, grown to hold its words as the canvas grows one a person types into
- * (Viewport.core.ts and stickyHeight in Sketch.ts). Any other box left without x, y, w or h is
- * refused, naming what is missing.
+ * A new shape's values with its box whole: x and y are needed; a w or an h left out is the one a
+ * click gives the kind, a text's or a sticky note's grown to hold its words as the canvas grows
+ * one a person types into (Viewport.core.ts and stickyHeight in Sketch.ts). A given w or h is
+ * kept. A shape left without x or y is refused, naming what is missing.
  */
 const sized = (kind: string, set: DoorShapeEdit): DoorShapeEdit => {
-	const click = kind === "text" || kind === "sticky" ? CLICK_SIZES[kind] : undefined
+	const click = CLICKED.get(kind)
 	const needs = click === undefined ? (["x", "y", "w", "h"] as const) : (["x", "y"] as const)
 	const missing = needs.filter((field) => set[field] === undefined)
 	if (missing.length > 0) {
@@ -163,6 +173,9 @@ const sized = (kind: string, set: DoorShapeEdit): DoorShapeEdit => {
 	}
 	if (click === undefined) {
 		return set
+	}
+	if (kind !== "text" && kind !== "sticky") {
+		return { ...set, w: set.w ?? click.w, h: set.h ?? click.h }
 	}
 	const lines = (set.text ?? "").split("\n")
 	if (kind === "sticky") {

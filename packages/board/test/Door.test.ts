@@ -2013,7 +2013,7 @@ describe("the door", () => {
 		assert.isUndefined(get({ doc: design }, call).doc?.shapes)
 	})
 
-	it("whiteboards: a text or a sticky note drawn without w and h takes the size a click gives it; a rect is refused", () => {
+	it("whiteboards: a shape drawn without w or h takes the size a click gives it; one without x or y is refused", () => {
 		const { act, get, board, call } = door()
 		board.bots.set(CLAUDE, "trusted", true, person(ADA, 2))
 		const id =
@@ -2025,6 +2025,10 @@ describe("the door", () => {
 				{ id: "note", kind: "sticky", x: 10, y: 20 },
 				{ id: "words", kind: "text", x: 0, y: 300, text: "Ship it" },
 				{ id: "long", kind: "text", x: 0, y: 400, text: "A good deal longer than that" },
+				{ id: "box", kind: "rect", x: 500, y: 0, text: "Box" },
+				{ id: "oval", kind: "ellipse", x: 500, y: 200 },
+				{ id: "wide", kind: "diamond", x: 500, y: 400, w: 300 },
+				{ id: "tall", kind: "sticky", x: 900, y: 0, h: 260 },
 			],
 			"d",
 		)
@@ -2038,19 +2042,31 @@ describe("the door", () => {
 		assert.deepStrictEqual(box("note"), [10, 20, 200, 200])
 		assert.deepStrictEqual([...box("words"), read("words")["text"]], [0, 300, 120, 28, "Ship it"])
 		assert.deepStrictEqual(box("long"), [0, 400, 318, 28])
-		// a box needs its size; the words name the kind and what is missing, and nothing is drawn
+		// a click's 100 by 100 rect and ellipse and 120 by 100 diamond; a given w or h is kept
+		assert.deepStrictEqual([...box("box"), read("box")["text"]], [500, 0, 100, 100, "Box"])
+		assert.deepStrictEqual(box("oval"), [500, 200, 100, 100])
+		assert.deepStrictEqual(box("wide"), [500, 400, 300, 100])
+		assert.deepStrictEqual(box("tall"), [900, 0, 200, 260])
+		// a shape needs its place; the words name the kind and what is missing, and nothing is drawn
 		const refused = refusedBy(() =>
 			draw(
 				[
 					{ id: "fine", kind: "sticky", x: 0, y: 0 },
-					{ id: "box", kind: "rect", x: 0, y: 0 },
+					{ id: "lost", kind: "rect", x: 0 },
 				],
 				"r",
 			),
 		)
 		assert.strictEqual(refused?.tag, "BadInput")
-		assert.strictEqual(refused?.message, "A rect needs x, y, w and h: w and h are missing.")
+		assert.strictEqual(
+			refused?.message,
+			"A rect needs x and y: y is missing. Its w and h, left out, are the 100 by 100 a click gives it.",
+		)
 		assert.deepStrictEqual(read("fine"), {})
+		assert.strictEqual(
+			refusedBy(() => draw([{ kind: "rect", w: 50, h: 50 }], "r1"))?.message,
+			"A rect needs x and y: x and y are missing. Its w and h, left out, are the 100 by 100 a click gives it.",
+		)
 		assert.strictEqual(
 			refusedBy(() => draw([{ kind: "sticky", x: 0 }], "r2"))?.message,
 			"A sticky needs x and y: y is missing. Its w and h, left out, are the 200 by 200 a click gives it.",
