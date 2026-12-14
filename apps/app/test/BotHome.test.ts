@@ -12,7 +12,7 @@ import { EditHostedBot, RemoveHostedBot, StartBotChat } from "../src/Kira.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { assert, describe, it } from "vitest"
-import { BotHome, chatState } from "../src/bots/Bot.ts"
+import { BotHome, chatState, usedWords } from "../src/bots/Bot.ts"
 import { CHOICE_HINTS, HOST_UNREACHABLE_BOTS } from "../src/bots/parts.ts"
 import { HoldForNewChat } from "../src/bots/Chat.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -126,15 +126,30 @@ describe("one of your bots", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
-			yield* page
-				.expect(HtmlLocator.role("note", { name: "What Max has used" }))
-				.toHaveText("Used 11.6K tokens in 1 chat.")
+			yield* (
+				page
+					.expect(HtmlLocator.role("note", { name: "What Max has used" }))
+					// of its two chats, one has a count: said so, not "in 1 chat" above a list of two
+					.toHaveText("Used 11.6K tokens, counted in 1 of its 2 chats.")
+			)
 			// each chat's own count is on its row's hover, not in its line
 			yield* page.expect(Locator.text("11.6K tokens", { exact: false })).toHaveCount(1)
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /What is stuck\?/u }))
 				.toHaveAttribute("title", "11.6K tokens")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("numbers the chats it used tokens in as the chats they are: all of them, or some of all", () => {
+		assert.strictEqual(usedWords([{ tokens: 900 }]), "Used 900 tokens in 1 chat.")
+		assert.strictEqual(
+			usedWords([{ tokens: 1_000 }, { tokens: 2_000 }]),
+			"Used 3K tokens in 2 chats.",
+		)
+		assert.strictEqual(
+			usedWords([{ tokens: 1_000 }, { tokens: 0 }, { tokens: 0 }]),
+			"Used 1K tokens, counted in 1 of its 3 chats.",
+		)
 	})
 
 	it("lists its chats, each a link saying how it stands and when it last moved", async () => {
