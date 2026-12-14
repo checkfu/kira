@@ -347,6 +347,37 @@ describe("the automations page", () => {
 			yield* page.expect(Locator.text("Not run yet")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
+
+	// SEEN: tested with "Test to here", its row still said only "Not run yet"
+	it("says when one that has not run was tested, and only its run once it has run", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Tested only" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.runNow("a1", person(BEA, 5), "t1", { dry: true, version: 1 })
+			made.automations.ended("a1.1", "done", 0, 6)
+			made.automations.create({ id: "a2", title: "Tested and run" }, person(BEA, 7), "a2")
+			const saved = made.automations.saveDraft("a2", 0, morning, person(BEA, 8), "d2")
+			made.automations.runNow("a2", person(BEA, 9), "t2", { dry: true, version: 1 })
+			made.automations.ended("a2.1", "done", 0, 10)
+			made.automations.turnOn("a2", 1, saved.digest, {}, person(BEA, 11), "on")
+			made.automations.runNow("a2", person(BEA, 12), "k2")
+			made.automations.ended("a2.2", "done", 0, 13)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheList, {})
+			const tested = HtmlLocator.role("row", { name: /Tested only/u })
+			const ran = HtmlLocator.role("row", { name: /Tested and run/u })
+			yield* page
+				.expect(Locator.inside(tested, Locator.text("Not run yet · tested ", { exact: false })))
+				.toExist()
+			// once it has run, its run is all it says
+			yield* page.expect(Locator.inside(ran, Locator.text("Done · ", { exact: false }))).toExist()
+			yield* page
+				.expect(Locator.inside(ran, Locator.text("· tested", { exact: false })))
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
 })
 
 describe("a new automation", () => {
