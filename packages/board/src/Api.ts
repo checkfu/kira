@@ -1396,6 +1396,11 @@ export class AutomationRunNow extends Rpc.make("AutomationRunNow", {
 		dry: Schema.optional(Schema.Boolean),
 		/** A version that is not live, run dry, by a person: a draft tried before it is turned on. */
 		version: Schema.optional(Schema.Int),
+		/**
+		 * A test of that version, by a person: a dry run from its start that stops after this step.
+		 * One at a time for an automation.
+		 */
+		step: Schema.optional(Schema.String),
 	},
 	success: Admitted,
 	error: Refused,

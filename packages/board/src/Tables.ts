@@ -1846,4 +1846,8 @@ ALTER TABLE code_sessions ADD COLUMN asks TEXT NOT NULL DEFAULT 'never';
 ALTER TABLE hosted_bots ADD COLUMN remade_at INTEGER;
 ALTER TABLE automations ADD COLUMN remade_at INTEGER;
 `,
+	// a test of a draft: a dry run that stops after one step. Null for a run of the whole of it.
+	`
+ALTER TABLE automation_runs ADD COLUMN only_step TEXT;
+`,
 ]
