@@ -34,6 +34,8 @@ export const RecordListColumn = /* @__PURE__ */ Schema.Struct({
 	 * a date, which reads with whom the row is for. Elsewhere it stays in its place
 	 */
 	trail: Schema.optional(Schema.Boolean),
+	/** on a phone, left out of a row with a value in this other column: the filed day, where a due day shows */
+	narrowYieldsTo: Schema.optional(Schema.String),
 	/** a small mark from the kit's icons (icons/paths.ts) before the value: "calendar" tells a due day from another date */
 	glyph: Schema.optional(Schema.String),
 })

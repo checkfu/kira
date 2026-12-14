@@ -16,9 +16,12 @@ import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // SEEN at a phone's width: an issue row had two right edges, the assignee alone at the end of the
-// first line and the pills and the dates at the start of the second. Now the title has the first
-// line to itself, after its marks; the second line ends in the dates, then the assignee. And a
-// due day carries a calendar, so it is not read as the day the issue was filed.
+// first line and the pills and the dates at the start of the second; then its label pills were
+// gone, and a second line held one date. Now the title has the first line to itself, after its
+// marks; the second holds the label pills from the left and ends in the due day (or, with none,
+// the filed day), then the assignee. A row with nothing for a second line but its dates and its
+// people keeps them at the end of its one line. A due day carries a calendar, so it is not read
+// as the day the issue was filed.
 //
 // The host draws no layout: what is pinned here is that each part carries the place the list's
 // own styles give it on a narrow screen. StyleX writes one class per declaration, so the same
@@ -36,6 +39,16 @@ const places = stylex.create({
 	// after it. Before, the people's room came off it too (192px)
 	titleAlone: { flexBasis: { default: 0, [NARROW]: "calc(100% - 128px)" } },
 	danger: { color: color.danger },
+	// left out on a phone
+	wideOnly: { display: { default: "flex", [NARROW]: "none" } },
+	// a row that takes a second line on a phone
+	wraps: { flexWrap: { default: "nowrap", [NARROW]: "wrap" } },
+	breaks: {
+		display: { default: "none", [NARROW]: "block" },
+		order: 1,
+		flexBasis: "100%",
+		height: 0,
+	},
 })
 
 type Place = (typeof places)[keyof typeof places]
@@ -74,32 +87,46 @@ const AllIssues = Html.component({
 		}),
 })
 
-// assigned, and due on a day long past, so it is overdue whenever the test runs
+// one labelled, assigned, and due on a day long past, so it is overdue whenever the test runs;
+// one with nothing on it but the day it was filed
 const seed = () =>
 	world((board) => {
+		board.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(BEA, 1), "l1")
 		board.issues.file(
-			{ id: "issue_a", title: "Ship it", status: "todo", due: 20_200_101, assignee: BEA },
+			{
+				id: "issue_a",
+				title: "Ship it",
+				status: "todo",
+				due: 20_200_101,
+				assignee: BEA,
+				labels: ["l_bug"],
+			},
 			person(BEA, Date.UTC(2020, 5, 15, 12)),
 			"k1",
 		)
+		board.issues.file(
+			{ id: "issue_b", title: "Quiet one", status: "todo" },
+			person(BEA, Date.UTC(2020, 5, 16, 12)),
+			"k2",
+		)
 	})
 
-/** The issue's row as drawn (not its group's header): every element in it. */
-const drawn = async () => {
+/** An issue's row as drawn (not its group's header), by its title: every element in it. */
+const drawn = async (named = "Ship it") => {
 	let rows: ReadonlyArray<Locator.Node> = []
 	await Effect.gen(function* () {
 		const page = yield* HtmlPlay.make(AllIssues, {})
-		yield* page.expect(Locator.text("Ship it")).toExist()
+		yield* page.expect(Locator.text(named)).toExist()
 		rows = page.root.all(
 			Locator.make("the rows", (root) =>
 				Locator.elements(root).filter(
-					(node) => node.attrs?.["role"] === "row" && Locator.textOf(node).includes("Ship it"),
+					(node) => node.attrs?.["role"] === "row" && Locator.textOf(node).includes(named),
 				),
 			),
 		)
 	}).pipe(Effect.scoped, Effect.provide(seed().layer), Effect.runPromise)
 	assert.lengthOf(rows, 1)
-	return Locator.elements(rows[0]!)
+	return { row: rows[0]!, inside: Locator.elements(rows[0]!) }
 }
 
 /** The slot around the cell that says it is `name`: "Due date: …", "Assignee: …". */
@@ -116,10 +143,18 @@ const slotOf = (inside: ReadonlyArray<Locator.Node>, name: string) => {
 describe("an issue row at a phone's width", () => {
 	it("ends its second line in the dates, then the assignee, and gives the title the first", async () => {
 		assert.isAbove(classesOf(places.people).length, 0)
-		const inside = await drawn()
+		const { row, inside } = await drawn()
+		assert.isTrue(carries(row, places.wraps), "a second line")
 		assert.isTrue(carries(slotOf(inside, "Assignee").slot, places.people), "assignee last")
 		assert.isTrue(carries(slotOf(inside, "Due date").slot, places.dates), "due before it")
-		assert.isTrue(carries(slotOf(inside, "Created").slot, places.dates), "filed before it")
+		// the label pills are on the second line, from its start
+		const labels = slotOf(inside, "Labels").slot
+		assert.isFalse(carries(labels, places.wideOnly), "labels shown on a phone")
+		assert.include(Locator.textOf(labels), "Bug")
+		// with a due day, the filed day is left out on a phone
+		const filed = slotOf(inside, "Created").slot
+		assert.isTrue(carries(filed, places.dates))
+		assert.isTrue(carries(filed, places.wideOnly), "filed day left out beside a due day")
 		assert.lengthOf(
 			inside.filter((node) => carries(node, places.spacer)),
 			1,
@@ -129,8 +164,22 @@ describe("an issue row at a phone's width", () => {
 		assert.isTrue(carries(title, places.titleAlone), "the title keeps the first line")
 	})
 
+	it("keeps a row with only its filed day to one line, the day at its end", async () => {
+		const { row, inside } = await drawn("Quiet one")
+		assert.isFalse(carries(row, places.wraps), "no second line")
+		assert.isEmpty(
+			inside.filter((node) => carries(node, places.breaks) || carries(node, places.spacer)),
+		)
+		const filed = slotOf(inside, "Created").slot
+		assert.isTrue(carries(filed, places.dates), "after the title")
+		assert.isFalse(carries(filed, places.wideOnly), "shown on a phone")
+		const title = inside.find((node) => node.attrs?.["data-title-cell"] !== undefined)
+		assert.isDefined(title)
+		assert.isFalse(carries(title, places.titleAlone), "the title shares its line with the day")
+	})
+
 	it("marks the due day with a calendar, in the danger colour with its words when overdue", async () => {
-		const inside = await drawn()
+		const { inside } = await drawn()
 		const { cell } = slotOf(inside, "Due date")
 		const within = Locator.elements(cell)
 		const calendar = within.find(

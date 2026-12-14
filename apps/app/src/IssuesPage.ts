@@ -800,8 +800,9 @@ const IssuesPageShown = Html.component({
 								columns: [
 									{ key: "priority", at: "start", iconOnly: true },
 									{ key: "status", at: "start", iconOnly: true },
-									// each label a dot and its name, as wide as they are; left out on a phone
-									{ key: "labels", own: true, wide: true },
+									// each label a dot and its name, as wide as they are; on a phone, as many as fit
+									// the second line's start, then "+N"
+									{ key: "labels", own: true },
 									...(inProject === null ? [{ key: "project", own: true }] : []),
 									{ key: "subIssues" },
 									// a calendar tells the due day from the day it was filed; on a phone both dates end
@@ -809,8 +810,9 @@ const IssuesPageShown = Html.component({
 									{ key: "due", glyph: "calendar", trail: true },
 									{ key: "delegate", iconOnly: true },
 									{ key: "assignee", iconOnly: true },
-									// the day it was filed ends the row, beside the assignee
-									{ key: "created", trail: true },
+									// the day it was filed ends the row, beside the assignee; on a phone only where
+									// there is no due day
+									{ key: "created", trail: true, narrowYieldsTo: "due" },
 								],
 								shortcuts: ISSUE_KEYS,
 								actions: [{ id: "actions", label: "Actions" }],

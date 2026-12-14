@@ -687,6 +687,10 @@ const styles = stylex.create({
 	// the people (the compact cells), whom the row is for
 	lineSpacer: { display: { default: "none", [NARROW]: "block" }, order: 2, flexGrow: 1, height: 0 },
 	lineTrail: { order: { default: 0, [NARROW]: 3 } },
+	// a row with nothing for a second line but its dates and its people: one line, the title giving
+	// way to them at its end
+	rowOneLine: { flexWrap: "nowrap" },
+	titleOneLine: { flexBasis: 0 },
 	linePeople: { order: { default: 0, [NARROW]: 4 } },
 	// a cell's mark before its value, in the value's own colour
 	cellGlyph: { flexShrink: 0, width: 13, height: 13 },
@@ -1869,6 +1873,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 											column.wide && styles.wideOnly,
 											// a blank cell on a phone would leave its second line empty
 											!editing && emptyLook(property) === "blank" && (value === null || value === "" || (Array.isArray(value) && value.length === 0)) && styles.wideOnly,
+											// on a phone, another column says it instead: the due day, for the filed day
+											!editing && column.narrowYieldsTo !== undefined && !isEmpty(item.values[column.narrowYieldsTo] ?? null) && styles.wideOnly,
 											// on a phone every trailing cell is on the second line: the title has the first
 											styles.lineTwo,
 											compact ? styles.linePeople : column.trail === true && styles.lineTrail,
@@ -1886,6 +1892,11 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						const titleFocus = focusItem?.item === item.id && focusItem.key === TITLE
 						const starts = layout.columns.filter((c) => c.column.at === "start")
 						const ends = layout.columns.filter((c) => c.column.at !== "start")
+						// a second line on a phone only for what reads there: pills (labels, a project, a count).
+						// The dates and the people end whichever line is the last
+						const pills = ends.some(
+							(c) => !iconOnly(c.column) && c.column.trail !== true && c.column.wide !== true && !isEmpty(item.values[c.property.key] ?? null),
+						)
 						// the cells that share the title's line on a phone: the marks before it; the rest go under
 						const firstLine =
 							starts.filter((c) => c.column.wide !== true).length +
@@ -1894,7 +1905,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 						const title = h.div
 							.key(TITLE)
 							.ref(cellRef(item.id, TITLE))
-							.attrs({ role: "gridcell", tabindex: titleFocus ? "0" : "-1", "data-title-cell": "", ...sx(styles.cell, styles.title, reserves[Math.min(firstLine, reserves.length - 1)]) })
+							.attrs({ role: "gridcell", tabindex: titleFocus ? "0" : "-1", "data-title-cell": "", ...sx(styles.cell, styles.title, pills ? reserves[Math.min(firstLine, reserves.length - 1)] : styles.titleOneLine) })
 							.on("focusin", RecordListMessage.FocusedCell({ item: item.id, key: TITLE }))
 							// Shift+click on a row extends the selection to it, as it does on its checkbox
 							.on("click", ({ shift }) => (shift && selectable ? RecordListMessage.ClickedSelect({ item: item.id, shift: true }) : RecordListMessage.ClickedCell({ item: item.id, key: TITLE })))
@@ -1983,6 +1994,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							stylex.defaultMarker(),
 							styles.row,
 							styles.rowKeyed,
+							!pills && styles.rowOneLine,
 							motionStyles.hoverFade,
 							isSelected && styles.rowSelected,
 							item.attention === true && !isSelected && styles.rowAttention,
@@ -2020,9 +2032,9 @@ export const RecordList = /* @__PURE__ */ Html.component({
 							...starts.slice(at).map((c) => cellView(item, c.column, c.property, false)),
 							title,
 							// on a phone the quiet cells start their own line, however much room the first has left
-							h.span.key("line-two").attrs({ "aria-hidden": "true", ...sx(styles.lineBreak) }),
+							pills && h.span.key("line-two").attrs({ "aria-hidden": "true", ...sx(styles.lineBreak) }),
 							...ends.map((c) => cellView(item, c.column, c.property, true)),
-							h.span.key("line-end").attrs({ "aria-hidden": "true", ...sx(styles.lineSpacer) }),
+							pills && h.span.key("line-end").attrs({ "aria-hidden": "true", ...sx(styles.lineSpacer) }),
 						)
 					}
 
