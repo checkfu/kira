@@ -81,9 +81,7 @@ export const CodeFirstRun = <M>(h: Html.H<M>, run: FirstRun) => {
 				h.div.children(
 					// done, the first step says what stands, a fact with nothing to strike through; the
 					// others are instructions, struck once done
-					h.p
-						.attrs(sx(styles.title, done && key !== "where" && styles.titleDone))
-						.children(title),
+					h.p.attrs(sx(styles.title, done && key !== "where" && styles.titleDone)).children(title),
 					!done &&
 						detail !== null &&
 						h.p
