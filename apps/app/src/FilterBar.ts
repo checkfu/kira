@@ -202,23 +202,36 @@ const LABELS: Readonly<Record<FilterField, string>> = {
 	status: "Status",
 	priority: "Priority",
 	assignee: "Assignee",
-	delegate: "Delegate",
+	delegate: "Handed to a bot",
 	project: "Project",
 	archived: "Archived",
-	parent: "Parent",
-	outside: "From outside",
+	parent: "Sub-issue of",
+	outside: "Written by a connected app",
 	labels: "Labels",
+}
+
+/** How a chosen filter's chip begins, before what it holds: "Status is Todo", "Sub-issue of KIR-3". */
+const CHIP_SAYS: Readonly<Record<FilterField, string>> = {
+	status: "Status is",
+	priority: "Priority is",
+	assignee: "Assignee is",
+	delegate: "Handed to",
+	project: "Project is",
+	archived: "Archived is",
+	parent: "Sub-issue of",
+	outside: "Written by a connected app:",
+	labels: "Labels is",
 }
 
 /** Words from a bot its person doesn't trust: any of them, or none. */
 const outsideField: Property = {
 	key: "outside",
-	label: "From outside",
+	label: LABELS.outside,
 	kind: "select",
 	required: true,
 	options: [
-		{ value: "yes", label: "Holds words from outside" },
-		{ value: "no", label: "Holds none" },
+		{ value: "yes", label: "Yes" },
+		{ value: "no", label: "No" },
 	],
 }
 
@@ -253,7 +266,8 @@ export const FilterBar = <M>(
 	const fields: ReadonlyArray<Property> = [
 		...issueFields,
 		assigneeField(options.people),
-		delegateField(options.bots, "all"),
+		// the issue's own field says Delegate; asked of a list, it reads as what it means
+		{ ...delegateField(options.bots, "all"), label: LABELS.delegate },
 		projectField(options.projects),
 		// every label, archived too, in the filter: none is made from here
 		(({ create: _, ...field }) => field)(
@@ -263,7 +277,7 @@ export const FilterBar = <M>(
 		outsideField,
 		{
 			key: "parent",
-			label: "Parent",
+			label: LABELS.parent,
 			kind: "select",
 			empty: "No parent",
 			options: options.parents,
@@ -332,7 +346,7 @@ export const FilterBar = <M>(
 							.key(key)
 							.attrs(sx(styles.chip))
 							.children(
-								h.span.attrs(sx(styles.field)).children(`${LABELS[key]} is`),
+								h.span.attrs(sx(styles.field)).children(CHIP_SAYS[key]),
 								chosen[key].map((value) => labelOf(key, value)).join(", "),
 								h.button
 									.attrs({

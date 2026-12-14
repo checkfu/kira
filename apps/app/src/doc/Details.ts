@@ -149,6 +149,12 @@ const blocksText = (count: number) => `${count} ${count === 1 ? "block" : "block
 const countsText = (edit: TextEdit): string =>
 	edit.added === null || edit.removed === null ? "" : `+${edit.added} −${edit.removed}`
 
+/** The same counts in words, for the hint over "+2 −1": "2 blocks added, 1 removed". */
+const countsSaid = (edit: TextEdit): string =>
+	edit.added === null || edit.removed === null
+		? ""
+		: `${blocksText(edit.added)} added, ${edit.removed} removed`
+
 /** A time in the narrow side: the day and the hour, the year left to the full words on hover. */
 const shortWhenOf = (at: number) =>
 	new Date(at).toLocaleString(undefined, {
@@ -308,7 +314,7 @@ export const parentField = (
 		key: "parent",
 		label: "Parent",
 		kind: "select",
-		empty: "Top level",
+		empty: "No parent",
 		options: [...here, ...listed],
 	}
 }
@@ -577,7 +583,7 @@ export const Details = Html.component({
 					: { home: props.home, label: props.under.label },
 			),
 			value: props.home ?? "",
-			empty: "Top level",
+			empty: "No parent",
 			unset: { _tag: "Icon" as const, name: "doc" as const },
 		}
 		const pickers = (rows: ReadonlyArray<PickerRow<"project" | "parent">>) =>
@@ -652,7 +658,10 @@ export const Details = Html.component({
 											}),
 										)
 										.children(`${shortWhenOf(edit.at)} · ${whoOf(edit)}`),
-									counts !== "" && h.span.attrs(sx(styles.counts)).children(counts),
+									counts !== "" &&
+										h.span
+											.attrs({ title: countsSaid(edit), ...sx(styles.counts) })
+											.children(counts),
 									!props.archived &&
 										!edit.undone &&
 										Button(h, { size: "sm", emphasis: "ghost" })

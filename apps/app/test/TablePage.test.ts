@@ -336,16 +336,16 @@ describe("a table's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
 			yield* page.expect(Locator.text("Write the post")).toExist()
-			const form = HtmlLocator.role("dialog", { name: "Add a field" })
-			yield* page.click(HtmlLocator.role("button", { name: "Add a field" }))
-			yield* page.type(HtmlLocator.label("Field name"), "Points")
+			const form = HtmlLocator.role("dialog", { name: "Add a column" })
+			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
+			yield* page.type(HtmlLocator.label("Column name"), "Points")
 			// the table is archived by someone else while the form is open: the board refuses
 			board.tables.edit("t1", "archived", false, true, person(BEA, 9), "k-arch")
-			yield* page.click(Locator.inside(form, HtmlLocator.role("button", { name: "Add field" })))
+			yield* page.click(Locator.inside(form, HtmlLocator.role("button", { name: "Add column" })))
 			yield* TestHost.settle
 			// nothing was added; the form is still open and says why, with the name kept
 			assert.lengthOf(board.tables.get("t1")?.fields ?? [], 2)
-			yield* page.expect(HtmlLocator.label("Field name")).toHaveValue("Points")
+			yield* page.expect(HtmlLocator.label("Column name")).toHaveValue("Points")
 			yield* page.expect(Locator.inside(form, HtmlLocator.role("alert"))).toExist()
 			// and it is said once, not again on the page behind the form
 			yield* page.expect(HtmlLocator.role("alert")).toHaveCount(1)
@@ -356,8 +356,8 @@ describe("a table's page", () => {
 		const { layer } = launch()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Add a field" }))
-			yield* page.expect(HtmlLocator.label("Field name")).toHaveAttribute("maxlength", "100")
+			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
+			yield* page.expect(HtmlLocator.label("Column name")).toHaveAttribute("maxlength", "100")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -366,27 +366,27 @@ describe("a table's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
 			yield* page.expect(Locator.text("Write the post")).toExist()
-			const form = HtmlLocator.role("dialog", { name: "Rename field" })
+			const form = HtmlLocator.role("dialog", { name: "Rename column" })
 			yield* page.click(HtmlLocator.role("button", { name: /Size.*menu|menu.*Size/u }))
-			yield* page.click(HtmlLocator.role("button", { name: "Rename field" }))
-			yield* page.expect(HtmlLocator.label("Field name")).toHaveValue("Size")
+			yield* page.click(HtmlLocator.role("button", { name: "Rename column" }))
+			yield* page.expect(HtmlLocator.label("Column name")).toHaveValue("Size")
 			// a rename chooses no kind
-			yield* page.expect(HtmlLocator.label("Kind")).toBeAbsent()
+			yield* page.expect(HtmlLocator.label("Type")).toBeAbsent()
 			yield* page.click(Locator.inside(form, HtmlLocator.role("button", { name: "Cancel" })))
 			// adding one after a rename was left starts empty, with its kind to choose
-			yield* page.click(HtmlLocator.role("button", { name: "Add a field" }))
-			yield* page.expect(HtmlLocator.label("Field name")).toHaveValue("")
-			yield* page.expect(HtmlLocator.label("Kind")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
+			yield* page.expect(HtmlLocator.label("Column name")).toHaveValue("")
+			yield* page.expect(HtmlLocator.label("Type")).toExist()
 			yield* page.click(
 				Locator.inside(
-					HtmlLocator.role("dialog", { name: "Add a field" }),
+					HtmlLocator.role("dialog", { name: "Add a column" }),
 					HtmlLocator.role("button", { name: "Cancel" }),
 				),
 			)
 			// renamed for real
 			yield* page.click(HtmlLocator.role("button", { name: /Size.*menu|menu.*Size/u }))
-			yield* page.click(HtmlLocator.role("button", { name: "Rename field" }))
-			yield* page.type(HtmlLocator.label("Field name"), "Points")
+			yield* page.click(HtmlLocator.role("button", { name: "Rename column" }))
+			yield* page.type(HtmlLocator.label("Column name"), "Points")
 			yield* page.click(Locator.inside(form, HtmlLocator.role("button", { name: "Rename" })))
 			yield* TestHost.settle
 			assert.strictEqual(
@@ -405,10 +405,10 @@ describe("a table's page", () => {
 			yield* TestHost.settle
 			assert.strictEqual(board.tables.rows("t1", { take: 10 }).rows.length, 2)
 
-			yield* page.click(HtmlLocator.role("button", { name: "Add a field" }))
-			yield* page.type(HtmlLocator.label("Field name"), "Stage")
-			yield* page.change(HtmlLocator.label("Kind"), "status")
-			yield* page.click(HtmlLocator.role("button", { name: "Add field" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
+			yield* page.type(HtmlLocator.label("Column name"), "Stage")
+			yield* page.change(HtmlLocator.label("Type"), "status")
+			yield* page.click(HtmlLocator.role("button", { name: "Add column" }))
 			yield* TestHost.settle
 			const stage = board.tables.get("t1")?.fields.find((field) => field.name === "Stage")
 			assert.strictEqual(stage?.kind, "status")
@@ -419,7 +419,7 @@ describe("a table's page", () => {
 			yield* page.expect(HtmlLocator.role("columnheader", { name: /Stage/u })).toExist()
 
 			yield* page.click(HtmlLocator.role("button", { name: /Size.*menu|menu.*Size/u }))
-			yield* page.click(HtmlLocator.role("button", { name: "Retire field" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Retire column" }))
 			yield* TestHost.settle
 			assert.isTrue(board.tables.get("t1")?.fields.find((field) => field.id === "f_size")?.retired)
 			yield* page.expect(HtmlLocator.role("columnheader", { name: /Size/u })).toBeAbsent()

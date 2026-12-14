@@ -106,7 +106,7 @@ export const DashboardsPage = Html.component({
 							? { title: "Couldn't load the dashboards", hint: NOT_LOADED, art: "statuses" }
 							: {
 									title: "No dashboards yet",
-									hint: "A dashboard is a page of charts: issues by status, sessions a day, errors by Worker. Start one with New dashboard.",
+									hint: "A dashboard is a page of charts: issues by status, sessions a day, errors by service. Start one with New dashboard.",
 									art: "statuses",
 								},
 					},

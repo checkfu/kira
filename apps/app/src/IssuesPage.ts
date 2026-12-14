@@ -238,6 +238,9 @@ const EMPTY = {
 
 const TITLES: Record<IssueList, string> = { all: "Issues", mine: "My issues", triage: "Triage" }
 
+/** What Triage is, said at its top for someone who meets it first. */
+export const TRIAGE_SAYS = "New issues wait here until someone accepts them."
+
 /**
  * The filter a list reads with, before its tab: undefined while "mine" waits
  * to know who I am.
@@ -260,6 +263,8 @@ const listFilter = (
 }
 
 const styles = stylex.create({
+	/** Triage's one line on what it is, where the other lists keep their views */
+	says: { margin: 0, paddingInline: 4, color: color.muted, fontSize: text.base },
 	newIssue: {
 		color: { default: color.muted, ":hover": color.fg },
 		fontSize: text.base,
@@ -649,6 +654,7 @@ const IssuesPageShown = Html.component({
 				ProjectTabs(h, inProject, "issues", totalOf(h.queries.counts) ?? issues.length),
 			// one row under the title: the views at the start; the filter and the layout at the end
 			h.div.attrs(sx(listToolbar.bar)).children(
+				h.props.list === "triage" && h.p.attrs(sx(styles.says)).children(TRIAGE_SAYS),
 				h.props.list !== "triage" &&
 					h.div.attrs(sx(listToolbar.start)).children(
 						// one Tab stop: the arrow keys move between the views and pick one
