@@ -878,15 +878,17 @@ const ComposerShown = Html.component({
 		},
 		MovedCaret: ($, { caret }) => $.model.caret === caret ? $.model : $.evolve({ caret }),
 		ChangedMode: ($, { mode }) => isSending($.model) ? $.model : $.evolve({ mode }),
+		// a file picked or pasted leaves the caret in the field, as a dropped one does: the field grows
+		// with its card, and the next keys are still the message's
 		PickedFiles: ($, { files }) => {
 			if (isSending($.model) || $.props.attachments !== true || files.length === 0) return $.model
 			const { fields, event } = addFiles($, files)
-			return $.evolve(fields).emit(event)
+			return $.evolve(fields).emit(event).run(HtmlCommand.focus(Draft, silent))
 		},
 		PastedFiles: ($, { files }) => {
 			if (isSending($.model) || $.props.attachments !== true || files.length === 0) return $.model
 			const { fields, event } = addFiles($, files)
-			return $.evolve(fields).emit(event)
+			return $.evolve(fields).emit(event).run(HtmlCommand.focus(Draft, silent))
 		},
 		DroppedFiles: ($, { files }) => {
 			if (isSending($.model) || $.props.attachments !== true || files.length === 0) return $.evolve({ dropping: false })
