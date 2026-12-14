@@ -325,7 +325,7 @@ const styles = stylex.create({
 		gridColumn: "1 / -1",
 		display: "flex",
 		alignItems: "center",
-		// on a phone the title takes its own line and the rest wraps under it, End session in reach
+		// on a phone, two lines: the title with End session at its end, then the facts under it
 		flexWrap: { default: "nowrap", [NARROW_SHELL]: "wrap" },
 		columnGap: space.md,
 		rowGap: space.xs,
@@ -347,12 +347,35 @@ const styles = stylex.create({
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
 		minWidth: 0,
-		flexBasis: { default: "auto", [NARROW_SHELL]: "100%" },
+		// on a phone it takes its line's room, up to End session
+		flexGrow: { default: 0, [NARROW_SHELL]: 1 },
 	},
+	// the title's line and the facts' line: one row with the header on a wide screen, their own
+	// lines on a phone, where the facts wrap from the left edge in the order they are written
+	titleLine: {
+		display: { default: "contents", [NARROW_SHELL]: "flex" },
+		alignItems: "center",
+		columnGap: space.md,
+		flexBasis: "100%",
+		minWidth: 0,
+	},
+	factsLine: {
+		display: { default: "contents", [NARROW_SHELL]: "flex" },
+		flexWrap: "wrap",
+		alignItems: "center",
+		columnGap: space.sm,
+		rowGap: space.xs,
+		flexBasis: "100%",
+		minWidth: 0,
+	},
+	// on a wide screen what stands after the facts pushes them to the end; on a phone they start
+	// at the left edge
+	push: { flexGrow: 1, display: { default: "block", [NARROW_SHELL]: "none" } },
+	// End session: last on a wide screen, as ever; on a phone, at the end of the title's line
+	end: { flexShrink: 0, order: { default: 1, [NARROW_SHELL]: 0 } },
 	// the one chip that may be long (a repository and a branch): it gives way before the title does
 	where: { flexShrink: 1, minWidth: 0, maxWidth: { default: 280, [NARROW_SHELL]: "100%" } },
 	whereWords: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	grow: { flexGrow: 1 },
 	// the middle and the dock keep their rows by name: left to find a free cell, they would be
 	// pushed below the changes on a phone, where the changes lie over them in the one column
 	viewport: {
@@ -877,98 +900,103 @@ export const CodeSessionPage = Html.component({
 				CodeSessionSeen(h, { key: "seen", props: { id: h.props.id } }),
 				// the hidden sidebar comes back from the row's start, as a page's bar has it
 				h.header.attrs(sx(styles.header)).children(
-					ShowSidebarButton(h),
-					h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
-					project !== undefined &&
-						h.a
-							.attrs({ href: projectHref(project.id), ...sx(...factLook()) })
-							.children(FrameIcon(h, "target", 12), project.title),
-					where !== null &&
-						h.a
-							.attrs({
-								href: where.href,
-								target: "_blank",
-								rel: "noopener noreferrer",
-								"aria-label": `Works in ${where.repo}, on its own branch ${where.branch}, on GitHub`,
-								title: `${where.repo}, branch ${where.branch}`,
-								...sx(...factLook(styles.where)),
-							})
-							.children(
-								FrameIcon(h, "branch", 12),
-								h.span.attrs(sx(styles.whereWords)).children(`${where.repo} · ${where.branch}`),
-							),
-					worksOn !== null &&
-						h.a
-							.attrs({
-								href: issueHref(prefix, worksOn),
-								"aria-label": `Works on ${issueKey(prefix, worksOn)} ${worksOn.title}`,
-								...sx(...factLook()),
-							})
-							.children(FrameIcon(h, "issues", 12), issueKey(prefix, worksOn)),
-					// the session it carries on, by the lines Kira wrote in what it was asked
-					earlier !== null &&
-						h.a
-							.attrs({ href: codeSessionHref(earlier.id), ...sx(...factLook()) })
-							.children(FrameIcon(h, "thread", 12), `Carries on from ${earlier.title}`),
-					pull !== undefined &&
-						h.a
-							.attrs({
-								href: pull.url,
-								target: "_blank",
-								rel: "noopener noreferrer",
-								"aria-label": `Pull request #${pull.number}, ${pullStanding(pull)}, on GitHub`,
-								title: pull.title,
-								"data-outside": "",
-								...sx(...factLook()),
-							})
-							.children(FrameIcon(h, "branch", 12), `#${pull.number} ${pullStanding(pull)}`),
-					// it was told words from outside: what it did is read with that in mind
-					detail !== undefined &&
-						detail.outside.length > 0 &&
-						OutsideMark(h, SESSION_OUTSIDE_TITLE),
-					h.span.attrs(sx(styles.grow)),
-					card !== undefined &&
-						// whose it is and how it stands: on Kira's host, the model beside it says what runs
-						h.span
-							.attrs(sx(...factLook()))
-							.children(FrameIcon(h, "person", 12), `${person}, ${state}`),
-					label !== "" && h.span.attrs(sx(...factLook())).children(FrameIcon(h, "bot", 12), label),
-					// said only when it asks: a session that doesn't looks as every one did before
-					card !== undefined &&
-						card.asks !== "never" &&
-						h.span
-							.attrs({ title: ASKS_TITLE, ...sx(...factLook()) })
-							.children(FrameIcon(h, "alert", 12), ASKS_CHIP),
-					// on a machine: the tool its person runs there, where the host's model is said
-					card !== undefined &&
-						onMachine &&
-						h.span
-							.attrs(sx(...factLook()))
-							.children(FrameIcon(h, "bot", 12), harnessLabel(card.harness)),
-					// and where it runs: the machine's name, and whether its line is up
-					card !== undefined &&
-						card.machine !== null &&
-						RunsOnMachine(h, { key: "where", props: { machine: card.machine } }),
-					(changed > 0 || work._tag === "unread") &&
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.attrs({ "aria-pressed": changesOpen ? "true" : "false" })
-							.on("click", CodeSessionMessage.ToggledChanges())
-							.children(
-								work._tag === "unread"
-									? "Changes"
-									: [
-											`Changes, ${changed} ${changed === 1 ? "file" : "files"}`,
-											WorkLines(h, total),
-										],
-							),
-					// its owner ends a run on the host for good; a machine's session ends on its machine
-					card !== undefined &&
-						card.owner === me?.email &&
-						!card.archived &&
-						isLive(card.life) &&
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.on("click", CodeSessionMessage.ClickedEnd())
-							.children("End session"),
+					h.div.attrs(sx(styles.titleLine)).children(
+						ShowSidebarButton(h),
+						h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
+						// its owner ends a run on the host for good; a machine's session ends on its machine
+						card !== undefined &&
+							card.owner === me?.email &&
+							!card.archived &&
+							isLive(card.life) &&
+							Button(h, { size: "sm", emphasis: "ghost", style: styles.end })
+								.on("click", CodeSessionMessage.ClickedEnd())
+								.children("End session"),
+					),
+					h.div.attrs(sx(styles.factsLine)).children(
+						project !== undefined &&
+							h.a
+								.attrs({ href: projectHref(project.id), ...sx(...factLook()) })
+								.children(FrameIcon(h, "target", 12), project.title),
+						where !== null &&
+							h.a
+								.attrs({
+									href: where.href,
+									target: "_blank",
+									rel: "noopener noreferrer",
+									"aria-label": `Works in ${where.repo}, on its own branch ${where.branch}, on GitHub`,
+									title: `${where.repo}, branch ${where.branch}`,
+									...sx(...factLook(styles.where)),
+								})
+								.children(
+									FrameIcon(h, "branch", 12),
+									h.span.attrs(sx(styles.whereWords)).children(`${where.repo} · ${where.branch}`),
+								),
+						worksOn !== null &&
+							h.a
+								.attrs({
+									href: issueHref(prefix, worksOn),
+									"aria-label": `Works on ${issueKey(prefix, worksOn)} ${worksOn.title}`,
+									...sx(...factLook()),
+								})
+								.children(FrameIcon(h, "issues", 12), issueKey(prefix, worksOn)),
+						// the session it carries on, by the lines Kira wrote in what it was asked
+						earlier !== null &&
+							h.a
+								.attrs({ href: codeSessionHref(earlier.id), ...sx(...factLook()) })
+								.children(FrameIcon(h, "thread", 12), `Carries on from ${earlier.title}`),
+						pull !== undefined &&
+							h.a
+								.attrs({
+									href: pull.url,
+									target: "_blank",
+									rel: "noopener noreferrer",
+									"aria-label": `Pull request #${pull.number}, ${pullStanding(pull)}, on GitHub`,
+									title: pull.title,
+									"data-outside": "",
+									...sx(...factLook()),
+								})
+								.children(FrameIcon(h, "branch", 12), `#${pull.number} ${pullStanding(pull)}`),
+						// it was told words from outside: what it did is read with that in mind
+						detail !== undefined &&
+							detail.outside.length > 0 &&
+							OutsideMark(h, SESSION_OUTSIDE_TITLE),
+						h.span.attrs(sx(styles.push)),
+						card !== undefined &&
+							// whose it is and how it stands: on Kira's host, the model beside it says what runs
+							h.span
+								.attrs(sx(...factLook()))
+								.children(FrameIcon(h, "person", 12), `${person}, ${state}`),
+						label !== "" &&
+							h.span.attrs(sx(...factLook())).children(FrameIcon(h, "bot", 12), label),
+						// said only when it asks: a session that doesn't looks as every one did before
+						card !== undefined &&
+							card.asks !== "never" &&
+							h.span
+								.attrs({ title: ASKS_TITLE, ...sx(...factLook()) })
+								.children(FrameIcon(h, "alert", 12), ASKS_CHIP),
+						// on a machine: the tool its person runs there, where the host's model is said
+						card !== undefined &&
+							onMachine &&
+							h.span
+								.attrs(sx(...factLook()))
+								.children(FrameIcon(h, "bot", 12), harnessLabel(card.harness)),
+						// and where it runs: the machine's name, and whether its line is up
+						card !== undefined &&
+							card.machine !== null &&
+							RunsOnMachine(h, { key: "where", props: { machine: card.machine } }),
+						(changed > 0 || work._tag === "unread") &&
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.attrs({ "aria-pressed": changesOpen ? "true" : "false" })
+								.on("click", CodeSessionMessage.ToggledChanges())
+								.children(
+									work._tag === "unread"
+										? "Changes"
+										: [
+												`Changes, ${changed} ${changed === 1 ? "file" : "files"}`,
+												WorkLines(h, total),
+											],
+								),
+					),
 				),
 				ConfirmDialog(h, {
 					key: "end-session",
