@@ -50,6 +50,22 @@ export const mentionedBotsOf = (
 		})
 }
 
+/**
+ * What tells a member apart where `@` offers them by name: nothing, unless another member
+ * offered there has the same name; then their address, the one thing only they have.
+ */
+export const addressToTellApart = (
+	member: Person,
+	offered: ReadonlyArray<Person>,
+): string | undefined =>
+	offered.some(
+		(other) =>
+			other.email !== member.email &&
+			other.name.trim().toLowerCase() === member.name.trim().toLowerCase(),
+	)
+		? member.email
+		: undefined
+
 /** Who a message can mention: members, not someone invited or removed, and the connected bots given with them. */
 export const mentionablesOf = (people: ReadonlyArray<Person>): ReadonlyArray<Mentionable> =>
 	people.flatMap((person) =>
