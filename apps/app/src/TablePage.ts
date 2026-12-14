@@ -205,6 +205,13 @@ const Paste = Schema.Union([
 ])
 type Paste = typeof Paste.Type
 
+/** Said under the grid when a paste comes back from history while it was on its way. */
+export const MAY_BE_PASTED = "The paste may have been added. Look at the rows before pasting again."
+
+/** A paste after Back, forward or a reload: one on its way is said, since its rows may be in. */
+export const pasteAtRest = (paste: Paste): Paste =>
+	paste._tag === "Sending" ? { _tag: "Sent", note: MAY_BE_PASTED } : paste
+
 const SHUT = { _tag: "Shut" } as const
 
 /** The rows as written in the paste dialog, or null when it is shut. */
@@ -438,6 +445,7 @@ export const TablePage = Html.component({
 		leave: Leave,
 	}),
 	message: TablePageMessage,
+	restore: (model) => ({ ...model, paste: pasteAtRest(model.paste) }),
 	queries: {
 		table: { query: TableOf, args: ({ props }) => ({ id: props.id }) },
 		rows: { query: RowsOf, args: ({ props }) => ({ table: props.id }) },

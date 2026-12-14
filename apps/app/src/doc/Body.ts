@@ -91,7 +91,16 @@ import {
 	wordsOf,
 	wanted,
 } from "./Items.ts"
-import { CLEAN, holdsReader, moved, onItsWay, savedWords, Sync, unsent } from "./Sync.ts"
+import {
+	CLEAN,
+	holdsReader,
+	moved,
+	onItsWay,
+	savedWords,
+	Sync,
+	syncAtRest,
+	unsent,
+} from "./Sync.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Editor } from "../ui/uicontext/components/Editor.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -439,6 +448,15 @@ export const DocBody = Html.component({
 		carets: Schema.Array(Caret),
 	}),
 	message: DocBodyMessage,
+	// Back, forward and a reload start no call again: nothing is on its way, no move away waits
+	// for one, and who is here is heard afresh
+	restore: (model) => ({
+		...model,
+		sync: syncAtRest(model.sync),
+		leaving: null,
+		here: [],
+		carets: [],
+	}),
 	queries: {
 		// the doc's comments (the panel under the text reads the same)
 		thread: { query: Thread, args: ({ props }) => ({ homeType: "doc" as const, home: props.id }) },
