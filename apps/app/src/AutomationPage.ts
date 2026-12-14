@@ -91,6 +91,7 @@ import { record, RecordLayout } from "./RecordPage.ts"
 import { AppRoute, automationsHref, botsYoursHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLabel } from "./ui/uicontext/components/Button.ts"
+import { archivingTo, ArchivingField, AS_READ, READ_BACK } from "./Archiving.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
@@ -410,6 +411,7 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ClickedTurnOn: { backlog: Schema.NullOr(Backlog) },
 	/** turning it on came back: Run now, just shown, waits a moment before a press */
 	TurnedOn: { error: Schema.NullOr(Schema.String) },
+	/** turning it off came back, and the page has read it again */
 	TurnedOff: { error: Schema.NullOr(Schema.String) },
 	HeldUntil: { until: Schema.Int },
 	Freed: { until: Schema.Int },
@@ -673,12 +675,18 @@ export const AutomationPage = Html.component({
 		picker: Schema.NullOr(Schema.Struct({ key: Schema.Literals(["state"]), query: Schema.String })),
 		/** whether Run now takes a press, held a moment after it was turned on */
 		press: RunPress,
-		/** turning it on or off, asked and not yet read back: its button says so, not taking a second press */
-		turning: Schema.NullOr(Schema.Literals(["on", "off"])),
+		/**
+		 * Its turning on or off, while on its way: the in-between piece archiving uses
+		 * (Archiving.ts), `archived` there being what was asked of `on`. The button pressed says
+		 * so at once, and another press sends nothing
+		 */
+		turning: ArchivingField,
 		/** a retry refused, and why, said under the run it was asked of until a retry is asked again */
 		refused: Schema.NullOr(Schema.Struct({ run: Schema.String, text: Schema.String })),
 	}),
 	message: AutomationPageMessage,
+	// Back, forward and a reload start no call again: nothing is on its way
+	restore: (model) => ({ ...model, turning: AS_READ }),
 	reads: { locale: localeSource, now: nowSource },
 	queries: {
 		// where a webhook is delivered: the public door, since sign-in stands in front of the app
@@ -710,7 +718,7 @@ export const AutomationPage = Html.component({
 		archiving: false,
 		picker: null,
 		press: OPEN,
-		turning: null,
+		turning: AS_READ,
 		refused: null,
 	}),
 	subscriptions: ($) => {
@@ -759,10 +767,12 @@ export const AutomationPage = Html.component({
 		/** Turns on the version shown, with the policies picked; the state's picker closes. */
 		const turnOn = (backlog: Backlog | null) => {
 			const latest = detail?.automation
-			if (latest === undefined || latest.latestDigest === null) {
+			const to = latest === undefined ? null : archivingTo($.model.turning, latest.id, true)
+			if (latest === undefined || latest.latestDigest === null || to === null) {
 				return $.evolve({ picker: null })
 			}
-			return $.evolve({ asked: BUSY, picker: null, turning: "on" }).run(
+			// shown at once, sent once: see Archiving.ts
+			return $.evolve({ asked: withoutFailure($.model.asked), picker: null, turning: to }).run(
 				TurnOnAutomation.make({
 					id: latest.id,
 					was: latest.latest,
@@ -772,30 +782,32 @@ export const AutomationPage = Html.component({
 				}).pipe(
 					finished((error) => AutomationPageMessage.TurnedOn({ error })),
 					// with the page read on, so Run now shows with its hold, never after it ran out
-					Command.afterRefetch("5 seconds"),
+					Command.afterRefetch(READ_BACK),
 				),
 			)
 		}
-		const turnOff = () =>
-			detail === undefined
+		const turnOff = () => {
+			const to =
+				detail === undefined ? null : archivingTo($.model.turning, detail.automation.id, false)
+			return detail === undefined || to === null
 				? $.evolve({ picker: null })
-				: $.evolve({ asked: BUSY, picker: null, turning: "off" }).run(
+				: $.evolve({ asked: withoutFailure($.model.asked), picker: null, turning: to }).run(
 						TurnOffAutomation.make({ id: detail.automation.id }).pipe(
 							finished((error) => AutomationPageMessage.TurnedOff({ error })),
-							// with the page read off, so the header never offers Turn off again for one
-							// already off. SEEN: a press seemed to change nothing for seconds
-							Command.afterRefetch("5 seconds"),
+							// with the page read off, so it never shows on again in between
+							Command.afterRefetch(READ_BACK),
 						),
 					)
+		}
 		return AutomationPageMessage.match(message, {
 			PickedPolicy: ({ step, policy }) =>
 				$.evolve({ picked: { ...$.model.picked, [step]: policy } }),
 			ClickedTurnOn: ({ backlog }) => turnOn(backlog),
 			TurnedOn: ({ error }) =>
 				error === null
-					? $.evolve({ asked: IDLE, press: { _tag: "Turned" }, turning: null })
-					: $.evolve({ asked: ended(error), turning: null }),
-			TurnedOff: ({ error }) => $.evolve({ asked: ended(error), turning: null }),
+					? $.evolve({ asked: IDLE, press: { _tag: "Turned" }, turning: AS_READ })
+					: $.evolve({ asked: ended(error), turning: AS_READ }),
+			TurnedOff: ({ error }) => $.evolve({ asked: ended(error), turning: AS_READ }),
 			HeldUntil: ({ until }) =>
 				$.model.press._tag === "Turned" ? $.evolve({ press: { _tag: "Held", until } }) : $.model,
 			Freed: ({ until }) =>
@@ -1336,29 +1348,45 @@ export const AutomationPage = Html.component({
 		// the page's actions, last at the end: Turn on there, and once it is on, Turn off in that spot.
 		// SEEN: Run now took Turn on's place, so a double click turned it on and spent a run; it sits
 		// before Turn off, never under a pointer that pressed Turn on
+		// its turning on or off on its way: the button pressed says so at once, in its place, and
+		// takes another press without sending it again
+		const turning =
+			model.turning._tag === "OnItsWay" && model.turning.id === automation.id
+				? model.turning.archived
+					? "on"
+					: "off"
+				: null
 		const primary = !writes
 			? []
 			: automation.on
 				? [
 						Button(h, { size: "sm" })
-							.attrs({ disabled: busy || model.press._tag !== "Open" ? "" : undefined })
+							.attrs({
+								disabled: busy || turning !== null || model.press._tag !== "Open" ? "" : undefined,
+							})
 							.on("click", AutomationPageMessage.ClickedRun())
 							.children("Run now"),
 						Button(h, { size: "sm", emphasis: "outline" })
-							.attrs({ disabled: busy ? "" : undefined })
+							.attrs({
+								disabled: busy ? "" : undefined,
+								"aria-busy": turning === "off" ? "true" : undefined,
+							})
 							.on("click", AutomationPageMessage.ClickedTurnOff())
-							.children(ButtonLabel(h, model.turning === "off", "Turn off", "Turning off…")),
+							.children(ButtonLabel(h, turning === "off", "Turn off", "Turning off…")),
 					]
 				: turnOn === undefined
 					? []
 					: [
 							Button(h, { size: "sm" })
-								.attrs({ disabled: busy ? "" : undefined })
+								.attrs({
+									disabled: busy ? "" : undefined,
+									"aria-busy": turning === "on" ? "true" : undefined,
+								})
 								.on("click", AutomationPageMessage.ClickedTurnOn({ backlog: null }))
 								.children(
 									ButtonLabel(
 										h,
-										model.turning === "on",
+										turning === "on",
 										`Turn on version ${turnOn.number}`,
 										"Turning on…",
 									),
