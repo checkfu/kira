@@ -76,6 +76,68 @@ const staged = <R>(
 const directs = HtmlLocator.role("navigation", { name: "Direct messages" })
 const channels = HtmlLocator.role("navigation", { name: "Channels" })
 
+// SEEN on a fresh one-person install: the picker read "Nobody by that name" before anything was
+// typed, a new channel was a blank page, and New channel sat among the links with no heading
+describe("Chat on a workspace's first day", () => {
+	it("says the person is alone, and where to invite, where New message would offer people", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
+			yield* page.click(HtmlLocator.role("button", { name: "New message" }))
+			yield* page.expect(Locator.text("You're the only person here so far.")).toExist()
+			yield* page.expect(HtmlLocator.role("link", { name: "Invite someone" })).toExist()
+			yield* page.expect(Locator.text("Nobody by that name")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("still says nobody by that name when others are here and the words find none", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
+			yield* page.click(HtmlLocator.role("button", { name: "New message" }))
+			// before anything is typed, the people are offered
+			yield* page.expect(HtmlLocator.role("button", { name: "Sam" })).toExist()
+			yield* page.type(HtmlLocator.role("searchbox", { name: "Who to write to" }), "zzz")
+			yield* page.expect(Locator.text("Nobody by that name")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("heads the channels, with New channel under them", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
+			yield* page.expect(HtmlLocator.role("heading", { name: "Channels" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "New channel" }).pipe(Locator.inside(channels)))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("opens a channel nobody has written in by saying what it is and who reads it", async () => {
+		const { layer } = world((board) => {
+			board.channels.create(
+				{ id: "c1", title: "launch", description: "Plans for the launch." },
+				person(BEA, 2),
+				"c1",
+			)
+		})
+		const TheChannel = staged("TheChannel", (h) =>
+			ChatPage(h, { key: "page", props: { id: "c1" } }),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChannel, {})
+			yield* page.expect(Locator.text("This is the start of # launch")).toExist()
+			yield* page
+				.expect(
+					Locator.text(
+						"Plans for the launch. Everyone in this workspace, people and bots, can read it.",
+					),
+				)
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("direct conversations in Chat's sidebar", () => {
 	it("are named by who else is in them, apart from the channels; one Bea is not in is not there", async () => {
 		const { layer } = seeded()

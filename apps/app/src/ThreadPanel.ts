@@ -36,6 +36,7 @@ import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { ago, dayHeading, sameDay } from "./Dates.ts"
+import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { accepted, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
@@ -299,6 +300,8 @@ export const ThreadPanel = Html.component({
 		repliesOnly: Schema.optional(Schema.Boolean),
 		/** a direct conversation: who else is in it, by name, whom the composer writes to */
 		to: Schema.optional(Schema.String),
+		/** a channel's: what its first page says while nobody has written: what this is, and who reads it */
+		opening: Schema.optional(Schema.Struct({ title: Schema.String, hint: Schema.String })),
 		/**
 		 * a channel's: where the reader had last looked when they opened it. A line marks the first
 		 * message someone else wrote after it, the view opens there, and a pill leads back to it.
@@ -939,7 +942,13 @@ export const ThreadPanel = Html.component({
 											// a channel nobody has written in says so, not nothing
 											AsyncResult.isSuccess(h.queries.thread) &&
 												messages.length === 0 &&
-												h.p.attrs(sx(styles.nobody)).children("Nobody has written here yet."),
+												(h.props.opening === undefined
+													? h.p.attrs(sx(styles.nobody)).children("Nobody has written here yet.")
+													: EmptyState(h, {
+															title: h.props.opening.title,
+															hint: h.props.opening.hint,
+															density: "compact",
+														})),
 											...said,
 										),
 									},

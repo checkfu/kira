@@ -245,6 +245,10 @@ const directGroup = <M>(
 			.slice(0, PICKED_MOST),
 	]
 	const first = offered.find((person) => !chosen.includes(person.email))
+	// whether anyone else is here to write to at all, whatever is typed
+	const alone = !people.some(
+		(person) => person.email !== me && (person.state ?? "active") === "active",
+	)
 	return h.nav.attrs({ "aria-label": "Direct messages", ...sx(sidebar.group) }).children(
 		h.h3.attrs(sx(sidebar.groupName)).children("Direct messages"),
 		latest.map((direct) => {
@@ -305,7 +309,20 @@ const directGroup = <M>(
 				.attrs({ role: "group", "aria-label": "People", ...sx(styles.pick) })
 				.children(
 					offered.length === 0
-						? h.p.attrs({ role: "status", ...sx(styles.note) }).children("Nobody by that name")
+						? alone
+							? // nobody else has joined: not a search that failed, and where to change it
+								h.p.attrs({ role: "status", ...sx(styles.note) }).children(
+									"You're the only person here so far. ",
+									h.a
+										.attrs({
+											href: AppRoute.print(
+												AppRoute.SettingsSection({ params: { section: "members" } }),
+											),
+										})
+										.children("Invite someone"),
+									" to write to them.",
+								)
+							: h.p.attrs({ role: "status", ...sx(styles.note) }).children("Nobody by that name")
 						: offered.map((person) =>
 								h.button
 									.key(person.email)
@@ -534,31 +551,8 @@ export const ChatSidebar = Html.component({
 							})
 							.children(String(fresh)),
 				),
-				model.adding
-					? h.form
-							.attrs(sx(styles.form))
-							.on("submit", () => ChatSidebarMessage.SubmittedName())
-							.children(
-								Input(h)
-									.attrs({
-										type: "text",
-										name: "channel-name",
-										"aria-label": "New channel's name",
-										placeholder: "Name, then Enter",
-										autocomplete: "off",
-										autofocus: "",
-										maxlength: "80",
-										readonly: isBusy(model.asked) ? "" : undefined,
-									})
-									.value(model.name)
-									.on("input", ({ value }) => ChatSidebarMessage.TypedName({ name: value }))
-									.on("keydown", ({ key }) => ChatSidebarMessage.PressedKey({ key })),
-							)
-					: h.button
-							.attrs({ type: "button", ...sx(sidebar.link) })
-							.on("click", ChatSidebarMessage.ClickedNew())
-							.children(FrameIcon(h, "plus"), "New channel"),
-				h.nav.attrs({ "aria-label": "Channels", ...sx(styles.root) }).children(
+				h.nav.attrs({ "aria-label": "Channels", ...sx(sidebar.group) }).children(
+					h.h3.attrs(sx(sidebar.groupName)).children("Channels"),
 					channels.map((channel) =>
 						h.a
 							.key(channel.id)
@@ -584,6 +578,32 @@ export const ChatSidebar = Html.component({
 										.children(String(channel.unread)),
 							),
 					),
+
+					// its add sits under them, as New message does under the conversations
+					model.adding
+						? h.form
+								.attrs(sx(styles.form))
+								.on("submit", () => ChatSidebarMessage.SubmittedName())
+								.children(
+									Input(h)
+										.attrs({
+											type: "text",
+											name: "channel-name",
+											"aria-label": "New channel's name",
+											placeholder: "Name, then Enter",
+											autocomplete: "off",
+											autofocus: "",
+											maxlength: "80",
+											readonly: isBusy(model.asked) ? "" : undefined,
+										})
+										.value(model.name)
+										.on("input", ({ value }) => ChatSidebarMessage.TypedName({ name: value }))
+										.on("keydown", ({ key }) => ChatSidebarMessage.PressedKey({ key })),
+								)
+						: h.button
+								.attrs({ type: "button", ...sx(sidebar.link) })
+								.on("click", ChatSidebarMessage.ClickedNew())
+								.children(FrameIcon(h, "plus"), "New channel"),
 				),
 				failed !== null &&
 					!model.writing &&
