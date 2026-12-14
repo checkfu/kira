@@ -15,10 +15,9 @@ import { StageMessage, world } from "./world.ts"
 // SEEN in a look across the apps: "New x" in a page's header is a quiet button with a plus
 // everywhere but Dashboards, where it was outlined with no plus. It is drawn as the others are.
 
-/** A list page as the shell draws it. */
-const AList = Html.component({
-	name: "AList",
-	props: Schema.Struct({ which: Schema.Literals(["automations", "dashboards"]) }),
+/** The Automations page as the shell draws it. */
+const TheAutomations = Html.component({
+	name: "TheAutomations",
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -33,32 +32,44 @@ const AList = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () =>
-								h.props.which === "automations"
-									? AutomationsPage(h, { key: "automations", props: {} })
-									: DashboardsPage(h, { key: "dashboards", props: {} }),
+							view: () => AutomationsPage(h, { key: "page", props: {} }),
 						}),
 				}),
 		}),
 })
 
-/** The page's one button named `name`, as drawn. */
-const buttonOn = (which: "automations" | "dashboards", name: string) => {
-	let found: ReadonlyArray<Locator.Node> = []
-	return Effect.gen(function* () {
-		const page = yield* HtmlPlay.make(AList, { which })
-		yield* page
-			.expect(
-				Locator.make(name, (root) => {
-					const all = Locator.all(root, HtmlLocator.role("button", { name }))
-					found = all
-					return all
+/** The Dashboards page as the shell draws it. */
+const TheDashboards = Html.component({
+	name: "TheDashboards",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => DashboardsPage(h, { key: "page", props: {} }),
+						}),
 				}),
-			)
-			.toHaveCount(1)
-	}).pipe(Effect.scoped, Effect.provide(withOutside(world().layer)), Effect.runPromise, (done) =>
-		done.then(() => found[0]),
-	)
+		}),
+})
+
+/** The one button named `name`, kept as drawn for the test to read after. */
+const buttonKept = (name: string) => {
+	let found: ReadonlyArray<Locator.Node> = []
+	const locator = Locator.make(name, (root) => {
+		const all = Locator.all(root, HtmlLocator.role("button", { name }))
+		found = all
+		return all
+	})
+	return { locator, found: () => found[0] }
 }
 
 const classOf = (node: Locator.Node | undefined) => String(node?.attrs?.["class"] ?? "")
@@ -67,8 +78,18 @@ const hasPlus = (node: Locator.Node | undefined) =>
 
 describe("New dashboard in the Dashboards header", () => {
 	it("is drawn as every page's New x is: the same quiet button, with its plus", async () => {
-		const theirs = await buttonOn("automations", "New automation")
-		const ours = await buttonOn("dashboards", "New dashboard")
+		const automation = buttonKept("New automation")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomations, {})
+			yield* page.expect(automation.locator).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(world().layer)), Effect.runPromise)
+		const dashboard = buttonKept("New dashboard")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDashboards, {})
+			yield* page.expect(dashboard.locator).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(world().layer)), Effect.runPromise)
+		const theirs = automation.found()
+		const ours = dashboard.found()
 		assert.isTrue(hasPlus(theirs))
 		assert.isTrue(hasPlus(ours))
 		assert.notStrictEqual(classOf(theirs), "")
