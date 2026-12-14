@@ -4,7 +4,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DESIGN_KEYS, DESIGN_PARTS } from "../src/design/Keys.ts"
-import { KeysSheet } from "../src/KeysSheet.ts"
+import { ANYWHERE, KeysSheet } from "../src/KeysSheet.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { INBOX_KEYS, MOVE_KEYS, toolsOf } from "../src/ui/uicontext/components/Inbox.core.ts"
 import { gridKeymap } from "../src/ui/uicontext/components/RecordKeys.ts"
@@ -155,6 +155,22 @@ describe("?, on a page with no keys of its own", () => {
 			yield* page.expect(part("On an issue")).toBeAbsent()
 			yield* page.expect(Locator.text("Open the issue")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("?, the frame's own keys", () => {
+	it("lists ⌘B among them, in the words the frame's ⌘/ list uses", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, { page: "Doc" })
+			yield* page.press("?")
+			yield* TestHost.settle
+			// ⌘B is the sidebar's outside an editor; in one, the editor makes the words bold
+			yield* page.expect(Locator.text("Show or hide the sidebar; in a text editor, bold")).toExist()
+			yield* page.expect(Locator.text("Show or hide the side panel")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		// one source: the sheet's line is the frame's own, as the app's words give it
+		assert.deepStrictEqual(of(KIRA_WORDS["appShell.showOrHideTheSidebar"], ANYWHERE), ["mod+b"])
 	})
 })
 
