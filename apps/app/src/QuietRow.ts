@@ -22,7 +22,14 @@ export const quiet = stylex.create({
 	full: { order: 0, flexBasis: "100%", minWidth: 0 },
 	/** a part with nothing in it: its one control */
 	small: { order: 1, minWidth: 0 },
-	control: { color: color.muted },
+	/** a small control: dim at rest, the text's own color on hover and keyboard focus */
+	control: {
+		color: {
+			default: color.muted,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg },
+			":focus-visible": color.fg,
+		},
+	},
 	/** a description in the row: as tall as its words, not a block held open */
 	text: { minHeight: 48 },
 })
