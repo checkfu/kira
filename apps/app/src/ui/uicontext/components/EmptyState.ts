@@ -25,8 +25,6 @@ const styles = stylex.create({
 	// Its own height, not the parent's, so it does not depend on how the page lays out its column.
 	emptyPage: { minBlockSize: "64vh", paddingBlock: 0, paddingBlockEnd: "8vh", boxSizing: "border-box" },
 	emptyCompact: { flexGrow: 1, gap: space.xs, paddingInline: space.xxl },
-	emptyArt: { display: "grid", placeItems: "center", inlineSize: 120, marginBlockEnd: space.xs },
-	emptyArtCompact: { inlineSize: 84, marginBlockEnd: 0 },
 	artSvg: { display: "block", inlineSize: "100%", blockSize: "auto", overflow: "visible" },
 	outline: { fill: "none", stroke: color.muted, strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" },
 	surface: { fill: color.hover, stroke: "none" },
@@ -49,8 +47,9 @@ export interface EmptyStateOptions<C, A = never> {
 	/** one character or symbol, decorative */
 	readonly icon?: string
 	/**
-	 * a drawing over the title, decorative: one of the kit's (`tray`, `views`, `statuses`, `drafts`,
-	 * `docs`, `review`), in the theme's colors, or the app's own
+	 * @deprecated Not drawn. Every empty state is one pattern: a title, a sentence, at most one
+	 * button; no picture and no color. Kept so callers still read; `EmptyArt` draws one where a
+	 * page truly wants it.
 	 */
 	readonly art?: EmptyArtName | A
 	/** the one thing to do about it: usually a single Button */
@@ -83,10 +82,6 @@ export const EmptyState = <M, C extends View.Input<M, unknown> = never, A extend
 	return h.div
 		.attrs(sx(styles.empty, compact && styles.emptyCompact, options.placement === "page" && styles.emptyPage, options.style))
 		.children(
-			options.art !== undefined &&
-				h.div
-					.attrs({ "aria-hidden": "true", ...sx(styles.emptyArt, compact && styles.emptyArtCompact) })
-					.children(typeof options.art === "string" ? EmptyArt(h, options.art as EmptyArtName) : (options.art as A)),
 			options.icon !== undefined &&
 				h.span.attrs({ "aria-hidden": "true", ...sx(styles.emptyIcon) }).children(options.icon),
 			title.attrs(sx(styles.emptyTitle)).children(options.title),
