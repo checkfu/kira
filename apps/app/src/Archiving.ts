@@ -49,9 +49,12 @@ export const ArchivingMany = Schema.Union([
 ])
 export type ArchivingMany = typeof ArchivingMany.Type
 
+/** Nothing of several on its way out: the records are as read. */
+export const MANY_AS_READ: ArchivingMany = { _tag: "AsRead" }
+
 /** A page's model field for `ArchivingMany`: a page kept by an earlier build has none. */
 export const ArchivingManyField = ArchivingMany.pipe(
-	Schema.withDecodingDefaultKey(Effect.succeed<ArchivingMany>(AS_READ)),
+	Schema.withDecodingDefaultKey(Effect.succeed(MANY_AS_READ)),
 )
 
 /** Whether record `id` is on its way out, so the page leaves it out. */

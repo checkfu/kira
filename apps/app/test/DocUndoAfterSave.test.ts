@@ -3,17 +3,15 @@ import type { Op } from "@kira/board/Body"
 import type { Board } from "@kira/board/Board"
 import { Effect } from "effect"
 import { TestClock } from "effect/testing"
-import { Case, TestHost } from "effect/ui/testing"
+import { TestHost } from "effect/ui/testing"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { assert, describe, it } from "vitest"
-import { DocBody, DocBodyMessage } from "../src/doc/Body.ts"
-import { drawn } from "../src/doc/Items.ts"
-import type { Held } from "../src/doc/Items.ts"
-import { DIRTY as UNSENT } from "../src/doc/Sync.ts"
+import { DocBodyMessage } from "../src/doc/Body.ts"
 import { EditDocBody } from "../src/Kira.ts"
 import { sameWords } from "../src/ui/uicontext/components/EditorMount.ts"
 import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
 import { withOutside } from "./outside.ts"
+import { heldOf, typing } from "./docCase.ts"
 import { BEA, world } from "./world.ts"
 
 // Undo after a save, in a doc of one line. SEEN on a stage: type "hello", wait for Saved, delete
@@ -23,81 +21,6 @@ import { BEA, world } from "./world.ts"
 // redraw as a step to undo. Here the page's own blocks after each save are what the editor is
 // handed: they must say what the editor says (so they are no step to undo), and the undo that
 // follows is saved.
-
-const SITE = "https://kira.test"
-
-const heldOf = (board: Board): Held => {
-	const read = board.docs.editBody("d", 0, [], person(BEA, 5), "held")
-	return { seq: read.seq, items: read.items }
-}
-
-const retyped = (block: Block, words: string): Block => ({ ...block, content: [{ text: words }] })
-
-const typing = (
-	board: Board,
-	held: Held,
-	index: number,
-	words: string,
-	added: ReadonlyArray<Block> = [],
-	/** what else the reader did to the blocks: one taken out, one made another kind */
-	shaped: (blocks: ReadonlyArray<Block>) => ReadonlyArray<Block> = (blocks) => blocks,
-) => {
-	const doc = board.docs.get("d")
-	const page = drawn(held.items)
-	return Case.make(DocBody, {
-		typed: {
-			props: {
-				id: "d",
-				title: "Plan",
-				text: doc?.text ?? "",
-				body: doc?.body ?? "",
-				archived: false,
-				restorable: false,
-				by: "Bea",
-				project: null,
-				projectHref: null,
-				projectId: null,
-				top: true,
-				under: null,
-				home: null,
-				site: SITE,
-			},
-			model: {
-				blocks: shaped([
-					...page.blocks.map((block, at) => (at === index ? retyped(block, words) : block)),
-					...added,
-				]),
-				mentionQuery: "",
-				leave: "alone" as const,
-				held,
-				owners: page.owners,
-				agreed: Object.fromEntries(held.items.map((item) => [item.id, item.content])),
-				known: [doc?.body ?? ""],
-				asked: 0,
-				met: false,
-				sync: UNSENT,
-				said: { _tag: "Quiet" as const },
-				tick: 1,
-				wait: 1500,
-				stopped: false,
-				leaving: null,
-				error: null,
-				title: null,
-				titleSent: null,
-				spot: null,
-				comment: null,
-				clash: {},
-				letGo: null,
-				commentAsks: 0,
-				stored: [],
-				card: null,
-				here: [],
-				carets: [],
-				archiving: { _tag: "AsRead" as const },
-			},
-		},
-	}).typed
-}
 
 const seeded = () =>
 	world((board) => {
