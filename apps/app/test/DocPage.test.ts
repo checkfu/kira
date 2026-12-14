@@ -415,8 +415,9 @@ describe("a doc's page", () => {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Parent: No parent" }))
 			// a doc inside it can't hold it: only the doc beside it is offered
-			yield* page.expect(HtmlLocator.role("menuitem", { name: "Plan notes" })).toBeAbsent()
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Roadmap" }))
+			// a row names its doc, then when it last changed: matched by the title it starts with
+			yield* page.expect(HtmlLocator.role("menuitem", { name: /^Plan notes/u })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("menuitem", { name: /^Roadmap/u }))
 			assert.strictEqual(board.docs.get("doc_a")?.home, "doc:doc_b")
 			yield* page.click(HtmlLocator.role("button", { name: "Parent: Roadmap" }))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "No parent" }))
@@ -442,7 +443,7 @@ describe("a doc's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Parent: No parent" }))
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Five" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: /^Five/u }))
 			yield* page.expect(Locator.text("Docs nest 5 levels at most.")).toExist()
 			assert.strictEqual(board.docs.get("doc_a")?.home, null)
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
