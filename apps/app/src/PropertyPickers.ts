@@ -131,7 +131,9 @@ const styles = stylex.create({
 	},
 	/** a fact among the triggers: drawn as one, but nothing opens from it */
 	fact: { cursor: "default", backgroundColor: "transparent" },
-	factWords: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	// a property's words keep to one line, so a long one (a parent's title) ends in an ellipsis
+	// rather than wrapping and crowding the rows under it
+	words: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	empty: { color: color.muted },
 	danger: { color: color.danger },
 	icon: { display: "grid", placeItems: "center" },
@@ -170,7 +172,7 @@ export const PropertyFact = <M>(h: Html.H<M>, fact: Fact, look: "chips" | "rows"
 		})
 		.children(
 			h.span.attrs(sx(styles.empty, styles.icon)).children(FrameIcon(h, fact.icon, 14)),
-			h.span.attrs(sx(styles.factWords)).children(fact.words),
+			h.span.attrs(sx(styles.words)).children(fact.words),
 		)
 
 /** The look of one trigger, for a control that sits among them (a project's day pickers). */
@@ -354,8 +356,12 @@ export const PropertyPickers = <K extends string, M>(
 											.children(FrameIcon(h, row.unset.name, 14))
 									: h.span.attrs(sx(styles.empty)).children("---")
 						: GlyphView(h, option.glyph, 14),
+					// the whole of the words on hover, for when they end in an ellipsis
 					h.span
-						.attrs(sx(option === undefined && several.length === 0 && styles.empty))
+						.attrs({
+							title: row.lead === undefined ? words : `${row.lead}: ${words}`,
+							...sx(styles.words, option === undefined && several.length === 0 && styles.empty),
+						})
 						.children(
 							row.lead !== undefined && h.span.attrs(sx(styles.empty)).children(`${row.lead}: `),
 							words,
