@@ -263,6 +263,44 @@ const GUTTER_GAP = 4
 /** How much room the block menu needs left of the gutter to open there, in pixels. */
 const BLOCK_MENU_ROOM = 240
 
+/** The gap between the selection's lines and the toolbar, in pixels. */
+export const TOOLBAR_GAP = 8
+
+/** A line's top and bottom on the screen. */
+export interface Span {
+	readonly top: number
+	readonly bottom: number
+}
+
+/**
+ * Which side of a selection the selection toolbar goes, so it covers no words a person is about
+ * to read or press. Above, only when the selection starts on the editor's first line and the
+ * editor's own margin above that line holds the toolbar and its gap: nothing is there to cover.
+ * Otherwise below the selection's last line, never over its own lines (an undo that brings back
+ * the line above must be seen, and a double-click there must reach its word). Off the bottom of
+ * the screen, it goes above after all, if it fits there on the screen.
+ */
+export const toolbarSide = (place: {
+	/** the selection's lines, first to last */
+	readonly lines: ReadonlyArray<Span>
+	/** the top of the editor's first line of text */
+	readonly textTop: number
+	/** the top of the editor itself: its margin above the text is between this and `textTop` */
+	readonly editorTop: number
+	readonly height: number
+	/** the bottom of the screen */
+	readonly screenBottom: number
+}): "above" | "below" => {
+	const first = place.lines[0]
+	const last = place.lines.at(-1)
+	if (first === undefined || last === undefined) return "below"
+	const onFirstLine = first.top - place.textTop < (first.bottom - first.top) / 2
+	const above = first.top - TOOLBAR_GAP - place.height
+	if (onFirstLine && above >= Math.max(place.editorTop, 0)) return "above"
+	if (last.bottom + TOOLBAR_GAP + place.height <= place.screenBottom) return "below"
+	return above >= 0 ? "above" : "below"
+}
+
 /**
  * Where the gutter goes beside a block: in the margin left of it, a clear gap off the text, unless
  * that's off the page or under whatever clips it (`clip`, its left edge); then on the block's right
@@ -2099,14 +2137,33 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		// the link form is placed by the words being linked, held while focus is in the form
 		const words = args.linking === true ? (args.held ?? selection) : selection
 		if (toolbar !== null && words !== null) {
-			// a caret in a link gets the link's card below it; a selection gets the toolbar above it, and
-			// the link form below it, where it hides none of the lines above (above, when there is no room)
+			// a caret in a link gets the link's card below it; a selection gets the link form below it, and
+			// the toolbar on the side `toolbarSide` says: below, unless the editor's own margin holds it
+			// a press in the text hid it (see "pointerdown"): it shows again where it is placed, for a
+			// selection or a link's card; a caret that is in no link is about to close it
+			if (!isCollapsed(words) || args.linking === true || linkAt(doc, words.focus) !== undefined) {
+				toolbar.style.removeProperty("visibility")
+			}
 			if (isCollapsed(words)) {
 				const rect = caretRect(words)
 				if (rect !== null) position(toolbar, rect, "below", false)
 			} else {
-				const rect = domRange(words)?.getBoundingClientRect()
-				if (rect !== undefined) position(toolbar, rect, args.linking === true ? "below" : "above", false)
+				const range = domRange(words)
+				const rect = range?.getBoundingClientRect()
+				if (range !== null && range !== undefined && rect !== undefined) {
+					const first = visibleBlocks()[0]
+					const side =
+						args.linking === true
+							? "below"
+							: toolbarSide({
+									lines: Array.from(range.getClientRects()).filter((r) => r.height > 0),
+									textTop: (first === undefined ? root : (containerOf(first.block.id) ?? first.el)).getBoundingClientRect().top,
+									editorTop: root.getBoundingClientRect().top,
+									height: toolbar.offsetHeight,
+									screenBottom: innerHeight,
+								})
+					position(toolbar, rect, side, false)
+				}
 			}
 		}
 		const aside = openPart(args.asideId)
@@ -3264,6 +3321,18 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			}
 		}
 	})
+
+	// A press in the text, outside the selection toolbar, hides the toolbar before the press lands:
+	// a double-click's second press reaches the word under where it was. It shows again once placed.
+	on<PointerEvent>(
+		root,
+		"pointerdown",
+		() => {
+			const toolbar = openPart(args.toolbarId)
+			if (toolbar !== null) toolbar.style.setProperty("visibility", "hidden")
+		},
+		{ capture: true },
+	)
 
 	on<MouseEvent>(root, "mousedown", (event) => {
 		resting = []
