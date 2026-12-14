@@ -6,7 +6,13 @@ import { refusal } from "@kira/board/Refused"
 import { describe, it } from "vitest"
 import { InvitePerson, WithdrawInvite } from "../src/Kira.ts"
 import { CopySettled, CopyText } from "../src/Clipboard.ts"
-import { INVITE_NEXT, Members, SIGN_IN_REFUSED } from "../src/settings/Members.ts"
+import {
+	INVITE_NEXT,
+	JOINED_CAN,
+	Members,
+	MEMBERS_LEDE,
+	SIGN_IN_REFUSED,
+} from "../src/settings/Members.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 
@@ -55,6 +61,23 @@ describe("settings: members", () => {
 				.toHaveCount(1)
 				.expect(Locator.text("2 people", { exact: true }))
 				.toExist()
+		})
+	})
+
+	// SEEN: the page opened with paragraphs of explanation before anything to do
+	it("opens with one short line of what it is for; what joining allows is said by the invite field", () => {
+		scene((s) => {
+			loaded(s)
+				.expect(Locator.text(MEMBERS_LEDE, { exact: true }))
+				.toExist()
+				.expect(Locator.text("Only an invited address", { exact: false }))
+				.toBeAbsent()
+				.expect(
+					Locator.text("Invite people to this workspace and see who is in it.", { exact: true }),
+				)
+				.toExist()
+				.expect(Locator.text(JOINED_CAN, { exact: false }))
+				.toHaveCount(1)
 		})
 	})
 
