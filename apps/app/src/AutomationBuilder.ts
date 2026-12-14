@@ -670,7 +670,8 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 				? [["", "No bot can run it"] as const]
 				: [["", "Pick a bot"] as const]
 			: named === undefined
-				? [[form.bot, `${form.bot} (not a bot of yours)`] as const]
+				? // named in words, never by its id: an id says nothing to a person
+					[[form.bot, "A bot that isn't yours"] as const]
 				: named.runs
 					? []
 					: [[form.bot, `${named.name} (can't run it now)`] as const]
