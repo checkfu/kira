@@ -305,6 +305,10 @@ describe("a design file's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 			// a selected layer can be copied as the HTML it is
 			yield* page.expect(HtmlLocator.role("button", { name: "Copy HTML" })).toExist()
+			// the file's tokens are in reach while a layer is selected: made here, then picked for it
+			yield* page.click(HtmlLocator.role("button", { name: "New color token" }))
+			yield* page.expect(HtmlLocator.label("Token color-1")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Copy HTML" })).toExist()
 			yield* page.change(HtmlLocator.label("Font size"), "32px")
 			yield* page.expect(HtmlLocator.label("Font size")).toHaveValue("32")
 			yield* page.change(HtmlLocator.label("Text"), "Goodbye")
