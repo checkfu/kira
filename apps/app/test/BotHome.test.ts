@@ -143,11 +143,11 @@ describe("one of your bots", () => {
 	it("numbers the chats it used tokens in as the chats they are: all of them, or some of all", () => {
 		assert.strictEqual(usedWords([{ tokens: 900 }]), "Used 900 tokens in 1 chat.")
 		assert.strictEqual(
-			usedWords([{ tokens: 1_000 }, { tokens: 2_000 }]),
+			usedWords([{ tokens: 1000 }, { tokens: 2000 }]),
 			"Used 3K tokens in 2 chats.",
 		)
 		assert.strictEqual(
-			usedWords([{ tokens: 1_000 }, { tokens: 0 }, { tokens: 0 }]),
+			usedWords([{ tokens: 1000 }, { tokens: 0 }, { tokens: 0 }]),
 			"Used 1K tokens, counted in 1 of its 3 chats.",
 		)
 	})
