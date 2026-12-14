@@ -1,3 +1,4 @@
+import { flow, FlowHead, stepIcon, triggerIcon } from "./AutomationFlow.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import * as stylex from "@stylexjs/stylex"
 import { firstRunsAs, runsAsChoices } from "./RunsAs.ts"
@@ -130,16 +131,6 @@ const styles = stylex.create({
 		flexDirection: "column",
 		gap: space.lg,
 	},
-	/** the steps, one group: a card around their rows */
-	steps: {
-		paddingBlock: space.xs,
-		paddingInline: space.md,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		borderRadius: corner.card,
-		backgroundColor: color.panel,
-	},
 	/** what turning it on will do, under the state: a line of its own among the rows or chips */
 	stateNote: {
 		margin: 0,
@@ -175,10 +166,6 @@ const styles = stylex.create({
 		paddingBlock: space.xs,
 	},
 	stepWords: { display: "flex", flexDirection: "column", gap: 2, fontSize: font.sm },
-	// a step as it reads in order: its line, then what it does and what is wrong with it
-	step: { display: "flex", flexDirection: "column", gap: 2, paddingBlockEnd: space.xs },
-	number: { flexShrink: 0, color: color.muted, fontVariantNumeric: "tabular-nums" },
-	via: { flexShrink: 0, color: color.muted, fontStyle: "italic" },
 	/** what a step does, in words, under its line */
 	sentence: { margin: 0, fontSize: font.sm, color: color.muted, overflowWrap: "anywhere" },
 	/** a row's own action, at its end */
@@ -1807,10 +1794,23 @@ export const AutomationPage = Html.component({
 														tone: "warning",
 														text: "Its budget is 0¢, so a run that spends anything is stopped. Give it one in a new draft.",
 													}),
-												// one group, as a card holds it: each step a row of it
-												h.ol
-													.attrs({ "aria-label": "Steps", ...sx(quietList.list, styles.steps) })
-													.children(
+												// SEEN by the owner: the steps were rows in one box, with nothing saying what
+												// starts them. As the kit's flow diagram draws a workflow: what starts it on the
+												// first card, each step a card under it, a line from each to the next
+												h.div.attrs(sx(flow.board)).children(
+													h.div.attrs(sx(flow.card)).children(
+														FlowHead(h, {
+															icon: triggerIcon(latest.definition.trigger.kind),
+															start: true,
+															kind: "Starts",
+															title: h.p
+																.attrs(sx(flow.title))
+																.children(
+																	capitalized(triggerWords(latest.definition.trigger, labelName)),
+																),
+														}),
+													),
+													h.ol.attrs({ "aria-label": "Steps", ...sx(flow.list) }).children(
 														stepsInOrder(latest.definition).map(
 															({ name, step, depth, via }, at) => {
 																// a step never named reads as its kind, once: "Bot", not "Bot" then "bot"
@@ -1826,92 +1826,101 @@ export const AutomationPage = Html.component({
 																	.key(name)
 																	.attrs({
 																		"aria-label": `Step ${at + 1}, ${called}`,
-																		...sx(styles.step, DEPTH[Math.min(depth, DEPTH.length - 1)]),
+																		...sx(flow.joint, DEPTH[Math.min(depth, DEPTH.length - 1)]),
 																	})
 																	.children(
-																		h.div.attrs(sx(quietList.row)).children(
-																			h.span.attrs(sx(styles.number)).children(String(at + 1)),
-																			via !== null &&
-																				h.span
-																					.attrs(sx(styles.via))
-																					.children(inWords(latest.definition, via)),
-																			h.span.attrs(sx(quietList.title)).children(called),
-																			// not said twice. SEEN: a step named "bot", of the kind "bot", read "bot bot"
-																			!bare &&
-																				STEP_WORDS[step.kind].toLowerCase() !==
-																					called.toLowerCase() &&
-																				h.span
-																					.attrs(sx(styles.kind))
-																					.children(STEP_WORDS[step.kind]),
-																			testable &&
-																				STOPS_AFTER.has(step.kind) &&
-																				!asking &&
-																				Button(h, {
-																					size: "sm",
-																					emphasis: "ghost",
-																					style: styles.end,
-																				})
-																					.attrs({
-																						disabled: busy ? "" : undefined,
-																						"aria-label": `Test to ${bare ? `step ${at + 1}` : called}`,
-																						title: TEST_TO_HERE,
-																					})
-																					.on(
-																						"click",
-																						// one with a bot step on its way spends: asked about first
-																						spends
-																							? AutomationPageMessage.AskedTest({
-																									version: latest.number,
-																									step: name,
-																								})
-																							: AutomationPageMessage.ClickedTest({
-																									version: latest.number,
-																									step: name,
-																								}),
-																					)
-																					.children("Test to here"),
-																		),
-																		h.p
-																			.attrs(sx(styles.sentence))
-																			.children(stepSentence(latest.definition, step)),
-																		wrong.map((problem, index) =>
-																			h.p
-																				.key(String(index))
-																				.attrs({ role: "alert", ...sx(styles.problem) })
-																				.children(problem.why),
-																		),
-																		testable &&
-																			asking &&
-																			h.div
-																				.attrs({
-																					role: "group",
-																					"aria-label": `Test to ${called}`,
-																					...sx(styles.test),
-																				})
-																				.children(
-																					h.p
-																						.attrs(sx(styles.note))
-																						.children(testSpends(called, latest.definition.budget)),
-																					h.div.attrs(sx(styles.actions)).children(
-																						Button(h, { size: "sm" })
-																							.attrs({ disabled: busy ? "" : undefined })
+																		h.span.attrs({ "aria-hidden": "true", ...sx(flow.line) }),
+																		h.div
+																			.attrs(sx(flow.card, wrong.length > 0 && flow.cardProblem))
+																			.children(
+																				FlowHead(h, {
+																					icon: stepIcon(step.kind),
+																					// its number and kind, and the way it is reached when off the main path.
+																					// The kind is not said twice. SEEN: a step named "bot" read "bot bot"
+																					kind: [
+																						`Step ${at + 1}`,
+																						bare ||
+																						STEP_WORDS[step.kind].toLowerCase() ===
+																							called.toLowerCase()
+																							? null
+																							: capitalized(STEP_WORDS[step.kind]),
+																						via === null ? null : inWords(latest.definition, via),
+																					].filter((part) => part !== null),
+																					title: h.p.attrs(sx(flow.title)).children(called),
+																					end:
+																						testable &&
+																						STOPS_AFTER.has(step.kind) &&
+																						!asking &&
+																						Button(h, {
+																							size: "sm",
+																							emphasis: "ghost",
+																							style: styles.end,
+																						})
+																							.attrs({
+																								disabled: busy ? "" : undefined,
+																								"aria-label": `Test to ${bare ? `step ${at + 1}` : called}`,
+																								title: TEST_TO_HERE,
+																							})
 																							.on(
 																								"click",
-																								AutomationPageMessage.ClickedTest({
-																									version: latest.number,
-																									step: name,
-																								}),
+																								// one with a bot step on its way spends: asked about first
+																								spends
+																									? AutomationPageMessage.AskedTest({
+																											version: latest.number,
+																											step: name,
+																										})
+																									: AutomationPageMessage.ClickedTest({
+																											version: latest.number,
+																											step: name,
+																										}),
 																							)
-																							.children("Run the test"),
-																						Button(h, { size: "sm", emphasis: "ghost" })
-																							.on("click", AutomationPageMessage.CanceledTest())
-																							.children("Cancel"),
-																					),
+																							.children("Test to here"),
+																				}),
+																				h.p
+																					.attrs(sx(flow.sentence))
+																					.children(stepSentence(latest.definition, step)),
+																				wrong.map((problem, index) =>
+																					h.p
+																						.key(String(index))
+																						.attrs({ role: "alert", ...sx(styles.problem) })
+																						.children(problem.why),
 																				),
+																				testable &&
+																					asking &&
+																					h.div
+																						.attrs({
+																							role: "group",
+																							"aria-label": `Test to ${called}`,
+																							...sx(styles.test),
+																						})
+																						.children(
+																							h.p
+																								.attrs(sx(styles.note))
+																								.children(
+																									testSpends(called, latest.definition.budget),
+																								),
+																							h.div.attrs(sx(styles.actions)).children(
+																								Button(h, { size: "sm" })
+																									.attrs({ disabled: busy ? "" : undefined })
+																									.on(
+																										"click",
+																										AutomationPageMessage.ClickedTest({
+																											version: latest.number,
+																											step: name,
+																										}),
+																									)
+																									.children("Run the test"),
+																								Button(h, { size: "sm", emphasis: "ghost" })
+																									.on("click", AutomationPageMessage.CanceledTest())
+																									.children("Cancel"),
+																							),
+																						),
+																			),
 																	)
 															},
 														),
 													),
+												),
 											),
 										// another way to write the next version, after the one there is
 										writes &&
