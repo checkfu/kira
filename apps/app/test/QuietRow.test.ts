@@ -11,6 +11,7 @@ import { IssueCodeSessions } from "../src/IssueCodeSessions.ts"
 import { QuietAction } from "../src/QuietRow.ts"
 import { color } from "../src/ui/uicontext/components/tokens.stylex.ts"
 import { sx } from "../src/ui/uicontext/components/Sx.ts"
+import { withOutside } from "./outside.ts"
 import { StageMessage, world } from "./world.ts"
 
 // SEEN: under an issue's description the row of small controls was as bright as the words above
@@ -61,7 +62,10 @@ const Row = Html.component({
 })
 
 /** Whether a node carries every class of a look. */
-const carries = (node: { readonly attrs?: Readonly<Record<string, unknown>> }, look: string) => {
+const carries = (
+	node: { readonly attrs?: Readonly<Record<string, string | undefined>> | undefined },
+	look: string,
+) => {
 	const has = new Set(String(node.attrs?.["class"] ?? "").split(/\s+/u))
 	return look.split(/\s+/u).every((one) => has.has(one))
 }
@@ -96,6 +100,6 @@ describe("the row of small controls under a description", () => {
 			// SEEN: the attach-a-file and add-a-link icons stayed bright beside the dim ones
 			yield* page.expect(classesOf("button", "Add link")).toHaveCount(1)
 			yield* page.expect(pickerOf("Add files")).toHaveCount(1)
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })
