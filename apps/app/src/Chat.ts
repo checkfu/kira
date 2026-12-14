@@ -164,6 +164,28 @@ export const channelLabel = (
 ): string => (channel.direct ? directName(channel.members, me, people) : channelName(channel.title))
 
 /**
+ * What a channel's first page says while nobody has written in it: what this is, what it is for
+ * when it says, and who reads it.
+ */
+export const openingOf = (
+	channel: Pick<Channel, "title" | "direct" | "members" | "description">,
+	me: string | null,
+	people: ReadonlyArray<Person>,
+): { readonly title: string; readonly hint: string } =>
+	channel.direct
+		? {
+				title: `This is the start of your conversation with ${directName(channel.members, me, people)}`,
+				hint: "Only the people in it read it.",
+			}
+		: {
+				title: `This is the start of ${channelName(channel.title)}`,
+				hint:
+					channel.description.trim() === ""
+						? "Everyone in this workspace, people and bots, can read it. Details is where to say what it is for."
+						: `${channel.description.trim()} Everyone in this workspace, people and bots, can read it.`,
+			}
+
+/**
  * A channel's title, by its id and stored title, where a screen shows it bare: a direct
  * conversation's others by name, found among the channels the reader has; any other, its title.
  */

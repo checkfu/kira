@@ -14,6 +14,7 @@ import {
 	MuteChannel,
 	SeeReplies,
 	SeeThread,
+	openingOf,
 } from "./Chat.ts"
 import {
 	BotNames,
@@ -607,6 +608,7 @@ export const ChatPage = Html.component({
 								archived: channel.archived,
 								repliesOnly: channel.bridged !== null,
 								...(channel.direct ? { to: directName(channel.members, me, people) } : {}),
+								opening: openingOf(channel, me, people),
 								// the board's mark until this visit keeps its own
 								since: model.since?.channel === channel.id ? model.since.at : channel.seenAt,
 								// only where the address holds it: elsewhere the panel keeps it
