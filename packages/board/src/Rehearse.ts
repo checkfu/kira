@@ -273,6 +273,11 @@ const readsOf = (
 			(id) => `docs ${id}`,
 			(id) => api.DocEdits({ id }, who),
 		),
+		DocMentionedIn: each(
+			held.docs,
+			(id) => `docs ${id}`,
+			(id) => api.DocMentionedIn({ id }, who),
+		),
 		DocSuggestions: each(
 			held.docs,
 			(id) => `docs ${id}`,

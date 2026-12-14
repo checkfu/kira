@@ -21,6 +21,7 @@ import {
 	settledAs,
 	UndoChange,
 } from "../Kira.ts"
+import { DocMentionedIn } from "../MentionedIn.ts"
 import { NONE, PropertyPickers } from "../PropertyPickers.ts"
 import type { PickerRow } from "../PropertyPickers.ts"
 import { record } from "../RecordPage.ts"
@@ -666,6 +667,8 @@ export const Details = Html.component({
 							)
 					}),
 				),
+			// where the doc is linked from: not there while nothing links to it
+			DocMentionedIn(h, { key: `mentioned:${props.id}`, props: { id: props.id } }),
 		]
 		// one edit, block by block: against the text before it, or its version against the text now
 		const compare = model.compare

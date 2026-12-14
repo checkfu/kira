@@ -517,6 +517,24 @@ export class DocVersionGet extends Rpc.make("DocVersionGet", {
 	error: Refused,
 }) {}
 
+/** Where a doc is linked from: what a doc's page lists under "Mentioned in". */
+export const DocMentions = Schema.Struct({
+	/** the issues whose description links to it, archived ones left out */
+	issues: Schema.Array(IssueRef),
+	/** the docs whose text links to it, those put away left out */
+	docs: Schema.Array(DocListed),
+	/** the newest messages that link to it, of those the reader may read */
+	messages: Schema.Array(MessageFound),
+})
+export type DocMentions = typeof DocMentions.Type
+
+/** Where a doc is linked from, asked by its page on its own: the doc does not wait for it. */
+export class DocMentionedIn extends Rpc.make("DocMentionedIn", {
+	payload: { id: Id },
+	success: DocMentions,
+	error: Refused,
+}) {}
+
 /** The latest edits of a doc's text, newest first: who, what each added and removed, and what undid it. */
 export class DocEdits extends Rpc.make("DocEdits", {
 	payload: { id: Id },
@@ -1933,6 +1951,7 @@ export const Api = RpcGroup.make(
 	DocGet,
 	DocVersionGet,
 	DocEdits,
+	DocMentionedIn,
 	DocCreate,
 	DocEdit,
 	DocSave,
