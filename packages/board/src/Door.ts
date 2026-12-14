@@ -2,7 +2,7 @@ import { admitCommand } from "./Gate.ts"
 import { STEP_HELD } from "./Automations.ts"
 import { Result, Schema } from "effect"
 import { botsIn } from "./BotMentions.ts"
-import { shownOf } from "./Approvals.ts"
+import { MANY_HELD, shownOf } from "./Approvals.ts"
 import type { Approval, Asked } from "./Approvals.ts"
 import type { Board } from "./Board.ts"
 import type { BotTask } from "./BotTasks.ts"
@@ -55,7 +55,6 @@ const again = (where: WhereItIs): Done =>
 		: { done: "This key ran before, so nothing new ran. This is how it is now.", ...where }
 
 /** What a held batch is called on its card. */
-const MANY_HELD = "act_many"
 /** One command of a batch, as it is sent and as it is held. */
 interface OneOfMany {
 	readonly command: Command

@@ -1,3 +1,4 @@
+import { STEP_HELD } from "./Approvals.ts"
 import { readable } from "./Channels.ts"
 import type { CannotRun } from "./Bots.ts"
 import { OutwardPolicy, startingPolicy } from "./Outward.ts"
@@ -808,7 +809,7 @@ export const RETRY = "retry:"
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
 
 /** What an approval holds when a run's step waits for it: the yes or no goes to the run. */
-export const STEP_HELD = "automation_step"
+export { STEP_HELD }
 
 /** How long an address just replaced still works, so a sender being changed drops nothing. */
 export const HOOK_OVERLAP = 10 * 60 * 1000

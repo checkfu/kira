@@ -26,6 +26,11 @@ export const ApprovalProps = /* @__PURE__ */ Schema.Struct({
 	actor: Actor,
 	/** the tool it would call, shown small under the title: "issues.update" */
 	tool: Schema.optional(Schema.String),
+	/**
+	 * the request word for word, as the system holds it, behind a quiet Details under the facts:
+	 * for whoever wants to check it, without it being what the card says
+	 */
+	details: Schema.optional(Schema.String),
 	/** the answers to offer, such as Allow once and Deny; one may be primary */
 	choices: Schema.Array(ApprovalChoice),
 	/** "answer" when this person may answer; without it, `whoMayAnswer` says who can */

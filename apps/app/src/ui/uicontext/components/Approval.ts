@@ -121,6 +121,19 @@ const styles = stylex.create({
 		overscrollBehavior: "contain",
 	},
 	long: { whiteSpace: "pre-wrap" },
+	// the request word for word, closed until asked for: quiet, in line with the facts
+	details: {
+		paddingBlockEnd: space.lg,
+		paddingInlineEnd: space.xl,
+		paddingInlineStart: { default: `calc(${space.xl} + 32px + ${space.lg})`, [narrow]: space.xl },
+	},
+	detailsSummary: {
+		width: "fit-content",
+		fontSize: font.sm,
+		color: { default: color.faint, ":hover": color.muted },
+		cursor: "pointer",
+		marginBlockEnd: space.sm,
+	},
 	// what to watch for, between the title and the action's details
 	warnings: {
 		display: "flex",
@@ -292,6 +305,13 @@ export const Approval = /* @__PURE__ */ Html.component(ApprovalLogic).make({
 								),
 						]),
 					),
+				h.props.details !== undefined &&
+					h.details
+						.attrs(sx(styles.details))
+						.children(
+							h.summary.attrs(sx(styles.detailsSummary)).children(t(h, "approval.details")),
+							h.pre.attrs({ dir: "auto", ...sx(styles.code) }).children(h.props.details),
+						),
 				h.div.attrs({ role: "status", ...sx(styles.footer) }).children(
 					pending && expires !== undefined && h.span.attrs(sx(styles.note)).children(expires),
 					pending && !canAnswer && h.span.attrs(sx(styles.note)).children(whoMayAnswer ?? t(h, "approval.someoneElseAnswersThis")),
