@@ -178,7 +178,8 @@ export type CodeStanding = typeof CodeStanding.Type
 /**
  * Why a session ended, said once when it does and never again: it finished its work, failed
  * (its run went away on the host), was stopped by its owner, ran out of budget, ran out of
- * time, or was refused.
+ * time, was refused, or (`unanswered`) came to rest on its person's yes, none came, and it
+ * ended while it waited.
  */
 export const EndedWhy = Schema.Literals([
 	"finished",
@@ -187,8 +188,18 @@ export const EndedWhy = Schema.Literals([
 	"at_budget",
 	"timed_out",
 	"refused",
+	"unanswered",
 ])
 export type EndedWhy = typeof EndedWhy.Type
+
+/**
+ * Why a session ended, as it is read: a reason added since the reader's version reads as null,
+ * as one that ended before Kira kept why does ("Ended", and told as finished), so a new reason
+ * never leaves a page unable to read the session, or the list it is in.
+ */
+const EndedWhyRead = Schema.NullOr(EndedWhy).pipe(
+	Schema.catchDecoding(() => Effect.succeedSome(null)),
+)
 
 /**
  * Why a session did not start, as it is read: a reason added since the reader's version reads
@@ -483,7 +494,7 @@ export const CodeSession = Schema.Struct({
 	/** Whether its person has looked over what it did, once it ended (ReviewedOnlyOnceEnded). */
 	reviewed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/** Why it ended, once it has; null before, and for one that ended before Kira kept why. */
-	endedWhy: Schema.NullOr(EndedWhy).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	endedWhy: EndedWhyRead.pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** Where on its machine it works, once the machine has said; null on the host, and before. */
 	place: Schema.NullOr(SessionPlace).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** What it stops to ask its person before; "never" from before it could ask. */

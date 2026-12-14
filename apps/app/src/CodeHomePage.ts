@@ -431,7 +431,8 @@ export const CodeAfter = Html.component({
 					path: codeSessionHref(session.id),
 					// one that finished, or that its person ended, is carried on with what comes next,
 					// which only its person knows; any other end (it failed, ran out of time or budget,
-					// was refused, never started) left the work undone, so it is asked again
+					// was refused, stopped waiting for a yes, never started) left the work undone, so
+					// it is asked again
 					asked:
 						session.endedWhy === "finished" || session.endedWhy === "stopped"
 							? ""

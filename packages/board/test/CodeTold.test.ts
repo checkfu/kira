@@ -137,6 +137,8 @@ describe("when a session's person is told of it", () => {
 				standOf({ _tag: "Ended", run: "r" }, "at_budget"),
 				// ended before why was kept
 				standOf({ _tag: "Ended", run: "r" }, null),
+				// ended waiting on a yes that never came: over at rest, told as one that finished
+				standOf({ _tag: "Ended", run: "r" }, "unanswered"),
 				standOf({ _tag: "Terminal", terminal: "t1", standing: null }, null),
 				standOf({ _tag: "Terminal", terminal: "t1", standing: "waiting" }, null),
 				standOf({ _tag: "Closed", terminal: "t1" }, null),
@@ -149,6 +151,7 @@ describe("when a session's person is told of it", () => {
 				"waiting",
 				"idle",
 				"at_budget",
+				"finished",
 				"finished",
 				"opened",
 				"waiting",
@@ -203,6 +206,20 @@ describe("a session tells its person", () => {
 		made.code.stood("h1", "idle", 200)
 		made.code.finished("h1", 4000, "finished")
 		assert.deepStrictEqual(toldTo(made), [["h1", TOLD_WORDS.ready, 1, "unread"]])
+	})
+
+	it("of one that ended waiting on a yes that never came, as it is of one that finished", () => {
+		const endedAs = (why: "finished" | "unanswered") => {
+			const made = hosted()
+			made.code.stood("h1", "working", 100)
+			made.code.stood("h1", "waiting", 200)
+			made.code.stood("h1", "idle", 300)
+			made.code.finished("h1", 4000, why)
+			return made
+		}
+		const unanswered = endedAs("unanswered")
+		assert.strictEqual(unanswered.code.get("h1")?.endedWhy, "unanswered")
+		assert.deepStrictEqual(toldTo(unanswered), toldTo(endedAs("finished")))
 	})
 
 	it("each time it rests anew: one notice, the newest words, and how many", () => {

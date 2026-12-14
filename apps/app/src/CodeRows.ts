@@ -14,28 +14,23 @@ import type { WorkspaceRow, WorkspaceStatus } from "./ui/uicontext/components/Wo
 export const DISPLAY = { ...defaultWorkspaceDisplay, facts: ["activity", "branch", "age"] as const }
 
 /**
- * How a session ended, as a reader is told: why the server kept, or `unanswered` where what it
- * did is read (its page) and its last turn rested on its person's yes, none came, and the session
- * ended while it waited. The server keeps such a session as finished, since it ended at rest.
- */
-export type EndedSeen = EndedWhy | "unanswered"
-
-/**
- * How a session ended, from why the server kept and its last turn, where that is read: one kept
- * as finished (or before Kira kept why) whose last turn waited on a yes that never came did not
- * finish anything. It stopped waiting for that yes. Any other why is said as kept.
+ * How a session ended, as every place says it (its row, its page's header and foot): why the
+ * server kept, which says `unanswered` for one that ended waiting on its person's yes. One that
+ * ended before the server kept that, kept as finished (or before Kira kept why), is read from its
+ * last turn where that is read (its page): one whose last turn waited on a yes that never came
+ * did not finish anything. It stopped waiting for that yes.
  */
 export const endedAs = (
 	why: EndedWhy | null,
 	last: Pick<Turn, "state"> | undefined,
-): EndedSeen | null =>
+): EndedWhy | null =>
 	last?.state === "unanswered" && (why === "finished" || why === null) ? "unanswered" : why
 
 /** How a session ended, in a word or two, as its row says it; "Ended" when it ended before Kira kept why. */
-export const endedWord = (why: EndedSeen | null): string => SHOWN[endedStanding(why)].word
+export const endedWord = (why: EndedWhy | null): string => SHOWN[endedStanding(why)].word
 
 /** How a session ended, as its page says it under what it did. */
-export const endedSentence = (why: EndedSeen | null): string => {
+export const endedSentence = (why: EndedWhy | null): string => {
 	switch (why) {
 		case "finished": {
 			return "This session finished."
@@ -142,8 +137,7 @@ export const SHOWN: Shown = {
 }
 
 /** What a list needs of a session to say how it stands: why it ended, as `endedAs` says it. */
-export type Stands = Pick<CodeSessionListed, "life"> & {
-	readonly endedWhy: EndedSeen | null
+export type Stands = Pick<CodeSessionListed, "life" | "endedWhy"> & {
 	readonly waitsForSlot?: boolean
 }
 
@@ -162,7 +156,7 @@ const pullStanding = (pull: OpenPull): Standing =>
 				: "checks_failed"
 
 /** How a run on the host ended; "ended" for one that ended before Kira kept why. */
-const endedStanding = (why: EndedSeen | null): Standing => why ?? "ended"
+const endedStanding = (why: EndedWhy | null): Standing => why ?? "ended"
 
 /** How an agent that is going stands for the reader: its own waits on them and rests for them. */
 const going = (standing: CodeStanding | null, theirs: boolean, unsaid: Standing): Standing => {
@@ -312,7 +306,7 @@ export const rowOf = (
  * How a session stands in a word or two, beside its name in a chip or a byline: the list's own
  * words, lowercase. Said of the session whoever reads it: one that waits, waits on its person.
  */
-export const lifeWords = (life: CodeLife, why: EndedSeen | null = null): string =>
+export const lifeWords = (life: CodeLife, why: EndedWhy | null = null): string =>
 	wordsOf(standingOf({ life, endedWhy: why }, true))
 
 /** A standing's words as running text says them: the list's, lowercase. */
