@@ -2,7 +2,7 @@ import type { CanvasEdited } from "@kira/board/Designs"
 import { Effect, Queue, Schema, Stream } from "effect"
 import { Mount, UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
-import type { Html } from "effect/ui/html"
+import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { text } from "../text.stylex.ts"
 import { CarryFonts } from "./Fonts.ts"
@@ -30,6 +30,12 @@ import type { Guide } from "./Snap.ts"
 // browser: what the canvas shows is the HTML and CSS itself, not a picture of it.
 
 export type Layer = CanvasEdited["layers"][number]
+
+/**
+ * The canvas, for the page to give the caret back to: it hears its keys (Enter, Backspace, the
+ * arrows) only while it has it, and a sheet over it that ends takes the caret with it.
+ */
+export const CanvasRef = Html.ref("DesignStage.Canvas", "div")
 
 /** Where the camera starts: the first frame a little in from the corner. */
 export const FIRST_VIEW: Camera = { x: -64, y: -56, zoom: 1 }
@@ -1659,6 +1665,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		}
 	}
 	return h.div
+		.ref(CanvasRef)
 		.attrs({
 			role: "application",
 			"aria-label": "Canvas",

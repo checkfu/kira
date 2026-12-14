@@ -44,7 +44,7 @@ import { layerReact } from "@kira/board/CanvasReact"
 import { CopyText } from "../Clipboard.ts"
 import { CopyHtml } from "./CopyHtml.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
-import { Html, HtmlSubscription } from "effect/ui/html"
+import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
@@ -137,7 +137,17 @@ import type { Alignment, Spread } from "./Align.ts"
 import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
 import { along, framed, TURN_REACH, turned, turnOf } from "./Turn.ts"
-import { arranged, Box, FIRST_VIEW, GuideLine, Lie, pinched, scrolled, Stage } from "./Stage.ts"
+import {
+	arranged,
+	Box,
+	CanvasRef,
+	FIRST_VIEW,
+	GuideLine,
+	Lie,
+	pinched,
+	scrolled,
+	Stage,
+} from "./Stage.ts"
 import { sidesOf, withUnit } from "./Units.ts"
 import type { Layer } from "./Stage.ts"
 import {
@@ -160,6 +170,12 @@ import {
 	widened,
 	stays,
 } from "./Layers.ts"
+
+/**
+ * A sheet over the canvas ended (the pen's, a path's points): the caret it had goes back to the
+ * canvas, whose keys (Enter, Backspace, the arrows) are heard only while it has it.
+ */
+const backToCanvas = () => HtmlCommand.focus(CanvasRef, () => Component.noop)
 
 /** The most letters held for a text while it waits to be made. */
 const HELD_MOST = 300
@@ -1379,7 +1395,7 @@ const DesignPageMade = Html.component({
 				const layer = layers.find((each) => each.id === editing?.layer)
 				return editing === null || layer === undefined ? $.model : writePoints(editing, layer)
 			},
-			PointsDone: () => $.evolve({ mode: pointsClosed }),
+			PointsDone: () => $.evolve({ mode: pointsClosed }).run(backToCanvas()),
 			OpenedText: ({ layer }) =>
 				readFile($.queries)?.archived === true || !typable(layer)
 					? $.evolve({ selected: ownerOf(layer) })
@@ -1853,7 +1869,7 @@ const DesignPageMade = Html.component({
 						(first.y - camera.y) * camera.zoom - y,
 					) <= CLOSE_REACH
 				) {
-					return endPen(true)
+					return endPen(true).run(backToCanvas())
 				}
 				// a path begun where no frame was keeps to a frame of its own
 				const into =
@@ -1914,9 +1930,9 @@ const DesignPageMade = Html.component({
 				}
 				// Enter keeps what is drawn; Escape too, and puts the pen away when nothing is
 				return pen.points.length > 1
-					? endPen(false)
+					? endPen(false).run(backToCanvas())
 					: key === "Escape"
-						? $.evolve({ mode: penAway })
+						? $.evolve({ mode: penAway }).run(backToCanvas())
 						: $.model
 			},
 			// given up: the layer is drawn where the board has it, and the others are told so
