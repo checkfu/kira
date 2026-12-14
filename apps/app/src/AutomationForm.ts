@@ -365,17 +365,28 @@ export const definitionOf = (form: Form): { definition: Definition } | Unwritten
 			}
 }
 
+/** What a new step of each kind is named: a person reads "Bot", never "Agent". */
+const NAMED = {
+	agent: "bot",
+	tool: "tool",
+	web: "web",
+	code: "code",
+	wait: "wait",
+	end: "end",
+} as const satisfies Record<FormKind, string>
+
 /** A name for a new step of a kind that no step has yet: "web", then "web_2". */
 export const freshId = (steps: ReadonlyArray<FormStep>, kind: FormKind): string => {
+	const named = NAMED[kind]
 	const taken = new Set(steps.map((step) => step.id))
-	if (!taken.has(kind)) {
-		return kind
+	if (!taken.has(named)) {
+		return named
 	}
 	let n = 2
-	while (taken.has(`${kind}_${n}`)) {
+	while (taken.has(`${named}_${n}`)) {
 		n += 1
 	}
-	return `${kind}_${n}`
+	return `${named}_${n}`
 }
 
 /** What filling in a step's field from the run looks like: the step before's output, the trigger's body. */
@@ -642,7 +653,7 @@ export const idFrom = (name: string, others: ReadonlyArray<FormStep>, kind: Form
 		.replaceAll(/[^a-z0-9]+/gu, "_")
 		.replace(/^[^a-z]+/u, "")
 		.slice(0, 36)
-	const id = written === "" ? kind : written
+	const id = written === "" ? NAMED[kind] : written
 	const taken = new Set(others.map((each) => each.id))
 	if (!taken.has(id)) {
 		return id

@@ -229,9 +229,10 @@ describe("filling in the form", () => {
 				method: "POST",
 				url: "https://hooks.example.com/x",
 				body: "{{nodes.work.output}}",
-				next: "agent",
+				next: "bot",
 			},
-			agent: { kind: "agent", prompt: "Say it went.", next: null },
+			// a new bot step is named Bot, as a person reads it
+			bot: { kind: "agent", prompt: "Say it went.", next: null },
 		})
 	})
 
@@ -338,7 +339,7 @@ describe("filling in the form", () => {
 		)
 		assert.deepStrictEqual(
 			usersOf(form, "work").map((step) => step.id),
-			["agent", "web"],
+			["bot", "web"],
 		)
 		const renamed = after(form, { _tag: "RenameStep", index: 0, name: "Draft reply" })
 		assert.strictEqual(renamed.steps[0]?.id, "draft_reply")
@@ -352,11 +353,11 @@ describe("filling in the form", () => {
 		)
 		assert.strictEqual(
 			after(renamed, { _tag: "RenameStep", index: 0, name: "  9!" }).steps[0]?.id,
-			"agent_2",
+			"bot_2",
 		)
 		assert.deepStrictEqual(Object.keys(definitionFrom(renamed).steps), [
 			"draft_reply",
-			"agent",
+			"bot",
 			"web",
 		])
 	})
