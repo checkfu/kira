@@ -168,6 +168,10 @@ const notStarted = (first: Send, error: string | null): Send =>
 		? sendEnded(first.request, error ?? "The chat couldn't be started. Try again.")
 		: first
 
+/** What removing a bot does, asked before it is done. */
+const REMOVE_MEANS =
+	"It is disconnected and can't act in Kira again. Its chats go with it and can't be read again. What it changed stays, and can still be put back from history."
+
 /** A chat's start, as the page hears of it. */
 const started = Command.match({
 	onSuccess: (chat: BotChat) => BotMessage.Started({ id: chat.id, error: null }),
@@ -604,8 +608,8 @@ export const BotHome = Html.component({
 					key: "remove-bot",
 					open: model.mode._tag === "ConfirmingRemove",
 					title: `Remove ${bot.name}?`,
-					description:
-						"It is disconnected and can't act in Kira again. Its chats stay for you to read, and what it changed can still be put back from history.",
+					// its chats are not readable once it is gone: said, so nothing is lost by surprise
+					description: REMOVE_MEANS,
 					confirmLabel: "Remove",
 					onCancel: BotMessage.CanceledRemove(),
 					onConfirm: BotMessage.ConfirmedRemove(),

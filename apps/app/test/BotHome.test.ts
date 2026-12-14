@@ -431,6 +431,10 @@ describe("what the page is doing with its bot", () => {
 				.click(button("Remove"))
 				.expect(question)
 				.toHaveText(/disconnected and can't act in Kira again/u)
+				// its chats can't be read once it is gone (the board gives a chat only of a bot
+				// that is there): the question says so, and promises nothing it can't keep
+				.expect(question)
+				.toHaveText(/Its chats go with it and can't be read again/u)
 				.click(button("Cancel"))
 				.expectNone()
 				.expect(question)
