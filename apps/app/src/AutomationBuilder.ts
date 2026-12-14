@@ -13,7 +13,9 @@ import {
 	stepsBefore,
 	usersOf,
 } from "./AutomationForm.ts"
-import { cronWords } from "./ScheduleWords.ts"
+import type { NamedStep } from "./AutomationSteps.ts"
+import { pathsIn, pathWords } from "./AutomationSteps.ts"
+import { cronWords, listed } from "./ScheduleWords.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -88,6 +90,27 @@ const styles = stylex.create({
 		fontSize: font.sm,
 	},
 	conditions: { margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: space.xs },
+	/**
+	 * Each run's fields: as many to a line as fit the column at 12rem each, sharing it, one under
+	 * another on a phone. SEEN: in a wrapping row the third pushed past the card's edge at desktop
+	 * width, its label as long as a line.
+	 */
+	runs: {
+		display: "grid",
+		gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 12rem), 1fr))",
+		alignItems: "end",
+		gap: space.sm,
+	},
+	/** a field in a grid's column: never wider than it */
+	cell: { minInlineSize: 0 },
+	/** the cron line, behind its own disclosure: the schedule is said in words above it */
+	advanced: { display: "flex", flexDirection: "column", gap: space.sm },
+	advancedSummary: {
+		inlineSize: "fit-content",
+		fontSize: font.sm,
+		color: { default: color.muted, ":hover": color.fg },
+		cursor: "pointer",
+	},
 	condition: { listStyle: "none", display: "flex", flexWrap: "wrap", gap: space.sm },
 })
 
@@ -291,23 +314,34 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 						),
 				),
 				h.label.attrs(sx(kit.label, styles.grow)).children(
-					"As a cron line",
-					Input(h)
-						.attrs({ spellcheck: "false" })
-						.value(trigger.cron)
-						.on("input", ({ value }) => set("cron", value)),
-				),
-				h.label.attrs(sx(kit.label, styles.grow)).children(
 					"Time zone",
 					Input(h)
 						.attrs({ spellcheck: "false" })
 						.value(trigger.timezone)
 						.on("input", ({ value }) => set("timezone", value)),
 				),
-				h.p
-					.attrs(sx(styles.note))
-					.children(`Runs ${cronWords(trigger.cron)}, by the clock in ${trigger.timezone}.`),
 			),
+		trigger.kind === "schedule" &&
+			h.p
+				.attrs(sx(styles.note))
+				.children(`Runs ${cronWords(trigger.cron)}, by the clock in ${trigger.timezone}.`),
+		// the plain schedule above says it; the cron line is for one the list doesn't name, open then
+		trigger.kind === "schedule" &&
+			h.details
+				.attrs({
+					open: OFTEN.some(([cron]) => cron === trigger.cron.trim()) ? undefined : "",
+					...sx(styles.advanced),
+				})
+				.children(
+					h.summary.attrs(sx(styles.advancedSummary)).children("Write it as a cron line"),
+					h.label.attrs(sx(kit.label)).children(
+						"As a cron line",
+						Input(h)
+							.attrs({ spellcheck: "false" })
+							.value(trigger.cron)
+							.on("input", ({ value }) => set("cron", value)),
+					),
+				),
 		trigger.kind === "event" &&
 			trigger.conditions.length > 0 &&
 			h.p.attrs(sx(styles.note)).children("Only if, after the change:"),
@@ -394,6 +428,15 @@ const iconButton = <M>(
 
 type TextField = "prompt" | "url" | "body" | "script" | "result"
 
+/** A draft's step as words read it: by where it is on the path, and whether its bot writes. */
+const drafted = (form: Form, id: string): NamedStep | undefined => {
+	const at = form.steps.findIndex((step) => step.id === id)
+	const step = form.steps[at]
+	return step === undefined
+		? undefined
+		: { called: `step ${at + 1}, ${nameWords(id)}`, writes: step.kind === "agent" }
+}
+
 /** A step's text, with what it can take from the run put at its end: what a step before gave, or a field of what started it. */
 const stepText = <M>(
 	h: Html.H<M>,
@@ -411,20 +454,31 @@ const stepText = <M>(
 	const name = nameWords(step.id)
 	const one = started.length === 1 ? started[0] : undefined
 	const just = before.length === 1 ? before[0] : undefined
+	const id = `step-${step.id}-${field}`
+	// what it fills in when it runs, read in words under it: the field keeps the {{…}} as written
+	const reads = pathsIn(step[field]).map((path) =>
+		pathWords(path, (named) => drafted(options_.form, named)),
+	)
+	const described = reads.length === 0 ? undefined : `${id}-reads`
 	return h.div.attrs(sx(kit.label)).children(
-		h.label.attrs({ for: `step-${step.id}-${field}` }).children(label),
+		h.label.attrs({ for: id }).children(label),
 		shape === "line"
 			? Input(h)
-					.attrs({ id: `step-${step.id}-${field}`, spellcheck: "false" })
+					.attrs({ id, spellcheck: "false", "aria-describedby": described })
 					.value(step[field])
 					.on("input", ({ value }) => set(value))
 			: Textarea(h, { style: shape === "code" ? styles.code : styles.prose })
 					.attrs({
-						id: `step-${step.id}-${field}`,
+						id,
 						spellcheck: shape === "prose" ? "true" : "false",
+						"aria-describedby": described,
 					})
 					.value(step[field])
 					.on("input", ({ value }) => set(value)),
+		described !== undefined &&
+			h.p
+				.attrs({ id: described, ...sx(styles.note) })
+				.children(`Uses ${listed([...new Set(reads)])}.`),
 		shape !== "code" &&
 			(before.length > 0 || started.length > 0) &&
 			h.div.attrs(sx(styles.row)).children(
@@ -680,10 +734,10 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 	const both = group("bot").length > 0 && group("app").length > 0
 	return h.fieldset.attrs(sx(styles.part)).children(
 		h.legend.attrs(sx(styles.legend)).children("Each run"),
-		h.div.attrs(sx(styles.row)).children(
-			h.label.attrs(sx(kit.label, styles.grow)).children(
+		h.div.attrs(sx(styles.runs)).children(
+			h.label.attrs(sx(kit.label, styles.cell)).children(
 				"Runs as",
-				Select(h, { style: styles.fit })
+				Select(h)
 					.on("change", ({ value }) => set("bot", value))
 					.children(
 						options(h, held, form.bot),
@@ -701,14 +755,14 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 							: options(h, [...group("bot"), ...group("app")], form.bot),
 					),
 			),
-			h.label.attrs(sx(kit.label, styles.grow)).children(
+			h.label.attrs(sx(kit.label, styles.cell)).children(
 				"Spends at most, in dollars",
 				Input(h)
 					.attrs({ inputmode: "decimal" })
 					.value(form.budget)
 					.on("input", ({ value }) => set("budget", value)),
 			),
-			h.label.attrs(sx(kit.label, styles.grow)).children(
+			h.label.attrs(sx(kit.label, styles.cell)).children(
 				"Off after this many failed runs in a row",
 				Input(h)
 					.attrs({ placeholder: "3", inputmode: "numeric" })
