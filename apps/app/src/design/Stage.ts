@@ -189,6 +189,8 @@ export const stageMessages = {
 	OpenedText: { layer: Schema.String },
 	/** typing in place ended: the words as they were left, or null when it was given up */
 	ClosedText: { layer: Schema.String, content: Schema.NullOr(Schema.String) },
+	/** a text typed in place holds these words now: kept once the typing pauses */
+	TypedText: { layer: Schema.String, content: Schema.String },
 	...penMessages,
 	...pointMessages,
 	/** a drawing double-clicked: its points to be moved */
@@ -1211,8 +1213,10 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 
 /**
  * Typing a text's words in place: the element takes the caret with its words selected, and
- * says what it holds when the caret leaves. Escape gives the typing up; Enter with the
- * command key ends it. Its keys stay its own: the canvas does not hear them.
+ * says what it holds as each key changes it, and again when the caret leaves. A page left with
+ * the caret still in it says nothing more: the page keeps the words said once typing pauses.
+ * Escape gives the typing up; Enter with the command key ends it. Its keys stay its own: the
+ * canvas does not hear them.
  */
 export const TypeWords = Mount.makeStream(
 	"DesignStage.TypeWords",
@@ -1248,8 +1252,10 @@ export const TypeWords = Mount.makeStream(
 						}
 					}
 					const onBlur = () => offer(StageMessage.ClosedText({ layer, content: node.innerText }))
+					const onInput = () => offer(StageMessage.TypedText({ layer, content: node.innerText }))
 					node.addEventListener("keydown", onKey)
 					node.addEventListener("blur", onBlur)
+					node.addEventListener("input", onInput)
 					node.focus()
 					// words typed before it opened are kept, and go on after; else its words are picked
 					const selection = globalThis.getSelection()
@@ -1262,6 +1268,7 @@ export const TypeWords = Mount.makeStream(
 					return () => {
 						node.removeEventListener("keydown", onKey)
 						node.removeEventListener("blur", onBlur)
+						node.removeEventListener("input", onInput)
 					}
 				}),
 				(stop) => Effect.sync(stop),
@@ -1534,6 +1541,11 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly held?: string
 		/** that text's words were ended before it was made: it takes them and is not opened */
 		readonly ended?: boolean
+		/**
+		 * the words that text goes on drawing once some typed in it were kept, whatever the board
+		 * holds since: drawn anew, its words and caret would be put back to them
+		 */
+		readonly shows?: string | undefined
 		/** where a layer being dragged would go, in the stage's own pixels */
 		readonly drop: Box | null
 		/** the selected layer as HTML, for a copy or a cut; null when nothing is selected */
@@ -1621,7 +1633,9 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 								}).pipe(Mount.map(options.to)),
 							)
 							.style(styled(layer))
-							.children((options.held ?? "") === "" ? layer.content : options.held)
+							.children(
+								options.shows ?? ((options.held ?? "") === "" ? layer.content : options.held),
+							)
 					: element.style(styled(layer)).children(layer.content)
 			case "image":
 				// only a stored file is fetched: any other address is the empty box
