@@ -67,9 +67,9 @@ import type { Failure } from "./kira/Client.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { record } from "./RecordPage.ts"
-import { AppRoute, automationsHref, botsYoursHref } from "./routes.ts"
+import { AppRoute, automationCopyHref, automationsHref, botsYoursHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
-import { Button } from "./ui/uicontext/components/Button.ts"
+import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
@@ -887,6 +887,16 @@ export const AutomationPage = Html.component({
 				.attrs({ disabled: busy ? "" : undefined, title: thinks ? TRY_THINKS : TRY_SENDS })
 				.on("click", AutomationPageMessage.ClickedTry({ version }))
 				.children(label)
+		// a new one begun from its newest draft, unsaved until its person saves it
+		const duplicate =
+			latest === undefined
+				? []
+				: [
+						ButtonLink(h, automationCopyHref(automation.id), {
+							size: "sm",
+							emphasis: "ghost",
+						}).children("Duplicate"),
+					]
 		const policyOf = (step: string, fixed: boolean) =>
 			model.picked[step] ??
 			(automation.live === automation.latest ? policies[step] : undefined) ??
@@ -914,6 +924,7 @@ export const AutomationPage = Html.component({
 						: draft === undefined
 							? []
 							: [tryButton("Try this draft", draft.number)]),
+					...duplicate,
 					...(automation.archived
 						? []
 						: [

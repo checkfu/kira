@@ -33,6 +33,7 @@ import { DashboardsPage } from "./DashboardsPage.ts"
 import { DashboardPage } from "./DashboardPage.ts"
 import { AutomationRunsPage } from "./AutomationRunsPage.ts"
 import { AutomationNewPage } from "./AutomationNewPage.ts"
+import { AutomationCopyPage } from "./AutomationCopyPage.ts"
 import { AutomationsSidebar } from "./AutomationsSidebar.ts"
 import { CodeSidebar } from "./CodeSidebar.ts"
 import { BotsSidebar } from "./bots/Sidebar.ts"
@@ -230,6 +231,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	Automations: "automations",
 	AutomationRuns: "automations",
 	AutomationNew: "automations",
+	AutomationCopy: "automations",
 	Automation: "automations",
 	Dashboard: "home",
 	Error: "code",
@@ -395,6 +397,11 @@ export const app = createApp({
 				return AutomationRunsPage(h, { key: "automation-runs", props: {} })
 			case "AutomationNew":
 				return AutomationNewPage(h, { key: "automation-new", props: {} })
+			case "AutomationCopy":
+				return AutomationCopyPage(h, {
+					key: `automation-copy:${route.params.id}`,
+					props: { id: route.params.id },
+				})
 			case "Automation":
 				return AutomationPage(h, {
 					key: `automation:${route.params.id}`,
