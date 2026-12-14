@@ -192,8 +192,8 @@ const BINDINGS: ReadonlyArray<Binding> = [
 	{ keys: "mod+z", label: "Undo the last change" },
 	{ keys: "mod+shift+z", label: "Redo what Undo took back" },
 	{ keys: "mod+d", label: "Duplicate the selected layer" },
-	{ keys: "mod+c", label: "Copy the selected layer as HTML" },
-	{ keys: "mod+x", label: "Cut the selected layer" },
+	{ keys: "mod+c", label: "Copy the selected layers as HTML" },
+	{ keys: "mod+x", label: "Cut the selected layers" },
 	{ keys: "mod+v", label: "Paste HTML, a picture or words" },
 	{
 		keys: "mod+alt+c",

@@ -164,6 +164,7 @@ import {
 	layerHtml,
 	nextToken,
 	pageOf,
+	pickedHtml,
 	draggedSize,
 	sizedBy,
 	writtenBy,
@@ -2608,7 +2609,11 @@ const DesignPageMade = Html.component({
 								shows: model.mode._tag === "Typing" ? model.mode.shows : undefined,
 								ended: model.mode._tag === "Ending",
 								drop: model.drop,
-								html: selected === undefined ? null : layerHtml(engineCanvas(canvas), selected.id),
+								// what a copy or a cut puts on the clipboard: every layer picked
+								html:
+									selected === undefined
+										? null
+										: pickedHtml(engineCanvas(canvas), layers, [selected.id, ...also]),
 								pointers: model.points.flatMap((point) =>
 									point.page === page?.id && point.x !== null && point.y !== null
 										? [

@@ -568,7 +568,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				offer(StageMessage.Pasted({ html, near }))
 			}
 		}
-		// A copy or a cut of the selected layer puts its HTML on the clipboard as text: what a
+		// A copy or a cut of the layers picked puts their HTML on the clipboard as text: what a
 		// paste here, or in any editor, takes. Words selected while typing are left to the browser.
 		const onCopy = (event: ClipboardEvent) => {
 			const target = event.target

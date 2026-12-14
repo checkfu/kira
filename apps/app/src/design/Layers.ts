@@ -92,6 +92,52 @@ export const layerHtml = (canvas: EngineCanvas, id: string, tokens = false): str
 	return layer === undefined ? "" : writeLayer(canvas, layer, { tokens })
 }
 
+/** A layer and the frames it is in, from its top frame down to it. */
+const lineOf = (layers: ReadonlyArray<Layer>, layer: Layer): ReadonlyArray<Layer> => {
+	const line: Array<Layer> = []
+	let at: Layer | undefined = layer
+	for (let step = 0; at !== undefined && step < layers.length; step++) {
+		line.unshift(at)
+		const parent = at.parent
+		at = parent === null ? undefined : layers.find((each) => each.id === parent)
+	}
+	return line
+}
+
+/** Which of two lines of layers comes first in a page's HTML: by their places, top frame down. */
+const byLine = (one: ReadonlyArray<Layer>, other: ReadonlyArray<Layer>): number => {
+	for (let at = 0; at < Math.min(one.length, other.length); at++) {
+		const [mine, theirs] = [one[at], other[at]]
+		if (mine !== undefined && theirs !== undefined && mine.id !== theirs.id) {
+			return byPlace(mine, theirs)
+		}
+	}
+	return one.length - other.length
+}
+
+/**
+ * The layers picked as HTML, one after another in the order they stand on the page: what a copy
+ * of several puts on the clipboard, and a paste reads back as each of them. A layer inside
+ * another one picked goes with it, not again on its own.
+ */
+export const pickedHtml = (
+	canvas: EngineCanvas,
+	layers: ReadonlyArray<Layer>,
+	picked: ReadonlyArray<string>,
+): string =>
+	picked
+		.flatMap((id) => {
+			const layer = layers.find((each) => each.id === id)
+			return layer === undefined ? [] : [lineOf(layers, layer)]
+		})
+		.filter((line) => !line.slice(0, -1).some((each) => picked.includes(each.id)))
+		.toSorted(byLine)
+		.flatMap((line) => {
+			const html = layerHtml(canvas, line.at(-1)?.id ?? "")
+			return html === "" ? [] : [html]
+		})
+		.join("\n")
+
 /** The name of the next new token of a kind: color-1, color-2, ... */
 export const nextToken = (
 	tokens: ReadonlyArray<{ readonly name: string }>,
