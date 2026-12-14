@@ -7,7 +7,7 @@ import { Dialog, DialogBody } from "./Dialog.ts"
 import { Kbd } from "./Kbd.ts"
 import { type Style, sx, varName } from "./Sx.ts"
 import { color, corner, density, elevation, font, icon, motion, space, stroke, weight, typography } from "./tokens.stylex.ts"
-import { shellVars } from "./appShell.stylex.ts"
+import { shellTones, shellVars } from "./appShell.stylex.ts"
 import { safeArea } from "./safeArea.stylex.ts"
 import { direction, inlineKey } from "./Direction.ts"
 import { labels, localeSource } from "./Locale.ts"
@@ -543,7 +543,7 @@ const styles = stylex.create({
 		contain: "layout",
 		height: "100%",
 		minHeight: 0,
-		backgroundColor: color.app,
+		backgroundColor: shellTones.ground,
 		color: color.fg,
 		fontFamily: typography.bodyFamily,
 		fontSize: font.base,

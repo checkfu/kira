@@ -3,6 +3,7 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AppShell, type ShellShortcut, ShowSidebarButton, SidebarButton } from "./AppShell.ts"
 import { sx } from "./Sx.ts"
+import { shellTones } from "./appShell.stylex.ts"
 import { color, corner, density, elevation, font, motion, space, stroke, weight, typography } from "./tokens.stylex.ts"
 import { formatNumber } from "./domain/Format.ts"
 import { countLabel, labels, localeSource } from "./Locale.ts"
@@ -138,12 +139,15 @@ const side = stylex.create({
 	label: { color: color.faint, fontSize: font.xs, fontWeight: weight.medium, paddingInline: space.md, paddingBlock: space.xs },
 	link: {
 		display: "flex", alignItems: "center", gap: space.md, minWidth: 0, minHeight: density.navRow, paddingInline: space.md, borderRadius: corner.control,
-		color: { default: color.muted, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg } }, backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		// its label reads as text, a step under the page's own; its icon stays dim (linkIcon)
+		color: { default: shellTones.navLabel, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg } }, backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
 		fontSize: font.sm, fontWeight: weight.medium, textDecoration: "none",
 		transitionProperty: "background-color, color", transitionDuration: motion.fast, transitionTimingFunction: motion.ease,
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` }, outlineOffset: `calc(-1 * ${stroke.focusGap})`,
 	},
-	current: { color: color.fg, backgroundColor: { default: color.selected, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.selected } } },
+	// the open row: a faint fill, not a pill
+	current: { color: color.fg, backgroundColor: { default: shellTones.navCurrent, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } } },
+	linkIcon: { display: "grid", placeItems: "center", flexShrink: 0, color: color.muted },
 	linkLabel: { flexGrow: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	count: { marginInlineStart: "auto", fontSize: font.xs, fontVariantNumeric: "tabular-nums", color: color.faint },
 	// a count drawn as a dot: something's there, without the number
@@ -327,7 +331,7 @@ export const AppFrame = <
 											links.link({ element: h.a.attrs({ href: item.href, ...sx(side.link, item.id === current && side.current) }), active: item.id === current }).children(
 												item.dot !== undefined
 													? ColorDot(h, { color: item.dot })
-													: item.icon !== undefined && FrameIcon(h, item.icon),
+													: item.icon !== undefined && h.span.attrs(sx(side.linkIcon)).children(FrameIcon(h, item.icon)),
 												h.span.attrs(sx(side.linkLabel)).children(item.label),
 												item.count !== undefined && (options.badge === "dot"
 													? item.count > 0 && h.span.attrs({ role: "img", "aria-label": `${countLabel(h, item.count, "item")}`, ...sx(side.countDot) })

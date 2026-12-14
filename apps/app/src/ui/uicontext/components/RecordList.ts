@@ -536,7 +536,8 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		gap: 10,
-		height: 36,
+		// a step under the rows' height, so a band reads as one of them
+		height: 40,
 		boxSizing: "border-box",
 		// a group's header is a filled band, inset like the rows under it
 		marginInline: { default: space.md, [NARROW]: space.xs },
@@ -590,6 +591,8 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 		outlineOffset: `calc(-1 * ${stroke.focusGap})`,
 		cursor: "default",
+		// the title leads its row: every other cell (the id, the chips, the dates) is dim
+		color: color.muted,
 	},
 	cellEditable: { backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } } },
 	cellPending: { opacity: 0.7 },
@@ -759,7 +762,8 @@ const styles = stylex.create({
 		overflowWrap: "anywhere",
 		fontSize: font.sm,
 		fontWeight: weight.medium,
-		color: "inherit",
+		// the row's one bright text, over its dim cells
+		color: color.fg,
 		textDecoration: "none",
 		"::after": { content: '""', position: "absolute", inset: 0 },
 		// the link reaches the cell's edges for a finger, without making the line any taller
