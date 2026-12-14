@@ -116,11 +116,18 @@ const styles = stylex.create({
 	},
 	actions: { display: "flex", justifyContent: "flex-end", gap: 8, marginBlockStart: 8 },
 	composer: { marginBlockStart: 8 },
-	find: { marginBlockEnd: 8 },
+	// the same room above as below: not pressed against the line of what was used
+	find: { marginBlockStart: 8, marginBlockEnd: 8 },
 })
 
-/** How a chat stands, in a word: as the server last saw it. */
-const chatState = (chat: BotChat) => chatWord(chatLifeOf(chat))
+/**
+ * How a chat stands, in a word, as the server last saw it: null when it rests, as most do, so a
+ * row says only what is not the usual (working, waiting for you, starting, didn't start).
+ */
+export const chatState = (chat: Pick<BotChat, "run" | "failure" | "standing">): string | null => {
+	const life = chatLifeOf(chat)
+	return life._tag === "Resting" ? null : chatWord(life)
+}
 
 /**
  * A chat's row: one line as tall as an issue list's row, its title in the issue title's type and
@@ -570,7 +577,11 @@ export const BotHome = Html.component({
 														// how it stands and when it last moved: the newest is first
 														h.span
 															.attrs(sx(part.hint, chatRow.end))
-															.children(`${chatState(chat)} · ${ago(chat.updatedAt, nowOf(h))}`),
+															.children(
+																[chatState(chat), ago(chat.updatedAt, nowOf(h))]
+																	.filter((each) => each !== null && each !== "")
+																	.join(" · "),
+															),
 													),
 											),
 										),

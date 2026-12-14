@@ -127,7 +127,6 @@ const styles = stylex.create({
 	},
 	session: { fontWeight: 400 },
 	mark: { flexShrink: 0, display: "grid", placeItems: "center", width: 14, height: 14 },
-	dot: { width: 5, height: 5, borderRadius: 999, backgroundColor: color.faint },
 	title: {
 		flexGrow: 1,
 		minWidth: 0,
@@ -317,11 +316,8 @@ export const BotsSidebar = Html.component({
 										.children(
 											h.span
 												.attrs(sx(styles.mark))
-												.children(
-													stands === null
-														? h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot) })
-														: WorkspaceGlyph(h, stands.status),
-												),
+												// a resting chat has no mark: the empty place keeps the titles in line
+												.children(stands !== null && WorkspaceGlyph(h, stands.status)),
 											h.span.attrs(sx(styles.title)).children(chat.title || "Chat"),
 											h.span
 												.attrs(sx(styles.age))

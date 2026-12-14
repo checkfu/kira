@@ -1,4 +1,5 @@
 import { startFailedWords } from "@kira/board/CodeSessions"
+import { factLook } from "./HeaderFacts.ts"
 import type { CodeSession } from "@kira/board/CodeSessions"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -13,7 +14,7 @@ import { terminal } from "./terminal.stylex.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { CopyButton } from "./ui/uicontext/components/CopyButton.ts"
 import { sx, visuallyHidden } from "./ui/uicontext/components/Sx.ts"
-import { color, corner, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, family, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // The body of a Code session that runs on a machine: its terminal, as it is there, inside the
 // session page's own frame. Its owner types in it; everyone else in the workspace watches. What
@@ -110,20 +111,6 @@ const styles = stylex.create({
 	// the sentences over what was kept of a terminal
 	aboveKept: { display: "flex", flexDirection: "column", gap: space.xs, marginBlockEnd: space.sm },
 	// one quiet chip, as the page's other chips are
-	where: {
-		display: "inline-flex",
-		alignItems: "center",
-		gap: space.xs,
-		flexShrink: 0,
-		paddingInline: space.sm,
-		height: 22,
-		borderRadius: corner.tag,
-		fontSize: font.meta,
-		color: color.muted,
-		backgroundColor: color.raised,
-		textDecoration: "none",
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
-	},
 	dot: {
 		inlineSize: 7,
 		blockSize: 7,
@@ -155,7 +142,8 @@ export const RunsOnMachine = Html.component({
 			.attrs({
 				href: machineHref(h.props.machine),
 				"aria-label": `Runs on ${name}, ${online ? "online" : "offline"}`,
-				...sx(styles.where),
+				// one of the header's facts, in their one look: the dot where the others have an icon
+				...sx(...factLook()),
 			})
 			.children(
 				h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot, online && styles.up) }),
