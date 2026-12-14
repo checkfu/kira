@@ -30,6 +30,12 @@ import { type Received, ReceiveFiles } from "./upload/Receive.ts"
 // the text as it changes. With `draftKey` the composer keeps the draft itself, in the tab's session
 // storage under that key: it comes back when a composer with the key is drawn again (a reload, the
 // channel opened again) and is let go of once the message is sent.
+//
+// With `outcome` (the app answers each send), the box empties the moment a message is sent and
+// takes the next words at once: the sent words show above it as on their way, and Send waits
+// until the answer comes (one message on its way at a time; the box stays open for the next).
+// Refused, the words go back into the box if it is still empty; if new words were written, the
+// refused ones are offered to put back, before the new ones, so neither is lost.
 // In a thread, `broadcast` adds a checkbox that sends the reply to the channel too.
 
 /** A file the person attached: plain facts about it, and a preview URL for an image. */
@@ -92,6 +98,8 @@ const ComposerMessage = UiSchema.TaggedEnum({
 	ClickedDictate: {},
 	HeardWords: { text: Schema.String, final: Schema.Boolean },
 	EndedDictation: { why: Schema.NullOr(Schema.String) },
+	/** the words of a refused send, offered beside new ones: put them back in the box */
+	ClickedPutBack: {},
 })
 
 /** What the composer asks of the app. */
@@ -303,6 +311,9 @@ const styles = stylex.create({
 	reason: { fontSize: font.sm, color: color.warning },
 	progress: { fontSize: font.sm, color: color.muted, fontVariantNumeric: "tabular-nums" },
 	refusal: { margin: 0, fontSize: font.sm, color: color.danger },
+	// the words sent, above the box, quiet while they are on their way or offered back
+	onItsWay: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0, minHeight: 28, paddingInline: space.sm, fontSize: font.sm, color: color.muted },
+	onItsWayWords: { flexGrow: 1, minWidth: 0, color: color.faint, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	select: {
 		appearance: "none",
 		height: 28,
@@ -335,7 +346,6 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-within": `2px solid ${color.focusRing}` },
 		outlineOffset: 2,
 	},
-	attachDisabled: { opacity: 0.5, cursor: "not-allowed", pointerEvents: "none" },
 	// the mic is a button where attach is a label: the same round icon at rest, with none of a button's own border, and a ring only for the keyboard
 	dictate: { borderWidth: 0, padding: 0, fontFamily: "inherit", outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` } },
 	// the mic while it hears: pressed, as a toolbar's pressed button is
@@ -416,6 +426,20 @@ type ComposerProps = {
 	readonly modes?: ReadonlyArray<{ readonly id: string; readonly label: string }> | undefined
 }
 
+/**
+ * A send the app answers (with `outcome`), one state at a time: none; one on its way, its words and
+ * files out of the box at once (kept to put back); refused, its words put back in the box that was
+ * still empty, with why; or refused once new words were written, its words offered, with why.
+ */
+const Send = Schema.Union([
+	Schema.TaggedStruct("Idle", {}),
+	Schema.TaggedStruct("Sending", { request: Schema.String, words: Schema.String, files: Schema.Array(ComposerFile) }),
+	Schema.TaggedStruct("PutBack", { why: Schema.String }),
+	Schema.TaggedStruct("Offered", { words: Schema.String, files: Schema.Array(ComposerFile), why: Schema.String }),
+])
+type Send = typeof Send.Type
+const IDLE: Send = { _tag: "Idle" }
+
 const ComposerModel = Schema.Struct({
 	draft: Schema.String,
 	caret: Schema.optional(Schema.NullOr(Schema.Number)),
@@ -441,9 +465,8 @@ const ComposerModel = Schema.Struct({
 	submission: Schema.optional(Schema.Struct({
 		nonce: Schema.String,
 		sequence: Schema.Number,
-		request: Schema.NullOr(Schema.String),
-		refusal: Schema.NullOr(Schema.String),
-		accepted: Schema.NullOr(Schema.String),
+		// a page kept by an earlier build has none: nothing is on its way
+		send: Send.pipe(Schema.withDecodingDefaultKey(Effect.succeed(IDLE))),
 	})),
 })
 type ComposerModel = typeof ComposerModel.Type
@@ -536,12 +559,20 @@ const ReleasePreview = Mount.makeStream("Composer.ReleasePreview", { args: { url
 	),
 )
 
-const initializeSubmission = () => ({ nonce: makeRequestNonce(), sequence: 0, request: null, refusal: null, accepted: null })
+const initializeSubmission = () => ({ nonce: makeRequestNonce(), sequence: 0, send: IDLE })
 /** The mode in force: the one picked, while it is still offered; else the first offered. Modes may come after the composer does. */
 const modeOf = (model: ComposerModel, props: ComposerProps): string | null =>
 	props.modes?.some((m) => m.id === model.mode) === true ? model.mode : (props.modes?.[0]?.id ?? null)
 
-const isSending = (model: ComposerModel) => model.submission?.request != null
+/** A send's words as its line shows them, or its files' names when it was files alone. */
+const sentShown = (send: { readonly words: string; readonly files: ReadonlyArray<ComposerFile> }) =>
+	send.words.trim() === "" ? send.files.map((f) => f.name).join(", ") : send.words.trim()
+const isSending = (model: ComposerModel) => model.submission?.send._tag === "Sending"
+/** Why the latest send was refused, while it says so. */
+const refusalIn = (model: ComposerModel): string | null => {
+	const send = model.submission?.send
+	return send?._tag === "PutBack" || send?._tag === "Offered" ? send.why : null
+}
 /** Something to send: words, or files on their own. */
 const hasContent = (model: ComposerModel) => model.draft.trim() !== "" || model.files.length > 0
 const canSubmit = (model: ComposerModel, props: ComposerProps) =>
@@ -698,14 +729,14 @@ const ComposerAgent = Agent.contract<ComposerModel, ComposerProps, typeof Compos
 			busy: props.busy === true,
 			disabledReason: props.disabledReason ?? null,
 			sending: model.submission === undefined ? undefined : isSending(model),
-			refusal: model.submission?.refusal ?? undefined,
+			refusal: refusalIn(model) ?? undefined,
 			mentionable: props.mentionables === undefined ? undefined : props.mentionables.map((a) => a.name),
 		}),
 	},
 	actions: {
 		ChangedDraft: {
 			description: 'Write the message (replaces the draft). Mention someone with "@Name" (see mentionable)',
-			enabled: (model, props) => (props.disabledReason ?? null) === null && !isSending(model),
+			enabled: (_model, props) => (props.disabledReason ?? null) === null,
 		},
 		SubmittedDraft: {
 			description: "Send the draft",
@@ -812,9 +843,10 @@ const ComposerShown = Html.component({
 		props.draftKey !== previous.draftKey && props.draftKey !== undefined ? ComposerMessage.ChangedDraftKey() : undefined,
 	subscriptions: ($) => {
 		const outcome = $.props.outcome
+		const send = $.model.submission?.send
 		return [
 			ComposerAgent($),
-			outcome != null && outcome._tag !== "Pending" && outcome.request === $.model.submission?.request &&
+			outcome != null && outcome._tag !== "Pending" && send?._tag === "Sending" && outcome.request === send.request &&
 				Subscription.make("composer-submission", outcome.request, () =>
 					Stream.make(ComposerMessage.SettledSubmission({ outcome })),
 				),
@@ -832,21 +864,21 @@ const ComposerShown = Html.component({
 	update: {
 		// a kept draft fills only a field nothing was typed in yet
 		RestoredDraft: ($, { text }) =>
-			text === "" || $.model.draft !== "" || isSending($.model) ? $.model : $.evolve({ draft: text, caret: null }),
+			text === "" || $.model.draft !== "" ? $.model : $.evolve({ draft: text, caret: null }),
 		ChangedDraftKey: ($) =>
 			$.props.draftKey === undefined || $.model.draft !== "" ? $.model : $.run(restored($.props.draftKey)),
 		// typing ends dictation: the person has taken the field back
 		ChangedDraft: ($, { text, caret }) =>
-			isSending($.model) ? $.model : $.evolve({ draft: text, caret: caret ?? null, mention: 0, hearing: undefined }).emit(ComposerEvents.Drafted({ text })).run(...kept($.props, text)),
+			$.evolve({ draft: text, caret: caret ?? null, mention: 0, hearing: undefined }).emit(ComposerEvents.Drafted({ text })).run(...kept($.props, text)),
 		ClickedDictate: ($) => {
-			if (isSending($.model) || $.props.dictation !== true) return $.model
+			if ($.props.dictation !== true) return $.model
 			if ($.model.hearing?._tag === "On") return $.evolve({ hearing: undefined })
 			const at = $.model.caret ?? $.model.draft.length
 			return $.evolve({ hearing: { _tag: "On", before: $.model.draft.slice(0, at), after: $.model.draft.slice(at) } })
 		},
 		HeardWords: ($, { text, final }) => {
 			const hearing = $.model.hearing
-			if (hearing?._tag !== "On" || isSending($.model)) return $.model
+			if (hearing?._tag !== "On") return $.model
 			// settled words join what is before; words still being heard stand until the next ones replace them
 			const before = final ? saidAfter(hearing.before, text) : hearing.before
 			const draft = withSaid(hearing.before, text, hearing.after)
@@ -856,10 +888,9 @@ const ComposerShown = Html.component({
 		},
 		EndedDictation: ($, { why }) =>
 			$.model.hearing?._tag !== "On" ? $.model : $.evolve({ hearing: why === null ? undefined : { _tag: "Failed", why } }),
-		PressedEditLastKey: ($) => $.model.draft === "" && !isSending($.model) ? $.emit(ComposerEvents.RequestedEditLast()) : $.model,
+		PressedEditLastKey: ($) => $.model.draft === "" ? $.emit(ComposerEvents.RequestedEditLast()) : $.model,
 		ToggledBroadcast: ($, { checked }) => $.evolve({ broadcast: checked }),
 		PickedChannel: ($, { name }) => {
-			if (isSending($.model)) return $.model
 			const next = insertChannel($.model.draft, $.model.caret, name)
 			return $.evolve({ draft: next.text, caret: next.caret, mention: 0 })
 				.emit(ComposerEvents.Drafted({ text: next.text }))
@@ -868,7 +899,6 @@ const ComposerShown = Html.component({
 				.run(HtmlCommand.select(Draft, silent, { start: next.caret }))
 		},
 		PickedEmoji: ($, { emoji }) => {
-			if (isSending($.model)) return $.model
 			const next = insertEmoji($.model.draft, $.model.caret, emoji)
 			return $.evolve({ draft: next.text, caret: next.caret, mention: 0 })
 				.emit(ComposerEvents.Drafted({ text: next.text }))
@@ -877,30 +907,30 @@ const ComposerShown = Html.component({
 				.run(HtmlCommand.select(Draft, silent, { start: next.caret }))
 		},
 		MovedCaret: ($, { caret }) => $.model.caret === caret ? $.model : $.evolve({ caret }),
-		ChangedMode: ($, { mode }) => isSending($.model) ? $.model : $.evolve({ mode }),
+		ChangedMode: ($, { mode }) => $.evolve({ mode }),
 		// a file picked or pasted leaves the caret in the field, as a dropped one does: the field grows
 		// with its card, and the next keys are still the message's
 		PickedFiles: ($, { files }) => {
-			if (isSending($.model) || $.props.attachments !== true || files.length === 0) return $.model
+			if ($.props.attachments !== true || files.length === 0) return $.model
 			const { fields, event } = addFiles($, files)
 			return $.evolve(fields).emit(event).run(HtmlCommand.focus(Draft, silent))
 		},
 		PastedFiles: ($, { files }) => {
-			if (isSending($.model) || $.props.attachments !== true || files.length === 0) return $.model
+			if ($.props.attachments !== true || files.length === 0) return $.model
 			const { fields, event } = addFiles($, files)
 			return $.evolve(fields).emit(event).run(HtmlCommand.focus(Draft, silent))
 		},
 		DroppedFiles: ($, { files }) => {
-			if (isSending($.model) || $.props.attachments !== true || files.length === 0) return $.evolve({ dropping: false })
+			if ($.props.attachments !== true || files.length === 0) return $.evolve({ dropping: false })
 			const { fields, event } = addFiles($, files)
 			return $.evolve(fields).emit(event).run(HtmlCommand.focus(Draft, silent))
 		},
-		DraggedFilesIn: ($) => (isSending($.model) || $.model.dropping === true ? $.model : $.evolve({ dropping: true })),
+		DraggedFilesIn: ($) => ($.model.dropping === true ? $.model : $.evolve({ dropping: true })),
 		DraggedFilesOut: ($) => ($.model.dropping === true ? $.evolve({ dropping: false }) : $.model),
 		FailedPreview: ($, { file }) =>
 			$.evolve({ files: (files) => files.map((f) => (f.id === file ? { ...f, preview: null } : f)) }),
 		ClickedRemoveFile: ($, { index }) => {
-			if (isSending($.model) || index < 0 || index >= $.model.files.length) return $.model
+			if (index < 0 || index >= $.model.files.length) return $.model
 			const files = $.model.files.filter((_, i) => i !== index)
 			return $.evolve({ files })
 				.emit(ComposerEvents.Attached({ names: files.map((f) => f.name), files, added: [] }))
@@ -923,7 +953,7 @@ const ComposerShown = Html.component({
 		},
 		PickedCommand: ($, { name }) => {
 			const command = ($.props.commands ?? []).find((c) => c.name === name)
-			if (command === undefined || isSending($.model)) return $.model
+			if (command === undefined) return $.model
 			const next = insertCommand($.model.draft, $.model.caret, command)
 			return $.evolve({ draft: next.text, caret: next.caret, mention: 0 })
 				.run(HtmlCommand.focus(Draft, silent))
@@ -932,7 +962,7 @@ const ComposerShown = Html.component({
 		PressedStopKey: ($) => (showsStop($.model, $.props) ? $.emit(ComposerEvents.RequestedStop()) : $.model),
 		PickedMention: ($, { actor }) => {
 			const who = ($.props.mentionables ?? []).find((a) => a.id === actor)
-			if (who === undefined || isSending($.model)) return $.model
+			if (who === undefined) return $.model
 			const next = insertMention($.model.draft, $.model.caret, who)
 			return $.evolve({ draft: next.text, caret: next.caret, mention: 0 })
 				.run(HtmlCommand.focus(Draft, silent))
@@ -955,40 +985,69 @@ const ComposerShown = Html.component({
 				...(command === undefined ? {} : { command }),
 				...($.props.broadcast === undefined ? {} : { broadcast: $.model.broadcast === true }),
 			}
-			// sent by Send as by Enter, the caret is in the box for what comes next: Send goes quiet
-			// (disabled) once nothing is left to send, and the focus on it would fall to the page,
-			// where letters run the page's keys
-			if (submission === undefined) {
-				return $.evolve({ draft: "", caret: null, files: [], broadcast: false, hearing: undefined })
-					.emit(ComposerEvents.Sent(sent))
-					.emit(ComposerEvents.Drafted({ text: "" }))
+			// sent by Send as by Enter, the box is empty at once and the caret is in it for what
+			// comes next: Send goes quiet (disabled) once nothing is left to send, and the focus on
+			// it would fall to the page, where letters run the page's keys. The microphone is let go
+			// of, and the kept draft with it. Where the app answers, the words are on their way
+			// until it does (an offer of refused words is let go of by sending anew)
+			const cleared = { draft: "", caret: null, files: [], broadcast: false, hearing: undefined }
+			const request = submission === undefined ? undefined : `${submission.nonce}.${submission.sequence}`
+			const next =
+				submission === undefined || request === undefined
+					? $.evolve(cleared).emit(ComposerEvents.Sent(sent))
+					: $.evolve({
+						...cleared,
+						submission: {
+							...submission,
+							sequence: submission.sequence + 1,
+							send: { _tag: "Sending", request, words: draft, files },
+						},
+					}).emit(ComposerEvents.Sent({ ...sent, request }))
+			return next
+				.emit(ComposerEvents.Drafted({ text: "" }))
 				.run(...kept($.props, ""))
 				.run(HtmlCommand.focus(Draft, silent))
-			}
-			const request = `${submission.nonce}.${submission.sequence}`
-			// sent: the microphone is let go of; the box is read-only until the send settles, and keeps the caret
-			return $.evolve({
-				hearing: undefined,
-				submission: { ...submission, sequence: submission.sequence + 1, request, refusal: null },
-			}).emit(ComposerEvents.Sent({ ...sent, request }))
+		},
+		ClickedPutBack: ($) => {
+			const { submission } = $.model
+			if (submission?.send._tag !== "Offered") return $.model
+			const offered = submission.send
+			// before what was written since, on a line of its own: neither is lost
+			const draft = $.model.draft === "" ? offered.words : `${offered.words}\n${$.model.draft}`
+			const files = [...offered.files, ...$.model.files]
+			const back = $.evolve({ draft, caret: offered.words.length, files, submission: { ...submission, send: IDLE } })
+				.emit(ComposerEvents.Drafted({ text: draft }))
+				.run(...kept($.props, draft))
 				.run(HtmlCommand.focus(Draft, silent))
+				.run(HtmlCommand.select(Draft, silent, { start: offered.words.length }))
+			return offered.files.length === 0 ? back : back.emit(ComposerEvents.Attached({ names: files.map((f) => f.name), files, added: [] }))
 		},
 		SettledSubmission: ($, { outcome }) => {
 			const { submission } = $.model
-			if (outcome._tag === "Pending" || submission?.request !== outcome.request) return $.model
-			const settled = { ...submission, request: null, refusal: refusalOf(outcome) }
-			return outcome._tag === "Accepted"
-				? $.evolve({ draft: "", caret: null, files: [], broadcast: false, submission: { ...settled, accepted: outcome.request } })
-					.emit(ComposerEvents.Drafted({ text: "" }))
-				.run(...kept($.props, ""))
-				: $.evolve({ submission: settled })
+			if (outcome._tag === "Pending" || submission?.send._tag !== "Sending" || submission.send.request !== outcome.request) {
+				return $.model
+			}
+			const sent = submission.send
+			const why = refusalOf(outcome)
+			if (why === null) return $.evolve({ submission: { ...submission, send: IDLE } })
+			// refused: back in the box if nothing was written since; else offered beside what was
+			if (hasContent($.model)) {
+				return $.evolve({ submission: { ...submission, send: { _tag: "Offered", words: sent.words, files: sent.files, why } } })
+			}
+			const back = $.evolve({ draft: sent.words, caret: null, files: sent.files, submission: { ...submission, send: { _tag: "PutBack", why } } })
+				.emit(ComposerEvents.Drafted({ text: sent.words }))
+				.run(...kept($.props, sent.words))
+			return sent.files.length === 0
+				? back
+				: back.emit(ComposerEvents.Attached({ names: sent.files.map((f) => f.name), files: sent.files, added: [] }))
 		},
 	},
 	view: (h, model) => {
 		const blocked = (h.props.disabledReason ?? null) !== null
 		const modSend = h.props.send === "mod+enter"
-		const sending = isSending(model)
-		const refusal = model.submission?.refusal
+		const send = model.submission?.send
+		const sending = send?._tag === "Sending"
+		const refusal = send?._tag === "PutBack" ? send.why : null
 		const mentionables = h.props.mentionables ?? []
 		const ahead = typeahead(model, h.props)
 		const commands = ahead?.kind === "command" ? ahead.items : []
@@ -1020,10 +1079,26 @@ const ComposerShown = Html.component({
 			.on("submit", ComposerMessage.SubmittedDraft())
 		// files come in three ways: the picker, a paste, and a drop on the composer
 		const receiving = accepts
-			? form.onMount(ReceiveFiles({ page: h.props.dropAnywhere === true, disabled: sending }).pipe(Mount.map(receivedMessage)))
+			? form.onMount(ReceiveFiles({ page: h.props.dropAnywhere === true, disabled: false }).pipe(Mount.map(receivedMessage)))
 			: form
 		return receiving
 			.children(
+				// the words sent, on their way, while the box takes the next ones
+				send?._tag === "Sending" &&
+					h.div.key("on-its-way").attrs({ role: "status", ...sx(styles.onItsWay) }).children(
+						h.span.attrs(sx(styles.onItsWayWords)).children(sentShown(send)),
+						h.span.attrs(sx(styles.progress)).children(h.props.busy === true ? "Queuing…" : "Sending…"),
+					),
+				// refused once new words were written: the refused ones, to put back before them
+				send?._tag === "Offered" &&
+					h.div.key("offer").attrs(sx(styles.onItsWay)).children(
+						h.p.attrs({ role: "alert", ...sx(styles.refusal) }).children(`Couldn't send: ${send.why.replace(/[.!?]+$/u, "")}.`),
+						h.span.attrs(sx(styles.onItsWayWords)).children(sentShown(send)),
+						h.button.key("put-back")
+							.attrs({ type: "button", ...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })) })
+							.on("click", ComposerMessage.ClickedPutBack())
+							.children("Put it back"),
+					),
 				model.dropping === true && h.div.key("drop").attrs({ "aria-hidden": "true", ...sx(styles.dropHint) }).children("Drop to attach"),
 				choices.length > 0 &&
 					h.div.key("mentions").attrs(sx(styles.mentions)).popover("manual", true).onMount(AnchorTo({ anchor: fieldId })).children(
@@ -1083,7 +1158,7 @@ const ComposerShown = Html.component({
 									h.span.attrs(sx(styles.fileName)).children(file.name),
 									h.span.attrs(sx(styles.fileMeta)).children(fileSize(file.size)),
 								),
-								!sending && h.button
+								h.button
 									.attrs({ type: "button", "aria-label": `Remove ${file.name}`, title: "Remove", ...sx(styles.remove) })
 									.on("click", ComposerMessage.ClickedRemoveFile({ index: i }))
 									.children(h.svg.attrs({ viewBox: "0 0 10 10", width: "10", height: "10", "aria-hidden": "true" }).children(
@@ -1112,7 +1187,6 @@ const ComposerShown = Html.component({
 							// a phone keyboard labels its Enter key Send when Enter sends
 							enterkeyhint: modSend ? "enter" : "send",
 							"aria-keyshortcuts": modSend ? "Meta+Enter Control+Enter" : undefined,
-							readonly: sending ? "" : undefined,
 							"aria-controls": choices.length > 0 ? listId : undefined,
 							role: suggests ? "combobox" : undefined,
 							"aria-expanded": suggests ? `${choices.length > 0}` : undefined,
@@ -1145,12 +1219,11 @@ const ComposerShown = Html.component({
 					(h.props.modes?.length ?? 0) > 1 &&
 						h.select
 							.attrs({ "aria-label": "Mode", ...sx(styles.select) })
-							.disabled(sending)
 							.value(modeOf(model, h.props) ?? "")
 							.on("change", ({ value }) => ComposerMessage.ChangedMode({ mode: value }))
 							.children(...(h.props.modes ?? []).map((m) => h.option.attrs({ value: m.id }).children(m.label))),
 					h.props.attachments === true &&
-						h.label.key("attach").attrs({ title: "Attach files", ...sx(styles.attach, sending && styles.attachDisabled) }).children(
+						h.label.key("attach").attrs({ title: "Attach files", ...sx(styles.attach) }).children(
 							h.svg
 								.attrs({ viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true", ...sx(styles.icon16) })
 								.children(
@@ -1162,9 +1235,9 @@ const ComposerShown = Html.component({
 										"stroke-linejoin": "round",
 									}),
 								),
-							h.input.key(model.submission?.accepted ?? "attachments")
+							// a new picker for each send: the files sent are not still picked in it
+							h.input.key(`attachments-${model.submission?.sequence ?? 0}`)
 								.attrs({ type: "file", multiple: "", "aria-label": "Attach files", ...sx(styles.file) })
-								.disabled(sending)
 								.on("change", ({ files }) => ComposerMessage.PickedFiles({
 									files: incoming(files),
 								})),
@@ -1175,8 +1248,8 @@ const ComposerShown = Html.component({
 							"aria-pressed": hearing ? "true" : "false",
 							"aria-label": hearing ? "Stop dictating" : "Dictate",
 							title: hearing ? "Stop dictating" : "Dictate: your browser turns what you say into words here",
-							...sx(styles.attach, styles.dictate, hearing && styles.hearing, sending && styles.attachDisabled),
-						}).disabled(sending).on("click", ComposerMessage.ClickedDictate()).children(
+							...sx(styles.attach, styles.dictate, hearing && styles.hearing),
+						}).on("click", ComposerMessage.ClickedDictate()).children(
 							h.svg
 								.attrs({ viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true", ...sx(styles.icon16) })
 								.children(
@@ -1195,16 +1268,13 @@ const ComposerShown = Html.component({
 					h.props.broadcast !== undefined && !blocked &&
 						h.label.key("broadcast").attrs(sx(styles.broadcast)).children(
 							h.input.attrs({ type: "checkbox", ...sx(styles.broadcastBox) })
-								.disabled(sending)
 								.checked(model.broadcast === true)
 								.on("change", ({ checked }) => ComposerMessage.ToggledBroadcast({ checked })),
 							h.span.attrs(sx(styles.broadcastLabel)).children(h.props.broadcast),
 						),
 					blocked && h.span.attrs({ role: "status", ...sx(styles.reason) }).children(h.props.disabledReason ?? ""),
-					sending && h.span.key("progress").attrs({ role: "status", ...sx(styles.progress) })
-						.children(h.props.busy === true ? "Queuing…" : "Sending…"),
 					h.span.attrs(sx(styles.spacer)),
-					h.props.hints !== false && !blocked && !sending &&
+					h.props.hints !== false && !blocked &&
 						h.span.key("hints").attrs({ "aria-hidden": "true", ...sx(styles.hints) }).children(
 							stop
 								? h.span.attrs(sx(styles.hint)).children(Kbd(h, "esc", { size: "sm" }), "to stop")
