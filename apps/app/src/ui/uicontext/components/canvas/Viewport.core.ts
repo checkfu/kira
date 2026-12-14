@@ -7,7 +7,7 @@ import { themeSource } from "../theme/key.ts"
 import { bringIntoView, Camera, centerOn, fitBounds, fitWidth, initialCamera, panBy, stepZoom, toScreen, toWorld, visibleBounds, wheelZoom, zoomAt } from "./Camera.ts"
 import { defaultInk, defaultSticky, isLight } from "./Color.ts"
 import { type Box, box, boxFromPoints, center, containsPoint, intersects, mainCluster, type Point, rotatePoint, round, thinPoints, union } from "./Geometry.ts"
-import { isBoard, marqueeCandidates, pickTarget } from "./Hit.ts"
+import { attachNear, isBoard, marqueeCandidates, pickTarget } from "./Hit.ts"
 import {
 	type AlignEdge, alignChanges, ancestorsOf, applyChanges, ArrowHead, boundsOf, CanvasWire, type CanvasChange, CanvasChange as CanvasChangeSchema, CanvasCommand, create, Dash, descendantsOf, distributeChanges, FillStyle,
 	HandleName, indexScene, isConnector, isContainer, isHidden, isInside, isLocked, moveChanges, namedByText, nextName, patch, textName, PathNode, reparent,
@@ -805,7 +805,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 			}
 			if (edit && editTools.has(tool)) {
 				const leaf = message.target === null ? null : pickTarget(index, message.target, null, false)
-				return out({ ...pre, gesture: { _tag: "Creating", kind: tool, start: whole(p), current: whole(p), from: tool === "arrow" || tool === "line" ? leaf : null, to: null } })
+				return out({ ...pre, gesture: { _tag: "Creating", kind: tool, start: whole(p), current: whole(p), from: tool === "arrow" || tool === "line" ? (leaf ?? attachNear(index, p, m.camera.zoom)) : null, to: null } })
 			}
 			// the select tool
 			if (message.handle !== null && message.handle !== "") {
@@ -972,7 +972,8 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 							current = { x: g.start.x + Math.sign(dx || 1) * s, y: g.start.y + Math.sign(dy || 1) * s }
 						}
 					}
-					const to = g.kind === "arrow" || g.kind === "line" ? pickTarget(index, message.target, null, false) : null
+					// an end just short of a shape is taken by it, as one on it is
+					const to = g.kind === "arrow" || g.kind === "line" ? (pickTarget(index, message.target, null, false) ?? attachNear(index, current, base.camera.zoom)) : null
 					return { model: { ...base, gesture: { ...g, current, to: to === g.from ? null : to } }, events: presence }
 				}
 				case "Drawing":

@@ -107,6 +107,25 @@ export const shapeAt = (index: SceneIndex, point: Point, options: HitOptions): s
 	return visit(null)
 }
 
+/** How near a shape an arrow's end attaches to it, in screen pixels: it need not land inside. */
+export const ATTACH_PX = 8
+
+/**
+ * The shape an arrow's end at a world point attaches to though it missed it: the topmost shape of
+ * the page within `ATTACH_PX` screen pixels, so the reach is the same on screen at any zoom. Not
+ * another arrow or a stroke of ink, nothing hidden or locked, and not a board.
+ */
+export const attachNear = (index: SceneIndex, point: Point, zoom: number): string | null => {
+	const reach = ATTACH_PX / zoom
+	const top = index.children.get(null) ?? []
+	for (let i = top.length - 1; i >= 0; i--) {
+		const shape = top[i]!
+		if (shape.hidden === true || isConnector(shape) || shape.kind === "draw" || isBoard(shape) || isLocked(index, shape)) continue
+		if (hitsShape(index, { ...shape, x: shape.x - reach, y: shape.y - reach, w: shape.w + reach * 2, h: shape.h + reach * 2 }, point, 0)) return shape.id
+	}
+	return null
+}
+
 /**
  * The shape a click on `leafId` selects: inside the entered container, its child; Mod picks the leaf;
  * otherwise the topmost shape, or a board's child. A board's empty area picks nothing.
