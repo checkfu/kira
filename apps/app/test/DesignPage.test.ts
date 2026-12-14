@@ -250,6 +250,36 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// the tools float over the canvas in the bar every canvas here has: the pointer or the pen in
+	// hand, and each add named alone, its letter given as its key
+	it("keeps its tools in one floating bar, the pointer or the pen in hand", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const tools = HtmlLocator.role("toolbar", { name: "Tools" })
+			const tool = (name: string) => Locator.inside(tools, HtmlLocator.role("button", { name }))
+			for (const [name, key] of [
+				["Add frame", "F"],
+				["Add text", "T"],
+				["Add rectangle", "R"],
+				["Add ellipse", "O"],
+			] as const) {
+				yield* page.expect(tool(name)).toHaveAttribute("aria-keyshortcuts", key)
+			}
+			yield* page.expect(tool("Select")).toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(tool("Pen")).toHaveAttribute("aria-pressed", "false")
+			yield* page.click(tool("Pen"))
+			yield* page.expect(tool("Pen")).toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(tool("Select")).toHaveAttribute("aria-pressed", "false")
+			// the pointer back puts the pen away
+			yield* page.click(tool("Select"))
+			yield* page.expect(tool("Select")).toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(tool("Pen")).toHaveAttribute("aria-pressed", "false")
+			// one bar of tools on the page: none left in the header
+			yield* page.expect(HtmlLocator.role("toolbar", { name: "Tools" })).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("adds a frame to the page, and the board holds it", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

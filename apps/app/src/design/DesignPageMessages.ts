@@ -40,6 +40,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	Aligned: { how: Schema.Literals([...ALIGNMENTS, ...SPREADS]) },
 	/** the pen taken up, or put away */
 	ToggledPen: {},
+	/** the pointer picked in the tools: the pen goes away */
+	PickedSelect: {},
 	/** a tool's letter, pressed with focus anywhere but in a field */
 	PressedTool: { kind: Kind },
 	Added: { layer: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },

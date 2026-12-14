@@ -16,11 +16,14 @@ export const styles = stylex.create({
 	// the tools sit together, apart from the actions after them
 	// a phone's bar has no room for them beside the file's name, and with the sides put away
 	// there is nowhere to style what they add: a phone looks, presents and comments
+	// the tools float at the bottom of the canvas, in the middle; a phone has no room beside its zoom
+	// and draws with a finger on what is there
 	tools: {
+		position: "absolute",
+		insetBlockEnd: 12,
+		insetInlineStart: "50%",
+		transform: "translateX(-50%)",
 		display: { default: "flex", [NARROW]: "none" },
-		alignItems: "center",
-		gap: 2,
-		paddingInlineEnd: 8,
 	},
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
 	// the selected layer's own buttons, in the bar as if they stood there themselves
