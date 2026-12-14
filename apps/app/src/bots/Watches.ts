@@ -14,7 +14,7 @@ import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
-import { part } from "./parts.ts"
+import { notRead, part } from "./parts.ts"
 
 // What a bot does when someone says something: each time a person's message in a channel says
 // the phrase, a new chat starts with the watch's words and what was said, and its person hears
@@ -129,52 +129,55 @@ export const Watches = Html.component({
 			() => [],
 		)
 		const ready = model.prompt.trim() !== "" && model.phrase.trim().length >= 2
+		const unread = notRead(h, h.queries.watches)
 		return h.div.children(
-			watches.length === 0
-				? h.p
-						.attrs(sx(part.hint))
-						.children(
-							`Nothing yet. Have ${h.props.name} start on something when a message in a channel says a word or phrase, such as "outage" or "invoice overdue".`,
-						)
-				: h.ul.attrs(sx(styles.list)).children(
-						watches.map((watch) =>
-							h.li
-								.key(watch.id)
-								.attrs(sx(styles.watch))
-								.children(
-									h.div
-										.attrs(sx(styles.words))
-										.children(
-											h.span.attrs(sx(styles.prompt)).children(watch.prompt),
-											h.span
-												.attrs(sx(part.hint))
-												.children(
-													`When a message says "${watch.phrase}"`,
-													watch.paused ? " · paused" : "",
-													watch.runs > 0
-														? ` · ran ${watch.runs} ${watch.runs === 1 ? "time" : "times"}`
-														: "",
-												),
+			unread !== null
+				? unread
+				: watches.length === 0
+					? h.p
+							.attrs(sx(part.hint))
+							.children(
+								`Nothing yet. Have ${h.props.name} start on something when a message in a channel says a word or phrase, such as "outage" or "invoice overdue".`,
+							)
+					: h.ul.attrs(sx(styles.list)).children(
+							watches.map((watch) =>
+								h.li
+									.key(watch.id)
+									.attrs(sx(styles.watch))
+									.children(
+										h.div
+											.attrs(sx(styles.words))
+											.children(
+												h.span.attrs(sx(styles.prompt)).children(watch.prompt),
+												h.span
+													.attrs(sx(part.hint))
+													.children(
+														`When a message says "${watch.phrase}"`,
+														watch.paused ? " · paused" : "",
+														watch.runs > 0
+															? ` · ran ${watch.runs} ${watch.runs === 1 ? "time" : "times"}`
+															: "",
+													),
+											),
+										h.div.attrs(sx(styles.buttons)).children(
+											watch.lastChat !== null &&
+												h.a
+													.attrs({ href: botChatHref(watch.lastChat), ...sx(part.hint) })
+													.children("Last answer"),
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.on(
+													"click",
+													WatchesMessage.ClickedPause({ id: watch.id, paused: !watch.paused }),
+												)
+												.children(watch.paused ? "Resume" : "Pause"),
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.attrs({ "aria-label": `Remove the watch for "${watch.phrase}"` })
+												.on("click", WatchesMessage.ClickedRemove({ id: watch.id }))
+												.children("Remove"),
 										),
-									h.div.attrs(sx(styles.buttons)).children(
-										watch.lastChat !== null &&
-											h.a
-												.attrs({ href: botChatHref(watch.lastChat), ...sx(part.hint) })
-												.children("Last answer"),
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.on(
-												"click",
-												WatchesMessage.ClickedPause({ id: watch.id, paused: !watch.paused }),
-											)
-											.children(watch.paused ? "Resume" : "Pause"),
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.attrs({ "aria-label": `Remove the watch for "${watch.phrase}"` })
-											.on("click", WatchesMessage.ClickedRemove({ id: watch.id }))
-											.children("Remove"),
 									),
-								),
+							),
 						),
-					),
 			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 			ConfirmDialog(h, {
 				key: "remove-watch",

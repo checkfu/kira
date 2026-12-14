@@ -1,6 +1,7 @@
 import type { Session } from "@kira/board/Sessions"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
+import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { HOST_UNREACHED } from "../CodeStart.ts"
 import type { Actor } from "../Issue.ts"
@@ -79,6 +80,21 @@ export const loading = <M>(h: Html.H<M>, result: AsyncResult.AsyncResult<unknown
 	AsyncResult.isFailure(result)
 		? NotLoaded(h, { key: "bots-failed", props: { what: "this", page: true } })
 		: h.p.attrs(sx(part.empty)).children("Loading…")
+
+/**
+ * A list's words while its read has not answered, or could not: null once it has, and only then
+ * may the list say it is empty. "Nothing yet" beside a list still being read is not so.
+ */
+export const notRead = <M>(h: Html.H<M>, result: AsyncResult.AsyncResult<unknown, unknown>) =>
+	Option.isSome(AsyncResult.value(result))
+		? null
+		: h.p
+				.attrs(sx(part.hint))
+				.children(
+					AsyncResult.isFailure(result)
+						? "This couldn't be read. Reload to try again."
+						: "Reading…",
+				)
 
 /** A moment, as the page names it: "Dec 11, 9:00 AM". */
 export const sinceText = (at: number) =>

@@ -32,6 +32,26 @@ const asked = Command.match({ onSuccess: () => "done", onFailure: () => "failed"
 const set = HtmlLocator.role("button", { name: "Set watch" })
 
 describe("a bot's watches on its page", () => {
+	// SEEN: "Nothing yet" stood for seconds beside a bot that had some, while they were being read
+	it("says it has none only once that has been read", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
+					s.expectMount(DialogFrame({}))
+						.expect(Locator.text("Reading…"))
+						.toExist()
+						.expect(Locator.text("Nothing yet.", { exact: false }))
+						.toBeAbsent()
+						.loaded("watches", [])
+						.expect(Locator.text("Nothing yet.", { exact: false }))
+						.toExist()
+						.expect(Locator.text("Reading…"))
+						.toBeAbsent()
+				}),
+			),
+		)
+	})
+
 	it("sets one once it has a phrase and what to do, and says why when it can't", () => {
 		Effect.runSync(
 			Effect.scoped(
