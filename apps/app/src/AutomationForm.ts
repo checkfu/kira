@@ -341,6 +341,10 @@ export const definitionOf = (form: Form): { definition: Definition } | Unwritten
 			why: "Turning it off after failed runs takes a whole number from 1 to 20.",
 		}
 	}
+	// said for what it is: without this it fell to the last refusal below, which names lengths
+	if (form.bot === "") {
+		return { step: null, why: "Pick the bot it runs as, under Runs as." }
+	}
 	const steps: Record<string, Step> = {}
 	for (const [at, step] of form.steps.entries()) {
 		const written = writeStep(step, form.steps[at + 1]?.id ?? null)
