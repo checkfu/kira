@@ -3906,6 +3906,7 @@ describe("a design file's page", () => {
 			yield* page.mounted(Track, {
 				_tag: "PressedStageKey",
 				key: "Escape",
+				code: "Escape",
 				mod: false,
 				shift: false,
 				alt: false,
