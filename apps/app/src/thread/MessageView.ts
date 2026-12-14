@@ -38,15 +38,18 @@ const styles = stylex.create({
 	// a message that follows its author's last one sits close under it
 	follows: { marginBlockStart: -8 },
 	edited: { order: 1, fontSize: 12 },
+	// the time of a message that follows, in the avatar's column. A time ("11:18") is wider than
+	// the avatar: what does not fit spills toward the words, never out of the column's start, where
+	// the edge of the scrolling list cuts it off. The font's own figures, narrower than tabular
+	// ones: one time shows at a time, with no column of them to line up.
 	gutter: {
 		flexShrink: 0,
 		inlineSize: 20,
 		paddingBlockStart: 3,
 		display: "flex",
-		justifyContent: "flex-end",
+		justifyContent: "safe flex-end",
 		whiteSpace: "nowrap",
 		fontSize: 10,
-		fontVariantNumeric: "tabular-nums",
 		color: color.muted,
 		opacity: {
 			default: 0,
