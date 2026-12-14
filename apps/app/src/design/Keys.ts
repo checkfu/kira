@@ -364,7 +364,7 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		action: "fitSelected",
 		matches: (pressed) => held(false, true, false)(pressed) && pressed.code === "Digit2",
 	},
-	{ keys: "f2", label: "Rename the layer whose row has focus" },
+	{ keys: "f2", label: "On a layer's row in Layers: rename it" },
 ]
 
 /** What the keys do on a design, as ⌘/ lists them under the frame's own. */
