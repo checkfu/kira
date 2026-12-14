@@ -20,12 +20,18 @@ describe("a notice from a newer version", () => {
 			at: 1,
 			excerpt: null,
 			message: null,
+			latest: null,
 			path: "/automation/a1",
 		}
 		assert.strictEqual(whatHappened(notice, "Kira"), "Kira did something there · 2 new")
 		assert.strictEqual(
 			whatHappened({ ...notice, reason: "mention" }, "Ada"),
 			"Ada mentioned you · 2 new",
+		)
+		// a reply after a standing mention says the reply: the words go with who did the latest
+		assert.strictEqual(
+			whatHappened({ ...notice, reason: "mention", latest: "reply" }, "Cat"),
+			"Cat replied · 2 new",
 		)
 		// a bot that did something on its own
 		assert.strictEqual(

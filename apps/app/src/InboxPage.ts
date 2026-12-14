@@ -77,7 +77,9 @@ export const whatHappened = (notice: InboxNotice, who: string) => {
 		reply: `${who}${via} replied`,
 	}
 	// a reason added since this page was loaded: said in general words
-	return `${isNoticeReason(notice.reason) ? said[notice.reason] : `${who}${via} did something there`}${more}`
+	// the words go with who did the latest; a server from before says only the strongest reason
+	const reason = notice.latest ?? notice.reason
+	return `${isNoticeReason(reason) ? said[reason] : `${who}${via} did something there`}${more}`
 }
 
 /** A notice as an inbox row: its subject, what happened, and a link to it. */
