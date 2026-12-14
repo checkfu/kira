@@ -28,6 +28,7 @@ import {
 	alignChanges,
 	distributeChanges,
 	indexScene,
+	patch,
 	Shape,
 	topmost,
 } from "../ui/uicontext/components/canvas/Scene.ts"
@@ -52,6 +53,7 @@ import {
 import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import { BoardToolbar, boardTools } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
 import { forClipboard, KeepCopy, steppedAside } from "./BoardClipboard.ts"
+import { lockedIds } from "./Locks.ts"
 import { BoardEvents, BoardMessage, COMMANDS, Screen } from "./BoardMessages.ts"
 import {
 	CopyPicture,
@@ -562,6 +564,20 @@ export const Board = Html.component({
 					: m
 			},
 			ClickedUndo: () => stepped(answerCanvas(m.canvas, { _tag: "RequestedUndo" }, prefix)),
+			// a locked shape can't be picked, so nothing on it can offer to unlock it: this does,
+			// for all of them, and picks them so the person sees which they were
+			ClickedUnlockAll: () => {
+				const locked = lockedIds(m.canvas.shapes)
+				return locked.length === 0 || $.props.locked
+					? m
+					: stepped(
+							changeCanvas(
+								m.canvas,
+								[patch(locked.map((id) => ({ id, patch: { locked: false } })))],
+								{ selection: locked },
+							),
+						)
+			},
 			ClickedRedo: () => stepped(answerCanvas(m.canvas, { _tag: "RequestedRedo" }, prefix)),
 		})
 	},
@@ -578,7 +594,9 @@ export const Board = Html.component({
 		const rows = styleRows(tool, selected, reached)
 		const phone = m.screen._tag === "Phone"
 		// something picked that has a look to change
-		const styled = rows.any && tool === "select" && selected.length > 0
+		// whatever is picked has a look sheet: a group has no look rows of its own, but its
+		// opacity, its order and its actions (Ungroup among them) are there
+		const styled = tool === "select" && selected.length > 0
 		const step = (
 			label: string,
 			icon: IconName,
@@ -675,7 +693,7 @@ export const Board = Html.component({
 						style: styles.tools,
 					}),
 				!locked &&
-					rows.any &&
+					(rows.any || styled) &&
 					// a wide screen keeps the look beside the board, for what is picked or what the tool
 					// will draw; a phone's never covers the board: it is a sheet its person opens
 					(m.screen._tag === "Phone"
@@ -698,6 +716,8 @@ export const Board = Html.component({
 					h.div
 						.attrs({ role: "group", "aria-label": "Steps", ...sx(chrome.island, styles.steps) })
 						.children(
+							lockedIds(m.canvas.shapes).length > 0 &&
+								step("Unlock all", "lock", BoardMessage.ClickedUnlockAll(), false),
 							step("Undo", "undo", BoardMessage.ClickedUndo(), !canUndo(m.canvas.history)),
 							step("Redo", "redo", BoardMessage.ClickedRedo(), !canRedo(m.canvas.history)),
 						),
