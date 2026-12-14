@@ -60,6 +60,7 @@ import {
 	shownEdit,
 	TITLE,
 	ValueView,
+	emptyLook,
 } from "./Property.ts"
 import {
 	collectionIntent,
@@ -1819,7 +1820,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 													chipWidth(property.kind, compact)),
 											column.wide && styles.wideOnly,
 											// a blank cell on a phone would leave its second line empty
-											!editing && property.emptyAs === "blank" && (value === null || value === "" || (Array.isArray(value) && value.length === 0)) && styles.wideOnly,
+											!editing && emptyLook(property) === "blank" && (value === null || value === "" || (Array.isArray(value) && value.length === 0)) && styles.wideOnly,
 											!compact && styles.lineTwo,
 										),
 									)
