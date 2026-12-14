@@ -467,7 +467,9 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 })
 
 /** Run now's press, held for a while after it was turned on, as the page's clock says. */
-const holding = (press: typeof RunPress.Type) =>
+const holding = (
+	press: typeof RunPress.Type,
+): ReadonlyArray<Subscription.Subscription<typeof AutomationPageMessage.Type>> =>
 	press._tag === "Turned"
 		? [
 				Subscription.make("run-held", "turned", () =>

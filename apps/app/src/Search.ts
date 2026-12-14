@@ -623,7 +623,7 @@ const SearchShown = Html.component({
 		/** A row's own attributes: its place, whether it is the active one, and the pointer moving it there. */
 		const option = (index: number) => ({
 			id: optionId(index),
-			role: "option",
+			role: "option" as const,
 			"aria-selected": index === active ? "true" : "false",
 			tabindex: "-1",
 		})
