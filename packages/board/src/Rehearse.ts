@@ -392,8 +392,13 @@ const readsOf = (
 		AutomationList: [
 			{
 				of: "every automation, archived too",
-				call: Effect.map(api.AutomationList({ archived: true }, who), (automations) =>
-					automations.map((automation) => automation.id),
+				// the read answers one side at a time: those not archived, or those archived
+				call: Effect.map(
+					Effect.all([
+						api.AutomationList({ archived: false }, who),
+						api.AutomationList({ archived: true }, who),
+					]),
+					(sides) => sides.flat().map((automation) => automation.id),
 				),
 				holds: { table: "automations", ids: held.automations },
 			},
