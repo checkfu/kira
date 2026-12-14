@@ -48,9 +48,10 @@ describe("bots teammates offer as templates", () => {
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Templates, {}), (s) => {
 					s.loaded("templates", [template])
-						.expect(Locator.text("By Ada · with 1 task and 1 watch"))
-						.toExist()
-						.expect(Locator.text("Sort new issues each morning."))
+						// one row: its name, then quiet after it whose it is, what a copy comes with, what it does
+						.expect(
+							Locator.text("By Ada · with 1 task and 1 watch · Sort new issues each morning."),
+						)
 						.toExist()
 						.click(copy)
 						.expectExact(CopyBotTemplate.make({ template }).pipe(asked))
