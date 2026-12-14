@@ -1501,7 +1501,7 @@ describe("lists", () => {
 		)
 	})
 
-	it("reads by due day: the soonest first, those with none after, a page at a time", () => {
+	it("reads by due day: the soonest first, those with none after newest first, a page at a time", () => {
 		const { issues } = board()
 		issues.file({ id: "a", title: "None" }, ada(), "ka")
 		issues.file({ id: "b", title: "Later", due: 20_270_301 }, ada(), "kb")
@@ -1510,18 +1510,18 @@ describe("lists", () => {
 		const first = issues.list({}, { order: "due", take: 3 })
 		assert.deepStrictEqual(
 			first.entries.map((issue) => issue.id),
-			["d", "b", "a"],
+			["d", "b", "c"],
 		)
 		const rest = issues.list({}, { order: "due", take: 3, after: first.cursor ?? "" })
 		assert.deepStrictEqual(
 			rest.entries.map((issue) => issue.id),
-			["c"],
+			["a"],
 		)
 		// grouped, each group keeps that order
 		const grouped = issues.list({}, { order: "due", group: "status", take: 10 })
 		assert.deepStrictEqual(
 			grouped.entries.map((issue) => issue.id),
-			["d", "b", "a", "c"],
+			["d", "b", "c", "a"],
 		)
 	})
 })
