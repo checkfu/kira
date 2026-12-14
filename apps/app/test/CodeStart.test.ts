@@ -14,6 +14,7 @@ import {
 } from "../src/CodeStart.ts"
 import { codeMachinesHref } from "../src/routes.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
+import { KeepDraft } from "../src/ui/uicontext/components/KeptDraft.ts"
 
 // Starting a session, driven as a person drives it: on the agents' host where there is one, or on
 // one of the person's own machines that is online. With neither, it says what a person can do.
@@ -302,6 +303,66 @@ describe("starting a session", () => {
 				)
 				.expect(HtmlLocator.role("link", { name: "Machines" }))
 				.toHaveAttribute("href", codeMachinesHref())
+				.expectNone()
+		})
+	})
+})
+
+describe("words written while a session starts", () => {
+	// SEEN: the box takes the next words at once after Send, and the move to the new session dropped them
+	it("go with the person to the new session's box, kept where it reads its draft", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.mounted(ReadAsks, NEVER_CHOSEN)
+				.childEmit(Composer, "start", {
+					_tag: "Sent",
+					text: "Fix the login bug",
+					mode: null,
+					queued: false,
+				})
+				.expectExact(
+					StartCode.make({
+						prompt: "Fix the login bug",
+						project: null,
+						machine: STUDIO,
+						harness: "claude-code",
+						askedIn: null,
+					}).pipe(answered),
+				)
+				.keepPending(StartCode)
+				// the box empties at Send and takes the next words while it starts
+				.childEmit(Composer, "start", { _tag: "Drafted", text: "" })
+				.childEmit(Composer, "start", { _tag: "Drafted", text: "cat e2" })
+				.resolve(StartCode, { id: "code_1" })
+				// kept for the session's box before the page is told: it moves only once they are
+				.expectExact(
+					KeepDraft.make({ key: `${BEA}:code:code_1`, text: "cat e2" }).pipe(Command.as("carried")),
+				)
+				.resolve(KeepDraft, undefined)
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
+		})
+	})
+
+	it("none written, the page is told at once and nothing is kept", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.mounted(ReadAsks, NEVER_CHOSEN)
+				.childEmit(Composer, "start", {
+					_tag: "Sent",
+					text: "Fix the login bug",
+					mode: null,
+					queued: false,
+				})
+				.keepPending(StartCode)
+				.childEmit(Composer, "start", { _tag: "Drafted", text: "" })
+				.resolve(StartCode, { id: "code_1" })
+				.emitted(StartSessionEvents.Started({ id: "code_1" }))
 				.expectNone()
 		})
 	})

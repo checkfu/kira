@@ -16,6 +16,8 @@ import { codeMachinesHref } from "./routes.ts"
 import { ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
+import { KeepDraft, keptDraftLayer } from "./ui/uicontext/components/KeptDraft.ts"
+import { keptAs } from "./Drafts.ts"
 import { AgentPicker } from "./ui/uicontext/components/AgentPicker.ts"
 import { EnvironmentPicker } from "./ui/uicontext/components/EnvironmentPicker.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
@@ -297,6 +299,10 @@ const StartSessionMessage = UiSchema.TaggedEnum({
 	ReadAsks: { choice: AsksChoice },
 	Sent: { text: Schema.String, request: Schema.String },
 	Answered: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
+	/** what is in the box, as it changes */
+	Typed: { text: Schema.String },
+	/** the words written after Send are kept for the session's box: the page may move there */
+	Carried: { id: Schema.String },
 })
 
 /** What a start tells the page it is on. */
@@ -377,6 +383,8 @@ export const StartSession = Html.component({
 		/** whether a session on the host stops to ask before commands and file changes */
 		asks: AsksChoice,
 		outcome: Schema.NullOr(Outcome),
+		/** what is in the box: written after Send, it goes with the page to the new session */
+		typed: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 	}),
 	message: StartSessionMessage,
 	events: StartSessionEvents,
@@ -395,6 +403,7 @@ export const StartSession = Html.component({
 			model: $.props.after?.model ?? null,
 			asks: { _tag: "NeverChosen" as const },
 			outcome: null,
+			typed: "",
 		}),
 		update: ($, message) =>
 			StartSessionMessage.match(message, {
@@ -464,10 +473,23 @@ export const StartSession = Html.component({
 				},
 				Answered: ({ id, error }) => {
 					const request = $.model.outcome?.request ?? ""
-					return id === null
-						? $.evolve({ outcome: refused(request, error ?? "Couldn't start the session.") })
-						: $.evolve({ outcome: accepted(request) }).emit(StartSessionEvents.Started({ id }))
+					if (id === null) {
+						return $.evolve({ outcome: refused(request, error ?? "Couldn't start the session.") })
+					}
+					// the words written after Send are kept where the session's box reads its draft, before
+					// the page moves there: the move drops this box, not them
+					const key = keptAs($.queries.me, `code:${id}`).draftKey
+					const done = $.evolve({ outcome: accepted(request) })
+					return $.model.typed.trim() === "" || key === undefined
+						? done.emit(StartSessionEvents.Started({ id }))
+						: done.run(
+								KeepDraft.make({ key, text: $.model.typed }).pipe(
+									Command.as(StartSessionMessage.Carried({ id })),
+								),
+							)
 				},
+				Typed: ({ text }) => $.evolve({ typed: text }),
+				Carried: ({ id }) => $.set($.model).emit(StartSessionEvents.Started({ id })),
 			}),
 		view: (h, model) => {
 			const mine = mineOf(h.queries)
@@ -599,13 +621,15 @@ export const StartSession = Html.component({
 									: { initialDraft: from.body }),
 						},
 						onEmit: (event) =>
-							event._tag === "Sent" && event.text.trim() !== ""
-								? StartSessionMessage.Sent({
-										text: event.text,
-										// one start is in flight at a time, so one name tells it from none
-										request: event.request ?? "start",
-									})
-								: undefined,
+							event._tag === "Drafted"
+								? StartSessionMessage.Typed({ text: event.text })
+								: event._tag === "Sent" && event.text.trim() !== ""
+									? StartSessionMessage.Sent({
+											text: event.text,
+											// one start is in flight at a time, so one name tells it from none
+											request: event.request ?? "start",
+										})
+									: undefined,
 						slots: {
 							tools: pickers(h, {
 								projects: liveProjectsOf(h.queries.projects),
@@ -654,6 +678,8 @@ export const StartSession = Html.component({
 	})
 	// its ids come from the browser's crypto, which the app's own layer keeps to itself
 	.pipe(
+		// the words written after Send, kept for the session's box: this tab's session storage
+		Component.provide(keptDraftLayer),
 		Component.provide(StartCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))),
 		Component.provide(HostCode.layer.pipe(Layer.provide(SecureRandom.layerWebCrypto))),
 	)
