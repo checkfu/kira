@@ -1,7 +1,9 @@
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { DocsSidebar } from "./DocsSidebar.ts"
 import { CreateDoc, Docs, failureText, UNTITLED } from "./Kira.ts"
 import { failedRead } from "./NotLoaded.ts"
 import { AppRoute } from "./routes.ts"
@@ -10,6 +12,15 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
+import { sx } from "./ui/uicontext/components/Sx.ts"
+
+// the shell at a phone's width: the sidebar is behind a button, not beside the page
+const PHONE = "@container shell (max-width: 639px)"
+
+const styles = stylex.create({
+	phoneOnly: { display: { default: "none", [PHONE]: "block" } },
+	wideOnly: { display: { default: "block", [PHONE]: "none" } },
+})
 
 const DocsPageMessage = UiSchema.TaggedEnum({
 	ClickedNew: {},
@@ -98,6 +109,17 @@ export const DocsPage = Html.component({
 		const docs = Option.getOrUndefined(AsyncResult.value(h.queries.docs))
 		// archived docs are not in the sidebar: with only those, there is still none to pick
 		const none = docs !== undefined && !docs.some((doc) => !doc.archived)
+		const words = EmptyState(h, {
+			title: none ? kind.none : kind.pick,
+			hint: none ? kind.noneHint : kind.pickHint,
+			art: kind.art,
+			density: "comfortable",
+			placement: "page",
+			// with some already, too: a page's own start, beside its words
+			actions: Button(h, { size: "sm" })
+				.on("click", DocsPageMessage.ClickedNew())
+				.children(kind.create),
+		})
 		return Page(
 			h,
 			{ trail: [{ label: kind.heading }] },
@@ -106,18 +128,28 @@ export const DocsPage = Html.component({
 				{ width: "reading" },
 				model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
 				failedRead(h, kind.failed, h.queries.docs),
+				// with none, the empty words and New are the page at every width. With some to pick, a wide
+				// page's sidebar is beside it and lists them; a phone's sidebar is put away, so the page
+				// draws that same list itself, with its New button, and the words naming the sidebar are a
+				// wide page's
 				docs !== undefined &&
-					EmptyState(h, {
-						title: none ? kind.none : kind.pick,
-						hint: none ? kind.noneHint : kind.pickHint,
-						art: kind.art,
-						density: "comfortable",
-						placement: "page",
-						// with some already, too: on a phone the sidebar and its New button are put away
-						actions: Button(h, { size: "sm" })
-							.on("click", DocsPageMessage.ClickedNew())
-							.children(kind.create),
-					}),
+					(none
+						? words
+						: [
+								h.div
+									.key("phone")
+									.attrs(sx(styles.phoneOnly))
+									.children(
+										DocsSidebar(h, {
+											key: "docs-on-page",
+											props: { kind: h.props.kind, current: null, bare: true },
+										}),
+									),
+								h.div
+									.key("wide")
+									.attrs({ "data-testid": "docs-pick", ...sx(styles.wideOnly) })
+									.children(words),
+							]),
 			),
 		)
 	},

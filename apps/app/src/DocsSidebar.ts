@@ -221,7 +221,12 @@ export const DocsSidebar = Html.component({
 	name: "DocsSidebar",
 	// its words in the reader's language, and the shell's shared time for "5m ago"
 	reads: { locale: localeSource, now: nowSource },
-	props: Schema.Struct({ kind: Listed, current: Schema.NullOr(Schema.String) }),
+	props: Schema.Struct({
+		kind: Listed,
+		current: Schema.NullOr(Schema.String),
+		/** on the docs' own page, where a phone has no sidebar beside it: the page already names the kind */
+		bare: Schema.optional(Schema.Boolean),
+	}),
 	// the docs folded away here, each with the page open when it was folded: their docs inside
 	// don't show
 	model: Schema.Struct({
@@ -407,7 +412,7 @@ export const DocsSidebar = Html.component({
 						)
 				: link(doc, level, false).key(doc.id)
 		return h.nav.attrs({ "aria-label": kind.heading, ...sx(styles.root) }).children(
-			sidebarHeading(h, kind.heading),
+			props.bare !== true && sidebarHeading(h, kind.heading),
 			h.button
 				.attrs({ type: "button", ...sx(sidebar.link, indent.l0) })
 				.on("click", DocsSidebarMessage.ClickedNew())

@@ -13,27 +13,30 @@ import { BEA, StageMessage, world } from "./world.ts"
 
 // The page with no file open, over a real board: it says where to start, and starts one.
 
-const List = Html.component({
-	name: "List",
-	model: Schema.Struct({}),
-	message: StageMessage,
-}).make({
-	init: () => ({}),
-	update: ($) => $.model,
-	view: (h) =>
-		LocaleProvider(h, {
-			props: { locale: "en", labels: KIRA_WORDS },
-			view: () =>
-				NowProvider(h, {
-					key: "now",
-					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () => DocsPage(h, { key: "page", props: { kind: "whiteboard" } }),
-						}),
-				}),
-		}),
-})
+const staged = (name: string, kind: "doc" | "whiteboard") =>
+	Html.component({
+		name,
+		model: Schema.Struct({}),
+		message: StageMessage,
+	}).make({
+		init: () => ({}),
+		update: ($) => $.model,
+		view: (h) =>
+			LocaleProvider(h, {
+				props: { locale: "en", labels: KIRA_WORDS },
+				view: () =>
+					NowProvider(h, {
+						key: "now",
+						view: () =>
+							ToastProvider(h, {
+								props: {},
+								view: () => DocsPage(h, { key: "page", props: { kind } }),
+							}),
+					}),
+			}),
+	})
+
+const List = staged("List", "whiteboard")
 
 const whiteboards = (board: ReturnType<typeof world>["board"]) =>
 	board.docs.list({ kind: "whiteboard" }).length
@@ -62,9 +65,78 @@ describe("the page with no file open", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(List, {})
 			yield* page.expect(Locator.text("Pick a whiteboard")).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "New whiteboard" }))
+			// the wide page's start; a phone's is in the list it draws, pinned below
+			yield* page.click(
+				Locator.inside(
+					Locator.testId("docs-pick"),
+					HtmlLocator.role("button", { name: "New whiteboard" }),
+				),
+			)
 			yield* TestHost.settle
 			assert.strictEqual(whiteboards(board), 2)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+const Docs = staged("Docs", "doc")
+
+/** A doc with another inside it. */
+const seeded = () =>
+	world((made) => {
+		made.docs.create({ id: "top", title: "Handbook", text: "" }, person(BEA, 2), "d1")
+		made.docs.create(
+			{ id: "mid", title: "People", text: "", home: "doc:top" },
+			person(BEA, 3),
+			"d2",
+		)
+	})
+
+// SEEN at 390: Docs' own page said "Pick a doc. Docs are in the sidebar", and a phone's sidebar is
+// put away behind a button, so a person who tapped Docs saw no docs at all
+describe("Docs' own page on a phone", () => {
+	it("lists the docs themselves, the sidebar's tree; the words naming the sidebar are a wide page's", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Docs, {})
+			const wide = Locator.testId("docs-pick")
+			yield* page.expect(Locator.inside(wide, Locator.text("Pick a doc"))).toExist()
+			const list = HtmlLocator.role("navigation", { name: "Docs" })
+			yield* page
+				.expect(Locator.inside(list, HtmlLocator.role("link", { name: /^Handbook/u })))
+				.toHaveAttribute("href", "/doc/top")
+			yield* page
+				.expect(Locator.inside(list, HtmlLocator.role("link", { name: /^People/u })))
+				.toHaveAttribute("href", "/doc/mid")
+			// the page's title already says Docs: the list under it carries no second heading
+			yield* page.expect(HtmlLocator.role("heading", { name: "Docs" })).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("starts a doc from the list it draws", async () => {
+		const { layer, board } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Docs, {})
+			yield* page.click(
+				Locator.inside(
+					HtmlLocator.role("navigation", { name: "Docs" }),
+					HtmlLocator.role("button", { name: "New doc" }),
+				),
+			)
+			yield* TestHost.settle
+			assert.strictEqual(board.docs.list({ kind: "doc" }).length, 3)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("with none yet says so plainly at every width, with New doc, and no list", async () => {
+		const { layer, board } = world(() => {})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Docs, {})
+			yield* page.expect(Locator.text("No docs yet")).toExist()
+			yield* page.expect(Locator.testId("docs-pick")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("navigation", { name: "Docs" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "New doc" }))
+			yield* TestHost.settle
+			assert.strictEqual(board.docs.list({ kind: "doc" }).length, 1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
