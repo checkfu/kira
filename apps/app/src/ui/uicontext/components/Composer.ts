@@ -405,10 +405,9 @@ const ComposerModel = Schema.Struct({
 	/**
 	 * Dictation, one state at a time. On: what is said goes between `before` and `after`, the draft
 	 * on either side of the caret when it began; settled words join `before`. Failed: it ended, with why.
-	 * Left out is Off.
+	 * Left out: off, the one way to be off.
 	 */
 	hearing: Schema.optional(Schema.Union([
-		Schema.TaggedStruct("Off", {}),
 		Schema.TaggedStruct("On", { before: Schema.String, after: Schema.String }),
 		Schema.TaggedStruct("Failed", { why: Schema.String }),
 	])),
