@@ -451,6 +451,8 @@ export const FilterBar = <M>(
 									none: NONE,
 									// the field list and the many-value fields stay open for the next pick
 									multi: menu !== null && (menu.step === "fields" || MANY.has(menu.step)),
+									// a field is opened, not ticked: only values draw a box
+									marks: menu?.step !== "fields",
 									empty: "No matches",
 								}),
 							),
