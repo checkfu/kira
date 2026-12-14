@@ -10,7 +10,7 @@ const LiveIssuesMessage = UiSchema.TaggedEnum({ Pulsed: {}, Refreshed: {} })
 const SETTLE = 400
 /** The shortest and longest wait between two reads while changes keep coming. */
 const FIRST_GAP = 1000
-const LONGEST_GAP = 30_000
+const LONGEST_GAP = 10_000
 
 /**
  * One tick a little after a change, and while changes keep coming, ticks
@@ -18,8 +18,14 @@ const LONGEST_GAP = 30_000
  * over, so reading on every change of a long import would never show
  * anything. Doubling the wait gives the read room whatever it costs, and the
  * first quiet spell brings the wait back down.
+ *
+ * Changes "keep coming" when one arrives before the wait since the last read is over: faster
+ * than the page reads. A person's own changes a second or two apart are not that, so typing a
+ * few rows does not make the page slow to show what someone else then does. (It did: the rule
+ * was twice the wait, which a person's own pace met, and a quiet spell had to last twice the
+ * wait, up to a minute, to undo it.)
  */
-const paced = <A, E, R>(changes: Stream.Stream<A, E, R>) =>
+export const paced = <A, E, R>(changes: Stream.Stream<A, E, R>) =>
 	Stream.unwrap(
 		Effect.map(Ref.make({ last: 0, gap: FIRST_GAP }), (state) =>
 			changes.pipe(
@@ -29,7 +35,7 @@ const paced = <A, E, R>(changes: Stream.Stream<A, E, R>) =>
 					Effect.gen(function* () {
 						const now = yield* Clock.currentTimeMillis
 						const { last, gap } = yield* Ref.get(state)
-						const steady = now - last < gap * 2
+						const steady = now - last < gap
 						const wait = Math.max(SETTLE, last + gap - now)
 						yield* Effect.sleep(wait)
 						yield* Ref.set(state, {
