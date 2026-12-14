@@ -187,7 +187,7 @@ const says = (b: HostedBot, chats: ReadonlyArray<BotChat>) => {
 }
 
 describe("the Bots sidebar, with a bot a teammate shares", () => {
-	it("lists it under Shared with you, saying whose it is, apart from your own", async () => {
+	it("lists it under Shared with you, named as whose it is, apart from your own", async () => {
 		const ADA = "ada@example.com"
 		const { layer } = world((made) => {
 			made.people.invite(ADA, person(BEA, 2))
@@ -210,9 +210,9 @@ describe("the Bots sidebar, with a bot a teammate shares", () => {
 			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: null, page: null }), {})
 			yield* page.expect(Locator.text("Shared with you")).toExist()
 			yield* page.expect(HtmlLocator.role("list", { name: "Shared with you" })).toHaveCount(1)
-			const owl = HtmlLocator.role("link", { name: /^Owl/u })
+			const owl = HtmlLocator.role("link", { name: /^Ada's Owl/u })
 			yield* page.expect(owl).toHaveAttribute("href", `/bots/yours/${OWL}`)
-			yield* page.expect(owl).toHaveText(/Ada's · No chats yet/u)
+			yield* page.expect(owl).toHaveText(/Ada's Owl.*No chats yet/u)
 			yield* page.expect(HtmlLocator.role("link", { name: /^Max/u })).toHaveCount(0)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
