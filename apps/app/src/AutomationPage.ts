@@ -73,7 +73,7 @@ import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { LabelsOf } from "./kira/Labels.ts"
-import { GetDoor } from "./settings/Door.ts"
+import { DOOR_UNREAD, GetDoor } from "./settings/Door.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -654,20 +654,23 @@ export const AutomationPage = Html.component({
 			ClickedMakeHook: () =>
 				detail === undefined
 					? $.model
-					: $.evolve({ asked: BUSY, address: null }).run(
-							MakeAutomationHook.make({
-								id: detail.automation.id,
-								door: Option.getOrNull(
-									Option.map(AsyncResult.value($.queries.door), ({ url }) => url),
+					: Option.isNone(AsyncResult.value($.queries.door))
+						? // its address is built on the door's: unread, it would be given the wrong one
+							$.evolve({ asked: { _tag: "Failed", text: DOOR_UNREAD } })
+						: $.evolve({ asked: BUSY, address: null }).run(
+								MakeAutomationHook.make({
+									id: detail.automation.id,
+									door: Option.getOrNull(
+										Option.map(AsyncResult.value($.queries.door), ({ url }) => url),
+									),
+								}).pipe(
+									Command.match({
+										onSuccess: (address) => AutomationPageMessage.MadeHook({ address }),
+										onFailure: (failure: typeof Failure.Type) =>
+											AutomationPageMessage.Done({ error: failureText(failure) }),
+									}),
 								),
-							}).pipe(
-								Command.match({
-									onSuccess: (address) => AutomationPageMessage.MadeHook({ address }),
-									onFailure: (failure: typeof Failure.Type) =>
-										AutomationPageMessage.Done({ error: failureText(failure) }),
-								}),
 							),
-						),
 			MadeHook: ({ address }) => $.evolve({ address, asked: IDLE }),
 			OpenedEditor: ({ text }) =>
 				$.evolve({ draft: { _tag: "Writing", text }, asked: withoutFailure($.model.asked) }),

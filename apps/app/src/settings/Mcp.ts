@@ -7,7 +7,7 @@ import { AppRoute } from "../routes.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
-import { GetDoor } from "./Door.ts"
+import { DOOR_UNREAD, GetDoor } from "./Door.ts"
 import { header, part, row } from "./parts.ts"
 
 const McpMessage = UiSchema.TaggedEnum({
@@ -41,10 +41,17 @@ export const Mcp = Html.component({
 			}),
 		view: (h) => {
 			// the door's MCP endpoint, or null where the app can't tell (local dev)
-			const mcp = Option.match(AsyncResult.value(h.queries.door), {
+			const read = AsyncResult.value(h.queries.door)
+			const mcp = Option.match(read, {
 				onNone: () => null,
 				onSome: ({ url }) => (url === null ? null : `${url}/mcp`),
 			})
+			// not read is not "local development": say which it is
+			const unknown = AsyncResult.isFailure(h.queries.door)
+				? DOOR_UNREAD
+				: Option.isNone(read)
+					? "Reading this workspace's address…"
+					: "The server URL is the door URL that bun run dev prints, followed by /mcp."
 			const command = mcp === null ? null : `claude mcp add --transport http kira ${mcp}`
 			const copyButton = (value: string, title: string) =>
 				Button(h, { size: "sm", emphasis: "outline" })
@@ -60,11 +67,7 @@ export const Mcp = Html.component({
 					.attrs(sx(part.card))
 					.children(
 						mcp === null
-							? h.p
-									.attrs(sx(part.empty))
-									.children(
-										"The server URL is the door URL that bun run dev prints, followed by /mcp.",
-									)
+							? h.p.attrs({ role: "status", ...sx(part.empty) }).children(unknown)
 							: [
 									row(
 										h,
