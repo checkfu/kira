@@ -32,6 +32,6 @@ export const Glyph = /* @__PURE__ */ Schema.Union([
 	 * one character, as an icon; `icon` draws a line icon instead: a padlock (a private channel's), or
 	 * where a message came from (mail, chat, a web form, a phone call)
 	 */
-	Schema.TaggedStruct("Text", { text: Schema.String, icon: Schema.optional(Schema.Literals(["lock", "mail", "chat", "form", "phone"])) }),
+	Schema.TaggedStruct("Text", { text: Schema.String, icon: Schema.optional(Schema.Literals(["lock", "mail", "chat", "form", "phone", "calendar", "link", "pulse", "person", "inbox"])) }),
 ])
 export type Glyph = typeof Glyph.Type

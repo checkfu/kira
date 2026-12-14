@@ -1,5 +1,5 @@
 import { NO_HOST } from "@kira/board/CodeSessions"
-import { ENDED, runsAsWords, standing, standingWords } from "./AutomationWords.ts"
+import { ENDED, runsAsWords, standing, standingDot, standingWords } from "./AutomationWords.ts"
 import * as stylex from "@stylexjs/stylex"
 import { CodeModels } from "./CodeRun.ts"
 import { HOST_UNREACHED } from "./CodeStart.ts"
@@ -71,8 +71,53 @@ export const hostNotice = (
 			? RUNS_WAIT
 			: null
 
-const FIELDS: ReadonlyArray<Property> = [
-	{ key: "state", label: "State", kind: "text", readOnly: "Whether it is on, and which version" },
+/** What starts each kind of automation, as its row says it: a mark and a word. */
+const STARTS: ReadonlyArray<{
+	value: string
+	label: string
+	icon: "person" | "calendar" | "pulse" | "inbox" | "link" | "mail"
+}> = [
+	{ value: "manual", label: "By hand", icon: "person" },
+	{ value: "schedule", label: "Schedule", icon: "calendar" },
+	{ value: "event", label: "Change in Kira", icon: "pulse" },
+	{ value: "queue", label: "Queue", icon: "inbox" },
+	{ value: "webhook", label: "Webhook", icon: "link" },
+	{ value: "email", label: "Email", icon: "mail" },
+]
+
+/** Where it stands as a dot: on, failing, or neither. */
+const DOTS = { on: color.success, failing: color.danger, off: color.faint } as const
+
+/**
+ * The list's fields. SEEN by the owner: rows of words, nothing saying at a glance how each
+ * starts or whether it is on. Each row now leads with what starts it, by its mark, and says
+ * where it stands by a dot, as a label's colour is shown
+ */
+const fieldsFor = (automations: ReadonlyArray<Automation>): ReadonlyArray<Property> => [
+	{
+		key: "starts",
+		label: "Starts",
+		kind: "select",
+		readOnly: "What starts its runs",
+		options: STARTS.map(({ value, label, icon }) => ({
+			value,
+			label,
+			glyph: { _tag: "Text" as const, text: label, icon },
+		})),
+	},
+	{
+		key: "state",
+		label: "State",
+		kind: "select",
+		readOnly: "Whether it is on, and which version",
+		options: [
+			...new Map(automations.map((each) => [standingWords(each), standingDot(each)])).entries(),
+		].map(([words, dot]) => ({
+			value: words,
+			label: words,
+			glyph: { _tag: "Swatch" as const, color: DOTS[dot] },
+		})),
+	},
 	{ key: "bot", label: "Bot", kind: "text", readOnly: "The bot its runs work as" },
 	{ key: "last", label: "Last run", kind: "text", readOnly: "How its newest run ended" },
 	{
@@ -114,6 +159,7 @@ const glanceValues = (
 	const next = glance?.nextRunAt ?? null
 	const by = glance?.bot ?? null
 	return {
+		starts: glance?.trigger ?? null,
 		bot: by === null ? "" : bot(by),
 		last: ran === null ? "Not run yet" : `${ENDED[ran.endedHow]} · ${ago(ran.at, now)}`,
 		next: next === null ? "" : ahead(next, now),
@@ -124,7 +170,7 @@ const glanceValues = (
 	}
 }
 
-const itemOf = (automation: Automation, values: Readonly<Record<string, string>>): Item => ({
+const itemOf = (automation: Automation, values: Readonly<Record<string, string | null>>): Item => ({
 	id: automation.id,
 	title: automation.title,
 	note: automation.description,
@@ -227,8 +273,9 @@ export const AutomationsPage = Html.component({
 							itemOf(automation, glanceValues(glances.get(automation.id), botName, now)),
 						),
 						loading: AsyncResult.isInitial(h.queries.automations),
-						fields: FIELDS,
+						fields: fieldsFor(all),
 						columns: [
+							{ key: "starts" },
 							{ key: "state" },
 							{ key: "bot" },
 							{ key: "last" },

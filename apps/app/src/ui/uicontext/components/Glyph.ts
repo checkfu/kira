@@ -232,6 +232,12 @@ const TEXT_ICONS = {
 	chat: "M3 3.5h10v7H7.5L4.5 13v-2.5H3z",
 	form: "M4 2.5h8v11H4zM6 5.5h4M6 8h4M6 10.5h2",
 	phone: "M4.5 2.5h2l1 3-1.5 1a7 7 0 0 0 3.5 3.5l1-1.5 3 1v2a1.5 1.5 0 0 1-1.5 1.5A10 10 0 0 1 3 4a1.5 1.5 0 0 1 1.5-1.5Z",
+	// what starts an automation: a schedule, a webhook, a change, a person, a queue
+	calendar: "M3 4h10v9H3zM3 7h10M6 2.5v3M10 2.5v3",
+	link: "M7 9a2.5 2.5 0 0 0 3.5 0l2-2a2.5 2.5 0 0 0-3.5-3.5l-.5.5M9 7a2.5 2.5 0 0 0-3.5 0l-2 2a2.5 2.5 0 0 0 3.5 3.5l.5-.5",
+	pulse: "M2 8h3l1.5-3.5 3 7L11 8h3",
+	person: "M8 7.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM3 13.5a5 5 0 0 1 10 0",
+	inbox: "M2.5 9 4 3.5h8L13.5 9v3.5h-11zM2.5 9h3l1 1.5h3l1-1.5h3",
 } as const
 
 /** Any glyph. */
