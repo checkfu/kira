@@ -16,6 +16,7 @@ import {
 import type { NamedStep } from "./AutomationSteps.ts"
 import { pathsIn, pathWords } from "./AutomationSteps.ts"
 import { cronWords, listed } from "./ScheduleWords.ts"
+import { flow, FlowHead, stepIcon, triggerIcon } from "./AutomationFlow.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
@@ -47,35 +48,17 @@ const styles = stylex.create({
 	fit: { inlineSize: "auto", maxInlineSize: "100%" },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	problem: { margin: 0, fontSize: font.sm, color: color.danger },
-	/** the path is the form's one card: what starts it and each step are parts of it, not cards */
-	path: {
-		margin: 0,
-		padding: space.md,
-		display: "flex",
-		flexDirection: "column",
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		borderRadius: corner.card,
-		backgroundColor: color.panel,
-	},
-	item: { listStyle: "none", display: "flex", flexDirection: "column", gap: space.sm, minWidth: 0 },
-	/** the line between two parts, with its "+" on it */
-	link: {
-		listStyle: "none",
-		display: "flex",
-		flexDirection: "column",
-		alignItems: "center",
-	},
-	line: { inlineSize: 1, blockSize: space.md, backgroundColor: color.line },
-	itemHead: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0 },
-	itemTitle: { margin: 0, fontSize: font.sm, fontWeight: weight.medium, color: color.fg },
 	name: {
 		flexGrow: 1,
 		minInlineSize: 0,
 		inlineSize: "auto",
+		fontSize: font.base,
 		fontWeight: weight.semibold,
+		// read as the card's title at rest, its words where the kind's above them start
+		marginInlineStart: -12,
+		backgroundColor: { default: "transparent", ":hover": color.panel, ":focus": color.panel },
 		borderColor: { default: "transparent", ":hover": color.line, ":focus": color.line },
+		boxShadow: { default: "none", ":focus": null },
 	},
 	tools: { display: "flex", flexShrink: 0, gap: space.xxs, marginInlineStart: "auto" },
 	up: { transform: "rotate(180deg)" },
@@ -245,8 +228,15 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 	const { trigger } = options_.form
 	const set = (field: Extract<FormEdit, { _tag: "SetTrigger" }>["field"], value: string) =>
 		options_.edit({ _tag: "SetTrigger", field, value })
-	return h.li.attrs({ "aria-labelledby": "path-starts", ...sx(styles.item) }).children(
-		h.h3.attrs({ id: "path-starts", ...sx(styles.itemTitle) }).children("Starts"),
+	// the first card, as on its page: what starts it, by its icon, its kind and its words
+	const said = TRIGGER_WORDS.find(([kind]) => kind === trigger.kind)?.[1] ?? "Starts"
+	return h.li.attrs({ "aria-labelledby": "path-starts", ...sx(flow.card) }).children(
+		FlowHead(h, {
+			icon: triggerIcon(trigger.kind),
+			start: true,
+			kind: "Starts",
+			title: h.h3.attrs({ id: "path-starts", ...sx(flow.title) }).children(said),
+		}),
 		h.div.attrs(sx(styles.row)).children(
 			Select(h, { style: styles.fit })
 				.attrs({ "aria-label": "What starts it" })
@@ -609,9 +599,9 @@ const stepFields = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep
 const link = <M>(h: Html.H<M>, options_: BuilderOptions<M>, at: number, last: boolean) =>
 	h.li
 		.key(`link-${at}`)
-		.attrs(sx(styles.link))
+		.attrs(sx(flow.joint))
 		.children(
-			h.span.attrs({ "aria-hidden": "true", ...sx(styles.line) }),
+			h.span.attrs({ "aria-hidden": "true", ...sx(flow.line, flow.short) }),
 			Menu(h, {
 				key: `add-${at}`,
 				props: {
@@ -636,7 +626,7 @@ const link = <M>(h: Html.H<M>, options_: BuilderOptions<M>, at: number, last: bo
 						}),
 				}),
 			}),
-			!last && h.span.attrs({ "aria-hidden": "true", ...sx(styles.line) }),
+			!last && h.span.attrs({ "aria-hidden": "true", ...sx(flow.line, flow.short) }),
 		)
 
 const stepCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep, at: number) => {
@@ -645,30 +635,40 @@ const stepCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep, 
 	const users = usersOf(options_.form, step.id)
 	return h.li
 		.key(`step-${at}`)
-		.attrs({ "aria-label": `Step ${at + 1}, ${name}`, ...sx(styles.item) })
+		.attrs({
+			"aria-label": `Step ${at + 1}, ${name}`,
+			...sx(flow.card, options_.problem?.step === step.id && flow.cardProblem),
+		})
 		.children(
-			h.div.attrs(sx(styles.itemHead)).children(
-				Input(h, { size: "sm", style: styles.name })
-					.attrs({ "aria-label": `Step ${at + 1}'s name`, spellcheck: "false" })
-					.value(name)
-					.on("input", ({ value }) =>
-						options_.edit({ _tag: "RenameStep", index: at, name: value }),
-					),
-				Select(h, { size: "sm", style: styles.fit })
-					.attrs({ "aria-label": `${name}'s kind` })
-					.on("change", ({ value }) =>
-						options_.edit({ _tag: "SetStep", index: at, field: "kind", value }),
-					)
-					.children(
-						options(
-							h,
-							[...new Set<FormKind>([...ADDABLE, step.kind])].map(
-								(kind) => [kind, KIND_WORDS[kind]] as const,
-							),
-							step.kind,
+			h.div.attrs(sx(flow.head)).children(
+				h.span
+					.attrs({ "aria-hidden": "true", ...sx(flow.tile) })
+					.children(FrameIcon(h, stepIcon(step.kind), 16)),
+				h.div.attrs(sx(flow.words)).children(
+					h.span.attrs(sx(flow.kind)).children(`Step ${at + 1}`),
+					Input(h, { size: "sm", style: styles.name })
+						.attrs({ "aria-label": `Step ${at + 1}'s name`, spellcheck: "false" })
+						.value(name)
+						.on("input", ({ value }) =>
+							options_.edit({ _tag: "RenameStep", index: at, name: value }),
 						),
-					),
+				),
+				// its kind and what may be done to it, at the card's end
 				h.div.attrs(sx(styles.tools)).children(
+					Select(h, { size: "sm", style: styles.fit })
+						.attrs({ "aria-label": `${name}'s kind` })
+						.on("change", ({ value }) =>
+							options_.edit({ _tag: "SetStep", index: at, field: "kind", value }),
+						)
+						.children(
+							options(
+								h,
+								[...new Set<FormKind>([...ADDABLE, step.kind])].map(
+									(kind) => [kind, KIND_WORDS[kind]] as const,
+								),
+								step.kind,
+							),
+						),
 					at > 0 &&
 						iconButton(h, {
 							label: `Move ${name} up`,
@@ -705,7 +705,7 @@ const stepCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep, 
 const pathPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> => {
 	const { steps } = options_.form
 	const endsWithEnd = steps.at(-1)?.kind === "end"
-	return h.ol.attrs({ "aria-label": "What it does, in order", ...sx(styles.path) }).children(
+	return h.ol.attrs({ "aria-label": "What it does, in order", ...sx(flow.board) }).children(
 		triggerPart(h, options_),
 		steps.flatMap((step, at) => [link(h, options_, at, false), stepCard(h, options_, step, at)]),
 		!endsWithEnd && link(h, options_, steps.length, true),
