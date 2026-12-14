@@ -29,6 +29,7 @@ import {
 	TableOf,
 	UNTITLED_TABLE,
 } from "./Kira.ts"
+import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "./Archiving.ts"
 import { isMember } from "./Members.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { Presence } from "./PulseLine.ts"
@@ -287,7 +288,7 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	/** an item of the bar's More menu, by its value */
 	PickedMore: { value: Schema.String },
 	ClickedRestore: {},
-	/** the board answered an archive or a restore: null when it took it */
+	/** the board answered an archive or a restore, and the page has read the table again: null when it took it */
 	Archived: { reason: Schema.NullOr(Schema.String) },
 	/** the table's name as it is being typed, and as it is left */
 	TypedTitle: { title: Schema.String },
@@ -506,9 +507,12 @@ export const TablePage = Html.component({
 		title: Schema.NullOr(Naming),
 		/** whether leaving may remove the table, should it still be as it was made */
 		leave: Leave,
+		/** the page's own archive or restore, while it is on its way */
+		archiving: ArchivingField,
 	}),
 	message: TablePageMessage,
-	restore: (model) => ({ ...model, paste: pasteAtRest(model.paste) }),
+	// Back, forward and a reload start no call again
+	restore: (model) => ({ ...model, paste: pasteAtRest(model.paste), archiving: AS_READ }),
 	queries: {
 		table: { query: TableOf, args: ({ props }) => ({ id: props.id }) },
 		rows: { query: RowsOf, args: ({ props }) => ({ table: props.id }) },
@@ -526,6 +530,7 @@ export const TablePage = Html.component({
 		paste: SHUT,
 		title: null,
 		leave: "alone",
+		archiving: AS_READ,
 	}),
 	subscriptions: ($) => {
 		const table = Option.getOrUndefined(AsyncResult.value($.queries.table))
@@ -557,15 +562,21 @@ export const TablePage = Html.component({
 			onFailure: (failure: Parameters<typeof failureText>[0]) =>
 				TablePageMessage.FieldDone({ reason: failureText(failure) }),
 		})
-		const archive = (archived: boolean) =>
-			$.evolve({ error: null }).run(
-				ArchiveTable.make({ id: $.props.id, archived }).pipe(
-					Command.match({
-						onSuccess: () => TablePageMessage.Archived({ reason: null }),
-						onFailure: (failure) => TablePageMessage.Archived({ reason: failureText(failure) }),
-					}),
-				),
-			)
+		// shown at once, sent once: see Archiving.ts
+		const archive = (archived: boolean) => {
+			const to = archivingTo($.model.archiving, $.props.id, archived)
+			return to === null
+				? $.model
+				: $.evolve({ error: null, archiving: to }).run(
+						ArchiveTable.make({ id: $.props.id, archived }).pipe(
+							Command.match({
+								onSuccess: () => TablePageMessage.Archived({ reason: null }),
+								onFailure: (failure) => TablePageMessage.Archived({ reason: failureText(failure) }),
+							}),
+							Command.afterRefetch(READ_BACK),
+						),
+					)
+		}
 		return TablePageMessage.match(message, {
 			Edited: ({ request, item, key, value, before }) => {
 				const field =
@@ -652,7 +663,7 @@ export const TablePage = Html.component({
 			PickedMore: ({ value }) => (value === MORE.archive.value ? archive(true) : $.model),
 			ClickedRestore: () => archive(false),
 			// archived or restored at once, and the reader stays: the page says which, as an issue's does
-			Archived: ({ reason }) => $.evolve({ error: reason }),
+			Archived: ({ reason }) => $.evolve({ archiving: AS_READ, error: reason }),
 			AskedField: () =>
 				pasteText($.model.paste) === null
 					? $.evolve({
@@ -874,7 +885,12 @@ export const TablePage = Html.component({
 		Head.title(Option.getOrUndefined(AsyncResult.value(queries.table))?.title ?? "Table"),
 	],
 	view: (h, model) => {
-		const table = Option.getOrUndefined(AsyncResult.value(h.queries.table))
+		const read = Option.getOrUndefined(AsyncResult.value(h.queries.table))
+		// as the page shows it: archived at once, while its archive is on its way
+		const table =
+			read === undefined
+				? undefined
+				: { ...read, archived: archivedShown(model.archiving, read.id, read.archived) }
 		if (table === undefined && refusedAs(h.queries.table, "NotFound")) {
 			return NoSuchPage(h, { key: "no-such-table", props: { what: "table" } })
 		}

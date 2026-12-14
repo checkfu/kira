@@ -9,6 +9,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CHANNEL_ARCHIVED, ChatPage } from "../src/ChatPage.ts"
 import { DocPage } from "../src/DocPage.ts"
+import { TABLE_ARCHIVED, TablePage } from "../src/TablePage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -87,6 +88,33 @@ const TheDoc = Html.component({
 		}),
 })
 
+/** Table t1's page as the shell draws it. */
+const TheTable = Html.component({
+	name: "TheTable",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								TablePage(h, {
+									key: "page",
+									props: { id: "t1", layout: null, site: "https://kira.test" },
+								}),
+						}),
+				}),
+		}),
+})
+
 describe("archiving a channel from its page", () => {
 	it("says it is archived at once, sends it once, and goes back with why when refused", async () => {
 		const held = heldBack()
@@ -147,6 +175,38 @@ describe("archiving a doc from its page", () => {
 			yield* page.expect(Locator.text(DOC_ARCHIVED)).toBeAbsent()
 			yield* page.expect(Locator.text(WHY)).toExist()
 			assert.isFalse(board.docs.get("doc_a")?.archived)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
+
+describe("archiving a table from its page", () => {
+	const archivedWords = Locator.text(TABLE_ARCHIVED.trim())
+
+	it("says it is archived at once, sends it once, and goes back with why when refused", async () => {
+		const held = heldBack()
+		const { board, layer } = holding((made) => {
+			made.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "k-t1")
+		}, held.hold)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* TestHost.settle
+			yield* page.click(more)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive table" }))
+			yield* TestHost.settle
+			// the board has not answered: the page says it is archived, with Restore, all the same
+			yield* page.expect(archivedWords).toExist()
+			assert.strictEqual(held.asked.times, 1)
+			// Restore pressed while the archive is on its way: nothing more is sent
+			yield* page.click(restore)
+			yield* TestHost.settle
+			assert.strictEqual(held.asked.times, 1)
+			yield* page.expect(archivedWords).toExist()
+			// refused: the page goes back, and says why
+			yield* held.refuse
+			yield* TestHost.settle
+			yield* page.expect(archivedWords).toBeAbsent()
+			yield* page.expect(Locator.text(WHY)).toExist()
+			assert.isFalse(board.tables.get("t1")?.archived)
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })
