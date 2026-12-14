@@ -4,7 +4,7 @@ import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { BOT_INSTRUCTIONS_MOST } from "@kira/board/HostedBots"
 import { Command, Head, Router, UiSchema } from "effect/ui"
-import { Html, HtmlCommand } from "effect/ui/html"
+import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -16,6 +16,8 @@ import { AppRoute, hostedBotHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { FrameIcon, Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
+import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
+import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
@@ -42,19 +44,15 @@ export const standingOf = (bot: HostedBot) =>
 const MARKS = ["🦊", "🐙", "🦉", "🐝", "🤖", "🌱", "⚡️", "🧭"]
 
 const YoursMessage = UiSchema.TaggedEnum({
+	ChangedOpen: { open: Schema.Boolean },
 	TypedName: { value: Schema.String },
 	PickedMark: { value: Schema.String },
 	TypedInstructions: { value: Schema.String },
 	PickedModel: { value: Schema.String },
 	ClickedMake: {},
-	ClickedNew: {},
-	FocusedName: {},
 	Made: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	Navigated: {},
 })
-
-/** The make-a-bot form's name field: the header's New bot puts the caret in it. */
-const NameField = Html.ref("BotsYours.name", "input")
 
 const styles = stylex.create({
 	// the page header's create action, as the issue list's "New issue" (IssuesPage.ts)
@@ -64,19 +62,7 @@ const styles = stylex.create({
 		fontWeight: 500,
 		gap: 6,
 	},
-	form: {
-		display: "flex",
-		flexDirection: "column",
-		gap: 12,
-		padding: 16,
-		marginBlockEnd: 24,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		borderRadius: 8,
-		backgroundColor: color.panel,
-	},
-	formTitle: { margin: 0, fontSize: text.base, fontWeight: 600, color: color.fg },
+	fields: { display: "flex", flexDirection: "column", gap: 12 },
 	marks: { display: "flex", flexWrap: "wrap", gap: 6 },
 	mark: {
 		// a finger's target on touch
@@ -91,18 +77,29 @@ const styles = stylex.create({
 		cursor: "pointer",
 	},
 	markPicked: { borderColor: color.fg, backgroundColor: color.raised },
-	actions: { display: "flex", justifyContent: "flex-end", gap: 8 },
 	avatar: { fontSize: 22, inlineSize: 32, textAlign: "center", flexShrink: 0 },
-	// under the list of the bots there are
-	formAfter: { marginBlockStart: 24, marginBlockEnd: 0 },
-	sectionTitle: { margin: 0, marginBlockEnd: 8, fontSize: text.base, fontWeight: 600 },
 })
 
-/** A person's bots, and a form to make another. */
+/** A bot not yet begun: what the dialog starts from, and what Cancel goes back to. */
+const BLANK = {
+	name: "",
+	mark: MARKS[0] ?? "🤖",
+	instructions: "",
+	model: "",
+	asked: IDLE,
+}
+
+/** What a bot's row says after its name: how it stands, and the first line of what it was told. */
+const noteOf = (bot: HostedBot) =>
+	`${standingOf(bot)}${bot.instructions === "" ? "" : ` · ${bot.instructions.split("\n")[0] ?? ""}`}`
+
+/** A person's bots, and a dialog to make another, as the issue list's New issue. */
 export const Yours = Html.component({
 	name: "BotsYours",
 	reads: { locale: localeSource },
 	model: Schema.Struct({
+		/** the Make a bot dialog is open */
+		open: Schema.Boolean,
 		name: Schema.String,
 		mark: Schema.String,
 		instructions: Schema.String,
@@ -117,23 +114,21 @@ export const Yours = Html.component({
 		models: { query: CodeModels, args: () => ({}) },
 	},
 }).make({
-	init: () => ({
-		name: "",
-		mark: MARKS[0] ?? "🤖",
-		instructions: "",
-		model: "",
-		asked: IDLE,
-	}),
+	init: () => ({ open: false, ...BLANK }),
 	head: () => [Head.title("Your bots")],
 	update: ($, message) =>
 		YoursMessage.match(message, {
+			// closed, it keeps nothing: the next one starts blank. Not while a bot is being made
+			ChangedOpen: ({ open }) =>
+				open
+					? $.evolve({ open: true })
+					: isBusy($.model.asked)
+						? $.model
+						: $.evolve({ open: false, ...BLANK }),
 			TypedName: ({ value }) => $.evolve({ name: value }),
 			PickedMark: ({ value }) => $.evolve({ mark: value }),
 			TypedInstructions: ({ value }) => $.evolve({ instructions: value }),
 			PickedModel: ({ value }) => $.evolve({ model: value }),
-			// making a bot is the form on this page: New bot takes the caret to its first field
-			ClickedNew: () => $.run(HtmlCommand.focus(NameField, () => YoursMessage.FocusedName())),
-			FocusedName: () => $.model,
 			ClickedMake: () =>
 				isBusy($.model.asked) || $.model.name.trim() === ""
 					? $.model
@@ -151,10 +146,11 @@ export const Yours = Html.component({
 								}),
 							),
 						),
+			// not made: the dialog stays open with what was typed, and says why
 			Made: ({ id, error }) =>
 				id === null
 					? $.evolve({ asked: ended(error) })
-					: $.evolve({ asked: IDLE, name: "", instructions: "" }).run(
+					: $.evolve({ open: false, ...BLANK }).run(
 							Router.push(AppRoute, AppRoute.HostedBot({ params: { id } })).pipe(
 								Command.as(YoursMessage.Navigated()),
 							),
@@ -171,124 +167,129 @@ export const Yours = Html.component({
 		const hostless = AsyncResult.isSuccess(h.queries.models) && models.length === 0
 		// a host is set up and did not answer: not a workspace with none, and nothing can be made on it
 		const unreachable = AsyncResult.isFailure(h.queries.models)
-		const form = h.form
-			.attrs({
-				"aria-label": "Make a bot",
-				...sx(styles.form, bots.length > 0 && styles.formAfter),
-			})
-			.on("submit", YoursMessage.ClickedMake())
-			.children(
-				h.h2.attrs(sx(styles.formTitle)).children("Make a bot"),
-				FormField(h, { id: "bot-name", label: "Name", required: true }, (attrs) =>
-					Input(h, { size: "sm" })
-						.attrs({ ...attrs, maxLength: "60", placeholder: "Max" })
-						.ref(NameField)
-						.value(model.name)
-						.on("input", ({ value }) => YoursMessage.TypedName({ value })),
-				),
-				// what it looks like in lists and chat: one of a few marks, named as a group
-				FormField(h, { id: "bot-mark", label: "Looks like", group: true }, (attrs) =>
-					h.div.attrs({ ...attrs, role: "radiogroup", ...sx(styles.marks) }).children(
-						MARKS.map((mark) =>
-							h.button
-								.key(mark)
-								.attrs({
-									type: "button",
-									role: "radio",
-									"aria-checked": mark === model.mark ? "true" : "false",
-									"aria-label": mark,
-									...sx(styles.mark, mark === model.mark && styles.markPicked),
-								})
-								.on("click", YoursMessage.PickedMark({ value: mark }))
-								.children(mark),
+		const canMake = !hostless && !unreachable
+		// as the issue list's New issue: the header's quiet action opens it, and it holds the form
+		const dialog = Dialog(h, {
+			key: "make-bot",
+			open: model.open,
+			onOpenChange: (open) => YoursMessage.ChangedOpen({ open }),
+			title: "Make a bot",
+			onSubmit: YoursMessage.ClickedMake(),
+			trigger: (parts) =>
+				parts
+					.trigger(Button(h, { size: "sm", emphasis: "ghost", style: styles.newBot }))
+					.children(FrameIcon(h, "plus"), "New bot"),
+			children: DialogBody(
+				h,
+				h.div.attrs(sx(styles.fields)).children(
+					FormField(h, { id: "bot-name", label: "Name", required: true }, (attrs) =>
+						Input(h, { size: "sm" })
+							.attrs({ ...attrs, maxLength: "60", placeholder: "Max", autofocus: "" })
+							.value(model.name)
+							.on("input", ({ value }) => YoursMessage.TypedName({ value })),
+					),
+					// what it looks like in lists and chat: one of a few marks, named as a group
+					FormField(h, { id: "bot-mark", label: "Looks like", group: true }, (attrs) =>
+						h.div.attrs({ ...attrs, role: "radiogroup", ...sx(styles.marks) }).children(
+							MARKS.map((mark) =>
+								h.button
+									.key(mark)
+									.attrs({
+										type: "button",
+										role: "radio",
+										"aria-checked": mark === model.mark ? "true" : "false",
+										"aria-label": mark,
+										...sx(styles.mark, mark === model.mark && styles.markPicked),
+									})
+									.on("click", YoursMessage.PickedMark({ value: mark }))
+									.children(mark),
+							),
 						),
 					),
+					FormField(
+						h,
+						{
+							id: "bot-instructions",
+							label: "What it should do",
+							// a sentence, so under the field: a hint is a short note at the end of the label's line
+							description:
+								"How it should help you, what to watch, how to sound. It acts in Kira as you, and you can change this later.",
+						},
+						(attrs) =>
+							Textarea(h, { size: "sm" })
+								.attrs({
+									...attrs,
+									rows: "5",
+									maxLength: String(BOT_INSTRUCTIONS_MOST),
+									placeholder:
+										"Every morning, tell me what's due this week and what's stuck. Keep my issues tidy: close duplicates, ask before anything big.",
+								})
+								.value(model.instructions)
+								.on("input", ({ value }) => YoursMessage.TypedInstructions({ value })),
+					),
+					// drawn only when there is a choice: with one model, nothing to pick
+					ModelPicker(h, {
+						id: "bot-model",
+						picked: model.model,
+						models,
+						onPick: (value) => YoursMessage.PickedModel({ value }),
+					}),
+					failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 				),
-				FormField(
-					h,
-					{
-						id: "bot-instructions",
-						label: "What it should do",
-						// a sentence, so under the field: a hint is a short note at the end of the label's line
-						description:
-							"How it should help you, what to watch, how to sound. It acts in Kira as you, and you can change this later.",
-					},
-					(attrs) =>
-						Textarea(h, { size: "sm" })
-							.attrs({
-								...attrs,
-								rows: "5",
-								maxLength: String(BOT_INSTRUCTIONS_MOST),
-								placeholder:
-									"Every morning, tell me what's due this week and what's stuck. Keep my issues tidy: close duplicates, ask before anything big.",
-							})
-							.value(model.instructions)
-							.on("input", ({ value }) => YoursMessage.TypedInstructions({ value })),
-				),
-				ModelPicker(h, {
-					id: "bot-model",
-					picked: model.model,
-					models,
-					onPick: (value) => YoursMessage.PickedModel({ value }),
-				}),
-				failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
-				h.div.attrs(sx(styles.actions)).children(
-					Button(h, { size: "sm" })
-						.attrs({
-							type: "submit",
-							disabled: making || model.name.trim() === "" ? "" : undefined,
-						})
-						.children(making ? "Making…" : "Make bot"),
-				),
-			)
-		// the bots you have, by name: with any, they come before the form that makes another
-		const yours = [
+			),
+			footer: [
+				Button(h, { size: "sm", emphasis: "ghost" })
+					.on("click", YoursMessage.ChangedOpen({ open: false }))
+					.children("Cancel"),
+				Button(h, { size: "sm", tone: "primary", type: "submit" })
+					.disabled(making || model.name.trim() === "")
+					.children(making ? "Making…" : "Make bot"),
+			],
+		})
+		// the bots you have, a row each as an issue list has them
+		const yours =
 			bots.length === 0 && readFailed(h.queries.bots)
 				? NotLoaded(h, { key: "not-loaded", props: { what: "your bots" } })
 				: bots.length === 0
 					? // nothing is said of having none until the read has answered
 						!AsyncResult.isInitial(h.queries.bots) &&
-						h.p.attrs(sx(part.empty)).children("You haven't made a bot yet.")
+						EmptyState(h, {
+							title: "No bots yet",
+							hint: "A bot works in Kira as you: chat with it, or give it standing instructions.",
+							art: "statuses",
+							...(canMake
+								? {
+										actions: Button(h, { size: "sm", tone: "primary" })
+											.on("click", YoursMessage.ChangedOpen({ open: true }))
+											.children("New bot"),
+									}
+								: {}),
+						})
 					: h.ul
-							.attrs(sx(part.list))
+							.attrs({ "aria-label": "Your bots", ...sx(part.list) })
 							.children(
 								bots.map((bot) =>
 									h.li
 										.key(bot.id)
 										.children(
 											h.a
-												.attrs({ href: hostedBotHref(bot.id), ...sx(part.row) })
+												.attrs({ href: hostedBotHref(bot.id), ...sx(part.row, part.listRow) })
 												.children(
 													h.span
 														.attrs({ "aria-hidden": "true", ...sx(styles.avatar) })
 														.children(bot.emoji),
-													h.span
-														.attrs(sx(part.rowText))
-														.children(
-															h.span.attrs(sx(part.label)).children(bot.name),
-															h.span
-																.attrs(sx(part.hint))
-																.children(
-																	`${standingOf(bot)}${bot.instructions === "" ? "" : ` · ${bot.instructions.split("\n")[0]?.slice(0, 90) ?? ""}`}`,
-																),
-														),
+													h.span.attrs(sx(part.listName)).children(bot.name),
+													h.span.attrs(sx(part.listNote)).children(noteOf(bot)),
 												),
 										),
 								),
-							),
-		]
+							)
 		return Page(
 			h,
 			{
 				trail: [{ label: "Your bots" }],
-				// only where the form is drawn: with no host there is nothing to make a bot on
-				...(hostless || unreachable
-					? {}
-					: {
-							actions: Button(h, { size: "sm", emphasis: "ghost", style: styles.newBot })
-								.on("click", YoursMessage.ClickedNew())
-								.children(FrameIcon(h, "plus"), "New bot"),
-						}),
+				// only where a bot can be made: with no host there is nothing to make one on
+				...(canMake ? { actions: dialog } : {}),
 			},
 			PageColumn(
 				h,
@@ -298,21 +299,14 @@ export const Yours = Html.component({
 					.children(
 						"Bots that live in Kira: each is yours, and works in Kira as you. Chat with one, give it standing instructions, and see everything it changed under Sessions.",
 					),
-				// with no host there is nothing to make a bot on: said, where the form would only be refused
 				// said first, as on Automations: it decides whether anything below works
-				...(hostless || unreachable
-					? [
-							h.p
-								.attrs({ role: "status", ...sx(part.lede) })
-								.children(unreachable ? HOST_UNREACHABLE_BOTS : NO_HOST),
-							...yours,
-						]
-					: // with none yet, making the first one is what the page is for
-						bots.length > 0
-						? [...yours, form]
-						: [form, ...yours]),
+				!canMake &&
+					h.p
+						.attrs({ role: "status", ...sx(part.lede) })
+						.children(unreachable ? HOST_UNREACHABLE_BOTS : NO_HOST),
+				yours,
 				// what teammates offer to copy: nothing where there is no host to make a copy on
-				!hostless && !unreachable && Templates(h, { key: "templates", props: {} }),
+				canMake && Templates(h, { key: "templates", props: {} }),
 			),
 		)
 	},

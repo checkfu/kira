@@ -12,8 +12,8 @@ import { text } from "../text.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 import { part } from "./parts.ts"
+import { quiet } from "../QuietRow.ts"
 
 // Bots teammates offer as templates: a copy is a bot of your own with the same name, instructions,
 // tasks and watches. Nothing of the teammate's bot comes with it: not its memory, its chats, or
@@ -28,31 +28,16 @@ const TemplatesMessage = UiSchema.TaggedEnum({
 const styles = stylex.create({
 	section: { marginBlockStart: 24 },
 	title: { margin: 0, marginBlockEnd: 8, fontSize: text.base, fontWeight: 600 },
-	list: { display: "flex", flexDirection: "column", gap: 8, margin: 0, padding: 0 },
-	template: {
-		display: "flex",
-		flexWrap: "wrap",
-		alignItems: "center",
-		gap: 12,
-		paddingBlock: 10,
-		paddingInline: 12,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		borderRadius: 8,
-		listStyle: "none",
-	},
-	words: {
-		display: "flex",
-		flexDirection: "column",
-		gap: 2,
-		minWidth: 0,
-		flexGrow: 1,
-		flexBasis: 180,
-	},
-	name: { fontSize: text.base, color: color.fg, fontWeight: 500 },
-	told: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	// the same mark as a bot's row on Your bots
+	avatar: { fontSize: 22, inlineSize: 32, textAlign: "center", flexShrink: 0 },
+	copy: { flexShrink: 0 },
 })
+
+/** What a template's row says after its name: whose it is, what a copy comes with, what it does. */
+const noteOf = (template: BotTemplateWhole): string => {
+	const told = template.instructions.trim().split("\n")[0] ?? ""
+	return `By ${template.byName}${comesWith(template)}${told === "" ? "" : ` · ${told}`}`
+}
 
 /** What a copy comes with, in a few words. */
 const comesWith = (template: BotTemplateWhole): string => {
@@ -120,26 +105,19 @@ export const Templates = Html.component({
 							"Bots your teammates offer as templates. A copy is yours: it starts with the same instructions, tasks and watches, and nothing of theirs.",
 						),
 					model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
-					h.ul.attrs(sx(styles.list)).children(
+					// a row each, as Your bots lists them, with the copy as the row's quiet action
+					h.ul.attrs({ "aria-label": "From teammates", ...sx(part.list) }).children(
 						templates.map((template) =>
 							h.li
 								.key(template.id)
-								.attrs(sx(styles.template))
+								.attrs(sx(part.row, part.listRow))
 								.children(
-									h.span.attrs({ "aria-hidden": "true" }).children(template.emoji),
-									h.div
-										.attrs(sx(styles.words))
-										.children(
-											h.span.attrs(sx(styles.name)).children(template.name),
-											h.span
-												.attrs(sx(part.hint))
-												.children(`By ${template.byName}${comesWith(template)}`),
-											template.instructions.trim() !== "" &&
-												h.span
-													.attrs(sx(part.hint, styles.told))
-													.children(template.instructions.trim().split("\n")[0] ?? ""),
-										),
-									Button(h, { size: "sm" })
+									h.span
+										.attrs({ "aria-hidden": "true", ...sx(styles.avatar) })
+										.children(template.emoji),
+									h.span.attrs(sx(part.listName)).children(template.name),
+									h.span.attrs(sx(part.listNote)).children(noteOf(template)),
+									Button(h, { size: "sm", emphasis: "ghost", style: [quiet.control, styles.copy] })
 										.attrs({
 											"aria-label": `Make a copy of ${template.name}`,
 											disabled: model.copying === null ? undefined : "",

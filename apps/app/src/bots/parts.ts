@@ -11,7 +11,7 @@ import { NotLoaded } from "../NotLoaded.ts"
 import { FormField, Select } from "../ui/uicontext/components/FormControls.ts"
 import { text } from "../text.stylex.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font, weight } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // What the Bots app's screens share: their look, and how they name a session.
 
@@ -35,6 +35,31 @@ export const part = stylex.create({
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 	rowText: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0, flexGrow: 1 },
+	/**
+	 * A row as an issue list's is (the kit's RecordList): one line, the theme's list-row height,
+	 * its name, then a quiet note that takes only the room the name leaves and ends in an ellipsis.
+	 */
+	listRow: { minHeight: density.listRow, paddingBlock: 0, boxSizing: "border-box" },
+	listName: {
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		fontSize: font.sm,
+		fontWeight: weight.medium,
+		color: color.fg,
+	},
+	listNote: {
+		flexGrow: 1,
+		flexShrink: 1,
+		flexBasis: 0,
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		fontSize: font.sm,
+		color: color.faint,
+	},
 	label: { fontSize: text.base, fontWeight: 500, color: color.fg },
 	hint: { fontSize: text.base, color: color.muted },
 	empty: {

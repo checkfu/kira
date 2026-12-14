@@ -1,13 +1,19 @@
 import { NO_HOST } from "@kira/board/CodeSessions"
 import { person } from "@kira/board/Values"
+import type { HostedBot } from "@kira/board/HostedBots"
+import { Refused } from "@kira/board/Refused"
 import { Effect, Schema } from "effect"
+import { Command } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { HOST_UNREACHABLE_BOTS } from "../src/bots/parts.ts"
 import { Yours } from "../src/bots/Yours.ts"
+import { MakeHostedBot } from "../src/Kira.ts"
+import type { Failure } from "../src/kira/Client.ts"
+import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -39,6 +45,11 @@ const MAX = `agent_${"d".repeat(32)}`
 
 /** What the agents' host can run, where the workspace has one. */
 const MODELS = ["anthropic/model-1"]
+const anyNewBot = HtmlLocator.role("button", { name: "New bot" })
+/** The header's New bot: the empty list has one too */
+const newBot = Locator.inside(Locator.tag("header"), anyNewBot)
+const dialog = HtmlLocator.role("dialog", { name: "Make a bot" })
+
 /** A workspace with a host: the form that makes a bot is there. */
 const hosted = () => world(undefined, MODELS)
 
@@ -47,9 +58,8 @@ describe("your bots on a workspace with no agents' host", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
 			yield* page.expect(HtmlLocator.role("status")).toHaveText(NO_HOST)
-			yield* page.expect(HtmlLocator.role("form", { name: "Make a bot" })).toBeAbsent()
-			// nothing to make a bot on: the header offers no New bot either
-			yield* page.expect(HtmlLocator.role("button", { name: "New bot" })).toBeAbsent()
+			// nothing to make a bot on: the header offers no New bot, and the empty list none either
+			yield* page.expect(anyNewBot).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
 	})
 })
@@ -66,7 +76,7 @@ describe("your bots when the agents' host does not answer", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
 			yield* page.expect(HtmlLocator.role("status")).toHaveText(HOST_UNREACHABLE_BOTS)
-			yield* page.expect(HtmlLocator.role("form", { name: "Make a bot" })).toBeAbsent()
+			yield* page.expect(anyNewBot).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("link", { name: /Max/u })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(down.layer), Effect.runPromise)
 	})
@@ -82,6 +92,7 @@ describe("making a bot of your own", () => {
 		])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
+			yield* page.click(newBot)
 			const model = HtmlLocator.label("Model")
 			yield* page.expect(Locator.inside(model, HtmlLocator.role("option"))).toHaveCount(2)
 			yield* page
@@ -98,22 +109,50 @@ describe("making a bot of your own", () => {
 		])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
+			yield* page.click(newBot)
 			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toExist()
 			yield* page.expect(HtmlLocator.label("Model")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("puts the caret in the form's name from the header's New bot", async () => {
+	it("opens Make a bot in a dialog from the header's New bot, its name first", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
-			yield* page.click(HtmlLocator.role("button", { name: "New bot" }))
-			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toBeFocused()
+			// the page holds no form: making a bot is the dialog's, as filing an issue is
+			yield* page.expect(dialog).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toBeAbsent()
+			yield* page.click(newBot)
+			yield* page.expect(dialog).toExist()
+			// the open dialog puts the caret in its first field, as New issue's does
+			yield* page
+				.expect(Locator.inside(dialog, HtmlLocator.role("textbox", { name: /Name/u })))
+				.toHaveAttribute("autofocus", "")
+			yield* page
+				.expect(Locator.inside(dialog, HtmlLocator.role("button", { name: "Make bot" })))
+				.toBeDisabled()
+		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
+	})
+
+	it("closes on Cancel and keeps nothing that was typed", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheYours, {})
+			yield* page.click(newBot)
+			yield* page.type(HtmlLocator.role("textbox", { name: /Name/u }), "Max")
+			yield* page.click(HtmlLocator.role("radio", { name: "🦉" }))
+			yield* page.click(Locator.inside(dialog, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* page.expect(dialog).toBeAbsent()
+			yield* page.click(newBot)
+			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toHaveValue("")
+			yield* page
+				.expect(HtmlLocator.role("radio", { name: "🦊" }))
+				.toHaveAttribute("aria-checked", "true")
 		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
 	})
 
 	it("names what it looks like as a group, one mark picked at a time", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
+			yield* page.click(newBot)
 			const marks = HtmlLocator.role("radiogroup", { name: "Looks like" })
 			yield* page.expect(Locator.inside(marks, HtmlLocator.role("radio"))).toHaveCount(8)
 			yield* page
@@ -129,11 +168,14 @@ describe("making a bot of your own", () => {
 		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
 	})
 
-	it("lists the bots you have before the form that makes another, and leads with the form when there are none", async () => {
-		const all = Locator.tag("main")
+	it("lists the bots you have a row each, and says so with a New bot when there are none", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
-			yield* page.expect(all).toHaveText(/Make a bot.*You haven't made a bot yet\./u)
+			yield* page.expect(Locator.text("No bots yet")).toExist()
+			// the empty list's New bot opens the same dialog as the header's
+			yield* page.expect(anyNewBot).toHaveCount(2)
+			yield* page.click(Locator.and(anyNewBot, Locator.not(newBot)))
+			yield* page.expect(dialog).toExist()
 		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
 		const withOne = world((made) => {
 			made.hosted.make(
@@ -149,13 +191,20 @@ describe("making a bot of your own", () => {
 		}, MODELS)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
-			yield* page.expect(all).toHaveText(/Max.*Keep my issues tidy.*Make a bot/u)
+			// one line: the name, then how it stands and what it was told, quiet
+			yield* page
+				.expect(
+					Locator.inside(HtmlLocator.role("list", { name: "Your bots" }), HtmlLocator.role("link")),
+				)
+				.toHaveText(/Max\s*Being made… · Keep my issues tidy/u)
+			yield* page.expect(Locator.text("No bots yet")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOne.layer), Effect.runPromise)
 	})
 
 	it("says under the instructions what they are for, read out with the field", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
+			yield* page.click(newBot)
 			const field = HtmlLocator.role("textbox", { name: "What it should do" })
 			// a sentence goes under the field, not squeezed onto the label's line as a hint
 			yield* page.expect(field).toHaveAttribute("aria-describedby", "bot-instructions-description")
@@ -163,5 +212,43 @@ describe("making a bot of your own", () => {
 				.expect(Locator.attr("id", "bot-instructions-description"))
 				.toHaveText(/It acts in Kira as you/u)
 		}).pipe(Effect.scoped, Effect.provide(hosted().layer), Effect.runPromise)
+	})
+})
+
+describe("a bot that could not be made", () => {
+	it("keeps the dialog open with what was typed, and says why", () => {
+		const asked = Command.match({
+			onSuccess: (_: HostedBot) => "made",
+			onFailure: (_: typeof Failure.Type) => "failed",
+		})
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Yours, {}), (s) => {
+					s.loaded("bots", [])
+						.loaded("models", MODELS)
+						// the dialog's frame is there, closed, from the start
+						.expectMount(DialogFrame({}))
+						// the empty list's New bot: the header's is the dialog's own trigger
+						.click(Locator.and(anyNewBot, Locator.not(newBot)))
+						.type(HtmlLocator.role("textbox", { name: /Name/u }), "Max")
+						.click(HtmlLocator.role("radio", { name: "🦉" }))
+						.click(HtmlLocator.role("button", { name: "Make bot" }))
+						.expectExact(
+							MakeHostedBot.make({ name: "Max", emoji: "🦉", instructions: "", model: null }).pipe(
+								asked,
+							),
+						)
+						.fail(MakeHostedBot, new Refused({ tag: "Unavailable", message: "No room for a bot." }))
+						.expect(dialog)
+						.toExist()
+						.expect(Locator.text("No room for a bot."))
+						.toExist()
+						.expect(HtmlLocator.role("textbox", { name: /Name/u }))
+						.toHaveValue("Max")
+						.expect(HtmlLocator.role("radio", { name: "🦉" }))
+						.toHaveAttribute("aria-checked", "true")
+				}),
+			),
+		)
 	})
 })
