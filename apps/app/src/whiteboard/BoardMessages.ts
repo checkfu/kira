@@ -72,6 +72,8 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	ToggledToolLock: {},
 	/** the board is as narrow as a phone, or no longer */
 	MeasuredWidth: { narrow: Schema.Boolean },
+	/** whether this person keeps the grid on their boards, as this browser remembers */
+	ReadGrid: { shown: Schema.Boolean },
 	PickedStyle: { pick: Pick, group: Schema.optional(Schema.String) },
 	PickedArrange: { action: Arrange },
 	ClickedUndo: {},
