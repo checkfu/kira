@@ -5,6 +5,7 @@ import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
+import { forgets } from "./Checkfu.ts"
 import type { Checkfu, CheckfuError, CheckfuRun } from "./Checkfu.ts"
 import { isGone } from "./CodeRuns.ts"
 
@@ -200,7 +201,7 @@ export const makeAutomationRunner = (
 				if (each.checkfuId !== null && sent.success !== each.checkfuId) {
 					board.automations.remade(each.id, now())
 				}
-			} else if (as !== null && sent.failure.status === 404) {
+			} else if (as !== null && forgets(sent.failure, [as.agent, as.vault])) {
 				// its bot's agent or vault the host no longer knows: the bot is made again, and this
 				// is sent once it is. Nothing is refused
 				board.hosted.hostLost(each.bot, as.agent, now())
@@ -243,7 +244,7 @@ export const makeAutomationRunner = (
 			)
 			if (sent._tag === "Success") {
 				board.automations.drySent(each.id, sent.success, each.digest)
-			} else if (as !== null && sent.failure.status === 404) {
+			} else if (as !== null && forgets(sent.failure, [as.agent, as.vault])) {
 				// as above: its bot is made again, and the try waits for it
 				board.hosted.hostLost(each.bot, as.agent, now())
 			} else if (refused(sent.failure)) {
@@ -277,7 +278,7 @@ export const makeAutomationRunner = (
 				board.automations.started(run.id, queued.success, now())
 			} else if (
 				retrying === null &&
-				queued.failure.status === 404 &&
+				forgets(queued.failure, [checkfuId]) &&
 				board.automations.hostLost(run.automation, checkfuId, now())
 			) {
 				// the host no longer knows its copy: it is sent again, as new, and this run waits for

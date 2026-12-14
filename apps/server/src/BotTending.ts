@@ -4,6 +4,7 @@ import type { HostedBotWork, KeyWanted, UnstartedChat } from "@kira/board/Hosted
 import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import { forgets } from "./Checkfu.ts"
 import type { BotOnHost, Checkfu } from "./Checkfu.ts"
 import { recovering } from "./Recover.ts"
 
@@ -24,13 +25,6 @@ const failureOf = (error: { readonly _tag: string; readonly message?: string }) 
 /** What a bot, or a teammate's key to one, says when Kira can't tell where its door is. */
 const NO_DOOR =
 	"Kira couldn't tell where its door is, so the bot has no way back in. Make it from the deployed app."
-
-/**
- * Whether the host answered that it doesn't know what was named: an agent, a vault. Its own ids
- * are named only once it made them, so that is a host replaced or emptied, never a typo.
- */
-const forgotten = (error: { readonly _tag: string; readonly status?: number }) =>
-	error._tag === "CheckfuError" && error.status === 404
 
 /** What its person is told when the host's answer could not be kept: a fault of Kira's, not the host's. */
 export const UNKEPT = "Kira couldn't keep what the host answered. Try again."
@@ -97,12 +91,14 @@ export const makeBotTending = (
 					Effect.andThen(Effect.sync(() => board.hosted.heard(id, work.asOf))),
 					// the host no longer knows its agent: it lets go of what it held there, and the
 					// next look makes it again, as new
-					Effect.catchIf(forgotten, () =>
-						Effect.flatMap(Clock.currentTimeMillis, (at) =>
-							Effect.sync(() => {
-								board.hosted.hostLost(id, agent, at)
-							}),
-						),
+					Effect.catchIf(
+						(error) => forgets(error, [agent]),
+						() =>
+							Effect.flatMap(Clock.currentTimeMillis, (at) =>
+								Effect.sync(() => {
+									board.hosted.hostLost(id, agent, at)
+								}),
+							),
 					),
 				)
 				return
@@ -194,12 +190,14 @@ export const makeBotTending = (
 		}).pipe(
 			// the host no longer knows its bot's agent or vault: the bot is made again, and the chat
 			// waits for it, unfailed. Forgotten again soon after, the bot fails and says so
-			Effect.catchIf(forgotten, () =>
-				Effect.flatMap(Clock.currentTimeMillis, (at) =>
-					Effect.sync(() => {
-						board.hosted.hostLost(waiting.chat.bot, waiting.agent, at)
-					}),
-				),
+			Effect.catchIf(
+				(error) => forgets(error, [waiting.agent, waiting.vault]),
+				() =>
+					Effect.flatMap(Clock.currentTimeMillis, (at) =>
+						Effect.sync(() => {
+							board.hosted.hostLost(waiting.chat.bot, waiting.agent, at)
+						}),
+					),
 			),
 			Effect.catch((error) =>
 				Effect.flatMap(Clock.currentTimeMillis, (at) =>

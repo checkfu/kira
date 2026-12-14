@@ -536,8 +536,11 @@ describe("a host that does not answer", () => {
 })
 
 /** A host that keeps the key each new automation was sent with. */
-/** A host that keeps each new automation's key, and knows no copy named in `unknown`. */
-const keeping = (unknown: ReadonlyArray<string> = []) => {
+/**
+ * A host that keeps each new automation's key, and knows no copy named in `unknown` (answering as
+ * the host does), nor one in `bare` (a 404 without the host's words: a route missing, a proxy).
+ */
+const keeping = (unknown: ReadonlyArray<string> = [], bare: ReadonlyArray<string> = []) => {
 	const keys: Array<string> = []
 	const layer = Layer.succeed(
 		HttpClient.HttpClient,
@@ -547,11 +550,21 @@ const keeping = (unknown: ReadonlyArray<string> = []) => {
 				if (request.method === "POST" && path === "/v1/automations") {
 					keys.push(request.headers["idempotency-key"] ?? "")
 				}
-				if (unknown.some((id) => path === `/v1/automations/${id}`)) {
+				const asked = unknown.find((id) => path === `/v1/automations/${id}`)
+				if (asked !== undefined) {
 					return HttpClientResponse.fromWeb(
 						request,
-						Response.json({ error: { message: "not found" } }, { status: 404 }),
+						Response.json(
+							{
+								type: "error",
+								error: { type: "not_found_error", message: `Automation ${asked} not found.` },
+							},
+							{ status: 404 },
+						),
 					)
+				}
+				if (bare.some((id) => path === `/v1/automations/${id}`)) {
+					return HttpClientResponse.fromWeb(request, new Response("Not Found", { status: 404 }))
 				}
 				return HttpClientResponse.fromWeb(
 					request,
@@ -592,6 +605,29 @@ describe("sending an automation to the host", () => {
 	)
 
 	// a host replaced knows none of the copies Kira keeps the ids of
+	// a 404 without the host's own words says nothing of the copy: it is never made twice
+	it.effect("makes nothing on a 404 that isn't the host saying it doesn't know the copy", () =>
+		Effect.gen(function* () {
+			const { keys, layer } = keeping([], ["aut_known"])
+			const checkfu = yield* makeCheckfu(
+				{ url: "http://host.test", key: Redacted.make("k") },
+				layer,
+			)
+			const sent = yield* Effect.result(
+				checkfu.twin({
+					kiraId: `auto_${"0".repeat(32)}`,
+					title: "Every morning",
+					digest: "d".repeat(16),
+					checkfuId: "aut_known",
+					graph: { start: "a", nodes: {} },
+					as: { agent: "agent_host_1", vault: "vlt_1" },
+				}),
+			)
+			assert.strictEqual(sent._tag, "Failure")
+			assert.strictEqual(keys.length, 0)
+		}),
+	)
+
 	it.effect("makes a copy the host no longer knows again, on a key of its own", () =>
 		Effect.gen(function* () {
 			const { keys, layer } = keeping(["aut_gone"])

@@ -44,6 +44,31 @@ export class CheckfuError extends Data.TaggedError("CheckfuError")<{
 	readonly message: string
 }> {}
 
+/** The host's own answer that it has no such thing, as it words one: its type, and what it names. */
+const HostNotFound = Schema.fromJsonString(
+	Schema.Struct({
+		error: Schema.Struct({ type: Schema.Literal("not_found_error"), message: Schema.String }),
+	}),
+)
+const readNotFound = Schema.decodeUnknownOption(HostNotFound)
+
+/**
+ * Whether the host answered that it doesn't know one of these, by name: "Agent agent_… not found."
+ * Only that answer says a host replaced or emptied. A 404 without it (a wrong address, a route that
+ * isn't there, a proxy, a host mid-deploy, or the host's own "Route … not found.") says nothing of
+ * what Kira made, and stays a failure to try again: else every bot in a workspace would let go of
+ * what it holds, and be made twice on a host that still had it.
+ */
+export const forgets = (
+	error: { readonly _tag: string; readonly status?: number; readonly message?: string },
+	ids: ReadonlyArray<string>,
+): boolean =>
+	error._tag === "CheckfuError" &&
+	error.status === 404 &&
+	Option.exists(readNotFound(error.message ?? ""), (answer) =>
+		ids.some((id) => id !== "" && answer.error.message.includes(id)),
+	)
+
 /**
  * How long the host has to answer any one request: to begin its answer, and, for an answer
  * read whole, to finish it. No tighter than the 45 seconds the longest callers (starting a run,
@@ -1402,7 +1427,7 @@ export const makeCheckfu = (
 					).pipe(
 						Effect.as(true),
 						Effect.catchIf(
-							(error) => error.status === 404,
+							(error) => forgets(error, [options.checkfuId ?? ""]),
 							() => Effect.succeed(false),
 						),
 					)

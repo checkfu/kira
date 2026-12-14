@@ -76,9 +76,11 @@ const setUp = (
 		/** The board the tending is given, in place of the true one: for a board that throws. */
 		readonly given?: (board: Board) => Board
 		/** How the host answers being told a bot changed: by default, it hears it. */
-		readonly update?: () => Effect.Effect<void, CheckfuError>
+		readonly update?: (agent: string) => Effect.Effect<void, CheckfuError>
 		/** How the host answers a chat's start: by default, its session. */
-		readonly start?: () => Effect.Effect<string, CheckfuError>
+		readonly start?: (
+			chat: Parameters<Checkfu["startChat"]>[0],
+		) => Effect.Effect<string, CheckfuError>
 	} = {},
 ) => {
 	const board = makeBoard(memory())
@@ -101,11 +103,11 @@ const setUp = (
 		},
 		updateBot: (agent: string, bot: BotOnHost) => {
 			updated.push([agent, bot])
-			return options.update?.() ?? Effect.void
+			return options.update?.(agent) ?? Effect.void
 		},
 		startChat: (chat: Parameters<Checkfu["startChat"]>[0]) => {
 			started.push(chat)
-			return options.start?.() ?? Effect.succeed("sesn_1")
+			return options.start?.(chat) ?? Effect.succeed("sesn_1")
 		},
 		makeTeammateKey: (bot: { kiraId: string }, life: string, _door: string, key: string) => {
 			teammates.push({ bot: bot.kiraId, life, key })
@@ -383,8 +385,16 @@ describe("tending a bot its person shares", () => {
 	}
 })
 
-/** What a replaced host answers for an agent or vault it never made. */
-const UNKNOWN = new CheckfuError({ status: 404, message: "not found" })
+/** What a replaced host answers for an agent it never made, as the host words it. */
+const unknown = (agent: string) =>
+	new CheckfuError({
+		status: 404,
+		message: JSON.stringify({
+			type: "error",
+			error: { type: "not_found_error", message: `Agent ${agent} not found.` },
+			request_id: "req_1",
+		}),
+	})
 /** A host whose every bot made is new: agent_host_1, then agent_host_2, and so on. */
 const madeAnew = () => {
 	let made = 0
@@ -402,7 +412,7 @@ describe("a host replaced", () => {
 			let forget = true
 			const { board, keys, tend, land } = setUp({
 				make: madeAnew(),
-				update: () => (forget ? Effect.fail(UNKNOWN) : Effect.void),
+				update: (agent) => (forget ? Effect.fail(unknown(agent)) : Effect.void),
 			})
 			yield* tend
 			yield* land
@@ -433,9 +443,9 @@ describe("a host replaced", () => {
 				let starts = 0
 				const { board, keys, started, tend, land } = setUp({
 					make: madeAnew(),
-					start: () => {
+					start: (chat) => {
 						starts += 1
-						return starts === 1 ? Effect.fail(UNKNOWN) : Effect.succeed("sesn_2")
+						return starts === 1 ? Effect.fail(unknown(chat.agent)) : Effect.succeed("sesn_2")
 					},
 				})
 				yield* tend
@@ -460,9 +470,9 @@ describe("a host replaced", () => {
 			let starts = 0
 			const { board, teammates, started, tend, land } = setUp({
 				make: madeAnew(),
-				start: () => {
+				start: (chat) => {
 					starts += 1
-					return starts === 1 ? Effect.fail(UNKNOWN) : Effect.succeed("sesn_2")
+					return starts === 1 ? Effect.fail(unknown(chat.agent)) : Effect.succeed("sesn_2")
 				},
 			})
 			yield* tend
@@ -491,13 +501,51 @@ describe("a host replaced", () => {
 		}),
 	)
 
+	// a wrong address, a route that isn't there, a proxy or a host mid-deploy can answer 404 too:
+	// letting go then would make every bot again, twice over on a host that still had them
+	it.effect(
+		"lets go of nothing on a 404 that isn't the host saying it doesn't know that agent",
+		() =>
+			Effect.gen(function* () {
+				for (const answer of [
+					"Not Found",
+					JSON.stringify({
+						type: "error",
+						error: { type: "not_found_error", message: "Route POST /v1/agents/x not found." },
+					}),
+					JSON.stringify({
+						type: "error",
+						error: { type: "not_found_error", message: "Agent agent_someone_else not found." },
+					}),
+				]) {
+					const { board, keys, tend, land } = setUp({
+						make: madeAnew(),
+						update: () => Effect.fail(new CheckfuError({ status: 404, message: answer })),
+					})
+					yield* tend
+					yield* land
+					board.hosted.edit(MAX, { instructions: "Plan my week." }, person(ADA, 6))
+					yield* tend
+					yield* land
+					assert.strictEqual(keys.length, 1, answer)
+					assert.deepStrictEqual(board.hosted.onHost(MAX), {
+						agent: "agent_host_1",
+						vault: "vlt_1",
+					})
+					const bot = board.hosted.get(MAX)
+					assert.strictEqual(bot?.state, "failed", answer)
+					assert.isNull(bot?.remadeAt)
+				}
+			}),
+	)
+
 	it.effect(
 		"fails, saying so, when the host forgets it again soon after: never made over and over",
 		() =>
 			Effect.gen(function* () {
 				const { board, keys, tend, land } = setUp({
 					make: madeAnew(),
-					update: () => Effect.fail(UNKNOWN),
+					update: (agent) => Effect.fail(unknown(agent)),
 				})
 				yield* tend
 				yield* land
