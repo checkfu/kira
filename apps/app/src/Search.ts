@@ -601,9 +601,13 @@ const SearchShown = Html.component({
 							? h.p.attrs(sx(styles.note)).children("Nothing matches.")
 							: h.div.attrs(sx(styles.groups)).children(commandsPart)
 						: groups.length === 0 && commandsPart === null
-							? // nothing typed yet: nothing to say
+							? // nothing typed yet: what the board's search reads, so the field is never bare
 								model.query.trim() === ""
-								? null
+								? h.p
+										.attrs(sx(styles.note))
+										.children(
+											`Type words from a title, a doc or a message, or an issue's key like ${issueKey(prefixShown(h.queries.me), { number: 12 })}.`,
+										)
 								: h.p
 										.attrs(sx(styles.note))
 										.children(
