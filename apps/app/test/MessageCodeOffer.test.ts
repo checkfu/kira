@@ -1,5 +1,6 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
+import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { ToastProvider } from "effect/ui/kit"
@@ -7,12 +8,14 @@ import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { ChatPage } from "../src/ChatPage.ts"
 import { NowProvider } from "../src/Now.ts"
+import { ThreadPanel } from "../src/ThreadPanel.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // A Code session is the whole workspace's to read: a message in a direct conversation or a private
-// channel does not offer to start one, where only its people read it. An ordinary channel's does.
+// channel does not offer to start one, where only its people read it. An ordinary channel's does,
+// and an issue's comment does, each saying what it starts.
 
 const SAM = "sam@example.com"
 const OPEN = "c1"
@@ -26,6 +29,12 @@ const seeded = () =>
 		board.channels.create({ id: OPEN, title: "general" }, person(BEA, 2), "c1")
 		board.channels.create({ id: PRIVATE, title: "hiring" }, person(BEA, 2), "p1", "private")
 		board.channels.start({ id: DIRECT, with: [BEA] }, person(SAM, 2), "d1")
+		board.issues.file({ id: "i1", title: "Login" }, person(BEA, 2), "i1")
+		board.messages.post(
+			{ id: "m4", homeType: "issue", home: "i1", body: "It rotates too often" },
+			person(BEA, 3),
+			"m4",
+		)
 		for (const [id, home] of [
 			["m1", OPEN],
 			["m2", PRIVATE],
@@ -35,10 +44,12 @@ const seeded = () =>
 		}
 	})
 
-/** One channel's page in the providers the shell gives it. */
-const pageOf = (id: string) =>
+/** A screen in the providers the shell gives it. */
+const staged = <R>(
+	screen: (h: Html.H<typeof StageMessage.Type>) => View.Content<typeof StageMessage.Type, R>,
+) =>
 	Html.component({
-		name: "TheChannel",
+		name: "Staged",
 		model: Schema.Struct({}),
 		message: StageMessage,
 	}).make({
@@ -50,14 +61,20 @@ const pageOf = (id: string) =>
 				view: () =>
 					NowProvider(h, {
 						key: "now",
-						view: () =>
-							ToastProvider(h, {
-								props: {},
-								view: () => ChatPage(h, { key: "page", props: { id } }),
-							}),
+						view: () => ToastProvider(h, { props: {}, view: () => screen(h) }),
 					}),
 			}),
 	})
+
+/** One channel's page. */
+const pageOf = (id: string) => staged((h) => ChatPage(h, { key: "page", props: { id } }))
+/** An issue's comments, as its page draws them. */
+const IssueComments = staged((h) =>
+	ThreadPanel(h, {
+		key: "thread",
+		props: { homeType: "issue", home: "i1", archived: false, heading: "Activity" },
+	}),
+)
 
 const toolbar = Locator.inside(
 	HtmlLocator.role("article", { name: "Bea's message" }),
@@ -71,7 +88,20 @@ describe("starting a Code session from a message", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(pageOf(OPEN), {})
 			yield* page.expect(Locator.text("The refund")).toExist()
-			yield* page.expect(Locator.inside(toolbar, start)).toExist()
+			yield* page
+				.expect(Locator.inside(toolbar, start))
+				.toHaveAttribute("title", "Start a Code session from this message")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("is offered on an issue's comment, said as a comment", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(IssueComments, {})
+			yield* page.expect(Locator.text("It rotates too often")).toExist()
+			yield* page
+				.expect(Locator.inside(toolbar, start))
+				.toHaveAttribute("title", "Start a Code session from this comment")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

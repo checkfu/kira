@@ -641,7 +641,12 @@ export const ThreadPanel = Html.component({
 			editing: model.editing,
 			prefix: prefixShown(h.queries.me),
 			picking: model.picking,
-			offersCode: !inDoc && h.props.membersOnly !== true,
+			offersCode:
+				inDoc || h.props.membersOnly === true
+					? null
+					: h.props.homeType === "channel"
+						? "message"
+						: "comment",
 		}
 		const replyingTo =
 			h.props.thread === undefined
