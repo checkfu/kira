@@ -283,7 +283,8 @@ describe("a new automation", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Add a step: Wait" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Wait" }))
 			yield* page.type(HtmlLocator.label("Seconds to wait"), "soon")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* page
@@ -614,11 +615,12 @@ describe("an automation's page", () => {
 			yield* page.expect(HtmlLocator.role("option", { name: "Bug" })).toExist()
 			yield* page.change(HtmlLocator.label("Label for condition 1"), "l_bug")
 			yield* page.type(HtmlLocator.label("What its bot is asked"), "Say what this bug is about.")
-			yield* page.click(HtmlLocator.role("button", { name: "Add a step: Web request" }))
-			yield* page.change(HtmlLocator.label("web's method"), "POST")
+			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Web request" }))
+			yield* page.change(HtmlLocator.label("Web's method"), "POST")
 			yield* page.type(HtmlLocator.label("Address"), "https://hooks.example.com/bugs")
 			yield* page.click(
-				HtmlLocator.role("button", { name: "Put what the step before gave in web's body" }),
+				HtmlLocator.role("button", { name: "Put what the step before gave in Web's body" }),
 			)
 			yield* page.type(HtmlLocator.label("Spends at most, in dollars"), "0.50")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
@@ -658,7 +660,8 @@ describe("an automation's page", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Edit as a new draft" }))
 			// the version's schedule, read back in words
 			yield* page.expect(Locator.text("Runs every weekday at 9:00.")).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "Add a step: Wait" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add a step at the end" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Wait" }))
 			yield* page.type(HtmlLocator.label("Seconds to wait"), "soon")
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* page
@@ -781,13 +784,13 @@ describe("an automation's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
+			// said beside the button, not as the page's first words
 			yield* page
-				.expect(
-					Locator.text(
-						"A try sends nothing outside Kira. Its agent steps still act in Kira as its bot, and spend model time.",
-					),
+				.expect(HtmlLocator.role("button", { name: "Try this draft" }))
+				.toHaveAttribute(
+					"title",
+					"A try sends nothing outside Kira. Its bot steps still act in Kira as its bot, and spend model time.",
 				)
-				.toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Try this draft" }))
 			yield* page.expect(Locator.text("Queued try 1: it sends nothing outside.")).toExist()
 			assert.deepStrictEqual(

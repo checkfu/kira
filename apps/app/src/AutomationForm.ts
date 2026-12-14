@@ -1,5 +1,10 @@
 import type { Definition, EventCondition, Step, Trigger } from "@kira/board/Automations"
-import { conditionsOf, Definition as DefinitionSchema, EventValue } from "@kira/board/Automations"
+import {
+	conditionsOf,
+	Definition as DefinitionSchema,
+	EVENT_FIELDS,
+	EventValue,
+} from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 
 // An automation's definition as a form a person fills in: what starts it, its steps one after the
@@ -16,7 +21,7 @@ export const ADDABLE: ReadonlyArray<FormKind> = ["agent", "web", "code", "wait",
 
 /** How each kind is called where a person picks one. */
 export const KIND_WORDS = {
-	agent: "Agent",
+	agent: "Bot",
 	tool: "Tool in a connected app",
 	web: "Web request",
 	code: "Code",
@@ -410,7 +415,13 @@ export const FormEdit = Schema.Union([
 		value: Schema.String,
 	}),
 	Schema.TaggedStruct("RemoveCondition", { index: Schema.Int }),
-	Schema.TaggedStruct("AddStep", { kind: Schema.Literals(FORM_KINDS) }),
+	/** at a place on the path, before the step there; left out, at its end, before an end step */
+	Schema.TaggedStruct("AddStep", {
+		kind: Schema.Literals(FORM_KINDS),
+		at: Schema.optional(Schema.Int),
+	}),
+	/** a step's name, as a person writes it; what later steps take from it follows */
+	Schema.TaggedStruct("RenameStep", { index: Schema.Int, name: Schema.String }),
 	Schema.TaggedStruct("SetStep", {
 		index: Schema.Int,
 		field: Schema.Literals(STEP_FIELDS),
@@ -536,6 +547,10 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 			// a step added after an end goes before it: an end ends the run
 			const last = form.steps.at(-1)
 			const step = blankStep(freshId(form.steps, edit.kind), edit.kind)
+			if (edit.at !== undefined) {
+				const at = Math.max(0, Math.min(edit.at, form.steps.length))
+				return { ...form, steps: [...form.steps.slice(0, at), step, ...form.steps.slice(at)] }
+			}
 			return {
 				...form,
 				steps:
@@ -543,6 +558,22 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 						? [...form.steps.slice(0, -1), step, last]
 						: [...form.steps, step],
 			}
+		}
+		case "RenameStep": {
+			const step = form.steps[edit.index]
+			if (step === undefined) {
+				return form
+			}
+			const others = form.steps.filter((_, at) => at !== edit.index)
+			const id = idFrom(edit.name, others, step.kind)
+			return id === step.id
+				? form
+				: {
+						...form,
+						steps: form.steps.map((each, at) =>
+							withRefsTo(at === edit.index ? { ...each, id } : each, step.id, id),
+						),
+					}
 		}
 		case "SetStep":
 			return {
@@ -594,3 +625,73 @@ export const NOT_A_DEFINITION =
 /** What the builder can't write, and at which step. */
 export const unwrittenWords = (unwritten: { readonly step: string | null; readonly why: string }) =>
 	unwritten.step === null ? unwritten.why : `At ${unwritten.step}: ${unwritten.why}`
+
+/** A step's name as a person reads it: "draft_reply" is "Draft reply". */
+export const nameWords = (id: string): string => {
+	const words = id.replaceAll("_", " ")
+	return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/**
+ * A step's id from the name a person writes, kept to what a definition takes, and not another
+ * step's: "Draft reply" is draft_reply. A space typed at the end stays, so the next word can follow.
+ */
+export const idFrom = (name: string, others: ReadonlyArray<FormStep>, kind: FormKind): string => {
+	const written = name
+		.toLowerCase()
+		.replaceAll(/[^a-z0-9]+/gu, "_")
+		.replace(/^[^a-z]+/u, "")
+		.slice(0, 36)
+	const id = written === "" ? kind : written
+	const taken = new Set(others.map((each) => each.id))
+	if (!taken.has(id)) {
+		return id
+	}
+	let n = 2
+	while (taken.has(`${id}_${n}`)) {
+		n += 1
+	}
+	return `${id}_${n}`
+}
+
+const TEXT_FIELDS = ["prompt", "url", "body", "script", "input", "result"] as const
+
+const refTo = (id: string) => new RegExp(`(\\{\\{\\s*nodes\\.)${id}(\\.|\\s*\\}\\})`, "gu")
+
+/** A step with what it takes from one step taken from that step under its new id. */
+const withRefsTo = (step: FormStep, from: string, to: string): FormStep => ({
+	...step,
+	...Object.fromEntries(
+		TEXT_FIELDS.map((field) => [field, step[field].replaceAll(refTo(from), `$1${to}$2`)]),
+	),
+})
+
+/** The steps that take what a step gives: renaming it changes what they say too. */
+export const usersOf = (form: Form, id: string): ReadonlyArray<FormStep> =>
+	form.steps.filter(
+		(step) => step.id !== id && TEXT_FIELDS.some((field) => refTo(id).test(step[field])),
+	)
+
+/**
+ * What a step can take from what started its run, by name: an event's record field by field (an
+ * issue's key and labels too), a webhook's or an email's whole delivery; nothing for a run by hand or
+ * on a schedule.
+ */
+export const startedFields = (
+	trigger: FormTrigger,
+): ReadonlyArray<{ readonly text: string; readonly words: string }> => {
+	switch (trigger.kind) {
+		case "event":
+			return [
+				...(trigger.on === "issue" ? ["key", "labels"] : []),
+				...[...(EVENT_FIELDS.get(trigger.on) ?? [])].filter((field) => field !== "id"),
+			].map((field) => ({ text: `{{trigger.body.${field}}}`, words: `Its ${field}` }))
+		case "webhook":
+			return [{ text: WHAT_STARTED_IT, words: "What the webhook was sent" }]
+		case "email":
+			return [{ text: WHAT_STARTED_IT, words: "The email" }]
+		case "manual":
+		case "schedule":
+			return []
+	}
+}

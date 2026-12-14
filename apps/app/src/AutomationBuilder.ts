@@ -3,15 +3,27 @@ import { EVENT_FIELDS } from "@kira/board/Automations"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import type { Form, FormCondition, FormEdit, FormKind, FormStep } from "./AutomationForm.ts"
-import { ADDABLE, KIND_WORDS, ON, stepBefore, WHAT_STARTED_IT } from "./AutomationForm.ts"
+import {
+	ADDABLE,
+	KIND_WORDS,
+	nameWords,
+	ON,
+	startedFields,
+	stepBefore,
+	usersOf,
+} from "./AutomationForm.ts"
 import { cronWords } from "./ScheduleWords.ts"
+import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { only } from "./ui/uicontext/components/Emit.ts"
+import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// An automation's draft as a form: what starts it, its steps one after the other, its bot and
-// what a run may spend. Each change is a FormEdit the page applies; the page saves what it says.
+// An automation's draft as the path a run takes: what starts it at the top, a line down through each
+// step, a "+" on the line between two to add one there, and below it each run's bot and budget.
+// Each change is a FormEdit the page applies; the page saves what it says.
 
 const styles = stylex.create({
 	builder: { display: "flex", flexDirection: "column", gap: space.lg },
@@ -32,8 +44,8 @@ const styles = stylex.create({
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	problem: { margin: 0, fontSize: font.sm, color: color.danger },
 	label: { display: "flex", flexDirection: "column", gap: space.xs, fontSize: font.sm },
-	steps: { margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: space.md },
-	step: {
+	path: { margin: 0, padding: 0, display: "flex", flexDirection: "column" },
+	card: {
 		listStyle: "none",
 		display: "flex",
 		flexDirection: "column",
@@ -43,10 +55,38 @@ const styles = stylex.create({
 		borderStyle: "solid",
 		borderColor: color.line,
 		borderRadius: corner.card,
+		backgroundColor: color.panel,
+		minWidth: 0,
 	},
-	stepHead: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
-	stepName: { fontSize: font.sm, fontWeight: weight.semibold },
-	text: { fontFamily: "ui-monospace, monospace", fontSize: font.sm, minHeight: "4lh" },
+	/** the line between two cards, with its "+" on it */
+	link: {
+		listStyle: "none",
+		display: "flex",
+		flexDirection: "column",
+		alignItems: "center",
+	},
+	line: { inlineSize: 1, blockSize: space.md, backgroundColor: color.line },
+	cardHead: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0 },
+	cardTitle: { margin: 0, fontSize: font.sm, fontWeight: weight.semibold },
+	name: {
+		flexGrow: 1,
+		minInlineSize: 0,
+		inlineSize: "auto",
+		fontWeight: weight.semibold,
+		borderColor: { default: "transparent", ":hover": color.line, ":focus": color.line },
+	},
+	tools: { display: "flex", flexShrink: 0, gap: space.xxs, marginInlineStart: "auto" },
+	up: { transform: "rotate(180deg)" },
+	/** a prompt grows with what is written in it */
+	prose: { fieldSizing: "content", minBlockSize: "3lh", maxBlockSize: "24lh", resize: "none" },
+	code: {
+		fieldSizing: "content",
+		minBlockSize: "4lh",
+		maxBlockSize: "24lh",
+		resize: "none",
+		fontFamily: "ui-monospace, monospace",
+		fontSize: font.sm,
+	},
 	conditions: { margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: space.xs },
 	condition: { listStyle: "none", display: "flex", flexWrap: "wrap", gap: space.sm },
 })
@@ -166,8 +206,8 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 	const { trigger } = options_.form
 	const set = (field: Extract<FormEdit, { _tag: "SetTrigger" }>["field"], value: string) =>
 		options_.edit({ _tag: "SetTrigger", field, value })
-	return h.fieldset.attrs(sx(styles.part)).children(
-		h.legend.attrs(sx(styles.legend)).children("Starts"),
+	return h.li.attrs({ "aria-labelledby": "path-starts", ...sx(styles.card) }).children(
+		h.h3.attrs({ id: "path-starts", ...sx(styles.cardTitle) }).children("Starts"),
 		h.div.attrs(sx(styles.row)).children(
 			Select(h, { style: styles.fit })
 				.attrs({ "aria-label": "What starts it" })
@@ -260,10 +300,11 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 								)
 								.children(options(h, OP_WORDS, condition.op)),
 							conditionValue(h, options_, condition, at),
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ "aria-label": `Remove condition ${at + 1}` })
-								.on("click", options_.edit({ _tag: "RemoveCondition", index: at }))
-								.children("Remove"),
+							iconButton(h, {
+								label: `Remove condition ${at + 1}`,
+								icon: "trash",
+								press: options_.edit({ _tag: "RemoveCondition", index: at }),
+							}),
 						),
 				),
 			),
@@ -278,46 +319,85 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 	)
 }
 
-/** A step's text, with what it can be filled in from at run time put at its end by a press. */
+/** A square button with only an icon: its name read aloud and shown on hover. */
+const iconButton = <M>(
+	h: Html.H<M>,
+	options_: {
+		readonly label: string
+		readonly icon: "trash" | "chevronDown"
+		readonly up?: boolean
+		readonly press: M
+	},
+) =>
+	Button(h, { size: "sm", emphasis: "ghost", iconOnly: true })
+		.attrs({ "aria-label": options_.label, title: options_.label })
+		.on("click", options_.press)
+		.children(
+			options_.up === true
+				? h.span.attrs(sx(styles.up)).children(FrameIcon(h, options_.icon))
+				: FrameIcon(h, options_.icon),
+		)
+
+type TextField = "prompt" | "url" | "body" | "script" | "result"
+
+/** A step's text, with what it can take from the run put at its end: the step before's, or a field of what started it. */
 const stepText = <M>(
 	h: Html.H<M>,
 	options_: BuilderOptions<M>,
 	step: FormStep,
 	at: number,
-	field: "prompt" | "url" | "body" | "script" | "result",
+	field: TextField,
 	label: string,
-	multiline: boolean,
+	shape: "line" | "prose" | "code",
 ): View.Content<M> => {
 	const before = stepBefore(options_.form, at)
+	const started = startedFields(options_.form.trigger)
 	const set = (value: string) => options_.edit({ _tag: "SetStep", index: at, field, value })
+	const put = (text: string) => options_.edit({ _tag: "AppendToStep", index: at, field, text })
+	const name = nameWords(step.id)
+	const one = started.length === 1 ? started[0] : undefined
 	return h.div.attrs(sx(styles.label)).children(
 		h.label.attrs({ for: `step-${step.id}-${field}` }).children(label),
-		multiline
-			? Textarea(h)
+		shape === "line"
+			? Input(h)
+					.attrs({ id: `step-${step.id}-${field}`, value: step[field], spellcheck: "false" })
+					.on("input", ({ value }) => set(value))
+			: Textarea(h, { style: shape === "code" ? styles.code : styles.prose })
 					.attrs({
 						id: `step-${step.id}-${field}`,
-						spellcheck: field === "prompt" ? "true" : "false",
-						...sx(styles.text),
+						spellcheck: shape === "prose" ? "true" : "false",
 					})
 					.value(step[field])
-					.on("input", ({ value }) => set(value))
-			: Input(h)
-					.attrs({ id: `step-${step.id}-${field}`, value: step[field], spellcheck: "false" })
 					.on("input", ({ value }) => set(value)),
-		field !== "script" &&
+		shape !== "code" &&
+			(before !== null || started.length > 0) &&
 			h.div.attrs(sx(styles.row)).children(
 				before !== null &&
 					Button(h, { size: "sm", emphasis: "ghost" })
-						.attrs({ "aria-label": `Put what the step before gave in ${step.id}'s ${field}` })
-						.on("click", options_.edit({ _tag: "AppendToStep", index: at, field, text: before }))
+						.attrs({ "aria-label": `Put what the step before gave in ${name}'s ${field}` })
+						.on("click", put(before))
 						.children("+ What the step before gave"),
-				Button(h, { size: "sm", emphasis: "ghost" })
-					.attrs({ "aria-label": `Put what started it in ${step.id}'s ${field}` })
-					.on(
-						"click",
-						options_.edit({ _tag: "AppendToStep", index: at, field, text: WHAT_STARTED_IT }),
-					)
-					.children("+ What started it"),
+				one !== undefined &&
+					Button(h, { size: "sm", emphasis: "ghost" })
+						.attrs({ "aria-label": `Put ${one.words.toLowerCase()} in ${name}'s ${field}` })
+						.on("click", put(one.text))
+						.children(`+ ${one.words}`),
+				started.length > 1 &&
+					Menu(h, {
+						key: `started-${step.id}-${field}`,
+						props: {
+							label: "+ What started it",
+							title: `Put a field of what started it in ${name}'s ${field}`,
+							emphasis: "ghost",
+							size: "sm",
+							entries: started.map((each) => ({
+								_tag: "Item" as const,
+								value: each.text,
+								label: each.words,
+							})),
+						},
+						onEmit: only({ RequestedPick: ({ value }) => put(value) }),
+					}),
 			),
 	)
 }
@@ -327,12 +407,12 @@ const stepFields = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep
 		options_.edit({ _tag: "SetStep", index: at, field, value })
 	switch (step.kind) {
 		case "agent":
-			return stepText(h, options_, step, at, "prompt", "What its bot is asked", true)
+			return stepText(h, options_, step, at, "prompt", "What its bot is asked", "prose")
 		case "web":
 			return [
 				h.div.attrs(sx(styles.row)).children(
 					Select(h, { style: styles.fit })
-						.attrs({ "aria-label": `${step.id}'s method` })
+						.attrs({ "aria-label": `${nameWords(step.id)}'s method` })
 						.on("change", ({ value }) => set("method", value))
 						.children(
 							options(
@@ -344,12 +424,12 @@ const stepFields = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep
 							),
 						),
 				),
-				stepText(h, options_, step, at, "url", "Address", false),
-				step.method !== "GET" && stepText(h, options_, step, at, "body", "Body", true),
+				stepText(h, options_, step, at, "url", "Address", "line"),
+				step.method !== "GET" && stepText(h, options_, step, at, "body", "Body", "prose"),
 			]
 		case "code":
 			return [
-				stepText(h, options_, step, at, "script", "Script, with no network", true),
+				stepText(h, options_, step, at, "script", "Script, with no network", "code"),
 				step.tools.length > 0 &&
 					h.p
 						.attrs(sx(styles.note))
@@ -375,8 +455,8 @@ const stepFields = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep
 				),
 				h.label.attrs(sx(styles.label)).children(
 					"Input, as JSON",
-					Textarea(h)
-						.attrs({ spellcheck: "false", ...sx(styles.text) })
+					Textarea(h, { style: styles.code })
+						.attrs({ spellcheck: "false" })
 						.value(step.input)
 						.on("input", ({ value }) => set("input", value)),
 				),
@@ -389,67 +469,113 @@ const stepFields = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep
 					.on("input", ({ value }) => set("seconds", value)),
 			)
 		case "end":
-			return stepText(h, options_, step, at, "result", "What the run answers (optional)", false)
+			return stepText(h, options_, step, at, "result", "What the run answers (optional)", "line")
 	}
 }
 
-const stepsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> => {
+/** The line down to the next card, with a "+" on it to add a step there. */
+const link = <M>(h: Html.H<M>, options_: BuilderOptions<M>, at: number, last: boolean) =>
+	h.li
+		.key(`link-${at}`)
+		.attrs(sx(styles.link))
+		.children(
+			h.span.attrs({ "aria-hidden": "true", ...sx(styles.line) }),
+			Menu(h, {
+				key: `add-${at}`,
+				props: {
+					label: last ? "Add a step at the end" : `Add a step before step ${at + 1}`,
+					title: last ? "Add a step at the end" : "Add a step here",
+					iconOnly: true,
+					icon: "+",
+					size: "sm",
+					emphasis: "outline",
+					entries: ADDABLE.filter((kind) => kind !== "end" || last).map((kind) => ({
+						_tag: "Item" as const,
+						value: kind,
+						label: KIND_WORDS[kind],
+					})),
+				},
+				onEmit: only({
+					RequestedPick: ({ value }) =>
+						options_.edit({
+							_tag: "AddStep",
+							kind: ADDABLE.find((kind) => kind === value) ?? "agent",
+							...(last ? {} : { at }),
+						}),
+				}),
+			}),
+			!last && h.span.attrs({ "aria-hidden": "true", ...sx(styles.line) }),
+		)
+
+const stepCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep, at: number) => {
 	const { steps } = options_.form
-	return h.fieldset.attrs(sx(styles.part)).children(
-		h.legend.attrs(sx(styles.legend)).children("Steps, in order"),
-		h.ol.attrs(sx(styles.steps)).children(
-			steps.map((step, at) =>
-				h.li
-					.key(step.id)
-					.attrs({ "aria-label": `Step ${at + 1}, ${step.id}`, ...sx(styles.step) })
-					.children(
-						h.div.attrs(sx(styles.stepHead)).children(
-							h.span.attrs(sx(styles.stepName)).children(`${at + 1}. ${step.id}`),
-							Select(h, { size: "sm", style: styles.fit })
-								.attrs({ "aria-label": `${step.id}'s kind` })
-								.on("change", ({ value }) =>
-									options_.edit({ _tag: "SetStep", index: at, field: "kind", value }),
-								)
-								.children(
-									options(
-										h,
-										[...new Set<FormKind>([...ADDABLE, step.kind])].map(
-											(kind) => [kind, KIND_WORDS[kind]] as const,
-										),
-										step.kind,
-									),
-								),
-							at > 0 &&
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ "aria-label": `Move ${step.id} up` })
-									.on("click", options_.edit({ _tag: "MoveStep", index: at, by: -1 }))
-									.children("Up"),
-							at < steps.length - 1 &&
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.attrs({ "aria-label": `Move ${step.id} down` })
-									.on("click", options_.edit({ _tag: "MoveStep", index: at, by: 1 }))
-									.children("Down"),
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.attrs({ "aria-label": `Remove ${step.id}` })
-								.on("click", options_.edit({ _tag: "RemoveStep", index: at }))
-								.children("Remove"),
-						),
-						stepFields(h, options_, step, at),
-						options_.problem?.step === step.id &&
-							h.p.attrs({ role: "alert", ...sx(styles.problem) }).children(options_.problem.why),
+	const name = nameWords(step.id)
+	const users = usersOf(options_.form, step.id)
+	return h.li
+		.key(`step-${at}`)
+		.attrs({ "aria-label": `Step ${at + 1}, ${name}`, ...sx(styles.card) })
+		.children(
+			h.div.attrs(sx(styles.cardHead)).children(
+				Input(h, { size: "sm", style: styles.name })
+					.attrs({ "aria-label": `Step ${at + 1}'s name`, value: name, spellcheck: "false" })
+					.on("input", ({ value }) =>
+						options_.edit({ _tag: "RenameStep", index: at, name: value }),
 					),
+				Select(h, { size: "sm", style: styles.fit })
+					.attrs({ "aria-label": `${name}'s kind` })
+					.on("change", ({ value }) =>
+						options_.edit({ _tag: "SetStep", index: at, field: "kind", value }),
+					)
+					.children(
+						options(
+							h,
+							[...new Set<FormKind>([...ADDABLE, step.kind])].map(
+								(kind) => [kind, KIND_WORDS[kind]] as const,
+							),
+							step.kind,
+						),
+					),
+				h.div.attrs(sx(styles.tools)).children(
+					at > 0 &&
+						iconButton(h, {
+							label: `Move ${name} up`,
+							icon: "chevronDown",
+							up: true,
+							press: options_.edit({ _tag: "MoveStep", index: at, by: -1 }),
+						}),
+					at < steps.length - 1 &&
+						iconButton(h, {
+							label: `Move ${name} down`,
+							icon: "chevronDown",
+							press: options_.edit({ _tag: "MoveStep", index: at, by: 1 }),
+						}),
+					iconButton(h, {
+						label: `Remove ${name}`,
+						icon: "trash",
+						press: options_.edit({ _tag: "RemoveStep", index: at }),
+					}),
+				),
 			),
-		),
-		h.div.attrs(sx(styles.row)).children(
-			h.span.attrs(sx(styles.note)).children("Add"),
-			ADDABLE.map((kind) =>
-				Button(h, { size: "sm", emphasis: "ghost" })
-					.key(kind)
-					.attrs({ "aria-label": `Add a step: ${KIND_WORDS[kind]}` })
-					.on("click", options_.edit({ _tag: "AddStep", kind }))
-					.children(KIND_WORDS[kind]),
-			),
-		),
+			users.length > 0 &&
+				h.p
+					.attrs(sx(styles.note))
+					.children(
+						`${users.map((each) => nameWords(each.id)).join(", ")} ${users.length === 1 ? "takes" : "take"} what it gives: renaming it changes ${users.length === 1 ? "that step" : "those steps"} too.`,
+					),
+			stepFields(h, options_, step, at),
+			options_.problem?.step === step.id &&
+				h.p.attrs({ role: "alert", ...sx(styles.problem) }).children(options_.problem.why),
+		)
+}
+
+/** The path a run takes: what starts it, then each step on a line, a "+" between each two. */
+const pathPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> => {
+	const { steps } = options_.form
+	const endsWithEnd = steps.at(-1)?.kind === "end"
+	return h.ol.attrs({ "aria-label": "What it does, in order", ...sx(styles.path) }).children(
+		triggerPart(h, options_),
+		steps.flatMap((step, at) => [link(h, options_, at, false), stepCard(h, options_, step, at)]),
+		!endsWithEnd && link(h, options_, steps.length, true),
 	)
 }
 
@@ -497,8 +623,6 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 	)
 }
 
-/** The draft as a form: its trigger, its steps, and each run's bot and budget. */
+/** The draft as the path a run takes, and each run's bot and budget. */
 export const Builder = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M> =>
-	h.div
-		.attrs(sx(styles.builder))
-		.children(triggerPart(h, options_), stepsPart(h, options_), runsPart(h, options_))
+	h.div.attrs(sx(styles.builder)).children(pathPart(h, options_), runsPart(h, options_))
