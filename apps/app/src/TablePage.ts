@@ -225,11 +225,13 @@ const FIELD_NAME_MAX = 100
  * The field form: shut, adding a field (its name, its kind, and a choice field's choices,
  * separated by commas), or renaming one. A rename has a name and nothing else to choose.
  */
-const FieldForm = Schema.Union([
-	Schema.TaggedStruct("Shut", {}),
-	Schema.TaggedStruct("Adding", { name: Schema.String, kind: AddedKind, choices: Schema.String }),
-	Schema.TaggedStruct("Renaming", { field: Schema.String, name: Schema.String }),
-])
+const AddingField = Schema.TaggedStruct("Adding", {
+	name: Schema.String,
+	kind: AddedKind,
+	choices: Schema.String,
+})
+const RenamingField = Schema.TaggedStruct("Renaming", { field: Schema.String, name: Schema.String })
+const FieldForm = Schema.Union([Schema.TaggedStruct("Shut", {}), AddingField, RenamingField])
 type FieldForm = typeof FieldForm.Type
 
 /**
@@ -268,6 +270,28 @@ export const pasteAtRest = (paste: Paste): Paste => {
 }
 
 const SHUT = { _tag: "Shut" } as const
+
+/** An open field form, as a dropped one's Undo carries it back: one string in the toast's detail. */
+const OpenForm = Schema.Union([AddingField, RenamingField])
+const writeForm = Schema.encodeSync(Schema.fromJsonString(OpenForm))
+const readForm = Schema.decodeUnknownOption(Schema.fromJsonString(OpenForm))
+
+/** Whether letting the form go would lose something: a name, a kind or choices, or a new name. */
+const formChanged = (form: FieldForm, fields: ReadonlyArray<{ id: string; name: string }>) =>
+	form._tag === "Adding"
+		? form.name.trim() !== "" || form.kind !== "text" || form.choices.trim() !== ""
+		: form._tag === "Renaming" &&
+			form.name !== (fields.find((each) => each.id === form.field)?.name ?? form.name)
+
+/** What a press of Undo on the toast of a dropped field form sends, by table. */
+const formUndoEvent = (table: string) => `table-field-form-dropped:${table}`
+
+/** The toast once a field form with something in it is let go, with Undo to open it again. */
+const formDroppedToast = (table: string, form: typeof OpenForm.Type) => ({
+	id: "field-form:dropped",
+	title: form._tag === "Adding" ? "Dropped the new column." : "Dropped the column's new name.",
+	action: { label: "Undo", event: formUndoEvent(table), detail: [writeForm(form)] },
+})
 
 /** The rows as written in the paste dialog, or null when it is shut. */
 const pasteText = (paste: Paste): string | null => {
@@ -328,6 +352,8 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	ColumnAction: { key: Schema.String, action: Schema.String },
 	/** the column form's name has the caret (and, for a rename, the name selected) */
 	ReadiedName: {},
+	/** Undo on the toast of a dropped field form: it opens again as it was let go */
+	ReopenedField: { form: OpenForm },
 	TypedName: { value: Schema.String },
 	PickedKind: { value: Schema.String },
 	TypedChoices: { value: Schema.String },
@@ -667,6 +693,13 @@ export const TablePage = Html.component({
 			onToastAction(rowsUndoEvent($.props.id, false), (ids) =>
 				TablePageMessage.AskedArchiveRows({ items: ids, archived: true }),
 			),
+			// Undo on the toast of a dropped field form opens it again
+			onToastAction(formUndoEvent($.props.id), ([written]) =>
+				Option.match(readForm(written), {
+					onNone: () => undefined,
+					onSome: (form) => TablePageMessage.ReopenedField({ form }),
+				}),
+			),
 		]
 	},
 	update: ($, message) => {
@@ -858,7 +891,21 @@ export const TablePage = Html.component({
 					}).pipe(fieldDone),
 				)
 			},
-			ClosedField: () => $.evolve({ form: SHUT }),
+			// Cancel and Escape (the dialog's onOpenChange) both: let go at once when nothing is in
+			// the form; when something is, said in a toast whose Undo opens it again as it was
+			ClosedField: () => {
+				const form = $.model.form
+				return form._tag === "Shut" || !formChanged(form, table?.fields ?? [])
+					? $.evolve({ form: SHUT })
+					: $.evolve({ form: SHUT }).send(
+							ToastProvider,
+							showToast(formDroppedToast($.props.id, form)),
+						)
+			},
+			ReopenedField: ({ form }) =>
+				$.evolve({ form, error: null }).run(
+					HtmlCommand.focus(ColumnName, () => TablePageMessage.ReadiedName()),
+				),
 			Restored: ({ field }) =>
 				$.evolve({ error: null }).run(
 					EditField.make({ table: $.props.id, field, change: { retired: false } }).pipe(fieldDone),
@@ -1409,6 +1456,8 @@ export const TablePage = Html.component({
 								"Type",
 								Select(h)
 									.attrs({ name: "field-kind", "aria-label": "Type" })
+									// the select's own value: a form opened again by Undo shows the kind it had
+									.value(form.kind)
 									.on("change", ({ value }) => TablePageMessage.PickedKind({ value }))
 									.children(
 										KINDS.map((each) =>
