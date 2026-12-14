@@ -14,8 +14,9 @@ import { color, status as statusColor } from "../src/ui/uicontext/components/tok
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
-// SEEN: every cell after a row's title went dim. A date past and still owed stays in the danger
-// colour, and a status mark keeps its own.
+// SEEN: every cell after a row's title went dim, and an issue's two dates sat side by side with
+// nothing to tell them apart. A date past and still owed stays in the danger colour, a status
+// mark keeps its own, and each date says on hover which one it is.
 
 /** The colours a cell's words can take, as the list's own styles write them. */
 const tones = stylex.create({
@@ -68,12 +69,13 @@ const cellOf = (name: string) =>
 		),
 	)
 
-// a day long past, so it is overdue whenever the test runs
+// filed and due on days long past, so it is overdue whenever the test runs; noon, so the day is
+// the same in any time zone
 const seed = () =>
 	world((board) => {
 		board.issues.file(
 			{ id: "issue_a", title: "Ship it", status: "todo", due: 20_200_101 },
-			person(BEA, 2),
+			person(BEA, Date.UTC(2020, 5, 15, 12)),
 			"k1",
 		)
 	})
@@ -108,5 +110,16 @@ describe("an issue row's dates", () => {
 			.flatMap((cell) => Locator.elements(cell))
 			.filter((node) => String(node.attrs?.["style"] ?? "").includes(statusColor.todo))
 		assert.isAbove(marks.length, 0)
+	})
+
+	it("says on hover which day is due and which the issue was filed", async () => {
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Ship it")).toExist()
+			yield* page.expect(Locator.text("Due Jan 1, 2020 · Set on the issue's page")).toExist()
+			yield* page
+				.expect(Locator.text("Filed Jun 15, 2020 · Set when the issue was filed"))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(seed().layer), Effect.runPromise)
 	})
 })
