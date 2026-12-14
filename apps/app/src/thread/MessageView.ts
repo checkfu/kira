@@ -12,10 +12,12 @@ import type { Actor } from "../Issue.ts"
 import { nameOf, peopleOf } from "../Kira.ts"
 import { mentionedBotsOf, typedMentions } from "../Mentions.ts"
 import { OutsideMark } from "../Outside.ts"
-import { codeFromMessageHref, messageAnchor } from "../routes.ts"
-import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
+import { messageAnchor } from "../routes.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
+import { only } from "../ui/uicontext/components/Emit.ts"
 import { FileList } from "../ui/uicontext/components/FileList.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
+import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { ReactionPicker, Reactions } from "../ui/uicontext/components/Reactions.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, elevation, space } from "../ui/uicontext/components/tokens.stylex.ts"
@@ -25,6 +27,11 @@ import type { Message } from "./Messages.ts"
 
 // One message of a thread as it is drawn: who said it and when, its words with mentions, keys
 // and code as links, its files, its emoji, and what its reader may do with it.
+
+/** The name of a message's More menu, apart from its page's own More. */
+export const MESSAGE_MORE = "More actions"
+/** The values of a message's More menu's items. */
+const MORE = { session: "session" } as const
 
 /** A pointer that can hover: a message's actions may wait to be wanted. */
 const HOVERS = "@media (hover: hover) and (pointer: fine)"
@@ -74,14 +81,16 @@ const styles = stylex.create({
 	actions: { display: "flex", gap: 4 },
 	/**
 	 * What its reader may do with a message: a row under it. `floating` lifts it, with a pointer that
-	 * hovers and a thread wide enough, to the message's top end, shown while the message is hovered
-	 * or holds the focus, so a thread reads as words; on a touch screen or in a narrow thread (a side
-	 * panel, a drawer) it stays a row, always there.
+	 * hovers and a thread wide enough, to the message's own top end, shown while the message is
+	 * hovered or holds the focus, so a thread reads as words; on a touch screen or in a narrow thread
+	 * (a side panel, a drawer) it stays a row, always there.
 	 */
 	toolbar: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.xxs },
 	floating: {
 		position: { default: "static", [FLOAT]: { default: "static", [HOVERS]: "absolute" } },
-		insetBlockStart: -14,
+		// inside the message's own box, never up over the one before it (its reactions, its last
+		// line): there the bar read as that message's, and Retract sat beside the wrong words
+		insetBlockStart: 0,
 		insetInlineEnd: 0,
 		zIndex: 1,
 		padding: { default: 0, [FLOAT]: { default: 0, [HOVERS]: space.xxs } },
@@ -101,6 +110,20 @@ const styles = stylex.create({
 			[stylex.when.ancestor(":focus-within")]: {
 				default: null,
 				[FLOAT]: { default: null, [HOVERS]: 1 },
+			},
+		},
+		// hidden, it takes no pointer: an unseen bar over the next message's words does not hover
+		// its own message instead of the one pointed at
+		pointerEvents: {
+			default: "auto",
+			[FLOAT]: { default: "auto", [HOVERS]: "none" },
+			[stylex.when.ancestor(":hover")]: {
+				default: null,
+				[FLOAT]: { default: null, [HOVERS]: "auto" },
+			},
+			[stylex.when.ancestor(":focus-within")]: {
+				default: null,
+				[FLOAT]: { default: null, [HOVERS]: "auto" },
 			},
 		},
 	},
@@ -395,13 +418,6 @@ export const messageView = (
 										ThreadMessage.ClickedResolve({ id: message.id, resolved: !resolved }),
 									)
 									.children(resolved ? "Reopen" : "Resolve"),
-							// a message's words as a Code session's first
-							offersCode !== null &&
-								!message.archived &&
-								message.body.trim() !== "" &&
-								ButtonLink(h, codeFromMessageHref(message.id), ghost)
-									.attrs({ title: `Start a Code session from this ${offersCode}` })
-									.children("Start a session"),
 							mine &&
 								!message.archived &&
 								Button(h, ghost)
@@ -420,6 +436,36 @@ export const messageView = (
 										ThreadMessage.ClickedRetract({ id: message.id, archived: message.archived }),
 									)
 									.children(message.archived ? "Restore" : "Retract"),
+							// what is not done every minute, last, behind More: starting a session spends
+							// model time, so it is not one slip of the pointer away
+							offersCode !== null &&
+								!message.archived &&
+								message.body.trim() !== "" &&
+								Menu(h, {
+									key: `more-${message.id}`,
+									props: {
+										label: MESSAGE_MORE,
+										iconOnly: true,
+										emphasis: "ghost",
+										size: "sm",
+										align: "end",
+										entries: [
+											{
+												_tag: "Item" as const,
+												value: MORE.session,
+												label: "Start a session",
+												// a message's words as a Code session's first
+												description: `From this ${offersCode}'s words`,
+											},
+										],
+									},
+									onEmit: only({
+										RequestedPick: ({ value }) =>
+											value === MORE.session
+												? ThreadMessage.PickedStartSession({ id: message.id })
+												: undefined,
+									}),
+								}),
 						),
 			),
 		)
