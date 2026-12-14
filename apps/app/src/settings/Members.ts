@@ -58,8 +58,7 @@ const inviteRefusal = (failure: Parameters<typeof failureText>[0]) =>
 export const INVITE_NEXT =
 	"Kira sends no email. Send them this workspace's address; they join by signing in there with the email invited, within 7 days."
 
-/** Everyone in the workspace, and those invited to it: invite, withdraw, remove. */
-export const Members = Html.component({
+const MembersShown = Html.component({
 	name: "SettingsMembers",
 	// the pieces' words: Kira's, from the shell
 	reads: { locale: localeSource, now: nowSource },
@@ -76,177 +75,178 @@ export const Members = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		directory: { query: People, args: () => ({}) },
 	},
-})
-	.make({
-		init: () => ({ invite: "", removing: null, error: null }),
-		update: ($, message) => {
-			const changed = Command.match({
-				onSuccess: () => MembersMessage.PeopleChanged({ reason: null, invited: false }),
-				onFailure: (failure: Parameters<typeof failureText>[0]) =>
-					MembersMessage.PeopleChanged({ reason: failureText(failure), invited: false }),
-			})
-			return MembersMessage.match(message, {
-				TypedInvite: ({ email }) => $.evolve({ invite: email }),
-				SubmittedInvite: () =>
-					$.model.invite.trim() === ""
-						? $.model
-						: $.evolve({ error: null }).run(
-								InvitePerson.make({ email: $.model.invite.trim() }).pipe(
-									Command.match({
-										onSuccess: () => MembersMessage.PeopleChanged({ reason: null, invited: true }),
-										onFailure: (failure) =>
-											MembersMessage.PeopleChanged({
-												reason: inviteRefusal(failure),
-												invited: false,
-											}),
-									}),
-								),
-							),
-				ClickedWithdraw: ({ email }) =>
-					$.evolve({ error: null }).run(WithdrawInvite.make({ email }).pipe(changed)),
-				ClickedRemove: ({ email }) => $.evolve({ removing: email, error: null }),
-				CanceledRemove: () => $.evolve({ removing: null }),
-				ConfirmedRemove: () =>
-					$.model.removing === null
-						? $.model
-						: $.evolve({ removing: null }).run(
-								RemovePerson.make({ email: $.model.removing }).pipe(changed),
-							),
-				PeopleChanged: ({ reason, invited }) =>
-					$.evolve(invited ? { error: reason, invite: "" } : { error: reason }),
-				ClickedChanges: () => $.emit(MembersEvents.Left()),
-				// the workspace's own address: where an invited person signs in
-				ClickedCopyInvite: () =>
-					$.run(CopyText.make({ text: "/", title: "Invite link copied", here: true })),
-				CopySettled: ({ title, copied }) =>
-					$.send(
-						ToastProvider,
-						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
-					),
-			})
-		},
-		view: (h, model) => {
-			// the shell's shared time, for "5m ago" and "since yesterday"
-			const now = nowOf(h)
-			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
-			const everyone = peopleOf(h.queries.directory)
-			const members = everyone.filter((person) => person.state === "active")
-			const invited = everyone.filter((person) => person.state === "invited")
-			const inviterOf = (email: string | null) =>
-				email === null ? "someone" : nameOf(everyone, email)
-			const removing = everyone.find((person) => person.email === model.removing)
-			const personRow = (
-				person: (typeof everyone)[number],
-				end: ReturnType<typeof Button<MembersMessage>> | null,
-				hint: string,
-			) =>
-				h.div
-					.key(person.email)
-					.attrs(sx(part.row))
-					.children(
-						Avatar(h, { id: person.email, name: person.name }, 24),
-						h.div
-							.attrs(sx(part.rowText))
-							.children(
-								h.span.attrs(sx(part.label)).children(person.name),
-								h.span.attrs(sx(part.hint)).children(hint),
-							),
-						person.state === "active" &&
-							now !== null &&
-							ButtonLink(h, changesSinceHref(person.email, now - DAY), {
-								size: "sm",
-								emphasis: "ghost",
-							})
-								.attrs({
-									title: `What ${person.name} changed in the last day, to look over or put back`,
-								})
-								// the page opens behind: Settings steps aside for it
-								.on("click", MembersMessage.ClickedChanges())
-								.children("Changes"),
-						end,
-					)
-			return h.div.attrs(sx(part.section)).children(
-				...header(
-					h,
-					"Members",
-					"Everyone in this workspace. Only an invited address can join, within 7 days of its invitation. An invitation does not open sign-in by itself: whoever runs this deployment also lets the address, or its domain, sign in (KIRA_ALLOW in the README). Everyone who joins can do all a member can, inviting and removing people included.",
-				),
-				h.form
-					.attrs(sx(part.inviteForm))
-					.on("submit", MembersMessage.SubmittedInvite(), { preventDefault: true })
-					.children(
-						Input(h, { size: "sm" })
-							.attrs({
-								type: "email",
-								"aria-label": "Email to invite",
-								placeholder: "name@example.com",
-								autocomplete: "off",
-							})
-							.value(model.invite)
-							.on("input", ({ value }) => MembersMessage.TypedInvite({ email: value })),
-						Button(h, { size: "sm", tone: "accent", type: "submit" })
-							.disabled(model.invite.trim() === "")
-							.children("Invite"),
-					),
-				model.error === null
-					? null
-					: h.p.attrs({ role: "alert", ...sx(part.empty) }).children(model.error),
-				invited.length === 0 ? null : h.h3.attrs(sx(part.heading)).children("Invited"),
-				invited.length === 0
-					? null
-					: h.div.attrs(sx(part.card, part.cardAfterHeading)).children(
-							invited.map((person) =>
-								personRow(
-									person,
-									Button(h, { size: "sm", emphasis: "outline" })
-										.on("click", MembersMessage.ClickedWithdraw({ email: person.email }))
-										.children("Withdraw"),
-									`Invited by ${inviterOf(person.invitedBy ?? null)}${person.invitedAt === null || person.invitedAt === undefined ? "" : ` ${ago(person.invitedAt, now)}`}`,
-								),
+}).make({
+	init: () => ({ invite: "", removing: null, error: null }),
+	update: ($, message) => {
+		const changed = Command.match({
+			onSuccess: () => MembersMessage.PeopleChanged({ reason: null, invited: false }),
+			onFailure: (failure: Parameters<typeof failureText>[0]) =>
+				MembersMessage.PeopleChanged({ reason: failureText(failure), invited: false }),
+		})
+		return MembersMessage.match(message, {
+			TypedInvite: ({ email }) => $.evolve({ invite: email }),
+			SubmittedInvite: () =>
+				$.model.invite.trim() === ""
+					? $.model
+					: $.evolve({ error: null }).run(
+							InvitePerson.make({ email: $.model.invite.trim() }).pipe(
+								Command.match({
+									onSuccess: () => MembersMessage.PeopleChanged({ reason: null, invited: true }),
+									onFailure: (failure) =>
+										MembersMessage.PeopleChanged({
+											reason: inviteRefusal(failure),
+											invited: false,
+										}),
+								}),
 							),
 						),
-				invited.length === 0
-					? null
-					: h.div
-							.attrs(sx(part.note))
-							.children(
-								h.p.attrs(sx(part.noteText)).children(INVITE_NEXT),
-								Button(h, { size: "sm", emphasis: "outline" })
-									.on("click", MembersMessage.ClickedCopyInvite())
-									.children("Copy invite link"),
-							),
-				// not the page's own name again: who is invited, then how many have joined
-				h.h3
-					.attrs(sx(part.heading))
-					.children(members.length === 1 ? "1 person" : `${members.length} people`),
-				h.div.attrs(sx(part.card, part.cardAfterHeading)).children(
-					nothingRead(h.queries.directory)
-						? NotLoaded(h, { key: "not-loaded", props: { what: "the people" } })
-						: members.length === 0
-							? h.p.attrs(sx(part.empty)).children("No one has joined yet.")
-							: members.map((person) =>
-									personRow(
-										person,
-										person.email === me?.email
-											? null
-											: Button(h, { size: "sm", emphasis: "outline" })
-													.on("click", MembersMessage.ClickedRemove({ email: person.email }))
-													.children("Remove"),
-										person.email === me?.email ? `${person.email} · you` : person.email,
-									),
-								),
+			ClickedWithdraw: ({ email }) =>
+				$.evolve({ error: null }).run(WithdrawInvite.make({ email }).pipe(changed)),
+			ClickedRemove: ({ email }) => $.evolve({ removing: email, error: null }),
+			CanceledRemove: () => $.evolve({ removing: null }),
+			ConfirmedRemove: () =>
+				$.model.removing === null
+					? $.model
+					: $.evolve({ removing: null }).run(
+							RemovePerson.make({ email: $.model.removing }).pipe(changed),
+						),
+			PeopleChanged: ({ reason, invited }) =>
+				$.evolve(invited ? { error: reason, invite: "" } : { error: reason }),
+			ClickedChanges: () => $.emit(MembersEvents.Left()),
+			// the workspace's own address: where an invited person signs in
+			ClickedCopyInvite: () =>
+				$.run(CopyText.make({ text: "/", title: "Invite link copied", here: true })),
+			CopySettled: ({ title, copied }) =>
+				$.send(
+					ToastProvider,
+					showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 				),
-				ConfirmDialog(h, {
-					key: "remove-member",
-					open: removing !== undefined,
-					title: `Remove ${removing?.name ?? "this member"}?`,
-					description:
-						"Their bots are disconnected, their issues are unassigned, their projects are left without a lead and the invitations they sent are withdrawn. Each change can be put back from history.",
-					confirmLabel: "Remove",
-					onCancel: MembersMessage.CanceledRemove(),
-					onConfirm: MembersMessage.ConfirmedRemove(),
-				}),
-			)
-		},
-	})
-	.pipe(Component.provide(CopyText.layer))
+		})
+	},
+	view: (h, model) => {
+		// the shell's shared time, for "5m ago" and "since yesterday"
+		const now = nowOf(h)
+		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))
+		const everyone = peopleOf(h.queries.directory)
+		const members = everyone.filter((person) => person.state === "active")
+		const invited = everyone.filter((person) => person.state === "invited")
+		const inviterOf = (email: string | null) =>
+			email === null ? "someone" : nameOf(everyone, email)
+		const removing = everyone.find((person) => person.email === model.removing)
+		const personRow = (
+			person: (typeof everyone)[number],
+			end: ReturnType<typeof Button<MembersMessage>> | null,
+			hint: string,
+		) =>
+			h.div
+				.key(person.email)
+				.attrs(sx(part.row))
+				.children(
+					Avatar(h, { id: person.email, name: person.name }, 24),
+					h.div
+						.attrs(sx(part.rowText))
+						.children(
+							h.span.attrs(sx(part.label)).children(person.name),
+							h.span.attrs(sx(part.hint)).children(hint),
+						),
+					person.state === "active" &&
+						now !== null &&
+						ButtonLink(h, changesSinceHref(person.email, now - DAY), {
+							size: "sm",
+							emphasis: "ghost",
+						})
+							.attrs({
+								title: `What ${person.name} changed in the last day, to look over or put back`,
+							})
+							// the page opens behind: Settings steps aside for it
+							.on("click", MembersMessage.ClickedChanges())
+							.children("Changes"),
+					end,
+				)
+		return h.div.attrs(sx(part.section)).children(
+			...header(
+				h,
+				"Members",
+				"Everyone in this workspace. Only an invited address can join, within 7 days of its invitation. An invitation does not open sign-in by itself: whoever runs this deployment also lets the address, or its domain, sign in (KIRA_ALLOW in the README). Everyone who joins can do all a member can, inviting and removing people included.",
+			),
+			h.form
+				.attrs(sx(part.inviteForm))
+				.on("submit", MembersMessage.SubmittedInvite(), { preventDefault: true })
+				.children(
+					Input(h, { size: "sm" })
+						.attrs({
+							type: "email",
+							"aria-label": "Email to invite",
+							placeholder: "name@example.com",
+							autocomplete: "off",
+						})
+						.value(model.invite)
+						.on("input", ({ value }) => MembersMessage.TypedInvite({ email: value })),
+					Button(h, { size: "sm", tone: "accent", type: "submit" })
+						.disabled(model.invite.trim() === "")
+						.children("Invite"),
+				),
+			model.error === null
+				? null
+				: h.p.attrs({ role: "alert", ...sx(part.empty) }).children(model.error),
+			invited.length === 0 ? null : h.h3.attrs(sx(part.heading)).children("Invited"),
+			invited.length === 0
+				? null
+				: h.div.attrs(sx(part.card, part.cardAfterHeading)).children(
+						invited.map((person) =>
+							personRow(
+								person,
+								Button(h, { size: "sm", emphasis: "outline" })
+									.on("click", MembersMessage.ClickedWithdraw({ email: person.email }))
+									.children("Withdraw"),
+								`Invited by ${inviterOf(person.invitedBy ?? null)}${person.invitedAt === null || person.invitedAt === undefined ? "" : ` ${ago(person.invitedAt, now)}`}`,
+							),
+						),
+					),
+			invited.length === 0
+				? null
+				: h.div
+						.attrs(sx(part.note))
+						.children(
+							h.p.attrs(sx(part.noteText)).children(INVITE_NEXT),
+							Button(h, { size: "sm", emphasis: "outline" })
+								.on("click", MembersMessage.ClickedCopyInvite())
+								.children("Copy invite link"),
+						),
+			// not the page's own name again: who is invited, then how many have joined
+			h.h3
+				.attrs(sx(part.heading))
+				.children(members.length === 1 ? "1 person" : `${members.length} people`),
+			h.div.attrs(sx(part.card, part.cardAfterHeading)).children(
+				nothingRead(h.queries.directory)
+					? NotLoaded(h, { key: "not-loaded", props: { what: "the people" } })
+					: members.length === 0
+						? h.p.attrs(sx(part.empty)).children("No one has joined yet.")
+						: members.map((person) =>
+								personRow(
+									person,
+									person.email === me?.email
+										? null
+										: Button(h, { size: "sm", emphasis: "outline" })
+												.on("click", MembersMessage.ClickedRemove({ email: person.email }))
+												.children("Remove"),
+									person.email === me?.email ? `${person.email} · you` : person.email,
+								),
+							),
+			),
+			ConfirmDialog(h, {
+				key: "remove-member",
+				open: removing !== undefined,
+				title: `Remove ${removing?.name ?? "this member"}?`,
+				description:
+					"Their bots are disconnected, their issues are unassigned, their projects are left without a lead and the invitations they sent are withdrawn. Each change can be put back from history.",
+				confirmLabel: "Remove",
+				onCancel: MembersMessage.CanceledRemove(),
+				onConfirm: MembersMessage.ConfirmedRemove(),
+			}),
+		)
+	},
+})
+
+/** Everyone in the workspace, and those invited to it: invite, withdraw, remove. */
+export const Members = MembersShown.pipe(Component.provide(CopyText.layer))
