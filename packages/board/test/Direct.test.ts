@@ -191,6 +191,7 @@ const ROWS = {
 	BotChatsMine: { none: "chats with bots" },
 	BotChatGet: { none: "chats with bots" },
 	BotChatStart: { none: "chats with bots" },
+	BotChatEdit: { none: "chats with bots" },
 	BotChatRetry: { none: "chats with bots" },
 	BotTasks: { none: "bots' tasks" },
 	BotTaskAdd: { none: "bots' tasks" },

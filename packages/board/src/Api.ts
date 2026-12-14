@@ -10,6 +10,7 @@ import { Bot, BotChoice, BotId, BotName } from "./Bots.ts"
 import { Approval, Asked } from "./Approvals.ts"
 import {
 	BotChat,
+	BotChatField,
 	ChatId,
 	BotTemplate,
 	HostedBot,
@@ -295,6 +296,13 @@ export class BotChatGet extends Rpc.make("BotChatGet", {
 /** Starts a chat with one of the caller's bots, with its first message. */
 export class BotChatStart extends Rpc.make("BotChatStart", {
 	payload: { chat: NewBotChat },
+	success: BotChat,
+	error: Refused,
+}) {}
+
+/** Renames one of the caller's chats with a bot, or puts it away or back: put away, it leaves their lists. */
+export class BotChatEdit extends Rpc.make("BotChatEdit", {
+	payload: { id: ChatId, field: BotChatField, was: Value, to: Value, key: Key },
 	success: BotChat,
 	error: Refused,
 }) {}
@@ -1896,6 +1904,7 @@ export const Api = RpcGroup.make(
 	BotChatsMine,
 	BotChatGet,
 	BotChatStart,
+	BotChatEdit,
 	BotChatRetry,
 	BotTasks,
 	BotTaskAdd,
