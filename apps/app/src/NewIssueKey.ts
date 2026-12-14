@@ -18,6 +18,7 @@ import {
 } from "./Kira.ts"
 import {
 	afterFiled,
+	filedToast,
 	labelsMissed,
 	putPickedLabels,
 	closedDraft,
@@ -138,12 +139,7 @@ export const NewIssueKey = Html.component({
 				const picked = $.model.draft._tag === "Saving" ? $.model.draft.labels : []
 				const filed = $.evolve({ draft: afterFiled }).send(
 					ToastProvider,
-					showToast({
-						id: `filed:${id}`,
-						title: `Filed ${key}`,
-						description: title,
-						variant: "success",
-					}),
+					filedToast(id, key, title),
 				)
 				// filed without the labels picked: they go on now, or it says so
 				return labelsMissed(picked, labels)
