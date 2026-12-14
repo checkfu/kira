@@ -74,6 +74,19 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// SEEN: the field asked to search issues, projects, docs and messages, while it finds rows and
+	// automations too
+	it("asks to search everything, as it does", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			yield* page.press("k", { meta: true })
+			yield* page
+				.expect(HtmlLocator.role("searchbox", { name: "Search" }))
+				.toHaveAttribute("placeholder", "Search everything…")
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	// SEEN: "walk row" said Nothing matches for a table's row of that name, and an automation's
 	// name found nothing either
 	it("finds a table's row and an automation by their names, each opening its own page", async () => {
