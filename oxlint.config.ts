@@ -58,7 +58,7 @@ export default defineConfig({
 		{
 			// the one test that draws the whole app: createApp leaves its pages' needs open in its
 			// type, and the test says they are met through the kit's `closed` (components/app/closed.ts)
-			files: ["apps/app/test/Outsider.test.ts"],
+			files: ["apps/app/test/Outsider.test.ts", "apps/app/test/ChatDrafts.test.ts"],
 			rules: { "effecttsgo/any-unknown-in-error-context": "off" },
 		},
 		{
