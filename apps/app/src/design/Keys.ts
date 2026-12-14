@@ -286,6 +286,7 @@ const BINDINGS: ReadonlyArray<Binding> = [
 		matches: (pressed) => plain(pressed) && pressed.code === "KeyO",
 	},
 	{ keys: "p", label: "Draw a path with the pen" },
+	{ keys: "v", label: "Select: put the pen away" },
 	{
 		keys: "enter",
 		label: "Move the points of the selected drawing",
@@ -389,8 +390,11 @@ export const heardOnRow = (pressed: Pressed): boolean => {
 export const actionOf = (pressed: Pressed): DesignAction | undefined =>
 	BINDINGS.find((binding) => binding.matches?.(pressed) === true)?.action
 
-/** The keys that add a layer, and those that move around the canvas: the rest act on layers. */
-const ADDING: ReadonlySet<string> = new Set(["f", "t", "r", "o", "p"])
+/**
+ * The tools' keys (those that add a layer, the pen's and the pointer's), and those that move around
+ * the canvas: the rest act on layers.
+ */
+const ADDING: ReadonlySet<string> = new Set(["f", "t", "r", "o", "p", "v"])
 const VIEWING: ReadonlySet<DesignAction | undefined> = new Set<DesignAction | undefined>([
 	"zoomIn",
 	"zoomOut",
