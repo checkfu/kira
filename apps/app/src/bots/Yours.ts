@@ -4,7 +4,7 @@ import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { BOT_INSTRUCTIONS_MOST } from "@kira/board/HostedBots"
 import { Command, Head, Router, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -14,7 +14,7 @@ import type { Failure } from "../kira/Client.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { AppRoute, hostedBotHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
-import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
+import { FrameIcon, Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -47,11 +47,23 @@ const YoursMessage = UiSchema.TaggedEnum({
 	TypedInstructions: { value: Schema.String },
 	PickedModel: { value: Schema.String },
 	ClickedMake: {},
+	ClickedNew: {},
+	FocusedName: {},
 	Made: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	Navigated: {},
 })
 
+/** The make-a-bot form's name field: the header's New bot puts the caret in it. */
+const NameField = Html.ref("BotsYours.name", "input")
+
 const styles = stylex.create({
+	// the page header's create action, as the issue list's "New issue" (IssuesPage.ts)
+	newBot: {
+		color: { default: color.muted, ":hover": color.fg },
+		fontSize: text.base,
+		fontWeight: 500,
+		gap: 6,
+	},
 	form: {
 		display: "flex",
 		flexDirection: "column",
@@ -119,6 +131,9 @@ export const Yours = Html.component({
 			PickedMark: ({ value }) => $.evolve({ mark: value }),
 			TypedInstructions: ({ value }) => $.evolve({ instructions: value }),
 			PickedModel: ({ value }) => $.evolve({ model: value }),
+			// making a bot is the form on this page: New bot takes the caret to its first field
+			ClickedNew: () => $.run(HtmlCommand.focus(NameField, () => YoursMessage.FocusedName())),
+			FocusedName: () => $.model,
 			ClickedMake: () =>
 				isBusy($.model.asked) || $.model.name.trim() === ""
 					? $.model
@@ -167,6 +182,7 @@ export const Yours = Html.component({
 				FormField(h, { id: "bot-name", label: "Name", required: true }, (attrs) =>
 					Input(h, { size: "sm" })
 						.attrs({ ...attrs, maxLength: "60", placeholder: "Max" })
+						.ref(NameField)
 						.value(model.name)
 						.on("input", ({ value }) => YoursMessage.TypedName({ value })),
 				),
@@ -264,7 +280,17 @@ export const Yours = Html.component({
 		]
 		return Page(
 			h,
-			{ trail: [{ label: "Your bots" }] },
+			{
+				trail: [{ label: "Your bots" }],
+				// only where the form is drawn: with no host there is nothing to make a bot on
+				...(hostless || unreachable
+					? {}
+					: {
+							actions: Button(h, { size: "sm", emphasis: "ghost", style: styles.newBot })
+								.on("click", YoursMessage.ClickedNew())
+								.children(FrameIcon(h, "plus"), "New bot"),
+						}),
+			},
 			PageColumn(
 				h,
 				{ style: part.body },
