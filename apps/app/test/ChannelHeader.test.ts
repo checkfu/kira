@@ -15,6 +15,10 @@ import { BEA, StageMessage, world } from "./world.ts"
 // One rule for a record's header, a channel's too: its icons, then one More that names the rest,
 // Archive in it. A channel's icon is Details, which opens a panel; Mute and Archive are in More.
 // SEEN: a channel's header was loose buttons, not the toolbar every other record's header is.
+// ASKED: why a gear and a More, where a project's page has one More. Details is the one way to a
+// channel's project, topic, bot and members, and to Add a person and Leave: pressed in every flow
+// that changes a channel (eighteen presses across these scenes), so it stays a button of its own,
+// the panel anchored to it, and More does not name it twice.
 
 /** Channel c1's page as the shell draws it. */
 const TheChannel = Html.component({
@@ -51,7 +55,10 @@ describe("a channel's header", () => {
 			const page = yield* HtmlPlay.make(TheChannel, {})
 			yield* TestHost.settle
 			yield* page.expect(inHeader("Details")).toExist()
+			yield* page.expect(Locator.inside(header, HtmlLocator.role("button"))).toHaveCount(2)
 			yield* page.click(inHeader("More"))
+			yield* page.expect(HtmlLocator.role("menuitem")).toHaveCount(2)
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Details" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Mute" }))
 			yield* TestHost.settle
 			yield* page.click(inHeader("More"))
