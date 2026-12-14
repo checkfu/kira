@@ -45,6 +45,7 @@ import { withKeyLinks } from "./KeyLinks.ts"
 import { peopleOf, prefixShown } from "./kira/Selectors.ts"
 import { RunsOnMachine, SessionTerminal, machineEndedWords } from "./SessionTerminal.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { ShowSidebarButton } from "./ui/uicontext/components/AppShell.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
@@ -722,7 +723,7 @@ export const CodeSessionPage = Html.component({
 				return h.div.attrs(sx(styles.session)).children(
 					h.header
 						.attrs(sx(styles.header))
-						.children(h.h1.attrs(sx(styles.title)).children("Session")),
+						.children(ShowSidebarButton(h), h.h1.attrs(sx(styles.title)).children("Session")),
 					h.div.attrs(sx(styles.unread)).children(
 						gone
 							? EmptyState(h, {
@@ -872,7 +873,9 @@ export const CodeSessionPage = Html.component({
 			return h.div.attrs(sx(styles.session, changesOpen && styles.withChanges)).children(
 				// in front of its person, what it tells them is read as it comes
 				CodeSessionSeen(h, { key: "seen", props: { id: h.props.id } }),
+				// the hidden sidebar comes back from the row's start, as a page's bar has it
 				h.header.attrs(sx(styles.header)).children(
+					ShowSidebarButton(h),
 					h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
 					project !== undefined &&
 						h.a
