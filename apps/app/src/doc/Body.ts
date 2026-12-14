@@ -124,15 +124,12 @@ export const NOT_KEPT = "What you typed here is not saved: copy it before you le
 /** The longest wait between two tries of a save that keeps failing. */
 const SAVE_AFTER_MOST = 60_000
 
-/** The name a doc is made with, before anyone gives it one. */
-export const UNNAMED = "Untitled"
-
 /** Whether a doc is as it was made: no name of its own, nothing written, and not put away. */
 const unnamed = (doc: {
 	readonly title: string
 	readonly text: string
 	readonly archived: boolean
-}) => doc.title === UNNAMED && doc.text.trim() === "" && !doc.archived
+}) => doc.title === UNTITLED && doc.text.trim() === "" && !doc.archived
 
 /**
  * A doc just made waits for its name: its title takes the keyboard with the made-up name selected,
