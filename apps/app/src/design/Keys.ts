@@ -393,6 +393,10 @@ export const heardOnRow = (pressed: Pressed): boolean => {
 	return action !== undefined && !TOOL_ACTIONS.has(action)
 }
 
+/** The key an action is bound to, as the keys sheet shows it: what a menu offering it says too. */
+export const keysOf = (action: DesignAction): string | undefined =>
+	BINDINGS.find((binding) => binding.action === action)?.keys
+
 /** What a key pressed on the canvas asks for, if anything. */
 export const actionOf = (pressed: Pressed): DesignAction | undefined =>
 	BINDINGS.find((binding) => binding.matches?.(pressed) === true)?.action
