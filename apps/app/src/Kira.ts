@@ -243,6 +243,7 @@ export {
 	RowCardsOf,
 	CreateTable,
 	RenameTable,
+	DiscardTable,
 	UNTITLED_TABLE,
 	AddField,
 	EditField,

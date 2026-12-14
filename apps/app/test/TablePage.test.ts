@@ -1,5 +1,6 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
+import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -61,6 +62,20 @@ const launch = () =>
 		)
 	})
 
+const CY = "cy@example.com"
+
+/** A table as New table makes it: its made-up name and the one field it starts with. */
+const asMade = () =>
+	world((board) => {
+		board.tables.create({ id: "t1", title: "Untitled table" }, person(BEA, 2), "k-t1")
+		board.tables.addField(
+			"t1",
+			{ id: "f_name", name: "Name", kind: "text" },
+			person(BEA, 3),
+			"k-f1",
+		)
+	})
+
 describe("a table's page", () => {
 	it("shows its rows under its fields, and writes a cell as one write of that cell", async () => {
 		const { board, layer } = launch()
@@ -108,6 +123,56 @@ describe("a table's page", () => {
 				.map((line) => line.now),
 			["Launch checklist"],
 		)
+	})
+
+	// SEEN: every New table pressed and left stayed in the sidebar as "Untitled table"
+	it("removes a table its maker left as it was made, on the way out", async () => {
+		const { board, layer } = asMade()
+		const went = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(HtmlLocator.role("grid", { name: "Untitled table" })).toExist()
+			yield* TestHost.settle
+			const router = yield* Router.Router
+			yield* router.navigate("/docs")
+			yield* TestHost.settle
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(went, "/docs")
+		assert.isUndefined(board.tables.get("t1"))
+	})
+
+	it("keeps a table as made that someone else opened while it was open", async () => {
+		const { board, layer, here } = asMade()
+		const went = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(HtmlLocator.role("grid", { name: "Untitled table" })).toExist()
+			yield* TestHost.settle
+			yield* here("t1", [BEA, CY])
+			yield* TestHost.settle
+			yield* here("t1", [BEA])
+			yield* TestHost.settle
+			const router = yield* Router.Router
+			yield* router.navigate("/docs")
+			yield* TestHost.settle
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(went, "/docs")
+		assert.isDefined(board.tables.get("t1"))
+	})
+
+	it("keeps a table named or written in, and lets the move go", async () => {
+		const { board, layer } = launch()
+		const went = await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(HtmlLocator.role("grid", { name: "Launch tasks" })).toExist()
+			yield* TestHost.settle
+			const router = yield* Router.Router
+			yield* router.navigate("/docs")
+			yield* TestHost.settle
+			return router.location().url
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(went, "/docs")
+		assert.isDefined(board.tables.get("t1"))
 	})
 
 	it("says when someone else's write to the cell landed first, and shows theirs", async () => {

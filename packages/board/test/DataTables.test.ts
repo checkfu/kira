@@ -64,6 +64,56 @@ const tasks = () => {
 	return made
 }
 
+// SEEN: every New table pressed and left stayed in the sidebar as "Untitled table"
+describe("a table left as it was made", () => {
+	let at = 100
+	const key = () => `k${at++}`
+	const fresh = (made: ReturnType<typeof board>, id: string, by = ADA) => {
+		made.tables.create({ id, title: "Untitled table" }, person(by, at++), key())
+		made.tables.addField(
+			id,
+			{ id: `${id}_name`, name: "Name", kind: "text" },
+			person(by, at++),
+			key(),
+		)
+	}
+
+	it("is removed by its maker on leaving it", () => {
+		const made = board()
+		fresh(made, "a")
+		made.tables.discard("a", person(ADA, at++), key())
+		assert.isUndefined(made.tables.get("a"))
+		// never named is a fact of its history, not of the words it was made with
+		made.tables.create({ id: "b", title: "Sans titre" }, person(ADA, at++), key())
+		made.tables.discard("b", person(ADA, at++), key())
+		assert.isUndefined(made.tables.get("b"))
+	})
+
+	it("is kept when anything was done with it, by anyone but its maker, or when a doc holds it", () => {
+		const made = board()
+		const { tables } = made
+		fresh(made, "row")
+		tables.addRow({ id: "r1", table: "row", cells: {} }, person(ADA, at++), key())
+		fresh(made, "named")
+		tables.edit("named", "title", "Untitled table", "Leads", person(ADA, at++), key())
+		tables.edit("named", "title", "Leads", "Untitled table", person(ADA, at++), key())
+		fresh(made, "field")
+		tables.addField(
+			"field",
+			{ id: "f_size", name: "Size", kind: "number" },
+			person(ADA, at++),
+			key(),
+		)
+		fresh(made, "bob", BOB)
+		made.docs.create({ id: "d", title: "Plan", text: "" }, person(ADA, at++), key())
+		tables.create({ id: "indoc", title: "Untitled table", doc: "d" }, person(ADA, at++), key())
+		for (const id of ["row", "named", "field", "bob", "indoc"]) {
+			refused("Changed", () => tables.discard(id, person(ADA, at++), key()))
+			assert.isDefined(tables.get(id), id)
+		}
+	})
+})
+
 describe("a table's fields", () => {
 	it("grow the schema with each change, and keep each change as a line of the table's history", () => {
 		const { tables, records } = tasks()

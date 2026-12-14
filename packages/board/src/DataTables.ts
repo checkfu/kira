@@ -4,6 +4,7 @@ import { batchKeys } from "./Imports.ts"
 import { isRefused, refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
+import { personOnly } from "./People.ts"
 import { Id, Title } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
@@ -127,6 +128,9 @@ const cellsText = (cells: Cells) =>
 				]),
 		),
 	)
+
+/** The title a table is made with, before its person names it. */
+export const UNTITLED_TABLE = "Untitled table"
 
 export const DataTable = Schema.Struct({
 	id: Id,
@@ -636,6 +640,40 @@ export const makeDataTables = (sql: Sql, records: Records) => {
 					return id
 				}),
 			),
+
+		/**
+		 * Removes a table its maker opened and left as it was made: at the top (a doc's table is its
+		 * doc's), no rows, only the field it was made with, and nothing else in its history, so never
+		 * named (a name is a line of history; the title's words are not asked), said nothing about. Archived and erased as one. Anything
+		 * done with it keeps it: Changed.
+		 */
+		discard: (id: string, actor: Actor, key: string): void => {
+			personOnly("TableDiscard", actor)
+			records.once(key, () => {
+				const made = table(id)
+				const lines = records.history("table", id)
+				const [only] = made.fields
+				const untouched =
+					!made.archived &&
+					made.home === null &&
+					made.createdBy === actor.by &&
+					made.fields.length <= 1 &&
+					(only === undefined || (only.kind === "text" && !only.retired)) &&
+					lines.every((line) => line.kind === "person") &&
+					lines
+						.filter((line) => line.field !== "created")
+						.every((line) => line.field === "fields") &&
+					lines.filter((line) => line.field === "fields").length <= 1 &&
+					!any(sql, "SELECT 1 FROM data_rows WHERE table_id = ?", id) &&
+					!any(sql, "SELECT 1 FROM messages WHERE home_type = 'table' AND home = ?", id)
+				if (!untouched) {
+					throw refusal("Changed", "Something was done with this table, so it is kept.")
+				}
+				records.edit("table", id, "archived", false, true, actor, `${key}:archived`)
+				records.purge("table", id, actor, key)
+				return id
+			})
+		},
 
 		/** Adds a field. Its id is new to the table: one used before, even by a field taken back, is refused. */
 		addField: (id: string, field: NewField, actor: Actor, key: string): DataTable => {
