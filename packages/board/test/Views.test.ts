@@ -80,6 +80,24 @@ describe("saved views", () => {
 		assert.deepStrictEqual(made.views.of(ADA)[0]?.chosen, { ...NOTHING, priority: ["urgent"] })
 	})
 
+	it("keeps an ordering by due date or last updated; one this version doesn't know reads as the list's own", () => {
+		const sql = memory()
+		const made = makeBoard(sql)
+		made.people.join(ADA, "Ada", person(ADA, 1))
+		made.views.save(view("v1", { ordering: "due" }), person(ADA, 10))
+		made.views.save(view("v2", { ordering: "updated" }), person(ADA, 11))
+		assert.deepStrictEqual(
+			made.views.of(ADA).map((each) => [each.id, each.ordering]),
+			[
+				["v1", "due"],
+				["v2", "updated"],
+			],
+		)
+		// written by a later version, read by this one after a rollback: still there, ordered as the list is
+		sql.run("UPDATE views SET ordering = 'a_way_from_later' WHERE id = 'v1'")
+		assert.deepStrictEqual(made.views.of(ADA)[0], saved(view("v1"), 10))
+	})
+
 	it("another member cannot read, rename or delete it: it answers as not there", () => {
 		const { views } = board()
 		views.save(view("v1"), person(ADA, 10))

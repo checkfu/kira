@@ -168,8 +168,18 @@ const Ranked = Schema.Struct({
 	cursorKeys: Schema.String,
 })
 
-/** The orders a list is read in: newest, oldest, by priority, or the board's (status, priority). */
-export const IssueOrder = Schema.Literals(["newest", "oldest", "board", "priority"])
+/**
+ * The orders a list is read in: newest, oldest, by priority, the board's (status, priority), the
+ * last changed first, or by due day (the soonest first, those with none after).
+ */
+export const IssueOrder = Schema.Literals([
+	"newest",
+	"oldest",
+	"board",
+	"priority",
+	"updated",
+	"due",
+])
 export type IssueOrder = typeof IssueOrder.Type
 /** What a list's issues are kept together by, the groups in order. */
 export const IssueGroup = Schema.Literals(["status", "project", "assignee", "priority"])
@@ -186,6 +196,13 @@ const ORDER_KEYS: Readonly<Record<IssueOrder, ReadonlyArray<Key>>> = {
 	oldest: [{ expr: "number" }],
 	board: [{ expr: "status_rank" }, { expr: "priority_rank" }, NEWEST],
 	priority: [{ expr: "priority_rank" }, NEWEST],
+	updated: [{ expr: "issues.updated_at", desc: true }, { expr: "issues.id" }],
+	// those with a due day first, the soonest first; none of the keys is ever null
+	due: [
+		{ expr: "(issues.due IS NULL)" },
+		{ expr: "COALESCE(issues.due, 0)" },
+		{ expr: "issues.id" },
+	],
 }
 const GROUP_KEYS: Readonly<Record<IssueGroup, ReadonlyArray<Key>>> = {
 	status: [{ expr: "status_rank" }],

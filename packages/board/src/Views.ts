@@ -38,9 +38,21 @@ export const ViewLayout = Schema.Literals(["list", "board"])
 /** What a list's rows are grouped by: null is the list's own (by status). */
 export const ViewGrouping = Schema.Literals(["none", "status", "project", "assignee", "priority"])
 export type ViewGrouping = typeof ViewGrouping.Type
-/** The order of a list's rows: null is the list's own (by priority, then number). */
-export const ViewOrdering = Schema.Literals(["priority", "newest", "oldest"])
+/**
+ * The order of a list's rows: null is the list's own (by priority, then number). "updated" is the
+ * last changed first; "due" the soonest due day first, those with none after.
+ */
+export const ViewOrdering = Schema.Literals(["priority", "newest", "oldest", "updated", "due"])
 export type ViewOrdering = typeof ViewOrdering.Type
+
+/**
+ * A view's ordering as it is read: one added since the reader's version reads as the list's own
+ * (null), so a newer ordering never leaves a page, or the server after a rollback, unable to read
+ * the view or the list of views it is in.
+ */
+const ViewOrderingRead = Schema.NullOr(ViewOrdering).pipe(
+	Schema.catchDecoding(() => Effect.succeedSome(null)),
+)
 
 /** A list as someone saved it: where it is, what it filters by and how it is laid out. */
 export const View = Schema.Struct({
@@ -52,7 +64,7 @@ export const View = Schema.Struct({
 	chosen: ViewChosen,
 	layout: ViewLayout,
 	grouping: Schema.optional(Schema.NullOr(ViewGrouping)),
-	ordering: Schema.optional(Schema.NullOr(ViewOrdering)),
+	ordering: Schema.optional(ViewOrderingRead),
 	createdAt: Schema.Int,
 	/** Who saved it. */
 	owner: Schema.optional(Schema.String),
@@ -61,9 +73,11 @@ export const View = Schema.Struct({
 })
 export type View = typeof View.Type
 
-export const NewView = Schema.Struct(
-	View.mapFields(({ createdAt: _, owner: _o, shared: _s, ...fields }) => fields).fields,
-)
+export const NewView = Schema.Struct({
+	...View.mapFields(({ createdAt: _, owner: _o, shared: _s, ...fields }) => fields).fields,
+	// what is saved is checked: an ordering this version doesn't know is refused, not dropped
+	ordering: Schema.optional(Schema.NullOr(ViewOrdering)),
+})
 export type NewView = typeof NewView.Type
 
 /** A view's chosen filters as stored: the text of a `ViewChosen`. */
