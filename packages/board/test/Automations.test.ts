@@ -1737,6 +1737,19 @@ describe("an automation at a glance", () => {
 		assert.strictEqual(new Date(next).getUTCMinutes(), 0)
 	})
 
+	it("reads an archived one's glance only when asked for the archived ones", () => {
+		const made = on()
+		manual(made, "k1", 50)
+		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
+		made.automations.started("a1.1", "run_1", 60)
+		made.automations.ended("a1.1", "done", 0, 70)
+		made.automations.edit("a1", "archived", false, true, ada(80), "archive")
+		assert.deepStrictEqual(made.automations.glances(100), [])
+		const [glance] = made.automations.glances(100, true)
+		assert.strictEqual(glance?.id, "a1")
+		assert.deepStrictEqual(glance?.lastRun, { number: 1, endedHow: "done", at: 70 })
+	})
+
 	it("plans nothing for one that is off, and has no last run before one ends", () => {
 		const made = board()
 		made.automations.saveDraft("a1", 0, morning, ada(11), "d1")
