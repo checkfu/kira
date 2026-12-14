@@ -44,6 +44,7 @@ import { recordActions } from "./RecordPage.ts"
 import { recordMore } from "./RecordMore.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
+import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { channelMark, markedName } from "./ChannelMark.ts"
@@ -239,6 +240,19 @@ export const DIRECT_ARCHIVED = archivedWords("conversation")
 export const ANSWERS_HERE = "Bot that answers here"
 export const ANSWERS_HINT = "A bot set here reads each message and may answer."
 
+/**
+ * The question the page is asking before a step the reader cannot take back alone.
+ *
+ * `None`: it asks nothing. `Leave`: whether to leave private channel `id`, which only its people can
+ * add the reader to again. An open channel is left at once: anyone may join it again.
+ */
+const Asking = Schema.Union([
+	Schema.TaggedStruct("None", {}),
+	Schema.TaggedStruct("Leave", { id: Schema.String }),
+])
+type Asking = typeof Asking.Type
+const ASKS_NOTHING: Asking = { _tag: "None" }
+
 /** The values of a conversation's More menu's items. */
 /**
  * What is not done every minute, behind one quiet button last in the header: mute (muted, it tells
@@ -415,6 +429,9 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
 	/** a person chosen to add to the private channel; "" for none */
 	PickedMember: { person: Schema.String },
 	ClickedLeave: {},
+	/** Leave, answered in the question it asks */
+	ConfirmedLeave: {},
+	CanceledLeave: {},
 	/** the reader left the private channel: it is gone from their Chat */
 	Left: {},
 })
@@ -447,10 +464,12 @@ export const ChatPage = Html.component({
 		visible: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 		/** the page's own archive or restore, while it is on its way */
 		archiving: ArchivingField,
+		/** the question the page asks first, if any; a page kept by an earlier build asks none */
+		asking: Asking.pipe(Schema.withDecodingDefaultKey(Effect.succeed(ASKS_NOTHING))),
 	}),
 	message: ChatPageMessage,
 	// Back, forward and a reload start no call again: nothing is on its way
-	restore: (model) => ({ ...model, archiving: AS_READ }),
+	restore: (model) => ({ ...model, archiving: AS_READ, asking: ASKS_NOTHING }),
 	// its labels in the reader's language, and the shell's shared time for "5m ago"
 	reads: { locale: localeSource, now: nowSource },
 	queries: {
@@ -472,6 +491,7 @@ export const ChatPage = Html.component({
 			since: null,
 			visible: true,
 			archiving: AS_READ,
+			asking: ASKS_NOTHING,
 		}),
 		subscriptions: ($) => [
 			HtmlSubscription.onVisibility((visible: boolean) => ChatPageMessage.Shown({ visible })),
@@ -496,6 +516,17 @@ export const ChatPage = Html.component({
 			const channel = Option.getOrUndefined(AsyncResult.value($.queries.channels))?.find(
 				(each) => each.id === $.props.id,
 			)
+			/** Takes the reader out of channel `id` now; the board's answer takes them to Chat. */
+			const leave = (id: string) =>
+				$.evolve({ error: null, details: false, asking: ASKS_NOTHING }).run(
+					LeaveChannel.make({ id }).pipe(
+						Command.match({
+							onSuccess: () => ChatPageMessage.Left(),
+							onFailure: (failure: typeof Failure.Type) =>
+								ChatPageMessage.Edited({ error: failureText(failure) }),
+						}),
+					),
+				)
 			/**
 			 * Writes a name or what the channel is for, typed in its field: against what the page
 			 * showed as the typing began, so someone else's newer words are not replaced unseen.
@@ -718,18 +749,20 @@ export const ChatPage = Html.component({
 									}),
 								),
 							),
+				// a private channel asks first: only its people can add the reader back
 				ClickedLeave: () =>
 					channel === undefined
 						? $.model
-						: $.evolve({ error: null, details: false }).run(
-								LeaveChannel.make({ id: channel.id }).pipe(
-									Command.match({
-										onSuccess: () => ChatPageMessage.Left(),
-										onFailure: (failure: typeof Failure.Type) =>
-											ChatPageMessage.Edited({ error: failureText(failure) }),
-									}),
-								),
-							),
+						: channel.private
+							? $.evolve({ error: null, details: false, asking: { _tag: "Leave", id: channel.id } })
+							: leave(channel.id),
+				ConfirmedLeave: () =>
+					channel !== undefined &&
+					$.model.asking._tag === "Leave" &&
+					$.model.asking.id === channel.id
+						? leave(channel.id)
+						: $.evolve({ asking: ASKS_NOTHING }),
+				CanceledLeave: () => $.evolve({ asking: ASKS_NOTHING }),
 				// what is left of it to the reader is nothing: Chat's own page
 				Left: () =>
 					$.evolve({ error: null }).run(
@@ -1103,6 +1136,15 @@ export const ChatPage = Html.component({
 						),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+					ConfirmDialog(h, {
+						key: "leave",
+						open: model.asking._tag === "Leave" && model.asking.id === channel.id,
+						title: `Leave ${channel.title}?`,
+						description: "You will need someone to add you back.",
+						confirmLabel: "Leave",
+						onCancel: ChatPageMessage.CanceledLeave(),
+						onConfirm: ChatPageMessage.ConfirmedLeave(),
+					}),
 					// on the page, not only in Details: leaving a field may have shut it
 					!channel.direct &&
 						Field.literals.map((field) => {
