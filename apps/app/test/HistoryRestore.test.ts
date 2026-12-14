@@ -106,7 +106,7 @@ describe("a screen whose Model holds a call on its way", () => {
 	})
 
 	it("comes back with no step of a whiteboard on its way, and nobody yet heard here", () => {
-		const restore: unknown = WhiteboardPage.definition.restore
+		const restore = WhiteboardPage.definition.restore
 		if (typeof restore !== "function") {
 			throw new Error("the whiteboard's page says no function for what history keeps")
 		}
