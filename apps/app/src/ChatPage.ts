@@ -739,7 +739,15 @@ export const ChatPage = Html.component({
 				ToggledDetails: ({ open }) => $.evolve({ details: open }),
 			})
 		},
-		head: () => [Head.title("Chat")],
+		// a channel's tab says its "#" name, a direct conversation's who else is in it; Chat's own, Chat
+		head: ({ props, queries }) => {
+			const channel = Option.getOrElse(AsyncResult.value(queries.channels), () => []).find(
+				(each) => each.id === props.id,
+			)
+			const me = Option.getOrUndefined(AsyncResult.value(queries.me))?.email ?? null
+			const people = Option.getOrElse(AsyncResult.value(queries.people), () => [])
+			return [Head.title(channel === undefined ? "Chat" : channelLabel(channel, me, people))]
+		},
 		view: (h, model) => {
 			const loaded = AsyncResult.isSuccess(h.queries.channels)
 			const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])

@@ -2393,7 +2393,12 @@ const DesignPageMade = Html.component({
 		})
 	},
 	head: ({ queries }) => [
-		Head.title(Option.getOrUndefined(AsyncResult.value(queries.file))?.doc.title ?? "Design"),
+		Head.title(
+			Option.match(AsyncResult.value(queries.file), {
+				onNone: () => "Design",
+				onSome: ({ doc }) => doc.title.trim() || "Untitled",
+			}),
+		),
 	],
 	view: (h, model) => {
 		const file = readFile(h.queries)

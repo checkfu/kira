@@ -90,6 +90,31 @@ describe("a row's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("names the tab by the row, then its table", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRow, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Write the post" })).toExist()
+			assert.strictEqual(page.root.head().title, "Write the post · Launch tasks")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("names an unnamed row's tab Untitled, then its table", async () => {
+		const { board, layer } = launch()
+		board.tables.setCells(
+			"r1",
+			{ f_name: "Write the post" },
+			{ f_name: null },
+			person(BEA, 30),
+			"k-c3",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRow, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Untitled row" })).toExist()
+			assert.strictEqual(page.root.head().title, "Untitled · Launch tasks")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("reads an archived row's thread, and its composer is shut and says why", async () => {
 		const { board, layer } = launch()
 		board.messages.post(
