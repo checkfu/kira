@@ -118,7 +118,17 @@ export const panel = stylex.create({
 		cursor: "pointer",
 	},
 	current: { backgroundColor: color.selected },
-	rowLine: { position: "relative", display: "flex", alignItems: "center" },
+	// a layer's line is picked and pointed at as a whole, its marks included: as wide as a page's
+	// row above it, so the two lists select at one width
+	rowLine: {
+		position: "relative",
+		display: "flex",
+		alignItems: "center",
+		borderRadius: 6,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+	},
+	// the line draws the picked and the pointed-at ground: the button in it draws none
+	inLine: { backgroundColor: "transparent" },
 	faded: { opacity: 0.5 },
 	// a layer that links somewhere when presented: a quiet mark after its name
 	linked: { display: "inline-flex", flexShrink: 0, color: color.muted },
@@ -244,71 +254,79 @@ export const SidePanel = <M, R = never>(
 			.children(FrameIcon(h, slot === "hidden" ? (layer.hidden ? "eyeOff" : "eye") : "lock", 13))
 	const rows = (layer: Layer, depth: number): ReadonlyArray<View.Content<M>> => [
 		h.li.key(layer.id).children(
-			h.div.attrs(sx(panel.rowLine, stylex.defaultMarker())).children(
-				options.renaming === layer.id
-					? Input(h, { style: panel.rename })
-							.key(`rename:${layer.id}`)
-							// the name it starts with, not its live value: each key typed draws the panel
-							// again, and a live value would put the old name back over the typing
-							.attrs({ "aria-label": "Layer name", maxlength: "200", value: layer.name })
-							.onMount(FocusName())
-							.on("change", ({ value }) => to.renamed(layer.id, value))
-							.on("keydown", ({ key }) => (key === "Escape" ? to.renaming(null) : to.idle()))
-					: h.button
-							.attrs({
-								type: "button",
-								"aria-pressed": layer.id === options.selected ? "true" : "false",
-								"data-row": layer.id,
-								"data-kind": layer.kind,
-								...sx(
-									panel.row,
-									depth > 0 && panel.inner,
-									(layer.id === options.selected || also.has(layer.id)) && panel.current,
-									layer.hidden && panel.faded,
+			h.div
+				.attrs(
+					sx(
+						panel.rowLine,
+						(layer.id === options.selected || also.has(layer.id)) && panel.current,
+						stylex.defaultMarker(),
+					),
+				)
+				.children(
+					options.renaming === layer.id
+						? Input(h, { style: panel.rename })
+								.key(`rename:${layer.id}`)
+								// the name it starts with, not its live value: each key typed draws the panel
+								// again, and a live value would put the old name back over the typing
+								.attrs({ "aria-label": "Layer name", maxlength: "200", value: layer.name })
+								.onMount(FocusName())
+								.on("change", ({ value }) => to.renamed(layer.id, value))
+								.on("keydown", ({ key }) => (key === "Escape" ? to.renaming(null) : to.idle()))
+						: h.button
+								.attrs({
+									type: "button",
+									"aria-pressed": layer.id === options.selected ? "true" : "false",
+									"data-row": layer.id,
+									"data-kind": layer.kind,
+									...sx(
+										panel.row,
+										depth > 0 && panel.inner,
+										panel.inLine,
+										layer.hidden && panel.faded,
+									),
+								})
+								.on("click", ({ shift }) => to.picked(layer.id, shift))
+								.on("dblclick", to.renaming(layer.id))
+								// as a file is renamed: F2 on its row; the canvas's keys act on the layer picked
+								.on(
+									"keydown",
+									({ key, code, meta, ctrl, shift, alt }) =>
+										key === "F2"
+											? to.renaming(layer.id)
+											: rowKey(layer, { key, code, mod: meta || ctrl, shift, alt }),
+									{ preventDefault: true },
+								)
+								.onMount(FocusRow({ want: layer.id === options.stepped }))
+								.children(
+									FrameIcon(
+										h,
+										layer.component
+											? "component"
+											: layer.master === null
+												? iconOf(layer, inside(layer.id).length > 0)
+												: "instance",
+									),
+									h.span.attrs(sx(side.name)).children(labelOf(layer)),
+									linkedTo(layer) !== undefined &&
+										h.span
+											.attrs({
+												role: "img",
+												"aria-label": `Links to ${labelOf(linkedTo(layer) ?? layer)}`,
+												title: `Links to ${labelOf(linkedTo(layer) ?? layer)}`,
+												...sx(panel.linked),
+											})
+											.children(FrameIcon(h, "link", 13)),
+									talkedOf(layer) > 0 &&
+										h.span
+											.attrs({
+												"aria-label": `${talkedOf(layer)} open ${talkedOf(layer) === 1 ? "comment" : "comments"}`,
+												...sx(panel.talked),
+											})
+											.children(String(talkedOf(layer))),
 								),
-							})
-							.on("click", ({ shift }) => to.picked(layer.id, shift))
-							.on("dblclick", to.renaming(layer.id))
-							// as a file is renamed: F2 on its row; the canvas's keys act on the layer picked
-							.on(
-								"keydown",
-								({ key, code, meta, ctrl, shift, alt }) =>
-									key === "F2"
-										? to.renaming(layer.id)
-										: rowKey(layer, { key, code, mod: meta || ctrl, shift, alt }),
-								{ preventDefault: true },
-							)
-							.onMount(FocusRow({ want: layer.id === options.stepped }))
-							.children(
-								FrameIcon(
-									h,
-									layer.component
-										? "component"
-										: layer.master === null
-											? iconOf(layer, inside(layer.id).length > 0)
-											: "instance",
-								),
-								h.span.attrs(sx(side.name)).children(labelOf(layer)),
-								linkedTo(layer) !== undefined &&
-									h.span
-										.attrs({
-											role: "img",
-											"aria-label": `Links to ${labelOf(linkedTo(layer) ?? layer)}`,
-											title: `Links to ${labelOf(linkedTo(layer) ?? layer)}`,
-											...sx(panel.linked),
-										})
-										.children(FrameIcon(h, "link", 13)),
-								talkedOf(layer) > 0 &&
-									h.span
-										.attrs({
-											"aria-label": `${talkedOf(layer)} open ${talkedOf(layer) === 1 ? "comment" : "comments"}`,
-											...sx(panel.talked),
-										})
-										.children(String(talkedOf(layer))),
-							),
-				flagButton(layer, "locked"),
-				flagButton(layer, "hidden"),
-			),
+					flagButton(layer, "locked"),
+					flagButton(layer, "hidden"),
+				),
 			layer.kind === "frame" &&
 				inside(layer.id).length > 0 &&
 				h.ul.attrs(sx(side.list, panel.inner)).children(

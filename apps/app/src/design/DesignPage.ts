@@ -2506,7 +2506,8 @@ const DesignPageMade = Html.component({
 							.key("layer-tools")
 							.attrs(sx(styles.layerTools))
 							.children(
-								Button(h, { size: "sm", emphasis: "outline" })
+								// one weight with File, Present and Comments beside it
+								Button(h, { size: "sm", emphasis: "ghost" })
 									.key("copy-html")
 									.on("click", DesignPageMessage.ClickedCopyHtml())
 									.children("Copy HTML"),
