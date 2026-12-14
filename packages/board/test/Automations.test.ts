@@ -1802,6 +1802,18 @@ describe("an automation at a glance", () => {
 			[glance()?.lastRun, glance()?.lastTestAt],
 			[{ number: 2, endedHow: "done", at: 70 }, 40],
 		)
+		// an answer from a server that does not know it yet reads as never tested
+		assert.strictEqual(
+			Schema.decodeUnknownSync(AutomationGlance)({
+				id: "a1",
+				bot: null,
+				lastRun: null,
+				nextRunAt: null,
+				spentToday: 0,
+				trigger: "schedule",
+			}).lastTestAt,
+			null,
+		)
 	})
 
 	it("says the kind of its trigger: the live version's, the newest before one is on, none before any", () => {
