@@ -12,7 +12,7 @@ import { EditHostedBot, RemoveHostedBot, StartBotChat } from "../src/Kira.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { assert, describe, it } from "vitest"
-import { BotHome } from "../src/bots/Bot.ts"
+import { BotHome, chatState } from "../src/bots/Bot.ts"
 import { HOST_UNREACHABLE_BOTS } from "../src/bots/parts.ts"
 import { HoldForNewChat } from "../src/bots/Chat.ts"
 import { NowProvider } from "../src/Now.ts"
@@ -147,6 +147,9 @@ describe("one of your bots", () => {
 			const chat = HtmlLocator.role("link", { name: /What is stuck\?/u })
 			yield* page.expect(chat).toHaveAttribute("href", `/bots/chats/${CHAT}`)
 			yield* page.expect(chat).toHaveText(/starting · /u)
+			// a row names its state only when it is not the usual rest
+			assert.strictEqual(chatState({ run: "r1", failure: null, standing: "idle" }), null)
+			assert.strictEqual(chatState({ run: "r1", failure: null, standing: "working" }), "working")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
