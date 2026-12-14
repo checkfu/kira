@@ -65,7 +65,7 @@ describe("the backups a workspace keeps", () => {
 		}),
 	)
 
-	it.effect("still says Kept when the old ones cannot be tidied away, and logs it", () =>
+	it.effect("still keeps one when the bucket cannot say what it holds, and logs it", () =>
 		Effect.gen(function* () {
 			const held = new Map<string, string>()
 			const logged: Array<string> = []
@@ -80,8 +80,27 @@ describe("the backups a workspace keeps", () => {
 			)
 			assert.strictEqual(answer.status, 200)
 			assert.strictEqual(held.size, 1)
-			assert.isTrue(logged.some((line) => line.includes("could not be tidied away")))
+			assert.isTrue(logged.some((line) => line.includes("could not be listed")))
 		}),
+	)
+
+	it.effect(
+		"a workspace just woken goes by the newest backup in its bucket: one a minute still",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				const held = new Map<string, string>()
+				yield* TestClock.adjust("1 hour")
+				assert.strictEqual((yield* makeDumpRoute(board, bucketOf(held))).status, 200)
+				// woken afresh half a minute later, as after a deploy or a sleep: it remembers nothing
+				yield* TestClock.adjust("30 seconds")
+				const woken = makeDumpRoute(board, bucketOf(held))
+				assert.strictEqual((yield* woken).status, 429)
+				assert.strictEqual(held.size, 1)
+				yield* TestClock.adjust("31 seconds")
+				assert.strictEqual((yield* woken).status, 200)
+				assert.strictEqual(held.size, 2)
+			}),
 	)
 
 	it("orders by when each was left, not by its name", () => {

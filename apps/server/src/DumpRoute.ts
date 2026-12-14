@@ -30,6 +30,12 @@ const leftAt = (key: string): number | undefined => {
 	return found === undefined ? undefined : Number(found)
 }
 
+/** When the newest backup among these keys was left; before all time when there is none. */
+export const newestLeftAt = (keys: ReadonlyArray<string>): number =>
+	keys.reduce((newest, key) => Math.max(newest, leftAt(key) ?? newest), Number.NEGATIVE_INFINITY)
+
+const TOO_SOON = HttpServerResponse.text("A backup was kept a moment ago", { status: 429 })
+
 /**
  * The backups to delete: all but the newest `DUMPS_KEPT`, by when each key says it was left.
  * A key under the prefix that is not a backup's is never deleted.
@@ -84,21 +90,31 @@ export interface DumpBucket<E, R> {
 }
 
 export const makeDumpRoute = <E, R>(board: Board, bucket: DumpBucket<E, R>) => {
+	// what this workspace remembers since it last woke: enough to turn most askers away unread
 	let last = Number.NEGATIVE_INFINITY
 	return Effect.gen(function* () {
 		const at = yield* Clock.currentTimeMillis
 		if (at - last < APART) {
-			return HttpServerResponse.text("A backup was kept a moment ago", { status: 429 })
+			return TOO_SOON
+		}
+		// a workspace just woken remembers nothing, so the bucket says when the newest was left:
+		// waking it again and again keeps no more than one a minute
+		const keys = yield* bucket
+			.list(DUMP_PREFIX)
+			.pipe(recovering("backup: the backups kept could not be listed", [], "Warn"))
+		last = Math.max(last, newestLeftAt(keys))
+		if (at - last < APART) {
+			return TOO_SOON
 		}
 		yield* bucket.put(dumpKey(at), JSON.stringify(board.backup()))
 		// only a backup that was kept counts as the last: one that failed may be asked again at once
 		last = at
 		// the old ones go once the new one is kept; a tidy that fails is logged, and the backup
 		// was still kept: the next one tidies again
-		yield* Effect.flatMap(bucket.list(DUMP_PREFIX), (keys) => {
-			const drop = dumpsToDrop(keys)
-			return drop.length === 0 ? Effect.void : bucket.delete(drop)
-		}).pipe(recovering("backup: the old backups could not be tidied away", undefined, "Warn"))
+		const drop = dumpsToDrop([...keys, dumpKey(at)])
+		yield* (drop.length === 0 ? Effect.void : bucket.delete(drop)).pipe(
+			recovering("backup: the old backups could not be tidied away", undefined, "Warn"),
+		)
 		return HttpServerResponse.text("Kept", { status: 200 })
 	}).pipe(
 		// the caller is told only that it failed; why is said where the operator reads
