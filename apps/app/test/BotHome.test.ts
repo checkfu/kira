@@ -165,6 +165,32 @@ const hers = () => {
 	return board.hosted.of(BEA)
 }
 
+// SEEN: "No chats with Max yet." stood beside a bot that had chats, while they were being read
+it("says a bot has no chats only once its chats have been read", () => {
+	const bots = hers()
+	Effect.runSync(
+		Effect.scoped(
+			Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) => {
+				s.loaded("bots", bots)
+					.loaded("shared", [])
+					.loaded("people", [])
+					.loaded("connected", [])
+					.loaded("models", ["anthropic/model-1"])
+					.expectMount(DialogFrame({}))
+					.expect(Locator.text("Reading…"))
+					.toExist()
+					.expect(Locator.text("No chats with Max yet."))
+					.toBeAbsent()
+					.loaded("chats", [])
+					.expect(Locator.text("No chats with Max yet."))
+					.toExist()
+					.expect(Locator.text("Reading…"))
+					.toBeAbsent()
+			}),
+		),
+	)
+})
+
 const home = () => {
 	const bots = hers()
 	return Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) =>

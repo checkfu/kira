@@ -23,7 +23,7 @@ import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
-import { part } from "./parts.ts"
+import { notRead, part } from "./parts.ts"
 
 // What a bot does on its own, on a schedule: each time comes round, a new chat starts with the
 // task's words, and its person hears the answer in their inbox. Set here, or by asking the bot.
@@ -294,68 +294,74 @@ export const Tasks = Html.component({
 			AsyncResult.value(h.queries.tasks),
 			() => [],
 		)
+		const unread = notRead(h, h.queries.tasks)
 		return h.div.children(
-			tasks.length === 0
-				? h.p
-						.attrs(sx(part.hint))
-						.children(
-							`Nothing yet. Set ${h.props.name} something to do on its own, or ask it in a chat ("every Monday at nine, tell me what's stuck").`,
-						)
-				: h.ul.attrs(sx(styles.list)).children(
-						tasks.map((task) =>
-							h.li
-								.key(task.id)
-								.attrs(sx(styles.task))
-								.children(
-									h.div
-										.attrs(sx(styles.words))
-										.children(
-											h.span.attrs(sx(styles.prompt)).children(task.prompt),
-											h.span
-												.attrs(sx(part.hint))
-												.children(
-													`${scheduleWords(task.cron)} (${task.timezone})`,
-													task.paused
-														? " · paused"
-														: h.props.botPaused === true
-															? ` · waits while ${h.props.name} is paused`
-															: task.nextAt === null
-																? ""
-																: ` · next ${nextWords(task.nextAt, task.timezone)}`,
-													task.runs > 0
-														? ` · ran ${task.runs} ${task.runs === 1 ? "time" : "times"}`
-														: "",
-												),
-										),
-									h.div.attrs(sx(styles.buttons)).children(
-										task.runs > 0 &&
+			unread !== null
+				? unread
+				: tasks.length === 0
+					? h.p
+							.attrs(sx(part.hint))
+							.children(
+								`Nothing yet. Set ${h.props.name} something to do on its own, or ask it in a chat ("every Monday at nine, tell me what's stuck").`,
+							)
+					: h.ul.attrs(sx(styles.list)).children(
+							tasks.map((task) =>
+								h.li
+									.key(task.id)
+									.attrs(sx(styles.task))
+									.children(
+										h.div
+											.attrs(sx(styles.words))
+											.children(
+												h.span.attrs(sx(styles.prompt)).children(task.prompt),
+												h.span
+													.attrs(sx(part.hint))
+													.children(
+														`${scheduleWords(task.cron)} (${task.timezone})`,
+														task.paused
+															? " · paused"
+															: h.props.botPaused === true
+																? ` · waits while ${h.props.name} is paused`
+																: task.nextAt === null
+																	? ""
+																	: ` · next ${nextWords(task.nextAt, task.timezone)}`,
+														task.runs > 0
+															? ` · ran ${task.runs} ${task.runs === 1 ? "time" : "times"}`
+															: "",
+													),
+											),
+										h.div.attrs(sx(styles.buttons)).children(
+											task.runs > 0 &&
+												Button(h, { size: "sm", emphasis: "ghost" })
+													.attrs({ "aria-expanded": model.open === task.id ? "true" : "false" })
+													.on("click", TasksMessage.ClickedHistory({ id: task.id }))
+													.children(model.open === task.id ? "Hide history" : "History"),
 											Button(h, { size: "sm", emphasis: "ghost" })
-												.attrs({ "aria-expanded": model.open === task.id ? "true" : "false" })
-												.on("click", TasksMessage.ClickedHistory({ id: task.id }))
-												.children(model.open === task.id ? "Hide history" : "History"),
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.attrs({
-												"aria-label": `Run now: ${task.prompt}`,
-												// a paused bot answers nothing: said, not offered
-												disabled: h.props.botPaused === true ? "" : undefined,
-												title:
-													h.props.botPaused === true ? `${h.props.name} is paused.` : undefined,
-											})
-											.on("click", TasksMessage.ClickedRun({ id: task.id }))
-											.children("Run now"),
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.on("click", TasksMessage.ClickedPause({ id: task.id, paused: !task.paused }))
-											.children(task.paused ? "Resume" : "Pause"),
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.attrs({ "aria-label": `Remove the task: ${task.prompt}` })
-											.on("click", TasksMessage.ClickedRemove({ id: task.id }))
-											.children("Remove"),
+												.attrs({
+													"aria-label": `Run now: ${task.prompt}`,
+													// a paused bot answers nothing: said, not offered
+													disabled: h.props.botPaused === true ? "" : undefined,
+													title:
+														h.props.botPaused === true ? `${h.props.name} is paused.` : undefined,
+												})
+												.on("click", TasksMessage.ClickedRun({ id: task.id }))
+												.children("Run now"),
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.on(
+													"click",
+													TasksMessage.ClickedPause({ id: task.id, paused: !task.paused }),
+												)
+												.children(task.paused ? "Resume" : "Pause"),
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.attrs({ "aria-label": `Remove the task: ${task.prompt}` })
+												.on("click", TasksMessage.ClickedRemove({ id: task.id }))
+												.children("Remove"),
+										),
+										model.open === task.id &&
+											TaskRuns(h, { key: `runs:${task.id}`, props: { task: task.id } }),
 									),
-									model.open === task.id &&
-										TaskRuns(h, { key: `runs:${task.id}`, props: { task: task.id } }),
-								),
+							),
 						),
-					),
 			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 			ConfirmDialog(h, {
 				key: "remove-task",
