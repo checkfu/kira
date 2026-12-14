@@ -412,7 +412,7 @@ export const REMADE_AGAIN_AFTER = 60 * 60 * 1000
 
 /** What a bot says when its host forgot it again, soon after it was made there again. */
 export const HOST_FORGOT_AGAIN =
-	"Its host doesn't know it, though Kira made it there again within the hour. Try again, or ask whoever runs this workspace whether the host is changing."
+	"The agent service doesn't know it, though Kira made it there again within the hour. Try again, or ask whoever runs this workspace whether the agent service is changing."
 
 export const makeHostedBots = (
 	sql: Sql,

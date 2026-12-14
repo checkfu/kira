@@ -212,7 +212,7 @@ export const makeAutomationRunner = (
 				if (refused(sent.failure)) {
 					board.automations.unsendable(
 						each.id,
-						[{ step: "", why: `Checkfu refused it: ${hostWords(sent.failure)}` }],
+						[{ step: "", why: `The agent service refused it: ${hostWords(sent.failure)}` }],
 						now(),
 					)
 				}
@@ -255,7 +255,7 @@ export const makeAutomationRunner = (
 					now(),
 					undefined,
 					undefined,
-					`The host refused it: ${hostWords(sent.failure)}`,
+					`The agent service refused it: ${hostWords(sent.failure)}`,
 				)
 			} else {
 				yield* Effect.logWarning(
@@ -317,7 +317,7 @@ export const makeAutomationRunner = (
 					now(),
 					undefined,
 					undefined,
-					`The host would not start it: ${hostWords(queued.failure)}`,
+					`The agent service would not start it: ${hostWords(queued.failure)}`,
 				)
 			} else {
 				yield* Effect.logWarning(
@@ -357,7 +357,7 @@ export const makeAutomationRunner = (
 						now(),
 						undefined,
 						undefined,
-						"The host no longer has this run.",
+						"The agent service no longer has this run.",
 					)
 				}
 				continue

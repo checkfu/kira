@@ -629,7 +629,11 @@ describe("an automation's page", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.expect(Locator.text("Off")).toExist()
 			yield* page
-				.expect(Locator.text("It turned itself off. Checkfu cannot run it: post: It was refused."))
+				.expect(
+					Locator.text(
+						"It turned itself off. The agent service cannot run it: post: It was refused.",
+					),
+				)
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

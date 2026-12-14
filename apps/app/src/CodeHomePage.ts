@@ -202,7 +202,7 @@ export const CodeHome = Html.component({
 								h.props.goneWhat === "issue"
 									? "That issue isn't there to work on: it may be archived or gone."
 									: h.props.goneWhat === "session"
-										? "That session isn't yours to carry on: only a session of your own on the agents' host, once it is over, can be."
+										? "That session isn't yours to carry on: only a session of your own on the agent service, once it is over, can be."
 										: "That message is gone, so there is nothing to start from.",
 							),
 					StartSession(h, {

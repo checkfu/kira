@@ -221,7 +221,7 @@ describe("Code's home", () => {
 			yield* page
 				.expect(note)
 				.toHaveText(
-					/It works on a copy of acme\/api, on a branch of its own, and can push that branch if the host holds a credential for the repository\. It gets the secrets saved in 1 vault on the host, and with a GitHub token among them it can open a pull request on acme\/api\./u,
+					/It works on a copy of acme\/api, on a branch of its own, and can push that branch if the agent service holds a credential for the repository\. It gets the secrets saved in 1 vault on the agent service, and with a GitHub token among them it can open a pull request on acme\/api\./u,
 				)
 		}).pipe(
 			Effect.scoped,
@@ -231,7 +231,7 @@ describe("Code's home", () => {
 		// a project with none: what is sent is said, and nothing of pushing
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(InProject, {})
-			yield* page.expect(note).toHaveText(/sent to the agents' host.*of its issues\.$/u)
+			yield* page.expect(note).toHaveText(/sent to the agent service.*of its issues\.$/u)
 		}).pipe(Effect.scoped, Effect.provide([seeded(null).layer, door]), Effect.runPromise)
 	})
 
@@ -365,10 +365,10 @@ describe("Code's home", () => {
 			// SEEN on a fresh install: the step and the note under the card each said how to connect a
 			// machine and set up the host, with a "Connect a machine" each. The step names what to
 			// do and is numbered as a step; how, and the one way there, are the note's under it.
-			const where = steps("Connect a machine of your own, or set up the agents' host: to do")
+			const where = steps("Connect a machine of your own, or set up the agent service: to do")
 			yield* page
 				.expect(where)
-				.toHaveText(/^1Connect a machine of your own, or set up the agents' host$/u)
+				.toHaveText(/^1Connect a machine of your own, or set up the agent service$/u)
 			yield* page
 				.expect(Locator.inside(where, HtmlLocator.role("link", { name: "Connect a machine" })))
 				.toBeAbsent()
@@ -409,7 +409,7 @@ describe("Code's home", () => {
 		// a host, and a project with its repository: both ticked
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Home, {})
-			yield* page.expect(steps("Connect the agents' host: done")).toExist()
+			yield* page.expect(steps("Connect the agent service: done")).toExist()
 			yield* page.expect(steps("Give a project its repository: Launch has one: done")).toExist()
 		}).pipe(
 			Effect.scoped,
@@ -566,7 +566,7 @@ describe("Carrying a session on from Code's home", () => {
 				yield* page
 					.expect(
 						Locator.text(
-							"That session isn't yours to carry on: only a session of your own on the agents' host, once it is over, can be.",
+							"That session isn't yours to carry on: only a session of your own on the agent service, once it is over, can be.",
 						),
 					)
 					.toExist()

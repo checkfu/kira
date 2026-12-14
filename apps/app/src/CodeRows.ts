@@ -22,7 +22,7 @@ export const endedSentence = (why: EndedWhy | null): string => {
 			return "This session finished."
 		}
 		case "failed": {
-			return "This session failed: it stopped running on the host before it finished."
+			return "This session failed: it stopped running on the agent service before it finished."
 		}
 		case "stopped": {
 			return "This session was stopped."
