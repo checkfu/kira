@@ -1,0 +1,34 @@
+import { readFileSync } from "node:fs"
+import { assert, describe, it } from "vitest"
+
+// SEEN in a browser: the round buttons at the end of an issue's, a project's and a doc's bar were
+// two looks in one row. Star, follow and copy link wore a ring at rest; the More menu beside them
+// was ghost. One look for all: ghost, no ring at rest, the focus ring only on keyboard focus.
+
+const source = (path: string) => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8")
+
+/** The style `name` in a file's `stylex.create`, as written over lines of its own. */
+const style = (file: string, name: string) =>
+	new RegExp(`^\\t${name}: \\{\\n([\\s\\S]*?)^\\t\\},?$`, "mu").exec(file)?.[1] ?? ""
+
+describe("a record bar's round buttons", () => {
+	const button = style(source("RecordPage.ts"), "iconButton")
+
+	it("star, follow, copy and archive have no ring at rest", () => {
+		assert.notEqual(button, "")
+		assert.notInclude(button, "borderColor")
+		assert.match(button, /borderWidth: 0,/u)
+	})
+
+	it("keep the focus ring for keyboard focus", () => {
+		assert.match(button, /":focus-visible": `2px solid \$\{color\.focusRing\}`/u)
+	})
+
+	it("a doc's copy link is ghost too, as the bar's other buttons", () => {
+		const call = /CopyButton\(h, \{[\s\S]*?glyph: "link",[\s\S]*?\}\)/u.exec(
+			source("doc/Body.ts"),
+		)?.[0]
+		assert.isDefined(call)
+		assert.include(call, 'emphasis: "ghost"')
+	})
+})
