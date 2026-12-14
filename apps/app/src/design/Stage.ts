@@ -169,7 +169,8 @@ export const stageMessages = {
 	/** the shortcut for a copy of the selected layer beside it */
 	PressedDuplicate: {},
 	/** HTML was pasted onto the canvas */
-	Pasted: { html: Schema.String },
+	/** `near`: the top frame in view, where a paste with nothing selected goes */
+	Pasted: { html: Schema.String, near: Schema.NullOr(Schema.String) },
 	/** a handle of the selected layer was dragged: how far, in the stage's pixels */
 	DraggedHandle: {
 		edge: Edge,
@@ -465,6 +466,35 @@ const placedAt = (layer: Element | null | undefined): { x: number; y: number } |
 		: null
 }
 
+type Rect = {
+	readonly x: number
+	readonly y: number
+	readonly width: number
+	readonly height: number
+}
+
+/**
+ * The frame in view: of the top frames that show in `view` at all, the one whose middle is
+ * nearest the view's middle. None when no frame shows. A paste with nothing selected goes there.
+ */
+export const frameInView = (
+	view: Rect,
+	frames: ReadonlyArray<{ readonly id: string; readonly box: Rect }>,
+): string | null => {
+	const middle = (box: Rect) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 })
+	const centre = middle(view)
+	const far = (box: Rect) => Math.hypot(middle(box).x - centre.x, middle(box).y - centre.y)
+	const shown = frames.filter(
+		({ box }) =>
+			box.x < view.x + view.width &&
+			box.x + box.width > view.x &&
+			box.y < view.y + view.height &&
+			box.y + box.height > view.y,
+	)
+	const [first] = shown.toSorted((one, other) => far(one.box) - far(other.box))
+	return first?.id ?? null
+}
+
 /**
  * What a press on the empty canvas starts. A mouse or a pen sweeps a box to pick frames; a
  * finger has no wheel and no Space key, so it moves the canvas.
@@ -512,7 +542,22 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					: rich
 			if (html !== "") {
 				event.preventDefault()
-				offer(StageMessage.Pasted({ html }))
+				const stage = node.getBoundingClientRect()
+				const near = frameInView(
+					stage,
+					[
+						...node.querySelectorAll<HTMLElement>(
+							'[data-plane] [data-kind="frame"][data-layer]:not([data-locked])',
+						),
+					]
+						// the outermost frames: one drawn in another is not where a page's words go
+						.filter((frame) => frame.parentElement?.closest("[data-layer]") === null)
+						.flatMap((frame) => {
+							const id = frame.getAttribute("data-layer")
+							return id === null ? [] : [{ id, box: frame.getBoundingClientRect() }]
+						}),
+				)
+				offer(StageMessage.Pasted({ html, near }))
 			}
 		}
 		// A copy or a cut of the selected layer puts its HTML on the clipboard as text: what a

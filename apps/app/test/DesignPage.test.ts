@@ -1760,11 +1760,24 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Hello there" })).toBeAbsent()
 			// the frame it was in is selected: its name is in the inspector
 			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Card")
-			yield* page.mounted(Track, { _tag: "Pasted", html: "<p>Hello there</p>" })
+			yield* page.mounted(Track, { _tag: "Pasted", html: "<p>Hello there</p>", near: null })
 			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const back = read(board).find((each) => each.content === "Hello there")
 		assert.strictEqual(back?.parent, "card")
+	})
+
+	// SEEN in a browser: words pasted with nothing selected aimed at the bare page, which takes only
+	// frames, and the page said to "wrap it in a div". They go into the frame in view instead.
+	it("pastes into the frame in view when nothing is selected", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Hello there")).toExist()
+			yield* page.mounted(Track, { _tag: "Pasted", html: "<p>Pasted words</p>", near: "card" })
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(read(board).find((each) => each.content === "Pasted words")?.parent, "card")
 	})
 
 	it("shows where someone else points on the canvas, until they leave", async () => {

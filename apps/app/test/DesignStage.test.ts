@@ -3,8 +3,8 @@ import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { describe, it } from "vitest"
-import { FIRST_VIEW, Stage, stageMessages } from "../src/design/Stage.ts"
+import { assert, describe, it } from "vitest"
+import { FIRST_VIEW, frameInView, Stage, stageMessages } from "../src/design/Stage.ts"
 import { world } from "./world.ts"
 
 // The canvas by itself: what it draws over the layers from what it is given.
@@ -68,5 +68,24 @@ describe("the canvas", () => {
 			const page = yield* HtmlPlay.make(TheStage, { measured: false })
 			yield* page.expect(HtmlLocator.role("button", { name: /open comment/ })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+const at = (id: string, x: number, y: number) => ({ id, box: { x, y, width: 200, height: 200 } })
+
+// A paste with nothing selected goes into the frame its person is looking at.
+describe("the frame in view", () => {
+	const view = { x: 0, y: 0, width: 1000, height: 800 }
+
+	it("is the one whose middle is nearest the middle of the view", () => {
+		assert.strictEqual(frameInView(view, [at("left", 0, 300), at("mid", 350, 250)]), "mid")
+		assert.strictEqual(frameInView(view, [at("mid", 350, 250), at("left", 0, 300)]), "mid")
+	})
+
+	it("is none when no frame shows in the view at all", () => {
+		assert.isNull(frameInView(view, []))
+		assert.isNull(frameInView(view, [at("off", 1200, 100), at("above", 100, -500)]))
+		// one that only just shows is still in view
+		assert.strictEqual(frameInView(view, [at("edge", 990, 100)]), "edge")
 	})
 })
