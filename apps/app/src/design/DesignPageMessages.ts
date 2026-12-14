@@ -147,6 +147,8 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	Edited: { reason: Schema.NullOr(Schema.String) },
 	/** a key pressed while a text just added waits to open: see `held` */
 	HeldKey: { key: Schema.String },
+	/** typing in a text paused on these words: they are kept, and it stays open */
+	TypingPaused: { layer: Schema.String, words: Schema.String },
 	/** ⌘Z and ⌘⇧Z, outside a field: see Steps.ts */
 	PressedUndo: {},
 	PressedRedo: {},

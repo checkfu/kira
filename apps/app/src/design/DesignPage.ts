@@ -91,6 +91,8 @@ import {
 	presentingOf,
 	typed,
 	typingOf,
+	wordsKept,
+	wordsTyped,
 } from "./Mode.ts"
 import type { Points } from "./Mode.ts"
 import { closed, openComment, opening, shown, Side, toggled } from "./Side.ts"
@@ -163,6 +165,21 @@ import {
 
 /** The most letters held for a text while it waits to be made. */
 const HELD_MOST = 300
+
+/**
+ * How long typing in a text pauses before the words it holds are kept, as they are when it is
+ * closed: a page left with the caret still in it (a link, Back, a reload) says nothing as it
+ * goes, and loses only what was typed in this last moment.
+ */
+const KEEP_TYPED_AFTER = "600 millis"
+
+/** Once typing in `layer` pauses on `words`: started over by each key, as the words change. */
+const typingPaused = (layer: string, words: string) =>
+	Subscription.make("typing-paused", `${layer}:${words}`, () =>
+		Stream.fromEffect(Effect.sleep(KEEP_TYPED_AFTER)).pipe(
+			Stream.map(() => DesignPageMessage.TypingPaused({ layer, words })),
+		),
+	)
 
 /**
  * A size or a color that was dragged, or a text's words typed on the canvas, is drawn, until the
@@ -283,8 +300,8 @@ const DesignPageMade = Html.component({
 			}),
 		),
 		/**
-		 * A text's words typed on the canvas and closed: drawn without waiting for the board, for as
-		 * long as the layer still holds `was`.
+		 * A text's words typed on the canvas and kept, closed or paused on: drawn without waiting for
+		 * the board, for as long as the layer still holds `was`.
 		 */
 		written: Schema.optional(
 			Schema.NullOr(
@@ -352,6 +369,8 @@ const DesignPageMade = Html.component({
 	restore: (model) => ({
 		...model,
 		...NOT_DRAGGED,
+		// a text typed in opens again with the board's words, and owes none kept
+		mode: model.mode._tag === "Typing" ? Mode.Typing({ layer: model.mode.layer }) : model.mode,
 		drag: Drag.None(),
 		marquee: null,
 		guides: [],
@@ -397,6 +416,9 @@ const DesignPageMade = Html.component({
 						: DesignPageMessage.HeldKey({ key }),
 				{ capture: true, preventDefault: true },
 			),
+		$.model.mode._tag === "Typing" &&
+			$.model.mode.words !== undefined &&
+			typingPaused($.model.mode.layer, $.model.mode.words),
 		Subscription.make("points", $.props.id, () =>
 			Stream.unwrap(
 				Effect.map(Effect.service(Presence), (presence) => presence.points($.props.id)),
@@ -1410,13 +1432,51 @@ const DesignPageMade = Html.component({
 						selected: (selected) => (selected === layer ? null : selected),
 					})
 				}
-				return content === null || text === undefined || content === text.content
+				// the words the board holds, or will once a pause's are kept: those are not sent again
+				return content === null ||
+					text === undefined ||
+					content === writtenBy($.model.written ?? null)(text).content
 					? $.evolve({ mode: (mode) => typed(mode, layer), held: "" })
 					: edit([{ _tag: "SetLayer", layer, slot: "content", value: content }]).evolve({
 							mode: (mode) => typed(mode, layer),
 							held: "",
 							written: { layer, content, was: text.content },
 						})
+			},
+			TypedText: ({ layer, content }) =>
+				$.evolve({ mode: (mode) => wordsTyped(mode, layer, content) }),
+			// the words typing paused on are kept as closing keeps them, and the text stays open. Each
+			// kept is a step of its own for ⌘Z. None goes for a text emptied: closed so, it is taken away
+			TypingPaused: ({ layer, words }) => {
+				const mode = $.model.mode
+				if (mode._tag !== "Typing" || mode.layer !== layer || mode.words !== words) {
+					return $.model
+				}
+				// what the text is drawn with now: it goes on drawing that, as the board's words change
+				const ahead = drawn(layers.map(writtenBy($.model.written ?? null))).find(
+					(each) => each.id === layer,
+				)?.content
+				const kept = wordsKept(mode, layer, $.model.held === "" ? ahead : $.model.held)
+				const text = layers.find((each) => each.id === keptPart(layer))
+				const instance = layers.find((each) => each.id === ownerOf(layer))
+				if (
+					text === undefined ||
+					instance === undefined ||
+					words.trim() === "" ||
+					words === ahead
+				) {
+					return $.evolve({ mode: kept })
+				}
+				if (layer !== ownerOf(layer)) {
+					const changes = worded(instance, text, words)
+					return changes.length === 0
+						? $.evolve({ mode: kept })
+						: edit(changes).evolve({ mode: kept })
+				}
+				return edit([{ _tag: "SetLayer", layer, slot: "content", value: words }]).evolve({
+					mode: kept,
+					written: { layer, content: words, was: text.content },
+				})
 			},
 			ScrolledWheel: (wheel) => $.evolve({ camera: scrolled($.model.camera, wheel) }),
 			Pinched: (pinch) => $.evolve({ camera: pinched($.model.camera, pinch) }),
@@ -2513,6 +2573,7 @@ const DesignPageMade = Html.component({
 								selected: model.selected,
 								typing,
 								held: model.held,
+								shows: model.mode._tag === "Typing" ? model.mode.shows : undefined,
 								ended: model.mode._tag === "Ending",
 								drop: model.drop,
 								html: selected === undefined ? null : layerHtml(engineCanvas(canvas), selected.id),
