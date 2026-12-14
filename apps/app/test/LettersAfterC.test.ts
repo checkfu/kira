@@ -210,7 +210,9 @@ const opensItsField = (
 				const page = yield* wholeApp
 				yield* TestHost.settle
 				const { log } = yield* TestHost.TestHost
-				for (const each of before) yield* page.press(each)
+				for (const each of before) {
+					yield* page.press(each)
+				}
 				yield* page.press(key[0], key[1])
 				const start = log.entries().length
 				for (const letter of ["c", "j", "x", "k"]) {
