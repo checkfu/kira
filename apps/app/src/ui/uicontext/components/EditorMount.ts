@@ -1057,6 +1057,28 @@ export const goesToPage = (event: HeldKey, mod: boolean, own: ReadonlySet<string
 /** The Mod keys used after a second Escape (nothing chosen, no caret): Mod+A chooses every block. A plain key does nothing there. */
 export const RESTING_KEYS: ReadonlySet<string> = new Set(["a"])
 
+/**
+ * Where the caret goes once the blocks go from `before` to `after` by undo, redo or a change from
+ * outside: where it was (`was`) while both its ends are still there, else at the end of the first
+ * block that differs (the change), or of the block before a run taken out at the end. Never left to
+ * fall to the top of the page. Null when nothing differs and there was no caret.
+ */
+export const caretAtChange = (
+	before: ReadonlyArray<Block>,
+	after: ReadonlyArray<Block>,
+	was: Range | null,
+): Range | null => {
+	const ids = new Set(after.map((block) => block.id))
+	if (was !== null && ids.has(was.anchor.block) && ids.has(was.focus.block)) return was
+	const differs = (block: Block, at: number) => before[at]?.id !== block.id || JSON.stringify(before[at]) !== JSON.stringify(block)
+	const at = after.findIndex(differs)
+	const index = at >= 0 ? at : before.length > after.length ? after.length - 1 : -1
+	const block = after[index]
+	if (block === undefined) return was
+	const point = { block: block.id, offset: contentLength(block.content) }
+	return { anchor: point, focus: point }
+}
+
 /** The Mod keys a table cell uses (`cellKey`): undo, redo (Mod+Shift+Z, and Mod+Y), and the cell's menu. */
 export const CELL_KEYS: ReadonlySet<string> = new Set(["z", "y", "/"])
 
@@ -1923,10 +1945,13 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 		const snapshot = from.pop()
 		if (snapshot === undefined) return
 		to.push({ blocks: doc, selection })
+		const was = doc
 		doc = snapshot.blocks
 		const inCell = cellOf(document.activeElement) !== null ? lastCell : null
 		draw()
-		if (snapshot.selection !== null) write(snapshot.selection)
+		// the caret goes to the change, never to the top of the page
+		const caret = caretAtChange(was, doc, snapshot.selection)
+		if (caret !== null) write(caret)
 		// undone in a table whose cell went: the caret stays in the table, in the nearest cell
 		const table = inCell === null ? undefined : byId.get(inCell.block)
 		if (inCell !== null && table?.type === "table" && cellOf(document.activeElement) === null) {
@@ -4066,11 +4091,16 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 				}
 				if (changed && (stored.size === 0 || JSON.stringify(swapPictures(doc, stored)) !== json)) record("external")
 				const keep = focused ? read() : null
+				const was = doc
 				if (changed) doc = ensureLine(next.blocks)
 				if (discardComposition) nodes.clear()
 				draw()
 				if (keep !== null && keep.anchor.block !== "" && byId.has(keep.anchor.block) && byId.has(keep.focus.block)) {
 					write(caretBeside(keep))
+				} else if (keep !== null) {
+					// the caret's block went: it goes to the change, not to the top of the page
+					const caret = caretAtChange(was, doc, null)
+					if (caret !== null) write(caret)
 				}
 			}
 		}

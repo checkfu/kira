@@ -133,6 +133,12 @@ export const DOC_LET_GO = "You took their words. Yours were:"
 export const NOT_KEPT = "What you typed here is not saved: copy it before you leave."
 
 /**
+ * Said when the board answered a save but would not take some of it: the words stay on the page,
+ * unsent, and go again only when the reader presses Retry (or types), never quietly.
+ */
+export const DOC_REFUSED = `Couldn't save some of what you typed: the board would not take it. ${NOT_KEPT}`
+
+/**
  * The title with words typed in it that the board does not hold.
  *
  * `Typing`: typed over `saw`, the title the page showed as the typing began, and after that the
@@ -308,6 +314,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	Followed: { href: Schema.String },
 	/** words in a block someone else changed too: the reader's go in place of the other's */
 	KeptMine: {},
+	/** Retry, on a save the board would not take: what is unsent goes again */
+	ClickedRetry: {},
 	/** or the other's are drawn, and the reader's are shown to copy until dismissed */
 	TookTheirs: {},
 	DismissedMine: {},
@@ -837,6 +845,14 @@ export const DocBody = Html.component({
 				})
 			},
 			ClearedWords: () => $.evolve({ spot: null }),
+			ClickedRetry: () =>
+				$.evolve({
+					error: null,
+					sync: (sync) => moved(sync, { _tag: "Typed" }),
+					tick: (tick) => tick + 1,
+					wait: SAVE_AFTER,
+					stopped: false,
+				}),
 			KeptMine: () =>
 				$.evolve({
 					clash: {},
@@ -953,7 +969,9 @@ export const DocBody = Html.component({
 				// typed is still in their blocks, to go again against it
 				const met = answer.outcomes.includes("Changed")
 				const refused = answer.outcomes.includes("Refused")
-				const sync = moved($.model.sync, { _tag: "Answered", met, clash: clashing })
+				// words the board would not take are not kept: they stay unsent, and wait for Retry
+				const answered = moved($.model.sync, { _tag: "Answered", met, clash: clashing })
+				const sync = refused ? moved(answered, { _tag: "Typed" }) : answered
 				// a save that leaves nothing unsent is said, for a moment
 				const landed = $.model.sync._tag === "Saving" && sync._tag === "Clean"
 				const next = $.evolve({
@@ -969,17 +987,17 @@ export const DocBody = Html.component({
 					met: (before) => before || (met && !clashing),
 					clash,
 					wait: SAVE_AFTER,
-					stopped: false,
+					stopped: refused,
 					// words still unsent once it is answered (they met newer ones, were typed while it
 					// was on its way, or were more than one call carries) go by themselves: the wait
 					// for a save starts over here, with no keystroke needed
 					tick: (tick) => (unsent(sync) ? tick + 1 : tick),
-					error: refused
-						? "Some of what you typed could not be saved. Copy it, then reload the page."
-						: $.model.error,
+					error: refused ? DOC_REFUSED : $.model.error,
+					// a move away does not wait on words only Retry sends
+					leaving: refused ? null : $.model.leaving,
 				})
 				// words still unsent: the wait for them has just started over, and a move waits on
-				if (unsent(sync) || $.model.leaving === null) {
+				if (refused || unsent(sync) || $.model.leaving === null) {
 					return next
 				}
 				// all kept: the block lifts in this update, and the move the save held goes on
@@ -1315,7 +1333,19 @@ export const DocBody = Html.component({
 					tone: "info",
 					text: "This doc changed while you were typing. It was read again, and your words were kept.",
 				}),
-			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			model.error !== null &&
+				InlineNotice(h, {
+					tone: "danger",
+					text: model.error,
+					// a save that will not go by itself: the reader sends it again
+					...(model.stopped && unsent(model.sync)
+						? {
+								action: Button(h, { size: "sm", emphasis: "outline" })
+									.on("click", DocBodyMessage.ClickedRetry())
+									.children("Retry"),
+							}
+						: {}),
+				}),
 			model.title?._tag === "NotSaved" &&
 				InlineNotice(h, { tone: "danger", text: DOC_TITLE_NOT_SAVED }),
 			Editor(h, {
