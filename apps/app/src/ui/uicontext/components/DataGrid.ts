@@ -149,7 +149,10 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	shortcuts: Schema.optional(Schema.Array(FieldShortcut)),
 	/** a checkbox per row and the action bar; true by default */
 	selectable: Schema.optional(Schema.Boolean),
-	/** actions offered on each record, such as archive or delete */
+	/**
+	 * actions offered on each record, such as archive or delete, in the selection's bar; one whose
+	 * `key` is "Delete" also runs on the picked rows when Delete or Backspace is pressed in the grid
+	 */
 	actions: Schema.optional(Schema.Array(ItemAction)),
 	/**
 	 * an "add row" button with this label, emitting `RequestedCreate`; absent hides it (a synced
@@ -2241,6 +2244,12 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					}
 					case "Delete":
 					case "Backspace": {
+						// rows picked by their numbers: the action keyed to Delete runs on them, as its bar button does
+						const picked = visibleSelection(model, layout)
+						const deletes = (props.actions ?? []).find((a) => a.key === "Delete")
+						if (deletes !== undefined && picked.length > 0) {
+							return $.emit(DataGridEvents.RequestedAction({ action: deletes.id, items: picked }))
+						}
 						const range = rangeOf(model, layout)
 						if (range !== null && !range.single) return clearRange(range)
 						const property = propertyOf(props, focus.key)

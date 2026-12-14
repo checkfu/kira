@@ -1,0 +1,122 @@
+import { person } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { NowProvider } from "../src/Now.ts"
+import { TablePage } from "../src/TablePage.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// SEEN: in a table a person could add a row and never remove one. Rows picked by their numbers now
+// offer Archive in the selection's bar, and Delete does the same while rows are picked.
+
+const TheTable = Html.component({
+	name: "TheTable",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						// the app's toaster, so a toast's words are on the page
+						Toaster(h, {
+							children: [
+								TablePage(h, {
+									key: "page",
+									props: { id: "t1", layout: null, site: "https://kira.test" },
+								}),
+							],
+						}),
+				}),
+		}),
+})
+
+const launch = () =>
+	world((board) => {
+		board.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "k-t1")
+		board.tables.addField(
+			"t1",
+			{ id: "f_name", name: "Name", kind: "text" },
+			person(BEA, 3),
+			"k-f1",
+		)
+		board.tables.addField(
+			"t1",
+			{ id: "f_size", name: "Size", kind: "number" },
+			person(BEA, 4),
+			"k-f2",
+		)
+		board.tables.addRow(
+			{ id: "r1", table: "t1", cells: { f_name: "Write the post", f_size: 3 } },
+			person(BEA, 5),
+			"k-r1",
+		)
+		board.tables.addRow(
+			{ id: "r2", table: "t1", cells: { f_name: "Record the demo", f_size: 2 } },
+			person(BEA, 6),
+			"k-r2",
+		)
+		board.tables.addRow(
+			{ id: "r3", table: "t1", cells: { f_name: "Book the room", f_size: 1 } },
+			person(BEA, 7),
+			"k-r3",
+		)
+	})
+
+const pick = (title: string) => HtmlLocator.role("checkbox", { name: `Select ${title}` })
+const bar = HtmlLocator.role("toolbar", { name: "Launch tasks: selected rows" })
+
+describe("a table's rows, archived from the grid", () => {
+	it("picked by their numbers, go on Archive in the bar, and a toast says how many", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("Book the room")).toExist()
+			yield* page.click(pick("Write the post"))
+			yield* page.click(pick("Record the demo"))
+			yield* page.click(Locator.inside(bar, HtmlLocator.role("button", { name: "Archive" })))
+			yield* TestHost.settle
+			assert.deepStrictEqual(
+				["r1", "r2", "r3"].map((id) => board.tables.row(id)?.archived),
+				[true, true, false],
+			)
+			yield* page.expect(Locator.text("Archived 2 rows")).toExist()
+			yield* page.expect(Locator.text("Write the post")).toBeAbsent()
+			yield* page.expect(Locator.text("Record the demo")).toBeAbsent()
+			yield* page.expect(Locator.text("Book the room")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("picked, go on Delete too; with none picked, Delete clears the cell and archives nothing", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("Book the room")).toExist()
+			const size = HtmlLocator.role("gridcell", { name: /^1$/u })
+			yield* page.click(size)
+			yield* page.press("Delete")
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r3")?.archived, false)
+			assert.strictEqual(board.tables.row("r3")?.cells["f_size"] ?? null, null)
+			yield* page.click(pick("Book the room"))
+			// focus on another row's cell: the picked rows go, and that cell keeps its value
+			yield* page.click(HtmlLocator.role("gridcell", { name: /^3$/u }))
+			yield* page.press("Delete")
+			yield* TestHost.settle
+			assert.strictEqual(board.tables.row("r3")?.archived, true)
+			assert.strictEqual(board.tables.row("r1")?.archived, false)
+			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
+			yield* page.expect(Locator.text("Archived 1 row")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

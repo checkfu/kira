@@ -12,6 +12,7 @@ import type { CellValue, Choice, DataRow, DataTable, TableField } from "@kira/bo
 import {
 	AddField,
 	AddRow,
+	ArchiveRows,
 	ArchiveTable,
 	DiscardTable,
 	EditField,
@@ -31,7 +32,15 @@ import {
 	TableOf,
 	UNTITLED_TABLE,
 } from "./Kira.ts"
-import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "./Archiving.ts"
+import {
+	archivedShown,
+	archivingTo,
+	ArchivingField,
+	ArchivingManyField,
+	AS_READ,
+	leaving,
+	READ_BACK,
+} from "./Archiving.ts"
 import { isMember } from "./Members.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { Presence } from "./PulseLine.ts"
@@ -56,6 +65,7 @@ import type { Item, Property, Value } from "./ui/uicontext/components/domain/Rec
 import { View } from "./ui/uicontext/components/domain/Record.ts"
 import { TITLE } from "./ui/uicontext/components/domain/RecordQuery.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A table's page, /table/:id: its rows as a grid, a column per live field, the first text field
@@ -324,6 +334,10 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	FieldDone: { reason: Schema.NullOr(Schema.String) },
 	ChangedView: { view: View },
 	OpenedRow: { item: Schema.String },
+	/** the grid's Archive on the picked rows, from its bar or Delete */
+	AskedArchiveRows: { items: Schema.Array(Schema.String) },
+	/** the board answered the rows' archive: `count` sent, refused with why or not */
+	RowsArchived: { count: Schema.Int, reason: Schema.NullOr(Schema.String) },
 	ChoseLayout: { layout: Layout },
 	MovedCard: { item: Schema.String, field: Schema.String, to: Schema.String },
 	Went: {},
@@ -339,6 +353,24 @@ const NARROW_PAGE = "@container page (max-width: 759px)"
 
 /** The table's name, where Enter leaves it when there is no row to go on to. */
 const TitleField = Html.ref("TablePage.title", "textarea")
+
+/** The grid's action on the rows picked by their numbers: in its bar, and on Delete. */
+const ARCHIVE_ROWS = { id: "archive", label: "Archive", key: "Delete" }
+
+/** The toast once picked rows are archived, or why they could not all be. */
+const rowsArchivedToast = (count: number, reason: string | null) =>
+	reason === null
+		? {
+				id: "rows:archived",
+				title: `Archived ${count} ${count === 1 ? "row" : "rows"}`,
+				variant: "success" as const,
+			}
+		: {
+				id: "rows:archived",
+				title: "Couldn't archive every row",
+				description: reason,
+				variant: "danger" as const,
+			}
 
 /** The bar's More menu: what each item says. */
 
@@ -519,10 +551,17 @@ export const TablePage = Html.component({
 		leave: Leave,
 		/** the page's own archive or restore, while it is on its way */
 		archiving: ArchivingField,
+		/** the rows the page's own archive sent, left out until the rows are read again */
+		rowsArchiving: ArchivingManyField,
 	}),
 	message: TablePageMessage,
 	// Back, forward and a reload start no call again
-	restore: (model) => ({ ...model, paste: pasteAtRest(model.paste), archiving: AS_READ }),
+	restore: (model) => ({
+		...model,
+		paste: pasteAtRest(model.paste),
+		archiving: AS_READ,
+		rowsArchiving: AS_READ,
+	}),
 	queries: {
 		table: { query: TableOf, args: ({ props }) => ({ id: props.id }) },
 		rows: { query: RowsOf, args: ({ props }) => ({ table: props.id }) },
@@ -541,6 +580,7 @@ export const TablePage = Html.component({
 		title: null,
 		leave: "alone",
 		archiving: AS_READ,
+		rowsArchiving: AS_READ,
 	}),
 	subscriptions: ($) => {
 		const table = Option.getOrUndefined(AsyncResult.value($.queries.table))
@@ -776,6 +816,29 @@ export const TablePage = Html.component({
 						Command.as(TablePageMessage.Went()),
 					),
 				),
+			// shown at once, sent once: see Archiving.ts
+			AskedArchiveRows: ({ items }) =>
+				$.model.rowsArchiving._tag === "OnItsWay" || items.length === 0
+					? $.model
+					: $.evolve({ rowsArchiving: { _tag: "OnItsWay", ids: items } }).run(
+							ArchiveRows.make({ table: $.props.id, ids: items, archived: true }).pipe(
+								Command.match({
+									onSuccess: () =>
+										TablePageMessage.RowsArchived({ count: items.length, reason: null }),
+									onFailure: (failure) =>
+										TablePageMessage.RowsArchived({
+											count: items.length,
+											reason: failureText(failure),
+										}),
+								}),
+								Command.afterRefetch(READ_BACK),
+							),
+						),
+			RowsArchived: ({ count, reason }) =>
+				$.evolve({ rowsArchiving: AS_READ }).send(
+					ToastProvider,
+					showToast(rowsArchivedToast(count, reason)),
+				),
 			Went: () => $.model,
 			MovedCard: ({ item, field, to }) => {
 				const row = Option.getOrUndefined(AsyncResult.value($.queries.rows))?.items.find(
@@ -964,7 +1027,7 @@ export const TablePage = Html.component({
 		const columns = live.filter((field) => field !== title)
 		const people = peopleOf(h.queries.people).filter(isMember)
 		const loaded = Option.getOrUndefined(AsyncResult.value(h.queries.rows))
-		const rows = loaded?.items ?? []
+		const rows = (loaded?.items ?? []).filter((row) => !leaving(model.rowsArchiving, row.id))
 		const form = model.form
 		const retired = table.fields.filter((field) => field.retired)
 		const written = pasteText(model.paste)
@@ -1097,7 +1160,9 @@ export const TablePage = Html.component({
 									fields: columns.map((field) => propertyOf(field, people)),
 									...(model.view === null ? {} : { view: model.view }),
 									title: { label: title?.name ?? "Row", editable: title !== undefined },
-									selectable: false,
+									// rows are picked by their numbers, for the bar's Archive (or Delete)
+									selectable: !table.archived,
+									...(table.archived ? {} : { actions: [ARCHIVE_ROWS] }),
 									create: "New row",
 									addColumn: "Add a column",
 									columnActions: COLUMN_ACTIONS,
@@ -1128,6 +1193,10 @@ export const TablePage = Html.component({
 										TablePageMessage.ColumnAction({ key, action }),
 									RequestedView: ({ view }) => TablePageMessage.ChangedView({ view }),
 									RequestedOpen: ({ item }) => TablePageMessage.OpenedRow({ item }),
+									RequestedAction: ({ action, items }) =>
+										action === ARCHIVE_ROWS.id
+											? TablePageMessage.AskedArchiveRows({ items })
+											: undefined,
 								}),
 								slots: { actions: paste },
 							}),

@@ -254,6 +254,7 @@ export {
 	SetCells,
 	RereadRows,
 	ArchiveRow,
+	ArchiveRows,
 	ArchiveTable,
 	TablesData,
 	ROWS_A_PAGE,
