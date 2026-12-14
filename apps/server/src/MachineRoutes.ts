@@ -186,7 +186,12 @@ export const makeMachineRoutes = <E, R, BodyE>(
 			if (!isRefused(error) || error.tag !== "NotFound") {
 				throw error
 			}
-			board.machines.connect(Schema.decodeSync(NewMachine)({ id: machine, name }), actor)
+			const made = Schema.decodeUnknownOption(NewMachine)({ id: machine, name })
+			if (Option.isNone(made)) {
+				// what the door named is no machine of Kira's: refused, as a machine that is not there is
+				throw refusal("BadInput")
+			}
+			board.machines.connect(made.value, actor)
 		}
 		return board.machines.admit(machine, owner)
 	}
@@ -421,8 +426,13 @@ export const makeMachineRoutes = <E, R, BodyE>(
 				admitted(machine, owner, name, at)
 				board.machines.seen(machine, at)
 				return true
-			} catch {
-				return false
+			} catch (error) {
+				// only a refusal means this sign-in is over; any other fault is the workspace's, and
+				// the door must not end a machine's sign-in for it
+				if (isRefused(error)) {
+					return false
+				}
+				throw error
 			}
 		},
 		/**
