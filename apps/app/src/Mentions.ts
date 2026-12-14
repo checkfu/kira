@@ -67,7 +67,7 @@ export const addressToTellApart = (
  */
 export const mentionablesOf = (people: ReadonlyArray<Person>): ReadonlyArray<Mentionable> => {
 	const botNames = new Set<string>()
-	return people.flatMap((person) => {
+	return people.flatMap((person): ReadonlyArray<Mentionable> => {
 		if (person.state !== undefined && person.state !== "active") {
 			return []
 		}
