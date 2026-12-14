@@ -1,4 +1,4 @@
-import type { TraceStep } from "@kira/board/Automations"
+import type { Definition, TraceStep } from "@kira/board/Automations"
 import * as stylex from "@stylexjs/stylex"
 import { Cause, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -157,14 +157,33 @@ const KIRA_SAYS = [
 	"The agent service no longer has this run.",
 ]
 
+/** What a failed run says when its line names no step of it. */
+export const NO_STEP_FAILED = "The run failed before a step finished."
+
+/** The step a host's line opens with: "write_summary: …", as the runner writes a step's failure. */
+const STEP_OPENING = /^([a-z][a-z0-9_]*): /u
+
+/**
+ * A failed run's line in plain words: the step it failed at, by its title, when the line opens with
+ * a step of the version it ran, and why, when the line says.
+ */
+export const runFailedWords = (raw: string, steps: Definition["steps"] | undefined): string => {
+	const named = STEP_OPENING.exec(raw)?.[1]
+	const step = named === undefined ? undefined : steps?.[named]
+	const why = plainWhy(raw)
+	return named === undefined || step === undefined
+		? (why ?? NO_STEP_FAILED)
+		: `Failed at ${stepTitle(named, step.kind)}.${why === null ? "" : ` ${why}`}`
+}
+
 /**
  * Why a run failed, as its row says it: Kira's own reason as it is, or else plain words with the
- * agent host's line behind Details.
+ * agent host's line behind Details. `steps` are the version it ran's, to name the step it failed at.
  */
-export const RunFailure = <M>(h: Html.H<M>, raw: string) =>
+export const RunFailure = <M>(h: Html.H<M>, raw: string, steps: Definition["steps"] | undefined) =>
 	KIRA_SAYS.some((opening) => raw.startsWith(opening))
 		? h.p.attrs(sx(styles.failed)).children(raw)
-		: FailureWords(h, raw, plainWhy(raw) ?? STEP_FAILED)
+		: FailureWords(h, raw, runFailedWords(raw, steps))
 
 /** The step a run failed at, and the raw line it failed with; undefined when none failed. */
 export const failedAt = (
