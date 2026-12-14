@@ -118,6 +118,24 @@ export const botLifeOf = (bot: Pick<Bot, "connected" | "paused" | "disconnectedA
 	return bot.paused ? { _tag: "Paused" } : { _tag: "Connected" }
 }
 
+/**
+ * Why a bot can't run an automation now; null when it can. One reason, the first that holds: there
+ * is none of that id, its sign-in ended, its person paused it, or it may only read.
+ */
+export type CannotRun = "Unknown" | "Disconnected" | "Paused" | "ReadOnly"
+export const cannotRun = (
+	bot: Pick<Bot, "connected" | "paused" | "disconnectedAt" | "mayWrite"> | undefined,
+): CannotRun | null => {
+	if (bot === undefined) {
+		return "Unknown"
+	}
+	const life = botLifeOf(bot)
+	if (life._tag !== "Connected") {
+		return life._tag
+	}
+	return bot.mayWrite ? null : "ReadOnly"
+}
+
 /** Whether a bot may act now: there is one, signed in and not paused. */
 export const mayActNow = (bot: Bot | undefined): boolean =>
 	bot !== undefined && botLifeOf(bot)._tag === "Connected"

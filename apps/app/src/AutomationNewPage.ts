@@ -1,4 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
+import { firstRunsAs, runsAsChoices } from "./RunsAs.ts"
+import { HostedBots, Bots, CreateAutomation, failureText, SaveAutomationDraft } from "./Kira.ts"
 import { Definition } from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -18,19 +20,9 @@ import {
 	turned,
 	Writing,
 } from "./AutomationForm.ts"
-import {
-	actorsOf,
-	BotNames,
-	Bots,
-	CreateAutomation,
-	failureText,
-	nameOf,
-	People,
-	SaveAutomationDraft,
-} from "./Kira.ts"
 import { LabelsOf } from "./kira/Labels.ts"
 import { PlainWordsDraft, UNTITLED } from "./PlainWordsDraft.ts"
-import { AppRoute, automationsHref } from "./routes.ts"
+import { AppRoute, automationsHref, botsYoursHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Input, Textarea } from "./ui/uicontext/components/FormControls.ts"
@@ -99,9 +91,8 @@ export const AutomationNewPage = Html.component({
 	}),
 	message: NewAutomationMessage,
 	queries: {
-		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
-		named: { query: BotNames, args: () => ({}) },
+		hosted: { query: HostedBots, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
 	},
 }).make({
@@ -117,7 +108,13 @@ export const AutomationNewPage = Html.component({
 			if ($.model.draft._tag !== "Starter") {
 				return $.model.draft
 			}
-			const bot = Option.getOrElse(AsyncResult.value($.queries.bots), () => [])[0]?.id ?? ""
+			// the first of theirs that can run one: never one a save would refuse
+			const bot = firstRunsAs(
+				runsAsChoices(
+					Option.getOrElse(AsyncResult.value($.queries.bots), () => []),
+					Option.getOrElse(AsyncResult.value($.queries.hosted), () => []),
+				),
+			)
 			const shown = formOf(STARTER(bot))
 			if (!("form" in shown)) {
 				throw new Error(shown.why)
@@ -223,10 +220,13 @@ export const AutomationNewPage = Html.component({
 	},
 	head: () => [Head.title("New automation")],
 	view: (h, model) => {
-		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const labels = Option.getOrElse(AsyncResult.value(h.queries.labels), () => [])
-		const starter = formOf(STARTER(bots[0]?.id ?? ""))
+		const choices = runsAsChoices(
+			bots,
+			Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []),
+		)
+		const starter = formOf(STARTER(firstRunsAs(choices)))
 		// the form in the builder: the starter until the draft is first changed; none while it is text
 		const shown =
 			model.draft._tag === "Building"
@@ -266,7 +266,8 @@ export const AutomationNewPage = Html.component({
 								Builder(h, {
 									form: shown,
 									labels,
-									bots: bots.map((bot) => ({ id: bot.id, name: nameOf(actors, bot.id) })),
+									bots: choices,
+									botsHref: botsYoursHref(),
 									problem: unwritten !== null && "why" in unwritten ? unwritten : null,
 									edit: (edit) => NewAutomationMessage.EditedForm({ edit }),
 								}),

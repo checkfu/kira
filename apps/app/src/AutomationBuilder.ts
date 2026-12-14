@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import type { RunsAsChoice } from "./RunsAs.ts"
 import { EVENT_FIELDS } from "@kira/board/Automations"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
@@ -99,8 +100,10 @@ export interface BuilderOptions<M> {
 		readonly name: string
 		readonly archived: boolean
 	}>
-	/** the bots it may run as, by name */
-	readonly bots: ReadonlyArray<{ readonly id: string; readonly name: string }>
+	/** the person's bots, each named for what it is, with whether it can run an automation now */
+	readonly bots: ReadonlyArray<RunsAsChoice>
+	/** where a person makes a bot, when none of theirs can run one */
+	readonly botsHref: string
 	/** the step a problem is at, to say it there */
 	readonly problem: { readonly step: string | null; readonly why: string } | null
 	readonly edit: (edit: FormEdit) => M
@@ -583,7 +586,23 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 	const { form } = options_
 	const set = (field: "bot" | "budget" | "errorLimit", value: string) =>
 		options_.edit({ _tag: "Set", field, value })
-	const known = options_.bots.some((bot) => bot.id === form.bot)
+	// only what can run one now is offered. The one a draft already names stays listed, saying so,
+	// when it no longer can: a select that showed another would lie about what is saved
+	const usable = options_.bots.filter((bot) => bot.runs)
+	const named = options_.bots.find((bot) => bot.id === form.bot)
+	const held =
+		form.bot === ""
+			? usable.length === 0
+				? [["", "No bot can run it"] as const]
+				: [["", "Pick a bot"] as const]
+			: named === undefined
+				? [[form.bot, `${form.bot} (not a bot of yours)`] as const]
+				: named.runs
+					? []
+					: [[form.bot, `${named.name} (can't run it now)`] as const]
+	const group = (kind: RunsAsChoice["kind"]) =>
+		usable.filter((bot) => bot.kind === kind).map((bot) => [bot.id, bot.name] as const)
+	const both = group("bot").length > 0 && group("app").length > 0
 	return h.fieldset.attrs(sx(styles.part)).children(
 		h.legend.attrs(sx(styles.legend)).children("Each run"),
 		h.div.attrs(sx(styles.row)).children(
@@ -592,14 +611,19 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 				Select(h, { style: styles.fit })
 					.on("change", ({ value }) => set("bot", value))
 					.children(
-						options(
-							h,
-							[
-								...(known ? [] : [[form.bot, form.bot === "" ? "Pick a bot" : form.bot] as const]),
-								...options_.bots.map((bot) => [bot.id, bot.name] as const),
-							],
-							form.bot,
-						),
+						options(h, held, form.bot),
+						both
+							? [
+									h.optgroup
+										.key("bots")
+										.attrs({ label: "Your bots" })
+										.children(options(h, group("bot"), form.bot)),
+									h.optgroup
+										.key("apps")
+										.attrs({ label: "Connected apps" })
+										.children(options(h, group("app"), form.bot)),
+								]
+							: options(h, [...group("bot"), ...group("app")], form.bot),
 					),
 			),
 			h.label.attrs(sx(styles.label, styles.grow)).children(
@@ -615,6 +639,15 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 					.on("input", ({ value }) => set("errorLimit", value)),
 			),
 		),
+		// said before the save: a draft with no bot that can run it could never be tried
+		usable.length === 0 &&
+			h.p
+				.attrs({ role: "status", ...sx(styles.note) })
+				.children(
+					"None of your bots can run an automation now: each is paused, signed out, still being made, or may only read. ",
+					h.a.attrs({ href: options_.botsHref }).children("Make or resume one under Bots"),
+					", then pick it here.",
+				),
 		form.budget.trim() !== "" &&
 			Number(form.budget.replace(/^\$/u, "")) === 0 &&
 			h.p

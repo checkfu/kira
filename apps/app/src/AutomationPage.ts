@@ -1,4 +1,22 @@
 import * as stylex from "@stylexjs/stylex"
+import { firstRunsAs, runsAsChoices } from "./RunsAs.ts"
+import {
+	HostedBots,
+	actorsOf,
+	AutomationOf,
+	BotNames,
+	Bots,
+	failureText,
+	nameOf,
+	MakeAutomationHook,
+	People,
+	RetryAutomationRun,
+	StopAutomationRun,
+	RunAutomationNow,
+	SaveAutomationDraft,
+	TurnOffAutomation,
+	TurnOnAutomation,
+} from "./Kira.ts"
 import { AskedSaid, BUSY, ended, IDLE, isBusy, withoutFailure } from "./Asked.ts"
 import type {
 	AutomationVersion,
@@ -44,26 +62,10 @@ import { filledIn, stepsInOrder } from "./AutomationSteps.ts"
 import { REMADE_SAID_FOR, remadeWords } from "./CodeStart.ts"
 import { ago } from "./Dates.ts"
 import { cronWords, listed } from "./ScheduleWords.ts"
-import {
-	actorsOf,
-	AutomationOf,
-	BotNames,
-	Bots,
-	failureText,
-	nameOf,
-	MakeAutomationHook,
-	People,
-	RetryAutomationRun,
-	StopAutomationRun,
-	RunAutomationNow,
-	SaveAutomationDraft,
-	TurnOffAutomation,
-	TurnOnAutomation,
-} from "./Kira.ts"
 import type { Failure } from "./kira/Client.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
-import { automationsHref } from "./routes.ts"
+import { automationsHref, botsYoursHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
@@ -435,6 +437,7 @@ export const AutomationPage = Html.component({
 		detail: { query: AutomationOf, args: ({ props }) => ({ id: props.id }) },
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
+		hosted: { query: HostedBots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
 		// a trigger's labels are said by name; archived ones too, as an issue shows them
@@ -686,7 +689,11 @@ export const AutomationPage = Html.component({
 		const live: AutomationVersion | undefined = versions.find(
 			(version) => version.number === automation.live,
 		)
-		const firstBot = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])[0]?.id ?? ""
+		const choices = runsAsChoices(
+			Option.getOrElse(AsyncResult.value(h.queries.bots), () => []),
+			Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []),
+		)
+		const firstBot = firstRunsAs(choices)
 		const opened = opening(latest === undefined ? STARTER(firstBot) : latest.definition)
 		const { draft: written } = model
 		const unwritten =
@@ -782,12 +789,8 @@ export const AutomationPage = Html.component({
 								Builder(h, {
 									form: written.form,
 									labels,
-									bots: Option.getOrElse(AsyncResult.value(h.queries.bots), () => []).map(
-										(bot) => ({
-											id: bot.id,
-											name: nameOf(actors, bot.id),
-										}),
-									),
+									bots: choices,
+									botsHref: botsYoursHref(),
 									problem: unwritten !== null && "why" in unwritten ? unwritten : null,
 									edit: (edit) => AutomationPageMessage.EditedForm({ edit }),
 								}),
