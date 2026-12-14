@@ -20,9 +20,10 @@ export type Archiving = typeof Archiving.Type
 
 /**
  * As read: where a page starts, where the board's answer puts it, and where Back, forward and a
- * reload put it (its component's `restore`), since they start no call again.
+ * reload put it (its component's `restore`), since they start no call again. One value for one
+ * record's `Archiving` and several records' `ArchivingMany`: each has this same `AsRead`.
  */
-export const AS_READ = { _tag: "AsRead" } as const satisfies Archiving
+export const AS_READ = { _tag: "AsRead" } as const satisfies Archiving & ArchivingMany
 
 /** A page's model field: a page kept in the browser's history by an earlier build has none. */
 export const ArchivingField = Archiving.pipe(
@@ -51,12 +52,9 @@ export const ArchivingMany = Schema.Union([
 ])
 export type ArchivingMany = typeof ArchivingMany.Type
 
-/** Nothing of several on its way out: the records are as read. */
-export const MANY_AS_READ: ArchivingMany = { _tag: "AsRead" }
-
 /** A page's model field for `ArchivingMany`: a page kept by an earlier build has none. */
 export const ArchivingManyField = ArchivingMany.pipe(
-	Schema.withDecodingDefaultKey(Effect.succeed(MANY_AS_READ)),
+	Schema.withDecodingDefaultKey(Effect.succeed<ArchivingMany>(AS_READ)),
 )
 
 /** Whether record `id` is on its way out, so the page leaves it out. */
