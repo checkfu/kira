@@ -564,7 +564,14 @@ export const Inspector = <M>(
 							),
 					),
 				),
-				h.p.attrs(sx(styles.none)).children("Select a layer to see and change its styles."),
+				// an archived design is looked at: nothing in it is picked, and this says the way back
+				h.p
+					.attrs(sx(styles.none))
+					.children(
+						locked
+							? "This design is archived. Restore it to change it."
+							: "Select a layer to see and change its styles.",
+					),
 			)
 	}
 	// what the layer is drawn with where every one of `props` agrees, or nothing
