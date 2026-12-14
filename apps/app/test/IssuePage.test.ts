@@ -67,22 +67,27 @@ const searchOf = (linking: boolean) =>
 
 /** A picker menu's list of choices: the element after its search, in the same popup. */
 const listOf = (linking: boolean) =>
-	Locator.make(`the ${linking ? "link" : "property"} picker's list`, (root) =>
-		Locator.elements(root).flatMap((node) => {
-			const kids = node.children ?? []
-			const at = kids.findIndex(
-				(child) =>
-					child.tag === "div" &&
-					(child.children ?? []).some(
-						(input) =>
-							input.tag === "input" &&
-							(input.attrs?.["aria-label"] === "Find an issue…") === linking,
-					),
-			)
-			const list = at === -1 ? undefined : kids[at + 1]
-			return list === undefined ? [] : [list]
-		}),
-	)
+	Locator.make(`the ${linking ? "link" : "property"} picker's list`, (root) => {
+		const all = Locator.elements(root)
+		const lists = new Set(
+			all.flatMap((node) => {
+				const kids = node.children ?? []
+				const at = kids.findIndex(
+					(child) =>
+						child.tag === "div" &&
+						(child.children ?? []).some(
+							(input) =>
+								input.tag === "input" &&
+								(input.attrs?.["aria-label"] === "Find an issue…") === linking,
+						),
+				)
+				const list = at === -1 ? undefined : kids[at + 1]
+				return list === undefined ? [] : [list]
+			}),
+		)
+		// found among the root's own elements, so each is of the root's node type
+		return all.filter((each) => lists.has(each))
+	})
 
 /** The page with an issue loaded and everything else it reads answered with nothing. */
 const start = (loaded: Detail) =>

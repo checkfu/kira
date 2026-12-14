@@ -33,6 +33,15 @@ const pastLimit = (query: string, error: unknown): Error => {
 		: new Error(`A Durable Object's SQLite refuses this statement, ${limit}:\n${query}`)
 }
 
+// a pattern's length is checked as the statement runs, with its binds
+const running = <A>(query: string, work: () => A): A => {
+	try {
+		return work()
+	} catch (error) {
+		throw pastLimit(query, error)
+	}
+}
+
 /** A database in memory, as a Durable Object's would be, with its limits. */
 export const memory = (): Sql => {
 	const database = new DatabaseSync(":memory:", {
@@ -45,14 +54,6 @@ export const memory = (): Sql => {
 	const prepare = (query: string) => {
 		try {
 			return database.prepare(query)
-		} catch (error) {
-			throw pastLimit(query, error)
-		}
-	}
-	// a pattern's length is checked as the statement runs, with its binds
-	const running = <A>(query: string, work: () => A): A => {
-		try {
-			return work()
 		} catch (error) {
 			throw pastLimit(query, error)
 		}
