@@ -2167,10 +2167,12 @@ export const RecordList = /* @__PURE__ */ Html.component({
 										chipWidth(c.property.kind, iconOnly(c.column))),
 								!iconOnly(c.column) && styles.named(nameWidth(c.property.label)),
 								c.column.wide && styles.wideOnly,
-								styles.head,
 								!iconOnly(c.column) && styles.headOverChip,
 								iconOnly(c.column) && c.column.headed === true && styles.headOverGlyph,
-							)).children(iconOnly(c.column) && c.column.headed !== true ? null : c.property.label)),
+							// SEEN: each name sat to the right of its values. A slot's width is counted in `ch`, which is
+							// the font's own: in the names' smaller type the same count was narrower than in the rows.
+							// The slot keeps the rows' type; only its words are small
+							)).children(iconOnly(c.column) && c.column.headed !== true ? null : h.span.attrs(sx(styles.head)).children(c.property.label))),
 					)
 					const rowElement = (key: string) => h.div.key(key)
 					const sized = { keys: layout.keys, itemSize: props.rowHeight ?? 40, initialCount: 40, overscan: 6 }
