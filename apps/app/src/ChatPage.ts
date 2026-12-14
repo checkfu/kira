@@ -64,7 +64,10 @@ const styles = stylex.create({
 	wide: { maxWidth: 1240 },
 	// the channel's details: what it is for, then each setting under its name
 	details: {
-		display: "flex",
+		// only while it is open: said outright, a display here outranks the browser's own rule that
+		// a shut popover is not drawn, and the shut one then lay unseen over the top of the chat,
+		// taking the taps meant for what was under it (on a phone, the thread's Close)
+		display: { default: null, ":popover-open": "flex" },
 		flexDirection: "column",
 		gap: space.md,
 		padding: space.md,
