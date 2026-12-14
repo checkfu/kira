@@ -1748,6 +1748,25 @@ describe("a design file's page", () => {
 		assert.strictEqual(read(board).filter((each) => each.content === "Hello there").length, 2)
 	})
 
+	// SEEN in a browser: a text cut and pasted straight back went nowhere. The cut left nothing
+	// selected, so the paste aimed at the bare page, and the board said to "wrap it in a div".
+	it("pastes a layer just cut back where it was cut from: its frame is what stays selected", async () => {
+		const { board, layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.mounted(Track, { _tag: "CutLayer" })
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "Hello there" })).toBeAbsent()
+			// the frame it was in is selected: its name is in the inspector
+			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Card")
+			yield* page.mounted(Track, { _tag: "Pasted", html: "<p>Hello there</p>" })
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const back = read(board).find((each) => each.content === "Hello there")
+		assert.strictEqual(back?.parent, "card")
+	})
+
 	it("shows where someone else points on the canvas, until they leave", async () => {
 		const { layer, here, points } = seeded()
 		const pointer = HtmlLocator.role("img", { name: "ada@example.com's pointer" })
