@@ -1,9 +1,10 @@
 name: check
 
+# Pull requests are merged at once and checked after, on main and on a candidate, so a run for each
+# pull request's push only held the runners a candidate was waiting for.
 on:
   push:
     branches: [main, "candidate/**"]
-  pull_request:
 
 # One run at a time for each ref: a pull request, main, or a candidate branch. A newer push to the
 # same ref cancels the older run, so a string of merges costs one run on main's newest head, not
