@@ -168,9 +168,9 @@ export const CLEAN: Unsaved = { _tag: "Clean" }
  */
 export const submitRow = <
 	M,
-	S extends View.Children<M>,
-	B extends View.Children<M> = never,
-	A extends View.Children<M> = never,
+	S extends View.Input<M, unknown>,
+	B extends View.Input<M, unknown> = never,
+	A extends View.Input<M, unknown> = never,
 >(
 	h: Html.H<M>,
 	options: {
