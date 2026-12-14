@@ -84,7 +84,7 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAsks, {})
-			const asks = HtmlLocator.role("region", { name: "Waiting for your yes" })
+			const asks = HtmlLocator.role("region", { name: "Waiting for your approval" })
 			yield* page.expect(asks).toExist()
 			yield* page
 				.expect(Locator.inside(asks, Locator.text("issue: KIR-1", { exact: false })))
@@ -130,7 +130,7 @@ describe("a bot's chat, when it holds a change for its person's yes", () => {
 		const { board, layer, pulse } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAsks, {})
-			const asks = HtmlLocator.role("region", { name: "Waiting for your yes" })
+			const asks = HtmlLocator.role("region", { name: "Waiting for your approval" })
 			yield* page.expect(asks).toExist()
 			const now = yield* Clock.currentTimeMillis
 			board.approvals.settle("appr_mine", "denied", BEA, now, null)

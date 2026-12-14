@@ -98,7 +98,7 @@ const KINDS = new Map<string, string>(
 		transform: "Reshape",
 		loop: "For each",
 		wait: "Wait",
-		approve: "A person's yes",
+		approve: "Waits for approval",
 		sub: "Another automation",
 		parallel: "Branches at once",
 		end: "End",
