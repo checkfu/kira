@@ -22,6 +22,7 @@ describe("a notice from a newer version", () => {
 			message: null,
 			latest: null,
 			path: "/automation/a1",
+			subjectKind: null,
 		}
 		assert.strictEqual(whatHappened(notice, "Kira"), "Kira did something there · 2 new")
 		assert.strictEqual(
