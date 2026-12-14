@@ -3,7 +3,8 @@ import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AsyncResult } from "effect/reactivity"
-import { Channels, GetMe, InboxOf, People, peopleOf, prefixShown } from "./Kira.ts"
+import type { InboxNotice } from "@kira/board/Notices"
+import { Channels, GetMe, GetMessage, InboxOf, People, peopleOf, prefixShown } from "./Kira.ts"
 import { channelTitle } from "./Chat.ts"
 import { ProjectPage } from "./ProjectPage.ts"
 import { DocPage } from "./DocPage.ts"
@@ -66,6 +67,35 @@ const styles = stylex.create({
 
 const InboxSubjectMessage = UiSchema.TaggedEnum({ PressedClose: {}, Closed: {} })
 
+/** The notice a row opened, once the inbox is read and while it is in it. */
+const noticeIn = <E>(
+	inbox: AsyncResult.AsyncResult<{ readonly entries: ReadonlyArray<InboxNotice> }, E>,
+	id: string,
+) =>
+	Option.getOrUndefined(AsyncResult.value(inbox))?.entries.find((entry) => String(entry.id) === id)
+
+/** A notice that something was said in a direct conversation: news of the conversation itself. */
+const saidDirectly = (notice: Pick<InboxNotice, "subjectType" | "reason">) =>
+	notice.subjectType === "channel" && notice.reason === "direct"
+
+/**
+ * Where a channel's notice opens on the channel's own page.
+ *
+ * A direct conversation is one conversation: what someone wrote to you there is answered in it, so
+ * its notice opens the conversation as its page opens (at what is new, the cursor in its own
+ * field), not the message's thread, where an answer would be a reply under the message. Only a
+ * message known to be a reply in one of its threads (`replyTo`: the message it replies to) opens
+ * that thread: there the thread is where the words are. Any other notice of a channel (a mention,
+ * a reply in a thread you follow) is about one thread, and opens it at the message.
+ */
+const channelNoticeHref = (
+	notice: Pick<InboxNotice, "subjectType" | "subject" | "reason" | "message">,
+	replyTo: string | null,
+) =>
+	notice.message === null || (saidDirectly(notice) && replyTo === null)
+		? channelHref(notice.subject)
+		: channelAtHref(notice.subject, notice.message)
+
 /**
  * The issue, project or doc an inbox row is about, beside the inbox: the page
  * itself, with a link to open it on its own and a way back. Escape closes it.
@@ -86,6 +116,17 @@ export const InboxSubject = Html.component({
 		// a direct conversation is named by who else is in it, never by its stored title
 		channels: { query: Channels, args: () => ({}) },
 		people: { query: People, args: () => ({}) },
+		// the message behind a direct conversation's notice: of the conversation itself, or a reply
+		// in one of its threads. No other notice reads it.
+		said: {
+			query: GetMessage,
+			args: ({ props, queries }) => {
+				const notice = noticeIn(queries.inbox, props.notice)
+				return notice !== undefined && saidDirectly(notice) && notice.message !== null
+					? { id: notice.message }
+					: undefined
+			},
+		},
 	},
 }).make({
 	init: () => ({}),
@@ -105,7 +146,7 @@ export const InboxSubject = Html.component({
 	subscriptions: () => [pageKeys([{ key: "Escape", message: InboxSubjectMessage.PressedClose() }])],
 	view: (h) => {
 		const inbox = Option.getOrUndefined(AsyncResult.value(h.queries.inbox))
-		const found = inbox?.entries.find((entry) => String(entry.id) === h.props.notice)
+		const found = noticeIn(h.queries.inbox, h.props.notice)
 		const notice =
 			found?.subjectType === "channel"
 				? {
@@ -135,13 +176,16 @@ export const InboxSubject = Html.component({
 									: notice.subjectType === "project"
 										? projectHref(notice.subject)
 										: (notice.path ?? undefined)
-		// on its own page too, it opens at the message behind it
-		// (in a channel, with the message's thread beside it)
+		// on its own page too, it opens at the message behind it (in a channel, with the message's
+		// thread beside it; a direct conversation's opens the conversation: channelNoticeHref)
 		const href =
 			page === undefined || notice === undefined
 				? undefined
-				: notice.subjectType === "channel" && notice.message !== null
-					? channelAtHref(notice.subject, notice.message)
+				: notice.subjectType === "channel"
+					? channelNoticeHref(
+							notice,
+							Option.getOrUndefined(AsyncResult.value(h.queries.said))?.message.parent ?? null,
+						)
 					: `${page}${atMessage(notice.message)}`
 		return h.div.attrs(sx(styles.panel)).children(
 			h.div.attrs(sx(styles.head)).children(
