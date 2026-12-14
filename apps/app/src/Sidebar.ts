@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { Schema } from "effect"
 import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
@@ -116,3 +117,90 @@ export const sidebarIcon = <M>(
 	name: Parameters<typeof FrameIcon>[1],
 	size?: number,
 ) => h.span.attrs(sx(sidebar.icon)).children(FrameIcon(h, name, size))
+
+const shelfStyles = stylex.create({
+	// the archived list's name is the button that folds it: a group's name, pressable
+	toggle: {
+		gap: 4,
+		width: "100%",
+		borderWidth: 0,
+		borderRadius: 6,
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		fontFamily: "inherit",
+		textAlign: "start",
+		cursor: "pointer",
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	chevron: { display: "flex", transitionProperty: "transform", transitionDuration: "120ms" },
+	folded: { transform: "rotate(-90deg)" },
+	name: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+})
+
+/** A sidebar's list of archived things at its foot: folded away, or open. */
+export const Shelf = Schema.Union([
+	Schema.TaggedStruct("Shut", {}),
+	Schema.TaggedStruct("Open", {}),
+])
+export type Shelf = typeof Shelf.Type
+export const SHUT: Shelf = { _tag: "Shut" }
+export const OPEN: Shelf = { _tag: "Open" }
+
+/** The shelf the other way: open once shut, shut once open. */
+export const toggledShelf = (shelf: Shelf): Shelf => (shelf._tag === "Shut" ? OPEN : SHUT)
+
+/**
+ * The archived list at a sidebar's foot, there only while something is archived: its name is the
+ * button that folds it, and while open each row opens the thing's page, which offers Restore.
+ */
+export const archivedShelf = <M, R = never>(
+	h: Html.H<M>,
+	given: {
+		readonly shelf: Shelf
+		/** what pressing its name sends: the shelf the other way */
+		readonly onToggle: M
+		readonly rows: ReadonlyArray<{
+			readonly id: string
+			readonly title: string
+			readonly href: string
+			readonly current: boolean
+			/** what stands where a row has its icon */
+			readonly mark: View.Input<M, R>
+		}>
+	},
+) => {
+	const open = given.shelf._tag === "Open"
+	return (
+		given.rows.length > 0 &&
+		h.section
+			.key("archived")
+			.attrs({ "aria-label": "Archived", ...sx(sidebar.group) })
+			.children(
+				h.h3.attrs(sx(sidebar.headingWords)).children(
+					h.button
+						.attrs({
+							type: "button",
+							"aria-expanded": open ? "true" : "false",
+							...sx(sidebar.groupName, shelfStyles.toggle),
+						})
+						.on("click", given.onToggle)
+						.children(
+							"Archived",
+							h.span
+								.attrs(sx(shelfStyles.chevron, !open && shelfStyles.folded))
+								.children(FrameIcon(h, "chevronDown", 14)),
+						),
+				),
+				open &&
+					given.rows.map((row) =>
+						h.a
+							.key(row.id)
+							.attrs({
+								href: row.href,
+								"aria-current": row.current ? "page" : undefined,
+								...sx(sidebar.link, row.current && sidebar.current),
+							})
+							.children(row.mark, h.span.attrs(sx(shelfStyles.name)).children(row.title)),
+					),
+			)
+	)
+}
