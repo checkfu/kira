@@ -1,4 +1,4 @@
-import { filedOn, todayIso } from "./Dates.ts"
+import { dayLabel, filedOn, todayIso } from "./Dates.ts"
 import type { Item, Property, Value } from "./ui/uicontext/components/domain/Record.ts"
 import { isMember } from "./Members.ts"
 import type { Issue, IssueChange, Person } from "./Issue.ts"
@@ -159,7 +159,16 @@ export const toItem =
 			due: dayToIso(issue.due),
 		},
 		cells: {
-			...(dueStanding(issue, on) === "overdue" ? { due: { tone: "danger" as const } } : {}),
+			// a row shows two dates side by side: each says on hover which one it is
+			...(issue.due === null
+				? {}
+				: {
+						due: {
+							note: `Due ${dayLabel(issue.due) ?? ""}`,
+							...(dueStanding(issue, on) === "overdue" ? { tone: "danger" as const } : {}),
+						},
+					}),
+			created: { note: `Filed ${dayLabel(dayFromIso(todayIso(new Date(issue.createdAt)))) ?? ""}` },
 			// a percent alone ("0%") doesn't say of what: its hint counts them
 			...(issue.subIssues === 0
 				? {}
