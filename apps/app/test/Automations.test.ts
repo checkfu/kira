@@ -368,8 +368,10 @@ describe("a new automation", () => {
 			yield* page.click(HtmlLocator.role("button", { name: "Weekly digest" }))
 			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Weekly digest")
 			yield* page.expect(Locator.text("Runs every Monday at 9:00", { exact: false })).toExist()
-			// picked, the choices go: the form is theirs now
-			yield* page.expect(HtmlLocator.role("group", { name: "Start from" })).toBeAbsent()
+			// picked, the choices stay, the one picked pressed
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Weekly digest" }))
+				.toHaveAttribute("aria-pressed", "true")
 			yield* page.type(
 				HtmlLocator.label("What its bot is asked"),
 				"Write this week's digest, short.",
@@ -428,17 +430,103 @@ describe("a new automation", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("offers the ready drafts only while the draft is untouched", async () => {
+	it("keeps the ready drafts, and asks before one goes over a changed draft", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		const replace = HtmlLocator.role("dialog", { name: "Start from Weekly digest?" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			// unchanged since it was picked: another goes in its place at once, renamed for it
+			yield* page.click(HtmlLocator.role("button", { name: "Daily summary" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Weekly digest" }))
+			yield* page.expect(replace).toBeAbsent()
+			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Weekly digest")
+			yield* page.expect(HtmlLocator.role("listitem", { name: "Step 1, Digest" })).toExist()
+			// changed since: what was written is only put over after a yes
+			yield* page.type(HtmlLocator.label("What its bot is asked"), "Mine.")
+			yield* page.click(HtmlLocator.role("button", { name: "Daily summary" }))
+			const asked = HtmlLocator.role("dialog", { name: "Start from Daily summary?" })
+			yield* page.expect(asked).toExist()
+			yield* page.click(Locator.inside(asked, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* page.expect(HtmlLocator.label("What its bot is asked")).toHaveValue("Mine.")
+			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Weekly digest")
+			yield* page.click(HtmlLocator.role("button", { name: "Daily summary" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Replace the draft" }))
+			yield* page.expect(HtmlLocator.label("Name")).toHaveValue("Daily summary")
+			yield* page.expect(HtmlLocator.role("listitem", { name: "Step 2, Post summary" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("asks before a ready draft goes over the blank one once it is written in", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* page.expect(HtmlLocator.role("group", { name: "Start from" })).toExist()
 			yield* page.type(HtmlLocator.label("What its bot is asked"), "Mine.")
-			// what they wrote is never put over by one picked
-			yield* page.expect(HtmlLocator.role("group", { name: "Start from" })).toBeAbsent()
-			yield* page.expect(HtmlLocator.label("What its bot is asked")).toHaveValue("Mine.")
+			yield* page.expect(HtmlLocator.role("group", { name: "Start from" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Weekly digest" }))
+			yield* page
+				.expect(HtmlLocator.role("dialog", { name: "Start from Weekly digest?" }))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says a schedule in words, its cron line behind a disclosure opened for one it can't name", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		const opened = Locator.and(Locator.tag("details"), Locator.attr("open"))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Daily summary" }))
+			// the plain schedule first, as its page says it
+			yield* page
+				.expect(
+					Locator.and(
+						HtmlLocator.role("option", { name: "Every day at 9:00" }),
+						Locator.attr("selected"),
+					),
+				)
+				.toExist()
+			yield* page.expect(Locator.text("Runs every day at 9:00", { exact: false })).toExist()
+			yield* page
+				.expect(Locator.inside(Locator.tag("details"), HtmlLocator.label("As a cron line")))
+				.toExist()
+			yield* page.expect(opened).toBeAbsent()
+			yield* page.type(HtmlLocator.label("As a cron line"), "30 7 * * 2")
+			yield* page.expect(Locator.text("Runs every Tuesday at 7:30", { exact: false })).toExist()
+			yield* page.expect(opened).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("reads what a step fills in when it runs in words under its field, keeping what is written", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Daily summary" }))
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("listitem", { name: "Step 2, Post summary" }),
+						Locator.text("Uses what step 1, Write summary, wrote."),
+					),
+				)
+				.toExist()
+			// the first fills in nothing, and says nothing
+			yield* page
+				.expect(
+					Locator.inside(
+						HtmlLocator.role("listitem", { name: "Step 1, Write summary" }),
+						Locator.text("Uses", { exact: false }),
+					),
+				)
+				.toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Issue from a webhook" }))
+			yield* page.expect(Locator.text("Uses what started it.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

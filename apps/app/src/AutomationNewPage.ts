@@ -27,6 +27,7 @@ import { STARTING_DRAFTS, startingDefinition } from "./AutomationStartingDrafts.
 import { AppRoute, automationsHref, botsYoursHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
+import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { readerTimeZone } from "./ui/uicontext/components/domain/Time.ts"
@@ -93,6 +94,9 @@ const NewAutomationMessage = UiSchema.TaggedEnum({
 	TypedDefinition: { text: Schema.String },
 	/** a starting draft, by its name, with the clock of the person who picked it */
 	PickedStartingDraft: { name: Schema.String, zone: Schema.String },
+	/** yes to the one picked over a draft that was changed: it goes in its place */
+	ConfirmedStartingDraft: {},
+	CanceledStartingDraft: {},
 	ClickedAsText: {},
 	ClickedAsForm: {},
 	ClickedSave: {},
@@ -123,6 +127,12 @@ export const AutomationNewPage = Html.component({
 		 */
 		draft: Schema.Union([Schema.TaggedStruct("Starter", {}), Building, Writing]),
 		asked: Asked,
+		/** the starting draft last picked, by its name: none until one is */
+		picked: Schema.NullOr(Schema.String),
+		/** whether the draft was changed since the page opened or a starting draft was picked */
+		edited: Schema.Boolean,
+		/** a starting draft picked over a changed draft, waiting for a yes before it replaces it */
+		replacing: Schema.NullOr(Schema.Struct({ name: Schema.String, zone: Schema.String })),
 		/**
 		 * Whether a save here has made one yet. WithoutItsDraft: made, but its draft didn't go with
 		 * it, as can happen while a deploy is under way, when a board from before takes the
@@ -145,6 +155,9 @@ export const AutomationNewPage = Html.component({
 		draft:
 			$.props.copy === undefined ? { _tag: "Starter" as const } : copied($.props.copy.definition),
 		asked: IDLE,
+		picked: null,
+		edited: false,
+		replacing: null,
 		made: { _tag: "NotYet" as const },
 	}),
 	update: ($, message) => {
@@ -177,6 +190,26 @@ export const AutomationNewPage = Html.component({
 				? $.evolve({ draft: other.draft, asked: IDLE })
 				: $.evolve({ asked: ended(other.refused) })
 		}
+		/** The starting draft by this name in the draft's place, named for it unless named otherwise. */
+		const started = (name: string, zone: string) => {
+			const picked = STARTING_DRAFTS.find((each) => each.name === name)
+			if (picked === undefined) {
+				return $.evolve({ replacing: null })
+			}
+			const shown = formOf(startingDefinition(picked, firstBot(), zone))
+			if (!("form" in shown)) {
+				throw new Error(shown.why)
+			}
+			const title = $.model.title.trim()
+			return $.evolve({
+				title: title === "" || title === $.model.picked ? picked.name : $.model.title,
+				draft: { _tag: "Building", form: shown.form },
+				picked: picked.name,
+				edited: false,
+				replacing: null,
+				asked: IDLE,
+			})
+		}
 		/** Saves the draft as the first version of one already made. */
 		const saveTo = (id: string, definition: Definition) =>
 			SaveAutomationDraft.make({ id, was: 0, definition }).pipe(
@@ -197,27 +230,25 @@ export const AutomationNewPage = Html.component({
 			EditedForm: ({ edit }) => {
 				const now = draft()
 				return now._tag === "Building"
-					? $.evolve({ draft: { _tag: "Building", form: edited(now.form, edit) }, asked: IDLE })
+					? $.evolve({
+							draft: { _tag: "Building", form: edited(now.form, edit) },
+							edited: true,
+							asked: IDLE,
+						})
 					: $.model
 			},
 			TypedDefinition: ({ text }) =>
-				$.model.draft._tag === "Writing" ? $.evolve({ draft: { _tag: "Writing", text } }) : $.model,
-			// only while the draft is the untouched starter, so nothing written is lost; a name typed stays
-			PickedStartingDraft: ({ name, zone }) => {
-				const picked = STARTING_DRAFTS.find((each) => each.name === name)
-				if ($.model.draft._tag !== "Starter" || picked === undefined) {
-					return $.model
-				}
-				const shown = formOf(startingDefinition(picked, firstBot(), zone))
-				if (!("form" in shown)) {
-					throw new Error(shown.why)
-				}
-				return $.evolve({
-					title: $.model.title.trim() === "" ? picked.name : $.model.title,
-					draft: { _tag: "Building", form: shown.form },
-					asked: IDLE,
-				})
-			},
+				$.model.draft._tag === "Writing"
+					? $.evolve({ draft: { _tag: "Writing", text }, edited: true })
+					: $.model,
+			// what was written since the last pick is only put over after a yes; a name typed stays
+			PickedStartingDraft: ({ name, zone }) =>
+				$.model.edited ? $.evolve({ replacing: { name, zone } }) : started(name, zone),
+			ConfirmedStartingDraft: () =>
+				$.model.replacing === null
+					? $.model
+					: started($.model.replacing.name, $.model.replacing.zone),
+			CanceledStartingDraft: () => $.evolve({ replacing: null }),
 			ClickedAsText: () => turn("Building"),
 			ClickedAsForm: () => turn("Writing"),
 			ClickedSave: () => {
@@ -310,13 +341,14 @@ export const AutomationNewPage = Html.component({
 					.attrs({ "aria-label": "Name", placeholder: UNTITLED, ...sx(styles.name) })
 					.value(model.title)
 					.on("input", ({ value }) => NewAutomationMessage.TypedTitle({ value })),
-				// offered only while the draft is the untouched starter: picking one never loses an edit
-				model.draft._tag === "Starter" &&
+				// offered all along, but not over a copy: one picked over a changed draft asks first
+				h.props.copy === undefined &&
 					h.div.attrs({ role: "group", "aria-label": "Start from", ...sx(styles.starts) }).children(
 						h.span.attrs(sx(styles.startsWords)).children("Start from:"),
 						STARTING_DRAFTS.map((each) =>
 							Button(h, { size: "sm" })
 								.key(each.name)
+								.attrs({ "aria-pressed": model.picked === each.name ? "true" : "false" })
 								.on(
 									"click",
 									NewAutomationMessage.PickedStartingDraft({
@@ -359,6 +391,15 @@ export const AutomationNewPage = Html.component({
 						),
 				// beside what was pressed. SEEN: above the builder, it was off a 390 screen and Save looked dead
 				failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
+				ConfirmDialog(h, {
+					key: "replace-draft",
+					open: model.replacing !== null,
+					title: `Start from ${model.replacing?.name ?? "a ready draft"}?`,
+					description: "What you changed in this draft is put over by it. A name you typed stays.",
+					confirmLabel: "Replace the draft",
+					onCancel: NewAutomationMessage.CanceledStartingDraft(),
+					onConfirm: NewAutomationMessage.ConfirmedStartingDraft(),
+				}),
 				h.div.attrs(sx(styles.actions)).children(
 					Button(h, { size: "sm" })
 						.attrs({ disabled: busy ? "" : undefined })
