@@ -1,4 +1,5 @@
 import { CodeEvent } from "@kira/board/CodeFeed"
+import { keptAs } from "../Drafts.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { ShowSidebarButton } from "../ui/uicontext/components/AppShell.ts"
 import { factLook } from "../HeaderFacts.ts"
@@ -653,6 +654,7 @@ export const BotChatPage = Html.component({
 						props: {
 							label: `Message ${name}`,
 							agentId: `bot-chat-composer:${h.props.id}`,
+							...keptAs(h.queries.me, `bot-chat:${h.props.id}`),
 							placeholder: starting
 								? `${name} is starting…`
 								: working
