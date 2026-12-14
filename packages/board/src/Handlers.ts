@@ -579,8 +579,7 @@ export const handlers = (
 		Refusals: ({ take }, { headers }) => read("Refusals", headers, () => board.refusals.list(take)),
 		BotSet: ({ id, choice, to }, { headers }) =>
 			change("BotSet", headers, (actor) => board.bots.set(id, choice, to, actor)),
-		Approvals: (_, { headers }) =>
-			read("Approvals", headers, (actor) => door.cards(board.approvals.open(actor.at))),
+		Approvals: (_, { headers }) => read("Approvals", headers, (actor) => door.inbox(actor)),
 		ApprovalsPast: ({ take }, { headers }) =>
 			read("ApprovalsPast", headers, (actor) => board.approvals.list(actor.at, take)),
 		ApprovalAnswer: ({ id, yes }, { headers }) =>

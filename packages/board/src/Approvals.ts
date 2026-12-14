@@ -250,7 +250,7 @@ export const makeApprovals = (sql: Sql, beat: () => void = () => {}) => {
 			return made
 		},
 
-		/** The questions waiting for an answer, oldest first: every member sees them. */
+		/** The questions waiting for an answer, oldest first. A reader's inbox is `Door.inbox`. */
 		open: (at: number): ReadonlyArray<Approval> => {
 			expire(at)
 			return rows(

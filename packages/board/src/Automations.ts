@@ -107,7 +107,7 @@ export const Step = Schema.Union([
 		seconds: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: WAIT_MOST })),
 		next: Next,
 	}),
-	/** A person's yes or no, asked of every member. */
+	/** A yes or no from the person the run acts as. */
 	Schema.Struct({ kind: Schema.Literal("approve"), message: Text, yes: Next, no: Next }),
 	/** Another automation, run as a step. */
 	Schema.Struct({ kind: Schema.Literal("sub"), automation: Id, next: Next }),
@@ -2777,8 +2777,8 @@ export const makeAutomations = (
 
 		/**
 		 * A run waits at a step for a person's yes, showing what Checkfu will send. The question is
-		 * asked once for each step and visit, of every member, under the automation's bot and for the
-		 * run's person. The yes is for that exact input: the approval holds its digest, and an input
+		 * asked once for each step and visit, of the run's person alone (only their inbox shows it),
+		 * under the automation's bot. The yes is for that exact input: the approval holds its digest, and an input
 		 * that changed withdraws the question and asks a new one. Answers what became of it: approved,
 		 * declined (a no), expired (no answer in time, which fails the run), or undefined while it
 		 * waits or once its answer went to Checkfu.

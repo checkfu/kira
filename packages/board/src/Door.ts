@@ -475,6 +475,22 @@ export const makeDoor = (board: Board, hosted = false) => {
 				return asked === null ? approval : { ...approval, asked }
 			}),
 
+		/**
+		 * The questions waiting, as a reader's inbox holds them, as cards. A run's step that waits
+		 * for a yes is only for the person the run acts as, who alone answers it (`answer`), and
+		 * an agent acting for them; every other question is every member's.
+		 */
+		inbox: (actor: Actor): ReadonlyArray<Approval> =>
+			door.cards(
+				board.approvals
+					.open(actor.at)
+					.filter(
+						(approval) =>
+							approval.command !== STEP_HELD ||
+							emailOf(approval.for) === emailOf(actor.for ?? actor.by),
+					),
+			),
+
 		/** Who asked for a coding session in a message, as its page says it; null if nobody did. */
 		asked: askedIn,
 
