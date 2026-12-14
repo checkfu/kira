@@ -41,7 +41,7 @@ const archived = () =>
 		board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k1")
 		board.issues.edit("issue_a", "archived", false, true, person(BEA, 3), "k2")
 	})
-const forGood = HtmlLocator.role("button", { name: "delete it for good" })
+const forGood = HtmlLocator.role("button", { name: "Delete for good" })
 
 describe("an archived issue", () => {
 	it("says it is archived; a live one does not", async () => {
@@ -76,7 +76,12 @@ describe("an archived issue", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheIssue, {})
 			yield* page.click(forGood)
-			yield* page.click(HtmlLocator.role("button", { name: "Delete for good" }))
+			// the question's own button, as the banner's says the same
+			yield* page.click(
+				HtmlLocator.role("button", { name: "Delete for good" }).pipe(
+					Locator.inside(HtmlLocator.role("dialog")),
+				),
+			)
 			assert.isUndefined(board.issues.get("issue_a"))
 			yield* page.expect(Locator.text("Deleted for good")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)

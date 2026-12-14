@@ -6,7 +6,19 @@ import { AsyncResult } from "effect/reactivity"
 import { Cells } from "@kira/board/DataTables"
 import type { CellValue, DataTable, TableField } from "@kira/board/DataTables"
 import type { Change } from "@kira/board/Values"
-import { People, peopleOf, readFailed, refusedAs, RowOf, undoChange, undoToast } from "./Kira.ts"
+import { ArchivedBanner } from "./ArchivedBanner.ts"
+import {
+	ArchiveRow,
+	People,
+	peopleOf,
+	readFailed,
+	refusedAs,
+	RowOf,
+	settledAs,
+	undoChange,
+	undoToast,
+} from "./Kira.ts"
+import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { record } from "./RecordPage.ts"
 import { docsHref, tableHref } from "./routes.ts"
@@ -15,7 +27,6 @@ import { text } from "./text.stylex.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
-import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -46,6 +57,10 @@ const readCells = Schema.decodeOption(Schema.fromJsonString(Cells))
 const RowPageMessage = UiSchema.TaggedEnum({
 	PressedLine: { line: Schema.String, action: Schema.String },
 	UndoSettled: { reason: Schema.NullOr(Schema.String) },
+	/** Restore, in the archived row's banner */
+	ClickedRestore: { table: Schema.String, id: Schema.String },
+	/** the restore was refused, with why: a toast says so */
+	RestoreSettled: { reason: Schema.NullOr(Schema.String) },
 })
 
 /** A cell as words: a member by name, a link by what it names, nothing as nothing. */
@@ -156,12 +171,28 @@ export const RowPage = Html.component({
 						)
 					: $.model,
 			UndoSettled: ({ reason }) => $.send(ToastProvider, showToast(undoToast(reason))),
+			ClickedRestore: ({ table, id }) =>
+				$.run(
+					ArchiveRow.make({ table, id, archived: false }).pipe(
+						settledAs((reason) => RowPageMessage.RestoreSettled({ reason })),
+					),
+				),
+			RestoreSettled: ({ reason }) =>
+				reason === null
+					? $.model
+					: $.send(
+							ToastProvider,
+							showToast({ id: "row:restore", title: reason, variant: "danger" }),
+						),
 		}),
 	head: ({ queries }) => [
 		Head.title(Option.getOrUndefined(AsyncResult.value(queries.row))?.table.title ?? "Row"),
 	],
 	view: (h) => {
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.row))
+		if (read === undefined && refusedAs(h.queries.row, "NotFound")) {
+			return NoSuchPage(h, { key: "no-such-row", props: { what: "row" } })
+		}
 		if (read === undefined) {
 			return Page(
 				h,
@@ -169,13 +200,9 @@ export const RowPage = Html.component({
 				PageColumn(
 					h,
 					{ width: "reading" },
-					readFailed(h.queries.row) && !refusedAs(h.queries.row, "NotFound")
+					readFailed(h.queries.row)
 						? NotLoaded(h, { key: "not-loaded", props: { what: "this row", page: true } })
-						: h.p
-								.attrs(sx(record.muted))
-								.children(
-									refusedAs(h.queries.row, "NotFound") ? "There's no such row." : "Loading…",
-								),
+						: h.p.attrs(sx(record.muted)).children("Loading…"),
 				),
 			)
 		}
@@ -201,9 +228,9 @@ export const RowPage = Html.component({
 				{ width: "reading", style: styles.body },
 				h.h1.attrs(sx(styles.title)).children(title),
 				row.archived &&
-					InlineNotice(h, {
-						tone: "neutral",
-						text: "This row is archived. Its thread can be read, not added to.",
+					ArchivedBanner(h, {
+						what: "row",
+						restore: { pressed: RowPageMessage.ClickedRestore({ table: table.id, id: row.id }) },
 					}),
 				h.dl.attrs({ "aria-label": "Cells", ...sx(styles.fields) }).children(
 					live

@@ -1,4 +1,5 @@
 import type { Doc } from "@kira/board/Docs"
+import { NoSuchPage } from "./NoSuchPage.ts"
 import { Command, Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Effect, Option, Schema, Stream } from "effect"
@@ -83,6 +84,9 @@ export const DocPage = Html.component({
 	view: (h) => {
 		const props = h.props
 		const doc = docOf(h.queries.detail)
+		if (doc === undefined && refusedAs(h.queries.detail, "NotFound")) {
+			return NoSuchPage(h, { key: "no-such-doc", props: { what: "doc" } })
+		}
 		// a design file has its own page: a notice about one, opened here, leads to it
 		if (doc?.kind === "design") {
 			return Page(
@@ -151,13 +155,9 @@ export const DocPage = Html.component({
 			PageColumn(
 				h,
 				{ width: "reading" },
-				readFailed(h.queries.detail) && !refusedAs(h.queries.detail, "NotFound")
+				readFailed(h.queries.detail)
 					? NotLoaded(h, { key: "not-loaded", props: { what: "this doc", page: true } })
-					: h.p
-							.attrs(sx(record.muted))
-							.children(
-								refusedAs(h.queries.detail, "NotFound") ? "There's no such doc." : "Loading…",
-							),
+					: h.p.attrs(sx(record.muted)).children("Loading…"),
 			),
 		)
 	},

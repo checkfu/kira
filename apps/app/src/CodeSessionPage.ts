@@ -1,5 +1,6 @@
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { keptAs } from "./Drafts.ts"
+import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import { factLook } from "./HeaderFacts.ts"
 import { HOSTED_SLOTS, isLive, standingIn, startFailedWords } from "@kira/board/CodeSessions"
 import { cloneRoot } from "@kira/board/Projects"
@@ -989,6 +990,8 @@ export const CodeSessionPage = Html.component({
 								},
 								slots: {
 									content: h.div.attrs(sx(styles.transcript)).children(
+										// said as every archived record's page says it; a session is not restored
+										card?.archived === true && ArchivedBanner(h, { what: "session" }),
 										turns.length === 0 &&
 											prompt !== "" &&
 											h.article
@@ -1256,7 +1259,7 @@ export const CodeSessionPage = Html.component({
 										: false,
 								disabledReason:
 									card?.archived === true
-										? "This session is archived."
+										? archivedWords("session")
 										: card !== undefined && card.owner !== me?.email
 											? `Only ${person} can message this session.`
 											: asking

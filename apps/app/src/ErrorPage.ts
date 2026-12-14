@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
+import { NoSuchPage } from "./NoSuchPage.ts"
 import type { ErrorState } from "@kira/board/Errors"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -148,6 +149,9 @@ export const ErrorPage = Html.component({
 	],
 	view: (h, model) => {
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.error))
+		if (read === undefined && refusedAs(h.queries.error, "NotFound")) {
+			return NoSuchPage(h, { key: "no-such-error", props: { what: "error" } })
+		}
 		if (read === undefined) {
 			return Page(
 				h,
@@ -155,13 +159,9 @@ export const ErrorPage = Html.component({
 				PageColumn(
 					h,
 					{ width: "reading" },
-					readFailed(h.queries.error) && !refusedAs(h.queries.error, "NotFound")
+					readFailed(h.queries.error)
 						? NotLoaded(h, { key: "not-loaded", props: { what: "this error", page: true } })
-						: h.p
-								.attrs(sx(record.muted))
-								.children(
-									refusedAs(h.queries.error, "NotFound") ? "There's no such error." : "Loading…",
-								),
+						: h.p.attrs(sx(record.muted)).children("Loading…"),
 				),
 			)
 		}

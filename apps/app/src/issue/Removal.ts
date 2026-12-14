@@ -3,17 +3,20 @@ import { Schema } from "effect"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { PurgeIssue, settledAs } from "../Kira.ts"
+import { ArchivedBanner } from "../ArchivedBanner.ts"
 import { record } from "../RecordPage.ts"
 import { AppRoute } from "../routes.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
-import { sx } from "../ui/uicontext/components/Sx.ts"
+import { Button } from "../ui/uicontext/components/Button.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
 
-// An archived issue says so, and can be deleted for good: asked about first, then erased, and
-// the reader is taken back to the list. The part runs it all; a live issue draws nothing.
+// An archived issue says so, as every archived record's page does, with Restore, and can be deleted
+// for good: asked about first, then erased, and the reader is taken back to the list. The part runs
+// it all but Restore, which the issue's page does; a live issue draws nothing.
 
 const RemovalMessage = UiSchema.TaggedEnum({
+	ClickedRestore: {},
 	ClickedPurge: {},
 	Canceled: {},
 	Confirmed: {},
@@ -21,19 +24,11 @@ const RemovalMessage = UiSchema.TaggedEnum({
 	Left: {},
 })
 
-const styles = stylex.create({
-	// its parts sit in the page's own column
-	root: { display: "contents" },
-	purge: {
-		padding: 0,
-		borderWidth: 0,
-		backgroundColor: "transparent",
-		color: color.danger,
-		font: "inherit",
-		textDecoration: { default: "none", ":hover": "underline" },
-		cursor: "pointer",
-	},
-})
+// its parts sit in the page's own column
+const styles = stylex.create({ root: { display: "contents" } })
+
+/** What the part asks of the issue's page: Restore was pressed in the banner. */
+const RemovalEvents = UiSchema.TaggedEnum({ RequestedRestore: {} })
 
 export const IssueRemoval = Html.component({
 	name: "IssueRemoval",
@@ -50,10 +45,12 @@ export const IssueRemoval = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: RemovalMessage,
+	events: RemovalEvents,
 }).make({
 	init: () => ({ asking: false, error: null }),
 	update: ($, message) =>
 		RemovalMessage.match(message, {
+			ClickedRestore: () => $.emit(RemovalEvents.RequestedRestore()),
 			ClickedPurge: () => $.evolve({ asking: true, error: null }),
 			Canceled: () => $.evolve({ asking: false }),
 			Confirmed: () =>
@@ -75,14 +72,13 @@ export const IssueRemoval = Html.component({
 	view: (h, model) =>
 		h.div.attrs(sx(styles.root)).children(
 			h.props.archived &&
-				h.p.attrs({ role: "status", ...sx(record.archived) }).children(
-					"This issue is archived. Restore it to change it, or ",
-					h.button
-						.attrs({ type: "button", ...sx(styles.purge) })
+				ArchivedBanner(h, {
+					what: "issue",
+					restore: { pressed: RemovalMessage.ClickedRestore() },
+					more: Button(h, { size: "sm", emphasis: "ghost", tone: "danger" })
 						.on("click", RemovalMessage.ClickedPurge())
-						.children("delete it for good"),
-					".",
-				),
+						.children("Delete for good"),
+				}),
 			ConfirmDialog(h, {
 				key: "purge",
 				open: model.asking,

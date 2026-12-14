@@ -1,3 +1,5 @@
+import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
+import { NoSuchPage } from "./NoSuchPage.ts"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -333,7 +335,7 @@ const MORE = { archive: { _tag: "Item" as const, value: "archive", label: "Archi
 const TABLE_READ_ONLY = "This table is archived. Restore it to change it."
 
 /** Said on an archived table's page, beside Restore. */
-export const TABLE_ARCHIVED = "This table is archived. "
+export const TABLE_ARCHIVED = archivedWords("table")
 
 const styles = stylex.create({
 	// the gutter a record's page has (RecordPage.ts): the grid takes the page's full width inside it
@@ -873,6 +875,9 @@ export const TablePage = Html.component({
 	],
 	view: (h, model) => {
 		const table = Option.getOrUndefined(AsyncResult.value(h.queries.table))
+		if (table === undefined && refusedAs(h.queries.table, "NotFound")) {
+			return NoSuchPage(h, { key: "no-such-table", props: { what: "table" } })
+		}
 		if (table === undefined) {
 			return Page(
 				h,
@@ -880,13 +885,9 @@ export const TablePage = Html.component({
 				h.div
 					.attrs(sx(styles.body))
 					.children(
-						readFailed(h.queries.table) && !refusedAs(h.queries.table, "NotFound")
+						readFailed(h.queries.table)
 							? NotLoaded(h, { key: "not-loaded", props: { what: "this table", page: true } })
-							: h.p
-									.attrs(sx(record.muted))
-									.children(
-										refusedAs(h.queries.table, "NotFound") ? "There's no such table." : "Loading…",
-									),
+							: h.p.attrs(sx(record.muted)).children("Loading…"),
 					),
 			)
 		}
@@ -993,14 +994,10 @@ export const TablePage = Html.component({
 						{ preventDefault: true },
 					),
 				table.archived &&
-					h.p
-						.attrs({ role: "status", ...sx(record.archived) })
-						.children(
-							TABLE_ARCHIVED,
-							Button(h, { size: "sm", emphasis: "ghost" })
-								.on("click", TablePageMessage.ClickedRestore())
-								.children("Restore"),
-						),
+					ArchivedBanner(h, {
+						what: "table",
+						restore: { pressed: TablePageMessage.ClickedRestore() },
+					}),
 				// while the field form is open a refusal is said in the form, which covers this line
 				model.error !== null &&
 					form._tag === "Shut" &&
