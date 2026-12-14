@@ -3,16 +3,13 @@ import type { Op } from "@kira/board/Body"
 import type { Board } from "@kira/board/Board"
 import { Effect } from "effect"
 import { TestClock } from "effect/testing"
-import { Case, Locator, TestHost } from "effect/ui/testing"
+import { Locator, TestHost } from "effect/ui/testing"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { assert, describe, it } from "vitest"
-import { DOC_REFUSED, DocBody, DocBodyMessage } from "../src/doc/Body.ts"
-import { drawn } from "../src/doc/Items.ts"
-import type { Held } from "../src/doc/Items.ts"
-import { DIRTY as UNSENT } from "../src/doc/Sync.ts"
+import { DOC_REFUSED, DocBodyMessage } from "../src/doc/Body.ts"
 import { EditDocBody } from "../src/Kira.ts"
-import type { Block } from "../src/ui/uicontext/components/Blocks.ts"
 import { withOutside } from "./outside.ts"
+import { heldOf, retyped, typing } from "./docCase.ts"
 import { BEA, world } from "./world.ts"
 
 // Undo in a doc goes down the same path to the board as typing: the editor's history puts blocks
@@ -20,81 +17,6 @@ import { BEA, world } from "./world.ts"
 // deleted by a stray Backspace and brought back with Cmd+Z showed on the page, "Not saved yet"
 // never went, and a reload showed the line gone: the board refused to add again an item it had
 // deleted, and the restored line was never written.
-
-const SITE = "https://kira.test"
-
-const heldOf = (board: Board): Held => {
-	const read = board.docs.editBody("d", 0, [], person(BEA, 5), "held")
-	return { seq: read.seq, items: read.items }
-}
-
-const retyped = (block: Block, words: string): Block => ({ ...block, content: [{ text: words }] })
-
-const typing = (
-	board: Board,
-	held: Held,
-	index: number,
-	words: string,
-	added: ReadonlyArray<Block> = [],
-	/** what else the reader did to the blocks: one taken out, one made another kind */
-	shaped: (blocks: ReadonlyArray<Block>) => ReadonlyArray<Block> = (blocks) => blocks,
-) => {
-	const doc = board.docs.get("d")
-	const page = drawn(held.items)
-	return Case.make(DocBody, {
-		typed: {
-			props: {
-				id: "d",
-				title: "Plan",
-				text: doc?.text ?? "",
-				body: doc?.body ?? "",
-				archived: false,
-				restorable: false,
-				by: "Bea",
-				project: null,
-				projectHref: null,
-				projectId: null,
-				top: true,
-				under: null,
-				home: null,
-				site: SITE,
-			},
-			model: {
-				blocks: shaped([
-					...page.blocks.map((block, at) => (at === index ? retyped(block, words) : block)),
-					...added,
-				]),
-				mentionQuery: "",
-				leave: "alone" as const,
-				held,
-				owners: page.owners,
-				agreed: Object.fromEntries(held.items.map((item) => [item.id, item.content])),
-				known: [doc?.body ?? ""],
-				asked: 0,
-				met: false,
-				sync: UNSENT,
-				said: { _tag: "Quiet" as const },
-				tick: 1,
-				wait: 1500,
-				stopped: false,
-				leaving: null,
-				error: null,
-				title: null,
-				titleSent: null,
-				spot: null,
-				comment: null,
-				clash: {},
-				letGo: null,
-				commentAsks: 0,
-				stored: [],
-				card: null,
-				here: [],
-				carets: [],
-				archiving: { _tag: "AsRead" as const },
-			},
-		},
-	}).typed
-}
 
 const seeded = () =>
 	world((board) => {
