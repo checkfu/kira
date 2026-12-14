@@ -160,6 +160,18 @@ export const issueRoute = (prefix: string, issue: Pick<Issue, "number" | "title"
 export const issueHref = (prefix: string, issue: Pick<Issue, "number" | "title">) =>
 	AppRoute.print(issueRoute(prefix, issue))
 
+/**
+ * A git branch for an issue: its key, then its title, by the same rule as its address, in plain
+ * a–z and digits only. An accent goes and its letter stays; any other letter or emoji is a break.
+ */
+export const issueBranchName = (prefix: string, issue: Pick<Issue, "number" | "title">) =>
+	slugOf(
+		`${issueKey(prefix, issue)} ${issue.title}`
+			.normalize("NFKD")
+			.replaceAll(/\p{M}+/gu, "")
+			.replaceAll(/\P{ASCII}+/gu, " "),
+	)
+
 export { numberOfKey } from "./Issue.ts"
 
 export const projectHref = (id: string) => AppRoute.print(AppRoute.Project({ params: { id } }))

@@ -3,12 +3,14 @@ import { Locator } from "effect/ui/testing"
 import { Effect } from "effect"
 import { assert, describe, it } from "vitest"
 import type { PullRequest } from "@kira/board/PullRequests"
+import { CopySettled, CopyText } from "../src/Clipboard.ts"
 import { IssuePage } from "../src/IssuePage.ts"
 import { dueStanding } from "../src/Issue.ts"
 import { editIssue, ON_ITS_PAGE } from "../src/kira/Edits.ts"
 import { EditIssue } from "../src/kira/Issues.ts"
 import { EnterAddsChoice } from "../src/ui/uicontext/components/ChoicePicker.ts"
 import { DatePicker, DatePickerEvents } from "../src/ui/uicontext/components/DatePicker.ts"
+import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 
 // The issue page under its description: nothing on the issue is one row of small controls,
 // and a part gets its heading only once it holds something.
@@ -110,6 +112,18 @@ describe("the issue page, under the description", () => {
 				.toHaveCount(1)
 				.expect(Locator.text("merged, checks passing"))
 				.toHaveCount(1)
+		})
+	})
+
+	it("copies a git branch name made from the issue's key and title, and says so", () => {
+		const title = "Copied the branch name for KIR-9"
+		scene({ ...detail, issue: { ...issue, title: "Fix the login page!" } }, (s) => {
+			s.expect(HtmlLocator.role("button", { name: "Copy git branch name" }))
+				.toHaveCount(1)
+				.click(HtmlLocator.role("button", { name: "Copy git branch name" }))
+				.expectExact(CopyText.make({ text: "kir-9-fix-the-login-page", title }))
+				.resolve(CopyText, CopySettled.make({ title, copied: true }))
+				.sent(ToastProvider, showToast({ id: `copy:${title}`, title, variant: "success" }))
 		})
 	})
 })
