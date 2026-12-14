@@ -37,6 +37,8 @@ import type { Writing } from "./NewIssue.ts"
 import {
 	afterFiled,
 	fileable,
+	savingOf,
+	writingAgain,
 	LabelAnswer,
 	labelAnswered,
 	makeLabel,
@@ -508,8 +510,7 @@ const IssuesPageShown = Html.component({
 				if (d === undefined) {
 					return $.model
 				}
-				const { picker: _, error: __, ...form } = d
-				return $.evolve({ draft: { ...form, _tag: "Saving" } }).run(fileIssue(d))
+				return $.evolve({ draft: savingOf(d) }).run(fileIssue(d))
 			},
 			CreatedIssue: ({ id, number, title, labels }) => {
 				const key = issueKey(prefixShown($.queries.me), { number })
@@ -543,10 +544,7 @@ const IssuesPageShown = Html.component({
 						),
 			FailedCreateIssue: ({ reason }) =>
 				$.evolve({
-					draft: (d) =>
-						d._tag === "Saving"
-							? { ...d, _tag: "Writing", picker: closedPicker, error: reason }
-							: d,
+					draft: (d) => (d._tag === "Saving" ? writingAgain(d, reason) : d),
 				}),
 			RequestedAction: ({ action, items }) =>
 				action === "actions" ? $.evolve({ palette: openPalette(items) }) : $.model,

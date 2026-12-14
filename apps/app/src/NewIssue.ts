@@ -20,8 +20,11 @@ import type { LabelToMake, PickerKey } from "./IssuePickers.ts"
 import {
 	closedPicker,
 	IssuePickers,
-	labelKept,
 	labelPick,
+	labelSent,
+	labelSettled,
+	NewLabel,
+	noNewLabel,
 	PickerState,
 	pickedChange,
 } from "./IssuePickers.ts"
@@ -44,12 +47,15 @@ export const DraftSchema = Schema.Union([
 	Schema.TaggedStruct("Writing", {
 		...Form,
 		picker: PickerState,
+		/** a label typed into its labels menu, on its way to the board; none in a draft from before */
+		making: NewLabel.pipe(Schema.withDecodingDefaultKey(Effect.succeed(noNewLabel))),
 		error: Schema.NullOr(Schema.String),
 	}),
 	Schema.TaggedStruct("Saving", Form),
 ])
 export type Draft = typeof DraftSchema.Type
 export type Writing = Extract<Draft, { readonly _tag: "Writing" }>
+export type Saving = Extract<Draft, { readonly _tag: "Saving" }>
 
 export const closedDraft: Draft = { _tag: "Closed" }
 
@@ -57,11 +63,31 @@ export const closedDraft: Draft = { _tag: "Closed" }
 export const MAY_BE_FILED =
 	"This may have been filed already. Look in the list before filing it again."
 
-/** The draft after Back, forward or a reload: one that was being filed is open again, saying it may be filed. */
+/** A draft being filed, open again to write in, saying why. */
+export const writingAgain = (draft: Saving, error: string): Writing => ({
+	...draft,
+	_tag: "Writing",
+	picker: closedPicker,
+	making: noNewLabel,
+	error,
+})
+
+/** What is filed from a draft: what it holds, without its open picker, label on its way or error. */
+export const savingOf = (draft: Writing): Saving => {
+	const { picker: _, making: __, error: ___, ...form } = draft
+	return { ...form, _tag: "Saving" }
+}
+
+/**
+ * The draft after Back, forward or a reload: one that was being filed is open again, saying it may
+ * be filed; a label that was on its way has no answer coming, so none is.
+ */
 export const draftAtRest = (draft: Draft): Draft =>
 	draft._tag === "Saving"
-		? { ...draft, _tag: "Writing", picker: closedPicker, error: MAY_BE_FILED }
-		: draft
+		? writingAgain(draft, MAY_BE_FILED)
+		: draft._tag === "Writing"
+			? { ...draft, making: noNewLabel }
+			: draft
 
 export const writing = (
 	status: Status = "backlog",
@@ -78,6 +104,7 @@ export const writing = (
 	labels: [],
 	more,
 	picker: closedPicker,
+	making: noNewLabel,
 	error: null,
 })
 
@@ -181,11 +208,17 @@ export interface DraftMessages<M> {
 
 /**
  * Whether the draft is filed now, by the button, by Enter in a field or by Cmd/Ctrl+Enter: a draft
- * with a title, and no picker open. Enter in an open picker's search is the picker's, though the
- * browser sends the form around it too (a field's Enter submits its form): it never files.
+ * with a title, no picker open and no label on its way. Enter in an open picker's search is the
+ * picker's, though the browser sends the form around it too (a field's Enter submits its form): it
+ * never files.
  */
 export const fileable = (draft: Draft): Writing | undefined =>
-	draft._tag === "Writing" && draft.title.trim() !== "" && draft.picker === null ? draft : undefined
+	draft._tag === "Writing" &&
+	draft.title.trim() !== "" &&
+	draft.picker === null &&
+	draft.making._tag === "NoNewLabel"
+		? draft
+		: undefined
 
 /** What a pick in the dialog's pickers leaves: the draft, and a new label to make for it first. */
 export type Picked =
@@ -196,9 +229,13 @@ export const pick = (draft: Writing, value: string, labels: ReadonlyArray<Label>
 	// the labels menu is an issue's page's: a label picked goes on, or comes off when it was there,
 	// a name typed is made; the list stays open for more
 	if (draft.picker?.key === "labels") {
-		const picked = labelPick(draft.labels, value, draft.picker, labels)
+		const picked = labelPick(draft.labels, value, draft.picker, labels, draft.making)
 		return picked._tag === "Make"
-			? { _tag: "Make", draft, label: picked.label }
+			? {
+					_tag: "Make",
+					draft: { ...draft, ...labelSent(draft.picker, picked.label) },
+					label: picked.label,
+				}
 			: {
 					_tag: "Drafted",
 					draft: picked._tag === "Toggled" ? { ...draft, labels: picked.to } : draft,
@@ -240,8 +277,8 @@ export const makeLabel = <M>(label: LabelToMake, done: (answer: LabelAnswer) => 
 	)
 
 /**
- * The draft once its new label is answered: kept, it is picked and the menu's search is let go
- * for the next; refused, the name stays in the search, with why.
+ * The draft once its new label is answered: kept, the board's label is picked in its place; refused,
+ * the name goes back in the search, with why.
  */
 export const labelAnswered = (draft: Draft, answer: LabelAnswer): Draft =>
 	draft._tag !== "Writing"
@@ -249,11 +286,11 @@ export const labelAnswered = (draft: Draft, answer: LabelAnswer): Draft =>
 		: answer._tag === "Kept"
 			? {
 					...draft,
+					...labelSettled(draft.picker, draft.making, true),
 					labels: draft.labels.includes(answer.id) ? draft.labels : [...draft.labels, answer.id],
-					picker: labelKept(draft.picker),
 					error: null,
 				}
-			: { ...draft, error: answer.reason }
+			: { ...draft, ...labelSettled(draft.picker, draft.making, false), error: answer.reason }
 
 const styles = stylex.create({
 	body: {
@@ -372,7 +409,11 @@ export const NewIssueDialog = <M>(
 						priority: form.priority,
 						assignee: form.assignee,
 						project: form.project,
-						labelling: { held: form.labels, labels },
+						labelling: {
+							held: form.labels,
+							labels,
+							making: form._tag === "Writing" ? form.making : noNewLabel,
+						},
 						people,
 						projects,
 						state: form._tag === "Writing" ? form.picker : closedPicker,
@@ -397,7 +438,12 @@ export const NewIssueDialog = <M>(
 				),
 				Button(h, { tone: "primary", type: "submit" })
 					.attrs({ "aria-keyshortcuts": FILE_KEYS() })
-					.disabled(saving || form.title.trim() === "")
+					// a label on its way is waited for: the issue is filed with it
+					.disabled(
+						saving ||
+							form.title.trim() === "" ||
+							(form._tag === "Writing" && form.making._tag === "LabelOnItsWay"),
+					)
 					.children(saving ? "Creating…" : "Create issue", !saving && fileKey(h)),
 			),
 			form._tag === "Writing" &&

@@ -13,7 +13,7 @@ import { REFUSALS } from "@kira/board/Refused"
 import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -35,8 +35,11 @@ import { Day, dueStanding, issueKey } from "./Issue.ts"
 import {
 	closedPicker,
 	IssuePickers,
-	labelKept,
 	labelPick,
+	labelSent,
+	labelSettled,
+	NewLabel,
+	noNewLabel,
 	openPicker,
 	PickerKey,
 	PickerState,
@@ -105,6 +108,9 @@ const leaveIssue = BackOr.make({ href: AppRoute.print(AppRoute.Issues()) })
  * menu's search until its answer says it was kept, so a refusal leaves it there to send again.
  */
 const OF_A_NEW_LABEL = "new-label"
+
+/** How long a new label's answer waits for the labels to be read again, at most. */
+const READ_BACK = "5 seconds"
 
 export const IssuePageMessage = UiSchema.TaggedEnum({
 	/** Escape, and where focus was: `escapeDoes` says whether it goes back, lets go of the focus, or waits */
@@ -268,8 +274,12 @@ export const IssuePage = Html.component({
 		error: Schema.NullOr(Schema.String),
 		/** how many times Enter in the title has sent the reader on to the description */
 		starts: Schema.Int,
+		/** a label typed into the labels menu, on its way to the board; none in a page from before */
+		making: NewLabel.pipe(Schema.withDecodingDefaultKey(Effect.succeed(noNewLabel))),
 	}),
 	message: IssuePageMessage,
+	// a label that was on its way has no answer coming to a page brought back from history
+	restore: (model) => ({ ...model, making: noNewLabel }),
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		// The page is named by the issue's number, archived or not.
@@ -301,6 +311,7 @@ export const IssuePage = Html.component({
 			typing: {},
 			error: null,
 			starts: 0,
+			making: noNewLabel,
 		}),
 		// the issue's field keys, as in the list, not while a picker is open; and Escape on the page
 		// itself (nothing focused), which `escapeDoes` reads with whether a picker is open
@@ -481,14 +492,19 @@ export const IssuePage = Html.component({
 							value,
 							$.model.picker,
 							AsyncResult.isSuccess($.queries.labels) ? $.queries.labels.value : [],
+							$.model.making,
 						)
+						// a name typed is on its way at once; its answer waits for the labels to be read
+						// again, so the board's label takes its place in one step
 						return pick._tag === "Nothing"
 							? $.model
-							: $.evolve({ error: null }).run(
-									pick._tag === "Make"
-										? setIssueLabels(OF_A_NEW_LABEL, shown, shown.labels, pick.label)
-										: setIssueLabels(ON_ITS_PAGE, shown, pick.to),
-								)
+							: pick._tag === "Make"
+								? $.evolve({ error: null, ...labelSent($.model.picker, pick.label) }).run(
+										setIssueLabels(OF_A_NEW_LABEL, shown, shown.labels, pick.label).pipe(
+											Command.afterRefetch(READ_BACK),
+										),
+									)
+								: $.evolve({ error: null }).run(setIssueLabels(ON_ITS_PAGE, shown, pick.to))
 					}
 					const change = pickedChange($.model.picker?.key ?? null, value)
 					return change === undefined ? $.evolve({ picker: closedPicker }) : save(id, change)
@@ -510,10 +526,11 @@ export const IssuePage = Html.component({
 						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 					),
 				EditSettled: ({ request, reason }) => {
-					// a new label kept: the name typed for it is let go from the labels menu's search
+					// a new label answered: the board's label takes its place, or its name goes back in the
+					// labels menu's search to send again
 					const told =
-						request === OF_A_NEW_LABEL && reason === null
-							? $.evolve({ picker: labelKept })
+						request === OF_A_NEW_LABEL
+							? $.evolve(labelSettled($.model.picker, $.model.making, reason === null))
 							: $.evolve({})
 					return reason === null ? told : told.evolve({ error: reason })
 				},
@@ -683,6 +700,7 @@ const issueView = (
 	issue: DetailedIssue,
 	model: {
 		readonly picker: PickerState
+		readonly making: NewLabel
 		readonly error: string | null
 		readonly starts: number
 		readonly typing: Readonly<Record<string, { readonly title?: TitleTyped | undefined }>>
@@ -851,7 +869,7 @@ const issueView = (
 					standing: dueStanding(issue, today()),
 					picked: (day) => IssuePageMessage.PickedDue({ id: issue.id, day }),
 				},
-				labelling: { held: issue.labels, labels },
+				labelling: { held: issue.labels, labels, making: model.making },
 				related: {
 					parent: links.parent === null ? null : choiceOf(prefix, links.parent),
 					original: links.original === null ? null : choiceOf(prefix, links.original),
