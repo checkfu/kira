@@ -318,8 +318,9 @@ export const BotsSidebar = Html.component({
 					h.a
 						.attrs({
 							href: hostedBotHref(bot.id),
+							// an icon alone: its hover words are its name, as the app's other icon buttons do
 							"aria-label": `New chat with ${title}`,
-							title: "New chat",
+							title: `New chat with ${title}`,
 							...sx(styles.plus),
 						})
 						.children(FrameIcon(h, "plus", 15)),
