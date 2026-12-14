@@ -13,7 +13,7 @@ import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { assert, describe, it } from "vitest"
 import { BotHome, chatState } from "../src/bots/Bot.ts"
-import { HOST_UNREACHABLE_BOTS } from "../src/bots/parts.ts"
+import { CHOICE_HINTS, HOST_UNREACHABLE_BOTS } from "../src/bots/parts.ts"
 import { HoldForNewChat } from "../src/bots/Chat.ts"
 import { NowProvider } from "../src/Now.ts"
 import { AppRoute } from "../src/routes.ts"
@@ -87,8 +87,13 @@ describe("one of your bots", () => {
 			const page = yield* HtmlPlay.make(TheBot, {})
 			const run = HtmlLocator.role("button", { name: "Run now: What is due?" })
 			yield* page.expect(Locator.text("Ready")).toExist()
+			// SEEN: a switch's row said what it does only while it was off the usual. Each says it
+			// steadily, as a row in Settings does
+			for (const says of [CHOICE_HINTS.pausedHere, CHOICE_HINTS.mayWrite, CHOICE_HINTS.trusted]) {
+				yield* page.expect(Locator.text(says)).toExist()
+			}
 			yield* page.click(HtmlLocator.role("switch", { name: "Pause" }))
-			yield* page.expect(Locator.text("Max is paused: it answers no chat")).toExist()
+			yield* page.expect(Locator.text(CHOICE_HINTS.pausedHere)).toExist()
 			assert.strictEqual(board.bots.get(MAX)?.paused, true)
 			// SEEN: the page went on saying Ready, inviting a message and offering Run now. Paused,
 			// its header says so, and its task says it waits and is not run by hand
@@ -97,11 +102,11 @@ describe("one of your bots", () => {
 			yield* page.expect(Locator.text("waits while Max is paused", { exact: false })).toExist()
 			yield* page.expect(run).toBeDisabled()
 			yield* page.click(HtmlLocator.role("switch", { name: "Pause" }))
-			yield* page.expect(Locator.text("Max is paused: it answers no chat")).toBeAbsent()
+			yield* page.expect(Locator.text(CHOICE_HINTS.pausedHere)).toExist()
 			assert.strictEqual(board.bots.get(MAX)?.paused, false)
 			yield* page.expect(Locator.text("Ready")).toExist()
 			yield* page.click(HtmlLocator.role("switch", { name: "Let it change things" }))
-			yield* page.expect(Locator.text("Max may only read")).toExist()
+			yield* page.expect(Locator.text(CHOICE_HINTS.mayWrite)).toExist()
 			assert.strictEqual(board.bots.get(MAX)?.mayWrite, false)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

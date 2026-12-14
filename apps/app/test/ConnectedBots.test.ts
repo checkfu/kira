@@ -2,8 +2,10 @@ import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { person } from "@kira/board/Values"
 import { describe, it } from "vitest"
+import { CHOICE_HINTS } from "../src/bots/parts.ts"
 import { ConnectedBots } from "../src/ConnectedBots.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -38,6 +40,26 @@ const TheBots = Html.component({
 })
 
 describe("connected bots", () => {
+	// SEEN: a connected app's switches sat beside their names, saying nothing of what each does.
+	// Each is a row as Settings has, with a steady line of what it does
+	it("says under each switch what it does, the coding one for its own person", async () => {
+		const { layer } = world((board) => {
+			board.bots.connect(CLAUDE, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBots, {})
+			for (const [name, says] of [
+				["Pause", CHOICE_HINTS.pausedConnected],
+				["Let it change things", CHOICE_HINTS.mayWrite],
+				["Trust", CHOICE_HINTS.trusted],
+				["Start coding sessions without asking", CHOICE_HINTS.mayStartCode],
+			] as const) {
+				yield* page.expect(HtmlLocator.role("switch", { name })).toExist()
+				yield* page.expect(Locator.text(says)).toExist()
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("lists the apps a person connected, and not a bot they made here", async () => {
 		const { layer } = world((board) => {
 			board.bots.connect(CLAUDE, "Claude", person(BEA, 2))

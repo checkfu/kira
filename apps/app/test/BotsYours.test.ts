@@ -45,6 +45,8 @@ const MAX = `agent_${"d".repeat(32)}`
 
 /** What the agents' host can run, where the workspace has one. */
 const MODELS = ["anthropic/model-1"]
+/** What a chat costs, said where a bot is made. */
+const SPENDS = "Each chat spends model time on this workspace's key."
 const anyNewBot = HtmlLocator.role("button", { name: "New bot" })
 /** The header's New bot: the empty list has one too */
 const newBot = Locator.inside(Locator.tag("header"), anyNewBot)
@@ -99,6 +101,9 @@ describe("making a bot of your own", () => {
 				.expect(HtmlLocator.role("option", { name: "Claude Sonnet 5.5 (the usual)" }))
 				.toExist()
 			yield* page.expect(HtmlLocator.role("option", { name: "Claude Haiku 5.5" })).toExist()
+			// a picker names them: no line naming one, and a chat's spend still said
+			yield* page.expect(Locator.text("Runs on", { exact: false })).toBeAbsent()
+			yield* page.expect(Locator.text(SPENDS)).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -112,6 +117,10 @@ describe("making a bot of your own", () => {
 			yield* page.click(newBot)
 			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toExist()
 			yield* page.expect(HtmlLocator.label("Model")).toBeAbsent()
+			// SEEN: making a bot said nothing of what it runs on or what a chat costs. The one model
+			// is named, and a chat's spend said in the words an automation's run uses; no price
+			yield* page.expect(Locator.text("Runs on Claude Sonnet 5.5.")).toExist()
+			yield* page.expect(Locator.text(SPENDS)).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -171,7 +180,13 @@ describe("making a bot of your own", () => {
 	it("lists the bots you have a row each, and says so with a New bot when there are none", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
-			yield* page.expect(Locator.text("No bots yet")).toExist()
+			// SEEN: "No bots yet" beside a Runs as that offers a bot: a connected app is one, and the
+			// page says where those are
+			yield* page.expect(Locator.text("No bots that live in Kira yet")).toExist()
+			yield* page.expect(Locator.text("Connected apps can run automations too.")).toExist()
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "Connected apps" }))
+				.toHaveAttribute("href", "/bots/connected")
 			// the empty list's New bot opens the same dialog as the header's
 			yield* page.expect(anyNewBot).toHaveCount(2)
 			yield* page.click(Locator.and(anyNewBot, Locator.not(newBot)))
@@ -197,7 +212,7 @@ describe("making a bot of your own", () => {
 					Locator.inside(HtmlLocator.role("list", { name: "Your bots" }), HtmlLocator.role("link")),
 				)
 				.toHaveText(/Max\s*Being made… · Keep my issues tidy/u)
-			yield* page.expect(Locator.text("No bots yet")).toBeAbsent()
+			yield* page.expect(Locator.text("No bots that live in Kira yet")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOne.layer), Effect.runPromise)
 	})
 
