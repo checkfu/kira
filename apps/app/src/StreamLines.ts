@@ -81,7 +81,6 @@ const styles = stylex.create({
 	actor: { color: color.fg, fontWeight: 500 },
 	via: { color: color.muted },
 	actions: {
-		display: "flex",
 		gap: 2,
 		marginInlineStart: "auto",
 		alignSelf: "center",
@@ -93,9 +92,48 @@ const styles = stylex.create({
 				default: null,
 				"@media (hover: hover) and (pointer: fine)": 1,
 			},
-			// nothing to point with: always there
-			"@media (hover: none)": 1,
 		},
+		// nothing to point with: the same actions wait behind the line's "⋯"
+		display: { default: "flex", "@media (hover: none)": "none" },
+	},
+	// a touch screen's one button per line: it opens the line's actions as a sheet
+	more: {
+		display: { default: "none", "@media (hover: none)": "inline-flex" },
+		marginInlineStart: "auto",
+		alignSelf: "center",
+		flexShrink: 0,
+	},
+	// the browser's own popover, from the bottom edge: no state of ours says whether it is open
+	sheet: {
+		position: "fixed",
+		inset: "auto 0 0 0",
+		margin: 0,
+		width: "100%",
+		maxWidth: "none",
+		boxSizing: "border-box",
+		padding: 12,
+		paddingBlockEnd: "calc(12px + env(safe-area-inset-bottom))",
+		borderWidth: 0,
+		borderBlockStartWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderStartStartRadius: 12,
+		borderStartEndRadius: 12,
+		backgroundColor: color.panel,
+		color: color.fg,
+		"::backdrop": { backgroundColor: "rgba(0, 0, 0, 0.3)" },
+	},
+	sheetOpen: {
+		display: { default: null, ":popover-open": "flex" },
+		flexDirection: "column",
+		gap: 4,
+	},
+	sheetSaid: {
+		margin: 0,
+		paddingBlock: 6,
+		paddingInline: 8,
+		color: color.muted,
+		fontSize: text.base,
 	},
 })
 
@@ -117,6 +155,7 @@ export const streamLine = <M>(
 	const via = viaOf(actors, line.by)
 	// a bot's line names the person it acted for, who is not always the bot's own person
 	const who = nameOf(actors, via !== undefined && line.for !== undefined ? line.for : line.by)
+	const sheetId = h.id(`line-actions-${line.id}`)
 	return (options.element === "div" ? h.div : h.li)
 		.key(`line:${line.id}`)
 		.attrs(sx(styles.line, options.element === "div" && styles.close, stylex.defaultMarker()))
@@ -156,6 +195,33 @@ export const streamLine = <M>(
 								.attrs({ "aria-label": action.name, title: action.title })
 								.on("click", press(action.key))
 								.children(action.label),
+						),
+					),
+			// on a touch screen: one "⋯", and the same actions in a sheet, each named in full
+			press !== undefined &&
+				line.actions.length > 0 &&
+				Button(h, { size: "sm", emphasis: "ghost", style: styles.more })
+					.attrs({
+						"aria-label": `Actions for: ${line.said}`,
+						popovertarget: sheetId,
+					})
+					.children("⋯"),
+			press !== undefined &&
+				line.actions.length > 0 &&
+				h.div
+					.attrs({ id: sheetId, popover: "auto", ...sx(styles.sheet, styles.sheetOpen) })
+					.children(
+						h.p.attrs(sx(styles.sheetSaid)).children(`${who} ${line.said}`),
+						line.actions.map((action) =>
+							Button(h, { emphasis: "ghost" })
+								.key(action.key)
+								.attrs({
+									"aria-label": action.name,
+									popovertarget: sheetId,
+									popovertargetaction: "hide",
+								})
+								.on("click", press(action.key))
+								.children(action.title),
 						),
 					),
 		)

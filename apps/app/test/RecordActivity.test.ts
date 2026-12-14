@@ -70,6 +70,42 @@ describe("a record's activity", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	// SEEN at 390: every line carried "Undo" and "Go back here" as bare words, a wall of buttons
+	it("keeps a line's actions behind one button on a touch screen, each in a sheet it opens", async () => {
+		const { board, layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k1")
+			board.issues.edit("issue_a", "title", "Ship it", "Ship it soon", person(BEA, 3), "k2")
+		})
+		// the line's one button, and the sheet it names by id
+		const more = Locator.make("the line's actions button", (root) =>
+			Locator.elements(root).filter(
+				(node) =>
+					node.tag === "button" &&
+					/^Actions for: .*Ship it soon/u.test(node.attrs?.["aria-label"] ?? "") &&
+					Locator.elements(root).some(
+						(sheet) =>
+							sheet.attrs?.["popover"] === "auto" &&
+							sheet.attrs["id"] === node.attrs?.["popovertarget"],
+					),
+			),
+		)
+		// the sheet's own Undo: it shuts the sheet as it is pressed
+		const undo = Locator.make("the sheet's Undo", (root) =>
+			Locator.elements(root).filter(
+				(node) =>
+					node.tag === "button" &&
+					/^Undo: .*Ship it soon/u.test(node.attrs?.["aria-label"] ?? "") &&
+					node.attrs?.["popovertargetaction"] === "hide",
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.expect(more).toExist()
+			yield* page.click(undo)
+			assert.strictEqual(board.issues.get("issue_a")?.title, "Ship it")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("names GitHub for what a pull request moved, lists the pull request, and undoes the move", async () => {
 		const { board, layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Web" }, person(BEA, 2), "p1")
