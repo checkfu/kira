@@ -16,6 +16,7 @@ import type { Label } from "./Kira.ts"
 import { failureText, SetIssueLabels } from "./Kira.ts"
 import type { Project } from "./Project.ts"
 import { NEW_CHOICE } from "./ui/uicontext/components/ChoicePicker.core.ts"
+import { showToast } from "./ui/uicontext/components/Toast.ts"
 import type { PickerKey } from "./IssuePickers.ts"
 import { closedPicker, IssuePickers, PickerState, pickedChange } from "./IssuePickers.ts"
 
@@ -73,6 +74,19 @@ export const writing = (
 	picker: closedPicker,
 	error: null,
 })
+
+/**
+ * The notice of an issue just filed, "Filed KIR-n": on a list sorted so the issue is not at the top
+ * it is the way to it, so it stays 8 seconds and not the usual 5.
+ */
+export const filedToast = (id: string, key: string, title: string) =>
+	showToast({
+		id: `filed:${id}`,
+		title: `Filed ${key}`,
+		description: title,
+		variant: "success",
+		timeout: 8000,
+	})
 
 /**
  * What follows a filed issue: the dialog closes, or with Create more on it's there again, empty,
