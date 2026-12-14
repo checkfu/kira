@@ -10,7 +10,7 @@ import { Button, buttonStyle } from "../ui/uicontext/components/Button.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { iconPaths } from "../ui/uicontext/components/icons/paths.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
-import { Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
+import { Input, InputGroup, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { SegmentedControl } from "../ui/uicontext/components/SegmentedControl.ts"
 import { sx, visuallyHidden } from "../ui/uicontext/components/Sx.ts"
 import { lookOf, withLook } from "./Drawing.ts"
@@ -96,7 +96,8 @@ const styles = stylex.create({
 	heading: { margin: 0, fontSize: text.base, fontWeight: 500, color: color.fg },
 	// a section's heading with its add button at the end, as the Pages heading has
 	headed: { display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 28 },
-	grid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 },
+	// a field beside a captioned select lines up with the select, not with its caption
+	grid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, alignItems: "end" },
 	quad: { display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 4 },
 	triple: { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 4 },
 	pair: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 4 },
@@ -117,7 +118,19 @@ const styles = stylex.create({
 	actions: { display: "flex", flexWrap: "wrap", gap: 4 },
 	scrub: { cursor: "ew-resize", userSelect: "none", touchAction: "none", alignSelf: "flex-start" },
 	none: { margin: 0, padding: 12, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
-	control: { width: "100%", minWidth: 0, boxSizing: "border-box" },
+	control: {
+		width: "100%",
+		minWidth: 0,
+		boxSizing: "border-box",
+		fontSize: text.base,
+		fontVariantNumeric: "tabular-nums",
+	},
+	// a caption dragged to scrub, on its value's line inside the frame
+	inFrame: { alignSelf: "center" },
+	// a field's frame: its caption, its value and its unit in one line at the panel's one size
+	frame: { fontSize: text.base },
+	// the button that opens the folded limits: at the start, as quiet as a caption
+	more: { color: color.muted, paddingInline: 4 },
 	tinted: { display: "flex", alignItems: "center", gap: 6 },
 	swatch: {
 		width: 24,
@@ -145,6 +158,29 @@ const styles = stylex.create({
 })
 
 const SIDES = ["top", "right", "bottom", "left"] as const
+
+// a length in whole or part pixels, and its number
+const PX = /^(-?\d*\.?\d+)px$/u
+
+// what a field is called inside its frame where its whole name would crowd the value out
+const CAPTIONS = {
+	Width: "W",
+	Height: "H",
+	"Min width": "Min W",
+	"Min height": "Min H",
+	"Max width": "Max W",
+	"Max height": "Max H",
+} satisfies Readonly<Record<string, string>>
+
+// a length's number when it is in pixels
+const inPx = (each: string) => PX.exec(each)?.[1]
+
+const captionOf = (label: string): string =>
+	Object.entries(CAPTIONS).find(([name]) => name === label)?.[1] ?? label
+
+// the folded Min and max sizes: opened, they are kept open as a box's sides are kept split
+const LIMITS = "Min and max sizes"
+const LIMIT_PROPS = ["min-width", "min-height", "max-width", "max-height"]
 const PADDING = SIDES.map((side) => `padding-${side}`)
 const BORDER = SIDES.map((side) => `border-${side}`)
 const RADIUS = ["top-left", "top-right", "bottom-right", "bottom-left"].map(
@@ -329,7 +365,7 @@ export const Inspector = <M>(
 					h.h3.attrs(sx(styles.heading)).children("Page"),
 					h.label.attrs(sx(styles.field)).children(
 						"Page name",
-						Input(h, { style: styles.control })
+						Input(h, { size: "sm", style: styles.control })
 							.key(`page:${options.page.name}`)
 							.attrs({ value: options.page.name, disabled: locked ? "" : undefined })
 							.on("change", ({ value }) => to.pageNamed(value.trim())),
@@ -362,7 +398,7 @@ export const Inspector = <M>(
 									"aria-hidden": "true",
 									...sx(styles.swatch, styles.shade(token.value)),
 								}),
-								Input(h, { style: styles.control })
+								Input(h, { size: "sm", style: styles.control })
 									.key(`token:${token.name}:${token.value}`)
 									.attrs({
 										"aria-label": `Token ${token.name}`,
@@ -413,7 +449,7 @@ export const Inspector = <M>(
 										.attrs(sx(styles.field, part === "fontFamily" && styles.wide))
 										.children(
 											TEXT_STYLE_WORDS[part],
-											Input(h, { style: styles.control })
+											Input(h, { size: "sm", style: styles.control })
 												.key(`text-style:${style.name}:${part}:${style[part]}`)
 												.attrs({
 													"aria-label": `${style.name} ${TEXT_STYLE_WORDS[part].toLowerCase()}`,
@@ -486,26 +522,46 @@ export const Inspector = <M>(
 	}
 	// what the layer is drawn with where every one of `props` agrees, or nothing
 	const drawnAs = (props: ReadonlyArray<string>) => sharedOf(options.computed ?? {}, props)
-	const field = (label: string, props: ReadonlyArray<string>, wide = false, named?: string) =>
-		h.label.attrs(sx(styles.field, wide && styles.wide)).children(
-			// a number's caption is dragged sideways to change it
-			scrubbed(shared(layer, props), 0, false) === undefined || locked
-				? label
-				: h.span
-						.attrs({ title: "Drag sideways to change", ...sx(styles.scrub) })
-						.onMount(scrub(({ value, live }) => to.tinted(props, value, live)))
-						.children(label),
-			Input(h, { style: styles.control })
-				.key(`${layer.id}:${props[0] ?? label}:${shared(layer, props)}`)
-				.attrs({
-					value: shared(layer, props),
-					"aria-label": named,
-					placeholder: drawnAs(props) || undefined,
-					disabled: locked ? "" : undefined,
-					spellcheck: "false",
-				})
-				.on("change", ({ value }) => to.styled(props, value.trim())),
+	// A field: its caption inside the frame before the value, short where the panel is tight, and its
+	// whole name said aloud and shown on hover. A length in pixels shows its number, the unit after it
+	// muted; a number typed alone is taken in pixels, as it always was.
+	const limitsShown =
+		options.eachSide?.includes(LIMITS) === true ||
+		LIMIT_PROPS.some((prop) => shared(layer, [prop]) !== "")
+	const field = (label: string, props: ReadonlyArray<string>, wide = false, named?: string) => {
+		const value = shared(layer, props)
+		const hint = drawnAs(props)
+		const px = value === "" ? inPx(hint) !== undefined : inPx(value) !== undefined
+		const caption = captionOf(label)
+		return h.label.attrs({ title: label, ...sx(styles.field, wide && styles.wide) }).children(
+			InputGroup(
+				h,
+				{
+					quiet: true,
+					// a number's caption is dragged sideways to change it
+					start:
+						scrubbed(value, 0, false) === undefined || locked
+							? caption
+							: h.span
+									.attrs({ title: "Drag sideways to change", ...sx(styles.scrub, styles.inFrame) })
+									.onMount(scrub(({ value, live }) => to.tinted(props, value, live)))
+									.children(caption),
+					...(px && { end: "px" }),
+					style: styles.frame,
+				},
+				Input(h, { size: "sm", style: styles.control })
+					.key(`${layer.id}:${props[0] ?? label}:${value}`)
+					.attrs({
+						value: px ? (inPx(value) ?? "") : value,
+						"aria-label": named ?? label,
+						placeholder: (px ? inPx(hint) : hint) || undefined,
+						disabled: locked ? "" : undefined,
+						spellcheck: "false",
+					})
+					.on("change", ({ value }) => to.styled(props, value.trim())),
+			),
 		)
+	}
 	// a field over a box's sides: one value for them all ("8px", "8px 16px"), or, split, one for each
 	// each side's caption, and what it is called aloud
 	const sides = (
@@ -552,7 +608,7 @@ export const Inspector = <M>(
 	const tracks = (label: string, prop: string) =>
 		h.label.attrs(sx(styles.field, styles.wide)).children(
 			label,
-			Input(h, { style: styles.control })
+			Input(h, { size: "sm", style: styles.control })
 				.key(`${layer.id}:${prop}:${shared(layer, [prop])}`)
 				.attrs({
 					value: tracksShown(shared(layer, [prop])),
@@ -588,7 +644,7 @@ export const Inspector = <M>(
 						...sx(styles.swatch, styles.shade(shown === "" ? "transparent" : shown)),
 					})
 					.on("click", to.picking(open ? null : prop)),
-				Input(h, { style: styles.control })
+				Input(h, { size: "sm", style: styles.control })
 					.key(`${layer.id}:${prop}:${value}`)
 					.attrs({
 						"aria-label": label,
@@ -637,7 +693,7 @@ export const Inspector = <M>(
 						),
 					})
 					.on("click", to.picking(open ? null : key)),
-				Input(h, { style: styles.control })
+				Input(h, { size: "sm", style: styles.control })
 					.key(`${layer.id}:${attr}:${value}`)
 					.attrs({
 						"aria-label": label,
@@ -684,7 +740,7 @@ export const Inspector = <M>(
 			h.span.children("Gradient"),
 			h.label.attrs(sx(styles.field)).children(
 				"Angle",
-				Input(h, { style: styles.control })
+				Input(h, { size: "sm", style: styles.control })
 					.key(`${layer.id}:gradient-angle:${read.angle}`)
 					.attrs({
 						value: `${read.angle}`,
@@ -714,7 +770,7 @@ export const Inspector = <M>(
 								...sx(styles.swatch, styles.shade(stop.color)),
 							})
 							.on("click", to.picking(open ? null : key)),
-						Input(h, { style: styles.control })
+						Input(h, { size: "sm", style: styles.control })
 							.key(`${layer.id}:${key}:${stop.color}`)
 							.attrs({
 								"aria-label": label,
@@ -771,7 +827,7 @@ export const Inspector = <M>(
 				const length = (label: string, part: "x" | "y" | "blur" | "spread") =>
 					h.label.attrs(sx(styles.field)).children(
 						label,
-						Input(h, { style: styles.control })
+						Input(h, { size: "sm", style: styles.control })
 							.key(`${layer.id}:${key}:${part}:${shadow[part]}`)
 							.attrs({
 								"aria-label": `${named} ${label.toLowerCase()}`,
@@ -811,7 +867,7 @@ export const Inspector = <M>(
 									...sx(styles.swatch, styles.shade(shadow.color)),
 								})
 								.on("click", to.picking(open ? null : key)),
-							Input(h, { style: styles.control })
+							Input(h, { size: "sm", style: styles.control })
 								.key(`${layer.id}:${key}:color:${shadow.color}`)
 								.attrs({
 									"aria-label": `${named} color`,
@@ -905,7 +961,7 @@ export const Inspector = <M>(
 			h.span.children("Image fill"),
 			h.div.attrs(sx(styles.tinted)).children(
 				h.span.attrs(sx(styles.swatch, styles.picture(shown))),
-				Select(h, { style: styles.control })
+				Select(h, { size: "sm", style: styles.control })
 					.key(`${layer.id}:background-size:${shared(layer, ["background-size"])}`)
 					.attrs({ "aria-label": "Image fit", disabled: locked ? "" : undefined })
 					.on("change", ({ value }) => to.styled(["background-size"], value))
@@ -943,7 +999,6 @@ export const Inspector = <M>(
 			SegmentedControl(h, {
 				key: `${layer.id}:sizing:${axis}`,
 				label: axis === "width" ? "Width sizing" : "Height sizing",
-				size: "sm",
 				fullWidth: true,
 				disabled: locked,
 				value: sizingOf(layer, options.parent, axis),
@@ -979,7 +1034,7 @@ export const Inspector = <M>(
 		const drawn = now === "" ? drawnAs(props) : ""
 		return h.label.attrs(sx(styles.field, wide && styles.wide)).children(
 			label,
-			Select(h, { style: [styles.control, drawn !== "" && styles.drawn] })
+			Select(h, { size: "sm", style: [styles.control, drawn !== "" && styles.drawn] })
 				.key(`${layer.id}:${prop}:${now}`)
 				// named by its caption alone: the label around it would also say every option
 				.attrs({ "aria-label": label, disabled: locked ? "" : undefined })
@@ -1052,7 +1107,7 @@ export const Inspector = <M>(
 					.attrs(sx(styles.field))
 					.children(
 						text.name === "" ? "Text" : text.name,
-						Input(h, { style: styles.control })
+						Input(h, { size: "sm", style: styles.control })
 							.key(`${layer.id}:words:${text.id}:${layer.content}`)
 							.attrs({
 								value: wordsOf(layer.content).get(text.id) ?? "",
@@ -1097,7 +1152,7 @@ export const Inspector = <M>(
 			"Layer",
 			h.label.attrs(sx(styles.field, styles.wide)).children(
 				"Name",
-				Input(h, { style: styles.control })
+				Input(h, { size: "sm", style: styles.control })
 					.key(`${layer.id}:name:${layer.name}`)
 					// a layer with no name of its own goes by its words or its kind: say which
 					.attrs({
@@ -1113,7 +1168,7 @@ export const Inspector = <M>(
 					// the caption beside it, the name on the control: a label around a list of
 					// frames would be named by every frame in it
 					h.span.children("Inside"),
-					Select(h, { style: styles.control })
+					Select(h, { size: "sm", style: styles.control })
 						.key(`${layer.id}:inside:${layer.parent}`)
 						.attrs({ "aria-label": "Inside", disabled: locked ? "" : undefined })
 						.on("change", ({ value }) => to.moved(value))
@@ -1129,7 +1184,7 @@ export const Inspector = <M>(
 			// where a click on it goes when the design is presented
 			h.div.attrs(sx(styles.field, styles.wide)).children(
 				h.span.children("Link to"),
-				Select(h, { style: styles.control })
+				Select(h, { size: "sm", style: styles.control })
 					.key(`${layer.id}:link:${layer.link ?? ""}`)
 					.attrs({ "aria-label": "Link to", disabled: locked ? "" : undefined })
 					.on("change", ({ value }) => to.linked(value))
@@ -1169,7 +1224,7 @@ export const Inspector = <M>(
 				layer.parent === null &&
 				h.div.attrs(sx(styles.field, styles.wide)).children(
 					h.span.children("Screen"),
-					Select(h, { style: styles.control })
+					Select(h, { size: "sm", style: styles.control })
 						.key(
 							`${layer.id}:screen:${layer.styles["width"] ?? ""}:${layer.styles["min-height"] ?? ""}`,
 						)
@@ -1202,10 +1257,23 @@ export const Inspector = <M>(
 			sizing("height"),
 			field("Width", ["width"]),
 			field("Height", ["height"]),
-			field("Min width", ["min-width"]),
-			field("Min height", ["min-height"]),
-			field("Max width", ["max-width"]),
-			field("Max height", ["max-height"]),
+			// the limits are rarely set: they take room only when one is, or when asked for
+			limitsShown
+				? [
+						field("Min width", ["min-width"]),
+						field("Min height", ["min-height"]),
+						field("Max width", ["max-width"]),
+						field("Max height", ["max-height"]),
+					]
+				: !locked &&
+						h.div
+							.attrs(sx(styles.wide))
+							.children(
+								Button(h, { size: "sm", emphasis: "ghost", style: styles.more })
+									.attrs({ "aria-expanded": "false" })
+									.on("click", to.eachSide(LIMITS))
+									.children("Min and max sizes"),
+							),
 			// in its frame's flow, or placed by offsets from the frame's top left corner
 			options.parent !== undefined &&
 				choice("Position", "position", ["static", "relative", "absolute"]),
@@ -1273,7 +1341,7 @@ export const Inspector = <M>(
 				look("Stroke", "stroke"),
 				h.label.attrs(sx(styles.field)).children(
 					"Stroke width",
-					Input(h, { style: styles.control })
+					Input(h, { size: "sm", style: styles.control })
 						.key(`${layer.id}:stroke-width:${lookOf(layer.content)?.["stroke-width"] ?? ""}`)
 						.attrs({
 							value: lookOf(layer.content)?.["stroke-width"] ?? "",
@@ -1344,7 +1412,7 @@ export const Inspector = <M>(
 				// a text style sets the five below together, and every text using it follows it
 				h.label.attrs(sx(styles.field, styles.wide)).children(
 					"Text style",
-					Select(h, { style: styles.control })
+					Select(h, { size: "sm", style: styles.control })
 						.key(`${layer.id}:text-style:${layer.textStyle ?? ""}`)
 						.attrs({ "aria-label": "Text style", disabled: locked ? "" : undefined })
 						.on("change", ({ value }) => to.textStyleUsed(value))

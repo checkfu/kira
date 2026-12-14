@@ -272,7 +272,7 @@ describe("a design file's page", () => {
 			// a selected layer can be copied as the HTML it is
 			yield* page.expect(HtmlLocator.role("button", { name: "Copy HTML" })).toExist()
 			yield* page.change(HtmlLocator.label("Font size"), "32px")
-			yield* page.expect(HtmlLocator.label("Font size")).toHaveValue("32px")
+			yield* page.expect(HtmlLocator.label("Font size")).toHaveValue("32")
 			yield* page.change(HtmlLocator.label("Text"), "Goodbye")
 			yield* page.expect(HtmlLocator.role("button", { name: "Goodbye" })).toExist()
 			// a value the board will not keep
@@ -295,8 +295,8 @@ describe("a design file's page", () => {
 			})
 			// a field nothing stores shows it as its placeholder; a stored one keeps its value
 			yield* page.expect(HtmlLocator.label("Line height")).toHaveValue("")
-			yield* page.expect(HtmlLocator.label("Line height")).toHaveAttribute("placeholder", "30px")
-			yield* page.expect(HtmlLocator.label("Font size")).toHaveValue("20px")
+			yield* page.expect(HtmlLocator.label("Line height")).toHaveAttribute("placeholder", "30")
+			yield* page.expect(HtmlLocator.label("Font size")).toHaveValue("20")
 			// a choice left empty names it in place of a dash
 			yield* page.expect(HtmlLocator.role("option", { name: "Inter, sans-serif" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -429,12 +429,57 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// a dense panel: each caption short and inside its field, each field still named in full aloud
+	it("keeps the inspector's fields dense, each named in full, its limits folded until wanted", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			const size = HtmlLocator.role("region", { name: "Size" })
+			// W and H inside their fields; the number alone in each, the unit after it
+			for (const [caption, name] of [
+				["W", "Width"],
+				["H", "Height"],
+			] as const) {
+				yield* page.expect(Locator.inside(size, Locator.text(caption, { exact: true }))).toExist()
+				const field = Locator.inside(size, HtmlLocator.label(name, { exact: true }))
+				yield* page.expect(field).toExist()
+			}
+			// a width typed alone is in pixels: its number shown, the unit after it
+			yield* page.expect(Locator.inside(size, Locator.text("px", { exact: true }))).toBeAbsent()
+			yield* page.change(Locator.inside(size, HtmlLocator.label("Width", { exact: true })), "240")
+			yield* page
+				.expect(Locator.inside(size, HtmlLocator.label("Width", { exact: true })))
+				.toHaveValue("240")
+			yield* page.expect(Locator.inside(size, Locator.text("px", { exact: true }))).toExist()
+			// every field is reached by its whole name, whatever its caption says
+			for (const name of ["Width", "Height", "Rotation", "Grow", "Opacity"]) {
+				yield* page.expect(HtmlLocator.label(name, { exact: true })).toExist()
+			}
+			// the limits take no room until asked for, then stay open
+			yield* page.expect(HtmlLocator.label("Min width")).toBeAbsent()
+			yield* page
+				.expect(HtmlLocator.role("button", { name: "Min and max sizes" }))
+				.toHaveAttribute("aria-expanded", "false")
+			yield* page.click(HtmlLocator.role("button", { name: "Min and max sizes" }))
+			for (const name of ["Min width", "Min height", "Max width", "Max height"]) {
+				yield* page.expect(HtmlLocator.label(name, { exact: true })).toExist()
+			}
+			// one set shows them all, without asking, on the next look
+			yield* page.change(HtmlLocator.label("Min height"), "64")
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.expect(HtmlLocator.label("Min height")).toHaveValue("64")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("turns a frame, bounds its size, and blurs what is behind it", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.change(HtmlLocator.label("Rotation"), "12deg")
+			yield* page.click(HtmlLocator.role("button", { name: "Min and max sizes" }))
 			yield* page.change(HtmlLocator.label("Min width"), "120px")
 			yield* page.change(HtmlLocator.label("Max height"), "400px")
 			yield* page.change(HtmlLocator.label("Backdrop"), "blur(8px)")
@@ -566,7 +611,7 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 			yield* page.change(HtmlLocator.label("Font size"), "56")
-			yield* page.expect(HtmlLocator.label("Font size")).toHaveValue("56px")
+			yield* page.expect(HtmlLocator.label("Font size")).toHaveValue("56")
 			yield* page.change(HtmlLocator.label("Line height"), "1.2")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepInclude(read(board).find((each) => each.id === "title")?.styles ?? {}, {
@@ -584,10 +629,10 @@ describe("a design file's page", () => {
 			yield* page.expect(HtmlLocator.label("Padding")).toHaveValue("8px 16px")
 			// split, a field for each side, each showing its own
 			yield* page.click(HtmlLocator.role("button", { name: "Padding for each side" }))
-			yield* page.expect(HtmlLocator.label("Padding top")).toHaveValue("8px")
-			yield* page.expect(HtmlLocator.label("Padding right")).toHaveValue("16px")
+			yield* page.expect(HtmlLocator.label("Padding top")).toHaveValue("8")
+			yield* page.expect(HtmlLocator.label("Padding right")).toHaveValue("16")
 			yield* page.change(HtmlLocator.label("Padding left"), "24")
-			yield* page.expect(HtmlLocator.label("Padding left")).toHaveValue("24px")
+			yield* page.expect(HtmlLocator.label("Padding left")).toHaveValue("24")
 			// joined again, one field writing all four
 			yield* page.click(HtmlLocator.role("button", { name: "Padding for each side" }))
 			yield* page.expect(HtmlLocator.label("Padding")).toHaveValue("8px 16px 8px 24px")
@@ -674,10 +719,17 @@ describe("a design file's page", () => {
 			const pick = (id: string) =>
 				page.click(HtmlLocator.role("button", { name: id === "card" ? "Card" : "Hello there" }))
 			let picked = ""
+			let limits = false
 			for (const [id, group, label, typed] of rows) {
 				if (id !== picked) {
 					yield* pick(id)
 					picked = id
+					limits = false
+				}
+				// the limits are folded away until one is set or they are asked for
+				if ((label.startsWith("Min ") || label.startsWith("Max ")) && !limits) {
+					yield* page.click(HtmlLocator.role("button", { name: "Min and max sizes" }))
+					limits = true
 				}
 				const field = HtmlLocator.label(label, { exact: true })
 				yield* page.change(
@@ -1047,7 +1099,7 @@ describe("a design file's page", () => {
 						HtmlLocator.label("Width"),
 					),
 				)
-				.toHaveValue("2px")
+				.toHaveValue("2")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const card = read(board).find((each) => each.id === "card")?.styles ?? {}
 		assert.strictEqual(card["box-shadow"], "0 8px 24px 0 rgba(0, 0, 0, 0.2)")
@@ -1675,7 +1727,7 @@ describe("a design file's page", () => {
 			yield* here("f", ["ada@example.com", BEA])
 			yield* at({ layer: "card", styles: { width: "321px" } })
 			yield* TestHost.settle
-			yield* page.expect(width).toHaveValue("321px")
+			yield* page.expect(width).toHaveValue("321")
 			// let go without keeping it: the card is as it was
 			yield* at(null)
 			yield* TestHost.settle
@@ -1683,7 +1735,7 @@ describe("a design file's page", () => {
 			// a page that leaves mid-drag leaves nothing drawn behind
 			yield* at({ layer: "card", styles: { width: "400px" } })
 			yield* TestHost.settle
-			yield* page.expect(width).toHaveValue("400px")
+			yield* page.expect(width).toHaveValue("400")
 			yield* here("f", [BEA])
 			yield* TestHost.settle
 			yield* page.expect(width).toHaveValue("")
@@ -1859,8 +1911,8 @@ describe("a design file's page", () => {
 				.expect(
 					Locator.inside(HtmlLocator.role("region", { name: "Size" }), HtmlLocator.label("Width")),
 				)
-				.toHaveValue("1440px")
-			yield* page.expect(HtmlLocator.label("Min height")).toHaveValue("1024px")
+				.toHaveValue("1440")
+			yield* page.expect(HtmlLocator.label("Min height")).toHaveValue("1024")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const card = read(board).find((each) => each.id === "card")
 		assert.strictEqual(card?.styles["width"], "1440px")
@@ -2760,7 +2812,7 @@ describe("a design file's page", () => {
 				.expect(
 					Locator.inside(HtmlLocator.role("region", { name: "Size" }), HtmlLocator.label("Width")),
 				)
-				.toHaveValue("100px")
+				.toHaveValue("100")
 			yield* page.mounted(Track, { _tag: "GaveUp" })
 			yield* TestHost.settle
 			assert.notInclude(gesture(), "100px")
@@ -2770,7 +2822,7 @@ describe("a design file's page", () => {
 				.expect(
 					Locator.inside(HtmlLocator.role("region", { name: "Size" }), HtmlLocator.label("Width")),
 				)
-				.toHaveValue("40px")
+				.toHaveValue("40")
 			// turned by its handle and given up: the same
 			for (const phase of ["start", "move"] as const) {
 				yield* page.mounted(Track, { _tag: "Turned", phase, dx: 40, dy: 40, shift: false })
