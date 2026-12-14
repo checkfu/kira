@@ -594,12 +594,7 @@ const OPENS: ReadonlyArray<
 	["New channel", "/chat", [press("New channel")]],
 	["New message", "/chat", [press("New message")]],
 	["New bot", "/bots/yours", [press("New bot")]],
-	[
-		"a bot's instructions, Change",
-		`/bots/yours/${BOT}`,
-		[press("Change", region("Instructions"))],
-		"Bots agent: the instructions box opens in place and nothing moves the caret into it",
-	],
+	["a bot's instructions, Change", `/bots/yours/${BOT}`, [press("Change", region("Instructions"))]],
 	[
 		"a column's Rename",
 		"/table/t1",
@@ -607,20 +602,9 @@ const OPENS: ReadonlyArray<
 			press("Name column menu", main),
 			press("Rename column", HtmlLocator.role("dialog", { name: "Name column" })),
 		],
-		"Board: the column dialog's name field has no autofocus",
 	],
-	[
-		"a table's new column",
-		"/table/t1",
-		[press("Add a column", main)],
-		"Board: the column dialog's name field has no autofocus",
-	],
-	[
-		"a private channel's Details",
-		"/chat/c2",
-		[press("Details", main)],
-		"Board: Channel details puts the caret in no field (Name would be first)",
-	],
+	["a table's new column", "/table/t1", [press("Add a column", main)]],
+	// a private channel's Details is not here: a panel of settings, not a form to fill
 ]
 
 describe("in every text field, the shortcut keys type themselves and do nothing else", () => {
@@ -754,11 +738,14 @@ const writeIn = (name: string): ReadonlyArray<Step> => {
 }
 
 /**
- * Where a person ends up after something that leaves the caret nowhere in particular, and what
- * letters typed there do: they should reach a field or do nothing, never run a page command. Each
- * is what the tester did, step by step. Who fixes each that fails today is named.
+ * In a page with a composer open, the focus never rests on the message list, or nowhere, after a
+ * click beside a message or a send: letters typed next reach the composer and run no page command.
+ * Each is what the tester did, step by step; who fixes each that fails today is named. (The press
+ * in the list hands the caret to the box from a mount, which the test host does not run: here the
+ * focus stays on the list, and what is checked is that letters there run nothing. The hand-over
+ * itself is ListPressCaret.test.ts's.)
  */
-const LEFT_FOCUS: ReadonlyArray<
+const COMPOSER_KEEPS: ReadonlyArray<
 	readonly [name: string, at: string, steps: ReadonlyArray<Step>, keys: string, fails?: string]
 > = [
 	[
@@ -766,28 +753,6 @@ const LEFT_FOCUS: ReadonlyArray<
 		"/chat/c1",
 		[{ _tag: "Space", what: HtmlLocator.role("region", { name: "Messages in the channel" }) }],
 		" cat",
-		"Board: the message list (a scroller, tabindex 0) takes the focus, and c opens New issue",
-	],
-	[
-		"a click on an issue's page space",
-		"/issue/KIR-1",
-		[{ _tag: "Space", what: pageBody }],
-		"cat",
-		"Board: the page's body (tabindex -1) takes the focus, and c opens New issue",
-	],
-	[
-		"a click in a doc's margin",
-		"/doc/d1",
-		[{ _tag: "Space", what: main }],
-		"cat",
-		"Board: nothing takes the focus, and c opens New issue",
-	],
-	[
-		"a click below a table's rows",
-		"/table/t1",
-		[{ _tag: "Space", what: pageBody }],
-		"cat",
-		"Board: the grid's container (tabindex -1) takes the focus, and c opens New issue",
 	],
 	[
 		"a message sent with Send",
@@ -810,10 +775,22 @@ const LEFT_FOCUS: ReadonlyArray<
 		[...writeIn("Write in the thread"), press("Send", main)],
 		"cat",
 	],
+	[
+		"a comment sent with Send on a project",
+		"/project/p1",
+		[...writeIn("Write in the thread"), press("Send", main)],
+		"cat",
+	],
+	[
+		"a comment sent with Send on a row",
+		"/row/r1",
+		[...writeIn("Write in the thread"), press("Send", main)],
+		"cat",
+	],
 ]
 
-describe("letters typed where an action leaves the focus run no page command", () => {
-	for (const [name, at, steps, keys, owner] of LEFT_FOCUS) {
+describe("in a page with a composer, letters typed after a click beside a message or a send run no page command", () => {
+	for (const [name, at, steps, keys, owner] of COMPOSER_KEEPS) {
 		const test = owner === undefined ? it : it.fails
 		test(`${name} at ${at}${owner === undefined ? "" : ` (fails today: ${owner})`}`, async () => {
 			const board = seeded()
@@ -849,6 +826,36 @@ describe("letters typed where an action leaves the focus run no page command", (
 					)
 				}
 			}).pipe(Effect.scoped, Effect.provide(appLayer(at, board)), Effect.runPromise)
+		})
+	}
+})
+
+/**
+ * A click on the page's own space, beside what is drawn there, leaves the page's keys on: C opens
+ * New issue, as the keys sheet says it does anywhere outside a field. By design.
+ */
+const PAGE_SPACE: ReadonlyArray<readonly [name: string, at: string, what: Locator.Locator]> = [
+	["an issue's page space", "/issue/KIR-1", pageBody],
+	["a doc's margin", "/doc/d1", main],
+	["a table's space below the rows", "/table/t1", pageBody],
+]
+
+describe("a click on the page's own space leaves the page's keys on", () => {
+	for (const [name, at, what] of PAGE_SPACE) {
+		it(`${name} at ${at}: C opens New issue`, async () => {
+			await Effect.gen(function* () {
+				const page = yield* opened
+				const root = page.root.container
+				yield* run(page, { _tag: "Space", what })
+				yield* TestHost.settle
+				const before = overlays(root)
+				yield* page.press("c")
+				const opening = overlays(root).filter((node) => !before.includes(node))
+				assert.deepStrictEqual(
+					opening.map((node) => HtmlLocator.nameOf(root, node)),
+					["New issue"],
+				)
+			}).pipe(Effect.scoped, Effect.provide(appLayer(at)), Effect.runPromise)
 		})
 	}
 })
