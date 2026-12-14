@@ -55,9 +55,17 @@ const styles = stylex.create({
 	cards: { paddingInline: space.xs },
 })
 
+/**
+ * How many are new, after a row's words: " · 2 new" while the notice is unread and more than one
+ * thing happened; nothing once it is read. The board keeps counting what happened there; "new"
+ * is what the person has not read.
+ */
+export const newCount = (notice: Pick<InboxNotice, "count" | "state">) =>
+	notice.state === "unread" && notice.count > 1 ? ` · ${notice.count} new` : ""
+
 /** What happened, in the words a row says it: "Ada mentioned you". */
 export const whatHappened = (notice: InboxNotice, who: string) => {
-	const more = notice.count > 1 ? ` · ${notice.count} new` : ""
+	const more = newCount(notice)
 	const via = notice.via === null ? "" : ` via ${notice.via}`
 	const said = {
 		mention: `${who}${via} mentioned you`,
@@ -106,7 +114,7 @@ const rowOf = (
 		title: notice.title,
 		// an automation says why outright: "It turned itself off: 3 runs in a row failed."
 		...(told
-			? { summary: `${notice.excerpt}${notice.count > 1 ? ` · ${notice.count} new` : ""}` }
+			? { summary: `${notice.excerpt}${newCount(notice)}` }
 			: {
 					summary: whatHappened({ ...notice, via }, nameOf(actors, notice.by)),
 					...(notice.excerpt === null ? {} : { detail: saidIn(notice.excerpt, actors) }),
