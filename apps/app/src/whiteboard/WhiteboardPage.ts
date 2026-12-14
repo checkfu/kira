@@ -5,9 +5,7 @@ import { Command, Head, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import {
-	ChangeWhiteboard,
 	DocGet,
-	failureText,
 	GetMe,
 	meOf,
 	People,
@@ -36,20 +34,16 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { FileMenu } from "../design/FileMenu.ts"
 import { Board } from "./Board.ts"
 import {
-	answered,
 	holdsBack,
 	readsNow,
-	savingAtRest,
 	cleared,
 	openComment,
 	pinned,
 	pressed,
-	Saving,
 	Side,
-	stepped,
 	toggled,
 } from "./PageState.ts"
-import type { Moved } from "./PageState.ts"
+import { refusalOf, refusedOf, SaverKey, SaverMessage, saverSource, savingOf } from "./Saver.ts"
 
 // A whiteboard: its canvas, and the board's shapes behind it. The canvas says each step as
 // changes; they are sent one call at a time, in the order they were made, and the board's
@@ -89,8 +83,6 @@ const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	Reread: {},
 	/** a step on the canvas, as the changes that make it on the board */
 	Changed: { changes: Schema.Array(Schema.Json) },
-	/** a call came back: the board's count after it, or the reason it was refused */
-	Sent: { mark: Schema.NullOr(Schema.Int), reason: Schema.NullOr(Schema.String) },
 })
 
 /** Narrower than this the page is a phone's. As the board's own NARROW says. */
@@ -113,6 +105,13 @@ const styles = stylex.create({
 		borderInlineStartColor: color.line,
 	},
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
+	saving: {
+		color: color.muted,
+		fontSize: 12,
+		minWidth: 52,
+		marginInlineEnd: 8,
+		whiteSpace: "nowrap",
+	},
 	root: { position: "relative", display: "flex", flex: 1, minHeight: 0, height: "100%" },
 	notice: { position: "absolute", insetBlockEnd: 12, insetInlineEnd: 12, maxWidth: 360 },
 })
@@ -131,8 +130,7 @@ export const WhiteboardPage = Html.component({
 	name: "WhiteboardPage",
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
-		/** this person's steps on their way to the board */
-		saving: Saving,
+		/** a step this page could not hand on: the board could not have read it */
 		error: Schema.NullOr(Schema.String),
 		/** what is beside the canvas */
 		side: Side,
@@ -152,15 +150,14 @@ export const WhiteboardPage = Html.component({
 		),
 		/** what the ids of shapes made on this page start with */
 		prefix: Schema.String,
-		/** how many of this person's steps the board has refused: the canvas is told of each */
-		refused: Schema.optional(Schema.Int),
 	}),
 	message: WhiteboardPageMessage,
-	// Back, forward and a reload start no call again: nothing is on its way, and who is here is
-	// heard afresh
-	restore: (model) => ({ ...model, saving: savingAtRest(model.saving), here: [], points: [] }),
-	// its labels and formats are the workspace's: the board's tools and panels read them
-	reads: { locale: localeSource },
+	// Back, forward and a reload: who is here is heard afresh. What is on its way is the
+	// layout's saver's to bring back
+	restore: (model) => ({ ...model, here: [], points: [] }),
+	// its labels and formats are the workspace's: the board's tools and panels read them; its
+	// steps on their way are the layout's saver's
+	reads: { locale: localeSource, saves: saverSource },
 	queries: {
 		file: { query: DocGet, args: ({ props }) => ({ id: props.id }) },
 		board: { query: Whiteboard, args: ({ props }) => ({ id: props.id }) },
@@ -188,7 +185,6 @@ export const WhiteboardPage = Html.component({
 		),
 	],
 	init: () => ({
-		saving: Saving.Saved({ taken: 0 }),
 		error: null,
 		side: Side.Canvas(),
 		selected: [],
@@ -198,22 +194,6 @@ export const WhiteboardPage = Html.component({
 		prefix: `s${crypto.randomUUID().slice(0, 8)}`,
 	}),
 	update: ($, message) => {
-		// a move in saving, and the call it asks for, if any
-		const refusals = $.model.refused ?? 0
-		const saved = ({ saving, send }: Moved, error = $.model.error, refused = refusals) => {
-			const next = $.evolve({ saving, error, refused })
-			return send === null
-				? next
-				: next.run(
-						ChangeWhiteboard.make({ id: $.props.id, changes: [...send] }).pipe(
-							Command.match({
-								onSuccess: ({ mark }) => WhiteboardPageMessage.Sent({ mark, reason: null }),
-								onFailure: (failure) =>
-									WhiteboardPageMessage.Sent({ mark: null, reason: failureText(failure) }),
-							}),
-						),
-					)
-		}
 		return WhiteboardPageMessage.match(message, {
 			Aimed: ({ at }) =>
 				$.set($.model).run(
@@ -272,7 +252,7 @@ export const WhiteboardPage = Html.component({
 			// while changes of this person's are on their way the board is not read: its answer to
 			// them reads it, with what the others did since
 			Nudged: () =>
-				!readsNow($.model.saving)
+				!readsNow(savingOf($.reads.saves, $.props.id))
 					? $.model
 					: $.set($.model).run(
 							RereadWhiteboard.make({ id: $.props.id }).pipe(
@@ -290,13 +270,17 @@ export const WhiteboardPage = Html.component({
 				if (Option.isNone(read)) {
 					return $.evolve({ error: "This change couldn't be saved: the board can't read it." })
 				}
-				return saved(stepped($.model.saving, read.value))
+				// the layout's saver sends it: a call of this page's own would end with the page
+				return $.evolve({ error: null }).send(
+					SaverKey,
+					SaverMessage.Stepped({
+						id: $.props.id,
+						title:
+							Option.getOrUndefined(AsyncResult.value($.queries.file))?.doc.title ?? "Whiteboard",
+						changes: read.value,
+					}),
+				)
 			},
-			// the next call carries every step made meanwhile; a refused one is said, and the
-			// canvas takes the board's scene again: it is told by the count, since the board's
-			// own count does not move for a step it refused
-			Sent: ({ mark, reason }) =>
-				saved(answered($.model.saving, mark), reason, mark === null ? refusals + 1 : refusals),
 		})
 	},
 	head: ({ queries }) => [
@@ -305,6 +289,10 @@ export const WhiteboardPage = Html.component({
 	view: (h, model) => {
 		const file = Option.getOrUndefined(AsyncResult.value(h.queries.file))?.doc
 		const board = Option.getOrUndefined(AsyncResult.value(h.queries.board))
+		// this person's steps on their way to the board, as the layout's saver holds them
+		const saving = savingOf(h.reads.saves, h.props.id)
+		// what the page could not send, or what the board refused of what was sent
+		const error = model.error ?? refusalOf(h.reads.saves, h.props.id)
 		const shapes = (board?.shapes ?? []).flatMap((shape) => Option.toArray(drawable(shape)))
 		// the others who have this whiteboard open, by name; this person's own tabs are not others
 		const mine = meOf(h.queries.me)?.email
@@ -366,6 +354,11 @@ export const WhiteboardPage = Html.component({
 							},
 							onEmit: ({ value }) => WhiteboardPageMessage.PickedExport({ value }),
 						}),
+					// a step that has not reached the board yet: said, so nobody takes it for kept
+					// its room is kept while there is nothing to say, so the buttons beside it stay put
+					h.span
+						.attrs({ role: "status", ...sx(styles.saving) })
+						.children(saving._tag === "Sending" ? "Saving…" : ""),
 					Button(h, { size: "sm", emphasis: "ghost" })
 						.attrs({ "aria-pressed": model.side._tag === "Comments" ? "true" : "false" })
 						.on("click", WhiteboardPageMessage.ClickedComments())
@@ -404,8 +397,8 @@ export const WhiteboardPage = Html.component({
 							shapes,
 							mark: board.mark,
 							// a read from before this person's last step is not the board's scene yet
-							sending: holdsBack(model.saving, board.mark),
-							refused: model.refused ?? 0,
+							sending: holdsBack(saving, board.mark),
+							refused: refusedOf(h.reads.saves, h.props.id),
 							pins: commented.flatMap((each) =>
 								each.at === undefined
 									? []
@@ -482,10 +475,8 @@ export const WhiteboardPage = Html.component({
 										: undefined,
 						}),
 					),
-				model.error !== null &&
-					h.div
-						.attrs(sx(styles.notice))
-						.children(InlineNotice(h, { tone: "danger", text: model.error })),
+				error !== null &&
+					h.div.attrs(sx(styles.notice)).children(InlineNotice(h, { tone: "danger", text: error })),
 			),
 		)
 	},

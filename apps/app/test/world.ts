@@ -69,6 +69,8 @@ export const world = (
 	 * see the screen while it waits. Nothing by default: the edit is taken at once.
 	 */
 	designEdits: Effect.Effect<void> | null = null,
+	/** What a whiteboard's change waits for before the board takes it, as `designEdits` is for a design. */
+	whiteboardChanges: Effect.Effect<void> | null = null,
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
@@ -131,13 +133,17 @@ export const world = (
 						models.length > 0,
 						steps === null ? undefined : (run) => Effect.sync(() => steps(run).map(ranStep)),
 					)
-					return designEdits === null
-						? answers
-						: {
-								...answers,
-								DesignEdit: (...args: Parameters<typeof answers.DesignEdit>) =>
-									Effect.andThen(designEdits, answers.DesignEdit(...args)),
-							}
+					return {
+						...answers,
+						...(designEdits !== null && {
+							DesignEdit: (...args: Parameters<typeof answers.DesignEdit>) =>
+								Effect.andThen(designEdits, answers.DesignEdit(...args)),
+						}),
+						...(whiteboardChanges !== null && {
+							WhiteboardChange: (...args: Parameters<typeof answers.WhiteboardChange>) =>
+								Effect.andThen(whiteboardChanges, answers.WhiteboardChange(...args)),
+						}),
+					}
 				}),
 			),
 		),

@@ -8,6 +8,7 @@ import { assert, describe, it } from "vitest"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { WhiteboardSaver } from "../src/whiteboard/Saver.ts"
 import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -35,7 +36,11 @@ const File = Html.component({
 										key: "whiteboards",
 										props: { kind: "whiteboard", current: "w" },
 									}),
-									WhiteboardPage(h, { key: "page", props: { id: "w" } }),
+									WhiteboardSaver(h, {
+										key: "saver",
+										open: "w",
+										children: WhiteboardPage(h, { key: "page", props: { id: "w" } }),
+									}),
 								),
 							],
 						}),
