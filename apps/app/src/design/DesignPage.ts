@@ -651,9 +651,10 @@ const DesignPageMade = Html.component({
 				}
 				const { tops } = arranged(layers, page.id)
 				const name = `Frame ${tops.length + 1}`
-				return $.evolve({ error: null, mode: penAway }).run(
-					pasting({ page: page.id }, framedDrawingOf(pen.points, closed, name)),
-				)
+				// a change of the page's own, as any paste is: nothing is left to redo
+				return paste({ page: page.id }, framedDrawingOf(pen.points, closed, name)).evolve({
+					mode: penAway,
+				})
 			}
 			// One edit, so one undo takes all of it back: the drawing, read as the board reads it, and
 			// with it the frame made the origin of what is placed in it by offsets, when it was not.
