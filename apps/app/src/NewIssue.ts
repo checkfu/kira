@@ -1,4 +1,5 @@
 import { Html, HtmlCommand } from "effect/ui/html"
+import { isMac, Kbd, KeyHint } from "./ui/uicontext/components/Kbd.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
@@ -122,6 +123,17 @@ const DescriptionField = Html.ref("NewIssue.description", "textarea")
  * and Cmd/Ctrl+Enter files from either field (the dialog's own key).
  */
 export const toDescription = <M>(done: () => M) => HtmlCommand.focus(DescriptionField, done)
+
+/**
+ * The key that files from either field, shown on the button that does the same: Enter alone goes
+ * on from the title, so the form says which key finishes. Named for the machine it runs on; not
+ * read out with the button's name (the button carries `aria-keyshortcuts`), and gone on touch.
+ */
+const fileKey = <M>(h: Html.H<M>) =>
+	KeyHint(h)
+		.attrs({ "aria-hidden": "true" })
+		.children(Kbd(h, "mod+enter", { size: "sm", tone: "inherit", mac: isMac() }))
+const FILE_KEYS = () => (isMac() ? "Meta+Enter" : "Control+Enter")
 
 export interface DraftMessages<M> {
 	readonly opened: (open: boolean) => M
@@ -298,8 +310,9 @@ export const NewIssueDialog = <M>(
 					}),
 				),
 				Button(h, { tone: "primary", type: "submit" })
+					.attrs({ "aria-keyshortcuts": FILE_KEYS() })
 					.disabled(saving || form.title.trim() === "")
-					.children(saving ? "Creating…" : "Create issue"),
+					.children(saving ? "Creating…" : "Create issue", !saving && fileKey(h)),
 			),
 			form._tag === "Writing" &&
 				form.error !== null &&
