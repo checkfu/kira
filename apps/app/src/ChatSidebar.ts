@@ -50,7 +50,7 @@ import {
 } from "./Sidebar.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
-import { channelMark } from "./ChannelMark.ts"
+import { channelMark, mutedMark } from "./ChannelMark.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -301,6 +301,7 @@ const directGroup = <M>(
 						.attrs({ "aria-hidden": "true", ...sx(styles.mark) })
 						.children(Avatar(h, { id: others[0] ?? me ?? direct.id, name }, 16)),
 					h.span.attrs(sx(styles.name)).children(name),
+					direct.muted && mutedMark(h),
 					!direct.muted &&
 						direct.unread > 0 &&
 						h.span
@@ -674,7 +675,8 @@ export const ChatSidebar = Html.component({
 							.children(
 								channelMark(h, channel),
 								h.span.attrs(sx(styles.name)).children(channel.title),
-								// a muted channel shows no count: it waits until you look
+								// a muted channel shows no count, but its mark: it waits until you look
+								channel.muted && mutedMark(h),
 								!channel.muted &&
 									channel.unread > 0 &&
 									h.span
