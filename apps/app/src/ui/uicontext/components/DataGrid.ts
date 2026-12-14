@@ -2020,7 +2020,10 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			ClickedCell: ({ item, key, shift }) => {
 				const property = propertyOf(props, key)
 				const opensOnClick = property !== undefined && key !== TITLE && editorOf(property) !== "input"
-				return shift !== true && model.armed && opensOnClick ? edit(item, key) : $.evolve({ focus: { item, key } })
+				// a finger has no Enter key and no dependable double tap: a tap on the cell that already
+				// has the focus starts its edit, so the first tap picks a cell and the second writes in it
+				// (`armed`: the press landed on the cell that already had the focus)
+				return shift !== true && model.armed && (opensOnClick || model.coarse) ? edit(item, key) : $.evolve({ focus: { item, key } })
 			},
 			ClickedRowNumber: ({ item }) =>
 				layout.row.has(item)
