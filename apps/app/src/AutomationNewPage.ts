@@ -26,10 +26,11 @@ import { STARTING_DRAFTS, startingDefinition } from "./AutomationStartingDrafts.
 import { AppRoute, automationsHref, botsYoursHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
-import { Input, Textarea } from "./ui/uicontext/components/FormControls.ts"
+import { Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { readerTimeZone } from "./ui/uicontext/components/domain/Time.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
+import { text } from "./text.stylex.ts"
 import { color, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A new automation, before it is one: its name and its first draft, written in the builder or by a
@@ -45,7 +46,20 @@ const styles = stylex.create({
 		gap: space.lg,
 	},
 	section: { display: "flex", flexDirection: "column", gap: space.sm },
-	heading: { margin: 0, fontSize: font.sm, fontWeight: weight.semibold },
+	/** a part's name, as a form's field label reads */
+	heading: { margin: 0, fontSize: font.sm, fontWeight: weight.medium, color: color.fg },
+	/** its name as the New issue dialog's title: the field is the words, with no frame */
+	name: {
+		borderWidth: 0,
+		borderStyle: "none",
+		outline: "none",
+		boxShadow: "none",
+		backgroundColor: "transparent",
+		color: color.fg,
+		fontSize: text.headline,
+		fontWeight: weight.medium,
+		padding: 0,
+	},
 	actions: { display: "flex", gap: space.sm },
 	starts: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
 	startsWords: { fontSize: font.sm, color: color.muted },
@@ -289,6 +303,11 @@ export const AutomationNewPage = Html.component({
 			PageColumn(
 				h,
 				{ width: "reading", style: styles.column },
+				// its name leads, as a new issue's title does
+				h.input
+					.attrs({ "aria-label": "Name", placeholder: UNTITLED, ...sx(styles.name) })
+					.value(model.title)
+					.on("input", ({ value }) => NewAutomationMessage.TypedTitle({ value })),
 				// offered only while the draft is the untouched starter: picking one never loses an edit
 				model.draft._tag === "Starter" &&
 					h.div.attrs({ role: "group", "aria-label": "Start from", ...sx(styles.starts) }).children(
@@ -306,13 +325,6 @@ export const AutomationNewPage = Html.component({
 								.children(each.name),
 						),
 					),
-				h.label.attrs(sx(styles.section)).children(
-					h.span.attrs(sx(styles.heading)).children("Name"),
-					Input(h)
-						.attrs({ placeholder: UNTITLED })
-						.value(model.title)
-						.on("input", ({ value }) => NewAutomationMessage.TypedTitle({ value })),
-				),
 				writing === null &&
 					PlainWordsDraft(h, {
 						key: "plain-words",

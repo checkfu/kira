@@ -18,7 +18,7 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
-import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
+import { field as kit, Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -37,29 +37,28 @@ const styles = stylex.create({
 		borderStyle: "none",
 		minWidth: 0,
 	},
-	legend: { padding: 0, fontSize: font.sm, fontWeight: weight.semibold },
+	/** a part's name, as a form's field label reads */
+	legend: { padding: 0, fontSize: font.sm, fontWeight: weight.medium, color: color.fg },
 	row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
 	grow: { flexGrow: 1, flexBasis: "10rem", inlineSize: "auto", minInlineSize: "8rem" },
 	/** a control as wide as what it says, in a line of them */
 	fit: { inlineSize: "auto", maxInlineSize: "100%" },
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	problem: { margin: 0, fontSize: font.sm, color: color.danger },
-	label: { display: "flex", flexDirection: "column", gap: space.xs, fontSize: font.sm },
-	path: { margin: 0, padding: 0, display: "flex", flexDirection: "column" },
-	card: {
-		listStyle: "none",
+	/** the path is the form's one card: what starts it and each step are parts of it, not cards */
+	path: {
+		margin: 0,
+		padding: space.md,
 		display: "flex",
 		flexDirection: "column",
-		gap: space.sm,
-		padding: space.md,
 		borderWidth: 1,
 		borderStyle: "solid",
 		borderColor: color.line,
 		borderRadius: corner.card,
 		backgroundColor: color.panel,
-		minWidth: 0,
 	},
-	/** the line between two cards, with its "+" on it */
+	item: { listStyle: "none", display: "flex", flexDirection: "column", gap: space.sm, minWidth: 0 },
+	/** the line between two parts, with its "+" on it */
 	link: {
 		listStyle: "none",
 		display: "flex",
@@ -67,8 +66,8 @@ const styles = stylex.create({
 		alignItems: "center",
 	},
 	line: { inlineSize: 1, blockSize: space.md, backgroundColor: color.line },
-	cardHead: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0 },
-	cardTitle: { margin: 0, fontSize: font.sm, fontWeight: weight.semibold },
+	itemHead: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0 },
+	itemTitle: { margin: 0, fontSize: font.sm, fontWeight: weight.medium, color: color.fg },
 	name: {
 		flexGrow: 1,
 		minInlineSize: 0,
@@ -221,8 +220,8 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 	const { trigger } = options_.form
 	const set = (field: Extract<FormEdit, { _tag: "SetTrigger" }>["field"], value: string) =>
 		options_.edit({ _tag: "SetTrigger", field, value })
-	return h.li.attrs({ "aria-labelledby": "path-starts", ...sx(styles.card) }).children(
-		h.h3.attrs({ id: "path-starts", ...sx(styles.cardTitle) }).children("Starts"),
+	return h.li.attrs({ "aria-labelledby": "path-starts", ...sx(styles.item) }).children(
+		h.h3.attrs({ id: "path-starts", ...sx(styles.itemTitle) }).children("Starts"),
 		h.div.attrs(sx(styles.row)).children(
 			Select(h, { style: styles.fit })
 				.attrs({ "aria-label": "What starts it" })
@@ -272,7 +271,7 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 		trigger.kind === "schedule" &&
 			h.div.attrs(sx(styles.row)).children(
 				// the usual ones picked by name; any other is written below, and this says so
-				h.label.attrs(sx(styles.label, styles.grow)).children(
+				h.label.attrs(sx(kit.label, styles.grow)).children(
 					"How often",
 					// named for itself: a label's name would run on into its options
 					Select(h)
@@ -291,14 +290,14 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 							),
 						),
 				),
-				h.label.attrs(sx(styles.label, styles.grow)).children(
+				h.label.attrs(sx(kit.label, styles.grow)).children(
 					"As a cron line",
 					Input(h)
 						.attrs({ spellcheck: "false" })
 						.value(trigger.cron)
 						.on("input", ({ value }) => set("cron", value)),
 				),
-				h.label.attrs(sx(styles.label, styles.grow)).children(
+				h.label.attrs(sx(kit.label, styles.grow)).children(
 					"Time zone",
 					Input(h)
 						.attrs({ spellcheck: "false" })
@@ -412,7 +411,7 @@ const stepText = <M>(
 	const name = nameWords(step.id)
 	const one = started.length === 1 ? started[0] : undefined
 	const just = before.length === 1 ? before[0] : undefined
-	return h.div.attrs(sx(styles.label)).children(
+	return h.div.attrs(sx(kit.label)).children(
 		h.label.attrs({ for: `step-${step.id}-${field}` }).children(label),
 		shape === "line"
 			? Input(h)
@@ -514,14 +513,14 @@ const stepFields = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep
 		case "tool":
 			return [
 				h.div.attrs(sx(styles.row)).children(
-					h.label.attrs(sx(styles.label, styles.grow)).children(
+					h.label.attrs(sx(kit.label, styles.grow)).children(
 						"Connected app",
 						Input(h)
 							.attrs({ placeholder: "filled in at run time" })
 							.value(step.connection)
 							.on("input", ({ value }) => set("connection", value)),
 					),
-					h.label.attrs(sx(styles.label, styles.grow)).children(
+					h.label.attrs(sx(kit.label, styles.grow)).children(
 						"Tool",
 						Input(h)
 							.attrs({ placeholder: "filled in at run time" })
@@ -529,7 +528,7 @@ const stepFields = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep
 							.on("input", ({ value }) => set("tool", value)),
 					),
 				),
-				h.label.attrs(sx(styles.label)).children(
+				h.label.attrs(sx(kit.label)).children(
 					"Input, as JSON",
 					Textarea(h, { style: styles.code })
 						.attrs({ spellcheck: "false" })
@@ -538,7 +537,7 @@ const stepFields = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep
 				),
 			]
 		case "wait":
-			return h.label.attrs(sx(styles.label)).children(
+			return h.label.attrs(sx(kit.label)).children(
 				"Seconds to wait",
 				Input(h)
 					.attrs({ inputmode: "numeric" })
@@ -550,7 +549,7 @@ const stepFields = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep
 	}
 }
 
-/** The line down to the next card, with a "+" on it to add a step there. */
+/** The line down to the next part, with a "+" on it to add a step there. */
 const link = <M>(h: Html.H<M>, options_: BuilderOptions<M>, at: number, last: boolean) =>
 	h.li
 		.key(`link-${at}`)
@@ -590,9 +589,9 @@ const stepCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep, 
 	const users = usersOf(options_.form, step.id)
 	return h.li
 		.key(`step-${at}`)
-		.attrs({ "aria-label": `Step ${at + 1}, ${name}`, ...sx(styles.card) })
+		.attrs({ "aria-label": `Step ${at + 1}, ${name}`, ...sx(styles.item) })
 		.children(
-			h.div.attrs(sx(styles.cardHead)).children(
+			h.div.attrs(sx(styles.itemHead)).children(
 				Input(h, { size: "sm", style: styles.name })
 					.attrs({ "aria-label": `Step ${at + 1}'s name`, spellcheck: "false" })
 					.value(name)
@@ -681,7 +680,7 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 	return h.fieldset.attrs(sx(styles.part)).children(
 		h.legend.attrs(sx(styles.legend)).children("Each run"),
 		h.div.attrs(sx(styles.row)).children(
-			h.label.attrs(sx(styles.label, styles.grow)).children(
+			h.label.attrs(sx(kit.label, styles.grow)).children(
 				"Runs as",
 				Select(h, { style: styles.fit })
 					.on("change", ({ value }) => set("bot", value))
@@ -701,14 +700,14 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 							: options(h, [...group("bot"), ...group("app")], form.bot),
 					),
 			),
-			h.label.attrs(sx(styles.label, styles.grow)).children(
+			h.label.attrs(sx(kit.label, styles.grow)).children(
 				"Spends at most, in dollars",
 				Input(h)
 					.attrs({ inputmode: "decimal" })
 					.value(form.budget)
 					.on("input", ({ value }) => set("budget", value)),
 			),
-			h.label.attrs(sx(styles.label, styles.grow)).children(
+			h.label.attrs(sx(kit.label, styles.grow)).children(
 				"Off after this many failed runs in a row",
 				Input(h)
 					.attrs({ placeholder: "3", inputmode: "numeric" })

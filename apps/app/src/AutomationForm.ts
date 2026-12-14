@@ -369,9 +369,9 @@ export const definitionOf = (form: Form): { definition: Definition } | Unwritten
 			}
 }
 
-/** What a new step of each kind is named: a person reads "Bot", never "Agent". */
+/** What a new step of each kind is named, by what it does: a bot step is "Ask a bot". */
 const NAMED = {
-	agent: "bot",
+	agent: "ask_a_bot",
 	tool: "tool",
 	web: "web",
 	code: "code",
@@ -379,13 +379,22 @@ const NAMED = {
 	end: "end",
 } as const satisfies Record<FormKind, string>
 
+/** What a new bot step was named before it was named for what it does; drafts saved then keep it. */
+const BOT_NAMED_BEFORE = "bot"
+
 /**
- * Whether a step's id is only what its kind names a new step, "bot" or "web_2": it was never given
- * a name of its own.
+ * Whether a step's id is only what its kind names a new step, "ask_a_bot" or "web_2": it was never
+ * given a name of its own.
  */
 export const unnamed = (id: string, kind: string): boolean => {
 	const form = FORM_KINDS.find((each) => each === kind)
-	return form !== undefined && new RegExp(`^${NAMED[form]}(_\\d+)?$`, "u").test(id)
+	const named =
+		form === undefined
+			? null
+			: form === "agent"
+				? `(${NAMED[form]}|${BOT_NAMED_BEFORE})`
+				: NAMED[form]
+	return named !== null && new RegExp(`^${named}(_\\d+)?$`, "u").test(id)
 }
 
 /** A name for a new step of a kind that no step has yet: "web", then "web_2". */
@@ -653,8 +662,8 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 /** A new automation's first draft, written out for a person to change. */
 export const STARTER = (bot: string): Definition => ({
 	trigger: { kind: "manual" },
-	start: "work",
-	steps: { work: { kind: "agent", prompt: "Say what this automation does.", next: null } },
+	start: "ask_a_bot",
+	steps: { ask_a_bot: { kind: "agent", prompt: "Say what this automation does.", next: null } },
 	bot,
 	budget: 100,
 })

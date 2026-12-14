@@ -300,6 +300,22 @@ describe("the automations page", () => {
 })
 
 describe("a new automation", () => {
+	it("names its first step for what it does, and heads plain words only where there is a field", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheNew, {})
+			yield* page.expect(HtmlLocator.role("listitem", { name: "Step 1, Ask a bot" })).toExist()
+			yield* page.expect(HtmlLocator.label("Step 1's name")).toHaveValue("Ask a bot")
+			// none of theirs lives in Kira to draft it: a line says how to get one, under no heading
+			yield* page
+				.expect(Locator.text("One of your own bots can draft it from what you say"))
+				.toExist()
+			yield* page.expect(Locator.text("Write it in plain words")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("is made by its first save, named, with that draft as its first version", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
@@ -317,7 +333,7 @@ describe("a new automation", () => {
 		const [made] = board.automations.list()
 		assert.deepStrictEqual([made?.title, made?.latest, made?.on], ["Morning summary", 1, false])
 		assert.deepStrictEqual(board.automations.version(made?.id ?? "", 1)?.definition.steps, {
-			work: { kind: "agent", prompt: "Summarize yesterday's issues.", next: null },
+			ask_a_bot: { kind: "agent", prompt: "Summarize yesterday's issues.", next: null },
 		})
 		assert.strictEqual(at, automationHref(made?.id ?? ""))
 	})
@@ -418,27 +434,29 @@ describe("a new automation", () => {
 			// the second has one step before it: that one is offered as it was
 			yield* page
 				.expect(
-					HtmlLocator.role("button", { name: "Put what the step before gave in Bot's prompt" }),
+					HtmlLocator.role("button", {
+						name: "Put what the step before gave in Ask a bot 2's prompt",
+					}),
 				)
 				.toExist()
 			// the third has two: each is offered by its number and name
 			yield* page.click(
 				Locator.inside(
-					HtmlLocator.role("listitem", { name: "Step 3, Bot 2" }),
+					HtmlLocator.role("listitem", { name: "Step 3, Ask a bot 3" }),
 					HtmlLocator.role("button", { name: "+ What a step before gave" }),
 				),
 			)
-			yield* page.expect(HtmlLocator.role("menuitem", { name: "Step 2, Bot" })).toExist()
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Step 1, Work" }))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Step 2, Ask a bot 2" })).toExist()
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Step 1, Ask a bot" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Save draft" }))
 			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		const [made] = board.automations.list()
 		const saved = board.automations.version(made?.id ?? "", 1)
-		const third = saved?.definition.steps["bot_2"]
+		const third = saved?.definition.steps["ask_a_bot_3"]
 		assert.deepStrictEqual(
 			third?.kind === "agent" ? third.prompt : third,
-			"{{nodes.work.output.text}}",
+			"{{nodes.ask_a_bot.output.text}}",
 		)
 		assert.deepStrictEqual(saved?.problems, [])
 	})
@@ -569,7 +587,7 @@ describe("a new automation", () => {
 		assert.strictEqual(board.automations.list().length, 1)
 		assert.strictEqual(made?.latest, 1)
 		assert.deepStrictEqual(board.automations.version(made?.id ?? "", 1)?.definition.steps, {
-			work: { kind: "agent", prompt: "Summarize yesterday's issues.", next: null },
+			ask_a_bot: { kind: "agent", prompt: "Summarize yesterday's issues.", next: null },
 		})
 		assert.strictEqual(at, automationHref(made?.id ?? ""))
 	})
@@ -614,7 +632,10 @@ describe("a new automation", () => {
 		)
 		const at = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheNew, {})
-			yield* page.type(HtmlLocator.label("What it should do"), "post yesterday's new issues at 9.")
+			yield* page.type(
+				HtmlLocator.label("Write it in plain words"),
+				"post yesterday's new issues at 9.",
+			)
 			assert.strictEqual(board.automations.list().length, 0)
 			yield* page.click(HtmlLocator.role("button", { name: "Draft it with Max" }))
 			yield* TestHost.settle
@@ -993,14 +1014,17 @@ describe("an automation's page", () => {
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
-			yield* page.type(HtmlLocator.label("What it should do"), "post yesterday's new issues at 9.")
+			yield* page.type(
+				HtmlLocator.label("Write it in plain words"),
+				"post yesterday's new issues at 9.",
+			)
 			yield* page.click(HtmlLocator.role("button", { name: "Draft it with Max" }))
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("Max is drafting it.")).toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: "Open the chat" })).toExist()
 			// what was asked stays, beside the chat drafting it
 			yield* page
-				.expect(HtmlLocator.label("What it should do"))
+				.expect(HtmlLocator.label("Write it in plain words"))
 				.toHaveValue("post yesterday's new issues at 9.")
 			const chats = board.hosted.chats(HELPER, BEA)
 			assert.strictEqual(chats.length, 1)
@@ -1220,14 +1244,14 @@ describe("an automation's page", () => {
 					when: { kind: "created" },
 					conditions: [{ field: "labels", has: "l_bug" }],
 				},
-				start: "work",
+				start: "ask_a_bot",
 				steps: {
-					work: { kind: "agent", prompt: "Say what this bug is about.", next: "web" },
+					ask_a_bot: { kind: "agent", prompt: "Say what this bug is about.", next: "web" },
 					web: {
 						kind: "web",
 						method: "POST",
 						url: "https://hooks.example.com/bugs",
-						body: "{{nodes.work.output.text}}",
+						body: "{{nodes.ask_a_bot.output.text}}",
 						next: null,
 					},
 				},

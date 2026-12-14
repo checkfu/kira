@@ -266,10 +266,10 @@ describe("filling in the form", () => {
 				method: "POST",
 				url: "https://hooks.example.com/x",
 				body: "{{nodes.work.output}}",
-				next: "bot",
+				next: "ask_a_bot",
 			},
-			// a new bot step is named Bot, as a person reads it
-			bot: { kind: "agent", prompt: "Say it went.", next: null },
+			// a new bot step is named for what it does: Ask a bot
+			ask_a_bot: { kind: "agent", prompt: "Say it went.", next: null },
 		})
 	})
 
@@ -376,7 +376,7 @@ describe("filling in the form", () => {
 		)
 		assert.deepStrictEqual(
 			usersOf(form, "work").map((step) => step.id),
-			["bot", "web"],
+			["ask_a_bot", "web"],
 		)
 		const renamed = after(form, { _tag: "RenameStep", index: 0, name: "Draft reply" })
 		assert.strictEqual(renamed.steps[0]?.id, "draft_reply")
@@ -390,11 +390,11 @@ describe("filling in the form", () => {
 		)
 		assert.strictEqual(
 			after(renamed, { _tag: "RenameStep", index: 0, name: "  9!" }).steps[0]?.id,
-			"bot_2",
+			"ask_a_bot_2",
 		)
 		assert.deepStrictEqual(Object.keys(definitionFrom(renamed).steps), [
 			"draft_reply",
-			"bot",
+			"ask_a_bot",
 			"web",
 		])
 	})
@@ -451,6 +451,9 @@ describe("filling in the form", () => {
 
 describe("a step with no name of its own", () => {
 	it("is one whose id is only what its kind names a new step", () => {
+		assert.isTrue(unnamed("ask_a_bot", "agent"))
+		assert.isTrue(unnamed("ask_a_bot_2", "agent"))
+		// what a new bot step was named before, in drafts saved then
 		assert.isTrue(unnamed("bot", "agent"))
 		assert.isTrue(unnamed("bot_2", "agent"))
 		assert.isTrue(unnamed("web_12", "web"))
