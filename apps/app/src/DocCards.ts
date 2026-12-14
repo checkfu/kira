@@ -82,6 +82,51 @@ export const cardIssueOf = (block: Block, origin: string): number | undefined =>
 	return found?.kind === "issue" ? found.number : undefined
 }
 
+/** A link to this workspace's own page, kept as its path: the doc means the same under any address. */
+const ownPath = (href: string, origin: string) =>
+	href.startsWith(`${origin}/`) ? href.slice(origin.length) : href
+
+/**
+ * The blocks to keep from what the editor hands back: in a block the person just changed, a whole
+ * address of this app (pasted, say) becomes its path. A block nobody touched is kept as it is, so
+ * reading a doc never rewrites it.
+ */
+export const ownPaths = (
+	edited: ReadonlyArray<Block>,
+	kept: ReadonlyArray<Block>,
+	origin: string,
+): ReadonlyArray<Block> => {
+	const before = new Map(kept.map((block) => [block.id, JSON.stringify(block)]))
+	return edited.map((block) =>
+		before.get(block.id) === JSON.stringify(block) ||
+		!block.content.some((inline) => inline.href?.startsWith(`${origin}/`) === true)
+			? block
+			: {
+					...block,
+					content: block.content.map((inline) =>
+						inline.href === undefined
+							? inline
+							: {
+									...inline,
+									href: ownPath(inline.href, origin),
+									// a pasted address is its own words: they become the path too
+									text: inline.text === inline.href ? ownPath(inline.text, origin) : inline.text,
+								},
+					),
+				},
+	)
+}
+
+/** The issues a doc's words name as mentions, by number: their titles are read with the cards'. */
+export const mentionedNumbers = (blocks: ReadonlyArray<Block>): ReadonlyArray<number> =>
+	blocks.flatMap((block) =>
+		block.content.flatMap((inline) => {
+			const key = inline.mention?.kind === "issue" ? inline.mention.id : undefined
+			const number = key === undefined ? undefined : Number(key.slice(key.lastIndexOf("-") + 1))
+			return number === undefined || !Number.isInteger(number) ? [] : [number]
+		}),
+	)
+
 /** The issues a doc's lines name as cards, each once: what one read fetches. */
 export const cardNumbers = (
 	blocks: ReadonlyArray<Block>,

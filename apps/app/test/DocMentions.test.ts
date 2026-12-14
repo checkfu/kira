@@ -97,3 +97,38 @@ describe("another doc named in a doc's text", () => {
 		assert.strictEqual(card[0]?.content[0]?.mention, undefined)
 	})
 })
+
+describe("an issue named in a doc's text", () => {
+	const ISSUES = new Map([["KIR-2", "Crash on export"]])
+
+	it("is kept as a link by its key, read back as that issue, and written back the same", () => {
+		const text = "Blocked by [KIR-2](/issue/KIR-2) for now."
+		const blocks = read(text)
+		assert.deepStrictEqual(
+			blocks[0]?.content.map((inline) => [inline.text, inline.mention?.kind ?? null]),
+			[
+				["Blocked by ", null],
+				["KIR-2", "issue"],
+				[" for now.", null],
+			],
+		)
+		assert.strictEqual(toMarkdown(writtenMentions(blocks)), text)
+		assert.strictEqual(asEdited(asEdited(text)), asEdited(text))
+	})
+
+	it("is drawn as its key and the title it has now, and written as its key", () => {
+		const blocks = namedMentions(read("See [KIR-2](/issue/KIR-2).\n"), [], new Map(), ISSUES)
+		assert.strictEqual(blocks[0]?.content[1]?.text, "KIR-2 Crash on export")
+		assert.strictEqual(toMarkdown(writtenMentions(blocks)), "See [KIR-2](/issue/KIR-2).")
+	})
+
+	it("alone on its line stays the link its card is drawn from; other links stay links", () => {
+		const alone = read("[KIR-2](/issue/KIR-2)")
+		assert.strictEqual(alone[0]?.content[0]?.mention, undefined)
+		assert.strictEqual(alone[0]?.content[0]?.href, "/issue/KIR-2")
+		const others = read(
+			"See [the bug](/issue/KIR-2) and [KIR-3](https://elsewhere.example/issue/KIR-3).",
+		)
+		assert.isFalse(others[0]?.content.some((inline) => inline.mention !== undefined))
+	})
+})

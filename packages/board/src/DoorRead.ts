@@ -27,6 +27,7 @@ import type {
 	ReviewsRead,
 } from "./DoorSchemas.ts"
 import { REVIEWS_READ, SAID, THREAD_SHOWN, dayText, linkWordOf } from "./DoorSchemas.ts"
+import { linksWhole } from "./DocLinks.ts"
 import type { DoorFinders } from "./DoorFinders.ts"
 import { shapesForDoor } from "./WhiteboardDoor.ts"
 
@@ -337,9 +338,9 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 		return projectSummaryOf(project, call)
 	}
 
-	/** A doc's blocks in order, each as the markdown it writes. */
-	const blocksOfDoc = (id: string): ReadonlyArray<DocBlock> =>
-		board.docs.blocks(id).map((item) => ({ id: item.id, markdown: item.content }))
+	/** A doc's blocks in order, each as the markdown it writes, its links to this app whole. */
+	const blocksOfDoc = (id: string, link: (path: string) => string): ReadonlyArray<DocBlock> =>
+		board.docs.blocks(id).map((item) => ({ id: item.id, markdown: linksWhole(item.content, link) }))
 
 	/** A doc's suggestions with a change still open, for the answer of get; nothing when none. */
 	/** A whiteboard's shapes as a read answers them: the first of them, and how many more. */
@@ -545,8 +546,8 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			return {
 				doc: {
 					...docSummaryOf(doc, call),
-					markdown: doc.text,
-					blocks: blocksOfDoc(doc.id),
+					markdown: linksWhole(doc.text, call.link),
+					blocks: blocksOfDoc(doc.id, call.link),
 					...(doc.kind === "design"
 						? {
 								pages: board.designs
