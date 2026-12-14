@@ -30,10 +30,10 @@ import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { Prose } from "../ui/uicontext/components/Prose.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { ToolCallGroup } from "../ui/uicontext/components/ToolCallGroup.ts"
-import type { ToolCall } from "../ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "../ui/uicontext/components/TurnFooter.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
+import { spoken } from "./CallWords.ts"
 import { BotChatFiles, botFileHref, ChatFeed, SendToBot, sizeWord, WatchBrowser } from "./Chat.ts"
 
 // A chat with one of a person's bots: what they said, and what the bot said and did in Kira,
@@ -178,16 +178,6 @@ const styles = stylex.create({
 		animationIterationCount: "infinite",
 	},
 })
-
-/** Kira's own tools, by what they did rather than their wire name. */
-const KIRA_TOOL = /^mcp__kira__/u
-const named = (call: ToolCall): ToolCall =>
-	call.label !== undefined && KIRA_TOOL.test(call.label.replace(/^Called /u, ""))
-		? {
-				...call,
-				label: `Kira: ${call.label.replace(/^Called mcp__kira__/u, "").replaceAll("_", " ")}`,
-			}
-		: call
 
 /** How many of its person's messages a chat's feed has told of. */
 const heardOf = (events: ReadonlyArray<CodeEvent>) =>
@@ -454,6 +444,8 @@ export const BotChatPage = Html.component({
 			const turns = turnsOf(model.events, model.preview)
 			// once the bot has opened its browser, its person can watch it, and take over
 			const browsed = model.events.some((event) => event.tool === "browser")
+			// each call by the tool it called: its words are said from that name
+			const tools = new Map(model.events.map((event) => [event.id, event.tool]))
 			// one state at a time: what the board holds, with the feed's word on whether it is at work
 			const life = chatLifeSeen(
 				chatLifeOf(chat),
@@ -521,7 +513,14 @@ export const BotChatPage = Html.component({
 												: "Reading the chat…",
 										),
 								turns.map((turn, index) =>
-									turnView(h, chat.id, turn, index === turns.length - 1, prefixShown(h.queries.me)),
+									turnView(
+										h,
+										chat.id,
+										turn,
+										index === turns.length - 1,
+										prefixShown(h.queries.me),
+										tools,
+									),
 								),
 								model.lost !== null && h.p.attrs(sx(styles.error)).children(model.lost),
 							),
@@ -613,7 +612,15 @@ const written = <M>(h: Html.H<M>, body: string, prefix: string) => {
 	return Prose(h, body, { views: { Text: (_h, node) => linked(node.value) }, plain: linked })
 }
 
-const turnView = <M>(h: Html.H<M>, chat: string, turn: Turn, last: boolean, prefix: string) => {
+/** `tools`: the name of the tool each call called, by the call's id, as its event says it. */
+const turnView = <M>(
+	h: Html.H<M>,
+	chat: string,
+	turn: Turn,
+	last: boolean,
+	prefix: string,
+	tools: ReadonlyMap<string, string | null>,
+) => {
 	const answer = [...turn.items].reverse().find((item) => item._tag === "Text")
 	const elapsed = Date.parse(turn.endedAt ?? turn.lastAt) - Date.parse(turn.startedAt)
 	return h.article
@@ -631,7 +638,7 @@ const turnView = <M>(h: Html.H<M>, chat: string, turn: Turn, last: boolean, pref
 							key: `${turn.id}:${item.id}`,
 							props: {
 								id: `${chat}:${turn.id}:${item.id}`,
-								calls: item.calls.map(named),
+								calls: item.calls.map((call) => spoken(call, tools.get(call.id) ?? null)),
 								agentId: `bot-calls:${chat}:${turn.id}:${item.id}`,
 							},
 						}),
