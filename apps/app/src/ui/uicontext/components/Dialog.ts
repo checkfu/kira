@@ -376,6 +376,8 @@ export const ConfirmDialog = <M>(
 		readonly confirmLabel: string
 		/** Sent on Escape and on Cancel. */
 		readonly onCancel: M
+		/** The cancel button's text, when "Cancel" isn't what staying is called: "Keep editing". */
+		readonly cancelLabel?: string
 		/** Sent by the confirm button. */
 		readonly onConfirm: M
 		/** keeps the confirm button disabled, as until a name is typed */
@@ -397,7 +399,7 @@ export const ConfirmDialog = <M>(
 			...(options.body ?? []),
 		],
 		footer: [
-			Button(h, {}).on("click", options.onCancel).children(t(h, "dialog.cancel")),
+			Button(h, {}).on("click", options.onCancel).children(options.cancelLabel ?? t(h, "dialog.cancel")),
 			Button(h, { tone: "danger" })
 				.disabled(options.confirmDisabled === true)
 				.on("click", options.onConfirm)

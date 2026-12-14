@@ -1,11 +1,19 @@
 import type { HostedBot } from "@kira/board/HostedBots"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { CreateAutomation, EditAutomation, failureText, HostedBots, StartBotChat } from "./Kira.ts"
+import {
+	CreateAutomation,
+	EditAutomation,
+	failureText,
+	GetMe,
+	HostedBots,
+	StartBotChat,
+} from "./Kira.ts"
+import { notSavedYet, UnsavedText, unsavedKey, unsavedOf } from "./UnsavedText.ts"
 import { AppRoute, botChatHref, botsYoursHref } from "./routes.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -71,6 +79,10 @@ export const draftingBots = (bots: ReadonlyArray<HostedBot>) =>
 
 const PlainWordsMessage = UiSchema.TaggedEnum({
 	Typed: { value: Schema.String },
+	/** words typed before a reload and not yet asked of a bot: the box's again */
+	Restored: { text: Schema.String },
+	/** Discard: the words go back to what the bot was last asked, or to nothing */
+	Discarded: {},
 	Picked: { bot: Schema.String },
 	Clicked: {},
 	Started: { chat: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
@@ -98,9 +110,15 @@ export const PlainWordsDraft = Html.component({
 		naming: Schema.NullOr(Schema.String),
 		/** one made here by asking for it: its page is opened once its chat starts */
 		made: Schema.NullOr(Schema.String),
+		/** the words a bot was last asked to draft from: what the box holds beyond them is not used yet */
+		drafted: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	message: PlainWordsMessage,
-	queries: { bots: { query: HostedBots, args: () => ({}) } },
+	queries: {
+		bots: { query: HostedBots, args: () => ({}) },
+		// who is typing: the words are kept for them alone until a bot is asked
+		me: { query: GetMe, args: () => ({}) },
+	},
 }).make({
 	init: () => ({
 		words: "",
@@ -110,6 +128,7 @@ export const PlainWordsDraft = Html.component({
 		from: null,
 		naming: null,
 		made: null,
+		drafted: null,
 	}),
 	update: ($, message) => {
 		/** Asks the bot to draft one just made here, from the words, as its first version. */
@@ -134,6 +153,8 @@ export const PlainWordsDraft = Html.component({
 		}
 		return PlainWordsMessage.match(message, {
 			Typed: ({ value }) => $.evolve({ words: value }),
+			Restored: ({ text }) => $.evolve({ words: text }),
+			Discarded: () => $.evolve({ words: $.model.drafted ?? "" }),
 			Picked: ({ bot }) => $.evolve({ bot }),
 			Clicked: () => {
 				const bots = draftingBots(Option.getOrElse(AsyncResult.value($.queries.bots), () => []))
@@ -188,7 +209,7 @@ export const PlainWordsDraft = Html.component({
 						return $.evolve({ asked: ended(error) })
 					}
 					// made here: its page, where the draft shows once it's saved
-					return $.evolve({ asked: IDLE, chat }).run(
+					return $.evolve({ asked: IDLE, chat, drafted: $.model.words }).run(
 						Router.push(AppRoute, AppRoute.Automation({ params: { id: made } })).pipe(
 							Command.as(PlainWordsMessage.Went()),
 						),
@@ -198,7 +219,7 @@ export const PlainWordsDraft = Html.component({
 					return $.evolve({ asked: ended(error), naming: null })
 				}
 				// what was asked stays in the box, beside the chat drafting it
-				const started = $.evolve({ asked: IDLE, chat, naming: null })
+				const started = $.evolve({ asked: IDLE, chat, naming: null, drafted: $.model.words })
 				const naming = $.model.naming
 				// named once its chat has started; if someone named it meanwhile, theirs stands
 				return naming === null || naming === "" || $.props.id === null
@@ -222,6 +243,7 @@ export const PlainWordsDraft = Html.component({
 	},
 	view: (h, model) => {
 		const failed = failureOf(model.asked)
+		const unsaved = unsavedOf(model.drafted ?? "", model.words)
 		const bots = draftingBots(Option.getOrElse(AsyncResult.value(h.queries.bots), () => []))
 		const bot = bots.find((each) => each.id === model.bot) ?? bots[0]
 		// the heading names its field; with no bot to draft it there is no field, so no heading either
@@ -259,6 +281,21 @@ export const PlainWordsDraft = Html.component({
 												.children(each.name),
 										),
 									),
+							// typed and not asked of a bot: kept for a reload, asked about before leaving
+							UnsavedText(h, {
+								key: "unsaved:plain-words",
+								props: {
+									draftKey: unsavedKey(h.queries.me, `plain-words:${h.props.id ?? "new"}`),
+									saved: model.drafted ?? "",
+									typed: model.words,
+								},
+								onEmit: { Restored: ({ text }) => PlainWordsMessage.Restored({ text }) },
+							}),
+							unsaved._tag === "Dirty" &&
+								Button(h, { size: "sm", emphasis: "ghost" })
+									.on("click", PlainWordsMessage.Discarded())
+									.children("Discard"),
+							notSavedYet(h, unsaved),
 							Button(h, { size: "sm" })
 								.attrs({
 									disabled: isBusy(model.asked) || model.words.trim() === "" ? "" : undefined,
