@@ -14,12 +14,13 @@ import type { Actor } from "./Values.ts"
  * home it is, so replies, emoji, files, mentions and unread counts are the
  * same parts an issue's thread uses.
  *
- * Every member reads and posts in every channel but a direct one. A direct conversation is a
- * channel only its members read: people, fixed when one of them starts it, and one for each set of
- * people. Whether a person may read a channel, or anything said in it, is one rule: `readable`
- * below, and every read of a channel or its messages goes through it. A bot is never a member; one
- * acting for a person reads what that person may.
- * A channel has no owner. Any person may rename, describe, archive or
+ * Every member reads and posts in every channel but a direct or a private one. A direct
+ * conversation is a channel only its members read: people, fixed when one of them starts it, and
+ * one for each set of people. A private channel is a named channel only its members read: its
+ * maker is the first, and a member adds others or leaves. Whether a person may read a channel, or
+ * anything said in it, is one rule: `readable` below, and every read of a channel or its messages
+ * goes through it. A bot is never a member; one acting for a person reads what that person may.
+ * A channel has no owner. Any person who reads it may rename, describe, archive or
  * restore one, and history says who; a bot posts but never makes,
  * renames or archives a channel. A project's talk is its own thread, not a
  * channel.
@@ -67,7 +68,12 @@ export const Channel = Schema.Struct({
 	bridged: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** A direct conversation: only its members read it. False for a channel from before. */
 	direct: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
-	/** A direct conversation's members, by address; none for any other channel. */
+	/**
+	 * A private channel: only its members read it, and a member adds others. False for every other
+	 * channel, a direct conversation too, and for one from before channels could be private.
+	 */
+	private: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** A direct conversation's or a private channel's members, by address; none for any other channel. */
 	members: Schema.Array(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	/** a member's address; "bridge" for a channel a bridge mirrors in */
 	createdBy: Schema.String,
@@ -105,6 +111,7 @@ const Row = Schema.Struct({
 	...Channel.fields,
 	archived: Flag,
 	direct: Flag,
+	private: Flag,
 	members: Schema.fromJsonString(Schema.Array(Schema.String)),
 })
 
@@ -165,27 +172,36 @@ const HOME_OF = {
 } satisfies { readonly [Way in Holding]: (alias: string) => string }
 
 /**
+ * Whether a channel row under `alias` is read by its members only: a direct conversation or a
+ * private channel. The rule below asks it; nothing else does.
+ */
+const membersOnly = (alias: string) => `(${alias}.direct IS NOT NULL OR ${alias}.private = 1)`
+
+/**
  * The one rule for who reads a channel and what is said in it: anyone in the workspace, unless it
- * is a direct conversation; then only its members. Written once, as SQL, for each place a read
- * names a channel. Each takes the reader's address as one bind: \`?\`, or the numbered one a query
- * already uses for the reader.
+ * is a direct conversation or a private channel; then only its members. Written once, as SQL, for
+ * each place a read names a channel. Each takes the reader's address as one bind: \`?\`, or the
+ * numbered one a query already uses for the reader.
  */
 export const readable = {
 	/** A channel row under `alias`. */
 	channel: (alias = "channels", reader = "?") =>
-		`(${alias}.direct IS NULL OR EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = ${alias}.id AND member.person = ${reader}))`,
-	/** A message row under `alias`, wherever it is said: only a direct conversation's are held back. */
-	message: (alias = "messages", reader = "?") =>
-		`(${alias}.home_type <> 'channel' OR NOT EXISTS (SELECT 1 FROM channels AS held WHERE held.id = ${alias}.home AND held.direct IS NOT NULL) OR EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = ${alias}.home AND member.person = ${reader}))`,
+		`(NOT ${membersOnly(alias)} OR EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = ${alias}.id AND member.person = ${reader}))`,
 	/**
-	 * A line of history under `alias`: a direct conversation's own lines, its messages' and the
-	 * files said in it are held back from anyone not in it.
+	 * A message row under `alias`, wherever it is said: only a direct conversation's and a private
+	 * channel's are held back.
+	 */
+	message: (alias = "messages", reader = "?") =>
+		`(${alias}.home_type <> 'channel' OR NOT EXISTS (SELECT 1 FROM channels AS held WHERE held.id = ${alias}.home AND ${membersOnly("held")}) OR EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = ${alias}.home AND member.person = ${reader}))`,
+	/**
+	 * A line of history under `alias`: a direct conversation's or a private channel's own lines,
+	 * its messages' and the files said in it are held back from anyone not in it.
 	 */
 	change: (alias = "changes", reader = "?") =>
-		`(${alias}.type NOT IN (${HELD_TYPES.map(({ type }) => `'${type}'`).join(", ")}) OR NOT EXISTS (SELECT 1 FROM channels AS held WHERE held.direct IS NOT NULL AND held.id = CASE ${alias}.type ${HELD_TYPES.map(({ type, holding }) => `WHEN '${type}' THEN ${HOME_OF[holding](alias)}`).join(" ")} END AND NOT EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = held.id AND member.person = ${reader})))`,
+		`(${alias}.type NOT IN (${HELD_TYPES.map(({ type }) => `'${type}'`).join(", ")}) OR NOT EXISTS (SELECT 1 FROM channels AS held WHERE ${membersOnly("held")} AND held.id = CASE ${alias}.type ${HELD_TYPES.map(({ type, holding }) => `WHEN '${type}' THEN ${HOME_OF[holding](alias)}`).join(" ")} END AND NOT EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = held.id AND member.person = ${reader})))`,
 	/** A thread's home: a home type and an id, as two binds ahead of the reader. */
 	home: () =>
-		`(?1 <> 'channel' OR NOT EXISTS (SELECT 1 FROM channels AS held WHERE held.id = ?2 AND held.direct IS NOT NULL) OR EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = ?2 AND member.person = ?3))`,
+		`(?1 <> 'channel' OR NOT EXISTS (SELECT 1 FROM channels AS held WHERE held.id = ?2 AND ${membersOnly("held")}) OR EXISTS (SELECT 1 FROM channel_members AS member WHERE member.channel = ?2 AND member.person = ?3))`,
 }
 
 /** Whether a person may read what is said in a thread's home: the rule above, asked of one home. */
@@ -250,18 +266,26 @@ const ListedRow = Schema.Struct({
 	archived: Flag,
 	muted: Flag,
 	direct: Flag,
+	private: Flag,
 	members: Schema.fromJsonString(Schema.Array(Schema.String)),
 })
 const COLUMNS =
-	"channels.id, channels.title, channels.description, channels.project, channels.listener, channels.bridged, channels.created_by AS createdBy, channels.archived, channels.created_at AS createdAt, channels.updated_at AS updatedAt, (channels.direct IS NOT NULL) AS direct, COALESCE((SELECT json_group_array(person) FROM (SELECT person FROM channel_members WHERE channel = channels.id ORDER BY person)), '[]') AS members"
+	"channels.id, channels.title, channels.description, channels.project, channels.listener, channels.bridged, channels.created_by AS createdBy, channels.archived, channels.created_at AS createdAt, channels.updated_at AS updatedAt, (channels.direct IS NOT NULL) AS direct, channels.private, COALESCE((SELECT json_group_array(person) FROM (SELECT person FROM channel_members WHERE channel = channels.id ORDER BY person)), '[]') AS members"
 
 /** A channel as stored, as its answer reads. */
-const shapedChannel = <R extends { readonly archived: 0 | 1; readonly direct: 0 | 1 }>(
+const shapedChannel = <
+	R extends { readonly archived: 0 | 1; readonly direct: 0 | 1; readonly private: 0 | 1 },
+>(
 	row: R,
-): Omit<R, "archived" | "direct"> & { readonly archived: boolean; readonly direct: boolean } => ({
+): Omit<R, "archived" | "direct" | "private"> & {
+	readonly archived: boolean
+	readonly direct: boolean
+	readonly private: boolean
+} => ({
 	...row,
 	archived: row.archived === 1,
 	direct: row.direct === 1,
+	private: row.private === 1,
 })
 
 export const channelType = (sql: Sql): RecordType => ({
@@ -284,8 +308,15 @@ export const channelType = (sql: Sql): RecordType => ({
 			throw refusal("BadInput", "Only a bot that is connected and not paused can listen.")
 		}
 	},
-	// a channel mirrored from outside hears only its bridge, so a listener there would never wake
 	checkChange: (channel, field, to) => {
+		// what is said in a private channel is its members' alone, and no bot is one
+		if (field === "listener" && to !== null && channel["private"] === 1) {
+			throw refusal(
+				"BadInput",
+				"A private channel is read by its members only: no bot listens there.",
+			)
+		}
+		// a channel mirrored from outside hears only its bridge, so a listener there would never wake
 		if (
 			field === "listener" &&
 			to !== null &&
@@ -331,11 +362,37 @@ export const makeChannels = (sql: Sql, records: Records) => {
 		}
 	}
 
-	/** A channel the reader may read, or NotFound: a direct conversation is nothing to anyone else. */
+	/** Whether the reader may read the channel and what is said in it: the rule, asked of one. */
+	const mayRead = (id: string, reader: string): boolean =>
+		any(sql, `SELECT 1 FROM channels WHERE id = ? AND ${readable.channel()}`, id, reader)
+
+	/**
+	 * A channel the reader may read, or NotFound: a direct conversation or a private channel is
+	 * nothing to anyone not in it.
+	 */
 	const readableBy = (id: string, reader: string): Channel => {
 		const channel = existing(id)
-		if (channel.direct && !channel.members.includes(reader)) {
+		if (!mayRead(id, reader)) {
 			throw refusal("NotFound")
+		}
+		return channel
+	}
+
+	/** A private channel a person in it changes who is in, or why not. */
+	const privateOf = (id: string, actor: Actor): Channel => {
+		personOnly("Channel", actor)
+		const channel = readableBy(id, actor.by)
+		if (channel.direct) {
+			throw refusal(
+				"BadInput",
+				"A direct conversation's people are fixed: start another with everyone you want in it.",
+			)
+		}
+		if (!channel.private) {
+			throw refusal("BadInput", "Everyone in the workspace reads this channel: it has no members.")
+		}
+		if (channel.archived) {
+			throw refusal("Archived")
 		}
 		return channel
 	}
@@ -343,9 +400,7 @@ export const makeChannels = (sql: Sql, records: Records) => {
 	return {
 		get: read,
 		readableBy,
-		/** Whether the reader may read the channel and what is said in it. */
-		mayRead: (id: string, reader: string): boolean =>
-			any(sql, `SELECT 1 FROM channels WHERE id = ? AND ${readable.channel()}`, id, reader),
+		mayRead,
 
 		/**
 		 * Starts a direct conversation with the people named, or opens the one they have: one for
@@ -418,8 +473,16 @@ export const makeChannels = (sql: Sql, records: Records) => {
 			return row === undefined ? undefined : shapedChannel(row)
 		},
 
-		/** Makes a channel. Only a person may. */
-		create: (channel: NewChannel, actor: Actor, key: string): Channel =>
+		/**
+		 * Makes a channel. Only a person may. `private`: only its members read it, its maker the
+		 * first of them; `open`, the default: everyone in the workspace does.
+		 */
+		create: (
+			channel: NewChannel,
+			actor: Actor,
+			key: string,
+			access: "open" | "private" = "open",
+		): Channel =>
 			existing(
 				records.once(key, () => {
 					personOnly("Channel", actor)
@@ -432,15 +495,23 @@ export const makeChannels = (sql: Sql, records: Records) => {
 					}
 					const description = channel.description ?? ""
 					sql.run(
-						`INSERT INTO channels (id, title, description, created_by, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO channels (id, title, description, created_by, created_at, updated_at, private)
+						VALUES (?, ?, ?, ?, ?, ?, ?)`,
 						channel.id,
 						channel.title,
 						description,
 						actor.by,
 						actor.at,
 						actor.at,
+						access === "private" ? 1 : 0,
 					)
+					if (access === "private") {
+						sql.run(
+							"INSERT INTO channel_members (channel, person) VALUES (?, ?)",
+							channel.id,
+							actor.by,
+						)
+					}
 					records.created("channel", channel.id, { title: channel.title, description }, actor, key)
 					return channel.id
 				}),
@@ -457,11 +528,11 @@ export const makeChannels = (sql: Sql, records: Records) => {
 		): Channel =>
 			existing(
 				records.once(key, () => {
-					const channel = existing(id)
+					// a direct conversation or a private channel is changed only by one in it
+					const channel = readableBy(id, readerOf(sql, actor))
 					if (channel.direct) {
 						// named by its members, about nothing but them, heard by no bot: a member may
 						// only put it away or bring it back
-						readableBy(id, readerOf(sql, actor))
 						if (field !== "archived") {
 							throw refusal(
 								"BadInput",
@@ -520,14 +591,48 @@ export const makeChannels = (sql: Sql, records: Records) => {
 				person,
 			).map(({ muted, ...row }) => ({ ...shapedChannel(row), muted: muted === 1 })),
 
-		/** The live channels that name a project, by name. */
-		of: (project: string): ReadonlyArray<Channel> =>
+		/** The live channels that name a project, by name: those the reader may read. */
+		of: (project: string, reader: string): ReadonlyArray<Channel> =>
 			rows(
 				sql,
 				Row,
-				`SELECT ${COLUMNS} FROM channels WHERE project = ? AND archived = 0 AND direct IS NULL ORDER BY lower(title), id`,
+				`SELECT ${COLUMNS} FROM channels WHERE project = ? AND archived = 0 AND direct IS NULL AND ${readable.channel()} ORDER BY lower(title), id`,
 				project,
+				reader,
 			).map(shapedChannel),
+
+		/**
+		 * Adds a person in the workspace to a private channel: one already in it may. They read it
+		 * from now on, what was said before too. Who is in it is no record: no line of history.
+		 */
+		addMember: (id: string, person: string, actor: Actor): Channel => {
+			privateOf(id, actor)
+			const email = person.trim().toLowerCase()
+			if (!any(sql, "SELECT 1 FROM people WHERE email = ? AND state = 'active'", email)) {
+				throw refusal("NotFound", `${email} is not in the workspace.`)
+			}
+			sql.run("INSERT OR IGNORE INTO channel_members (channel, person) VALUES (?, ?)", id, email)
+			records.beat()
+			return existing(id)
+		},
+
+		/**
+		 * The person leaves a private channel: they read nothing of it from now on, and it tells
+		 * them nothing. The last one in it archives it instead, so no channel is left with nobody.
+		 */
+		leave: (id: string, actor: Actor): void =>
+			sql.atomically(() => {
+				const channel = privateOf(id, actor)
+				if (channel.members.length <= 1) {
+					throw refusal(
+						"BadInput",
+						"You are the only one in this channel: add someone before you leave, or archive it.",
+					)
+				}
+				sql.run("DELETE FROM channel_members WHERE channel = ? AND person = ?", id, actor.by)
+				sql.run("DELETE FROM channel_mutes WHERE channel = ? AND person = ?", id, actor.by)
+				records.beat()
+			}),
 
 		/**
 		 * The channel threads a person follows (started, replied to or followed), latest talk

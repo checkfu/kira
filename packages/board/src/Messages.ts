@@ -333,8 +333,8 @@ export const makeMessages = (sql: Sql, records: Records) => {
 					) {
 						throw refusal("NotFound", `There is no ${message.homeType} like that to post in.`)
 					}
-					// a direct conversation is its members' alone: a bot is never one, and to anyone else
-					// it is not there
+					// a direct conversation or a private channel is its members' alone: a bot is never
+					// one, and to anyone else it is not there
 					if (!mayReadHome(sql, message.homeType, message.home, actor.by)) {
 						throw refusal("NotFound", `There is no ${message.homeType} like that to post in.`)
 					}

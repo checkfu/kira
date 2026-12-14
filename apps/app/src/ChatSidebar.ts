@@ -1,11 +1,11 @@
 import * as stylex from "@stylexjs/stylex"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "./Asked.ts"
-import { Layer, Option, Schema } from "effect"
+import { Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Router, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
-import { CreateChannel, directName, homeLabel, StartDirect } from "./Chat.ts"
+import { ChannelAccess, CreateChannel, directName, homeLabel, StartDirect } from "./Chat.ts"
 import type { MessageFound } from "@kira/board/Messages"
 import { DIRECT_MOST } from "@kira/board/Channels"
 import type { ChannelListed } from "@kira/board/Channels"
@@ -37,6 +37,7 @@ import {
 	threadsHref,
 } from "./routes.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
+import { Switch } from "./ui/uicontext/components/Switch.ts"
 import { sidebar, sidebarHeading, sidebarLink } from "./Sidebar.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
@@ -82,6 +83,8 @@ const styles = stylex.create({
 		backgroundColor: color.selected,
 	},
 	form: { paddingInline: space.sm, paddingBlock: space.xs },
+	// whether a new channel is private, under its name
+	choice: { marginBlockStart: space.xs, fontSize: font.sm, color: color.muted },
 	search: { paddingInline: space.sm, paddingBlockEnd: space.xs },
 	note: {
 		margin: 0,
@@ -192,6 +195,8 @@ const ChatSidebarMessage = UiSchema.TaggedEnum({
 	ClickedNew: {},
 	PressedKey: { key: Schema.String },
 	TypedName: { name: Schema.String },
+	/** the new channel is to be private, or open to everyone */
+	ChoseAccess: { access: ChannelAccess },
 	SubmittedName: {},
 	Created: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	Navigated: {},
@@ -400,7 +405,11 @@ const directGroup = <M>(
  */
 const Form = Schema.Union([
 	Schema.TaggedStruct("Closed", {}),
-	Schema.TaggedStruct("Channel", { name: Schema.String }),
+	Schema.TaggedStruct("Channel", {
+		name: Schema.String,
+		/** who will read it; a form kept in the browser's history by an earlier build makes an open one */
+		access: ChannelAccess.pipe(Schema.withDecodingDefaultKey(Effect.succeed("open" as const))),
+	}),
 	Schema.TaggedStruct("Message", {
 		/** the words the people it may be with are found by */
 		who: Schema.String,
@@ -457,22 +466,27 @@ export const ChatSidebar = Html.component({
 			ChatSidebarMessage.match(message, {
 				// the form that opens takes the caret: the next keys are its words
 				ClickedNew: () =>
-					$.evolve({ form: { _tag: "Channel", name: "" }, asked: withoutFailure }).run(
-						HtmlCommand.focus(NameField, () => ChatSidebarMessage.Focused()),
-					),
+					$.evolve({
+						form: { _tag: "Channel", name: "", access: "open" },
+						asked: withoutFailure,
+					}).run(HtmlCommand.focus(NameField, () => ChatSidebarMessage.Focused())),
 				// Escape puts the row back
 				PressedKey: ({ key }) =>
 					key === "Escape" ? $.evolve({ form: CLOSED, asked: withoutFailure }) : $.model,
 				TypedName: ({ name }) =>
 					$.model.form._tag === "Channel"
-						? $.evolve({ form: { _tag: "Channel", name }, asked: withoutFailure })
+						? $.evolve({ form: { ...$.model.form, name }, asked: withoutFailure })
+						: $.model,
+				ChoseAccess: ({ access }) =>
+					$.model.form._tag === "Channel"
+						? $.evolve({ form: { ...$.model.form, access }, asked: withoutFailure })
 						: $.model,
 				SubmittedName: () => {
 					const { form } = $.model
 					return form._tag !== "Channel" || isBusy($.model.asked) || form.name.trim() === ""
 						? $.model
 						: $.evolve({ asked: BUSY }).run(
-								CreateChannel.make({ title: form.name }).pipe(
+								CreateChannel.make({ title: form.name, access: form.access }).pipe(
 									Command.match({
 										onSuccess: (channel) =>
 											ChatSidebarMessage.Created({ id: channel.id, error: null }),
@@ -621,7 +635,12 @@ export const ChatSidebar = Html.component({
 								title: channel.muted ? "Muted: it tells you only of a mention" : undefined,
 							})
 							.children(
-								h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children("#"),
+								// a private channel's lock where another has its "#": only its people read it
+								channel.private
+									? h.span
+											.attrs({ "aria-label": "Private", role: "img", ...sx(styles.mark) })
+											.children(FrameIcon(h, "lock", 13))
+									: h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children("#"),
 								h.span.attrs(sx(styles.name)).children(channel.title),
 								// a muted channel shows no count: it waits until you look
 								!channel.muted &&
@@ -652,6 +671,16 @@ export const ChatSidebar = Html.component({
 										.value(model.form._tag === "Channel" ? model.form.name : "")
 										.on("input", ({ value }) => ChatSidebarMessage.TypedName({ name: value }))
 										.on("keydown", ({ key }) => ChatSidebarMessage.PressedKey({ key })),
+									Switch(h, {
+										key: "private",
+										size: "sm",
+										checked: model.form.access === "private",
+										disabled: isBusy(model.asked),
+										label: "Private: only people you add can see it",
+										style: styles.choice,
+										onToggle: (on) =>
+											ChatSidebarMessage.ChoseAccess({ access: on ? "private" : "open" }),
+									}),
 								)
 						: h.button
 								.attrs({ type: "button", ...sx(sidebar.link) })

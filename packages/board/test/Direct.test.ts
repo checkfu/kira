@@ -5,6 +5,8 @@ import { Api } from "../src/Api.ts"
 import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
 import { readable } from "../src/Channels.ts"
+import { makeDoor } from "../src/Door.ts"
+import type { DoorCall } from "../src/Door.ts"
 import type { REACH } from "../src/Gate.ts"
 import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS } from "../src/Handlers.ts"
 import { isRefused } from "../src/Refused.ts"
@@ -14,10 +16,11 @@ import type { Actor } from "../src/Values.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
 
-// A direct conversation is the first thing in a workspace some members must not read. Ada and
-// Bob have one; Cy is in the workspace and not in it. Every read of a channel or of what is said
-// in one is a row below, and each row asks it as Cy, and as an agent acting for Cy: nothing of the
-// conversation comes back. A row asked as Bob too shows the check is not empty.
+// A direct conversation is the first thing in a workspace some members must not read, and a
+// private channel the second. Ada and Bob have one; Cy is in the workspace and not in it. Every
+// read of a channel or of what is said in one is a row below, and each row asks it as Cy, and as
+// an agent acting for Cy, of each kind: nothing of it comes back. A row asked as Bob too shows the
+// check is not empty.
 
 const ADA = "ada@example.com"
 const BOB = "bob@example.com"
@@ -31,7 +34,27 @@ const DIGEST = "a".repeat(64)
 /** What the conversation is known by: none of it may reach Cy. */
 const TELLS = [SECRET, "dm1", "said1", "said2", "file1"]
 
-const world = () => {
+/** The reply under it: it links a doc everyone reads, so where that doc is mentioned holds it. */
+const SECOND = `${SECRET} yes, see /doc/plan`
+
+/** The two kinds of channel only their members read. */
+const KINDS = ["direct", "private"] as const
+type Kind = (typeof KINDS)[number]
+const HELD: Record<Kind, string> = { direct: "a direct conversation", private: "a private channel" }
+
+/** A private channel's name: as secret as what is said in it. */
+const TITLE = `${SECRET}-room`
+
+/**
+ * The first thing said in it, to Cy: in a private channel Bob is named too, so his inbox has it
+ * (a direct conversation tells each of its people of everything said there).
+ */
+const FIRST: Record<Kind, string> = {
+	direct: `${SECRET} for @${CY}`,
+	private: `${SECRET} for @${CY} and @${BOB}`,
+}
+
+const world = (kind: Kind = "direct") => {
 	const sql = memory()
 	const board = makeBoard(sql)
 	board.people.join(ADA, "Ada", person(ADA, 1))
@@ -46,14 +69,21 @@ const world = () => {
 	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BOB, 3), null)
 	board.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 3)
 	board.channels.create({ id: "general", title: "general" }, person(ADA, 4), "c0")
-	board.channels.start({ id: "dm1", with: [BOB] }, person(ADA, 5), "d0")
+	// a doc everyone reads, which the reply in it links: DocMentionedIn
+	board.docs.create({ id: "plan", title: "Roadmap" }, person(ADA, 4), "doc0")
+	if (kind === "direct") {
+		board.channels.start({ id: "dm1", with: [BOB] }, person(ADA, 5), "d0")
+	} else {
+		board.channels.create({ id: "dm1", title: TITLE }, person(ADA, 5), "d0", "private")
+		board.channels.addMember("dm1", BOB, person(ADA, 5))
+	}
 	board.messages.post(
-		{ id: "said1", homeType: "channel", home: "dm1", body: `${SECRET} for @${CY}` },
+		{ id: "said1", homeType: "channel", home: "dm1", body: FIRST[kind] },
 		person(ADA, 6),
 		"m1",
 	)
 	board.messages.post(
-		{ id: "said2", homeType: "channel", home: "dm1", parent: "said1", body: `${SECRET} yes` },
+		{ id: "said2", homeType: "channel", home: "dm1", parent: "said1", body: SECOND },
 		person(BOB, 7),
 		"m2",
 	)
@@ -106,8 +136,8 @@ const ROWS = {
 	DocGet: { none: "a doc and its comments" },
 	DocVersionGet: { none: "a doc's version" },
 	DocEdits: { none: "a doc's edits" },
-	// a message in a direct conversation that links to a doc: Docs.test.ts
-	DocMentionedIn: { ask: (api, as) => api.DocMentionedIn({ id: "plan" }, as) },
+	// the reply in it links the doc "plan": where that doc is mentioned holds it for Bob alone
+	DocMentionedIn: { ask: (api, as) => api.DocMentionedIn({ id: "plan" }, as), bobSees: true },
 	DocSuggestions: { none: "a doc's suggestions" },
 	CodeList: { none: "sessions: none starts from a direct conversation (CodeStart)" },
 	CodeGet: {
@@ -274,6 +304,12 @@ const ROWS = {
 	CodeHost: { none: "sessions" },
 	CodeRetry: { none: "sessions" },
 	ChannelCreate: { none: "makes a channel with a name" },
+	PrivateChannelCreate: { none: "makes a channel with a name" },
+	ChannelMemberAdd: {
+		// Cy adding himself: refused, as to anyone not in it there is nothing to add to
+		ask: (api, as) => api.ChannelMemberAdd({ id: "dm1", person: CY }, as),
+	},
+	ChannelLeave: { ask: (api, as) => api.ChannelLeave({ id: "dm1" }, as) },
 	Labels: { none: "the workspace's labels: never a conversation's" },
 	LabelCreate: { none: "makes a label with a name and a colour" },
 	LabelEdit: { none: "renames, recolours or archives a label" },
@@ -371,93 +407,127 @@ const tells = (answer: unknown) => {
 	return TELLS.filter((word) => text.includes(word))
 }
 
-describe("direct conversations", () => {
-	for (const [rpc, row] of Object.entries<Row>(ROWS)) {
-		if (!("ask" in row)) {
-			continue
-		}
-		it.effect(
-			`${rpc}: nothing of one reaches someone not in it, an agent acting for them, or a hosted bot`,
-			() =>
-				Effect.gen(function* () {
-					for (const as of [AS_CY, AS_CYS_AGENT, AS_MAX_FOR_BOB]) {
-						const { board } = world()
-						const before = board.pulse()
-						const api = yield* clientOf(board)
-						const got = yield* Effect.result(row.ask(api, as, board))
-						const answer = got._tag === "Success" ? got.success : got.failure
-						assert.deepStrictEqual(tells(answer), [], `${rpc} as ${JSON.stringify(as.headers)}`)
-						// and it changed nothing of it
-						const said = board.messages.thread("channel", "dm1")
-						assert.deepStrictEqual(
-							said.map((each) => `${each.id}:${each.body}:${each.archived}`),
-							[`said1:${SECRET} for @${CY}:false`, `said2:${SECRET} yes:false`],
-						)
-						assert.isFalse(board.channels.get("dm1")?.archived ?? true)
-						assert.isAtLeast(board.pulse(), before)
-					}
-					if (row.bobSees === true) {
-						const { board } = world()
-						const api = yield* clientOf(board)
-						const got = yield* Effect.result(row.ask(api, AS_BOB, board))
-						assert.strictEqual(got._tag, "Success")
-						assert.isNotEmpty(tells(got._tag === "Success" ? got.success : undefined))
-					}
-				}),
-		)
-	}
+/** The door, called by Cy's agent. */
+const cysDoorCall: DoorCall = {
+	actor: { by: AGENT_OF_CY, kind: "agent", for: CY, door: "mcp", at: 20 },
+	link: (path) => `https://app.example${path}`,
+	newId: (type) => `${type}_x`,
+}
 
-	/** The reads that are no RPC, each asked of the board itself. */
-	const OTHER_READS: ReadonlyArray<
-		readonly [string, (board: Board, sql: ReturnType<typeof memory>) => object]
-	> = [
-		// the server's GET /api/files/:id
-		["the file bytes route", (board) => board.files.bytesOf("file1", person(CY, 20))],
-		[
-			"a session's mentions (CodeGet's discussed)",
-			(board) => board.messages.naming("/code/dm1", 20, CY),
-		],
-		["the door's search", (board) => board.messages.find(SECRET, 50, CY)],
-		["the door's activity", (board) => board.changesSince(undefined, 1000, CY)],
-		["the room's seats and nudges", (board) => (board.channels.mayRead("dm1", CY) ? ["dm1"] : [])],
-		["Cy's inbox: mentioned, and not told", (board) => board.notices.inbox(CY)],
-		[
-			"a bot's mentions: none for what is said in one",
-			(_, sql) =>
-				rows(sql, Schema.Struct({ message: Schema.String }), "SELECT message FROM bot_mentions"),
-		],
-		[
-			"the history a person's own backup holds",
-			(board) =>
-				(board.backup(CY).tables["changes"] ?? []).filter((line) => line["type"] !== "person"),
-		],
-		[
-			"everything a person's own backup holds",
-			(board) => {
-				const { tables } = board.backup(CY)
-				return {
-					...tables,
-					changes: (tables["changes"] ?? []).filter((line) => line["type"] !== "person"),
-				}
-			},
-		],
-	]
-	for (const [name, read] of OTHER_READS) {
-		it(`${name}: nothing of one`, () => {
-			const { board, sql } = world()
-			let answer: object
-			try {
-				answer = read(board, sql)
-			} catch (error) {
-				if (!isRefused(error)) {
-					throw error
-				}
-				answer = error
+/** The reads that are no RPC, each asked of the board itself. */
+const OTHER_READS: ReadonlyArray<
+	readonly [string, (board: Board, sql: ReturnType<typeof memory>) => object]
+> = [
+	// the server's GET /api/files/:id
+	["the file bytes route", (board) => board.files.bytesOf("file1", person(CY, 20))],
+	[
+		"a session's mentions (CodeGet's discussed)",
+		(board) => board.messages.naming("/code/dm1", 20, CY),
+	],
+	["where a doc is mentioned (DocMentionedIn)", (board) => board.mentionsOfDoc("plan", CY)],
+	["the door's search", (board) => board.messages.find(SECRET, 50, CY)],
+	[
+		"the door's search, as an agent of Cy's asks it",
+		(board) => makeDoor(board).search({ text: SECRET }, cysDoorCall),
+	],
+	[
+		"the door's search for every channel there is",
+		(board) => makeDoor(board).search({}, cysDoorCall),
+	],
+	[
+		"the door's get, by the channel's name",
+		(board) => makeDoor(board).get({ channel: TITLE }, cysDoorCall),
+	],
+	[
+		"the door's post, by the channel's name",
+		(board) =>
+			makeDoor(board).act(
+				{ command: "MessagePost", input: { channel: TITLE, body: "hi" }, key: "dp" },
+				cysDoorCall,
+			),
+	],
+	["the door's activity", (board) => board.changesSince(undefined, 1000, CY)],
+	["the room's seats and nudges", (board) => (board.channels.mayRead("dm1", CY) ? ["dm1"] : [])],
+	["Cy's inbox: mentioned, and not told", (board) => board.notices.inbox(CY)],
+	[
+		"a bot's mentions: none for what is said in one",
+		(_, sql) =>
+			rows(sql, Schema.Struct({ message: Schema.String }), "SELECT message FROM bot_mentions"),
+	],
+	[
+		"the history a person's own backup holds",
+		(board) =>
+			(board.backup(CY).tables["changes"] ?? []).filter((line) => line["type"] !== "person"),
+	],
+	[
+		"everything a person's own backup holds",
+		(board) => {
+			const { tables } = board.backup(CY)
+			return {
+				...tables,
+				changes: (tables["changes"] ?? []).filter((line) => line["type"] !== "person"),
 			}
-			assert.deepStrictEqual(tells(answer), [], name)
-		})
-	}
+		},
+	],
+]
 
+for (const kind of KINDS) {
+	describe(`${HELD[kind]}, to everyone not in it`, () => {
+		for (const [rpc, row] of Object.entries<Row>(ROWS)) {
+			if (!("ask" in row)) {
+				continue
+			}
+			it.effect(
+				`${rpc}: nothing of one reaches someone not in it, an agent acting for them, or a hosted bot`,
+				() =>
+					Effect.gen(function* () {
+						for (const as of [AS_CY, AS_CYS_AGENT, AS_MAX_FOR_BOB]) {
+							const { board } = world(kind)
+							const before = board.pulse()
+							const api = yield* clientOf(board)
+							const got = yield* Effect.result(row.ask(api, as, board))
+							const answer = got._tag === "Success" ? got.success : got.failure
+							assert.deepStrictEqual(tells(answer), [], `${rpc} as ${JSON.stringify(as.headers)}`)
+							// and it changed nothing of it
+							const said = board.messages.thread("channel", "dm1")
+							assert.deepStrictEqual(
+								said.map((each) => `${each.id}:${each.body}:${each.archived}`),
+								[`said1:${FIRST[kind]}:false`, `said2:${SECOND}:false`],
+							)
+							assert.isFalse(board.channels.get("dm1")?.archived ?? true)
+							assert.isFalse(board.channels.mayRead("dm1", CY))
+							assert.isAtLeast(board.pulse(), before)
+						}
+						if (row.bobSees === true) {
+							const { board } = world(kind)
+							const api = yield* clientOf(board)
+							const got = yield* Effect.result(row.ask(api, AS_BOB, board))
+							assert.strictEqual(got._tag, "Success")
+							assert.isNotEmpty(tells(got._tag === "Success" ? got.success : undefined))
+						}
+					}),
+			)
+		}
+
+		for (const [name, read] of OTHER_READS) {
+			it(`${name}: nothing of one`, () => {
+				const { board, sql } = world(kind)
+				let answer: object
+				try {
+					answer = read(board, sql)
+				} catch (error) {
+					if (!isRefused(error)) {
+						throw error
+					}
+					answer = error
+				}
+				assert.deepStrictEqual(tells(answer), [], name)
+			})
+		}
+	})
+}
+
+describe("direct conversations", () => {
 	it("bob reads it all; the deployer's dump holds everything", () => {
 		const { board } = world()
 		assert.deepStrictEqual(
@@ -591,7 +661,7 @@ describe("direct conversations", () => {
 			"m3",
 		)
 		// an edit of a direct conversation's message, to words the condition asks for
-		board.messages.edit("said2", "body", `${SECRET} yes`, WORDS, person(BOB, 65), "e1")
+		board.messages.edit("said2", "body", SECOND, WORDS, person(BOB, 65), "e1")
 		assert.deepStrictEqual(board.automations.runs("a1"), [])
 		assert.deepStrictEqual(board.automations.work().start, [])
 		// the same words said in the open start one
@@ -616,18 +686,156 @@ describe("direct conversations", () => {
 		)
 	})
 
-	it("the one rule is the SQL every read uses", () => {
-		const { sql } = world()
-		const readableBy = (reader: string) =>
-			rows(
-				sql,
-				Schema.Struct({ id: Schema.String }),
-				`SELECT id FROM channels WHERE ${readable.channel()} ORDER BY id`,
-				reader,
-			).map((row) => row.id)
+	for (const kind of KINDS) {
+		it(`the one rule is the SQL every read uses: ${HELD[kind]}`, () => {
+			const { sql } = world(kind)
+			const readableBy = (reader: string) =>
+				rows(
+					sql,
+					Schema.Struct({ id: Schema.String }),
+					`SELECT id FROM channels WHERE ${readable.channel()} ORDER BY id`,
+					reader,
+				).map((row) => row.id)
+			assert.deepStrictEqual(
+				[readableBy(ADA), readableBy(BOB), readableBy(CY)],
+				[["dm1", "general"], ["dm1", "general"], ["general"]],
+			)
+		})
+	}
+})
+
+/** The door, called by an agent of Bob's: it reads as Bob. */
+const AGENT_OF_BOB = `agent_${"b".repeat(32)}`
+const bobsDoorCall: DoorCall = {
+	actor: { by: AGENT_OF_BOB, kind: "agent", for: BOB, door: "mcp", at: 20 },
+	link: (path) => `https://app.example${path}`,
+	newId: (type) => `${type}_x`,
+}
+
+describe("private channels", () => {
+	it("bob reads it all, as does his agent at the door; the deployer's dump holds everything", () => {
+		const { board } = world("private")
+		board.bots.connect(AGENT_OF_BOB, "Helper", person(BOB, 3))
 		assert.deepStrictEqual(
-			[readableBy(ADA), readableBy(BOB), readableBy(CY)],
-			[["dm1", "general"], ["dm1", "general"], ["general"]],
+			board.channels
+				.list(BOB)
+				.map((each) => [each.id, each.title, each.private, each.direct, each.members]),
+			[
+				["general", "general", false, false, []],
+				["dm1", TITLE, true, false, [ADA, BOB]],
+			].toSorted((a, b) => String(a[1]).localeCompare(String(b[1]))),
+		)
+		assert.lengthOf(board.messages.find(SECRET, 50, BOB), 2)
+		assert.isNotEmpty(tells(board.backup()))
+		assert.isNotEmpty(tells(board.backup(BOB)))
+		// named in it, Bob is told; a private channel tells of a mention, as any channel does
+		assert.deepStrictEqual(
+			board.notices.inbox(BOB).entries.map((each) => [each.subject, each.reason]),
+			[["dm1", "mention"]],
+		)
+		const door = makeDoor(board)
+		assert.lengthOf(door.get({ channel: TITLE }, bobsDoorCall).channel?.thread ?? [], 2)
+		assert.include(
+			door.search({}, bobsDoorCall).channels.map((each) => each.name),
+			TITLE,
+		)
+	})
+
+	it("its maker is its first member, and only a person makes one", () => {
+		const { board } = world("private")
+		const made = board.channels.create(
+			{ id: "p2", title: "hiring" },
+			person(CY, 30),
+			"p2",
+			"private",
+		)
+		assert.deepStrictEqual([made.private, made.direct, made.members], [true, false, [CY]])
+		assert.isFalse(board.channels.mayRead("p2", ADA))
+		const agent: Actor = { by: AGENT_OF_CY, kind: "agent", for: CY, door: "mcp", at: 31 }
+		assert.throws(() =>
+			board.channels.create({ id: "p3", title: "bots-only" }, agent, "p3", "private"),
+		)
+	})
+
+	it("a member adds a person and leaves; the last one in it stays", () => {
+		const { board } = world("private")
+		// Cy is not in it: he adds nobody, himself least of all
+		assert.throws(() => board.channels.addMember("dm1", CY, person(CY, 30)))
+		assert.throws(() => board.channels.leave("dm1", person(CY, 30)))
+		// only someone in the workspace
+		assert.throws(() => board.channels.addMember("dm1", "nobody@example.com", person(BOB, 30)))
+		const added = board.channels.addMember("dm1", CY, person(BOB, 31))
+		assert.deepStrictEqual(added.members, [ADA, BOB, CY])
+		// he reads it all from now on, what was said before too
+		assert.isTrue(board.channels.mayRead("dm1", CY))
+		assert.lengthOf(board.messages.find(SECRET, 50, CY), 2)
+		board.channels.leave("dm1", person(CY, 32))
+		assert.isFalse(board.channels.mayRead("dm1", CY))
+		assert.deepStrictEqual(board.messages.find(SECRET, 50, CY), [])
+		// and is told nothing of it: named after he left, nothing comes
+		board.messages.post(
+			{ id: "said3", homeType: "channel", home: "dm1", body: `again @${CY}` },
+			person(ADA, 33),
+			"m3",
+		)
+		assert.notInclude(
+			board.notices.inbox(CY).entries.map((each) => each.subject),
+			"dm1",
+		)
+		board.channels.leave("dm1", person(ADA, 34))
+		assert.deepStrictEqual(board.channels.get("dm1")?.members, [BOB])
+		assert.throws(() => board.channels.leave("dm1", person(BOB, 35)))
+		// a bot never adds anyone, nor leaves
+		const agent: Actor = { by: AGENT_OF_CY, kind: "agent", for: BOB, door: "mcp", at: 36 }
+		assert.throws(() => board.channels.addMember("dm1", ADA, agent))
+	})
+
+	it("is changed only by one in it, and no bot listens there", () => {
+		const { board } = world("private")
+		assert.throws(() => board.channels.edit("dm1", "title", TITLE, "renamed", person(CY, 40), "r1"))
+		assert.strictEqual(
+			board.channels.edit("dm1", "description", "", "Hiring plans", person(BOB, 41), "r2")
+				.description,
+			"Hiring plans",
+		)
+		assert.throws(() =>
+			board.channels.edit("dm1", "listener", null, AGENT_OF_CY, person(BOB, 42), "r3"),
+		)
+	})
+
+	it("a direct conversation has fixed people: nobody is added to one, nor leaves", () => {
+		const { board } = world("direct")
+		assert.throws(() => board.channels.addMember("dm1", CY, person(ADA, 50)))
+		assert.throws(() => board.channels.leave("dm1", person(ADA, 50)))
+		assert.deepStrictEqual(board.channels.get("dm1")?.private, false)
+	})
+
+	it("leaves a channel everyone reads as it was", () => {
+		const { board } = world("private")
+		const general = board.channels.get("general")
+		assert.deepStrictEqual(
+			[general?.private, general?.direct, general?.members],
+			[false, false, []],
+		)
+		for (const reader of [ADA, BOB, CY]) {
+			assert.isTrue(board.channels.mayRead("general", reader))
+		}
+		assert.include(
+			board.channels.list(CY).map((each) => each.id),
+			"general",
+		)
+		// anyone posts there and finds what was said; it has no members to add or leave
+		board.messages.post(
+			{ id: "open1", homeType: "channel", home: "general", body: "open words" },
+			person(CY, 60),
+			"o1",
+		)
+		assert.lengthOf(board.messages.find("open words", 50, ADA), 1)
+		assert.throws(() => board.channels.addMember("general", CY, person(ADA, 61)))
+		assert.throws(() => board.channels.leave("general", person(ADA, 61)))
+		assert.deepStrictEqual(
+			makeDoor(board).get({ channel: "general" }, cysDoorCall).channel?.name,
+			"general",
 		)
 	})
 })
