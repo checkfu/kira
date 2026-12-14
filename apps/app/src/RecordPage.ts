@@ -7,6 +7,7 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { editor } from "./ui/uicontext/components/editor.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 
 /**
  * A doc or table just made waits for its name: its title takes the keyboard with the made-up name
@@ -89,6 +90,14 @@ const styles = stylex.create({
 		color: { default: color.muted, ":hover": color.fg },
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+		// drawn 28px; a finger gets 44px around its middle
+		position: "relative",
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: touchArea.reach,
+			insetBlock: touchArea.reach,
+		},
 	},
 	main: { paddingInline: { default: 56, [NARROW_PAGE]: 16 } },
 	// an issue's title sits lower than a project's, under its key
