@@ -207,6 +207,8 @@ export type CanvasViewportProps = typeof CanvasViewportProps.Type
 
 const P = /* @__PURE__ */ Schema.Struct({ x: Schema.Number, y: Schema.Number })
 const B = /* @__PURE__ */ Schema.Struct({ x: Schema.Number, y: Schema.Number, w: Schema.Number, h: Schema.Number })
+/** which end of a connector */
+const ConnectorEnd = /* @__PURE__ */ Schema.Literals(["from", "to"])
 const GuideS = /* @__PURE__ */ Schema.Struct({ axis: Schema.Literals(["x", "y"]), at: Schema.Number, from: Schema.Number, to: Schema.Number })
 const GapS = /* @__PURE__ */ Schema.Struct({ axis: Schema.Literals(["x", "y"]), at: Schema.Number, from: Schema.Number, to: Schema.Number, size: Schema.Number })
 /** a distance from the dragged box to what's nearest it, measured while it moves */
@@ -246,6 +248,8 @@ export const Gesture = /* @__PURE__ */ Schema.Union([
 	}),
 	Schema.TaggedStruct("Erasing", { ids: Schema.Array(Schema.String) }),
 	Schema.TaggedStruct("Linking", { from: Schema.String, current: P, to: Schema.NullOr(Schema.String) }),
+	/** one end of the connector `id` on the move: where it is, and the shape it would attach to there */
+	Schema.TaggedStruct("Ending", { id: Schema.String, end: ConnectorEnd, current: P, onto: Schema.NullOr(Schema.String) }),
 	Schema.TaggedStruct("Lasering", { points: Schema.Array(Schema.Tuple([Schema.Number, Schema.Number])) }),
 	/** a ruler guide on the move: `index` -1 for a new one; `off` once it's back over its ruler */
 	/** an auto-layout frame's gap or padding on the drag */
@@ -486,6 +490,23 @@ export const SNAP_PX = 5
 export const DRAG_PX = 3
 /** how near the first node, in screen pixels, a press closes the pen's path */
 export const PEN_CLOSE_PX = 8
+
+/** The handles on a selected connector's two ends, and the end each moves. */
+export const END_HANDLES: Readonly<Record<string, typeof ConnectorEnd.Type>> = { "end-from": "from", "end-to": "to" }
+
+/**
+ * A connector with one end moved to where the gesture has it: attached to the shape it is over, or
+ * its own at that point. The other end stays as it is, and the connector's box follows both. Null
+ * when the connector is gone.
+ */
+export const endChange = (index: SceneIndex, g: Extract<Gesture, { readonly _tag: "Ending" }>): CanvasChange | null => {
+	const line = index.byId.get(g.id)
+	if (line === undefined) return null
+	const moved = { x: g.current.x, y: g.current.y, ...(g.onto !== null && { shape: g.onto }) }
+	const from = g.end === "from" ? moved : (line.from ?? { x: line.x, y: line.y })
+	const to = g.end === "to" ? moved : (line.to ?? { x: line.x + line.w, y: line.y + line.h })
+	return patch([{ id: line.id, patch: { from, to, ...boxFromPoints(from, to) } }])
+}
 
 /**
  * Where the keyboard's focus is, as the canvas sees it: in the canvas itself, on a panel of the
@@ -835,6 +856,12 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					return out({ ...pre, gesture: { _tag: "Linking", from: props.selection[0]!, current: p, to: null } })
 				}
 				if (!edit) return out(pre)
+				const end = END_HANDLES[message.handle]
+				if (end !== undefined) {
+					const line = props.selection.length === 1 ? index.byId.get(props.selection[0]!) : undefined
+					if (line === undefined || !isConnector(line) || isLocked(index, line)) return out(pre)
+					return out({ ...pre, gesture: { _tag: "Ending", id: line.id, end, current: whole(p), onto: line[end]?.shape ?? null } })
+				}
 				const ids = topmost(index, props.selection).filter((id) => !isLocked(index, index.byId.get(id)!))
 				if (ids.length === 0) return out(pre)
 				if (message.handle === "rotate") {
@@ -1016,6 +1043,13 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 					const top = root === null ? null : [index.byId.get(root)!, ...ancestorsOf(index, root)].reverse().find((s) => !isBoard(s))?.id ?? null
 					return { model: { ...base, gesture: top === null || g.ids.includes(top) ? g : { ...g, ids: [...g.ids, top] } }, events: presence }
 				}
+				case "Ending": {
+					// as a new arrow's end: the shape under the pointer, or the one it stops just short of
+					const under = pickTarget(index, message.target, null, false)
+					const shape = under === null ? undefined : index.byId.get(under)
+					const onto = shape !== undefined && !isConnector(shape) && shape.kind !== "draw" && !isBoard(shape) ? shape.id : attachNear(index, p, base.camera.zoom)
+					return { model: { ...base, gesture: { ...g, current: whole(p), onto } }, events: presence }
+				}
 				case "Linking": {
 					const to = boardAt(index, p, new Set([g.from, ...ancestorsOf(index, g.from).map((a) => a.id)]))
 					return { model: { ...base, gesture: { ...g, current: p, to } }, events: presence }
@@ -1159,6 +1193,10 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				}
 				case "Erasing":
 					return { model: done, events: g.ids.length === 0 ? [] : [change([{ _tag: "Remove", ids: g.ids.filter((id) => !isLocked(index, index.byId.get(id)!)) }])] }
+				case "Ending": {
+					const moved = endChange(index, g)
+					return { model: done, events: moved === null ? [] : [change([moved])] }
+				}
 				case "Linking":
 					return { model: done, events: g.to === null ? [] : [CanvasViewportEvents.RequestedLink({ from: g.from, to: g.to })] }
 				case "Lasering":
@@ -1460,6 +1498,7 @@ export const previewOf = (props: CanvasViewportProps, index: SceneIndex, g: Gest
 	if (g._tag === "Moving" && g.started && !g.duplicate) apply([moveChanges(props.shapes, g.ids, g.dx, g.dy)])
 	if (g._tag === "Resizing") apply([resizeChanges(props.shapes, g.ids, g.from, { ...g.to, w: Math.max(1, g.to.w), h: Math.max(1, g.to.h) })])
 	if (g._tag === "Rotating") apply(rotateChanges(props.shapes, g))
+	if (g._tag === "Ending") { const moved = endChange(index, g); if (moved !== null) apply([moved]) }
 	if (g._tag === "Spacing") {
 		// the frame lays its children out again as the value changes
 		const frame = index.byId.get(g.id)
