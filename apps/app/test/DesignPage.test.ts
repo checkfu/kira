@@ -2189,6 +2189,24 @@ describe("a design file's page", () => {
 				.tokens.map((token) => `${token.name}=${token.value}`)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
+			// each add is a + at the end of its section's heading, named for those who cannot see it,
+			// not a row of its own words under an empty section
+			for (const [section, name] of [
+				["Tokens", "New color token"],
+				["Text styles", "New text style"],
+			] as const) {
+				yield* page
+					.expect(
+						Locator.inside(
+							HtmlLocator.role("region", { name: section }),
+							HtmlLocator.role("button", { name }),
+						),
+					)
+					.toExist()
+				yield* page.expect(Locator.text(name)).toBeAbsent()
+			}
+			yield* page.expect(HtmlLocator.label("Add a font")).toExist()
+			yield* page.expect(Locator.text("Add a font")).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "New color token" }))
 			yield* page.change(HtmlLocator.label("Token color-1"), "#ff8800")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
