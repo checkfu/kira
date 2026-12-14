@@ -73,9 +73,9 @@ export const world = (
 	/** What a whiteboard's change waits for before the board takes it, as `designEdits` is for a design. */
 	whiteboardChanges: Effect.Effect<void> | null = null,
 	/**
-	 * What an archive or restore of a channel, a doc or a table waits for before the board takes
-	 * it: a test holds the answer back to see the page while it waits, or fails it to see the page
-	 * refused. Nothing by default: it is taken at once.
+	 * What an archive or restore of a channel, a doc or a table, or an automation's turning on or
+	 * off, waits for before the board takes it: a test holds the answer back to see the page while
+	 * it waits, or fails it to see the page refused. Nothing by default: it is taken at once.
 	 */
 	archives: Effect.Effect<void, Refused> | null = null,
 	/** What a read of the workspace's labels waits for before the board answers it, as `designEdits`. */
@@ -161,6 +161,10 @@ export const world = (
 								args[0].field === "archived"
 									? Effect.andThen(archives, answers.TableEdit(...args))
 									: answers.TableEdit(...args),
+							AutomationTurnOn: (...args: Parameters<typeof answers.AutomationTurnOn>) =>
+								Effect.andThen(archives, answers.AutomationTurnOn(...args)),
+							AutomationTurnOff: (...args: Parameters<typeof answers.AutomationTurnOff>) =>
+								Effect.andThen(archives, answers.AutomationTurnOff(...args)),
 						}),
 						...(labelReads !== null && {
 							Labels: (...args: Parameters<typeof answers.Labels>) =>

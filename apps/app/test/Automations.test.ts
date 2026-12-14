@@ -1,6 +1,7 @@
 import type { Definition } from "@kira/board/Automations"
+import type { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
-import { Clock, Effect, Layer, Schema } from "effect"
+import { Clock, Deferred, Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -1000,6 +1001,61 @@ describe("an automation's page", () => {
 			assert.isFalse(board.automations.get("a1")?.on)
 			assert.isUndefined(board.automations.run("a1.1"))
 			yield* page.expect(bar).toHaveText(/Turn on version 1(Turning on…)?\s*$/u)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: a press of Turn off changed nothing for seconds, so a person would press again. The
+	// board's answer is held back here until the test lets it go.
+	it("says Turning on… and Turning off… at once, and a second press meanwhile sends nothing", async () => {
+		const asked = { times: 0 }
+		const answer = { now: Deferred.makeUnsafe<void, Refused>() }
+		const hold = Effect.suspend(() => {
+			asked.times += 1
+			return Deferred.await(answer.now)
+		})
+		const { board, layer } = world(
+			(made) => {
+				made.bots.connect(BOT, "Claude", person(BEA, 2))
+				made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+				made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			},
+			[],
+			undefined,
+			null,
+			[],
+			null,
+			null,
+			null,
+			hold,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const turnOn = HtmlLocator.role("button", { name: "Turn on version 1" })
+			yield* page.click(turnOn)
+			yield* TestHost.settle
+			// before the board answers: the button says it is working, in its place
+			const turningOn = HtmlLocator.role("button", { name: "Turning on…" })
+			yield* page.expect(turningOn).toHaveAttribute("aria-busy", "true")
+			assert.isFalse(board.automations.get("a1")?.on)
+			yield* page.click(turningOn)
+			yield* TestHost.settle
+			assert.strictEqual(asked.times, 1)
+			yield* Deferred.succeed(answer.now, undefined)
+			yield* TestHost.settle
+			assert.isTrue(board.automations.get("a1")?.on)
+			answer.now = Deferred.makeUnsafe<void, Refused>()
+			yield* page.click(HtmlLocator.role("button", { name: "Turn off" }))
+			yield* TestHost.settle
+			const turningOff = HtmlLocator.role("button", { name: "Turning off…" })
+			yield* page.expect(turningOff).toHaveAttribute("aria-busy", "true")
+			assert.isTrue(board.automations.get("a1")?.on)
+			yield* page.click(turningOff)
+			yield* TestHost.settle
+			assert.strictEqual(asked.times, 2)
+			yield* Deferred.succeed(answer.now, undefined)
+			yield* TestHost.settle
+			assert.isFalse(board.automations.get("a1")?.on)
+			yield* page.expect(turnOn).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
