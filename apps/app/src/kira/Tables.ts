@@ -265,6 +265,39 @@ export class ArchiveRow extends Command.Service<ArchiveRow>()("kira/ArchiveRow",
 	)
 }
 
+/**
+ * Archives rows of one table, or restores them, one write each in turn. A refusal stops there:
+ * the rows before it are archived, and the table is read again either way.
+ */
+export class ArchiveRows extends Command.Service<ArchiveRows>()("kira/ArchiveRows", {
+	args: { table: Id, ids: Schema.Array(Id), archived: Schema.Boolean },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ table, ids }) => [
+		RowsOf.entry({ table }),
+		TableOf.entry({ id: table }),
+		...ids.map((id) => RowOf.entry({ id })),
+		RowsOpenOf,
+	],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed) =>
+				({ ids, archived }) =>
+					Effect.forEach(
+						ids,
+						(id) =>
+							UiRpc.wrap(
+								keyed((key) =>
+									client.RowEdit({ id, field: "archived", was: !archived, to: archived, key }),
+								),
+							),
+						{ discard: true },
+					),
+		),
+	)
+}
+
 /** Archives a table, or restores it: its rows go and come back with it. */
 export class ArchiveTable extends Command.Service<ArchiveTable>()("kira/ArchiveTable", {
 	args: { id: Id, archived: Schema.Boolean },
@@ -304,5 +337,6 @@ export const TablesData = pipe(
 	and(held(SetCells)),
 	and(held(RereadRows)),
 	and(held(ArchiveRow)),
+	and(held(ArchiveRows)),
 	and(held(ArchiveTable)),
 )
