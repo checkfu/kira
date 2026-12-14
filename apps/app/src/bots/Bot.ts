@@ -29,7 +29,17 @@ import {
 } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
 import { keptAs } from "../Drafts.ts"
-import { notSavedYet, UnsavedText, unsavedKey, unsavedOf } from "../UnsavedText.ts"
+import {
+	leaveAsked,
+	Leaving,
+	notSavedYet,
+	STAYING,
+	typedWords,
+	UnsavedText,
+	unsavedGuard,
+	unsavedKey,
+	unsavedOf,
+} from "../UnsavedText.ts"
 import { AppRoute, botChatHref, botsYoursHref, docHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
@@ -106,6 +116,10 @@ const BotMessage = UiSchema.TaggedEnum({
 	Removed: { error: Schema.NullOr(Schema.String) },
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	Navigated: {},
+	/** a move away while its instructions are changed and not saved: asked about first */
+	Leaving: { attempt: Router.Attempt },
+	KeptEditing: {},
+	Left: {},
 })
 
 const styles = stylex.create({
@@ -236,6 +250,8 @@ export const BotHome = Html.component({
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
 		),
+		/** a move away asked about while its instructions are changed and not saved */
+		leaving: Leaving,
 	}),
 	message: BotMessage,
 	reads: { locale: localeSource, now: nowSource },
@@ -253,7 +269,29 @@ export const BotHome = Html.component({
 		models: { query: CodeModels, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ mode: IDLE, error: null, first: NOT_SENT, picking: null, find: "", held: [] }),
+	init: () => ({
+		mode: IDLE,
+		error: null,
+		first: NOT_SENT,
+		picking: null,
+		find: "",
+		held: [],
+		leaving: STAYING,
+	}),
+	// a Save closes the edit as it is sent: from then on its words are not being changed
+	subscriptions: ($) => {
+		const own = Option.getOrElse(AsyncResult.value($.queries.bots), () => []).find(
+			(each) => each.id === $.props.id,
+		)
+		return own === undefined
+			? []
+			: unsavedGuard(
+					`bot-instructions:${own.id}`,
+					unsavedOf(own.instructions, typedWords(draftOf($.model.mode))),
+					$.model.leaving,
+					(attempt) => BotMessage.Leaving({ attempt }),
+				)
+	},
 	head: ({ props, queries }) => {
 		const bot = [
 			...Option.getOrElse(AsyncResult.value(queries.bots), () => []),
@@ -394,6 +432,12 @@ export const BotHome = Html.component({
 						),
 			Settled: ({ reason }) => $.evolve({ error: reason }),
 			Navigated: () => $.model,
+			Leaving: ({ attempt }) => $.evolve({ leaving: { _tag: "Asking", attempt } }),
+			KeptEditing: () => $.evolve({ leaving: STAYING }),
+			Left: () => {
+				const left = leaveAsked($.model.leaving)
+				return left === null ? $.model : $.evolve({ leaving: left.leaving }).run(left.retry)
+			},
 		})
 	},
 	view: (h, model) => {
@@ -434,7 +478,7 @@ export const BotHome = Html.component({
 				(one) => one.email === bot.owner,
 			)?.name ?? "A teammate"
 		const draft = draftOf(model.mode)
-		const unsaved = unsavedOf(bot.instructions, draft)
+		const unsaved = unsavedOf(bot.instructions, typedWords(draft))
 		const picker = ModelPicker(h, {
 			id: "bot-model",
 			picked: model.picking ?? bot.model ?? "",
@@ -630,9 +674,12 @@ export const BotHome = Html.component({
 								draftKey: unsavedKey(h.queries.me, `bot-instructions:${bot.id}`),
 								saved: bot.instructions,
 								typed: draft,
+								leaving: model.leaving,
 							},
 							onEmit: {
 								Restored: ({ text }) => BotMessage.RestoredInstructions({ text }),
+								KeptEditing: () => BotMessage.KeptEditing(),
+								Left: () => BotMessage.Left(),
 							},
 						}),
 					draft === null
