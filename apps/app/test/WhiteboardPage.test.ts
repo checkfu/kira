@@ -142,6 +142,24 @@ describe("a whiteboard's page", () => {
 		assert.notStrictEqual(board.whiteboards.shape("w", "n1")?.locked, true)
 	})
 
+	// SEEN: a shape hidden by its key was gone from the board, and only Undo brought it back
+	it("offers to show every hidden shape, since a hidden one can't be picked", async () => {
+		const { board, layer } = seeded()
+		board.whiteboards.change(
+			"w",
+			[{ _tag: "Patch", patches: [{ id: "n1", patch: { hidden: true } }] }],
+			person(BEA, 4),
+			"k3",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Show hidden" }))
+			// with none hidden there is nothing to offer
+			yield* page.expect(HtmlLocator.role("button", { name: "Show hidden" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.notStrictEqual(board.whiteboards.shape("w", "n1")?.hidden, true)
+	})
+
 	it("is named from its own page, and the list says the new name", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

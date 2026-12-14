@@ -53,7 +53,7 @@ import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePane
 import { BoardToolbar, boardTools } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
 import { LEFT_OUT, offered } from "./Offered.ts"
 import { forClipboard, KeepCopy, steppedAside } from "./BoardClipboard.ts"
-import { lockedIds } from "./Locks.ts"
+import { hiddenIds, lockedIds } from "./Locks.ts"
 import {
 	BoardEvents,
 	BoardMessage,
@@ -626,6 +626,20 @@ export const Board = Html.component({
 							),
 						)
 			},
+			// a hidden shape is not drawn, so it can't be picked to show it again: this shows them
+			// all, and picks them so the person sees which they were
+			ClickedShowHidden: () => {
+				const hidden = hiddenIds(m.canvas.shapes)
+				return hidden.length === 0 || $.props.locked
+					? m
+					: stepped(
+							changeCanvas(
+								m.canvas,
+								[patch(hidden.map((id) => ({ id, patch: { hidden: false } })))],
+								{ selection: hidden },
+							),
+						)
+			},
 			ClickedRedo: () => stepped(answerCanvas(m.canvas, { _tag: "RequestedRedo" }, prefix)),
 		})
 	},
@@ -769,6 +783,8 @@ export const Board = Html.component({
 							...sx(chrome.island, styles.steps, sheetOpen && styles.stepsOverSheet),
 						})
 						.children(
+							hiddenIds(m.canvas.shapes).length > 0 &&
+								step("Show hidden", "follow", BoardMessage.ClickedShowHidden(), false),
 							lockedIds(m.canvas.shapes).length > 0 &&
 								step("Unlock all", "lock", BoardMessage.ClickedUnlockAll(), false),
 							step("Undo", "undo", BoardMessage.ClickedUndo(), !canUndo(m.canvas.history)),
