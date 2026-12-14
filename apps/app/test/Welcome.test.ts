@@ -61,7 +61,10 @@ describe("the welcome screen", () => {
 				.expect(Locator.text("Restore from a backup"))
 				.toExist()
 				.type(HtmlLocator.label("Issue prefix"), "ab1c")
-				.click(join)
+				// the first person starts the workspace: the button says so, and no "Join" is offered
+				.expect(join)
+				.toBeAbsent()
+				.click(HtmlLocator.role("button", { name: "Start workspace" }))
 				.expectExact(JoinWorkspace.make({ name: "bea", prefix: "ABC" }))
 				.resolve(JoinWorkspace, { error: null })
 		})
