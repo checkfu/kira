@@ -499,8 +499,9 @@ describe("the issue list, by keyboard", () => {
 
 describe("the issue list's row", () => {
 	// SEEN: a row ended with its date, a wide gap, then the assignee at the edge; the assignee comes
-	// before the date, and the date ends the row
-	it("ends with the assignee, then the day it was filed", async () => {
+	// before the date, and the date ends the row. The often-empty cells (due date, delegate) come
+	// before the project, so the project, the assignee and the date end the row together (RowEnd)
+	it("ends with the project, the assignee, then the day it was filed", async () => {
 		const { layer } = world((board) => {
 			board.issues.file(
 				{ id: "issue_a", title: "Ship it", assignee: BEA, due: 20_261_220 },
@@ -508,7 +509,7 @@ describe("the issue list's row", () => {
 				"k1",
 			)
 		})
-		// what each of the row's cells after its title says it is: "Assignee", "Created"
+		// what each of the row's cells after its title says it is: "Project", "Assignee", "Created"
 		let cells: ReadonlyArray<string> = []
 		const row = Locator.make("the row of Ship it", (root) => {
 			const rows = Locator.elements(root).filter(
@@ -527,6 +528,12 @@ describe("the issue list's row", () => {
 			const page = yield* HtmlPlay.make(AllIssues, {})
 			yield* page.expect(row).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		assert.deepStrictEqual(cells.slice(-4), ["Due date", "Delegate", "Assignee", "Created"])
+		assert.deepStrictEqual(cells.slice(-5), [
+			"Due date",
+			"Delegate",
+			"Project",
+			"Assignee",
+			"Created",
+		])
 	})
 })
