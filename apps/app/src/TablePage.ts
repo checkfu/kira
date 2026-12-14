@@ -12,6 +12,7 @@ import type { CellValue, Choice, DataRow, DataTable, TableField } from "@kira/bo
 import {
 	AddField,
 	AddRow,
+	ArchivedRowsOf,
 	ArchiveRows,
 	ArchiveTable,
 	DiscardTable,
@@ -334,10 +335,16 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	FieldDone: { reason: Schema.NullOr(Schema.String) },
 	ChangedView: { view: View },
 	OpenedRow: { item: Schema.String },
-	/** the grid's Archive on the picked rows, from its bar or Delete */
-	AskedArchiveRows: { items: Schema.Array(Schema.String) },
-	/** the board answered the rows' archive: `count` sent, refused with why or not */
-	RowsArchived: { count: Schema.Int, reason: Schema.NullOr(Schema.String) },
+	/** the grid's Archive (from its bar or Delete) or Restore on the picked rows */
+	AskedArchiveRows: { items: Schema.Array(Schema.String), archived: Schema.Boolean },
+	/** the board answered the rows' archive or restore: `count` sent, refused with why or not */
+	RowsArchived: {
+		count: Schema.Int,
+		archived: Schema.Boolean,
+		reason: Schema.NullOr(Schema.String),
+	},
+	/** More's Show archived rows, or Hide archived rows */
+	ToggledArchivedRows: {},
 	ChoseLayout: { layout: Layout },
 	MovedCard: { item: Schema.String, field: Schema.String, to: Schema.String },
 	Went: {},
@@ -354,20 +361,34 @@ const NARROW_PAGE = "@container page (max-width: 759px)"
 /** The table's name, where Enter leaves it when there is no row to go on to. */
 const TitleField = Html.ref("TablePage.title", "textarea")
 
+/**
+ * Which rows the grid draws: the live ones, or the archived ones after them as well, dimmed and
+ * read-only, each with its page and Restore. A page kept by an earlier build has none: the live.
+ */
+const RowsShown = Schema.Literals(["live", "withArchived"]).pipe(
+	Schema.withDecodingDefaultKey(Effect.succeed("live" as const)),
+)
+
 /** The grid's action on the rows picked by their numbers: in its bar, and on Delete. */
 const ARCHIVE_ROWS = { id: "archive", label: "Archive", key: "Delete" }
 
-/** The toast once picked rows are archived, or why they could not all be. */
-const rowsArchivedToast = (count: number, reason: string | null) =>
+/** The grid's action on the archived rows picked: in its bar, in Archive's place. */
+const RESTORE_ROWS = { id: "restore", label: "Restore" }
+
+/** Why an archived row, drawn among the others, takes no typing. */
+const ROW_ARCHIVED = "This row is archived. Restore it to change it."
+
+/** The toast once picked rows are archived or restored, or why they could not all be. */
+const rowsArchivedToast = (count: number, archived: boolean, reason: string | null) =>
 	reason === null
 		? {
 				id: "rows:archived",
-				title: `Archived ${count} ${count === 1 ? "row" : "rows"}`,
+				title: `${archived ? "Archived" : "Restored"} ${count} ${count === 1 ? "row" : "rows"}`,
 				variant: "success" as const,
 			}
 		: {
 				id: "rows:archived",
-				title: "Couldn't archive every row",
+				title: archived ? "Couldn't archive every row" : "Couldn't restore every row",
 				description: reason,
 				variant: "danger" as const,
 			}
@@ -553,6 +574,8 @@ export const TablePage = Html.component({
 		archiving: ArchivingField,
 		/** the rows the page's own archive sent, left out until the rows are read again */
 		rowsArchiving: ArchivingManyField,
+		/** the live rows alone, or the archived ones too */
+		rowsShown: RowsShown,
 	}),
 	message: TablePageMessage,
 	// Back, forward and a reload start no call again
@@ -565,6 +588,12 @@ export const TablePage = Html.component({
 	queries: {
 		table: { query: TableOf, args: ({ props }) => ({ id: props.id }) },
 		rows: { query: RowsOf, args: ({ props }) => ({ table: props.id }) },
+		// read only while they are shown
+		archivedRows: {
+			query: ArchivedRowsOf,
+			args: ({ props, model }) =>
+				model.rowsShown === "withArchived" ? { table: props.id } : undefined,
+		},
 		people: { query: People, args: () => ({}) },
 		me: { query: GetMe, args: () => ({}) },
 	},
@@ -581,6 +610,7 @@ export const TablePage = Html.component({
 		leave: "alone",
 		archiving: AS_READ,
 		rowsArchiving: AS_READ,
+		rowsShown: "live",
 	}),
 	subscriptions: ($) => {
 		const table = Option.getOrUndefined(AsyncResult.value($.queries.table))
@@ -817,28 +847,31 @@ export const TablePage = Html.component({
 					),
 				),
 			// shown at once, sent once: see Archiving.ts
-			AskedArchiveRows: ({ items }) =>
+			AskedArchiveRows: ({ items, archived }) =>
 				$.model.rowsArchiving._tag === "OnItsWay" || items.length === 0
 					? $.model
 					: $.evolve({ rowsArchiving: { _tag: "OnItsWay", ids: items } }).run(
-							ArchiveRows.make({ table: $.props.id, ids: items, archived: true }).pipe(
+							ArchiveRows.make({ table: $.props.id, ids: items, archived }).pipe(
 								Command.match({
 									onSuccess: () =>
-										TablePageMessage.RowsArchived({ count: items.length, reason: null }),
+										TablePageMessage.RowsArchived({ count: items.length, archived, reason: null }),
 									onFailure: (failure) =>
 										TablePageMessage.RowsArchived({
 											count: items.length,
+											archived,
 											reason: failureText(failure),
 										}),
 								}),
 								Command.afterRefetch(READ_BACK),
 							),
 						),
-			RowsArchived: ({ count, reason }) =>
+			RowsArchived: ({ count, archived, reason }) =>
 				$.evolve({ rowsArchiving: AS_READ }).send(
 					ToastProvider,
-					showToast(rowsArchivedToast(count, reason)),
+					showToast(rowsArchivedToast(count, archived, reason)),
 				),
+			ToggledArchivedRows: () =>
+				$.evolve({ rowsShown: $.model.rowsShown === "live" ? "withArchived" : "live" }),
 			Went: () => $.model,
 			MovedCard: ({ item, field, to }) => {
 				const row = Option.getOrUndefined(AsyncResult.value($.queries.rows))?.items.find(
@@ -1028,6 +1061,13 @@ export const TablePage = Html.component({
 		const people = peopleOf(h.queries.people).filter(isMember)
 		const loaded = Option.getOrUndefined(AsyncResult.value(h.queries.rows))
 		const rows = (loaded?.items ?? []).filter((row) => !leaving(model.rowsArchiving, row.id))
+		// the archived rows, while shown: none on an archived table, whose rows went with it
+		const archivedRows =
+			model.rowsShown === "live" || table.archived
+				? []
+				: (Option.getOrUndefined(AsyncResult.value(h.queries.archivedRows))?.items ?? []).filter(
+						(row) => !leaving(model.rowsArchiving, row.id),
+					)
 		const form = model.form
 		const retired = table.fields.filter((field) => field.retired)
 		const written = pasteText(model.paste)
@@ -1087,6 +1127,17 @@ export const TablePage = Html.component({
 						key: `more:${table.id}`,
 						follow: null,
 						groups: [
+							// the way back from a mistaken archive: the archived rows, each with Restore
+							table.archived
+								? []
+								: [
+										{
+											value: "archived-rows",
+											label:
+												model.rowsShown === "live" ? "Show archived rows" : "Hide archived rows",
+											does: TablePageMessage.ToggledArchivedRows(),
+										},
+									],
 							[
 								table.archived
 									? {
@@ -1156,13 +1207,29 @@ export const TablePage = Html.component({
 								key: "grid",
 								props: {
 									label: table.title,
-									records: rows.map((row) => itemOf(row, columns, title)),
+									records: [
+										...rows.map((row) => itemOf(row, columns, title)),
+										...archivedRows.map((row) => ({
+											...itemOf(row, columns, title),
+											locked: ROW_ARCHIVED,
+										})),
+									],
 									fields: columns.map((field) => propertyOf(field, people)),
 									...(model.view === null ? {} : { view: model.view }),
 									title: { label: title?.name ?? "Row", editable: title !== undefined },
 									// rows are picked by their numbers, for the bar's Archive (or Delete)
 									selectable: !table.archived,
-									...(table.archived ? {} : { actions: [ARCHIVE_ROWS] }),
+									...(table.archived
+										? {}
+										: {
+												actions:
+													model.rowsShown === "live"
+														? [ARCHIVE_ROWS]
+														: [
+																{ ...ARCHIVE_ROWS, items: rows.map((row) => row.id) },
+																{ ...RESTORE_ROWS, items: archivedRows.map((row) => row.id) },
+															],
+											}),
 									create: "New row",
 									addColumn: "Add a column",
 									columnActions: COLUMN_ACTIONS,
@@ -1194,8 +1261,11 @@ export const TablePage = Html.component({
 									RequestedView: ({ view }) => TablePageMessage.ChangedView({ view }),
 									RequestedOpen: ({ item }) => TablePageMessage.OpenedRow({ item }),
 									RequestedAction: ({ action, items }) =>
-										action === ARCHIVE_ROWS.id
-											? TablePageMessage.AskedArchiveRows({ items })
+										action === ARCHIVE_ROWS.id || action === RESTORE_ROWS.id
+											? TablePageMessage.AskedArchiveRows({
+													items,
+													archived: action === ARCHIVE_ROWS.id,
+												})
 											: undefined,
 								}),
 								slots: { actions: paste },

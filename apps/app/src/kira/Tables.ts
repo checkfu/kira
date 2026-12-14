@@ -80,6 +80,33 @@ export class RowsOf extends Query.InfiniteService<RowsOf>()("kira/Rows", {
 	)
 }
 
+/** A table's archived rows, a page at a time, in the order they were added: asked for when shown. */
+export class ArchivedRowsOf extends Query.InfiniteService<ArchivedRowsOf>()("kira/ArchivedRows", {
+	args: { table: Id },
+	page: RowPage,
+	items: (page) => page.rows,
+	key: (row) => row.id,
+	error: Schema.Union([Refused, UiRpc.UiRpcError]),
+	cursor: Schema.String,
+	next: (page) => Option.fromNullishOr(page.next),
+	staleTime: "30 seconds",
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ table }, cursor) =>
+					UiRpc.wrap(
+						client.RowList({
+							table,
+							take: ROWS_A_PAGE,
+							archived: true,
+							...Option.match(cursor, { onNone: () => ({}), onSome: (after) => ({ after }) }),
+						}),
+					),
+		),
+	)
+}
+
 /** Makes a table at the top, under a new id, with a Name field to start with, and answers the id. */
 export class CreateTable extends Command.Service<CreateTable>()("kira/CreateTable", {
 	args: { title: Title, project: Schema.optional(Schema.NullOr(Id)) },
@@ -247,6 +274,7 @@ export class ArchiveRow extends Command.Service<ArchiveRow>()("kira/ArchiveRow",
 		RowsOf.entry({ table }),
 		TableOf.entry({ id: table }),
 		RowOf.entry({ id }),
+		ArchivedRowsOf.entry({ table }),
 		RowsOpenOf,
 	],
 }) {
@@ -277,6 +305,7 @@ export class ArchiveRows extends Command.Service<ArchiveRows>()("kira/ArchiveRow
 		RowsOf.entry({ table }),
 		TableOf.entry({ id: table }),
 		...ids.map((id) => RowOf.entry({ id })),
+		ArchivedRowsOf.entry({ table }),
 		RowsOpenOf,
 	],
 }) {
@@ -327,6 +356,7 @@ export const TablesData = pipe(
 	and(refreshed(RowCardsOf)),
 	and(refreshed(TableOf)),
 	and(refreshed(RowsOf)),
+	and(refreshed(ArchivedRowsOf)),
 	and(refreshed(RowOf)),
 	and(held(CreateTable)),
 	and(held(RenameTable)),
