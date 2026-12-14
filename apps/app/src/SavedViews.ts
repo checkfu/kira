@@ -330,7 +330,8 @@ export const SavedViews = Html.component({
 					...(props.display === undefined
 						? { label: current?.name ?? "Views", icon: "chevron", iconOnly: false }
 						: { label: "Display", icon: "sliders", iconOnly: true }),
-					...toolbarTrigger,
+					// wide, bright while a saved view is chosen; narrow, the Display icon stays as it was
+					...toolbarTrigger(props.display !== undefined || current !== undefined),
 					entries: [
 						// as Display, the views are its first part, under "View" even before one is saved
 						...(props.display === undefined ? [] : [{ _tag: "Label" as const, label: "View" }]),

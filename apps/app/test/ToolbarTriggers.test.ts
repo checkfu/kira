@@ -8,13 +8,15 @@ import { IssuesPage } from "../src/IssuesPage.ts"
 import { toolbarTrigger } from "../src/ListToolbar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { buttonStyle } from "../src/ui/uicontext/components/Button.ts"
+import { menuTriggerStyle } from "../src/ui/uicontext/components/Menu.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { sx } from "../src/ui/uicontext/components/Sx.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { StageMessage, world } from "./world.ts"
 
 // SEEN: in the list's toolbar Views and Display were bright 14px buttons and Filter a dim 13px
-// one of its own, so one strip spoke in several voices. The three are now the same trigger.
+// one of its own, so one strip spoke in several voices. The three are now the same trigger; then
+// all three were bright at rest. With no filter and no saved view set, each is dim at rest.
 
 /** The issue list as the shell draws it, at a wide window. */
 const AllIssues = Html.component({
@@ -45,8 +47,12 @@ const AllIssues = Html.component({
 
 const classesOf = (node: Locator.Node) => new Set(String(node.attrs?.["class"] ?? "").split(/\s+/u))
 
-/** The classes the one toolbar trigger carries at rest. */
-const trigger = String(sx(...buttonStyle(toolbarTrigger)).class ?? "")
+/** The classes the one toolbar trigger carries at rest, with nothing set: its size, and dim. */
+const rest = toolbarTrigger(false)
+const trigger = String(
+	sx(...buttonStyle({ size: rest.size, emphasis: rest.emphasis }), menuTriggerStyle.quiet).class ??
+		"",
+)
 	.split(/\s+/u)
 	.filter((one) => one !== "")
 
@@ -59,7 +65,7 @@ const buttonOf = (name: string) =>
 	)
 
 describe("the issue list's toolbar", () => {
-	it("draws Views, Filter and Display as the same kind of trigger", async () => {
+	it("draws Views, Filter and Display as the same kind of trigger, dim at rest", async () => {
 		assert.isAbove(trigger.length, 0)
 		const found = new Map<string, Locator.Node>()
 		await Effect.gen(function* () {

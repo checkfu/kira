@@ -78,6 +78,8 @@ export const MenuProps = /* @__PURE__ */ Schema.Struct({
 	icon: Schema.optional(Schema.String),
 	/** outline (the default) or ghost, as Button's */
 	emphasis: Schema.optional(Schema.Literals(["outline", "ghost"])),
+	/** a quiet button: the muted text colour at rest, the text colour on hover, on focus and while open; off by default */
+	quiet: Schema.optional(Schema.Boolean),
 	/** "xs": a 24px icon button, for a row's or a block's actions */
 	size: Schema.optional(Schema.Literals(["xs", "sm", "md"])),
 	/** which edge of the button the menu lines up with */
