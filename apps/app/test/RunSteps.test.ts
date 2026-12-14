@@ -8,7 +8,7 @@ import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { AutomationPage } from "../src/AutomationPage.ts"
 import { NowProvider } from "../src/Now.ts"
-import { endedWith, failedAt, stepRows } from "../src/RunSteps.ts"
+import { COULD_NOT_REACH, endedWith, failedAt, STEP_FAILED, stepRows } from "../src/RunSteps.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -98,7 +98,8 @@ describe("a run's steps on its automation's page", () => {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
 			const steps = HtmlLocator.role("list", { name: "Steps run" })
-			yield* page.expect(Locator.inside(steps, Locator.text("read"))).toExist()
+			// named as the page's step rows name them: "read" is "Read"
+			yield* page.expect(Locator.inside(steps, Locator.text("Read"))).toExist()
 			yield* page
 				.expect(Locator.inside(steps, Locator.text("Bot session · 320 tokens in")))
 				.toExist()
@@ -115,7 +116,7 @@ describe("a run's steps on its automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("shows a run that failed at step 2 of 3: where and why, in full, and the step it never came to", async () => {
+	it("shows a run that failed at step 2 of 3: where, why in plain words with the raw line under Details, and the step it never came to", async () => {
 		const why = "The host answered 500: upstream timed out after 30 seconds while posting the bug."
 		const { layer } = withRun(
 			[
@@ -127,13 +128,38 @@ describe("a run's steps on its automation's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
-			yield* page.expect(Locator.text(`Failed at file: ${why}`)).toExist()
+			const region = HtmlLocator.role("region", { name: "Steps" })
+			yield* page.expect(Locator.inside(region, Locator.text("Failed at File."))).toExist()
+			// the raw line is never dropped: it waits under Details
+			yield* page.expect(Locator.inside(region, Locator.text("Details"))).toExist()
+			yield* page.expect(Locator.text(`Failed at file: ${why}`)).toBeAbsent()
 			const steps = HtmlLocator.role("list", { name: "Steps run" })
-			yield* page.expect(Locator.inside(steps, Locator.text(`Failed: ${why}`))).toExist()
+			yield* page.expect(Locator.inside(steps, Locator.text(STEP_FAILED))).toExist()
+			yield* page.expect(Locator.inside(steps, Locator.text(why))).toExist()
 			// the step it never came to is listed, saying so, with what it is
-			yield* page.expect(Locator.inside(steps, Locator.text("done"))).toExist()
+			yield* page.expect(Locator.inside(steps, Locator.text("Done"))).toExist()
 			yield* page.expect(Locator.inside(steps, Locator.text("End · Didn't run"))).toExist()
 			yield* page.expect(Locator.inside(steps, Locator.text("Filed."))).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says the bot could not reach the workspace when its call to the MCP door came back 502", async () => {
+		const raw = "The MCP server request failed: MCP HTTP status 502"
+		const { layer } = withRun(
+			[
+				ranStep({ step: "read", kind: "agent", output: { text: "A summary." } }),
+				ranStep({ step: "file", kind: "web", failed: raw }),
+			],
+			"failed",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
+			const region = HtmlLocator.role("region", { name: "Steps" })
+			yield* page
+				.expect(Locator.inside(region, Locator.text(`Failed at File. ${COULD_NOT_REACH}`)))
+				.toExist()
+			yield* page.expect(Locator.inside(region, Locator.text(raw))).toHaveCount(2)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -157,12 +183,19 @@ describe("a run's steps as rows", () => {
 		assert.deepStrictEqual(stepRows(old, null, false), [
 			{
 				id: "0:read",
-				title: "read",
+				title: "Read",
 				status: "succeeded",
 				result: "ok",
 				resultLabel: "It gave back",
 			},
-			{ id: "1:file", title: "file", status: "failed", error: "Failed: No." },
+			{
+				id: "1:file",
+				title: "File",
+				status: "failed",
+				result: "No.",
+				resultLabel: "Details",
+				error: STEP_FAILED,
+			},
 		])
 	})
 
@@ -172,13 +205,13 @@ describe("a run's steps as rows", () => {
 		assert.strictEqual(stepRows([said], null, false)[0]?.result, "Hello there.")
 		// another kind's output, or a bot's that is more than its text, stays as it was given
 		assert.strictEqual(stepRows([sent], null, false)[0]?.result, '{\n  "dry_run": true\n}')
-		assert.deepStrictEqual(endedWith([said], false), { step: "draft", said: "Hello there." })
+		assert.deepStrictEqual(endedWith([said], false), { step: "Draft", said: "Hello there." })
 		// not while it goes, and not when the last to give anything back was not a bot
 		assert.strictEqual(endedWith([said], true), null)
 		assert.strictEqual(endedWith([said, sent], false), null)
 		assert.deepStrictEqual(
 			endedWith([said, ranStep({ step: "later", kind: "agent", reached: false })], false),
-			{ step: "draft", said: "Hello there." },
+			{ step: "Draft", said: "Hello there." },
 		)
 	})
 
@@ -195,11 +228,34 @@ describe("a run's steps as rows", () => {
 	})
 
 	it("names the step a run failed at, the last that says what went wrong, or none", () => {
-		assert.strictEqual(
+		assert.deepStrictEqual(
 			failedAt([ranStep({ step: "a", failed: "first" }), ranStep({ step: "b", failed: "then" })]),
-			"Failed at b: then",
+			{ words: "Failed at B.", raw: "then" },
 		)
 		assert.isUndefined(failedAt([ranStep({ step: "a" })]))
+		// by its title, and in plain words when the line says the workspace wasn't reached
+		const raw = "The MCP server request failed: MCP HTTP status 502"
+		assert.deepStrictEqual(
+			failedAt([ranStep({ step: "write_summary", kind: "agent", failed: raw })]),
+			{
+				words: `Failed at Write summary. ${COULD_NOT_REACH}`,
+				raw,
+			},
+		)
+		// only a 5xx from the door: another status is said as any failure is
+		assert.deepStrictEqual(
+			failedAt([
+				ranStep({ step: "post", failed: "The MCP server request failed: MCP HTTP status 401" }),
+			])?.words,
+			"Failed at Post.",
+		)
+	})
+
+	it("names a step never named by its kind, as the page's step rows do", () => {
+		assert.strictEqual(
+			stepRows([ranStep({ step: "ask_a_bot_2", kind: "agent" })], null, false)[0]?.title,
+			"Bot",
+		)
 	})
 
 	it("says no time for a bot step: what the host timed there is not the bot's work", () => {

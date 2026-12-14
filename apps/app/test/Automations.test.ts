@@ -21,6 +21,7 @@ import {
 import { cronWords } from "../src/ScheduleWords.ts"
 import { hookAddress } from "../src/kira/Automations.ts"
 import { AutomationsPage, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
+import { beganAt, COULD_NOT_REACH, STEP_FAILED } from "../src/RunSteps.ts"
 import { AutomationNewPage } from "../src/AutomationNewPage.ts"
 import { AutomationCopyPage } from "../src/AutomationCopyPage.ts"
 import {
@@ -724,7 +725,7 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("asks before archiving it, then goes to the list, where it is no longer", async () => {
+	it("asks before archiving it, then stays on its page with Restore, and the list no longer has it", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
 			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
@@ -747,10 +748,13 @@ describe("an automation's page", () => {
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive" }))
 			yield* page.click(Locator.inside(question, HtmlLocator.role("button", { name: "Archive" })))
 			yield* TestHost.settle
+			// it stays on its page, as every other record does, saying so beside Restore
+			yield* page.expect(Locator.text(ARCHIVED_SAYS)).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Restore" })).toExist()
 			const router = yield* Router.Router
 			return router.location().url
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		assert.strictEqual(at, automationsHref())
+		assert.notStrictEqual(at, automationsHref())
 		// archived, it is off too
 		assert.isTrue(board.automations.get("a1")?.archived)
 		assert.isFalse(board.automations.get("a1")?.on)
@@ -825,6 +829,33 @@ describe("an automation's page", () => {
 			assert.isTrue(board.automations.get("a1")?.on)
 			assert.deepStrictEqual(board.automations.policies("a1"), { post: "always" })
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("holds Run now a second after Turn on, so a double click turns it on without spending a run", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Turn on version 1" }))
+			yield* TestHost.settle
+			assert.isTrue(board.automations.get("a1")?.on)
+			// Run now is where Turn on was: the double click's second press finds it held
+			const run = HtmlLocator.role("button", { name: "Run now" })
+			yield* page.expect(run).toBeDisabled()
+			yield* TestClock.adjust("900 millis")
+			yield* TestHost.settle
+			yield* page.expect(run).toBeDisabled()
+			assert.isUndefined(board.automations.run("a1.1"))
+			yield* TestClock.adjust("100 millis")
+			yield* TestHost.settle
+			yield* page.expect(run).toBeDisabled(false)
+			yield* page.click(run)
+			yield* TestHost.settle
+			assert.isDefined(board.automations.run("a1.1"))
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
 	it("says what it is in a column of properties, and turns it on and off from its state there", async () => {
@@ -1485,14 +1516,57 @@ describe("an automation's page", () => {
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
-			// a failed run says why, as the host said it
-			yield* page
-				.expect(HtmlLocator.role("listitem", { name: /Run 1 failed/u }))
-				.toHaveText(/summarize: The model refused\./u)
+			// a failed run says it failed in plain words, and keeps the host's line under Details
+			const failed = HtmlLocator.role("listitem", { name: /Run 1 failed/u })
+			yield* page.expect(Locator.inside(failed, Locator.text(STEP_FAILED))).toExist()
+			yield* page.expect(Locator.inside(failed, Locator.text("Details"))).toExist()
+			yield* page.expect(failed).toHaveText(/summarize: The model refused\./u)
 			yield* page.click(HtmlLocator.role("button", { name: "Retry run 1" }))
 			yield* page.expect(Locator.text("Queued run 2, from the step that failed.")).toExist()
 			yield* page.expect(Locator.text("Retry of #1", { exact: false })).toExist()
 			assert.strictEqual(board.automations.run("a1.2")?.triggerKey, "retry:a1.1")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says a run whose bot could not reach the workspace in words, with the raw line under Details", async () => {
+		const raw = "write_summary: The MCP server request failed: MCP HTTP status 502"
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			made.automations.runNow("a1", person(BEA, 6), "k1")
+			made.automations.ended("a1.1", "failed", 0, 7, undefined, undefined, raw)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const failed = HtmlLocator.role("listitem", { name: /Run 1 failed/u })
+			yield* page.expect(Locator.inside(failed, Locator.text(COULD_NOT_REACH))).toExist()
+			yield* page.expect(Locator.inside(failed, Locator.text(raw))).toExist()
+			yield* page.expect(Locator.inside(failed, Locator.text(STEP_FAILED))).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says by the run why a retry is refused while it is off", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			made.automations.runNow("a1", person(BEA, 6), "k1")
+			made.automations.ended("a1.1", "failed", 0, 7, undefined, undefined, "It broke.")
+			made.automations.turnOff("a1", person(BEA, 8), "off")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Retry run 1" }))
+			yield* TestHost.settle
+			// SEEN: it did nothing to be seen; the board's refusal now reads under the run
+			const failed = HtmlLocator.role("listitem", { name: /Run 1 failed/u })
+			yield* page
+				.expect(Locator.inside(failed, HtmlLocator.role("alert")))
+				.toHaveText("Turn it on to retry a run.")
+			assert.isUndefined(board.automations.run("a1.2"))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -1540,7 +1614,8 @@ describe("an automation's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheAutomation, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Steps of run 1" }))
-			yield* page.expect(Locator.text("No step has run yet.")).toExist()
+			// SEEN: for about 30 seconds a new run said only "No step has run yet."
+			yield* page.expect(Locator.text(`Starting… It began at ${beganAt(7)}.`)).toExist()
 			held.push({ step: "list_issues", failed: null, output: "KIR-2 is the only issue." })
 			yield* TestClock.adjust("5 seconds")
 			yield* TestHost.settle
