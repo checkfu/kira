@@ -320,6 +320,10 @@ const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}, (node
 					schedule()
 				}
 				let hovered = false
+				// what takes the keys for itself while it is open
+				const OVERLAYS = "dialog[open], [role=dialog], [role=menu], [role=listbox]"
+				// one that is shown: a closed one stays in the page, hidden
+				const covered = () => [...document.querySelectorAll(OVERLAYS)].some((each) => each.checkVisibility())
 				const enter = () => { hovered = true }
 				const exit = () => { hovered = false }
 				// keys reach the canvas while it has focus, or while the pointer is over it and no field
@@ -328,10 +332,10 @@ const Track = /* @__PURE__ */ Mount.makeStream("CanvasViewport.Track", {}, (node
 				// pressed on the panels too, all but those that work the focused control
 				const focus = (): KeyFocus => {
 					const focused = document.activeElement
-					if (focused === null || focused === document.body) return "nothing"
+					if (focused === null || focused === document.body) return covered() ? "covered" : "nothing"
 					if (node.contains(focused)) return "canvas"
 					const region = node.closest("[data-canvas-keys]")
-					return region !== null && region.contains(focused) && focused.closest("[role=dialog], [role=menu], [role=listbox]") === null ? "panel" : "elsewhere"
+					return region !== null && region.contains(focused) && focused.closest(OVERLAYS) === null ? "panel" : "elsewhere"
 				}
 				const active = () => keysReach({ focus: focus(), hovered, marked: node.closest("[data-canvas-keys]") !== null })
 				const controlKey = (e: KeyboardEvent) => e.key === " " || e.key === "Enter" || e.key === "Tab" || e.key === "Escape" || e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End"

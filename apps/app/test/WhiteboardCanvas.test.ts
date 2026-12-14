@@ -231,6 +231,10 @@ describe("a whiteboard's canvas, drawn on", () => {
 		// focus somewhere else on the page: only with the pointer over the canvas
 		assert.isFalse(keysReach({ focus: "elsewhere", hovered: false, marked: true }))
 		assert.isTrue(keysReach({ focus: "elsewhere", hovered: true, marked: true }))
+		// a dialog or a menu open over the page with focus fallen to the page: the keys are its
+		// own, wherever the pointer rests
+		assert.isFalse(keysReach({ focus: "covered", hovered: false, marked: true }))
+		assert.isFalse(keysReach({ focus: "covered", hovered: true, marked: true }))
 	})
 
 	it("keeps the pen in hand after a stroke, and the stroke's points", () => {
