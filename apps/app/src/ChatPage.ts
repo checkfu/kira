@@ -993,6 +993,7 @@ export const ChatPage = Html.component({
 								archived: channel.archived,
 								repliesOnly: channel.bridged !== null,
 								...(channel.direct ? { to: directName(channel.members, me, people) } : {}),
+								membersOnly: channel.direct || channel.private,
 								opening: openingOf(channel, me, people),
 								// the board's mark until this visit keeps its own
 								since: model.since?.channel === channel.id ? model.since.at : channel.seenAt,

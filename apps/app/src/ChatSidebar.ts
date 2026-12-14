@@ -85,6 +85,8 @@ const styles = stylex.create({
 	form: { paddingInline: space.sm, paddingBlock: space.xs },
 	// whether a new channel is private, under its name
 	choice: { marginBlockStart: space.xs, fontSize: font.sm, color: color.muted },
+	// a dim line under New message's button
+	aside: { margin: 0, marginBlockStart: space.xs, fontSize: font.sm, color: color.muted },
 	search: { paddingInline: space.sm, paddingBlockEnd: space.xs },
 	note: {
 		margin: 0,
@@ -369,14 +371,25 @@ const directGroup = <M>(
 				.key("open")
 				.attrs(sx(styles.form))
 				.children(
-					Button(h, { size: "sm", tone: "primary", style: styles.open })
-						.attrs({ disabled: chosen.length === 0 || given.busy ? "" : undefined })
+					// quiet (no fill) while nobody is chosen, filled once someone is, as the send button is
+					Button(
+						h,
+						chosen.length === 0
+							? { size: "sm", emphasis: "ghost", style: styles.open }
+							: { size: "sm", tone: "primary", style: styles.open },
+					)
+						.attrs({
+							"data-look": chosen.length === 0 ? "quiet" : "filled",
+							disabled: chosen.length === 0 || given.busy ? "" : undefined,
+						})
 						.on("click", ChatSidebarMessage.Opened({ first: null }))
 						.children(
 							chosen.length === 0
 								? "Choose who to write to"
 								: `Message ${directName(chosen, me, people)}`,
 						),
+					// a bot is not among the people here: its chats are under Bots
+					h.p.attrs(sx(styles.aside)).children("To talk to a bot, open Bots."),
 				),
 			// a pick past the most is not taken: what the form says while that many are chosen
 			chosen.length >= DIRECT_OTHERS_MOST &&
