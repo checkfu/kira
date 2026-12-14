@@ -21,6 +21,7 @@ interface TraceChange {
 		readonly message: ReadonlyArray<unknown>
 	}>
 	readonly scriptVersion?: { readonly id: string; readonly tag: string; readonly message: string }
+	readonly event?: { readonly request: { readonly method: string; readonly url: string } }
 }
 
 const trace = (more: TraceChange = {}) => ({
@@ -109,5 +110,44 @@ describe("the collector", () => {
 		assert.strictEqual(sieve(versions, NOW).length, 1)
 		assert.strictEqual(sieve(versions, NOW + 60_000).length, 0)
 		assert.strictEqual(sieve(versions, NOW + 10 * 60_000).length, 1)
+	})
+})
+
+// SEEN on a fresh workspace: Errors already held "responseStreamDisconnected", samples
+// "GET …/api/live". That is a tab closed or reloaded while its live stream was open: the client
+// left, nothing failed, and nobody caused an error.
+describe("a client that leaves a streamed response", () => {
+	const live = { request: { method: "GET", url: "https://kira.test/api/live?since=4" } }
+	const thrown = {
+		name: "Error",
+		message: "the stream broke",
+		stack: "at live (live.ts:1:1)",
+		timestamp: NOW - 4,
+	}
+
+	it("is no error: a live stream its tab closed records nothing", () => {
+		assert.deepStrictEqual(
+			seenOf([trace({ outcome: "responseStreamDisconnected", event: live })], NOW),
+			[],
+		)
+	})
+
+	it("still records a real failure on the same path, and a leaving that also threw", () => {
+		const seen = seenOf(
+			[
+				trace({ outcome: "exception", exceptions: [thrown], event: live }),
+				trace({ outcome: "exceededWallTime", event: live }),
+				trace({ outcome: "responseStreamDisconnected", exceptions: [thrown], event: live }),
+			],
+			NOW,
+		)
+		assert.deepStrictEqual(
+			seen.map((each) => [each.name, each.message, each.text]),
+			[
+				["Error", "the stream broke", "GET https://kira.test/api/live?since=4"],
+				["exceededWallTime", "exceededWallTime", "GET https://kira.test/api/live?since=4"],
+				["Error", "the stream broke", "GET https://kira.test/api/live?since=4"],
+			],
+		)
 	})
 })
