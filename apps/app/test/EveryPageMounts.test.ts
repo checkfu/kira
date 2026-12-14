@@ -510,10 +510,10 @@ const theOne = (node: TestHost.TestElement, name: string) =>
  * the browser's own showing is drawn closed here, so what opened is what was not drawn before.
  */
 const overlays = (root: TestHost.TestElement) => [
-	...HtmlLocator.queryAllByRole(root, "dialog"),
-	...HtmlLocator.queryAllByRole(root, "alertdialog"),
-	...HtmlLocator.queryAllByRole(root, "menu"),
-	...HtmlLocator.queryAllByRole(root, "listbox"),
+	...Locator.all(root, HtmlLocator.role("dialog")),
+	...Locator.all(root, HtmlLocator.role("alertdialog")),
+	...Locator.all(root, HtmlLocator.role("menu")),
+	...Locator.all(root, HtmlLocator.role("listbox")),
 ]
 
 const openOver = (root: TestHost.TestElement) => overlays(root).length
