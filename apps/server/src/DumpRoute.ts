@@ -17,12 +17,16 @@ export const DUMP_PREFIX = "dump/backup-"
 /** Where a backup is left: one object for each time it was asked. */
 export const dumpKey = (at: number) => `${DUMP_PREFIX}${at}.json`
 const APART = 60_000
-/**
- * How many backups are kept. Anyone may ask for one, once a minute, so without an end the
- * bucket would grow for as long as someone kept asking. The newest are the ones kept: a
- * deploy reads the newest.
- */
-export const DUMPS_KEPT = 30
+// Which backups are kept goes by when each was left, never by how many came after: at most
+// about 10 + 48 + 30 are kept, whoever asks and however often.
+/** The newest backups, all kept: a deploy reads the newest. */
+export const DUMPS_NEWEST = 10
+/** For this long back, the first backup of each hour is kept too. */
+export const HOURLY_FOR = 48 * 60 * 60 * 1000
+/** For this long back, the first backup of each day is kept too. */
+export const DAILY_FOR = 30 * 24 * 60 * 60 * 1000
+const HOUR = 3_600_000
+const DAY = 86_400_000
 
 /** When a backup's key says it was left; none for a key that is not a backup's. */
 const leftAt = (key: string): number | undefined => {
@@ -37,18 +41,37 @@ export const newestLeftAt = (keys: ReadonlyArray<string>): number =>
 const TOO_SOON = HttpServerResponse.text("A backup was kept a moment ago", { status: 429 })
 
 /**
- * The backups to delete: all but the newest `DUMPS_KEPT`, by when each key says it was left.
- * A key under the prefix that is not a backup's is never deleted.
+ * The backups to delete, newest first: every one that is not among the newest `DUMPS_NEWEST`,
+ * nor the first of its hour for `HOURLY_FOR` back, nor the first of its day for `DAILY_FOR`
+ * back. The first of an hour or a day stays until it ages out, however many are left after
+ * it, so asking again and again pushes out none from before. A key under the prefix that is
+ * not a backup's is never deleted.
  */
-export const dumpsToDrop = (keys: ReadonlyArray<string>): ReadonlyArray<string> =>
-	keys
+export const dumpsToDrop = (keys: ReadonlyArray<string>, now: number): ReadonlyArray<string> => {
+	const newestFirst = keys
 		.flatMap((key) => {
 			const at = leftAt(key)
 			return at === undefined ? [] : [{ key, at }]
 		})
 		.toSorted((one, other) => other.at - one.at)
-		.slice(DUMPS_KEPT)
-		.map(({ key }) => key)
+	const keep = new Set(newestFirst.slice(0, DUMPS_NEWEST).map(({ key }) => key))
+	// oldest first, so the first seen of each hour and each day is the oldest in it
+	const hours = new Set<number>()
+	const days = new Set<number>()
+	for (const { key, at } of newestFirst.toReversed()) {
+		const hour = Math.floor(at / HOUR)
+		if (now - at < HOURLY_FOR && !hours.has(hour)) {
+			hours.add(hour)
+			keep.add(key)
+		}
+		const day = Math.floor(at / DAY)
+		if (now - at < DAILY_FOR && !days.has(day)) {
+			days.add(day)
+			keep.add(key)
+		}
+	}
+	return newestFirst.flatMap(({ key }) => (keep.has(key) ? [] : [key]))
+}
 
 /** One page of a bucket's keys, as the bucket lists them. */
 interface Listed {
@@ -111,7 +134,7 @@ export const makeDumpRoute = <E, R>(board: Board, bucket: DumpBucket<E, R>) => {
 		last = at
 		// the old ones go once the new one is kept; a tidy that fails is logged, and the backup
 		// was still kept: the next one tidies again
-		const drop = dumpsToDrop([...keys, dumpKey(at)])
+		const drop = dumpsToDrop([...keys, dumpKey(at)], at)
 		yield* (drop.length === 0 ? Effect.void : bucket.delete(drop)).pipe(
 			recovering("backup: the old backups could not be tidied away", undefined, "Warn"),
 		)
