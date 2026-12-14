@@ -273,6 +273,39 @@ describe("a private channel's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
+	// SEEN: alone in a private channel, Leave said "You will need someone to add you back", and the
+	// board refuses the last one's leave (nobody could open it again). It offers Archive instead.
+	it("alone in it, Leave offers Archive instead, and Archive archives it", async () => {
+		const { layer, board } = seeded()
+		const SOLO = `channel_${"c".repeat(32)}`
+		board.channels.create({ id: SOLO, title: "solo" }, person(BEA, 3), "p3", "private")
+		const Solo = staged("Solo", (h) => ChatPage(h, { key: "page", props: { id: SOLO } }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Solo, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Leave channel" }))
+			yield* TestHost.settle
+			const question = HtmlLocator.role("dialog", { name: "Leave solo?" })
+			yield* page
+				.expect(
+					Locator.inside(
+						question,
+						Locator.text("You are the only one here. Archive the channel instead."),
+					),
+				)
+				.toExist()
+			yield* page.expect(Locator.text("You will need someone to add you back.")).toBeAbsent()
+			yield* page
+				.expect(Locator.inside(question, HtmlLocator.role("button", { name: "Leave" })))
+				.toBeAbsent()
+			yield* page.click(Locator.inside(question, HtmlLocator.role("button", { name: "Archive" })))
+			yield* TestHost.settle
+			yield* page.expect(question).toBeAbsent()
+			assert.isTrue(board.channels.get(SOLO)?.archived ?? false)
+			assert.isTrue(board.channels.mayRead(SOLO, BEA))
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
 	it("Leave, answered, takes Bea out of it and back to Chat: she reads none of it from then on", async () => {
 		const { layer, board } = seeded()
 		const Ours = staged("Ours", (h) => ChatPage(h, { key: "page", props: { id: OURS } }))
