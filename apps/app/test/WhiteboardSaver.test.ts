@@ -104,10 +104,7 @@ const seeded = (wait: Effect.Effect<void>) =>
 	)
 
 const drawn = (board: ReturnType<typeof world>["board"]) =>
-	board.whiteboards
-		.read("w")
-		.shapes.map((shape) => shape.id)
-		.toSorted()
+	board.whiteboards.read("w").shapes.map((shape) => shape.id)
 
 describe("the layout's saver of whiteboards", () => {
 	// SEEN in a browser: a box drawn and the board left by its crumb 200 ms later, with the
@@ -125,7 +122,7 @@ describe("the layout's saver of whiteboards", () => {
 			yield* letGo
 			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		assert.deepStrictEqual(drawn(board), ["a", "b"])
+		assert.sameMembers(drawn(board), ["a", "b"])
 	})
 
 	it("says which whiteboard a step was refused on when its page has gone", async () => {
@@ -161,7 +158,7 @@ describe("the layout's saver of whiteboards", () => {
 			yield* page.expect(Locator.text("Saved")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		// a step sent twice would be refused the second time: both are there, once
-		assert.deepStrictEqual(drawn(board), ["a", "b"])
+		assert.sameMembers(drawn(board), ["a", "b"])
 	})
 
 	// its Model is kept in history: brought back as it was, it would say "Saving…" for good
