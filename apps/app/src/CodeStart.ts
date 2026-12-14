@@ -213,7 +213,10 @@ export const StartAfter = Schema.Struct({
 	title: Schema.String,
 	/** the earlier session's page, for a link back to it */
 	path: Schema.String,
-	/** what its person asked it first: in the field, theirs to change */
+	/**
+	 * What the field starts with, its person's to change: what the earlier one was asked, where it
+	 * never did it; empty where it did, since what comes next is not what came before.
+	 */
 	asked: Schema.String,
 	/** the model it ran on; null for the host's first */
 	model: Schema.NullOr(Schema.String),
@@ -498,24 +501,28 @@ export const StartSession = Html.component({
 						),
 				// which session it carries on, and what the new one is told
 				after !== null &&
-					h.p
-						.attrs(sx(styles.note, styles.from))
-						.children(
-							"Carries on from ",
-							h.a.attrs({ href: after.path, ...sx(styles.fromLink) }).children(after.title),
-							". The new session is told which one that was, how it ended and where its work was. It starts on a branch of its own.",
-						),
+					h.p.attrs(sx(styles.note, styles.from)).children(
+						"Carries on from ",
+						h.a.attrs({ href: after.path, ...sx(styles.fromLink) }).children(after.title),
+						// a title that ends its own sentence is not given a second stop
+						`${/[.!?…]$/u.test(after.title) ? "" : "."} The new session is told which one that was, how it ended and where its work was. It starts on a branch of its own.`,
+					),
 				Composer(h, {
 					key: "start",
 					props: {
 						label: "Start a session",
 						agentId: "code-start",
-						placeholder: "Describe an issue, a bug, or a question about the code…",
+						placeholder:
+							after !== null && after.asked === ""
+								? "What should it do next?"
+								: "Describe an issue, a bug, or a question about the code…",
 						outcome: model.outcome,
 						hints: false,
 						// read once as it mounts: the message's words, for the person to change before sending
 						...(after !== null
-							? { initialDraft: after.asked }
+							? after.asked === ""
+								? {}
+								: { initialDraft: after.asked }
 							: from === null
 								? issue === null
 									? {}
