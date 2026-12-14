@@ -687,7 +687,9 @@ export const Board = Html.component({
 							props: {
 								label: h.props.label,
 								shapes: m.canvas.shapes,
-								selection: m.canvas.selection,
+								// SEEN on the live board: an archived whiteboard kept its selection box and
+								// size badge. An archived board is looked at: nothing on it is picked
+								selection: locked ? [] : m.canvas.selection,
 								tool,
 								can: locked ? [] : ["edit"],
 								peers: h.props.peers,

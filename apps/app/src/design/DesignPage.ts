@@ -2436,9 +2436,13 @@ const DesignPageMade = Html.component({
 				? undefined
 				: linkTarget(layers, showing.trail.at(-1) ?? "")
 		const presentingFrame = showing === null ? undefined : (followed ?? tops[showing.at])
-		const selected = layers.find((layer) => layer.id === model.selected)
 		const locked = file?.archived === true
-		const also = new Set(alsoOf(model))
+		// SEEN on the live board: an archived design kept its layer picked, the inspector open and
+		// its fields looking as if they could be changed. An archived file is looked at: nothing
+		// in it is picked
+		const selected = locked ? undefined : layers.find((layer) => layer.id === model.selected)
+		const also = new Set(locked ? [] : alsoOf(model))
+		const pickedId = locked ? null : model.selected
 		// the others who have this design open, by name; this person's own tabs are not others
 		const mine = meOf(h.queries.me)?.email
 		const nameOf = (email: string) =>
@@ -2667,6 +2671,7 @@ const DesignPageMade = Html.component({
 							),
 						),
 					file !== undefined &&
+						!locked &&
 						FileMenu(h, {
 							key: `file:${file.id}`,
 							props: {
@@ -2727,6 +2732,13 @@ const DesignPageMade = Html.component({
 						),
 				],
 			},
+			file !== undefined &&
+				locked &&
+				FileMenu(h, {
+					key: `archived:${file.id}`,
+					props: { id: file.id, title: file.title, archived: true, list: "designs" },
+					onEmit: only({}),
+				}),
 			// no canvas to draw: said in words, in place of panels and a stage nobody could use
 			canvas === undefined && missing !== "loading"
 				? h.div.attrs(sx(styles.root)).children(
@@ -2760,7 +2772,7 @@ const DesignPageMade = Html.component({
 							page: page?.id,
 							tops,
 							inside,
-							selected: model.selected,
+							selected: pickedId,
 							also,
 							renaming: model.renaming,
 							versionsOpen: model.versionsOpen === true,
@@ -2800,7 +2812,7 @@ const DesignPageMade = Html.component({
 								camera: model.camera,
 								tops: stage.tops,
 								inside: stage.inside,
-								selected: model.selected,
+								selected: pickedId,
 								typing,
 								held: model.held,
 								shows: model.mode._tag === "Typing" ? model.mode.shows : undefined,

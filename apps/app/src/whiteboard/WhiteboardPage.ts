@@ -2,6 +2,7 @@ import { WhiteboardChange } from "@kira/board/Whiteboards"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Subscription, UiSchema } from "effect/ui"
+import { only } from "../ui/uicontext/components/Emit.ts"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import {
@@ -364,6 +365,7 @@ export const WhiteboardPage = Html.component({
 						.attrs({ role: "status", ...sx(styles.saving) })
 						.children(saving._tag === "Sending" ? "Saving…" : ""),
 					file !== undefined &&
+						file.archived !== true &&
 						FileMenu(h, {
 							key: `file:${file.id}`,
 							props: {
@@ -398,6 +400,17 @@ export const WhiteboardPage = Html.component({
 						),
 				],
 			},
+			file?.archived === true &&
+				FileMenu(h, {
+					key: `archived:${file.id}`,
+					props: {
+						id: file.id,
+						title: file.title,
+						archived: true,
+						list: "whiteboards",
+					},
+					onEmit: only({}),
+				}),
 			h.div.attrs(sx(styles.root)).children(
 				// no board to draw: said in words, so that nobody takes it for an empty whiteboard
 				board === undefined &&
