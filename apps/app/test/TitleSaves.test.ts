@@ -3,7 +3,6 @@ import type { Board } from "@kira/board/Board"
 import { Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Router } from "effect/ui"
-import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -24,33 +23,77 @@ import { BEA, StageMessage, world } from "./world.ts"
 // the board holds the words, and the field still shows them as typed.
 
 /** A record's page as the shell draws it: under the words, the clock and the toasts. */
-const shell = (
-	name: string,
-	page: (h: Html.H<typeof StageMessage.Type>) => View.Content<typeof StageMessage.Type>,
-) =>
-	Html.component({
-		name,
-		model: Schema.Struct({}),
-		message: StageMessage,
-	}).make({
-		init: () => ({}),
-		update: ($) => $.model,
-		view: (h) =>
-			LocaleProvider(h, {
-				props: { locale: "en", labels: KIRA_WORDS },
-				view: () =>
-					NowProvider(h, {
-						key: "now",
-						view: () => ToastProvider(h, { props: {}, view: () => page(h) }),
-					}),
-			}),
-	})
+const TheIssue = Html.component({
+	name: "TheIssue",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => IssuePage(h, { key: "page", props: { number: 1 } }),
+						}),
+				}),
+		}),
+})
 
-const TheIssue = shell("TheIssue", (h) => IssuePage(h, { key: "page", props: { number: 1 } }))
-const TheProject = shell("TheProject", (h) => ProjectPage(h, { key: "page", props: { id: "p1" } }))
-const TheTable = shell("TheTable", (h) =>
-	TablePage(h, { key: "page", props: { id: "t1", layout: null, site: "https://kira.test" } }),
-)
+/** The project's page, the same way. */
+const TheProject = Html.component({
+	name: "TheProject",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => ProjectPage(h, { key: "page", props: { id: "p1" } }),
+						}),
+				}),
+		}),
+})
+
+/** The table's page, the same way. */
+const TheTable = Html.component({
+	name: "TheTable",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								TablePage(h, {
+									key: "page",
+									props: { id: "t1", layout: null, site: "https://kira.test" },
+								}),
+						}),
+				}),
+		}),
+})
 
 const made = () =>
 	world((board) => {
