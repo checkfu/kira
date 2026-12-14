@@ -50,8 +50,9 @@ const styles = stylex.create({
 		boxSizing: "border-box",
 		paddingBlock: 8,
 	},
-	// the cards sit in the page's column, inset as the list's head is, not edge to edge
-	cards: { paddingInline: space.md },
+	// the cards are rows of the list under them, inset as its rows are: the list's own padding here,
+	// a row's inside the card (Approval's `row`), so their words start where the notices' do
+	cards: { paddingInline: space.xs },
 })
 
 /** What happened, in the words a row says it: "Ada mentioned you". */
