@@ -892,7 +892,7 @@ describe("an automation's page", () => {
 				board.automations
 					.versions("a1")
 					.map((each) => each.number)
-					.toSorted(),
+					.toSorted((a, b) => a - b),
 				[1, 2],
 			)
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
