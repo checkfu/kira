@@ -47,6 +47,7 @@ const TheDoc = Html.component({
 })
 
 const comments = HtmlLocator.role("heading", { name: "Comments" })
+const more = HtmlLocator.role("button", { name: "More" })
 
 describe("a doc someone else is writing in", () => {
 	it("shows their words when the workspace nudges it, before any pulse", async () => {
@@ -258,22 +259,21 @@ describe("a doc's page", () => {
 	})
 
 	// SEEN at 390 wide: the bar's last buttons, Download and Archive, were off the screen's edge.
-	// A phone-wide frame now leaves out this button's words (a container query, which only a
-	// browser can show), so the button must carry its name without them
-	it("names the New doc inside button apart from its words", async () => {
+	// The bar keeps four buttons; the rest wait behind More
+	it("keeps the bar to four buttons, and the rest in More", async () => {
 		const { layer } = world((board) => {
 			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
-			yield* page
-				.expect(
-					Locator.and(
-						HtmlLocator.role("button", { name: "New doc inside" }),
-						Locator.attr("aria-label", /^New doc inside$/),
-					),
-				)
-				.toHaveCount(1)
+			yield* page.expect(HtmlLocator.role("button", { name: "Copy doc link" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Comments" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Archive doc" })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "New doc inside" })).toBeAbsent()
+			yield* page.click(more)
+			for (const name of ["New doc inside", "Download as markdown", "Duplicate", "Archive doc"]) {
+				yield* page.expect(HtmlLocator.role("menuitem", { name })).toExist()
+			}
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
@@ -284,7 +284,8 @@ describe("a doc's page", () => {
 		const services = withOutside(layer)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Archive doc" }))
+			yield* page.click(more)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive doc" }))
 			assert.isTrue(board.docs.get("doc_a")?.archived)
 		}).pipe(Effect.scoped, Effect.provide(services), Effect.runPromise)
 	})
@@ -298,7 +299,10 @@ describe("a doc's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
 			yield* page.expect(Locator.text("This doc is archived.")).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: "Archive doc" })).toBeAbsent()
+			// an archived doc can only be downloaded from More, until it is restored
+			yield* page.click(more)
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Download as markdown" })).toExist()
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Archive doc" })).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
 			assert.isFalse(board.docs.get("doc_a")?.archived)
 			yield* page.expect(Locator.text("This doc is archived.")).toBeAbsent()
@@ -380,7 +384,8 @@ describe("a doc's page", () => {
 		const services = Layer.merge(withOutside(layer), TestFiles.layer)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheDoc, {})
-			yield* page.click(HtmlLocator.role("button", { name: "Download as markdown" }))
+			yield* page.click(more)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Download as markdown" }))
 			yield* TestHost.settle
 			const files = yield* TestFiles.downloads
 			assert.lengthOf(files, 1)
