@@ -307,6 +307,14 @@ const styles = stylex.create({
 		borderInlineStartStyle: "solid",
 		borderInlineStartColor: color.line,
 	},
+	// over the conversation on a phone, the panel names itself and closes from its head, as a
+	// thread does over its channel; beside it, the header's Changes is a press away
+	changesHead: {
+		display: { default: "none", [NARROW_SHELL]: "flex" },
+		alignItems: "center",
+		justifyContent: "space-between",
+	},
+	changesTitle: { margin: 0, fontSize: font.base, fontWeight: 600 },
 	header: {
 		gridColumn: "1 / -1",
 		display: "flex",
@@ -1058,6 +1066,7 @@ export const CodeSessionPage = Html.component({
 				changesOpen &&
 					work._tag !== "none" &&
 					h.aside.attrs({ "aria-label": "Changes", ...sx(styles.changes) }).children(
+						changesHead(h, CodeSessionMessage.ToggledChanges()),
 						LandingLine(h, landing, ask, "panel", { asked }),
 						h.p
 							.attrs(sx(styles.note))
@@ -1075,6 +1084,7 @@ export const CodeSessionPage = Html.component({
 				changesOpen &&
 					work._tag === "none" &&
 					h.aside.attrs({ "aria-label": "Changes", ...sx(styles.changes) }).children(
+						changesHead(h, CodeSessionMessage.ToggledChanges()),
 						LandingLine(h, landing, ask, "panel", { asked }),
 						h.p
 							.attrs(sx(styles.note))
@@ -1245,6 +1255,18 @@ const ago = (at: number, now: number | null) => {
 			? `${minutes} minute${minutes === 1 ? "" : "s"} ago`
 			: `${Math.floor(minutes / 60)} hour${minutes < 120 ? "" : "s"} ago`
 }
+
+/** The Changes panel's head on a phone, where it covers the conversation: its name, and Close. */
+const changesHead = <M>(h: Html.H<M>, closed: M) =>
+	h.div
+		.attrs(sx(styles.changesHead))
+		.children(
+			h.h2.attrs(sx(styles.changesTitle)).children("Changes"),
+			Button(h, { size: "sm", emphasis: "ghost" })
+				.attrs({ "aria-label": "Close the changes" })
+				.on("click", closed)
+				.children("Close"),
+		)
 
 const turnView = <M>(
 	h: Html.H<M>,

@@ -913,6 +913,27 @@ describe("which turns a bot asked for", () => {
 		)
 	})
 
+	it("closes its changes from their own head, where on a phone they cover the conversation", async () => {
+		const { layer } = hosted(BEA, false, "running")
+		const client = feeding([
+			{ path: "src/login.ts", edits: [{ before: "", after: "one\n" }], whole: true, cut: false },
+		])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			const button = HtmlLocator.role("button", { name: /Changes, 1 file/u })
+			yield* page.click(button)
+			const panel = HtmlLocator.role("complementary", { name: "Changes" })
+			yield* page.expect(panel).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Close the changes" }))
+			yield* page.expect(panel).toBeAbsent()
+			yield* page.expect(button).toHaveAttribute("aria-pressed", "false")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+	})
+
 	it("lists its pull request's checks above its changes, each by GitHub's name for it", async () => {
 		const head = "d".repeat(40)
 		const { layer } = hosted(BEA, false, "running", (board) => {
