@@ -75,7 +75,7 @@ const world = (kind: Kind = "direct") => {
 		board.channels.start({ id: "dm1", with: [BOB] }, person(ADA, 5), "d0")
 	} else {
 		board.channels.create({ id: "dm1", title: TITLE }, person(ADA, 5), "d0", "private")
-		board.channels.addMember("dm1", BOB, person(ADA, 5))
+		board.channels.addMember("dm1", BOB, person(ADA, 5), "add-bob")
 	}
 	board.messages.post(
 		{ id: "said1", homeType: "channel", home: "dm1", body: FIRST[kind] },
@@ -307,9 +307,9 @@ const ROWS = {
 	PrivateChannelCreate: { none: "makes a channel with a name" },
 	ChannelMemberAdd: {
 		// Cy adding himself: refused, as to anyone not in it there is nothing to add to
-		ask: (api, as) => api.ChannelMemberAdd({ id: "dm1", person: CY }, as),
+		ask: (api, as) => api.ChannelMemberAdd({ id: "dm1", person: CY, key: "add-cy" }, as),
 	},
-	ChannelLeave: { ask: (api, as) => api.ChannelLeave({ id: "dm1" }, as) },
+	ChannelLeave: { ask: (api, as) => api.ChannelLeave({ id: "dm1", key: "leave" }, as) },
 	Labels: { none: "the workspace's labels: never a conversation's" },
 	LabelCreate: { none: "makes a label with a name and a colour" },
 	LabelEdit: { none: "renames, recolours or archives a label" },
@@ -760,16 +760,18 @@ describe("private channels", () => {
 	it("a member adds a person and leaves; the last one in it stays", () => {
 		const { board } = world("private")
 		// Cy is not in it: he adds nobody, himself least of all
-		assert.throws(() => board.channels.addMember("dm1", CY, person(CY, 30)))
-		assert.throws(() => board.channels.leave("dm1", person(CY, 30)))
+		assert.throws(() => board.channels.addMember("dm1", CY, person(CY, 30), "k30"))
+		assert.throws(() => board.channels.leave("dm1", person(CY, 30), "l30"))
 		// only someone in the workspace
-		assert.throws(() => board.channels.addMember("dm1", "nobody@example.com", person(BOB, 30)))
-		const added = board.channels.addMember("dm1", CY, person(BOB, 31))
+		assert.throws(() =>
+			board.channels.addMember("dm1", "nobody@example.com", person(BOB, 30), "k30b"),
+		)
+		const added = board.channels.addMember("dm1", CY, person(BOB, 31), "k31")
 		assert.deepStrictEqual(added.members, [ADA, BOB, CY])
 		// he reads it all from now on, what was said before too
 		assert.isTrue(board.channels.mayRead("dm1", CY))
 		assert.lengthOf(board.messages.find(SECRET, 50, CY), 2)
-		board.channels.leave("dm1", person(CY, 32))
+		board.channels.leave("dm1", person(CY, 32), "l32")
 		assert.isFalse(board.channels.mayRead("dm1", CY))
 		assert.deepStrictEqual(board.messages.find(SECRET, 50, CY), [])
 		// and is told nothing of it: named after he left, nothing comes
@@ -782,12 +784,12 @@ describe("private channels", () => {
 			board.notices.inbox(CY).entries.map((each) => each.subject),
 			"dm1",
 		)
-		board.channels.leave("dm1", person(ADA, 34))
+		board.channels.leave("dm1", person(ADA, 34), "l34")
 		assert.deepStrictEqual(board.channels.get("dm1")?.members, [BOB])
-		assert.throws(() => board.channels.leave("dm1", person(BOB, 35)))
+		assert.throws(() => board.channels.leave("dm1", person(BOB, 35), "l35"))
 		// a bot never adds anyone, nor leaves
 		const agent: Actor = { by: AGENT_OF_CY, kind: "agent", for: BOB, door: "mcp", at: 36 }
-		assert.throws(() => board.channels.addMember("dm1", ADA, agent))
+		assert.throws(() => board.channels.addMember("dm1", ADA, agent, "k36"))
 	})
 
 	it("is changed only by one in it, and no bot listens there", () => {
@@ -805,8 +807,8 @@ describe("private channels", () => {
 
 	it("a direct conversation has fixed people: nobody is added to one, nor leaves", () => {
 		const { board } = world("direct")
-		assert.throws(() => board.channels.addMember("dm1", CY, person(ADA, 50)))
-		assert.throws(() => board.channels.leave("dm1", person(ADA, 50)))
+		assert.throws(() => board.channels.addMember("dm1", CY, person(ADA, 50), "k50"))
+		assert.throws(() => board.channels.leave("dm1", person(ADA, 50), "l50"))
 		assert.deepStrictEqual(board.channels.get("dm1")?.private, false)
 	})
 
@@ -831,8 +833,8 @@ describe("private channels", () => {
 			"o1",
 		)
 		assert.lengthOf(board.messages.find("open words", 50, ADA), 1)
-		assert.throws(() => board.channels.addMember("general", CY, person(ADA, 61)))
-		assert.throws(() => board.channels.leave("general", person(ADA, 61)))
+		assert.throws(() => board.channels.addMember("general", CY, person(ADA, 61), "k61"))
+		assert.throws(() => board.channels.leave("general", person(ADA, 61), "l61"))
 		assert.deepStrictEqual(
 			makeDoor(board).get({ channel: "general" }, cysDoorCall).channel?.name,
 			"general",
