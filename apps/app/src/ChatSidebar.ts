@@ -380,6 +380,8 @@ export const ChatSidebar = Html.component({
 		current: Schema.NullOr(Schema.String),
 		/** The person's threads page is open. */
 		onThreads: Schema.Boolean,
+		/** on Chat's own page, where a phone has no sidebar beside it: the page already says "Chat" */
+		bare: Schema.optional(Schema.Boolean),
 	}),
 	model: Schema.Struct({
 		/** whether the row that makes a channel is open as a field */
@@ -532,13 +534,13 @@ export const ChatSidebar = Html.component({
 				return h.div
 					.attrs(sx(styles.root))
 					.children(
-						sidebarHeading(h, "Chat"),
+						h.props.bare !== true && sidebarHeading(h, "Chat"),
 						search,
 						foundView(h, h.queries.found, model.query, people, named),
 					)
 			}
 			return h.div.attrs(sx(styles.root)).children(
-				sidebarHeading(h, "Chat"),
+				h.props.bare !== true && sidebarHeading(h, "Chat"),
 				search,
 				sidebarLink(
 					h,

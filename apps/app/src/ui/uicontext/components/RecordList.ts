@@ -600,6 +600,9 @@ const styles = stylex.create({
 		alignItems: "center",
 		flexShrink: 1,
 		minWidth: 0,
+		// on a phone's first line a cell (an avatar) is no taller than the title beside it; its own
+		// button keeps its height and overflows
+		height: { default: null, [NARROW]: 28 },
 	},
 	w28: { width: 28, flexShrink: 0 },
 	// a slot sized for its values: a CSS length, auto on a phone like the others
@@ -652,7 +655,8 @@ const styles = stylex.create({
 		// on a phone the title shares its line with the start cells and an avatar, and truncates
 		height: { default: 28, [NARROW]: "auto" },
 		// a finger gets the title a whole row high, whatever the line holds
-		minHeight: { default: 28, "@media (pointer: coarse)": density.control },
+		// (a phone's row is two lines and the link covers both: its first line need not be a control high)
+		minHeight: { default: 28, "@media (pointer: coarse)": { default: density.control, [NARROW]: 28 } },
 		gap: space.sm,
 		overflow: "hidden",
 	},
@@ -665,7 +669,9 @@ const styles = stylex.create({
 	reserve4: { flexBasis: { default: 0, [NARROW]: "calc(100% - 128px)" } },
 	reserve5: { flexBasis: { default: 0, [NARROW]: "calc(100% - 160px)" } },
 	reserve6: { flexBasis: { default: 0, [NARROW]: "calc(100% - 192px)" } },
-	lineTwo: { order: { default: 0, [NARROW]: 1 } },
+	// the second line is a quiet line of text close under the title: its chips keep their own
+	// height for a finger and overflow the line, so the two lines read as one row
+	lineTwo: { order: { default: 0, [NARROW]: 1 }, height: { default: null, [NARROW]: 20 }, alignItems: { default: null, [NARROW]: "center" } },
 	lineBreak: { display: { default: "none", [NARROW]: "block" }, order: 1, flexBasis: "100%", height: 0 },
 	check: { margin: 0, accentColor: color.accent, flexShrink: 0 },
 	// The checkbox sits in the row's start gutter, out of sight until the row is hovered or
