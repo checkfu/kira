@@ -50,6 +50,29 @@ const readTrace = Schema.decodeUnknownOption(Trace)
 
 /** How calls end well; anything else is kept. */
 const WELL = new Set(["ok", "canceled"])
+/** The platform's outcome for a call whose client went away while its response was streaming. */
+const CLIENT_LEFT = "responseStreamDisconnected"
+
+/**
+ * How a call ended, as the collector tells them apart, and the one place it does:
+ * - `Ended`: well, nothing thrown.
+ * - `ClientLeft`: its client went away while the response streamed (a tab closed or reloaded on
+ *   the live stream), nothing thrown. The client's doing, not a failure: no error.
+ * - `Failed`: it threw, or ended any other way; `outcome` is the platform's word for it.
+ */
+export type Ending =
+	| { readonly _tag: "Ended" }
+	| { readonly _tag: "ClientLeft" }
+	| { readonly _tag: "Failed"; readonly outcome: string }
+
+export const endingOf = (outcome: string, thrown: number): Ending =>
+	thrown > 0
+		? { _tag: "Failed", outcome }
+		: WELL.has(outcome)
+			? { _tag: "Ended" }
+			: outcome === CLIENT_LEFT
+				? { _tag: "ClientLeft" }
+				: { _tag: "Failed", outcome }
 /** How much of a log line, and of all its lines, a sample's text keeps before it is scrubbed. */
 const LOG_LINE = 500
 const LOG_LINES = 10
@@ -111,10 +134,11 @@ export const seenOf = (traces: unknown, now: number): ReadonlyArray<Seen> =>
 			}
 			const trace = read.value
 			const exceptions = trace.exceptions ?? []
-			const outcome = trace.outcome ?? "unknown"
-			if (WELL.has(outcome) && exceptions.length === 0) {
+			const ending = endingOf(trace.outcome ?? "unknown", exceptions.length)
+			if (ending._tag !== "Failed") {
 				return []
 			}
+			const outcome = ending.outcome
 			const request = trace.event?.request
 			const logs = (trace.logs ?? [])
 				.filter((log) => log.level === "error" || log.level === "warn")
