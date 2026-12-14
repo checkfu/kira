@@ -60,7 +60,6 @@ describe("?, from any page", () => {
 				"Diamond",
 				"Arrow",
 				"Sticky note",
-				"Laser",
 				"Type its words",
 				"Duplicate",
 				"Align left edges",
@@ -69,6 +68,8 @@ describe("?, from any page", () => {
 			]) {
 				yield* page.expect(Locator.text(words)).toExist()
 			}
+			// a tool the bar does not show has no line: no key picks it
+			yield* page.expect(Locator.text("Laser")).toBeAbsent()
 			// a whiteboard keeps its single keys: no new issue from C, no issue lists
 			yield* page.expect(Locator.text("New issue; inside a project, in that project")).toBeAbsent()
 			yield* page.expect(Locator.text("Open the issue")).toBeAbsent()

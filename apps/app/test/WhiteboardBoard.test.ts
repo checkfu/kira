@@ -4,6 +4,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { Board, MeasureWidth, ReadGrid } from "../src/whiteboard/Board.ts"
+import { offered } from "../src/whiteboard/Offered.ts"
 import { world } from "./world.ts"
 
 // The whiteboard's canvas with its bars, by itself: what it offers, locked and not.
@@ -113,6 +114,22 @@ const PASTE_LOOK = { code: "KeyV", meta: true, alt: true } as const
 
 const checked = (name: string) =>
 	HtmlLocator.role("radio", { name }).pipe(Locator.and(Locator.attr("aria-checked", "true")))
+
+// SEEN: K, C and Shift+P picked a pointer, a comment pin and a highlighter the bar does not show:
+// the tool changed with nothing on the bar to say so, and the keys sheet listed a Laser.
+describe("the tools a whiteboard offers", () => {
+	it("are the ones its bar shows: a key picks no other", () => {
+		for (const tool of ["select", "hand", "rect", "diamond", "ellipse", "arrow", "line"] as const) {
+			assert.isTrue(offered(tool), tool)
+		}
+		for (const tool of ["pen", "text", "image", "eraser", "sticky", "frame"] as const) {
+			assert.isTrue(offered(tool), tool)
+		}
+		for (const tool of ["laser", "highlighter", "comment", "path"] as const) {
+			assert.isFalse(offered(tool), tool)
+		}
+	})
+})
 
 describe("a whiteboard's canvas", () => {
 	it("offers its tools, picks one, and shows the look of what it will draw", async () => {

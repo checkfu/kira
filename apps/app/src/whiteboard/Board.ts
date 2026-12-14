@@ -51,6 +51,7 @@ import {
 } from "../ui/uicontext/components/whiteboard/style.ts"
 import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import { BoardToolbar, boardTools } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
+import { LEFT_OUT, offered } from "./Offered.ts"
 import { forClipboard, KeepCopy, steppedAside } from "./BoardClipboard.ts"
 import { lockedIds } from "./Locks.ts"
 import {
@@ -95,9 +96,6 @@ const DRAWS: ReadonlySet<string> = new Set([
 const settled = (shapes: ReadonlyArray<Shape>) => shapes.filter((shape) => shape.uploading !== true)
 
 const PictureInput = Html.ref("WhiteboardBoard.picture", "input")
-
-/** Tools not offered yet: the pointer for presenting comes with its own piece. */
-const LEFT_OUT: ReadonlyArray<CanvasTool> = ["laser"]
 
 const NARROW = "@media (max-width: 639px)"
 
@@ -445,8 +443,10 @@ export const Board = Html.component({
 					case "RequestedOpenPin":
 						return $.set(m).emit(BoardEvents.OpenedPin({ id: event.id }))
 					case "RequestedTool":
-						// a locked tool stays picked after drawing
-						return m.toolLocked && event.tool === "select" && m.canvas.tool !== "select"
+						// the canvas has a letter for every tool it knows; one the bar does not show is
+						// not picked. A locked tool stays picked after drawing
+						return !offered(event.tool) ||
+							(m.toolLocked && event.tool === "select" && m.canvas.tool !== "select")
 							? m
 							: stepped(withTool(m.canvas, event.tool))
 					case "MovedPointer":
