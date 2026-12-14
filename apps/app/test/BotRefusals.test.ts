@@ -1,67 +1,71 @@
-import { HtmlScene } from "effect/ui/html/testing"
+import type { Board } from "@kira/board/Board"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
-import { Effect } from "effect"
 import { describe, it } from "vitest"
 import { Refused } from "../src/bots/Refused.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
 
-// The Refused screen of the Bots app: what it says for what the board answers.
+// The Refused screen of the Bots app on a real board in memory: a list as the others are, a row
+// a command, what it tried before why it was refused.
 
-const start = () =>
-	Effect.map(HtmlScene.make(Refused, {}), (s) => s.loaded("people", []).loaded("bots", []))
-const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
-	Effect.runSync(Effect.scoped(Effect.map(start(), work)))
+const TheRefused = Html.component({
+	name: "TheRefused",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => Refused(h, { key: "page" }),
+						}),
+				}),
+		}),
+})
+
+const refused = (board: Board, command: string, tag: "NotFound" | "BadInput") =>
+	board.refusals.note(command, tag, { by: BEA, kind: "person", for: null, door: null, at: 1 })
 
 describe("bots: refused", () => {
-	it("says so when nothing was refused", () => {
-		scene((s) => {
-			s.loaded("refusals", []).expect(Locator.text("Nothing has been refused.")).toExist()
-		})
+	it("says so when nothing was refused", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRefused, {})
+			yield* page.expect(Locator.text("Nothing has been refused")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("lists a refused command with why and what it was", () => {
-		scene((s) => {
-			s.loaded("refusals", [
-				{
-					seq: 1,
-					at: 1,
-					by: "ada@example.com",
-					kind: "person",
-					for: null,
-					door: null,
-					command: "IssueEdit",
-					refused: "NotFound",
-				},
-			])
-				.expect(Locator.text("That isn't here. It may have been removed."))
-				.toExist()
-				// the command in words, not as the board names it
-				.expect(Locator.text("Changing an issue"))
-				.toExist()
+	it("lists each refused command as a row: what it tried, why, and who sent it", async () => {
+		const { layer } = world((board) => {
+			refused(board, "IssueEdit", "NotFound")
+			refused(board, "IssueSetStatus", "BadInput")
+			refused(board, "BotWatchPause", "BadInput")
 		})
-	})
-
-	it("says which command each refusal stopped, before why", () => {
-		scene((s) => {
-			const line = {
-				at: 1,
-				by: "ada@example.com",
-				kind: "person" as const,
-				for: null,
-				door: null,
-				refused: "BadInput" as const,
-			}
-			s.loaded("refusals", [
-				{ ...line, seq: 2, command: "IssueSetStatus" },
-				{ ...line, seq: 1, command: "BotWatchPause" },
-			])
-				// the door's command in the words a chat says it with, naming the field it changes
-				.expect(Locator.text("Changing an issue's status"))
-				.toExist()
-				// any other command's name made into words
-				.expect(Locator.text("Bot watch pause"))
-				.toExist()
-				.expect(Locator.text("That value can't be used here.", { exact: false }))
-				.toHaveCount(2)
-		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheRefused, {})
+			yield* page.expect(HtmlLocator.role("treegrid", { name: "Refused commands" })).toExist()
+			// the command in words, not as the board names it: a screen's edit says which record
+			yield* page.expect(Locator.text("Changing an issue")).toExist()
+			yield* page.expect(Locator.text("That isn't here. It may have been removed.")).toExist()
+			// the door's command in the words a chat says it with, naming the field it changes
+			yield* page.expect(Locator.text("Changing an issue's status")).toExist()
+			// any other command's name made into words
+			yield* page.expect(Locator.text("Bot watch pause")).toExist()
+			yield* page.expect(Locator.text("That value can't be used here.")).toHaveCount(2)
+			yield* page.expect(Locator.text("Sent by")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

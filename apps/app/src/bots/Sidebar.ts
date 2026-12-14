@@ -49,7 +49,6 @@ const styles = stylex.create({
 		marginBlockStart: space.sm,
 	},
 	// the same quiet line every sidebar says when it has nothing to list
-	empty: { margin: 0, padding: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 	list: {
 		display: "flex",
 		flexDirection: "column",
@@ -379,9 +378,6 @@ export const BotsSidebar = Html.component({
 				label: "Your bots",
 			}),
 			h.nav.attrs({ "aria-label": "Your bots", ...sx(styles.scroll) }).children(
-				bots.length === 0 &&
-					AsyncResult.isSuccess(h.queries.bots) &&
-					h.p.attrs(sx(styles.empty)).children("No bots that live in Kira yet. Make one to start."),
 				h.ul
 					.attrs(sx(styles.list))
 					.children(botsListed(bots, chats).map((listed) => row(listed, listed.bot.name))),

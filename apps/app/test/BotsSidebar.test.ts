@@ -131,7 +131,7 @@ describe("the Bots sidebar", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("marks the bot whose own page is open, and says so when there are no bots", async () => {
+	it("marks the bot whose own page is open, and holds only rows when there are no bots", async () => {
 		const { layer } = twoBots()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(sidebarAt({ bot: OWL, chat: null, page: null }), {})
@@ -142,9 +142,11 @@ describe("the Bots sidebar", () => {
 		const none = world()
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(sidebarAt({ bot: null, chat: null, page: "new" }), {})
+			yield* page.expect(HtmlLocator.role("link", { name: "Your bots" })).toExist()
+			// a sidebar holds rows, not sentences: Your bots says there are none
 			yield* page
-				.expect(Locator.text("No bots that live in Kira yet. Make one to start."))
-				.toExist()
+				.expect(Locator.text("No bots that live in Kira yet", { exact: false }))
+				.toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(none.layer), Effect.runPromise)
 	})
 })
