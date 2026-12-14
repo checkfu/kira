@@ -166,9 +166,7 @@ export const StandingList = Html.component({
 		return h.div.attrs({ "aria-label": "Standing approvals", ...sx(styles.root) }).children(
 			h.h3.attrs(sx(styles.title)).children("Without asking"),
 			standings.length === 0
-				? h.p
-						.attrs(sx(styles.note))
-						.children("Every call to a tool set to ask waits for a person's yes.")
+				? h.p.attrs(sx(styles.note)).children("Every call to a tool set to ask waits for approval.")
 				: h.ul.attrs(sx(styles.list)).children(
 						standings.map((standing) =>
 							h.li

@@ -9,7 +9,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
-import { HOST_UNREACHABLE_BOTS } from "../src/bots/parts.ts"
+import { AS_YOU_MEANS, HOST_UNREACHABLE_BOTS } from "../src/bots/parts.ts"
 import { Yours } from "../src/bots/Yours.ts"
 import { MakeHostedBot } from "../src/Kira.ts"
 import type { Failure } from "../src/kira/Client.ts"
@@ -183,6 +183,9 @@ describe("making a bot of your own", () => {
 			// SEEN: "No bots yet" beside a Runs as that offers a bot: a connected app is one, and the
 			// page says where those are
 			yield* page.expect(Locator.text("No bots that live in Kira yet")).toExist()
+			// "works in Kira as you" is said once at the top, with what that lets it do under it
+			yield* page.expect(Locator.text("works in Kira as you")).toExist()
+			yield* page.expect(Locator.text(AS_YOU_MEANS)).toExist()
 			yield* page.expect(Locator.text("Connected apps can run automations too.")).toExist()
 			yield* page
 				.expect(HtmlLocator.role("link", { name: "Connected apps" }))

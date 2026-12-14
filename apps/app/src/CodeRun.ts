@@ -644,11 +644,11 @@ export type YesFrom = "nobody" | "its person"
 const askedWords = (tool: string | undefined, yes: YesFrom) => {
 	const what = tool === undefined ? "" : ` (to use ${tool.slice(0, 40)})`
 	if (yes === "its person") {
-		return `**It stopped to ask for a yes**${what}.`
+		return `**It stopped to ask for approval**${what}.`
 	}
 	return tool === undefined
-		? "**It asked for a yes nobody here can give.** Tell it another way."
-		: `**It asked for a yes nobody here can give**${what}. Tell it another way.`
+		? "**It asked for approval nobody here can give.** Tell it another way."
+		: `**It asked for approval nobody here can give**${what}. Tell it another way.`
 }
 
 /**

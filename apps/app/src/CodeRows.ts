@@ -36,7 +36,7 @@ export const endedSentence = (why: EndedWhy | null): string => {
 			return "This session finished."
 		}
 		case "unanswered": {
-			return "This session stopped waiting for a yes that never came."
+			return "This session stopped waiting for approval that never came."
 		}
 		case "failed": {
 			return "This session failed: it stopped running on the agent service before it finished."
@@ -128,7 +128,7 @@ export const SHOWN: Shown = {
 	at_budget: { status: "failed", word: "Out of budget" },
 	refused: { status: "failed", word: "Refused" },
 	stopped: { status: "stopped", word: "Stopped" },
-	unanswered: { status: "stopped", word: "Stopped waiting for a yes" },
+	unanswered: { status: "stopped", word: "Stopped waiting for approval" },
 	ended: { status: "stopped", word: "Ended" },
 	pull_request: { status: "ready", word: "Pull request open" },
 	checks_passed: { status: "ready", word: "Checks passed" },
