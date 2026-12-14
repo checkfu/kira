@@ -351,7 +351,8 @@ export const ProjectsPage = Html.component({
 							? { title: "Couldn't load the projects", hint: NOT_LOADED, art: "statuses" }
 							: {
 									title: "No projects yet",
-									hint: "Start one to group issues toward a goal.",
+									hint: "A project groups issues toward a goal.",
+									create: "New project",
 									art: "statuses",
 								},
 						fresh: model.fresh,

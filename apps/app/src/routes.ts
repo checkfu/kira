@@ -123,6 +123,8 @@ export const AppRoute = Route.union(
 		SettingsSection: Route.make("/settings/:section", { params: { section: Schema.String } }),
 		NotFound: Route.make("/*"),
 	},
+	// tables are listed with the docs: the address a person would guess goes there
+	Route.redirect("/tables", () => ({ _tag: "Docs" })),
 	// links from when bots were called agents: each goes to the same page under /bots
 	Route.redirect("/agents", () => ({ _tag: "Bots" })),
 	Route.redirect("/agents/refused", () => ({ _tag: "BotsRefused" })),

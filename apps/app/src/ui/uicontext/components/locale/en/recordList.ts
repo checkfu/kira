@@ -22,6 +22,7 @@ export const recordListLabels = {
 	"recordList.couldntWrite": "Couldn’t write it",
 	"recordList.hiddenByFilters": "{count} hidden by filters",
 	"recordList.clearFilters": "Clear filters",
+	"recordList.orPress": "or press",
 	"recordList.noneMatch": "Nothing matches these filters",
 	"recordList.shownOfTotal": "{shown} of {total}",
 } as const
