@@ -51,7 +51,13 @@ export type Looked =
 	| { readonly _tag: "Ended" }
 	| { readonly _tag: "Gone" }
 	| { readonly _tag: "Asked"; readonly what: string | null; readonly since: number }
-	| { readonly _tag: "Stands"; readonly standing: CodeStanding; readonly since: number }
+	| {
+			readonly _tag: "Stands"
+			readonly standing: CodeStanding
+			readonly since: number
+			/** it rests because it was stopped while it waited on its person's yes, none given */
+			readonly unanswered: boolean
+	  }
 	| { readonly _tag: "Down" }
 
 /** What `look` asks of the host: how a run stands, and for one that rests on a yes, what for, and to stop. */
@@ -92,7 +98,7 @@ export const look = (
 			const stands = (standing: CodeStanding): Looked => {
 				stand(board, session.id, standing, Math.max(since, session.updatedAt))
 				board.code.heard(session.id, since)
-				return { _tag: "Stands", standing, since }
+				return { _tag: "Stands", standing, since, unanswered: turn.unanswered === true }
 			}
 			if (turn.turn !== "ready" || !turn.asks) {
 				return Effect.succeed(stands(standingOf(turn)))

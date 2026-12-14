@@ -173,6 +173,66 @@ describe("deadlines on the host", () => {
 			}),
 	)
 
+	// SEEN on a dev stage: a session whose agent asked for a yes that never came was stopped, sat
+	// idle its hour, and was kept as finished, so its row said "Finished" though it finished nothing
+	it.effect(
+		"end one idle past an hour since its yes went unanswered as unanswered, and one idle after finishing as finished",
+		() =>
+			Effect.gen(function* () {
+				const lately = START + HOUR - ASK_WAITS
+				let stopped = false
+				// the host's latest: resting on the yes, then once stopped, at rest with nothing run since
+				const asked = setUp(() =>
+					Effect.succeed(
+						stopped
+							? { turn: "ready", said: null, asks: false, unanswered: true, at: START + HOUR + 1 }
+							: { turn: "ready", said: "Which branch?", asks: true, at: lately },
+					),
+				)
+				yield* asked.clock.tend(START + HOUR + 1)
+				assert.deepStrictEqual([asked.stopped, asked.session()?.life._tag], [["cf_1"], "Idle"])
+				stopped = true
+				yield* asked.clock.tend(START + 2 * HOUR + 2)
+				assert.deepStrictEqual([asked.ended, asked.session()?.endedWhy], [["cf_1"], "unanswered"])
+				// stopped on the yes, but the host's latest does not say it rested there since: as today
+				let ranOn = false
+				const unsure = setUp(() =>
+					Effect.succeed(
+						ranOn
+							? {
+									turn: "ready",
+									said: "Done",
+									asks: false,
+									unanswered: false,
+									at: START + HOUR + 1,
+								}
+							: { turn: "ready", said: "Which branch?", asks: true, at: lately },
+					),
+				)
+				yield* unsure.clock.tend(START + HOUR + 1)
+				ranOn = true
+				yield* unsure.clock.tend(START + 2 * HOUR + 2)
+				assert.strictEqual(unsure.session()?.endedWhy, "finished")
+				const done = setUp(() =>
+					Effect.succeed({
+						turn: "ready",
+						said: "Done",
+						asks: false,
+						unanswered: false,
+						at: START,
+					}),
+				)
+				yield* done.clock.tend(START + HOUR + 1)
+				assert.deepStrictEqual([done.ended, done.session()?.endedWhy], [["cf_1"], "finished"])
+				// at work past its hour it ran out of time, whatever came before
+				const working = setUp(() =>
+					Effect.succeed({ turn: "working", said: null, asks: false, unanswered: true, at: START }),
+				)
+				yield* working.clock.tend(START + HOUR + 1)
+				assert.strictEqual(working.session()?.endedWhy, "timed_out")
+			}),
+	)
+
 	it.effect(
 		"count from when the host says the run last moved, and leave one that waits for its person waiting a day",
 		() =>
