@@ -92,7 +92,7 @@ const DOOR_WORDS = new Map<string, Said>([
 	["search", ["Searching Kira", "Searched Kira"]],
 	["get", ["Reading", "Read"]],
 	["describe", ["Reading up on what it can do", "Read up on what it can do"]],
-	["approvals", ["Checking what waits for a yes", "Checked what waits for a yes"]],
+	["approvals", ["Checking what needs approval", "Checked what needs approval"]],
 	["activity", ["Reading recent activity", "Read recent activity"]],
 ])
 

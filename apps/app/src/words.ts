@@ -7,6 +7,11 @@ export const KIRA_WORDS = {
 	"workspaceList.newWorkspace": "New session",
 	"workspaceList.noWorkspacesYet": "No sessions yet",
 	"workspaceList.all": "Sessions",
+	// what the Display menu's switch does: a group's still-working sessions fold into one line
+	"workspaceList.foldWorking": "Collapse sessions that are still working",
+	"workspaceList.whose": "Show",
+	"workspaceList.whoseMine": "My sessions",
+	"workspaceList.whoseEveryone": "Everyone’s sessions",
 	"environmentPicker.environment": "Project",
 	"environmentPicker.none": "No project",
 	"environmentPicker.noneHint": "A session on its own",

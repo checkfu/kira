@@ -212,7 +212,7 @@ const runWords = (state: TaskRunState): string => {
 		case "failed":
 			return "didn't start"
 		case "stopped":
-			return "stopped: it asked for a yes"
+			return "stopped: it asked for approval"
 	}
 }
 

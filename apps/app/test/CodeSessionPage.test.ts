@@ -1114,13 +1114,15 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 		const { host, answers } = asksOf(BEA, true)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(HtmlLocator.role("region", { name: "Waiting for your yes" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("region", { name: "Waiting for your approval" }))
+				.toExist()
 			yield* page.expect(Locator.text("The agent wants to run a command")).toExist()
 			yield* page.expect(Locator.text("rm -rf build")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Deny" })).toExist()
 			// one truth: the turn stopped to ask, the header says it needs its person, and the box
 			// under the card sends them to the card
-			yield* page.expect(Locator.text("It stopped to ask for a yes")).toExist()
+			yield* page.expect(Locator.text("It stopped to ask for approval")).toExist()
 			yield* page.expect(Locator.text("to use bash")).toExist()
 			yield* page.expect(Locator.text("nobody here can give")).toBeAbsent()
 			yield* page.expect(Locator.text(", needs you")).toExist()
@@ -1146,7 +1148,7 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			const turn = HtmlLocator.role("article", { name: "Turn: Fix the login bug" })
-			yield* page.expect(turn).toHaveText(/Waiting for your yes/u)
+			yield* page.expect(turn).toHaveText(/Waiting for your approval/u)
 			yield* page.expect(Locator.text("Stopped after")).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
@@ -1161,7 +1163,7 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			const turn = HtmlLocator.role("article", { name: "Turn: Fix the login bug" })
-			yield* page.expect(turn).toHaveText(/Waiting for Ada's yes/u)
+			yield* page.expect(turn).toHaveText(/Waiting for Ada's approval/u)
 			yield* page.expect(Locator.text("Stopped after")).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
@@ -1175,7 +1177,9 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 		const { host, answers } = asksOf(ADA, false)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(HtmlLocator.role("region", { name: "Waiting for Ada's yes" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("region", { name: "Waiting for Ada's approval" }))
+				.toExist()
 			yield* page.expect(Locator.text("The agent wants to run a command")).toExist()
 			yield* page.expect(Locator.text("Only Ada: it's their session")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toBeAbsent()
@@ -1302,13 +1306,13 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 		const { host } = asksOf(BEA, true, [])
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(Locator.text("It stopped to ask for a yes")).toExist()
+			yield* page.expect(Locator.text("It stopped to ask for approval")).toExist()
 			yield* page.expect(Locator.text("Stopped after 1m")).toExist()
 			yield* page.expect(Locator.text("Stopped after 1h")).toBeAbsent()
-			yield* page.expect(Locator.text("stopped waiting for a yes")).toExist()
+			yield* page.expect(Locator.text("stopped waiting for approval")).toExist()
 			yield* page
 				.expect(HtmlLocator.role("status", { name: "Ended" }))
-				.toHaveText(/This session stopped waiting for a yes that never came\./u)
+				.toHaveText(/This session stopped waiting for approval that never came\./u)
 			yield* page.expect(Locator.text("finished")).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
@@ -1427,7 +1431,7 @@ describe("a turn's calls", () => {
 		assert.deepStrictEqual(
 			waiting?.items.filter((item) => item._tag === "Text").map((item) => item.body),
 			[
-				"**It asked for a yes nobody here can give** (to use send_channel_message). Tell it another way.",
+				"**It asked for approval nobody here can give** (to use send_channel_message). Tell it another way.",
 			],
 		)
 		// Kira stopped it on the host: the same turn, said once, and the next one is its own
@@ -1458,7 +1462,7 @@ describe("a turn's calls", () => {
 		)
 		assert.deepStrictEqual(
 			bare?.items.filter((item) => item._tag === "Text").map((item) => item.body),
-			["**It asked for a yes nobody here can give.** Tell it another way."],
+			["**It asked for approval nobody here can give.** Tell it another way."],
 		)
 	})
 
@@ -1473,7 +1477,7 @@ describe("a turn's calls", () => {
 		assert.strictEqual(waiting?.state, "asked")
 		assert.deepStrictEqual(
 			waiting?.items.filter((item) => item._tag === "Text").map((item) => item.body),
-			["**It stopped to ask for a yes** (to use bash)."],
+			["**It stopped to ask for approval** (to use bash)."],
 		)
 		// answered: it is at work again, and no longer says it stopped to ask. SEEN: a finished
 		// answer kept "It stopped to ask for a yes" between "Ran 1 command" and what it printed.
@@ -1502,7 +1506,7 @@ describe("a turn's calls", () => {
 		)
 		assert.deepStrictEqual(
 			again?.items.filter((item) => item._tag === "Text").map((item) => item.body),
-			["**It stopped to ask for a yes** (to use bash)."],
+			["**It stopped to ask for approval** (to use bash)."],
 		)
 		// no answer came and it was stopped on the host, or its run went: none came
 		const [stopped] = turnsOf(

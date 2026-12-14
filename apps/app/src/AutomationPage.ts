@@ -1668,7 +1668,7 @@ export const AutomationPage = Html.component({
 											.children(
 												outward.length === 0
 													? "None of its steps reach outside Kira."
-													: "Each step that reaches outside: let every run go ahead, or have each run wait for a yes.",
+													: "Each step that reaches outside: let every run go ahead, or have each run wait for approval.",
 											),
 									]
 								: []),

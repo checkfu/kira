@@ -437,7 +437,7 @@ export const Connections = Html.component({
 				h.p
 					.attrs(sx(part.lede))
 					.children(
-						"Outside servers your bots may call, and the tools on each. Each tool's policy says whether a call goes out, waits for a person's yes, or is refused.",
+						"Outside servers your bots may call, and the tools on each. Each tool's policy says whether a call goes out, waits for approval, or is refused.",
 					),
 				form,
 				failed === null

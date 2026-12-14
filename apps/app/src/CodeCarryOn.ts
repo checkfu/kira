@@ -52,7 +52,7 @@ const ENDED: Readonly<Record<EndedWhy, string>> = {
 	at_budget: "ran out of budget",
 	timed_out: "ran out of time",
 	refused: "was refused",
-	unanswered: "stopped waiting for a yes that never came",
+	unanswered: "stopped waiting for approval that never came",
 }
 
 /** Where the lines about the earlier session begin, after what the person asks. */

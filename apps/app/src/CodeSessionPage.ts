@@ -1078,8 +1078,8 @@ export const CodeSessionPage = Html.component({
 												// asking, it waits on its person: not stopped, nor over
 												asking && index === turns.length - 1
 													? card.owner === me?.email
-														? "Waiting for your yes"
-														: `Waiting for ${person}'s yes`
+														? "Waiting for your approval"
+														: `Waiting for ${person}'s approval`
 													: undefined,
 												turn.id === noBranchAfter && turn.state !== "running"
 													? { landing, ask, asked }
