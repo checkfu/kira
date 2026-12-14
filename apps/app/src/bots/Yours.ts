@@ -11,7 +11,18 @@ import { AsyncResult } from "effect/reactivity"
 import { modelChoices } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
 import { failureText, GetMe, HostedBots, MakeHostedBot, readFailed } from "../Kira.ts"
-import { notSavedYet, UnsavedText, unsavedKey, unsavedOf } from "../UnsavedText.ts"
+import {
+	leaveAsked,
+	Leaving,
+	notSavedYet,
+	SENT,
+	STAYING,
+	typedWords,
+	UnsavedText,
+	unsavedGuard,
+	unsavedKey,
+	unsavedOf,
+} from "../UnsavedText.ts"
 import type { Failure } from "../kira/Client.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { AppRoute, hostedBotHref } from "../routes.ts"
@@ -56,6 +67,10 @@ const YoursMessage = UiSchema.TaggedEnum({
 	ClickedMake: {},
 	Made: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	Navigated: {},
+	/** a move away while what it should do is typed and the bot not made: asked about first */
+	Leaving: { attempt: Router.Attempt },
+	KeptEditing: {},
+	Left: {},
 })
 
 const styles = stylex.create({
@@ -96,6 +111,16 @@ const BLANK = {
 	asked: IDLE,
 }
 
+/**
+ * What it should do, against nothing made: typed in the open dialog, or sent with Make bot, whose
+ * move to the bot's page is the dialog's own and asks nothing.
+ */
+const unsavedHere = (model: {
+	readonly open: boolean
+	readonly instructions: string
+	readonly asked: Asked
+}) => unsavedOf("", isBusy(model.asked) ? SENT : typedWords(model.open ? model.instructions : null))
+
 /** What a bot's row says after its name: how it stands, and the first line of what it was told. */
 const noteOf = (bot: HostedBot) =>
 	`${standingOf(bot)}${bot.instructions === "" ? "" : ` · ${bot.instructions.split("\n")[0] ?? ""}`}`
@@ -114,6 +139,8 @@ export const Yours = Html.component({
 		model: Schema.String,
 		/** making a bot: on its way, or why it was not made */
 		asked: Asked,
+		/** a move away asked about while what it should do is not used */
+		leaving: Leaving,
 	}),
 	message: YoursMessage,
 	queries: {
@@ -123,7 +150,11 @@ export const Yours = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ open: false, ...BLANK }),
+	init: () => ({ open: false, ...BLANK, leaving: STAYING }),
+	subscriptions: ($) =>
+		unsavedGuard("new-bot", unsavedHere($.model), $.model.leaving, (attempt) =>
+			YoursMessage.Leaving({ attempt }),
+		),
 	head: () => [Head.title("Your bots")],
 	update: ($, message) =>
 		YoursMessage.match(message, {
@@ -166,11 +197,17 @@ export const Yours = Html.component({
 							),
 						),
 			Navigated: () => $.model,
+			Leaving: ({ attempt }) => $.evolve({ leaving: { _tag: "Asking", attempt } }),
+			KeptEditing: () => $.evolve({ leaving: STAYING }),
+			Left: () => {
+				const left = leaveAsked($.model.leaving)
+				return left === null ? $.model : $.evolve({ leaving: left.leaving }).run(left.retry)
+			},
 		}),
 	view: (h, model) => {
 		const making = isBusy(model.asked)
 		const failed = failureOf(model.asked)
-		const unsaved = unsavedOf("", model.open ? model.instructions : null)
+		const unsaved = unsavedHere(model)
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
 		// the host's models, read and none: this workspace has no host (one that cannot be reached
@@ -266,8 +303,13 @@ export const Yours = Html.component({
 						draftKey: unsavedKey(h.queries.me, "new-bot-instructions"),
 						saved: "",
 						typed: model.open ? model.instructions : null,
+						leaving: model.leaving,
 					},
-					onEmit: { Restored: ({ text }) => YoursMessage.RestoredInstructions({ text }) },
+					onEmit: {
+						Restored: ({ text }) => YoursMessage.RestoredInstructions({ text }),
+						KeptEditing: () => YoursMessage.KeptEditing(),
+						Left: () => YoursMessage.Left(),
+					},
 				}),
 				Button(h, { size: "sm", emphasis: "ghost" })
 					.on("click", YoursMessage.ChangedOpen({ open: false }))

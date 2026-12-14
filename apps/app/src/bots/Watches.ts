@@ -1,6 +1,6 @@
 import type { BotWatch } from "@kira/board/BotWatches"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
-import { UiSchema } from "effect/ui"
+import { Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -13,7 +13,18 @@ import {
 	RemoveBotWatch,
 	settledAs,
 } from "../Kira.ts"
-import { notSavedYet, UnsavedText, unsavedKey, unsavedOf } from "../UnsavedText.ts"
+import {
+	leaveAsked,
+	Leaving,
+	notSavedYet,
+	SENT,
+	STAYING,
+	typedWords,
+	UnsavedText,
+	unsavedGuard,
+	unsavedKey,
+	unsavedOf,
+} from "../UnsavedText.ts"
 import { botChatHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -42,7 +53,15 @@ const WatchesMessage = UiSchema.TaggedEnum({
 	ConfirmedRemove: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	Added: { reason: Schema.NullOr(Schema.String) },
+	/** a move away while what to do is typed and not set: asked about first */
+	Leaving: { attempt: Router.Attempt },
+	KeptEditing: {},
+	Left: {},
 })
+
+/** What to do, against nothing set: sent with Set watch, nothing asks while it is on its way. */
+const unsavedHere = (model: { readonly prompt: string; readonly asked: Asked }) =>
+	unsavedOf("", isBusy(model.asked) ? SENT : typedWords(model.prompt))
 
 const styles = stylex.create({
 	list: { display: "flex", flexDirection: "column", gap: 8, margin: 0, padding: 0 },
@@ -92,6 +111,8 @@ export const Watches = Html.component({
 		asked: Asked,
 		/** the watch whose removal is being asked about, if any */
 		removing: Schema.NullOr(Schema.String),
+		/** a move away asked about while what to do is not set */
+		leaving: Leaving,
 	}),
 	message: WatchesMessage,
 	queries: {
@@ -100,7 +121,11 @@ export const Watches = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ prompt: "", phrase: "", asked: IDLE, removing: null }),
+	init: () => ({ prompt: "", phrase: "", asked: IDLE, removing: null, leaving: STAYING }),
+	subscriptions: ($) =>
+		unsavedGuard(`watch:${$.props.bot}`, unsavedHere($.model), $.model.leaving, (attempt) =>
+			WatchesMessage.Leaving({ attempt }),
+		),
 	update: ($, message) => {
 		const settled = settledAs((reason) => WatchesMessage.Settled({ reason }))
 		return WatchesMessage.match(message, {
@@ -139,6 +164,12 @@ export const Watches = Html.component({
 			},
 			// a failure is said; a thing that happened takes down none but its own
 			Settled: ({ reason }) => (reason === null ? $.model : $.evolve({ asked: ended(reason) })),
+			Leaving: ({ attempt }) => $.evolve({ leaving: { _tag: "Asking", attempt } }),
+			KeptEditing: () => $.evolve({ leaving: STAYING }),
+			Left: () => {
+				const left = leaveAsked($.model.leaving)
+				return left === null ? $.model : $.evolve({ leaving: left.leaving }).run(left.retry)
+			},
 		})
 	},
 	view: (h, model) => {
@@ -148,7 +179,7 @@ export const Watches = Html.component({
 			() => [],
 		)
 		const ready = model.prompt.trim() !== "" && model.phrase.trim().length >= 2
-		const unsaved = unsavedOf("", model.prompt)
+		const unsaved = unsavedHere(model)
 		const unread = notRead(h, h.queries.watches)
 		return h.div.children(
 			// what a watch is, said once where the word first comes on a bot's page
@@ -244,8 +275,13 @@ export const Watches = Html.component({
 								draftKey: unsavedKey(h.queries.me, `watch-prompt:${h.props.bot}`),
 								saved: "",
 								typed: model.prompt,
+								leaving: model.leaving,
 							},
-							onEmit: { Restored: ({ text }) => WatchesMessage.RestoredPrompt({ text }) },
+							onEmit: {
+								Restored: ({ text }) => WatchesMessage.RestoredPrompt({ text }),
+								KeptEditing: () => WatchesMessage.KeptEditing(),
+								Left: () => WatchesMessage.Left(),
+							},
 						}),
 						unsaved._tag === "Dirty" &&
 							Button(h, { size: "sm", emphasis: "ghost" })
