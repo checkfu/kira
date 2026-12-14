@@ -7,7 +7,7 @@ import { Context } from "effect"
 export interface OpenedByKeyShape {
 	/** Enter was pressed on this doc in the list */
 	readonly mark: (id: string) => void
-	/** whether this doc was the one marked; asking takes the mark away, so it holds for one opening */
+	/** whether this doc was the one marked; any asking takes the mark away, so it holds for the next opening only */
 	readonly take: (id: string) => boolean
 }
 
@@ -19,9 +19,8 @@ const cell = (): OpenedByKeyShape => {
 		},
 		take: (id) => {
 			const mine = marked === id
-			if (mine) {
-				marked = null
-			}
+			// any page's asking ends it: a mark whose doc never opened is not there for a later click
+			marked = null
 			return mine
 		},
 	}

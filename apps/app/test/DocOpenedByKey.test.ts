@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DocPage } from "../src/DocPage.ts"
+import { OpenedByKey } from "../src/doc/OpenedByKey.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { AppRoute } from "../src/routes.ts"
@@ -89,6 +90,19 @@ describe("a doc opened from the docs list", () => {
 			yield* page.expect(title).toHaveValue("Plan")
 			yield* page.expect(show).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// Enter pressed, but another doc's page opened first: the mark is gone, so a later click on the
+	// first doc does not take the caret
+	it("forgets the doc marked once any other doc's page has asked", () => {
+		const taken = Effect.runSync(
+			Effect.gen(function* () {
+				const opened = yield* OpenedByKey
+				opened.mark("doc_a")
+				return [opened.take("doc_b"), opened.take("doc_a")]
+			}),
+		)
+		assert.deepStrictEqual(taken, [false, false])
 	})
 
 	it("leaves Enter with a modifier to the browser: a new tab is not this page", async () => {
