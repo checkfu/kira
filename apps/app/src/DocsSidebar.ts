@@ -387,7 +387,10 @@ export const DocsSidebar = Html.component({
 						? h.span.attrs(sx(styles.icon)).children(FrameIcon(h, kind.icon))
 						: FrameIcon(h, kind.icon),
 					h.span.attrs(sx(styles.title)).children(doc.title),
-					h.span.attrs(sx(styles.when)).children(ago(doc.updatedAt, now)),
+					// not part of the row's name: a row is found and spoken by its title alone
+					h.span
+						.attrs({ "aria-hidden": "true", ...sx(styles.when) })
+						.children(ago(doc.updatedAt, now)),
 				)
 		const row = ({ doc, level }: Shown) =>
 			inside(doc)
