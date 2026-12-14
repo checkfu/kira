@@ -50,7 +50,7 @@ import {
 } from "../ui/uicontext/components/whiteboard/style.ts"
 import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import { BoardToolbar, boardTools } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
-import { BoardEvents, BoardMessage, COMMANDS } from "./BoardMessages.ts"
+import { BoardEvents, BoardMessage, COMMANDS, Screen } from "./BoardMessages.ts"
 import {
 	CopyPicture,
 	fileName,
@@ -162,14 +162,16 @@ const styles = stylex.create({
 	},
 	look: {
 		position: "absolute",
-		insetBlockStart: 68,
+		// a narrow screen: the look is a sheet just above the tools, across the screen so each row
+		// of swatches stays one row; it takes half the board at most, and scrolls
+		insetBlockStart: { default: 68, [NARROW]: "auto" },
+		insetBlockEnd: { default: "auto", [NARROW]: 64 },
 		insetInlineStart: 12,
-		// a narrow screen: the look spans it, so each row of swatches stays one row, takes the
-		// top of the canvas at most, and scrolls
 		insetInlineEnd: { default: "auto", [NARROW]: 12 },
 		width: { default: 212, [NARROW]: "auto" },
-		maxHeight: { default: "calc(100% - 140px)", [NARROW]: "38%" },
+		maxHeight: { default: "calc(100% - 140px)", [NARROW]: "50%" },
 		overflow: "auto",
+		zIndex: { default: "auto", [NARROW]: 1 },
 	},
 	// a narrow screen: the tools take the bottom, so the steps sit just above them at the end,
 	// under the thumb, and the top of the board stays clear
@@ -241,8 +243,8 @@ export const Board = Html.component({
 		style: DrawStyle,
 		/** a tool stays picked after drawing with it */
 		toolLocked: Schema.Boolean,
-		/** the board is as narrow as a phone: its bar keeps the everyday tools */
-		narrow: Schema.optional(Schema.Boolean),
+		/** a phone's or a wide one: a phone's bar keeps the everyday tools, and its look is a sheet */
+		screen: Screen,
 		/** the grid is drawn under the board: this person chose it */
 		grid: Schema.optional(Schema.Boolean),
 		clipboard: CanvasClipboard,
@@ -258,6 +260,7 @@ export const Board = Html.component({
 		canvas: canvasState(props.shapes),
 		style: boardStyle,
 		toolLocked: false,
+		screen: Screen.Wide(),
 		clipboard: { shapes: [], pastes: 0 },
 		mark: props.mark,
 		picture: Picture.None(),
@@ -471,7 +474,20 @@ export const Board = Html.component({
 				})
 			},
 			ToggledToolLock: () => $.evolve({ toolLocked: !m.toolLocked }),
-			MeasuredWidth: ({ narrow }) => $.evolve({ narrow }),
+			// a phone that stays a phone keeps its look as it was
+			MeasuredWidth: ({ narrow }) =>
+				narrow === (m.screen._tag === "Phone")
+					? m
+					: $.evolve({ screen: narrow ? Screen.Phone({ look: "away" }) : Screen.Wide() }),
+			ToggledLook: () =>
+				m.screen._tag === "Phone"
+					? $.evolve({ screen: Screen.Phone({ look: m.screen.look === "open" ? "away" : "open" }) })
+					: m,
+			// a touch of the board is for the board: a phone's look gets out of its way
+			TouchedBoard: () =>
+				m.screen._tag === "Phone" && m.screen.look === "open"
+					? $.evolve({ screen: Screen.Phone({ look: "away" }) })
+					: m,
 			ReadGrid: ({ shown }) => $.evolve({ grid: shown }),
 			PickedStyle: ({ pick, group }) => {
 				const result = applyPick(m.style, m.canvas.shapes, m.canvas.selection, pick)
@@ -517,6 +533,9 @@ export const Board = Html.component({
 		// what a pick in the Style panel changes: the selection and the words its shapes hold
 		const reached = styleTargets(m.canvas.shapes, m.canvas.selection)
 		const rows = styleRows(tool, selected, reached)
+		const phone = m.screen._tag === "Phone"
+		// something picked that has a look to change
+		const styled = rows.any && tool === "select" && selected.length > 0
 		const step = (
 			label: string,
 			icon: IconName,
@@ -537,7 +556,8 @@ export const Board = Html.component({
 			.onMount(MeasureWidth())
 			.children(
 				h.div
-					.attrs(sx(styles.canvas))
+					.attrs({ "data-board-canvas": "", ...sx(styles.canvas) })
+					.on("pointerdown", BoardMessage.TouchedBoard())
 					.onMount(ReadGrid().pipe(Mount.map((shown) => BoardMessage.ReadGrid({ shown }))))
 					.children(
 						CanvasViewport(h, {
@@ -573,7 +593,7 @@ export const Board = Html.component({
 					h.div.attrs(sx(styles.empty)).children(
 						h.p.attrs(sx(styles.emptyTitle)).children("Nothing on this board yet"),
 						// a phone's tools are at the bottom, and it has no keys
-						m.narrow === true
+						phone
 							? h.p
 									.attrs(sx(styles.emptyHint))
 									.children("Pick a tool below, then drag on the board to draw.")
@@ -598,14 +618,26 @@ export const Board = Html.component({
 						// pictures and the pointer for presenting come with their own pieces
 						without: LEFT_OUT,
 						// a phone's bar keeps the everyday tools, and the rest are a press away in More
-						layout: m.narrow === true ? "phone" : "auto",
+						layout: phone ? "phone" : "auto",
+						// a phone's look is a press away, once there is something to style
+						...(m.screen._tag === "Phone" &&
+							styled && {
+								look: {
+									open: m.screen.look === "open",
+									onToggle: BoardMessage.ToggledLook(),
+								},
+							}),
 						style: styles.tools,
 					}),
 				!locked &&
 					rows.any &&
-					// a phone's look spans the top of the board: it waits for something picked, so the
-					// first drag with a tool lands on the board and not on the look
-					(tool === "select" ? selected.length > 0 : DRAWS.has(tool) && m.narrow !== true) &&
+					// a wide screen keeps the look beside the board, for what is picked or what the tool
+					// will draw; a phone's never covers the board: it is a sheet its person opens
+					(m.screen._tag === "Phone"
+						? styled && m.screen.look === "open"
+						: tool === "select"
+							? selected.length > 0
+							: DRAWS.has(tool)) &&
 					BoardStylePanel(h, {
 						value: styleOf(m.style, selected, reached),
 						rows,
