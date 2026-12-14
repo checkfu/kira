@@ -4,6 +4,7 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import { editor } from "./ui/uicontext/components/editor.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -48,6 +49,15 @@ import { text } from "./text.stylex.ts"
 // a reading column, its properties in a panel beside it, and its actions in the page's bar. The
 // page is a container named "page" (Page's `contained`); narrow, the properties go under the
 // content.
+
+/**
+ * A record's title is the largest text on its page: headings written in its body (a doc's text, an
+ * issue's description) step down from it. The editor's own scale is a document's with no title
+ * above it, where its first heading would be larger than the title here.
+ */
+export const TITLE_PX = 24
+export const BODY_HEADINGS = { h1: "1.375em", h2: "1.2em", h3: "1.075em" } as const
+const underTitle = stylex.createTheme(editor, BODY_HEADINGS)
 
 const NARROW_PAGE = "@container page (max-width: 759px)"
 
@@ -197,7 +207,7 @@ export const RecordLayout = <
 		.children(
 			h.div
 				.attrs(sx(styles.main, options.kind === "issue" ? styles.mainIssue : styles.mainProject))
-				.children(h.div.attrs(sx(styles.column)).children(...options.main)),
+				.children(h.div.attrs(sx(styles.column, underTitle)).children(...options.main)),
 			h.aside
 				.attrs({
 					"aria-label": options.kind === "doc" ? "Details" : "Properties",
