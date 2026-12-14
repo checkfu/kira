@@ -773,3 +773,71 @@ describe("a table's column form, as it opens", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
+
+// SEEN in a whole-app run: Escape in Add a column, with Type focused, shut the form and the name
+// typed in it was gone, with no word and no way back; Cancel did the same
+describe("a table's column form, let go", () => {
+	// Escape and Cancel close the form by one message (the dialog's onOpenChange and the button's
+	// click): Cancel drives it here, as the dialog hears Escape in a mount a scene does not run
+	const toast = HtmlLocator.role("region", { name: "Notifications" })
+	const name = HtmlLocator.label("Column name")
+	const adding = HtmlLocator.role("dialog", { name: "Add a column" })
+
+	it("shuts at once when nothing was typed, with nothing to say", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ToastedTable, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
+			yield* page.click(Locator.inside(adding, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("dialog", { name: "Add a column" })).toBeAbsent()
+			yield* page
+				.expect(Locator.inside(toast, Locator.text("Dropped", { exact: false })))
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says so when a name was typed, and Undo opens it again with that name and type", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ToastedTable, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
+			yield* page.type(name, "Points")
+			yield* page.change(HtmlLocator.label("Type"), "number")
+			yield* page.click(Locator.inside(adding, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("dialog", { name: "Add a column" })).toBeAbsent()
+			yield* page.expect(Locator.inside(toast, Locator.text("Dropped the new column."))).toExist()
+			yield* page.click(Locator.inside(toast, HtmlLocator.role("button", { name: "Undo" })))
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("dialog", { name: "Add a column" })).toExist()
+			yield* page.expect(name).toHaveValue("Points")
+			yield* page.expect(HtmlLocator.label("Type")).toHaveValue("number")
+			yield* page.expect(name).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says so on Cancel when a new name was typed for a column, and Undo opens the rename again", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ToastedTable, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			const rename = HtmlLocator.role("dialog", { name: "Rename column" })
+			yield* page.click(HtmlLocator.role("button", { name: /Size.*menu|menu.*Size/u }))
+			yield* page.click(HtmlLocator.role("button", { name: "Rename column" }))
+			yield* page.type(name, "Effort")
+			yield* page.click(Locator.inside(rename, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* TestHost.settle
+			yield* page.expect(rename).toBeAbsent()
+			yield* page
+				.expect(Locator.inside(toast, Locator.text("Dropped the column's new name.")))
+				.toExist()
+			yield* page.click(Locator.inside(toast, HtmlLocator.role("button", { name: "Undo" })))
+			yield* TestHost.settle
+			yield* page.expect(rename).toExist()
+			yield* page.expect(name).toHaveValue("Effort")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
