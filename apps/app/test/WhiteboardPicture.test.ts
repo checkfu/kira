@@ -63,20 +63,21 @@ describe("the picture a whiteboard's image tool places", () => {
 // A picture placed while it was still being kept, and then refused: it never reached the board,
 // so no step back or on may draw it again. It could not be saved from there, and nobody else
 // would ever see it.
+const box = (id: string): Shape => ({
+	id,
+	kind: "rect",
+	name: id,
+	parent: null,
+	x: 0,
+	y: 0,
+	w: 120,
+	h: 80,
+})
+const ids = (state: Edit) => state.shapes.map((shape) => shape.id)
+
 describe("a picture that could not be kept, in the steps of undo", () => {
-	const box = (id: string): Shape => ({
-		id,
-		kind: "rect",
-		name: id,
-		parent: null,
-		x: 0,
-		y: 0,
-		w: 120,
-		h: 80,
-	})
 	const lost: Shape = { ...box("pic"), kind: "image", src: "blob:a", uploading: true }
 	const start: Edit = { shapes: [], selection: [], history: emptyHistory }
-	const ids = (state: Edit) => state.shapes.map((shape) => shape.id)
 
 	it("is not brought back by undoing what was drawn after it", () => {
 		const placed = commit(start, [create([lost])])
