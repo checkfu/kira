@@ -1,0 +1,77 @@
+import { Schema } from "effect"
+import { Component, UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { CopyText } from "./Clipboard.ts"
+import { FollowButton } from "./Follow.ts"
+import { EditProject, settledAs } from "./Kira.ts"
+import { recordActions, recordButton } from "./RecordPage.ts"
+import { projectHref } from "./routes.ts"
+import { StarButton } from "./Stars.ts"
+import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
+
+// What the bar of a project's page offers, on each of its tabs alike: star, follow, copy its link,
+// archive or restore. A copy and a refusal are said in a toast, as the star's own are.
+
+export const ProjectActionsMessage = UiSchema.TaggedEnum({
+	ClickedCopy: {},
+	CopySettled: { title: Schema.String, copied: Schema.Boolean },
+	ClickedArchive: {},
+	Settled: { reason: Schema.NullOr(Schema.String) },
+})
+
+export const ProjectActions = Html.component({
+	name: "ProjectActions",
+	props: Schema.Struct({ id: Schema.String, title: Schema.String, archived: Schema.Boolean }),
+	model: Schema.Struct({}),
+	message: ProjectActionsMessage,
+})
+	.make({
+		init: () => ({}),
+		update: ($, message) =>
+			ProjectActionsMessage.match(message, {
+				ClickedCopy: () =>
+					$.run(
+						CopyText.make({
+							text: projectHref($.props.id),
+							here: true,
+							title: `Copied the link to ${$.props.title}`,
+						}),
+					),
+				CopySettled: ({ title, copied }) =>
+					$.send(
+						ToastProvider,
+						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
+					),
+				ClickedArchive: () =>
+					$.run(
+						EditProject.make({
+							id: $.props.id,
+							field: "archived",
+							was: $.props.archived,
+							to: !$.props.archived,
+						}).pipe(settledAs((reason) => ProjectActionsMessage.Settled({ reason }))),
+					),
+				Settled: ({ reason }) =>
+					reason === null
+						? $.model
+						: $.send(
+								ToastProvider,
+								showToast({ id: `archive:${$.props.id}`, title: reason, variant: "danger" }),
+							),
+			}),
+		view: (h) => {
+			const { id, archived } = h.props
+			return recordActions(h, "Project", [
+				StarButton(h, { key: `star:${id}`, props: { type: "project", id } }),
+				FollowButton(h, { key: `follow:${id}`, props: { type: "project", id } }),
+				recordButton(h, "link", "Copy project link", ProjectActionsMessage.ClickedCopy()),
+				recordButton(
+					h,
+					"archive",
+					archived ? "Restore project" : "Archive project",
+					ProjectActionsMessage.ClickedArchive(),
+				),
+			])
+		},
+	})
+	.pipe(Component.provide(CopyText.layer))

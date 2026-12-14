@@ -27,7 +27,9 @@ import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute } from "./routes.ts"
 import type { Actor } from "./Issue.ts"
 import { text } from "./text.stylex.ts"
-import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
+import { Page } from "./ui/uicontext/components/AppFrame.ts"
+import { RecordLayout } from "./RecordPage.ts"
+import { ProjectActions } from "./ProjectActions.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
@@ -39,8 +41,10 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 
 const styles = stylex.create({
-	body: { display: "flex", flexDirection: "column", gap: 16, padding: 32 },
 	composer: { display: "flex", flexDirection: "column", gap: 8 },
+	// the health this update gives the project, named, before what it says
+	healthRow: { display: "flex", alignItems: "center", gap: 10, fontSize: text.base },
+	healthLabel: { color: color.muted },
 	list: {
 		display: "flex",
 		flexDirection: "column",
@@ -113,7 +117,11 @@ export const ProjectUpdatesMessage = UiSchema.TaggedEnum({
 /** A project's updates, newest first, under a composer for the next one. */
 export const ProjectUpdates = Html.component({
 	name: "ProjectUpdates",
-	props: Schema.Struct({ id: Schema.String }),
+	props: Schema.Struct({
+		id: Schema.String,
+		/** come to write one ("Post an update"): its field has the keyboard */
+		write: Schema.optional(Schema.Boolean),
+	}),
 	model: Schema.Struct({
 		health: Health,
 		outcome: Schema.NullOr(Outcome),
@@ -178,80 +186,107 @@ export const ProjectUpdates = Html.component({
 		// who may take one down: its writer, or the person it was written for
 		const mayArchive = (update: Update) =>
 			me !== undefined && (update.by === me.email || update.author === me.email)
+		// the bar's actions and the column are the project's other pages' own: a tab changes only
+		// what is in the column
 		return Page(
 			h,
 			{
+				contained: true,
+				...(detail === undefined
+					? {}
+					: {
+							actions: ProjectActions(h, {
+								key: `actions:${detail.project.id}`,
+								props: {
+									id: detail.project.id,
+									title: detail.project.title,
+									archived: detail.project.archived,
+								},
+							}),
+						}),
 				trail: [
 					{ label: "Projects", href: AppRoute.print(AppRoute.Projects()) },
 					{ label: detail?.project.title ?? "Project" },
 				],
 			},
 			ProjectTabs(h, h.props.id, "updates", totalOf(h.queries.counts) ?? 0),
-			PageColumn(
-				h,
-				{ width: "narrow", style: styles.body },
-				!archived &&
-					h.section.attrs({ "aria-label": "New update", ...sx(styles.composer) }).children(
-						SegmentedControl(h, {
-							key: "health",
-							label: "Health",
-							value: model.health,
-							size: "sm",
-							options: (healthField.options ?? []).map((option) => ({
-								value: option.value,
-								label: option.label,
-							})),
-							onChange: (value) =>
-								ProjectUpdatesMessage.PickedHealth({
-									health: Schema.is(Health)(value) ? value : "on_track",
+			RecordLayout(h, {
+				id: h.props.id,
+				kind: "project",
+				main: [
+					!archived &&
+						h.section.attrs({ "aria-label": "New update", ...sx(styles.composer) }).children(
+							// a choice for this update, named as one: not the page's tabs
+							h.div.attrs(sx(styles.healthRow)).children(
+								h.span
+									.attrs({ "aria-hidden": "true", ...sx(styles.healthLabel) })
+									.children("Health"),
+								SegmentedControl(h, {
+									key: "health",
+									label: "Health",
+									value: model.health,
+									size: "sm",
+									options: (healthField.options ?? []).map((option) => ({
+										value: option.value,
+										label: option.label,
+									})),
+									onChange: (value) =>
+										ProjectUpdatesMessage.PickedHealth({
+											health: Schema.is(Health)(value) ? value : "on_track",
+										}),
 								}),
-						}),
-						Composer(h, {
-							key: `update:${h.props.id}`,
-							props: {
-								label: "Write an update",
-								agentId: `updates:${h.props.id}`,
-								placeholder: "How is it going? What's next?",
-								outcome: model.outcome,
-								hints: false,
-							},
-							onEmit: (event) =>
-								event._tag === "Sent"
-									? ProjectUpdatesMessage.Sent({
-											text: event.text,
-											// the composer names every send
-											request: event.request ?? "",
-										})
-									: undefined,
-						}),
-					),
-				model.error !== null &&
-					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-				AsyncResult.isFailure(h.queries.updates)
-					? NotLoaded(h, { key: "not-loaded", props: { what: "the updates" } })
-					: updates.length === 0
-						? h.p.attrs(sx(styles.empty)).children("No updates yet.")
-						: h.ol.attrs({ "aria-label": "Updates", ...sx(styles.list) }).children(
-								...updates.map((update) =>
-									h.li
-										.key(update.id)
-										.attrs(sx(styles.update))
-										.children(
-											h.div.attrs(sx(styles.head)).children(
-												updateLine(h, update, actors, nowOf(h)),
-												!archived &&
-													mayArchive(update) &&
-													h.span.attrs(sx(styles.end)).children(
-														Button(h, { size: "sm", emphasis: "ghost" })
-															.on("click", ProjectUpdatesMessage.ClickedArchive({ id: update.id }))
-															.children("Archive"),
-													),
-											),
-											h.p.attrs(sx(styles.said)).children(update.description),
-										),
-								),
 							),
-			),
+							Composer(h, {
+								key: `update:${h.props.id}`,
+								props: {
+									label: "Write an update",
+									agentId: `updates:${h.props.id}`,
+									placeholder: "How is it going? What's next?",
+									outcome: model.outcome,
+									hints: false,
+									autoFocus: h.props.write === true,
+								},
+								onEmit: (event) =>
+									event._tag === "Sent"
+										? ProjectUpdatesMessage.Sent({
+												text: event.text,
+												// the composer names every send
+												request: event.request ?? "",
+											})
+										: undefined,
+							}),
+						),
+					model.error !== null &&
+						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
+					AsyncResult.isFailure(h.queries.updates)
+						? NotLoaded(h, { key: "not-loaded", props: { what: "the updates" } })
+						: updates.length === 0
+							? h.p.attrs(sx(styles.empty)).children("No updates yet.")
+							: h.ol.attrs({ "aria-label": "Updates", ...sx(styles.list) }).children(
+									...updates.map((update) =>
+										h.li
+											.key(update.id)
+											.attrs(sx(styles.update))
+											.children(
+												h.div.attrs(sx(styles.head)).children(
+													updateLine(h, update, actors, nowOf(h)),
+													!archived &&
+														mayArchive(update) &&
+														h.span.attrs(sx(styles.end)).children(
+															Button(h, { size: "sm", emphasis: "ghost" })
+																.on(
+																	"click",
+																	ProjectUpdatesMessage.ClickedArchive({ id: update.id }),
+																)
+																.children("Archive"),
+														),
+												),
+												h.p.attrs(sx(styles.said)).children(update.description),
+											),
+									),
+								),
+				],
+			}),
 		)
 	},
 })
