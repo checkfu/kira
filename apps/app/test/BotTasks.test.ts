@@ -8,6 +8,7 @@ import { assert, describe, it } from "vitest"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { scheduleWords, Tasks, whenWords } from "../src/bots/Tasks.ts"
 import { EditBotTask, RemoveBotTask, RunBotTask } from "../src/Kira.ts"
+import { SCENE_ME } from "./scene.ts"
 
 // What a bot does on its own, on its page: each task can be run now, and shows the times it ran.
 
@@ -40,7 +41,8 @@ describe("a bot's tasks on its page", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
-					s.expectMount(DialogFrame({}))
+					s.loaded("me", SCENE_ME)
+						.expectMount(DialogFrame({}))
 						.expect(Locator.text("Reading…"))
 						.toExist()
 						.expect(Locator.text("Nothing yet.", { exact: false }))
@@ -59,7 +61,8 @@ describe("a bot's tasks on its page", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
-					s.loaded("tasks", [task(0)])
+					s.loaded("me", SCENE_ME)
+						.loaded("tasks", [task(0)])
 						.expectMount(DialogFrame({}))
 						.expect(history)
 						.toBeAbsent()
@@ -86,7 +89,8 @@ describe("a bot's tasks on its page", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
-					s.loaded("tasks", [task(2)])
+					s.loaded("me", SCENE_ME)
+						.loaded("tasks", [task(2)])
 						.expectMount(DialogFrame({}))
 						.expect(history)
 						.toHaveAttribute("aria-expanded", "false")
@@ -101,7 +105,8 @@ describe("a bot's tasks on its page", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
-					s.loaded("tasks", [task(0)])
+					s.loaded("me", SCENE_ME)
+						.loaded("tasks", [task(0)])
 						.expectMount(DialogFrame({}))
 						.click(remove)
 						.expect(question)
@@ -137,7 +142,8 @@ describe("changing a task from its row", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
-					s.loaded("tasks", [task(0)])
+					s.loaded("me", SCENE_ME)
+						.loaded("tasks", [task(0)])
 						.expectMount(DialogFrame({}))
 						.click(change)
 						.expect(HtmlLocator.role("form", { name: "Change the task" }))
@@ -182,7 +188,8 @@ describe("changing a task from its row", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
-					s.loaded("tasks", [{ ...task(0), cron: "0 9 1 * *" }])
+					s.loaded("me", SCENE_ME)
+						.loaded("tasks", [{ ...task(0), cron: "0 9 1 * *" }])
 						.expectMount(DialogFrame({}))
 						.click(change)
 						.expect(at)
@@ -206,7 +213,8 @@ describe("changing a task from its row", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
-					s.loaded("tasks", [task(0)])
+					s.loaded("me", SCENE_ME)
+						.loaded("tasks", [task(0)])
 						.expectMount(DialogFrame({}))
 						.click(change)
 						.click(HtmlLocator.role("button", { name: "Cancel" }))

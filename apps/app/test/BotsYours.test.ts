@@ -18,6 +18,7 @@ import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, UNREACHED, world } from "./world.ts"
+import { SCENE_ME } from "./scene.ts"
 
 const TheYours = Html.component({
 	name: "TheYours",
@@ -242,7 +243,8 @@ describe("a bot that could not be made", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Yours, {}), (s) => {
-					s.loaded("bots", [])
+					s.loaded("me", SCENE_ME)
+						.loaded("bots", [])
 						.loaded("models", MODELS)
 						// the dialog's frame is there, closed, from the start
 						.expectMount(DialogFrame({}))

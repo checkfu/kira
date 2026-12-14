@@ -8,6 +8,7 @@ import { describe, it } from "vitest"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { Watches } from "../src/bots/Watches.ts"
 import { AddBotWatch, PauseBotWatch, RemoveBotWatch } from "../src/Kira.ts"
+import { SCENE_ME } from "./scene.ts"
 
 // What a bot does when someone says something, on its page: set with a phrase and what to do.
 
@@ -37,7 +38,8 @@ describe("a bot's watches on its page", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
-					s.expectMount(DialogFrame({}))
+					s.loaded("me", SCENE_ME)
+						.expectMount(DialogFrame({}))
 						.expect(Locator.text("Reading…"))
 						.toExist()
 						.expect(Locator.text("Nothing yet.", { exact: false }))
@@ -60,7 +62,8 @@ describe("a bot's watches on its page", () => {
 					const said = Locator.text(
 						"A watch starts a chat with Max when someone writes words you choose in a channel Max can read. You hear its answer in your inbox.",
 					)
-					s.expectMount(DialogFrame({}))
+					s.loaded("me", SCENE_ME)
+						.expectMount(DialogFrame({}))
 						.expect(said)
 						.toExist()
 						.loaded("watches", [])
@@ -75,7 +78,8 @@ describe("a bot's watches on its page", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
-					s.loaded("watches", [])
+					s.loaded("me", SCENE_ME)
+						.loaded("watches", [])
 						.expectMount(DialogFrame({}))
 						.expect(set)
 						.toBeDisabled()
@@ -97,7 +101,8 @@ describe("a bot's watches on its page", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
-					s.loaded("watches", [watch])
+					s.loaded("me", SCENE_ME)
+						.loaded("watches", [watch])
 						.expectMount(DialogFrame({}))
 						.expect(Locator.text('When a message says "outage"'))
 						.toExist()
@@ -116,7 +121,8 @@ describe("a bot's watches on its page", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(Watches, { bot: MAX, name: "Max" }), (s) => {
-					s.loaded("watches", [watch])
+					s.loaded("me", SCENE_ME)
+						.loaded("watches", [watch])
 						.expectMount(DialogFrame({}))
 						.click(HtmlLocator.role("button", { name: 'Remove the watch for "outage"' }))
 						.expect(question)
