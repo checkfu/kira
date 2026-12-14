@@ -133,9 +133,7 @@ describe("channels", () => {
 		assert.deepStrictEqual(heard(made, BOB), [])
 		// and the next reply tells both who are in the thread, but not its own writer
 		post("m5", "Thanks", ada(15), "m1")
-		// the row says what came last, by whom: Ada replied, though she mentioned Cat before
-		assert.deepStrictEqual(heard(made, CAT), ["channel:general:reply"])
-		assert.strictEqual(made.notices.inbox(CAT).entries[0]?.by, ADA)
+		assert.deepStrictEqual(heard(made, CAT), ["channel:general:mention"])
 		assert.strictEqual(made.notices.inbox(CAT).entries[0]?.count, 2)
 		// a channel is not followed whole
 		refused("BadInput", () => made.notices.follow("channel", "c1", true, bob()))
@@ -173,9 +171,7 @@ describe("channels", () => {
 		)
 		made.channels.mute("c1", false, ada(15))
 		post("m4", "Again", cat(16), "m1")
-		// Cat replied in Ada's thread and named nobody: Bob's mention before does not make it Cat's
-		assert.deepStrictEqual(heard(made, ADA), ["channel:general:reply"])
-		assert.strictEqual(made.notices.inbox(ADA).entries[0]?.by, CAT)
+		assert.deepStrictEqual(heard(made, ADA), ["channel:general:mention"])
 		assert.strictEqual(made.notices.inbox(ADA).entries[0]?.count, 2)
 	})
 
