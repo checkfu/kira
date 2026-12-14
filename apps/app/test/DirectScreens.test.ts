@@ -102,6 +102,26 @@ describe("Chat on a workspace's first day", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// the two starts were two flags, and both could be up: two open fields sharing one failure line
+	it("has one start open at a time: opening New channel closes New message, and the other way", async () => {
+		const { layer } = seeded()
+		const who = HtmlLocator.role("searchbox", { name: "Who to write to" })
+		const name = HtmlLocator.role("textbox", { name: "New channel's name" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
+			yield* page.click(HtmlLocator.role("button", { name: "New message" }))
+			yield* page.expect(who).toExist()
+			// the form that opens has the caret: the next keys are its words
+			yield* page.expect(who).toBeFocused()
+			yield* page.click(HtmlLocator.role("button", { name: "New channel" }))
+			yield* page.expect(name).toBeFocused()
+			yield* page.expect(who).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "New message" }))
+			yield* page.expect(who).toBeFocused()
+			yield* page.expect(name).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("heads the channels, with New channel under them", async () => {
 		const { layer } = seeded()
 		await Effect.gen(function* () {
