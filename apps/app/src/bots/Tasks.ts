@@ -1,6 +1,6 @@
 import type { BotTask, TaskRunState } from "@kira/board/BotTasks"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
-import { UiSchema } from "effect/ui"
+import { Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -16,7 +16,18 @@ import {
 	RunBotTask,
 	settledAs,
 } from "../Kira.ts"
-import { notSavedYet, UnsavedText, unsavedKey, unsavedOf } from "../UnsavedText.ts"
+import {
+	leaveAsked,
+	Leaving,
+	notSavedYet,
+	SENT,
+	STAYING,
+	typedWords,
+	UnsavedText,
+	unsavedGuard,
+	unsavedKey,
+	unsavedOf,
+} from "../UnsavedText.ts"
 import { botChatHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -146,6 +157,10 @@ const TasksMessage = UiSchema.TaggedEnum({
 	Ran: { reason: Schema.NullOr(Schema.String) },
 	Added: { reason: Schema.NullOr(Schema.String) },
 	Saved: { reason: Schema.NullOr(Schema.String) },
+	/** a move away while what to do is typed and not set or saved: asked about first */
+	Leaving: { attempt: Router.Attempt },
+	KeptEditing: {},
+	Left: {},
 })
 
 /**
@@ -153,6 +168,27 @@ const TasksMessage = UiSchema.TaggedEnum({
  * the form makes, so the form shows it; else (one set in a chat) the form changes its words only.
  */
 const Editing = Schema.Struct({ id: Schema.String, schedule: Schema.Boolean })
+
+/**
+ * What to do, against what is set: nothing for a new task, the task's own words for one being
+ * changed. Sent with Set task or Save, nothing asks about them while they are on their way.
+ */
+const unsavedHere = (
+	model: {
+		readonly prompt: string
+		readonly asked: Asked
+		readonly editing: typeof Editing.Type | null
+	},
+	tasks: ReadonlyArray<BotTask>,
+) => {
+	const editing = model.editing
+	const saved =
+		editing === null ? "" : (tasks.find((task) => task.id === editing.id)?.prompt ?? model.prompt)
+	return {
+		saved,
+		unsaved: unsavedOf(saved, isBusy(model.asked) ? SENT : typedWords(model.prompt)),
+	}
+}
 
 const styles = stylex.create({
 	list: {
@@ -288,6 +324,8 @@ export const Tasks = Html.component({
 		removing: Schema.NullOr(Schema.String),
 		/** the task a run was asked for by hand and not yet answered: starting its chat takes a while */
 		starting: Schema.NullOr(Schema.String),
+		/** a move away asked about while what to do is not set or saved */
+		leaving: Leaving,
 	}),
 	message: TasksMessage,
 	queries: {
@@ -303,7 +341,18 @@ export const Tasks = Html.component({
 		open: null,
 		removing: null,
 		starting: null,
+		leaving: STAYING,
 	}),
+	subscriptions: ($) =>
+		unsavedGuard(
+			`task:${$.props.bot}`,
+			unsavedHere(
+				$.model,
+				Option.getOrElse(AsyncResult.value($.queries.tasks), () => []),
+			).unsaved,
+			$.model.leaving,
+			(attempt) => TasksMessage.Leaving({ attempt }),
+		),
 	update: ($, message) => {
 		const settled = settledAs((reason) => TasksMessage.Settled({ reason }))
 		return TasksMessage.match(message, {
@@ -390,6 +439,12 @@ export const Tasks = Html.component({
 			Settled: ({ reason }) => (reason === null ? $.model : $.evolve({ asked: ended(reason) })),
 			Ran: ({ reason }) =>
 				$.evolve({ starting: null, asked: reason === null ? $.model.asked : ended(reason) }),
+			Leaving: ({ attempt }) => $.evolve({ leaving: { _tag: "Asking", attempt } }),
+			KeptEditing: () => $.evolve({ leaving: STAYING }),
+			Left: () => {
+				const left = leaveAsked($.model.leaving)
+				return left === null ? $.model : $.evolve({ leaving: left.leaving }).run(left.retry)
+			},
 		})
 	},
 	view: (h, model) => {
@@ -402,9 +457,7 @@ export const Tasks = Html.component({
 		const editing = model.editing
 		const changing = editing === null ? undefined : tasks.find((task) => task.id === editing.id)
 		const busy = isBusy(model.asked)
-		// what is set: nothing for a new task; the task's own words for one being changed
-		const saved = editing === null ? "" : (changing?.prompt ?? model.prompt)
-		const unsaved = unsavedOf(saved, model.prompt)
+		const { saved, unsaved } = unsavedHere(model, tasks)
 		// one form: it sets a new task, or, in a task's row, changes that one
 		const form = h.form
 			.attrs({
@@ -466,8 +519,13 @@ export const Tasks = Html.component({
 								),
 								saved,
 								typed: model.prompt,
+								leaving: model.leaving,
 							},
-							onEmit: { Restored: ({ text }) => TasksMessage.RestoredPrompt({ text }) },
+							onEmit: {
+								Restored: ({ text }) => TasksMessage.RestoredPrompt({ text }),
+								KeptEditing: () => TasksMessage.KeptEditing(),
+								Left: () => TasksMessage.Left(),
+							},
 						}),
 						editing !== null &&
 							Button(h, { size: "sm", emphasis: "ghost" })
