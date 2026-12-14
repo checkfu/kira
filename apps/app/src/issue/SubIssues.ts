@@ -2,7 +2,7 @@ import { SubIssue } from "@kira/board/Issues"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import { issueFields } from "../fields.ts"
 import { issueKey } from "../Issue.ts"
 import { FileIssue, settledAs } from "../Kira.ts"
@@ -26,7 +26,11 @@ const SubIssuesMessage = UiSchema.TaggedEnum({
 	Submitted: {},
 	Closed: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
+	/** the field just opened has the caret */
+	Focused: {},
 })
+
+const Field = Html.ref("SubIssues.field", "input")
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 6, fontSize: text.base },
@@ -57,33 +61,39 @@ export const SubIssues = Html.component({
 		subIssues: Schema.Array(SubIssue),
 	}),
 	model: Schema.Struct({
-		/** the field for a new sub-issue is open */
-		adding: Schema.Boolean,
-		/** the title being typed */
-		title: Schema.String,
+		/** the title being typed into the field for a new sub-issue; null while that field is shut */
+		typing: Schema.NullOr(Schema.String),
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: SubIssuesMessage,
 }).make({
-	init: () => ({ adding: false, title: "", error: null }),
+	init: () => ({ typing: null, error: null }),
 	update: ($, message) =>
 		SubIssuesMessage.match(message, {
-			ClickedAdd: () => $.evolve({ adding: true }),
-			Typed: ({ title }) => $.evolve({ title }),
-			Submitted: () =>
-				$.model.title.trim() === ""
+			// the field takes the caret each time it opens: the next keys are the title
+			ClickedAdd: () =>
+				$.evolve({ typing: (typing) => typing ?? "" }).run(
+					HtmlCommand.focus(Field, () => SubIssuesMessage.Focused()),
+				),
+			Focused: () => $.model,
+			Typed: ({ title }) => ($.model.typing === null ? $.model : $.evolve({ typing: title })),
+			Submitted: () => {
+				const title = ($.model.typing ?? "").trim()
+				return title === ""
 					? $.model
-					: $.evolve({ title: "", error: null }).run(
-							FileIssue.make({
-								issue: { title: $.model.title.trim(), parent: $.props.parent },
-							}).pipe(settledAs((reason) => SubIssuesMessage.Settled({ reason }))),
-						),
-			Closed: () => $.evolve({ adding: false, title: "" }),
+					: // it stays open, empty, for the next one
+						$.evolve({ typing: "", error: null }).run(
+							FileIssue.make({ issue: { title, parent: $.props.parent } }).pipe(
+								settledAs((reason) => SubIssuesMessage.Settled({ reason })),
+							),
+						)
+			},
+			Closed: () => $.evolve({ typing: null }),
 			Settled: ({ reason }) => $.evolve({ error: reason }),
 		}),
 	view: (h, model) => {
 		const { prefix, archived, subIssues } = h.props
-		const { adding } = model
+		const adding = model.typing !== null
 		const done = subIssues.filter((sub) => sub.status === "done").length
 		if (subIssues.length === 0 && !adding) {
 			return h.section
@@ -128,13 +138,13 @@ export const SubIssues = Html.component({
 					.on("submit", SubIssuesMessage.Submitted(), { preventDefault: true })
 					.children(
 						Input(h, { style: styles.grow })
+							.ref(Field)
 							.attrs({
 								name: "subIssue",
 								"aria-label": "New sub-issue",
 								placeholder: "Sub-issue title, then Enter",
-								autofocus: "",
 							})
-							.value(model.title)
+							.value(model.typing ?? "")
 							.on("input", ({ value }) => SubIssuesMessage.Typed({ title: value }))
 							.on("keydown", ({ key }) =>
 								key === "Escape" ? SubIssuesMessage.Closed() : undefined,
