@@ -58,6 +58,10 @@ const CONNECTOR_HOME = "~/.kira/connector"
 const GET_CONNECTOR = `git clone --depth 1 https://github.com/checkfu/kira ${CONNECTOR_HOME} && (cd ${CONNECTOR_HOME} && bun install)`
 const CONNECTOR = `bun ${CONNECTOR_HOME}/apps/connector/src/main.ts`
 
+/** The step that connects: the one the others lead to. */
+const CONNECT_STEP =
+	"3. In the folder your sessions should start in, connect, then say yes in the browser."
+
 /** The commands that connect a computer, in the order they are run, and what connecting one means. */
 export const ConnectMachine = Html.component({
 	name: "ConnectMachine",
@@ -104,14 +108,16 @@ export const ConnectMachine = Html.component({
 				),
 			...step("copy-core", "1. Install what keeps its terminals alive.", INSTALL_CORE),
 			...step("copy-get", "2. Get the connector, once.", GET_CONNECTOR),
-			// shown once the door's address is known, so what is copied is what runs
+			// The command is shown once the door's address is known, so what is copied is what runs.
+			// Until then the step is still said: without it the steps read as two, and neither connects.
 			...(connect === null
-				? []
-				: step(
-						"copy-connect",
-						"3. In the folder your sessions should start in, connect, then say yes in the browser.",
-						connect,
-					)),
+				? [
+						h.p.attrs(sx(styles.note)).children(CONNECT_STEP),
+						h.p
+							.attrs({ role: "status", ...sx(styles.note) })
+							.children("Reading this workspace's address for that command…"),
+					]
+				: step("copy-connect", CONNECT_STEP, connect)),
 			...(folder === null
 				? []
 				: step(
