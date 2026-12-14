@@ -640,6 +640,8 @@ const styles = stylex.create({
 	head: { color: color.faint, fontSize: font.xs, fontWeight: weight.medium, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
 	// over a chip's words, which sit inside its padding
 	headOverChip: { paddingInlineStart: 2 },
+	// a short name over a column of glyphs, centred on them; it may reach a little past the glyph's width
+	headOverGlyph: { justifyContent: "center", overflow: "visible" },
 	// a chip that shows its border always, as wide as its own words
 	chipOwn: { borderColor: color.line },
 	own: { width: "auto", maxWidth: { default: 200, [NARROW]: "none" }, flexShrink: 1, minWidth: 28 },
@@ -2045,7 +2047,8 @@ export const RecordList = /* @__PURE__ */ Html.component({
 								c.column.wide && styles.wideOnly,
 								styles.head,
 								!iconOnly(c.column) && styles.headOverChip,
-							)).children(iconOnly(c.column) ? null : c.property.label)),
+								iconOnly(c.column) && c.column.headed === true && styles.headOverGlyph,
+							)).children(iconOnly(c.column) && c.column.headed !== true ? null : c.property.label)),
 					)
 					const rowElement = (key: string) => h.div.key(key)
 					const sized = { keys: layout.keys, itemSize: props.rowHeight ?? 40, initialCount: 40, overscan: 6 }

@@ -148,7 +148,7 @@ const projectColumns = (items: ReadonlyArray<Item>): ReadonlyArray<RecordListCol
 		...(anyHas("target") ? [{ key: "target", width: 112 }] : []),
 		{ key: "issues", width: 56 },
 		{ key: "progress", width: 72 },
-		{ key: "lead", iconOnly: true },
+		{ key: "lead", iconOnly: true, headed: true },
 	]
 }
 
