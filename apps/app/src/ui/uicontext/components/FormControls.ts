@@ -179,6 +179,10 @@ const styles = stylex.create({
 	},
 	addonStart: { borderInlineEndWidth: stroke.control, borderInlineEndStyle: "solid", borderInlineEndColor: color.line },
 	addonEnd: { borderInlineStartWidth: stroke.control, borderInlineStartStyle: "solid", borderInlineStartColor: color.line },
+	// a quiet caption or unit: in the field's own fill, the input's text running on beside it
+	addonQuiet: { backgroundColor: "transparent", fontSize: "inherit" },
+	quietStart: { paddingInlineStart: space.md, paddingInlineEnd: 0 },
+	quietEnd: { paddingInlineStart: 0, paddingInlineEnd: space.md },
 })
 
 export interface ControlOptions {
@@ -227,19 +231,24 @@ export const Textarea = <M>(h: Pick<Html.H<M>, "textarea">, options: ControlOpti
 export const InputGroup = <M, C extends View.Input<M, unknown>>(
 	h: Pick<Html.H<M>, "div" | "span">,
 	options: {
-		/** fixed text before the input: "https://" */
-		readonly start?: string
+		/** fixed text before the input: "https://", or a caption that does something, such as a drag handle */
+		readonly start?: View.Input<M, never>
 		/** fixed text after it: "kg" */
-		readonly end?: string
+		readonly end?: View.Input<M, never>
+		/**
+		 * the fixed text sits on the field's own line, muted, with no rule or fill between: a short
+		 * caption ("W") and a unit ("px") in a dense panel, where the field's name is its `aria-label`
+		 */
+		readonly quiet?: boolean
 		/** StyleX styles applied after the group's own */
 		readonly style?: Style
 	},
 	input: C,
 ) =>
 	h.div.attrs({ "data-control-frame": "", ...sx(touch.fieldFrame, styles.group, stylex.defaultMarker(), options.style) }).children(
-		options.start === undefined ? null : h.span.attrs({ "aria-hidden": "true", ...sx(styles.addon, styles.addonStart) }).children(options.start),
+		options.start === undefined ? null : h.span.attrs({ "aria-hidden": "true", ...sx(styles.addon, options.quiet === true ? [styles.addonQuiet, styles.quietStart] : styles.addonStart) }).children(options.start),
 		input,
-		options.end === undefined ? null : h.span.attrs({ "aria-hidden": "true", ...sx(styles.addon, styles.addonEnd) }).children(options.end),
+		options.end === undefined ? null : h.span.attrs({ "aria-hidden": "true", ...sx(styles.addon, options.quiet === true ? [styles.addonQuiet, styles.quietEnd] : styles.addonEnd) }).children(options.end),
 	)
 
 /** @deprecated An input inside InputGroup drops its frame on its own. */
