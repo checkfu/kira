@@ -75,7 +75,7 @@ describe("Carrying a session on", () => {
 				branch: null,
 				pull: null,
 			}),
-			/\(code_one\), which stopped waiting for a yes that never came\.\n/u,
+			/\(code_one\), which stopped waiting for approval that never came\.\n/u,
 		)
 		assert.match(
 			carryOnPreface({

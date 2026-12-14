@@ -184,7 +184,7 @@ export const CHOICE_HINTS = {
 	pausedConnected: "Paused, its calls are refused until you resume it. It stays signed in.",
 	mayWrite: "Off, it only reads and posts messages, and runs no automation.",
 	trusted: "Off, what it writes is marked as from outside, and its new issues go to triage.",
-	mayStartCode: `On, it starts coding sessions on your machine without your yes while it is trusted, up to ${CODE_STARTS} a day.`,
+	mayStartCode: `On, it starts coding sessions on your machine without your approval while it is trusted, up to ${CODE_STARTS} a day.`,
 } as const
 
 /** A moment, as the page names it: "Dec 11, 9:00 AM". */
@@ -197,8 +197,29 @@ export const sessionName = (
 	actors: ReadonlyArray<Actor>,
 ) => `${session.client ?? "A bot"} for ${nameOf(actors, session.for)}`
 
-/** How many changes, said: "12 changes, 10 still standing". */
-export const countsOf = (session: Session) =>
-	`${session.changes} ${session.changes === 1 ? "change" : "changes"}, ${session.standing} still standing`
+/**
+ * How many changes, said: "86 changes: 84 kept, 2 undone", or "86 changes, all kept". Undone is
+ * every one that no longer stands: put back, or itself an undo.
+ */
+export const countsOf = (session: Pick<Session, "changes" | "standing">) => {
+	const undone = session.changes - session.standing
+	return session.changes === 1
+		? undone === 0
+			? "1 change, kept"
+			: "1 change, undone"
+		: undone === 0
+			? `${session.changes} changes, all kept`
+			: session.standing === 0
+				? `${session.changes} changes, all undone`
+				: `${session.changes} changes: ${session.standing} kept, ${undone} undone`
+}
+
+/**
+ * What a bot of yours may do, said under where Kira first says it works as you: what the board
+ * lets a bot do (a person's own commands are refused it, and Let it change things keeps it to
+ * reading), and how its changes are recorded (its session, "<bot> for <you>").
+ */
+export const AS_YOU_MEANS =
+	"It can do what you can in Kira, as far as its switches allow, except what only a person does: invite or remove people, change bots, delete for good, or undo. Each change it makes is recorded as made by it for you, and listed under Sessions, where you can undo it."
 
 export const changes = (n: number) => `${n} ${n === 1 ? "change" : "changes"}`

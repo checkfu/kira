@@ -227,11 +227,11 @@ describe("Code's sidebar", () => {
 			// the Display menu, at the end of the heading's line
 			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
 			yield* page
-				.expect(HtmlLocator.role("menuitemradio", { name: "Everyone’s" }))
+				.expect(HtmlLocator.role("menuitemradio", { name: "Everyone’s sessions" }))
 				.toHaveAttribute("aria-checked", "true")
 			// this list groups by project: the menu offers no grouping
 			yield* page.expect(HtmlLocator.role("menuitemradio", { name: "Repository" })).toBeAbsent()
-			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Mine" }))
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "My sessions" }))
 			// yours only: no Team, and Ended keeps yours
 			yield* page.expect(team).toBeAbsent()
 			yield* page.expect(Locator.text("Ada's live one")).toBeAbsent()

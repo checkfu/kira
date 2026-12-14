@@ -23,7 +23,7 @@ import { FormField, Input, Textarea } from "../ui/uicontext/components/FormContr
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner } from "../ui/uicontext/components/tokens.stylex.ts"
-import { part, HOST_UNREACHABLE_BOTS, ModelPicker } from "./parts.ts"
+import { AS_YOU_MEANS, part, HOST_UNREACHABLE_BOTS, ModelPicker } from "./parts.ts"
 import { Templates } from "./Templates.ts"
 
 // The bots that live in Kira that a person made: each one theirs alone, run on the agents' host,
@@ -318,6 +318,7 @@ export const Yours = Html.component({
 					.children(
 						"Bots that live in Kira: each is yours, and works in Kira as you. Chat with one, give it standing instructions, and see everything it changed under Sessions.",
 					),
+				h.p.attrs(sx(part.lede)).children(AS_YOU_MEANS),
 				// said first, as on Automations: it decides whether anything below works
 				!canMake &&
 					h.p

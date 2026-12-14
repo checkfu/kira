@@ -188,7 +188,9 @@ export const HostAsks = Html.component({
 		const person = nameOf(peopleOf(h.queries.people), read.owner)
 		return h.section
 			.attrs({
-				"aria-label": read.answerable ? "Waiting for your yes" : `Waiting for ${person}'s yes`,
+				"aria-label": read.answerable
+					? "Waiting for your approval"
+					: `Waiting for ${person}'s approval`,
 				...sx(styles.list),
 			})
 			.children(

@@ -41,7 +41,7 @@ const MARKS: Readonly<Record<Standing, readonly [WorkspaceStatus, StatusTone, st
 	at_budget: ["failed", "bad", "Out of budget"],
 	refused: ["failed", "bad", "Refused"],
 	stopped: ["stopped", "plain", "Stopped"],
-	unanswered: ["stopped", "plain", "Stopped waiting for a yes"],
+	unanswered: ["stopped", "plain", "Stopped waiting for approval"],
 	ended: ["stopped", "plain", "Ended"],
 	pull_request: ["ready", "good", "Pull request open"],
 	checks_passed: ["ready", "good", "Checks passed"],
@@ -205,12 +205,15 @@ describe("how a session reads", () => {
 		)
 		assert.deepStrictEqual(shownAs(standing), {
 			status: "stopped",
-			activity: "Stopped waiting for a yes",
+			activity: "Stopped waiting for approval",
 		})
-		assert.strictEqual(lifeWords(over, "unanswered"), "stopped waiting for a yes")
+		assert.strictEqual(lifeWords(over, "unanswered"), "stopped waiting for approval")
 		assert.deepStrictEqual(
 			[endedWord("unanswered"), endedSentence("unanswered")],
-			["Stopped waiting for a yes", "This session stopped waiting for a yes that never came."],
+			[
+				"Stopped waiting for approval",
+				"This session stopped waiting for approval that never came.",
+			],
 		)
 	})
 
@@ -223,7 +226,7 @@ describe("how a session reads", () => {
 		})
 		assert.deepStrictEqual(
 			[rowOf(session, 0).status, rowOf(session, 0).activity],
-			["stopped", "Stopped waiting for a yes"],
+			["stopped", "Stopped waiting for approval"],
 		)
 		// the stored reason comes first: a page reading its turns says the same, however they read
 		for (const last of [undefined, { state: "done" }, { state: "unanswered" }] as const) {
