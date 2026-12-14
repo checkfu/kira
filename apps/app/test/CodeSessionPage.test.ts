@@ -195,6 +195,15 @@ const childAgents = (view: unknown): ReadonlyArray<string> => {
 	return found
 }
 
+/** What the session's message field asks of the caret as it is drawn. */
+const caretAsks = Effect.gen(function* () {
+	const { host } = yield* TestHost.TestHost
+	return host
+		.mounts()
+		.filter((m) => m.mount.name === "Composer.FocusDraft")
+		.map((m) => m.mount.args)
+})
+
 describe("A session that could not be read", () => {
 	it("says there is no such session, with a way to start one, and offers no field to write in", async () => {
 		await Effect.gen(function* () {
@@ -795,6 +804,8 @@ describe("A hosted session's page", () => {
 				const page = yield* HtmlPlay.make(Page, {})
 				yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
 				yield* page.expect(end).toBeAbsent()
+				// nor does its field take the caret: it is not theirs to write in, or not yet
+				assert.notDeepInclude(yield* caretAsks, { focus: true, fine: true })
 				// one that has ended says why where it says how it stands
 				if (run === "ended") {
 					yield* page.expect(Locator.text("finished")).toExist()
@@ -1137,6 +1148,9 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 			// the box is its person's to type in: nothing sends them elsewhere
 			yield* page.expect(Locator.text("Allow or deny what it asks")).toBeAbsent()
 			assert.deepStrictEqual(reads, [])
+			// and its field is asked to take the caret, where the pointer is fine (the host records
+			// mounts instead of running them)
+			assert.deepStrictEqual(yield* caretAsks, [{ focus: true, fine: true }])
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([
@@ -1940,6 +1954,41 @@ const inProject =
 		}
 		board.code.edit("code_one", "project", null, "p1", person(owner, 3), "e1")
 	}
+describe("a message that could not be sent", () => {
+	it("stays in the field with why, and goes once a send is taken", async () => {
+		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))
+		const { client } = rested()
+		const field = HtmlLocator.role("textbox", { name: "Message the agent" })
+		// refused the first time (the connection dropped), taken the second
+		let asked = 0
+		const sends = SendCode.toLayer(
+			Effect.succeed(() =>
+				Effect.suspend(() => {
+					asked += 1
+					return asked === 1 ? Effect.fail("Couldn't reach the server.") : Effect.void
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.type(field, "Rename the helper and keep its tests green")
+			yield* page.keydown(field, "Enter")
+			yield* TestHost.settle
+			// the words are still the person's to send again, and the page says why they did not go
+			yield* page.expect(field).toHaveValue("Rename the helper and keep its tests green")
+			yield* page.expect(Locator.text("Couldn't reach the server.", { exact: false })).toExist()
+			yield* page.keydown(field, "Enter")
+			yield* TestHost.settle
+			yield* page.expect(field).toHaveValue("")
+			assert.strictEqual(asked, 2)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layer, sends, Layer.succeed(HttpClient.HttpClient, client)]),
+			Effect.runPromise,
+		)
+	})
+})
+
 describe("How a hosted session's work lands", () => {
 	const lands = HtmlLocator.role("status", { name: "How it lands" })
 

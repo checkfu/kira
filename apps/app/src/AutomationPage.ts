@@ -73,7 +73,7 @@ import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { CodeModels } from "./CodeRun.ts"
 import { LabelsOf } from "./kira/Labels.ts"
-import { GetDoor } from "./settings/Door.ts"
+import { DOOR_UNREAD, GetDoor } from "./settings/Door.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -320,15 +320,37 @@ export const stepWords = (step: Step): string => {
 	}
 }
 
-/** How the editor opens on a definition: in the builder when it can show it, else as text. */
-const opening = (definition: Definition) => {
+/**
+ * How the editor opens on a definition: in the builder when it can show it, else as text. `from`
+ * is the version the draft starts from (0 when there is none yet): what its save replaces.
+ */
+const opening = (definition: Definition, from: number) => {
 	const shown = formOf(definition)
 	return "form" in shown
-		? AutomationPageMessage.OpenedBuilder({ form: shown.form })
-		: AutomationPageMessage.OpenedEditor({ text: JSON.stringify(definition, null, 2) })
+		? AutomationPageMessage.OpenedBuilder({ form: shown.form, from })
+		: AutomationPageMessage.OpenedEditor({ text: JSON.stringify(definition, null, 2), from })
 }
 
+/** What a draft's editor is headed: the version it started from. */
+const draftHeading = (from: number) => (from === 0 ? "First draft" : `Draft from version ${from}`)
+
+/**
+ * What an open draft says once a newer version than the one it started from has been saved: its
+ * save would leave that version's changes out, so it is not offered.
+ */
+export const newerSaved = (latest: number) =>
+	`Version ${latest} was saved while this draft was open, and this draft does not have its changes. Copy what you want to keep, cancel this draft, and start again from version ${latest}.`
+
 const Policy = OutwardPolicy
+
+/**
+ * The run a line is about, and until when the line holds: "Queued run 2." until it starts,
+ * "Stopping run 2." until it has ended.
+ */
+const SaidAbout = Schema.Struct({
+	run: Schema.String,
+	until: Schema.Literals(["started", "ended"]),
+})
 
 const AutomationPageMessage = UiSchema.TaggedEnum({
 	PickedPolicy: { step: Schema.String, policy: Policy },
@@ -343,13 +365,20 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ClickedRetry: { run: Schema.String },
 	ClickedStop: { run: Schema.String, number: Schema.Int },
 	ClickedSteps: { run: Schema.String },
-	/** `opens`: the run whose steps open under it, a try or a test just asked for */
-	Ran: { said: Schema.String, opens: Schema.NullOr(Schema.String) },
+	/**
+	 * `opens`: the run whose steps open under it, a try or a test just asked for. `about`: the run
+	 * `said` speaks of and until when it holds, so the line goes when the run has moved past it.
+	 */
+	Ran: {
+		said: Schema.String,
+		opens: Schema.NullOr(Schema.String),
+		about: Schema.NullOr(SaidAbout),
+	},
 	ClickedMakeHook: {},
 	MadeHook: { address: Schema.NullOr(Schema.String) },
-	OpenedEditor: { text: Schema.String },
+	OpenedEditor: { text: Schema.String, from: Schema.Int },
 	TypedDefinition: { text: Schema.String },
-	OpenedBuilder: { form: Form },
+	OpenedBuilder: { form: Form, from: Schema.Int },
 	EditedForm: { edit: FormEdit },
 	ClickedAsText: {},
 	ClickedAsForm: {},
@@ -416,16 +445,43 @@ const retryWords = (triggerKey: string) =>
 		? `Retry of #${triggerKey.slice(triggerKey.lastIndexOf(".") + 1)} · `
 		: ""
 
+/**
+ * Whether what was said of a run still holds: while the run has not moved past what was said of
+ * it, and while the page has not read the run yet. What was said of no run holds until the next ask.
+ */
+export const stillTrue = (
+	about: typeof SaidAbout.Type | null,
+	runs: ReadonlyArray<{ readonly id: string; readonly state: string }>,
+): boolean => {
+	const run = about === null ? undefined : runs.find((each) => each.id === about.run)
+	return (
+		about === null ||
+		run === undefined ||
+		(about.until === "started" ? run.state === "queued" : run.state !== "ended")
+	)
+}
+
 export const AutomationPage = Html.component({
 	name: "AutomationPage",
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
 		/** what was last asked of the board from here; the next ask takes down what the last came to */
 		asked: AskedSaid,
+		/**
+		 * The run that what was last said is about ("Queued try 1…", "Stopping run 3."), and until
+		 * when it holds. The line goes once the run has moved past that, and its row says the rest.
+		 * Null when what was said is about no run.
+		 */
+		about: Schema.NullOr(SaidAbout),
 		/** the policies picked here, over each step's starting one */
 		picked: Schema.Record(Schema.String, Policy),
 		/** the test being asked about before it runs, since it would spend; null when none is */
 		testing: Schema.NullOr(Schema.Struct({ version: Schema.Int, step: Schema.String })),
+		/**
+		 * The version the open draft started from (0: none yet). Its save says it replaces this
+		 * one, so the board refuses it once a newer version exists. Set as the editor opens.
+		 */
+		from: Schema.Int,
 		/** the draft being written, one way at a time: in the builder or as text; Closed when none is */
 		draft: Schema.Union([Schema.TaggedStruct("Closed", {}), Building, Writing]),
 		/** a webhook address just made, shown this once */
@@ -450,6 +506,8 @@ export const AutomationPage = Html.component({
 }).make({
 	init: () => ({
 		asked: IDLE,
+		about: null,
+		from: 0,
 		picked: {},
 		testing: null,
 		draft: CLOSED,
@@ -510,6 +568,7 @@ export const AutomationPage = Html.component({
 										AutomationPageMessage.Ran({
 											// run by hand to see it go, as a try is
 											opens: ran.outcome === "admitted" ? ran.run : null,
+											about: ran.outcome === "admitted" ? { run: ran.run, until: "started" } : null,
 											said:
 												ran.outcome === "admitted"
 													? `Queued run ${ran.run.slice(ran.run.lastIndexOf(".") + 1)}.`
@@ -531,6 +590,7 @@ export const AutomationPage = Html.component({
 									onSuccess: (retried) =>
 										AutomationPageMessage.Ran({
 											opens: null,
+											about: { run: retried.run, until: "started" },
 											said: `Queued run ${retried.run.slice(retried.run.lastIndexOf(".") + 1)}, from the step that failed.`,
 										}),
 									onFailure: (failure: typeof Failure.Type) =>
@@ -545,7 +605,11 @@ export const AutomationPage = Html.component({
 							StopAutomationRun.make({ id: detail.automation.id, run }).pipe(
 								Command.match({
 									onSuccess: () =>
-										AutomationPageMessage.Ran({ opens: null, said: `Stopping run ${number}.` }),
+										AutomationPageMessage.Ran({
+											opens: null,
+											about: { run, until: "ended" },
+											said: `Stopping run ${number}.`,
+										}),
 									onFailure: (failure: typeof Failure.Type) =>
 										AutomationPageMessage.Done({ error: failureText(failure) }),
 								}),
@@ -564,6 +628,7 @@ export const AutomationPage = Html.component({
 									onSuccess: (ran) =>
 										AutomationPageMessage.Ran({
 											opens: ran.outcome === "admitted" ? ran.run : null,
+											about: ran.outcome === "admitted" ? { run: ran.run, until: "started" } : null,
 											said:
 												ran.outcome === "admitted"
 													? `Queued test ${ran.run.slice(ran.run.lastIndexOf(".") + 1)}: it stops after ${step} and sends nothing outside.`
@@ -589,6 +654,7 @@ export const AutomationPage = Html.component({
 									onSuccess: (ran) =>
 										AutomationPageMessage.Ran({
 											opens: ran.outcome === "admitted" ? ran.run : null,
+											about: ran.outcome === "admitted" ? { run: ran.run, until: "started" } : null,
 											said:
 												ran.outcome === "admitted"
 													? `Queued try ${ran.run.slice(ran.run.lastIndexOf(".") + 1)}: it sends nothing outside.`
@@ -602,32 +668,43 @@ export const AutomationPage = Html.component({
 							),
 						),
 			// a try is asked to see what it does: its steps open as it goes, with what its bot said
-			Ran: ({ said, opens }) =>
-				$.evolve({ asked: { _tag: "Said", text: said }, steps: opens ?? $.model.steps }),
+			Ran: ({ said, opens, about }) =>
+				$.evolve({ asked: { _tag: "Said", text: said }, about, steps: opens ?? $.model.steps }),
 			ClickedMakeHook: () =>
 				detail === undefined
 					? $.model
-					: $.evolve({ asked: BUSY, address: null }).run(
-							MakeAutomationHook.make({
-								id: detail.automation.id,
-								door: Option.getOrNull(
-									Option.map(AsyncResult.value($.queries.door), ({ url }) => url),
+					: Option.isNone(AsyncResult.value($.queries.door))
+						? // its address is built on the door's: unread, it would be given the wrong one
+							$.evolve({ asked: { _tag: "Failed", text: DOOR_UNREAD } })
+						: $.evolve({ asked: BUSY, address: null }).run(
+								MakeAutomationHook.make({
+									id: detail.automation.id,
+									door: Option.getOrNull(
+										Option.map(AsyncResult.value($.queries.door), ({ url }) => url),
+									),
+								}).pipe(
+									Command.match({
+										onSuccess: (address) => AutomationPageMessage.MadeHook({ address }),
+										onFailure: (failure: typeof Failure.Type) =>
+											AutomationPageMessage.Done({ error: failureText(failure) }),
+									}),
 								),
-							}).pipe(
-								Command.match({
-									onSuccess: (address) => AutomationPageMessage.MadeHook({ address }),
-									onFailure: (failure: typeof Failure.Type) =>
-										AutomationPageMessage.Done({ error: failureText(failure) }),
-								}),
 							),
-						),
 			MadeHook: ({ address }) => $.evolve({ address, asked: IDLE }),
-			OpenedEditor: ({ text }) =>
-				$.evolve({ draft: { _tag: "Writing", text }, asked: withoutFailure($.model.asked) }),
+			OpenedEditor: ({ text, from }) =>
+				$.evolve({
+					draft: { _tag: "Writing", text },
+					from,
+					asked: withoutFailure($.model.asked),
+				}),
 			TypedDefinition: ({ text }) =>
 				$.model.draft._tag === "Writing" ? $.evolve({ draft: { _tag: "Writing", text } }) : $.model,
-			OpenedBuilder: ({ form }) =>
-				$.evolve({ draft: { _tag: "Building", form }, asked: withoutFailure($.model.asked) }),
+			OpenedBuilder: ({ form, from }) =>
+				$.evolve({
+					draft: { _tag: "Building", form },
+					from,
+					asked: withoutFailure($.model.asked),
+				}),
 			EditedForm: ({ edit }) =>
 				$.model.draft._tag === "Building"
 					? $.evolve({
@@ -642,6 +719,12 @@ export const AutomationPage = Html.component({
 				if (detail === undefined || $.model.draft._tag === "Closed" || isBusy($.model.asked)) {
 					return $.model
 				}
+				// a newer version than the draft's was saved meanwhile: this one would leave it out
+				if (detail.automation.latest !== $.model.from) {
+					return $.evolve({
+						asked: { _tag: "Failed", text: newerSaved(detail.automation.latest) },
+					})
+				}
 				const saved = savedOf($.model.draft)
 				if ("refused" in saved) {
 					return $.evolve({ asked: { _tag: "Failed", text: saved.refused } })
@@ -649,7 +732,8 @@ export const AutomationPage = Html.component({
 				return $.evolve({ asked: BUSY }).run(
 					SaveAutomationDraft.make({
 						id: detail.automation.id,
-						was: detail.automation.latest,
+						// the version the draft started from, not the newest read since
+						was: $.model.from,
 						definition: saved.definition,
 					}).pipe(finished((error) => AutomationPageMessage.Saved({ error }))),
 				)
@@ -706,8 +790,13 @@ export const AutomationPage = Html.component({
 			Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []),
 		)
 		const firstBot = firstRunsAs(choices)
-		const opened = opening(latest === undefined ? STARTER(firstBot) : latest.definition)
+		const opened = opening(
+			latest === undefined ? STARTER(firstBot) : latest.definition,
+			latest?.number ?? 0,
+		)
 		const { draft: written } = model
+		// a newer version was saved while this draft was open: its save is not offered
+		const outrun = written._tag !== "Closed" && automation.latest !== model.from
 		const unwritten =
 			written._tag === "Building" && model.asked._tag === "Failed"
 				? definitionOf(written.form)
@@ -783,7 +872,13 @@ export const AutomationPage = Html.component({
 					InlineNotice(h, { tone: "info", text: hostNotice(h.queries.models) ?? "" }),
 				model.asked._tag === "Failed" &&
 					InlineNotice(h, { tone: "danger", text: model.asked.text }),
-				model.asked._tag === "Said" && InlineNotice(h, { tone: "info", text: model.asked.text }),
+				outrun &&
+					model.asked._tag !== "Failed" &&
+					InlineNotice(h, { tone: "warning", text: newerSaved(automation.latest) }),
+				// a line about a queued run follows the run: once it starts, its row says how it goes
+				model.asked._tag === "Said" &&
+					stillTrue(model.about, runs) &&
+					InlineNotice(h, { tone: "info", text: model.asked.text }),
 				written._tag === "Closed" &&
 					PlainWordsDraft(h, {
 						key: "plain-words",
@@ -795,9 +890,7 @@ export const AutomationPage = Html.component({
 							.children(
 								h.h2
 									.attrs({ id: "automation-builder", ...sx(styles.heading) })
-									.children(
-										latest === undefined ? "First draft" : `Draft from version ${latest.number}`,
-									),
+									.children(draftHeading(model.from)),
 								Builder(h, {
 									form: written.form,
 									labels,
@@ -808,7 +901,7 @@ export const AutomationPage = Html.component({
 								}),
 								h.div.attrs(sx(styles.actions)).children(
 									Button(h, { size: "sm" })
-										.attrs({ disabled: busy ? "" : undefined })
+										.attrs({ disabled: busy || outrun ? "" : undefined })
 										.on("click", AutomationPageMessage.ClickedSave())
 										.children("Save draft"),
 									Button(h, { size: "sm", emphasis: "ghost" })
@@ -823,9 +916,7 @@ export const AutomationPage = Html.component({
 						? h.section.attrs(sx(styles.section)).children(
 								h.label
 									.attrs({ for: "automation-definition", ...sx(styles.heading) })
-									.children(
-										latest === undefined ? "First draft" : `Draft from version ${latest.number}`,
-									),
+									.children(draftHeading(model.from)),
 								Textarea(h)
 									.attrs({
 										id: "automation-definition",
@@ -838,7 +929,7 @@ export const AutomationPage = Html.component({
 									),
 								h.div.attrs(sx(styles.actions)).children(
 									Button(h, { size: "sm" })
-										.attrs({ disabled: busy ? "" : undefined })
+										.attrs({ disabled: busy || outrun ? "" : undefined })
 										.on("click", AutomationPageMessage.ClickedSave())
 										.children("Save draft"),
 									Button(h, { size: "sm", emphasis: "ghost" })

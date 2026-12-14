@@ -229,10 +229,28 @@ describe("what Kira has not taken", () => {
 			"id_rsa",
 			"home/id_ed25519.pub",
 			"keys/store.p12",
+			".ENV",
+			"certs/Site.PEM",
+			".dev.vars",
+			"worker/.dev.vars.staging",
+			".npmrc",
+			"home/.netrc",
+			"id_ecdsa",
+			"keys/id_dsa",
+			"keys/store.pfx",
 		]) {
 			expect(holdsSecret(path), path).toBe(true)
 		}
-		for (const path of ["environment.ts", "app/env.ts", "keys.md", "pem.txt", "src/key.ts"]) {
+		for (const path of [
+			"environment.ts",
+			"app/env.ts",
+			"keys.md",
+			"pem.txt",
+			"src/key.ts",
+			"docs/dev-vars.md",
+			"npmrc.md",
+			"src/netrc.ts",
+		]) {
 			expect(holdsSecret(path), path).toBe(false)
 		}
 		// a tracked one that changed is named, with no counts

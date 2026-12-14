@@ -129,6 +129,13 @@ export const RECORD_TYPE_SAYS: ReadonlySet<string> = new Set([
 	"parts",
 ] satisfies ReadonlyArray<keyof RecordType>)
 
+/**
+ * What a file posted with a message has in the key of its line: its message's own key, then this,
+ * then its place among the message's files. `lastOwn` reads it back to tell such a line from a
+ * file attached by itself.
+ */
+export const postedWith = ":file:"
+
 export const makeRecords = (
 	sql: Sql,
 	types: ReadonlyArray<RecordType>,
@@ -532,6 +539,11 @@ export const makeRecords = (
 		 * The person's own latest change made on a screen since `since` that
 		 * nothing has put back, and that is not itself an undo: what Ctrl+Z
 		 * puts back. Imported and restored changes, and bots', are never it.
+		 *
+		 * A file that was posted with a message is not a change of its own here: the message is.
+		 * Putting the message back takes its files out of sight with it, and putting it back again
+		 * returns them; taken one file at a press, the first press left the message standing with a
+		 * file gone. Such a file's line is known by its key (`postedWith`).
 		 */
 		lastOwn: (by: string, since: number): Change | undefined =>
 			rows(
@@ -541,9 +553,19 @@ export const makeRecords = (
 				 WHERE by = ? AND kind = 'person' AND door = 'screen' AND at >= ?
 				   AND undoes IS NULL AND field != 'purged'
 				   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
+				   AND NOT (
+				     c.type = 'file' AND c.field = 'created' AND instr(c.key, ?) > 0
+				     AND EXISTS (
+				       SELECT 1 FROM changes AS m
+				       WHERE m.key = substr(c.key, 1, instr(c.key, ?) - 1)
+				         AND m.type = 'message' AND m.field = 'created'
+				     )
+				   )
 				 ORDER BY seq DESC LIMIT 1`,
 				by,
 				since,
+				postedWith,
+				postedWith,
 			)[0],
 
 		/**

@@ -76,6 +76,9 @@ export default Alchemy.Stack(
 			main: "apps/door/src/Door.worker.ts",
 			env: { KIRA: server, OAUTH_KV: oauth, APP_URL: app.url.as<string>() },
 			compatibility: { flags: ["global_fetch_strictly_public"] },
+			// the door is outside Access: only the version deployed now answers, never an older one
+			// at its preview address
+			workersDev: { enabled: true, previewsEnabled: false },
 			...tailed,
 		})
 		return { app: app.url.as<string>(), door: door.url.as<string>() }

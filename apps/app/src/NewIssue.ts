@@ -46,6 +46,16 @@ export type Writing = Extract<Draft, { readonly _tag: "Writing" }>
 
 export const closedDraft: Draft = { _tag: "Closed" }
 
+/** Said when a dialog comes back from history while its save was on its way. */
+export const MAY_BE_FILED =
+	"This may have been filed already. Look in the list before filing it again."
+
+/** The draft after Back, forward or a reload: one that was being filed is open again, saying it may be filed. */
+export const draftAtRest = (draft: Draft): Draft =>
+	draft._tag === "Saving"
+		? { ...draft, _tag: "Writing", picker: closedPicker, error: MAY_BE_FILED }
+		: draft
+
 export const writing = (
 	status: Status = "backlog",
 	project: ProjectId | null = null,

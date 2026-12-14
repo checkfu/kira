@@ -7,13 +7,21 @@ import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { AutomationPage, causeWords, stepWords, triggerWords } from "../src/AutomationPage.ts"
+import {
+	AutomationPage,
+	causeWords,
+	newerSaved,
+	stepWords,
+	stillTrue,
+	triggerWords,
+} from "../src/AutomationPage.ts"
 import { cronWords } from "../src/ScheduleWords.ts"
 import { hookAddress } from "../src/kira/Automations.ts"
 import { AutomationsPage, RUNS_UNREACHED, RUNS_WAIT } from "../src/AutomationsPage.ts"
 import { AutomationNewPage } from "../src/AutomationNewPage.ts"
 import { automationHref, automationNewHref } from "../src/routes.ts"
 import { draftAsk, draftingWords, titleFrom, UNTITLED } from "../src/PlainWordsDraft.ts"
+import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -95,6 +103,32 @@ const TheAutomation = Html.component({
 				}),
 		}),
 })
+
+/** The same page beside what listens to the workspace's pulse, so it reads again as the app does. */
+const TheAutomationLive = Html.component({
+	name: "TheAutomationLive",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						h.div.children(
+							LiveIssues(h, { key: "live" }),
+							AutomationPage(h, { key: "page", props: { id: "a1" } }),
+						),
+				}),
+		}),
+})
+
+/** The runs a page has read: one, standing as told. */
+const oneRun = (state: string) => [{ id: "a1.1", state }]
 
 describe("automations on a workspace with no agents' host", () => {
 	it("says on the list that runs will not start, and what to set", async () => {
@@ -659,6 +693,24 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says a thing of a run only while it is so: its row says the rest", () => {
+		const queued = { run: "a1.1", until: "started" } as const
+		const stopping = { run: "a1.1", until: "ended" } as const
+		// "Queued run 1.": while it waits, and before the page has read the run at all
+		assert.isTrue(stillTrue(queued, oneRun("queued")))
+		assert.isTrue(stillTrue(queued, []))
+		for (const state of ["running", "waiting", "ended"]) {
+			assert.isFalse(stillTrue(queued, oneRun(state)), state)
+		}
+		// "Stopping run 1.": until it has ended
+		for (const state of ["queued", "running", "waiting"]) {
+			assert.isTrue(stillTrue(stopping, oneRun(state)), state)
+		}
+		assert.isFalse(stillTrue(stopping, oneRun("ended")))
+		// what was said of no run ("No run started.") holds until the next ask
+		assert.isTrue(stillTrue(null, oneRun("ended")))
+	})
+
 	it("what the last ask came to is taken down by the next one", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
@@ -806,6 +858,44 @@ describe("an automation's page", () => {
 			})
 			assert.strictEqual(board.automations.version("a1", 2)?.definition.start, "read_up")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN in the code: the page sent the newest version it had read as the one a save replaces,
+	// so a draft opened on version 1 replaced a version 2 saved meanwhile without a word.
+	it("does not save a draft over a version saved while it was open, and says which", async () => {
+		const { board, layer, pulse } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomationLive, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Edit as a new draft" }))
+			yield* page.expect(Locator.text("Draft from version 1")).toExist()
+			// someone saves version 2, and the page reads it
+			board.automations.saveDraft(
+				"a1",
+				1,
+				{ ...morning, trigger: { kind: "manual" } },
+				person(BEA, 5),
+				"d2",
+			)
+			yield* pulse
+			yield* TestHost.settle
+			yield* TestClock.adjust("2 seconds")
+			yield* TestHost.settle
+			// the draft is still the one from version 1, and says what happened
+			yield* page.expect(Locator.text("Draft from version 1")).toExist()
+			yield* page.expect(Locator.text(newerSaved(2))).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Save draft" })).toBeDisabled()
+			assert.deepStrictEqual(
+				board.automations
+					.versions("a1")
+					.map((each) => each.number)
+					.toSorted((a, b) => a - b),
+				[1, 2],
+			)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
 	it("says at which step the builder can't write a draft, and moves between it and text", async () => {

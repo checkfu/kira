@@ -302,10 +302,14 @@ const directGroup = <M>(
 						})
 						.value(given.who)
 						.on("input", ({ value }) => ChatSidebarMessage.TypedWho({ who: value }))
-						.on("keydown", ({ key }) =>
-							key === "Enter"
-								? ChatSidebarMessage.Opened({ first: first?.email ?? null })
-								: ChatSidebarMessage.PressedWhoKey({ key }),
+						// a key the input method is using is the input method's: the Enter that
+						// settles a composed name must not open a conversation with whoever is first
+						.on("keydown", ({ key, composing }) =>
+							composing
+								? undefined
+								: key === "Enter"
+									? ChatSidebarMessage.Opened({ first: first?.email ?? null })
+									: ChatSidebarMessage.PressedWhoKey({ key }),
 						),
 				),
 			// the people offered line up with the conversations above them

@@ -1,4 +1,6 @@
 import type { BotChat } from "@kira/board/HostedBots"
+import { formatTokenCount } from "../ui/uicontext/components/domain/Format.ts"
+import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { BotChoices } from "./Choices.ts"
 import { CodeModels } from "../CodeRun.ts"
 import { BOT_INSTRUCTIONS_MOST, chatLifeOf, chatWord } from "@kira/board/HostedBots"
@@ -47,8 +49,21 @@ import { standingOf } from "./Yours.ts"
 // told, share it with teammates, or remove it. What it changed in Kira is under Sessions, like any
 // bot's. A bot a teammate shares opens here too: to chat with, under whose it is, and not to change.
 
+/** What a bot's chats have used together, in tokens. */
+const usedIn = (chats: ReadonlyArray<Pick<BotChat, "tokens">>): number =>
+	chats.reduce((sum, chat) => sum + chat.tokens, 0)
+
+/**
+ * A bot's use, said: "Used 78.8K tokens in 2 chats." Only the chats that have a count are
+ * numbered: one that never ended a turn, or is from before counts were kept, has none.
+ */
+export const usedWords = (chats: ReadonlyArray<Pick<BotChat, "tokens">>): string => {
+	const counted = chats.filter((chat) => chat.tokens > 0).length
+	return `Used ${formatTokenCount(usedIn(chats))} tokens in ${counted} ${counted === 1 ? "chat" : "chats"}.`
+}
+
 const BotMessage = UiSchema.TaggedEnum({
-	Sent: { text: Schema.String, files: Schema.Array(Schema.String) },
+	Sent: { text: Schema.String, files: Schema.Array(Schema.String), request: Schema.String },
 	/** the files picked in the composer changed: `ids` are those still there, `added` the new ones */
 	Attached: {
 		ids: Schema.Array(Schema.String),
@@ -147,6 +162,16 @@ const withDraft = (mode: Mode, draft: string | null): Mode => {
 /** Where a chat's start or the question about removing leaves the page: at rest, or at its draft. */
 const settled = (mode: Mode): Mode => withDraft(IDLE, draftOf(mode))
 
+/** A first message whose chat did not start: the composer is told why, and keeps the message. */
+const notStarted = (first: Send, error: string | null): Send =>
+	first._tag === "Pending"
+		? sendEnded(first.request, error ?? "The chat couldn't be started. Try again.")
+		: first
+
+/** What removing a bot does, asked before it is done. */
+const REMOVE_MEANS =
+	"It is disconnected and can't act in Kira again. Its chats go with it and can't be read again. What it changed stays, and can still be put back from history."
+
 /** A chat's start, as the page hears of it. */
 const started = Command.match({
 	onSuccess: (chat: BotChat) => BotMessage.Started({ id: chat.id, error: null }),
@@ -162,6 +187,8 @@ export const BotHome = Html.component({
 		mode: Mode,
 		/** why the last thing asked did not happen: shown in one place, cleared by the next ask */
 		error: Schema.NullOr(Schema.String),
+		/** the first message being sent from the composer, which keeps it until the chat has started */
+		first: Send,
 		/** the files picked in the composer, by its ids for them, until the chat starts */
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
@@ -181,7 +208,7 @@ export const BotHome = Html.component({
 		models: { query: CodeModels, args: () => ({}) },
 	},
 }).make({
-	init: () => ({ mode: IDLE, error: null, held: [] }),
+	init: () => ({ mode: IDLE, error: null, first: NOT_SENT, held: [] }),
 	head: ({ props, queries }) => {
 		const bot = [
 			...Option.getOrElse(AsyncResult.value(queries.bots), () => []),
@@ -194,15 +221,23 @@ export const BotHome = Html.component({
 		/** an ask goes out: the page moves, and what the last ask said is cleared */
 		const asking = (next: Mode) => $.evolve({ mode: next, error: null })
 		return BotMessage.match(message, {
-			Sent: ({ text, files }) => {
-				// one chat at a time, and none from under the question
-				if (mode._tag === "Starting" || mode._tag === "ConfirmingRemove") {
+			Sent: ({ text, files, request }) => {
+				// one chat at a time: the one starting is still the composer's. None from under the
+				// question either: the composer keeps the words
+				if (mode._tag === "Starting") {
 					return $.model
+				}
+				if (mode._tag === "ConfirmingRemove") {
+					return $.evolve({ first: sendEnded(request, "Not sent. Try again.") })
 				}
 				const picked = files.flatMap(
 					(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
 				)
-				const starting = asking({ _tag: "Starting", draft: draftOf(mode) })
+				const starting = $.evolve({
+					mode: { _tag: "Starting", draft: draftOf(mode) },
+					error: null,
+					first: { _tag: "Pending", request },
+				})
 				// files go ahead of the chat, so its first message says where they are
 				return picked.length === 0
 					? starting.run(StartBotChat.make({ bot: $.props.id, text }).pipe(started))
@@ -220,15 +255,26 @@ export const BotHome = Html.component({
 				$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
 			Held: ({ id, text, error }) =>
 				id === null
-					? $.evolve({ mode: mode._tag === "Starting" ? settled(mode) : mode, error })
-					: $.evolve({ held: [] }).run(
-							StartBotChat.make({ bot: $.props.id, text, id }).pipe(started),
-						),
+					? // the files did not go ahead: the composer keeps them and the words, and says why
+						$.evolve({
+							mode: mode._tag === "Starting" ? settled(mode) : mode,
+							first: notStarted($.model.first, error),
+						})
+					: // held until the chat has started, so a start that fails can send them again
+						$.run(StartBotChat.make({ bot: $.props.id, text, id }).pipe(started)),
 			Started: ({ id, error }) => {
 				const next = mode._tag === "Starting" ? settled(mode) : mode
 				return id === null
-					? $.evolve({ mode: next, error })
-					: $.evolve({ mode: next }).run(
+					? // no chat was started: what was written stays in the composer, with why
+						$.evolve({ mode: next, first: notStarted($.model.first, error) })
+					: $.evolve({
+							mode: next,
+							first:
+								$.model.first._tag === "Pending"
+									? sendEnded($.model.first.request, null)
+									: $.model.first,
+							held: [],
+						}).run(
 							Router.push(AppRoute, AppRoute.BotChat({ params: { id } })).pipe(
 								Command.as(BotMessage.Navigated()),
 							),
@@ -400,12 +446,16 @@ export const BotHome = Html.component({
 							hints: false,
 							// files picked, pasted or dropped go ahead of the chat, for the bot to read
 							attachments: true,
+							// what was written stays until the chat has started: a start that failed can be sent again
+							outcome: sendOutcome(model.first),
 						},
 						onEmit: (event) =>
 							event._tag === "Sent"
 								? BotMessage.Sent({
 										text: event.text,
 										files: (event.files ?? []).map((file) => file.id),
+										// the composer names every send
+										request: event.request ?? "",
 									})
 								: event._tag === "Attached"
 									? BotMessage.Attached({
@@ -422,6 +472,11 @@ export const BotHome = Html.component({
 				),
 				h.section.attrs({ "aria-label": "Chats", ...sx(styles.section) }).children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("Chats"),
+					// what it has used in all of them, as its host counts it when a turn ends
+					usedIn(chats) > 0 &&
+						h.p
+							.attrs({ role: "note", "aria-label": `What ${bot.name} has used`, ...sx(part.hint) })
+							.children(usedWords(chats)),
 					chats.length === 0
 						? h.p.attrs(sx(part.empty)).children(`No chats with ${bot.name} yet.`)
 						: h.ul.attrs(sx(part.list)).children(
@@ -433,7 +488,9 @@ export const BotHome = Html.component({
 												// how it stands and when it last moved: the newest is first
 												h.span
 													.attrs(sx(part.hint))
-													.children(`${chatState(chat)} · ${ago(chat.updatedAt, nowOf(h))}`),
+													.children(
+														`${chatState(chat)} · ${ago(chat.updatedAt, nowOf(h))}${chat.tokens > 0 ? ` · ${formatTokenCount(chat.tokens)} tokens` : ""}`,
+													),
 											),
 										),
 									),
@@ -441,12 +498,13 @@ export const BotHome = Html.component({
 							),
 				),
 				!teammate &&
-					h.section
-						.attrs({ "aria-label": "On its own", ...sx(styles.section) })
-						.children(
-							h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
-							Tasks(h, { key: `tasks:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
-						),
+					h.section.attrs({ "aria-label": "On its own", ...sx(styles.section) }).children(
+						h.h2.attrs(sx(styles.sectionTitle)).children("On its own"),
+						Tasks(h, {
+							key: `tasks:${bot.id}`,
+							props: { bot: bot.id, name: bot.name, botPaused: bot.paused },
+						}),
+					),
 				!teammate &&
 					h.section
 						.attrs({ "aria-label": "When someone says", ...sx(styles.section) })
@@ -551,8 +609,8 @@ export const BotHome = Html.component({
 					key: "remove-bot",
 					open: model.mode._tag === "ConfirmingRemove",
 					title: `Remove ${bot.name}?`,
-					description:
-						"It is disconnected and can't act in Kira again. Its chats stay for you to read, and what it changed can still be put back from history.",
+					// its chats are not readable once it is gone: said, so nothing is lost by surprise
+					description: REMOVE_MEANS,
 					confirmLabel: "Remove",
 					onCancel: BotMessage.CanceledRemove(),
 					onConfirm: BotMessage.ConfirmedRemove(),

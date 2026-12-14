@@ -59,7 +59,7 @@ Before starting it, read what has merged since the last deploy. A change that sa
 
 Sign-in lets only `KIRA_OWNER_EMAIL` through. To let others reach the board, set `KIRA_ALLOW` (in `.env`, or as a repository variable for the workflow) to their addresses or `@domain`s, separated by commas, and deploy. That only opens sign-in: each person still joins by an invitation from Settings → Members, which lasts 7 days. Removing someone there ends their access, disconnects their bots and unassigns their work. Members are equals: everyone who joins can do all a member can, inviting and removing people included, so invite only people you would trust with the whole board.
 
-A direct conversation is private to its members among members: nobody else in the workspace, and no bot, reads it, finds it, or hears of it. It is not private from whoever runs the deployment: the backup they take from the bucket (`/api/dump`) and the database hold everything.
+A direct conversation is private to its members among members: nobody else in the workspace reads it, finds it, or hears of it, and no bot hosted in Kira does either. An app a member connects to Kira (an MCP client, for example) acts as that member, as its consent page says, so it reads what they read, their direct conversations included. It is not private from whoever runs the deployment: the backup they take from the bucket (`/api/dump`) and the database hold everything.
 
 ### Webhooks from outside
 

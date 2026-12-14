@@ -5,7 +5,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { CodeMachinesPage } from "../src/CodeMachinesPage.ts"
-import { GetDoor } from "../src/settings/Door.ts"
+import { DOOR_UNREAD, GetDoor } from "../src/settings/Door.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -53,6 +53,38 @@ describe("The Machines screen", () => {
 				.toExist()
 			yield* page.expect(HtmlLocator.role("region", { name: "Connect a machine" })).toExist()
 		}).pipe(Effect.scoped, Effect.provide([layer, door]), Effect.runPromise)
+	})
+
+	it("says the step that connects while the door's address is still being read, with no command to copy yet", async () => {
+		const { layer } = world()
+		// the read has not answered
+		const reading = GetDoor.toLayer(Effect.succeed(() => Effect.never))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("2. Get the connector, once.")).toExist()
+			yield* page
+				.expect(
+					Locator.text(
+						"3. In the folder your sessions should start in, connect, then say yes in the browser.",
+					),
+				)
+				.toExist()
+			yield* page
+				.expect(Locator.text("Reading this workspace's address for that command…"))
+				.toExist()
+			yield* page.expect(Locator.text("main.ts connect", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, reading]), Effect.runPromise)
+	})
+
+	it("says the address could not be read when its read failed: no local-development placeholder", async () => {
+		const { layer } = world()
+		const failed = GetDoor.toLayer(Effect.succeed(() => Effect.fail("unread" as const)))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text(DOOR_UNREAD)).toExist()
+			yield* page.expect(Locator.text("main.ts connect", { exact: false })).toBeAbsent()
+			yield* page.expect(Locator.text("bun run dev prints", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, failed]), Effect.runPromise)
 	})
 
 	it("connects a machine in three commands that run from any folder: no checkout to find", async () => {

@@ -163,6 +163,42 @@ describe("files", () => {
 		assert.strictEqual(post("m2", "", ["mine"], "p2").id, "m2")
 		assert.strictEqual(files.of("message", "m2").length, 1)
 	})
+
+	it("one undo takes back a message with its files, and the next press is the change before it", () => {
+		const made = board()
+		const { files, messages, issues } = made
+		issues.edit("t", "title", issues.get("t")?.title ?? "", "Renamed first", at(ADA, 15), "e1")
+		files.begin(png("one"), "blob-one", at(ADA, 16))
+		files.begin(png("two"), "blob-two", at(ADA, 16))
+		made.postMessage(
+			{ id: "m", homeType: "issue", home: "t", body: "", files: ["one", "two"] },
+			at(ADA, 20),
+			"p",
+		)
+		const undone = made.undoLast(at(ADA, 30), 12, "u1")
+		// the message, not its last file: nothing is left standing with a file gone
+		assert.deepStrictEqual([undone.type, undone.record], ["message", "m"])
+		assert.strictEqual(messages.get("m")?.archived, true)
+		assert.strictEqual(files.of("message", "m").length, 2)
+		// pressed again it walks past the files to what was done before the post
+		const earlier = made.undoLast(at(ADA, 31), 12, "u2")
+		assert.deepStrictEqual([earlier.type, earlier.record], ["issue", "t"])
+		// and undoing the undo brings the message back with both files
+		if (undone.line !== undefined) {
+			made.undo(undone.line, at(ADA, 32), "r1")
+		}
+		assert.strictEqual(messages.get("m")?.archived, false)
+		assert.strictEqual(files.of("message", "m").length, 2)
+	})
+
+	it("a file attached by itself is still its own undo step", () => {
+		const made = board()
+		const { files } = made
+		files.begin(png("alone"), "blob-alone", at(ADA, 16))
+		files.attach("alone", "issue", "t", at(ADA, 17), "a1")
+		const undone = made.undoLast(at(ADA, 30), 12, "u1")
+		assert.deepStrictEqual([undone.type, undone.record], ["file", "alone"])
+	})
 })
 
 const frame = (id: string, address = "https://design.example/file/1?node=7") => ({

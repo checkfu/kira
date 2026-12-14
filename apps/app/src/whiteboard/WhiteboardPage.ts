@@ -16,6 +16,8 @@ import {
 	peopleOf,
 	Whiteboard,
 } from "../Kira.ts"
+import { unread } from "../design/FileUnread.ts"
+import { NotLoaded } from "../NotLoaded.ts"
 import { personColor } from "../PersonColor.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
@@ -25,6 +27,7 @@ import { WHITEBOARD_PAGE } from "@kira/board/Messages"
 import { whiteboardsHref } from "../routes.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
+import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -35,6 +38,7 @@ import {
 	answered,
 	holdsBack,
 	readsNow,
+	savingAtRest,
 	cleared,
 	openComment,
 	pinned,
@@ -139,8 +143,13 @@ export const WhiteboardPage = Html.component({
 		),
 		/** what the ids of shapes made on this page start with */
 		prefix: Schema.String,
+		/** how many of this person's steps the board has refused: the canvas is told of each */
+		refused: Schema.optional(Schema.Int),
 	}),
 	message: WhiteboardPageMessage,
+	// Back, forward and a reload start no call again: nothing is on its way, and who is here is
+	// heard afresh
+	restore: (model) => ({ ...model, saving: savingAtRest(model.saving), here: [], points: [] }),
 	queries: {
 		file: { query: DocGet, args: ({ props }) => ({ id: props.id }) },
 		board: { query: Whiteboard, args: ({ props }) => ({ id: props.id }) },
@@ -179,8 +188,9 @@ export const WhiteboardPage = Html.component({
 	}),
 	update: ($, message) => {
 		// a move in saving, and the call it asks for, if any
-		const saved = ({ saving, send }: Moved, error = $.model.error) => {
-			const next = $.evolve({ saving, error })
+		const refusals = $.model.refused ?? 0
+		const saved = ({ saving, send }: Moved, error = $.model.error, refused = refusals) => {
+			const next = $.evolve({ saving, error, refused })
 			return send === null
 				? next
 				: next.run(
@@ -272,8 +282,10 @@ export const WhiteboardPage = Html.component({
 				return saved(stepped($.model.saving, read.value))
 			},
 			// the next call carries every step made meanwhile; a refused one is said, and the
-			// canvas takes the board's scene again
-			Sent: ({ mark, reason }) => saved(answered($.model.saving, mark), reason),
+			// canvas takes the board's scene again: it is told by the count, since the board's
+			// own count does not move for a step it refused
+			Sent: ({ mark, reason }) =>
+				saved(answered($.model.saving, mark), reason, mark === null ? refusals + 1 : refusals),
 		})
 	},
 	head: ({ queries }) => [
@@ -359,6 +371,19 @@ export const WhiteboardPage = Html.component({
 				],
 			},
 			h.div.attrs(sx(styles.root)).children(
+				// no board to draw: said in words, so that nobody takes it for an empty whiteboard
+				board === undefined &&
+					{
+						none: () =>
+							EmptyState(h, {
+								title: "There's no such whiteboard.",
+								density: "comfortable",
+								placement: "page",
+							}),
+						failed: () =>
+							NotLoaded(h, { key: "not-loaded", props: { what: "this whiteboard", page: true } }),
+						loading: () => false as const,
+					}[unread(h.queries.file, h.queries.board)](),
 				board !== undefined &&
 					Board(h, {
 						key: `board:${h.props.id}`,
@@ -369,6 +394,7 @@ export const WhiteboardPage = Html.component({
 							mark: board.mark,
 							// a read from before this person's last step is not the board's scene yet
 							sending: holdsBack(model.saving, board.mark),
+							refused: model.refused ?? 0,
 							pins: commented.flatMap((each) =>
 								each.at === undefined
 									? []

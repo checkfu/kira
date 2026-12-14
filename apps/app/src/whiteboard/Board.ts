@@ -60,7 +60,7 @@ import {
 	SavePicture,
 	storePicture,
 } from "./BoardPictures.ts"
-import { chosen, forCanvas, kept, Picture, refused, waitsOn } from "./Picture.ts"
+import { chosen, forCanvas, kept, Picture, refused, unplaced, waitsOn } from "./Picture.ts"
 import { alike, changesBetween, forBoard } from "./Sync.ts"
 import { withTool } from "./Tools.ts"
 
@@ -254,6 +254,8 @@ export const Board = Html.component({
 		mark: Schema.Finite,
 		/** changes of this person's are on their way: the board's scene waits for them */
 		sending: Schema.Boolean,
+		/** how many of this person's steps the board has refused: a new one takes its scene again */
+		refused: Schema.optional(Schema.Int),
 		/** the open comments, each pinned where its shape is */
 		pins: Schema.Array(CanvasPin),
 		/** the others here, each where they point */
@@ -285,6 +287,9 @@ export const Board = Html.component({
 	}),
 	message: BoardMessage,
 	events: BoardEvents,
+	// after Back, forward or a reload the canvas starts from the board's scene in its props: its
+	// own undo steps and picked tool are not kept, which is the price of never showing unsent steps
+	restore: false,
 }).make({
 	init: ({ props }) => ({
 		canvas: canvasState(props.shapes),
@@ -309,17 +314,19 @@ export const Board = Html.component({
 					),
 				],
 	onPropsChange: (props, previous) =>
-		props.mark !== previous.mark || props.sending !== previous.sending
-			? BoardMessage.Told()
-			: props.shown !== previous.shown && props.shown !== null
-				? BoardMessage.Shown({ id: props.shown.split(":")[0] ?? "" })
-				: props.picture !== previous.picture &&
-					  props.picture !== undefined &&
-					  props.picture !== null
-					? BoardMessage.ClickedPicture({
-							how: props.picture.startsWith("copied") ? "copied" : "saved",
-						})
-					: undefined,
+		props.refused !== previous.refused
+			? BoardMessage.Refused()
+			: props.mark !== previous.mark || props.sending !== previous.sending
+				? BoardMessage.Told()
+				: props.shown !== previous.shown && props.shown !== null
+					? BoardMessage.Shown({ id: props.shown.split(":")[0] ?? "" })
+					: props.picture !== previous.picture &&
+						  props.picture !== undefined &&
+						  props.picture !== null
+						? BoardMessage.ClickedPicture({
+								how: props.picture.startsWith("copied") ? "copied" : "saved",
+							})
+						: undefined,
 	update: ($, message) => {
 		const m = $.model
 		// a step taken: kept here, and said as what changed
@@ -340,6 +347,23 @@ export const Board = Html.component({
 			const copy = forClipboard(m.canvas.shapes, ids)
 			return copy === null ? next : next.run(KeepCopy.make(copy).pipe(Command.asNoop))
 		}
+		// the board's scene replaces the one here
+		const takeBoard = () =>
+			$.evolve({
+				mark: $.props.mark,
+				canvas: {
+					...m.canvas,
+					history: carriedOver(m.canvas.history, settled(m.canvas.shapes), $.props.shapes, alike),
+					// a picture still on its way here is not the board's yet: it stays
+					shapes: [
+						...$.props.shapes,
+						...m.canvas.shapes.filter((shape) => shape.uploading === true),
+					],
+					selection: m.canvas.selection.filter((id) =>
+						$.props.shapes.some((shape) => shape.id === id),
+					),
+				},
+			})
 		return BoardMessage.match(message, {
 			// what is picked, or the whole board when nothing is; on white, as ink is drawn for
 			ClickedPicture: ({ how }) => {
@@ -369,29 +393,10 @@ export const Board = Html.component({
 			// the board's scene replaces this one when nothing of this person's is on its way, and
 			// what someone else changed is carried into every undo and redo step: going back or on
 			// then keeps their work (History.carriedOver)
-			Told: () =>
-				$.props.sending || $.props.mark === m.mark
-					? m
-					: $.evolve({
-							mark: $.props.mark,
-							canvas: {
-								...m.canvas,
-								history: carriedOver(
-									m.canvas.history,
-									settled(m.canvas.shapes),
-									$.props.shapes,
-									alike,
-								),
-								// a picture still on its way here is not the board's yet: it stays
-								shapes: [
-									...$.props.shapes,
-									...m.canvas.shapes.filter((shape) => shape.uploading === true),
-								],
-								selection: m.canvas.selection.filter((id) =>
-									$.props.shapes.some((shape) => shape.id === id),
-								),
-							},
-						}),
+			Told: () => ($.props.sending || $.props.mark === m.mark ? m : takeBoard()),
+			// the mark is not asked: after a refusal the board's count has not moved, but its scene
+			// is still the one to show
+			Refused: () => ($.props.sending ? m : takeBoard()),
 			RequestedCanvas: ({ event }) => {
 				switch (event._tag) {
 					case "RequestedGrid":
@@ -496,16 +501,11 @@ export const Board = Html.component({
 						}).run(storePicture($.props.id, { name, type, uri })),
 			Stored: ({ preview, file, reason }) => {
 				if (file === null) {
-					// it never reached the board: it goes from here too
-					const kept = m.canvas.shapes.filter(
-						(shape) => !(shape.uploading === true && shape.src === preview),
-					)
+					// it never reached the board: it goes from here, and from the steps of undo
 					return $.evolve({
 						picture: refused(m.picture, preview),
 						canvas: {
-							...m.canvas,
-							shapes: kept,
-							selection: m.canvas.selection.filter((id) => kept.some((shape) => shape.id === id)),
+							...unplaced(m.canvas, preview),
 							tool: waitsOn(m.picture, preview) ? "select" : m.canvas.tool,
 						},
 					}).emit(BoardEvents.Refused({ reason: reason ?? "The picture couldn't be kept." }))

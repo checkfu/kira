@@ -101,6 +101,40 @@ describe("the scheduler", () => {
 		}),
 	)
 
+	// The clocks that follow a run and ask a bot come round in well under RETRY_AFTER: a ring must
+	// not put one that ran fine off to the wait meant for one that failed.
+	it.effect(
+		"brings a clock that runs every fifteen seconds back in fifteen, beside one that failed",
+		() =>
+			Effect.gen(function* () {
+				yield* TestClock.setTime(NOW)
+				const ran: Array<string> = []
+				const store = memoryAlarm()
+				const broken: Clock = {
+					name: "broken",
+					nextDue: () => Effect.succeed(NOW),
+					tend: () => Effect.die("no"),
+				}
+				const follow = everyClock("follow", NOW, 15_000, ran)
+				const scheduler = makeScheduler(store.alarm, [broken, follow.clock])
+				yield* scheduler.ring
+				assert.deepStrictEqual(ran, [`follow@${NOW}`])
+				// the one that ran is not dragged out to the broken one's retry
+				assert.strictEqual(store.at(), NOW + 15_000)
+				// and alone, it comes round every fifteen seconds, ring after ring
+				const alone: Array<string> = []
+				const single = memoryAlarm()
+				const only = everyClock("follow", NOW, 15_000, alone)
+				const one = makeScheduler(single.alarm, [only.clock])
+				yield* one.ring
+				assert.strictEqual(single.at(), NOW + 15_000)
+				yield* TestClock.setTime(NOW + 15_000)
+				yield* one.ring
+				assert.strictEqual(single.at(), NOW + 30_000)
+				assert.deepStrictEqual(alone, [`follow@${NOW}`, `follow@${NOW + 15_000}`])
+			}),
+	)
+
 	it.effect("keeps every other clock running when one cannot say when it is due", () =>
 		Effect.gen(function* () {
 			yield* TestClock.setTime(NOW)

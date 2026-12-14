@@ -107,6 +107,32 @@ export const writing = (sync: Sync): boolean => {
 /** Nothing on its way: with words unsent (held back while some of them clash), or with none. */
 const resting = (dirty: boolean, clash = false): Sync => (dirty ? (clash ? MET : DIRTY) : CLEAN)
 
+/**
+ * Where the text stands after Back, forward or a reload: nothing is on its way after one, and
+ * what any lost ask carried is unsent.
+ */
+export const syncAtRest = (sync: Sync): Sync => {
+	switch (sync._tag) {
+		case "Clean": {
+			return CLEAN
+		}
+		case "Dirty": {
+			return DIRTY
+		}
+		case "Met": {
+			return MET
+		}
+		// what it carried may not have arrived, and sending it again is safe
+		case "Saving": {
+			return DIRTY
+		}
+		case "Reading":
+		case "Restoring": {
+			return resting(sync.dirty)
+		}
+	}
+}
+
 /** The reader changed the text: unsent wherever it stands, and what is on its way goes on. */
 const typedIn = (sync: Sync): Sync => {
 	switch (sync._tag) {

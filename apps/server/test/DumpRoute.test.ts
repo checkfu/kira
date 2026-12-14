@@ -9,9 +9,19 @@ import * as Logger from "effect/Logger"
 import * as Schema from "effect/Schema"
 import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
-import { dumpKey, DUMPS_KEPT, dumpsToDrop, keysUnder, makeDumpRoute } from "../src/DumpRoute.ts"
+import {
+	DAILY_FOR,
+	dumpKey,
+	DUMPS_NEWEST,
+	dumpsToDrop,
+	HOURLY_FOR,
+	keysUnder,
+	makeDumpRoute,
+} from "../src/DumpRoute.ts"
 
 const ADA = "ada@example.com"
+const HOUR = 3_600_000
+const DAY = 86_400_000
 
 const memory = (): Sql => {
 	const database = new DatabaseSync(":memory:")
@@ -39,30 +49,42 @@ const bucketOf = (held: Map<string, string>) => ({
 })
 
 describe("the backups a workspace keeps", () => {
-	it.effect("are the newest thirty: each new one takes the oldest away, and nothing else", () =>
-		Effect.gen(function* () {
-			const board = makeBoard(memory())
-			board.people.join(ADA, "Ada", person(ADA, 1))
-			// thirty from before, an upload that is no backup, and a key under the prefix that is none
-			const held = new Map<string, string>([
-				["files/picture.png", "bytes"],
-				["dump/backup-notes.txt", "kept by hand"],
-			])
-			for (let at = 1; at <= DUMPS_KEPT; at += 1) {
-				held.set(dumpKey(at), "{}")
-			}
-			yield* TestClock.adjust("1 hour")
-			const dump = makeDumpRoute(board, bucketOf(held))
-			assert.strictEqual((yield* dump).status, 200)
-			const backups = [...held.keys()].filter((key) => key.endsWith(".json"))
-			assert.lengthOf(backups, DUMPS_KEPT)
-			// the oldest went, and the one just kept is there: a deploy reads the newest
-			assert.isFalse(held.has(dumpKey(1)))
-			assert.isTrue(held.has(dumpKey(2)))
-			assert.isTrue(held.has(dumpKey(3_600_000)))
-			assert.isTrue(held.has("files/picture.png"))
-			assert.isTrue(held.has("dump/backup-notes.txt"))
-		}),
+	it.effect(
+		"keeps the newest, and the first of each hour and day: a stranger asking every minute pushes out none of the ones from before",
+		() =>
+			Effect.gen(function* () {
+				const board = makeBoard(memory())
+				board.people.join(ADA, "Ada", person(ADA, 1))
+				const start = 4 * DAY
+				// one from each of three days before, an upload that is no backup, and a key under
+				// the prefix that is none
+				const before = [start - 2.5 * DAY, start - 1.5 * DAY, start - 0.5 * DAY].map(dumpKey)
+				const held = new Map<string, string>([
+					["files/picture.png", "bytes"],
+					["dump/backup-notes.txt", "kept by hand"],
+					...before.map((key) => [key, "{}"] as const),
+				])
+				yield* TestClock.adjust("4 days")
+				const dump = makeDumpRoute(board, bucketOf(held))
+				// two hours of asking, once a minute
+				let last = start
+				for (let asked = 0; asked < 120; asked += 1) {
+					last = start + asked * 61_000
+					assert.strictEqual((yield* dump).status, 200)
+					yield* TestClock.adjust("61 seconds")
+				}
+				for (const key of before) {
+					assert.isTrue(held.has(key), `${key} went`)
+				}
+				// the one just kept is there: a deploy reads the newest
+				assert.isTrue(held.has(dumpKey(last)))
+				const backups = [...held.keys()].filter((key) => key.endsWith(".json"))
+				assert.isAtMost(backups.length, DUMPS_NEWEST + HOURLY_FOR / HOUR + DAILY_FOR / DAY)
+				// and the asking did tidy: far fewer are held than were left
+				assert.isBelow(backups.length, 120)
+				assert.isTrue(held.has("files/picture.png"))
+				assert.isTrue(held.has("dump/backup-notes.txt"))
+			}),
 	)
 
 	it.effect("still keeps one when the bucket cannot say what it holds, and logs it", () =>
@@ -104,9 +126,22 @@ describe("the backups a workspace keeps", () => {
 	)
 
 	it("orders by when each was left, not by its name", () => {
-		// as text "backup-9" sorts after "backup-10": the newest by time are kept all the same
-		const keys = Array.from({ length: DUMPS_KEPT + 2 }, (_, index) => dumpKey(index + 8))
-		assert.deepStrictEqual(dumpsToDrop(keys), [dumpKey(9), dumpKey(8)])
+		// as text "backup-9" sorts after "backup-10": the newest by time are kept all the same,
+		// and the oldest, the first of its hour and day
+		const keys = Array.from({ length: DUMPS_NEWEST + 2 }, (_, index) => dumpKey(index + 8))
+		assert.deepStrictEqual(dumpsToDrop(keys, 20), [dumpKey(9)])
+	})
+
+	it("lets a backup go once it is older than a day's keeping", () => {
+		// two only: both are among the newest, so neither goes
+		assert.deepStrictEqual(dumpsToDrop([dumpKey(0), dumpKey(DAILY_FOR + 1)], DAILY_FOR + 1), [])
+		// ten more push both out of the newest: the old one has aged out, and the other stays as
+		// the first of its hour and day
+		const later = Array.from({ length: DUMPS_NEWEST }, (_, index) => dumpKey(DAILY_FOR + 2 + index))
+		assert.deepStrictEqual(
+			dumpsToDrop([dumpKey(0), dumpKey(DAILY_FOR + 1), ...later], DAILY_FOR + 11),
+			[dumpKey(0)],
+		)
 	})
 
 	it.effect("reads every page of a bucket's keys", () =>

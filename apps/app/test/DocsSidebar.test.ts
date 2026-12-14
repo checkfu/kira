@@ -9,6 +9,9 @@ import { BEA, world } from "./world.ts"
 
 // Docs' sidebar on a real board in memory: a doc with docs inside folds them away, and the
 // doc that is open is never folded out of sight.
+//
+// SEEN: by keys, the docs were a Tab apart and no closer: the arrow keys did nothing in the list.
+// Down and Up go to the doc drawn below and above, Home and End to the first and the last.
 
 const nested = () =>
 	world((board) => {
@@ -43,6 +46,21 @@ const Opening = Html.component({
 
 const link = (name: string) => HtmlLocator.role("link", { name })
 
+/** The nested docs, a project with a doc of its own under them, and a table. */
+const withProject = () =>
+	world((board) => {
+		board.docs.create({ id: "top", title: "Handbook", text: "" }, person(BEA, 2), "d1")
+		board.docs.create(
+			{ id: "mid", title: "People", text: "", home: "doc:top" },
+			person(BEA, 3),
+			"d2",
+		)
+		board.docs.create({ id: "flat", title: "Notes", text: "" }, person(BEA, 4), "d3")
+		board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "p1")
+		board.docs.create({ id: "plan", title: "Plan", text: "", project: "p1" }, person(BEA, 5), "d4")
+		board.tables.create({ id: "t1", title: "Budget" }, person(BEA, 6), "t1")
+	})
+
 describe("Docs' sidebar", () => {
 	it("folds a doc's docs away and back, and only a doc with docs inside offers it", async () => {
 		const { layer } = nested()
@@ -75,6 +93,73 @@ describe("Docs' sidebar", () => {
 			// folded from one page, then a doc inside it opened: the fold opens to show it
 			yield* page.click(HtmlLocator.role("button", { name: "Open People" }))
 			yield* page.expect(link("People")).toHaveAttribute("aria-current", "page")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("moves between the docs with the arrow keys, in the order they are drawn", async () => {
+		const { layer } = withProject()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(DocsSidebar, { kind: "doc", current: null })
+			yield* TestHost.settle
+			yield* page.focus(link("Handbook"))
+			// into the doc inside it, out to the next doc, and on under the project's name
+			yield* page.press("ArrowDown")
+			yield* page.expect(link("People")).toBeFocused()
+			yield* page.press("ArrowDown")
+			yield* page.expect(link("Notes")).toBeFocused()
+			yield* page.press("ArrowDown")
+			yield* page.expect(link("Plan")).toBeFocused()
+			// the last doc: the key is left to the page, and a table is not a doc
+			yield* page.press("ArrowDown")
+			yield* page.expectIgnored()
+			yield* page.expect(link("Plan")).toBeFocused()
+			yield* page.press("ArrowUp")
+			yield* page.expect(link("Notes")).toBeFocused()
+			yield* page.press("Home")
+			yield* page.expect(link("Handbook")).toBeFocused()
+			yield* page.press("ArrowUp")
+			yield* page.expectIgnored()
+			yield* page.press("End")
+			yield* page.expect(link("Plan")).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("passes over the docs a fold hides, and leaves an arrow held with another key alone", async () => {
+		const { layer } = withProject()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(DocsSidebar, { kind: "doc", current: null })
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Fold Handbook" }))
+			yield* page.expect(link("People")).toBeAbsent()
+			yield* page.focus(link("Handbook"))
+			yield* page.press("ArrowDown")
+			yield* page.expect(link("Notes")).toBeFocused()
+			yield* page.press("ArrowUp")
+			yield* page.expect(link("Handbook")).toBeFocused()
+			// Shift, Alt and the rest keep what the browser does with them
+			yield* page.press("ArrowDown", { shift: true })
+			yield* page.expectIgnored()
+			yield* page.press("ArrowDown", { alt: true })
+			yield* page.expectIgnored()
+			yield* page.expect(link("Handbook")).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("moves between design files the same way: they are listed by this sidebar too", async () => {
+		const { layer } = world((board) => {
+			board.docs.create(
+				{ id: "a", kind: "design", title: "Poster", text: "" },
+				person(BEA, 2),
+				"d1",
+			)
+			board.docs.create({ id: "b", kind: "design", title: "Logo", text: "" }, person(BEA, 3), "d2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(DocsSidebar, { kind: "design", current: null })
+			yield* TestHost.settle
+			yield* page.focus(link("Poster"))
+			yield* page.press("ArrowDown")
+			yield* page.expect(link("Logo")).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

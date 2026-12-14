@@ -23,6 +23,7 @@ import { BEA, StageMessage, UNREACHED, world } from "./world.ts"
 
 const MAX = `agent_${"d".repeat(32)}`
 const CHAT = `chat_${"1".repeat(32)}`
+const OTHER = `chat_${"2".repeat(32)}`
 
 const TheBot = Html.component({
 	name: "TheBot",
@@ -71,18 +72,59 @@ describe("one of your bots", () => {
 				null,
 			)
 			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			made.tasks.add(
+				{
+					id: `task_${"1".repeat(32)}`,
+					bot: MAX,
+					prompt: "What is due?",
+					cron: "0 9 * * *",
+					timezone: "UTC",
+				},
+				person(BEA, 5),
+			)
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
+			const run = HtmlLocator.role("button", { name: "Run now: What is due?" })
+			yield* page.expect(Locator.text("Ready")).toExist()
 			yield* page.click(HtmlLocator.role("switch", { name: "Pause" }))
 			yield* page.expect(Locator.text("Max is paused: it answers no chat")).toExist()
 			assert.strictEqual(board.bots.get(MAX)?.paused, true)
+			// SEEN: the page went on saying Ready, inviting a message and offering Run now. Paused,
+			// its header says so, and its task says it waits and is not run by hand
+			yield* page.expect(Locator.text("Paused")).toExist()
+			yield* page.expect(Locator.text("Ready")).toBeAbsent()
+			yield* page.expect(Locator.text("waits while Max is paused", { exact: false })).toExist()
+			yield* page.expect(run).toBeDisabled()
 			yield* page.click(HtmlLocator.role("switch", { name: "Pause" }))
 			yield* page.expect(Locator.text("Max is paused: it answers no chat")).toBeAbsent()
 			assert.strictEqual(board.bots.get(MAX)?.paused, false)
+			yield* page.expect(Locator.text("Ready")).toExist()
 			yield* page.click(HtmlLocator.role("switch", { name: "Let it change things" }))
 			yield* page.expect(Locator.text("Max may only read")).toExist()
 			assert.strictEqual(board.bots.get(MAX)?.mayWrite, false)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("says what it has used, in all its chats and in each, once a turn's use is counted", async () => {
+		const { layer } = world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			made.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
+			made.hosted.startChat({ id: OTHER, bot: MAX, text: "And today?" }, person(BEA, 6))
+			// one chat's turn ended and was counted; the other has not ended a turn
+			made.hosted.used(CHAT, 11_620)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheBot, {})
+			yield* page
+				.expect(HtmlLocator.role("note", { name: "What Max has used" }))
+				.toHaveText("Used 11.6K tokens in 1 chat.")
+			yield* page.expect(Locator.text("11.6K tokens", { exact: false })).toHaveCount(2)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -375,10 +417,27 @@ describe("a chat started with files", () => {
 						id: CHAT,
 					}).pipe(asked),
 				)
-				// what the server says when the chat can't start is shown, as for any chat
+				// the chat can't start: the composer is told why and keeps the message, and the page
+				// still holds its files, so sending it again sends them again (they were let go of)
 				.fail(StartBotChat, new Refused({ tag: "Unavailable", message: "Not now." }))
-				.expect(Locator.text("Not now."))
-				.toExist()
+				.childEmit(Composer, composer, {
+					_tag: "Sent",
+					text: "Sum this up",
+					mode: null,
+					queued: false,
+					files: [
+						{ id: "f1", name: "report.pdf", type: "application/pdf", size: 4, preview: null },
+					],
+				})
+				.expectExact(
+					HoldForNewChat.make({ text: "Sum this up", files: [file] }).pipe(
+						Command.match({
+							onSuccess: (_: { readonly id: string; readonly text: string }) => "held",
+							onFailure: (_: string) => "failed",
+						}),
+					),
+				)
+				.fail(HoldForNewChat, "Couldn't reach the server.")
 		})
 	})
 })
@@ -391,6 +450,10 @@ describe("what the page is doing with its bot", () => {
 				.click(button("Remove"))
 				.expect(question)
 				.toHaveText(/disconnected and can't act in Kira again/u)
+				// its chats can't be read once it is gone (the board gives a chat only of a bot
+				// that is there): the question says so, and promises nothing it can't keep
+				.expect(question)
+				.toHaveText(/Its chats go with it and can't be read again/u)
 				.click(button("Cancel"))
 				.expectNone()
 				.expect(question)
@@ -470,9 +533,8 @@ describe("what the page is doing with its bot", () => {
 				.click(button("Remove"))
 				.expect(question)
 				.toBeAbsent()
+				// why it did not start is the composer's to say, beside the words it kept
 				.fail(StartBotChat, new Refused({ tag: "Unavailable", message: "The host is away." }))
-				.expect(Locator.text("The host is away."))
-				.toExist()
 				.click(button("Remove"))
 				.expect(question)
 				.toExist()

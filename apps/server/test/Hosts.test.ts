@@ -62,6 +62,13 @@ const reached = (entry: string): ReadonlySet<string> => {
 	return seen
 }
 
+/** Whether the stack serves the door at no preview address: read from the door Worker's own props. */
+const doorHasNoPreviews = (stack: string): boolean => {
+	const from = stack.indexOf('Cloudflare.Worker("Door", {')
+	const to = stack.indexOf("\n\t\t})\n", from)
+	return from !== -1 && to !== -1 && stack.slice(from, to).includes("previewsEnabled: false")
+}
+
 describe("the Workers", () => {
 	it("list every Worker the stack deploys", () => {
 		const stack = readFileSync(join(ROOT, "alchemy.run.ts"), "utf8")
@@ -77,6 +84,16 @@ describe("the Workers", () => {
 				`${name} is a Worker this test doesn't read`,
 			)
 		}
+	})
+
+	it("serve the door, which is outside Access, at no preview address", () => {
+		const stack = readFileSync(join(ROOT, "alchemy.run.ts"), "utf8")
+		assert.isTrue(doorHasNoPreviews(stack), "the door Worker keeps its preview addresses")
+		// the same check fails on a stack that leaves it out, or says it of another Worker only
+		assert.isFalse(doorHasNoPreviews(stack.replace("previewsEnabled: false", "")))
+		assert.isFalse(
+			doorHasNoPreviews(`${stack.replace("previewsEnabled: false", "")}\npreviewsEnabled: false`),
+		)
 	})
 
 	it("leave the workspace and the machines' objects to the server", () => {

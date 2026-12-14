@@ -7,6 +7,7 @@ import { createAppTheme } from "./ui/uicontext/components/AppTheme.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { AppShell } from "./ui/uicontext/components/AppShell.ts"
 import { LocaleProvider } from "./ui/uicontext/components/Locale.ts"
+import { NoSuchPage } from "./NoSuchPage.ts"
 import { NowProvider } from "./Now.ts"
 import { SavedViewPage } from "./SavedViewPage.ts"
 import { TablePage } from "./TablePage.ts"
@@ -14,7 +15,8 @@ import { RowPage } from "./RowPage.ts"
 import { SavedViewLinks } from "./SavedViews.ts"
 import { KIRA_WORDS } from "./words.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { CodeAfter, CodeFromIssue, CodeFromMessage, CodeHome } from "./CodeHomePage.ts"
 import { CodeSessionPage } from "./CodeSessionPage.ts"
 import { ThreadsPage } from "./ThreadsPage.ts"
@@ -109,6 +111,13 @@ const styles = stylex.create({
 		// the inbox's dot sits on its corner
 		position: "relative",
 		flexShrink: 0,
+		// drawn 32px; a finger gets 44px around its middle (on the phone's bottom bar)
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: touchArea.reach,
+			insetBlock: touchArea.reach,
+		},
 	},
 	railCurrent: { backgroundColor: color.hover, color: color.fg },
 	// on a phone's bottom bar, a section More lists instead
@@ -117,7 +126,6 @@ const styles = stylex.create({
 	railGap: { flexGrow: 1, display: { default: "block", [NARROW_SHELL]: "none" } },
 	// the shell's main region is the page's card already: this only fills it
 	main: { minWidth: 0, minHeight: 0, height: "100%", overflow: "hidden" },
-	notFound: { padding: space.lg, fontSize: font.base },
 })
 
 const homeIcon = <M>(h: Html.H<M>) =>
@@ -454,7 +462,7 @@ export const app = createApp({
 					props: { project: null, list: "all", layout: "list" },
 				})
 			case "NotFound":
-				return h.h1.attrs(sx(styles.notFound)).children("Page not found")
+				return NoSuchPage(h, { key: "no-such-page", props: {} })
 		}
 	},
 	shell: (h, { page, route }) => {
@@ -655,7 +663,10 @@ export const app = createApp({
 							},
 							onEmit: {},
 							slots: {
-								rail: h.div.attrs(sx(styles.rail)).children(
+								// On a phone the rail is the bar along the bottom, where a notice also shows. The
+								// mark tells the notices to rise above it (they look for it only at the bottom of
+								// the screen, so the wide rail down the side moves nothing).
+								rail: h.div.attrs({ "data-toast-avoid": "", ...sx(styles.rail) }).children(
 									SECTIONS.map((to) =>
 										h.a
 											.key(to.id)
