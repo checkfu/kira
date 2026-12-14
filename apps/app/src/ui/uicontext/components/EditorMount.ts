@@ -1054,6 +1054,24 @@ type HeldKey = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "s
 export const goesToPage = (event: HeldKey, mod: boolean, own: ReadonlySet<string>): boolean =>
 	/^F\d{1,2}$/u.test(event.key) || ((event.ctrlKey || event.metaKey) && !(mod && own.has(event.key.toLowerCase())))
 
+/** The mark a key held with Mod puts on the selection: Mod+B bold, Mod+I italic, Mod+U, Mod+E, Mod+Shift+S or X. */
+const MARK_KEYS: ReadonlyArray<readonly [key: string, shift: boolean, mark: Mark]> = [
+	["b", false, "bold"],
+	["i", false, "italic"],
+	["u", false, "underline"],
+	["e", false, "code"],
+	["s", true, "strike"],
+	["x", true, "strike"],
+]
+
+/** The mark a key asks for: Mod is Cmd on a Mac and Ctrl elsewhere; with Alt held it is no mark key. */
+export const markKey = (event: HeldKey, mac: boolean): Mark | undefined => {
+	const mod = mac ? event.metaKey : event.ctrlKey
+	if (!mod || event.altKey) return undefined
+	const lower = event.key.toLowerCase()
+	return MARK_KEYS.find(([key, shift]) => key === lower && shift === event.shiftKey)?.[2]
+}
+
 /** The Mod keys used after a second Escape (nothing chosen, no caret): Mod+A chooses every block. A plain key does nothing there. */
 export const RESTING_KEYS: ReadonlySet<string> = new Set(["a"])
 
@@ -3208,18 +3226,7 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			if (edit !== null) apply(edit, "format")
 			return
 		}
-		const mark: Mark | undefined =
-			lower === "b" && !event.shiftKey
-				? "bold"
-				: lower === "i" && !event.shiftKey
-					? "italic"
-					: lower === "u" && !event.shiftKey
-						? "underline"
-						: lower === "e" && !event.shiftKey
-							? "code"
-							: (lower === "s" || lower === "x") && event.shiftKey
-								? "strike"
-								: undefined
+		const mark = markKey(event, isMac())
 		if (mark !== undefined) {
 			event.preventDefault()
 			return markRange(mark)

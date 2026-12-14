@@ -2,8 +2,8 @@ import { assert, describe, it } from "vitest"
 import type { Block, Inline, Mark } from "../src/ui/uicontext/components/Blocks.ts"
 import {
 	fromMarkdown,
+	insertAt,
 	normalize,
-	plainText,
 	setLink,
 	toggleMark,
 	toMarkdown,
@@ -87,9 +87,12 @@ describe("marked words on one line, written and read back", () => {
 		for (const { name, content } of lines(3)) {
 			if (name === UNWRITABLE) {
 				// all three bold, the outer two italic, nothing between: italic stops and starts again
-				// inside one word under the bold around it, and no Markdown says that. The words stay,
-				// with a delimiter that could not pair shown as written.
-				assert.strictEqual(plainText(reloaded(content)).replaceAll("*", ""), "onetwothree")
+				// inside one word under the bold around it, and no Markdown says that. The line is
+				// written without the italic, never as literal delimiters.
+				assert.deepStrictEqual(
+					kept(reloaded(content)),
+					kept([{ text: "onetwothree", marks: ["bold"] }]),
+				)
 				continue
 			}
 			assert.deepStrictEqual(
@@ -152,6 +155,114 @@ describe("marked words on one line, written and read back", () => {
 			const written = toMarkdown([line(content)])
 			assert.strictEqual(toMarkdown(fromMarkdown(written, () => "a")), written)
 		}
+	})
+})
+
+/** The line the tester marked: three words, 28 characters. */
+const TYPED: ReadonlyArray<Block> = [line([{ text: "boldword italicword linkword" }])]
+
+/** One edit a person makes on the line: a mark toggled or a link set on a range, or a word typed with a mark on. */
+type Edit = readonly [name: string, edit: (blocks: ReadonlyArray<Block>) => ReadonlyArray<Block>]
+
+/** Bold and italic toggled (on, or off where all of it has it) and a link set, on every range between these places. */
+const editsAt = (places: ReadonlyArray<number>, link: boolean): ReadonlyArray<Edit> => [
+	...places.flatMap((from) =>
+		places
+			.filter((to) => to > from)
+			.flatMap((to): ReadonlyArray<Edit> => [
+				[`bold ${from}-${to}`, (blocks) => toggleMark(blocks, range(from, to), "bold")],
+				[`italic ${from}-${to}`, (blocks) => toggleMark(blocks, range(from, to), "italic")],
+				...(link
+					? [[`link ${from}-${to}`, (blocks) => setLink(blocks, range(from, to), HREF)] as const]
+					: []),
+			]),
+	),
+	// Cmd+B or Cmd+I with nothing selected, then a word typed: it carries the mark
+	...places.flatMap((at) =>
+		(["bold", "italic"] as const).map((mark): Edit => [
+			`typed ${mark} at ${at}`,
+			(blocks) => [
+				{
+					...blocks[0]!,
+					content: insertAt(blocks[0]!.content, at, [{ text: "new", marks: [mark] }]),
+				},
+			],
+		]),
+	),
+]
+
+/** Each character of a line with its marks and link; a space's marks aside, which Markdown can't keep. */
+const characters = (content: ReadonlyArray<Inline>) =>
+	content.flatMap((inline) =>
+		[...inline.text].map((char) => ({
+			char,
+			marks: /\s/u.test(char) ? [] : [...(inline.marks ?? [])].toSorted(),
+			href: inline.href,
+		})),
+	)
+
+/** A line's characters as one string, to compare thousands of lines quickly. */
+const said = (content: ReadonlyArray<Inline>) =>
+	characters(content)
+		.map((c) => `${c.char}${c.marks.join("+")}${c.href ?? ""}`)
+		.join("|")
+
+describe("marks toggled on and off where words meet, as a person does", () => {
+	// SEEN: a lone italic word survives a reload; marks touching or overlapping at the edges of
+	// words, toggled on and off there, came back with their closing delimiters in the wrong place
+
+	it("two edits on word edges and spaces, of every kind and order, come back exactly", () => {
+		const edits = editsAt([0, 8, 9, 19, 20, 28], true)
+		const wrong = edits.flatMap(([first, one]) =>
+			edits.flatMap(([second, two]) => {
+				const content = two(one(TYPED))[0]!.content
+				return said(reloaded(content)) === said(content)
+					? []
+					: [`${first}, ${second}: ${toMarkdown([line(content)])}`]
+			}),
+		)
+		assert.deepStrictEqual(wrong, [])
+	})
+
+	it("bold, then italic, then a link, each on any word-edge range, come back exactly", () => {
+		const at = [0, 8, 9, 19, 20, 28]
+		const named = (kind: string) => editsAt(at, true).filter(([name]) => name.startsWith(kind))
+		const wrong = named("bold").flatMap(([b, one]) =>
+			named("italic").flatMap(([i, two]) =>
+				named("link").flatMap(([l, three]) => {
+					const content = three(two(one(TYPED)))[0]!.content
+					return said(reloaded(content)) === said(content)
+						? []
+						: [`${b}, ${i}, ${l}: ${toMarkdown([line(content)])}`]
+				}),
+			),
+		)
+		assert.deepStrictEqual(wrong, [])
+	})
+
+	it("inside words too, the text and links come back, no mark is added, and a save reads back as saved", () => {
+		// marks that cross inside a word (bold ending in one, italic going on) can have no Markdown;
+		// such a line is saved without the mark it can't say, not as literal delimiters
+		const edits = editsAt([0, 7, 8, 9, 10, 19, 20, 21, 28], false)
+		const wrong = edits.flatMap(([first, one]) =>
+			edits.flatMap(([second, two]) => {
+				const content = two(one(TYPED))[0]!.content
+				const written = toMarkdown([line(content)])
+				const back = characters(reloaded(content))
+				const was = characters(content)
+				const same =
+					back.length === was.length &&
+					back.every(
+						(c, i) =>
+							c.char === was[i]!.char &&
+							c.href === was[i]!.href &&
+							c.marks.every((mark) => was[i]!.marks.includes(mark)),
+					) &&
+					toMarkdown(fromMarkdown(written, () => "a")) === written
+				return same ? [] : [`${first}, ${second}: ${written}`]
+			}),
+		)
+		assert.deepStrictEqual(wrong, [])
 	})
 })
 
