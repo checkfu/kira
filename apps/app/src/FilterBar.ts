@@ -63,6 +63,10 @@ export const nothingChosen: Chosen = {
 	labels: [],
 }
 
+/** Whether the filter narrows the list at all: any field holds a value. */
+export const anyChosen = (chosen: Chosen): boolean =>
+	FilterField.literals.some((field) => chosen[field].length > 0)
+
 /** The menu: closed, choosing a field, or choosing that field's values. */
 export const FilterMenu = Schema.NullOr(
 	Schema.Struct({
