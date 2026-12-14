@@ -250,6 +250,9 @@ describe("the Bots sidebar, with a bot a teammate shares", () => {
 			yield* page.expect(mine).toHaveAttribute("href", `/bots/yours/${MINE}`)
 			yield* page.expect(hers).toHaveCount(1)
 			yield* page.expect(hers).toHaveAttribute("href", `/bots/yours/${OWL}`)
+			// an icon alone says on hover what it says to a screen reader
+			yield* page.expect(mine).toHaveAttribute("title", "New chat with Owl")
+			yield* page.expect(hers).toHaveAttribute("title", "New chat with Ada's Owl")
 			yield* page.expect(HtmlLocator.role("list", { name: "Chats with Ada's Owl" })).toHaveCount(1)
 			// and each row's own link says whose it is the same way
 			yield* page.expect(HtmlLocator.role("link", { name: /^Ada's Owl/u })).toHaveCount(1)
