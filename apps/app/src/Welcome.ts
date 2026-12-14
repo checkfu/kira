@@ -1,5 +1,5 @@
 import { Command, UiSchema } from "effect/ui"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
+import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "./Asked.ts"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -54,6 +54,10 @@ const styles = stylex.create({
 	subheading: { margin: 0, fontSize: font.base, color: color.fg },
 })
 
+/** Why Join did not go on: a field it needs was left empty. */
+const NAME_NEEDED = "Type the name others will see."
+const PREFIX_NEEDED = "Type one to five capitals for the issue prefix."
+
 /** What the one button says: whoever is first starts the workspace, everyone after joins it. */
 const joinWords = (claiming: boolean, busy: boolean): string =>
 	claiming ? (busy ? "Starting…" : "Start workspace") : busy ? "Joining…" : "Join"
@@ -79,20 +83,32 @@ export const Welcome = Html.component({
 			WelcomeMessage.Settled({ error }),
 		)
 		return WelcomeMessage.match(message, {
-			TypedName: ({ name }) => $.evolve({ name }),
+			// typing again takes down why the last Join did not go on
+			TypedName: ({ name }) => $.evolve({ name, asked: withoutFailure($.model.asked) }),
 			// capitals only, as the board takes them
 			TypedPrefix: ({ prefix }) =>
-				$.evolve({ prefix: prefix.toUpperCase().replaceAll(/[^A-Z]/gu, "") }),
+				$.evolve({
+					prefix: prefix.toUpperCase().replaceAll(/[^A-Z]/gu, ""),
+					asked: withoutFailure($.model.asked),
+				}),
 			ClickedJoin: () => {
 				const me = Option.getOrUndefined(AsyncResult.value($.queries.whoami))
 				const name = ($.model.name ?? me?.email.split("@")[0] ?? "").trim()
 				// only the claimer sends one: the board refuses a prefix from anyone else
 				const prefix = me?.claiming === true ? ($.model.prefix ?? me.prefix) : undefined
-				return isBusy($.model.asked) || name === "" || prefix === ""
-					? $.model
-					: $.evolve({ asked: BUSY }).run(
-							JoinWorkspace.make(prefix === undefined ? { name } : { name, prefix }).pipe(settle),
-						)
+				if (isBusy($.model.asked)) {
+					return $.model
+				}
+				// an empty field does not go on, and the form says what it needs
+				if (name === "") {
+					return $.evolve({ asked: ended(NAME_NEEDED) })
+				}
+				if (prefix === "") {
+					return $.evolve({ asked: ended(PREFIX_NEEDED) })
+				}
+				return $.evolve({ asked: BUSY }).run(
+					JoinWorkspace.make(prefix === undefined ? { name } : { name, prefix }).pipe(settle),
+				)
 			},
 			PickedBackup: ({ file }) =>
 				isBusy($.model.asked)
