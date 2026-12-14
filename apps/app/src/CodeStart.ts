@@ -458,7 +458,7 @@ export const StartSession = Html.component({
 								.attrs(sx(styles.note))
 								.children(
 									yours ??
-										"Or run sessions on a machine of your own: your computer, or any machine or container that runs the Kira connector.",
+										"Or run sessions on a machine of your own: your computer, or any machine or container that runs the Kira connector (the small program that links a machine to Kira).",
 								),
 							connect,
 						)
@@ -470,13 +470,13 @@ export const StartSession = Html.component({
 							.attrs(sx(styles.note))
 							.children(
 								yours ??
-									"Nothing here can run a session yet. Connect a machine of your own: your computer, or any machine or container that runs the Kira connector, with the coding tools signed in there.",
+									"Nothing here can run a session yet. Connect a machine of your own: your computer, or any machine or container that runs the Kira connector (the small program that links a machine to Kira), with the coding tools signed in there.",
 							),
 						connect,
 						h.p
 							.attrs(sx(styles.note))
 							.children(
-								"Or set up the agent service for the whole workspace: whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again. The README says how.",
+								"Or set up the agent service, which runs sessions in the cloud for the whole workspace: whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again. The README says how.",
 							),
 					)
 			}

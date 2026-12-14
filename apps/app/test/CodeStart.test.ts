@@ -188,7 +188,7 @@ describe("starting a session", () => {
 				.loaded("models", [])
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(
-					/^Nothing here can run a session yet\. Connect a machine of your own: your computer, or any machine or container that runs the Kira connector, with the coding tools signed in there\.Connect a machineOr set up the agent service for the whole workspace: whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again\. The README says how\.$/u,
+					/^Nothing here can run a session yet\. Connect a machine of your own: your computer, or any machine or container that runs the Kira connector \(the small program that links a machine to Kira\), with the coding tools signed in there\.Connect a machineOr set up the agent service, which runs sessions in the cloud for the whole workspace: whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again\. The README says how\.$/u,
 				)
 				.expect(HtmlLocator.role("link", { name: "Connect a machine" }))
 				.toHaveAttribute("href", codeMachinesHref())
@@ -207,7 +207,7 @@ describe("starting a session", () => {
 				.loadFailed("models", "The agent service answered 404")
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(
-					/^The agent service could not be reached, so a session cannot start there now\. Reload to try again\.Or run sessions on a machine of your own: your computer, or any machine or container that runs the Kira connector\.Connect a machine$/u,
+					/^The agent service could not be reached, so a session cannot start there now\. Reload to try again\.Or run sessions on a machine of your own: your computer, or any machine or container that runs the Kira connector \(the small program that links a machine to Kira\)\.Connect a machine$/u,
 				)
 				.expect(Locator.text("CHECKFU_URL"))
 				.toBeAbsent()

@@ -252,7 +252,7 @@ export const CodeMachinesPage = Html.component({
 						h.p
 							.attrs(sx(styles.note))
 							.children(
-								"No machine is connected yet. Connect this computer, or any machine or container that runs the connector, to run Code sessions there on the coding tools signed in on it.",
+								"No machine is connected yet. Connect this computer, or any machine or container that runs the Kira connector (the small program that links a machine to Kira), to run Code sessions there on the coding tools signed in on it.",
 							),
 					machines.map((machine) => {
 						const up = machine.online
