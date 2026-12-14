@@ -941,6 +941,7 @@ export const TablePage = Html.component({
 							iconOnly: true,
 							glyph: "link",
 							round: true,
+							emphasis: "ghost",
 						},
 					}),
 					!table.archived &&
