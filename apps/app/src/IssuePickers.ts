@@ -1,10 +1,11 @@
 import type { Html } from "effect/ui/html"
 import { Schema } from "effect"
-import { NONE, PropertyPickers } from "./PropertyPickers.ts"
+import { dayPicker, NONE, PropertyPickers } from "./PropertyPickers.ts"
 import type { PickerMessages as Messages, PickerRow } from "./PropertyPickers.ts"
 import { Status } from "@kira/board/Issues"
 import { Priority } from "@kira/board/Values"
-import type { IssueChange, Person } from "./Issue.ts"
+import type { Day } from "@kira/board/Values"
+import type { DueStanding, IssueChange, Person } from "./Issue.ts"
 import type { BotChoice, Label } from "./Kira.ts"
 import {
 	assigneeField,
@@ -100,6 +101,15 @@ export const IssuePickers = <M>(
 		readonly delegation?: {
 			readonly delegate: string | null
 			readonly bots: ReadonlyArray<BotChoice>
+		}
+		/**
+		 * Where the page offers a due day: the day it holds, how the issue stands by it, and what
+		 * a day picked (or cleared, null) says.
+		 */
+		readonly due?: {
+			readonly day: Day | null
+			readonly standing: DueStanding
+			readonly picked: (day: Day | null) => M
 		}
 		/** Where the page offers labels: the ones it carries, and the workspace's. */
 		readonly labelling?: {
@@ -210,5 +220,20 @@ export const IssuePickers = <M>(
 		messages: options.messages,
 		look: options.look,
 		add: "add",
+		after:
+			options.due === undefined
+				? []
+				: [
+						dayPicker(h, {
+							key: "due",
+							label: "Due date",
+							icon: "calendar",
+							day: options.due.day,
+							empty: "Due date",
+							look: options.look,
+							picked: options.due.picked,
+							tone: options.due.standing === "overdue" ? "danger" : "plain",
+						}),
+					],
 	})
 }

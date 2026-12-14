@@ -1,6 +1,6 @@
-import type { Change, Priority } from "@kira/board/Values"
+import type { Change, Day, Priority } from "@kira/board/Values"
 import { Id } from "@kira/board/Values"
-import { Status } from "@kira/board/Issues"
+import { OPEN, Status } from "@kira/board/Issues"
 import type { Issue as BoardIssue, IssueListed } from "@kira/board/Issues"
 
 export { Status } from "@kira/board/Issues"
@@ -90,4 +90,25 @@ export interface IssueChange {
 	readonly parent?: string | null
 	/** the bot doing the issue for its assignee; null takes the bot off */
 	readonly delegate?: string | null
+	/** the day it is due; null for none */
+	readonly due?: Day | null
 }
+
+/**
+ * Where an issue stands by its due day: none set ("none"), not past ("ahead"), past and still
+ * owed ("overdue"), or no longer owed, done or closed ("closed").
+ */
+export type DueStanding = "none" | "ahead" | "overdue" | "closed"
+
+/** Where an issue stands by its due day, on `today`. */
+export const dueStanding = (
+	issue: { readonly status: Status; readonly due: Day | null },
+	today: Day,
+): DueStanding =>
+	issue.due === null
+		? "none"
+		: !OPEN.includes(issue.status)
+			? "closed"
+			: issue.due < today
+				? "overdue"
+				: "ahead"

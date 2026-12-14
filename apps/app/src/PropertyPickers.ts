@@ -15,6 +15,10 @@ import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
+import { DatePicker, datePickerTrigger } from "./ui/uicontext/components/DatePicker.ts"
+import type { Day } from "@kira/board/Values"
+import { dayLabel, todayIso } from "./Dates.ts"
+import { dayFromIso, dayToIso } from "./Project.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -116,6 +120,7 @@ const styles = stylex.create({
 		fontSize: text.base,
 	},
 	empty: { color: color.muted },
+	danger: { color: color.danger },
 	icon: { display: "grid", placeItems: "center" },
 	positioner: {
 		zIndex: 60,
@@ -136,6 +141,48 @@ export const pickerTrigger = (look: "chips" | "rows") =>
 export const pickerEmpty = (empty: boolean) => sx(empty && styles.empty)
 export const pickerIcon = (empty: boolean) => sx(styles.icon, empty && styles.empty)
 
+/**
+ * A day as a property: the kit's date picker behind a trigger drawn like the menus' own, for a
+ * project's start and target and an issue's due date. Its tone is "danger" for a day past that
+ * is still owed.
+ */
+export const dayPicker = <M>(
+	h: Html.H<M>,
+	options: {
+		readonly key: string
+		readonly label: string
+		readonly icon: FrameIconName
+		readonly day: Day | null
+		readonly empty: string
+		readonly look: "chips" | "rows"
+		readonly picked: (day: Day | null) => M
+		readonly tone?: "plain" | "danger"
+	},
+) => {
+	const { key, label, day, empty, look } = options
+	const id = h.id(`${key}-day`)
+	return DatePicker(h, {
+		key,
+		props: { label, id, look: "trigger", value: dayToIso(day), today: todayIso() },
+		onEmit: { Picked: ({ value }) => options.picked(dayFromIso(value)) },
+		slots: {
+			trigger: h.button
+				.attrs({
+					...datePickerTrigger(id),
+					// the words shown say an empty one already: "Due date", not "Due date: Due date"
+					"aria-label": day === null ? label : `${label}: ${dayLabel(day) ?? ""}`,
+					...pickerTrigger(look),
+				})
+				.children(
+					h.span.attrs(pickerIcon(day === null)).children(FrameIcon(h, options.icon, 14)),
+					h.span
+						.attrs(sx(day === null && styles.empty, options.tone === "danger" && styles.danger))
+						.children(dayLabel(day) ?? empty),
+				),
+		},
+	})
+}
+
 export const PropertyPickers = <K extends string, M>(
 	h: Html.H<M>,
 	options: {
@@ -145,7 +192,7 @@ export const PropertyPickers = <K extends string, M>(
 		readonly look: "chips" | "rows"
 		/** the key that means "Add" is open, where rows may wait behind it */
 		readonly add?: K
-		/** drawn after the triggers, as one of them: a project's start and target days */
+		/** drawn after the triggers, as some of them: a project's start and target, an issue's due day */
 		readonly after?: ReadonlyArray<View.Input<M, never>>
 	},
 ) => {
@@ -279,6 +326,7 @@ export const PropertyPickers = <K extends string, M>(
 			})
 			return h.div.attrs(sx(look === "chips" ? styles.chips : styles.rows)).children(
 				...rows.map((row) => shown(row) && trigger(row)),
+				...(options.after ?? []),
 				look === "rows" &&
 					addKey !== undefined &&
 					unset.length > 0 &&
@@ -289,7 +337,6 @@ export const PropertyPickers = <K extends string, M>(
 						h.span.attrs(sx(styles.empty, styles.icon)).children(FrameIcon(h, "plus", 14)),
 						h.span.attrs(sx(styles.empty)).children("Add"),
 					),
-				...(options.after ?? []),
 				menu
 					.positioner(h.div)
 					.attrs(sx(styles.positioner))

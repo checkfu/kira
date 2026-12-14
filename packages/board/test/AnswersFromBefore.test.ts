@@ -13,7 +13,7 @@ import { Channel, ChannelListed } from "../src/Channels.ts"
 import { BotChat } from "../src/HostedBots.ts"
 import { CodeSessionListed, startFailedWords } from "../src/CodeSessions.ts"
 import { Import } from "../src/Imports.ts"
-import { Issue } from "../src/Issues.ts"
+import { Issue, IssueListed } from "../src/Issues.ts"
 import { ViewChosen } from "../src/Views.ts"
 import { Message } from "../src/Messages.ts"
 import { CanvasEdited, CanvasVersion, LayerTold } from "../src/Designs.ts"
@@ -27,7 +27,7 @@ import {
 import { Inbox, InboxNotice } from "../src/Notices.ts"
 import { PullRequest } from "../src/PullRequests.ts"
 import { WhiteboardRead } from "../src/Whiteboards.ts"
-import { DocInFull } from "../src/DoorSchemas.ts"
+import { DocInFull, IssueSummary } from "../src/DoorSchemas.ts"
 import { Doc } from "../src/Docs.ts"
 import { callStates, CodeEvent } from "../src/CodeFeed.ts"
 
@@ -285,6 +285,16 @@ describe("an answer from the version before", () => {
 		const { labels } = Issue.fields
 		const read = Schema.decodeUnknownSync(Schema.Struct({ labels }))
 		assert.deepStrictEqual(read({}), { labels: [] })
+	})
+
+	it("reads an issue from before due days as due on none, listed or whole, here and at the door", () => {
+		const read = Schema.decodeUnknownSync(Schema.Struct({ due: Issue.fields.due }))
+		assert.deepStrictEqual(read({}), { due: null })
+		assert.deepStrictEqual(read({ due: 20_261_231 }), { due: 20_261_231 })
+		const listed = Schema.decodeUnknownSync(Schema.Struct({ due: IssueListed.fields.due }))
+		assert.deepStrictEqual(listed({}), { due: null })
+		const door = Schema.decodeUnknownSync(Schema.Struct({ due: IssueSummary.fields.due }))
+		assert.deepStrictEqual(door({}), { due: null })
 	})
 
 	it("reads a run from before dry runs as not dry", () => {

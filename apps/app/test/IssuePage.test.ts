@@ -1,10 +1,14 @@
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { Effect } from "effect"
-import { describe, it } from "vitest"
+import { assert, describe, it } from "vitest"
 import type { PullRequest } from "@kira/board/PullRequests"
 import { IssuePage } from "../src/IssuePage.ts"
+import { dueStanding } from "../src/Issue.ts"
+import { editIssue, ON_ITS_PAGE } from "../src/kira/Edits.ts"
+import { EditIssue } from "../src/kira/Issues.ts"
 import { EnterAddsChoice } from "../src/ui/uicontext/components/ChoicePicker.ts"
+import { DatePicker, DatePickerEvents } from "../src/ui/uicontext/components/DatePicker.ts"
 
 // The issue page under its description: nothing on the issue is one row of small controls,
 // and a part gets its heading only once it holds something.
@@ -22,6 +26,7 @@ const issue = {
 	parent: null,
 	original: null,
 	labels: [],
+	due: null as number | null,
 	archived: false,
 	createdAt: 1,
 	updatedAt: 1,
@@ -106,5 +111,37 @@ describe("the issue page, under the description", () => {
 				.expect(Locator.text("merged, checks passing"))
 				.toHaveCount(1)
 		})
+	})
+})
+
+describe("the issue's due date", () => {
+	it("is a property beside the others: none at first, and a day picked is saved as the issue's", () => {
+		scene(detail, (s) => {
+			s.expect(HtmlLocator.role("button", { name: "Due date" }))
+				.toHaveCount(1)
+				.childEmit(DatePicker, "due", DatePickerEvents.Picked({ value: "2027-03-31" }))
+				.expectExact(editIssue(ON_ITS_PAGE, issue, { due: 20_270_331 }))
+				.resolve(EditIssue, { ...issue, due: 20_270_331 })
+		})
+	})
+
+	it("shows the day it holds, and clearing it saves none", () => {
+		const due = { ...issue, due: 20_200_115 }
+		scene({ ...detail, issue: due }, (s) => {
+			s.expect(HtmlLocator.role("button", { name: "Due date: Jan 15, 2020" }))
+				.toHaveCount(1)
+				.childEmit(DatePicker, "due", DatePickerEvents.Picked({ value: null }))
+				.expectExact(editIssue(ON_ITS_PAGE, due, { due: null }))
+				.resolve(EditIssue, { ...due, due: null })
+		})
+	})
+
+	it("is overdue only while the issue is still owed", () => {
+		const today = 20_261_214
+		assert.strictEqual(dueStanding({ status: "todo", due: null }, today), "none")
+		assert.strictEqual(dueStanding({ status: "todo", due: 20_261_214 }, today), "ahead")
+		assert.strictEqual(dueStanding({ status: "in_progress", due: 20_261_213 }, today), "overdue")
+		assert.strictEqual(dueStanding({ status: "done", due: 20_261_213 }, today), "closed")
+		assert.strictEqual(dueStanding({ status: "canceled", due: 20_261_213 }, today), "closed")
 	})
 })

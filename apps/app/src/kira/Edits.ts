@@ -127,6 +127,7 @@ export const ISSUE_FIELDS = [
 	"parent",
 	"assignee",
 	"delegate",
+	"due",
 ] as const
 
 export const PROJECT_FIELDS = [

@@ -1854,4 +1854,8 @@ ALTER TABLE automation_runs ADD COLUMN only_step TEXT;
 	`
 ALTER TABLE code_sessions ADD COLUMN tokens INTEGER NOT NULL DEFAULT 0;
 `,
+	// the day an issue is due, as a number (20261231), or null for none
+	`
+ALTER TABLE issues ADD COLUMN due INTEGER;
+`,
 ]

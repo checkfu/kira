@@ -164,6 +164,8 @@ export const CellState = /* @__PURE__ */ Schema.Struct({
 	action: Schema.optional(Schema.Struct({ id: Schema.String, label: Schema.String })),
 	/** someone else just changed it: "Ana", "the Weekly triage rule". The cell flashes once. */
 	changed: Schema.optional(Schema.String),
+	/** its words in a colour that says something: "danger" for a day past that is still owed */
+	tone: Schema.optional(Schema.Literals(["danger"])),
 })
 export type CellState = typeof CellState.Type
 

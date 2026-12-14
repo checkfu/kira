@@ -25,6 +25,7 @@ const FIELD_NAMES: ReadonlyMap<string, string> = new Map([
 	["health", "Health"],
 	["start", "Start"],
 	["target", "Target"],
+	["due", "Due date"],
 	["archived", "Archived"],
 ])
 const fieldName = (field: string) => FIELD_NAMES.get(field) ?? field
