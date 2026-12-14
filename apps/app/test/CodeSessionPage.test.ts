@@ -1114,7 +1114,9 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 		const { host, answers } = asksOf(BEA, true)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(HtmlLocator.role("region", { name: "Waiting for your yes" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("region", { name: "Waiting for your approval" }))
+				.toExist()
 			yield* page.expect(Locator.text("The agent wants to run a command")).toExist()
 			yield* page.expect(Locator.text("rm -rf build")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Deny" })).toExist()
@@ -1175,7 +1177,9 @@ describe("A hosted session whose turn stopped to ask for a yes", () => {
 		const { host, answers } = asksOf(ADA, false)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(HtmlLocator.role("region", { name: "Waiting for Ada's yes" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("region", { name: "Waiting for Ada's approval" }))
+				.toExist()
 			yield* page.expect(Locator.text("The agent wants to run a command")).toExist()
 			yield* page.expect(Locator.text("Only Ada: it's their session")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toBeAbsent()

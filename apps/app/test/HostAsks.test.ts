@@ -147,7 +147,9 @@ describe("the card, drawn", () => {
 		const { host, layer } = drawn(true)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCard, {})
-			yield* page.expect(HtmlLocator.role("region", { name: "Waiting for your yes" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("region", { name: "Waiting for your approval" }))
+				.toExist()
 			yield* page.expect(Locator.text("Pi wants to run a command")).toExist()
 			yield* page.expect(Locator.text("rm -rf build")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toExist()
@@ -168,7 +170,9 @@ describe("the card, drawn", () => {
 		const { host, layer } = drawn(false)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheCard, {})
-			yield* page.expect(HtmlLocator.role("region", { name: "Waiting for Ada's yes" })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("region", { name: "Waiting for Ada's approval" }))
+				.toExist()
 			yield* page.expect(Locator.text("Pi wants to run a command")).toExist()
 			yield* page.expect(Locator.text("Only Ada: it's their session")).toExist()
 			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toBeAbsent()
