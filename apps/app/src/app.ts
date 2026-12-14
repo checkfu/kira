@@ -169,7 +169,11 @@ const sheetOf = (tag: (typeof AppRoute.Type)["_tag"]) =>
 			? "design"
 			: ISSUE_PAGES.has(tag)
 				? "issues"
-				: tag
+				: tag === "Inbox" || tag === "InboxFilter" || tag === "InboxNotice"
+					? "inbox"
+					: tag === "Table"
+						? "table"
+						: tag
 
 /** The section every page is in. A new route is given one here, or this doesn't compile. */
 const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
