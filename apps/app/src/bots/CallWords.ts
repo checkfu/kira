@@ -114,11 +114,8 @@ const DOOR_NAMES = new Set([
 	"activity",
 ])
 const DOOR = /^mcp__kira__(.+)$/u
-/** The agent service's tool that runs code, which calls the door's tools as `tools.mcp__kira__act(…)`. */
+/** The agent service's tool that runs code a bot writes. */
 const CODE_TOOL = /^codemode$/iu
-const DOOR_IN_CODE = /tools\.mcp__kira__(\w+)\s*\(/gu
-/** The command an act in code names: `command: "IssueFile"`. */
-const COMMAND_IN_CODE = /command\\?["']?\s*:\s*\\?["'`](\w+)/u
 /** The agent service's own search among a bot's tools, for the one it needs. */
 const TOOL_SEARCH = /tool/iu
 /** Any other server's tool: its own name follows the server's. */
@@ -202,15 +199,6 @@ export interface Saying {
 	readonly target: string
 }
 
-/** A search for tools by their names, such as "kira whoami act": every word is one of Kira's. */
-const namesTools = (target: string) => {
-	const words = target
-		.toLowerCase()
-		.split(/[\s,]+/u)
-		.filter((word) => word !== "")
-	return words.length > 0 && words.every((word) => word === "kira" || DOOR_NAMES.has(word))
-}
-
 /** A call's words and what it acted on, by the tool's name and its target as given. */
 const saidOf = (tool: string, kind: ToolCall["kind"], target: string): Saying | null => {
 	const door = DOOR.exec(tool)?.[1] ?? (DOOR_NAMES.has(tool) ? tool : undefined)
@@ -238,7 +226,7 @@ const saidOf = (tool: string, kind: ToolCall["kind"], target: string): Saying | 
 	if (known !== undefined) {
 		return { said: known, target: targetWords(target) }
 	}
-	if (kind === "search" && (TOOL_SEARCH.test(tool) || namesTools(target))) {
+	if (kind === "search" && TOOL_SEARCH.test(tool)) {
 		// what it searched for is tool names: nothing a person needs
 		return { said: ["Looking for the right tool", "Looked for the right tool"], target: "" }
 	}
@@ -250,28 +238,8 @@ const saidOf = (tool: string, kind: ToolCall["kind"], target: string): Saying | 
 	return { said: [words, words], target: targetWords(target) }
 }
 
-/**
- * A call to the agent service's code tool, by the door's tools its code calls: one is said as
- * that tool's own call would be (an act by the command it names), several or none as code run.
- * The code is never shown.
- */
-const codeSaid = (code: string): Saying => {
-	const calls = [...code.matchAll(DOOR_IN_CODE)].map((found) => found[1] ?? "")
-	const [only] = calls
-	const one =
-		calls.length === 1 && only !== undefined
-			? saidOf(only, "other", COMMAND_IN_CODE.exec(code)?.[1] ?? "")
-			: null
-	return one !== null
-		? { said: one.said, target: "" }
-		: {
-				said:
-					calls.length > 1
-						? ["Running a few steps in Kira", "Ran a few steps in Kira"]
-						: ["Running some code", "Ran some code"],
-				target: "",
-			}
-}
+/** A call to the agent service's code tool: said as code run, and its code never shown. */
+const CODE_SAID: Saying = { said: ["Running some code", "Ran some code"], target: "" }
 
 /** A call that hasn't finished: it is said as being done. */
 const going = (call: ToolCall) => call.status === "running" || call.status === "queued"
@@ -293,11 +261,7 @@ export const spoken = (call: ToolCall, tool: string | null = null): ToolCall => 
 			? call.label.slice("Called ".length)
 			: null)
 	const saying =
-		name === null
-			? null
-			: CODE_TOOL.test(name)
-				? codeSaid(call.target)
-				: saidOf(name, call.kind, call.target)
+		name === null ? null : CODE_TOOL.test(name) ? CODE_SAID : saidOf(name, call.kind, call.target)
 	if (saying === null) {
 		return { ...timed, target: targetWords(call.target) }
 	}

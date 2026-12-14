@@ -142,7 +142,7 @@ describe("a bot's steps in its chat", () => {
 		)
 	})
 
-	it("are said in the same words when the bot calls Kira from code, and the code is never shown", () => {
+	it("read as code run when the bot runs code, and the code is never shown", () => {
 		const board = chatOf()
 		// as a real chat gave them: the agent service's code tool, its code calling the door
 		const code = [
@@ -170,25 +170,16 @@ describe("a bot's steps in its chat", () => {
 						.subscription(FEED, got(event(9, "session.status_idle", 7, { text: "end_turn" })))
 						.loaded("files", [])
 					assert.deepStrictEqual(callsShown(s.view), [
-						{ label: "Checked who it acts as", target: "", duration: undefined },
-						{ label: "Read up on what it can do", target: "", duration: undefined },
-						{ label: "Filed an issue", target: "", duration: undefined },
+						{ label: "Ran some code", target: "", duration: undefined },
+						{ label: "Ran some code", target: "", duration: undefined },
+						{ label: "Ran some code", target: "", duration: undefined },
 					])
 				}),
 			),
 		)
-		assert.deepStrictEqual(
-			[
-				call(
-					"codemode",
-					"const a = await tools.mcp__kira__get({}); await tools.mcp__kira__act({});",
-				),
-				call("Codemode", "text(1 + 1)"),
-			].map(({ label, target }) => [label, target]),
-			[
-				["Ran a few steps in Kira", ""],
-				["Ran some code", ""],
-			],
+		assert.strictEqual(
+			spoken({ id: "c", kind: "other", target: "text(1)", status: "running" }, "Codemode").label,
+			"Running some code",
 		)
 	})
 
