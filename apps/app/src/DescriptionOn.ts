@@ -19,7 +19,7 @@ import { quiet } from "./QuietRow.ts"
 import { editor } from "./ui/uicontext/components/editor.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { wrapped } from "./ui/uicontext/components/TextMarks.ts"
+import { tidied, wrapped } from "./ui/uicontext/components/TextMarks.ts"
 
 // a description reads at the size it is typed at, not a document's
 const readType = stylex.createTheme(editor, { body: "15px" })
@@ -361,7 +361,18 @@ export const DescriptionOn = Html.component({
 					? $.evolve({ field: { _tag: "Editing", caret } })
 					: $.evolve({}),
 			// the other's words are not replaced by leaving the field: the reader is asked
-			Left: () => flush().evolve({ field: READING }),
+			// and a pair of marks typed empty or with a space just inside is put right as it is left
+			Left: () => {
+				const save = $.model.save
+				const held = heldOf(save)
+				const tidy = held === null ? held : tidied(held)
+				if (tidy === held || tidy === null) {
+					return flush().evolve({ field: READING })
+				}
+				return save._tag === "Dirty" && !metOthers(save, $.props.text)
+					? sendHeld({ typed: tidy, from: save.from }, $.model.leaving).evolve({ field: READING })
+					: typedTo(tidy, null).evolve({ field: READING })
+			},
 			SaveDue: () => flush(),
 			// words that met another's hold the move until the reader chooses
 			Leaving: ({ attempt }) =>
