@@ -498,9 +498,16 @@ describe("a design file's page", () => {
 			yield* page
 				.expect(Locator.inside(size, Locator.text("Width sizing", { exact: true })))
 				.toBeAbsent()
+			// pointed at, a row says what Fixed, Hug and Fill mean along its axis
+			for (const said of [
+				"Fixed keeps the width set. Hug is as wide as what is in it. Fill is as wide as its frame lets it be.",
+				"Fixed keeps the height set. Hug is as tall as what is in it. Fill is as tall as its frame lets it be.",
+			]) {
+				yield* page.expect(Locator.inside(size, Locator.attr("title", said))).toExist()
+			}
 			// a choice has its caption inside its frame too, and is named by it
 			const layout = HtmlLocator.role("region", { name: "Layout" })
-			for (const name of ["Display", "In its frame"]) {
+			for (const name of ["Display", "Align in its frame"]) {
 				yield* page.expect(HtmlLocator.role("combobox", { name })).toExist()
 			}
 			yield* page.expect(Locator.inside(layout, Locator.text("Display", { exact: true }))).toExist()
@@ -756,7 +763,7 @@ describe("a design file's page", () => {
 			["card", null, "Corners", "50%", corners("50%")],
 			["card", null, "Opacity", "0.5", { opacity: "0.5" }],
 			["card", null, "Opacity", "50%", { opacity: "50%" }],
-			["card", "Border", "Width", "1", four("border-", "-width", "1px")],
+			["card", "Border", "Border width", "1", four("border-", "-width", "1px")],
 			["card", null, "Border color", "red", four("border-", "-color", "red")],
 			["title", null, "Font size", "56", { "font-size": "56px" }],
 			["title", null, "Line height", "1.5", { "line-height": "1.5" }],
@@ -1144,14 +1151,17 @@ describe("a design file's page", () => {
 			yield* page.change(HtmlLocator.label("Shadow 1 color"), "rgba(0, 0, 0, 0.2)")
 			yield* page.expect(HtmlLocator.label("Shadow 1 color")).toHaveValue("rgba(0, 0, 0, 0.2)")
 			yield* page.change(
-				Locator.inside(HtmlLocator.role("region", { name: "Border" }), HtmlLocator.label("Width")),
+				Locator.inside(
+					HtmlLocator.role("region", { name: "Border" }),
+					HtmlLocator.label("Border width"),
+				),
 				"2px",
 			)
 			yield* page
 				.expect(
 					Locator.inside(
 						HtmlLocator.role("region", { name: "Border" }),
-						HtmlLocator.label("Width"),
+						HtmlLocator.label("Border width"),
 					),
 				)
 				.toHaveValue("2")
@@ -1834,7 +1844,7 @@ describe("a design file's page", () => {
 
 	// The board's own refusal there is written for a bot ("wrap it in a div"). A person is told what
 	// to do, and nothing is sent to be refused.
-	it("says to draw a frame first when words are pasted with no frame to take them", async () => {
+	it("says to add a frame first when words are pasted with no frame to take them", async () => {
 		const { board, layer } = seeded()
 		const before = read(board).length
 		await Effect.gen(function* () {
@@ -1842,7 +1852,7 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text("Hello there")).toExist()
 			yield* page.mounted(Track, { _tag: "Pasted", html: "<p>Loose words</p>", near: null })
 			yield* TestHost.settle
-			yield* page.expect(Locator.text("Draw a frame first, then paste into it.")).toExist()
+			yield* page.expect(Locator.text("Add a frame first, then paste into it.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(read(board).length, before)
 	})
@@ -2524,7 +2534,7 @@ describe("a design file's page", () => {
 			// each add is a + at the end of its section's heading, named for those who cannot see it,
 			// not a row of its own words under an empty section
 			for (const [section, name] of [
-				["Tokens", "New color token"],
+				["Color tokens", "New color token"],
 				["Text styles", "New text style"],
 			] as const) {
 				yield* page
