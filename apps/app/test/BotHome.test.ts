@@ -398,10 +398,27 @@ describe("a chat started with files", () => {
 						id: CHAT,
 					}).pipe(asked),
 				)
-				// what the server says when the chat can't start is shown, as for any chat
+				// the chat can't start: the composer is told why and keeps the message, and the page
+				// still holds its files, so sending it again sends them again (they were let go of)
 				.fail(StartBotChat, new Refused({ tag: "Unavailable", message: "Not now." }))
-				.expect(Locator.text("Not now."))
-				.toExist()
+				.childEmit(Composer, composer, {
+					_tag: "Sent",
+					text: "Sum this up",
+					mode: null,
+					queued: false,
+					files: [
+						{ id: "f1", name: "report.pdf", type: "application/pdf", size: 4, preview: null },
+					],
+				})
+				.expectExact(
+					HoldForNewChat.make({ text: "Sum this up", files: [file] }).pipe(
+						Command.match({
+							onSuccess: (_: { readonly id: string; readonly text: string }) => "held",
+							onFailure: (_: string) => "failed",
+						}),
+					),
+				)
+				.fail(HoldForNewChat, "Couldn't reach the server.")
 		})
 	})
 })
@@ -493,9 +510,8 @@ describe("what the page is doing with its bot", () => {
 				.click(button("Remove"))
 				.expect(question)
 				.toBeAbsent()
+				// why it did not start is the composer's to say, beside the words it kept
 				.fail(StartBotChat, new Refused({ tag: "Unavailable", message: "The host is away." }))
-				.expect(Locator.text("The host is away."))
-				.toExist()
 				.click(button("Remove"))
 				.expect(question)
 				.toExist()

@@ -33,6 +33,7 @@ import { ToolCallGroup } from "../ui/uicontext/components/ToolCallGroup.ts"
 import type { ToolCall } from "../ui/uicontext/components/ToolCallGroup.ts"
 import { TurnFooter } from "../ui/uicontext/components/TurnFooter.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { NOT_SENT, Send, sendEnded, sendOutcome } from "./Send.ts"
 import { BotChatFiles, botFileHref, ChatFeed, SendToBot, sizeWord, WatchBrowser } from "./Chat.ts"
 
 // A chat with one of a person's bots: what they said, and what the bot said and did in Kira,
@@ -198,7 +199,7 @@ const ChatMessage = UiSchema.TaggedEnum({
 	LostFeed: { reason: Schema.String },
 	/** its feed, which had broken, is back */
 	MendedFeed: {},
-	SentMessage: { text: Schema.String, files: Schema.Array(Schema.String) },
+	SentMessage: { text: Schema.String, files: Schema.Array(Schema.String), request: Schema.String },
 	Attached: {
 		ids: Schema.Array(Schema.String),
 		added: Schema.Array(
@@ -207,6 +208,8 @@ const ChatMessage = UiSchema.TaggedEnum({
 	},
 	RequestedStop: {},
 	Sent: { error: Schema.NullOr(Schema.String) },
+	/** a message's send ended, by the composer's name for it: it went, or not, with why */
+	SentTo: { request: Schema.String, error: Schema.NullOr(Schema.String) },
 	ClickedRetry: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	ClickedWatch: {},
@@ -253,6 +256,8 @@ export const BotChatPage = Html.component({
 		preview: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
 		lost: Schema.NullOr(Schema.String),
 		error: Schema.NullOr(Schema.String),
+		/** the message being sent from the composer, which keeps it until this says it went */
+		send: Send,
 		latest: Schema.String,
 		/** the pictures picked in the composer, by its ids for them, until the message goes */
 		held: Schema.Array(
@@ -288,6 +293,7 @@ export const BotChatPage = Html.component({
 			preview: null,
 			lost: null,
 			error: null,
+			send: NOT_SENT,
 			latest: "",
 			held: [],
 			browser: HIDDEN,
@@ -334,18 +340,32 @@ export const BotChatPage = Html.component({
 				GotPreview: ({ id, text }) => $.evolve({ preview: { id, text } }),
 				LostFeed: ({ reason }) => $.evolve({ lost: reason }),
 				MendedFeed: () => $.evolve({ lost: null }),
-				SentMessage: ({ text, files }) => {
+				SentMessage: ({ text, files, request }) => {
 					const pictures = files.flatMap(
 						(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
 					)
+					// the files stay held, and the words in the box, until the send is answered
 					return text.trim() === "" && pictures.length === 0
-						? $.model
+						? $.evolve({ send: sendEnded(request, null) })
 						: $.evolve({
 								error: null,
+								send: { _tag: "Pending", request },
 								latest: (sends) => String(Number(sends || "0") + 1),
-								held: [],
-							}).run(SendToBot.make({ id: $.props.id, text, files: pictures }).pipe(sent))
+							}).run(
+								SendToBot.make({ id: $.props.id, text, files: pictures }).pipe(
+									Command.match({
+										onSuccess: () => ChatMessage.SentTo({ request, error: null }),
+										onFailure: (error: string) => ChatMessage.SentTo({ request, error }),
+									}),
+								),
+							)
 				},
+				// it went: its files are let go of. It did not: the composer keeps it, and says why
+				SentTo: ({ request, error }) =>
+					$.evolve({
+						send: sendEnded(request, error),
+						held: error === null ? [] : $.model.held,
+					}),
 				Attached: ({ ids, added }) =>
 					$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
 				RequestedStop: () =>
@@ -523,12 +543,16 @@ export const BotChatPage = Html.component({
 							hints: false,
 							// pictures picked, pasted or dropped anywhere on the page go with the next message
 							attachments: true,
+							// what was written stays until the send is answered: a send that failed can be sent again
+							outcome: sendOutcome(model.send),
 						},
 						onEmit: (event) =>
 							event._tag === "Sent"
 								? ChatMessage.SentMessage({
 										text: event.text,
 										files: (event.files ?? []).map((file) => file.id),
+										// the composer names every send
+										request: event.request ?? "",
 									})
 								: event._tag === "Attached"
 									? ChatMessage.Attached({
