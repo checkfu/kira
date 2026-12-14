@@ -36,7 +36,7 @@ export const runsAsChoices = (
 				}
 			: {
 					id: bot.id,
-					name: `${made.emoji} ${made.name}`,
+					name: made.name,
 					kind: "bot",
 					// one still being made, or that failed, has nothing on the host to run as
 					runs: runsAutomations(bot, made),

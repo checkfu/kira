@@ -38,6 +38,8 @@ import { FormField, Input, Textarea } from "../ui/uicontext/components/FormContr
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner } from "../ui/uicontext/components/tokens.stylex.ts"
+import { PersonaAvatar } from "../ui/uicontext/components/Persona.ts"
+import { BotFace, FACES, faceMark, faceWords } from "./Face.ts"
 import { AS_YOU_MEANS, part, HOST_UNREACHABLE_BOTS, ModelPicker } from "./parts.ts"
 import { Templates } from "./Templates.ts"
 
@@ -56,8 +58,8 @@ export const standingOf = (bot: HostedBot) =>
 					? "Updating…"
 					: "Ready"
 
-/** Marks to start from; any emoji will do. */
-const MARKS = ["🦊", "🐙", "🦉", "🐝", "🤖", "🌱", "⚡️", "🧭"]
+/** The faces to choose from, each as a bot's stored mark keeps it. */
+const MARKS = FACES.map(faceMark)
 
 const YoursMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
@@ -101,27 +103,29 @@ const styles = stylex.create({
 	},
 	fields: { display: "flex", flexDirection: "column", gap: 12 },
 	marks: { display: "flex", flexWrap: "wrap", gap: 6 },
-	// as the emoji picker's choices: the picked one filled with the selected color, and the focus
-	// ring kept for focus, not for which one is picked
+	// as a picker's choices: the picked one filled with the selected color, and the focus ring
+	// kept for focus, not for which one is picked
 	mark: {
+		display: "grid",
+		placeItems: "center",
+		padding: 0,
 		// a finger's target on touch
-		inlineSize: { default: 32, "@media (pointer: coarse)": 44 },
-		blockSize: { default: 32, "@media (pointer: coarse)": 44 },
+		inlineSize: 44,
+		blockSize: 44,
 		borderRadius: corner.control,
 		borderWidth: 0,
 		backgroundColor: { default: "transparent", ":hover": color.hover },
-		fontSize: 18,
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 	markPicked: { backgroundColor: color.selected },
-	avatar: { fontSize: 22, inlineSize: 32, textAlign: "center", flexShrink: 0 },
+	avatar: { flexShrink: 0 },
 })
 
 /** A bot not yet begun: what the dialog starts from, and what Cancel goes back to. */
 const BLANK = {
 	name: "",
-	mark: MARKS[0] ?? "🤖",
+	mark: MARKS[0] ?? "",
 	instructions: "",
 	model: "",
 	asked: IDLE,
@@ -291,19 +295,20 @@ export const Yours = Html.component({
 					// what it looks like in lists and chat: one of a few marks, named as a group
 					FormField(h, { id: "bot-mark", label: "Looks like", group: true }, (attrs) =>
 						h.div.attrs({ ...attrs, role: "radiogroup", ...sx(styles.marks) }).children(
-							MARKS.map((mark) =>
-								h.button
+							FACES.map((face) => {
+								const mark = faceMark(face)
+								return h.button
 									.key(mark)
 									.attrs({
 										type: "button",
 										role: "radio",
 										"aria-checked": mark === model.mark ? "true" : "false",
-										"aria-label": mark,
+										"aria-label": faceWords(face),
 										...sx(styles.mark, mark === model.mark && styles.markPicked),
 									})
 									.on("click", YoursMessage.PickedMark({ value: mark }))
-									.children(mark),
-							),
+									.children(PersonaAvatar(h, { persona: face, state: "done" }))
+							}),
 						),
 					),
 					FormField(
@@ -402,9 +407,7 @@ export const Yours = Html.component({
 											h.a
 												.attrs({ href: hostedBotHref(bot.id), ...sx(part.row, part.listRow) })
 												.children(
-													h.span
-														.attrs({ "aria-hidden": "true", ...sx(styles.avatar) })
-														.children(bot.emoji),
+													BotFace(h, { bot, style: styles.avatar }),
 													h.span.attrs(sx(part.listName)).children(bot.name),
 													h.span.attrs(sx(part.listNote)).children(noteOf(bot)),
 												),

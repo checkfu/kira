@@ -12,6 +12,7 @@ import { text } from "../text.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { BotFace } from "./Face.ts"
 import { part } from "./parts.ts"
 import { quiet } from "../QuietRow.ts"
 
@@ -29,7 +30,7 @@ const styles = stylex.create({
 	section: { marginBlockStart: 24 },
 	title: { margin: 0, marginBlockEnd: 8, fontSize: text.base, fontWeight: 600 },
 	// the same mark as a bot's row on Your bots
-	avatar: { fontSize: 22, inlineSize: 32, textAlign: "center", flexShrink: 0 },
+	avatar: { flexShrink: 0 },
 	copy: { flexShrink: 0 },
 })
 
@@ -112,9 +113,7 @@ export const Templates = Html.component({
 								.key(template.id)
 								.attrs(sx(part.row, part.listRow))
 								.children(
-									h.span
-										.attrs({ "aria-hidden": "true", ...sx(styles.avatar) })
-										.children(template.emoji),
+									BotFace(h, { bot: template, style: styles.avatar }),
 									h.span.attrs(sx(part.listName)).children(template.name),
 									h.span.attrs(sx(part.listNote)).children(noteOf(template)),
 									Button(h, { size: "sm", emphasis: "ghost", style: [quiet.control, styles.copy] })
