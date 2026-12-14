@@ -26,7 +26,15 @@ import { text } from "./text.stylex.ts"
 import { OpenedByKey } from "./doc/OpenedByKey.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
-import { sidebar, sidebarHeading, sidebarIcon } from "./Sidebar.ts"
+import {
+	archivedShelf,
+	Shelf,
+	SHUT,
+	sidebar,
+	sidebarHeading,
+	sidebarIcon,
+	toggledShelf,
+} from "./Sidebar.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -131,18 +139,6 @@ const styles = stylex.create({
 	},
 	chevron: { display: "flex", transitionProperty: "transform", transitionDuration: "120ms" },
 	folded: { transform: "rotate(-90deg)" },
-	// the archived list's name is the button that folds it: a group's name, pressable
-	shelf: {
-		gap: 4,
-		width: "100%",
-		borderWidth: 0,
-		borderRadius: 6,
-		backgroundColor: { default: "transparent", ":hover": color.hover },
-		fontFamily: "inherit",
-		textAlign: "start",
-		cursor: "pointer",
-		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
-	},
 })
 
 /** The chevron sits over the icon, which moves in with the doc's level. */
@@ -179,11 +175,6 @@ const DocsSidebarMessage = UiSchema.TaggedEnum({
 	ToggledFold: { id: Schema.String, fold: Schema.Boolean },
 	ToggledArchived: {},
 })
-
-/** The archived list at the foot: folded away, or open. */
-const Shelf = Schema.Union([Schema.TaggedStruct("Shut", {}), Schema.TaggedStruct("Open", {})])
-const SHUT: typeof Shelf.Type = { _tag: "Shut" }
-const OPEN: typeof Shelf.Type = { _tag: "Open" }
 
 /** A doc's row, by the doc's id: where the arrow keys put focus. */
 const Row = Html.ref("DocsSidebar.doc", "a")
@@ -297,8 +288,7 @@ export const DocsSidebar = Html.component({
 				$.evolve({
 					folded: ({ [id]: _, ...rest }) => (fold ? { ...rest, [id]: $.props.current } : rest),
 				}),
-			ToggledArchived: () =>
-				$.evolve({ archived: (shelf) => (shelf._tag === "Shut" ? OPEN : SHUT) }),
+			ToggledArchived: () => $.evolve({ archived: toggledShelf }),
 		}),
 	view: (h, model) => {
 		const props = h.props
@@ -365,7 +355,6 @@ export const DocsSidebar = Html.component({
 					)
 				: []),
 		]
-		const shelfOpen = model.archived._tag === "Open"
 		const link = (doc: DocListed, level: number, branch: boolean) =>
 			h.a
 				.attrs({
@@ -490,41 +479,17 @@ export const DocsSidebar = Html.component({
 							.on("click", DocsSidebarMessage.ClickedNewTable())
 							.children(sidebarIcon(h, "plus"), "New table"),
 					),
-			archived.length > 0 &&
-				h.section
-					.key("archived")
-					.attrs({ "aria-label": "Archived", ...sx(sidebar.group) })
-					.children(
-						h.h3.attrs(sx(sidebar.headingWords)).children(
-							h.button
-								.attrs({
-									type: "button",
-									"aria-expanded": shelfOpen ? "true" : "false",
-									...sx(sidebar.groupName, styles.shelf),
-								})
-								.on("click", DocsSidebarMessage.ToggledArchived())
-								.children(
-									"Archived",
-									h.span
-										.attrs(sx(styles.chevron, !shelfOpen && styles.folded))
-										.children(FrameIcon(h, "chevronDown", 14)),
-								),
-						),
-						shelfOpen &&
-							archived.map((shelved) =>
-								h.a
-									.key(shelved.id)
-									.attrs({
-										href: shelved.href,
-										"aria-current": props.current === shelved.id ? "page" : undefined,
-										...sx(sidebar.link, indent.l0, props.current === shelved.id && sidebar.current),
-									})
-									.children(
-										sidebarIcon(h, shelved.icon),
-										h.span.attrs(sx(styles.title)).children(shelved.title),
-									),
-							),
-					),
+			archivedShelf(h, {
+				shelf: model.archived,
+				onToggle: DocsSidebarMessage.ToggledArchived(),
+				rows: archived.map((shelved) => ({
+					id: shelved.id,
+					title: shelved.title,
+					href: shelved.href,
+					current: props.current === shelved.id,
+					mark: sidebarIcon(h, shelved.icon),
+				})),
+			}),
 		)
 	},
 })

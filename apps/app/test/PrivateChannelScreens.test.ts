@@ -1,5 +1,5 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { Router } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -70,6 +70,70 @@ const staged = <R>(
 	})
 
 const channels = HtmlLocator.role("navigation", { name: "Channels" })
+
+/** The address the reader is at, read as the app reads it. */
+const routeAt = (at: string) => Option.getOrUndefined(AppRoute.parse(at))
+
+/**
+ * Chat as the shell draws it for the address the router is at: its sidebar, which stays, beside
+ * the page, which is drawn again for each channel.
+ */
+const Shell = Html.component({
+	name: "ChatShell",
+	model: Schema.Struct({ at: Schema.String }),
+	message: Schema.Struct({ at: Schema.String }),
+}).make({
+	init: () => ({ at: "/" }),
+	update: ($, { at }) => $.evolve({ at }),
+	subscriptions: ({ model }) => {
+		const held = routeAt(model.at)
+		return held === undefined
+			? []
+			: [Router.subscription(AppRoute, held, (route) => ({ at: AppRoute.print(route) }))]
+	},
+	view: (h, model) => {
+		const route = routeAt(model.at)
+		return LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								h.div.children(
+									h.aside.attrs({ "aria-label": "Sidebar" }).children(
+										ChatSidebar(h, {
+											key: "chat-sidebar",
+											props: {
+												current: route?._tag === "Channel" ? route.params.id : null,
+												onThreads: false,
+											},
+										}),
+									),
+									route?._tag === "Channel"
+										? ChatPage(h, {
+												key: `chat:${route.params.id}`,
+												props: { id: route.params.id },
+											})
+										: route?._tag === "Chat"
+											? ChatPage(h, { key: "chat", props: { id: null } })
+											: null,
+								),
+						}),
+				}),
+		})
+	},
+})
+
+/** Goes where an address leads, as following a link does. */
+const follow = (href: string) =>
+	Effect.gen(function* () {
+		const router = yield* Router.Router
+		yield* router.navigate(href)
+		yield* TestHost.settle
+	})
 
 describe("a private channel in Chat's sidebar", () => {
 	it("is made from New channel with Private on: Bea is its first member, and a lock marks it", async () => {
@@ -188,6 +252,25 @@ describe("a private channel's page", () => {
 			assert.deepStrictEqual(board.channels.get(OURS)?.members, [SAM])
 			assert.isFalse(board.channels.mayRead(OURS, BEA))
 			assert.strictEqual((yield* Router.currentRoute(AppRoute))._tag, "Chat")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("after Leave, Chat's sidebar beside the page no longer lists it", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Shell, {})
+			yield* follow(`/chat/${OURS}`)
+			const listed = Locator.inside(
+				HtmlLocator.role("complementary", { name: "Sidebar" }),
+				Locator.inside(channels, HtmlLocator.role("link")),
+			)
+			yield* page.expect(listed).toHaveCount(2)
+			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Leave channel" }))
+			yield* TestHost.settle
+			assert.strictEqual((yield* Router.currentRoute(AppRoute))._tag, "Chat")
+			yield* page.expect(listed).toHaveCount(1)
+			yield* page.expect(Locator.text("hiring")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 

@@ -38,7 +38,16 @@ import {
 } from "./routes.ts"
 import { Input } from "./ui/uicontext/components/FormControls.ts"
 import { Switch } from "./ui/uicontext/components/Switch.ts"
-import { sidebar, sidebarHeading, sidebarIcon, sidebarLink } from "./Sidebar.ts"
+import {
+	archivedShelf,
+	Shelf,
+	SHUT,
+	sidebar,
+	sidebarHeading,
+	sidebarIcon,
+	sidebarLink,
+	toggledShelf,
+} from "./Sidebar.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
@@ -47,7 +56,9 @@ import { color, font, space, weight } from "./ui/uicontext/components/tokens.sty
 
 // Chat's sidebar: the channels by name, each with how much is new to the reader, a field to make
 // one; the reader's direct conversations, named by who else is in them, and a field to start one;
-// and the projects, whose own talk is their thread.
+// and the projects, whose own talk is their thread. At the foot, folded away until asked for and
+// there only while the reader has one, the archived channels: each opens its page, which offers
+// Restore. A direct conversation archived is not listed there.
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2, minHeight: 0, overflow: "auto" },
@@ -132,6 +143,14 @@ const styles = stylex.create({
 	},
 })
 
+/** A private channel's lock where another has its "#": only its people read it. */
+const channelMark = <M>(h: Html.H<M>, channel: Pick<ChannelListed, "private">) =>
+	channel.private
+		? h.span
+				.attrs({ "aria-label": "Private", role: "img", ...sx(styles.mark) })
+				.children(FrameIcon(h, "lock", 13))
+		: h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children("#")
+
 /** The most people the field that starts a direct conversation offers at once. */
 const PICKED_MOST = 8
 /** The most others a direct conversation has, as the board takes it. */
@@ -215,6 +234,8 @@ const ChatSidebarMessage = UiSchema.TaggedEnum({
 	/** start it with everyone chosen; with nobody chosen yet, with this person */
 	Opened: { first: Schema.NullOr(Schema.String) },
 	Started: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
+	/** the archived list's name, pressed: it opens, or folds away */
+	ToggledArchived: {},
 })
 
 /**
@@ -448,10 +469,13 @@ export const ChatSidebar = Html.component({
 		asked: Asked,
 		/** the words a message is looked for by; while there are any, what was found shows in place of the channels */
 		query: Schema.String,
+		/** the archived channels at the foot; a sidebar kept in the browser's history by an earlier build has them folded away */
+		archived: Shelf.pipe(Schema.withDecodingDefaultKey(Effect.succeed(SHUT))),
 	}),
 	message: ChatSidebarMessage,
 	queries: {
-		channels: { query: Channels, args: () => ({}) },
+		// the archived ones too: those the reader may read wait in the list at the foot
+		channels: { query: Channels, args: () => ({ archived: true }) },
 		projects: { query: Projects, args: () => ({}) },
 		talked: { query: ProjectThreads, args: () => ({}) },
 		// asked of the server as the person types, one read when the typing pauses
@@ -474,6 +498,7 @@ export const ChatSidebar = Html.component({
 			form: CLOSED,
 			asked: IDLE,
 			query: "",
+			archived: SHUT,
 		}),
 		update: ($, message) =>
 			ChatSidebarMessage.match(message, {
@@ -569,6 +594,7 @@ export const ChatSidebar = Html.component({
 								),
 							)
 				},
+				ToggledArchived: () => $.evolve({ archived: toggledShelf }),
 				// the conversation opens at once, a new one or the one there was
 				Started: ({ id, error }) =>
 					id === null
@@ -581,8 +607,13 @@ export const ChatSidebar = Html.component({
 			}),
 		view: (h, model) => {
 			const failed = failureOf(model.asked)
+			// every channel the reader may read, archived ones too: a found message's home is named
+			// from these, and only the live ones are listed above the foot
 			const every = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
-			const channels = every.filter((channel) => !channel.direct)
+			const live = every.filter((channel) => !channel.archived)
+			const channels = live.filter((channel) => !channel.direct)
+			// a direct conversation archived stays out of sight: it is its people's, not a channel
+			const archived = every.filter((channel) => channel.archived && !channel.direct)
 			const people = peopleOf(h.queries.people)
 			const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email ?? null
 			const named = (home: { id: string; title: string }) => homeLabel(home, every, me, people)
@@ -648,12 +679,7 @@ export const ChatSidebar = Html.component({
 								title: channel.muted ? "Muted: it tells you only of a mention" : undefined,
 							})
 							.children(
-								// a private channel's lock where another has its "#": only its people read it
-								channel.private
-									? h.span
-											.attrs({ "aria-label": "Private", role: "img", ...sx(styles.mark) })
-											.children(FrameIcon(h, "lock", 13))
-									: h.span.attrs({ "aria-hidden": "true", ...sx(styles.mark) }).children("#"),
+								channelMark(h, channel),
 								h.span.attrs(sx(styles.name)).children(channel.title),
 								// a muted channel shows no count: it waits until you look
 								!channel.muted &&
@@ -704,7 +730,7 @@ export const ChatSidebar = Html.component({
 					model.form._tag !== "Message" &&
 					h.p.attrs({ role: "alert", ...sx(styles.error) }).children(failed),
 				directGroup(h, {
-					directs: every.filter((channel) => channel.direct),
+					directs: live.filter((channel) => channel.direct),
 					me,
 					people,
 					current: h.props.current,
@@ -736,6 +762,17 @@ export const ChatSidebar = Html.component({
 								label: "More projects",
 							}).key("more"),
 					),
+				archivedShelf(h, {
+					shelf: model.archived,
+					onToggle: ChatSidebarMessage.ToggledArchived(),
+					rows: archived.map((channel) => ({
+						id: channel.id,
+						title: channel.title,
+						href: channelHref(channel.id),
+						current: h.props.current === channel.id,
+						mark: channelMark(h, channel),
+					})),
+				}),
 			)
 		},
 	})

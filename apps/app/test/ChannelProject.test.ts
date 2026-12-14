@@ -7,7 +7,15 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
-import { ChatPage, mirroredFrom, NOT_SAVED, typedOver, wasOf } from "../src/ChatPage.ts"
+import {
+	CHANNEL_ARCHIVED,
+	ChatPage,
+	DIRECT_ARCHIVED,
+	mirroredFrom,
+	NOT_SAVED,
+	typedOver,
+	wasOf,
+} from "../src/ChatPage.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { ProjectPage } from "../src/ProjectPage.ts"
@@ -380,13 +388,64 @@ describe("a channel's page", () => {
 			}
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive" }))
 			assert.isTrue(board.channels.get("c1")?.archived)
-			yield* page
-				.expect(Locator.text("This channel is archived. Restore it to post in it again."))
-				.toExist()
+			yield* page.expect(Locator.text(CHANNEL_ARCHIVED)).toExist()
 			yield* page.click(more)
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Restore" }))
 			assert.isFalse(board.channels.get("c1")?.archived)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+// SEEN: an archived channel's page said to restore it to post in it again, but Restore was out of
+// sight, inside More. The words that say it is archived carry Restore beside them, as an archived
+// table's or doc's do.
+describe("an archived channel's page", () => {
+	const banner = HtmlLocator.role("status")
+	const restore = Locator.inside(banner, HtmlLocator.role("button", { name: "Restore" }))
+
+	it("says it is archived with Restore beside the words, which brings it back", async () => {
+		const { board, layer } = world((made) => {
+			made.channels.create({ id: "c1", title: "general" }, person(BEA, 3), "c1")
+			made.channels.edit("c1", "archived", false, true, person(BEA, 4), "put-away")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChannel, {})
+			yield* page.expect(Locator.text(CHANNEL_ARCHIVED)).toExist()
+			yield* page.click(restore)
+			yield* TestHost.settle
+			assert.isFalse(board.channels.get("c1")?.archived)
+			yield* page.expect(Locator.text(CHANNEL_ARCHIVED)).toBeAbsent()
+			yield* page.expect(restore).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("an archived direct conversation's has Restore too", async () => {
+		const { board, layer } = world((made) => {
+			made.people.invite(ADA, person(BEA, 1))
+			made.people.join(ADA, "Ada", person(ADA, 1))
+			made.channels.start({ id: "c1", with: [ADA] }, person(BEA, 3), "d1")
+			made.channels.edit("c1", "archived", false, true, person(BEA, 4), "put-away")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChannel, {})
+			yield* page.expect(Locator.text(DIRECT_ARCHIVED)).toExist()
+			yield* page.click(restore)
+			yield* TestHost.settle
+			assert.isFalse(board.channels.get("c1")?.archived)
+			yield* page.expect(Locator.text(DIRECT_ARCHIVED)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("a live channel's page has no such words and no Restore", async () => {
+		const { layer } = world((made) => {
+			made.channels.create({ id: "c1", title: "general" }, person(BEA, 3), "c1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChannel, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Details" })).toExist()
+			yield* page.expect(Locator.text(CHANNEL_ARCHIVED)).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Restore" })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })
 
