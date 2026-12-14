@@ -106,6 +106,7 @@ import { Editor } from "../ui/uicontext/components/Editor.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
+import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
 
@@ -182,6 +183,8 @@ const OPS_A_CALL = 200
 
 /** What the bar's button for a doc inside this one says, in words or as its name. */
 const NEW_INSIDE = "New doc inside"
+/** Duplicate pressed while typed words are still on their way: the copy would miss them. */
+export const DUPLICATE_UNSAVED = "Wait until your text is saved, then duplicate it."
 
 const styles = stylex.create({
 	// a bar button's words, which a phone-wide frame leaves out (the frame's own narrow width)
@@ -275,6 +278,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	ClickedArchive: {},
 	ClickedRestore: {},
 	ClickedNewInside: {},
+	/** a new doc with this one's title and text, beside it */
+	ClickedDuplicate: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	/** typing in the title stopped: it is saved as it stands, with the reader still in it */
 	TitleDue: {},
@@ -297,7 +302,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	/** or the other's are drawn, and the reader's are shown to copy until dismissed */
 	TookTheirs: {},
 	DismissedMine: {},
-	CreatedInside: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
+	/** a doc made from this page, inside it or as its copy: it opens, or the page says why not */
+	Created: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	/** a picture or another file was pasted, dropped or chosen: its block is already in the text */
 	AddedFile: {
 		block: Schema.String,
@@ -1015,13 +1021,36 @@ export const DocBody = Html.component({
 						},
 					}).pipe(
 						Command.match({
-							onSuccess: (doc) => DocBodyMessage.CreatedInside({ id: doc.id, reason: null }),
+							onSuccess: (doc) => DocBodyMessage.Created({ id: doc.id, reason: null }),
 							onFailure: (failure) =>
-								DocBodyMessage.CreatedInside({ id: null, reason: failureText(failure) }),
+								DocBodyMessage.Created({ id: null, reason: failureText(failure) }),
 						}),
 					),
 				),
-			CreatedInside: ({ id, reason }) =>
+			// its text as the board has it, so only once what was typed is saved: comments, suggestions
+			// and history stay with this one. It sits where this one does: in its home, or at the top
+			// in its project.
+			ClickedDuplicate: () =>
+				$.model.sync._tag !== "Clean"
+					? $.evolve({ error: DUPLICATE_UNSAVED })
+					: $.evolve({ error: null }).run(
+							CreateDoc.make({
+								doc: {
+									// a title has room for 256 characters: a long one gives up its end
+									title: `${$.props.title.slice(0, 251).trimEnd()} copy`,
+									text: $.props.text,
+									home: $.props.home,
+									...($.props.home === null ? { project: $.props.projectId } : {}),
+								},
+							}).pipe(
+								Command.match({
+									onSuccess: (doc) => DocBodyMessage.Created({ id: doc.id, reason: null }),
+									onFailure: (failure) =>
+										DocBodyMessage.Created({ id: null, reason: failureText(failure) }),
+								}),
+							),
+						),
+			Created: ({ id, reason }) =>
 				id === null
 					? $.evolve({ error: reason })
 					: $.run(
@@ -1087,6 +1116,23 @@ export const DocBody = Html.component({
 			!props.archived && recordButton(h, "chat", "Comments", DocBodyMessage.ClickedComment()),
 			recordButton(h, "download", "Download as markdown", DocBodyMessage.ClickedDownload()),
 			!props.archived && recordButton(h, "archive", "Archive doc", DocBodyMessage.ClickedArchive()),
+			// what is not done every minute waits behind one quiet button, last in the bar
+			!props.archived &&
+				Menu(h, {
+					key: "more",
+					props: {
+						label: "More",
+						iconOnly: true,
+						emphasis: "ghost",
+						size: "sm",
+						align: "end",
+						entries: [{ _tag: "Item" as const, value: "duplicate", label: "Duplicate" }],
+					},
+					onEmit: only({
+						RequestedPick: ({ value }) =>
+							value === "duplicate" ? DocBodyMessage.ClickedDuplicate() : undefined,
+					}),
+				}),
 		])
 		const prefix = prefixShown(h.queries.me)
 		const people = peopleOf(h.queries.people)
