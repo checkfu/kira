@@ -27,11 +27,21 @@ const startOf = (day: string): number => {
 }
 
 /**
- * The issue or project a change is on, as a person finds it: a message's,
- * an update's or a link's is the record it sits on. Null once it's erased.
+ * The record a change is on, as a person finds it: a message's, an update's, a link's or an
+ * attachment's is the record it sits on, an automation run's its automation. Null once it's
+ * erased, or for a record with no place of its own.
  */
 export const Home = Schema.Struct({
-	type: Schema.Literals(["issue", "project", "channel", "doc", "row"]),
+	type: Schema.Literals([
+		"issue",
+		"project",
+		"channel",
+		"doc",
+		"row",
+		"table",
+		"automation",
+		"code_session",
+	]),
 	id: Schema.String,
 	/** the issue's number, as in KIR-12; null for a project or a channel */
 	number: Schema.NullOr(Schema.Int),
@@ -50,6 +60,8 @@ export const SessionLine = Schema.Struct({
 	home: Schema.NullOr(Home),
 	/** whether it still stands: not put back by anyone, and not itself an undo, so Undo can still take it */
 	standing: Schema.Boolean,
+	/** whether its record is erased: only then is a line with no home "erased since". A board from before it says not */
+	gone: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 })
 export type SessionLine = typeof SessionLine.Type
 
@@ -157,6 +169,18 @@ export const UndoGroup = Schema.Union([
 export type UndoGroup = typeof UndoGroup.Type
 
 /** Group undo: planned first, then run; both answer the same lines. Only a person may. */
+/** The records that are their own place: a change on one is under it. */
+const OWN_PLACE = new Set([
+	"issue",
+	"project",
+	"channel",
+	"doc",
+	"row",
+	"table",
+	"automation",
+	"code_session",
+])
+
 /**
  * Change lines with the issue or project each is on. Homes are read a set at a
  * time: one read for the messages, updates and links the lines name, and one
@@ -164,6 +188,7 @@ export type UndoGroup = typeof UndoGroup.Type
  */
 const linesWithHomes = (
 	sql: Sql,
+	records: Records,
 	lines: ReadonlyArray<Change>,
 	stands: (seq: number) => boolean,
 ): ReadonlyArray<SessionLine> => {
@@ -178,16 +203,18 @@ const linesWithHomes = (
 			Placed,
 			`SELECT 'message' AS kind, id, home_type AS type, home AS home FROM messages WHERE id IN (SELECT value FROM json_each(?1))
 			UNION ALL SELECT 'update', id, 'project', project FROM updates WHERE id IN (SELECT value FROM json_each(?2))
-			UNION ALL SELECT 'link', id, source_type, source FROM links WHERE id IN (SELECT value FROM json_each(?3))`,
+			UNION ALL SELECT 'link', id, source_type, source FROM links WHERE id IN (SELECT value FROM json_each(?3))
+			UNION ALL SELECT 'attachment', id, home_type, home FROM attachments WHERE id IN (SELECT value FROM json_each(?4))
+			UNION ALL SELECT 'automation_run', id, 'automation', automation FROM automation_runs WHERE id IN (SELECT value FROM json_each(?5))`,
 			idsOf(["message"]),
 			idsOf(["update"]),
 			idsOf(["link"]),
+			idsOf(["attachment"]),
+			idsOf(["automation_run"]),
 		).map((row) => [`${row.kind}:${row.id}`, { type: row.type, id: row.home }] as const),
 	)
 	const placeOf = (type: string, id: string) =>
-		type === "issue" || type === "project" || type === "channel" || type === "doc"
-			? { type, id }
-			: placed.get(`${type}:${id}`)
+		OWN_PLACE.has(type) ? { type, id } : placed.get(`${type}:${id}`)
 	const places = lines.flatMap((line) => {
 		const place = placeOf(line.type, line.record)
 		return place === undefined ? [] : [place]
@@ -204,22 +231,48 @@ const linesWithHomes = (
 			UNION ALL SELECT 'doc', id, NULL, title, kind FROM docs WHERE id IN (SELECT value FROM json_each(?4))
 			UNION ALL SELECT 'row', data_rows.id, NULL, data_tables.title, 'row' FROM data_rows
 				JOIN data_tables ON data_tables.id = data_rows.table_id
-				WHERE data_rows.id IN (SELECT value FROM json_each(?5))`,
+				WHERE data_rows.id IN (SELECT value FROM json_each(?5))
+			UNION ALL SELECT 'table', id, NULL, title, 'table' FROM data_tables WHERE id IN (SELECT value FROM json_each(?6))
+			UNION ALL SELECT 'automation', id, NULL, title, 'automation' FROM automations WHERE id IN (SELECT value FROM json_each(?7))
+			UNION ALL SELECT 'code_session', id, NULL, title, 'code_session' FROM code_sessions WHERE id IN (SELECT value FROM json_each(?8))`,
 			wanted("issue"),
 			wanted("project"),
 			wanted("channel"),
 			wanted("doc"),
 			wanted("row"),
+			wanted("table"),
+			wanted("automation"),
+			wanted("code_session"),
 		).map((home) => [`${home.type}:${home.id}`, home] as const),
 	)
-	return lines.map((line) => {
+	const homed = lines.map((line) => {
 		const place = placeOf(line.type, line.record)
 		return {
-			...line,
+			line,
 			home: place === undefined ? null : (homes.get(`${place.type}:${place.id}`) ?? null),
-			standing: stands(line.seq),
 		}
 	})
+	// a line with no home is erased since only when its own record is: read once a type
+	const homeless = [
+		...new Set(homed.flatMap(({ line, home }) => (home === null ? [line.type] : []))),
+	]
+	const present = new Map(
+		homeless.map((type) => [
+			type,
+			records.present(
+				type,
+				homed.flatMap(({ line, home }) =>
+					home === null && line.type === type ? [line.record] : [],
+				),
+			),
+		]),
+	)
+	return homed.map(({ line, home }) => ({
+		...line,
+		home,
+		standing: stands(line.seq),
+		gone: home === null && present.get(line.type)?.has(line.record) !== true,
+	}))
 }
 
 export const makeUndoGroups = (sql: Sql, records: Records) => {
@@ -249,7 +302,7 @@ export const makeUndoGroups = (sql: Sql, records: Records) => {
 		 */
 		changes: (group: UndoGroup, actor: Actor): ReadonlyArray<SessionLine> => {
 			personOnly("UndoGroup", actor)
-			return linesWithHomes(sql, standing(group, actor).toReversed(), () => true)
+			return linesWithHomes(sql, records, standing(group, actor).toReversed(), () => true)
 		},
 	}
 }
@@ -323,7 +376,7 @@ export const makeSessions = (sql: Sql, records: Records) => {
 			const start = startOf(day)
 			const lines = records.madeBy(bot, start, start + DAY)
 			const standing = new Set(records.standingBy(bot, start, start + DAY).map((line) => line.seq))
-			return linesWithHomes(sql, lines, (seq) => standing.has(seq))
+			return linesWithHomes(sql, records, lines, (seq) => standing.has(seq))
 		},
 
 		/**

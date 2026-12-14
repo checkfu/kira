@@ -141,6 +141,8 @@ export const RECORD_TYPE_SAYS: ReadonlySet<string> = new Set([
  */
 export const postedWith = ":file:"
 
+const Present = Schema.Struct({ id: Schema.String })
+
 export const makeRecords = (
 	sql: Sql,
 	types: ReadonlyArray<RecordType>,
@@ -734,6 +736,17 @@ export const makeRecords = (
 			)
 			record(key, type, id, field, before[field] ?? null, to, actor, null)
 		},
+
+		/** Which of these records of one type are still there, in one read: an erased one is not. */
+		present: (typeName: string, ids: ReadonlyArray<string>): ReadonlySet<string> =>
+			new Set(
+				rows(
+					sql,
+					Present,
+					`SELECT id FROM ${typeOf(typeName).table} WHERE id IN (SELECT value FROM json_each(?))`,
+					JSON.stringify(ids),
+				).map((row) => row.id),
+			),
 
 		/** One change, by its number. */
 		line: (seq: number): Change | undefined =>

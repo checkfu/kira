@@ -33,7 +33,7 @@ import {
 } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { projectFields } from "../ProjectPage.ts"
-import { AppRoute, changesSinceHref, issueHref, projectHref } from "../routes.ts"
+import { AppRoute, changesSinceHref, placeHref } from "../routes.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Badge } from "../ui/uicontext/components/Badge.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
@@ -117,6 +117,31 @@ export const otherSaid = (line: SessionLine): string => {
 		default:
 			return `edited ${what}`
 	}
+}
+
+/**
+ * A group's heading: its record's name, a link to the record's own page when it has one. With
+ * no record, it is erased since only when it really is; otherwise this page can't show where.
+ */
+const homeHeading = <M>(
+	h: Html.H<M>,
+	group: ReturnType<typeof groupsOf>[number],
+	prefix: string,
+) => {
+	const { home } = group
+	if (home === null) {
+		return h.span
+			.attrs(sx(part.home))
+			.children(group.lines.some((line) => line.gone) ? "Erased since" : "Can't be shown here")
+	}
+	const name =
+		home.type === "issue" && home.number !== null
+			? `${prefix}-${home.number} ${home.title}`
+			: home.title
+	const href = placeHref(prefix, home)
+	return href === undefined
+		? h.span.attrs(sx(part.home)).children(name)
+		: h.a.attrs({ href, ...sx(part.home) }).children(name)
 }
 
 /** Lines in groups, one per issue or project, in the order each was first touched. */
@@ -528,24 +553,7 @@ export const Changes = Html.component({
 									.key(String(index))
 									.attrs(sx(part.group))
 									.children(
-										group.home === null
-											? h.span.attrs(sx(part.home)).children("Erased since")
-											: h.a
-													.attrs({
-														href:
-															group.home.type === "issue" && group.home.number !== null
-																? issueHref(prefix, {
-																		number: group.home.number,
-																		title: group.home.title,
-																	})
-																: projectHref(group.home.id),
-														...sx(part.home),
-													})
-													.children(
-														group.home.type === "issue" && group.home.number !== null
-															? `${prefix}-${group.home.number} ${group.home.title}`
-															: group.home.title,
-													),
+										homeHeading(h, group, prefix),
 										h.ul.attrs(sx(part.list)).children(group.lines.map(lineView)),
 									),
 							),
