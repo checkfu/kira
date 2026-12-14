@@ -84,6 +84,31 @@ describe("C, from any page", () => {
 		assert.isUndefined(board.issues.byNumber(2))
 	})
 
+	// SEEN: Cmd+Enter in the title did nothing. The title's own key handler was given the key and
+	// answered only plain Enter, so the form's shortcut never heard it
+	it("Cmd+Enter and Ctrl+Enter file from the title too", async () => {
+		const { layer, board } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage(null), {})
+			const title = HtmlLocator.label("Issue title")
+			yield* page.press("c")
+			yield* page.type(title, "From the title")
+			yield* page.keydown(title, "Enter", { meta: true })
+			yield* TestHost.settle
+			assert.strictEqual(board.issues.byNumber(1)?.title, "From the title")
+			yield* page.press("c")
+			yield* page.type(title, "With control")
+			yield* page.keydown(title, "Enter", { ctrl: true })
+			yield* TestHost.settle
+			assert.strictEqual(board.issues.byNumber(2)?.title, "With control")
+			// an empty title files nothing, as the button would not
+			yield* page.press("c")
+			yield* page.keydown(title, "Enter", { meta: true })
+			yield* TestHost.settle
+			assert.isUndefined(board.issues.byNumber(3))
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("files it in the project that is open", async () => {
 		const { layer, board } = world((made) => {
 			made.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")

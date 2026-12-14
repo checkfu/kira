@@ -95,6 +95,24 @@ describe("the projects list, by keyboard", () => {
 		assert.deepStrictEqual(made(board), [["Launch", "Ship it in spring"]])
 	})
 
+	// SEEN in the new issue form, and the same here: Cmd+Enter in the name did nothing
+	it("Cmd+Enter makes a new project from its name too", async () => {
+		const { layer, board } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllProjects, {})
+			yield* page.click(
+				Locator.make("the first New project button", (root) =>
+					Locator.all(root, HtmlLocator.role("button", { name: "New project" })).slice(0, 1),
+				),
+			)
+			const name = HtmlLocator.label("Project name")
+			yield* page.type(name, "Launch")
+			yield* page.keydown(name, "Enter", { meta: true })
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(made(board), [["Launch", ""]])
+	})
+
 	it("opens the focused project on Enter", async () => {
 		const { layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
