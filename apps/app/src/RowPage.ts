@@ -7,26 +7,28 @@ import { Cells } from "@kira/board/DataTables"
 import type { CellValue, DataTable, TableField } from "@kira/board/DataTables"
 import type { Change } from "@kira/board/Values"
 import { ArchivedBanner } from "./ArchivedBanner.ts"
+import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "./Archiving.ts"
 import {
 	ArchiveRow,
+	failureText,
 	People,
 	peopleOf,
 	readFailed,
 	refusedAs,
 	RowOf,
-	settledAs,
 	undoChange,
 	undoToast,
 } from "./Kira.ts"
 import { NoSuchPage } from "./NoSuchPage.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { record } from "./RecordPage.ts"
+import { record, recordActions } from "./RecordPage.ts"
 import { docsHref, tableHref } from "./routes.ts"
 import type { StreamLine } from "./StreamLines.ts"
 import { text } from "./text.stylex.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
+import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
@@ -57,11 +59,16 @@ const readCells = Schema.decodeOption(Schema.fromJsonString(Cells))
 const RowPageMessage = UiSchema.TaggedEnum({
 	PressedLine: { line: Schema.String, action: Schema.String },
 	UndoSettled: { reason: Schema.NullOr(Schema.String) },
+	/** a pick in the header's More menu */
+	PickedMore: { value: Schema.String, table: Schema.String },
 	/** Restore, in the archived row's banner */
-	ClickedRestore: { table: Schema.String, id: Schema.String },
-	/** the restore was refused, with why: a toast says so */
-	RestoreSettled: { reason: Schema.NullOr(Schema.String) },
+	ClickedRestore: { table: Schema.String },
+	/** the board answered the archive or restore: refused, with why, and a toast says so */
+	Archived: { reason: Schema.NullOr(Schema.String) },
 })
+
+/** The header's More menu: what it offers, and the value each pick sends. */
+const MORE = { archive: { _tag: "Item" as const, value: "archive", label: "Archive row" } }
 
 /** A cell as words: a member by name, a link by what it names, nothing as nothing. */
 const words = (
@@ -152,16 +159,36 @@ export const RowPage = Html.component({
 	name: "RowPage",
 	reads: { locale: localeSource },
 	props: Schema.Struct({ id: Schema.String }),
-	model: Schema.Struct({}),
+	model: Schema.Struct({
+		/** the page's own archive or restore, while it is on its way */
+		archiving: ArchivingField,
+	}),
 	message: RowPageMessage,
+	// Back, forward and a reload start no call again: as read
+	restore: (model) => ({ ...model, archiving: AS_READ }),
 	queries: {
 		row: { query: RowOf, args: ({ props }) => ({ id: props.id }) },
 		people: { query: People, args: () => ({}) },
 	},
 }).make({
-	init: () => ({}),
-	update: ($, message) =>
-		RowPageMessage.match(message, {
+	init: () => ({ archiving: AS_READ }),
+	update: ($, message) => {
+		// shown at once, sent once: see Archiving.ts
+		const archive = (table: string, archived: boolean) => {
+			const to = archivingTo($.model.archiving, $.props.id, archived)
+			return to === null
+				? $.model
+				: $.evolve({ archiving: to }).run(
+						ArchiveRow.make({ table, id: $.props.id, archived }).pipe(
+							Command.match({
+								onSuccess: () => RowPageMessage.Archived({ reason: null }),
+								onFailure: (failure) => RowPageMessage.Archived({ reason: failureText(failure) }),
+							}),
+							Command.afterRefetch(READ_BACK),
+						),
+					)
+		}
+		return RowPageMessage.match(message, {
 			PressedLine: ({ line, action }) =>
 				action === "undo"
 					? $.run(
@@ -171,24 +198,24 @@ export const RowPage = Html.component({
 						)
 					: $.model,
 			UndoSettled: ({ reason }) => $.send(ToastProvider, showToast(undoToast(reason))),
-			ClickedRestore: ({ table, id }) =>
-				$.run(
-					ArchiveRow.make({ table, id, archived: false }).pipe(
-						settledAs((reason) => RowPageMessage.RestoreSettled({ reason })),
-					),
-				),
-			RestoreSettled: ({ reason }) =>
-				reason === null
-					? $.model
-					: $.send(
+			PickedMore: ({ value, table }) =>
+				value === MORE.archive.value ? archive(table, true) : $.model,
+			ClickedRestore: ({ table }) => archive(table, false),
+			Archived: ({ reason }) => {
+				const read = $.evolve({ archiving: AS_READ })
+				return reason === null
+					? read
+					: read.send(
 							ToastProvider,
-							showToast({ id: "row:restore", title: reason, variant: "danger" }),
-						),
-		}),
+							showToast({ id: `row:archive:${$.props.id}`, title: reason, variant: "danger" }),
+						)
+			},
+		})
+	},
 	head: ({ queries }) => [
 		Head.title(Option.getOrUndefined(AsyncResult.value(queries.row))?.table.title ?? "Row"),
 	],
-	view: (h) => {
+	view: (h, model) => {
 		const read = Option.getOrUndefined(AsyncResult.value(h.queries.row))
 		if (read === undefined && refusedAs(h.queries.row, "NotFound")) {
 			return NoSuchPage(h, { key: "no-such-row", props: { what: "row" } })
@@ -206,7 +233,11 @@ export const RowPage = Html.component({
 				),
 			)
 		}
-		const { row, table, history } = read
+		const { table, history } = read
+		const row = {
+			...read.row,
+			archived: archivedShown(model.archiving, read.row.id, read.row.archived),
+		}
 		const names = new Map(peopleOf(h.queries.people).map((person) => [person.email, person.name]))
 		const live = table.fields.filter((field) => !field.retired)
 		const titleField = live.find((field) => field.kind === "text")
@@ -222,6 +253,23 @@ export const RowPage = Html.component({
 					{ label: title },
 				],
 				heading: false,
+				actions: recordActions(h, "Row", [
+					!row.archived &&
+						Menu(h, {
+							key: "more",
+							props: {
+								label: "More",
+								iconOnly: true,
+								emphasis: "ghost",
+								size: "sm",
+								align: "end",
+								entries: [MORE.archive],
+							},
+							onEmit: only({
+								RequestedPick: ({ value }) => RowPageMessage.PickedMore({ value, table: table.id }),
+							}),
+						}),
+				]),
 			},
 			PageColumn(
 				h,
@@ -230,7 +278,10 @@ export const RowPage = Html.component({
 				row.archived &&
 					ArchivedBanner(h, {
 						what: "row",
-						restore: { pressed: RowPageMessage.ClickedRestore({ table: table.id, id: row.id }) },
+						restore: {
+							pressed: RowPageMessage.ClickedRestore({ table: table.id }),
+							busy: model.archiving._tag === "OnItsWay",
+						},
 					}),
 				h.dl.attrs({ "aria-label": "Cells", ...sx(styles.fields) }).children(
 					live
