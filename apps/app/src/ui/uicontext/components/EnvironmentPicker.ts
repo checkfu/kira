@@ -45,6 +45,8 @@ export const EnvironmentPicker = <M>(h: Html.H<M>, o: EnvironmentPickerOptions<M
 			title: t(h, "environmentPicker.environment"),
 			emphasis: "ghost",
 			size: o.size ?? "sm",
+			// one choice among them: taking it shuts the list
+			closeOnPick: true,
 			...(o.disabled === true ? { disabled: true } : {}),
 			entries: environmentEntries({ environments: o.environments, devices: o.devices, value: o.value, allowNone: o.allowNone, canCreate: o.onCreate !== undefined, showWhere: o.showWhere }, say),
 			// a long list is found by typing

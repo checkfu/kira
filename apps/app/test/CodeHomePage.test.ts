@@ -167,6 +167,10 @@ describe("Code's home", () => {
 			yield* page.expect(launch).toHaveText(/^\s*Launch\s*acme\/api\s*$/u)
 			// a few projects are picked from the list; it isn't searched
 			yield* page.expect(HtmlLocator.role("searchbox")).toBeAbsent()
+			// taking one shuts the list: the next keys are the brief's, not the list's
+			yield* page.click(launch)
+			yield* page.expect(HtmlLocator.role("menuitemradio")).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("button", { name: "Launch" })).toExist()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide([seeded("https://github.com/acme/api").layer, door]),
