@@ -1410,7 +1410,9 @@ const styles = stylex.create({
 		height: 10,
 		borderRadius: "50%",
 		cursor: "grab",
-		backgroundColor: color.panel,
+		// white in every theme: a handle sits on the design, which has no theme, and in the dark
+		// one the panel's colour made it a dark dot on a white frame
+		backgroundColor: "#ffffff",
 		borderWidth: 1,
 		borderStyle: "solid",
 		borderColor: color.accent,
@@ -1421,7 +1423,7 @@ const styles = stylex.create({
 		width: 10,
 		height: 10,
 		cursor: "nwse-resize",
-		backgroundColor: color.panel,
+		backgroundColor: "#ffffff",
 		borderWidth: 1,
 		borderStyle: "solid",
 		borderColor: color.accent,
