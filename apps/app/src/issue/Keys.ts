@@ -44,22 +44,34 @@ export type IssueKeyAct =
 	| { readonly _tag: "Triage"; readonly move: (typeof TRIAGE_MOVES)[number]["move"] }
 	| { readonly _tag: "Escape" }
 
-/** Every key an issue's page binds, with what the keys sheet says it does. */
+/**
+ * Every key an issue's page binds, with what the keys sheet says it does. `edits` is whether the
+ * key changes the issue (or opens what changes it): an archived issue's page binds none of those,
+ * only the keys that read or move.
+ */
 export const ISSUE_PAGE_KEYS: ReadonlyArray<{
 	readonly key: string
 	readonly does: string
 	readonly act: IssueKeyAct
+	readonly edits: boolean
 }> = [
 	...ISSUE_KEYS.map(({ key, field }) => ({
 		key,
 		does: `Change its ${FIELD_NAMES[field]}`,
 		act: { _tag: "Field", field } as const,
+		edits: true,
 	})),
 	// out of Triage, as its bar offers them; on an issue not in Triage they do nothing
 	...TRIAGE_MOVES.map(({ key, move, says }) => ({
 		key,
 		does: says,
 		act: { _tag: "Triage", move } as const,
+		edits: true,
 	})),
-	{ key: "Escape", does: "Back to where you opened it from", act: { _tag: "Escape" } },
+	{
+		key: "Escape",
+		does: "Back to where you opened it from",
+		act: { _tag: "Escape" },
+		edits: false,
+	},
 ]

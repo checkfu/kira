@@ -145,6 +145,17 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 })
 type IssuePageMessage = typeof IssuePageMessage.Type
 
+/** What changes an issue, or opens what changes it: none of it is taken while it is archived. */
+const ARCHIVED_REFUSES: ReadonlySet<IssuePageMessage["_tag"]> = new Set([
+	"Triaged",
+	"TypedTitle",
+	"ChangedTitle",
+	"OpenedPicker",
+	"PickedChoice",
+	"PickedDue",
+	"ClickedUnlink",
+])
+
 /** The page's own container: where focus goes when Escape lets go of a field or a control. */
 const PageRoot = Html.ref("IssuePage.root", "div")
 
@@ -313,10 +324,11 @@ export const IssuePage = Html.component({
 		// whether a picker is open
 		subscriptions: ($) => [
 			pageKeys(
-				ISSUE_PAGE_KEYS.flatMap(({ key, act }): ReadonlyArray<PageKey<IssuePageMessage>> =>
+				ISSUE_PAGE_KEYS.flatMap(({ key, act, edits }): ReadonlyArray<PageKey<IssuePageMessage>> =>
 					act._tag === "Escape"
 						? [{ key, message: IssuePageMessage.PressedEscape({ focus: "page" }) }]
-						: $.model.picker !== null
+						: $.model.picker !== null ||
+							  (edits && Option.getOrUndefined(issueOf($.queries.detail))?.archived === true)
 							? []
 							: [
 									{
@@ -407,6 +419,13 @@ export const IssuePage = Html.component({
 							}),
 						),
 					)
+			}
+			// an archived issue takes no change: nothing opens a picker, picks, moves it or unlinks it
+			if (
+				ARCHIVED_REFUSES.has(message._tag) &&
+				Option.getOrUndefined(issueOf($.queries.detail))?.archived === true
+			) {
+				return $.evolve({ picker: closedPicker })
 			}
 			return IssuePageMessage.match(message, {
 				Triaged: ({ move }) => {
