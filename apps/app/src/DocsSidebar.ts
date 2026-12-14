@@ -16,7 +16,9 @@ import {
 	UNTITLED,
 	UNTITLED_TABLE,
 } from "./Kira.ts"
+import { ago } from "./Dates.ts"
 import { failedRead } from "./NotLoaded.ts"
+import { nowOf, nowSource } from "./Now.ts"
 import { docsAbove } from "./doc/Above.ts"
 import { docBranch } from "./docBranch.stylex.ts"
 import { AppRoute, designHref, docHref, tableHref, whiteboardHref } from "./routes.ts"
@@ -26,7 +28,7 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sidebar, sidebarHeading } from "./Sidebar.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // Docs' sidebar: every doc at the top, with the docs inside each under it, and a way to
 // start one. Docs on an issue are listed on their issue. A doc with docs inside folds them away
@@ -82,6 +84,8 @@ const Listed = Schema.Literals(["doc", "design", "whiteboard"])
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 2, minHeight: 0, overflow: "auto" },
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	// when it last changed, dim at the row's end: what tells one "Untitled" from the next
+	when: { marginInlineStart: "auto", flexShrink: 0, fontSize: font.meta, color: color.faint },
 	error: { margin: 0, paddingInline: 8, fontSize: text.base, color: color.danger },
 	empty: { margin: 0, padding: 8, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 	// a doc with docs inside: its row, and the chevron over its icon
@@ -215,7 +219,8 @@ export const docsUnder = (docs: ReadonlyArray<DocListed>) => {
 
 export const DocsSidebar = Html.component({
 	name: "DocsSidebar",
-	reads: { locale: localeSource },
+	// its words in the reader's language, and the shell's shared time for "5m ago"
+	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({ kind: Listed, current: Schema.NullOr(Schema.String) }),
 	// the docs folded away here, each with the page open when it was folded: their docs inside
 	// don't show
@@ -310,7 +315,15 @@ export const DocsSidebar = Html.component({
 			),
 		]
 		// docs with no project first, then each project's; a doc on an issue shows on its issue
-		const tops = under.get(null) ?? []
+		// designs and whiteboards are flat lists: the one changed last is first. Docs keep the
+		// order of their tree
+		const tops =
+			props.kind === "doc"
+				? (under.get(null) ?? [])
+				: (under.get(null) ?? []).toSorted(
+						(a, b) => b.updatedAt - a.updatedAt || (a.id < b.id ? 1 : -1),
+					)
+		const now = nowOf(h)
 		const loose = tops.filter((doc) => doc.project === null).flatMap((doc) => tree(doc, 0))
 		const sections = liveProjectsOf(h.queries.projects)
 			.map((project) => ({
@@ -369,6 +382,7 @@ export const DocsSidebar = Html.component({
 						? h.span.attrs(sx(styles.icon)).children(FrameIcon(h, kind.icon))
 						: FrameIcon(h, kind.icon),
 					h.span.attrs(sx(styles.title)).children(doc.title),
+					h.span.attrs(sx(styles.when)).children(ago(doc.updatedAt, now)),
 				)
 		const row = ({ doc, level }: Shown) =>
 			inside(doc)

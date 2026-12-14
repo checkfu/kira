@@ -157,8 +157,11 @@ describe("Docs' sidebar", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(DocsSidebar, { kind: "design", current: null })
 			yield* TestHost.settle
-			yield* page.focus(link("Poster"))
+			// a flat list of files puts the one changed last first: Logo was made after Poster
+			yield* page.focus(link("Logo"))
 			yield* page.press("ArrowDown")
+			yield* page.expect(link("Poster")).toBeFocused()
+			yield* page.press("ArrowUp")
 			yield* page.expect(link("Logo")).toBeFocused()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
