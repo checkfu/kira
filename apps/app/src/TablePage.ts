@@ -271,7 +271,6 @@ const shown = (value: CellValue | undefined): Value =>
 			? `${value.type} ${value.id}`
 			: value
 
-/** What the grid sent, as a cell: words, a number, or nothing. */
 /**
  * What a write says the cell held, which the board checks before it takes the write. It is what
  * the person saw as they opened the cell (`seen`), not what the page holds as they save: the page
@@ -280,10 +279,15 @@ const shown = (value: CellValue | undefined): Value =>
  *
  * While the page still holds what was seen, the stored value itself is sent (`held`), as it is
  * kept. Only when the two differ is the seen value sent, and the board then refuses the write.
+ *
+ * The two are compared as the grid shows them: what was seen is the grid's value, and a stored
+ * value is not always that (a link is kept as its type and id, and shown as words). Compared any
+ * other way, a link cell nobody else touched would look changed, and every edit of it be refused.
  */
 export const wasOf = (held: CellValue, seen: unknown): CellValue =>
-	seen === undefined || cellOf(seen) === cellOf(held) ? held : cellOf(seen)
+	seen === undefined || cellOf(seen) === cellOf(shown(held)) ? held : cellOf(seen)
 
+/** What the grid sent, as a cell: words, a number, or nothing. */
 const cellOf = (value: unknown): CellValue => {
 	if (typeof value === "number" && Number.isFinite(value)) {
 		return value

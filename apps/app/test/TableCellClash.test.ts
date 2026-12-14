@@ -125,6 +125,47 @@ describe("a cell two people write", () => {
 	})
 })
 
+describe("a link cell", () => {
+	// A link is kept as its type and id and drawn as words, so what is seen of it is not what is
+	// stored (see `wasOf`). It cannot be edited in the grid today: were that to change, an edit
+	// nobody raced must be taken, and the plain case below holds the comparison that makes it so
+	it("opens no editor in the grid: a link is set elsewhere for now", async () => {
+		const { board, layer } = world((board) => {
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k-d1")
+			board.tables.create({ id: "t1", title: "Launch tasks" }, person(BEA, 2), "k-t1")
+			board.tables.addField(
+				"t1",
+				{ id: "f_name", name: "Name", kind: "text" },
+				person(BEA, 3),
+				"k-f1",
+			)
+			board.tables.addField(
+				"t1",
+				{ id: "f_about", name: "About", kind: "link" },
+				person(BEA, 4),
+				"k-f2",
+			)
+			board.tables.addRow(
+				{
+					id: "r1",
+					table: "t1",
+					cells: { f_name: "Write the post", f_about: { type: "doc", id: "doc_a" } },
+				},
+				person(BEA, 5),
+				"k-r1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("gridcell", { name: /doc doc_a/u }))
+			yield* page.press("Enter")
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("textbox", { name: /About/u })).toBeAbsent()
+			assert.deepStrictEqual(board.tables.row("r1")?.cells["f_about"], { type: "doc", id: "doc_a" })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("what a write says the cell held", () => {
 	it("is the stored value while the page holds what was seen, and what was seen once it does not", () => {
 		// nothing changed underneath: the stored value as kept (an empty cell is null, shown as "")
@@ -137,5 +178,14 @@ describe("what a write says the cell held", () => {
 		assert.strictEqual(wasOf("Sam's", "Acme"), "Acme")
 		assert.strictEqual(wasOf(8, 3), 3)
 		assert.strictEqual(wasOf("Sam's", ""), null)
+	})
+
+	it("gives back a held link that nobody else touched, though it is shown as words", () => {
+		// a link is kept as its type and id and shown as "type id": compared as stored against
+		// shown, it would look changed, and every edit of a link cell would be refused
+		const link = { type: "issue", id: "issue_1" } as const
+		assert.strictEqual(wasOf(link, "issue issue_1"), link)
+		// someone else pointed it elsewhere meanwhile: what was seen is said, and the board refuses
+		assert.strictEqual(wasOf({ type: "issue", id: "issue_2" }, "issue issue_1"), "issue issue_1")
 	})
 })
