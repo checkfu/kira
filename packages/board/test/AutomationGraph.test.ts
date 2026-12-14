@@ -181,7 +181,7 @@ describe("an automation as Checkfu's workflow", () => {
 			problems: [
 				{ step: "t", why: "A tool step needs a connected app, which Kira does not hold yet." },
 				{ step: "s", why: "It runs a9, which has not been turned on yet." },
-				{ step: "x", why: "Checkfu cannot run a transform step yet." },
+				{ step: "x", why: "The agent service cannot run a transform step yet." },
 			],
 		})
 	})

@@ -112,6 +112,8 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	ClickedRedo: {},
 	/** the board's scene, read again */
 	Told: {},
+	/** the board refused a step of this person's: the canvas shows the board's scene */
+	Refused: {},
 	/** a shape was asked for from outside: it is picked */
 	Shown: { id: Schema.String },
 })

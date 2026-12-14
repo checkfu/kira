@@ -1044,7 +1044,7 @@ describe("running on Checkfu", () => {
 		// the page says why it is off: what it told its person
 		assert.match(
 			made.automations.offWhy("a1") ?? "",
-			/^It turned itself off\. Checkfu cannot run it: x: /u,
+			/^It turned itself off\. The agent service cannot run it: x: /u,
 		)
 		// once a person turns it on and off again, it is theirs to say
 		made.automations.turnOn("a1", 1, saved.digest, {}, ada(30), "on2")
@@ -1165,7 +1165,10 @@ describe("pausing every automation", () => {
 		assert.strictEqual(made.automations.work().paused, true)
 		assert.deepStrictEqual(made.automations.work().start, [])
 		refused("NotAllowedHere", () => manual(made, "k2", 22))
-		assert.strictEqual(made.automations.delivered("a1", "body:1", "{}", 23).outcome, "off")
+		assert.strictEqual(
+			made.automations.delivered("a1", { _tag: "Carried", digest: "1" }, "{}", 23).outcome,
+			"off",
+		)
 		assert.deepStrictEqual(
 			made.automations.runs("a1").map((run) => run.state),
 			["queued"],

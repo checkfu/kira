@@ -85,6 +85,39 @@ describe("an automation's webhook", () => {
 		}),
 	)
 
+	// With no key of its own, a delivery is known by what it carried. That holds for a sender's
+	// retry, minutes at most; the same words much later are a new thing that happened.
+	it.effect(
+		"takes the same body again as news after ten minutes, and keeps the first in the list",
+		() =>
+			Effect.gen(function* () {
+				const { board, send } = yield* setUp()
+				const body = JSON.stringify({ title: "Build failed" })
+				assert.strictEqual((yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, body)).status, 202)
+				// a retry nine minutes on is the same delivery still
+				yield* TestClock.adjust("9 minutes")
+				assert.strictEqual((yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, body)).status, 202)
+				assert.strictEqual(board.automations.runs("a1").length, 1)
+				// eleven minutes after the first, it is news: a second run
+				yield* TestClock.adjust("2 minutes")
+				assert.strictEqual((yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, body)).status, 202)
+				assert.strictEqual(board.automations.runs("a1").length, 2)
+				// and the first delivery is still listed, beside the second
+				assert.deepStrictEqual(
+					board.automations.triggers("a1").map((kept) => [kept.outcome, kept.run]),
+					[
+						["admitted", "a1.2"],
+						["admitted", "a1.1"],
+					],
+				)
+				// a sender's own key is the same delivery however long after, whatever it carries
+				yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, body, { "idempotency-key": "x1" })
+				yield* TestClock.adjust("1 hour")
+				yield* send(`${AUTOMATION_HOOK_PATH}a1/${OLD}`, "{}", { "idempotency-key": "x1" })
+				assert.strictEqual(board.automations.runs("a1").length, 3)
+			}),
+	)
+
 	it.effect("answers the same for a wrong secret, an unknown automation, and one turned off", () =>
 		Effect.gen(function* () {
 			const { board, send } = yield* setUp()

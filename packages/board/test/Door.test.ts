@@ -2483,7 +2483,7 @@ describe("the door", () => {
 			assert.strictEqual(sessionsOn(board).length, 0)
 			const card = board.approvals.get(id)
 			for (const line of [
-				"Runs on: Kira's host",
+				"Runs on: the agent service",
 				"Model: sonnet",
 				SENT_TO_HOST,
 				"Project: Launch",
@@ -2493,7 +2493,7 @@ describe("the door", () => {
 			}
 			// no repository on the project: nothing is said of pushing
 			assert.notInclude(card?.shown ?? "", "push")
-			assert.include(card?.why ?? "", "on Kira's host")
+			assert.include(card?.why ?? "", "on the agent service")
 			// the yes is its person's alone, as for a machine
 			assert.strictEqual(
 				tagOf(() => answer(id, true, call.actor)),
@@ -2521,7 +2521,7 @@ describe("the door", () => {
 			)
 			assert.include(
 				board.approvals.get(id)?.shown ?? "",
-				"It works on a copy of acme/api, on a branch of its own, and can push that branch if the host holds a credential for the repository.",
+				"It works on a copy of acme/api, on a branch of its own, and can push that branch if the agent service holds a credential for the repository.",
 			)
 			// with vaults, how many and what a token among them allows
 			board.projects.edit("p", "vaults", null, "vault_gh vault_npm", person(ADA, 4), "v")
@@ -2537,7 +2537,7 @@ describe("the door", () => {
 			)
 			assert.include(
 				board.approvals.get(again)?.shown ?? "",
-				"It gets the secrets saved in 2 vaults on the host, and with a GitHub token among them it can open a pull request on acme/api.",
+				"It gets the secrets saved in 2 vaults on the agent service, and with a GitHub token among them it can open a pull request on acme/api.",
 			)
 		})
 

@@ -1,6 +1,7 @@
 import type { DocListed } from "@kira/board/Docs"
-import { Command, Router, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Command, Component, Router, UiSchema } from "effect/ui"
+import { Html, HtmlCommand } from "effect/ui/html"
+import { ListNavigation } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -30,6 +31,11 @@ import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 // start one. Docs on an issue are listed on their issue. A doc with docs inside folds them away
 // from a chevron in its icon's place, there while the row is pointed at, or always on a touch
 // screen. Opening a doc inside a fold made from another page opens the fold, to show where it is.
+//
+// With focus on a doc, Down and Up go to the doc drawn below and above it, through folds that are
+// open and on under each project's name, and Home and End to the first and the last. The first and
+// the last doc leave the key they have no use for to the page, and so does any arrow held with
+// another key.
 //
 // Design files are docs of another kind and have the same sidebar: listed flat under their
 // project, since nothing sits inside one.
@@ -144,8 +150,13 @@ const DocsSidebarMessage = UiSchema.TaggedEnum({
 	/** Enter on a doc in the list: it opens with the caret in its title */
 	EnteredDoc: { id: Schema.String },
 	MarkedDoc: { id: Schema.String },
+	/** an arrow key, Home or End on a doc: focus goes to the doc it leads to */
+	MovedTo: { id: Schema.String },
 	ToggledFold: { id: Schema.String, fold: Schema.Boolean },
 })
+
+/** A doc's row, by the doc's id: where the arrow keys put focus. */
+const Row = Html.ref("DocsSidebar.doc", "a")
 
 /** Marks the doc as opened by key. Going to it comes after, so its page finds the mark. */
 const MarkOpened = Command.make(
@@ -158,6 +169,12 @@ const MarkOpened = Command.make(
 			return DocsSidebarMessage.MarkedDoc({ id })
 		}),
 )
+
+/** A doc as the list draws it: `level` is how many docs it is inside. */
+interface Shown {
+	readonly doc: DocListed
+	readonly level: number
+}
 
 /** The docs under each place, oldest first: the order the board lists them in. */
 export const docsUnder = (docs: ReadonlyArray<DocListed>) => {
@@ -233,6 +250,7 @@ export const DocsSidebar = Html.component({
 								Command.as(DocsSidebarMessage.Navigated()),
 							),
 						),
+			MovedTo: ({ id }) => $.run(HtmlCommand.focus(Row.at(id), () => Component.noop)),
 			Navigated: () => $.model,
 			ToggledFold: ({ id, fold }) =>
 				$.evolve({
@@ -253,9 +271,26 @@ export const DocsSidebar = Html.component({
 		const shut = (doc: DocListed) =>
 			doc.id in model.folded && (!path.has(doc.id) || model.folded[doc.id] === props.current)
 		const inside = (doc: DocListed) => (under.get(`doc:${doc.id}`) ?? []).length > 0
-		const rows = (home: string | null, level: number): ReadonlyArray<ReturnType<typeof row>> =>
-			(under.get(home) ?? []).flatMap((doc) => [row(doc, level), ...below(doc, level + 1)])
-		const below = (doc: DocListed, level: number) => (shut(doc) ? [] : rows(`doc:${doc.id}`, level))
+		// a doc and the docs shown inside it, each with how far in it sits
+		const tree = (doc: DocListed, level: number): ReadonlyArray<Shown> => [
+			{ doc, level },
+			...(shut(doc) ? [] : (under.get(`doc:${doc.id}`) ?? [])).flatMap((inner) =>
+				tree(inner, level + 1),
+			),
+		]
+		// docs with no project first, then each project's; a doc on an issue shows on its issue
+		const tops = under.get(null) ?? []
+		const loose = tops.filter((doc) => doc.project === null).flatMap((doc) => tree(doc, 0))
+		const sections = liveProjectsOf(h.queries.projects)
+			.map((project) => ({
+				project,
+				docs: tops.filter((doc) => doc.project === project.id).flatMap((doc) => tree(doc, 0)),
+			}))
+			.filter((section) => section.docs.length > 0)
+		// the docs as they are drawn, top to bottom: what the arrow keys move through
+		const order = [...loose, ...sections.flatMap((section) => section.docs)].map(
+			({ doc }) => doc.id,
+		)
 		const link = (doc: DocListed, level: number, branch: boolean) =>
 			h.a
 				.attrs({
@@ -267,14 +302,30 @@ export const DocsSidebar = Html.component({
 						props.current === doc.id && sidebar.current,
 					),
 				})
+				.ref(Row.at(doc.id))
 				// Enter on a doc opens it for writing: the caret goes to its title. With a modifier the
-				// browser's own opening (a new tab) is left alone, and a click keeps focus where it is
+				// browser's own opening (a new tab) is left alone, and a click keeps focus where it is.
+				// An arrow key, Home or End goes to another doc, when there is one that way
 				.on(
 					"keydown",
-					({ key, shift, meta, ctrl, alt }) =>
-						props.kind === "doc" && key === "Enter" && !shift && !meta && !ctrl && !alt
-							? DocsSidebarMessage.EnteredDoc({ id: doc.id })
-							: undefined,
+					(press) => {
+						const { key, shift, meta, ctrl, alt } = press
+						if (props.kind === "doc" && key === "Enter" && !shift && !meta && !ctrl && !alt) {
+							return DocsSidebarMessage.EnteredDoc({ id: doc.id })
+						}
+						if (!ListNavigation.isKey(press)) {
+							return undefined
+						}
+						const to = ListNavigation.target(key, {
+							at: order.indexOf(doc.id),
+							last: order.length - 1,
+							loop: "none",
+						})
+						const id = to === undefined ? undefined : order[to]
+						return id === undefined || id === doc.id
+							? undefined
+							: DocsSidebarMessage.MovedTo({ id })
+					},
 					{ preventDefault: true },
 				)
 				.children(
@@ -283,7 +334,7 @@ export const DocsSidebar = Html.component({
 						: FrameIcon(h, kind.icon),
 					h.span.attrs(sx(styles.title)).children(doc.title),
 				)
-		const row = (doc: DocListed, level: number) =>
+		const row = ({ doc, level }: Shown) =>
 			inside(doc)
 				? h.div
 						.key(doc.id)
@@ -305,16 +356,6 @@ export const DocsSidebar = Html.component({
 								),
 						)
 				: link(doc, level, false).key(doc.id)
-		// docs with no project first, then each project's; a doc on an issue shows on its issue
-		const tops = under.get(null) ?? []
-		const tree = (doc: DocListed) => [row(doc, 0), ...below(doc, 1)]
-		const loose = tops.filter((doc) => doc.project === null).flatMap(tree)
-		const sections = liveProjectsOf(h.queries.projects)
-			.map((project) => ({
-				project,
-				docs: tops.filter((doc) => doc.project === project.id).flatMap(tree),
-			}))
-			.filter((section) => section.docs.length > 0)
 		return h.nav.attrs({ "aria-label": kind.heading, ...sx(styles.root) }).children(
 			sidebarHeading(h, kind.heading),
 			h.button
@@ -325,12 +366,12 @@ export const DocsSidebar = Html.component({
 				h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
 			tops.length === 0 && AsyncResult.isSuccess(h.queries.docs)
 				? h.p.attrs(sx(styles.empty)).children(kind.none)
-				: loose,
+				: loose.map(row),
 			sections.map(({ project, docs: inside }) =>
 				h.section
 					.key(project.id)
 					.attrs({ "aria-label": project.title, ...sx(sidebar.group) })
-					.children(h.h3.attrs(sx(sidebar.groupName)).children(project.title), inside),
+					.children(h.h3.attrs(sx(sidebar.groupName)).children(project.title), inside.map(row)),
 			),
 			// tables sit beside docs: at the top of the workspace, each a page of rows
 			props.kind === "doc" &&

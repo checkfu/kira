@@ -519,6 +519,15 @@ export const WAITING_MOST = 20
 export const CHAIN_MOST = 3
 /** How long a trigger's key is kept, so a repeat delivery is dropped: thirty days. */
 export const TRIGGER_KEPT = 30 * 24 * 60 * 60 * 1000
+/** How long the same body again is the same delivery, a sender's retry. After it, the same body is news. */
+export const BODY_SAME_WITHIN = 10 * 60 * 1000
+
+/** A webhook delivery as the hook knows it: by the sender's own key, or by the digest of what it carried. */
+export const Delivery = Schema.Union([
+	Schema.TaggedStruct("Named", { key: Schema.String }),
+	Schema.TaggedStruct("Carried", { digest: Schema.String }),
+])
+export type Delivery = typeof Delivery.Type
 
 /** What started a run. */
 export const Cause = Schema.Union([
@@ -591,6 +600,11 @@ export interface Trigger_ {
 	readonly only?: string
 	/** A person's command that made it, as a retry is: its first line is theirs, under their key. */
 	readonly by?: { readonly actor: Actor; readonly key: string }
+	/**
+	 * A key that is the same delivery only this long: an older trigger under it keeps its row,
+	 * under a key of its own.
+	 */
+	readonly sameWithin?: number
 }
 
 /**
@@ -1305,7 +1319,8 @@ export const makeAutomations = (
 	/**
 	 * Decides whether a trigger starts a run. While the automation is off nothing is recorded,
 	 * so no one outside can fill its history. A key seen before is a repeat and starts nothing;
-	 * keys are kept thirty days, and older ones go each time one is admitted. A schedule slot
+	 * keys are kept thirty days, and older ones go each time one is admitted; a key that says it
+	 * holds only a while (`sameWithin`) is a repeat only that long. A schedule slot
 	 * not later than the last one taken is dropped, and one that comes while a run is in flight
 	 * is skipped. A chain past three, or one with its own automation before it, is dropped; so
 	 * is a trigger when twenty wait. Otherwise a run is queued, for whoever turned the live
@@ -1332,6 +1347,16 @@ export const makeAutomations = (
 				id,
 				at - TRIGGER_KEPT,
 			)
+			// a key that holds only a while: a trigger under it from before then is kept, renamed
+			// by when it came, so the key is free for this one
+			if (trigger.sameWithin !== undefined) {
+				sql.run(
+					"UPDATE automation_triggers SET key = key || ':' || at WHERE automation = ? AND key = ? AND at < ?",
+					id,
+					trigger.key,
+					at - trigger.sameWithin,
+				)
+			}
 			if (
 				any(
 					sql,
@@ -2668,12 +2693,25 @@ export const makeAutomations = (
 
 		/**
 		 * A delivery to its address, already checked: a trigger keyed by the delivery, marked
-		 * outside, carrying what was delivered. While it is off, nothing is recorded.
+		 * outside, carrying what was delivered. One the sender named is the same delivery for as
+		 * long as triggers are kept; one known only by what it carried, for BODY_SAME_WITHIN, since
+		 * the same words much later are a new thing that happened. While it is off, nothing is
+		 * recorded.
 		 */
-		delivered: (id: string, delivery: string, input: string, at: number): Admitted =>
+		delivered: (id: string, delivery: Delivery, input: string, at: number): Admitted =>
 			admit(
 				id,
-				{ key: `webhook:${delivery}`, cause: { kind: "webhook" }, outside: true, input },
+				{
+					// the keys kept before deliveries had a type: a trigger from then still matches
+					key:
+						delivery._tag === "Named"
+							? `webhook:key:${delivery.key}`
+							: `webhook:body:${delivery.digest}`,
+					cause: { kind: "webhook" },
+					outside: true,
+					input,
+					...(delivery._tag === "Carried" ? { sameWithin: BODY_SAME_WITHIN } : {}),
+				},
 				at,
 			),
 
@@ -2933,17 +2971,21 @@ export const makeAutomations = (
 					automationsActor(at),
 					`unsendable:${id}:${at}`,
 				)
-				const why = `Checkfu cannot run it: ${problems.map((problem) => `${problem.step}: ${problem.why}`).join(" ")}`
+				const why = `The agent service cannot run it: ${problems.map((problem) => `${problem.step}: ${problem.why}`).join(" ")}`
 				stopQueued(id, why, at)
 				told(id, "automation_off", `It turned itself off. ${why}`, `off:${id}:${at}`, at)
 			}),
 
-		/** Checkfu took the run: it is the one in flight now. */
-		started: (run: string, checkfuRun: string, at: number) =>
+		/**
+		 * Checkfu took the run: it is the one in flight now. False when the run is no longer
+		 * waiting to start (a person stopped it while it was being started): the host's run is
+		 * then the caller's to stop.
+		 */
+		started: (run: string, checkfuRun: string, at: number): boolean =>
 			sql.atomically(() => {
 				const known = runOf(run)
 				if (known === undefined || lifeOf(run)?._tag !== "Queued") {
-					return
+					return false
 				}
 				sql.run("UPDATE automation_runs SET started_at = ? WHERE id = ?", at, run)
 				sql.run(
@@ -2954,6 +2996,7 @@ export const makeAutomations = (
 				const actor = automationsActor(at)
 				records.set("automation_run", run, "checkfu_run", checkfuRun, actor, `start:${run}:checkfu`)
 				records.set("automation_run", run, "state", "running", actor, `start:${run}`)
+				return true
 			}),
 
 		/**

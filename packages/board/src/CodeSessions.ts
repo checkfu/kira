@@ -60,11 +60,11 @@ export const HARNESS_LABELS: Readonly<Record<CodeHarness, string>> = {
  * missing and what to set, since on a new board whoever reads it is whoever runs it.
  */
 export const NO_HOST =
-	"This workspace has no agents' host. Whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again; the README says how."
+	"This workspace has no agent service. Whoever runs it sets CHECKFU_URL and CHECKFU_API_KEY and deploys again; the README says how."
 
 /** What leaves Kira for the host when a hosted session starts: said wherever one is started or agreed to. */
 export const SENT_TO_HOST =
-	"What is asked is sent to the agents' host, and with a project its description and the titles of up to 200 of its issues."
+	"What is asked is sent to the agent service, and with a project its description and the titles of up to 200 of its issues."
 
 /**
  * What a session with a repository may do there, said wherever one is started
@@ -73,7 +73,7 @@ export const SENT_TO_HOST =
  */
 export const pushesTo = (repo: string): string => {
 	const name = repo.slice("https://github.com/".length)
-	return `It works on a copy of ${name}, on a branch of its own, and can push that branch if the host holds a credential for the repository.`
+	return `It works on a copy of ${name}, on a branch of its own, and can push that branch if the agent service holds a credential for the repository.`
 }
 
 /**
@@ -82,7 +82,7 @@ export const pushesTo = (repo: string): string => {
  * with a repository a token among them lets the session open a pull request.
  */
 export const secretsFrom = (vaults: number, repo: string | null): string =>
-	`It gets the secrets saved in ${vaults === 1 ? "1 vault" : `${vaults} vaults`} on the host${
+	`It gets the secrets saved in ${vaults === 1 ? "1 vault" : `${vaults} vaults`} on the agent service${
 		repo === null
 			? ""
 			: `, and with a GitHub token among them it can open a pull request on ${repo.slice("https://github.com/".length)}`
@@ -145,19 +145,19 @@ export const startFailedWords = (
 		"The Kira connector's output on that machine says more. Fix it there, then start a new session."
 	switch (why) {
 		case "refused": {
-			return "The agent host wouldn't start this run. The model may not be available to your keys."
+			return "The agent service wouldn't start this run. The model may not be available to your keys."
 		}
 		case "settings": {
-			return "The project's environment or secrets aren't on the agent host any more. Check the project's settings, then try again."
+			return "The project's environment or secrets aren't on the agent service any more. Check the project's settings, then try again."
 		}
 		case "unreachable": {
-			return "The agents' host could not be reached. Try again in a moment."
+			return "The agent service could not be reached. Try again in a moment."
 		}
 		case "unknown": {
 			return "The run didn't start. Try again, or start a new session."
 		}
 		case "asks": {
-			return "The agents' host can't stop to ask before commands or file changes. Start a new session that doesn't ask, or have the host updated."
+			return "The agent service can't stop to ask before commands or file changes. Start a new session that doesn't ask, or have the agent service updated."
 		}
 		case "tool_missing": {
 			return `${on.tool} is not installed on ${on.machine}, or the connector there cannot find it. ${there}`

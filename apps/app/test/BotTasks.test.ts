@@ -35,6 +35,26 @@ const run = HtmlLocator.role("button", { name: "Run now: What is due?" })
 const history = HtmlLocator.role("button", { name: "History" })
 
 describe("a bot's tasks on its page", () => {
+	// SEEN: "Nothing yet" stood for seconds beside a bot that had some, while they were being read
+	it("says it has none only once that has been read", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Tasks, { bot: MAX, name: "Max" }), (s) => {
+					s.expectMount(DialogFrame({}))
+						.expect(Locator.text("Reading…"))
+						.toExist()
+						.expect(Locator.text("Nothing yet.", { exact: false }))
+						.toBeAbsent()
+						.loaded("tasks", [])
+						.expect(Locator.text("Nothing yet.", { exact: false }))
+						.toExist()
+						.expect(Locator.text("Reading…"))
+						.toBeAbsent()
+				}),
+			),
+		)
+	})
+
 	it("runs one now when asked, and offers its history only once it has run", () => {
 		Effect.runSync(
 			Effect.scoped(
@@ -45,10 +65,18 @@ describe("a bot's tasks on its page", () => {
 						.toBeAbsent()
 						.click(run)
 						.expectExact(RunBotTask.make({ id: TASK }).pipe(asked))
-						// what the server says when it can't is shown
+						// SEEN: the button said nothing for half a minute while the chat was started. It
+						// says so until the answer, and is not pressed twice
+						.expect(run)
+						.toHaveText("Starting…")
+						.expect(run)
+						.toBeDisabled()
+						// what the server says when it can't is shown, and it can be asked again
 						.fail(RunBotTask, new Refused({ tag: "BadInput", message: "Max is paused." }))
 						.expect(Locator.text("Max is paused."))
 						.toExist()
+						.expect(run)
+						.toHaveText("Run now")
 				}),
 			),
 		)

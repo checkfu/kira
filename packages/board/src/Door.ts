@@ -264,7 +264,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					day,
 					why:
 						machine === undefined
-							? `${name} asks to start a coding session for ${whose} on Kira's host, on the workspace's model keys. Only ${whose} can answer.`
+							? `${name} asks to start a coding session for ${whose} on the agent service, on the workspace's model keys. Only ${whose} can answer.`
 							: `${name} asks to start a coding session on ${whose}'s machine ${machine.name}, with the coding tool signed in there. Only ${whose} can answer.`,
 					held: { command, input: JSON.stringify(held), key },
 					// who asked is read from this message as the card is read (cards), never stored as words
@@ -272,8 +272,8 @@ export const makeDoor = (board: Board, hosted = false) => {
 					shown: [
 						...(machine === undefined
 							? [
-									"Runs on: Kira's host",
-									`Model: ${given.model ?? "the host's first"}`,
+									"Runs on: the agent service",
+									`Model: ${given.model ?? "the agent service's first"}`,
 									// what a yes sends out of Kira, said where the yes is given
 									SENT_TO_HOST,
 									// a project with a repository: a yes lets the session push a branch there
@@ -333,7 +333,7 @@ export const makeDoor = (board: Board, hosted = false) => {
 					bot: actor.by,
 					for: actor.for,
 					day,
-					why: `${name} asks to say this to ${whose}'s coding session on Kira's host. Only ${whose} can answer.`,
+					why: `${name} asks to say this to ${whose}'s coding session on the agent service. Only ${whose} can answer.`,
 					// what is held is what is sent, whole; a yes or a no erases it
 					held: { command, input: JSON.stringify(given), key },
 					shown: [`Session: ${session.title}`, SENT_TO_HOST, "", given.text].join("\n"),

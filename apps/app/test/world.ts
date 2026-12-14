@@ -154,7 +154,7 @@ export const world = (
 				Effect.succeed(() =>
 					// as the server answers: none where no host is set up, a failure where it did not answer
 					models === UNREACHED
-						? Effect.fail("The agents' host did not answer.")
+						? Effect.fail("The agent service did not answer.")
 						: Effect.succeed(models),
 				),
 			),

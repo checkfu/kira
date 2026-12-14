@@ -72,15 +72,34 @@ describe("one of your bots", () => {
 				null,
 			)
 			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			made.tasks.add(
+				{
+					id: `task_${"1".repeat(32)}`,
+					bot: MAX,
+					prompt: "What is due?",
+					cron: "0 9 * * *",
+					timezone: "UTC",
+				},
+				person(BEA, 5),
+			)
 		})
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheBot, {})
+			const run = HtmlLocator.role("button", { name: "Run now: What is due?" })
+			yield* page.expect(Locator.text("Ready")).toExist()
 			yield* page.click(HtmlLocator.role("switch", { name: "Pause" }))
 			yield* page.expect(Locator.text("Max is paused: it answers no chat")).toExist()
 			assert.strictEqual(board.bots.get(MAX)?.paused, true)
+			// SEEN: the page went on saying Ready, inviting a message and offering Run now. Paused,
+			// its header says so, and its task says it waits and is not run by hand
+			yield* page.expect(Locator.text("Paused")).toExist()
+			yield* page.expect(Locator.text("Ready")).toBeAbsent()
+			yield* page.expect(Locator.text("waits while Max is paused", { exact: false })).toExist()
+			yield* page.expect(run).toBeDisabled()
 			yield* page.click(HtmlLocator.role("switch", { name: "Pause" }))
 			yield* page.expect(Locator.text("Max is paused: it answers no chat")).toBeAbsent()
 			assert.strictEqual(board.bots.get(MAX)?.paused, false)
+			yield* page.expect(Locator.text("Ready")).toExist()
 			yield* page.click(HtmlLocator.role("switch", { name: "Let it change things" }))
 			yield* page.expect(Locator.text("Max may only read")).toExist()
 			assert.strictEqual(board.bots.get(MAX)?.mayWrite, false)
@@ -145,6 +164,32 @@ const hers = () => {
 	board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
 	return board.hosted.of(BEA)
 }
+
+// SEEN: "No chats with Max yet." stood beside a bot that had chats, while they were being read
+it("says a bot has no chats only once its chats have been read", () => {
+	const bots = hers()
+	Effect.runSync(
+		Effect.scoped(
+			Effect.map(HtmlScene.make(BotHome, { id: MAX }), (s) => {
+				s.loaded("bots", bots)
+					.loaded("shared", [])
+					.loaded("people", [])
+					.loaded("connected", [])
+					.loaded("models", ["anthropic/model-1"])
+					.expectMount(DialogFrame({}))
+					.expect(Locator.text("Reading…"))
+					.toExist()
+					.expect(Locator.text("No chats with Max yet."))
+					.toBeAbsent()
+					.loaded("chats", [])
+					.expect(Locator.text("No chats with Max yet."))
+					.toExist()
+					.expect(Locator.text("Reading…"))
+					.toBeAbsent()
+			}),
+		),
+	)
+})
 
 const home = () => {
 	const bots = hers()
@@ -398,10 +443,27 @@ describe("a chat started with files", () => {
 						id: CHAT,
 					}).pipe(asked),
 				)
-				// what the server says when the chat can't start is shown, as for any chat
+				// the chat can't start: the composer is told why and keeps the message, and the page
+				// still holds its files, so sending it again sends them again (they were let go of)
 				.fail(StartBotChat, new Refused({ tag: "Unavailable", message: "Not now." }))
-				.expect(Locator.text("Not now."))
-				.toExist()
+				.childEmit(Composer, composer, {
+					_tag: "Sent",
+					text: "Sum this up",
+					mode: null,
+					queued: false,
+					files: [
+						{ id: "f1", name: "report.pdf", type: "application/pdf", size: 4, preview: null },
+					],
+				})
+				.expectExact(
+					HoldForNewChat.make({ text: "Sum this up", files: [file] }).pipe(
+						Command.match({
+							onSuccess: (_: { readonly id: string; readonly text: string }) => "held",
+							onFailure: (_: string) => "failed",
+						}),
+					),
+				)
+				.fail(HoldForNewChat, "Couldn't reach the server.")
 		})
 	})
 })
@@ -414,6 +476,10 @@ describe("what the page is doing with its bot", () => {
 				.click(button("Remove"))
 				.expect(question)
 				.toHaveText(/disconnected and can't act in Kira again/u)
+				// its chats can't be read once it is gone (the board gives a chat only of a bot
+				// that is there): the question says so, and promises nothing it can't keep
+				.expect(question)
+				.toHaveText(/Its chats go with it and can't be read again/u)
 				.click(button("Cancel"))
 				.expectNone()
 				.expect(question)
@@ -493,9 +559,8 @@ describe("what the page is doing with its bot", () => {
 				.click(button("Remove"))
 				.expect(question)
 				.toBeAbsent()
+				// why it did not start is the composer's to say, beside the words it kept
 				.fail(StartBotChat, new Refused({ tag: "Unavailable", message: "The host is away." }))
-				.expect(Locator.text("The host is away."))
-				.toExist()
 				.click(button("Remove"))
 				.expect(question)
 				.toExist()

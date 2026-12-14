@@ -385,7 +385,7 @@ const nodeOf = (
 			}
 		case "transform":
 		case "parallel":
-			return { why: `Checkfu cannot run a ${step.kind} step yet.` }
+			return { why: `The agent service cannot run a ${step.kind} step yet.` }
 	}
 	return { why: `${id} is a step of no known kind.` }
 }

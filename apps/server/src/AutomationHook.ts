@@ -1,3 +1,4 @@
+import type { Delivery } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
 import {
 	AUTOMATION_HOOK_MOST,
@@ -18,7 +19,9 @@ import { answer, headerOf, notFound, readDelivery } from "./SignedDoor.ts"
  * time, before the body is read. An address that is wrong, retired more than ten minutes ago, or
  * whose automation is off is answered the same, as not found, and leaves nothing behind. A good
  * one starts a run marked outside, keyed by the sender's Idempotency-Key, or by the body's digest
- * when it sends none, so the same delivery twice starts one run.
+ * when it sends none, so the same delivery twice starts one run. A key holds for as long as
+ * triggers are kept; a body alone only for the ten minutes a sender might retry in, so the same
+ * body later starts a run again.
  */
 export { AUTOMATION_HOOK_PATH }
 
@@ -58,10 +61,10 @@ export const makeAutomationHook = (board: Board) => (path: string) =>
 		}
 		const text = new TextDecoder().decode(read.body)
 		const named = headerOf(read.request, "idempotency-key")?.trim()
-		const delivery =
+		const delivery: Delivery =
 			named !== undefined && named !== "" && named.length <= 200
-				? `key:${named}`
-				: `body:${yield* digestOf(text)}`
+				? { _tag: "Named", key: named }
+				: { _tag: "Carried", digest: yield* digestOf(text) }
 		const admitted = board.automations.delivered(id, delivery, text, at)
 		return admitted.outcome === "off" ? notFound() : answer(202, "Accepted")
 	})

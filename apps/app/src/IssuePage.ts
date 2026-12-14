@@ -53,6 +53,8 @@ import {
 	archiveIssue,
 	restoreIssue,
 	describeIssue,
+	EditIssue,
+	failureText,
 	GetMe,
 	Projects,
 	projectsOf,
@@ -106,6 +108,8 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 	Left: {},
 	TypedTitle: { id: Schema.String, title: Schema.String },
 	ChangedTitle: { id: Schema.String, title: Schema.String },
+	/** the board kept someone else's title over the one sent: `words` is the one it did not take */
+	TitleOvertaken: { id: Schema.String, words: Schema.String },
 	/** Enter in the title: a title has one line, and the description is next */
 	EnteredTitle: {},
 	ChangedDescription: { id: Schema.String, description: Schema.String },
@@ -126,6 +130,36 @@ export const IssuePageMessage = UiSchema.TaggedEnum({
 	LinkSettled: { reason: Schema.NullOr(Schema.String) },
 })
 type IssuePageMessage = typeof IssuePageMessage.Type
+
+/**
+ * A title with words typed in it that the board does not hold.
+ *
+ * `Typing`: typed over `saw`, the title the page showed as the typing began. That, and not the
+ * title the page holds as the field is left, is what the save says the title was: the page reads
+ * again while a person types, so by then it may hold someone else's newer title, and a save
+ * checked against that one would replace it without a word to anyone.
+ *
+ * `NotSaved`: the board refused these words because someone else's title came first. They stay
+ * in the field, and the page says so, until the person changes them and leaves the field (they
+ * have been told, so that save goes against the title held then) or clears the field.
+ */
+const TitleTyped = Schema.Union([
+	Schema.TaggedStruct("Typing", { words: Schema.String, saw: Schema.String }),
+	Schema.TaggedStruct("NotSaved", { words: Schema.String }),
+])
+type TitleTyped = typeof TitleTyped.Type
+
+/** The words now typed: over the title held as the first of them was typed, or still not saved. */
+export const typedOver = (typed: TitleTyped | undefined, words: string, held: string): TitleTyped =>
+	typed === undefined ? { _tag: "Typing", words, saw: held } : { ...typed, words }
+
+/** What a save of the title says it was; see `TitleTyped`. */
+export const titleWas = (typed: TitleTyped | undefined, held: string): string =>
+	typed?._tag === "Typing" ? typed.saw : held
+
+/** Said while a title the board refused is still in the field. */
+export const TITLE_NOT_SAVED =
+	"Someone changed this title while you were typing, and theirs is kept. Yours is still in the field, not saved. To replace theirs, change yours and leave the field. To show theirs, empty the field and leave it."
 
 /** A page too narrow for its properties beside it. */
 
@@ -197,7 +231,7 @@ export const IssuePage = Html.component({
 		typing: Schema.Record(
 			Schema.String,
 			Schema.Struct({
-				title: Schema.optional(Schema.String),
+				title: Schema.optional(TitleTyped),
 				description: Schema.optional(Schema.String),
 			}),
 		),
@@ -279,10 +313,8 @@ export const IssuePage = Html.component({
 						: describeIssue(OF_ITS_DESCRIPTION, shown, description),
 				)
 			}
-			const typed = (
-				id: string,
-				part: { readonly title?: string; readonly description?: string },
-			) => $.evolve({ typing: (t) => ({ ...t, [id]: { ...t[id], ...part } }) })
+			const titled = (id: string, title: TitleTyped) =>
+				$.evolve({ typing: (t) => ({ ...t, [id]: { ...t[id], title } }) })
 			const doneTyping =
 				(id: string, key: "title" | "description") => (t: typeof $.model.typing) => {
 					const { [key]: _, ...rest } = t[id] ?? {}
@@ -300,13 +332,51 @@ export const IssuePage = Html.component({
 				},
 				PressedEscape: () => $.run(leaveIssue.pipe(Command.as(IssuePageMessage.Left()))),
 				Left: () => $.model,
-				TypedTitle: ({ id, title }) => typed(id, { title }),
+				TypedTitle: ({ id, title }) => {
+					const shown = Option.getOrUndefined(issueOf($.queries.detail))
+					return shown === undefined
+						? $.model
+						: titled(id, typedOver($.model.typing[id]?.title, title, shown.title))
+				},
 				ChangedTitle: ({ id, title }) => {
 					const line = title.replaceAll(/\s+/gu, " ").trim()
-					return line === ""
-						? $.evolve({ typing: doneTyping(id, "title") })
-						: save(id, { title: line }).evolve({ typing: doneTyping(id, "title") })
+					if (line === "") {
+						return $.evolve({ typing: doneTyping(id, "title") })
+					}
+					const shown = Option.getOrUndefined(issueOf($.queries.detail))
+					if (shown === undefined) {
+						return $.evolve({ error: REFUSALS.NotFound, typing: doneTyping(id, "title") })
+					}
+					return $.evolve({
+						picker: closedPicker,
+						error: null,
+						typing: doneTyping(id, "title"),
+					}).run(
+						EditIssue.make({
+							id: shown.id,
+							number: shown.number,
+							field: "title",
+							was: titleWas($.model.typing[id]?.title, shown.title),
+							to: line,
+						}).pipe(
+							Command.match({
+								onSuccess: () =>
+									IssuePageMessage.EditSettled({ request: ON_ITS_PAGE, reason: null }),
+								onFailure: (failure) =>
+									failure._tag === "Refused" && failure.tag === "Changed"
+										? IssuePageMessage.TitleOvertaken({ id, words: line })
+										: IssuePageMessage.EditSettled({
+												request: ON_ITS_PAGE,
+												reason: failureText(failure),
+											}),
+							}),
+						),
+					)
 				},
+				// theirs is kept and shown; the words refused go back in the field, or the newer
+				// ones if the person has typed on since
+				TitleOvertaken: ({ id, words }) =>
+					titled(id, { _tag: "NotSaved", words: $.model.typing[id]?.title?.words ?? words }),
 				EnteredTitle: () => $.evolve({ starts: (n) => n + 1 }),
 				ChangedDescription: ({ id, description }) =>
 					// with no issue to write to nothing is asked, so no answer comes: it is one that failed
@@ -545,7 +615,7 @@ const issueView = (
 		readonly typing: Readonly<
 			Record<
 				string,
-				{ readonly title?: string | undefined; readonly description?: string | undefined }
+				{ readonly title?: TitleTyped | undefined; readonly description?: string | undefined }
 			>
 		>
 	},
@@ -598,7 +668,7 @@ const issueView = (
 					),
 			h.textarea
 				.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
-				.value(model.typing[issue.id]?.title ?? issue.title)
+				.value(model.typing[issue.id]?.title?.words ?? issue.title)
 				.on("input", ({ value }) => IssuePageMessage.TypedTitle({ id: issue.id, title: value }))
 				.on("change", ({ value }) => IssuePageMessage.ChangedTitle({ id: issue.id, title: value }))
 				// Enter ends the title and goes on to the description; leaving the field keeps it
@@ -668,6 +738,8 @@ const issueView = (
 			),
 			model.error !== null &&
 				h.p.attrs({ role: "alert", ...sx(record.error) }).children(model.error),
+			model.typing[issue.id]?.title?._tag === "NotSaved" &&
+				h.p.attrs({ role: "alert", ...sx(record.error) }).children(TITLE_NOT_SAVED),
 			// one stream: what changed and what was said, in the order it happened, then the composer
 			RecordActivity(h, {
 				key: `activity:${issue.id}`,

@@ -212,7 +212,7 @@ export const makeAutomationRunner = (
 				if (refused(sent.failure)) {
 					board.automations.unsendable(
 						each.id,
-						[{ step: "", why: `Checkfu refused it: ${hostWords(sent.failure)}` }],
+						[{ step: "", why: `The agent service refused it: ${hostWords(sent.failure)}` }],
 						now(),
 					)
 				}
@@ -255,51 +255,11 @@ export const makeAutomationRunner = (
 					now(),
 					undefined,
 					undefined,
-					`The host refused it: ${hostWords(sent.failure)}`,
+					`The agent service refused it: ${hostWords(sent.failure)}`,
 				)
 			} else {
 				yield* Effect.logWarning(
 					`automations: ${each.id}'s dry twin could not be sent: ${sent.failure.message}`,
-				)
-			}
-		}
-		for (const { run, checkfuId, input: delivered, retrying } of board.automations.work().start) {
-			// SEEN: a run on a new bug read its title as {{trigger.body.title}}, and found nothing
-			const input = runInput(run, delivered)
-			// a retry continues the run it retries from the step that failed
-			const queued = yield* Effect.result(
-				retrying === null
-					? checkfu.runAutomation(checkfuId, run.id, input)
-					: Effect.flatMap(checkfu.automationRun(retrying), (failed) =>
-							checkfu.rerun(retrying, run.id, failedStep(failed)),
-						),
-			)
-			if (queued._tag === "Success") {
-				board.automations.started(run.id, queued.success, now())
-			} else if (
-				retrying === null &&
-				forgets(queued.failure, [checkfuId]) &&
-				board.automations.hostLost(run.automation, checkfuId, now())
-			) {
-				// the host no longer knows its copy: it is sent again, as new, and this run waits for
-				// it, counted as nothing
-				yield* Effect.logWarning(
-					`automations: ${run.automation}'s copy is unknown to the host; it is made again`,
-				)
-			} else if (refused(queued.failure)) {
-				// it never started: counted as a failure, so a run that can never start turns it off
-				board.automations.ended(
-					run.id,
-					"failed",
-					0,
-					now(),
-					undefined,
-					undefined,
-					`The host would not start it: ${hostWords(queued.failure)}`,
-				)
-			} else {
-				yield* Effect.logWarning(
-					`automations: ${run.id} could not start: ${queued.failure.message}`,
 				)
 			}
 		}
@@ -321,6 +281,50 @@ export const makeAutomationRunner = (
 							),
 				),
 			)
+		for (const { run, checkfuId, input: delivered, retrying } of board.automations.work().start) {
+			// SEEN: a run on a new bug read its title as {{trigger.body.title}}, and found nothing
+			const input = runInput(run, delivered)
+			// a retry continues the run it retries from the step that failed
+			const queued = yield* Effect.result(
+				retrying === null
+					? checkfu.runAutomation(checkfuId, run.id, input)
+					: Effect.flatMap(checkfu.automationRun(retrying), (failed) =>
+							checkfu.rerun(retrying, run.id, failedStep(failed)),
+						),
+			)
+			if (queued._tag === "Success") {
+				if (!board.automations.started(run.id, queued.success, now())) {
+					// stopped while it was being started: the board has ended it, so no later pass
+					// follows it, and the host's run would go on for no one. It stops there too.
+					yield* cancel({ run: run.id, checkfuRun: queued.success })
+				}
+			} else if (
+				retrying === null &&
+				forgets(queued.failure, [checkfuId]) &&
+				board.automations.hostLost(run.automation, checkfuId, now())
+			) {
+				// the host no longer knows its copy: it is sent again, as new, and this run waits for
+				// it, counted as nothing
+				yield* Effect.logWarning(
+					`automations: ${run.automation}'s copy is unknown to the host; it is made again`,
+				)
+			} else if (refused(queued.failure)) {
+				// it never started: counted as a failure, so a run that can never start turns it off
+				board.automations.ended(
+					run.id,
+					"failed",
+					0,
+					now(),
+					undefined,
+					undefined,
+					`The agent service would not start it: ${hostWords(queued.failure)}`,
+				)
+			} else {
+				yield* Effect.logWarning(
+					`automations: ${run.id} could not start: ${queued.failure.message}`,
+				)
+			}
+		}
 		const following = board.automations.work()
 		for (const going of following.follow) {
 			// turned off, every automation paused, or a person stopped it: it stops, and a stop is not
@@ -353,7 +357,7 @@ export const makeAutomationRunner = (
 						now(),
 						undefined,
 						undefined,
-						"The host no longer has this run.",
+						"The agent service no longer has this run.",
 					)
 				}
 				continue
