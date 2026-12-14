@@ -853,8 +853,12 @@ const DesignPageMade = Html.component({
 					})
 		}
 		return DesignPageMessage.match(message, {
-			Pasted: ({ html }) => {
-				const frame = frameOf()
+			Pasted: ({ html, near }) => {
+				// into what is selected, else into the frame in view: a page itself takes only frames
+				const inView = layers.find(
+					(each) => each.id === near && each.kind === "frame" && !each.deleted && !each.locked,
+				)
+				const frame = frameOf() ?? inView?.id
 				const page = shownPage()
 				return readFile($.queries)?.archived === true || (frame === undefined && page === undefined)
 					? $.model
