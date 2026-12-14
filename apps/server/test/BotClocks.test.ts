@@ -40,6 +40,9 @@ type Turn = {
 	readonly asks?: boolean
 }
 
+/** What the host says a session has used so far, in these tests. */
+const USED = 11_620
+
 /** Ada's bot Max, made, with a task at nine on weekdays; a host that answers as told. */
 const setUp = (
 	answer: (run: string) => Effect.Effect<Turn, CheckfuError> = () =>
@@ -70,6 +73,8 @@ const setUp = (
 				asked.push(run)
 				return Effect.map(answer(run), (turn): HostTurn => ({ ...turn, asks: turn.asks ?? false }))
 			},
+			// the host's running total for every session: what the chat is found to have used
+			used: () => Effect.succeed(USED),
 			wanted: () => Effect.succeed("send_channel_message"),
 			interrupt: (run: string) => Effect.sync(() => void stopped.push(run)),
 			message: (run: string, text: string) =>
@@ -469,12 +474,16 @@ describe("the clocks of bots that live in Kira", () => {
 			yield* rest.tend(NINE + 2 * ASK_EVERY)
 			assert.deepStrictEqual(asked, ["sess_9"])
 			assert.strictEqual(standing(), "working")
+			// nothing is counted while its turn runs
+			assert.strictEqual(board.hosted.chats(MAX, ADA)[0]?.tokens, 0)
 			assert.strictEqual(yield* rest.nextDue(NINE + 2 * ASK_EVERY), NINE + 3 * ASK_EVERY)
 			// the turn ended with nobody watching: the row comes to rest, and the clock with it
 			turn = { turn: "ready", said: "Done." }
 			yield* rest.tend(NINE + 3 * ASK_EVERY)
 			assert.strictEqual(standing(), "idle")
 			assert.strictEqual(yield* rest.nextDue(NINE + 3 * ASK_EVERY), null)
+			// and what it used, as the host counts it, is kept on the chat
+			assert.strictEqual(board.hosted.chats(MAX, ADA)[0]?.tokens, USED)
 		}),
 	)
 

@@ -10,6 +10,7 @@ import {
 	Undone,
 } from "../src/Api.ts"
 import { Channel, ChannelListed } from "../src/Channels.ts"
+import { BotChat } from "../src/HostedBots.ts"
 import { CodeSessionListed, startFailedWords } from "../src/CodeSessions.ts"
 import { Import } from "../src/Imports.ts"
 import { Issue } from "../src/Issues.ts"
@@ -176,6 +177,13 @@ describe("an answer from the version before", () => {
 		assert.deepStrictEqual(read({ standing: { _tag: "On", version: 2 } }), {
 			standing: { _tag: "On", version: 2 },
 		})
+	})
+
+	it("reads a bot's chat from before its use was counted as having used nothing", () => {
+		const { tokens } = BotChat.fields
+		const read = Schema.decodeUnknownSync(Schema.Struct({ tokens }))
+		assert.deepStrictEqual(read({}), { tokens: 0 })
+		assert.deepStrictEqual(read({ tokens: 11_620 }), { tokens: 11_620 })
 	})
 
 	it("reads a run from before a test could stop after a step as a run of the whole", () => {

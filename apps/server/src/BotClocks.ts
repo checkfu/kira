@@ -2,6 +2,7 @@ import type { Board } from "@kira/board/Board"
 import type { Heard } from "@kira/board/BotTasks"
 import * as Effect from "effect/Effect"
 import type { Checkfu, CheckfuError } from "./Checkfu.ts"
+import { usedBy } from "./BotUse.ts"
 import { isGone } from "./CodeRuns.ts"
 import { recovering } from "./Recover.ts"
 import type { Clock } from "./Scheduler.ts"
@@ -65,7 +66,7 @@ const heardOf = (said: string | null): Heard =>
 
 export const makeBotClocks = (
 	board: Board,
-	checkfu: Pick<Checkfu, "latest" | "message" | "wanted" | "interrupt"> | undefined,
+	checkfu: Pick<Checkfu, "latest" | "message" | "wanted" | "interrupt" | "used"> | undefined,
 	started: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {
 	if (checkfu === undefined) {
@@ -176,6 +177,10 @@ export const makeBotClocks = (
 										at,
 									)
 								}),
+							),
+							// its turn is over: what the chat has used so far is counted
+							Effect.tap((turn) =>
+								turn.turn === "working" ? Effect.void : usedBy(checkfu, board, chat.chat, chat.run),
 							),
 							// a run the host no longer has is at work on nothing; a host that cannot be
 							// reached is asked again, until it has waited as long as the answer clock waits:
