@@ -397,7 +397,11 @@ export const FilterBar = <M>(
 			const trigger = toolbarTrigger(
 				FilterField.literals.some((key) => chosen[key].length > 0 && !fixed.has(key)),
 			)
-			const add = h.button.attrs({
+			// where focus comes back as the menu closes, by Escape or a pick: the menu looks for its
+			// trigger, but the closing render has already made this a plain button again, so without the
+			// mark focus stays in the leaving menu's field and the next key (C for New issue) is typed
+			// there, lost
+			const add = parts.finalFocus(h.button).attrs({
 				type: "button",
 				"aria-haspopup": "menu",
 				...(options.iconOnly === true && { "aria-label": "Filter", title: "Filter" }),
