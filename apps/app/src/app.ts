@@ -15,6 +15,7 @@ import { SavedViewLinks } from "./SavedViews.ts"
 import { KIRA_WORDS } from "./words.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { CodeAfter, CodeFromIssue, CodeFromMessage, CodeHome } from "./CodeHomePage.ts"
 import { CodeSessionPage } from "./CodeSessionPage.ts"
 import { ThreadsPage } from "./ThreadsPage.ts"
@@ -109,6 +110,13 @@ const styles = stylex.create({
 		// the inbox's dot sits on its corner
 		position: "relative",
 		flexShrink: 0,
+		// drawn 32px; a finger gets 44px around its middle (on the phone's bottom bar)
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: touchArea.reach,
+			insetBlock: touchArea.reach,
+		},
 	},
 	railCurrent: { backgroundColor: color.hover, color: color.fg },
 	// on a phone's bottom bar, a section More lists instead

@@ -4,7 +4,7 @@ import type { Html } from "effect/ui/html"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density } from "./ui/uicontext/components/tokens.stylex.ts"
 
 /**
  * How every section's sidebar looks: its heading on the line of the rail's
@@ -41,7 +41,8 @@ export const sidebar = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		gap: 8,
-		height: 28,
+		// 28px with a mouse; a finger gets 44px (the kit's row height), in the drawer on a phone too
+		height: density.navRow,
 		paddingInline: 8,
 		borderRadius: 6,
 		borderWidth: 0,
