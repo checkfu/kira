@@ -608,6 +608,36 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("leaves the title on Enter, so it is kept, and puts the name back on Escape", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const title = HtmlLocator.label("Title")
+			// SEEN: Enter put a second line in the title, and nothing was kept
+			yield* page.focus(title)
+			yield* page.type(title, "Weekday summary")
+			yield* page.keydown(title, "Enter")
+			yield* TestHost.settle
+			yield* page.expect(title).toBeFocused(false)
+			// leaving a field commits it: its change keeps the title
+			yield* page.change(title, "Weekday summary")
+			yield* TestHost.settle
+			assert.strictEqual(board.automations.get("a1")?.title, "Weekday summary")
+			// Escape puts back the name it has, and leaving keeps nothing
+			yield* page.focus(title)
+			yield* page.type(title, "Something else")
+			yield* page.keydown(title, "Escape")
+			yield* TestHost.settle
+			yield* page.expect(title).toHaveValue("Weekday summary")
+			yield* page.expect(title).toBeFocused(false)
+			assert.strictEqual(board.automations.get("a1")?.title, "Weekday summary")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("asks before archiving it, then goes to the list, where it is no longer", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

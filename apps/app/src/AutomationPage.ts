@@ -40,7 +40,7 @@ import {
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, Router, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import { hostNotice } from "./AutomationsPage.ts"
 import { standingWords } from "./AutomationWords.ts"
 import { RunSteps } from "./RunSteps.ts"
@@ -400,7 +400,24 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ConfirmedArchive: {},
 	Archived: { error: Schema.NullOr(Schema.String) },
 	Went: {},
+	/** Enter in the title: it is kept as the field is left, and a title has one line */
+	EnteredTitle: {},
+	/** Escape in the title: the name it has is put back */
+	EscapedTitle: {},
+	LeftTitle: {},
 })
+
+const TitleField = Html.ref("AutomationPage.title", "textarea")
+
+/** Enter keeps the title, never a second line, and Escape puts it back; a word being composed is typing. */
+const titleKey = ({ key, composing }: { readonly key: string; readonly composing: boolean }) =>
+	composing
+		? undefined
+		: key === "Enter"
+			? AutomationPageMessage.EnteredTitle()
+			: key === "Escape"
+				? AutomationPageMessage.EscapedTitle()
+				: undefined
 
 /** What archiving an automation does, asked before it is done. */
 export const ARCHIVE_MEANS =
@@ -799,6 +816,15 @@ export const AutomationPage = Html.component({
 							),
 						),
 			Went: () => $.model,
+			// leaving the field sends its change, which keeps the title
+			EnteredTitle: () =>
+				$.run(HtmlCommand.blur(TitleField, () => AutomationPageMessage.LeftTitle())),
+			// put back before the field is left, so leaving it keeps nothing
+			EscapedTitle: () =>
+				$.evolve({ title: null }).run(
+					HtmlCommand.blur(TitleField, () => AutomationPageMessage.LeftTitle()),
+				),
+			LeftTitle: () => $.model,
 		})
 	},
 	head: (h) => [
@@ -930,8 +956,10 @@ export const AutomationPage = Html.component({
 				h.textarea
 					.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
 					.value(model.title ?? automation.title)
+					.ref(TitleField)
 					.on("input", ({ value }) => AutomationPageMessage.TypedTitle({ title: value }))
-					.on("change", ({ value }) => AutomationPageMessage.ChangedTitle({ title: value })),
+					.on("change", ({ value }) => AutomationPageMessage.ChangedTitle({ title: value }))
+					.on("keydown", titleKey, { preventDefault: true }),
 				h.p.attrs(sx(styles.state)).children(standingWords(automation)),
 				// SEEN: one the host refused turned itself off at once, and the page said only "Off"
 				detail.offWhy !== null && InlineNotice(h, { tone: "danger", text: detail.offWhy }),
