@@ -11,6 +11,7 @@ import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { NOT_SAVED_YET } from "../src/UnsavedText.ts"
 import { KIRA_WORDS } from "../src/words.ts"
+import { sceneIn } from "./scene.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // SEEN on live: words typed into a bot's instructions were gone after a reload, with no question
@@ -81,13 +82,7 @@ describe("a bot's instructions, typed and not saved", () => {
 			)
 			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
 		})
-		const scene = <A, E>(body: Effect.Effect<A, E, any>) =>
-			Effect.runPromise(
-				body.pipe(
-					Effect.scoped,
-					Effect.provide(Layer.merge(layer, TestClock.layer())),
-				) as Effect.Effect<A, E, never>,
-			)
+		const scene = sceneIn(layer)
 		await scene(
 			Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(TheBot, {})

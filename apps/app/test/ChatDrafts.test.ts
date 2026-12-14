@@ -1,5 +1,5 @@
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -10,10 +10,10 @@ import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { NowProvider } from "../src/Now.ts"
 import { ProjectUpdates } from "../src/ProjectUpdates.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
-import { closed } from "../src/ui/uicontext/components/app/closed.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
+import { sceneIn } from "./scene.ts"
 import { BEA, world } from "./world.ts"
 
 // SEEN on live: half a message was gone after a reload, and on leaving its page and coming back: a
@@ -129,10 +129,7 @@ const comesBack = async <R>(
 	const Page = pageOf(draw)
 	const leave = HtmlLocator.role("button", { name: "Leave" })
 	const back = HtmlLocator.role("button", { name: "Come back" })
-	const scene = <A, E, R>(body: Effect.Effect<A, E, R>) =>
-		Effect.runPromise(
-			closed(body.pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())))),
-		)
+	const scene = sceneIn(layer)
 	await scene(
 		Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
@@ -165,61 +162,53 @@ describe("a half-written chat message", () => {
 			made.channels.create({ id: "c1", title: "general" }, bea, "c1")
 			made.channels.create({ id: "c2", title: "random" }, bea, "c2")
 		})
-		const run = Effect.runPromise
-		const scene = <A, E, R>(body: Effect.Effect<A, E, R>) =>
-			closed(body.pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer()))))
+		const scene = sceneIn(layer)
 		// typed in two channels, then the page is left
-		await run(
-			scene(
-				Effect.gen(function* () {
-					const page = yield* HtmlPlay.make(Channel, {})
-					yield* TestHost.settle
-					yield* page.type(box, "half a thought")
-					yield* TestClock.adjust("1 second")
-					yield* page.click(HtmlLocator.role("button", { name: "Open c2" }))
-					yield* TestHost.settle
-					yield* page.expect(box).toHaveValue("")
-					yield* page.type(box, "something else")
-					yield* TestClock.adjust("1 second")
-					yield* TestHost.settle
-				}),
-			),
+		await scene(
+			Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Channel, {})
+				yield* TestHost.settle
+				yield* page.type(box, "half a thought")
+				yield* TestClock.adjust("1 second")
+				yield* page.click(HtmlLocator.role("button", { name: "Open c2" }))
+				yield* TestHost.settle
+				yield* page.expect(box).toHaveValue("")
+				yield* page.type(box, "something else")
+				yield* TestClock.adjust("1 second")
+				yield* TestHost.settle
+			}),
 		)
 		// kept for the person who typed it
 		assert.isTrue([...kept.keys()].every((key) => key.includes(BEA)))
 		// the page again, as a reload draws it: each channel's words are back in its box
-		await run(
-			scene(
-				Effect.gen(function* () {
-					const page = yield* HtmlPlay.make(Channel, {})
-					yield* TestHost.settle
-					yield* page.expect(box).toHaveValue("half a thought")
-					yield* page.click(HtmlLocator.role("button", { name: "Open c2" }))
-					yield* TestHost.settle
-					yield* page.expect(box).toHaveValue("something else")
-					// sent: the box empties, and nothing is kept of it
-					yield* page.keydown(box, "Enter")
-					yield* TestHost.settle
-					yield* TestClock.adjust("1 second")
-					yield* TestHost.settle
-				}),
-			),
+		await scene(
+			Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Channel, {})
+				yield* TestHost.settle
+				yield* page.expect(box).toHaveValue("half a thought")
+				yield* page.click(HtmlLocator.role("button", { name: "Open c2" }))
+				yield* TestHost.settle
+				yield* page.expect(box).toHaveValue("something else")
+				// sent: the box empties, and nothing is kept of it
+				yield* page.keydown(box, "Enter")
+				yield* TestHost.settle
+				yield* TestClock.adjust("1 second")
+				yield* TestHost.settle
+			}),
 		)
 		assert.deepStrictEqual(
 			board.messages.thread("channel", "c2").map((message) => message.body),
 			["something else"],
 		)
-		await run(
-			scene(
-				Effect.gen(function* () {
-					const page = yield* HtmlPlay.make(Channel, {})
-					yield* TestHost.settle
-					yield* page.expect(box).toHaveValue("half a thought")
-					yield* page.click(HtmlLocator.role("button", { name: "Open c2" }))
-					yield* TestHost.settle
-					yield* page.expect(box).toHaveValue("")
-				}),
-			),
+		await scene(
+			Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Channel, {})
+				yield* TestHost.settle
+				yield* page.expect(box).toHaveValue("half a thought")
+				yield* page.click(HtmlLocator.role("button", { name: "Open c2" }))
+				yield* TestHost.settle
+				yield* page.expect(box).toHaveValue("")
+			}),
 		)
 	})
 	it("a channel's comes back after Threads and back, and after a reload", async () => {
