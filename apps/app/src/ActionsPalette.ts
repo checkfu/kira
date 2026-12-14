@@ -426,6 +426,22 @@ export interface PaletteMessages<M> {
 	readonly chose: (id: string) => M
 }
 
+/** A key pressed in the palette's field, as the field's handler is given it. */
+type KeyPress = {
+	readonly key: string
+	readonly ctrl?: boolean
+	readonly meta?: boolean
+	readonly alt?: boolean
+	readonly composing?: boolean
+}
+
+/**
+ * Whether a press is a hint letter's: the letter alone. Held with Ctrl, Cmd or Alt it is the
+ * browser's or the system's (print, save, select all), and chooses nothing here.
+ */
+export const isHintPress = (press: KeyPress): boolean =>
+	press.ctrl !== true && press.meta !== true && press.alt !== true
+
 export const ActionsPalette = <M>(
 	h: Html.H<M>,
 	state: PaletteState,
@@ -436,7 +452,13 @@ export const ActionsPalette = <M>(
 	const highlight = Math.min(state.highlight, Math.max(0, shown.length - 1))
 	const count = `${state.items.length} ${state.items.length === 1 ? "issue" : "issues"}`
 	const listId = h.id("palette")
-	const keys = ({ key }: { readonly key: string }) => {
+	const keys = (press: KeyPress) => {
+		const { key } = press
+		// a key the input method is using is the input method's: the Enter that settles a
+		// composed word must not choose whatever is highlighted
+		if (press.composing === true) {
+			return undefined
+		}
 		if (key === "ArrowDown") {
 			return messages.moved((highlight + 1) % Math.max(1, shown.length))
 		}
@@ -447,7 +469,7 @@ export const ActionsPalette = <M>(
 			const entry = shown[highlight]
 			return entry === undefined ? undefined : messages.chose(entry.id)
 		}
-		if (state.query === "") {
+		if (state.query === "" && isHintPress(press)) {
 			const entry = entries.find((e) => e.key !== undefined && e.key === key.toLowerCase())
 			return entry === undefined ? undefined : messages.chose(entry.id)
 		}
