@@ -1190,6 +1190,11 @@ export const AutomationGlance = Schema.Struct({
 	 * newer than its server reads a glance without it
 	 */
 	trigger: Schema.NullOr(TriggerKind).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/**
+	 * when its newest ended test (a dry run) ended; null with none. A test is not a run, so
+	 * `lastRun` leaves it out. Defaults to null when absent, as `trigger` does
+	 */
+	lastTestAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 })
 export type AutomationGlance = typeof AutomationGlance.Type
 
@@ -1794,12 +1799,15 @@ export const makeAutomations = (
 					lastHow: Schema.NullOr(EndedHow),
 					lastAt: Schema.NullOr(Schema.Int),
 					spentToday: Schema.Int,
+					lastTestAt: Schema.NullOr(Schema.Int),
 				}),
 				`SELECT a.id, v.definition, a.turned_on AS "on", a.last_slot AS lastSlot,
 					a.queue_due AS queueDue, a.queue_asked AS queueAsked,
 					last.number AS lastNumber, last.ended_how AS lastHow, last.ended_at AS lastAt,
 					(SELECT COALESCE(SUM(spent), 0) FROM automation_runs
-						WHERE automation = a.id AND created_at >= ?) AS spentToday
+						WHERE automation = a.id AND created_at >= ?) AS spentToday,
+					(SELECT MAX(ended_at) FROM automation_runs
+						WHERE automation = a.id AND state = 'ended' AND dry = 1) AS lastTestAt
 				FROM automations AS a
 				LEFT JOIN automation_versions AS v ON v.automation = a.id AND v.number = COALESCE(a.live, a.latest)
 				LEFT JOIN automation_runs AS last ON last.id = (SELECT id FROM automation_runs
@@ -1828,6 +1836,7 @@ export const makeAutomations = (
 					nextRunAt,
 					spentToday: row.spentToday,
 					trigger: trigger?.kind ?? null,
+					lastTestAt: row.lastTestAt,
 				}
 			})
 		},

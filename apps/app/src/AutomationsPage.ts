@@ -149,19 +149,32 @@ const failingFirst = (automations: ReadonlyArray<Automation>) => [
 	...automations.filter((automation) => !failing(automation)),
 ]
 
+/**
+ * How it last ran, for the list: its last real run, or, with none, that it has not run, and when it
+ * was last tested if it was. A test is not a run, so a run, once there is one, is all it says.
+ */
+const lastWords = (glance: AutomationGlance | undefined, now: number | null) => {
+	const ran = glance?.lastRun ?? null
+	const tested = glance?.lastTestAt ?? null
+	return ran !== null
+		? `${ENDED[ran.endedHow]} · ${ago(ran.at, now)}`
+		: tested === null
+			? "Not run yet"
+			: `Not run yet · tested ${ago(tested, now)}`
+}
+
 /** What the list's columns say of one automation beyond its own fields. */
 const glanceValues = (
 	glance: AutomationGlance | undefined,
 	bot: (id: string) => string,
 	now: number | null,
 ) => {
-	const ran = glance?.lastRun ?? null
 	const next = glance?.nextRunAt ?? null
 	const by = glance?.bot ?? null
 	return {
 		starts: glance?.trigger ?? null,
 		bot: by === null ? "" : bot(by),
-		last: ran === null ? "Not run yet" : `${ENDED[ran.endedHow]} · ${ago(ran.at, now)}`,
+		last: lastWords(glance, now),
 		next: next === null ? "" : ahead(next, now),
 		spent:
 			glance === undefined || glance.spentToday === 0
