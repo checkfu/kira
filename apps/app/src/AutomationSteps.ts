@@ -116,11 +116,14 @@ const textsOf = (step: Step): ReadonlyArray<string> => {
 	}
 }
 
+/** What a text fills in at run time, each once in the order written: `trigger.body.title`. */
+export const pathsIn = (text: string): ReadonlyArray<string> => [
+	...new Set([...text.matchAll(FILLED)].map((found) => found[1] ?? "")),
+]
+
 /** What a step fills in at run time, each once in the order written: `trigger.body.title`. */
 export const filledIn = (step: Step): ReadonlyArray<string> => [
-	...new Set(
-		textsOf(step).flatMap((text) => [...text.matchAll(FILLED)].map((found) => found[1] ?? "")),
-	),
+	...new Set(textsOf(step).flatMap((text) => pathsIn(text))),
 ]
 
 /** Each kind of step as a person reads it: a bot works, not an agent. */
@@ -163,24 +166,45 @@ export const stepCalled = (definition: Definition, name: string): string => {
 /** What a step fills in at run time that can't be said from the definition, in words. */
 export const FILLED_WHEN_IT_RUNS = "a value filled in when it runs"
 
+/** A step a filled-in path names, as words read it: "step 1, Work", and whether a bot writes it. */
+export interface NamedStep {
+	readonly called: string
+	readonly writes: boolean
+}
+
 /**
- * What one thing filled in at run time is, in words, read against the definition's steps: another
- * step's output is what that step wrote or gave, the trigger's body is what started the run, and
- * anything else is a value filled in when it runs.
+ * What one thing filled in at run time is, in words, with its steps found by `stepNamed`: a saved
+ * definition's on its page, a draft's in the builder.
  */
-export const filledWords = (definition: Definition, path: string): string => {
+export const pathWords = (
+	path: string,
+	stepNamed: (id: string) => NamedStep | undefined,
+): string => {
 	const [root, id, ...rest] = path.split(".")
 	if (root === "nodes" && id !== undefined) {
-		const step = definition.steps[id]
+		const step = stepNamed(id)
 		return step === undefined
 			? FILLED_WHEN_IT_RUNS
-			: `what ${stepCalled(definition, id)}, ${step.kind === "agent" ? "wrote" : "gave"}`
+			: `what ${step.called}, ${step.writes ? "wrote" : "gave"}`
 	}
 	if (root === "trigger" && id === "body") {
 		return rest.length === 0 ? "what started it" : `the ${rest.join(" ")} of what started it`
 	}
 	return FILLED_WHEN_IT_RUNS
 }
+
+/**
+ * What one thing filled in at run time is, in words, read against the definition's steps: another
+ * step's output is what that step wrote or gave, the trigger's body is what started the run, and
+ * anything else is a value filled in when it runs.
+ */
+export const filledWords = (definition: Definition, path: string): string =>
+	pathWords(path, (id) => {
+		const step = definition.steps[id]
+		return step === undefined
+			? undefined
+			: { called: stepCalled(definition, id), writes: step.kind === "agent" }
+	})
 
 /** A text with each thing it fills in at run time said in words: never a `{{…}}`. */
 export const inWords = (definition: Definition, text: string): string =>
