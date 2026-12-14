@@ -124,7 +124,11 @@ describe("one of your bots", () => {
 			yield* page
 				.expect(HtmlLocator.role("note", { name: "What Max has used" }))
 				.toHaveText("Used 11.6K tokens in 1 chat.")
-			yield* page.expect(Locator.text("11.6K tokens", { exact: false })).toHaveCount(2)
+			// each chat's own count is on its row's hover, not in its line
+			yield* page.expect(Locator.text("11.6K tokens", { exact: false })).toHaveCount(1)
+			yield* page
+				.expect(HtmlLocator.role("link", { name: /What is stuck\?/u }))
+				.toHaveAttribute("title", "11.6K tokens")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
