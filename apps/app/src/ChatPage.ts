@@ -40,8 +40,8 @@ import { ChatSidebar } from "./ChatSidebar.ts"
 import { AppRoute, channelHref, chatHref } from "./routes.ts"
 import { FrameIcon, Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
-import { only } from "./ui/uicontext/components/Emit.ts"
-import { Menu } from "./ui/uicontext/components/Menu.ts"
+import { recordActions } from "./RecordPage.ts"
+import { recordMore } from "./RecordMore.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import { Popover, PopoverTrigger } from "./ui/uicontext/components/Popover.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
@@ -240,11 +240,10 @@ export const ANSWERS_HERE = "Bot that answers here"
 export const ANSWERS_HINT = "A bot set here reads each message and may answer."
 
 /** The values of a conversation's More menu's items. */
-const MORE = { mute: "mute", archive: "archive" } as const
-
 /**
  * What is not done every minute, behind one quiet button last in the header: mute (muted, it tells
  * you only of a mention), then archive. Each item's words follow the channel, as its message does.
+ * It is every record's More (RecordMore).
  */
 const moreMenu = <M>(
 	h: Html.H<M>,
@@ -254,32 +253,19 @@ const moreMenu = <M>(
 		readonly archive: M
 	},
 ) =>
-	Menu(h, {
+	recordMore(h, {
 		key: "more",
-		props: {
-			label: "More",
-			iconOnly: true,
-			emphasis: "ghost",
-			size: "sm",
-			align: "end",
-			entries: [
+		follow: null,
+		groups: [
+			[{ value: "mute", label: given.channel.muted ? "Unmute" : "Mute", does: given.mute }],
+			[
 				{
-					_tag: "Item" as const,
-					value: MORE.mute,
-					label: given.channel.muted ? "Unmute" : "Mute",
-				},
-				{ _tag: "Separator" as const },
-				{
-					_tag: "Item" as const,
-					value: MORE.archive,
+					value: "archive",
 					label: given.channel.archived ? "Restore" : "Archive",
+					does: given.archive,
 				},
 			],
-		},
-		onEmit: only({
-			RequestedPick: ({ value }) =>
-				value === MORE.mute ? given.mute : value === MORE.archive ? given.archive : undefined,
-		}),
+		],
 	})
 
 /** Who is in a direct conversation or a private channel, each with their avatar, the reader marked. */
@@ -893,193 +879,201 @@ export const ChatPage = Html.component({
 					],
 					// a channel's name after its mark, as the sidebar marks it: a private one's lock
 					current: channel.direct ? undefined : markedName(h, channel),
-					actions: channel.direct
-						? directActions(h, {
-								channel,
-								me,
-								people,
-								open: model.details,
-								onToggle: (open) => ChatPageMessage.ToggledDetails({ open }),
-								mute: ChatPageMessage.ClickedMute({ on: !channel.muted }),
-								archive: ChatPageMessage.ClickedArchive({ archived: !channel.archived }),
-							})
-						: [
-								// what the channel is for and its settings, a press away: the page is for what was said
-								detailsButton(h, "settings"),
-								Popover(h, {
-									id: "channel-details",
+					// a record's toolbar, as every record's header is: its icons, then More
+					actions: recordActions(
+						h,
+						channel.direct ? "Conversation" : "Channel",
+						channel.direct
+							? directActions(h, {
+									channel,
+									me,
+									people,
 									open: model.details,
 									onToggle: (open) => ChatPageMessage.ToggledDetails({ open }),
-									placement: "bottom-end",
-									label: "Channel details",
-									style: styles.details,
-									children: [
-										h.div
-											.attrs({
-												role: "group",
-												"aria-label": "Channel settings",
-												...sx(styles.settings),
-											})
-											.children(
-												// its name and what it is for: each saved as its field is left
-												h.div.attrs(sx(styles.about)).children(
-													h.label
-														.attrs({ for: "channel-title", ...sx(styles.topic) })
-														.children("Name"),
-													Input(h, { size: "sm" })
-														.attrs({
-															id: "channel-title",
-															autocomplete: "off",
-															disabled: channel.archived ? "" : undefined,
-														})
-														.value(model.typing.title?.words ?? channel.title)
-														.on("input", ({ value }) =>
-															ChatPageMessage.Typed({ field: "title", words: value }),
-														)
-														.on("change", ({ value }) =>
-															ChatPageMessage.Changed({ field: "title", words: value }),
-														),
-												),
-												h.div.attrs(sx(styles.about)).children(
-													h.label
-														.attrs({ for: "channel-description", ...sx(styles.topic) })
-														.children("Description"),
-													Textarea(h, { size: "sm" })
-														.attrs({
-															id: "channel-description",
-															rows: "2",
-															placeholder: "What it is for",
-															disabled: channel.archived ? "" : undefined,
-														})
-														.value(model.typing.description?.words ?? channel.description)
-														.on("input", ({ value }) =>
-															ChatPageMessage.Typed({ field: "description", words: value }),
-														)
-														.on("change", ({ value }) =>
-															ChatPageMessage.Changed({ field: "description", words: value }),
-														),
-												),
-												// the project it is about: it shows on that project's page
-												h.div.attrs(sx(styles.about)).children(
-													h.label
-														.attrs({ for: "channel-project", ...sx(styles.topic) })
-														.children("About"),
-													Select(h, { size: "sm" })
-														.attrs({
-															id: "channel-project",
-															disabled: channel.archived ? "" : undefined,
-														})
-														.on("change", ({ value }) =>
-															ChatPageMessage.PickedProject({ project: value }),
-														)
-														.children(
-															h.option
-																.key("none")
-																.attrs({
-																	value: "",
-																	selected: channel.project === null ? "" : undefined,
-																})
-																.children("No project"),
-															projects.map((project) =>
-																h.option
-																	.key(project.id)
-																	.attrs({
-																		value: project.id,
-																		selected: project.id === channel.project ? "" : undefined,
-																	})
-																	.children(project.title),
-															),
-														),
-												),
-												// the bot that hears every top-level message a person posts here naming nobody: none
-												// in a mirrored channel, where only its bridge posts them, nor in a private one,
-												// which no bot reads
-												channel.bridged === null &&
-													!channel.private &&
+									mute: ChatPageMessage.ClickedMute({ on: !channel.muted }),
+									archive: ChatPageMessage.ClickedArchive({ archived: !channel.archived }),
+								})
+							: [
+									// what the channel is for and its settings, a press away: the page is for what was said
+									detailsButton(h, "settings"),
+									Popover(h, {
+										id: "channel-details",
+										open: model.details,
+										onToggle: (open) => ChatPageMessage.ToggledDetails({ open }),
+										placement: "bottom-end",
+										label: "Channel details",
+										style: styles.details,
+										children: [
+											h.div
+												.attrs({
+													role: "group",
+													"aria-label": "Channel settings",
+													...sx(styles.settings),
+												})
+												.children(
+													// its name and what it is for: each saved as its field is left
 													h.div.attrs(sx(styles.about)).children(
 														h.label
-															.attrs({ for: "channel-listener", ...sx(styles.topic) })
-															.children(ANSWERS_HERE),
+															.attrs({ for: "channel-title", ...sx(styles.topic) })
+															.children("Name"),
+														Input(h, { size: "sm" })
+															.attrs({
+																id: "channel-title",
+																autocomplete: "off",
+																disabled: channel.archived ? "" : undefined,
+															})
+															.value(model.typing.title?.words ?? channel.title)
+															.on("input", ({ value }) =>
+																ChatPageMessage.Typed({ field: "title", words: value }),
+															)
+															.on("change", ({ value }) =>
+																ChatPageMessage.Changed({ field: "title", words: value }),
+															),
+													),
+													h.div.attrs(sx(styles.about)).children(
+														h.label
+															.attrs({ for: "channel-description", ...sx(styles.topic) })
+															.children("Description"),
+														Textarea(h, { size: "sm" })
+															.attrs({
+																id: "channel-description",
+																rows: "2",
+																placeholder: "What it is for",
+																disabled: channel.archived ? "" : undefined,
+															})
+															.value(model.typing.description?.words ?? channel.description)
+															.on("input", ({ value }) =>
+																ChatPageMessage.Typed({ field: "description", words: value }),
+															)
+															.on("change", ({ value }) =>
+																ChatPageMessage.Changed({ field: "description", words: value }),
+															),
+													),
+													// the project it is about: it shows on that project's page
+													h.div.attrs(sx(styles.about)).children(
+														h.label
+															.attrs({ for: "channel-project", ...sx(styles.topic) })
+															.children("About"),
 														Select(h, { size: "sm" })
 															.attrs({
-																id: "channel-listener",
-																"aria-describedby": "channel-listener-hint",
+																id: "channel-project",
 																disabled: channel.archived ? "" : undefined,
 															})
 															.on("change", ({ value }) =>
-																ChatPageMessage.PickedListener({ listener: value }),
+																ChatPageMessage.PickedProject({ project: value }),
 															)
 															.children(
 																h.option
 																	.key("none")
 																	.attrs({
 																		value: "",
-																		selected: channel.listener === null ? "" : undefined,
+																		selected: channel.project === null ? "" : undefined,
 																	})
-																	.children("None"),
-																bots.map((bot) =>
+																	.children("No project"),
+																projects.map((project) =>
 																	h.option
-																		.key(bot.id)
+																		.key(project.id)
 																		.attrs({
-																			value: bot.id,
-																			selected: bot.id === channel.listener ? "" : undefined,
+																			value: project.id,
+																			selected: project.id === channel.project ? "" : undefined,
 																		})
-																		.children(`${bot.client} (${nameOf(people, bot.owner)})`),
+																		.children(project.title),
 																),
 															),
-														h.p
-															.attrs({ id: "channel-listener-hint", ...sx(styles.note) })
-															.children(ANSWERS_HINT),
 													),
-											),
-										// who reads a private channel: its people, who add others and may leave
-										channel.private &&
-											h.div
-												.attrs({ role: "group", "aria-label": "Members", ...sx(styles.settings) })
-												.children(
-													h.p
-														.attrs(sx(styles.note))
-														.children("Private: only the people in it can read it."),
-													memberList(h, channel.members, me, people),
-													h.div.attrs(sx(styles.about)).children(
-														h.label
-															.attrs({ for: "channel-add", ...sx(styles.topic) })
-															.children("Add a person"),
-														Select(h, { size: "sm" })
-															.attrs({
-																id: "channel-add",
-																disabled: channel.archived || addable.length === 0 ? "" : undefined,
-															})
-															.on("change", ({ value }) =>
-																ChatPageMessage.PickedMember({ person: value }),
-															)
-															.children(
-																h.option
-																	.key("none")
-																	.attrs({ value: "", selected: "" })
-																	.children(
-																		addable.length === 0 ? "Everyone is in it" : "Choose a person",
-																	),
-																addable.map((person) =>
+													// the bot that hears every top-level message a person posts here naming nobody: none
+													// in a mirrored channel, where only its bridge posts them, nor in a private one,
+													// which no bot reads
+													channel.bridged === null &&
+														!channel.private &&
+														h.div.attrs(sx(styles.about)).children(
+															h.label
+																.attrs({ for: "channel-listener", ...sx(styles.topic) })
+																.children(ANSWERS_HERE),
+															Select(h, { size: "sm" })
+																.attrs({
+																	id: "channel-listener",
+																	"aria-describedby": "channel-listener-hint",
+																	disabled: channel.archived ? "" : undefined,
+																})
+																.on("change", ({ value }) =>
+																	ChatPageMessage.PickedListener({ listener: value }),
+																)
+																.children(
 																	h.option
-																		.key(person.email)
-																		.attrs({ value: person.email })
-																		.children(person.name),
+																		.key("none")
+																		.attrs({
+																			value: "",
+																			selected: channel.listener === null ? "" : undefined,
+																		})
+																		.children("None"),
+																	bots.map((bot) =>
+																		h.option
+																			.key(bot.id)
+																			.attrs({
+																				value: bot.id,
+																				selected: bot.id === channel.listener ? "" : undefined,
+																			})
+																			.children(`${bot.client} (${nameOf(people, bot.owner)})`),
+																	),
 																),
-															),
-													),
-													Button(h, { size: "sm", emphasis: "ghost" })
-														.on("click", ChatPageMessage.ClickedLeave())
-														.children("Leave channel"),
+															h.p
+																.attrs({ id: "channel-listener-hint", ...sx(styles.note) })
+																.children(ANSWERS_HINT),
+														),
 												),
-									],
-								}),
-								moreMenu(h, {
-									channel,
-									mute: ChatPageMessage.ClickedMute({ on: !channel.muted }),
-									archive: ChatPageMessage.ClickedArchive({ archived: !channel.archived }),
-								}),
-							],
+											// who reads a private channel: its people, who add others and may leave
+											channel.private &&
+												h.div
+													.attrs({ role: "group", "aria-label": "Members", ...sx(styles.settings) })
+													.children(
+														h.p
+															.attrs(sx(styles.note))
+															.children("Private: only the people in it can read it."),
+														memberList(h, channel.members, me, people),
+														h.div.attrs(sx(styles.about)).children(
+															h.label
+																.attrs({ for: "channel-add", ...sx(styles.topic) })
+																.children("Add a person"),
+															Select(h, { size: "sm" })
+																.attrs({
+																	id: "channel-add",
+																	disabled:
+																		channel.archived || addable.length === 0 ? "" : undefined,
+																})
+																.on("change", ({ value }) =>
+																	ChatPageMessage.PickedMember({ person: value }),
+																)
+																.children(
+																	h.option
+																		.key("none")
+																		.attrs({ value: "", selected: "" })
+																		.children(
+																			addable.length === 0
+																				? "Everyone is in it"
+																				: "Choose a person",
+																		),
+																	addable.map((person) =>
+																		h.option
+																			.key(person.email)
+																			.attrs({ value: person.email })
+																			.children(person.name),
+																	),
+																),
+														),
+														Button(h, { size: "sm", emphasis: "ghost" })
+															.on("click", ChatPageMessage.ClickedLeave())
+															.children("Leave channel"),
+													),
+										],
+									}),
+									moreMenu(h, {
+										channel,
+										mute: ChatPageMessage.ClickedMute({ on: !channel.muted }),
+										archive: ChatPageMessage.ClickedArchive({ archived: !channel.archived }),
+									}),
+								],
+					),
 				},
 				// the conversation takes the height that is left, and scrolls itself above its composer
 				PageColumn(
