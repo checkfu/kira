@@ -117,6 +117,56 @@ describe("The Machines screen", () => {
 		}).pipe(Effect.scoped, Effect.provide([layer, known]), Effect.runPromise)
 	})
 
+	it("names in the folder command the project the reader last started a session in, never just the newest", async () => {
+		const known = GetDoor.toLayer(
+			Effect.succeed(() => Effect.succeed({ url: "https://kira-door.example.workers.dev" })),
+		)
+		const { layer } = world((board) => {
+			board.people.invite(ADA, person(BEA, 1))
+			board.people.join(ADA, "Ada", person(ADA, 1))
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
+			board.projects.create({ id: "p2", title: "Billing" }, person(BEA, 3), "k2")
+			board.code.host(
+				{ id: "code_1", title: "Plan", prompt: "Plan it", project: "p2" },
+				person(BEA, 4),
+				"s1",
+			)
+			board.code.host(
+				{ id: "code_2", title: "Ship", prompt: "Ship it", project: "p1" },
+				person(BEA, 5),
+				"s2",
+			)
+			// newer than both, and someone else's: not what the reader works in
+			board.projects.create({ id: "p3", title: "Ada's test" }, person(ADA, 6), "k3")
+			board.code.host(
+				{ id: "code_3", title: "Try", prompt: "Try it", project: "p3" },
+				person(ADA, 7),
+				"s3",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text('folder "Launch" <its folder>', { exact: false })).toExist()
+			yield* page.expect(Locator.text("Ada's test", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, known]), Effect.runPromise)
+	})
+
+	it("shows a placeholder in the folder command when the reader has started no session in a project", async () => {
+		const known = GetDoor.toLayer(
+			Effect.succeed(() => Effect.succeed({ url: "https://kira-door.example.workers.dev" })),
+		)
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p3", title: "Someone's test" }, person(BEA, 2), "k3")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(Locator.text(`folder "<a project's name>" <its folder>`, { exact: false }))
+				.toExist()
+			yield* page.expect(Locator.text("Someone's test", { exact: false })).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, known]), Effect.runPromise)
+	})
+
 	it("lists several of a person's machines, each with whether it is up, and lets only its owner rename or disconnect one", async () => {
 		const { layer } = world(
 			(board) => {

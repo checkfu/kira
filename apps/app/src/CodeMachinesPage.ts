@@ -13,6 +13,7 @@ import {
 	Projects,
 	TeamCodeSessions,
 } from "./Kira.ts"
+import type { CodeSessionListed } from "@kira/board/CodeSessions"
 import type { Failure } from "./kira/Client.ts"
 import { codeSessionHref } from "./routes.ts"
 import { ConnectMachine } from "./CodeConnect.ts"
@@ -133,6 +134,21 @@ const styles = stylex.create({
 	},
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
 })
+
+/**
+ * The project a person last started a session in, by its name, while it is still here: what the
+ * folder command shows. Null when they have none, and the command shows a placeholder.
+ */
+const lastUsed = (
+	sessions: ReadonlyArray<Pick<CodeSessionListed, "owner" | "project" | "createdAt">>,
+	me: string | undefined,
+	projects: ReadonlyArray<{ readonly id: string; readonly title: string }>,
+): string | null =>
+	sessions
+		.filter((each) => each.owner === me && each.project !== null)
+		.toSorted((a, b) => b.createdAt - a.createdAt)
+		.map((each) => projects.find((project) => project.id === each.project)?.title)
+		.find((title) => title !== undefined) ?? null
 
 /** The field a machine is renamed in: one at a time, since one machine is renamed at a time. */
 const NameField = Html.ref("CodeMachines.name", "input")
@@ -322,8 +338,9 @@ export const CodeMachinesPage = Html.component({
 					}),
 					ConnectMachine(h, {
 						key: "connect",
-						// a real project's name in the command, when there is one
-						props: { folderFor: liveProjectsOf(h.queries.projects)[0]?.title ?? null },
+						// the project the reader last started a session in, when it is still here; else a
+						// placeholder. Never just the newest project: that is anyone's, a test one say
+						props: { folderFor: lastUsed(sessions, me?.email, liveProjectsOf(h.queries.projects)) },
 					}),
 				),
 			)
