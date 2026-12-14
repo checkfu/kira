@@ -49,10 +49,23 @@ const HOST = "host"
 
 type Mine = { readonly id: string; readonly name: string; readonly online: boolean }
 
+/**
+ * Where a person said a session runs: nowhere yet (the host when there is one, else their first
+ * machine online), the agents' host, or one machine of theirs. One fact: a machine picked is never
+ * also the host.
+ */
+const Where = Schema.Union([
+	Schema.TaggedStruct("Unpicked", {}),
+	Schema.TaggedStruct("Host", {}),
+	Schema.TaggedStruct("Machine", { id: Schema.String }),
+])
+type Where = typeof Where.Type
+
 /** The machine a session starts on: the one picked while it is online, or your first online one. */
-const machineOf = (mine: ReadonlyArray<Mine>, picked: string | null) =>
-	mine.find((machine) => machine.online && machine.id === picked) ??
-	mine.find((machine) => machine.online)
+const machineOf = (mine: ReadonlyArray<Mine>, where: Where) =>
+	(where._tag === "Machine"
+		? mine.find((machine) => machine.online && machine.id === where.id)
+		: undefined) ?? mine.find((machine) => machine.online)
 
 const styles = stylex.create({
 	// its pickers go to a second line where there is no room for them, as on a phone: never under Send
@@ -273,8 +286,8 @@ const modelsOf = (models: AsyncResult.AsyncResult<ReadonlyArray<string>, unknown
 	Option.getOrElse(AsyncResult.value(models), (): ReadonlyArray<string> => [])
 
 /** Whether a session runs on the host: it was picked, or nothing was and there is one. */
-const hosted = (picked: boolean | null, models: ReadonlyArray<string>) =>
-	models.length > 0 && picked !== false
+const hosted = (where: Where, models: ReadonlyArray<string>) =>
+	models.length > 0 && where._tag !== "Machine"
 
 /** The host's model a session starts on: the one picked while the host still runs it, or its first. */
 const modelOf = (picked: string | null, models: ReadonlyArray<string>): string | undefined =>
@@ -311,10 +324,7 @@ export const StartSession = Html.component({
 	reads: { locale: localeSource },
 	model: Schema.Struct({
 		harness: MachineHarness,
-		/** the machine picked; null takes your first online one */
-		machine: Schema.NullOr(Schema.String),
-		/** whether it runs on the host; null takes the host when there is one */
-		host: Schema.NullOr(Schema.Boolean),
+		where: Where,
 		/** the host's model picked; null takes its first */
 		model: Schema.NullOr(Schema.String),
 		/** whether a session on the host stops to ask before commands and file changes */
@@ -333,8 +343,7 @@ export const StartSession = Html.component({
 	.make({
 		init: ($) => ({
 			harness: "claude-code" as const,
-			machine: null,
-			host: null,
+			where: { _tag: "Unpicked" },
 			// one that carries a session on starts on that session's model
 			model: $.props.after?.model ?? null,
 			asks: false,
@@ -351,7 +360,9 @@ export const StartSession = Html.component({
 							? $.evolve({ harness })
 							: $.model,
 				PickedMachine: ({ machine }) =>
-					machine === HOST ? $.evolve({ host: true }) : $.evolve({ machine, host: false }),
+					$.evolve({
+						where: machine === HOST ? { _tag: "Host" } : { _tag: "Machine", id: machine },
+					}),
 				ToggledAsks: ({ asks }) => $.evolve({ asks }),
 				Sent: ({ text, request }) => {
 					const models = modelsOf($.queries.models)
@@ -359,7 +370,7 @@ export const StartSession = Html.component({
 					const after = $.props.after ?? null
 					// a session from an issue runs on the host, which tells it the issue; one that
 					// carries a session on runs where that one did
-					if (issue !== null || after !== null || hosted($.model.host, models)) {
+					if (issue !== null || after !== null || hosted($.model.where, models)) {
 						const model = modelOf($.model.model, models)
 						return model === undefined
 							? issue === null && after === null
@@ -384,7 +395,7 @@ export const StartSession = Html.component({
 									}).pipe(answered),
 								)
 					}
-					const machine = machineOf(mineOf($.queries), $.model.machine)
+					const machine = machineOf(mineOf($.queries), $.model.where)
 					if (machine === undefined) {
 						return $.evolve({
 							outcome: refused(request, "None of your machines is online to run this."),
@@ -412,8 +423,8 @@ export const StartSession = Html.component({
 			const models = modelsOf(h.queries.models)
 			const issue = h.props.issue ?? null
 			const after = h.props.after ?? null
-			const onHost = issue !== null || after !== null || hosted(model.host, models)
-			const machine = onHost ? null : machineOf(mine, model.machine)
+			const onHost = issue !== null || after !== null || hosted(model.where, models)
+			const machine = onHost ? null : machineOf(mine, model.where)
 			// until your machines and the host's models are read there is nothing to offer or to ask for
 			if (!startDrawn(h.queries)) {
 				return h.div
