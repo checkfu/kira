@@ -322,7 +322,7 @@ describe("a direct conversation's page", () => {
 			yield* page.expect(Locator.text("Only the people in it can read it.")).toExist()
 			// no topic, project or listener: a direct conversation is its people's
 			yield* page.expect(HtmlLocator.label("About")).toBeAbsent()
-			yield* page.expect(HtmlLocator.label("Listener")).toBeAbsent()
+			yield* page.expect(HtmlLocator.label("Bot that answers here")).toBeAbsent()
 			// as a channel's header: Details and More, with Mute and Archive behind More
 			for (const name of ["Mute", "Archive"]) {
 				yield* page.expect(HtmlLocator.role("button", { name })).toBeAbsent()

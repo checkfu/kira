@@ -449,6 +449,8 @@ describe("an archived channel's page", () => {
 	})
 })
 
+// SEEN on the live app: a channel's Details said "Listener: Nobody", a word a stranger does not
+// know. It says "Bot that answers here", None or the bot, with one line on what such a bot does.
 describe("a channel's listener", () => {
 	const CLAUDE = `agent_${"c".repeat(32)}`
 	it("is picked from the connected bots, says what it does, and is taken off again", async () => {
@@ -468,19 +470,30 @@ describe("a channel's listener", () => {
 			yield* page.expect(details).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Details" }))
 			yield* page.expect(Locator.inside(settings, HtmlLocator.label("About"))).toExist()
-			yield* page.expect(Locator.inside(settings, HtmlLocator.label("Listener"))).toExist()
-			yield* page.expect(HtmlLocator.role("option", { name: "Nobody" })).toExist()
-			yield* page.expect(HtmlLocator.role("option", { name: "Claude Code (Bea)" })).toExist()
-			yield* page.change(HtmlLocator.label("Listener"), CLAUDE)
-			yield* page.expect(HtmlLocator.label("Listener")).toHaveValue(CLAUDE)
 			yield* page
-				.expect(Locator.text("It hears every message someone starts here", { exact: false }))
+				.expect(Locator.inside(settings, HtmlLocator.label("Bot that answers here")))
 				.toExist()
-			assert.strictEqual(board.channels.get("c1")?.listener, CLAUDE)
-			yield* page.change(HtmlLocator.label("Listener"), "")
 			yield* page
-				.expect(Locator.text("It hears every message someone starts here", { exact: false }))
-				.toBeAbsent()
+				.expect(HtmlLocator.role("option", { name: "None" }))
+				.toHaveAttribute("selected", "")
+			yield* page
+				.expect(
+					Locator.inside(
+						settings,
+						Locator.text("A bot set here reads each message and may answer."),
+					),
+				)
+				.toExist()
+			yield* page.expect(Locator.text("Listener", { exact: false })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("option", { name: "Claude Code (Bea)" })).toExist()
+			yield* page.change(HtmlLocator.label("Bot that answers here"), CLAUDE)
+			yield* page.expect(HtmlLocator.label("Bot that answers here")).toHaveValue(CLAUDE)
+			yield* page
+				.expect(Locator.text("A bot set here reads each message and may answer."))
+				.toHaveCount(1)
+			assert.strictEqual(board.channels.get("c1")?.listener, CLAUDE)
+			yield* page.change(HtmlLocator.label("Bot that answers here"), "")
+			yield* page.expect(HtmlLocator.label("Bot that answers here")).toHaveValue("")
 			assert.strictEqual(board.channels.get("c1")?.listener, null)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
@@ -509,7 +522,7 @@ describe("a channel mirrored from outside", () => {
 				.expect(Locator.text("Mirrored from Chat: new messages come from there.", { exact: false }))
 				.toExist()
 			yield* page.expect(HtmlLocator.label("About")).toExist()
-			yield* page.expect(HtmlLocator.label("Listener")).toBeAbsent()
+			yield* page.expect(HtmlLocator.label("Bot that answers here")).toBeAbsent()
 			yield* page.expect(HtmlLocator.label("Message the channel")).toBeAbsent()
 			yield* page.click(HtmlLocator.role("button", { name: "Reply" }))
 			yield* page.expect(HtmlLocator.label("Write a reply")).toExist()
