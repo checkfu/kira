@@ -111,15 +111,22 @@ interface ModelPickerOptions<M> {
 /**
  * The model a bot runs on, from the host's: where a bot is made, and on its page. The first is
  * the usual one, and is not listed a second time under its own name. One the host no longer
- * lists stays shown, by its name, while it is the one picked.
+ * lists stays shown, by its name, while it is the one picked. Null where there would be one
+ * choice only: nothing to pick.
  */
 export const ModelPicker = <M>(h: Html.H<M>, options: ModelPickerOptions<M>) => {
 	const choices = modelChoices(options.models)
 	const picked = options.picked === choices[0]?.id ? "" : options.picked
 	const gone = picked !== "" && !choices.some((choice) => choice.id === picked)
+	if (choices.length + (gone ? 1 : 0) < 2) {
+		return null
+	}
 	return FormField(h, { id: options.id, label: "Model" }, (attrs) =>
 		Select(h, { size: "sm" })
 			.attrs({ ...attrs, disabled: options.disabled === true ? "" : undefined })
+			// the value, not only `selected`: once a person has picked, a browser shows what they
+			// picked over the attribute, so a pick refused or undone would not show the true model
+			.value(picked)
 			.on("change", ({ value }) => options.onPick(value))
 			.children(
 				h.option
