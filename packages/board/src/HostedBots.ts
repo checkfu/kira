@@ -156,10 +156,19 @@ export const BotChat = Schema.Struct({
 	 * of it ended: 0 before its first turn ends, and for a chat from before this was kept.
 	 */
 	tokens: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
+	/**
+	 * Put away by its person: it is left out of their lists, and its page still reads. Absent
+	 * from a server from before chats were archived, where none is.
+	 */
+	archived: Schema.optional(Schema.Boolean),
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
 })
 export type BotChat = typeof BotChat.Type
+
+/** What a person may change of a chat of theirs, one field at a time: its name, and whether it is put away. */
+export const BotChatField = Schema.Literals(["title", "archived"])
+export type BotChatField = typeof BotChatField.Type
 
 /**
  * Where a chat is, each state its own variant, read off its three columns here and nowhere else:
@@ -398,13 +407,15 @@ const shownBot = (row: typeof BotRow.Type): HostedBot => ({
 const ChatRow = Schema.Struct({
 	...BotChat.fields,
 	standing: Schema.NullOr(Schema.String),
+	archived: Schema.Int,
 })
 // a chat is a session with a bot: its person is the session's owner, its run the host's
-const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS run, failure, standing, tokens, created_at AS createdAt,
-	updated_at AS updatedAt FROM code_sessions`
+const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS run, failure, standing, tokens, archived,
+	created_at AS createdAt, updated_at AS updatedAt FROM code_sessions`
 const shownChat = (row: typeof ChatRow.Type): BotChat => ({
 	...row,
 	standing: Schema.is(ChatStanding)(row.standing) ? row.standing : null,
+	archived: row.archived === 1,
 })
 
 /** How long after a bot is made again that its host forgetting it again is a failure, not a host replaced. */
@@ -898,13 +909,13 @@ export const makeHostedBots = (
 				return started
 			}),
 
-		/** A person's chats with one of their bots, newest first. */
+		/** A person's chats with one of their bots, newest first: not those they put away. */
 		chats: (bot: string, person: string): ReadonlyArray<BotChat> =>
 			rows(
 				sql,
 				ChatRow,
 				// a teammate's chats with a bot no longer shared are not listed, as `chatsOf` has it
-				`${CHAT_SELECT} WHERE bot = ?1 AND owner = ?2
+				`${CHAT_SELECT} WHERE bot = ?1 AND owner = ?2 AND archived = 0
 				AND EXISTS (SELECT 1 FROM hosted_bots h JOIN bots b ON b.id = h.bot
 					WHERE h.bot = ?1 AND (b.owner = ?2 OR h.shared = 1))
 				ORDER BY updated_at DESC, id LIMIT 200`,
@@ -914,7 +925,7 @@ export const makeHostedBots = (
 
 		/**
 		 * All a person's chats, with every bot of theirs that is still here, newest first: what a
-		 * list of their bots shows under each. The newest `CHATS_LISTED` in all.
+		 * list of their bots shows under each, but for those they put away. The newest `CHATS_LISTED` in all.
 		 */
 		chatsOf: (person: string): ReadonlyArray<BotChat> =>
 			rows(
@@ -922,7 +933,7 @@ export const makeHostedBots = (
 				ChatRow,
 				`${CHAT_SELECT} WHERE bot IN (SELECT h.bot FROM hosted_bots h JOIN bots b ON b.id = h.bot
 					WHERE b.connected = 1 AND (b.owner = ?1 OR h.shared = 1))
-				AND owner = ?1 ORDER BY updated_at DESC, id LIMIT ?2`,
+				AND owner = ?1 AND archived = 0 ORDER BY updated_at DESC, id LIMIT ?2`,
 				emailOf(person),
 				CHATS_LISTED,
 			).map(shownChat),
@@ -954,7 +965,8 @@ export const makeHostedBots = (
 					vault: Schema.String,
 					model: Schema.NullOr(Schema.String),
 				}),
-				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.created_at AS createdAt,
+				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived,
+					c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, h.agent,
 					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot

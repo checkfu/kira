@@ -1,5 +1,5 @@
 import { CodeEvent } from "@kira/board/CodeFeed"
-import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
@@ -9,6 +9,7 @@ import { footerState, isWorking, turnsOf } from "../CodeRun.ts"
 import type { Turn } from "../CodeRun.ts"
 import {
 	BotChatGet,
+	EditBotChat,
 	GetMe,
 	prefixShown,
 	HostedBots,
@@ -21,9 +22,11 @@ import {
 import { ApprovalCards } from "../ApprovalCards.ts"
 import { withLinks } from "../KeyLinks.ts"
 import { NotLoaded } from "../NotLoaded.ts"
-import { botsYoursHref, hostedBotHref } from "../routes.ts"
+import { record } from "../RecordPage.ts"
+import { AppRoute, botsYoursHref, hostedBotHref } from "../routes.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { Composer } from "../ui/uicontext/components/Composer.ts"
+import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { ConversationViewport } from "../ui/uicontext/components/ConversationViewport.ts"
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
@@ -80,17 +83,14 @@ const styles = stylex.create({
 		color: color.muted,
 		textDecoration: { default: "none", ":hover": "underline" },
 	},
+	// typed straight into the header, as a record's title is into its page
 	title: {
-		margin: 0,
+		flexGrow: 1,
+		minWidth: 0,
 		fontSize: font.sm,
 		fontWeight: 500,
-		color: color.fg,
-		overflow: "hidden",
 		textOverflow: "ellipsis",
-		whiteSpace: "nowrap",
-		minWidth: 0,
 	},
-	grow: { flexGrow: 1 },
 	byline: { flexShrink: 0, fontSize: font.meta, color: color.muted, whiteSpace: "nowrap" },
 	viewport: { minHeight: 0, display: "flex", flexDirection: "column" },
 	transcript: {
@@ -221,7 +221,27 @@ const ChatMessage = UiSchema.TaggedEnum({
 	ClickedWatch: {},
 	ClickedHideBrowser: {},
 	GotLive: { url: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
+	TypedTitle: { title: Schema.String },
+	ChangedTitle: { title: Schema.String },
+	ClickedArchive: {},
+	CanceledArchive: {},
+	ConfirmedArchive: {},
+	/** the chat was put away, or was not and why */
+	Archived: { error: Schema.NullOr(Schema.String) },
+	ClickedRestore: {},
+	Navigated: {},
 })
+
+/** Putting the chat away: not asked, asked whether to, or sent and waiting for its answer. */
+const Archiving = Schema.Union([
+	Schema.TaggedStruct("Idle", {}),
+	Schema.TaggedStruct("Asking", {}),
+	Schema.TaggedStruct("Pending", {}),
+])
+
+/** What archiving a chat does, asked before it is done. */
+const ARCHIVE_MEANS =
+	"It leaves your lists. A link to it still opens it, and it can be restored there. What the bot did in Kira stays, and can still be put back from history."
 
 /**
  * The browser the bot drives, above the chat: hidden, its link asked for, or shown by a link
@@ -276,6 +296,9 @@ export const BotChatPage = Html.component({
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
 		),
 		browser: Browser,
+		/** the title as typed in the header, until it is left: null while nobody types */
+		title: Schema.NullOr(Schema.String),
+		archiving: Archiving,
 	}),
 	message: ChatMessage,
 	queries: {
@@ -310,6 +333,8 @@ export const BotChatPage = Html.component({
 			sentAfter: null,
 			held: [],
 			browser: HIDDEN,
+			title: null,
+			archiving: { _tag: "Idle" },
 		}),
 		subscriptions: ($) => {
 			const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
@@ -340,8 +365,9 @@ export const BotChatPage = Html.component({
 				),
 			]
 		},
-		update: ($, message) =>
-			ChatMessage.match(message, {
+		update: ($, message) => {
+			const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
+			return ChatMessage.match(message, {
 				GotEvent: ({ event }) =>
 					$.model.events.some((e) => e.seq === event.seq)
 						? $.model
@@ -416,7 +442,47 @@ export const BotChatPage = Html.component({
 					url === null
 						? $.evolve({ browser: HIDDEN, error })
 						: $.evolve({ browser: { _tag: "Shown", url } }),
-			}),
+				TypedTitle: ({ title }) => $.evolve({ title }),
+				ChangedTitle: ({ title }) => {
+					const to = title.trim()
+					return chat === undefined || to === "" || to === chat.title
+						? $.evolve({ title: null })
+						: $.evolve({ title: null, error: null }).run(
+								EditBotChat.make({ id: $.props.id, field: "title", was: chat.title, to }).pipe(
+									settledAs((reason) => ChatMessage.Settled({ reason })),
+								),
+							)
+				},
+				ClickedArchive: () =>
+					$.model.archiving._tag === "Idle" ? $.evolve({ archiving: { _tag: "Asking" } }) : $.model,
+				CanceledArchive: () =>
+					$.model.archiving._tag === "Asking" ? $.evolve({ archiving: { _tag: "Idle" } }) : $.model,
+				ConfirmedArchive: () =>
+					$.model.archiving._tag === "Asking"
+						? $.evolve({ archiving: { _tag: "Pending" }, error: null }).run(
+								EditBotChat.make({ id: $.props.id, field: "archived", was: false, to: true }).pipe(
+									settledAs((error) => ChatMessage.Archived({ error })),
+								),
+							)
+						: $.model,
+				// put away, it is out of the person's way: they land on its bot's page
+				Archived: ({ error }) =>
+					error !== null || chat === undefined
+						? $.evolve({ archiving: { _tag: "Idle" }, error })
+						: $.run(
+								Router.push(AppRoute, AppRoute.HostedBot({ params: { id: chat.bot } })).pipe(
+									Command.as(ChatMessage.Navigated()),
+								),
+							),
+				ClickedRestore: () =>
+					$.evolve({ error: null }).run(
+						EditBotChat.make({ id: $.props.id, field: "archived", was: true, to: false }).pipe(
+							settledAs((reason) => ChatMessage.Settled({ reason })),
+						),
+					),
+				Navigated: () => $.model,
+			})
+		},
 		head: ($) => {
 			const chat = Option.getOrUndefined(AsyncResult.value($.queries.chat))
 			return [Head.title(chat === undefined ? "Chat" : chat.title)]
@@ -460,9 +526,18 @@ export const BotChatPage = Html.component({
 					h.a
 						.attrs({ href: hostedBotHref(chat.bot), ...sx(styles.back) })
 						.children(`${bot?.emoji ?? ""} ${name}`.trim()),
-					h.h1.attrs(sx(styles.title)).children(chat.title),
-					h.span.attrs(sx(styles.grow)),
-					h.span.attrs(sx(styles.byline)).children(state),
+					h.input
+						.attrs({
+							type: "text",
+							"aria-label": "Title",
+							// put away, it is read as it was: restored, it is renamed again
+							readonly: chat.archived === true ? "" : undefined,
+							...sx(record.field, styles.title),
+						})
+						.value(model.title ?? chat.title)
+						.on("input", ({ value }) => ChatMessage.TypedTitle({ title: value }))
+						.on("change", ({ value }) => ChatMessage.ChangedTitle({ title: value })),
+					h.span.attrs(sx(styles.byline)).children(chat.archived === true ? "Archived" : state),
 					(browsed || model.browser._tag !== "Hidden") &&
 						Button(h, { size: "sm", emphasis: "ghost" })
 							.attrs({ disabled: model.browser._tag === "Asking" ? "" : undefined })
@@ -473,6 +548,13 @@ export const BotChatPage = Html.component({
 									: ChatMessage.ClickedWatch(),
 							)
 							.children(browserButton(model.browser)),
+					chat.archived === true
+						? Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", ChatMessage.ClickedRestore())
+								.children("Restore")
+						: Button(h, { size: "sm", emphasis: "ghost" })
+								.on("click", ChatMessage.ClickedArchive())
+								.children("Archive"),
 				),
 				model.browser._tag === "Shown" &&
 					h.iframe.attrs({
@@ -600,6 +682,18 @@ export const BotChatPage = Html.component({
 										: undefined,
 					}),
 				),
+				// mounted only while asked, so a page at rest holds no dialog
+				model.archiving._tag !== "Idle" &&
+					ConfirmDialog(h, {
+						key: "archive-chat",
+						open: true,
+						title: "Archive this chat?",
+						description: ARCHIVE_MEANS,
+						confirmLabel: "Archive",
+						confirmDisabled: model.archiving._tag === "Pending",
+						onCancel: ChatMessage.CanceledArchive(),
+						onConfirm: ChatMessage.ConfirmedArchive(),
+					}),
 			)
 		},
 	})

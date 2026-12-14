@@ -170,6 +170,7 @@ export const REACH = {
 	BotChatsMine: "read",
 	BotChatGet: "read",
 	BotChatStart: { person: "ChatWithBot" },
+	BotChatEdit: { person: "ChatWithBot" },
 	BotChatRetry: { person: "ChatWithBot" },
 	// what a bot does on its own: its person sets it on a screen, the bot itself at the door
 	BotTasks: "read",

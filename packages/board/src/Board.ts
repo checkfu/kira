@@ -8,6 +8,7 @@ import { cannotRun, makeBots } from "./Bots.ts"
 import { makeBotTasks } from "./BotTasks.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostedBots } from "./HostedBots.ts"
+import type { BotChat, BotChatField } from "./HostedBots.ts"
 import { issueBriefOf, NOT_STARTED } from "./CodeIssue.ts"
 import { makePullRequests } from "./PullRequests.ts"
 import {
@@ -879,6 +880,28 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 					files.attach(file, "message", posted.id, actor, `${key}${postedWith}${index}`)
 				}
 				return posted
+			}),
+
+		/**
+		 * Renames one of a person's chats with a bot, or puts it away or back; see `Records.edit`.
+		 * Only its person, on a screen: anyone else is told there is no such chat.
+		 */
+		editChat: (
+			id: string,
+			field: BotChatField,
+			was: Value,
+			to: Value,
+			actor: Actor,
+			key: string,
+		): BotChat =>
+			sql.atomically(() => {
+				personOnly("ChatWithBot", actor)
+				records.once(key, () => {
+					hosted.ownChat(id, actor)
+					records.edit("code_session", id, field, was, to, actor, key)
+					return id
+				})
+				return hosted.ownChat(id, actor)
 			}),
 
 		/**

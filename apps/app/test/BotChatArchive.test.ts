@@ -1,0 +1,164 @@
+import { makeBoard } from "@kira/board/Board"
+import { Refused } from "@kira/board/Refused"
+import { person } from "@kira/board/Values"
+import { Effect } from "effect"
+import { Command, Router } from "effect/ui"
+import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { describe, it } from "vitest"
+import { BotChatPage } from "../src/bots/ChatPage.ts"
+import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
+import { EditBotChat } from "../src/Kira.ts"
+import { AppRoute } from "../src/routes.ts"
+import { memory } from "../../../packages/board/test/sqlite.ts"
+import { BEA } from "./world.ts"
+
+// A chat's own page names it and puts it away: its title is typed straight into its header, as a
+// record's is into its page, and archiving asks first, saying what it means, then leaves the
+// person on its bot's page.
+
+const MAX = `agent_${"d".repeat(32)}`
+const CHAT = `chat_${"1".repeat(32)}`
+const ME = { email: BEA, name: "Bea", prefix: "KIR" }
+
+const asked = Command.match({ onSuccess: () => "settled", onFailure: () => "failed" })
+const title = HtmlLocator.role("textbox", { name: "Title" })
+const button = (name: string) => HtmlLocator.role("button", { name })
+const question = HtmlLocator.role("dialog", { name: "Archive this chat?" })
+
+/** Bea's chat with Max, as the board reads it: archived or not. */
+const made = (archived: boolean) => {
+	const board = makeBoard(memory())
+	board.people.join(BEA, "Bea", person(BEA, 1))
+	board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
+	board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+	board.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
+	if (archived) {
+		board.editChat(CHAT, "archived", false, true, person(BEA, 6), "a1")
+	}
+	return { chat: board.hosted.ownChat(CHAT, person(BEA, 7)), bots: board.hosted.of(BEA) }
+}
+
+const page = (archived: boolean) => {
+	const { chat, bots } = made(archived)
+	return Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) =>
+		// with no run yet there are no files to read
+		s.loaded("chat", chat).loaded("bots", bots).loaded("shared", []).loaded("me", ME),
+	)
+}
+
+const play = (archived: boolean, work: (s: Effect.Success<ReturnType<typeof page>>) => void) =>
+	Effect.runSync(Effect.scoped(Effect.map(page(archived), work)))
+
+describe("a chat renamed from its page", () => {
+	it("sends the name typed once it is left, trimmed, with the name it had", () => {
+		const { chat } = made(false)
+		play(false, (s) => {
+			s.expect(title)
+				.toHaveValue("What is stuck?")
+				.type(title, "  Stuck work ")
+				.change(title, "  Stuck work ")
+				.expectExact(
+					EditBotChat.make({
+						id: CHAT,
+						field: "title",
+						was: "What is stuck?",
+						to: "Stuck work",
+					}).pipe(asked),
+				)
+				.resolve(EditBotChat, { ...chat, title: "Stuck work" })
+		})
+	})
+
+	it("asks nothing when the name is left as it was or emptied, and says why a rename failed", () => {
+		play(false, (s) => {
+			s.type(title, "What is stuck?")
+				.change(title, "What is stuck?")
+				.expectNone()
+				.type(title, "   ")
+				.change(title, "   ")
+				.expectNone()
+				// emptied, it reads its name again
+				.expect(title)
+				.toHaveValue("What is stuck?")
+				.type(title, "Stuck work")
+				.change(title, "Stuck work")
+				.fail(EditBotChat, new Refused({ tag: "Changed", message: "It was renamed meanwhile." }))
+				.expect(Locator.text("It was renamed meanwhile."))
+				.toExist()
+		})
+	})
+})
+
+describe("a chat archived from its page", () => {
+	it("asks first, saying it leaves the lists and what the bot did stays; a cancel asks nothing", () => {
+		play(false, (s) => {
+			s.expect(question)
+				.toBeAbsent()
+				.click(button("Archive"))
+				.expectMount(DialogFrame({}))
+				.expect(question)
+				.toHaveText(/It leaves your lists/u)
+				.expect(question)
+				.toHaveText(/What the bot did in Kira stays/u)
+				.click(Locator.inside(question, button("Cancel")))
+				.expectNone()
+				.expect(question)
+				.toBeAbsent()
+		})
+	})
+
+	it("archived, leaves the person on its bot's page", () => {
+		const { chat } = made(false)
+		play(false, (s) => {
+			s.click(button("Archive"))
+				.expectMount(DialogFrame({}))
+				.click(Locator.inside(question, button("Archive")))
+				.expectExact(
+					EditBotChat.make({ id: CHAT, field: "archived", was: false, to: true }).pipe(asked),
+				)
+				.resolve(EditBotChat, { ...chat, archived: true })
+				.expectExact(
+					Router.push(AppRoute, AppRoute.HostedBot({ params: { id: MAX } })).pipe(
+						Command.as("there"),
+					),
+				)
+				.resolve(Router.Push, "navigated")
+		})
+	})
+
+	it("says why it could not be archived, and stays", () => {
+		play(false, (s) => {
+			s.click(button("Archive"))
+				.expectMount(DialogFrame({}))
+				.click(Locator.inside(question, button("Archive")))
+				.expectExact(
+					EditBotChat.make({ id: CHAT, field: "archived", was: false, to: true }).pipe(asked),
+				)
+				.fail(EditBotChat, new Refused({ tag: "Unavailable", message: "Not now." }))
+				.expect(question)
+				.toBeAbsent()
+				.expect(Locator.text("Not now."))
+				.toExist()
+				.expect(button("Archive"))
+				.toExist()
+		})
+	})
+
+	it("opened again, it says it is archived, keeps its name as it was, and can be restored", () => {
+		const { chat } = made(true)
+		play(true, (s) => {
+			s.expect(Locator.text("Archived"))
+				.toExist()
+				.expect(title)
+				.toHaveAttribute("readonly", "")
+				.expect(button("Archive"))
+				.toBeAbsent()
+				.click(button("Restore"))
+				.expectExact(
+					EditBotChat.make({ id: CHAT, field: "archived", was: true, to: false }).pipe(asked),
+				)
+				.resolve(EditBotChat, { ...chat, archived: false })
+		})
+	})
+})

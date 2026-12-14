@@ -85,6 +85,28 @@ describe("the Bots sidebar", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("shows a chat by the name its person gave it, and leaves out one they archived", async () => {
+		const { layer } = world((made) => {
+			made.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(BEA, 3),
+				null,
+			)
+			made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+			made.hosted.startChat({ id: FIRST, bot: MAX, text: "What is stuck?" }, person(BEA, 7))
+			made.hosted.startChat({ id: SECOND, bot: MAX, text: "Plan my week" }, person(BEA, 8))
+			made.editChat(FIRST, "title", "What is stuck?", "Stuck work", person(BEA, 9), "r1")
+			made.editChat(SECOND, "archived", false, true, person(BEA, 10), "a1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(sidebarAt({ bot: MAX, chat: null, page: null }), {})
+			const sessions = HtmlLocator.role("list", { name: "Chats with Max" })
+			yield* page.expect(sessions).toHaveText(/Stuck work/u)
+			yield* page.expect(HtmlLocator.role("link", { name: /Plan my week/u })).toHaveCount(0)
+			yield* page.expect(HtmlLocator.role("link", { name: /What is stuck\?/u })).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// SEEN: on a bot's own page "All 12 sessions" led to the page already open, and said nothing of it
 	it("says how many chats there are past those it lists, and that their page is the one open", async () => {
 		const { layer } = world((made) => {

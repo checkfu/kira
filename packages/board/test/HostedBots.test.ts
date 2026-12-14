@@ -241,6 +241,76 @@ describe("bots that live in Kira", () => {
 		assert.deepStrictEqual(b.code.unstarted(5), [])
 	})
 
+	it("is renamed and put away by its person alone, and put away it leaves their lists", () => {
+		const b = board()
+		b.hosted.make(NEW, person(ADA, 2), DOOR)
+		b.hosted.edit(MAX, { shared: true }, person(ADA, 2))
+		b.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Plan my week" }, person(ADA, 3))
+		b.hosted.startChat({ id: "chat_00000002", bot: MAX, text: "Sort the inbox" }, person(ADA, 4))
+		b.hosted.startChat({ id: "chat_00000003", bot: MAX, text: "Hello" }, person(BOB, 4))
+		const listed = () => b.hosted.chats(MAX, ADA).map((each) => [each.id, each.title])
+		// someone else, even one who chats with the same bot, is told there is no such chat
+		refused("NotFound", () =>
+			b.editChat("chat_00000001", "title", "Plan my week", "Mine", person(BOB, 5), "e1"),
+		)
+		// nor may a bot rename it for its person
+		refused("PeopleOnly", () =>
+			b.editChat(
+				"chat_00000001",
+				"title",
+				"Plan my week",
+				"Mine",
+				actorOf(ADA, MAX, "mcp", 5),
+				"e2",
+			),
+		)
+		// a title must be words, and what was seen must still be so
+		refused("BadInput", () =>
+			b.editChat("chat_00000001", "title", "Plan my week", "  ", person(ADA, 5), "e3"),
+		)
+		refused("Changed", () =>
+			b.editChat("chat_00000001", "title", "Plan my day", "Week", person(ADA, 5), "e4"),
+		)
+		const renamed = b.editChat(
+			"chat_00000001",
+			"title",
+			"Plan my week",
+			"The week ahead",
+			person(ADA, 6),
+			"e5",
+		)
+		assert.strictEqual(renamed.title, "The week ahead")
+		// sent again with the same key it is the same rename, not a clash with itself
+		assert.strictEqual(
+			b.editChat("chat_00000001", "title", "Plan my week", "The week ahead", person(ADA, 7), "e5")
+				.title,
+			"The week ahead",
+		)
+		assert.deepStrictEqual(listed(), [
+			["chat_00000001", "The week ahead"],
+			["chat_00000002", "Sort the inbox"],
+		])
+		const archived = b.editChat("chat_00000002", "archived", false, true, person(ADA, 8), "e6")
+		assert.isTrue(archived.archived)
+		assert.deepStrictEqual(listed(), [["chat_00000001", "The week ahead"]])
+		assert.deepStrictEqual(
+			b.hosted.chatsOf(ADA).map((each) => each.id),
+			["chat_00000001"],
+		)
+		// its page still reads it, and it can be put back
+		assert.isTrue(b.hosted.ownChat("chat_00000002", person(ADA, 9)).archived)
+		b.editChat("chat_00000002", "archived", true, false, person(ADA, 10), "e7")
+		assert.deepStrictEqual(
+			b.hosted.chatsOf(ADA).map((each) => each.id),
+			["chat_00000002", "chat_00000001"],
+		)
+		// a teammate's own chats are theirs: untouched
+		assert.deepStrictEqual(
+			b.hosted.chatsOf(BOB).map((each) => each.id),
+			["chat_00000003"],
+		)
+	})
+
 	it("lists the chats left at work that nothing else looks after, oldest first", () => {
 		const b = board()
 		b.hosted.make(NEW, person(ADA, 2), DOOR)
