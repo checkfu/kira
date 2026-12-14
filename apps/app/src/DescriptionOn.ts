@@ -57,7 +57,8 @@ export const DescribedRecord = Schema.Union([
 ])
 export type DescribedRecord = typeof DescribedRecord.Type
 
-const homeTypeOf = (home: DescribedRecord) => (home._tag === "Issue" ? "issue" : "project")
+const homeTypeOf = (home: DescribedRecord): "issue" | "project" =>
+	home._tag === "Issue" ? "issue" : "project"
 
 const DescriptionMessage = UiSchema.TaggedEnum({
 	Began: {},
