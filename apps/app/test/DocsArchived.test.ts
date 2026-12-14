@@ -8,6 +8,7 @@ import { assert, describe, it } from "vitest"
 import { DocPage } from "../src/DocPage.ts"
 import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
+import { TablePage } from "../src/TablePage.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { withOutside } from "./outside.ts"
@@ -43,6 +44,36 @@ const Shelf = Html.component({
 		}),
 })
 
+/** Docs' sidebar beside an archived table's page. */
+const TableShelf = Html.component({
+	name: "TableShelf",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								h.div.children(
+									DocsSidebar(h, { key: "sidebar", props: { kind: "doc", current: "t1" } }),
+									TablePage(h, {
+										key: "page",
+										props: { id: "t1", layout: null, site: "https://kira.test" },
+									}),
+								),
+						}),
+				}),
+		}),
+})
+
 const shelf = HtmlLocator.role("region", { name: "Archived" })
 const toggle = Locator.inside(shelf, HtmlLocator.role("button", { name: "Archived" }))
 const shelved = (name: string) => Locator.inside(shelf, HtmlLocator.role("link", { name }))
@@ -51,6 +82,9 @@ const listed = (name: string) =>
 		HtmlLocator.role("navigation", { name: "Docs" }),
 		HtmlLocator.role("link", { name }),
 	)
+
+const tables = (name: string) =>
+	Locator.inside(HtmlLocator.role("region", { name: "Tables" }), HtmlLocator.role("link", { name }))
 
 describe("archived docs in Docs' sidebar", () => {
 	it("lists an archived doc under Archived, and Restore brings it back to the list", async () => {
@@ -79,6 +113,28 @@ describe("archived docs in Docs' sidebar", () => {
 			yield* page.expect(shelf).toBeAbsent()
 			yield* page.expect(listed("Plan")).toExist()
 			yield* page.expect(Locator.text("This doc is archived.")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("lists an archived table there too, and its page's Restore brings it back to Tables", async () => {
+		const { board, layer } = world((made) => {
+			made.tables.create({ id: "t1", title: "Vendors" }, person(BEA, 2), "k1")
+			made.tables.create({ id: "t2", title: "Budget" }, person(BEA, 3), "k2")
+			made.tables.edit("t1", "archived", false, true, person(BEA, 4), "k3")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TableShelf, {})
+			yield* TestHost.settle
+			yield* page.expect(tables("Budget")).toExist()
+			yield* page.expect(tables("Vendors")).toBeAbsent()
+			yield* page.click(toggle)
+			yield* page.expect(shelved("Vendors")).toHaveAttribute("href", "/table/t1")
+			yield* page.expect(shelved("Budget")).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
+			yield* TestHost.settle
+			assert.isFalse(board.tables.get("t1")?.archived)
+			yield* page.expect(shelf).toBeAbsent()
+			yield* page.expect(tables("Vendors")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })
