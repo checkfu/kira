@@ -36,6 +36,12 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 		),
 	},
 	Posted: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
+	/** a posted picture's thumbnail: the viewer opens on it, by its place among the message's pictures */
+	OpenedPicture: { message: Schema.String, index: Schema.Int },
+	/** Left or Right in the viewer, or its buttons: another of the message's pictures */
+	MovedPicture: { index: Schema.Int },
+	/** Escape or a press outside the viewer */
+	ClosedPicture: {},
 	ClickedReply: { id: Schema.String },
 	CanceledReply: {},
 	ClickedEdit: { id: Schema.String, body: Schema.String },

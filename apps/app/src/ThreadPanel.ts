@@ -3,6 +3,7 @@ import { keptAs } from "./Drafts.ts"
 
 import { HomeType, Spot } from "@kira/board/Messages"
 import { ThreadMessage } from "./thread/Messages.ts"
+import { CLOSED, pictureViewer, picturesOf, viewingField } from "./thread/PictureViewer.ts"
 import { messageView, namedIn } from "./thread/MessageView.ts"
 import type { Shown } from "./thread/MessageView.ts"
 import * as stylex from "@stylexjs/stylex"
@@ -424,6 +425,8 @@ export const ThreadPanel = Html.component({
 		resolvedShown: Schema.Boolean,
 		/** how many messages the reader has sent here this visit: each one, the view follows */
 		sends: Schema.Int,
+		/** the posted picture open in the viewer, if any */
+		viewing: viewingField,
 	}),
 	message: ThreadMessage,
 	events: ThreadEvents,
@@ -452,6 +455,7 @@ export const ThreadPanel = Html.component({
 		picking: null,
 		resolvedShown: false,
 		sends: 0,
+		viewing: CLOSED,
 	}),
 	subscriptions: ($) => {
 		const home = $.props.home
@@ -662,6 +666,13 @@ export const ThreadPanel = Html.component({
 							}).pipe(edited),
 						),
 			Edited: ({ reason }) => $.evolve({ error: reason }),
+			OpenedPicture: ({ message, index }) =>
+				$.evolve({ viewing: { _tag: "Open", message, index } }),
+			MovedPicture: ({ index }) =>
+				$.model.viewing._tag === "Open"
+					? $.evolve({ viewing: { ...$.model.viewing, index } })
+					: $.model,
+			ClosedPicture: () => $.evolve({ viewing: CLOSED }),
 			ToggledPicker: ({ id, open }) =>
 				$.evolve({ picking: open ? id : $.model.picking === id ? null : $.model.picking }),
 			PickedEmoji: ({ id, emoji, on }) =>
@@ -1044,6 +1055,17 @@ export const ThreadPanel = Html.component({
 				),
 				!h.props.archived && h.div.attrs(sx(styles.paneDock)).children(composer("reply")),
 			)
+		// a posted picture, looked at over the page: one viewer for the whole thread
+		const viewing = model.viewing
+		const viewer = pictureViewer(h, {
+			viewing,
+			pictures:
+				viewing._tag === "Open"
+					? picturesOf(messages.find((each) => each.id === viewing.message)?.files ?? [])
+					: [],
+			closed: ThreadMessage.ClosedPicture(),
+			moved: (index) => ThreadMessage.MovedPicture({ index }),
+		})
 		// a channel reads as a conversation: what was said scrolls above, newest at the bottom, and
 		// the composer stays docked under it; under a record the thread reads down the page
 		return chat
@@ -1090,6 +1112,7 @@ export const ThreadPanel = Html.component({
 								),
 						),
 						pane,
+						viewer,
 					)
 			: h.section
 					.attrs({
@@ -1097,7 +1120,7 @@ export const ThreadPanel = Html.component({
 						"aria-label": label,
 						...sx(styles.thread, h.props.lines !== undefined && styles.stream),
 					})
-					.children(heading, ...stream, ...dock)
+					.children(heading, ...stream, ...dock, viewer)
 	},
 })
 
