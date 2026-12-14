@@ -1,5 +1,7 @@
 import { standingOf } from "@kira/board/Automations"
 import type { Automation, EndedHow, Standing } from "@kira/board/Automations"
+import type { Actor } from "./Issue.ts"
+import { actorName } from "./kira/Selectors.ts"
 
 // An automation's standing and a run's ending, in words: said the same on every screen.
 
@@ -35,3 +37,7 @@ export const ENDED: Readonly<Record<EndedHow, string>> = {
 	stopped: "Stopped",
 	over_budget: "Over budget",
 }
+
+/** The bot an automation runs as, and for whom: "Ben via Rex", the same on its row and its page. */
+export const runsAsWords = (actors: ReadonlyArray<Actor>, bot: string): string =>
+	actorName(actors, { by: bot, kind: "agent" })

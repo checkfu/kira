@@ -9,6 +9,7 @@ import {
 	savedOf,
 	startedFields,
 	turned,
+	unnamed,
 	usersOf,
 } from "../src/AutomationForm.ts"
 
@@ -445,5 +446,17 @@ describe("filling in the form", () => {
 			value: "project",
 		})
 		assert.deepStrictEqual(form.trigger.conditions, [])
+	})
+})
+
+describe("a step with no name of its own", () => {
+	it("is one whose id is only what its kind names a new step", () => {
+		assert.isTrue(unnamed("bot", "agent"))
+		assert.isTrue(unnamed("bot_2", "agent"))
+		assert.isTrue(unnamed("web_12", "web"))
+		assert.isFalse(unnamed("summarize", "agent"))
+		assert.isFalse(unnamed("bot", "web"))
+		assert.isFalse(unnamed("bot_two", "agent"))
+		assert.isFalse(unnamed("if", "if"))
 	})
 })
