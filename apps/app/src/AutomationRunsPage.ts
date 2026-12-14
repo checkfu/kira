@@ -13,7 +13,9 @@ import { NotLoaded } from "./NotLoaded.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { automationHref } from "./routes.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
+import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
+import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -25,8 +27,49 @@ const styles = stylex.create({
 	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 })
 
-const FIELDS: ReadonlyArray<Property> = [
-	{ key: "state", label: "State", kind: "text", readOnly: "Where it is, or how it ended" },
+/**
+ * Where a run is as a mark, as an issue's status is: a full ring with a check when done, a cross
+ * when it failed, half a ring while it runs, a quarter while it waits, an empty dashed ring while
+ * queued, a slash when it was stopped or ran out of budget.
+ */
+export const runMark = (run: RunListed, label: string): Glyph => {
+	if (run.state !== "ended") {
+		return run.state === "running"
+			? { _tag: "Ring", color: color.accent, progress: 0.5, label }
+			: run.state === "waiting"
+				? { _tag: "Ring", color: color.warning, progress: 0.25, label }
+				: { _tag: "Ring", color: color.faint, progress: 0, dashed: true, label }
+	}
+	switch (run.endedHow) {
+		case "done":
+			return { _tag: "Ring", color: color.success, progress: 1, mark: "check", label }
+		case "failed":
+			return { _tag: "Ring", color: color.danger, progress: 1, mark: "cross", label }
+		case "over_budget":
+			return { _tag: "Ring", color: color.danger, progress: 1, mark: "slash", label }
+		default:
+			return { _tag: "Ring", color: color.faint, progress: 1, mark: "slash", label }
+	}
+}
+
+/** What a run's state says, with a test's or a try's own word before it. */
+const stateWords = (run: RunListed) =>
+	`${run.only !== null ? `Test to ${run.only} · ` : run.dry ? "Try · " : ""}${runState(run)}`
+
+/**
+ * The list's fields. SEEN by the owner: each run's state was words alone, so a failed run read as
+ * the one before it. The state is a select whose choices carry the run's mark
+ */
+const fieldsFor = (runs: ReadonlyArray<RunListed>): ReadonlyArray<Property> => [
+	{
+		key: "state",
+		label: "State",
+		kind: "select",
+		readOnly: "Where it is, or how it ended",
+		options: [...new Map(runs.map((run) => [stateWords(run), run])).entries()].map(
+			([words, run]) => ({ value: words, label: words, glyph: runMark(run, words) }),
+		),
+	},
 	{ key: "cause", label: "Cause", kind: "text", readOnly: "What started it" },
 	{ key: "spent", label: "Spent", kind: "text", readOnly: "What it spent of its budget" },
 	{ key: "when", label: "When", kind: "text", readOnly: "When it was started" },
@@ -52,7 +95,7 @@ const itemOf = (run: RunListed, now: number | null): Item => ({
 	href: automationHref(run.automation),
 	values: {
 		// a test says where it stopped, as its own page does
-		state: `${run.only !== null ? `Test to ${run.only} · ` : run.dry ? "Try · " : ""}${runState(run)}`,
+		state: stateWords(run),
 		cause: causeWords(run.cause),
 		spent: run.spent > 0 ? `${money(run.spent)} of ${money(run.budget)}` : "",
 		when: ago(run.createdAt, now),
@@ -74,6 +117,7 @@ export const AutomationRunsPage = Html.component({
 	view: (h) => {
 		const failed = readFailed(h.queries.runs)
 		const now = nowOf(h)
+		const runs = AsyncResult.getOrElse(h.queries.runs, () => [])
 		return Page(
 			h,
 			{ trail: [{ label: "Runs" }] },
@@ -84,9 +128,9 @@ export const AutomationRunsPage = Html.component({
 						rowHeight: LIST_ROW,
 						label: "Runs",
 						heads: "Run",
-						records: AsyncResult.getOrElse(h.queries.runs, () => []).map((run) => itemOf(run, now)),
+						records: runs.map((run) => itemOf(run, now)),
 						loading: AsyncResult.isInitial(h.queries.runs),
-						fields: FIELDS,
+						fields: fieldsFor(runs),
 						columns: [{ key: "state" }, { key: "cause" }, { key: "spent" }, { key: "when" }],
 						barFields: false,
 						noPeekButton: true,
