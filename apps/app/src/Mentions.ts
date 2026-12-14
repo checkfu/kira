@@ -19,9 +19,11 @@ const isBot = (id: string) => id.startsWith("agent_")
 
 /**
  * The connected bots, as a message can name them: "Claude · Ada's", since two people may
- * each have connected the same app. A person's second sign-in of one app is "Claude · Ada's 2",
- * in the order they were connected, so each name is one bot's. One that is no longer
- * connected is not offered, and a mention of it reads as the plain text it was stored as.
+ * each have connected the same app. A person who connected one app more than once has it by
+ * that one name for each connection, so a mention of any of them reads the same; newest first,
+ * so the one `mentionablesOf` offers by the name, and a mention by it names, is the latest
+ * connected. One that is no longer connected is not offered, and a mention of it reads as the
+ * plain text it was stored as.
  */
 export const mentionedBotsOf = (
 	people: ReadonlyArray<Person>,
@@ -33,22 +35,14 @@ export const mentionedBotsOf = (
 		readonly connected?: boolean
 		readonly connectedAt: number
 	}>,
-): ReadonlyArray<Person> => {
-	const taken = new Map<string, number>()
-	return bots
+): ReadonlyArray<Person> =>
+	bots
 		.filter((bot) => bot.connected !== false)
-		.toSorted((a, b) => a.connectedAt - b.connectedAt || a.id.localeCompare(b.id))
+		.toSorted((a, b) => b.connectedAt - a.connectedAt || a.id.localeCompare(b.id))
 		.flatMap((bot) => {
 			const owner = people.find((person) => person.email === bot.owner)
-			if (owner === undefined) {
-				return []
-			}
-			const name = `${bot.client} · ${owner.name}'s`
-			const nth = (taken.get(name) ?? 0) + 1
-			taken.set(name, nth)
-			return [{ email: bot.id, name: nth === 1 ? name : `${name} ${nth}` }]
+			return owner === undefined ? [] : [{ email: bot.id, name: `${bot.client} · ${owner.name}'s` }]
 		})
-}
 
 /**
  * What tells a member apart where `@` offers them by name: nothing, unless another member
@@ -66,19 +60,27 @@ export const addressToTellApart = (
 		? member.email
 		: undefined
 
-/** Who a message can mention: members, not someone invited or removed, and the connected bots given with them. */
-export const mentionablesOf = (people: ReadonlyArray<Person>): ReadonlyArray<Mentionable> =>
-	people.flatMap((person) =>
-		person.state === undefined || person.state === "active"
-			? [
-					{
-						id: person.email,
-						name: person.name,
-						kind: isBot(person.email) ? ("agent" as const) : ("person" as const),
-					},
-				]
-			: [],
-	)
+/**
+ * Who a message can mention: members, not someone invited or removed, and the connected bots
+ * given with them. A bot's name is offered once: the first bot given by it, the latest connected
+ * as `mentionedBotsOf` gives them. Two people of one name are both offered: they are not one.
+ */
+export const mentionablesOf = (people: ReadonlyArray<Person>): ReadonlyArray<Mentionable> => {
+	const botNames = new Set<string>()
+	return people.flatMap((person) => {
+		if (person.state !== undefined && person.state !== "active") {
+			return []
+		}
+		if (isBot(person.email)) {
+			if (botNames.has(person.name)) {
+				return []
+			}
+			botNames.add(person.name)
+			return [{ id: person.email, name: person.name, kind: "agent" as const }]
+		}
+		return [{ id: person.email, name: person.name, kind: "person" as const }]
+	})
+}
 
 /** Text as typed ("@Ada"), stored: each mention of `mentioned` becomes its email. */
 export const storedMentions = (text: string, mentioned: ReadonlyArray<Mentionable>): string =>

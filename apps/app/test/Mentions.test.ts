@@ -38,7 +38,8 @@ describe("mentions", () => {
 		)
 	})
 
-	it("numbers a person's second sign-in of one app, so each name is one bot's", () => {
+	// SEEN: one person's app, connected four times, was offered four times: "… 2", "… 3", "… 4"
+	it("offers a person's app connected more than once by one name, naming the latest", () => {
 		const twice = [
 			ADA,
 			...mentionedBotsOf(
@@ -50,13 +51,15 @@ describe("mentions", () => {
 			),
 		]
 		assert.deepStrictEqual(
-			twice.map((each) => each.name),
-			["Ada", "Claude · Ada's", "Claude · Ada's 2"],
+			mentionablesOf(twice).map((each) => [each.name, each.id]),
+			[
+				["Ada", ADA.email],
+				["Claude · Ada's", AGAIN],
+			],
 		)
-		assert.strictEqual(
-			storedMentions("@Claude · Ada's 2 and @Claude · Ada's", mentionablesOf(twice)),
-			`@${AGAIN} and @${CLAUDE}`,
-		)
+		assert.strictEqual(storedMentions("@Claude · Ada's", mentionablesOf(twice)), `@${AGAIN}`)
+		// a mention stored of the earlier connection still reads by the name
+		assert.strictEqual(typedMentions(`@${CLAUDE} hi`, twice), "@Claude · Ada's hi")
 	})
 
 	it("leaves a bot that is no longer connected as the text it was stored as", () => {
