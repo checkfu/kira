@@ -1377,6 +1377,8 @@ const styles = stylex.create({
 		pointerEvents: "none",
 	},
 	lockTipAnchor: (name: string) => ({ positionAnchor: name }),
+	// why the words in an open editor are not saved: a tip under it for as long as it is open
+	editTip: { display: "block", backgroundColor: color.danger },
 	cellInner: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0, height: "100%" },
 	cellValue: { flexGrow: 1, minWidth: 0, display: "flex", alignItems: "center", gap: space.sm, overflow: "hidden" },
 	numberCell: { justifyContent: "flex-end" },
@@ -2985,6 +2987,16 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			const lockNote =
 				locked !== undefined && locked !== props.readOnly && !isComputedKind(property.kind) && !editing ? locked : undefined
 			const lockId = lockNote === undefined ? undefined : `${lockIds}-${index}-${layout.index.get(item.id) ?? 0}`
+			// why the words in this cell's open editor are not saved: the board refused them and they were
+			// put back, or the field does not take them (`said`, set as Enter was refused)
+			const editNote = !editing
+				? undefined
+				: shown._tag === "Refused"
+					? shown.message
+					: model.said !== ""
+						? model.said
+						: undefined
+			const editNoteId = editNote === undefined ? undefined : `${lockIds}-why`
 			const inner = h.span.attrs(sx(styles.cellInner)).children(
 				h.span
 					.attrs(sx(styles.cellValue, numeric(property) && styles.numberCell))
@@ -3011,9 +3023,9 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 									"aria-label": property.label,
 									inputmode: property.kind === "number" ? "decimal" : undefined,
 									placeholder: property.kind === "attachment" ? t(h, "table.fileUrlsSeparatedBy") : undefined,
-									// words the board refused are back here, and say why
-									"aria-invalid": shown._tag === "Refused" ? "true" : undefined,
-									title: shown._tag === "Refused" ? shown.message : undefined,
+									// words not saved are here, and the tip under the cell says why
+									"aria-invalid": editNote === undefined ? undefined : "true",
+									"aria-describedby": editNoteId,
 									...sx(styles.input, numeric(property) && styles.inputNumber),
 								})
 								.value(model.draft)
@@ -3065,7 +3077,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						shown._tag === "Refused" ? shown.message : (computedError ? (property.error ?? state?.note) : (((state?.changed === undefined ? undefined : t(h, "table.changedByChanged", { changed: state.changed })) ?? state?.note) ?? (state?.setBy === undefined ? undefined : t(h, "table.setByLabel", { label: state.setBy.label })))),
 					...sx(
 						stylex.defaultMarker(),
-						isFocus && lockNote !== undefined && styles.anchor(lockAnchor),
+						((isFocus && lockNote !== undefined) || editNote !== undefined) && styles.anchor(lockAnchor),
 						styles.td,
 						isTitle && styles.frozenTitle,
 						isTitle && props.openable && styles.frozenTitleOpenable,
@@ -3098,6 +3110,14 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								...sx(styles.lockTip, isFocus && styles.lockTipAnchor(lockAnchor)),
 							})
 							.children(lockNote),
+					editNote !== undefined &&
+						h.span
+							.attrs({
+								id: editNoteId,
+								role: "alert",
+								...sx(styles.lockTip, styles.editTip, styles.lockTipAnchor(lockAnchor)),
+							})
+							.children(editNote),
 				)
 		}
 
