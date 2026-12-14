@@ -207,6 +207,12 @@ const styles = stylex.create({
 		insetInlineStart: { default: 12, [NARROW]: "auto" },
 		insetInlineEnd: { default: "auto", [NARROW]: 12 },
 	},
+	// a phone's look sheet lies over the bottom half of the board, the steps' place with it: while
+	// it is open they sit at the top, so a look just tried can be undone without closing the sheet
+	stepsOverSheet: {
+		insetBlockEnd: { default: 12, [NARROW]: "auto" },
+		insetBlockStart: { default: "auto", [NARROW]: 12 },
+	},
 	// what to do on a board with nothing on it: in its middle, and never in the pointer's way
 	empty: {
 		position: "absolute",
@@ -597,6 +603,7 @@ export const Board = Html.component({
 		// whatever is picked has a look sheet: a group has no look rows of its own, but its
 		// opacity, its order and its actions (Ungroup among them) are there
 		const styled = tool === "select" && selected.length > 0
+		const sheetOpen = m.screen._tag === "Phone" && styled && m.screen.look === "open"
 		const step = (
 			label: string,
 			icon: IconName,
@@ -697,7 +704,7 @@ export const Board = Html.component({
 					// a wide screen keeps the look beside the board, for what is picked or what the tool
 					// will draw; a phone's never covers the board: it is a sheet its person opens
 					(m.screen._tag === "Phone"
-						? styled && m.screen.look === "open"
+						? sheetOpen
 						: tool === "select"
 							? selected.length > 0
 							: DRAWS.has(tool)) &&
@@ -714,7 +721,11 @@ export const Board = Html.component({
 					}),
 				!locked &&
 					h.div
-						.attrs({ role: "group", "aria-label": "Steps", ...sx(chrome.island, styles.steps) })
+						.attrs({
+							role: "group",
+							"aria-label": "Steps",
+							...sx(chrome.island, styles.steps, sheetOpen && styles.stepsOverSheet),
+						})
 						.children(
 							lockedIds(m.canvas.shapes).length > 0 &&
 								step("Unlock all", "lock", BoardMessage.ClickedUnlockAll(), false),
