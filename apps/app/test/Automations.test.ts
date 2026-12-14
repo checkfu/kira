@@ -943,6 +943,34 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	// SEEN: a rename refused (renamed meanwhile) put the old title back, and the typed one was gone
+	it("keeps a typed title the board refused, with why", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			const title = HtmlLocator.label("Title")
+			yield* page.expect(title).toHaveValue("Morning summary")
+			// someone else renames it, and the page hasn't read it yet
+			board.automations.edit(
+				"a1",
+				"title",
+				"Morning summary",
+				"Daily summary",
+				person(BEA, 5),
+				"e1",
+			)
+			yield* page.change(title, "Weekday summary")
+			yield* TestHost.settle
+			assert.strictEqual(board.automations.get("a1")?.title, "Daily summary")
+			yield* page.expect(title).toHaveValue("Weekday summary")
+			yield* page.expect(HtmlLocator.role("alert")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("leaves the title on Enter, so it is kept, and puts the name back on Escape", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

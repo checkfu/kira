@@ -460,10 +460,12 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { title: Schema.String },
 	/** typing in the title paused: what is typed is saved, and stays in the field as typed */
 	TitlePaused: {},
-	/** the save a pause sent was not kept: `was` is the title it was typed over again */
+	/** the save a pause or leaving the field sent was not kept: `was` is the title it was typed over again */
 	TitleNotKept: { was: Schema.String, error: Schema.String },
 	/** the save a pause sent was kept */
 	TitleKept: {},
+	/** the save leaving the field sent was kept: `to` is the title now */
+	TitleChanged: { to: Schema.String },
 	ChangedTitle: { title: Schema.String },
 	ClickedArchive: {},
 	/** a new one begun from this one's newest draft */
@@ -1131,11 +1133,18 @@ export const AutomationPage = Html.component({
 			ChangedTitle: ({ title }) => {
 				const was = $.model.naming?.saw ?? detail?.automation.title
 				const to = title.trim()
+				// the field keeps what was typed until the save is answered: refused (renamed meanwhile,
+				// say), the words stay, with why. SEEN: let go as it was sent, a refusal put the old
+				// title back and the typed one was gone
 				return was === undefined || to === "" || to === was
 					? $.evolve({ naming: null })
-					: $.evolve({ naming: null, asked: BUSY }).run(
+					: $.evolve({ naming: { words: title, saw: was }, asked: BUSY }).run(
 							EditAutomation.make({ id: $.props.id, field: "title", was, to }).pipe(
-								finished((error) => AutomationPageMessage.Done({ error })),
+								Command.match({
+									onSuccess: () => AutomationPageMessage.TitleChanged({ to }),
+									onFailure: (failure: typeof Failure.Type) =>
+										AutomationPageMessage.TitleNotKept({ was, error: failureText(failure) }),
+								}),
 							),
 						)
 			},
@@ -1162,6 +1171,14 @@ export const AutomationPage = Html.component({
 						)
 			},
 			TitleKept: () => $.model,
+			TitleChanged: ({ to }) =>
+				$.evolve({
+					naming: (naming) =>
+						naming === null
+							? null
+							: { words: naming.words.trim() === to ? to : naming.words, saw: to },
+					asked: IDLE,
+				}),
 			TitleNotKept: ({ was, error }) =>
 				$.evolve({
 					naming: (naming) => (naming === null ? null : { ...naming, saw: was }),
