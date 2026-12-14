@@ -172,8 +172,8 @@ const styles = stylex.create({
 	boxCheck: { inlineSize: 10, blockSize: 10 },
 	rowCurrent: { backgroundColor: { default: color.selected, "@media (hover: hover) and (pointer: fine)": { default: color.selected, ":hover": color.selected } } },
 	glyph: { display: "grid", placeItems: "center", gridRow: "1", color: color.faint },
-	title: { gridRow: "1", gridColumn: "2", minWidth: 0, fontSize: font.sm, fontWeight: weight.medium, color: color.fg, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	titleUnread: { fontWeight: `calc(${weight.semibold} + 50)` },
+	// regular, as every sidebar's rows are: an unread row is told by its dot, and aloud by "unread"
+	title: { gridRow: "1", gridColumn: "2", minWidth: 0, fontSize: font.sm, fontWeight: weight.regular, color: color.fg, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	// at the row's end, as the time under it is: the column is as wide as the wider of the two,
 	// so a dot at its start stood further left beside "13m" than beside "2h"
 	stat: { gridRow: "1", gridColumn: "3", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: space.xs },
@@ -381,7 +381,7 @@ export const WorkspaceList = /* @__PURE__ */ Html.component({
 							const on = props.selected?.includes(row.id) === true
 							const inside = Spoken(h, spoken(row),
 									h.span.attrs(sx(styles.glyph)).children(picking ? h.span.attrs(sx(styles.box, on && styles.boxOn)).children(on && Glyph(h, paths.ready, styles.boxCheck)) : WorkspaceGlyph(h, row.status)),
-									h.span.attrs(sx(styles.title, row.unread && styles.titleUnread)).children(row.title),
+									h.span.attrs(sx(styles.title)).children(row.title),
 									h.span.attrs(sx(styles.stat)).children(
 										row.unread === true && h.span.attrs({ "aria-hidden": "true", ...sx(styles.unread) }),
 										hasStat && DiffStat(h, { additions: row.additions ?? 0, deletions: row.deletions ?? 0, boxed: true }),
