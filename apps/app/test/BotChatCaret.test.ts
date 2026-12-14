@@ -5,7 +5,7 @@ import { FetchHttpClient } from "effect/http"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
-import { describe, it } from "vitest"
+import { describe, it, vi } from "vitest"
 import { BotChatFiles, ChatFeed, SendToBot, WatchBrowser } from "../src/bots/Chat.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { FocusDraft } from "../src/ui/uicontext/components/Composer.ts"
@@ -95,5 +95,29 @@ describe("a bot's chat page, as it opens", () => {
 			Effect.provide([layerOf(false), door, FetchHttpClient.layer]),
 			Effect.runPromise,
 		)
+	})
+
+	// SEEN: words typed after Send on the bot's page were dropped as it moved here; the bot's page
+	// keeps them where this box reads its draft (BotHome.test.ts), and here they are, with the caret
+	it("holds the words written while it started, with the caret", async () => {
+		// this tab's session storage, holding what the bot's page kept
+		const kept = new Map([
+			[`composer-draft:${BEA}:bot-chat:${CHAT}`, JSON.stringify({ text: "cat e2" })],
+		])
+		vi.stubGlobal("sessionStorage", {
+			getItem: (key: string) => kept.get(key) ?? null,
+			setItem: (key: string, value: string) => kept.set(key, value),
+			removeItem: (key: string) => kept.delete(key),
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePage, {})
+			yield* page.expect(box).toHaveValue("cat e2")
+			yield* page.expectMount(box, FocusDraft({ focus: true, fine: true }))
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([layerOf(true), door, FetchHttpClient.layer]),
+			Effect.runPromise,
+		)
+		vi.unstubAllGlobals()
 	})
 })

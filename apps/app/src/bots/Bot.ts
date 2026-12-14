@@ -8,7 +8,7 @@ import { REMADE_SAID_FOR, remadeWords } from "../CodeStart.ts"
 import { ago } from "../Dates.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
-import { Command, Head, Router, UiSchema } from "effect/ui"
+import { Command, Component, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema } from "effect"
@@ -48,6 +48,7 @@ import { text } from "../text.stylex.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { Composer } from "../ui/uicontext/components/Composer.ts"
+import { KeepDraft, keptDraftLayer } from "../ui/uicontext/components/KeptDraft.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
@@ -101,6 +102,10 @@ const BotMessage = UiSchema.TaggedEnum({
 		error: Schema.NullOr(Schema.String),
 	},
 	Started: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
+	/** what is in the composer's box, as it changes */
+	Typed: { text: Schema.String },
+	/** the words written after Send are kept for the new chat's box: the page moves there */
+	Carried: { id: Schema.String },
 	ClickedEdit: { instructions: Schema.String },
 	TypedInstructions: { value: Schema.String },
 	/** instructions typed before a reload and not saved: being changed to them again */
@@ -242,10 +247,35 @@ const started = Command.match({
 		BotMessage.Started({ id: null, error: notSentWords(failure) }),
 })
 
+/** The new chat's page. */
+const openChat = (id: string) =>
+	Router.push(AppRoute, AppRoute.BotChat({ params: { id } })).pipe(
+		Command.as(BotMessage.Navigated()),
+	)
+
+/**
+ * The words written after Send, kept where the new chat's box reads its draft from, before the page
+ * moves there: the move drops this page's box, not them. Nothing written (or no one known): it moves.
+ */
+const carry = (
+	typed: string,
+	me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>,
+	id: string,
+) => {
+	const key = keptAs(me, `bot-chat:${id}`).draftKey
+	return typed.trim() === "" || key === undefined
+		? openChat(id)
+		: KeepDraft.make({ key, text: typed }).pipe(Command.as(BotMessage.Carried({ id })))
+}
+
+/** A kept draft let go of: none to let go of until the person is known. */
+const letGoHere = (key: string | undefined) =>
+	key === undefined ? [] : [KeepDraft.make({ key, text: "" }).pipe(Command.asNoop)]
+
 /** One bot of the caller's, by id. */
 const InstructionsField = Html.ref("BotHome.instructions", "textarea")
 
-export const BotHome = Html.component({
+const BotHomeShown = Html.component({
 	name: "HostedBot",
 	props: Schema.Struct({ id: Schema.String }),
 	model: Schema.Struct({
@@ -266,6 +296,8 @@ export const BotHome = Html.component({
 		leaving: Leaving,
 		/** what Discard let go of, for Undo */
 		letGo: LetGo.pipe(Schema.withDecodingDefaultKey(Effect.succeed(KEPT))),
+		/** what is in the composer's box: written after Send, it goes with the page to the new chat */
+		typed: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 	}),
 	message: BotMessage,
 	reads: { locale: localeSource, now: nowSource },
@@ -292,6 +324,7 @@ export const BotHome = Html.component({
 		held: [],
 		leaving: STAYING,
 		letGo: KEPT,
+		typed: "",
 	}),
 	// a Save closes the edit as it is sent: from then on its words are not being changed
 	subscriptions: ($) => {
@@ -372,12 +405,12 @@ export const BotHome = Html.component({
 									? sendEnded($.model.first.request, null)
 									: $.model.first,
 							held: [],
-						}).run(
-							Router.push(AppRoute, AppRoute.BotChat({ params: { id } })).pipe(
-								Command.as(BotMessage.Navigated()),
-							),
-						)
+						}).run(carry($.model.typed, $.queries.me, id))
 			},
+			Typed: ({ text }) => $.evolve({ typed: text }),
+			// kept for the new chat: let go of here, so they are not in this box again on coming back
+			Carried: ({ id }) =>
+				$.run(...letGoHere(keptAs($.queries.me, `new-chat:${$.props.id}`).draftKey), openChat(id)),
 			// the box that opens takes the caret, every time it opens
 			ClickedEdit: ({ instructions }) =>
 				$.evolve({ mode: withDraft(mode, instructions), letGo: KEPT }).run(
@@ -598,6 +631,8 @@ export const BotHome = Html.component({
 									: bot.paused
 										? "This bot is paused. Resume it below, under What it may do."
 										: null,
+							// arriving (the sidebar's "+" too), the caret is in the box: what is typed is asked
+							autoFocus: bot.state === "failed" || bot.paused ? false : "fine",
 							hints: false,
 							// files picked, pasted or dropped go ahead of the chat, for the bot to read
 							attachments: true,
@@ -607,19 +642,21 @@ export const BotHome = Html.component({
 							outcome: sendOutcome(model.first),
 						},
 						onEmit: (event) =>
-							event._tag === "Sent"
-								? BotMessage.Sent({
-										text: event.text,
-										files: (event.files ?? []).map((file) => file.id),
-										// the composer names every send
-										request: event.request ?? "",
-									})
-								: event._tag === "Attached"
-									? BotMessage.Attached({
-											ids: (event.files ?? []).map((file) => file.id),
-											added: event.added ?? [],
+							event._tag === "Drafted"
+								? BotMessage.Typed({ text: event.text })
+								: event._tag === "Sent"
+									? BotMessage.Sent({
+											text: event.text,
+											files: (event.files ?? []).map((file) => file.id),
+											// the composer names every send
+											request: event.request ?? "",
 										})
-									: undefined,
+									: event._tag === "Attached"
+										? BotMessage.Attached({
+												ids: (event.files ?? []).map((file) => file.id),
+												added: event.added ?? [],
+											})
+										: undefined,
 					}),
 					!ready &&
 						bot.state === "making" &&
@@ -860,3 +897,6 @@ export const BotHome = Html.component({
 		)
 	},
 })
+
+/** A bot's page, with where the words written after Send are kept for the new chat: this tab's session storage. */
+export const BotHome = BotHomeShown.pipe(Component.provide(keptDraftLayer))
