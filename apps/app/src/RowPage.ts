@@ -138,7 +138,7 @@ const linesOf = (
 			id: String(line.seq),
 			at: line.at,
 			by: line.by,
-			said: shown,
+			said: [shown],
 			...(line.outside === undefined ? {} : { outside: line.outside }),
 			actions:
 				line.field === "purged"
