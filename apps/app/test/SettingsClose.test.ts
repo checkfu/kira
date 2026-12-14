@@ -1,10 +1,13 @@
+import * as stylex from "@stylexjs/stylex"
 import { Effect } from "effect"
 import { Command, Router } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { AppRoute } from "../src/routes.ts"
 import { InView, Settings, SettingsMessage } from "../src/Settings.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
+import { sx } from "../src/ui/uicontext/components/Sx.ts"
 
 // Settings has a way out in sight: a close button at its top end, which goes back to where the
 // person came from, or home when Settings was where they came in.
@@ -12,6 +15,24 @@ import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 const close = HtmlLocator.role("button", { name: "Close settings" })
 const ME = { email: "bea@example.com", name: "Bea", prefix: "KIR" }
 const gone = Command.as(SettingsMessage.Noop())
+
+// On a phone the sections are one row that scrolls along the top, and the close button sits at
+// its end. StyleX writes one class per declaration, so the same declaration here is the same class.
+const NARROW = "@media (max-width: 639px)"
+const expected = stylex.create({
+	// the row stops short of the button (12 from the edge, 44 wide), so no section slides under it
+	clear: { marginInlineEnd: { default: 0, [NARROW]: 56 } },
+})
+
+/** Settings' sections, when they keep clear of the close button on a phone. */
+const clearOfClose = Locator.make("sections clear of the close button", (root) =>
+	Locator.all(root, HtmlLocator.role("navigation", { name: "Settings" })).filter((node) => {
+		const has = new Set(String(node.attrs?.["class"] ?? "").split(/\s+/u))
+		return String(sx(expected.clear).class ?? "")
+			.split(/\s+/u)
+			.every((one) => has.has(one))
+	}),
+)
 
 describe("Settings' close button", () => {
 	// SEEN by a tester: Settings had no way out to be seen, only Escape or a press beside it
@@ -43,6 +64,21 @@ describe("Settings' close button", () => {
 						.click(close)
 						.expectExact(Router.push(AppRoute, AppRoute.Issues()).pipe(gone))
 						.resolve(Router.Push, "navigated")
+				}),
+			),
+		)
+	})
+
+	// SEEN at a phone's width: the close button sat over the last section in the row (Import)
+	it("keeps the row of sections clear of it on a phone", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(Settings, { at: "members" }), (s) => {
+					s.loaded("me", ME)
+						.expectMount(DialogFrame({}))
+						.expectMount(InView({ section: "members" }))
+						.expect(clearOfClose)
+						.toExist()
 				}),
 			),
 		)
