@@ -8,6 +8,7 @@ import { DOOR_UNKNOWN, Mcp } from "../src/settings/Mcp.ts"
 // this Kira knows it; one plain line when it does not. Nothing on it speaks to a developer.
 
 const DOOR = "https://door.example.com"
+const ANY_OTHER_APP = "Any other app that connects by MCP: give it the server address above."
 const start = () => HtmlScene.make(Mcp, {})
 const scene = (work: (s: Effect.Success<ReturnType<typeof start>>) => void) =>
 	Effect.runSync(Effect.scoped(Effect.map(start(), work)))
@@ -25,6 +26,17 @@ describe("settings: connect an AI app", () => {
 				.toBeAbsent()
 				.expect(Locator.text(DOOR_UNKNOWN))
 				.toBeAbsent()
+		})
+	})
+
+	// SEEN: the only client offered was one command-line client, named; any other app had no word
+	it("tells any other app that connects by MCP to use the address, under the command", () => {
+		scene((s) => {
+			s.loaded("door", { url: DOOR }).expect(Locator.text(ANY_OTHER_APP)).toExist()
+		})
+		scene((s) => {
+			// with no address above, there is nothing to give it
+			s.loaded("door", { url: null }).expect(Locator.text(ANY_OTHER_APP)).toBeAbsent()
 		})
 	})
 
