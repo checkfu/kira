@@ -129,6 +129,36 @@ describe("automations", () => {
 		refused("IdTaken", () => made.automations.create({ id: "a1", title: "Again" }, ada(), "again"))
 	})
 
+	it("makes one with its first version in one change: a person's first save", () => {
+		const made = board()
+		const made2 = made.automations.create(
+			{ id: "a2", title: "Morning summary", definition: morning },
+			ada(11),
+			"a2",
+		)
+		assert.deepStrictEqual([made2.latest, made2.live, made2.on], [1, null, false])
+		assert.deepStrictEqual(made.automations.version("a2", 1)?.definition, morning)
+		// sent again with the same key: the same one, still with one version
+		assert.strictEqual(
+			made.automations.create(
+				{ id: "a2", title: "Morning summary", definition: morning },
+				ada(11),
+				"a2",
+			).latest,
+			1,
+		)
+		assert.strictEqual(made.automations.versions("a2").length, 1)
+		// one that can't be saved makes nothing at all
+		refused("BadInput", () =>
+			made.automations.create(
+				{ id: "a3", title: "Broken", definition: { ...morning, start: "No Such Step" } },
+				ada(12),
+				"a3",
+			),
+		)
+		assert.isUndefined(made.automations.get("a3"))
+	})
+
 	it("saves each draft as a new version, from the one the writer read", () => {
 		const made = board()
 		const first = made.automations.saveDraft("a1", 0, morning, ada(11), "d1")

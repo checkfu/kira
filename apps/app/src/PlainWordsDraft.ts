@@ -2,11 +2,11 @@ import type { HostedBot } from "@kira/board/HostedBots"
 import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
-import { Command, UiSchema } from "effect/ui"
+import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { EditAutomation, failureText, HostedBots, StartBotChat } from "./Kira.ts"
-import { botChatHref, botsYoursHref } from "./routes.ts"
+import { CreateAutomation, EditAutomation, failureText, HostedBots, StartBotChat } from "./Kira.ts"
+import { AppRoute, botChatHref, botsYoursHref } from "./routes.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
@@ -76,11 +76,15 @@ const PlainWordsMessage = UiSchema.TaggedEnum({
 	Clicked: {},
 	Started: { chat: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
 	Named: {},
+	/** an automation not yet made, made by being asked for: its id, or why it wasn't */
+	Made: { id: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
+	Went: {},
 })
 
 export const PlainWordsDraft = Html.component({
 	name: "PlainWordsDraft",
-	props: Schema.Struct({ id: Schema.String, title: Schema.String, was: Schema.Int }),
+	/** `id` is null for one not made yet: asking a bot to draft it makes it, named from the words */
+	props: Schema.Struct({ id: Schema.NullOr(Schema.String), title: Schema.String, was: Schema.Int }),
 	model: Schema.Struct({
 		words: Schema.String,
 		/** the bot picked; null for the first one */
@@ -93,13 +97,43 @@ export const PlainWordsDraft = Html.component({
 		from: Schema.NullOr(Schema.Int),
 		/** the title to give an untitled one once its chat starts: from the person's words */
 		naming: Schema.NullOr(Schema.String),
+		/** one made here by asking for it: its page is opened once its chat starts */
+		made: Schema.NullOr(Schema.String),
 	}),
 	message: PlainWordsMessage,
 	queries: { bots: { query: HostedBots, args: () => ({}) } },
 }).make({
-	init: () => ({ words: "", bot: null, asked: IDLE, chat: null, from: null, naming: null }),
-	update: ($, message) =>
-		PlainWordsMessage.match(message, {
+	init: () => ({
+		words: "",
+		bot: null,
+		asked: IDLE,
+		chat: null,
+		from: null,
+		naming: null,
+		made: null,
+	}),
+	update: ($, message) => {
+		/** Asks the bot to draft one just made here, from the words, as its first version. */
+		const draftNew = (id: string) => {
+			const bots = draftingBots(Option.getOrElse(AsyncResult.value($.queries.bots), () => []))
+			const bot = bots.find((each) => each.id === $.model.bot) ?? bots[0]
+			if (bot === undefined) {
+				return $.evolve({ asked: ended("No bot can draft it now."), made: id })
+			}
+			return $.evolve({ asked: BUSY, made: id, from: 0 }).run(
+				StartBotChat.make({
+					bot: bot.id,
+					text: draftAsk({ id, title: titleFrom($.model.words), was: 0, words: $.model.words }),
+				}).pipe(
+					Command.match({
+						onSuccess: (chat) => PlainWordsMessage.Started({ chat: chat.id, error: null }),
+						onFailure: (failure) =>
+							PlainWordsMessage.Started({ chat: null, error: failureText(failure) }),
+					}),
+				),
+			)
+		}
+		return PlainWordsMessage.match(message, {
 			Typed: ({ value }) => $.evolve({ words: value }),
 			Picked: ({ bot }) => $.evolve({ bot }),
 			Clicked: () => {
@@ -107,6 +141,22 @@ export const PlainWordsDraft = Html.component({
 				const bot = bots.find((each) => each.id === $.model.bot) ?? bots[0]
 				if (bot === undefined || $.model.words.trim() === "" || isBusy($.model.asked)) {
 					return $.model
+				}
+				if ($.model.made !== null) {
+					// made here before, and its chat didn't start: asked again, of the same one
+					return draftNew($.model.made)
+				}
+				if ($.props.id === null) {
+					// nothing is made until it's asked for: made now, named from the words
+					return $.evolve({ asked: BUSY }).run(
+						CreateAutomation.make({ automation: { title: titleFrom($.model.words) } }).pipe(
+							Command.match({
+								onSuccess: (made) => PlainWordsMessage.Made({ id: made.id, error: null }),
+								onFailure: (failure) =>
+									PlainWordsMessage.Made({ id: null, error: failureText(failure) }),
+							}),
+						),
+					)
 				}
 				return $.evolve({
 					asked: BUSY,
@@ -130,7 +180,21 @@ export const PlainWordsDraft = Html.component({
 					),
 				)
 			},
+			Made: ({ id, error }) => (id === null ? $.evolve({ asked: ended(error) }) : draftNew(id)),
+			Went: () => $.model,
 			Started: ({ chat, error }) => {
+				const made = $.model.made
+				if (made !== null) {
+					if (chat === null) {
+						return $.evolve({ asked: ended(error) })
+					}
+					// made here: its page, where the draft shows once it's saved
+					return $.evolve({ asked: IDLE, chat }).run(
+						Router.push(AppRoute, AppRoute.Automation({ params: { id: made } })).pipe(
+							Command.as(PlainWordsMessage.Went()),
+						),
+					)
+				}
 				if (chat === null) {
 					return $.evolve({ asked: ended(error), naming: null })
 				}
@@ -138,7 +202,7 @@ export const PlainWordsDraft = Html.component({
 				const started = $.evolve({ asked: IDLE, chat, naming: null })
 				const naming = $.model.naming
 				// named once its chat has started; if someone named it meanwhile, theirs stands
-				return naming === null || naming === ""
+				return naming === null || naming === "" || $.props.id === null
 					? started
 					: started.run(
 							EditAutomation.make({
@@ -155,7 +219,8 @@ export const PlainWordsDraft = Html.component({
 						)
 			},
 			Named: () => $.model,
-		}),
+		})
+	},
 	view: (h, model) => {
 		const failed = failureOf(model.asked)
 		const bots = draftingBots(Option.getOrElse(AsyncResult.value(h.queries.bots), () => []))

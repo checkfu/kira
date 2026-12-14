@@ -16,8 +16,6 @@ import {
 	AutomationsOf,
 	BotNames,
 	Bots,
-	CreateAutomation,
-	failureText,
 	actorName,
 	NOT_LOADED,
 	People,
@@ -30,7 +28,6 @@ import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
-import { UNTITLED } from "./PlainWordsDraft.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 
@@ -149,7 +146,6 @@ const itemOf = (automation: Automation, values: Readonly<Record<string, string>>
 
 const AutomationsMessage = UiSchema.TaggedEnum({
 	ClickedNew: {},
-	Created: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	Went: {},
 })
 
@@ -172,24 +168,13 @@ export const AutomationsPage = Html.component({
 	init: () => ({ error: null }),
 	update: ($, message) =>
 		AutomationsMessage.match(message, {
+			// nothing is made until its first save: the new one's page makes it
 			ClickedNew: () =>
 				$.evolve({ error: null }).run(
-					CreateAutomation.make({ automation: { title: UNTITLED } }).pipe(
-						Command.match({
-							onSuccess: (made) => AutomationsMessage.Created({ id: made.id, reason: null }),
-							onFailure: (failure) =>
-								AutomationsMessage.Created({ id: null, reason: failureText(failure) }),
-						}),
+					Router.push(AppRoute, AppRoute.AutomationNew()).pipe(
+						Command.as(AutomationsMessage.Went()),
 					),
 				),
-			Created: ({ id, reason }) =>
-				id === null
-					? $.evolve({ error: reason })
-					: $.run(
-							Router.push(AppRoute, AppRoute.Automation({ params: { id } })).pipe(
-								Command.as(AutomationsMessage.Went()),
-							),
-						),
 			Went: () => $.model,
 		}),
 	head: () => [Head.title("Automations")],
