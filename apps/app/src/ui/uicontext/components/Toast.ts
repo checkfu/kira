@@ -16,7 +16,8 @@ const { t } = labels(toastLabels)
 
 // Toast: a short note that something happened ("Issue archived", "Couldn't save"), shown at the
 // bottom right of the screen (across the bottom on a phone) and gone after a few seconds. It's read
-// out politely, without interrupting, and never takes focus. The timer pauses while the pointer is
+// out politely, without interrupting, and never takes focus. One with an action stays longer
+// (ACTION_TOAST_TIMEOUT), time to reach for it. The timer pauses while the pointer is
 // on the stack or focus is in it, and F6 moves focus to the stack and back. The stack sits in the top
 // layer and raises itself over a Dialog or Sheet that opens later, so a toast stays visible and its
 // action stays pressable while a modal is open. A swipe sideways dismisses a toast, on a touch screen
@@ -45,7 +46,7 @@ const { t } = labels(toastLabels)
 
 export { ToastProvider, type ToastItem }
 
-export { closeToast, offerOf, showToast, ToastActionOffer, type ToastInput, ToastVariant, variantOf } from "./Toast.core.ts"
+export { ACTION_TOAST_TIMEOUT, closeToast, offerOf, showToast, ToastActionOffer, type ToastInput, ToastVariant, variantOf } from "./Toast.core.ts"
 
 /** A press of a toast's own action: its event, and the ids it is about. */
 export interface ToastActionPress {

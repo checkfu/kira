@@ -1,5 +1,6 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -75,6 +76,10 @@ const launch = () =>
 
 const pick = (title: string) => HtmlLocator.role("checkbox", { name: `Select ${title}` })
 const bar = HtmlLocator.role("toolbar", { name: "Launch tasks: selected rows" })
+// the rows toast, still showing: one that is going has `data-ending-style` while it fades
+const showing = HtmlLocator.role("dialog", { name: "Archived 1 row" }).pipe(
+	Locator.and(Locator.not(Locator.attr("data-ending-style"))),
+)
 
 describe("a table's rows, archived from the grid", () => {
 	it("picked by their numbers, go on Archive in the bar, and a toast says how many", async () => {
@@ -126,6 +131,26 @@ describe("a table's rows, archived from the grid", () => {
 				[true, true, false],
 			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: "Archived 1 row · Undo" was gone in a few seconds, and the tester missed their Undo
+	it("the toast with Undo stays past a plain toast's time, then goes on its own", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("Book the room")).toExist()
+			yield* page.click(pick("Write the post"))
+			yield* page.click(Locator.inside(bar, HtmlLocator.role("button", { name: "Archive" })))
+			yield* TestHost.settle
+			yield* page.expect(showing).toExist()
+			// a plain toast is gone by now
+			yield* TestClock.adjust("8 seconds")
+			yield* TestHost.settle
+			yield* page.expect(showing).toExist()
+			yield* TestClock.adjust("8 seconds")
+			yield* TestHost.settle
+			yield* page.expect(showing).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
 	it("picked, go on Delete too; with none picked, Delete clears the cell and archives nothing", async () => {
