@@ -6,7 +6,9 @@ import { Command } from "effect/ui"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { SendToBot } from "../src/bots/Chat.ts"
 import { BotChatPage, CHAT_FEED_BROKEN } from "../src/bots/ChatPage.ts"
+import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { RetryBotChat } from "../src/Kira.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
@@ -68,6 +70,67 @@ describe("a chat the host would not start", () => {
 						.fail(RetryBotChat, new Refused({ tag: "Unavailable", message: "Still down." }))
 						.expect(Locator.text("Still down."))
 						.toExist()
+				}),
+			),
+		)
+	})
+})
+
+// A message that did not go is still the person's: the composer keeps its words (it is told the
+// send was refused, and why), and the page keeps its files, so sending again sends all of it.
+describe("a message to a bot that could not be sent", () => {
+	it("keeps its files for the next send, and lets go of them once one is taken", () => {
+		const board = makeBoard(memory())
+		board.people.join(BEA, "Bea", person(BEA, 1))
+		board.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
+		board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+		board.hosted.startChat({ id: CHAT, bot: MAX, text: "What is stuck?" }, person(BEA, 5))
+		board.hosted.attach(CHAT, "cf_chat", 6)
+		const chat = board.hosted.ownChat(CHAT, person(BEA, 7))
+		const file = new File(["%PDF"], "report.pdf", { type: "application/pdf" })
+		const composer = CHAT
+		const shown = [
+			{ id: "f1", name: "report.pdf", type: "application/pdf", size: 4, preview: null },
+		]
+		const sends = (request: string) =>
+			({
+				_tag: "Sent",
+				text: "Sum this up",
+				mode: null,
+				queued: false,
+				files: shown,
+				request,
+			}) as const
+		const sent = Command.match({ onSuccess: () => "sent", onFailure: (_: string) => "failed" })
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					s.loaded("chat", chat)
+						.loaded("bots", board.hosted.of(BEA))
+						.loaded("shared", [])
+						.loaded("files", [])
+						.loaded("me", ME)
+						.childEmit(Composer, composer, {
+							_tag: "Attached",
+							names: ["report.pdf"],
+							files: shown,
+							added: [{ id: "f1", file }],
+						})
+						.childEmit(Composer, composer, sends("r1"))
+						.expectExact(
+							SendToBot.make({ id: CHAT, text: "Sum this up", files: [file] }).pipe(sent),
+						)
+						.fail(SendToBot, "Couldn't reach the server.")
+						// sent again: the file goes again
+						.childEmit(Composer, composer, sends("r2"))
+						.expectExact(
+							SendToBot.make({ id: CHAT, text: "Sum this up", files: [file] }).pipe(sent),
+						)
+						.resolve(SendToBot, undefined)
+						// taken: the next message has no file of the last one's
+						.childEmit(Composer, composer, { ...sends("r3"), text: "And this", files: [] })
+						.expectExact(SendToBot.make({ id: CHAT, text: "And this", files: [] }).pipe(sent))
+						.resolve(SendToBot, undefined)
 				}),
 			),
 		)
