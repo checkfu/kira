@@ -57,6 +57,13 @@ const workspace = () => {
 	made.tables.addRow({ id: "r", table: "t", cells: {} }, ada(21), "r")
 	made.tables.addRow({ id: "r_old", table: "t", cells: {} }, ada(22), "r_old")
 	made.tables.editRow("r_old", "archived", false, true, ada(23), "r_old2")
+	// SEEN on a real board: a retracted message was called a failed read; it reads as gone by design
+	made.messages.post(
+		{ id: "m_gone", homeType: "issue", home: "a", body: "Oops" },
+		ada(24),
+		"m_gone",
+	)
+	made.messages.edit("m_gone", "archived", false, true, ada(25), "m_gone2")
 	return { sql, made }
 }
 
