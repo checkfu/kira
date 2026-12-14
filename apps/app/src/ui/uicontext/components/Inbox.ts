@@ -282,6 +282,10 @@ const styles = stylex.create({
 		alignItems: "center",
 		gap: space.xxs,
 		paddingBottom: { default: null, "@media (pointer: coarse)": space.sm },
+		// that row is a quiet line close under the words: its tools keep a finger's height and
+		// overflow it, so a notification reads as one unit and more fit a screen
+		height: { default: null, "@media (pointer: coarse)": 28 },
+		boxSizing: "content-box",
 	},
 	answers: {
 		position: "relative",
