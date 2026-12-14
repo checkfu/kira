@@ -532,6 +532,9 @@ export const StartSession = Html.component({
 								: "Describe an issue, a bug, or a question about the code…",
 						outcome: model.outcome,
 						hints: false,
+						// the page is this one question: the caret is in it, where the pointer is fine (on a
+						// touch screen that would raise the keyboard over the page before it is read)
+						autoFocus: "fine",
 						// read once as it mounts: the message's words, for the person to change before sending
 						...(after !== null
 							? after.asked === ""
