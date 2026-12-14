@@ -144,7 +144,11 @@ export const DesignPageMessage = UiSchema.TaggedEnum({
 	/** ↑ or ↓ on a layer's row: the row above or below is picked, and focus goes with it */
 	SteppedRow: { layer: Schema.String, shift: Schema.Boolean },
 	Tinted: { props: Schema.Array(Schema.String), value: Schema.String, live: Schema.Boolean },
-	Edited: { reason: Schema.NullOr(Schema.String) },
+	/** an edit answered: refused or not, and the layers it added, which the canvas read holds now */
+	Edited: {
+		reason: Schema.NullOr(Schema.String),
+		added: Schema.optional(Schema.Array(Schema.String)),
+	},
 	/** a key pressed while a text just added waits to open: see `held` */
 	HeldKey: { key: Schema.String },
 	/** typing in a text paused on these words: they are kept, and it stays open */

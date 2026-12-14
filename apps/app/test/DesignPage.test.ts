@@ -23,6 +23,7 @@ import {
 	widthFitted,
 	FIT_FOOT,
 	FIT_HEAD,
+	frameName,
 	PHONE_LOOKS,
 } from "../src/design/DesignPageRead.ts"
 import { PointTrack } from "../src/design/PathEdit.ts"
@@ -120,6 +121,31 @@ const seeded = (designEdits: Effect.Effect<void> | null = null) =>
 
 const read = (board: ReturnType<typeof world>["board"]) =>
 	board.designs.edit("f", 0, [], person(BEA, 9)).layers
+
+/** A new design with nothing on it, its edits waiting for `designEdits`. */
+const emptyDesign = (designEdits: Effect.Effect<void>) =>
+	world(
+		(board) => {
+			board.docs.create({ id: "f", kind: "design", title: "Home screen" }, person(BEA, 2), "k1")
+		},
+		[],
+		{ environments: [], vaults: [] },
+		null,
+		[],
+		null,
+		designEdits,
+	)
+
+/** The frames straight on the page, by name, each with the kinds of what it holds. */
+const framesHolding = (board: ReturnType<typeof world>["board"]) => {
+	const layers = read(board).filter((each) => !each.deleted)
+	return layers
+		.filter((each) => each.parent === null)
+		.map((frame) => [
+			frame.name,
+			layers.filter((each) => each.parent === frame.id).map((each) => each.kind),
+		])
+}
 
 /** A design's edits held back until `letGo`, once `state.on` is set. */
 const holding = () => {
@@ -3272,6 +3298,83 @@ describe("a design file's page", () => {
 					.toExist()
 			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 			assert.deepStrictEqual(others(board), [])
+		})
+	})
+
+	// SEEN in a browser: on a new design, Add frame and then at once Add text or Add rectangle,
+	// before the board's answer to the frame was read, made three frames all named "Frame 1"
+	describe("an add pressed while the board's answer to a frame just added is held back", () => {
+		for (const [label, kind] of [
+			["Add text", "text"],
+			["Add rectangle", "frame"],
+		] as const) {
+			it(`puts what ${label} makes in the frame on its way, as it does once the frame is read`, async () => {
+				const { state, wait, letGo } = holding()
+				const { board, layer } = emptyDesign(wait)
+				await Effect.gen(function* () {
+					const page = yield* HtmlPlay.make(File, {})
+					yield* page.expect(HtmlLocator.role("button", { name: "Page 1" })).toExist()
+					state.on = true
+					yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+					yield* page.click(HtmlLocator.role("button", { name: label }))
+					yield* TestHost.settle
+					assert.deepStrictEqual(read(board), [])
+					yield* letGo
+					yield* TestHost.settle
+					yield* page.expect(HtmlLocator.role("button", { name: "Frame 1" })).toExist()
+				}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+				assert.deepStrictEqual(framesHolding(board), [["Frame 1", [kind]]])
+			})
+		}
+
+		it("counts a frame on its way: the next frame on the page is Frame 2", async () => {
+			const { state, wait, letGo } = holding()
+			const { board, layer } = emptyDesign(wait)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.expect(HtmlLocator.role("button", { name: "Page 1" })).toExist()
+				state.on = true
+				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+				// nothing picked: the next frame is one more on the page
+				yield* page.keydown(HtmlLocator.role("application", { name: "Canvas" }), "Escape", {
+					code: "Escape",
+				})
+				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* TestHost.settle
+				yield* letGo
+				yield* TestHost.settle
+				yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			assert.deepStrictEqual(framesHolding(board), [
+				["Frame 1", []],
+				["Frame 2", []],
+			])
+		})
+
+		// a frame added with a frame picked goes in it, as it does once the first is read
+		it("puts a second frame pressed at once in the first, as it does once the first is read", async () => {
+			const { state, wait, letGo } = holding()
+			const { board, layer } = emptyDesign(wait)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.expect(HtmlLocator.role("button", { name: "Page 1" })).toExist()
+				state.on = true
+				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
+				yield* TestHost.settle
+				yield* letGo
+				yield* TestHost.settle
+				yield* page.expect(HtmlLocator.role("button", { name: "Frame 1" })).toExist()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+			assert.deepStrictEqual(framesHolding(board), [["Frame 1", ["frame"]]])
+		})
+
+		it("names a new frame by a number no frame on the page has", () => {
+			assert.strictEqual(frameName([]), "Frame 1")
+			assert.strictEqual(frameName([{ name: "Card" }]), "Frame 2")
+			// Frame 1 was taken away: the one left keeps its number, and the next does not repeat it
+			assert.strictEqual(frameName([{ name: "Frame 2" }]), "Frame 3")
+			assert.strictEqual(frameName([{ name: "Frame 3" }, { name: "Frame 2" }]), "Frame 4")
 		})
 	})
 
