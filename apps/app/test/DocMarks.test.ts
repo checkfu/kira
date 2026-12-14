@@ -173,7 +173,12 @@ const editsAt = (places: ReadonlyArray<number>, link: boolean): ReadonlyArray<Ed
 				[`bold ${from}-${to}`, (blocks) => toggleMark(blocks, range(from, to), "bold")],
 				[`italic ${from}-${to}`, (blocks) => toggleMark(blocks, range(from, to), "italic")],
 				...(link
-					? [[`link ${from}-${to}`, (blocks) => setLink(blocks, range(from, to), HREF)] as const]
+					? [
+							[
+								`link ${from}-${to}`,
+								(blocks: ReadonlyArray<Block>) => setLink(blocks, range(from, to), HREF),
+							] as const,
+						]
 					: []),
 			]),
 	),
