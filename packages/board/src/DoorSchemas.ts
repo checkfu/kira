@@ -16,7 +16,13 @@ import { ProjectStatus } from "./Projects.ts"
 import type { LinkShown } from "./Links.ts"
 import { SettableStatus, Status } from "./Issues.ts"
 import { Priority, Title } from "./Values.ts"
-import { DoorShape, DoorShapeEdit, DRAW_SHAPES, READ_SHAPES } from "./WhiteboardDoor.ts"
+import {
+	CLICK_SIZES,
+	DoorShape,
+	DoorShapeEdit,
+	DRAW_SHAPES,
+	READ_SHAPES,
+} from "./WhiteboardDoor.ts"
 import { Shape as WhiteboardShape, SHAPE_BYTES, SHAPES } from "./Whiteboards.ts"
 import { refusal } from "./Refused.ts"
 import type { Actor } from "./Values.ts"
@@ -1112,7 +1118,7 @@ export const Acts = {
 		}),
 	},
 	WhiteboardDraw: {
-		does: `Draw shapes on a whiteboard, on top of what is there, in the order given: rect, ellipse, diamond, text and sticky by x, y, w and h; line and arrow by from and to, each a point and, to attach that end, the id of a shape. text is the words in a text or a sticky note, or a label inside a shape; fill and stroke are colors as #RRGGBB; left out, a shape is drawn as the whiteboard draws its own (dark ink, a yellow sticky note). With into, a shape goes inside that frame or group. Give a shape an id to name it in later calls: one already on the whiteboard is refused, and WhiteboardEdit changes a shape that is there. At most ${DRAW_SHAPES} shapes a call, ${SHAPE_BYTES / 1024} KB a shape and ${SHAPES} a whiteboard. All are drawn or none. Undone by Undo: the shapes nobody has changed since are taken off again.`,
+		does: `Draw shapes on a whiteboard, on top of what is there, in the order given: rect, ellipse, diamond, text and sticky by x and y, and w and h if given: left out, a shape is the size a click gives it, a rect or an ellipse ${CLICK_SIZES.rect.w} by ${CLICK_SIZES.rect.h}, a diamond ${CLICK_SIZES.diamond.w} by ${CLICK_SIZES.diamond.h}, a text ${CLICK_SIZES.text.w} by ${CLICK_SIZES.text.h} and a sticky note ${CLICK_SIZES.sticky.w} by ${CLICK_SIZES.sticky.h}, a text and a sticky note grown to hold their words; line and arrow by from and to, each a point and, to attach that end, the id of a shape. text is the words in a text or a sticky note, or a label inside a shape; fill and stroke are colors as #RRGGBB; left out, a shape is drawn as the whiteboard draws its own (dark ink, a yellow sticky note). With into, a shape goes inside that frame or group. Give a shape an id to name it in later calls: one already on the whiteboard is refused, and WhiteboardEdit changes a shape that is there. At most ${DRAW_SHAPES} shapes a call, ${SHAPE_BYTES / 1024} KB a shape and ${SHAPES} a whiteboard. All are drawn or none. Undone by Undo: the shapes nobody has changed since are taken off again.`,
 		input: Schema.Struct({
 			whiteboard: DocId,
 			shapes: Schema.Array(DoorShape).check(Schema.isMinLength(1), Schema.isMaxLength(DRAW_SHAPES)),
