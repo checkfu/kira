@@ -1,4 +1,3 @@
-import { fullDay } from "./Dates.ts"
 import { BotId } from "@kira/board/Bots"
 import type { BotListed as Bot } from "@kira/board/Api"
 import { docHref } from "./routes.ts"
@@ -25,13 +24,15 @@ import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { Switch } from "./ui/uicontext/components/Switch.ts"
-import { CHOICE_HINTS } from "./bots/parts.ts"
+import { CHOICE_HINTS, sinceText } from "./bots/parts.ts"
 import { part as settings } from "./settings/parts.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 
-// The apps a person has connected as bots: each with who it acts for and when it was
-// connected, and its person's choices about it. Pause refuses its calls and keeps its
+// The apps a person has connected as bots, the newest connection first: each with who it acts
+// for and when it was connected, and its person's choices about it. Kira keeps no time of an
+// app's last call, so one app connected several times is told apart by when: the newest is
+// marked latest. Pause refuses its calls and keeps its
 // sign-in; disconnect ends it. Only its person changes any of them, and never a bot.
 
 const ConnectedBotsMessage = UiSchema.TaggedEnum({
@@ -69,6 +70,8 @@ const styles = stylex.create({
 	head: { display: "flex", alignItems: "center", gap: 12, minWidth: 0 },
 	switches: { display: "flex", flexDirection: "column", gap: 8, paddingInlineStart: 36 },
 	choice: { display: "flex", alignItems: "center", gap: 12 },
+	// what the list says of itself, above it: at its edge, not under a row's avatar
+	note: { margin: 0, fontSize: text.base, color: color.muted },
 	words: { flexGrow: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 },
 	label: { fontSize: text.base, fontWeight: 500, color: color.fg },
 	hint: {
@@ -80,6 +83,19 @@ const styles = stylex.create({
 	},
 	empty: { margin: 0, padding: 16, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 })
+
+/**
+ * The newest connection of each app connected more than once, by its id: the list comes newest
+ * first. An app connected once has none: there is nothing to tell it from.
+ */
+const latestOf = (bots: ReadonlyArray<Bot>): ReadonlySet<string> => {
+	const seen = new Map<string, { readonly first: string; readonly count: number }>()
+	for (const bot of bots) {
+		const was = seen.get(bot.client)
+		seen.set(bot.client, { first: was?.first ?? bot.id, count: (was?.count ?? 0) + 1 })
+	}
+	return new Set([...seen.values()].flatMap((each) => (each.count > 1 ? [each.first] : [])))
+}
 
 /** A person's connected bots, with pause, write, trust and disconnect for each. */
 export const ConnectedBots = Html.component({
@@ -126,6 +142,10 @@ export const ConnectedBots = Html.component({
 			// a bot made here is not an app that signed in: its choices are on its own page, and
 			// disconnecting it here would leave it on the host with nothing able to reach it
 			.filter((bot) => bot.connected && !made.has(bot.id))
+			.toSorted((a, b) => b.connectedAt - a.connectedAt)
+		// an app connected more than once: its newest connection is the latest, the rest likely stale
+		const latest = latestOf(bots)
+		const repeated = latest.size > 0
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email
 		// a row as Settings draws one: what it is, with what it does under it, and its switch at the end
 		const choice = (
@@ -154,6 +174,12 @@ export const ConnectedBots = Html.component({
 				)
 		return h.div.attrs(sx(styles.root)).children(
 			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			repeated &&
+				h.p
+					.attrs(sx(styles.note))
+					.children(
+						"Some apps are connected more than once. Kira doesn't keep when each last called, so each says when it connected, newest first: disconnect the ones you no longer use.",
+					),
 			h.div.attrs(sx(styles.card)).children(
 				bots.length === 0
 					? h.p
@@ -164,20 +190,28 @@ export const ConnectedBots = Html.component({
 					: bots.map((bot) =>
 							h.div
 								.key(bot.id)
-								.attrs({ role: "group", "aria-label": bot.client, ...sx(styles.bot) })
+								.attrs({
+									role: "group",
+									"aria-label": `${bot.client}, connected ${sinceText(bot.connectedAt)}`,
+									...sx(styles.bot),
+								})
 								.children(
 									h.div.attrs(sx(styles.head)).children(
 										Avatar(h, { id: bot.id, name: bot.client, agent: true }, 24),
-										h.div
-											.attrs(sx(styles.words))
-											.children(
-												h.span.attrs(sx(styles.label)).children(bot.client),
-												h.span
-													.attrs(sx(styles.hint))
-													.children(
-														`Acts for ${nameOf(people, bot.owner)} · connected ${fullDay(bot.connectedAt)}${bot.paused ? " · paused: its calls are refused" : ""}`,
-													),
+										h.div.attrs(sx(styles.words)).children(
+											h.span.attrs(sx(styles.label)).children(bot.client),
+											h.span.attrs(sx(styles.hint)).children(
+												[
+													`Acts for ${nameOf(people, bot.owner)}`,
+													`connected ${sinceText(bot.connectedAt)}`,
+													// the newest of an app connected more than once
+													latest.has(bot.id) ? "latest" : null,
+													bot.paused ? "paused: its calls are refused" : null,
+												]
+													.filter((each) => each !== null)
+													.join(" · "),
 											),
+										),
 										// what it keeps from one session to the next: its own doc, under it
 										bot.memory !== null &&
 											ButtonLink(h, docHref(bot.memory), { size: "sm", emphasis: "ghost" })
