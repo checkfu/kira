@@ -624,7 +624,7 @@ const SearchShown = Html.component({
 		const option = (index: number) => ({
 			id: optionId(index),
 			role: "option" as const,
-			"aria-selected": index === active ? "true" : "false",
+			"aria-selected": index === active ? ("true" as const) : ("false" as const),
 			tabindex: "-1",
 		})
 		const commandView = (entry: PaletteEntry) => {

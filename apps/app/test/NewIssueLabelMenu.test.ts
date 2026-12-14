@@ -138,7 +138,7 @@ describe.each(stages)("the New issue dialog's labels, opened by $name", ({ list 
 			yield* page.click(HtmlLocator.role("button", { name: "Create issue" }))
 			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		assert.deepStrictEqual(board.issues.byNumber(1)?.labels, [board.labels.named("Perf")?.id])
+		assert.deepStrictEqual(board.issues.byNumber(1)?.labels, [board.labels.named("Perf")?.id ?? ""])
 		assert.isUndefined(board.issues.byNumber(2))
 	})
 })
