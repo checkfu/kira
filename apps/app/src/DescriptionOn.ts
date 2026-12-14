@@ -159,6 +159,15 @@ export const descriptionFailed = (reason: string) => `Couldn't save the descript
 
 const FieldRef = Html.ref("DescriptionOn.field", "textarea")
 
+/** What starts or makes an edit: none of it is taken while the record is archived. */
+const EDITS: ReadonlySet<(typeof DescriptionMessage.Type)["_tag"]> = new Set([
+	"Started",
+	"Began",
+	"Typed",
+	"PressedMark",
+	"Attached",
+])
+
 /**
  * The mark keys of the field, as one table: the field binds each row and the keys sheet lists it.
  * The field claims the key, so ⌘B does not hide the sidebar here and ⌘K does not open Search.
@@ -207,6 +216,8 @@ export const DescriptionOn = Html.component({
 		 * opens the description with the caret at its start.
 		 */
 		starts: Schema.optional(Schema.Int),
+		/** the record is archived: its description is drawn, and nothing starts editing it or adds to it */
+		readOnly: Schema.optional(Schema.Boolean),
 	}),
 	// a page kept in the browser's history by an earlier build has none of these: read, nothing typed
 	model: Schema.Struct({
@@ -309,6 +320,10 @@ export const DescriptionOn = Html.component({
 			$.model.save._tag === "Dirty" && !metOthers($.model.save, $.props.text)
 				? send()
 				: $.evolve({})
+		// an archived record's description takes no edit: nothing opens it, types in it or adds to it
+		if ($.props.readOnly === true && EDITS.has(message._tag)) {
+			return $.evolve({})
+		}
 		return DescriptionMessage.match(message, {
 			Started: () =>
 				($.model.field._tag === "Editing"
@@ -401,7 +416,9 @@ export const DescriptionOn = Html.component({
 		)
 		// the field is open while typed in, while its words wait on the reader (another's met
 		// them, or the board refused them), and while there is nothing to read
-		const open = model.field._tag === "Editing" || met || save._tag === "Failed" || shown === ""
+		const readOnly = h.props.readOnly === true
+		const open =
+			!readOnly && (model.field._tag === "Editing" || met || save._tag === "Failed" || shown === "")
 		return h.div.attrs(sx(styles.parts)).children(
 			met &&
 				h.div
@@ -438,60 +455,74 @@ export const DescriptionOn = Html.component({
 				.key("text")
 				.attrs(sx(styles.text, h.props.quiet === true && quiet.full))
 				.children(
-					open
-						? h.textarea
-								.key("field")
-								.ref(FieldRef)
-								.attrs({
-									"aria-label": "Description",
-									placeholder: "Add description…",
-									...sx(record.field, styles.field, h.props.quiet === true && quiet.text),
-								})
-								.value(shown)
-								.on("focus", DescriptionMessage.Began())
-								.on("input", ({ value, selectionStart }) =>
-									DescriptionMessage.Typed({ text: value, caret: selectionStart }),
-								)
-								.on("selectionchange", ({ selectionStart }) =>
-									DescriptionMessage.MovedCaret({ caret: selectionStart }),
-								)
-								.on(
-									"keydown",
-									(key) => {
-										const mark = markKeys(key)
-										return mark === undefined || key.selectionStart === null
-											? undefined
-											: DescriptionMessage.PressedMark({
-													mark,
-													start: key.selectionStart,
-													end: key.selectionEnd ?? key.selectionStart,
-												})
-									},
-									{ preventDefault: true },
-								)
-								.on("blur", DescriptionMessage.Left())
-						: h.div
-								.key("read")
-								.attrs({
-									tabindex: "0",
-									title: "Edit description",
-									...sx(
-										readType,
-										styles.read,
-										h.props.quiet === true && quiet.text,
-										h.props.quiet === true && styles.reach,
+					readOnly
+						? // archived: the words as they were, nothing to press; none, nothing at all
+							shown !== "" &&
+								h.div
+									.key("read")
+									.attrs(sx(readType, styles.read, h.props.quiet === true && quiet.text))
+									.children(
+										ReadMarkdown(h, {
+											id: h.props.home.id,
+											label: "Description",
+											text: shown,
+											pictures,
+										}),
+									)
+						: open
+							? h.textarea
+									.key("field")
+									.ref(FieldRef)
+									.attrs({
+										"aria-label": "Description",
+										placeholder: "Add description…",
+										...sx(record.field, styles.field, h.props.quiet === true && quiet.text),
+									})
+									.value(shown)
+									.on("focus", DescriptionMessage.Began())
+									.on("input", ({ value, selectionStart }) =>
+										DescriptionMessage.Typed({ text: value, caret: selectionStart }),
+									)
+									.on("selectionchange", ({ selectionStart }) =>
+										DescriptionMessage.MovedCaret({ caret: selectionStart }),
+									)
+									.on(
+										"keydown",
+										(key) => {
+											const mark = markKeys(key)
+											return mark === undefined || key.selectionStart === null
+												? undefined
+												: DescriptionMessage.PressedMark({
+														mark,
+														start: key.selectionStart,
+														end: key.selectionEnd ?? key.selectionStart,
+													})
+										},
+										{ preventDefault: true },
+									)
+									.on("blur", DescriptionMessage.Left())
+							: h.div
+									.key("read")
+									.attrs({
+										tabindex: "0",
+										title: "Edit description",
+										...sx(
+											readType,
+											styles.read,
+											h.props.quiet === true && quiet.text,
+											h.props.quiet === true && styles.reach,
+										),
+									})
+									.on("focus", DescriptionMessage.Began())
+									.on("click", DescriptionMessage.Began())
+									.children(
+										ReadMarkdown(h, {
+											id: h.props.home.id,
+											label: "Description",
+											text: shown,
+											pictures,
+										}),
 									),
-								})
-								.on("focus", DescriptionMessage.Began())
-								.on("click", DescriptionMessage.Began())
-								.children(
-									ReadMarkdown(h, {
-										id: h.props.home.id,
-										label: "Description",
-										text: shown,
-										pictures,
-									}),
-								),
 					// a save that landed is said, dim, under the text's end, for a moment
 					h.p
 						.attrs({ role: "status", ...sx(styles.saved) })
@@ -503,6 +534,7 @@ export const DescriptionOn = Html.component({
 					homeType: homeTypeOf(h.props.home),
 					home: h.props.home.id,
 					...(h.props.quiet === true ? { quiet: true } : {}),
+					...(readOnly ? { readOnly: true } : {}),
 				},
 				onEmit: only({
 					Attached: ({ files: stored }) => DescriptionMessage.Attached({ files: stored }),

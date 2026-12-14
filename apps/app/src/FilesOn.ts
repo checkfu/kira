@@ -60,6 +60,8 @@ export const FilesOn = Html.component({
 		home: Schema.String,
 		/** in a row of small controls until it holds a file */
 		quiet: Schema.optional(Schema.Boolean),
+		/** the record is archived: its files are shown, none added or removed */
+		readOnly: Schema.optional(Schema.Boolean),
 	}),
 	model: Schema.Struct({ outcome: Schema.NullOr(Outcome) }),
 	message: FilesOnMessage,
@@ -117,7 +119,7 @@ export const FilesOn = Html.component({
 					props: {
 						id: h.props.home,
 						files: shown.map(shownOf),
-						can: ["add", "remove"],
+						can: h.props.readOnly === true ? [] : ["add", "remove"],
 						outcome: model.outcome,
 						accept: { maxSize: MAX_BYTES },
 						...(h.props.quiet === true ? { quiet: true } : {}),

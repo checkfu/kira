@@ -804,6 +804,7 @@ const issueView = (
 						text: issue.description,
 						quiet: true,
 						starts: model.starts,
+						readOnly: issue.archived,
 					},
 				}),
 				AttachmentsOn(h, {
