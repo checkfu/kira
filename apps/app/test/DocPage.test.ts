@@ -331,6 +331,46 @@ describe("a doc's page", () => {
 		)
 	}, 30_000)
 
+	// SEEN in a browser: in a doc's bar Copy link was the short, small-lettered button of an answer's
+	// footer while Comments beside it was a bar button. Both words are one button, the size the
+	// design and whiteboard bars' words are
+	it("draws Copy link and Comments as one button: the same classes", async () => {
+		const { layer } = world((board) => {
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
+		})
+		/** each bar button's name, and its classes */
+		const classes = new Map<string, string>()
+		const bar = Locator.make("the doc's bar", (root) => {
+			const all = Locator.all(
+				root,
+				Locator.make("the doc's toolbar", (inner) =>
+					Locator.elements(inner).filter(
+						(node) => node.attrs?.["role"] === "toolbar" && node.attrs["aria-label"] === "Doc",
+					),
+				),
+			)
+			classes.clear()
+			for (const toolbar of all) {
+				for (const node of Locator.elements(toolbar)) {
+					if (node.tag === "button") {
+						const name = String(node.attrs?.["aria-label"] ?? Locator.textOf(node).trim())
+						classes.set(name, String(node.attrs?.["class"] ?? ""))
+					}
+				}
+			}
+			return all
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(HtmlLocator.role("button", { name: "Copy doc link" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Comments" })).toExist()
+			yield* page.expect(bar).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		assert.deepStrictEqual([...classes.keys()], ["Star", "Copy doc link", "Comments", "More"])
+		assert.notEqual(classes.get("Comments"), "")
+		assert.strictEqual(classes.get("Copy doc link"), classes.get("Comments"))
+	}, 30_000)
+
 	// SEEN on live: archiving threw the reader to the docs' list, with no word and no way back
 	it("archives the doc from More and stays on it, read-only, until Restore", async () => {
 		const { board, layer } = world((board) => {

@@ -38,7 +38,7 @@ export const CopyButton = /* @__PURE__ */ Html.component(CopyButtonLogic).make({
 			.children(h.path.attrs({ d: "M2.5 6.25l2.25 2.25 4.75-5", ...sx(styles.stroke) }))
 		const iconOnly = h.props.iconOnly === true
 		return h.span.attrs(sx(styles.root)).children(
-			Button(h, { size: "sm", emphasis: h.props.emphasis ?? "outline", iconOnly, ...(h.props.round === true && iconOnly ? { style: styles.round } : h.props.emphasis === "ghost" ? { style: styles.quiet } : {}) })
+			Button(h, { size: "sm", emphasis: h.props.emphasis === "quiet" ? "ghost" : (h.props.emphasis ?? "outline"), iconOnly, ...(h.props.round === true && iconOnly ? { style: styles.round } : h.props.emphasis === "quiet" ? { style: styles.quiet } : {}) })
 				.attr("aria-label", iconOnly ? (h.props.accessibleName ?? h.props.label) : h.props.accessibleName)
 				.attr("title", iconOnly ? h.props.label : undefined)
 				.on("click", CopyButtonMessage.ClickedCopy())
