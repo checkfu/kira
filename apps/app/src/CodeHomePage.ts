@@ -25,6 +25,7 @@ import { IssueGet } from "./kira/Issues.ts"
 import { prefixShown } from "./kira/Selectors.ts"
 import { nowOf, nowSource } from "./Now.ts"
 import { AppRoute, codeSessionHref, issueHref } from "./routes.ts"
+import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { WorkspaceList } from "./ui/uicontext/components/WorkspaceList.ts"
@@ -46,7 +47,10 @@ const styles = stylex.create({
 		// starts at the top and the page scrolls, never spilling above where it can't be reached
 		justifyContent: "safe center",
 		gap: space.xl,
-		minHeight: "100%",
+		// the pane under the page's bar: it has the height that is left, and scrolls itself
+		flexGrow: 1,
+		minHeight: 0,
+		overflowY: "auto",
 		paddingInline: space.xl,
 		// room over the headline when the page starts at the top
 		paddingBlockStart: space.xl,
@@ -162,112 +166,117 @@ export const CodeHome = Html.component({
 					.slice(0, RECENT)
 					.map(row)
 			: []
-		return h.div.attrs(sx(styles.home)).children(
-			h.h1
-				.attrs(sx(styles.headline))
-				.children(
-					project === undefined
-						? "What should we build?"
-						: `What should we build in ${project.title}?`,
-				),
-			firstRun &&
+		// the page's bar names it, as every Code page's does; the question is the start field's own
+		return Page(
+			h,
+			{ trail: [{ label: "New session" }] },
+			h.div.attrs(sx(styles.home)).children(
+				h.h2
+					.attrs(sx(styles.headline))
+					.children(
+						project === undefined
+							? "What should we build?"
+							: `What should we build in ${project.title}?`,
+					),
+				firstRun &&
+					h.div
+						.key("first-run")
+						.attrs(sx(styles.column))
+						.children(
+							CodeFirstRun(h, {
+								host: Option.getOrElse(AsyncResult.value(h.queries.models), () => []).length > 0,
+								machine: Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).some(
+									(each) =>
+										each.owner === Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email,
+								),
+								repoProject,
+								prefix: prefixShown(h.queries.me),
+								github: Option.exists(
+									AsyncResult.value(h.queries.reviews),
+									(answer) => answer.seen > 0,
+								),
+								picked: model.project,
+							}),
+						),
+				// keyed, so the field keeps what is in it as the checklist above it comes and goes
 				h.div
-					.key("first-run")
+					.key("start")
 					.attrs(sx(styles.column))
 					.children(
-						CodeFirstRun(h, {
-							host: Option.getOrElse(AsyncResult.value(h.queries.models), () => []).length > 0,
-							machine: Option.getOrElse(AsyncResult.value(h.queries.machines), () => []).some(
-								(each) =>
-									each.owner === Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email,
-							),
-							repoProject,
-							prefix: prefixShown(h.queries.me),
-							github: Option.exists(
-								AsyncResult.value(h.queries.reviews),
-								(answer) => answer.seen > 0,
-							),
-							picked: model.project,
-						}),
-					),
-			// keyed, so the field keeps what is in it as the checklist above it comes and goes
-			h.div
-				.key("start")
-				.attrs(sx(styles.column))
-				.children(
-					h.props.gone === true &&
-						h.p
-							.attrs({ role: "status", ...sx(styles.gone) })
-							.children(
-								h.props.goneWhat === "issue"
-									? "That issue isn't there to work on: it may be archived or gone."
-									: h.props.goneWhat === "session"
-										? "That session isn't yours to carry on: only a session of your own on the agent service, once it is over, can be."
-										: "That message is gone, so there is nothing to start from.",
-							),
-					StartSession(h, {
-						key: "start",
-						props: {
-							project: model.project,
-							from: h.props.from,
-							issue: h.props.issue ?? null,
-							after: h.props.after ?? null,
-						},
-						onEmit: only({
-							PickedProject: ({ project }) => CodeHomeMessage.PickedProject({ project }),
-							// its answer takes the person to the session
-							Started: ({ id }) => CodeHomeMessage.RequestedOpen({ id }),
-						}),
-					}),
-				),
-			waiting.length > 0 &&
-				h.div
-					.key("waiting")
-					.attrs(sx(styles.column, styles.listed))
-					.children(
-						WorkspaceList(h, {
-							key: "waiting",
+						h.props.gone === true &&
+							h.p
+								.attrs({ role: "status", ...sx(styles.gone) })
+								.children(
+									h.props.goneWhat === "issue"
+										? "That issue isn't there to work on: it may be archived or gone."
+										: h.props.goneWhat === "session"
+											? "That session isn't yours to carry on: only a session of your own on the agent service, once it is over, can be."
+											: "That message is gone, so there is nothing to start from.",
+								),
+						StartSession(h, {
+							key: "start",
 							props: {
-								label: "Sessions waiting on you",
-								groups: [
-									{
-										id: "waiting",
-										name: "Waiting on you",
-										workspaces: waiting,
-										collapsed: false,
-										readOnly: true,
-									},
-								],
-								display: DISPLAY,
-								agentId: "code-waiting",
+								project: model.project,
+								from: h.props.from,
+								issue: h.props.issue ?? null,
+								after: h.props.after ?? null,
 							},
-							onEmit: only({ RequestedOpen: ({ href }) => opened(href) }),
+							onEmit: only({
+								PickedProject: ({ project }) => CodeHomeMessage.PickedProject({ project }),
+								// its answer takes the person to the session
+								Started: ({ id }) => CodeHomeMessage.RequestedOpen({ id }),
+							}),
 						}),
 					),
-			recent.length > 0 &&
-				h.div
-					.key("recent")
-					.attrs(sx(styles.column, styles.listed, styles.recent))
-					.children(
-						WorkspaceList(h, {
-							key: "recent",
-							props: {
-								label: "Recent sessions",
-								groups: [
-									{
-										id: "recent",
-										name: "Recent",
-										workspaces: recent,
-										collapsed: false,
-										readOnly: true,
-									},
-								],
-								display: DISPLAY,
-								agentId: "code-recent",
-							},
-							onEmit: only({ RequestedOpen: ({ href }) => opened(href) }),
-						}),
-					),
+				waiting.length > 0 &&
+					h.div
+						.key("waiting")
+						.attrs(sx(styles.column, styles.listed))
+						.children(
+							WorkspaceList(h, {
+								key: "waiting",
+								props: {
+									label: "Sessions waiting on you",
+									groups: [
+										{
+											id: "waiting",
+											name: "Waiting on you",
+											workspaces: waiting,
+											collapsed: false,
+											readOnly: true,
+										},
+									],
+									display: DISPLAY,
+									agentId: "code-waiting",
+								},
+								onEmit: only({ RequestedOpen: ({ href }) => opened(href) }),
+							}),
+						),
+				recent.length > 0 &&
+					h.div
+						.key("recent")
+						.attrs(sx(styles.column, styles.listed, styles.recent))
+						.children(
+							WorkspaceList(h, {
+								key: "recent",
+								props: {
+									label: "Recent sessions",
+									groups: [
+										{
+											id: "recent",
+											name: "Recent",
+											workspaces: recent,
+											collapsed: false,
+											readOnly: true,
+										},
+									],
+									display: DISPLAY,
+									agentId: "code-recent",
+								},
+								onEmit: only({ RequestedOpen: ({ href }) => opened(href) }),
+							}),
+						),
+			),
 		)
 	},
 })
