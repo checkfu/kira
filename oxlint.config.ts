@@ -56,9 +56,9 @@ export default defineConfig({
 	overrides: [
 		...(cloudflare.overrides ?? []),
 		{
-			// the one test that draws the whole app: createApp leaves its pages' needs open in its
-			// type, and the test says they are met through the kit's `closed` (components/app/closed.ts)
-			files: ["apps/app/test/Outsider.test.ts", "apps/app/test/ChatDrafts.test.ts"],
+			// the test that draws the whole app, and the one scene helper: a page's needs are open in
+			// its type, and they say the world meets them through the kit's `closed` (components/app/closed.ts)
+			files: ["apps/app/test/Outsider.test.ts", "apps/app/test/scene.ts"],
 			rules: { "effecttsgo/any-unknown-in-error-context": "off" },
 		},
 		{
