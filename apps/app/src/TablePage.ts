@@ -1171,7 +1171,11 @@ export const TablePage = Html.component({
 						readonly: table.archived ? "" : undefined,
 						...sx(record.field, record.title),
 					})
-					.onMount(NameFirst({ unnamed: table.title === UNTITLED_TABLE && rows.length === 0 }))
+					// only a table still as it was made, its rows read and none there: no rows read yet is
+					// not no rows, and a table with a name keeps the keyboard where it was
+					.onMount(
+						NameFirst({ unnamed: loaded !== undefined && asMade(table, rows.length, model) }),
+					)
 					.value(model.title?.words ?? table.title)
 					.on("input", ({ value }) => TablePageMessage.TypedTitle({ title: value }))
 					.on("change", ({ value }) => TablePageMessage.ChangedTitle({ title: value }))

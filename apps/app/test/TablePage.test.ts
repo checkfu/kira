@@ -1,5 +1,5 @@
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { Router } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
@@ -7,6 +7,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { DROPPED_TYPING, OVERTAKEN, TABLE_ARCHIVED, TablePage } from "../src/TablePage.ts"
+import { RowsOf } from "../src/Kira.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -677,6 +678,64 @@ describe("a table's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
 			yield* page.expect(Locator.text("There's no such table")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+// SEEN: a table's page came up with its name selected, on a table with rows that still had the
+// name it was made with: its rows were not read yet, and no rows read was taken for none
+describe("a table's name, as its page opens", () => {
+	/** What the name's field is asked: whether it takes the keyboard, its words selected. */
+	const asks = Effect.gen(function* () {
+		const { host } = yield* TestHost.TestHost
+		return host
+			.mounts()
+			.filter((each) => each.mount.name === "Record.NameFirst")
+			.map((each) => each.mount.args)
+	})
+	/** The rows, never read: the page as it stands before they come. */
+	const rowsHeld = RowsOf.toLayer(Effect.succeed(() => Effect.never))
+
+	it("is left alone while the rows are read, even under the name the table was made with", async () => {
+		const { layer } = world((board) => {
+			board.tables.create({ id: "t1", title: "Untitled table" }, person(BEA, 2), "k-t1")
+			board.tables.addField(
+				"t1",
+				{ id: "f_name", name: "Name", kind: "text" },
+				person(BEA, 3),
+				"k-f1",
+			)
+			board.tables.addRow(
+				{ id: "r1", table: "t1", cells: { f_name: "Write the post" } },
+				person(BEA, 4),
+				"k-r1",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(HtmlLocator.role("textbox", { name: "Title" })).toExist()
+			yield* TestHost.settle
+			assert.deepStrictEqual(yield* asks, [{ unnamed: false }])
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, rowsHeld)), Effect.runPromise)
+	})
+
+	it("is left alone on a table with a name", async () => {
+		const { layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			yield* TestHost.settle
+			assert.deepStrictEqual(yield* asks, [{ unnamed: false }])
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("takes the keyboard, its made-up name selected, on a table just made with no rows", async () => {
+		const { layer } = asMade()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(HtmlLocator.role("textbox", { name: "Title" })).toExist()
+			yield* TestHost.settle
+			assert.deepStrictEqual(yield* asks, [{ unnamed: true }])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
