@@ -5,6 +5,7 @@ import * as stylex from "@stylexjs/stylex"
 import { EditDoc, failureText } from "../Kira.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Input } from "../ui/uicontext/components/FormControls.ts"
+import { sx } from "../ui/uicontext/components/Sx.ts"
 
 // A design's or a whiteboard's name, last in its page's header, renamed where it stands: a click
 // on it, or File > Rename, makes it a field holding the name, picked. Enter or leaving the field
@@ -124,6 +125,15 @@ const styles = stylex.create({
 		cursor: "text",
 	},
 	field: { width: 240, maxWidth: "100%", boxSizing: "border-box" },
+	// SEEN at 390 wide: an archived file's name ran under Restore, cut mid-letter. The crumb
+	// leaves its own drawing to cut itself short, so the plain name ends in an ellipsis too
+	plain: {
+		display: "block",
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
 })
 
 /**
@@ -155,7 +165,7 @@ export const FileTitle = <M>(
 							: undefined,
 				)
 		: archived
-			? title
+			? h.span.key("title").attrs(sx(styles.plain)).children(title)
 			: Button(h, { size: "sm", emphasis: "ghost", style: styles.name })
 					.key("title")
 					.on("click", wrap(NameStep.Opened({ was: title })))
