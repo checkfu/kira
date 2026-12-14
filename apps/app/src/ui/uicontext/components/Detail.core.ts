@@ -112,8 +112,10 @@ export const choiceItems = (
 	const many = picksMany(field)
 	const list = Array.isArray(value) ? value : []
 	return [
-		...(!many && field.kind !== "rating" && field.required !== true && !isEmpty(value)
-			? [{ value: none, label: field.empty ?? `No ${field.label.toLowerCase()}` }]
+		// a field that may hold nothing offers nothing first, always: ticked while it holds nothing,
+		// so the menu says what it has, and picked to clear it while it holds something
+		...(!many && field.kind !== "rating" && field.required !== true
+			? [{ value: none, label: field.empty ?? `No ${field.label.toLowerCase()}`, checked: isEmpty(value) }]
 			: []),
 		...choicesOf(field, typeof value === "string" ? [value] : list.filter((each) => typeof each === "string")).map((o) => ({
 			value: o.value,

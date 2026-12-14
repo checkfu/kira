@@ -40,6 +40,30 @@ const TheIssue = Html.component({
 })
 
 describe("an issue's priority on its page", () => {
+	// SEEN in a browser: an issue with no priority offered Urgent, High, Medium and Low, and
+	// nothing said which it had
+	it("lists No priority first even while none is set, marked as the one it has", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Login breaks" }, person(BEA, 2), "k1")
+		})
+		await Effect.gen(function* () {
+			const router = yield* Router.Router
+			yield* router.push(AppRoute.Issue({ params: { key: "KIR-1", slug: "login-breaks" } }))
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Priority: Priority" }))
+			const none = HtmlLocator.role("menuitem", { name: "No priority" })
+			yield* page.expect(HtmlLocator.role("menuitem")).toHaveCount(5)
+			yield* page.expect(none).toHaveAttributes({ "aria-current": "true" })
+			yield* page
+				.expect(HtmlLocator.role("menuitem", { name: "High" }))
+				.toHaveAttributes({ "aria-current": false })
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(layer, sampleFilePicker())),
+			Effect.runPromise,
+		)
+	})
+
 	it("is cleared from its menu's first row, No priority, with the mark an empty one shows", async () => {
 		const { layer, board } = world((board) => {
 			board.issues.file({ id: "issue_a", title: "Login breaks" }, person(BEA, 2), "k1")

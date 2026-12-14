@@ -40,7 +40,7 @@ import { BotsSidebar } from "./bots/Sidebar.ts"
 import { IssuePage } from "./IssuePage.ts"
 import { KeysSheet } from "./KeysSheet.ts"
 import { LiveIssues } from "./LiveIssues.ts"
-import { NewIssueKey } from "./NewIssueKey.ts"
+import { NewIssueKey, shellTakesC } from "./NewIssueKey.ts"
 import { IssuesPage } from "./IssuesPage.ts"
 import { chosenOf } from "./ListAddress.ts"
 import { ProjectPage } from "./ProjectPage.ts"
@@ -729,8 +729,7 @@ export const app = createApp({
 											LiveIssues(h, { key: "live-issues" }),
 											// C starts a new issue from any page; inside a project, in that project. The
 											// whiteboard and design canvases keep their single keys.
-											route._tag !== "Whiteboard" &&
-												route._tag !== "Design" &&
+											shellTakesC(route._tag) &&
 												NewIssueKey(h, {
 													key: "new-issue-key",
 													props: {
