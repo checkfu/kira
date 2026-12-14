@@ -218,4 +218,48 @@ describe("a record's activity", () => {
 			yield* page.expect(between).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
+
+	// SEEN: Enter in an issue's title did nothing a person could use, and the next words went on
+	// into the title
+	it("Enter in an issue's title goes on to its description, and Shift+Enter does not", async () => {
+		const { layer } = world((board) => {
+			board.issues.file(
+				{ id: "issue_a", title: "Ship it", description: "Words there already" },
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		const field = HtmlLocator.role("textbox", { name: "Description" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			const title = HtmlLocator.role("textbox", { name: "Title" })
+			yield* page.expect(title).toExist()
+			// read, not being changed: its field is not there yet
+			yield* page.expect(field).toBeAbsent()
+			yield* page.keydown(title, "Enter", { shift: true })
+			yield* page.expectIgnored()
+			yield* page.expect(field).toBeAbsent()
+			yield* page.keydown(title, "Enter")
+			yield* page.expect(field).toHaveValue("Words there already")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+
+	it("Enter in a project's name goes on to its description", async () => {
+		const { layer } = world((board) => {
+			board.projects.create(
+				{ id: "p1", title: "Launch", description: "What it is for" },
+				person(BEA, 2),
+				"k1",
+			)
+		})
+		const field = HtmlLocator.role("textbox", { name: "Description" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheProject, {})
+			const name = HtmlLocator.role("textbox", { name: "Project name" })
+			yield* page.expect(name).toExist()
+			yield* page.expect(field).toBeAbsent()
+			yield* page.keydown(name, "Enter")
+			yield* page.expect(field).toHaveValue("What it is for")
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
 })
