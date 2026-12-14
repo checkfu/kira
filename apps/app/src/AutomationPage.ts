@@ -508,7 +508,8 @@ export const AutomationPage = Html.component({
 								Command.match({
 									onSuccess: (ran) =>
 										AutomationPageMessage.Ran({
-											opens: null,
+											// run by hand to see it go, as a try is
+											opens: ran.outcome === "admitted" ? ran.run : null,
 											said:
 												ran.outcome === "admitted"
 													? `Queued run ${ran.run.slice(ran.run.lastIndexOf(".") + 1)}.`
@@ -903,14 +904,14 @@ export const AutomationPage = Html.component({
 														...sx(styles.step, DEPTH[Math.min(depth, DEPTH.length - 1)]),
 													})
 													.children(
-														h.span
-															.attrs(sx(styles.stepLine))
-															.children(
-																via !== null && h.span.attrs(sx(styles.via)).children(`${via} →`),
-																h.span.attrs(sx(styles.name)).children(name),
+														h.span.attrs(sx(styles.stepLine)).children(
+															via !== null && h.span.attrs(sx(styles.via)).children(`${via} →`),
+															h.span.attrs(sx(styles.name)).children(name),
+															// not said twice. SEEN: a step named "bot", of the kind "bot", read "bot bot"
+															STEP_WORDS[step.kind].toLowerCase() !== name.toLowerCase() &&
 																h.span.attrs(sx(styles.kind)).children(STEP_WORDS[step.kind]),
-																h.span.attrs(sx(styles.summary)).children(stepWords(step)),
-															),
+															h.span.attrs(sx(styles.summary)).children(stepWords(step)),
+														),
 														h.span
 															.attrs(sx(styles.note))
 															.children(
