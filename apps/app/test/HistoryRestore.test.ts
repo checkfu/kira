@@ -16,7 +16,7 @@ import { ProjectsPage } from "../src/ProjectsPage.ts"
 import { MAY_BE_PASTED, pasteAtRest, TablePage } from "../src/TablePage.ts"
 import { UndoKey } from "../src/UndoKey.ts"
 import { Board } from "../src/whiteboard/Board.ts"
-import { Saving, Side } from "../src/whiteboard/PageState.ts"
+import { Side } from "../src/whiteboard/PageState.ts"
 import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
 
 // Back, forward and a reload bring a screen's Model back, and none of the calls that were out.
@@ -105,14 +105,14 @@ describe("a screen whose Model holds a call on its way", () => {
 		])
 	})
 
-	it("comes back with no step of a whiteboard on its way, and nobody yet heard here", () => {
+	// what is on its way is the layout's saver's: it comes back at rest (WhiteboardSaver.test.ts)
+	it("comes back to a whiteboard with nobody yet heard here", () => {
 		const restore = WhiteboardPage.definition.restore
 		if (typeof restore !== "function") {
 			throw new Error("the whiteboard's page says no function for what history keeps")
 		}
 		const back: unknown = restore(
 			{
-				saving: Saving.Sending({ queued: [{ _tag: "Remove", ids: ["a"] }], taken: 2 }),
 				error: null,
 				side: Side.Canvas(),
 				selected: [],
@@ -124,7 +124,6 @@ describe("a screen whose Model holds a call on its way", () => {
 			{ id: "w" },
 		)
 		assert.deepStrictEqual(back, {
-			saving: Saving.Saved({ taken: 2 }),
 			error: null,
 			side: Side.Canvas(),
 			selected: [],

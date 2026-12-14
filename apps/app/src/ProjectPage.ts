@@ -6,7 +6,7 @@ import { REFUSALS } from "@kira/board/Refused"
 import { Component, Head, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import type { Change } from "@kira/board/Values"
 import { Day } from "@kira/board/Values"
@@ -33,7 +33,7 @@ import {
 	ProjectPickerState,
 } from "./ProjectPickers.ts"
 import { activityLines } from "./ActivityFeed.ts"
-import { DescriptionOn } from "./DescriptionOn.ts"
+import { DescriptionOn, DescriptionSaves, NO_SAVES, settledSave } from "./DescriptionOn.ts"
 import { quiet } from "./QuietRow.ts"
 import { priorityField, statusField } from "./fields.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
@@ -90,6 +90,7 @@ import {
 	GetMe,
 	prefixShown,
 	ON_ITS_PAGE,
+	OF_ITS_DESCRIPTION,
 } from "./Kira.ts"
 import { RecordActivity } from "./RecordActivity.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -252,6 +253,9 @@ export const ProjectPage = Html.component({
 			repo: Schema.optional(Schema.String),
 		}),
 		error: Schema.NullOr(Schema.String),
+		/** how the writes of the description have gone: its field is told, and keeps what failed */
+		// a page kept in the browser's history by an earlier build has none: no writes yet
+		described: DescriptionSaves.pipe(Schema.withDecodingDefaultKey(Effect.succeed(NO_SAVES))),
 		/** how many times Enter in the name has sent the reader on to the description */
 		starts: Schema.Int,
 	}),
@@ -282,7 +286,13 @@ export const ProjectPage = Html.component({
 	},
 })
 	.make({
-		init: () => ({ picker: closedProjectPicker, typing: {}, error: null, starts: 0 }),
+		init: () => ({
+			picker: closedProjectPicker,
+			typing: {},
+			error: null,
+			described: NO_SAVES,
+			starts: 0,
+		}),
 		update: ($, message) => {
 			const shown = () => Option.getOrUndefined(projectOf($.queries.detail))
 			const save = (change: ProjectChange) => {
@@ -294,7 +304,7 @@ export const ProjectPage = Html.component({
 				return $.evolve({ picker: closedProjectPicker, error: null }).run(
 					description === undefined
 						? editProject(ON_ITS_PAGE, project, rest)
-						: describeProject(ON_ITS_PAGE, project, description),
+						: describeProject(OF_ITS_DESCRIPTION, project, description),
 				)
 			}
 			return ProjectPageMessage.match(message, {
@@ -307,7 +317,11 @@ export const ProjectPage = Html.component({
 						? done
 						: save({ title: line }).evolve({ typing: ({ title: _, ...t }) => t })
 				},
-				ChangedDescription: ({ description }) => save({ description }),
+				ChangedDescription: ({ description }) =>
+					// with no project to write to nothing is asked, so no answer comes: it is one that failed
+					shown() === undefined
+						? save({ description }).evolve({ described: (saves) => settledSave(saves, false) })
+						: save({ description }),
 				OpenedPicker: ({ key }) => $.evolve({ picker: openProjectPicker(key) }),
 				ClosedPicker: () => $.evolve({ picker: closedProjectPicker }),
 				TypedQuery: ({ query }) =>
@@ -350,7 +364,14 @@ export const ProjectPage = Html.component({
 						ToastProvider,
 						showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 					),
-				EditSettled: ({ reason }) => (reason === null ? $.model : $.evolve({ error: reason })),
+				EditSettled: ({ request, reason }) => {
+					// the description's own answer goes on to its field, which holds what was sent
+					const told =
+						request === OF_ITS_DESCRIPTION
+							? $.evolve({ described: (saves) => settledSave(saves, reason === null) })
+							: $.evolve({})
+					return reason === null ? told : told.evolve({ error: reason })
+				},
 			})
 		},
 		head: ({ queries }) => [
@@ -617,6 +638,7 @@ const projectView = (
 		readonly picker: ProjectPickerState
 		readonly error: string | null
 		readonly starts: number
+		readonly described: typeof DescriptionSaves.Type
 		readonly typing: {
 			readonly title?: string | undefined
 			readonly repo?: string | undefined
@@ -674,6 +696,7 @@ const projectView = (
 						text: project.description,
 						quiet: true,
 						starts: model.starts,
+						saves: model.described,
 					},
 					onEmit: ({ description }) => ProjectPageMessage.ChangedDescription({ description }),
 				}),
