@@ -91,9 +91,10 @@ describe("an issue row's dates", () => {
 			yield* page
 				.expect(
 					Locator.make("the due cell", (root) => {
-						due = Locator.all(root, cellOf("Due date"))
+						const found = Locator.all(root, cellOf("Due date"))
+						due = found
 						status = Locator.all(root, cellOf("Status"))
-						return due
+						return found
 					}),
 				)
 				.toHaveCount(1)

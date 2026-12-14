@@ -1935,7 +1935,7 @@ describe("an automation that runs as someone else", () => {
 	const BEN = "ben@example.com"
 	const REX = `agent_${"f".repeat(32)}`
 	/** Ben's automation, on, running as his Rex; Bea, who reads it, has a bot of her own. */
-	const bens = (made: Parameters<Parameters<typeof world>[0]>[0]) => {
+	const bens = (made: Parameters<NonNullable<Parameters<typeof world>[0]>>[0]) => {
 		made.people.invite(BEN, person(BEA, 1))
 		made.people.join(BEN, "Ben", person(BEN, 2))
 		made.bots.connect(REX, "Rex", person(BEN, 2))
