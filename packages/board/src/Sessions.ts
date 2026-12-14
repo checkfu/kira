@@ -242,6 +242,11 @@ const OWN_PLACE = new Set([
 	"code_session",
 ])
 
+/** The ids of one type among `of`, each once. */
+const idsOf = (type: string, of: ReadonlyArray<{ readonly type: string; readonly id: string }>) => [
+	...new Set(of.flatMap((each) => (each.type === type ? [each.id] : []))),
+]
+
 /**
  * Change lines with the issue or project each is on. Homes are read a set at a
  * time: one read for the messages, updates and links the lines name, and one
@@ -255,10 +260,6 @@ const linesWithHomes = (
 ): ReadonlyArray<SessionLine> => {
 	// one statement a type, and none for a type no line names: a compound SELECT may have at most
 	// MAX_COMPOUND_TERMS (5) terms on the Durable Object, so the types are never joined by UNION
-	const idsOf = (
-		type: string,
-		of: ReadonlyArray<{ readonly type: string; readonly id: string }>,
-	) => [...new Set(of.flatMap((each) => (each.type === type ? [each.id] : [])))]
 	const named = lines.map((line) => ({ type: line.type, id: line.record }))
 	// a message's, an update's, a link's, an attachment's place: the record it sits on; a run's
 	// is its automation

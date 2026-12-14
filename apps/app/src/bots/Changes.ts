@@ -92,19 +92,23 @@ const isGroup = (shows: ChangesShows): shows is GroupShown =>
 	shows._tag === "Changes" || shows._tag === "Import"
 
 /** The records a person archives and restores, by type, as a line names them; a doc by its kind. */
-const ARCHIVED_WHAT: Readonly<Record<string, (line: SessionLine) => string>> = {
+const ARCHIVED_WHAT = {
 	doc: (line) => (line.home?.kind === "" || line.home === null ? "doc" : line.home.kind),
 	table: () => "table",
 	row: () => "row",
 	channel: () => "channel",
 	automation: () => "automation",
-}
+} satisfies Readonly<Record<string, (line: SessionLine) => string>>
+
+/** A line's type is one of the records archived and restored. */
+const isArchivedType = (type: string): type is keyof typeof ARCHIVED_WHAT =>
+	Object.hasOwn(ARCHIVED_WHAT, type)
 
 /** A line on something other than an issue or project itself, in words. */
 export const otherSaid = (line: SessionLine): string => {
 	// "an automation", "a code session": the type's own name, with its article
 	const what = an(line.type.replaceAll("_", " "))
-	const archived = ARCHIVED_WHAT[line.type]
+	const archived = isArchivedType(line.type) ? ARCHIVED_WHAT[line.type] : undefined
 	switch (line.field) {
 		case "created":
 			// what is said (a message, an update) is posted; anything else is made

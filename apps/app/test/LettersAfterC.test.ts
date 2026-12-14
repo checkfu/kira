@@ -2,20 +2,19 @@ import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
-import { Effect, Layer } from "effect"
+import { Effect, Layer, Schema } from "effect"
 import { Headers } from "effect/http"
 import { RpcClient, RpcTest } from "effect/rpc"
 import { Router } from "effect/ui"
-import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { memory } from "../../../packages/board/test/sqlite.ts"
-import { app } from "../src/app.ts"
 import { KiraClient } from "../src/kira/Client.ts"
 import { AppRoute } from "../src/routes.ts"
 import { servicesOver } from "../src/services.ts"
-import { closed } from "../src/ui/uicontext/components/app/closed.ts"
 import { BackOr, FollowLink } from "../src/ui/uicontext/components/app/FollowLink.ts"
+import { wholeApp } from "./wholeApp.ts"
 import { BEA } from "./world.ts"
 
 // SEEN by a tester: the Filter menu open, Escape, then C and a title typed at once. C did not open
@@ -54,6 +53,11 @@ const withChat = () => {
 	board.hosted.startChat({ id: CHAT, bot: BOT, text: "Find a slot" }, person(BEA, 4))
 	return board
 }
+
+const Tagged = Schema.Struct({ _tag: Schema.String })
+
+/** A logged message's tag, as the log has it: messages are tagged; anything else says so. */
+const tagOf = (message: unknown): string => (Schema.is(Tagged)(message) ? message._tag : "untagged")
 
 /** The board over the RPC protocol in memory, reached as Bea: the one edge replaced. */
 const clientOver = (board: ReturnType<typeof makeBoard>) =>
@@ -95,8 +99,7 @@ describe("C, then a title typed at once", () => {
 
 	it("puts every letter in the title: none runs as the page's keys", async () => {
 		const { ran, inTitle, popupId, finalFocus } = await Effect.gen(function* () {
-			const props = yield* Router.props(AppRoute)
-			const page = yield* closed(HtmlPlay.make(app.App, props))
+			const page = yield* wholeApp
 			yield* TestHost.settle
 			const { log } = yield* TestHost.TestHost
 			// a row of the list has focus, as after j: its keys are j, k, x and Space (the peek)
@@ -120,9 +123,7 @@ describe("C, then a title typed at once", () => {
 				.entries()
 				.slice(before)
 				.flatMap((entry) =>
-					entry._tag === "Update"
-						? [`${entry.path}: ${String((entry.message as { _tag?: string })._tag)}`]
-						: [],
+					entry._tag === "Update" ? [`${entry.path}: ${tagOf(entry.message)}`] : [],
 				)
 			return { ran, inTitle, popupId, finalFocus }
 		}).pipe(Effect.scoped, Effect.provide(appLayer(seeded())), Effect.runPromise)
@@ -150,8 +151,7 @@ describe("a letter typed in a chat's messages", () => {
 
 	it("runs no page key: C there does not start a new issue", async () => {
 		const { ran, dialogs } = await Effect.gen(function* () {
-			const props = yield* Router.props(AppRoute)
-			const page = yield* closed(HtmlPlay.make(app.App, props))
+			const page = yield* wholeApp
 			yield* TestHost.settle
 			const { log } = yield* TestHost.TestHost
 			// the messages' scroller, as a click there leaves it
@@ -166,9 +166,7 @@ describe("a letter typed in a chat's messages", () => {
 				.slice(before)
 				.flatMap((entry) =>
 					entry._tag === "Update"
-						? [String((entry.message as { _tag?: string })._tag)].filter(
-								(tag) => tag !== "KeptLetter",
-							)
+						? [tagOf(entry.message)].filter((tag) => tag !== "KeptLetter")
 						: [],
 				)
 			const dialogs = (yield* Effect.exit(page.expect(titleField).toBeFocused()))._tag
@@ -209,8 +207,7 @@ const opensItsField = (
 		what,
 		async () => {
 			const { ran, focused } = await Effect.gen(function* () {
-				const props = yield* Router.props(AppRoute)
-				const page = yield* closed(HtmlPlay.make(app.App, props))
+				const page = yield* wholeApp
 				yield* TestHost.settle
 				const { log } = yield* TestHost.TestHost
 				for (const each of before) yield* page.press(each)
@@ -226,9 +223,7 @@ const opensItsField = (
 					.slice(start)
 					.flatMap((entry) =>
 						entry._tag === "Update"
-							? [
-									`${entry.path.split("/").at(-1)}: ${String((entry.message as { _tag?: string })._tag)}`,
-								]
+							? [`${entry.path.split("/").at(-1)}: ${tagOf(entry.message)}`]
 							: [],
 					)
 					.filter((update) => !update.endsWith(": PressedInputKey"))

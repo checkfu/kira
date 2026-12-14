@@ -94,6 +94,13 @@ describe("a project archived and restored on its page", () => {
 	})
 })
 
+/** A record archived at 10 and restored at 20, through `set`, with idempotency keys from `key`. */
+const both = (key: string, set: (was: boolean, to: boolean, at: number, key: string) => void) => {
+	set(false, true, 10, `${key}-archive`)
+	set(true, false, 20, `${key}-restore`)
+}
+const by = (at: number) => person(BEA, at)
+
 describe("an archive and a restore, in words, for every kind", () => {
 	it("reads 'archived the …' and 'restored the …' for each record a person archives", () => {
 		const { board } = world((board) => {
@@ -107,14 +114,6 @@ describe("an archive and a restore, in words, for every kind", () => {
 			board.channels.create({ id: "ch1", title: "launch" }, person(BEA, 2), "c-channel")
 			board.automations.create({ id: "a1", title: "Weekly notes" }, person(BEA, 2), "c-auto")
 		})
-		const both = (
-			key: string,
-			set: (was: boolean, to: boolean, at: number, key: string) => void,
-		) => {
-			set(false, true, 10, `${key}-archive`)
-			set(true, false, 20, `${key}-restore`)
-		}
-		const by = (at: number) => person(BEA, at)
 		both("issue", (was, to, at, key) => board.issues.edit("i1", "archived", was, to, by(at), key))
 		both("project", (was, to, at, key) =>
 			board.projects.edit("p1", "archived", was, to, by(at), key),

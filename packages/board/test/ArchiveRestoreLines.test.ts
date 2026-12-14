@@ -143,14 +143,17 @@ describe("archive and restore, as lines of a record's history", () => {
 		const kinds = board.undoGroups
 			.changes({ by: ADA, from: 10, until: 30 }, ada(40))
 			.flatMap((line) => (line.field === "archived" ? [[line.record, line.home?.kind]] : []))
-		assert.deepStrictEqual(kinds.toSorted(), [
-			["d1", "doc"],
-			["d1", "doc"],
-			["g1", "design"],
-			["g1", "design"],
-			["w1", "whiteboard"],
-			["w1", "whiteboard"],
-		])
+		assert.deepStrictEqual(
+			kinds.toSorted((a, b) => a.join().localeCompare(b.join())),
+			[
+				["d1", "doc"],
+				["d1", "doc"],
+				["g1", "design"],
+				["g1", "design"],
+				["w1", "whiteboard"],
+				["w1", "whiteboard"],
+			],
+		)
 	})
 
 	it("shows a project's and an issue's restore in the activity their pages draw", () => {
