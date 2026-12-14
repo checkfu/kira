@@ -77,6 +77,7 @@ import {
 	RefusalToasts,
 	refusalToasts,
 	shortcutTargets,
+	someoneElses,
 	untoasted,
 	usableShortcuts,
 } from "./RecordKeys.ts"
@@ -1630,9 +1631,15 @@ const HANDLED = new Set([
 	"Backspace",
 ])
 
+/**
+ * The letters the grid answers with Ctrl or ⌘ held: select all, copy, cut, fill down, undo, redo.
+ * Mod+V is not among them: it is left to the browser, which then fires the paste event the grid
+ * reads. Every other modified letter is the page's or the browser's (see `someoneElses`).
+ */
+const MOD_LETTERS: ReadonlySet<string> = new Set(["a", "c", "x", "d", "z", "y"])
+
 const gridKey = ({ key, shift, alt, ctrl, meta, editable }: Html.KeyPayload) =>
-	// Mod+V is left to the browser, which then fires the paste event the grid reads
-	!editable && !((ctrl || meta) && key.toLowerCase() === "v") && (HANDLED.has(key) || (key.length === 1 && !alt))
+	!editable && !someoneElses({ key, ctrl, meta }, MOD_LETTERS) && (HANDLED.has(key) || (key.length === 1 && !alt))
 		? DataGridMessage.PressedKey({ key, shift, alt, mod: ctrl || meta })
 		: undefined
 
