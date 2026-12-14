@@ -126,9 +126,25 @@ const rowOf = (
 const InboxPageMessage = UiSchema.TaggedEnum({
 	Opened: { item: Schema.String },
 	Read: { items: Schema.Array(Schema.String), read: Schema.Boolean },
-	Done: { item: Schema.String },
+	/** done, with what it was before and what it is called: what Undo needs and what its bar says */
+	Done: { item: Schema.String, was: Schema.Literals(["read", "unread"]), title: Schema.String },
+	/** the bar's Undo (or Z), for the notice the bar names */
+	Undone: { item: Schema.String },
 	Marked: { reason: Schema.NullOr(Schema.String) },
 })
+
+/**
+ * The last notice marked done on this visit, kept so it can be brought back as it was: one tap
+ * takes a notice out of the list, and nothing else in the app lists a done one.
+ */
+const LastDone = Schema.Union([
+	Schema.TaggedStruct("None", {}),
+	Schema.TaggedStruct("Done", {
+		item: Schema.String,
+		was: Schema.Literals(["read", "unread"]),
+		title: Schema.String,
+	}),
+])
 
 /**
  * What this app's inbox turns on, in one place: its page gives the list exactly this, and the keys
@@ -137,7 +153,7 @@ const InboxPageMessage = UiSchema.TaggedEnum({
  */
 export const INBOX_SETUP: Pick<InboxProps, "label" | "preview" | "tools" | "snoozeChoices"> & {
 	readonly undoes?: boolean
-} = { label: "Inbox", preview: "two-lines" }
+} = { label: "Inbox", preview: "two-lines", undoes: true }
 
 /**
  * The signed-in person's inbox: what needs them, newest first. Opening a row
@@ -152,7 +168,7 @@ export const InboxPage = Html.component({
 		shows: Schema.Literals(["all", "mentions", "assigned", "approvals"]),
 		open: Schema.NullOr(Schema.String),
 	}),
-	model: Schema.Struct({}),
+	model: Schema.Struct({ last: LastDone }),
 	message: InboxPageMessage,
 	queries: {
 		inbox: { query: InboxOf, args: () => ({}) },
@@ -167,7 +183,7 @@ export const InboxPage = Html.component({
 		channels: { query: Channels, args: () => ({}) },
 	},
 }).make({
-	init: () => ({}),
+	init: () => ({ last: { _tag: "None" as const } }),
 	update: ($, message) => {
 		const marked = settledAs((reason) => InboxPageMessage.Marked({ reason }))
 		const mark = (item: string, state: "read" | "unread" | "done") =>
@@ -179,7 +195,16 @@ export const InboxPage = Html.component({
 				const [first, ...rest] = items.map((item) => mark(item, read ? "read" : "unread"))
 				return first === undefined ? $.model : $.run(first, ...rest)
 			},
-			Done: ({ item }) => $.run(mark(item, "done")),
+			// a second done replaces the first: the bar offers back the last one only
+			Done: ({ item, was, title }) =>
+				$.set({ last: { _tag: "Done", item, was, title } }).run(mark(item, "done")),
+			// only the notice the bar names; asked for another (a bar that has since changed), nothing
+			Undone: ({ item }) => {
+				const { last } = $.model
+				return last._tag === "Done" && last.item === item
+					? $.set({ last: { _tag: "None" } }).run(mark(item, last.was))
+					: $.model
+			},
 			Marked: ({ reason }) =>
 				reason === null
 					? $.model
@@ -187,7 +212,7 @@ export const InboxPage = Html.component({
 		})
 	},
 	head: () => [Head.title("Inbox")],
-	view: (h) => {
+	view: (h, model) => {
 		const now = nowOf(h)
 		const inbox = Option.getOrUndefined(AsyncResult.value(h.queries.inbox))
 		const shown = (inbox?.entries ?? []).filter(
@@ -249,11 +274,23 @@ export const InboxPage = Html.component({
 										// the shell's shared time; before its first reading the list goes without
 										...(now === null ? {} : { now: new Date(now).toISOString() }),
 										loading: inbox === undefined,
+										undo:
+											model.last._tag === "Done"
+												? { id: model.last.item, text: `Done: ${model.last.title}` }
+												: null,
 									},
 									onEmit: only({
 										RequestedOpen: ({ item }) => InboxPageMessage.Opened({ item }),
 										RequestedRead: ({ items, read }) => InboxPageMessage.Read({ items, read }),
-										RequestedDone: ({ item }) => InboxPageMessage.Done({ item }),
+										RequestedDone: ({ item }) => {
+											const notice = shown.find((entry) => String(entry.id) === item)
+											return InboxPageMessage.Done({
+												item,
+												was: notice?.state === "unread" ? "unread" : "read",
+												title: notice === undefined ? "a notice" : titled(notice).title,
+											})
+										},
+										RequestedUndo: ({ id }) => InboxPageMessage.Undone({ item: id }),
 									}),
 									slots: {
 										// the same empty state every section shows: a drawing, what isn't here, what will be

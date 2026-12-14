@@ -94,9 +94,10 @@ describe("?, in the inbox and in a table", () => {
 			]) {
 				yield* page.expect(Locator.text(words)).toExist()
 			}
-			// nothing is snoozed or undone in this inbox, so S and Z are not offered
+			// a notice marked done can be taken back, so Z is offered
+			yield* page.expect(Locator.text("Undo what you last did here")).toExist()
+			// nothing is snoozed in this inbox, so S is not
 			yield* page.expect(Locator.text("Snooze it; on a snoozed one, wake it")).toBeAbsent()
-			yield* page.expect(Locator.text("Undo what you last did here")).toBeAbsent()
 			yield* page.expect(part("In an issue list")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
