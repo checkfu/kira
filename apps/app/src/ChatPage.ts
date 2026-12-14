@@ -1086,9 +1086,11 @@ export const ChatPage = Html.component({
 																	ChatPageMessage.PickedMember({ person: value }),
 																)
 																.children(
+																	// a placeholder, not a choice: the list opened by the keys holds
+																	// only people, so Arrow down and Enter choose one
 																	h.option
 																		.key("none")
-																		.attrs({ value: "", selected: "" })
+																		.attrs({ value: "", selected: "", disabled: "", hidden: "" })
 																		.children(
 																			addable.length === 0
 																				? "Everyone is in it"
