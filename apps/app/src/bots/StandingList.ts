@@ -1,4 +1,5 @@
 import type { Fixed, Standing } from "@kira/board/Standing"
+import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { STANDING_USES_MOST } from "@kira/board/Standing"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -27,7 +28,8 @@ const StandingMessage = UiSchema.TaggedEnum({
 	TypedDays: { value: Schema.String },
 	ClickedGrant: { tool: Schema.String },
 	ClickedRevoke: { id: Schema.String },
-	Settled: { error: Schema.NullOr(Schema.String), granted: Schema.Boolean },
+	Granted: { error: Schema.NullOr(Schema.String) },
+	Revoked: { error: Schema.NullOr(Schema.String) },
 })
 
 const styles = stylex.create({
@@ -95,15 +97,14 @@ export const StandingList = Html.component({
 		fixed: Schema.String,
 		uses: Schema.String,
 		days: Schema.String,
-		busy: Schema.Boolean,
-		error: Schema.NullOr(Schema.String),
+		asked: Asked,
 	}),
 	message: StandingMessage,
 	queries: {
 		standings: { query: StandingsOf, args: ({ props }) => ({ connection: props.connection }) },
 	},
 }).make({
-	init: () => ({ tool: "", fixed: "", uses: "10", days: "7", busy: false, error: null }),
+	init: () => ({ tool: "", fixed: "", uses: "10", days: "7", asked: IDLE }),
 	update: ($, message) =>
 		StandingMessage.match(message, {
 			PickedTool: ({ value }) => $.evolve({ tool: value }),
@@ -115,17 +116,19 @@ export const StandingList = Html.component({
 				const uses = Number($.model.uses)
 				const days = Number($.model.days)
 				if (typeof fixed === "string") {
-					return $.evolve({ error: fixed })
+					return $.evolve({ asked: ended(fixed) })
 				}
 				if (!Number.isInteger(uses) || uses < 1 || uses > STANDING_USES_MOST) {
-					return $.evolve({ error: `Uses are a whole number from 1 to ${STANDING_USES_MOST}.` })
+					return $.evolve({
+						asked: ended(`Uses are a whole number from 1 to ${STANDING_USES_MOST}.`),
+					})
 				}
 				if (!Number.isInteger(days) || days < 1 || days > 30) {
-					return $.evolve({ error: "It lasts 1 to 30 days." })
+					return $.evolve({ asked: ended("It lasts 1 to 30 days.") })
 				}
-				return tool === "" || $.model.busy
+				return tool === "" || isBusy($.model.asked)
 					? $.model
-					: $.evolve({ busy: true, error: null }).run(
+					: $.evolve({ asked: BUSY }).run(
 							GrantStanding.make({
 								connection: $.props.connection,
 								bot: $.props.bot,
@@ -135,25 +138,27 @@ export const StandingList = Html.component({
 								days,
 							}).pipe(
 								Command.match({
-									onSuccess: () => StandingMessage.Settled({ error: null, granted: true }),
+									onSuccess: () => StandingMessage.Granted({ error: null }),
 									onFailure: (failure: typeof Failure.Type) =>
-										StandingMessage.Settled({ error: failureText(failure), granted: false }),
+										StandingMessage.Granted({ error: failureText(failure) }),
 								}),
 							),
 						)
 			},
 			ClickedRevoke: ({ id }) =>
-				$.evolve({ busy: true, error: null }).run(
+				$.evolve({ asked: BUSY }).run(
 					RevokeStanding.make({ connection: $.props.connection, id }).pipe(
 						Command.match({
-							onSuccess: () => StandingMessage.Settled({ error: null, granted: false }),
+							onSuccess: () => StandingMessage.Revoked({ error: null }),
 							onFailure: (failure: typeof Failure.Type) =>
-								StandingMessage.Settled({ error: failureText(failure), granted: false }),
+								StandingMessage.Revoked({ error: failureText(failure) }),
 						}),
 					),
 				),
-			Settled: ({ error, granted }) =>
-				granted ? $.evolve({ busy: false, error, fixed: "" }) : $.evolve({ busy: false, error }),
+			// one granted clears what it was fixed to, for the next
+			Granted: ({ error }) =>
+				error === null ? $.evolve({ asked: IDLE, fixed: "" }) : $.evolve({ asked: ended(error) }),
+			Revoked: ({ error }) => $.evolve({ asked: ended(error) }),
 		}),
 	view: (h, model) => {
 		const standings = Option.getOrElse(AsyncResult.value(h.queries.standings), () => [])
@@ -178,7 +183,7 @@ export const StandingList = Html.component({
 										? Button(h, { size: "sm", emphasis: "ghost" })
 												.attrs({
 													"aria-label": `Revoke ${wordsOf(standing)}`,
-													disabled: model.busy ? "" : undefined,
+													disabled: isBusy(model.asked) ? "" : undefined,
 												})
 												.on("click", StandingMessage.ClickedRevoke({ id: standing.id }))
 												.children("Revoke")
@@ -239,12 +244,12 @@ export const StandingList = Html.component({
 											.on("input", ({ value }) => StandingMessage.TypedDays({ value })),
 								),
 							),
-							model.error === null
+							failureOf(model.asked) === null
 								? h.div.attrs({ hidden: "" })
-								: InlineNotice(h, { tone: "danger", text: model.error }),
+								: InlineNotice(h, { tone: "danger", text: failureOf(model.asked) ?? "" }),
 							h.div.attrs(sx(styles.actions)).children(
 								Button(h, { size: "sm" })
-									.attrs({ type: "submit", disabled: model.busy ? "" : undefined })
+									.attrs({ type: "submit", disabled: isBusy(model.asked) ? "" : undefined })
 									.children("Always allow this"),
 							),
 						),

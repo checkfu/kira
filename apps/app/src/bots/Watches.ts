@@ -1,4 +1,5 @@
 import type { BotWatch } from "@kira/board/BotWatches"
+import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "../Asked.ts"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -74,24 +75,24 @@ export const Watches = Html.component({
 	model: Schema.Struct({
 		prompt: Schema.String,
 		phrase: Schema.String,
-		adding: Schema.Boolean,
-		error: Schema.NullOr(Schema.String),
+		/** the add on its way, or the last thing asked here that did not happen */
+		asked: Asked,
 		/** the watch whose removal is being asked about, if any */
 		removing: Schema.NullOr(Schema.String),
 	}),
 	message: WatchesMessage,
 	queries: { watches: { query: BotWatches, args: ({ props }) => ({ bot: props.bot }) } },
 }).make({
-	init: () => ({ prompt: "", phrase: "", adding: false, error: null, removing: null }),
+	init: () => ({ prompt: "", phrase: "", asked: IDLE, removing: null }),
 	update: ($, message) => {
 		const settled = settledAs((reason) => WatchesMessage.Settled({ reason }))
 		return WatchesMessage.match(message, {
 			TypedPrompt: ({ value }) => $.evolve({ prompt: value }),
 			TypedPhrase: ({ value }) => $.evolve({ phrase: value }),
 			ClickedAdd: () =>
-				$.model.adding || $.model.prompt.trim() === "" || $.model.phrase.trim().length < 2
+				isBusy($.model.asked) || $.model.prompt.trim() === "" || $.model.phrase.trim().length < 2
 					? $.model
-					: $.evolve({ adding: true, error: null }).run(
+					: $.evolve({ asked: BUSY }).run(
 							AddBotWatch.make({
 								bot: $.props.bot,
 								prompt: $.model.prompt.trim(),
@@ -100,10 +101,12 @@ export const Watches = Html.component({
 						),
 			Added: ({ reason }) =>
 				reason === null
-					? $.evolve({ adding: false, prompt: "", phrase: "" })
-					: $.evolve({ adding: false, error: reason }),
+					? $.evolve({ asked: IDLE, prompt: "", phrase: "" })
+					: $.evolve({ asked: ended(reason) }),
 			ClickedPause: ({ id, paused }) =>
-				$.evolve({ error: null }).run(PauseBotWatch.make({ id, paused }).pipe(settled)),
+				$.evolve({ asked: withoutFailure($.model.asked) }).run(
+					PauseBotWatch.make({ id, paused }).pipe(settled),
+				),
 			// asked first: a watch removed is gone for good
 			ClickedRemove: ({ id }) => $.evolve({ removing: id }),
 			CanceledRemove: () => $.evolve({ removing: null }),
@@ -111,12 +114,16 @@ export const Watches = Html.component({
 				const id = $.model.removing
 				return id === null
 					? $.model
-					: $.evolve({ removing: null, error: null }).run(RemoveBotWatch.make({ id }).pipe(settled))
+					: $.evolve({ removing: null, asked: withoutFailure($.model.asked) }).run(
+							RemoveBotWatch.make({ id }).pipe(settled),
+						)
 			},
-			Settled: ({ reason }) => $.evolve({ error: reason }),
+			// a failure is said; a thing that happened takes down none but its own
+			Settled: ({ reason }) => (reason === null ? $.model : $.evolve({ asked: ended(reason) })),
 		})
 	},
 	view: (h, model) => {
+		const failed = failureOf(model.asked)
 		const watches: ReadonlyArray<BotWatch> = Option.getOrElse(
 			AsyncResult.value(h.queries.watches),
 			() => [],
@@ -168,7 +175,7 @@ export const Watches = Html.component({
 								),
 						),
 					),
-			model.error !== null && InlineNotice(h, { tone: "danger", text: model.error }),
+			failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 			ConfirmDialog(h, {
 				key: "remove-watch",
 				open: model.removing !== null,
@@ -204,8 +211,8 @@ export const Watches = Html.component({
 					),
 					h.div.attrs(sx(styles.actions)).children(
 						Button(h, { size: "sm" })
-							.attrs({ type: "submit", disabled: !ready || model.adding ? "" : undefined })
-							.children(model.adding ? "Setting…" : "Set watch"),
+							.attrs({ type: "submit", disabled: !ready || isBusy(model.asked) ? "" : undefined })
+							.children(isBusy(model.asked) ? "Setting…" : "Set watch"),
 					),
 				),
 		)
