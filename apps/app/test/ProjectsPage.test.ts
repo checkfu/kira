@@ -39,6 +39,12 @@ const AllProjects = Html.component({
 		}),
 })
 
+/** every project the board holds: its name and its description */
+const made = (board: ReturnType<typeof world>["board"]) =>
+	board.projects
+		.list({}, { take: 10 })
+		.entries.map((one) => [one.title, board.projects.get(one.id)?.description])
+
 describe("the projects list", () => {
 	it("names its columns and counts each project's issues", async () => {
 		const { layer } = world((board) => {
@@ -63,6 +69,32 @@ describe("the projects list", () => {
 })
 
 describe("the projects list, by keyboard", () => {
+	// The rule a new issue keeps: Enter in the name goes on, and only Cmd/Ctrl+Enter or the button makes it
+	it("Enter in a new project's name goes on to its description, and Cmd+Enter makes it", async () => {
+		const { layer, board } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllProjects, {})
+			// an empty list offers it twice (its header and its empty words): the header's
+			yield* page.click(
+				Locator.make("the first New project button", (root) =>
+					Locator.all(root, HtmlLocator.role("button", { name: "New project" })).slice(0, 1),
+				),
+			)
+			const name = HtmlLocator.label("Project name")
+			const description = HtmlLocator.label("Description")
+			yield* page.type(name, "Launch")
+			yield* page.keydown(name, "Enter")
+			yield* TestHost.settle
+			// nothing is made yet, and the caret is in the description
+			assert.deepStrictEqual(made(board), [])
+			yield* page.expect(description).toBeFocused()
+			yield* page.type(description, "Ship it in spring")
+			yield* page.keydown(description, "Enter", { meta: true })
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(made(board), [["Launch", "Ship it in spring"]])
+	})
+
 	it("opens the focused project on Enter", async () => {
 		const { layer } = world((board) => {
 			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
