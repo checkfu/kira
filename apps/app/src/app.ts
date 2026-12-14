@@ -665,6 +665,8 @@ export const app = createApp({
 								storageKey: "kira",
 								// the sidebar's heading lines up with the rail and the page title; ⌘B still hides it
 								sidebarToggle: false,
+								// a hidden sidebar's button leads the page's header, so the rail never moves
+								showSidebarAt: "page",
 								// a design or a whiteboard open: the canvas has the width, and the list steps
 								// aside until its button or ⌘B brings it back
 								...((route._tag === "Design" || route._tag === "Whiteboard") && {
