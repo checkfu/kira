@@ -8,7 +8,6 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { modelChoices } from "../Code.ts"
 import { CodeModels } from "../CodeRun.ts"
 import { failureText, HostedBots, MakeHostedBot, readFailed } from "../Kira.ts"
 import type { Failure } from "../kira/Client.ts"
@@ -17,11 +16,11 @@ import { AppRoute, hostedBotHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
-import { FormField, Input, Select, Textarea } from "../ui/uicontext/components/FormControls.ts"
+import { FormField, Input, Textarea } from "../ui/uicontext/components/FormControls.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color } from "../ui/uicontext/components/tokens.stylex.ts"
-import { part, HOST_UNREACHABLE_BOTS } from "./parts.ts"
+import { part, HOST_UNREACHABLE_BOTS, ModelPicker } from "./parts.ts"
 import { Templates } from "./Templates.ts"
 
 // The bots that live in Kira that a person made: each one theirs alone, run on the agents' host,
@@ -152,7 +151,6 @@ export const Yours = Html.component({
 		const failed = failureOf(model.asked)
 		const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
-		const choices = modelChoices(models)
 		// the host's models, read and none: this workspace has no host (one that cannot be reached
 		// fails the read instead)
 		const hostless = AsyncResult.isSuccess(h.queries.models) && models.length === 0
@@ -212,27 +210,12 @@ export const Yours = Html.component({
 							.on("input", ({ value }) => YoursMessage.TypedInstructions({ value })),
 				),
 				models.length > 0 &&
-					FormField(h, { id: "bot-model", label: "Model" }, (attrs) =>
-						Select(h, { size: "sm" })
-							.attrs(attrs)
-							.on("change", ({ value }) => YoursMessage.PickedModel({ value }))
-							.children(
-								// the first is the usual one, and is not listed a second time under its own name
-								h.option
-									.key("first")
-									.attrs({ value: "", selected: model.model === "" ? "" : undefined })
-									.children(`${choices[0]?.name ?? ""} (the usual)`),
-								choices.slice(1).map((choice) =>
-									h.option
-										.key(choice.id)
-										.attrs({
-											value: choice.id,
-											selected: model.model === choice.id ? "" : undefined,
-										})
-										.children(choice.name),
-								),
-							),
-					),
+					ModelPicker(h, {
+						id: "bot-model",
+						picked: model.model,
+						models,
+						onPick: (value) => YoursMessage.PickedModel({ value }),
+					}),
 				failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 				h.div.attrs(sx(styles.actions)).children(
 					Button(h, { size: "sm" })
