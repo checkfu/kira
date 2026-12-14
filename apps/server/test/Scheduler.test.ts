@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import { TestClock } from "effect/testing"
-import { makeScheduler, OTHER_AFTER, RETRY_AFTER } from "../src/Scheduler.ts"
+import { DUE_AFTER, makeScheduler, OTHER_AFTER, RETRY_AFTER } from "../src/Scheduler.ts"
 import type { Alarm, Clock } from "../src/Scheduler.ts"
 
 // The one alarm, shared: each clock says when it is next due, and the scheduler sets the alarm
@@ -248,5 +248,23 @@ describe("the scheduler", () => {
 				yield* scheduler.wake
 				assert.strictEqual(store.at(), NOW + 60_000)
 			}),
+	)
+
+	it.effect("never rings again sooner than DUE_AFTER for a clock always due a moment ahead", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(NOW)
+			const ran: Array<string> = []
+			const store = memoryAlarm()
+			// tended, it is due again 5ms on: the alarm must not follow it there
+			const eager = everyClock("eager", NOW, 5, ran)
+			const scheduler = makeScheduler(store.alarm, [eager.clock])
+			yield* scheduler.ring
+			assert.deepStrictEqual(ran, [`eager@${NOW}`])
+			assert.strictEqual(store.at(), NOW + DUE_AFTER)
+			// one due later than that still comes back when it is due
+			eager.dueAt(NOW + 30_000)
+			yield* scheduler.ring
+			assert.strictEqual(store.at(), NOW + 30_000)
+		}),
 	)
 })

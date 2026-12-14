@@ -35,6 +35,13 @@ export const RETRY_AFTER = 60_000
 /** OTHER_AFTER: the soonest the alarm rings again, after a ring, for the other user's wake. */
 export const OTHER_AFTER = 1000
 
+/**
+ * DUE_AFTER: the soonest the alarm rings again, after a ring, for a clock due later. SEEN in
+ * review: a clock always due a few ms ahead rang the alarm in a tight loop, billed and never
+ * hibernating.
+ */
+export const DUE_AFTER = 1000
+
 export interface Scheduler {
 	/** A clock may be due sooner than the alarm is set for: the alarm moves earlier, never later. */
 	readonly wake: Effect.Effect<void>
@@ -77,7 +84,8 @@ export const makeScheduler = (
 		)
 	/**
 	 * When the alarm should come back for the clocks, after a ring: each clock when it is next
-	 * due, but one still due now (it failed, or left its row where it was) after RETRY_AFTER.
+	 * due, but one still due now (it failed, or left its row where it was) after RETRY_AFTER, and
+	 * one due later no sooner than DUE_AFTER.
 	 */
 	const nextAfterRing = (now: number) =>
 		Effect.map(
@@ -85,7 +93,10 @@ export const makeScheduler = (
 			(dues) =>
 				dues.reduce<number | null>(
 					(soonest, due) =>
-						sooner(soonest, due === null ? null : due <= now ? now + RETRY_AFTER : due),
+						sooner(
+							soonest,
+							due === null ? null : due <= now ? now + RETRY_AFTER : Math.max(due, now + DUE_AFTER),
+						),
 					null,
 				),
 		)
@@ -113,7 +124,7 @@ export const makeScheduler = (
 				}
 			}
 			// a clock still due is one that failed: it waits RETRY_AFTER, and it alone; a clock due
-			// later comes back when it is due, however soon. The other user's wake is not this
+			// later comes back when it is due, but DUE_AFTER later at the soonest. The other user's wake is not this
 			// scheduler's to put off for long, but one still overdue after its own pass on this
 			// ring (a row it left where it was) must not ring again at once, for ever:
 			// OTHER_AFTER later at the soonest. A step a second late costs nothing; a loop costs.
