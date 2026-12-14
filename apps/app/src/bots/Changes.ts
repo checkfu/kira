@@ -17,6 +17,8 @@ import {
 	failureText,
 	GetMe,
 	GroupChangesOf,
+	HostedBots,
+	HostedBotsShared,
 	nameOf,
 	People,
 	peopleOf,
@@ -41,7 +43,8 @@ import { Button, ButtonLink } from "../ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "../ui/uicontext/components/Dialog.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
-import { changes, countsOf, loading, part, sessionName, sinceText } from "./parts.ts"
+import { changes, countsOf, facedBot, loading, part, sessionName, sinceText } from "./parts.ts"
+import { BotFace } from "./Face.ts"
 
 // A list of changes that can be put back: one bot's session on a day, everything one person
 // or bot changed since a moment, or everything an import brought in. Every change is under
@@ -279,6 +282,15 @@ export const Changes = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
 		sessions: { query: SessionsOf, args: () => ({ take: 100 }) },
+		// a session's bot, for its face: asked only on a session's page
+		hosted: {
+			query: HostedBots,
+			args: ({ props }) => (props.shows._tag === "Session" ? {} : undefined),
+		},
+		shared: {
+			query: HostedBotsShared,
+			args: ({ props }) => (props.shows._tag === "Session" ? {} : undefined),
+		},
 		changes: {
 			query: SessionChangesOf,
 			args: ({ props }) =>
@@ -529,6 +541,14 @@ export const Changes = Html.component({
 					),
 				shows._tag === "Session" &&
 					h.div.attrs(sx(part.head)).children(
+						// the bot whose day this is, by its face, as everywhere else
+						BotFace(h, {
+							bot: facedBot(shows.bot, [
+								...Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []),
+								...Option.getOrElse(AsyncResult.value(h.queries.shared), () => []),
+							]),
+							size: "md",
+						}),
 						h.p
 							.attrs(sx(part.lede, part.lineText))
 							.children(

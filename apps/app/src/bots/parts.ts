@@ -1,4 +1,5 @@
 import type { Session } from "@kira/board/Sessions"
+import type { Faced } from "./Face.ts"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option } from "effect"
@@ -223,3 +224,10 @@ export const AS_YOU_MEANS =
 	"It can do what you can in Kira, as far as its switches allow, except what only a person does: invite or remove people, change bots, delete for good, or undo. Each change it makes is recorded as made by it for you, and listed under Sessions, where you can undo it."
 
 export const changes = (n: number) => `${n} ${n === 1 ? "change" : "changes"}`
+
+/**
+ * A bot by its id, with what its face is drawn from: one of the reader's own or shared bots, with
+ * the face its person chose; any other bot has the face fixed by its id.
+ */
+export const facedBot = (id: string, known: ReadonlyArray<Faced>): Faced =>
+	known.find((each) => each.id === id) ?? { id, emoji: "" }
