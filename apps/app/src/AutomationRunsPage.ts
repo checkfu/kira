@@ -46,10 +46,13 @@ export const runState = (run: RunListed): string =>
 
 const itemOf = (run: RunListed, now: number | null): Item => ({
 	id: run.id,
-	title: `${run.title} · #${run.number}`,
+	// its number first. SEEN: after a long title it was cut off at 390, and every row of one
+	// automation read alike
+	title: `#${run.number} · ${run.title}`,
 	href: automationHref(run.automation),
 	values: {
-		state: `${run.dry ? "Try · " : ""}${runState(run)}`,
+		// a test says where it stopped, as its own page does
+		state: `${run.only !== null ? `Test to ${run.only} · ` : run.dry ? "Try · " : ""}${runState(run)}`,
 		cause: causeWords(run.cause),
 		spent: run.spent > 0 ? `${money(run.spent)} of ${money(run.budget)}` : "",
 		when: ago(run.createdAt, now),

@@ -60,7 +60,7 @@ describe("the runs page", () => {
 			// a failed run says why where it says it failed
 			yield* page.expect(Locator.text("Failed: The host would not start it: bad input")).toExist()
 			yield* page
-				.expect(HtmlLocator.role("link", { name: /Morning summary · #2/u }))
+				.expect(HtmlLocator.role("link", { name: /#2 · Morning summary/u }))
 				.toHaveAttribute("href", "/automation/a1")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})

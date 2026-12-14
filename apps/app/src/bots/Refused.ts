@@ -12,6 +12,15 @@ import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { loading, part } from "./parts.ts"
 
+/**
+ * A command's name as words: "AutomationSaveDraft" reads "Automation save draft". The board names
+ * a command in one word; a person reading what was refused is not shown that word.
+ */
+export const commandWords = (command: string): string => {
+	const words = command.replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2").toLowerCase()
+	return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 /** The commands that did nothing, newest first: who sent each and why it was refused. */
 export const Refused = Html.component({
 	name: "BotRefusals",
@@ -61,7 +70,9 @@ export const Refused = Html.component({
 													h.span.attrs(sx(part.label)).children(REFUSALS[line.refused]),
 													h.span
 														.attrs(sx(part.hint))
-														.children(`${whoOf(line)} · ${line.command} · ${ago(line.at, now)}`),
+														.children(
+															`${whoOf(line)} · ${commandWords(line.command)} · ${ago(line.at, now)}`,
+														),
 												),
 										),
 								),
