@@ -638,7 +638,8 @@ describe("what the page is doing with its bot", () => {
 				.expect(field)
 				.toHaveValue("Keep the board tidy.")
 				.type(field, "Close what is done.")
-				.click(button("Cancel"))
+				// changed, the way back drops the change, and says so
+				.click(button("Discard"))
 				.expectNone()
 				.expect(field)
 				.toBeAbsent()
@@ -720,7 +721,7 @@ const told = () =>
 	)
 
 describe("instructions changed and not saved", () => {
-	const leave = HtmlLocator.role("dialog", { name: "Leave without saving its instructions?" })
+	const leave = HtmlLocator.role("dialog", { name: "Leave without saving?" })
 	const instructions = HtmlLocator.role("textbox", { name: "Instructions" })
 	const message = HtmlLocator.role("textbox", { name: "Message Max" })
 
@@ -738,7 +739,7 @@ describe("instructions changed and not saved", () => {
 			yield* TestHost.settle
 			yield* page.expect(leave).toExist()
 			assert.strictEqual(router.location().url, before)
-			yield* page.click(Locator.inside(leave, HtmlLocator.role("button", { name: "Cancel" })))
+			yield* page.click(Locator.inside(leave, HtmlLocator.role("button", { name: "Keep editing" })))
 			yield* page.expect(leave).toBeAbsent()
 			yield* page.expect(instructions).toHaveValue("Close what is done.")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
