@@ -51,7 +51,7 @@ import {
 } from "../ui/uicontext/components/whiteboard/style.ts"
 import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import { BoardToolbar, boardTools } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
-import { forClipboard, KeepCopy } from "./BoardClipboard.ts"
+import { forClipboard, KeepCopy, steppedAside } from "./BoardClipboard.ts"
 import { BoardEvents, BoardMessage, COMMANDS, Screen } from "./BoardMessages.ts"
 import {
 	CopyPicture,
@@ -234,6 +234,12 @@ const styles = stylex.create({
 		insetInlineEnd: 12,
 		display: { default: "flex", [NARROW]: "none" },
 	},
+})
+
+// a copy just made, stepped aside from the shape it would cover: on it, it cannot be seen
+const aside = (before: CanvasState, after: CanvasState): CanvasState => ({
+	...after,
+	shapes: steppedAside(before.shapes, after.shapes, after.selection),
 })
 
 export const Board = Html.component({
@@ -438,7 +444,10 @@ export const Board = Html.component({
 						const from = clipboardWith(m.clipboard, event.shapes)
 						const own = from === m.clipboard
 						const pasted = pasteCanvas(m.canvas, from, prefix)
-						return stepped(pasted.canvas, own ? { clipboard: pasted.clipboard } : {})
+						return stepped(
+							aside(m.canvas, pasted.canvas),
+							own ? { clipboard: pasted.clipboard } : {},
+						)
 					}
 					case "RequestedChange": {
 						if ($.props.locked) {
@@ -454,6 +463,11 @@ export const Board = Html.component({
 						)
 					}
 					case "RequestedCommand":
+						return $.props.locked
+							? m
+							: event.command === "duplicate"
+								? stepped(aside(m.canvas, answerCanvas(m.canvas, event, prefix)))
+								: stepped(answerCanvas(m.canvas, event, prefix))
 					case "RequestedUndo":
 					case "RequestedRedo":
 						return $.props.locked ? m : stepped(answerCanvas(m.canvas, event, prefix))
