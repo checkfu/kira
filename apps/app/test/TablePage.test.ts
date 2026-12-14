@@ -300,6 +300,27 @@ describe("a table's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("offers New row and then Paste rows together, in one group under the grid", async () => {
+		const { layer } = launch()
+		// the group's own buttons, in order, by their words (a "+" drawn beside a name is decoration)
+		const together = Locator.make("New row then Paste rows, in one group", (root) =>
+			Locator.elements(root).filter(
+				(node) =>
+					node.attrs?.["role"] === "group" &&
+					(node.children ?? [])
+						.flatMap((child) =>
+							child.tag === "button" ? [Locator.textOf(child).replace("+", "").trim()] : [],
+						)
+						.join(" | ") === "New row | Paste rows",
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			yield* page.expect(together).toHaveCount(1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("keeps the rows written when they could not be sent, and starts empty when opened anew", async () => {
 		// nothing takes uploads here, so the paste cannot begin
 		const { layer } = launch()

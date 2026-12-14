@@ -905,6 +905,12 @@ export const TablePage = Html.component({
 		const status = live.find((field) => field.kind === "status")
 		const person = live.find((field) => field.kind === "person")
 		const layout = h.props.layout ?? "grid"
+		const asBoard = status !== undefined && layout === "board"
+		// a quiet button, beside New row under the grid; a board has no New row, so it waits below it
+		const paste = Button(h, { size: "sm", emphasis: "ghost" })
+			.attrs({ title: "Paste rows copied from a spreadsheet" })
+			.on("click", TablePageMessage.OpenedPaste())
+			.children("Paste rows")
 		return Page(
 			h,
 			{
@@ -1001,7 +1007,7 @@ export const TablePage = Html.component({
 					InlineNotice(h, { tone: "danger", text: model.error }),
 				model.title?._tag === "NotSaved" &&
 					InlineNotice(h, { tone: "danger", text: NAME_NOT_SAVED }),
-				status !== undefined && layout === "board"
+				asBoard
 					? RecordBoard(h, {
 							props: {
 								label: table.title,
@@ -1049,27 +1055,26 @@ export const TablePage = Html.component({
 									RequestedView: ({ view }) => TablePageMessage.ChangedView({ view }),
 									RequestedOpen: ({ item }) => TablePageMessage.OpenedRow({ item }),
 								}),
+								slots: { actions: paste },
 							}),
 						),
 				model.paste._tag === "Sent" && InlineNotice(h, { tone: "info", text: model.paste.note }),
-				h.div.attrs(sx(styles.foot)).children(
-					Button(h, { size: "sm", emphasis: "ghost" })
-						.attrs({ title: "Paste rows copied from a spreadsheet" })
-						.on("click", TablePageMessage.OpenedPaste())
-						.children("Paste rows"),
-					loaded?.more._tag === "Available" &&
-						Button(h, { size: "sm" })
-							.on("click", TablePageMessage.AskedMore())
-							.children("Show more rows"),
-					retired.length > 0 && h.span.attrs(sx(styles.retired)).children("Retired:"),
-					retired.map((field) =>
-						Button(h, { size: "sm", emphasis: "ghost" })
-							.key(field.id)
-							.attrs({ "aria-label": `Restore ${field.name}` })
-							.on("click", TablePageMessage.Restored({ field: field.id }))
-							.children(`${field.name}, restore`),
+				(asBoard || loaded?.more._tag === "Available" || retired.length > 0) &&
+					h.div.attrs(sx(styles.foot)).children(
+						asBoard && paste,
+						loaded?.more._tag === "Available" &&
+							Button(h, { size: "sm" })
+								.on("click", TablePageMessage.AskedMore())
+								.children("Show more rows"),
+						retired.length > 0 && h.span.attrs(sx(styles.retired)).children("Retired:"),
+						retired.map((field) =>
+							Button(h, { size: "sm", emphasis: "ghost" })
+								.key(field.id)
+								.attrs({ "aria-label": `Restore ${field.name}` })
+								.on("click", TablePageMessage.Restored({ field: field.id }))
+								.children(`${field.name}, restore`),
+						),
 					),
-				),
 			),
 			Dialog(h, {
 				key: "paste",
