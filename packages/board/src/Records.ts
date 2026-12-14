@@ -287,6 +287,11 @@ export const makeRecords = (
 	 *   until the field's next line that is not an amend;
 	 * - a run that ends where it began leaves no line, and its key answers too.
 	 *
+	 * `from` says what the window is counted from: the line's last change ("last", so a run
+	 * goes on as long as its saves keep coming), or when its run began ("began", so a run is
+	 * at most `window` long and writing on begins another). A "began" line keeps the time its
+	 * run began; the record still says it changed now.
+	 *
 	 * Answers with the key of the line it replaced, if it replaced one.
 	 */
 	const amend = (
@@ -298,6 +303,7 @@ export const makeRecords = (
 		actor: Actor,
 		key: string,
 		window: number,
+		from: "last" | "began" = "last",
 	): string | null => {
 		const [last] = rows(
 			sql,
@@ -375,6 +381,10 @@ export const makeRecords = (
 			sql.run(`UPDATE ${type.table} SET updated_at = ? WHERE id = ?`, actor.at, id)
 			type.follow?.(before, field, to)
 			remember(key)
+		} else if (from === "began") {
+			// the line says when its run began, and the record when it changed
+			change(type, id, field, began.value, to, { ...actor, at: last.at }, key, null)
+			sql.run(`UPDATE ${type.table} SET updated_at = ? WHERE id = ?`, actor.at, id)
 		} else {
 			change(type, id, field, began.value, to, actor, key, null)
 		}
@@ -499,7 +509,8 @@ export const makeRecords = (
 			actor: Actor,
 			key: string,
 			window: number,
-		) => amend(typeOf(typeName), id, field, was, to, actor, key, window),
+			from: "last" | "began" = "last",
+		) => amend(typeOf(typeName), id, field, was, to, actor, key, window, from),
 
 		/** Puts back one change; see `undo` above. */
 		undo,

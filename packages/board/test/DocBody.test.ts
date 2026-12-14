@@ -87,6 +87,37 @@ describe("a doc's body, edited by ops", () => {
 		)
 	})
 
+	it("a sitting of ops closes ten minutes after it began: writing on is a line of its own", () => {
+		const { made } = board()
+		const [one] = made.docs.editBody("d", 0, [], ada(), "r").items
+		let seq = 1
+		let words = "One."
+		// a change a minute for seven minutes: one sitting
+		for (let minute = 0; minute <= 7; minute += 1) {
+			const next = `One, ${minute}.`
+			seq = made.docs.editBody(
+				"d",
+				seq,
+				[set(`o${minute}`, one?.id ?? "", words, next)],
+				ada((10 + minute) * MINUTE),
+				`k${minute}`,
+			).seq
+			words = next
+		}
+		assert.lengthOf(lines(made), 1)
+		made.docs.editBody(
+			"d",
+			seq,
+			[set("o8", one?.id ?? "", words, "One, last.")],
+			ada(21 * MINUTE),
+			"k8",
+		)
+		assert.lengthOf(lines(made), 2)
+		// a revert of the latest takes back only the last change
+		made.undo(lines(made).at(-1)?.seq ?? 0, ada(22 * MINUTE), "u")
+		assert.strictEqual(made.docs.get("d")?.text, "One, 7.\n\nTwo.\n")
+	})
+
 	it("an op sent again does nothing, and writes no second line", () => {
 		const { made } = board()
 		const [one] = made.docs.editBody("d", 0, [], ada(), "r").items
