@@ -1196,6 +1196,13 @@ export const CodeSessionPage = Html.component({
 												: "Tell the agent what to do next…",
 								busy: working,
 								running: working,
+								// its person's to write in, and nothing else is asked of them first: the caret is
+								// in it where the pointer is fine, as the page it was started from has it. It is
+								// asked again each time the field becomes theirs (the agent started, a yes given).
+								autoFocus:
+									card.owner === me?.email && card.archived !== true && !asking && run === "running"
+										? "fine"
+										: false,
 								disabledReason:
 									card?.archived === true
 										? "This session is archived."
