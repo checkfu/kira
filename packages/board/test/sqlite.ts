@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite"
+import { MAX_COMPOUND_TERMS } from "../src/Sql.ts"
 import type { Sql } from "../src/Sql.ts"
 
 // A Durable Object's SQLite is stricter than SQLite's defaults, and a statement past its limits
@@ -8,7 +9,7 @@ import type { Sql } from "../src/Sql.ts"
 //   (developers.cloudflare.com/d1/platform/limits), the Durable Objects page says nothing of it
 // - bound parameters in one statement: Cloudflare's Durable Objects limits page gives 100 per
 //   query (developers.cloudflare.com/durable-objects/platform/limits)
-export const COMPOUND_TERMS = 5
+export const COMPOUND_TERMS = MAX_COMPOUND_TERMS
 export const BOUND_PARAMETERS = 100
 
 /** A statement the platform would refuse, named, with the limit it is past. */
