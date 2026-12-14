@@ -1,7 +1,6 @@
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
 import { Html } from "effect/ui/html"
-import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
@@ -15,6 +14,7 @@ import {
 } from "../src/TablePage.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
@@ -38,9 +38,9 @@ const TheTable = Html.component({
 				NowProvider(h, {
 					key: "now",
 					view: () =>
-						ToastProvider(h, {
-							props: {},
-							view: () => TablePage(h, { key: "page", props: { id: "t1", layout: null } }),
+						// the app's toasts, drawn, so what they say can be read
+						Toaster(h, {
+							children: TablePage(h, { key: "page", props: { id: "t1", layout: null } }),
 						}),
 				}),
 		}),
@@ -166,6 +166,9 @@ describe("an open cell editor holding words not saved", () => {
 			yield* TestHost.settle
 			yield* page.expect(editor).toHaveValue(words)
 			yield* page.expect(HtmlLocator.role("alert")).toHaveText(TOO_LONG)
+			// the toast says where the words are, not that the old value is back
+			yield* page.expect(Locator.text("Your words are still in the cell")).toExist()
+			yield* page.expect(Locator.text("The old value is back.")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

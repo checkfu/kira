@@ -67,6 +67,7 @@ import {
 	collectionKeys,
 	recordName,
 	RefusalToasts,
+	NONE_IN_EDITOR,
 	refusalToasts,
 	shortcutTargets,
 	someoneElses,
@@ -1498,7 +1499,7 @@ export const RecordList = /* @__PURE__ */ Html.component({
 					: opened(model.peek, true),
 			RefusedEdits: ({ requests }) => {
 				const step = $.evolve({ toasted: [...model.toasted, ...requests].slice(-50) })
-				const [first, ...rest] = refusalToasts(requests, model.pending, props.records, props.fields, props.outcomes)
+				const [first, ...rest] = refusalToasts(requests, model.pending, props.records, props.fields, props.outcomes, NONE_IN_EDITOR)
 				return first === undefined
 					? step
 					: rest.reduce((sent, toast) => sent.send(ToastProvider, toast), step.send(ToastProvider, first))

@@ -75,6 +75,7 @@ import {
 	collectionIntent,
 	recordName,
 	RefusalToasts,
+	NONE_IN_EDITOR,
 	refusalToasts,
 	shortcutTargets,
 	someoneElses,
@@ -1856,7 +1857,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				if (edit.key !== TITLE && editorOf(property) !== "input") continue
 				const held = readValue(item, edit.key)
 				if (edit.before !== undefined && !sameValue(held, edit.before)) continue
-				return { item: edit.item, key: edit.key, seen: held, draft: inputText(edit.value) }
+				return { request: edit.request, item: edit.item, key: edit.key, seen: held, draft: inputText(edit.value) }
 			}
 			return undefined
 		}
@@ -2509,8 +2510,15 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 					? $.model
 					: $.emit(DataGridEvents.RequestedOpen({ item: model.peek })),
 			RefusedEdits: ({ requests }) => {
-				const toasts = refusalToasts(requests, model.pending, props.records, props.fields, props.outcomes)
 				const back = keptBack(requests)
+				const toasts = refusalToasts(
+					requests,
+					model.pending,
+					props.records,
+					props.fields,
+					props.outcomes,
+					back === undefined ? NONE_IN_EDITOR : new Set([back.request]),
+				)
 				const remembered = $.evolve({
 					toasted: [...model.toasted, ...requests].slice(-50),
 					...(back === undefined
