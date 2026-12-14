@@ -2644,6 +2644,27 @@ describe("a design file's page", () => {
 		assert.strictEqual(JSON.stringify(read(board)), before)
 	})
 
+	// SEEN in a browser: a text emptied of its words stayed on the page as a layer nobody could see,
+	// holding the lone line break an empty field reports.
+	it("takes a text away when its words are all taken out, and one undo brings it back", async () => {
+		const { board, layer } = seeded()
+		const title = () => read(board).find((each) => each.id === "title")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
+			// what an emptied field says it holds
+			yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: "title", content: "\n" })
+			yield* TestHost.settle
+			// gone from the page, as a deleted layer is
+			assert.isUndefined(title())
+			yield* page.expect(HtmlLocator.role("button", { name: "Hello there" })).toBeAbsent()
+			// back with its words: the layer was taken away, not blanked
+			yield* page.press("z", { meta: true })
+			yield* TestHost.settle
+			assert.strictEqual(title()?.content, "Hello there")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("adds a frame in a frame that hugs what it holds, with no height of its own", async () => {
 		const { board, layer } = seeded()
 		await Effect.gen(function* () {

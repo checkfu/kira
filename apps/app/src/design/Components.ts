@@ -40,12 +40,15 @@ export const textsOf = (layers: ReadonlyArray<Layer>, component: string): Readon
 	return inside(component)
 }
 
-/** The edit that gives an instance its own words for one of its component's texts; "" gives them back. */
+/**
+ * The edit that gives an instance its own words for one of its component's texts. None gives the
+ * component's back: "", or only blank, which is what a text emptied on the canvas says it holds.
+ */
 export const worded = (instance: Layer, text: Layer, words: string): ReadonlyArray<Change> => {
 	const content = withWords(
 		instance.content,
 		text.id,
-		words === "" || words === text.content ? null : words,
+		words.trim() === "" || words === text.content ? null : words,
 	)
 	return content === instance.content
 		? []

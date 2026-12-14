@@ -1191,7 +1191,15 @@ export const TypeWords = Mount.makeStream(
 							(event.key === "Enter" && (event.metaKey || event.ctrlKey))
 						) {
 							event.preventDefault()
-							node.blur()
+							// the caret goes to the canvas, which hears its keys only while it has it: left
+							// on the page, the next Backspace or arrow would go nowhere. The text hears the
+							// caret leave, and says what it holds
+							const canvas = node.closest<HTMLElement>('[role="application"]')
+							if (canvas === null) {
+								node.blur()
+							} else {
+								canvas.focus({ preventScroll: true })
+							}
 						}
 					}
 					const onBlur = () => offer(StageMessage.ClosedText({ layer, content: node.innerText }))

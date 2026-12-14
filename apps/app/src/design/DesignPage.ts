@@ -1316,6 +1316,15 @@ const DesignPageMade = Html.component({
 							})
 				}
 				const text = layers.find((each) => each.id === layer)
+				// its words all taken out: a text with none is a layer nobody can see or pick on the
+				// canvas, so it goes, as a delete takes it; undo brings it back with its words
+				if (content !== null && text !== undefined && content.trim() === "") {
+					return edit([{ _tag: "SetLayer", layer, slot: "deleted", value: "1" }]).evolve({
+						mode: (mode) => typed(mode, layer),
+						held: "",
+						selected: (selected) => (selected === layer ? null : selected),
+					})
+				}
 				return content === null || text === undefined || content === text.content
 					? $.evolve({ mode: (mode) => typed(mode, layer), held: "" })
 					: edit([{ _tag: "SetLayer", layer, slot: "content", value: content }]).evolve({
