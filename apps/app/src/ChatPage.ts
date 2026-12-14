@@ -1190,14 +1190,17 @@ export const ChatPage = Html.component({
 						),
 					model.error !== null &&
 						h.p.attrs({ role: "alert", ...sx(styles.error) }).children(model.error),
-					ConfirmDialog(h, {
-						key: "leave",
-						open: model.asking._tag !== "None" && model.asking.id === channel.id,
-						title: `Leave ${channel.title}?`,
-						...leaveWords(model.asking),
-						onCancel: ChatPageMessage.CanceledLeave(),
-						onConfirm: ChatPageMessage.ConfirmedLeave(),
-					}),
+					// asked only where Leave asks: a private channel. A direct conversation is never left,
+					// and its stored title is its id, which no one reads
+					channel.private &&
+						ConfirmDialog(h, {
+							key: "leave",
+							open: model.asking._tag !== "None" && model.asking.id === channel.id,
+							title: `Leave ${channel.title}?`,
+							...leaveWords(model.asking),
+							onCancel: ChatPageMessage.CanceledLeave(),
+							onConfirm: ChatPageMessage.ConfirmedLeave(),
+						}),
 					// on the page, not only in Details: leaving a field may have shut it
 					!channel.direct &&
 						Field.literals.map((field) => {
