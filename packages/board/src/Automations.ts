@@ -1761,8 +1761,11 @@ export const makeAutomations = (
 				archived ? 1 : 0,
 			).map(automationOf),
 
-		/** Each automation not archived at a glance: its bot, last run, next run and spend today. */
-		glances: (at: number): ReadonlyArray<AutomationGlance> => {
+		/**
+		 * Each automation not archived at a glance, or with `archived` each archived one: its bot,
+		 * last run, next run and spend today.
+		 */
+		glances: (at: number, archived = false): ReadonlyArray<AutomationGlance> => {
 			const today = at - (at % DAY)
 			return rows(
 				sql,
@@ -1787,9 +1790,10 @@ export const makeAutomations = (
 				LEFT JOIN automation_versions AS v ON v.automation = a.id AND v.number = COALESCE(a.live, a.latest)
 				LEFT JOIN automation_runs AS last ON last.id = (SELECT id FROM automation_runs
 					WHERE automation = a.id AND state = 'ended' AND dry = 0 ORDER BY created_at DESC, id DESC LIMIT 1)
-				WHERE a.archived = 0
+				WHERE a.archived = ?
 				ORDER BY a.created_at DESC, a.id LIMIT 500`,
 				today,
+				archived ? 1 : 0,
 			).map((row) => {
 				const trigger = row.definition?.trigger
 				const cron = trigger?.kind === "schedule" ? parseCron(trigger.cron) : undefined

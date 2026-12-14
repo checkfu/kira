@@ -1393,7 +1393,8 @@ export class DashboardEdit extends Rpc.make("DashboardEdit", {
 
 /** Each automation not archived at a glance: its bot, last run, next run and what it spent today. */
 export class AutomationGlances extends Rpc.make("AutomationGlances", {
-	payload: {},
+	/** the archived ones' glances, in place of the others' */
+	payload: { archived: Schema.optional(Schema.Boolean) },
 	success: Schema.Array(AutomationGlance),
 	error: Refused,
 }) {}

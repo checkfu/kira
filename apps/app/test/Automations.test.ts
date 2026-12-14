@@ -761,6 +761,25 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("says how an archived one last ran, under Archived", async () => {
+		const { layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			const saved = made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+			made.automations.turnOn("a1", 1, saved.digest, {}, person(BEA, 5), "on")
+			made.automations.runNow("a1", person(BEA, 6), "k1")
+			made.automations.ended("a1.1", "done", 0, 7)
+			made.automations.edit("a1", "archived", false, true, person(BEA, 8), "archive")
+		})
+		await Effect.gen(function* () {
+			const archived = yield* HtmlPlay.make(TheArchivedList, {})
+			yield* archived.expect(Locator.text("Morning summary")).toExist()
+			// SEEN: it said "Not run yet", though it ran
+			yield* archived.expect(Locator.text("Not run yet")).toBeAbsent()
+			yield* archived.expect(Locator.text("Done · ", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("lists an archived one under Archived, and Restore brings it back to All automations", async () => {
 		const { board, layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))
