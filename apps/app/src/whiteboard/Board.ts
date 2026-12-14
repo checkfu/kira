@@ -174,13 +174,22 @@ const styles = stylex.create({
 		maxHeight: { default: "calc(100% - 140px)", [NARROW]: "50%" },
 		overflow: "auto",
 		zIndex: { default: "auto", [NARROW]: 1 },
-		// the sheet scrolls: its last rows fade out, and scroll clear of the fade at the end
-		maskImage: {
-			default: "none",
-			[NARROW]: "linear-gradient(to bottom, black calc(100% - 28px), transparent)",
+		paddingBlockEnd: { default: space.md, [NARROW]: 28 },
+	}, // a phone's look scrolls: a fade stays at its foot over the rows still under it, and the last
+	// row scrolls clear of the fade
+	lookFoot: {
+		"::after": {
+			content: '""',
+			position: "sticky",
+			insetBlockEnd: -28,
+			height: 28,
+			marginBlockStart: -40,
+			marginInline: `calc(${space.md} * -1)`,
+			backgroundImage: `linear-gradient(to bottom, transparent, ${color.overlay})`,
+			pointerEvents: "none",
 		},
-		paddingBlockEnd: { default: space.md, [NARROW]: 32 },
 	},
+
 	// a narrow screen: the tools take the bottom, so the steps sit just above them at the end,
 	// under the thumb, and the top of the board stays clear
 	steps: {
@@ -662,7 +671,7 @@ export const Board = Html.component({
 						onChange: (pick, group) =>
 							BoardMessage.PickedStyle({ pick, ...(group === undefined ? {} : { group }) }),
 						onArrange: (action) => BoardMessage.PickedArrange({ action }),
-						style: styles.look,
+						style: [styles.look, phone && styles.lookFoot],
 					}),
 				!locked &&
 					h.div
