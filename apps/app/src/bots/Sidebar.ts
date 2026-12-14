@@ -318,14 +318,14 @@ export const BotsSidebar = Html.component({
 					h.a
 						.attrs({
 							href: hostedBotHref(bot.id),
-							"aria-label": `New chat with ${bot.name}`,
+							"aria-label": `New chat with ${title}`,
 							title: "New chat",
 							...sx(styles.plus),
 						})
 						.children(FrameIcon(h, "plus", 15)),
 					open === bot.id &&
 						sessions.length > 0 &&
-						h.ul.attrs({ "aria-label": `Chats with ${bot.name}`, ...sx(styles.sessions) }).children(
+						h.ul.attrs({ "aria-label": `Chats with ${title}`, ...sx(styles.sessions) }).children(
 							sessions.slice(0, SESSIONS_SHOWN).map((chat) => {
 								const stands = sessionStanding(chat)
 								return h.li.key(chat.id).children(
