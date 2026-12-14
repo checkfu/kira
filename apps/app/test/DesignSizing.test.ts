@@ -1,5 +1,5 @@
 import { assert, describe, it } from "vitest"
-import { sizedAs, sizingOf } from "../src/design/Layers.ts"
+import { draggedSize, sizedAs, sizingOf } from "../src/design/Layers.ts"
 import type { Layer } from "../src/design/Stage.ts"
 
 // How a layer is sized along an axis, read from its CSS and written back: fixed at a size,
@@ -68,5 +68,34 @@ describe("a layer's sizing", () => {
 		)
 		// not yet drawn, and not written in pixels: nothing to fix it at
 		assert.deepStrictEqual(sizedAs(layer({}), row, "width", "fixed", null), [])
+	})
+})
+
+// SEEN in a browser: a new frame is at least a phone's height. Its bottom side dragged up wrote a
+// height its own least height overrode, so nothing moved.
+describe("a size dragged by a handle", () => {
+	it("is written as the size alone when no limit of the layer's stands in its way", () => {
+		assert.deepStrictEqual(draggedSize({}, 120, null), { width: "120px" })
+		assert.deepStrictEqual(
+			draggedSize({ "min-height": "100px", "max-height": "900px" }, null, 300),
+			{
+				height: "300px",
+			},
+		)
+	})
+
+	it("moves a least or a most size that would override it to the size dragged to", () => {
+		assert.deepStrictEqual(draggedSize({ "min-height": "844px" }, null, 729), {
+			height: "729px",
+			"min-height": "729px",
+		})
+		assert.deepStrictEqual(draggedSize({ "max-width": "200px" }, 260, null), {
+			width: "260px",
+			"max-width": "260px",
+		})
+	})
+
+	it("leaves a limit not written in pixels as it is", () => {
+		assert.deepStrictEqual(draggedSize({ "min-height": "100vh" }, null, 300), { height: "300px" })
 	})
 })
