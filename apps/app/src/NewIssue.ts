@@ -120,6 +120,10 @@ export const openDraft = (draft: Draft, fresh: Writing): Draft =>
 			? { ...draft, _tag: "Writing", picker: closedPicker, making: noNewLabel, error: null }
 			: draft
 
+/** Whether the dialog shows: its draft is being written or saved. */
+export const draftShown = (draft: Draft): boolean =>
+	draft._tag === "Writing" || draft._tag === "Saving"
+
 /** The draft once the dialog's Discard is pressed: let go, and the dialog closes. */
 export const discardDraft = (draft: Draft): Draft => (draft._tag === "Saving" ? draft : closedDraft)
 
@@ -206,7 +210,17 @@ export const newIssueOf = (draft: Writing) => ({
 	...(draft.labels.length === 0 ? {} : { labels: draft.labels }),
 })
 
+const TitleField = Html.ref("NewIssue.title", "input")
 const DescriptionField = Html.ref("NewIssue.description", "textarea")
+
+/**
+ * Puts the caret in the title as the dialog opens, in the same turn as the key or press that
+ * opened it: what its owner runs with `openDraft`. The dialog's own focus comes a frame later, and a
+ * fast typist's next letters would land on the page in between, where they are its keys (j, k, x,
+ * Space on a list row) or nothing at all, and the title loses its first letters. Focused at the
+ * commit, the field hears the very next key.
+ */
+export const toTitle = <M>(done: () => M) => HtmlCommand.focus(TitleField, done)
 
 /**
  * Puts the caret in the form's description: what its owner runs when Enter is pressed in the
@@ -390,11 +404,11 @@ export const NewIssueDialog = <M>(
 	/** the button that opens it; none where a key opens it (C, from anywhere) */
 	trigger?: DialogOptions<M, []>["trigger"],
 ) => {
-	const form = draft._tag === "Writing" || draft._tag === "Saving" ? draft : writing()
+	const form = draftShown(draft) ? draft : writing()
 	const saving = draft._tag === "Saving"
 	return Dialog(h, {
 		key: "new-issue",
-		open: draft._tag === "Writing" || draft._tag === "Saving",
+		open: draftShown(draft),
 		onOpenChange: messages.opened,
 		title: "New issue",
 		hideTitle: true,
@@ -411,6 +425,7 @@ export const NewIssueDialog = <M>(
 					autofocus: "",
 					...sx(styles.title),
 				})
+				.ref(TitleField)
 				.attrs({ readonly: saving ? "" : undefined })
 				.value(form.title)
 				.on("input", ({ value }) => messages.typedTitle(value))

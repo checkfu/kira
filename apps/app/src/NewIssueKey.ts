@@ -35,8 +35,10 @@ import {
 	makeLabel,
 	newIssueOf,
 	pick,
+	draftShown,
 	writing,
 	toDescription,
+	toTitle,
 } from "./NewIssue.ts"
 import type { Writing } from "./NewIssue.ts"
 import type { Label } from "./Kira.ts"
@@ -123,12 +125,16 @@ export const NewIssueKey = Html.component({
 	update: ($, message) => {
 		const writes = (change: (d: Writing) => Writing) =>
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
+		// the dialog opens with the caret in its title, in this same turn (`toTitle`)
+		const opens = () => {
+			const opened = $.evolve({ draft: (d) => openDraft(d, writing("backlog", $.props.project)) })
+			return draftShown($.model.draft)
+				? opened
+				: opened.run(toTitle(() => NewIssueKeyMessage.Focused()))
+		}
 		return NewIssueKeyMessage.match(message, {
-			Pressed: () => $.evolve({ draft: (d) => openDraft(d, writing("backlog", $.props.project)) }),
-			ChangedOpen: ({ open }) =>
-				$.evolve({
-					draft: (d) => (open ? openDraft(d, writing("backlog", $.props.project)) : closeDraft(d)),
-				}),
+			Pressed: () => opens(),
+			ChangedOpen: ({ open }) => (open ? opens() : $.evolve({ draft: closeDraft })),
 			Discarded: () => $.evolve({ draft: discardDraft }),
 			TypedTitle: ({ title }) => writes((d) => ({ ...d, title })),
 			TypedDescription: ({ description }) => writes((d) => ({ ...d, description })),
