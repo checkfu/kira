@@ -46,6 +46,7 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { EmptyState } from "./ui/uicontext/components/EmptyState.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
+import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { ConversationViewport } from "./ui/uicontext/components/ConversationViewport.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
@@ -462,7 +463,10 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	LostFeed: { reason: Schema.String },
 	/** its feed, which had broken, is back */
 	MendedFeed: {},
-	SentMessage: { text: Schema.String },
+	/** `request`: the composer's own name for this send, which its answer is told by */
+	SentMessage: { text: Schema.String, request: Schema.String },
+	/** a message from the composer was taken, or was not and why */
+	MessageSent: { request: Schema.String, error: Schema.NullOr(Schema.String) },
 	/** What the card says of an answer to what the turn asks: on its way, taken, or refused. */
 	AnswerMoved: { to: Schema.Literals(["answering", "answered", "refused"]) },
 	/** Its person pressed to ask its agent about landing: sent as their message. */
@@ -502,6 +506,12 @@ export const CodeSessionPage = Html.component({
 		feed: Feed,
 		/** why the last thing asked did not happen: shown in one place, cleared by the next ask */
 		error: Schema.NullOr(Schema.String),
+		/**
+		 * How the composer's last message fared. The composer keeps what was typed until this says it
+		 * was taken, and puts it back with the reason when it was not: words sent into a dropped
+		 * connection are not lost.
+		 */
+		sending: Schema.NullOr(Outcome),
 		latest: Schema.String,
 		action: Action,
 		/** what its agent changed, open beside the conversation */
@@ -525,6 +535,7 @@ export const CodeSessionPage = Html.component({
 			preview: null,
 			feed: LIVE,
 			error: null,
+			sending: null,
 			latest: "",
 			action: IDLE,
 			changesOpen: false,
@@ -572,14 +583,25 @@ export const CodeSessionPage = Html.component({
 				GotPreview: ({ id, text }) => $.evolve({ preview: { id, text } }),
 				LostFeed: ({ reason }) => $.evolve({ feed: { _tag: "Lost", reason } }),
 				MendedFeed: () => $.evolve({ feed: LIVE }),
-				SentMessage: ({ text }) =>
+				SentMessage: ({ text, request }) =>
 					// a new value for each send: the transcript scrolls to the newest when it changes
 					$.evolve({
 						error: null,
+						sending: pending(request),
 						latest: (sends) => String(Number(sends || "0") + 1),
 						// the next thing its person does: a refused answer's words have been read
 						action: (action) => (action._tag === "AnswerRefused" ? IDLE : action),
-					}).run(SendCode.make({ id: $.props.id, text }).pipe(sent)),
+					}).run(
+						SendCode.make({ id: $.props.id, text }).pipe(
+							Command.match({
+								onSuccess: () => CodeSessionMessage.MessageSent({ request, error: null }),
+								onFailure: (error: string) => CodeSessionMessage.MessageSent({ request, error }),
+							}),
+						),
+					),
+				// taken: the composer lets its words go. Not taken: it puts them back, with why
+				MessageSent: ({ request, error }) =>
+					$.evolve({ sending: error === null ? accepted(request) : refused(request, error) }),
 				// an answer holds the card on the page from when it leaves until it is back
 				AnswerMoved: ({ to }) => {
 					switch (to) {
@@ -1189,10 +1211,14 @@ export const CodeSessionPage = Html.component({
 														? "Wait for the agent to start."
 														: null,
 								hints: false,
+								outcome: model.sending,
 							},
 							onEmit: (event) =>
 								event._tag === "Sent"
-									? CodeSessionMessage.SentMessage({ text: event.text })
+									? CodeSessionMessage.SentMessage({
+											text: event.text,
+											request: event.request ?? "send",
+										})
 									: event._tag === "RequestedStop"
 										? CodeSessionMessage.RequestedStop()
 										: undefined,
