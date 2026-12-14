@@ -102,6 +102,26 @@ describe("Chat on a workspace's first day", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("leaves the Enter that settles a composed name to the input method", async () => {
+		const { layer } = seeded()
+		const who = HtmlLocator.role("searchbox", { name: "Who to write to" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ChatSidebar, { current: null, onThreads: false })
+			yield* page.click(HtmlLocator.role("button", { name: "New message" }))
+			yield* page.type(who, "sa")
+			// the input method's own Enter: nothing is opened, the form stays as it is
+			yield* page.keydown(who, "Enter", { composing: true })
+			yield* page.expectIgnored()
+			yield* TestHost.settle
+			yield* page.expect(who).toExist()
+			assert.notStrictEqual((yield* Router.currentRoute(AppRoute))._tag, "Channel")
+			// the person's own Enter opens the conversation with the first person offered
+			yield* page.keydown(who, "Enter")
+			yield* TestHost.settle
+			assert.strictEqual((yield* Router.currentRoute(AppRoute))._tag, "Channel")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// the two starts were two flags, and both could be up: two open fields sharing one failure line
 	it("has one start open at a time: opening New channel closes New message, and the other way", async () => {
 		const { layer } = seeded()
