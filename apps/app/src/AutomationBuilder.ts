@@ -200,8 +200,8 @@ const conditionValue = <M>(
 		.attrs({
 			"aria-label": `Value for condition ${at + 1}`,
 			placeholder: "empty",
-			value: condition.value === null ? "" : String(condition.value),
 		})
+		.value(condition.value === null ? "" : String(condition.value))
 		.on("input", ({ value }) => set(value))
 }
 
@@ -294,13 +294,15 @@ const triggerPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content
 				h.label.attrs(sx(styles.label, styles.grow)).children(
 					"As a cron line",
 					Input(h)
-						.attrs({ value: trigger.cron, spellcheck: "false" })
+						.attrs({ spellcheck: "false" })
+						.value(trigger.cron)
 						.on("input", ({ value }) => set("cron", value)),
 				),
 				h.label.attrs(sx(styles.label, styles.grow)).children(
 					"Time zone",
 					Input(h)
-						.attrs({ value: trigger.timezone, spellcheck: "false" })
+						.attrs({ spellcheck: "false" })
+						.value(trigger.timezone)
 						.on("input", ({ value }) => set("timezone", value)),
 				),
 				h.p
@@ -413,7 +415,8 @@ const stepText = <M>(
 		h.label.attrs({ for: `step-${step.id}-${field}` }).children(label),
 		shape === "line"
 			? Input(h)
-					.attrs({ id: `step-${step.id}-${field}`, value: step[field], spellcheck: "false" })
+					.attrs({ id: `step-${step.id}-${field}`, spellcheck: "false" })
+					.value(step[field])
 					.on("input", ({ value }) => set(value))
 			: Textarea(h, { style: shape === "code" ? styles.code : styles.prose })
 					.attrs({
@@ -496,13 +499,15 @@ const stepFields = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep
 					h.label.attrs(sx(styles.label, styles.grow)).children(
 						"Connected app",
 						Input(h)
-							.attrs({ value: step.connection, placeholder: "filled in at run time" })
+							.attrs({ placeholder: "filled in at run time" })
+							.value(step.connection)
 							.on("input", ({ value }) => set("connection", value)),
 					),
 					h.label.attrs(sx(styles.label, styles.grow)).children(
 						"Tool",
 						Input(h)
-							.attrs({ value: step.tool, placeholder: "filled in at run time" })
+							.attrs({ placeholder: "filled in at run time" })
+							.value(step.tool)
 							.on("input", ({ value }) => set("tool", value)),
 					),
 				),
@@ -518,7 +523,8 @@ const stepFields = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep
 			return h.label.attrs(sx(styles.label)).children(
 				"Seconds to wait",
 				Input(h)
-					.attrs({ value: step.seconds, inputmode: "numeric" })
+					.attrs({ inputmode: "numeric" })
+					.value(step.seconds)
 					.on("input", ({ value }) => set("seconds", value)),
 			)
 		case "end":
@@ -570,7 +576,8 @@ const stepCard = <M>(h: Html.H<M>, options_: BuilderOptions<M>, step: FormStep, 
 		.children(
 			h.div.attrs(sx(styles.cardHead)).children(
 				Input(h, { size: "sm", style: styles.name })
-					.attrs({ "aria-label": `Step ${at + 1}'s name`, value: name, spellcheck: "false" })
+					.attrs({ "aria-label": `Step ${at + 1}'s name`, spellcheck: "false" })
+					.value(name)
 					.on("input", ({ value }) =>
 						options_.edit({ _tag: "RenameStep", index: at, name: value }),
 					),
@@ -679,13 +686,15 @@ const runsPart = <M>(h: Html.H<M>, options_: BuilderOptions<M>): View.Content<M>
 			h.label.attrs(sx(styles.label, styles.grow)).children(
 				"Spends at most, in dollars",
 				Input(h)
-					.attrs({ value: form.budget, inputmode: "decimal" })
+					.attrs({ inputmode: "decimal" })
+					.value(form.budget)
 					.on("input", ({ value }) => set("budget", value)),
 			),
 			h.label.attrs(sx(styles.label, styles.grow)).children(
 				"Off after this many failed runs in a row",
 				Input(h)
-					.attrs({ value: form.errorLimit, placeholder: "3", inputmode: "numeric" })
+					.attrs({ placeholder: "3", inputmode: "numeric" })
+					.value(form.errorLimit)
 					.on("input", ({ value }) => set("errorLimit", value)),
 			),
 		),
