@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex"
 import type { Chart as SavedChart, ChartAnswered } from "@kira/board/Dashboards"
+import { Charts as SavedCharts } from "@kira/board/Dashboards"
 import { Answer, LakeView, Question } from "@kira/board/Questions"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -105,9 +106,28 @@ const styles = stylex.create({
 	},
 })
 
-/** The chart being made or changed: its place (null for a new one), its words, its question, its answer. */
+/**
+ * Where the chart in the editor goes. A new one goes after whatever is there as it is saved. A
+ * changed one replaces the chart at `index` among the charts as they stood when its editor opened
+ * (`seen`, as stored text): the page re-reads while the editor is open, and by then a teammate may
+ * have removed or changed a chart, so the same index among the newer charts can be another chart.
+ * A save from `seen` is refused by the board when the charts have changed since.
+ */
+const Place = Schema.Union([
+	Schema.TaggedStruct("New", {}),
+	Schema.TaggedStruct("At", { index: Schema.Int, seen: Schema.String }),
+])
+
+/** The charts a changed chart's editor opened on, read back from their stored text. */
+const seenCharts = (
+	seen: string,
+	otherwise: ReadonlyArray<SavedChart>,
+): ReadonlyArray<SavedChart> =>
+	Option.getOrElse(Schema.decodeOption(Schema.fromJsonString(SavedCharts))(seen), () => otherwise)
+
+/** The chart being made or changed: its place, its words, its question, its answer. */
 const Editing = Schema.Struct({
-	index: Schema.NullOr(Schema.Int),
+	place: Place,
 	title: Schema.String,
 	question: Question,
 	answers: Schema.NullOr(Schema.Array(Answer)),
@@ -133,6 +153,8 @@ const DashboardMessage = UiSchema.TaggedEnum({
 	ClickedSave: {},
 	ClosedEditor: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
+	/** the editor's chart was kept, or was not and why */
+	ChartSaved: { reason: Schema.NullOr(Schema.String) },
 })
 
 const SHAPES = [
@@ -253,7 +275,7 @@ export const DashboardPage = Html.component({
 			ClickedAdd: () => {
 				const start = EXAMPLES[0]
 				const fresh: Editing = {
-					index: null,
+					place: { _tag: "New" },
 					title: start?.title ?? "Chart",
 					question: start?.question ?? blankQuestion(),
 					answers: null,
@@ -266,7 +288,13 @@ export const DashboardPage = Html.component({
 				return chart === undefined
 					? $.model
 					: asking(
-							{ index, title: chart.title, question: chart.question, answers: null, error: null },
+							{
+								place: { _tag: "At", index, seen: JSON.stringify(saved) },
+								title: chart.title,
+								question: chart.question,
+								answers: null,
+								error: null,
+							},
 							chart.question,
 						)
 			},
@@ -353,13 +381,44 @@ export const DashboardPage = Html.component({
 					title: editing.title.trim() === "" ? "Chart" : editing.title.trim(),
 					question: editing.question,
 				}
-				const at = editing.index
-				return setCharts((charts) =>
-					at === null
-						? [...charts, chart]
-						: charts.map((each, index) => (index === at ? chart : each)),
-				)
+				const place = editing.place
+				// from the charts the person was looking at: see `Place`
+				const from: ReadonlyArray<SavedChart> =
+					place._tag === "New" ? saved : seenCharts(place.seen, saved)
+				const to =
+					place._tag === "New"
+						? [...from, chart]
+						: from.map((each, index) => (index === place.index ? chart : each))
+				// the editor stays open until the save is answered: refused, the chart is still the
+				// person's to save again or copy from
+				return got === undefined
+					? $.model
+					: $.evolve({ error: null, editing: { ...editing, error: null } }).run(
+							EditDashboard.make({
+								id: $.props.id,
+								field: "charts",
+								was: JSON.stringify(from),
+								to: JSON.stringify(to),
+							}).pipe(
+								Command.match({
+									onSuccess: () => DashboardMessage.ChartSaved({ reason: null }),
+									onFailure: (failure) =>
+										DashboardMessage.ChartSaved({ reason: failureText(failure) }),
+								}),
+							),
+						)
 			},
+			ChartSaved: ({ reason }) =>
+				reason === null
+					? $.evolve({ editing: null })
+					: editing === null
+						? $.evolve({ error: reason })
+						: $.evolve({
+								editing: {
+									...editing,
+									error: `${reason} Your chart is still here: close this to see the charts as they are now.`,
+								},
+							}),
 			ClosedEditor: () => $.evolve({ editing: null }),
 			Settled: ({ reason }) => $.evolve({ error: reason }),
 		})
@@ -449,7 +508,7 @@ export const DashboardPage = Html.component({
 			key: "editor",
 			open: editing !== null,
 			onOpenChange: (open) => (open ? undefined : DashboardMessage.ClosedEditor()),
-			title: editing?.index === null ? "Add a chart" : "Change the chart",
+			title: editing?.place._tag === "New" ? "Add a chart" : "Change the chart",
 			description: "Pick what it counts, how it splits, and how it draws.",
 			size: "lg",
 			children: DialogBody(
@@ -457,7 +516,7 @@ export const DashboardPage = Html.component({
 				question === undefined || editing === null
 					? null
 					: h.div.attrs(sx(styles.editor)).children(
-							editing.index === null &&
+							editing.place._tag === "New" &&
 								FormField(h, { id: "chart-example", label: "Start from" }, (attrs) =>
 									Select(h, { size: "sm" })
 										.attrs(attrs)
