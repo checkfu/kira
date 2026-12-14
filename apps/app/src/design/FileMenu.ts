@@ -33,6 +33,10 @@ const FileMenuMessage = UiSchema.TaggedEnum({
 	Picked: { value: Schema.String },
 	Named: { name: Schema.String },
 	Canceled: {},
+	/** Enter in the name's field: the name is done, changed or not */
+	Entered: {},
+	/** the caret left the name's field */
+	Left: {},
 	/** the board took the change, or said why not */
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	/** the file is archived: its list is shown */
@@ -126,6 +130,13 @@ export const FileMenu = Html.component({
 						)
 			},
 			Canceled: () => $.evolve({ naming: Naming.Menu() }),
+			// Enter takes the caret out of the field: a changed name is said by the field as it
+			// goes, as on any leaving, and the menu comes back whether it changed or not
+			Entered: () =>
+				$.set($.model).run(HtmlCommand.blur(NameField, () => FileMenuMessage.Opened())),
+			// left with the name as it was, the field says nothing: the menu comes back all the
+			// same, or a phone, which has no Escape, would have no way out of it
+			Left: () => $.evolve({ naming: Naming.Menu() }),
 			Opened: () => $.model,
 			Settled: ({ reason }) =>
 				reason === null
@@ -151,7 +162,14 @@ export const FileMenu = Html.component({
 					.ref(NameField)
 					.attrs({ "aria-label": "Name", value: was, maxlength: "256" })
 					.on("change", ({ value }) => FileMenuMessage.Named({ name: value }))
-					.on("keydown", ({ key }) => (key === "Escape" ? FileMenuMessage.Canceled() : undefined)),
+					.on("blur", FileMenuMessage.Left())
+					.on("keydown", ({ key }) =>
+						key === "Escape"
+							? FileMenuMessage.Canceled()
+							: key === "Enter"
+								? FileMenuMessage.Entered()
+								: undefined,
+					),
 			Menu: () =>
 				Menu(h, {
 					key: "file",
