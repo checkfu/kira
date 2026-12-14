@@ -142,6 +142,7 @@ describe("the door", () => {
 				parent: null,
 				delegate: null,
 				labels: [],
+				due: null,
 				archived: false,
 				updatedAt: "2027-01-15T08:00:00.000Z",
 				url: "https://app.example/issue/KIR-1",
@@ -441,6 +442,51 @@ describe("the door", () => {
 		)
 	})
 
+	it("sets an issue's due day by its day, clears it, and says each in the activity", () => {
+		const { call, act, get } = door()
+		const filed = act(
+			{ command: "IssueFile", input: { title: "Fix login", due: "2027-02-01" }, key: "a" },
+			call,
+		)
+		assert.strictEqual(filed.issue?.due, "2027-02-01")
+		assert.strictEqual(
+			tagOf(() =>
+				act(
+					{ command: "IssueSetDue", input: { issue: "KIR-1", due: "2027-02-30" }, key: "b" },
+					call,
+				),
+			),
+			"BadInput",
+		)
+		const set = act(
+			{ command: "IssueSetDue", input: { issue: "KIR-1", due: "2027-03-31" }, key: "c" },
+			call,
+		)
+		assert.deepStrictEqual([set.done, set.issue?.due], ["Set the due date of KIR-1", "2027-03-31"])
+		const cleared = act(
+			{
+				command: "IssueSetDue",
+				input: { issue: "KIR-1", due: null, was: "2027-03-31" },
+				key: "d",
+			},
+			call,
+		)
+		assert.deepStrictEqual(
+			[cleared.done, cleared.issue?.due],
+			["Cleared the due date of KIR-1", null],
+		)
+		const lines = get({ key: "KIR-1" }, call).issue?.activity ?? []
+		assert.deepStrictEqual(
+			lines.slice(1).map((line) => [line.did, line.from, line.to]),
+			[
+				["set the due date", "2027-02-01", "2027-03-31"],
+				["set the due date", "2027-03-31", null],
+			],
+		)
+		const undone = act({ command: "Undo", input: { change: lines.at(-1)?.change }, key: "e" }, call)
+		assert.strictEqual(undone.issue?.due, "2027-03-31")
+	})
+
 	it("files a sub-issue by its parent's key, and moves it back to the top", () => {
 		const { call, act } = door()
 		act({ command: "IssueFile", input: { title: "Top" }, key: "a" }, call)
@@ -597,7 +643,7 @@ describe("the door", () => {
 			mentions: 0,
 			memory: { id: memoryId(CLAUDE), base: board.docs.memory(CLAUDE)?.body ?? "", text: "" },
 		})
-		assert.strictEqual(describe().commands.length, 71)
+		assert.strictEqual(describe().commands.length, 72)
 	})
 
 	it("runs many commands in one call: each on its own, each key once", () => {

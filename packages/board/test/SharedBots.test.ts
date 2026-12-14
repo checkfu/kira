@@ -261,6 +261,7 @@ const ROWS = {
 	IssueDescribe: { input: () => ({ issue: "KIR-1", description: "More" }), expect: "answered" },
 	IssueSetStatus: { input: () => ({ issue: "KIR-1", status: "in_progress" }), expect: "answered" },
 	IssueSetPriority: { input: () => ({ issue: "KIR-1", priority: "high" }), expect: "answered" },
+	IssueSetDue: { input: () => ({ issue: "KIR-1", due: "2027-01-29" }), expect: "answered" },
 	IssueAssign: { input: () => ({ issue: "KIR-1", assignee: BEN }), expect: "answered" },
 	IssueDelegate: { input: () => ({ issue: "KIR-1", agent: MAX }), expect: "answered" },
 	IssueSetLabels: { input: () => ({ issue: "KIR-1", labels: [] }), expect: "answered" },

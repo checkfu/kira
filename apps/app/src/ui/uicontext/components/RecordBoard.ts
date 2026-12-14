@@ -28,6 +28,8 @@ export const BoardCard = /* @__PURE__ */ Schema.Struct({
 	note: Schema.optional(Schema.String),
 	/** who the card is with, drawn at its corner */
 	person: Schema.optional(Schema.Struct({ id: Schema.String, name: Schema.String })),
+	/** a day the card is held to, quietly under its title ("Due Mar 31"); "danger" once it is past and still owed */
+	day: Schema.optional(Schema.Struct({ label: Schema.String, tone: Schema.Literals(["quiet", "danger"]) })),
 })
 export type BoardCard = typeof BoardCard.Type
 
@@ -106,6 +108,7 @@ const styles = stylex.create({
 	spacer: { flexGrow: 1 },
 	title: { overflowWrap: "anywhere" },
 	note: { color: color.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	danger: { color: color.danger },
 	/** a column's status mark, in one box whatever it draws, so every column's name sits on one line */
 	glyph: { display: "inline-flex", alignItems: "center", justifyContent: "center", width: 16, height: 16, flexShrink: 0 },
 	more: {
@@ -171,6 +174,8 @@ export const RecordBoard = /* @__PURE__ */ Html.component({
 											),
 										h.span.attrs(sx(styles.title)).children(card.title),
 										card.note !== undefined && h.span.attrs(sx(styles.note)).children(card.note),
+										card.day !== undefined &&
+											h.span.attrs(sx(styles.note, card.day.tone === "danger" && styles.danger)).children(card.day.label),
 									),
 							),
 							column.cards.length === 0 &&

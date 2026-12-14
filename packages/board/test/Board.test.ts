@@ -477,6 +477,38 @@ describe("history and undo", () => {
 		assert.isFalse(issues.get("a")?.archived)
 		refused("NotFound", () => undo(99, ada(), "k4"))
 	})
+
+	it("sets an issue's due day, clears it, and undoes each like any other field", () => {
+		const { issues, undo, history } = board()
+		assert.isNull(issues.file({ id: "a", title: "First" }, ada(), "k1").due)
+		assert.strictEqual(issues.edit("a", "due", null, 20_261_231, ada(), "k2").due, 20_261_231)
+		refused("BadInput", () => issues.edit("a", "due", 20_261_231, 31, ada(), "k3"))
+		refused("Changed", () => issues.edit("a", "due", null, 20_270_101, ada(), "k4"))
+		assert.isNull(issues.edit("a", "due", 20_261_231, null, claude, "k5").due)
+		assert.deepStrictEqual(
+			history("issue", "a")
+				.slice(1)
+				.map((line) => [line.field, line.was, line.now, line.by]),
+			[
+				["due", null, 20_261_231, ADA],
+				["due", 20_261_231, null, "agent_claude"],
+			],
+		)
+		undo(3, ada(), "k6")
+		assert.strictEqual(issues.get("a")?.due, 20_261_231)
+		issues.edit("a", "due", 20_261_231, 20_270_101, ada(), "k7")
+		refused("Changed", () => undo(2, ada(), "k8"))
+		assert.strictEqual(issues.get("a")?.due, 20_270_101)
+	})
+
+	it("files an issue with a due day, and lists it with that day", () => {
+		const { issues } = board()
+		assert.strictEqual(
+			issues.file({ id: "a", title: "First", due: 20_270_115 }, ada(), "k1").due,
+			20_270_115,
+		)
+		assert.strictEqual(issues.list({}, { take: 5 }).entries[0]?.due, 20_270_115)
+	})
 })
 
 /** A board with Claude connected for Ada, and one issue. */

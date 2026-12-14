@@ -93,6 +93,7 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 			const name = board.labels.get(id)?.name
 			return name === undefined ? [] : [name]
 		}),
+		due: dayText(issue.due),
 		archived: issue.archived,
 		updatedAt: new Date(issue.updatedAt).toISOString(),
 		url: call.link(`/issue/${keyOf(issue.number)}`),
@@ -263,7 +264,10 @@ export const makeDoorRead = (board: Board, finders: DoorFinders) => {
 				}
 				return projectNames.get(value) ?? value
 			}
-			if ((field === "start" || field === "target") && typeof value === "number") {
+			if (
+				(field === "start" || field === "target" || field === "due") &&
+				typeof value === "number"
+			) {
 				return dayText(value)
 			}
 			if ((field === "original" || field === "parent") && typeof value === "string") {

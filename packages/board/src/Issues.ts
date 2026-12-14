@@ -6,7 +6,7 @@ import { personOnly } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
-import { Description, Email, FIRST_PREFIX, Id, Priority, Title } from "./Values.ts"
+import { Day, Description, Email, FIRST_PREFIX, Id, Priority, Title } from "./Values.ts"
 import type { Actor, Page } from "./Values.ts"
 
 export const Status = Schema.Literals([
@@ -46,6 +46,8 @@ export const IssueFields = {
 	parent: Schema.NullOr(Id),
 	/** The bot doing the work for the assignee, or null. Only a connected bot can be named. */
 	delegate: Schema.NullOr(BotId),
+	/** The day it is due, or null. */
+	due: Schema.NullOr(Day),
 }
 
 export const IssueField = Schema.Literals([
@@ -58,6 +60,7 @@ export const IssueField = Schema.Literals([
 	"original",
 	"parent",
 	"delegate",
+	"due",
 	"labels",
 	"archived",
 ])
@@ -66,6 +69,8 @@ export const Issue = Schema.Struct({
 	id: Id,
 	number: Schema.Int,
 	...IssueFields,
+	/** The day it is due; none on a page that meets a board from before due days. */
+	due: Schema.NullOr(Day).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** The ids of the labels it carries, sorted; none on a page that meets a board from before them. */
 	labels: Schema.Array(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
 	archived: Schema.Boolean,
@@ -127,6 +132,8 @@ export const NewIssue = Schema.Struct({
 	parent: Schema.optional(Schema.NullOr(Id)),
 	/** The labels it carries from the start, by id: written with it, in the one change that files it. */
 	labels: Schema.optional(Schema.Array(Id).check(Schema.isMaxLength(LABELS_ON_AN_ISSUE))),
+	/** The day it is due, if any. */
+	due: Schema.optional(Schema.NullOr(Day)),
 })
 export type NewIssue = typeof NewIssue.Type
 
@@ -239,7 +246,7 @@ const cursorAt = (
 	return old
 }
 const LISTED =
-	"issues.id, number, issues.title, issues.status, issues.priority, assignee, project, original, parent, delegate, issues.labels, issues.archived, issues.created_at AS createdAt, issues.updated_at AS updatedAt"
+	"issues.id, number, issues.title, issues.status, issues.priority, assignee, project, original, parent, delegate, issues.due, issues.labels, issues.archived, issues.created_at AS createdAt, issues.updated_at AS updatedAt"
 
 /** A key typed as text: "KIR-12", "kir12", "-12" or "12". Any prefix reads, so old links work. */
 /** The issue number a search names outright: "KIR-12" or "12". */
@@ -626,7 +633,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, number, title, description, status, priority, assignee, project, original, parent, delegate, labels, archived, created_at AS createdAt, updated_at AS updatedAt FROM issues WHERE id = ?",
+			"SELECT id, number, title, description, status, priority, assignee, project, original, parent, delegate, due, labels, archived, created_at AS createdAt, updated_at AS updatedAt FROM issues WHERE id = ?",
 			id,
 		)
 		return row === undefined ? undefined : { ...row, archived: row.archived === 1 }
@@ -650,6 +657,8 @@ export const makeIssues = (sql: Sql, records: Records) => {
 			parent: issue.parent ?? null,
 			// only when it has some, so an issue filed without labels is written as before
 			...((issue.labels ?? []).length === 0 ? {} : { labels: labelIdsText(issue.labels ?? []) }),
+			// likewise only when it has one
+			...(issue.due === undefined || issue.due === null ? {} : { due: issue.due }),
 		}
 		if (!Schema.is(NewIssue)(issue)) {
 			throw refusal("BadInput")
@@ -678,8 +687,8 @@ export const makeIssues = (sql: Sql, records: Records) => {
 			throw refusal("IdTaken")
 		}
 		sql.run(
-			`INSERT INTO issues (id, counter, number, title, description, status, priority, assignee, project, parent, labels, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO issues (id, counter, number, title, description, status, priority, assignee, project, parent, labels, due, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			fields.id,
 			ISSUE_COUNTER,
 			number,
@@ -691,6 +700,7 @@ export const makeIssues = (sql: Sql, records: Records) => {
 			fields.project,
 			fields.parent,
 			fields.labels ?? "[]",
+			fields.due ?? null,
 			at,
 			at,
 		)
