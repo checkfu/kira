@@ -444,16 +444,22 @@ const readsOf = (
 		),
 		RowList: held.tables.map((table) => ({
 			of: `data_tables ${table}: every row, archived too`,
-			call: toTheEnd(
-				(after) =>
-					Effect.map(
-						api.RowList(
-							{ table, take: 200, archived: true, ...(after === undefined ? {} : { after }) },
-							who,
-						),
-						(page) => ({ entries: page.rows, next: page.next }),
+			// the read answers one side at a time: the rows not archived, or those archived
+			call: Effect.map(
+				Effect.forEach([false, true], (archived) =>
+					toTheEnd(
+						(after) =>
+							Effect.map(
+								api.RowList(
+									{ table, take: 200, archived, ...(after === undefined ? {} : { after }) },
+									who,
+								),
+								(page) => ({ entries: page.rows, next: page.next }),
+							),
+						(row) => row.id,
 					),
-				(row) => row.id,
+				),
+				(sides) => sides.flat(),
 			),
 			holds: {
 				table: "data_rows",
