@@ -2870,6 +2870,39 @@ describe("the door", () => {
 		)
 	})
 
+	// An untrusted agent filed with status todo, was answered "Filed KIR-1", and took its status as
+	// set: the issue was in triage. Its done line says so, and why.
+	it("tells an untrusted agent that its new issue waits in triage, whatever status it asked for", () => {
+		const { act, board, call } = door()
+		const untrusted: DoorCall = { ...call, actor: board.bots.admit(ADA, CLAUDE, "mcp", 5) }
+		const filed = act(
+			{ command: "IssueFile", input: { title: "Flaky login", status: "todo" }, key: "f1" },
+			untrusted,
+		)
+		assert.strictEqual(filed.issue?.status, "triage")
+		assert.strictEqual(
+			filed.done,
+			"Filed KIR-1 in triage, not todo: your person doesn't trust this agent, so its new issues wait in triage for a person to sort.",
+		)
+		// with no status asked, it still says where the issue is
+		const plain = act({ command: "IssueFile", input: { title: "Slow page" }, key: "f2" }, untrusted)
+		assert.strictEqual(
+			plain.done,
+			"Filed KIR-2 in triage: your person doesn't trust this agent, so its new issues wait in triage for a person to sort.",
+		)
+		// asking for triage, or a trusted agent's todo, is taken as asked: nothing more to say
+		const asked = act(
+			{ command: "IssueFile", input: { title: "Typo", status: "triage" }, key: "f3" },
+			untrusted,
+		)
+		assert.strictEqual(asked.done, "Filed KIR-3")
+		const trusted = act(
+			{ command: "IssueFile", input: { title: "Docs", status: "todo" }, key: "f4" },
+			call,
+		)
+		assert.deepStrictEqual([trusted.done, trusted.issue?.status], ["Filed KIR-4", "todo"])
+	})
+
 	it("marks what an untrusted agent writes as from outside, until a person takes it over", () => {
 		const { act, get, board, call } = door()
 		const untrusted: DoorCall = { ...call, actor: board.bots.admit(ADA, CLAUDE, "mcp", 5) }

@@ -294,7 +294,16 @@ export const makeDoorRun = (board: Board, finders: DoorFinders) => {
 					call.actor,
 					key,
 				)
-				return issue(filed.number, "Filed")
+				// the board files an untrusted agent's issue in triage whatever status it asked for
+				// (Issues.file): say so, or the agent takes the status it sent as set
+				if (call.actor.untrusted !== true || given.status === "triage") {
+					return issue(filed.number, "Filed")
+				}
+				const asked = given.status === undefined ? "" : `, not ${given.status}`
+				return {
+					done: `Filed ${keyOf(filed.number)} in triage${asked}: your person doesn't trust this agent, so its new issues wait in triage for a person to sort.`,
+					issue: filed.number,
+				}
 			}
 			case "IssueRename": {
 				const given = decode(Acts.IssueRename.input, input)
