@@ -734,6 +734,7 @@ const issueView = (
 	RecordLayout(h, {
 		id: issue.id,
 		kind: "issue",
+		readOnly: issue.archived,
 		head: [
 			IssueRemoval(h, {
 				key: `removal:${issue.id}`,
@@ -762,6 +763,7 @@ const issueView = (
 						...TRIAGE_MOVES.map(({ key, move, label }) =>
 							Button(h, { size: "sm", emphasis: "outline", style: styles.triageMove })
 								.key(move)
+								.attrs({ disabled: issue.archived ? "" : undefined })
 								.on("click", IssuePageMessage.Triaged({ move }))
 								.children(
 									label,
@@ -770,7 +772,13 @@ const issueView = (
 						),
 					),
 			h.textarea
-				.attrs({ "aria-label": "Title", rows: "1", ...sx(record.field, record.title) })
+				.attrs({
+					"aria-label": "Title",
+					rows: "1",
+					// an archived issue is read, not written: Restore first
+					readonly: issue.archived ? "" : undefined,
+					...sx(record.field, record.title),
+				})
 				.value(model.typing[issue.id]?.title?.words ?? issue.title)
 				.on("input", ({ value }) => IssuePageMessage.TypedTitle({ id: issue.id, title: value }))
 				.on("change", ({ value }) => IssuePageMessage.ChangedTitle({ id: issue.id, title: value }))
@@ -804,7 +812,7 @@ const issueView = (
 				}),
 				AttachmentsOn(h, {
 					key: `attachments:${issue.id}`,
-					props: { homeType: "issue", home: issue.id, quiet: true },
+					props: { homeType: "issue", home: issue.id, readOnly: issue.archived, quiet: true },
 				}),
 				DocsOn(h, {
 					key: `docs:${issue.id}`,

@@ -1576,7 +1576,7 @@ export const DocBody = Html.component({
 				// the side goes under the text when the page is too narrow for both
 				contained: true,
 			},
-			RecordLayout(h, { id: props.id, kind: "doc", main: body, side }),
+			RecordLayout(h, { id: props.id, kind: "doc", main: body, side, readOnly: props.archived }),
 		)
 	},
 })
