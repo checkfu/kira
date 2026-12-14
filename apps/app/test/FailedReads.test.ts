@@ -4,13 +4,16 @@ import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
-import { HtmlPlay } from "effect/ui/html/testing"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ChatPage } from "../src/ChatPage.ts"
+import { ChatSidebar } from "../src/ChatSidebar.ts"
 import { DocsPage } from "../src/DocsPage.ts"
-import { Channels, Docs, RowsOf, Thread, ThreadsMine } from "../src/Kira.ts"
+import { DocsSidebar } from "../src/DocsSidebar.ts"
+import { Channels, Docs, People, RowsOf, Thread, ThreadsMine } from "../src/Kira.ts"
 import { NowProvider } from "../src/Now.ts"
+import { Members } from "../src/settings/Members.ts"
 import { TablePage } from "../src/TablePage.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
 import { ThreadsPage } from "../src/ThreadsPage.ts"
@@ -139,6 +142,70 @@ const TheTable = Html.component({
 		}),
 })
 
+const TheDocsSidebar = Html.component({
+	name: "TheDocsSidebar",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => DocsSidebar(h, { key: "sidebar", props: { kind: "doc", current: null } }),
+						}),
+				}),
+		}),
+})
+
+const TheMembers = Html.component({
+	name: "TheMembers",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, { props: {}, view: () => Members(h, { key: "members", props: {} }) }),
+				}),
+		}),
+})
+
+const TheChatSidebar = Html.component({
+	name: "TheChatSidebar",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								ChatSidebar(h, { key: "sidebar", props: { current: null, onThreads: false } }),
+						}),
+				}),
+		}),
+})
+
 const seeded = () =>
 	world((board) => {
 		board.channels.create({ id: "c1", title: "general" }, person(BEA, 2), "k1")
@@ -212,6 +279,50 @@ describe("a read that failed", () => {
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.merge(withOutside(layer), RowsOf.toLayer(Effect.succeed(down)))),
+			Effect.runPromise,
+		)
+	})
+
+	it("says it couldn't load the docs in the docssidebar, and not that there are none", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDocsSidebar, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Couldn't load the docs")).toExist()
+			yield* page.expect(Locator.text("No docs yet.")).toHaveCount(0)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), Docs.toLayer(Effect.succeed(down)))),
+			Effect.runPromise,
+		)
+	})
+
+	it("says it couldn't load the people in the members, and not that there are none", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheMembers, {})
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Couldn't load the people")).toExist()
+			yield* page.expect(Locator.text("No one has joined yet.")).toHaveCount(0)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), People.toLayer(Effect.succeed(down)))),
+			Effect.runPromise,
+		)
+	})
+
+	it("says it couldn't load the people in the chatsidebar, and not that there are none", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChatSidebar, {})
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "New message" }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Couldn't load the people")).toExist()
+			yield* page.expect(Locator.text("Nobody by that name")).toHaveCount(0)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), People.toLayer(Effect.succeed(down)))),
 			Effect.runPromise,
 		)
 	})
