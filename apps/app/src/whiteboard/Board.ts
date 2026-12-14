@@ -173,19 +173,24 @@ const styles = stylex.create({
 		// this style is laid over the panel's own, so the wide width is said twice: keep it the same
 		// as `panel` in ui/uicontext/components/whiteboard/StylePanel.ts (a row of seven swatches)
 		width: { default: 228, [NARROW]: "auto" },
-		maxHeight: { default: "calc(100% - 140px)", [NARROW]: "50%" },
+		// on a wide screen it stops clear of the steps under it, by the gap it keeps from the tools
+		maxHeight: { default: "calc(100% - 148px)", [NARROW]: "50%" },
 		overflow: "auto",
 		zIndex: { default: "auto", [NARROW]: 1 },
-		paddingBlockEnd: { default: space.md, [NARROW]: 28 },
-	}, // a phone's look scrolls: a fade stays at its foot over the rows still under it, and the last
-	// row scrolls clear of the fade
+		paddingBlockEnd: 0,
+	},
+	// a long look scrolls, on any screen. Its foot is a fade that stays at the bottom of what shows:
+	// over the rows still under it, so a row cut there reads as more to come and not as hidden;
+	// and under the last row once the look is at its end, or does not scroll, where it is only room
 	lookFoot: {
 		"::after": {
 			content: '""',
+			flexShrink: 0,
 			position: "sticky",
-			insetBlockEnd: -28,
-			height: 28,
-			marginBlockStart: -40,
+			insetBlockEnd: 0,
+			height: 24,
+			// the rows' own gap above it is taken back: the foot is the room after the last row
+			marginBlockStart: `calc(${space.lg} * -1)`,
 			marginInline: `calc(${space.md} * -1)`,
 			backgroundImage: `linear-gradient(to bottom, transparent, ${color.overlay})`,
 			pointerEvents: "none",
@@ -673,7 +678,7 @@ export const Board = Html.component({
 						onChange: (pick, group) =>
 							BoardMessage.PickedStyle({ pick, ...(group === undefined ? {} : { group }) }),
 						onArrange: (action) => BoardMessage.PickedArrange({ action }),
-						style: [styles.look, phone && styles.lookFoot],
+						style: [styles.look, styles.lookFoot],
 					}),
 				!locked &&
 					h.div
