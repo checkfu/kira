@@ -183,6 +183,28 @@ describe("search", () => {
 		assert.deepStrictEqual([issue?.status, issue?.priority], ["in_progress", "high"])
 	})
 
+	// Never a bare field: with nothing typed it says what it finds, in the words the board searches
+	it("opened with nothing typed, says what it can find; typing replaces that with what it found", async () => {
+		const { layer } = world((made) => {
+			made.issues.file({ id: "i1", title: "Login fails" }, person(BEA, 2), "k1")
+		})
+		const hint = Locator.text(
+			"Type words from a title, a doc or a message, or an issue's key like KIR-12.",
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			yield* page.press("k", { meta: true })
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			yield* page.expect(hint).toExist()
+			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "login")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			yield* page.expect(hint).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("link", { name: /Login fails/ })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	it("elsewhere, offers no commands", async () => {
 		const { layer } = world((made) => {
 			made.issues.file({ id: "i1", title: "Login fails" }, person(BEA, 2), "k1")
