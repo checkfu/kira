@@ -137,8 +137,12 @@ const mirrorText = {
 	overflowWrap: "break-word",
 } as const
 
+/** A field's resting line, as every field has it (FormControls' fieldLine): quiet until hovered. */
+const restingLine = `color-mix(in srgb, ${color.controlLine} 35%, ${color.line})`
+
 const styles = stylex.create({
-	// one white surface with a hairline and a soft drop; focus darkens the hairline and adds a halo
+	// one surface with a field's resting line; hover brings the control line, focus darkens it and
+	// adds a halo
 	composer: {
 		position: "relative",
 		containerName: "composer",
@@ -150,10 +154,14 @@ const styles = stylex.create({
 		borderRadius: corner.modal,
 		borderWidth: 1,
 		borderStyle: "solid",
-		borderColor: { default: color.lineStrong, ":focus-within": color.controlLine },
+		borderColor: {
+			default: restingLine,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.controlLine },
+			":focus-within": color.controlLine,
+		},
 		backgroundColor: color.panel,
 		boxShadow: {
-			default: elevation.control,
+			default: "none",
 			":focus-within": `0 0 0 3px color-mix(in srgb, ${color.fg} 6%, transparent)`,
 		},
 		transitionProperty: "border-color, box-shadow",
@@ -184,7 +192,8 @@ const styles = stylex.create({
 	textarea: {
 		...mirrorText,
 		gridRow: "1", gridColumn: "1",
-		minHeight: 44,
+		// one line at rest; the text under it (the mirror) grows the cell as lines are written
+		minHeight: `calc(1lh + 2 * ${space.xs})`,
 		maxHeight: 240,
 		margin: 0,
 		resize: "none",
@@ -361,7 +370,8 @@ const styles = stylex.create({
 		// a 20px dot looks right on the card; a finger gets 40px around it
 		"::after": { content: '""', position: "absolute", inset: -10 },
 	},
-	// a round ink button with an arrow, the shape people know from chat apps; Stop takes its place
+	// a round button with an arrow, the shape people know from chat apps; Stop takes its place.
+	// Quiet (no fill) while there is nothing to send, filled once there is
 	send: {
 		width: 32,
 		height: 32,
@@ -1049,7 +1059,7 @@ export const Composer = Html.component({
 							dir: "auto",
 							"aria-label": h.props.label,
 							placeholder: h.props.placeholder ?? (mentionables.length > 0 ? "Write a message… @ to mention" : "Write a message…"),
-							rows: "2",
+							rows: "1",
 							// a phone keyboard labels its Enter key Send when Enter sends
 							enterkeyhint: modSend ? "enter" : "send",
 							"aria-keyshortcuts": modSend ? "Meta+Enter Control+Enter" : undefined,
@@ -1164,7 +1174,15 @@ export const Composer = Html.component({
 								"aria-label": h.props.busy === true ? "Queue" : "Send",
 								title: h.props.busy === true ? "Queue" : "Send",
 								"aria-disabled": sending ? "true" : undefined,
-								...sx(...buttonStyle({ tone: "primary", style: styles.send })),
+								// the one filled thing in the composer only once there is something to send
+								"data-look": hasContent(model) ? "filled" : "quiet",
+								...sx(
+									...buttonStyle(
+										hasContent(model)
+											? { tone: "primary", style: styles.send }
+											: { emphasis: "ghost", style: styles.send },
+									),
+								),
 							})
 							.disabled(blocked || !hasContent(model))
 							.children(
