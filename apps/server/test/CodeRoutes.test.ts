@@ -9,6 +9,7 @@ import { TestClock } from "effect/testing"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Logger from "effect/Logger"
 import * as Option from "effect/Option"
+import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { DatabaseSync } from "node:sqlite"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
@@ -370,7 +371,10 @@ describe("Code's routes", () => {
 								(response) =>
 									Effect.promise(async () => {
 										const web = HttpServerResponse.toWeb(response)
-										return [web.status, (await web.json()).error]
+										const { error } = Schema.decodeUnknownSync(
+											Schema.Struct({ error: Schema.String }),
+										)(await web.json())
+										return [web.status, error]
 									}),
 							),
 					})
