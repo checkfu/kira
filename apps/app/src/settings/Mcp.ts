@@ -90,7 +90,7 @@ export const Mcp = Html.component({
 					h.a
 						.attrs({ href: AppRoute.print(AppRoute.BotsConnected()), ...sx(part.inlineLink) })
 						.on("click", McpMessage.ClickedConnected())
-						.children("Bots → Connected"),
+						.children("Bots → Connected apps"),
 					".",
 				),
 			)
