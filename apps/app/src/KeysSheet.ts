@@ -8,6 +8,8 @@ import { text } from "./text.stylex.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { INBOX_SETUP } from "./InboxPage.ts"
+import { shellShortcuts } from "./ui/uicontext/components/AppShell.ts"
+import { appShellLabels } from "./ui/uicontext/components/locale/en/appShell.ts"
 import { INBOX_KEYMAP, toolsOf } from "./ui/uicontext/components/Inbox.core.ts"
 import { collectionKeymap, gridKeymap, KeymapLegend } from "./ui/uicontext/components/RecordKeys.ts"
 import type { KeymapEntry } from "./ui/uicontext/components/RecordKeys.ts"
@@ -20,6 +22,7 @@ import {
 } from "./ui/uicontext/components/whiteboard/keys.ts"
 import { LOOK_KEYS } from "./whiteboard/Look.ts"
 import { offeredByName } from "./whiteboard/Offered.ts"
+import { KIRA_WORDS } from "./words.ts"
 
 // ? shows the keys: what works from anywhere, in an issue list, and on an issue's page; in the
 // inbox and in a table, theirs; on an open whiteboard or design, the canvas's own. Each part is read from where the keys are defined, so
@@ -32,11 +35,25 @@ const FIELD_NAMES: Readonly<Record<(typeof ISSUE_KEYS)[number]["field"], string>
 	project: "project",
 }
 
+/** The frame's words for its own keys, the app's over the kit's: what its ⌘/ list shows. */
+const SHELL_WORDS: Readonly<Record<string, string>> = { ...appShellLabels, ...KIRA_WORDS }
+
+/**
+ * The frame's own keys (⌘B, ⌘., F6), read from the frame's list of them. Its ⌘/ is left out: that
+ * opens the frame's own list, and ? stands for showing these keys here.
+ */
+const FRAME_KEYS: ReadonlyArray<KeymapEntry> = shellShortcuts.flatMap((shortcut) =>
+	shortcut.keys === "mod+/"
+		? []
+		: [{ keys: [shortcut.keys], does: SHELL_WORDS[shortcut.label] ?? shortcut.label }],
+)
+
 /** What works from any page. */
 export const ANYWHERE: ReadonlyArray<KeymapEntry> = [
 	{ keys: ["mod+k"], does: "Search, and go to what you find" },
 	{ keys: ["c"], does: "New issue; inside a project, in that project" },
 	{ keys: ["mod+z"], does: "Undo your last change" },
+	...FRAME_KEYS,
 	{ keys: ["?"], does: "Show these keys" },
 ]
 
