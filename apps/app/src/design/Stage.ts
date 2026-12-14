@@ -568,7 +568,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				offer(StageMessage.Pasted({ html, near }))
 			}
 		}
-		// A copy or a cut of the selected layer puts its HTML on the clipboard as text: what a
+		// A copy or a cut of the layers picked puts their HTML on the clipboard as text: what a
 		// paste here, or in any editor, takes. Words selected while typing are left to the browser.
 		const onCopy = (event: ClipboardEvent) => {
 			const target = event.target
@@ -590,14 +590,16 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 		// the browser's own meaning of the key (a bookmark) is not wanted on the canvas
 		const onKey = (event: KeyboardEvent) => {
 			const mod = event.metaKey || event.ctrlKey
+			const typing = isElement(event.target) && event.target.closest("[contenteditable]") !== null
 			if (mod && event.key.toLowerCase() === "d") {
 				event.preventDefault()
 				offer(StageMessage.PressedDuplicate())
 			} else if (
+				// mod+A picks the layers (PressedStageKey), not every word on the page; in words being
+				// typed it is the browser's own
+				(mod && event.code === "KeyA" && !event.shiftKey && !event.altKey && !typing) ||
 				// an arrow moves the selected layer, not the page around the canvas
-				(event.key.startsWith("Arrow") &&
-					node.hasAttribute("data-selected") &&
-					!(isElement(event.target) && event.target.closest("[contenteditable]") !== null)) ||
+				(event.key.startsWith("Arrow") && node.hasAttribute("data-selected") && !typing) ||
 				(mod && ["=", "+", "-", "0"].includes(event.key)) ||
 				(event.shiftKey && (event.code === "Digit1" || event.code === "Digit2"))
 			) {

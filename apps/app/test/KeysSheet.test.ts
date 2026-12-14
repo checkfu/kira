@@ -167,6 +167,7 @@ describe("?, on an open design", () => {
 				["Add", "Draw a path with the pen"],
 				["Add", "Select: put the pen away"],
 				["Layers", "Duplicate the selected layer"],
+				["Layers", "Select every layer beside the selected one, or every frame"],
 				["Layers", "On a layer's row in Layers: rename it"],
 				["The canvas", "Fit the selected layer"],
 				["Anywhere", "Search, and go to what you find"],

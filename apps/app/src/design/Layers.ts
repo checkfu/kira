@@ -92,6 +92,52 @@ export const layerHtml = (canvas: EngineCanvas, id: string, tokens = false): str
 	return layer === undefined ? "" : writeLayer(canvas, layer, { tokens })
 }
 
+/** A layer and the frames it is in, from its top frame down to it. */
+const lineOf = (layers: ReadonlyArray<Layer>, layer: Layer): ReadonlyArray<Layer> => {
+	const line: Array<Layer> = []
+	let at: Layer | undefined = layer
+	for (let step = 0; at !== undefined && step < layers.length; step++) {
+		line.unshift(at)
+		const parent: Layer["parent"] = at.parent
+		at = parent === null ? undefined : layers.find((each) => each.id === parent)
+	}
+	return line
+}
+
+/** Which of two lines of layers comes first in a page's HTML: by their places, top frame down. */
+const byLine = (one: ReadonlyArray<Layer>, other: ReadonlyArray<Layer>): number => {
+	for (let at = 0; at < Math.min(one.length, other.length); at++) {
+		const [mine, theirs] = [one[at], other[at]]
+		if (mine !== undefined && theirs !== undefined && mine.id !== theirs.id) {
+			return byPlace(mine, theirs)
+		}
+	}
+	return one.length - other.length
+}
+
+/**
+ * The layers picked as HTML, one after another in the order they stand on the page: what a copy
+ * of several puts on the clipboard, and a paste reads back as each of them. A layer inside
+ * another one picked goes with it, not again on its own.
+ */
+export const pickedHtml = (
+	canvas: EngineCanvas,
+	layers: ReadonlyArray<Layer>,
+	picked: ReadonlyArray<string>,
+): string =>
+	picked
+		.flatMap((id) => {
+			const layer = layers.find((each) => each.id === id)
+			return layer === undefined ? [] : [lineOf(layers, layer)]
+		})
+		.filter((line) => !line.slice(0, -1).some((each) => picked.includes(each.id)))
+		.toSorted(byLine)
+		.flatMap((line) => {
+			const html = layerHtml(canvas, line.at(-1)?.id ?? "")
+			return html === "" ? [] : [html]
+		})
+		.join("\n")
+
 /** The name of the next new token of a kind: color-1, color-2, ... */
 export const nextToken = (
 	tokens: ReadonlyArray<{ readonly name: string }>,
@@ -324,6 +370,23 @@ const besideOf = (layers: ReadonlyArray<Layer>, layer: Layer): ReadonlyArray<Lay
 	)
 	return layer.parent === null ? tops : inside(layer.parent)
 }
+
+/**
+ * What mod+A picks, as a click would: every layer beside the selected one in its frame, or every
+ * frame on the page with nothing selected; none locked or hidden, which a click does not pick.
+ */
+export const allBeside = (
+	layers: ReadonlyArray<Layer>,
+	selected: Layer | undefined,
+	page: string | undefined,
+): ReadonlyArray<string> =>
+	(selected === undefined
+		? arranged(
+				layers.filter((each) => !each.deleted),
+				page,
+			).tops
+		: besideOf(layers, selected)
+	).flatMap((each) => (each.locked || each.hidden ? [] : [each.id]))
 
 /** A group being made: a new frame where the first of its layers stood, and their places in it. */
 export interface Grouping {
