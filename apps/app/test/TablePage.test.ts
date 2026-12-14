@@ -534,6 +534,26 @@ describe("a table's page", () => {
 		assert.isFalse(board.tables.get("t1")?.archived)
 	})
 
+	it("an archived table with no rows says only that: New row is not offered there", async () => {
+		const { board, layer } = asMade()
+		board.tables.edit("t1", "archived", false, true, person(BEA, 9), "k-arch")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text(TABLE_ARCHIVED.trim())).toExist()
+			yield* page.expect(Locator.text("This table has no rows.")).toExist()
+			yield* page.expect(Locator.text("New row")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("a table with no rows, not archived, says to add one with New row", async () => {
+		const { layer } = asMade()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("Add one with New row.")).toExist()
+			yield* page.expect(Locator.text("This table has no rows.")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("says so when there is no such table", async () => {
 		const { layer } = world(() => undefined)
 		await Effect.gen(function* () {
