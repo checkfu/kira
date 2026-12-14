@@ -26,35 +26,55 @@ const CLAUDE = `agent_${"d".repeat(32)}`
 /** Noon on a day of December 2026: one day in any time zone. */
 const on = (day: number) => Date.UTC(2026, 11, day, 12)
 
-/** A page as the shell draws it: under the words, the clock and the toasts. */
-const stage = (page: "list" | "issue") =>
-	Html.component({
-		name: "Stage",
-		model: Schema.Struct({}),
-		message: StageMessage,
-	}).make({
-		init: () => ({}),
-		update: ($) => $.model,
-		view: (h) =>
-			LocaleProvider(h, {
-				props: { locale: "en", labels: KIRA_WORDS },
-				view: () =>
-					NowProvider(h, {
-						key: "now",
-						view: () =>
-							ToastProvider(h, {
-								props: {},
-								view: () =>
-									page === "list"
-										? IssuesPage(h, {
-												key: "page",
-												props: { project: null, list: "all", layout: "list" },
-											})
-										: IssuePage(h, { key: "page", props: { number: 1 } }),
-							}),
-					}),
-			}),
-	})
+/** The issue list as the shell draws it: under the words, the clock and the toasts. */
+const TheList = Html.component({
+	name: "TheList",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () =>
+								IssuesPage(h, {
+									key: "page",
+									props: { project: null, list: "all", layout: "list" },
+								}),
+						}),
+				}),
+		}),
+})
+
+/** An issue's page as the shell draws it. */
+const TheIssue = Html.component({
+	name: "TheIssue",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => IssuePage(h, { key: "page", props: { number: 1 } }),
+						}),
+				}),
+		}),
+})
 
 /** A bot offered in an open picker: one is picked at a time */
 const choice = (name: string) => HtmlLocator.role("menuitem", { name })
@@ -69,7 +89,7 @@ describe("bots that share a name", () => {
 			board.bots.connect(CLAUDE, "Claude", person(BEA, 6))
 		})
 		await Effect.gen(function* () {
-			const page = yield* HtmlPlay.make(stage("list"), {})
+			const page = yield* HtmlPlay.make(TheList, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Filter" }))
 			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: "Handed to a bot" }))
 			// the one disconnected says so; the one connected now is the Rex
@@ -91,7 +111,7 @@ describe("bots that share a name", () => {
 		await Effect.gen(function* () {
 			const router = yield* Router.Router
 			yield* router.push(AppRoute.Issue({ params: { key: "KIR-1", slug: "login-breaks" } }))
-			const page = yield* HtmlPlay.make(stage("issue"), {})
+			const page = yield* HtmlPlay.make(TheIssue, {})
 			// a bot waits behind Add until one is set
 			const add = HtmlLocator.role("button", { name: "Add a property" })
 			yield* page.expect(add).toExist()
