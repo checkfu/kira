@@ -271,7 +271,8 @@ export const widthFitted = (
 	all: { readonly x: number; readonly y: number; readonly width: number },
 	width: number,
 ): Camera => {
-	if (all.x >= 0 && all.x + all.width <= width) {
+	// it fits when it is clear of both edges by the margin: a frame that runs to the edge comes in
+	if (all.x >= FIT_MARGIN && all.x + all.width <= width - FIT_MARGIN) {
 		return camera
 	}
 	const left = all.x / camera.zoom + camera.x

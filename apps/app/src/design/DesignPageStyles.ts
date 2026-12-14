@@ -88,4 +88,6 @@ export const styles = stylex.create({
 		color: color.muted,
 	},
 	zoomLabel: { minWidth: 48, textAlign: "center", fontVariantNumeric: "tabular-nums" },
+	// a phone pinches to zoom: the bar keeps the level, which resets the view, and Fit
+	zoomStep: { display: { default: null, [NARROW]: "none" } },
 })
