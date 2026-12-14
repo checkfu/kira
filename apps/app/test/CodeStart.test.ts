@@ -60,6 +60,25 @@ describe("starting a session", () => {
 		})
 	})
 
+	it("says before anything is typed that a session on the host spends the workspace's model keys, and a machine's does not", () => {
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [])
+				.loaded("projects", [])
+				.loaded("models", ["sonnet"])
+				.expect(HtmlLocator.role("note"))
+				.toHaveText(/Its model use is paid with this workspace's model keys\./u)
+		})
+		scene((s) => {
+			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+				.loaded("projects", [])
+				.loaded("models", [])
+				.expect(Locator.text("model keys", { exact: false }))
+				.toBeAbsent()
+		})
+	})
+
 	it("on the host, asks before commands and file changes only when that is chosen", () => {
 		const asks = HtmlLocator.role("switch", { name: ASKS_LABEL })
 		scene((s) => {
