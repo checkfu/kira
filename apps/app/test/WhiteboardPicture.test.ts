@@ -6,8 +6,19 @@ import {
 	kept,
 	Picture,
 	refused,
+	unplaced,
 	waitsOn,
 } from "../src/whiteboard/Picture.ts"
+import {
+	canUndo,
+	commit,
+	emptyHistory,
+	redo,
+	undo,
+} from "../src/ui/uicontext/components/canvas/History.ts"
+import type { Edit } from "../src/ui/uicontext/components/canvas/History.ts"
+import { create } from "../src/ui/uicontext/components/canvas/Scene.ts"
+import type { Shape } from "../src/ui/uicontext/components/canvas/Scene.ts"
 
 // The picture the image tool is about to place: each move from each state.
 
@@ -46,5 +57,56 @@ describe("the picture a whiteboard's image tool places", () => {
 		assert.strictEqual(forCanvas(Picture.None()), null)
 		assert.deepStrictEqual(forCanvas(keeping), { src: "blob:a", w: 320, h: 240, uploading: true })
 		assert.deepStrictEqual(forCanvas(stored), { src: "/api/files/f1", w: 320, h: 240 })
+	})
+})
+
+// A picture placed while it was still being kept, and then refused: it never reached the board,
+// so no step back or on may draw it again. It could not be saved from there, and nobody else
+// would ever see it.
+const box = (id: string): Shape => ({
+	id,
+	kind: "rect",
+	name: id,
+	parent: null,
+	x: 0,
+	y: 0,
+	w: 120,
+	h: 80,
+})
+const ids = (state: Edit) => state.shapes.map((shape) => shape.id)
+
+describe("a picture that could not be kept, in the steps of undo", () => {
+	const lost: Shape = { ...box("pic"), kind: "image", src: "blob:a", uploading: true }
+	const start: Edit = { shapes: [], selection: [], history: emptyHistory }
+
+	it("is not brought back by undoing what was drawn after it", () => {
+		const placed = commit(start, [create([lost])])
+		const drawn = commit(placed, [create([box("b")])])
+		const after = unplaced(drawn, "blob:a")
+		assert.deepStrictEqual(ids(after), ["b"])
+		const back = undo(after)
+		assert.deepStrictEqual(ids(back), [])
+		// and nothing further back: the step that only placed it is gone with it
+		assert.strictEqual(canUndo(back.history), false)
+		assert.deepStrictEqual(ids(redo(back)), ["b"])
+	})
+
+	it("leaves no step that changes nothing when it was the last thing done", () => {
+		const placed = commit(commit(start, [create([box("a")])]), [create([lost])])
+		const after = unplaced({ ...placed, selection: ["pic"] }, "blob:a")
+		assert.deepStrictEqual(ids(after), ["a"])
+		assert.deepStrictEqual(after.selection, [])
+		// one step back takes the box, as it would had the picture never been placed
+		assert.deepStrictEqual(ids(undo(after)), [])
+	})
+
+	it("is gone from the steps ahead too, and other pictures stay", () => {
+		const other: Shape = { ...lost, id: "other", src: "blob:b" }
+		const placed = commit(commit(start, [create([other])]), [create([lost])])
+		const back = undo(placed)
+		const after = unplaced(back, "blob:a")
+		assert.deepStrictEqual(ids(after), ["other"])
+		assert.strictEqual(after.history.future.length, 0)
+		assert.deepStrictEqual(ids(undo(after)), [])
 	})
 })

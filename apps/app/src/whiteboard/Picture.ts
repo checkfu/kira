@@ -1,5 +1,7 @@
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
+import type { SceneHistory } from "../ui/uicontext/components/canvas/History.ts"
+import type { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 
 // The picture the image tool is about to place: none, one chosen and still being kept with the
 // whiteboard (drawn from where the browser holds it), or one kept (drawn from its address).
@@ -54,3 +56,57 @@ export const forCanvas = (picture: Picture) =>
 		Keeping: ({ src, w, h }) => ({ src, w, h, uploading: true }),
 		Kept: ({ src, w, h }) => ({ src, w, h }),
 	})
+
+/** A scene with its undo steps, as the canvas keeps them. */
+interface Steps {
+	readonly shapes: ReadonlyArray<Shape>
+	readonly selection: ReadonlyArray<string>
+	readonly history: SceneHistory
+}
+
+type Step = SceneHistory["past"][number]
+
+/** Whether two scenes draw the same shapes: steps share every shape they did not change. */
+const sameScene = (one: ReadonlyArray<Shape>, other: ReadonlyArray<Shape>) =>
+	one.length === other.length && one.every((shape, index) => shape === other[index])
+
+/**
+ * The scene and its undo steps without the picture held at `preview`, which could not be kept.
+ * It never reached the board, so it goes from every step back and on as well as from the scene:
+ * a step that drew it again would show a picture that can't be saved and nobody else sees. A
+ * step left the same as the scene after it (the one that only placed the picture) goes too, so
+ * no press of undo changes nothing.
+ */
+export const unplaced = <S extends Steps>(state: S, preview: string): S => {
+	const without = (step: Step): Step => {
+		const shapes = step.shapes.filter(
+			(shape) => !(shape.uploading === true && shape.src === preview),
+		)
+		return shapes.length === step.shapes.length
+			? step
+			: {
+					shapes,
+					selection: step.selection.filter((id) => shapes.some((shape) => shape.id === id)),
+				}
+	}
+	const now = without({ shapes: state.shapes, selection: state.selection })
+	// back, oldest first: each step is kept if the scene after it differs
+	const past = state.history.past
+		.map(without)
+		.filter((step, index, steps) => !sameScene(step.shapes, (steps[index + 1] ?? now).shapes))
+	// on, nearest first: each step is kept if the scene before it differs
+	const future = state.history.future
+		.map(without)
+		.filter((step, index, steps) => !sameScene(step.shapes, (steps[index - 1] ?? now).shapes))
+	return {
+		...state,
+		shapes: now.shapes,
+		selection: now.selection,
+		history: {
+			past,
+			future,
+			// a burst whose step went with the picture is over: the next edit is a step of its own
+			group: past.length === state.history.past.length ? state.history.group : null,
+		},
+	}
+}
