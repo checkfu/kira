@@ -2938,12 +2938,16 @@ export const makeAutomations = (
 				told(id, "automation_off", `It turned itself off. ${why}`, `off:${id}:${at}`, at)
 			}),
 
-		/** Checkfu took the run: it is the one in flight now. */
-		started: (run: string, checkfuRun: string, at: number) =>
+		/**
+		 * Checkfu took the run: it is the one in flight now. False when the run is no longer
+		 * waiting to start (a person stopped it while it was being started): the host's run is
+		 * then the caller's to stop.
+		 */
+		started: (run: string, checkfuRun: string, at: number): boolean =>
 			sql.atomically(() => {
 				const known = runOf(run)
 				if (known === undefined || lifeOf(run)?._tag !== "Queued") {
-					return
+					return false
 				}
 				sql.run("UPDATE automation_runs SET started_at = ? WHERE id = ?", at, run)
 				sql.run(
@@ -2954,6 +2958,7 @@ export const makeAutomations = (
 				const actor = automationsActor(at)
 				records.set("automation_run", run, "checkfu_run", checkfuRun, actor, `start:${run}:checkfu`)
 				records.set("automation_run", run, "state", "running", actor, `start:${run}`)
+				return true
 			}),
 
 		/**
