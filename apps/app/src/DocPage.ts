@@ -30,6 +30,10 @@ import { sx } from "./ui/uicontext/components/Sx.ts"
 
 import { DocBody } from "./doc/Body.ts"
 
+/** The tab's title: the doc's, "Untitled" while it has none, "Doc" until it is read. */
+export const docTabTitle = (doc: Pick<Doc, "title"> | undefined): string =>
+	doc === undefined ? "Doc" : doc.title.trim() || "Untitled"
+
 const docOf = (detail: AsyncResult.AsyncResult<{ readonly doc: Doc }, unknown>): Doc | undefined =>
 	Option.getOrUndefined(Option.map(AsyncResult.value(detail), (got) => got.doc))
 
@@ -80,7 +84,7 @@ export const DocPage = Html.component({
 				),
 			Reread: () => $.model,
 		}),
-	head: ({ queries }) => [Head.title(docOf(queries.detail)?.title ?? "Doc")],
+	head: ({ queries }) => [Head.title(docTabTitle(docOf(queries.detail)))],
 	view: (h) => {
 		const props = h.props
 		const doc = docOf(h.queries.detail)
