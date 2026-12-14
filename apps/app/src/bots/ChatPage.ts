@@ -577,6 +577,8 @@ export const BotChatPage = Html.component({
 							hints: false,
 							// pictures picked, pasted or dropped anywhere on the page go with the next message
 							attachments: true,
+							// a mic, where the browser can hear: what is said is written into the box
+							dictation: true,
 							// what was written stays until the send is answered: a send that failed can be sent again
 							outcome: sendOutcome(model.send),
 						},

@@ -445,6 +445,8 @@ export const BotHome = Html.component({
 							hints: false,
 							// files picked, pasted or dropped go ahead of the chat, for the bot to read
 							attachments: true,
+							// a mic, where the browser can hear: what is said is written into the box
+							dictation: true,
 							// what was written stays until the chat has started: a start that failed can be sent again
 							outcome: sendOutcome(model.first),
 						},
