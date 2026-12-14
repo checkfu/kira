@@ -1,4 +1,5 @@
 export const tableLabels = {
+	"table.addRows": "Add rows",
 	"table.changedByChanged": "Changed by {changed}",
 	"table.calculate": "Calculate",
 	"table.calculateLabel": "Calculate {label}",

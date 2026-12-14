@@ -150,7 +150,10 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	selectable: Schema.optional(Schema.Boolean),
 	/** actions offered on each record, such as archive or delete */
 	actions: Schema.optional(Schema.Array(ItemAction)),
-	/** an "add row" button with this label, emitting `RequestedCreate`; absent hides it (a synced table) */
+	/**
+	 * an "add row" button with this label, emitting `RequestedCreate`; absent hides it (a synced
+	 * table). The caller's `slots.actions` sit beside it, in one group under the rows
+	 */
 	create: Schema.optional(Schema.String),
 	/** a record the app just added: its first cell takes focus as its row appears, ready to edit */
 	focusRecord: Schema.optional(Schema.String),
@@ -1524,22 +1527,16 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus": "2px solid transparent" },
 		boxSizing: "border-box",
 	},
+	// the row of quiet buttons under the rows, held at the grid's start as it scrolls sideways
 	addRow: {
 		position: "sticky",
 		insetInlineStart: 0,
 		display: "flex",
 		alignItems: "center",
-		gap: space.sm,
+		gap: space.xs,
 		width: "max-content",
-		height: { default: `calc(${density.row} - 4px)`, "@media (pointer: coarse)": density.row },
-		paddingInline: space.lg,
-		borderWidth: 0,
-		backgroundColor: "transparent",
-		color: { default: color.muted, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg } },
-		fontFamily: "inherit",
-		fontSize: font.sm,
-		cursor: "pointer",
-		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
+		paddingBlock: space.xs,
+		paddingInline: space.sm,
 	},
 	footer: {
 		display: "flex",
@@ -1655,7 +1652,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 	message: DataGridMessage,
 	events: DataGridEvents,
 	reads: { locale: localeSource, toast: { provider: ToastProvider, optional: true }, direction },
-	slots: ["empty"],
+	slots: ["empty", "actions"],
 	restore: (model) => ({
 		...model,
 		nonce: makeRequestNonce(),
@@ -3368,13 +3365,20 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 													: { title: props.empty.title, hint: props.empty.hint, density: "compact" },
 											)),
 										),
+									// under the rows: the add-row button, a quiet button as elsewhere, and beside it the
+									// caller's own `slots.actions` (such as a paste), all in one group
 									props.create !== undefined &&
 										props.readOnly === undefined &&
-										h.button
-											.attrs({ type: "button", ...sx(styles.addRow) })
-											.on("click", DataGridMessage.ClickedCreate({}))
-											// the plus is its own flex item (so the gap shows) and decoration: the name is the label
-											.children(h.span.attrs({ "aria-hidden": "true" }).children("+"), h.span.children(props.create)),
+										h.div
+											.attrs({ role: "group", "aria-label": t(h, "table.addRows"), ...sx(styles.addRow) })
+											.children(
+												h.button
+													.attrs({ type: "button", ...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })) })
+													.on("click", DataGridMessage.ClickedCreate({}))
+													// the plus is its own flex item (so the gap shows) and decoration: the name is the label
+													.children(h.span.attrs({ "aria-hidden": "true" }).children("+"), h.span.children(props.create)),
+												h.slots.actions,
+											),
 									menu
 										.positioner(h.div)
 										.attrs(sx(styles.positioner))
