@@ -28,4 +28,14 @@ export const listToolbar = stylex.create({
 		minWidth: 0,
 		marginInlineStart: "auto",
 	},
+	// A narrow frame: one row, the tabs then Filter and Display as icons. It does not wrap: the
+	// tabs give way first, and past their least they scroll sideways in their own box, never the page
+	barNarrow: { flexWrap: "nowrap", columnGap: 4, paddingInline: 8 },
+	startNarrow: {
+		flexShrink: 1,
+		overflowX: "auto",
+		overscrollBehaviorX: "contain",
+		scrollbarWidth: "none",
+	},
+	endNarrow: { flexWrap: "nowrap", flexShrink: 0, gap: 2 },
 })
