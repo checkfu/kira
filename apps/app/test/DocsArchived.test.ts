@@ -137,4 +137,28 @@ describe("archived docs in Docs' sidebar", () => {
 			yield* page.expect(tables("Vendors")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
+
+	it("moves a doc archived from its page to Archived at once, and back on Restore", async () => {
+		const { layer } = world((made) => {
+			made.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 2), "k1")
+			made.docs.create({ id: "doc_b", title: "Notes", text: "" }, person(BEA, 3), "k2")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Shelf, {})
+			yield* TestHost.settle
+			yield* page.expect(listed("Plan")).toExist()
+			yield* page.expect(shelf).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive doc" }))
+			yield* TestHost.settle
+			// the page stays on it, and the list has it under Archived
+			yield* page.expect(Locator.text("This doc is archived.")).toExist()
+			yield* page.click(toggle)
+			yield* page.expect(shelved("Plan")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
+			yield* TestHost.settle
+			yield* page.expect(shelf).toBeAbsent()
+			yield* page.expect(listed("Plan")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
 })

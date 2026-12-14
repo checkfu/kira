@@ -161,6 +161,8 @@ export const EditorArgs = /* @__PURE__ */ Schema.Struct({
 	select: Schema.NullOr(Schema.Struct({ range: Range, nonce: Schema.Number, slash: Schema.optional(Schema.Boolean), cell: Schema.optional(Schema.Struct({ row: Schema.Number, column: Schema.Number })) })),
 	/** a range kept highlighted while focus is elsewhere */
 	held: Schema.NullOr(Range),
+	/** the toolbar holds the link form: it opens under the words linked, hiding none of the lines above */
+	linking: Schema.optional(Schema.Boolean),
 	menuId: Schema.String,
 	toolbarId: Schema.String,
 	asideId: Schema.String,
@@ -2037,14 +2039,17 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			if (rect !== null) position(menu, rect, "below", false)
 		}
 		const toolbar = openPart(args.toolbarId)
-		if (toolbar !== null && selection !== null) {
-			// a caret in a link gets the link's card below it; a selection gets the toolbar above it
-			if (isCollapsed(selection)) {
-				const rect = caretRect(selection)
+		// the link form is placed by the words being linked, held while focus is in the form
+		const words = args.linking === true ? (args.held ?? selection) : selection
+		if (toolbar !== null && words !== null) {
+			// a caret in a link gets the link's card below it; a selection gets the toolbar above it, and
+			// the link form below it, where it hides none of the lines above (above, when there is no room)
+			if (isCollapsed(words)) {
+				const rect = caretRect(words)
 				if (rect !== null) position(toolbar, rect, "below", false)
 			} else {
-				const rect = domRange(selection)?.getBoundingClientRect()
-				if (rect !== undefined) position(toolbar, rect, "above", false)
+				const rect = domRange(words)?.getBoundingClientRect()
+				if (rect !== undefined) position(toolbar, rect, args.linking === true ? "below" : "above", false)
 			}
 		}
 		const aside = openPart(args.asideId)
