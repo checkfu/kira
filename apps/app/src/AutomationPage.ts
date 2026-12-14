@@ -246,6 +246,10 @@ export const triggerWords = (
 	}
 }
 
+/** Said on a version that starts by email: nothing delivers mail to an automation yet. */
+export const EMAIL_STARTS_NOTHING =
+	"Nothing delivers email to an automation yet, so this one never starts. Pick another start in a new draft."
+
 /** Cents as dollars, as a run shows what it spent. */
 export const money = (cents: number): string => `$${(cents / 100).toFixed(2)}`
 
@@ -979,6 +983,8 @@ export const AutomationPage = Html.component({
 										h.p
 											.attrs(sx(styles.note))
 											.children(`Starts: ${triggerWords(latest.definition.trigger, labelName)}.`),
+										latest.definition.trigger.kind === "email" &&
+											InlineNotice(h, { tone: "warning", text: EMAIL_STARTS_NOTHING }),
 										latest.definition.budget === 0 &&
 											InlineNotice(h, {
 												tone: "warning",
