@@ -635,11 +635,19 @@ describe("a table's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheTable, {})
 			yield* page.expect(Locator.text(TABLE_ARCHIVED.trim())).toExist()
-			yield* page.expect(HtmlLocator.role("button", { name: "More" })).toBeAbsent()
-			yield* page.click(HtmlLocator.role("button", { name: "Restore" }))
+			// the header keeps More while archived, holding Restore table
+			const more = HtmlLocator.role("button", { name: "More" })
+			yield* page.click(more)
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Restore table" })).toExist()
+			// Restore beside the banner's words brings it back
+			yield* page.click(
+				Locator.inside(HtmlLocator.role("status"), HtmlLocator.role("button", { name: "Restore" })),
+			)
 			yield* TestHost.settle
 			yield* page.expect(Locator.text(TABLE_ARCHIVED.trim())).toBeAbsent()
-			yield* page.expect(HtmlLocator.role("button", { name: "More" })).toExist()
+			// the menu, still open, offers to archive it again
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Archive table" })).toExist()
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Restore table" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.isFalse(board.tables.get("t1")?.archived)
 	})
