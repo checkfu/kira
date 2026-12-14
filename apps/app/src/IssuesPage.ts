@@ -42,6 +42,7 @@ import {
 	newIssueOf,
 	pick,
 	writing,
+	toDescription,
 } from "./NewIssue.ts"
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
 import type { PaletteState as PaletteStateType } from "./ActionsPalette.ts"
@@ -95,6 +96,7 @@ export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ComposedInGroup: { group: Schema.String },
 	UpdatedTitle: { title: Schema.String },
 	UpdatedDescription: { description: Schema.String },
+	EnteredNewTitle: {},
 	OpenedPicker: { key: PickerKey },
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
@@ -409,6 +411,7 @@ const IssuesPageShown = Html.component({
 			},
 			UpdatedTitle: ({ title }) => draft((d) => ({ ...d, title })),
 			UpdatedDescription: ({ description }) => draft((d) => ({ ...d, description })),
+			EnteredNewTitle: () => $.run(toDescription(() => IssuesPageMessage.Went())),
 			OpenedPicker: ({ key }) => draft((d) => ({ ...d, picker: openPicker(key) })),
 			ClosedPicker: () => draft((d) => ({ ...d, picker: closedPicker })),
 			TypedQuery: ({ query }) =>
@@ -582,6 +585,7 @@ const IssuesPageShown = Html.component({
 						typedTitle: (title) => IssuesPageMessage.UpdatedTitle({ title }),
 						typedDescription: (description) =>
 							IssuesPageMessage.UpdatedDescription({ description }),
+						enteredTitle: IssuesPageMessage.EnteredNewTitle(),
 						openedPicker: (key) => IssuesPageMessage.OpenedPicker({ key }),
 						closedPicker: IssuesPageMessage.ClosedPicker(),
 						typedQuery: (query) => IssuesPageMessage.TypedQuery({ query }),

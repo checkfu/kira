@@ -26,6 +26,7 @@ import {
 	newIssueOf,
 	pick,
 	writing,
+	toDescription,
 } from "./NewIssue.ts"
 import type { Writing } from "./NewIssue.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
@@ -39,6 +40,8 @@ const NewIssueKeyMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
 	TypedTitle: { title: Schema.String },
 	TypedDescription: { description: Schema.String },
+	EnteredTitle: {},
+	Focused: {},
 	OpenedPicker: { key: PickerKey },
 	ClosedPicker: {},
 	TypedQuery: { query: Schema.String },
@@ -99,6 +102,8 @@ export const NewIssueKey = Html.component({
 				}),
 			TypedTitle: ({ title }) => writes((d) => ({ ...d, title })),
 			TypedDescription: ({ description }) => writes((d) => ({ ...d, description })),
+			EnteredTitle: () => $.run(toDescription(() => NewIssueKeyMessage.Focused())),
+			Focused: () => $.model,
 			OpenedPicker: ({ key }) => writes((d) => ({ ...d, picker: openPicker(key) })),
 			ClosedPicker: () => writes((d) => ({ ...d, picker: closedPicker })),
 			TypedQuery: ({ query }) =>
@@ -183,6 +188,7 @@ export const NewIssueKey = Html.component({
 						opened: (open) => NewIssueKeyMessage.ChangedOpen({ open }),
 						typedTitle: (title) => NewIssueKeyMessage.TypedTitle({ title }),
 						typedDescription: (description) => NewIssueKeyMessage.TypedDescription({ description }),
+						enteredTitle: NewIssueKeyMessage.EnteredTitle(),
 						openedPicker: (key) => NewIssueKeyMessage.OpenedPicker({ key }),
 						closedPicker: NewIssueKeyMessage.ClosedPicker(),
 						typedQuery: (query) => NewIssueKeyMessage.TypedQuery({ query }),
