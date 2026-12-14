@@ -13,12 +13,16 @@ import * as Stream from "effect/Stream"
 import { DatabaseSync } from "node:sqlite"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { ASK_INPUT_SHOWN, askInput, CheckfuError, feedBody } from "../src/Checkfu.ts"
-import type { HostAsk } from "../src/Checkfu.ts"
+import type { HostAsk, Picture } from "../src/Checkfu.ts"
+import { PICTURE_BYTES_MOST, PICTURES_MOST } from "../src/MessagePictures.ts"
 import { keepingEnd, makeCodeRoutes, WAITS_ON_A_YES } from "../src/CodeRoutes.ts"
 
 const ADA = "ada@example.com"
 const BEN = "ben@example.com"
 const SESSION = `code_${"a".repeat(32)}`
+/** A one-pixel PNG, in base64. */
+const DOT =
+	"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPgPAAEDAQAIicLsAAAAAElFTkSuQmCC"
 
 const memory = (): Sql => {
 	const database = new DatabaseSync(":memory:")
@@ -43,6 +47,8 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 		"k1",
 	)
 	const sent: Array<string> = []
+	/** the pictures each message took to the host, in the order sent */
+	const pictured: Array<ReadonlyArray<Picture>> = []
 	/** what the host says the run's turn waits on, as a test sets it */
 	const waiting: Array<HostAsk> = []
 	const routes = makeCodeRoutes(board, {
@@ -51,7 +57,7 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 		vaults: () => Effect.succeed([{ id: "vault_1", name: "GitHub" }]),
 		follow,
 		// as the host does: no message while the turn waits on a yes
-		message: (run, text) =>
+		message: (run, text, pictures = []) =>
 			waiting.length > 0
 				? Effect.fail(
 						new CheckfuError({
@@ -68,7 +74,10 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 							}),
 						}),
 					)
-				: Effect.sync(() => void sent.push(`${run}: ${text}`)),
+				: Effect.sync(() => {
+						sent.push(`${run}: ${text}`)
+						pictured.push(pictures)
+					}),
 		interrupt: (run) => Effect.sync(() => void sent.push(`${run}: stop`)),
 		end: (run) =>
 			run === "cf_gone"
@@ -122,7 +131,7 @@ const setUp = (follow: () => Stream.Stream<never, CheckfuError> = () => Stream.e
 					(response) => Effect.promise(() => HttpServerResponse.toWeb(response).json()),
 				),
 		})
-	return { board, sent, ask, read, waiting }
+	return { board, sent, pictured, ask, read, waiting, routes }
 }
 
 /** One thing the host says happened in a run, as the feed carries it. */
@@ -312,6 +321,81 @@ describe("Code's routes", () => {
 			)
 			assert.deepStrictEqual(sent, ["cf_1: hello", "cf_1: stop"])
 		}),
+	)
+
+	it.effect("send pictures to a running session's agent, with words or alone", () =>
+		Effect.gen(function* () {
+			const { board, sent, pictured, ask } = setUp()
+			board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+			const messages = `/api/code/sessions/${SESSION}/messages`
+			const picture = { mediaType: "image/png", data: DOT } as const
+			assert.deepStrictEqual(
+				[
+					yield* ask(ADA, "POST", messages, { text: "What's wrong here?", pictures: [picture] }),
+					yield* ask(ADA, "POST", messages, { text: "", pictures: [picture, picture] }),
+					// a page from before pictures sends words alone, as it did
+					yield* ask(ADA, "POST", messages, { text: "and this" }),
+				],
+				[204, 204, 204],
+			)
+			assert.deepStrictEqual(sent, ["cf_1: What's wrong here?", "cf_1: ", "cf_1: and this"])
+			assert.deepStrictEqual(pictured, [[picture], [picture, picture], []])
+		}),
+	)
+
+	it.effect(
+		"refuses too many or too big pictures, or ones of another kind, in a bot chat's words",
+		() =>
+			Effect.gen(function* () {
+				const { board, sent, routes } = setUp()
+				board.code.attach(SESSION, "cf_1", person(ADA, 3), "k2")
+				const messages = `/api/code/sessions/${SESSION}/messages`
+				const picture = { mediaType: "image/png", data: DOT }
+				const said = (body: unknown) =>
+					Option.match(routes(messages, "POST"), {
+						onNone: () => Effect.die("no such route"),
+						onSome: (answer) =>
+							Effect.flatMap(
+								Effect.provideService(
+									answer,
+									HttpServerRequest.HttpServerRequest,
+									HttpServerRequest.fromWeb(
+										new Request(`http://kira${messages}`, {
+											method: "POST",
+											headers: { [ACTOR_HEADER]: ADA },
+											body: JSON.stringify(body),
+										}),
+									),
+								),
+								(response) =>
+									Effect.promise(async () => {
+										const web = HttpServerResponse.toWeb(response)
+										return [web.status, (await web.json()).error]
+									}),
+							),
+					})
+				assert.deepStrictEqual(
+					[
+						yield* said({
+							text: "",
+							pictures: Array.from({ length: PICTURES_MOST + 1 }, () => picture),
+						}),
+						yield* said({
+							text: "",
+							pictures: [{ mediaType: "image/png", data: "A".repeat(PICTURE_BYTES_MOST + 4) }],
+						}),
+						yield* said({ text: "", pictures: [{ mediaType: "application/pdf", data: DOT }] }),
+						yield* said({ text: "  " }),
+					],
+					[
+						[400, "Send some text, or pictures (PNG, JPEG, GIF or WebP)."],
+						[413, "Those pictures are too big together: send fewer, or smaller ones."],
+						[400, "Send some text, or pictures (PNG, JPEG, GIF or WebP)."],
+						[400, "Send some text, or a picture."],
+					],
+				)
+				assert.deepStrictEqual(sent, [])
+			}),
 	)
 
 	it.effect("says a message waits on the yes first, in words, while its turn asks", () =>

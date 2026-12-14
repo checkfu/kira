@@ -8,14 +8,8 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
 import * as Stream from "effect/Stream"
 import { memory } from "../../../packages/board/test/sqlite.ts"
-import {
-	FILE_BYTES_MOST,
-	FILE_NAME_HEADER,
-	fileNameOf,
-	makeBotRoutes,
-	PICTURE_BYTES_MOST,
-	PICTURES_MOST,
-} from "../src/BotRoutes.ts"
+import { FILE_BYTES_MOST, FILE_NAME_HEADER, fileNameOf, makeBotRoutes } from "../src/BotRoutes.ts"
+import { PICTURE_BYTES_MOST, PICTURES_MOST } from "../src/MessagePictures.ts"
 import type { Picture } from "../src/Checkfu.ts"
 
 const ADA = "ada@example.com"

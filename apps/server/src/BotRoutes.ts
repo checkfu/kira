@@ -15,6 +15,7 @@ import { usedBy } from "./BotUse.ts"
 import { feedBody } from "./Checkfu.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
 import { standingAfter } from "./CodeRuns.ts"
+import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import { answeringFault } from "./Recover.ts"
 
 /**
@@ -37,23 +38,9 @@ type Checkfu = Pick<
 	"follow" | "message" | "interrupt" | "liveView" | "attach" | "outputs" | "fileBytes" | "used"
 >
 
-/** The most pictures one message takes, and all their bytes together in base64: what the host takes. */
-export const PICTURES_MOST = 8
-export const PICTURE_BYTES_MOST = 1_400_000
-
 const MessageRequest = Schema.Struct({
 	text: Schema.String.check(Schema.isMaxLength(BOT_MESSAGE_MOST)),
-	pictures: Schema.optional(
-		Schema.Array(
-			Schema.Struct({
-				mediaType: Schema.Literals(["image/png", "image/jpeg", "image/gif", "image/webp"]),
-				data: Schema.String.check(
-					Schema.isMinLength(1),
-					Schema.isPattern(/^[A-Za-z0-9+/]+={0,2}$/u),
-				),
-			}),
-		).check(Schema.isMaxLength(PICTURES_MOST)),
-	),
+	pictures: Schema.optional(MessagePictures),
 })
 const CHAT_ROUTE =
 	/^\/api\/bots\/chats\/(chat_[0-9a-z]{8,64})\/(feed|messages|interrupt|live|files)$/u
@@ -162,22 +149,13 @@ export const makeBotRoutes = (
 			const request = yield* HttpServerRequest
 			const body = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(MessageRequest)),
-				() =>
-					new Answered({
-						status: 400,
-						message: "Send some text, or pictures (PNG, JPEG, GIF or WebP).",
-					}),
+				() => new Answered({ status: 400, message: UNREAD_MESSAGE }),
 			)
 			const pictures = body.pictures ?? []
 			const text = body.text.trim()
-			if (text === "" && pictures.length === 0) {
-				return yield* new Answered({ status: 400, message: "Send some text, or a picture." })
-			}
-			if (pictures.reduce((sum, picture) => sum + picture.data.length, 0) > PICTURE_BYTES_MOST) {
-				return yield* new Answered({
-					status: 413,
-					message: "Those pictures are too big together: send fewer, or smaller ones.",
-				})
+			const refused = refusedMessage(text, pictures)
+			if (refused !== undefined) {
+				return yield* refused
 			}
 			yield* checkfu.message(run, text, pictures)
 			const at = yield* Clock.currentTimeMillis

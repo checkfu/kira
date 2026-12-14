@@ -475,8 +475,18 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	LostFeed: { reason: Schema.String },
 	/** its feed, which had broken, is back */
 	MendedFeed: {},
-	/** `request`: the composer's own name for this send, which its answer is told by */
-	SentMessage: { text: Schema.String, request: Schema.String },
+	/**
+	 * `request`: the composer's own name for this send, which its answer is told by; `files`: the
+	 * pictures that go with it, by the composer's ids for them
+	 */
+	SentMessage: { text: Schema.String, files: Schema.Array(Schema.String), request: Schema.String },
+	/** the pictures picked in the composer changed: `ids` is the list now, `added` the new ones */
+	Attached: {
+		ids: Schema.Array(Schema.String),
+		added: Schema.Array(
+			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
+		),
+	},
 	/** a message from the composer was taken, or was not and why */
 	MessageSent: { request: Schema.String, error: Schema.NullOr(Schema.String) },
 	/** What the card says of an answer to what the turn asks: on its way, taken, or refused. */
@@ -528,6 +538,10 @@ export const CodeSessionPage = Html.component({
 		action: Action,
 		/** what its agent changed, open beside the conversation */
 		changesOpen: Schema.Boolean,
+		/** the pictures picked in the composer, by its ids for them, until the message goes */
+		held: Schema.Array(
+			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
+		),
 		/** the time, kept fresh while a run starts, to tell a slow start from a lost one */
 	}),
 	message: CodeSessionMessage,
@@ -551,6 +565,7 @@ export const CodeSessionPage = Html.component({
 			latest: "",
 			action: IDLE,
 			changesOpen: false,
+			held: [],
 		}),
 		subscriptions: ($) =>
 			// a session on a machine has no feed: its terminal is its own line. Until the session
@@ -595,7 +610,7 @@ export const CodeSessionPage = Html.component({
 				GotPreview: ({ id, text }) => $.evolve({ preview: { id, text } }),
 				LostFeed: ({ reason }) => $.evolve({ feed: { _tag: "Lost", reason } }),
 				MendedFeed: () => $.evolve({ feed: LIVE }),
-				SentMessage: ({ text, request }) =>
+				SentMessage: ({ text, files, request }) =>
 					// a new value for each send: the transcript scrolls to the newest when it changes
 					$.evolve({
 						error: null,
@@ -604,16 +619,25 @@ export const CodeSessionPage = Html.component({
 						// the next thing its person does: a refused answer's words have been read
 						action: (action) => (action._tag === "AnswerRefused" ? IDLE : action),
 					}).run(
-						SendCode.make({ id: $.props.id, text }).pipe(
+						SendCode.make({
+							id: $.props.id,
+							text,
+							files: files.flatMap((id) => $.model.held.find((held) => held.id === id)?.file ?? []),
+						}).pipe(
 							Command.match({
 								onSuccess: () => CodeSessionMessage.MessageSent({ request, error: null }),
 								onFailure: (error: string) => CodeSessionMessage.MessageSent({ request, error }),
 							}),
 						),
 					),
-				// taken: the composer lets its words go. Not taken: it puts them back, with why
+				// taken: the composer lets its words and pictures go. Not taken: it puts them back, with why
 				MessageSent: ({ request, error }) =>
-					$.evolve({ sending: error === null ? accepted(request) : refused(request, error) }),
+					$.evolve({
+						sending: error === null ? accepted(request) : refused(request, error),
+						held: error === null ? [] : $.model.held,
+					}),
+				Attached: ({ ids, added }) =>
+					$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
 				// an answer holds the card on the page from when it leaves until it is back
 				AnswerMoved: ({ to }) => {
 					switch (to) {
@@ -1253,17 +1277,25 @@ export const CodeSessionPage = Html.component({
 														? "Wait for the agent to start."
 														: null,
 								hints: false,
+								// pictures go with a message to its running agent: its first words went as text
+								attachments: true,
 								outcome: model.sending,
 							},
 							onEmit: (event) =>
 								event._tag === "Sent"
 									? CodeSessionMessage.SentMessage({
 											text: event.text,
+											files: (event.files ?? []).map((file) => file.id),
 											request: event.request ?? "send",
 										})
-									: event._tag === "RequestedStop"
-										? CodeSessionMessage.RequestedStop()
-										: undefined,
+									: event._tag === "Attached"
+										? CodeSessionMessage.Attached({
+												ids: (event.files ?? []).map((file) => file.id),
+												added: event.added ?? [],
+											})
+										: event._tag === "RequestedStop"
+											? CodeSessionMessage.RequestedStop()
+											: undefined,
 						}),
 				),
 			)
