@@ -1,4 +1,5 @@
 import type { CanvasChange, CanvasEdited, TextStyleValue } from "@kira/board/Designs"
+import { fromHtml } from "@kira/board/CanvasHtml"
 import type { Doc } from "@kira/board/Docs"
 import { Command } from "effect/ui"
 import { Option, Schema } from "effect"
@@ -40,6 +41,19 @@ export const holderFor = (
 			(selected.styles["display"] ?? "") !== "" ||
 			layers.some((each) => each.parent === selected.id && !each.deleted))
 	return holds ? selected.id : (selected.parent ?? undefined)
+}
+
+/** What a person is told when what they paste is not a frame and no frame is there to take it. */
+export const NO_FRAME = "Draw a frame first, then paste into it."
+
+/**
+ * Whether a page itself takes this paste: every layer it would put straight on the page is a
+ * frame. Read as the board reads it. What cannot be read, or holds nothing, is left to the board
+ * to answer, so this says no only to what the board would refuse for not being a frame.
+ */
+export const pageTakes = (html: string): boolean => {
+	const read = fromHtml(html)
+	return typeof read === "string" || read.layers.every((layer) => layer.kind === "frame")
 }
 
 /** The room a frame starts with: what is put in it sits off its edges, and apart. */

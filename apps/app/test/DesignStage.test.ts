@@ -5,6 +5,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { FIRST_VIEW, frameInView, Stage, stageMessages } from "../src/design/Stage.ts"
+import { pageTakes } from "../src/design/DesignPageRead.ts"
 import { world } from "./world.ts"
 
 // The canvas by itself: what it draws over the layers from what it is given.
@@ -87,5 +88,21 @@ describe("the frame in view", () => {
 		assert.isNull(frameInView(view, [at("off", 1200, 100), at("above", 100, -500)]))
 		// one that only just shows is still in view
 		assert.strictEqual(frameInView(view, [at("edge", 990, 100)]), "edge")
+	})
+})
+
+// A page takes only frames: what else is pasted onto it is not sent to be refused.
+describe("what a page takes from a paste", () => {
+	it("takes markup that is frames, and not words or a picture loose on the page", () => {
+		assert.isTrue(pageTakes('<div style="display: flex"><p>One</p></div>'))
+		assert.isTrue(pageTakes("<div></div><div><p>Two</p></div>"))
+		assert.isFalse(pageTakes("<p>Loose words</p>"))
+		assert.isFalse(pageTakes("<div></div><p>Loose words</p>"))
+		assert.isFalse(pageTakes("Loose words"))
+	})
+
+	it("leaves what cannot be read, or is nothing, to the board to answer", () => {
+		assert.isTrue(pageTakes("<div><p>never closed"))
+		assert.isTrue(pageTakes("   "))
 	})
 })
