@@ -325,6 +325,9 @@ export const DatePicker = Html.component({
 									type: "text",
 									placeholder: "Type a date, like “next fri”",
 									"aria-label": "Type a date",
+									// the calendar opens with this field focused, as its words invite: what is typed at
+									// once is a date, never keys to the days, where a space picks the day in focus
+									"data-autofocus": "",
 									"aria-describedby": `${id}-typed`,
 									enterkeyhint: "done",
 									autocomplete: "off",
