@@ -3426,6 +3426,26 @@ describe("a design file's page", () => {
 			assert.strictEqual(title(), "Leaving words")
 		})
 
+		// SEEN in review: a phone that hides the tab may discard it before the pause ends
+		it("keeps the words at once when the page hides, before the pause", async () => {
+			const { board, layer } = seeded()
+			const title = () => read(board).find((each) => each.id === "title")?.content
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(File, {})
+				yield* page.mounted(Track, { _tag: "OpenedText", layer: "title" })
+				yield* page.mounted(TypeWords, { _tag: "TypedText", layer: "title", content: "Hidden" })
+				yield* TestHost.settle
+				assert.strictEqual(title(), "Hello there")
+				yield* TestHost.setVisible(false)
+				yield* TestHost.settle
+				assert.strictEqual(title(), "Hidden")
+			}).pipe(
+				Effect.scoped,
+				Effect.provide(Layer.merge(layer, TestClock.layer())),
+				Effect.runPromise,
+			)
+		})
+
 		it("sends nothing more when the text is closed on the words a pause kept", async () => {
 			// each call to edit the design, reads among them
 			const calls = { count: 0 }
