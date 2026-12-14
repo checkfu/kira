@@ -1415,33 +1415,70 @@ const textPieces = (text: string, marks: ReadonlyArray<Mark>, write: (text: stri
 	return [lead, words, trail].flatMap((part) => (part === "" ? [] : [{ body: write(part), blank: part !== words, marks }]))
 }
 
+/** A step of writing pieces: a mark opens or closes, or a piece's text is written. */
+type Step =
+	| { readonly _tag: "Open"; readonly mark: Mark; readonly from: number }
+	| { readonly _tag: "Close"; readonly mark: Mark; readonly from: number; readonly to: number }
+	| { readonly _tag: "Piece"; readonly at: number }
+
 /**
- * Writes pieces with their marks: a mark opens where its stretch of pieces starts and closes
- * where it ends, nested in one another, so that no two neighbours share a delimiter. A mark
- * never starts or ends on a space (Markdown can't say that): the spaces at its ends go outside.
+ * How marks that cross are split. `Reopen`: a mark that ends while one opened after it is still
+ * open closes that one, which opens again after it. `Reach`: the marks open are always ordered by
+ * how far they reach, so a mark that reaches further than those open closes them and they open
+ * again inside it. Each can write what the other can't (a crossing inside a word).
  */
-const writeEmphasis = (pieces: ReadonlyArray<Piece>): string => {
-	for (const mark of EMPHASIS) {
-		let i = 0
-		while (i < pieces.length) {
-			if (!pieces[i]!.marks.includes(mark)) {
-				i += 1
-				continue
-			}
-			let end = i
-			while (end + 1 < pieces.length && pieces[end + 1]!.marks.includes(mark)) end += 1
-			const drop = (at: number) => (pieces[at]!.marks = pieces[at]!.marks.filter((m) => m !== mark))
-			let from = i
-			while (from <= end && pieces[from]!.blank) drop(from++)
-			let to = end
-			while (to >= from && pieces[to]!.blank) drop(to--)
-			i = end + 1
-		}
-	}
+type Crossing = "Reopen" | "Reach"
+
+/**
+ * The steps that write pieces with their marks, nested: a mark opens where its stretch of pieces
+ * starts and closes where it ends, longest first, so that no two neighbours share a delimiter.
+ */
+const nested = (pieces: ReadonlyArray<Piece>, crossing: Crossing): ReadonlyArray<Step> => {
 	const reach = (at: number, mark: Mark) => {
 		let end = at
 		while (end + 1 < pieces.length && pieces[end + 1]!.marks.includes(mark)) end += 1
 		return end
+	}
+	const steps: Array<Step> = []
+	const open: Array<{ readonly mark: Mark; readonly from: number }> = []
+	const close = (to: number) => {
+		const o = open.pop()!
+		steps.push({ _tag: "Close", mark: o.mark, from: o.from, to })
+	}
+	pieces.forEach((piece, at) => {
+		const byReach = piece.marks.toSorted((a, b) => reach(at, b) - reach(at, a))
+		let kept = 0
+		if (crossing === "Reopen") {
+			while (kept < open.length && piece.marks.includes(open[kept]!.mark)) kept += 1
+		} else {
+			while (kept < open.length && open[kept]!.mark === byReach[kept]) kept += 1
+		}
+		while (open.length > kept) close(at - 1)
+		for (const mark of byReach.filter((m) => !open.some((o) => o.mark === m))) {
+			open.push({ mark, from: at })
+			steps.push({ _tag: "Open", mark, from: at })
+		}
+		steps.push({ _tag: "Piece", at })
+	})
+	while (open.length > 0) close(pieces.length - 1)
+	return steps
+}
+
+/**
+ * Writes pieces with their marks. A mark never starts or ends on a space (Markdown can't say
+ * that): each span as written gives the spaces at its ends up, until none starts or ends on one.
+ */
+const writeEmphasis = (given: ReadonlyArray<Piece>, crossing: Crossing): string => {
+	const pieces = given.map((piece) => ({ ...piece }))
+	const drop = (at: number, mark: Mark) => (pieces[at]!.marks = pieces[at]!.marks.filter((m) => m !== mark))
+	let steps = nested(pieces, crossing)
+	for (;;) {
+		const edges = steps.flatMap((step) =>
+			step._tag !== "Close" ? [] : [step.from, step.to].flatMap((at) => (pieces[at]!.blank ? [{ at, mark: step.mark }] : [])),
+		)
+		if (edges.length === 0) break
+		for (const { at, mark } of edges) drop(at, mark)
+		steps = nested(pieces, crossing)
 	}
 	// Italic is `_` unless that would not read back: `_` can't open or close against a letter, and
 	// a delimiter run opens or closes by the characters either side of it (`word**_both_**` is
@@ -1450,19 +1487,14 @@ const writeEmphasis = (pieces: ReadonlyArray<Piece>): string => {
 	type Token = string | { readonly delimiter: Delimiter; readonly opens: boolean }
 	const tokens: Array<Token> = []
 	const open: Array<Delimiter> = []
-	pieces.forEach((piece, at) => {
-		let kept = 0
-		while (kept < open.length && piece.marks.includes(open[kept]!.mark)) kept += 1
-		while (open.length > kept) tokens.push({ delimiter: open.pop()!, opens: false })
-		const opening = piece.marks.filter((mark) => !open.some((o) => o.mark === mark)).toSorted((a, b) => reach(at, b) - reach(at, a))
-		for (const mark of opening) {
-			const delimiter = { mark, use: mark === "bold" ? "**" : mark === "strike" ? "~~" : "_" }
+	for (const step of steps) {
+		if (step._tag === "Piece") tokens.push(pieces[step.at]!.body)
+		else if (step._tag === "Open") {
+			const delimiter = { mark: step.mark, use: step.mark === "bold" ? "**" : step.mark === "strike" ? "~~" : "_" }
 			open.push(delimiter)
 			tokens.push({ delimiter, opens: true })
-		}
-		tokens.push(piece.body)
-	})
-	while (open.length > 0) tokens.push({ delimiter: open.pop()!, opens: false })
+		} else tokens.push({ delimiter: open.pop()!, opens: false })
+	}
 	const textOf = (token: Token) => (typeof token === "string" ? token : token.delimiter.use)
 	/** Whether each run of delimiters beside the one at `at` reads as the opener or closer it is there to be. */
 	const reads = (at: number) => {
@@ -1500,6 +1532,16 @@ const writeEmphasis = (pieces: ReadonlyArray<Piece>): string => {
 	return tokens.map(textOf).join("")
 }
 
+/** Whether Markdown reads back as the pieces it was written from, but for marks on spaces at their ends. */
+const readsAs = (written: string, pieces: ReadonlyArray<Piece>) => {
+	const chars = (content: ReadonlyArray<Inline>) =>
+		content.flatMap((inline) =>
+			[...inline.text].map((char) => `${char}${/\s/u.test(char) ? "" : [...(inline.marks ?? [])].toSorted().join()}|${inline.href ?? ""}`),
+		)
+	const wanted = pieces.flatMap((piece) => parseInline(piece.body, piece.marks))
+	return chars(parseInline(written)).join("\n") === chars(wanted).join("\n")
+}
+
 /** A line's runs as Markdown: one writer for every mark, so that what it writes reads back the same. */
 const inlineMarkdown = (line: ReadonlyArray<Inline>): string => {
 	// what Markdown can't say (a color, underline) is left out first, so runs it can't tell apart
@@ -1532,7 +1574,22 @@ const inlineMarkdown = (line: ReadonlyArray<Inline>): string => {
 		else pieces.push(...textPieces(inline.text, marks, (text) => escapeMarkdown(text).replaceAll("\n", "\\\n")))
 		i += 1
 	}
-	return writeEmphasis(pieces)
+	return writeMarked(pieces)
+}
+
+/**
+ * The first way of writing the pieces that reads back as them: crossing marks split one way, then
+ * the other. Marks that cross inside words can have no Markdown at all; then the line is written
+ * without italic, then without strike too, so that what is saved always reads back as saved: a
+ * mark lost, never a line turned into literal delimiters.
+ */
+const writeMarked = (pieces: ReadonlyArray<Piece>): string => {
+	const written = writeEmphasis(pieces, "Reopen")
+	if (!pieces.some((piece) => piece.marks.length > 0) || readsAs(written, pieces)) return written
+	const reach = writeEmphasis(pieces, "Reach")
+	if (readsAs(reach, pieces)) return reach
+	const lose = (["italic", "strike", "bold"] as const).find((mark) => pieces.some((piece) => piece.marks.includes(mark)))
+	return writeMarked(pieces.map((piece) => ({ ...piece, marks: piece.marks.filter((mark) => mark !== lose) })))
 }
 
 /** The document as Markdown (with task lists, strikethrough, and alerts for callouts). */
