@@ -6,7 +6,7 @@ import type { Definition } from "../src/Automations.ts"
 import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
 import { makeDoor } from "../src/Door.ts"
-import type { DoorCall } from "../src/Door.ts"
+import type { Command, DoorCall } from "../src/Door.ts"
 import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS } from "../src/Handlers.ts"
 import { isRefused } from "../src/Refused.ts"
 import type { Refused } from "../src/Refused.ts"
@@ -191,7 +191,7 @@ const SCREENS: ReadonlyArray<readonly [string, Ask, Setup]> = [
 ]
 
 /** The door's commands that make it act or change it, sent by an agent acting for someone. */
-const DOOR: ReadonlyArray<readonly [string, unknown]> = [
+const DOOR: ReadonlyArray<readonly [Command, unknown]> = [
 	["AutomationSaveDraft", { automation: "a1", was: 2, definition: DAILY }],
 	["AutomationTurnOff", { automation: "a1" }],
 	["AutomationRun", { automation: "a1" }],
@@ -205,7 +205,7 @@ const doorCall = (by: string, forWhom: string): DoorCall => ({
 })
 
 /** The door's answer, or its refusal's tag. */
-const doorAsk = (board: Board, command: string, input: unknown, call: DoorCall) => {
+const doorAsk = (board: Board, command: Command, input: unknown, call: DoorCall) => {
 	try {
 		return makeDoor(board).act({ command, input, key: "t" }, call)
 	} catch (error) {

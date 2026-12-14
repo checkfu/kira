@@ -149,6 +149,8 @@ const NOT_MOVES = {
 	hostLost: "the host forgot its copy: it is sent again, and a queued run waits for it, unmoved",
 	remade: "its copy was made again on the host: its page says so",
 	remadeAt: "a read: when its copy was made again",
+	runsAs: "a read: the person it acts and spends as",
+	mustRunAs: "a check: refuses anyone but the person it runs as, and changes nothing",
 } as const
 type Unplaced = Exclude<
 	keyof Board["automations"],
