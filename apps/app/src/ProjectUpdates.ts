@@ -14,6 +14,7 @@ import {
 	Bots,
 	BotNames,
 	ArchiveUpdate,
+	EditProject,
 	GetMe,
 	People,
 	PostUpdate,
@@ -30,6 +31,7 @@ import type { Actor } from "./Issue.ts"
 import { text } from "./text.stylex.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { RecordLayout } from "./RecordPage.ts"
+import { ArchivedBanner } from "./ArchivedBanner.ts"
 import { ProjectActions } from "./ProjectActions.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Composer } from "./ui/uicontext/components/Composer.ts"
@@ -113,6 +115,8 @@ export const ProjectUpdatesMessage = UiSchema.TaggedEnum({
 	Posted: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
 	ClickedArchive: { id: Schema.String },
 	Archived: { reason: Schema.NullOr(Schema.String) },
+	/** Restore, in the archived project's banner */
+	ClickedRestore: {},
 })
 
 /** A project's updates, newest first, under a composer for the next one. */
@@ -166,6 +170,13 @@ export const ProjectUpdates = Html.component({
 					),
 				),
 			Archived: ({ reason }) => $.evolve({ error: reason }),
+			// the project back, as from its Overview: the same write, and what stops it is said here
+			ClickedRestore: () =>
+				$.evolve({ error: null }).run(
+					EditProject.make({ id: $.props.id, field: "archived", was: true, to: false }).pipe(
+						settledAs((reason) => ProjectUpdatesMessage.Archived({ reason })),
+					),
+				),
 		}),
 	head: ({ queries }) => [
 		Head.title(
@@ -214,6 +225,12 @@ export const ProjectUpdates = Html.component({
 			RecordLayout(h, {
 				id: h.props.id,
 				kind: "project",
+				banner:
+					archived &&
+					ArchivedBanner(h, {
+						what: "project",
+						restore: { pressed: ProjectUpdatesMessage.ClickedRestore() },
+					}),
 				main: [
 					!archived &&
 						h.section.attrs({ "aria-label": "New update", ...sx(styles.composer) }).children(
