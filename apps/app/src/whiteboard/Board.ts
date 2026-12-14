@@ -60,7 +60,7 @@ import {
 	SavePicture,
 	storePicture,
 } from "./BoardPictures.ts"
-import { chosen, forCanvas, kept, Picture, refused, waitsOn } from "./Picture.ts"
+import { chosen, forCanvas, kept, Picture, refused, unplaced, waitsOn } from "./Picture.ts"
 import { alike, changesBetween, forBoard } from "./Sync.ts"
 import { withTool } from "./Tools.ts"
 
@@ -496,16 +496,11 @@ export const Board = Html.component({
 						}).run(storePicture($.props.id, { name, type, uri })),
 			Stored: ({ preview, file, reason }) => {
 				if (file === null) {
-					// it never reached the board: it goes from here too
-					const kept = m.canvas.shapes.filter(
-						(shape) => !(shape.uploading === true && shape.src === preview),
-					)
+					// it never reached the board: it goes from here, and from the steps of undo
 					return $.evolve({
 						picture: refused(m.picture, preview),
 						canvas: {
-							...m.canvas,
-							shapes: kept,
-							selection: m.canvas.selection.filter((id) => kept.some((shape) => shape.id === id)),
+							...unplaced(m.canvas, preview),
 							tool: waitsOn(m.picture, preview) ? "select" : m.canvas.tool,
 						},
 					}).emit(BoardEvents.Refused({ reason: reason ?? "The picture couldn't be kept." }))
