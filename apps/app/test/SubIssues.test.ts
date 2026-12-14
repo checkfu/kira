@@ -114,4 +114,22 @@ describe("an issue's sub-issues", () => {
 			yield* page.expect(HtmlLocator.role("button", { name: "Add sub-issues" })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
+
+	// SEEN: the field had the caret the first time it opened and never again, so Escape could not
+	// close it and the title typed went nowhere
+	it("has the caret each time the field opens, and Escape shuts it", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k1")
+		})
+		const add = HtmlLocator.role("button", { name: "Add sub-issues" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheIssue, {})
+			yield* page.click(add)
+			yield* page.expect(field).toBeFocused()
+			yield* page.keydown(field, "Escape")
+			yield* page.expect(field).toBeAbsent()
+			yield* page.click(add)
+			yield* page.expect(field).toBeFocused()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
 })
