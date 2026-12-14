@@ -2,6 +2,7 @@ import type { Html } from "effect/ui/html"
 import { Menu } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { Schema } from "effect"
+import { buttonStyle } from "./ui/uicontext/components/Button.ts"
 import { ChoicePicker, choicePickerStyle } from "./ui/uicontext/components/ChoicePicker.ts"
 import { choiceItems } from "./ui/uicontext/components/Detail.ts"
 import type { Property } from "./ui/uicontext/components/domain/Record.ts"
@@ -10,6 +11,7 @@ import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { toolbarTrigger } from "./ListToolbar.ts"
 import { assigneeField, delegateField, labelsField, projectField, issueFields } from "./fields.ts"
 import type { BotChoice, Label } from "./Kira.ts"
 import { Status } from "@kira/board/Issues"
@@ -191,6 +193,8 @@ const styles = stylex.create({
 		fontSize: text.base,
 		cursor: "pointer",
 	},
+	// open, as a menu's trigger stays while its menu shows
+	open: { backgroundColor: color.hover },
 	positioner: {
 		zIndex: 60,
 		margin: 0,
@@ -343,7 +347,10 @@ export const FilterBar = <M>(
 				"aria-haspopup": "menu",
 				...(options.iconOnly === true && { "aria-label": "Filter", title: "Filter" }),
 				id: menu === null ? undefined : triggerId,
-				...sx(styles.add),
+				// wide, the toolbar's one trigger, as Views and Display are; narrow, an icon (Narrow.ts)
+				...(options.iconOnly === true
+					? sx(styles.add)
+					: sx(...buttonStyle(toolbarTrigger), menu !== null && styles.open)),
 			})
 			return h.div.attrs({ role: "group", "aria-label": "Filter", ...sx(styles.bar) }).children(
 				...FilterField.literals
