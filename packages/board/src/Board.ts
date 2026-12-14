@@ -245,12 +245,25 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	// a bot an automation runs as acts only while connected, not paused, and allowed to write
 	const deliveries = makeDeliveries(sql)
 	const approvals = makeApprovals(sql, () => records.beat())
-	const automations = makeAutomations(sql, records, approvals, notices, (id) => {
-		const bot = bots.get(id)
-		const why = cannotRun(bot)
-		// named as its person named it: a bot made here by its name, a connected app by its app's
-		return why === null ? null : { why, name: hosted.get(id)?.name ?? bot?.client ?? id }
-	})
+	const automations = makeAutomations(
+		sql,
+		records,
+		approvals,
+		notices,
+		(id) => {
+			const bot = bots.get(id)
+			const why = cannotRun(bot)
+			// named as its person named it: a bot made here by its name, a connected app by its app's
+			return why === null ? null : { why, name: hosted.get(id)?.name ?? bot?.client ?? id }
+		},
+		{
+			ownerOf: (id) => bots.get(id)?.owner,
+			nameOf: (email) => {
+				const name = people.list().find((each) => each.email === email)?.name ?? ""
+				return name === "" ? email : name
+			},
+		},
+	)
 	hearing.automations = automations
 	const errors = makeErrors(
 		sql,
@@ -356,6 +369,10 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 			// a line the caller may not read is not there to undo
 			if (line !== undefined && !mayReadChange(sql, seq, readerOf(sql, actor))) {
 				throw refusal("NotFound")
+			}
+			// an automation's change is put back only by the person it runs as, as it is made
+			if (line?.type === "automation") {
+				automations.mustRunAs(line.record, actor)
 			}
 			if (
 				line?.type === "doc" &&

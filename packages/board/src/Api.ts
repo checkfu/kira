@@ -1434,6 +1434,11 @@ export class AutomationGet extends Rpc.make("AutomationGet", {
 		offWhy: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** when its host was found not to know it, and Kira made it there again; null if never */
 		remadeAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/**
+		 * the person it acts and spends as, by email: they alone turn it on or off, run it or change
+		 * it; null in an answer from before this was sent
+		 */
+		runsAs: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	error: Refused,
 }) {}
