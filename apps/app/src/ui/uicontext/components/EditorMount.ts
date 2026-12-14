@@ -1049,14 +1049,14 @@ type HeldKey = Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "altKey" | "s
  * function key (F5 reloads, F6 moves between regions), or a key held with Ctrl or Cmd (search,
  * reload, find, the frame's keys) other than the Mod keys that place uses itself (`own`).
  */
-export const goesToPage = (event: HeldKey, mod: boolean, own: ReadonlyArray<string>): boolean =>
-	/^F\d{1,2}$/u.test(event.key) || ((event.ctrlKey || event.metaKey) && !(mod && own.includes(event.key.toLowerCase())))
+export const goesToPage = (event: HeldKey, mod: boolean, own: ReadonlySet<string>): boolean =>
+	/^F\d{1,2}$/u.test(event.key) || ((event.ctrlKey || event.metaKey) && !(mod && own.has(event.key.toLowerCase())))
 
 /** The Mod keys used after a second Escape (nothing chosen, no caret): Mod+A chooses every block. A plain key does nothing there. */
-export const RESTING_KEYS: ReadonlyArray<string> = ["a"]
+export const RESTING_KEYS: ReadonlySet<string> = new Set(["a"])
 
 /** The Mod keys a table cell uses (`cellKey`): undo, redo (Mod+Shift+Z, and Mod+Y), and the cell's menu. */
-export const CELL_KEYS: ReadonlyArray<string> = ["z", "y", "/"]
+export const CELL_KEYS: ReadonlySet<string> = new Set(["z", "y", "/"])
 
 /**
  * Whether a table's event stops at the editor, so the page's own handlers leave a table to its

@@ -32,8 +32,9 @@ describe("a key after a second Escape in the editor", () => {
 	})
 
 	it("goes on when it is a function key", () => {
-		for (const key of ["F1", "F5", "F6", "F12"])
+		for (const key of ["F1", "F5", "F6", "F12"]) {
 			assert.isTrue(goesToPage(press(key), false, RESTING_KEYS), key)
+		}
 		assert.isTrue(goesToPage(press("F6", { shift: true }), false, RESTING_KEYS))
 	})
 
