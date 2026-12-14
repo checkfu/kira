@@ -165,7 +165,10 @@ export const AutomationsPage = Html.component({
 			query: AutomationsOf,
 			args: ({ props }) => ({ archived: props.archived === true }),
 		},
-		glances: { query: AutomationGlancesOf, args: () => ({}) },
+		glances: {
+			query: AutomationGlancesOf,
+			args: ({ props }) => ({ archived: props.archived === true }),
+		},
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
