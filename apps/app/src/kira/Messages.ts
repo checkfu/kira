@@ -209,6 +209,17 @@ export const makeUpload = Effect.gen(function* () {
 })
 
 /**
+ * A file its person picked, as the browser holds it until it goes up: its name, its kind, and the
+ * browser's own address for its bytes.
+ */
+export const HeldFile = Schema.Struct({
+	name: Schema.String,
+	type: Schema.String,
+	uri: Schema.String,
+})
+export type HeldFile = typeof HeldFile.Type
+
+/**
  * Uploads files and attaches each to an issue or a project: the bytes go up
  * first, under a new id, then the board attaches them. `uri` is where the
  * browser holds each one now.
@@ -217,9 +228,7 @@ export class AttachFiles extends Command.Service<AttachFiles>()("kira/AttachFile
 	args: {
 		homeType: FileHome,
 		home: Schema.String,
-		files: Schema.Array(
-			Schema.Struct({ name: Schema.String, type: Schema.String, uri: Schema.String }),
-		),
+		files: Schema.Array(HeldFile),
 	},
 	/** what was stored, in the order given: a picture's id is what a description names it by */
 	success: Schema.Array(
