@@ -190,8 +190,8 @@ const boardColumns = (
 }
 
 const COLUMN_ACTIONS = [
-	{ id: "rename", label: "Rename field" },
-	{ id: "retire", label: "Retire field" },
+	{ id: "rename", label: "Rename column" },
+	{ id: "retire", label: "Retire column" },
 ]
 
 /** How many settled edits the grid is told about: enough for those still on screen. */
@@ -1022,7 +1022,7 @@ export const TablePage = Html.component({
 									title: { label: title?.name ?? "Row", editable: title !== undefined },
 									selectable: false,
 									create: "New row",
-									addColumn: "Add a field",
+									addColumn: "Add a column",
 									columnActions: COLUMN_ACTIONS,
 									...(model.focus === null ? {} : { focusRecord: model.focus }),
 									focusAsks: model.focusAsks,
@@ -1053,6 +1053,7 @@ export const TablePage = Html.component({
 				model.paste._tag === "Sent" && InlineNotice(h, { tone: "info", text: model.paste.note }),
 				h.div.attrs(sx(styles.foot)).children(
 					Button(h, { size: "sm", emphasis: "ghost" })
+						.attrs({ title: "Paste rows copied from a spreadsheet" })
 						.on("click", TablePageMessage.OpenedPaste())
 						.children("Paste rows"),
 					loaded?.more._tag === "Available" &&
@@ -1090,7 +1091,7 @@ export const TablePage = Html.component({
 							h.p
 								.attrs(sx(record.muted))
 								.children(
-									`${pasted.rows.length.toLocaleString("en")} ${pasted.rows.length === 1 ? "row" : "rows"} into ${pasted.columns.map((field) => field.name).join(", ") || "no fields"}${pasted.unknown.length === 0 ? "" : `; left out: ${pasted.unknown.join(", ")}`}.`,
+									`${pasted.rows.length.toLocaleString("en")} ${pasted.rows.length === 1 ? "row" : "rows"} into ${pasted.columns.map((field) => field.name).join(", ") || "no columns"}${pasted.unknown.length === 0 ? "" : `; left out: ${pasted.unknown.join(", ")}`}.`,
 								),
 						// a refused paste is said in the dialog: the page's own line is behind it
 						model.paste._tag === "Refused" &&
@@ -1115,7 +1116,7 @@ export const TablePage = Html.component({
 				key: "field",
 				open: form._tag !== "Shut",
 				onOpenChange: () => TablePageMessage.ClosedField(),
-				title: form._tag === "Adding" ? "Add a field" : "Rename field",
+				title: form._tag === "Adding" ? "Add a column" : "Rename column",
 				size: "sm",
 				onSubmit: TablePageMessage.SubmittedField(),
 				children: DialogBody(
@@ -1126,7 +1127,7 @@ export const TablePage = Html.component({
 							Input(h)
 								.attrs({
 									name: "field-name",
-									"aria-label": "Field name",
+									"aria-label": "Column name",
 									autocomplete: "off",
 									required: "",
 									// the longest name a field may have: the board refuses a longer one
@@ -1140,9 +1141,9 @@ export const TablePage = Html.component({
 						),
 						form._tag === "Adding" &&
 							h.label.attrs(sx(styles.label)).children(
-								"Kind",
+								"Type",
 								Select(h)
-									.attrs({ name: "field-kind", "aria-label": "Kind" })
+									.attrs({ name: "field-kind", "aria-label": "Type" })
 									.on("change", ({ value }) => TablePageMessage.PickedKind({ value }))
 									.children(
 										KINDS.map((each) =>
@@ -1178,7 +1179,7 @@ export const TablePage = Html.component({
 						.on("click", TablePageMessage.ClosedField())
 						.children("Cancel"),
 					Button(h, { tone: "primary", type: "submit" }).children(
-						form._tag === "Adding" ? "Add field" : "Rename",
+						form._tag === "Adding" ? "Add column" : "Rename",
 					),
 				],
 			}),

@@ -212,7 +212,9 @@ describe("a record's activity", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheIssue, {})
 			yield* page.click(
-				HtmlLocator.role("button", { name: /^Go back to just after: .*Ship it soon/ }),
+				HtmlLocator.role("button", {
+					name: /^Restore it as it was after this change: .*Ship it soon/,
+				}),
 			)
 			yield* page.expect(HtmlLocator.role("button", { name: "Cancel" })).toExist()
 			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
@@ -221,18 +223,20 @@ describe("a record's activity", () => {
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	// the sheet's other action: the same ask as the line's own Go back here
+	// the sheet's other action: the same ask as the line's own Restore
 	it("asks before going back from a line's sheet, as from the line", async () => {
 		const { board, layer } = world((board) => {
 			board.issues.file({ id: "issue_a", title: "Ship it" }, person(BEA, 2), "k1")
 			board.issues.edit("issue_a", "title", "Ship it", "Ship it soon", person(BEA, 3), "k2")
 			board.issues.edit("issue_a", "title", "Ship it soon", "Ship it now", person(BEA, 4), "k3")
 		})
-		const goBack = Locator.make("the sheet's Go back here", (root) =>
+		const goBack = Locator.make("the sheet's Restore", (root) =>
 			Locator.elements(root).filter(
 				(node) =>
 					node.tag === "button" &&
-					/^Go back to just after: .*Ship it soon/u.test(node.attrs?.["aria-label"] ?? "") &&
+					/^Restore it as it was after this change: .*Ship it soon/u.test(
+						node.attrs?.["aria-label"] ?? "",
+					) &&
 					node.attrs?.["popovertargetaction"] === "hide",
 			),
 		)
