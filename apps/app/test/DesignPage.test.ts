@@ -1795,6 +1795,35 @@ describe("a design file's page", () => {
 		assert.strictEqual(read(board).length, before)
 	})
 
+	// SEEN in a browser: a frame's side dragged in, then ⌘Z. The page said "Undone" and went on
+	// drawing the dragged size: the drag's size is drawn while the layer holds what it held
+	// before, and an undo is exactly what makes it hold that again.
+	it("draws a resize undone as the board has it, not as it was dragged", async () => {
+		const { board, layer } = seeded()
+		const width = Locator.inside(
+			HtmlLocator.role("region", { name: "Size" }),
+			HtmlLocator.label("Width"),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 10, y: 10, width: 200, height: 100 },
+				lie: { width: 200, height: 100, turn: 0 },
+			})
+			for (const phase of ["start", "move", "end"] as const) {
+				yield* page.mounted(Track, { _tag: "DraggedHandle", edge: "right", phase, dx: 60, dy: 0 })
+			}
+			yield* TestHost.settle
+			yield* page.expect(width).toHaveValue("260")
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* TestHost.settle
+			yield* page.expect(width).toHaveValue("")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.isUndefined(read(board).find((each) => each.id === "card")?.styles["width"])
+	})
+
 	it("shows where someone else points on the canvas, until they leave", async () => {
 		const { layer, here, points } = seeded()
 		const pointer = HtmlLocator.role("img", { name: "ada@example.com's pointer" })
