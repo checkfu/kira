@@ -119,6 +119,9 @@ const styles = stylex.create({
 		textAlign: "start",
 		fontSize: text.base,
 	},
+	/** a fact among the triggers: drawn as one, but nothing opens from it */
+	fact: { cursor: "default", backgroundColor: "transparent" },
+	factWords: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	empty: { color: color.muted },
 	danger: { color: color.danger },
 	icon: { display: "grid", placeItems: "center" },
@@ -133,6 +136,30 @@ const styles = stylex.create({
 	},
 	popup: { outline: { default: "none", ":focus": "none", ":focus-visible": "none" } },
 })
+
+/** A property a page shows but doesn't change from there: its mark and its words. */
+export interface Fact {
+	/** what it is, said on hover: the words carry it on their own */
+	readonly label: string
+	readonly words: string
+	readonly icon: FrameIconName
+}
+
+/**
+ * A fact among a record's properties, drawn as a trigger is, so it lines up with them and turns
+ * into a chip where they do; read-only, so nothing opens from it. Hand it to `after`.
+ */
+export const PropertyFact = <M>(h: Html.H<M>, fact: Fact, look: "chips" | "rows") =>
+	h.div
+		.key(fact.label)
+		.attrs({
+			title: fact.label,
+			...sx(styles.button, look === "chips" ? styles.chip : styles.row, styles.fact),
+		})
+		.children(
+			h.span.attrs(sx(styles.empty, styles.icon)).children(FrameIcon(h, fact.icon, 14)),
+			h.span.attrs(sx(styles.factWords)).children(fact.words),
+		)
 
 /** The look of one trigger, for a control that sits among them (a project's day pickers). */
 export const pickerTrigger = (look: "chips" | "rows") =>
