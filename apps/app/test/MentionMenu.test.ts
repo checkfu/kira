@@ -1,6 +1,7 @@
 import type { Board } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
-import { Effect, Schema } from "effect"
+import { Effect, Layer, Schema } from "effect"
+import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -72,6 +73,13 @@ const TheChannel = Html.component({
 		}),
 })
 
+/** The issues `@` offers are asked for a moment after the typing stops. */
+const asked = Effect.gen(function* () {
+	yield* TestHost.settle
+	yield* TestClock.adjust("1 second")
+	yield* TestHost.settle
+})
+
 /** "@" typed in the doc's text, then `query`. */
 const typedAt = (query: string) => ({
 	_tag: "Triggered" as const,
@@ -106,6 +114,41 @@ describe("the @ menu in a doc", () => {
 			yield* page.expect(Locator.text("dee@example.com")).toExist()
 			yield* page.expect(Locator.text("dee@elsewhere.example")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
+
+describe("an archived issue in the @ menu", () => {
+	// SEEN: "@KIR-236" of an archived issue said "No results", and nothing said why
+	it("is offered by its key and its words, marked archived", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "i1", title: "Old export bug" }, person(BEA, 2), "k0")
+			board.issues.file({ id: "i2", title: "New export bug" }, person(BEA, 3), "k1")
+			board.issues.edit("i1", "archived", false, true, person(BEA, 4), "k2")
+			board.docs.create({ id: "doc_a", title: "Plan", text: "Words.\n" }, person(BEA, 5), "k3")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheDoc, {})
+			yield* page.expect(Locator.text("Words.")).toExist()
+			yield* page.mounted(AttachEditor, { _tag: "Live" })
+			yield* page.mounted(AttachEditor, typedAt("KIR-1"))
+			yield* TestHost.settle
+			// asked for, not yet answered: the menu says so, not "No results"
+			yield* page.expect(Locator.text("Searching…")).toExist()
+			yield* page.expect(Locator.text("No results")).toBeAbsent()
+			yield* asked
+			yield* page.expect(Locator.text("KIR-1 Old export bug")).toExist()
+			yield* page.expect(Locator.text("Archived issue")).toExist()
+			// by its words, beside one that is not archived
+			yield* page.mounted(AttachEditor, typedAt("export"))
+			yield* asked
+			yield* page.expect(Locator.text("KIR-2 New export bug")).toExist()
+			yield* page.expect(Locator.text("KIR-1 Old export bug")).toExist()
+			yield* page.expect(Locator.text("Archived issue")).toHaveCount(1)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
 	})
 })
 
