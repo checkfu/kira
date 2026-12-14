@@ -26,6 +26,7 @@ import { hostNotice, stateOf } from "./AutomationsPage.ts"
 import { RunSteps } from "./RunSteps.ts"
 import { PlainWordsDraft } from "./PlainWordsDraft.ts"
 import { filledIn, stepsInOrder } from "./AutomationSteps.ts"
+import { REMADE_SAID_FOR, remadeWords } from "./CodeStart.ts"
 import { ago } from "./Dates.ts"
 import {
 	actorsOf,
@@ -696,6 +697,10 @@ export const AutomationPage = Html.component({
 				h.p.attrs(sx(styles.state)).children(stateOf(automation)),
 				// SEEN: one the host refused turned itself off at once, and the page said only "Off"
 				detail.offWhy !== null && InlineNotice(h, { tone: "danger", text: detail.offWhy }),
+				// its host forgot it, and Kira made it there again: said for a week
+				detail.remadeAt !== null &&
+					(now ?? 0) - detail.remadeAt < REMADE_SAID_FOR &&
+					InlineNotice(h, { tone: "info", text: remadeWords(detail.remadeAt, now) }),
 				thinks &&
 					(automation.on || draft !== undefined) &&
 					h.p

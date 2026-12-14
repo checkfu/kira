@@ -1,3 +1,4 @@
+import { ago } from "./Dates.ts"
 import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -25,6 +26,18 @@ import { font, color, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 /** Said wherever something waits on the agents' host and its read failed: one is set up, and did not answer. */
 export const HOST_UNREACHED = "The agents' host could not be reached"
+
+/** How long a page says its bot or automation was made again on its host. */
+export const REMADE_SAID_FOR = 7 * 24 * 60 * 60 * 1000
+
+/**
+ * What a bot's or an automation's page says once its host no longer knew it (a host replaced) and
+ * Kira made it there again, as it does by itself.
+ */
+export const remadeWords = (at: number, now: number | null): string => {
+	const when = ago(at, now)
+	return `The agents' host no longer knew it, as when a host is replaced, so Kira made it there again${when === "" ? "" : ` ${when}`}. Its chats and runs from before stay here to read.`
+}
 
 // Starting a session: what to ask, in which project, and where it runs: on the agents' host,
 // on a model the workspace's keys can run, or on a machine of your own with a coding tool signed

@@ -146,6 +146,9 @@ const NOT_MOVES = {
 	drySent: "the host holds its dry version",
 	sent: "the host holds its version",
 	offWhy: "a read: why it turned itself off",
+	hostLost: "the host forgot its copy: it is sent again, and a queued run waits for it, unmoved",
+	remade: "its copy was made again on the host: its page says so",
+	remadeAt: "a read: when its copy was made again",
 } as const
 type Unplaced = Exclude<
 	keyof Board["automations"],

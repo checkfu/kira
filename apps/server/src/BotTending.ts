@@ -4,6 +4,7 @@ import type { HostedBotWork, KeyWanted, UnstartedChat } from "@kira/board/Hosted
 import * as Clock from "effect/Clock"
 import * as Duration from "effect/Duration"
 import * as Effect from "effect/Effect"
+import { forgets } from "./Checkfu.ts"
 import type { BotOnHost, Checkfu } from "./Checkfu.ts"
 import { recovering } from "./Recover.ts"
 
@@ -77,14 +78,29 @@ export const makeBotTending = (
 		instructions: work.bot.instructions,
 		model: work.bot.model,
 		person: board.people.get(work.bot.owner)?.name ?? work.bot.owner,
+		again: work.bot.remadeAt,
 	})
 
 	const tendBot = (work: HostedBotWork): Effect.Effect<boolean> =>
 		Effect.gen(function* () {
 			const id = work.bot.id
 			if (work.agent !== null) {
-				yield* checkfu.updateBot(work.agent, onHost(work)).pipe(Effect.timeout(ASK_FOR))
-				board.hosted.heard(id, work.asOf)
+				const agent = work.agent
+				yield* checkfu.updateBot(agent, onHost(work)).pipe(
+					Effect.timeout(ASK_FOR),
+					Effect.andThen(Effect.sync(() => board.hosted.heard(id, work.asOf))),
+					// the host no longer knows its agent: it lets go of what it held there, and the
+					// next look makes it again, as new
+					Effect.catchIf(
+						(error) => forgets(error, [agent]),
+						() =>
+							Effect.flatMap(Clock.currentTimeMillis, (at) =>
+								Effect.sync(() => {
+									board.hosted.hostLost(id, agent, at)
+								}),
+							),
+					),
+				)
 				return
 			}
 			if (work.door === null) {
@@ -172,6 +188,17 @@ export const makeBotTending = (
 			const at = yield* Clock.currentTimeMillis
 			board.hosted.attach(waiting.chat.id, run, at)
 		}).pipe(
+			// the host no longer knows its bot's agent or vault: the bot is made again, and the chat
+			// waits for it, unfailed. Forgotten again soon after, the bot fails and says so
+			Effect.catchIf(
+				(error) => forgets(error, [waiting.agent, waiting.vault]),
+				() =>
+					Effect.flatMap(Clock.currentTimeMillis, (at) =>
+						Effect.sync(() => {
+							board.hosted.hostLost(waiting.chat.bot, waiting.agent, at)
+						}),
+					),
+			),
 			Effect.catch((error) =>
 				Effect.flatMap(Clock.currentTimeMillis, (at) =>
 					Effect.sync(() => board.hosted.failChat(waiting.chat.id, failureOf(error), at)),

@@ -719,6 +719,7 @@ export const handlers = (
 					triggers: board.automations.triggers(id).slice(0, 20),
 					queueMatching: board.automations.queueMatching(id, automation.latest, actor.at),
 					offWhy: board.automations.offWhy(id),
+					remadeAt: board.automations.remadeAt(id),
 				}
 			}),
 		AutomationCreate: ({ automation, key }, { headers }) =>
