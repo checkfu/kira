@@ -63,11 +63,11 @@ describe("search", () => {
 			yield* TestClock.adjust("200 millis")
 			yield* TestHost.settle
 			yield* page
-				.expect(HtmlLocator.role("link", { name: /^Launch plan$/ }))
+				.expect(HtmlLocator.role("option", { name: /^Launch plan$/ }))
 				.toHaveAttribute("href", "/doc/d")
 			// the design file says so, and opens on its own page
 			yield* page
-				.expect(HtmlLocator.role("link", { name: /^Launch plan\s*Design$/ }))
+				.expect(HtmlLocator.role("option", { name: /^Launch plan\s*Design$/ }))
 				.toHaveAttribute("href", "/design/f")
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
@@ -125,6 +125,99 @@ describe("search", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
+	// The field keeps the focus; the arrows move one active row, which the field names and Enter opens.
+	it("Down, Down and Enter open the third result; the active row is the one selected", async () => {
+		const { layer } = world((board) => {
+			board.issues.file({ id: "i1", title: "Fix the login" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "i2", title: "Retry the login" }, person(BEA, 3), "k2")
+			board.issues.file({ id: "i3", title: "Time the login" }, person(BEA, 4), "k3")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			const box = HtmlLocator.role("searchbox", { name: "Search" })
+			const option = (title: string) => HtmlLocator.role("option", { name: new RegExp(title) })
+			yield* page.press("k", { meta: true })
+			yield* page.type(box, "login")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			// newest first: the third is the first filed
+			const titles = page.root.all(HtmlLocator.role("option")).map((node) => Locator.textOf(node))
+			assert.deepStrictEqual(
+				titles.map((each) => each.replace(/KIR-\d+/u, "").trim()),
+				["Time the login", "Retry the login", "Fix the login"],
+			)
+			yield* page.expect(option("Time the login")).toHaveAttribute("aria-selected", "true")
+			yield* page.keydown(box, "ArrowDown")
+			yield* page.keydown(box, "ArrowDown")
+			yield* page.expect(option("Time the login")).toHaveAttribute("aria-selected", "false")
+			yield* page.expect(option("Fix the login")).toHaveAttribute("aria-selected", "true")
+			// the field names the active row for a screen reader
+			const active = page.root.get(option("Fix the login")).attrs?.["id"]
+			yield* page.expect(box).toHaveAttribute("aria-activedescendant", String(active))
+			// Home and End go to the ends; Up from the first goes round to the last
+			yield* page.keydown(box, "Home")
+			yield* page.expect(option("Time the login")).toHaveAttribute("aria-selected", "true")
+			yield* page.keydown(box, "ArrowUp")
+			yield* page.expect(option("Fix the login")).toHaveAttribute("aria-selected", "true")
+			yield* page.keydown(box, "End")
+			yield* page.expect(option("Fix the login")).toHaveAttribute("aria-selected", "true")
+			yield* page.submit(box)
+			yield* TestHost.settle
+			const opened = yield* Router.currentRoute(AppRoute)
+			assert.deepStrictEqual(
+				opened,
+				AppRoute.Issue({ params: { key: "KIR-1", slug: "fix-the-login" } }),
+			)
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	// One order for every kind: a title that is the words first, then one that starts with them,
+	// then what holds them elsewhere; archived things last, and said to be.
+	it("puts a doc titled exactly as asked above issues that only hold the word, and archived ones last", async () => {
+		const { layer } = world((board) => {
+			const bea = person(BEA, 2)
+			for (const n of [1, 2, 3, 4, 5]) {
+				board.issues.file(
+					{ id: `i${n}`, title: `Plan the roadmap, part ${n}` },
+					person(BEA, 2 + n),
+					`k${n}`,
+				)
+			}
+			board.issues.file({ id: "gone", title: "Roadmap review" }, person(BEA, 9), "k7")
+			board.issues.edit("gone", "archived", false, true, person(BEA, 10), "a7")
+			board.docs.create({ id: "d", title: "Roadmap" }, person(BEA, 1), "d1")
+			board.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			board.messages.post(
+				{ id: "m1", homeType: "channel", home: "c1", body: "the roadmap is out" },
+				bea,
+				"m1",
+			)
+			board.messages.post(
+				{ id: "m2", homeType: "issue", home: "i2", body: "roadmap looks right" },
+				bea,
+				"m2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePalette, {})
+			yield* page.press("k", { meta: true })
+			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "roadmap")
+			yield* TestClock.adjust("200 millis")
+			yield* TestHost.settle
+			const shown = page.root.all(HtmlLocator.role("option")).map((node) => Locator.textOf(node))
+			// the doc whose title is the word, before every issue that only holds it
+			assert.match(shown[0] ?? "", /^Roadmap/u)
+			// an archived issue is found, below the live ones, and says it is archived
+			const archived = shown.findIndex((each) => each.includes("Roadmap review"))
+			const lastLive = shown.findLastIndex((each) => each.includes("Plan the roadmap"))
+			assert.isAbove(archived, lastLive)
+			assert.match(shown[archived] ?? "", /Archived$/u)
+			// every message says where it was said
+			assert.isTrue(shown.some((each) => /the roadmap is out\s*in # general/u.test(each)))
+			assert.isTrue(shown.some((each) => /roadmap looks right\s*on KIR-2/u.test(each)))
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
 	it("shows a message's mention by the person's name, not their address", async () => {
 		const { layer } = world((board) => {
 			const bea = person(BEA, 2)
@@ -148,8 +241,8 @@ describe("search", () => {
 			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "rollout")
 			yield* TestClock.adjust("200 millis")
 			yield* TestHost.settle
-			yield* page.expect(HtmlLocator.role("link", { name: /@Ada the rollout is green/ })).toExist()
-			yield* page.expect(HtmlLocator.role("link", { name: /ada@example\.com/ })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("option", { name: /@Ada the rollout is green/ })).toExist()
+			yield* page.expect(HtmlLocator.role("option", { name: /ada@example\.com/ })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
@@ -161,14 +254,14 @@ describe("search", () => {
 			const page = yield* HtmlPlay.make(onIssue(1), {})
 			yield* page.press("k", { meta: true })
 			yield* TestHost.settle
-			const commands = HtmlLocator.role("region", { name: "Commands for KIR-1" })
+			const commands = HtmlLocator.role("group", { name: "Commands for KIR-1" })
 			yield* page
-				.expect(Locator.inside(commands, HtmlLocator.role("button", { name: /Change status…/ })))
+				.expect(Locator.inside(commands, HtmlLocator.role("option", { name: /Change status…/ })))
 				.toExist()
 			// picked by a click: the status step, then a status
-			yield* page.click(HtmlLocator.role("button", { name: /Change status…/ }))
+			yield* page.click(HtmlLocator.role("option", { name: /Change status…/ }))
 			yield* page.expect(HtmlLocator.role("searchbox", { name: "Change status…" })).toExist()
-			yield* page.click(HtmlLocator.role("button", { name: "In Progress" }))
+			yield* page.click(HtmlLocator.role("option", { name: "In Progress" }))
 			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("searchbox")).toBeAbsent()
 			// picked by words and Enter: the priority step, then High
@@ -201,7 +294,7 @@ describe("search", () => {
 			yield* TestClock.adjust("200 millis")
 			yield* TestHost.settle
 			yield* page.expect(hint).toBeAbsent()
-			yield* page.expect(HtmlLocator.role("link", { name: /Login fails/ })).toExist()
+			yield* page.expect(HtmlLocator.role("option", { name: /Login fails/ })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
 
@@ -213,7 +306,7 @@ describe("search", () => {
 			const page = yield* HtmlPlay.make(onIssue(null), {})
 			yield* page.press("k", { meta: true })
 			yield* TestHost.settle
-			yield* page.expect(HtmlLocator.role("button", { name: /Change status…/ })).toBeAbsent()
+			yield* page.expect(HtmlLocator.role("option", { name: /Change status…/ })).toBeAbsent()
 			yield* page.expect(Locator.text("No issues yet.")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
@@ -223,26 +316,26 @@ describe("search", () => {
 			made.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(BEA, 1), "l1")
 			made.issues.file({ id: "i1", title: "Login fails" }, person(BEA, 2), "k1")
 		})
-		const bug = HtmlLocator.role("button", { name: "Bug" })
+		const bug = HtmlLocator.role("option", { name: "Bug" })
 		const labels = Effect.sync(() => board.issues.byNumber(1)?.labels)
 		const seen = await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(onIssue(1), {})
 			yield* page.press("k", { meta: true })
 			yield* TestHost.settle
-			yield* page.click(HtmlLocator.role("button", { name: "Add label…" }))
+			yield* page.click(HtmlLocator.role("option", { name: /^Add label…/ }))
 			yield* TestHost.settle
-			yield* page.expect(bug).toHaveAttribute("aria-pressed", "false")
+			yield* page.expect(bug).toHaveAttribute("aria-checked", "false")
 			yield* page.click(bug)
 			yield* TestHost.settle
 			const on = yield* labels
 			// still open on the labels, the one picked now pressed: picking it again takes it off
-			yield* page.expect(bug).toHaveAttribute("aria-pressed", "true")
+			yield* page.expect(bug).toHaveAttribute("aria-checked", "true")
 			yield* page.click(bug)
 			yield* TestHost.settle
 			const off = yield* labels
 			// Backspace with nothing typed goes back to the commands
 			yield* page.keydown(HtmlLocator.role("searchbox", { name: "Add label…" }), "Backspace")
-			yield* page.click(HtmlLocator.role("button", { name: "Archive issue" }))
+			yield* page.click(HtmlLocator.role("option", { name: /^Archive issue/ }))
 			yield* TestHost.settle
 			return { on, off }
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)

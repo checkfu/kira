@@ -1,11 +1,13 @@
-import { Command, Component, Router, UiSchema } from "effect/ui"
+import { Command, Component, Mount, Router, UiSchema } from "effect/ui"
 import { Html, HtmlSubscription } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema, Stream } from "effect"
 import type { Found } from "@kira/board/Api"
 import { namesAnIssueHere, numberIn } from "@kira/board/Issues"
+import { BY_WORDS, searchRank } from "@kira/board/SearchOrder"
 import { AsyncResult } from "effect/reactivity"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
+import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { GlyphView, NoOne } from "./ui/uicontext/components/Glyph.ts"
 import type { Glyph } from "./ui/uicontext/components/Glyph.ts"
@@ -41,7 +43,7 @@ import {
 import { CopyText } from "./Clipboard.ts"
 import { Kbd } from "./ui/uicontext/components/Kbd.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
-import { channelTitle } from "./Chat.ts"
+import { channelName, directName } from "./Chat.ts"
 import type { ChannelListed } from "@kira/board/Channels"
 import { saidIn } from "./Mentions.ts"
 import { projectRing } from "./Project.ts"
@@ -54,6 +56,8 @@ export const SearchMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
 	Typed: { query: Schema.String },
 	Submitted: {},
+	/** the row Enter opens, moved by the arrows, Home and End, or the pointer */
+	Moved: { to: Schema.Int },
 	Navigated: {},
 	/** one of the open issue's commands: a step to pick in, or a change to make */
 	Chose: { id: Schema.String },
@@ -79,12 +83,23 @@ interface Hit {
 		| ReturnType<typeof AppRoute.Whiteboard>
 		| ReturnType<typeof AppRoute.Channel>
 		| ReturnType<typeof AppRoute.Row>
-	/** An issue's key; empty for the rest. */
+	/** An issue's key, which Enter opens when the words name it; empty for the rest. */
 	readonly key: string
-	readonly glyph: Glyph | undefined
+	/** What kind of thing it is, first on every row: an issue's status, a project's ring, an icon. */
+	readonly lead: { readonly glyph: Glyph } | { readonly icon: FrameIconName }
+	/** Its title; a message's words around the first one asked for. */
 	readonly title: string
-	/** Where a message was said, and its words around the first one asked for. */
+	/** Where it is, dim after the title: an issue's key, a file's kind, where a message was said. */
 	readonly context: string | undefined
+	readonly archived: boolean
+	/** Where the search's one order puts it (see SearchOrder): the lower, the higher up. */
+	readonly rank: number
+}
+
+/** A group of the palette, as high up as its best hit. */
+interface Group {
+	readonly name: string
+	readonly hits: ReadonlyArray<Hit>
 }
 
 /**
@@ -118,90 +133,123 @@ export const excerpt = (
 	return `${from > 0 ? "…" : ""}${shown}${to < body.length ? "…" : ""}`
 }
 
+const statusGlyph = (issue: Issue) =>
+	issueFields.find((f) => f.key === "status")?.options?.find((o) => o.value === issue.status)?.glyph
+
+/** Each kind of doc's icon, as the rail shows its section. */
+const docIcon = { doc: "doc", design: "pencil", whiteboard: "shapes" } as const satisfies Record<
+	Found["docs"][number]["kind"],
+	FrameIconName
+>
+
+/** An issue's status mark, or the issues icon for a status that has none. */
+const issueLead = (issue: Issue): Hit["lead"] => {
+	const glyph = statusGlyph(issue)
+	return glyph === undefined ? { icon: "issues" } : { glyph }
+}
+
 const groupsOf = (
 	found: Found | undefined,
 	prefix: string,
 	query: string,
 	people: ReadonlyArray<Person>,
-	/** a channel's name as screens say it: a direct conversation's others, by name */
-	named: (home: { readonly id: string; readonly title: string }) => string,
-): ReadonlyArray<{ readonly name: string; readonly hits: ReadonlyArray<Hit> }> =>
-	found === undefined
-		? []
-		: [
-				{
-					name: "Issues",
-					hits: found.issues.map((issue) => ({
-						id: issue.id,
-						route: issueRoute(prefix, issue),
-						key: issueKey(prefix, issue),
-						glyph: statusGlyph(issue),
-						title: issue.title,
-						context: issue.projectTitle ?? undefined,
-					})),
-				},
-				{
-					name: "Projects",
-					hits: found.projects.map((project) => ({
-						id: project.id,
-						route: AppRoute.Project({ params: { id: project.id } }),
-						key: "",
-						glyph: projectRing(project.status),
-						title: project.title,
-						context: undefined,
-					})),
-				},
-				{
-					name: "Docs",
-					hits: found.docs.map((doc) => ({
-						id: doc.id,
-						route:
-							doc.kind === "design"
-								? AppRoute.Design({ params: { id: doc.id } })
-								: doc.kind === "whiteboard"
-									? AppRoute.Whiteboard({ params: { id: doc.id } })
-									: AppRoute.Doc({ params: { id: doc.id } }),
-						key: "",
-						glyph: undefined,
-						title: doc.title,
-						// a design file and a doc may share a title: the kind tells them apart
-						context:
-							doc.kind === "design"
-								? "Design"
-								: doc.kind === "whiteboard"
-									? "Whiteboard"
-									: undefined,
-					})),
-				},
-				{
-					name: "Messages",
-					hits: found.messages.map((message) => ({
-						id: message.id,
-						// where it was said: on an issue, a project, a doc, or in a channel
-						route:
-							message.homeNumber !== null
-								? issueRoute(prefix, { number: message.homeNumber, title: message.homeTitle })
-								: message.homeType === "doc"
-									? AppRoute.Doc({ params: { id: message.home } })
-									: message.homeType === "channel"
-										? // with the message's thread beside the channel
-											AppRoute.Channel({
-												params: { id: message.home },
-												search: { thread: message.id },
-											})
-										: message.homeType === "row"
-											? AppRoute.Row({ params: { id: message.home } })
-											: AppRoute.Project({ params: { id: message.home } }),
-						key: message.homeNumber === null ? "" : `${prefix}-${message.homeNumber}`,
-						glyph: undefined,
-						title: excerpt(message.body, query, people),
-						context:
-							message.homeType === "channel"
-								? named({ id: message.home, title: message.homeTitle })
-								: message.homeTitle,
-					})),
-				},
-			].filter((group) => group.hits.length > 0)
+	/** where a message in a channel was said: "in # general", or "with Sam" in a direct one */
+	saidWhere: (home: { readonly id: string; readonly title: string }) => string,
+): ReadonlyArray<Group> => {
+	if (found === undefined) {
+		return []
+	}
+	// the issue a key names comes first, as the board puts it
+	const number = numberIn(query)
+	const named = number === undefined || !namesAnIssueHere(query, prefix) ? undefined : number
+	const groups: ReadonlyArray<Group> = [
+		{
+			name: "Issues",
+			hits: found.issues.map((issue) => ({
+				id: issue.id,
+				route: issueRoute(prefix, issue),
+				key: issueKey(prefix, issue),
+				lead: issueLead(issue),
+				title: issue.title,
+				context: issueKey(prefix, issue),
+				archived: issue.archived,
+				rank: issue.number === named ? -1 : searchRank(issue, query),
+			})),
+		},
+		{
+			name: "Projects",
+			hits: found.projects.map((project) => ({
+				id: project.id,
+				route: AppRoute.Project({ params: { id: project.id } }),
+				key: "",
+				lead: { glyph: projectRing(project.status) },
+				title: project.title,
+				context: undefined,
+				archived: project.archived,
+				rank: searchRank(project, query),
+			})),
+		},
+		{
+			name: "Docs",
+			hits: found.docs.map((doc) => ({
+				id: doc.id,
+				route:
+					doc.kind === "design"
+						? AppRoute.Design({ params: { id: doc.id } })
+						: doc.kind === "whiteboard"
+							? AppRoute.Whiteboard({ params: { id: doc.id } })
+							: AppRoute.Doc({ params: { id: doc.id } }),
+				key: "",
+				lead: { icon: docIcon[doc.kind] },
+				title: doc.title,
+				// a design file and a doc may share a title: the kind tells them apart
+				context:
+					doc.kind === "design" ? "Design" : doc.kind === "whiteboard" ? "Whiteboard" : undefined,
+				archived: doc.archived,
+				rank: searchRank(doc, query),
+			})),
+		},
+		{
+			name: "Messages",
+			hits: found.messages.map((message) => ({
+				id: message.id,
+				// where it was said: on an issue, a project, a doc, or in a channel
+				route:
+					message.homeNumber !== null
+						? issueRoute(prefix, { number: message.homeNumber, title: message.homeTitle })
+						: message.homeType === "doc"
+							? AppRoute.Doc({ params: { id: message.home } })
+							: message.homeType === "channel"
+								? // with the message's thread beside the channel
+									AppRoute.Channel({
+										params: { id: message.home },
+										search: { thread: message.id },
+									})
+								: message.homeType === "row"
+									? AppRoute.Row({ params: { id: message.home } })
+									: AppRoute.Project({ params: { id: message.home } }),
+				key: "",
+				lead: { icon: "chat" },
+				title: excerpt(message.body, query, people),
+				context:
+					message.homeNumber !== null
+						? `on ${prefix}-${message.homeNumber}`
+						: message.homeType === "channel"
+							? saidWhere({ id: message.home, title: message.homeTitle })
+							: message.homeType === "project"
+								? `on ${message.homeTitle}`
+								: `in ${message.homeTitle}`,
+				archived: false,
+				// found by its words, never by a title
+				rank: BY_WORDS,
+			})),
+		},
+	]
+	// each group as high as its best hit; the board gives each kind in its order already
+	return groups.filter((group) => group.hits.length > 0).toSorted((a, b) => bestOf(a) - bestOf(b))
+}
+
+const bestOf = (group: Group) => Math.min(...group.hits.map((hit) => hit.rank))
 
 const styles = stylex.create({
 	railButton: {
@@ -245,14 +293,12 @@ const styles = stylex.create({
 		textDecoration: "none",
 		fontSize: text.base,
 		fontWeight: 500,
-		backgroundColor: {
-			default: "transparent",
-			":hover": color.hover,
-			":focus-visible": color.hover,
-		},
+		// the active row is lit, by the keys or the pointer: one row at a time
+		backgroundColor: "transparent",
 		outline: "none",
+		cursor: "pointer",
 	},
-	first: { backgroundColor: color.hover },
+	active: { backgroundColor: color.hover },
 	// holds the dialog's keys without a box of its own
 	keys: { display: "contents" },
 	command: {
@@ -263,8 +309,23 @@ const styles = stylex.create({
 		cursor: "pointer",
 	},
 	mark: { display: "grid", placeItems: "center", width: 16, flexShrink: 0, color: color.muted },
-	key: { color: color.muted, minWidth: 48, fontVariantNumeric: "tabular-nums" },
-	title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	// an issue's key, at the row's end: never broken over two lines
+	key: {
+		flexShrink: 0,
+		minWidth: 64,
+		textAlign: "end",
+		whiteSpace: "nowrap",
+		color: color.muted,
+		fontWeight: 400,
+		fontVariantNumeric: "tabular-nums",
+	},
+	title: {
+		flexGrow: 1,
+		minWidth: 0,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
 	context: {
 		marginInlineStart: "auto",
 		flexShrink: 0,
@@ -275,6 +336,7 @@ const styles = stylex.create({
 		color: color.muted,
 		fontWeight: 400,
 	},
+	archived: { flexShrink: 0, whiteSpace: "nowrap", color: color.muted, fontWeight: 400 },
 	groups: { display: "flex", flexDirection: "column", maxHeight: "60vh", overflowY: "auto" },
 	group: {
 		margin: 0,
@@ -287,23 +349,28 @@ const styles = stylex.create({
 	note: { margin: 0, paddingBlock: 14, paddingInline: 16, color: color.muted, fontSize: text.base },
 })
 
-const statusGlyph = (issue: Issue) =>
-	issueFields.find((f) => f.key === "status")?.options?.find((o) => o.value === issue.status)?.glyph
-
-/** How a message's channel is named from what the search has read: its channels, the reader, the people. */
-const namedBy =
+/**
+ * Where a message in a channel was said, from what the search has read: "in # general", or "with
+ * Sam" for a direct conversation, named by the reader's others in it.
+ */
+const saidWhereBy =
 	(queries: {
 		readonly channels: AsyncResult.AsyncResult<ReadonlyArray<ChannelListed>, unknown>
 		readonly me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>
 		readonly people: Parameters<typeof peopleOf>[0]
 	}) =>
-	(home: { readonly id: string; readonly title: string }) =>
-		channelTitle(
-			home,
-			Option.getOrElse(AsyncResult.value(queries.channels), () => []),
-			Option.getOrUndefined(AsyncResult.value(queries.me))?.email ?? null,
-			peopleOf(queries.people),
+	(home: { readonly id: string; readonly title: string }) => {
+		const channel = Option.getOrElse(AsyncResult.value(queries.channels), () => []).find(
+			(each) => each.id === home.id,
 		)
+		return channel?.direct === true
+			? `with ${directName(
+					channel.members,
+					Option.getOrUndefined(AsyncResult.value(queries.me))?.email ?? null,
+					peopleOf(queries.people),
+				)}`
+			: `in ${channelName(home.title)}`
+	}
 
 type Read<A> = AsyncResult.AsyncResult<A, unknown>
 
@@ -341,11 +408,61 @@ const commandsOf = (
 		},
 	})
 
+/** A row of the palette: one of the open issue's commands, or what the search found. */
+type Row = { readonly entry: PaletteEntry } | { readonly hit: Hit }
+
+/** The palette's rows in the order shown: the open issue's commands, then each group's hits. */
+const rowsOf = (
+	commands: ReadonlyArray<PaletteEntry>,
+	groups: ReadonlyArray<Group>,
+): ReadonlyArray<Row> => [
+	...commands.map((entry) => ({ entry })),
+	...groups.flatMap((group) => group.hits.map((hit) => ({ hit }))),
+]
+
+/** The active row's place among `count` rows: the last when the rows grew fewer. */
+const activeOf = (active: number, count: number) => Math.max(0, Math.min(active, count - 1))
+
+/** Where a key moves the active row among `count`, round at the ends; undefined for any other key. */
+const movedBy = (key: string, active: number, count: number): number | undefined =>
+	count === 0
+		? undefined
+		: key === "ArrowDown"
+			? (active + 1) % count
+			: key === "ArrowUp"
+				? (active - 1 + count) % count
+				: key === "Home"
+					? 0
+					: key === "End"
+						? count - 1
+						: undefined
+
+/** The active row is in sight: the list scrolls to it as the keys move past its edge. */
+const ActiveInView = Mount.make(
+	"Search.ActiveInView",
+	{ args: { active: Schema.Int } },
+	(node: HTMLElement, _args, changes) => {
+		const show = () => {
+			// a page drawn where nothing scrolls (a test's) has no such method
+			node.querySelector("[aria-selected=true]")?.scrollIntoView?.({ block: "nearest" })
+		}
+		return Stream.runForEach(changes, () => Effect.sync(() => queueMicrotask(show))).pipe(
+			Effect.as(Component.noop),
+		)
+	},
+)
+
 const SearchShown = Html.component({
 	name: "Search",
 	// the pieces' words: Kira's, from the shell
 	reads: { locale: localeSource },
-	model: Schema.Struct({ open: Schema.Boolean, query: Schema.String, step: PaletteStep }),
+	// `active`: the row Enter opens, by its place among the rows shown (see rowsOf)
+	model: Schema.Struct({
+		open: Schema.Boolean,
+		query: Schema.String,
+		step: PaletteStep,
+		active: Schema.Int,
+	}),
 	// the issue whose page is open, by its number: its commands come first
 	props: Schema.Struct({ issue: Schema.optionalKey(Schema.NullOr(Schema.Int)) }),
 	message: SearchMessage,
@@ -380,7 +497,7 @@ const SearchShown = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ open: false, query: "", step: "commands" as const }),
+	init: () => ({ open: false, query: "", step: "commands" as const, active: 0 }),
 	// Ctrl K (⌘K on a Mac) opens it from anywhere, a text field too.
 	subscriptions: () => [
 		HtmlSubscription.shortcuts([
@@ -396,7 +513,7 @@ const SearchShown = Html.component({
 		const commands = () => commandsOf($.queries, $.model.step)
 		const choose = (entry: PaletteEntry) => {
 			if ("step" in entry.does) {
-				return $.evolve({ step: entry.does.step, query: "" })
+				return $.evolve({ step: entry.does.step, query: "", active: 0 })
 			}
 			const shown = Option.getOrUndefined(openIssue($.queries.issue))
 			if (shown === undefined) {
@@ -411,13 +528,15 @@ const SearchShown = Html.component({
 			return (
 				"label" in entry.does
 					? $.evolve({ query: "" })
-					: $.evolve({ open: false, query: "", step: "commands" })
+					: $.evolve({ open: false, query: "", step: "commands", active: 0 })
 			).run(...runs.map(({ run }) => run))
 		}
 		return SearchMessage.match(message, {
-			ChangedOpen: ({ open }) => $.evolve({ open, query: "", step: "commands" }),
-			Typed: ({ query }) => $.evolve({ query }),
-			SteppedBack: () => $.evolve({ step: "commands", query: "" }),
+			ChangedOpen: ({ open }) => $.evolve({ open, query: "", step: "commands", active: 0 }),
+			// new words, new rows: the first is the one Enter opens
+			Typed: ({ query }) => $.evolve({ query, active: 0 }),
+			SteppedBack: () => $.evolve({ step: "commands", query: "", active: 0 }),
+			Moved: ({ to }) => $.evolve({ active: to }),
 			Chose: ({ id }) => {
 				const entry = commands().find((e) => e.id === id)
 				return entry === undefined ? $.model : choose(entry)
@@ -435,39 +554,45 @@ const SearchShown = Html.component({
 					showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 				),
 			Submitted: () => {
-				// a command the words name comes first; in a step, only its choices
-				const [command] = shownEntries(commands(), $.model.query)
-				if (command !== undefined) {
-					return choose(command)
+				const prefix = prefixShown($.queries.me)
+				const rows = rowsOf(
+					shownEntries(commands(), $.model.query),
+					$.model.step === "commands"
+						? groupsOf(
+								Option.getOrUndefined(AsyncResult.value($.queries.found)),
+								prefix,
+								$.model.query,
+								peopleOf($.queries.people),
+								saidWhereBy($.queries),
+							)
+						: [],
+				)
+				const row = rows[activeOf($.model.active, rows.length)]
+				// the active row: a command is done, a hit is opened
+				if (row !== undefined && "entry" in row) {
+					return choose(row.entry)
 				}
 				if ($.model.step !== "commands") {
 					return $.model
 				}
-				const prefix = prefixShown($.queries.me)
-				const hits = groupsOf(
-					Option.getOrUndefined(AsyncResult.value($.queries.found)),
-					prefix,
-					$.model.query,
-					peopleOf($.queries.people),
-					namedBy($.queries),
-				).flatMap((group) => group.hits)
 				// a key names one issue, read by its number: never another whose words hold the number,
-				// nor a hit left from what was typed before the search caught up
+				// nor a hit left from what was typed before the search caught up. Moved off the first
+				// row, the row picked is opened instead.
 				const number = numberIn($.model.query)
 				const key =
-					number === undefined || !namesAnIssueHere($.model.query, prefix)
+					$.model.active !== 0 || number === undefined || !namesAnIssueHere($.model.query, prefix)
 						? undefined
 						: issueKey(prefix, { number })
-				const [first] = hits
+				const hits = rows.flatMap((each) => ("hit" in each ? [each.hit] : []))
 				const route =
 					key === undefined
-						? first?.route
+						? row?.hit.route
 						: (hits.find((hit) => hit.key === key)?.route ??
 							AppRoute.IssueByKey({ params: { key } }))
 				if (route === undefined) {
 					return $.model
 				}
-				return $.evolve({ open: false, query: "" }).run(
+				return $.evolve({ open: false, query: "", active: 0 }).run(
 					Router.push(AppRoute, route).pipe(Command.as(SearchMessage.Navigated())),
 				)
 			},
@@ -478,75 +603,121 @@ const SearchShown = Html.component({
 		const shown = Option.getOrUndefined(openIssue(h.queries.issue))
 		const commands = shownEntries(commandsOf(h.queries, model.step), model.query)
 		const stepping = model.step !== "commands"
-		const commandView = (entry: PaletteEntry) =>
-			h.li.key(entry.id).children(
-				h.button
-					.attrs({
-						type: "button",
-						// a label the issue has: pressed, and picking it takes it off
-						"aria-pressed":
-							entry.checked === undefined ? undefined : entry.checked ? "true" : "false",
-						...sx(styles.result, styles.command),
-					})
-					.on("click", SearchMessage.Chose({ id: entry.id }))
-					.children(
-						// the words name it; the mark only shows it
-						h.span
-							.attrs({ "aria-hidden": "true", ...sx(styles.mark) })
-							.children(
-								entry.glyph === "none"
-									? NoOne(h, entry.label, 14)
-									: entry.glyph !== undefined
-										? GlyphView(h, entry.glyph, 14)
-										: entry.icon !== undefined
-											? FrameIcon(h, entry.icon, 14)
-											: "–",
-							),
-						h.span.attrs(sx(styles.title)).children(entry.label),
-						// the key that does it on the issue's page; a step's choices are picked here
-						!stepping && entry.key !== undefined
-							? h.span.attrs(sx(styles.context)).children(Kbd(h, entry.key.toUpperCase()))
-							: null,
-						entry.checked === true
-							? h.span.attrs(sx(styles.context)).children(FrameIcon(h, "check", 14))
-							: null,
-					),
-			)
+		const groups = stepping
+			? []
+			: groupsOf(
+					Option.getOrUndefined(AsyncResult.value(h.queries.found)),
+					prefixShown(h.queries.me),
+					model.query,
+					peopleOf(h.queries.people),
+					saidWhereBy(h.queries),
+				)
+		// every row by its place: the field names the active one, which Enter opens
+		const rows = rowsOf(commands, groups)
+		const active = activeOf(model.active, rows.length)
+		const placeOf = new Map<PaletteEntry | Hit, number>(
+			rows.map((row, index) => ["entry" in row ? row.entry : row.hit, index]),
+		)
+		const listId = h.id("search-results")
+		const optionId = (index: number) => `${listId}-${index}`
+		/** A row's own attributes: its place, whether it is the active one, and the pointer moving it there. */
+		const option = (index: number) => ({
+			id: optionId(index),
+			role: "option",
+			"aria-selected": index === active ? "true" : "false",
+			tabindex: "-1",
+		})
+		const commandView = (entry: PaletteEntry) => {
+			const index = placeOf.get(entry) ?? 0
+			return h.li
+				.key(entry.id)
+				.attrs({ role: "presentation" })
+				.children(
+					h.button
+						.attrs({
+							type: "button",
+							...option(index),
+							// a label the issue has: checked, and picking it takes it off
+							"aria-checked":
+								entry.checked === undefined ? undefined : entry.checked ? "true" : "false",
+							...sx(styles.result, styles.command, index === active && styles.active),
+						})
+						.on("pointermove", SearchMessage.Moved({ to: index }))
+						.on("click", SearchMessage.Chose({ id: entry.id }))
+						.children(
+							// the words name it; the mark only shows it
+							h.span
+								.attrs({ "aria-hidden": "true", ...sx(styles.mark) })
+								.children(
+									entry.glyph === "none"
+										? NoOne(h, entry.label, 14)
+										: entry.glyph !== undefined
+											? GlyphView(h, entry.glyph, 14)
+											: entry.icon !== undefined
+												? FrameIcon(h, entry.icon, 14)
+												: "–",
+								),
+							h.span.attrs(sx(styles.title)).children(entry.label),
+							// the key that does it on the issue's page; a step's choices are picked here
+							!stepping && entry.key !== undefined
+								? h.span.attrs(sx(styles.context)).children(Kbd(h, entry.key.toUpperCase()))
+								: null,
+							entry.checked === true
+								? h.span.attrs(sx(styles.context)).children(FrameIcon(h, "check", 14))
+								: null,
+						),
+				)
+		}
 		const commandsPart =
 			shown === undefined || commands.length === 0
 				? null
 				: h.section
 						.key("commands")
-						.attrs({ "aria-label": `Commands for ${issueKey(prefixShown(h.queries.me), shown)}` })
+						.attrs({
+							role: "group",
+							"aria-label": `Commands for ${issueKey(prefixShown(h.queries.me), shown)}`,
+						})
 						.children(
-							h.h3.attrs(sx(styles.group)).children(issueKey(prefixShown(h.queries.me), shown)),
-							h.ul.attrs(sx(styles.results)).children(commands.map(commandView)),
+							h.h3
+								.attrs({ "aria-hidden": "true", ...sx(styles.group) })
+								.children(issueKey(prefixShown(h.queries.me), shown)),
+							h.ul
+								.attrs({ role: "presentation", ...sx(styles.results) })
+								.children(commands.map(commandView)),
 						)
-		const groups = groupsOf(
-			Option.getOrUndefined(AsyncResult.value(h.queries.found)),
-			prefixShown(h.queries.me),
-			model.query,
-			peopleOf(h.queries.people),
-			namedBy(h.queries),
-		)
-		const firstId = groups[0]?.hits[0]?.id
-		const hitView = (hit: Hit) =>
-			h.li.key(hit.id).children(
-				h.a
-					.attrs({
-						href: AppRoute.print(hit.route),
-						...sx(styles.result, hit.id === firstId && styles.first),
-					})
-					.on("click", SearchMessage.ChangedOpen({ open: false }))
-					.children(
-						h.span.attrs(sx(styles.key)).children(hit.key),
-						hit.glyph === undefined ? null : GlyphView(h, hit.glyph, 14),
-						h.span.attrs(sx(styles.title)).children(hit.title),
-						hit.context === undefined
-							? null
-							: h.span.attrs(sx(styles.context)).children(hit.context),
-					),
-			)
+		// one shape for every kind: what it is, its title, then where it is, dim
+		const hitView = (hit: Hit) => {
+			const index = placeOf.get(hit) ?? 0
+			return h.li
+				.key(hit.id)
+				.attrs({ role: "presentation" })
+				.children(
+					h.a
+						.attrs({
+							href: AppRoute.print(hit.route),
+							...option(index),
+							...sx(styles.result, index === active && styles.active),
+						})
+						.on("pointermove", SearchMessage.Moved({ to: index }))
+						.on("click", SearchMessage.ChangedOpen({ open: false }))
+						.children(
+							h.span
+								.attrs({ "aria-hidden": "true", ...sx(styles.mark) })
+								.children(
+									"glyph" in hit.lead
+										? GlyphView(h, hit.lead.glyph, 14)
+										: FrameIcon(h, hit.lead.icon, 14),
+								),
+							h.span.attrs(sx(styles.title)).children(hit.title),
+							hit.context === undefined
+								? null
+								: h.span
+										.attrs(sx(hit.key === "" ? styles.context : styles.key))
+										.children(hit.context),
+							hit.archived ? h.span.attrs(sx(styles.archived)).children("Archived") : null,
+						),
+				)
+		}
 		return Dialog(h, {
 			key: "search",
 			open: model.open,
@@ -572,12 +743,24 @@ const SearchShown = Html.component({
 				// Backspace with nothing typed goes back from a step to the commands, from the field or
 				// from a choice just picked. A key goes to the nearest handler, so this one also answers
 				// the dialog's own Cmd/Ctrl+Enter, which would otherwise not be heard from in here.
-				.on("keydown", ({ key, meta, ctrl }) =>
-					key === "Enter" && (meta || ctrl)
-						? SearchMessage.Submitted()
-						: key === "Backspace" && stepping && model.query === ""
-							? SearchMessage.SteppedBack()
-							: undefined,
+				// The arrows, Home and End move the active row; the focus stays in the field.
+				.on(
+					"keydown",
+					({ key, meta, ctrl, composing }) => {
+						// a key the input method is using is the input method's
+						if (composing) {
+							return undefined
+						}
+						if (key === "Enter" && (meta || ctrl)) {
+							return SearchMessage.Submitted()
+						}
+						if (key === "Backspace" && stepping && model.query === "") {
+							return SearchMessage.SteppedBack()
+						}
+						const to = movedBy(key, active, rows.length)
+						return to === undefined ? undefined : SearchMessage.Moved({ to })
+					},
+					{ preventDefault: true },
 				)
 				.children(
 					h.input
@@ -592,6 +775,8 @@ const SearchShown = Html.component({
 							"aria-label": stepping ? paletteHint[model.step] : "Search",
 							autocomplete: "off",
 							autofocus: "",
+							"aria-controls": listId,
+							"aria-activedescendant": rows.length === 0 ? undefined : optionId(active),
 							...sx(styles.input),
 						})
 						.value(model.query)
@@ -599,7 +784,15 @@ const SearchShown = Html.component({
 					stepping
 						? commands.length === 0
 							? h.p.attrs(sx(styles.note)).children("Nothing matches.")
-							: h.div.attrs(sx(styles.groups)).children(commandsPart)
+							: h.div
+									.attrs({
+										id: listId,
+										role: "listbox",
+										"aria-label": paletteHint[model.step],
+										...sx(styles.groups),
+									})
+									.onMount(ActiveInView({ active }))
+									.children(commandsPart)
 						: groups.length === 0 && commandsPart === null
 							? // nothing typed yet: what the board's search reads, so the field is never bare
 								model.query.trim() === ""
@@ -617,18 +810,30 @@ const SearchShown = Html.component({
 													? "Searching…"
 													: "Nothing matches.",
 										)
-							: h.div.attrs(sx(styles.groups)).children(
-									commandsPart,
-									...groups.map((group) =>
-										h.section
-											.key(group.name)
-											.attrs({ "aria-label": group.name })
-											.children(
-												h.h3.attrs(sx(styles.group)).children(group.name),
-												h.ul.attrs(sx(styles.results)).children(group.hits.map(hitView)),
-											),
+							: h.div
+									.attrs({
+										id: listId,
+										role: "listbox",
+										"aria-label": "Results",
+										...sx(styles.groups),
+									})
+									.onMount(ActiveInView({ active }))
+									.children(
+										commandsPart,
+										...groups.map((group) =>
+											h.section
+												.key(group.name)
+												.attrs({ role: "group", "aria-label": group.name })
+												.children(
+													h.h3
+														.attrs({ "aria-hidden": "true", ...sx(styles.group) })
+														.children(group.name),
+													h.ul
+														.attrs({ role: "presentation", ...sx(styles.results) })
+														.children(group.hits.map(hitView)),
+												),
+										),
 									),
-								),
 				),
 		})
 	},
