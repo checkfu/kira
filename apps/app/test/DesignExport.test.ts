@@ -1,6 +1,7 @@
 import { assert, describe, it } from "vitest"
 import { heldWithin, pageOf, pictureOf, storedIn } from "../src/design/Export.ts"
 import { fontsIn } from "../src/design/Fonts.ts"
+import { copyFailed, pngSize } from "../src/kira/Designs.ts"
 
 const HTML =
 	'<div style="display: flex">\n  <img alt="Logo" src="/api/files/file_a1">\n  <img alt="Logo" src="/api/files/file_a1">\n  <div>A &amp; B</div>\n</div>'
@@ -25,6 +26,18 @@ describe("a layer as a picture", () => {
 		assert.include(picture, "A &amp; B")
 		// a picture whose bytes were not read is left empty, not fetched
 		assert.include(pictureOf(HTML, { width: 1, height: 1 }, new Map()), 'src=""/>')
+	})
+
+	it("is a PNG of the layer's drawn size at 1x and twice it at 2x", () => {
+		assert.deepStrictEqual(pngSize(320.4, 200, 1), { width: 320, height: 200 })
+		assert.deepStrictEqual(pngSize(320.4, 200, 2), { width: 641, height: 400 })
+	})
+
+	it("says why its picture is not on the clipboard: no way to put one there, refused, or not drawn", () => {
+		assert.strictEqual(copyFailed("no clipboard"), "unsupported")
+		assert.strictEqual(copyFailed("blocked"), "refused")
+		assert.strictEqual(copyFailed("no canvas"), "undrawn")
+		assert.strictEqual(copyFailed("unreadable"), "undrawn")
 	})
 
 	it("holds a frame's picture fill as data too", () => {
