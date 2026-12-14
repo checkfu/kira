@@ -34,7 +34,8 @@ describe("bots: refused", () => {
 			])
 				.expect(Locator.text("That isn't here. It may have been removed."))
 				.toExist()
-				.expect(Locator.text("IssueEdit"))
+				// the command in words, not as the board names it
+				.expect(Locator.text("Issue edit", { exact: false }))
 				.toExist()
 		})
 	})
