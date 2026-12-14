@@ -10,6 +10,7 @@ import {
 	anchorToField,
 	calendarIconPath,
 	chevronPath,
+	focusControl,
 	focusInto,
 	fromCalendarDay,
 	pickerStyles,
@@ -62,6 +63,8 @@ const styles = stylex.create({
 	// a trigger picker leaves its button where the caller put it
 	contents: { display: "contents" },
 	hidden: { position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" },
+	// the footer's buttons, side by side at its end
+	actions: { display: "flex", alignItems: "center", gap: 4 },
 })
 
 export const DatePickerProps = Schema.Struct({
@@ -122,6 +125,8 @@ const DatePickerMessage = UiSchema.TaggedEnum({
 	UpdatedText: { text: Schema.String },
 	SubmittedText: {},
 	ClickedToday: {},
+	/** the footer's Clear: no day, the calendar closed, focus back on the control that opened it */
+	ClickedClear: {},
 	ClickedDone: {},
 	/** an agent sets the date: an ISO day, words, or "" to clear */
 	TypedDate: { text: Schema.String },
@@ -145,6 +150,10 @@ export const datePickerTrigger = (id: string) => ({
 }) as const
 
 const idOf = (props: DatePickerProps) => props.id ?? `date-${(props.name ?? props.label).toLowerCase().replaceAll(/[^a-z0-9]+/gu, "-")}`
+
+/** Whether a day set can be taken off: unless the app said not, or the picker can't change. */
+const clearable = (props: DatePickerProps) =>
+	props.clearable !== false && props.required !== true && props.readOnly !== true && props.disabled !== true
 
 const rulesOf = (props: DatePickerProps) => ({ min: props.min, max: props.max, unavailable: props.unavailable })
 
@@ -234,6 +243,10 @@ export const DatePicker = Html.component({
 			}
 			case "ClickedToday":
 				return dateProblem(p.today, rulesOf(p), p.locale) === null && p.readOnly !== true ? pick(p.today) : $.model
+			case "ClickedClear":
+				return p.value === null || !clearable(p)
+					? $.model
+					: $.evolve({ open: false, text: "" }).emit(DatePickerEvents.Picked({ value: null })).run(focusControl(idOf(p)))
 			case "ClickedDone":
 				return $.evolve({ open: false })
 		}
@@ -389,11 +402,17 @@ export const DatePicker = Html.component({
 						}),
 						h.div.attrs(sx(pickerStyles.footer)).children(
 							h.span.children(p.value === null ? "No date" : formatDate(p.value, p.locale, { weekday: "short", month: "short", day: "numeric", year: "numeric" })),
-							h.button
-								.attrs({ type: "button", ...sx(pickerStyles.text) })
-								.disabled(!todayAllowed || p.readOnly === true || p.disabled === true)
-								.on("click", DatePickerMessage.ClickedToday())
-								.children("Today"),
+							h.div.attrs(sx(styles.actions)).children(
+								// only with a day to take off: an empty picker has nothing to clear
+								p.value !== null &&
+									clearable(p) &&
+									h.button.attrs({ type: "button", ...sx(pickerStyles.text, pickerStyles.quiet) }).on("click", DatePickerMessage.ClickedClear()).children("Clear"),
+								h.button
+									.attrs({ type: "button", ...sx(pickerStyles.text) })
+									.disabled(!todayAllowed || p.readOnly === true || p.disabled === true)
+									.on("click", DatePickerMessage.ClickedToday())
+									.children("Today"),
+							),
 						),
 					),
 				),
