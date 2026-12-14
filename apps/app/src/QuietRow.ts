@@ -3,7 +3,7 @@ import * as stylex from "@stylexjs/stylex"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { FrameIconName } from "./ui/uicontext/components/AppFrame.ts"
 import { text } from "./text.stylex.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density } from "./ui/uicontext/components/tokens.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 
 // Under a record's description: what can be put on it. A part that holds nothing is one small
@@ -43,7 +43,8 @@ export const quietList = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		gap: 8,
-		height: 28,
+		// 28px on a mouse, a finger's 44px on a touch screen
+		height: density.control,
 		marginInline: -8,
 		paddingInline: 8,
 		borderRadius: 6,
