@@ -279,6 +279,7 @@ const told = Command.match({
 })
 const settle = (request: string) => settledAs((reason) => ThreadMessage.Posted({ request, reason }))
 const edited = settledAs((reason) => ThreadMessage.Edited({ reason }))
+const wordsSaved = settledAs((reason) => ThreadMessage.SavedWords({ reason }))
 
 /** The thread a message of it opens: the address may name a reply, and its thread is the one. */
 const openedBy = <M extends { readonly id: string; readonly parent: string | null }>(
@@ -335,7 +336,18 @@ export const ThreadPanel = Html.component({
 	}),
 	model: Schema.Struct({
 		replyTo: Schema.NullOr(Schema.String),
-		editing: Schema.NullOr(Schema.Struct({ id: Schema.String, body: Schema.String })),
+		/**
+		 * the message being rewritten and its words as typed. `sending` once they are on their way:
+		 * the box stays, holding them, until the board has kept them. A write that fails leaves
+		 * them there with why, to send again or copy.
+		 */
+		editing: Schema.NullOr(
+			Schema.Struct({
+				id: Schema.String,
+				body: Schema.String,
+				sending: Schema.optional(Schema.Boolean),
+			}),
+		),
 		/** the message on its way, if one is, and what came of the last */
 		send: Send,
 		/** why the last thing asked did not happen, or what a posted reply's telling came to */
@@ -529,8 +541,12 @@ export const ThreadPanel = Html.component({
 							error: null,
 						})
 			},
+			// words on their way are not typed over: the answer settles what was sent
 			TypedEdit: ({ body }) =>
-				$.evolve({ editing: (editing) => (editing === null ? null : { ...editing, body }) }),
+				$.evolve({
+					editing: (editing) =>
+						editing === null || editing.sending === true ? editing : { ...editing, body },
+				}),
 			CanceledEdit: () => $.evolve({ editing: null }),
 			SavedEdit: ({ id, was }) => {
 				// names typed back as the emails they mention, as the composer sends them
@@ -538,9 +554,13 @@ export const ThreadPanel = Html.component({
 					$.model.editing?.body.trim() ?? "",
 					mentionablesOf(namedIn($.queries)),
 				)
+				const editing = $.model.editing
+				if (editing === null || editing.sending === true) {
+					return $.model
+				}
 				return to === "" || to === was
 					? $.evolve({ editing: null })
-					: $.evolve({ editing: null, error: null }).run(
+					: $.evolve({ editing: { ...editing, sending: true }, error: null }).run(
 							EditMessage.make({
 								id,
 								homeType: $.props.homeType,
@@ -548,9 +568,18 @@ export const ThreadPanel = Html.component({
 								field: "body",
 								was,
 								to,
-							}).pipe(edited),
+							}).pipe(wordsSaved),
 						)
 			},
+			// kept: the box shuts on the new words. Not kept: it stays, holding them, with why
+			SavedWords: ({ reason }) =>
+				reason === null
+					? $.evolve({ editing: null })
+					: $.evolve({
+							editing: (editing) =>
+								editing === null ? null : { id: editing.id, body: editing.body },
+							error: reason,
+						}),
 			ClickedRetract: ({ id, archived }) =>
 				shown(id) === undefined
 					? $.model
