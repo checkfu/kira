@@ -241,7 +241,9 @@ describe("search", () => {
 			yield* page.type(HtmlLocator.role("searchbox", { name: "Search" }), "rollout")
 			yield* TestClock.adjust("200 millis")
 			yield* TestHost.settle
-			yield* page.expect(HtmlLocator.role("option", { name: /@Ada the rollout is green/ })).toExist()
+			yield* page
+				.expect(HtmlLocator.role("option", { name: /@Ada the rollout is green/ }))
+				.toExist()
 			yield* page.expect(HtmlLocator.role("option", { name: /ada@example\.com/ })).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
 	})
