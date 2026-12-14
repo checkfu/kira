@@ -16,6 +16,8 @@ import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
 import { Value } from "./ui/uicontext/components/domain/Record.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
+import type { RecordListColumn } from "./ui/uicontext/components/RecordList.core.ts"
+import { isEmpty } from "./ui/uicontext/components/domain/RecordQuery.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
@@ -123,12 +125,32 @@ const projectListFields = (people: ReadonlyArray<Person>): ReadonlyArray<Propert
 	},
 	{
 		key: "progress",
-		label: "Status",
+		// a project's status is the group it sits under: this is how far along its issues are
+		label: "Progress",
 		kind: "number",
 		format: { style: "percent", decimals: 0, ring: true },
 		readOnly: "Worked out from the project's issues",
 	},
 ]
+
+/**
+ * Where each field sits in a row. Every named column has a width in pixels: the row of names above
+ * is drawn in a smaller type, and a width in characters is measured in the element's own type, so
+ * the names would sit off their columns. Health and the target date show only while a listed
+ * project has one: on most boards no project does, and the column would be a name over nothing.
+ */
+const projectColumns = (items: ReadonlyArray<Item>): ReadonlyArray<RecordListColumn> => {
+	const anyHas = (key: string) => items.some((item) => !isEmpty(item.values[key]))
+	return [
+		{ key: "priority", at: "start", iconOnly: true },
+		{ key: "status", at: "start", iconOnly: true },
+		...(anyHas("health") ? [{ key: "health", width: 104 }] : []),
+		...(anyHas("target") ? [{ key: "target", width: 112 }] : []),
+		{ key: "issues", width: 56 },
+		{ key: "progress", width: 72 },
+		{ key: "lead", iconOnly: true },
+	]
+}
 
 const toProjectItem = (project: Project, progress: Progress): Item => ({
 	id: project.id,
@@ -282,6 +304,9 @@ export const ProjectsPage = Html.component({
 			(project) =>
 				!project.archived && (model.tab === "all" || projectGroup(project.status) === model.tab),
 		)
+		const records = projects.map((project) =>
+			toProjectItem(project, progress.get(project.id) ?? { done: 0, total: 0 }),
+		)
 		return Page(
 			h,
 			{
@@ -331,21 +356,11 @@ export const ProjectsPage = Html.component({
 						rowHeight: LIST_ROW,
 						label: "Projects",
 						heads: "Name",
-						records: projects.map((project) =>
-							toProjectItem(project, progress.get(project.id) ?? { done: 0, total: 0 }),
-						),
+						records,
 						loading: AsyncResult.isInitial(h.queries.projects),
 						fields: projectListFields(people),
 						view: { groupBy: "status", sort: [{ key: "priority", direction: "asc" }] },
-						columns: [
-							{ key: "priority", at: "start", iconOnly: true },
-							{ key: "status", at: "start", iconOnly: true },
-							{ key: "health" },
-							{ key: "target" },
-							{ key: "issues" },
-							{ key: "progress" },
-							{ key: "lead", iconOnly: true },
-						],
+						columns: projectColumns(records),
 						shortcuts: [
 							{ key: "s", field: "status" },
 							{ key: "p", field: "priority" },
