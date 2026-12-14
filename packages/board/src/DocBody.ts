@@ -214,7 +214,10 @@ export const makeDocBody = (sql: Sql) => ({
 	/**
 	 * The doc's text was set whole (a save of the text, an undo, a version brought back): the
 	 * items follow it, the blocks that did not change keeping theirs, and the sitting ends.
-	 * Nothing to do when the items already show that text, or the doc has none yet.
+	 * Nothing to do when the items already say that text, or the doc has none yet. Said, not
+	 * written: an edit's own text (an empty line an editor keeps writes as a blank one) follows
+	 * every edit here, and is no text set whole. Taken for one, it took the empty line out behind
+	 * the editor's back, and the page that made the edit was never told.
 	 */
 	retext: (doc: string, text: string) => {
 		const head = headOf(sql, doc)
@@ -222,7 +225,7 @@ export const makeDocBody = (sql: Sql) => ({
 			return
 		}
 		const before = bodyOf(sql, doc)
-		if (toMarkdown(before) === settled(text)) {
+		if (settled(toMarkdown(before)) === settled(text)) {
 			return
 		}
 		const seq = head.seq + 1
