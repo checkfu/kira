@@ -395,7 +395,13 @@ export const BotHome = Html.component({
 				(one) => one.email === bot.owner,
 			)?.name ?? "A teammate"
 		const draft = draftOf(model.mode)
-		const models = Option.getOrElse(AsyncResult.value(h.queries.models), () => [])
+		const picker = ModelPicker(h, {
+			id: "bot-model",
+			picked: model.picking ?? bot.model ?? "",
+			models: Option.getOrElse(AsyncResult.value(h.queries.models), () => []),
+			disabled: model.picking !== null,
+			onPick: (value) => BotMessage.PickedModel({ value }),
+		})
 		const memory =
 			Option.getOrElse(AsyncResult.value(h.queries.connected), () => []).find(
 				(each) => each.id === h.props.id,
@@ -600,19 +606,16 @@ export const BotHome = Html.component({
 									),
 							],
 				),
-				// the host's models, once it has listed them: a change is heard by the host as instructions are
+				// the host's models, once it has listed more than one: a change is heard by the host as
+				// instructions are
 				!teammate &&
-					models.length > 0 &&
-					h.section.attrs({ "aria-label": "Model", ...sx(styles.section) }).children(
-						ModelPicker(h, {
-							id: "bot-model",
-							picked: model.picking ?? bot.model ?? "",
-							models,
-							disabled: model.picking !== null,
-							onPick: (value) => BotMessage.PickedModel({ value }),
-						}),
-						model.picking !== null && h.p.attrs(sx(part.hint)).children("Changing its model…"),
-					),
+					picker !== null &&
+					h.section
+						.attrs({ "aria-label": "Model", ...sx(styles.section) })
+						.children(
+							picker,
+							model.picking !== null && h.p.attrs(sx(part.hint)).children("Changing its model…"),
+						),
 				!teammate &&
 					h.section
 						.attrs({ "aria-label": "What it may do", ...sx(styles.section) })

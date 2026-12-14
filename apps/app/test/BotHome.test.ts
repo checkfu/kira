@@ -336,10 +336,14 @@ describe("a bot's model", () => {
 		assert.isDefined(changed)
 		scene((s) => {
 			s.loaded("models", ["anthropic/model-1", "anthropic/model-2"])
+				.expect(picker)
+				.toHaveValue("")
 				.change(picker, "anthropic/model-2")
 				.expectExact(
 					EditHostedBot.make({ id: MAX, edit: { model: "anthropic/model-2" } }).pipe(asked),
 				)
+				.expect(picker)
+				.toHaveValue("anthropic/model-2")
 				.expect(Locator.text("Changing its model…"))
 				.toExist()
 				.expect(picker)
@@ -349,12 +353,27 @@ describe("a bot's model", () => {
 				.toExist()
 				.expect(picker)
 				.toBeDisabled(false)
+				// SEEN: a refused pick still showed the model picked, not the one it runs on
+				.expect(picker)
+				.toHaveValue("")
 				// back to the usual one: the host's first, as when it was made with none picked
 				.change(picker, "")
 				.expectExact(EditHostedBot.make({ id: MAX, edit: { model: null } }).pipe(asked))
 				.resolve(EditHostedBot, changed)
 				.expect(Locator.text("Changing its model…"))
 				.toBeAbsent()
+		})
+	})
+
+	// SEEN: with one model listed, the page drew a picker with one choice and nothing to pick
+	it("offers no picker while the host lists one model only", () => {
+		scene((s) => {
+			s.loaded("models", ["anthropic/model-1"])
+				.expect(HtmlLocator.role("region", { name: "Model" }))
+				.toBeAbsent()
+				.loaded("models", ["anthropic/model-1", "anthropic/model-2"])
+				.expect(picker)
+				.toExist()
 		})
 	})
 })

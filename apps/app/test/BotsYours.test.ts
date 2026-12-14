@@ -91,6 +91,18 @@ describe("making a bot of your own", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("offers no model to pick while the host lists one only", async () => {
+		const { layer } = world(undefined, [
+			"claude-sonnet-5-5",
+			"cloudflare-ai-gateway/claude-sonnet-5-5",
+		])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheYours, {})
+			yield* page.expect(HtmlLocator.role("textbox", { name: /Name/u })).toExist()
+			yield* page.expect(HtmlLocator.label("Model")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("puts the caret in the form's name from the header's New bot", async () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheYours, {})
