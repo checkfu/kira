@@ -265,6 +265,9 @@ const layerRow = (name: string) =>
 		Locator.inside(HtmlLocator.role("region", { name: "Layers" })),
 	)
 
+/** A length in pixels, as a number: "80px" is 80. */
+const px = (value: string | undefined) => Number((value ?? "").replace("px", ""))
+
 describe("a design file's page", () => {
 	// a phone has no tools for a design: with something on the page it said nothing about that,
 	// and a press on a layer did nothing. The words are in the page for a narrow screen to show
@@ -3847,7 +3850,6 @@ describe("a design file's page", () => {
 		const shapes = () => read(board).filter((each) => each.name === "Rectangle")
 		const holder = (shape: { parent: string | null } | undefined) =>
 			read(board).find((each) => each.id === shape?.parent)
-		const px = (value: string | undefined) => Number((value ?? "").replace("px", ""))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
