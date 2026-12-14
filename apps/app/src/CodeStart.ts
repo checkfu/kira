@@ -36,7 +36,8 @@ export const REMADE_SAID_FOR = 7 * 24 * 60 * 60 * 1000
  */
 export const remadeWords = (at: number, now: number | null): string => {
 	const when = ago(at, now)
-	return `The agents' host no longer knew it, as when a host is replaced, so Kira made it there again${when === "" ? "" : ` ${when}`}. Its chats and runs from before stay here to read.`
+	// said for its person, who never set up a host: what happened to theirs, and what it means
+	return `Kira set it up again${when === "" ? "" : ` ${when}`}, because the service that runs it was replaced. Its chats and runs from before stay here to read.`
 }
 
 // Starting a session: what to ask, in which project, and where it runs: on the agents' host,
