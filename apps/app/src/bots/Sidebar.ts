@@ -3,7 +3,7 @@ import { chatLifeOf } from "@kira/board/HostedBots"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ageOf } from "../Code.ts"
 import { SHOWN } from "../CodeRows.ts"
@@ -252,8 +252,11 @@ export const BotsSidebar = Html.component({
 		page: Schema.NullOr(Schema.Literals(["new", "changes", "refused", "connected", "connections"])),
 	}),
 	model: Schema.Struct({
-		/** Operator as its person last set it: null until they press it */
-		operator: Schema.NullOr(Shelf),
+		/**
+		 * Operator as its person last set it: null until they press it. A sidebar kept in the
+		 * browser's history by an earlier build has none: as if never pressed
+		 */
+		operator: Schema.NullOr(Shelf).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	message: BotsSidebarMessage,
 	queries: {

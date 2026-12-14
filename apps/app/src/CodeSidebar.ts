@@ -1,7 +1,7 @@
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { isOver } from "@kira/board/CodeSessions"
 import type { CodeSessionListed } from "@kira/board/CodeSessions"
@@ -98,8 +98,11 @@ export const CodeSidebar = Html.component({
 		error: Schema.NullOr(Schema.String),
 		/** whose sessions show, and whether working ones fold: the Display menu's */
 		display: WorkspaceDisplay,
-		/** Operator as its person last set it: null until they press it */
-		operator: Schema.NullOr(Shelf),
+		/**
+		 * Operator as its person last set it: null until they press it. A sidebar kept in the
+		 * browser's history by an earlier build has none: as if never pressed
+		 */
+		operator: Schema.NullOr(Shelf).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	message: CodeSidebarMessage,
 	queries: {

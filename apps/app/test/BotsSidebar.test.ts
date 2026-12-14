@@ -257,6 +257,10 @@ describe("the Bots sidebar's Operator group", () => {
 	const operator = HtmlLocator.role("button", { name: "Operator" })
 	const refused = HtmlLocator.role("link", { name: "Refused" })
 
+	it("reads a sidebar an earlier build kept, with no Operator in it, as never pressed", () => {
+		assert.isNull(Schema.decodeSync(BotsSidebar.model)({}).operator)
+	})
+
 	it("is folded at the foot until pressed, with Refused inside", async () => {
 		const { layer } = twoBots()
 		await Effect.gen(function* () {

@@ -4,8 +4,10 @@ import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
-import { describe, it } from "vitest"
+import { assert, describe, it } from "vitest"
+import { DISPLAY } from "../src/CodeRows.ts"
 import { CodeSidebar } from "../src/CodeSidebar.ts"
+import { OPEN } from "../src/Sidebar.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -269,6 +271,18 @@ describe("Code's sidebar's Operator group", () => {
 	const operator = HtmlLocator.role("button", { name: "Operator" })
 	const errors = HtmlLocator.role("link", { name: "Errors" })
 	const deploys = HtmlLocator.role("link", { name: "Deploys" })
+
+	it("reads a sidebar an earlier build kept, with no Operator in it, as never pressed", () => {
+		const { operator: _, ...kept } = Schema.encodeSync(CodeSidebar.model)({
+			collapsed: ["Ended"],
+			error: null,
+			display: { ...DISPLAY, whose: "everyone" },
+			operator: OPEN,
+		})
+		const read = Schema.decodeUnknownSync(CodeSidebar.model)(kept)
+		assert.isNull(read.operator)
+		assert.deepStrictEqual(read.collapsed, ["Ended"])
+	})
 
 	it("is folded at the foot until pressed, with Errors and Deploys inside", async () => {
 		const { layer } = world(() => {})
