@@ -71,6 +71,16 @@ describe("Carrying a session on", () => {
 			carryOnPreface({
 				id: "code_one",
 				title: "Fix the login bug",
+				endedWhy: "unanswered",
+				branch: null,
+				pull: null,
+			}),
+			/\(code_one\), which stopped waiting for a yes that never came\.\n/u,
+		)
+		assert.match(
+			carryOnPreface({
+				id: "code_one",
+				title: "Fix the login bug",
 				endedWhy: null,
 				branch: null,
 				pull: null,

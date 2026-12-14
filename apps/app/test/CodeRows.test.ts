@@ -1,4 +1,6 @@
-import type { CodeLife } from "@kira/board/CodeSessions"
+import { CodeSessionListed } from "@kira/board/CodeSessions"
+import type { CodeLife, EndedWhy } from "@kira/board/CodeSessions"
+import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import {
 	endedAs,
@@ -13,7 +15,7 @@ import {
 	STANDINGS,
 	standingOf,
 } from "../src/CodeRows.ts"
-import type { EndedSeen, Standing } from "../src/CodeRows.ts"
+import type { Standing } from "../src/CodeRows.ts"
 import { statusTone } from "../src/ui/uicontext/components/WorkspaceList.ts"
 import type { StatusTone, WorkspaceStatus } from "../src/ui/uicontext/components/WorkspaceList.ts"
 
@@ -93,7 +95,7 @@ const STATES = {
 	]
 }
 
-const stands = (life: CodeLife, endedWhy: EndedSeen | null = null) => ({ life, endedWhy })
+const stands = (life: CodeLife, endedWhy: EndedWhy | null = null) => ({ life, endedWhy })
 /** How a standing looks: its mark and its tone. */
 const looks = (standing: Standing) =>
 	`${SHOWN[standing].status}/${statusTone[SHOWN[standing].status]}`
@@ -106,6 +108,28 @@ const checks = (state: "passing" | "failing" | "running") => ({ checks: { state,
 const listed = (session: string | null, state: "passing" | "failing") => ({
 	pullRequest: { session, checks: { state, runs: [] } },
 })
+
+/** A session on the host that ended and finished, as the list answers it. */
+const endedRow: CodeSessionListed = {
+	id: "code_1",
+	owner: "ada@example.com",
+	title: "Go",
+	project: null,
+	harness: "pi",
+	model: null,
+	machine: null,
+	life: { _tag: "Ended", run: "run_1" },
+	askedIn: null,
+	issue: null,
+	endedWhy: "finished",
+	place: null,
+	asks: "never",
+	reviewed: true,
+	waitsForSlot: false,
+	archived: false,
+	createdAt: 0,
+	updatedAt: 0,
+}
 
 describe("how a session reads", () => {
 	it("gives every standing its own mark, tone and words", () => {
@@ -187,6 +211,37 @@ describe("how a session reads", () => {
 		assert.deepStrictEqual(
 			[endedWord("unanswered"), endedSentence("unanswered")],
 			["Stopped waiting for a yes", "This session stopped waiting for a yes that never came."],
+		)
+	})
+
+	// SEEN on a dev stage: such a session's row in the sidebar and on Code's home still read
+	// "Finished", as a row has no turns to read. The server now keeps why it ended.
+	it("a row of a session the server kept as ended waiting on a yes says it stopped waiting, whatever its last turn", () => {
+		const session = Schema.decodeUnknownSync(CodeSessionListed)({
+			...Schema.encodeSync(CodeSessionListed)(endedRow),
+			endedWhy: "unanswered",
+		})
+		assert.deepStrictEqual(
+			[rowOf(session, 0).status, rowOf(session, 0).activity],
+			["stopped", "Stopped waiting for a yes"],
+		)
+		// the stored reason comes first: a page reading its turns says the same, however they read
+		for (const last of [undefined, { state: "done" }, { state: "unanswered" }] as const) {
+			assert.strictEqual(endedAs("unanswered", last), "unanswered")
+		}
+	})
+
+	it("a session whose reason this page does not know yet reads as ended, and the list it is in still reads", () => {
+		const page = Schema.decodeUnknownSync(Schema.Array(CodeSessionListed))([
+			{ ...Schema.encodeSync(CodeSessionListed)(endedRow), endedWhy: "a_reason_from_later" },
+			Schema.encodeSync(CodeSessionListed)(endedRow),
+		])
+		assert.deepStrictEqual(
+			page.map((session) => [session.endedWhy, rowOf(session, 0).activity]),
+			[
+				[null, "Ended"],
+				["finished", "Finished"],
+			],
 		)
 	})
 
