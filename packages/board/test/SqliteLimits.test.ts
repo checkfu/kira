@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { BOUND_PARAMETERS, COMPOUND_TERMS, memory } from "./sqlite.ts"
+import { BOUND_PARAMETERS, COMPOUND_TERMS, LIKE_PATTERN_BYTES, memory } from "./sqlite.ts"
 
 // The test database refuses what a deployed board's would, naming the statement and the limit.
 const terms = (n: number) =>
@@ -21,6 +21,15 @@ describe("the test database's limits", () => {
 		expect(sql.all(marks(BOUND_PARAMETERS), ...binds(BOUND_PARAMETERS))).toHaveLength(1)
 		expect(() => sql.run(marks(BOUND_PARAMETERS + 1), ...binds(BOUND_PARAMETERS + 1))).toThrow(
 			`more than ${BOUND_PARAMETERS} bound parameters`,
+		)
+	})
+
+	it(`takes a LIKE pattern of ${LIKE_PATTERN_BYTES} bytes and refuses a longer one`, () => {
+		const sql = memory()
+		const like = "SELECT 'a walk' LIKE ? AS found"
+		expect(sql.all(like, `%${"w".repeat(LIKE_PATTERN_BYTES - 2)}%`)).toHaveLength(1)
+		expect(() => sql.all(like, `%${"w".repeat(LIKE_PATTERN_BYTES - 1)}%`)).toThrow(
+			`a LIKE or GLOB pattern of more than ${LIKE_PATTERN_BYTES} bytes:\n${like}`,
 		)
 	})
 })
