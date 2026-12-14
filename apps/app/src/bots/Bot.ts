@@ -11,7 +11,7 @@ import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Command, Head, Router, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import {
 	BotChats,
@@ -30,6 +30,9 @@ import {
 import type { Failure } from "../kira/Client.ts"
 import { keptAs } from "../Drafts.ts"
 import {
+	discardedUndo,
+	Kept,
+	KEPT,
 	leaveAsked,
 	Leaving,
 	notSavedYet,
@@ -104,6 +107,8 @@ const BotMessage = UiSchema.TaggedEnum({
 	RestoredInstructions: { text: Schema.String },
 	ClickedSave: {},
 	CanceledEdit: {},
+	/** Undo, after Discard: its instructions are being changed to what was let go again */
+	UndidDiscard: {},
 	ClickedRetry: {},
 	PickedModel: { value: Schema.String },
 	ModelSaved: { reason: Schema.NullOr(Schema.String) },
@@ -186,6 +191,9 @@ type Mode = typeof Mode.Type
 
 const IDLE: Mode = { _tag: "Idle" }
 
+/** What Discard let go of, the instructions being typed: until they are changed again, or brought back with Undo. */
+const LetGo = Schema.Union([Kept, Schema.TaggedStruct("Discarded", { text: Schema.String })])
+
 /** What its instructions are being changed to, while they are. */
 const draftOf = (mode: Mode): string | null => {
 	switch (mode._tag) {
@@ -254,6 +262,8 @@ export const BotHome = Html.component({
 		),
 		/** a move away asked about while its instructions are changed and not saved */
 		leaving: Leaving,
+		/** what Discard let go of, for Undo */
+		letGo: LetGo.pipe(Schema.withDecodingDefaultKey(Effect.succeed(KEPT))),
 	}),
 	message: BotMessage,
 	reads: { locale: localeSource, now: nowSource },
@@ -279,6 +289,7 @@ export const BotHome = Html.component({
 		find: "",
 		held: [],
 		leaving: STAYING,
+		letGo: KEPT,
 	}),
 	// a Save closes the edit as it is sent: from then on its words are not being changed
 	subscriptions: ($) => {
@@ -367,12 +378,29 @@ export const BotHome = Html.component({
 			},
 			// the box that opens takes the caret, every time it opens
 			ClickedEdit: ({ instructions }) =>
-				$.evolve({ mode: withDraft(mode, instructions) }).run(
+				$.evolve({ mode: withDraft(mode, instructions), letGo: KEPT }).run(
 					HtmlCommand.Focus.make({ ref: InstructionsField }).pipe(Command.asNoop),
 				),
-			TypedInstructions: ({ value }) => $.evolve({ mode: withDraft(mode, value) }),
-			RestoredInstructions: ({ text }) => $.evolve({ mode: withDraft(mode, text) }),
-			CanceledEdit: () => $.evolve({ mode: withDraft(mode, null) }),
+			TypedInstructions: ({ value }) => $.evolve({ mode: withDraft(mode, value), letGo: KEPT }),
+			RestoredInstructions: ({ text }) => $.evolve({ mode: withDraft(mode, text), letGo: KEPT }),
+			// changed and not saved, Discard lets the words go, and Undo brings them back
+			CanceledEdit: () => {
+				const draft = draftOf(mode)
+				const saved = Option.getOrElse(AsyncResult.value($.queries.bots), () => []).find(
+					(each) => each.id === $.props.id,
+				)?.instructions
+				return $.evolve({
+					mode: withDraft(mode, null),
+					letGo:
+						draft !== null && saved !== undefined && draft !== saved
+							? { _tag: "Discarded", text: draft }
+							: KEPT,
+				})
+			},
+			UndidDiscard: () =>
+				$.model.letGo._tag === "Discarded"
+					? $.evolve({ mode: withDraft(mode, $.model.letGo.text), letGo: KEPT })
+					: $.model,
 			ClickedSave: () => {
 				const draft = draftOf(mode)
 				return draft === null
@@ -699,6 +727,7 @@ export const BotHome = Html.component({
 									),
 								!teammate &&
 									h.div.attrs(sx(styles.actions)).children(
+										discardedUndo(h, model.letGo, BotMessage.UndidDiscard()),
 										Button(h, { size: "sm", emphasis: "ghost" })
 											.on("click", BotMessage.ClickedEdit({ instructions: bot.instructions }))
 											.children("Change"),

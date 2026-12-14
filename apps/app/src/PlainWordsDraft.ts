@@ -14,6 +14,9 @@ import {
 	StartBotChat,
 } from "./Kira.ts"
 import {
+	discardedUndo,
+	Kept,
+	KEPT,
 	leaveAsked,
 	Leaving,
 	notSavedYet,
@@ -88,12 +91,17 @@ export const draftAsk = (automation: {
 export const draftingBots = (bots: ReadonlyArray<HostedBot>) =>
 	bots.filter((bot) => bot.state === "ready" && bot.mayWrite && !bot.paused)
 
+/** What Discard let go of, until it is typed over, asked, or brought back with Undo. */
+const LetGo = Schema.Union([Kept, Schema.TaggedStruct("Discarded", { text: Schema.String })])
+
 const PlainWordsMessage = UiSchema.TaggedEnum({
 	Typed: { value: Schema.String },
 	/** words typed before a reload and not yet asked of a bot: the box's again */
 	Restored: { text: Schema.String },
 	/** Discard: the words go back to what the bot was last asked, or to nothing */
 	Discarded: {},
+	/** Undo, after Discard: the words it let go are the box's again */
+	Undid: {},
 	Picked: { bot: Schema.String },
 	Clicked: {},
 	Started: { chat: Schema.NullOr(Schema.String), error: Schema.NullOr(Schema.String) },
@@ -139,6 +147,8 @@ export const PlainWordsDraft = Html.component({
 		drafted: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** a move away asked about while the words are not asked of a bot */
 		leaving: Leaving.pipe(Schema.withDecodingDefaultKey(Effect.succeed(STAYING))),
+		/** what Discard let go of, for Undo */
+		letGo: LetGo.pipe(Schema.withDecodingDefaultKey(Effect.succeed(KEPT))),
 	}),
 	message: PlainWordsMessage,
 	queries: {
@@ -157,6 +167,7 @@ export const PlainWordsDraft = Html.component({
 		made: null,
 		drafted: null,
 		leaving: STAYING,
+		letGo: KEPT,
 	}),
 	subscriptions: ($) =>
 		unsavedGuard(
@@ -187,9 +198,17 @@ export const PlainWordsDraft = Html.component({
 			)
 		}
 		return PlainWordsMessage.match(message, {
-			Typed: ({ value }) => $.evolve({ words: value }),
-			Restored: ({ text }) => $.evolve({ words: text }),
-			Discarded: () => $.evolve({ words: $.model.drafted ?? "" }),
+			Typed: ({ value }) => $.evolve({ words: value, letGo: KEPT }),
+			Restored: ({ text }) => $.evolve({ words: text, letGo: KEPT }),
+			Discarded: () =>
+				$.evolve({
+					words: $.model.drafted ?? "",
+					letGo: { _tag: "Discarded", text: $.model.words },
+				}),
+			Undid: () =>
+				$.model.letGo._tag === "Discarded"
+					? $.evolve({ words: $.model.letGo.text, letGo: KEPT })
+					: $.model,
 			Picked: ({ bot }) => $.evolve({ bot }),
 			Clicked: () => {
 				const bots = draftingBots(Option.getOrElse(AsyncResult.value($.queries.bots), () => []))
@@ -324,6 +343,23 @@ export const PlainWordsDraft = Html.component({
 												.children(each.name),
 										),
 									),
+							// first in its row, so nothing the words bring (Not saved yet, Discard) moves it from
+							// under the pointer: once Discard showed where it had been. While the ask is on its
+							// way it says so, in its place; another press sends nothing
+							Button(h, { size: "sm" })
+								.attrs({
+									disabled: !isBusy(model.asked) && model.words.trim() === "" ? "" : undefined,
+									"aria-busy": isBusy(model.asked) ? "true" : undefined,
+								})
+								.on("click", PlainWordsMessage.Clicked())
+								.children(
+									ButtonLabel(
+										h,
+										isBusy(model.asked),
+										`Draft it with ${bot?.name ?? "your bot"}`,
+										`Asking ${bot?.name ?? "your bot"}…`,
+									),
+								),
 							// typed and not asked of a bot: kept for a reload, asked about before leaving
 							UnsavedText(h, {
 								key: "unsaved:plain-words",
@@ -339,26 +375,12 @@ export const PlainWordsDraft = Html.component({
 									Left: () => PlainWordsMessage.Left(),
 								},
 							}),
-							unsaved._tag === "Dirty" &&
-								Button(h, { size: "sm", emphasis: "ghost" })
-									.on("click", PlainWordsMessage.Discarded())
-									.children("Discard"),
 							notSavedYet(h, unsaved),
-							// while the ask is on its way it says so, in its place; another press sends nothing
-							Button(h, { size: "sm" })
-								.attrs({
-									disabled: !isBusy(model.asked) && model.words.trim() === "" ? "" : undefined,
-									"aria-busy": isBusy(model.asked) ? "true" : undefined,
-								})
-								.on("click", PlainWordsMessage.Clicked())
-								.children(
-									ButtonLabel(
-										h,
-										isBusy(model.asked),
-										`Draft it with ${bot?.name ?? "your bot"}`,
-										`Asking ${bot?.name ?? "your bot"}…`,
-									),
-								),
+							unsaved._tag === "Dirty"
+								? Button(h, { size: "sm", emphasis: "ghost" })
+										.on("click", PlainWordsMessage.Discarded())
+										.children("Discard")
+								: discardedUndo(h, model.letGo, PlainWordsMessage.Undid()),
 						),
 					],
 			model.chat !== null &&

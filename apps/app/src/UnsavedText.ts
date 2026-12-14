@@ -5,6 +5,7 @@ import { Command, Component, Router, Subscription, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { leavePrompt } from "./SaveAfterPause.ts"
 import { text } from "./text.stylex.ts"
+import { Button } from "./ui/uicontext/components/Button.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import { KeepDraft, keptDraftLayer, ReadDraft } from "./ui/uicontext/components/KeptDraft.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
@@ -123,6 +124,31 @@ const styles = stylex.create({
 /** Said by the Save button while the words are not saved; nothing while they are. */
 export const notSavedYet = <M>(h: Html.H<M>, unsaved: Unsaved) =>
 	unsaved._tag === "Dirty" && h.span.attrs(sx(styles.notSaved)).children(NOT_SAVED_YET)
+
+/**
+ * Nothing a form's Discard let go of is waiting to be brought back. A form keeps what Discard let go
+ * as its own tagged case beside this one, `Discarded` with the form's words, until the person
+ * types again, uses the form, or takes them back with Undo.
+ */
+export const Kept = Schema.TaggedStruct("Kept", {})
+export const KEPT: typeof Kept.Type = { _tag: "Kept" }
+
+/** Said where a form's Discard was, once it let the words go. */
+export const DISCARDED = "Discarded."
+
+/**
+ * "Discarded." and Undo, in the place of the form's Discard, while what it let go can be brought
+ * back: Undo sends `undo`, and the form takes its words back. Nothing while nothing was let go.
+ */
+export const discardedUndo = <M>(
+	h: Html.H<M>,
+	letGo: { readonly _tag: "Kept" | "Discarded" },
+	undo: M,
+) =>
+	letGo._tag === "Discarded" && [
+		h.span.attrs({ role: "status", ...sx(styles.notSaved) }).children(DISCARDED),
+		Button(h, { size: "sm", emphasis: "ghost" }).on("click", undo).children("Undo"),
+	]
 
 /**
  * Where a form's unsaved words are kept for the person: their address and the form's place
