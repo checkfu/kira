@@ -61,7 +61,7 @@ export const makeDoorFinders = (board: Board, hosted = false) => {
 		board.channels.list(board.readerOf(call.actor)).filter((channel) => !channel.direct)
 	/**
 	 * The live channel an agent names, with or without its "#", any case, if its reader reads it:
-	 * a private channel is nothing to anyone not in it. A name that finds none is answered with the
+	 * every named channel is open to everyone. A name that finds none is answered with the
 	 * channels the caller can name, ten at most, so it need not guess again.
 	 */
 	const findChannel = (name: string, call: DoorCall) => {
