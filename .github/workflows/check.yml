@@ -2,16 +2,15 @@ name: check
 
 on:
   push:
-    branches: [main]
+    branches: [main, "candidate/**"]
   pull_request:
 
-# A pull request's newer push replaces its older run. On main every commit keeps its own run:
-# sharing one group there dropped a queued run whenever a newer commit landed, so the commit
-# someone meant to deploy often had no result.
-# One run at a time for a pull request and one for main: a newer push cancels the older run, so a
-# string of merges costs one run on the newest head, not one for each.
+# One run at a time for each ref: a pull request, main, or a candidate branch. A newer push to the
+# same ref cancels the older run, so a string of merges costs one run on main's newest head, not
+# one for each. A commit meant for a deploy is pushed as candidate/<name>: its run is its own, and
+# merges to main after it do not cancel it.
 concurrency:
-  group: check-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  group: check-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
