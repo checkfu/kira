@@ -79,6 +79,10 @@ describe("Reviews", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheReviews, {})
 			yield* page.expect(Locator.text("Nothing waits on a review")).toExist()
+			// a session starts at Code's home: the header's New session goes there
+			yield* page
+				.expect(HtmlLocator.role("link", { name: "New session" }))
+				.toHaveAttribute("href", "/code")
 		}).pipe(Effect.scoped, Effect.provide(world().layer), Effect.runPromise)
 	})
 })
