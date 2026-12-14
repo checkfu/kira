@@ -69,7 +69,7 @@ export class EditDoc extends Command.Service<EditDoc>()("kira/EditDoc", {
 }
 
 /** The title a new doc is made with, before its person names it. */
-export const UNTITLED = "Untitled"
+export { UNTITLED } from "@kira/board/Docs"
 
 /** Removes a doc its maker opened and left untouched; the board keeps one anything was done in. */
 export class DiscardDoc extends Command.Service<DiscardDoc>()("kira/DiscardDoc", {
