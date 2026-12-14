@@ -569,21 +569,39 @@ const promptOf = (text: string) => {
 const BRIEF_END = "\n\n---\n\n"
 
 /**
- * How a turn ended, by the host's own name for why it stopped. Those are a closed set, read
+ * How a turn ended, by the host's own name for why it stopped, and what the turn says of it
+ * where "done" would hide that the work did not finish. Those names are a closed set, read
  * exactly; one Kira has not met (a newer host's) ends the turn as done, never as a failure it
  * did not say.
  */
-const STOPPED: ReadonlyMap<string, Turn["state"]> = new Map([
-	["end_turn", "done"],
-	["interrupted", "stopped"],
-	["retries_exhausted", "failed"],
-	// the host's other three end a turn that did not finish its work; shown as done until the
-	// page has words for each (as before this was read exactly)
-	["budget_reached", "done"],
-	["budget_unavailable", "done"],
-	["refusal", "done"],
+const STOPPED: ReadonlyMap<
+	string,
+	{ readonly state: Turn["state"]; readonly says: string | null }
+> = new Map([
+	["end_turn", { state: "done", says: null }],
+	["interrupted", { state: "stopped", says: null }],
+	["retries_exhausted", { state: "failed", says: null }],
+	[
+		"budget_reached",
+		{
+			state: "stopped",
+			says: "**It stopped at the spending limit set for it on the agents' host.** Whoever runs the host can raise it; then send a message to go on.",
+		},
+	],
+	[
+		"budget_unavailable",
+		{
+			state: "stopped",
+			says: "**It stopped: the agents' host could not check what it has spent.** Send a message to try again.",
+		},
+	],
+	[
+		"refusal",
+		{ state: "done", says: "**The model declined to go on with this.** Ask another way." },
+	],
 ])
-const stopState = (reason: string): Turn["state"] => STOPPED.get(reason) ?? "done"
+const DONE = { state: "done", says: null } as const
+const stopOf = (reason: string) => STOPPED.get(reason) ?? DONE
 
 /**
  * Who gives the yes a turn stops to ask for: nobody (a bot's chat, where Kira asks before each
@@ -748,7 +766,11 @@ export const turnsOf = (
 					})
 					break
 				}
-				const ended = stopState(event.text)
+				const stop = stopOf(event.text)
+				const ended = stop.state
+				if (stop.says !== null) {
+					turn.items.push({ _tag: "Text", id: event.id, body: stop.says })
+				}
 				turn.state =
 					turn.state === "failed"
 						? "failed"
