@@ -57,7 +57,7 @@ export const REFUSALS = {
 	NotYourAccount: "This is someone's own account: only they can do that.",
 	BlockingBothWays: "The other issue already blocks this one: two issues can't block each other.",
 	Unavailable: "This couldn't be read just now. Try again in a moment.",
-	NeedsApproval: "This waits for a person's yes.",
+	NeedsApproval: "This waits for a person's approval.",
 	NotInvited: "You haven't been invited to this workspace. Ask a member to invite this address.",
 	LastPerson: "This is the workspace's last member, so they can't be removed.",
 	Paused: "This agent is paused. Its person can resume it in Kira; signing in again won't.",
