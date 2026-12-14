@@ -604,6 +604,8 @@ const DesignPageMade = Html.component({
 		const addLayer = (
 			kind: typeof Kind.Type,
 			drawn?: { readonly box: Box; readonly over: string | null },
+			// what else the page holds once it is added: the tool put down
+			also: { readonly mode?: Mode; readonly marquee?: null } = {},
 		) => {
 			const pages = [...(canvas?.pages ?? [])].sort(byPlace)
 			const page = pages.find((each) => each.id === $.model.page) ?? pages[0]
@@ -650,7 +652,8 @@ const DesignPageMade = Html.component({
 				const step = (nth % 8) * 24
 				return {
 					left: `${Math.round(camera.x + view.width / 2 / camera.zoom - half.x + step)}px`,
-					top: `${Math.round(camera.y + view.height / 2 / camera.zoom - half.y + step)}px`,
+					// one taller than what is shown starts just under the top edge, its name in view
+					top: `${Math.round(camera.y + Math.max(48, view.height / 2 - half.y * camera.zoom) / camera.zoom + step)}px`,
 				}
 			}
 			if (frame === undefined && kind !== "frame") {
@@ -680,7 +683,7 @@ const DesignPageMade = Html.component({
 						content: start.content,
 						styles: { ...start.styles, ...size(start.styles) },
 					},
-				]).evolve({ selected: fresh, made, ...writing(start.kind, fresh) })
+				]).evolve({ selected: fresh, made, ...writing(start.kind, fresh), ...also })
 			}
 			if (frame === undefined) {
 				// only a frame sits straight on a page
@@ -699,7 +702,7 @@ const DesignPageMade = Html.component({
 							...(spot(0, { x: 0, y: 0 }) ?? inView(tops.length, SCREEN_HALF)),
 						},
 					},
-				]).evolve({ selected: fresh, made })
+				]).evolve({ selected: fresh, made, ...also })
 			}
 			const start = STARTS[kind]
 			const fresh = `added-${minted}-${start.kind}`
@@ -721,6 +724,7 @@ const DesignPageMade = Html.component({
 				made,
 				stacking: $.model.stacking ?? "saying",
 				...writing(start.kind, fresh),
+				...also,
 			})
 		}
 		// A tool pressed. A text is added at once and written in. A shape's tool is taken in hand,
@@ -730,7 +734,7 @@ const DesignPageMade = Html.component({
 			kind === "text"
 				? addLayer(kind)
 				: armedOf($.model.mode) === kind
-					? addLayer(kind).evolve({ mode: Mode.Idle() })
+					? addLayer(kind, undefined, { mode: Mode.Idle() })
 					: enter(Mode.Armed({ shape: kind }))
 		// an edit sent, and its answer: refused or not, and the layers it added, if any
 		const editing = (changes: ReadonlyArray<Change>, asked: ReadonlyArray<string>) =>
@@ -1357,7 +1361,7 @@ const DesignPageMade = Html.component({
 				const shape = armedOf($.model.mode)
 				return shape === null
 					? $.model
-					: addLayer(shape, { box, over }).evolve({ mode: Mode.Idle(), marquee: null })
+					: addLayer(shape, { box, over }, { mode: Mode.Idle(), marquee: null })
 			},
 			Guided: ({ lines }) => $.evolve({ guides: [...lines] }),
 			Measuring: ({ lines }) => $.evolve({ measures: [...lines] }),
@@ -2076,7 +2080,7 @@ const DesignPageMade = Html.component({
 					: $.evolve({ page, selected: null, camera: FIRST_VIEW, error: null }),
 			ClickedAdd: ({ kind }) => take(kind),
 			// the empty page's own offer: a frame at once, in the middle of what is shown
-			ClickedAddFirst: () => addLayer("frame").evolve({ mode: disarmed }),
+			ClickedAddFirst: () => addLayer("frame", undefined, { mode: Mode.Idle() }),
 			Added: ({ layer, reason }) =>
 				$.evolve({ error: reason, selected: layer ?? $.model.selected }),
 			Named: ({ name }) =>
