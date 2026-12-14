@@ -23,6 +23,7 @@ import { record, recordActions, recordButton, RecordLayout } from "./RecordPage.
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { BackOr } from "./ui/uicontext/components/app/FollowLink.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
+import type { PageKey } from "./ui/uicontext/components/PageKeys.ts"
 import { listFields, originalField, parentField, today } from "./fields.ts"
 import { CopyText } from "./Clipboard.ts"
 import { StarButton } from "./Stars.ts"
@@ -312,7 +313,7 @@ export const IssuePage = Html.component({
 		// whether a picker is open
 		subscriptions: ($) => [
 			pageKeys(
-				ISSUE_PAGE_KEYS.flatMap(({ key, act }) =>
+				ISSUE_PAGE_KEYS.flatMap(({ key, act }): ReadonlyArray<PageKey<IssuePageMessage>> =>
 					act._tag === "Escape"
 						? [{ key, message: IssuePageMessage.PressedEscape({ focus: "page" }) }]
 						: $.model.picker !== null
