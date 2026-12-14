@@ -24,6 +24,7 @@ const seeded = () =>
 		board.people.invite(SAM, person(BEA, 1))
 		board.people.join(SAM, "Sam", person(SAM, 1))
 		board.channels.create({ id: "c1", title: "launch" }, person(BEA, 2), "c1")
+		board.channels.create({ id: "p1", title: "hiring" }, person(BEA, 2), "p1", "private")
 		board.channels.start({ id: OURS, with: [BEA] }, person(SAM, 3), "d1")
 	})
 
@@ -60,6 +61,17 @@ describe("a record's tab title", () => {
 			const page = yield* HtmlPlay.make(TheChannel, {})
 			yield* page.expect(Locator.text("This is the start of # launch")).toExist()
 			assert.strictEqual(page.root.head().title, "# launch")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: a private channel's tab read "# hiring", where its sidebar row and header show the lock
+	it("names a private channel by its name alone, with no #", async () => {
+		const { layer } = seeded()
+		const Hiring = staged("Hiring", (h) => ChatPage(h, { key: "page", props: { id: "p1" } }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Hiring, {})
+			yield* page.expect(Locator.text("hiring")).toExist()
+			assert.strictEqual(page.root.head().title, "hiring")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 

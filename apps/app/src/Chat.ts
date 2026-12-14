@@ -181,8 +181,12 @@ export class SeeReplies extends Command.Service<SeeReplies>()("kira/SeeReplies",
 	)
 }
 
-/** A channel's name as it is shown. */
-export const channelName = (title: string) => `# ${title}`
+/**
+ * A channel's name as words show it: "# general". A private one has no "#": where a mark is drawn
+ * it is a lock (ChannelMark.ts), and in words it is its name alone.
+ */
+export const channelName = (channel: { readonly title: string; readonly private: boolean }) =>
+	channel.private ? channel.title : `# ${channel.title}`
 
 /**
  * The others in a direct conversation, by name, as every screen calls it: "Sam", "Sam and Ada".
@@ -204,10 +208,10 @@ export const directName = (
  * name. Its stored title is never shown for a direct one: that is only its id.
  */
 export const channelLabel = (
-	channel: Pick<Channel, "title" | "direct" | "members">,
+	channel: Pick<Channel, "title" | "direct" | "private" | "members">,
 	me: string | null,
 	people: ReadonlyArray<Person>,
-): string => (channel.direct ? directName(channel.members, me, people) : channelName(channel.title))
+): string => (channel.direct ? directName(channel.members, me, people) : channelName(channel))
 
 /**
  * What a channel's first page says while nobody has written in it: what this is, what it is for
@@ -263,10 +267,13 @@ export const channelTitle = (
  */
 export const homeLabel = (
 	home: { readonly id: string; readonly title: string },
-	channels: ReadonlyArray<Pick<Channel, "id" | "title" | "direct" | "members">>,
+	channels: ReadonlyArray<Pick<Channel, "id" | "title" | "direct" | "private" | "members">>,
 	me: string | null,
 	people: ReadonlyArray<Person>,
 ): string => {
 	const channel = channels.find((each) => each.id === home.id)
-	return channel === undefined ? channelName(home.title) : channelLabel(channel, me, people)
+	// one the reader does not have is not one of their private ones: an open channel's "#"
+	return channel === undefined
+		? channelName({ title: home.title, private: false })
+		: channelLabel(channel, me, people)
 }
