@@ -99,6 +99,8 @@ import { FollowButton } from "./Follow.ts"
 export const ProjectPageMessage = UiSchema.TaggedEnum({
 	TypedTitle: { title: Schema.String },
 	ChangedTitle: { title: Schema.String },
+	/** Enter in the name: a name has one line, and the description is next */
+	EnteredTitle: {},
 	ChangedDescription: { description: Schema.String },
 	OpenedPicker: { key: ProjectPickerKey },
 	ClosedPicker: {},
@@ -250,6 +252,8 @@ export const ProjectPage = Html.component({
 			repo: Schema.optional(Schema.String),
 		}),
 		error: Schema.NullOr(Schema.String),
+		/** how many times Enter in the name has sent the reader on to the description */
+		starts: Schema.Int,
 	}),
 	message: ProjectPageMessage,
 	queries: {
@@ -278,7 +282,7 @@ export const ProjectPage = Html.component({
 	},
 })
 	.make({
-		init: () => ({ picker: closedProjectPicker, typing: {}, error: null }),
+		init: () => ({ picker: closedProjectPicker, typing: {}, error: null, starts: 0 }),
 		update: ($, message) => {
 			const shown = () => Option.getOrUndefined(projectOf($.queries.detail))
 			const save = (change: ProjectChange) => {
@@ -295,6 +299,7 @@ export const ProjectPage = Html.component({
 			}
 			return ProjectPageMessage.match(message, {
 				TypedTitle: ({ title }) => $.evolve({ typing: (t) => ({ ...t, title }) }),
+				EnteredTitle: () => $.evolve({ starts: (n) => n + 1 }),
 				ChangedTitle: ({ title }) => {
 					const line = title.replaceAll(/\s+/gu, " ").trim()
 					const done = $.evolve({ typing: ({ title: _, ...t }) => t })
@@ -611,6 +616,7 @@ const projectView = (
 	model: {
 		readonly picker: ProjectPickerState
 		readonly error: string | null
+		readonly starts: number
 		readonly typing: {
 			readonly title?: string | undefined
 			readonly repo?: string | undefined
@@ -646,7 +652,14 @@ const projectView = (
 				.attrs({ "aria-label": "Project name", rows: "1", ...sx(record.field, record.title) })
 				.value(model.typing.title ?? project.title)
 				.on("input", ({ value }) => ProjectPageMessage.TypedTitle({ title: value }))
-				.on("change", ({ value }) => ProjectPageMessage.ChangedTitle({ title: value })),
+				.on("change", ({ value }) => ProjectPageMessage.ChangedTitle({ title: value }))
+				// Enter ends the name and goes on to the description; leaving the field keeps it
+				.on(
+					"keydown",
+					({ key, shift, composing }) =>
+						key === "Enter" && !shift && !composing ? ProjectPageMessage.EnteredTitle() : undefined,
+					{ preventDefault: true },
+				),
 		],
 		main: [
 			summary(h, project, people),
@@ -660,6 +673,7 @@ const projectView = (
 						home: project.id,
 						text: project.description,
 						quiet: true,
+						starts: model.starts,
 					},
 					onEmit: ({ description }) => ProjectPageMessage.ChangedDescription({ description }),
 				}),
