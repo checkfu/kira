@@ -1,6 +1,6 @@
 import { Command, Router, Subscription, UiSchema } from "effect/ui"
 import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "../Archiving.ts"
-import { Html, HtmlCommand, HtmlSubscription } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -104,6 +104,7 @@ import {
 	unsent,
 } from "./Sync.ts"
 import { ArchivedBanner } from "../ArchivedBanner.ts"
+import { whenHidden } from "../WhenHidden.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Editor } from "../ui/uicontext/components/Editor.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -254,6 +255,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	Opened: { byKey: Schema.Boolean },
 	TitleFocused: {},
 	LeftEditor: {},
+	/** the page was hidden: the text and the title go at once, as a hidden page may be discarded */
+	PageHidden: {},
 	Leaving: { attempt: Router.Attempt },
 	/** the untouched doc was removed on the way out, or kept: the move goes on */
 	Discarded: { attempt: Router.Attempt },
@@ -625,12 +628,9 @@ export const DocBody = Html.component({
 						Stream.map(() => DocBodyMessage.SaveDue()),
 					),
 				),
-			// and at once when the reader looks away or closes the page
+			// and at once when the reader looks away or closes the page, the title too
 			// (the page hidden is also the last moment before it closes)
-			typed &&
-				HtmlSubscription.onVisibility((visible) =>
-					visible ? undefined : DocBodyMessage.LeftEditor(),
-				),
+			(typed || $.model.title?._tag === "Typing") && whenHidden(DocBodyMessage.PageHidden()),
 			// a move to another page waits until the text is kept
 			// (words that wait on a choice hold it too: leaving is the one way they can still go)
 			// and so does one left untouched, while it is removed
@@ -716,13 +716,15 @@ export const DocBody = Html.component({
 		 * Saves the title when it is not the one the board has, as far as this page knows. The
 		 * field keeps the words (`stay`) while the reader is still in it.
 		 */
-		const named = (title: string, stay: boolean) => {
+		/** The title's save, when what is typed differs from the title held: what changes, and the call. */
+		const titleSave = (title: string, stay: boolean) => {
 			const to = title.trim()
 			const typed = stay ? $.model.title : null
 			return to === "" || to === ($.model.titleSent ?? $.props.title)
-				? $.evolve({ title: typed })
-				: $.evolve({ title: typed, titleSent: to, error: null }).run(
-						EditDoc.make({
+				? null
+				: {
+						fields: { title: typed, titleSent: to, error: null },
+						call: EditDoc.make({
 							id: $.props.id,
 							field: "title",
 							was: titleWas($.model.title, $.model.titleSent, $.props.title),
@@ -736,7 +738,13 @@ export const DocBody = Html.component({
 										: DocBodyMessage.TitleKept({ reason: failureText(failure), sent: to }),
 							}),
 						),
-					)
+					}
+		}
+		const named = (title: string, stay: boolean) => {
+			const send = titleSave(title, stay)
+			return send === null
+				? $.evolve({ title: stay ? $.model.title : null })
+				: $.evolve(send.fields).run(send.call)
 		}
 		return DocBodyMessage.match(message, {
 			// a card is drawn, never kept: the model holds the line it was drawn from
@@ -837,6 +845,11 @@ export const DocBody = Html.component({
 				byKey ? $.run(HtmlCommand.focus(TitleField, () => DocBodyMessage.TitleFocused())) : $.model,
 			TitleFocused: () => $.model,
 			LeftEditor: () => save(),
+			// the text as leaving the editor sends it, and a title being typed as a pause sends it
+			PageHidden: () => {
+				const title = $.model.title?._tag === "Typing" ? titleSave($.model.title.words, true) : null
+				return title === null ? save() : save().evolve(title.fields).run(title.call)
+			},
 			ChoseWords: ({ range }) => {
 				const spot = spotOf($.model.blocks, range)
 				// the block's item, when the board has it: a block just typed has none yet
