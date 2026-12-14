@@ -29,15 +29,17 @@ const styles = stylex.create({
 	// colors sit close, as one palette; choices stand apart, each a tile of its own
 	options: { display: "flex", flexWrap: "wrap", gap: space.xxs },
 	choices: { display: "flex", flexWrap: "wrap", gap: space.md },
-	// the thumb at either end stays inside the panel
-	slider: { paddingInline: space.md },
+	// the thumb at either end stays inside the panel; for a finger, so does its 44px hit area, which
+	// the panel's own padding and this one hold half of (8 + 14 = 22), uncut by the panel's edge
+	slider: { paddingInline: { default: space.md, "@media (pointer: coarse)": 14 } },
 	headed: { display: "flex", justifyContent: "space-between" },
 	swatch: {
 		display: "grid",
 		placeItems: "center",
-		// room for the picked ring on every swatch, so picking one never moves the row
-		width: { default: 28, "@media (pointer: coarse)": 36 },
-		height: { default: 28, "@media (pointer: coarse)": 36 },
+		// room for the picked ring on every swatch, so picking one never moves the row; a finger's
+		// 44px target. Seven of them still make one row on a 390px phone: 7 × 44 + 6 × 2 = 320 of 348
+		width: { default: 28, "@media (pointer: coarse)": 44 },
+		height: { default: 28, "@media (pointer: coarse)": 44 },
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: corner.tag,
