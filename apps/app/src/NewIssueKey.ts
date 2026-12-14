@@ -18,6 +18,9 @@ import {
 } from "./Kira.ts"
 import {
 	afterFiled,
+	closeDraft,
+	discardDraft,
+	openDraft,
 	fileable,
 	savingOf,
 	writingAgain,
@@ -63,6 +66,7 @@ const NewIssueKeyMessage = UiSchema.TaggedEnum({
 	AnsweredLabel: { answer: LabelAnswer },
 	Submitted: {},
 	ToggledMore: { on: Schema.Boolean },
+	Discarded: {},
 	Filed: {
 		id: Schema.String,
 		number: Schema.Int,
@@ -107,7 +111,8 @@ export const NewIssueKey = Html.component({
 		// read while the dialog is open: what it can be filed with
 		labels: {
 			query: LabelsOf,
-			args: ({ model }) => (model.draft._tag === "Closed" ? undefined : ALL_LABELS),
+			args: ({ model }) =>
+				model.draft._tag === "Writing" || model.draft._tag === "Saving" ? ALL_LABELS : undefined,
 		},
 	},
 }).make({
@@ -119,21 +124,12 @@ export const NewIssueKey = Html.component({
 		const writes = (change: (d: Writing) => Writing) =>
 			$.evolve({ draft: (d) => (d._tag === "Writing" ? change(d) : d) })
 		return NewIssueKeyMessage.match(message, {
-			Pressed: () =>
-				$.model.draft._tag === "Closed"
-					? $.evolve({ draft: writing("backlog", $.props.project) })
-					: $.model,
+			Pressed: () => $.evolve({ draft: (d) => openDraft(d, writing("backlog", $.props.project)) }),
 			ChangedOpen: ({ open }) =>
 				$.evolve({
-					draft: (d) =>
-						d._tag === "Saving"
-							? d
-							: open
-								? d._tag === "Writing"
-									? d
-									: writing("backlog", $.props.project)
-								: closedDraft,
+					draft: (d) => (open ? openDraft(d, writing("backlog", $.props.project)) : closeDraft(d)),
 				}),
+			Discarded: () => $.evolve({ draft: discardDraft }),
 			TypedTitle: ({ title }) => writes((d) => ({ ...d, title })),
 			TypedDescription: ({ description }) => writes((d) => ({ ...d, description })),
 			EnteredTitle: () => $.run(toDescription(() => NewIssueKeyMessage.Focused())),
@@ -214,7 +210,7 @@ export const NewIssueKey = Html.component({
 		})
 	},
 	view: (h, model) =>
-		model.draft._tag === "Closed"
+		model.draft._tag !== "Writing" && model.draft._tag !== "Saving"
 			? h.div
 			: NewIssueDialog(
 					h,
@@ -233,6 +229,7 @@ export const NewIssueKey = Html.component({
 						picked: (value) => NewIssueKeyMessage.Picked({ value }),
 						submitted: NewIssueKeyMessage.Submitted(),
 						toggledMore: (on) => NewIssueKeyMessage.ToggledMore({ on }),
+						discarded: NewIssueKeyMessage.Discarded(),
 					},
 				),
 })
