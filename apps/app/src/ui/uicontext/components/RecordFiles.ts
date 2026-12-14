@@ -60,6 +60,8 @@ const styles = stylex.create({
 	bar: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: space.sm },
 	// the file input sits inside the button-styled label, so the label takes its focus ring
 	picker: { outline: { default: null, ":has(:focus-visible)": `${stroke.focus} solid ${color.focusRing}` }, outlineOffset: stroke.focusGap, cursor: "pointer" },
+	// the one small control while quiet: dim at rest, the text's own color on hover and while its input has focus
+	quiet: { color: { default: color.muted, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg }, ":has(:focus-visible)": color.fg } },
 	off: { opacity: state.disabled, cursor: "not-allowed" },
 	hint: { margin: 0, fontSize: font.sm, color: color.faint },
 	problem: { display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: space.sm, margin: 0, fontSize: font.sm, color: color.danger },
@@ -103,7 +105,7 @@ export const RecordFiles = /* @__PURE__ */ Html.component(RecordFilesLogic).make
 								.on("click", RecordFilesMessage.ClickedRemove({ file: file.id })).children(glyph(h, iconPaths.close, 14)),
 					))),
 				h.div.attrs(sx(styles.bar)).children(
-					adds && h.label.attrs({ title: small ? t(h, "recordFiles.add") : undefined, ...sx(...buttonStyle({ size: "sm", emphasis: "ghost" }), styles.picker, busy && styles.off) }).children(
+					adds && h.label.attrs({ title: small ? t(h, "recordFiles.add") : undefined, ...sx(...buttonStyle({ size: "sm", emphasis: "ghost" }), styles.picker, small && styles.quiet, busy && styles.off) }).children(
 						h.input.key("input")
 							.attrs({ type: "file", multiple: "", "aria-label": small ? t(h, "recordFiles.add") : undefined, ...sx(visuallyHidden) })
 							.disabled(busy)
