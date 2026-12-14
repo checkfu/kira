@@ -691,6 +691,50 @@ describe("the server's answers", () => {
 	)
 
 	it.effect(
+		"neither way of starting a session takes a message from a private channel or a direct conversation",
+		() =>
+			Effect.gen(function* () {
+				const board = joined()
+				const api = yield* hostedClientOf(board)
+				const ada = person("ada@example.com", 4)
+				board.people.invite("bob@example.com", ada)
+				board.people.join("bob@example.com", "Bob", person("bob@example.com", 4))
+				board.channels.create({ id: "p1", title: "deals" }, ada, "p1", "private")
+				board.channels.start({ id: "d1", with: ["bob@example.com"] }, ada, "d1")
+				for (const [id, home] of [
+					["mp", "p1"],
+					["md", "d1"],
+				] as const) {
+					yield* api.MessagePost(
+						{ message: { id, homeType: "channel", home, body: "The refund" }, key: id },
+						ADA,
+					)
+				}
+				// Ada reads both, and still neither starts a session: a session is everyone's to read
+				for (const askedIn of ["mp", "md"]) {
+					const hosted = { id: `h_${askedIn}`, title: "Go", prompt: "Go" }
+					assert.strictEqual(
+						yield* refusedTag(api.CodeHost({ session: hosted, key: `h:${askedIn}`, askedIn }, ADA)),
+						"BadInput",
+					)
+					const onMachine = {
+						id: `s_${askedIn}`,
+						title: "Go",
+						machine: `machine_${"e".repeat(32)}`,
+						harness: "claude-code" as const,
+					}
+					assert.strictEqual(
+						yield* refusedTag(
+							api.CodeStart({ session: onMachine, key: `s:${askedIn}`, askedIn }, ADA),
+						),
+						"BadInput",
+					)
+				}
+				assert.deepStrictEqual(board.code.list("ada@example.com", {}, { take: 10 }).entries, [])
+			}),
+	)
+
+	it.effect(
 		"a hosted session is refused in words where no host is set up, and nothing is started",
 		() =>
 			Effect.gen(function* () {
