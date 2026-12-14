@@ -76,6 +76,13 @@ const STATUS_CHOICES: ReadonlyArray<Choice> = [
 export const OVERTAKEN =
 	"Someone changed this cell just now. It shows theirs: write yours again to replace it."
 
+/**
+ * The same, with the words that were not kept: the cell shows the other person's, the editor is
+ * shut, and what this person typed would otherwise be nowhere for them to read or type again.
+ */
+export const overtaken = (yours: CellValue): string =>
+	yours === null ? OVERTAKEN : `${OVERTAKEN} Yours was: ${String(yours)}`
+
 const Layout = Schema.Literals(["grid", "board"])
 
 /** The board's column for rows with no status yet. */
@@ -170,9 +177,12 @@ const TablePageMessage = UiSchema.TaggedEnum({
 		item: Schema.String,
 		key: Schema.String,
 		value: Schema.Unknown,
+		/** what the cell showed as its editor opened; see `wasOf` */
+		before: Schema.optional(Schema.Unknown),
 	},
 	Settled: { request: Schema.String, reason: Schema.NullOr(Schema.String) },
-	Overtaken: { request: Schema.String },
+	/** `yours`: what this person had written, which the board did not take */
+	Overtaken: { request: Schema.String, yours: Schema.Unknown },
 	AskedRow: { title: Schema.optional(Schema.String) },
 	/** Enter in the table's name: a name has one line, and its first row is next */
 	EnteredTitle: { first: Schema.String },
@@ -262,6 +272,18 @@ const shown = (value: CellValue | undefined): Value =>
 			: value
 
 /** What the grid sent, as a cell: words, a number, or nothing. */
+/**
+ * What a write says the cell held, which the board checks before it takes the write. It is what
+ * the person saw as they opened the cell (`seen`), not what the page holds as they save: the page
+ * re-reads while an editor is open, so by then it has someone else's newer words, and a write
+ * guarded by those would replace them without a word to anyone.
+ *
+ * While the page still holds what was seen, the stored value itself is sent (`held`), as it is
+ * kept. Only when the two differ is the seen value sent, and the board then refuses the write.
+ */
+export const wasOf = (held: CellValue, seen: unknown): CellValue =>
+	seen === undefined || cellOf(seen) === cellOf(held) ? held : cellOf(seen)
+
 const cellOf = (value: unknown): CellValue => {
 	if (typeof value === "number" && Number.isFinite(value)) {
 		return value
@@ -409,7 +431,7 @@ export const TablePage = Html.component({
 				TablePageMessage.FieldDone({ reason: failureText(failure) }),
 		})
 		return TablePageMessage.match(message, {
-			Edited: ({ request, item, key, value }) => {
+			Edited: ({ request, item, key, value, before }) => {
 				const field =
 					key === TITLE
 						? table === undefined
@@ -428,23 +450,27 @@ export const TablePage = Html.component({
 					SetCells.make({
 						table: $.props.id,
 						id: item,
-						was: { [field.id]: row.cells[field.id] ?? null },
+						was: { [field.id]: wasOf(row.cells[field.id] ?? null, before) },
 						now: { [field.id]: cellOf(value) },
 					}).pipe(
 						Command.match({
 							onSuccess: () => TablePageMessage.Settled({ request, reason: null }),
 							onFailure: (failure) =>
 								failure._tag === "Refused" && failure.tag === "Changed"
-									? TablePageMessage.Overtaken({ request })
+									? TablePageMessage.Overtaken({ request, yours: value })
 									: TablePageMessage.Settled({ request, reason: failureText(failure) }),
 						}),
 					),
 				)
 			},
 			// someone else's write to the cell landed first: show theirs, and say so
-			Overtaken: ({ request }) =>
+			Overtaken: ({ request, yours }) =>
 				$.evolve({
-					outcomes: settle(request, { _tag: "Refused", request, reason: OVERTAKEN }),
+					outcomes: settle(request, {
+						_tag: "Refused",
+						request,
+						reason: overtaken(cellOf(yours)),
+					}),
 				}).run(RereadRows.make({ table: $.props.id }).pipe(Command.as(TablePageMessage.Went()))),
 			Settled: ({ request, reason }) =>
 				$.evolve({
@@ -785,8 +811,8 @@ export const TablePage = Html.component({
 									outcomes: model.outcomes,
 								},
 								onEmit: only({
-									RequestedEdit: ({ request, item, key, value }) =>
-										TablePageMessage.Edited({ request, item, key, value }),
+									RequestedEdit: ({ request, item, key, value, before }) =>
+										TablePageMessage.Edited({ request, item, key, value, before }),
 									RequestedCreate: ({ title: typed }) =>
 										TablePageMessage.AskedRow(typed === undefined ? {} : { title: typed }),
 									RequestedAddColumn: () => TablePageMessage.AskedField(),

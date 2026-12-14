@@ -201,6 +201,13 @@ export type DataGridProps = typeof DataGridProps.Type
 
 const Focus = /* @__PURE__ */ Schema.Struct({ item: Schema.String, key: Schema.String })
 
+/**
+ * A cell with its editor open, and what the cell showed as it opened (`seen`): the change it ends
+ * in is a change from that, whatever the list has been re-read to since. A shortcut's picker has
+ * no `seen`: it is anchored on a cell, not editing it.
+ */
+const Opened = /* @__PURE__ */ Schema.Struct({ item: Schema.String, key: Schema.String, seen: Schema.optional(Value) })
+
 /** One cell's change, kept so Mod+Z can put it back. */
 const Change = /* @__PURE__ */ Schema.Struct({ item: Schema.String, key: Schema.String, before: Value, after: Value })
 type Change = typeof Change.Type
@@ -213,7 +220,7 @@ export const DataGridModel = /* @__PURE__ */ Schema.Struct({
 	selected: Schema.Array(Schema.String),
 	anchor: Schema.NullOr(Schema.String),
 	/** the cell being edited, or the cell a shortcut's picker is anchored on */
-	editing: Schema.NullOr(Focus),
+	editing: Schema.NullOr(Opened),
 	/** a shortcut's picker: the field it changes and the rows it changes */
 	shortcut: Schema.NullOr(Schema.Struct({ field: Schema.String, targets: Schema.Array(Schema.String) })),
 	draft: Schema.String,
@@ -1725,7 +1732,10 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				if (invalidValue(property, e.value) !== undefined) continue
 				const before = shownValue(model, props, item, e.key)
 				if (sameValue(before, e.value)) continue
-				next.push({ request: `${model.nonce}.${seq}`, item: e.item, key: e.key, value: e.value })
+				// from what the person saw as the editor opened, when this is that cell; else from now
+				const opened = model.editing
+				const seen = opened !== null && opened.item === e.item && opened.key === e.key && "seen" in opened ? opened.seen : before
+				next.push({ request: `${model.nonce}.${seq}`, item: e.item, key: e.key, value: e.value, before: seen })
 				changes.push({ item: e.item, key: e.key, before, after: e.value })
 				seq++
 			}
@@ -1843,7 +1853,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 				}
 				return $.evolve({
 					focus: { item: itemId, key },
-					editing: { item: itemId, key },
+					editing: { item: itemId, key, seen: shownValue(model, props, item, key) },
 					shortcut: null,
 					targets,
 					query: typed ?? "",
@@ -1852,7 +1862,7 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 			if (editor === "none") return $.evolve({ focus: { item: itemId, key } })
 			return $.evolve({
 				focus: { item: itemId, key },
-				editing: { item: itemId, key },
+				editing: { item: itemId, key, seen: shownValue(model, props, item, key) },
 				shortcut: null,
 				targets,
 				draft: typed ?? inputText(shownValue(model, props, item, key)),
