@@ -241,12 +241,37 @@ describe("a direct conversation's page", () => {
 		const TheChat = staged("TheChat", (h) => ChatPage(h, { key: "page", props: { id: null } }))
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheChat, {})
-			yield* page
-				.expect(Locator.inside(directs, HtmlLocator.role("link", { name: /Sam/u })))
-				.toHaveAttribute("href", `/chat/${OURS}`)
-			yield* page.expect(Locator.inside(directs, HtmlLocator.role("link"))).toHaveCount(1)
-			yield* page.expect(Locator.inside(channels, HtmlLocator.role("link"))).toHaveCount(1)
+			// the lists a wide page shows; a phone's page is the sidebar itself, pinned below
+			const lists = Locator.testId("chat-lists")
+			const inLists = (region: typeof directs, name?: RegExp) =>
+				HtmlLocator.role("link", name === undefined ? {} : { name }).pipe(
+					Locator.inside(region),
+					Locator.inside(lists),
+				)
+			yield* page.expect(inLists(directs, /Sam/u)).toHaveAttribute("href", `/chat/${OURS}`)
+			yield* page.expect(inLists(directs)).toHaveCount(1)
+			yield* page.expect(inLists(channels)).toHaveCount(1)
 			yield* page.expect(Locator.text(OURS)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+	})
+})
+
+// SEEN at 390: Chat's own page listed the channels and nothing else, so nothing could be started
+// without finding the button that shows the sidebar
+describe("Chat's own page on a phone", () => {
+	it("carries the search and both starts itself, and New channel makes one from there", async () => {
+		const { layer, board } = seeded()
+		const TheChat = staged("TheChat", (h) => ChatPage(h, { key: "page", props: { id: null } }))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheChat, {})
+			yield* page.expect(HtmlLocator.role("searchbox", { name: "Search messages" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "New message" })).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "New channel" }))
+			const name = HtmlLocator.role("textbox", { name: "New channel's name" })
+			yield* page.type(name, "plans")
+			yield* page.submit(name)
+			yield* TestHost.settle
+			assert.isTrue(board.channels.list(BEA).some((each) => each.title === "plans"))
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 })

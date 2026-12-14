@@ -30,6 +30,7 @@ import {
 import { Select } from "./ui/uicontext/components/FormControls.ts"
 import type { Failure } from "./kira/Client.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
+import { ChatSidebar } from "./ChatSidebar.ts"
 import { channelHref, chatHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button, buttonStyle } from "./ui/uicontext/components/Button.ts"
@@ -44,6 +45,9 @@ import { color, corner, font, space, weight } from "./ui/uicontext/components/to
 // A channel: its name and topic, then what was said in it, with the composer. The messages are
 // the same thread panel an issue has, on the channel as its home. Opening it, and staying on it,
 // marks it seen.
+
+// the shell at a phone's width: the sidebar is behind a button, not beside the page
+const PHONE = "@container shell (max-width: 639px)"
 
 const styles = stylex.create({
 	column: {
@@ -76,6 +80,12 @@ const styles = stylex.create({
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
 	list: { display: "flex", flexDirection: "column", gap: 2 },
+	phoneOnly: { display: { default: "none", [PHONE]: "block" } },
+	wideOnly: {
+		display: { default: "flex", [PHONE]: "none" },
+		flexDirection: "column",
+		gap: space.lg,
+	},
 	row: {
 		display: "flex",
 		alignItems: "center",
@@ -417,18 +427,34 @@ export const ChatPage = Html.component({
 						h.p
 							.attrs(sx(styles.note))
 							.children("Everyone in this workspace, people and bots, can read every channel."),
-						named.length > 0 &&
-							h.nav
-								.attrs({ "aria-label": "Channels", ...sx(styles.list) })
-								.children(named.map(row)),
-						// the reader's direct conversations, under their own heading: only their people read them
-						directs.length > 0 &&
-							h.nav
-								.attrs({ "aria-label": "Direct messages", ...sx(styles.list) })
-								.children(
-									h.h2.attrs(sx(styles.listName)).children("Direct messages"),
-									directs.map(row),
-								),
+						// a phone has no sidebar beside the page: the page is it, with its search and its
+						// two starts, so nothing waits behind the button that shows the sidebar
+						h.div
+							.key("phone")
+							.attrs(sx(styles.phoneOnly))
+							.children(
+								ChatSidebar(h, {
+									key: "chat-on-page",
+									props: { current: null, onThreads: false, bare: true },
+								}),
+							),
+						h.div
+							.key("wide")
+							.attrs({ "data-testid": "chat-lists", ...sx(styles.wideOnly) })
+							.children(
+								named.length > 0 &&
+									h.nav
+										.attrs({ "aria-label": "Channels", ...sx(styles.list) })
+										.children(named.map(row)),
+								// the reader's direct conversations, under their own heading: only their people read them
+								directs.length > 0 &&
+									h.nav
+										.attrs({ "aria-label": "Direct messages", ...sx(styles.list) })
+										.children(
+											h.h2.attrs(sx(styles.listName)).children("Direct messages"),
+											directs.map(row),
+										),
+							),
 					),
 				)
 			}
