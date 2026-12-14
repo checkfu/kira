@@ -187,6 +187,38 @@ describe("the Body engine, on generated op sequences", () => {
 		}
 	})
 
+	it("an item deleted and added again with its kind comes back where the add puts it", () => {
+		const add = (id: string, place: string, kind = "paragraph"): Op => ({
+			id,
+			item: "a",
+			action: "add",
+			slot: "place",
+			before: null,
+			after: place,
+			kind,
+		})
+		const gone = applyAll(empty, [
+			add("1", "5"),
+			{ id: "2", item: "a", action: "set", slot: "content", before: "", after: "Two." },
+			{ id: "3", item: "a", action: "set", slot: "deleted", before: "", after: "1" },
+		]).body
+		// an editor's undo: the same item, added again
+		const back = applyAll(gone, [
+			add("4", "7"),
+			{ id: "5", item: "a", action: "set", slot: "content", before: "", after: "Two." },
+		])
+		assert.deepStrictEqual(back.outcomes, ["applied", "applied"])
+		assert.deepStrictEqual(snapshot(back.body).items, [
+			{ id: "a", kind: "paragraph", place: "7", content: "Two.", gap: "1" },
+		])
+		// undone, it is gone again
+		const undone = applyAll(back.body, revert(back.body, "4", ids("u")))
+		assert.deepStrictEqual(snapshot(undone.body).items, [])
+		// one that is shown is still added once, and one deleted keeps its kind
+		assert.strictEqual(apply(back.body, add("6", "9")).outcome, "Refused")
+		assert.strictEqual(apply(gone, add("7", "9", "heading")).outcome, "Refused")
+	})
+
 	it("an undo does not overwrite a part someone changed since", () => {
 		const added = applyAll(empty, [
 			{

@@ -81,7 +81,7 @@ export type Outcome =
 	| "nothing"
 	/** a strict op whose `before` is no longer what the part holds */
 	| "Changed"
-	/** not an op this body can take: an item that is not there, one added twice, a kind changed */
+	/** not an op this body can take: an item that is not there, one shown added again, a kind changed */
 	| "Refused"
 
 export interface Result {
@@ -98,9 +98,25 @@ export const apply = (body: Body, op: Op): Result => {
 	}
 	const item = body.items.get(op.item)
 	if (op.action === "add") {
-		// an item is added once, with its kind; its place is the one part an add sets
-		if (item !== undefined || op.kind === undefined || op.slot !== "place") {
+		if (op.kind === undefined || op.slot !== "place") {
 			return { body, outcome: "Refused" }
+		}
+		// an item deleted, added again with the kind it had, comes back at the place given: what
+		// an editor's undo does to a line taken out, under the same id. Undone, it is deleted
+		// again (see `revert`). One that is shown, or of another kind, is refused: an item is
+		// added once, and its kind never changes.
+		if (item !== undefined) {
+			if (item.deleted === "" || item.kind !== op.kind) {
+				return { body, outcome: "Refused" }
+			}
+			const back: Item = { ...item, place: op.after, deleted: "" }
+			return {
+				body: {
+					items: new Map(body.items).set(op.item, back),
+					log: [...body.log, { op, was: null }],
+				},
+				outcome: "applied",
+			}
 		}
 		const added: Item = {
 			id: op.item,
