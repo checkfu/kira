@@ -3,6 +3,7 @@ import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Queue, Schema, Stream } from "effect"
 import { Button } from "./Button.ts"
+import { lettersStay } from "./PageKeys.ts"
 import { sx } from "./Sx.ts"
 import { color, font, motion, space, corner, elevation } from "./tokens.stylex.ts"
 
@@ -91,6 +92,8 @@ const Message = UiSchema.TaggedEnum({
 	ReachedTop: {},
 	ClickedJump: {},
 	ClickedJumpToUnread: {},
+	/** a character typed while the scroller has focus: kept from the page's keys (`lettersStay`) */
+	KeptLetter: {},
 })
 
 export const ConversationViewportEvents = UiSchema.TaggedEnum({
@@ -391,6 +394,7 @@ export const ConversationViewport = Html.component({
 		ReachedTop: ($) => $.emit(ConversationViewportEvents.ReachedStart()),
 		ClickedJump: ($) => $.evolve({ jump: (jump) => jump + 1 }),
 		ClickedJumpToUnread: ($) => $.evolve({ toUnread: (n) => n + 1 }),
+		KeptLetter: ($) => $.model,
 	},
 	view: (h, model) => {
 		const { label, maxHeight, unread, unreadLabel } = h.props
@@ -398,6 +402,8 @@ export const ConversationViewport = Html.component({
 		return h.div.attrs(sx(styles.root, bottom && styles.fill)).children(
 			h.div.key("viewport")
 				.attrs({ role: "region", "aria-label": label, tabindex: "0", ...sx(styles.viewport, maxHeight !== undefined && styles.limit(maxHeight), bottom && styles.toEnd) })
+				// a click in the messages gives the scroller focus; a letter typed next runs no page key
+				.on("keydown", lettersStay(Message.KeptLetter()), { preventDefault: true })
 				.onMount(ObserveViewport({ jump: model.jump, toUnread: model.toUnread, latest: h.props.latest, unread }))
 				.children(h.div.attrs(sx(styles.content, bottom && styles.end)).children(h.slots.content)),
 			unread !== undefined && model.unreadAbove && h.div.key("unread").attrs(sx(styles.actions, styles.top)).children(
