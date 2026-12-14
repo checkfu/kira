@@ -16,7 +16,6 @@ import {
 	copyShapes,
 	pasteCanvas,
 } from "../ui/uicontext/components/canvas/Editor.ts"
-import { sceneToSvg } from "../ui/uicontext/components/canvas/Export.ts"
 import {
 	canRedo,
 	canUndo,
@@ -54,11 +53,12 @@ import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePane
 import { BoardToolbar, boardTools } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
 import { forClipboard, KeepCopy, steppedAside } from "./BoardClipboard.ts"
 import { lockedIds } from "./Locks.ts"
-import { BoardEvents, BoardMessage, COMMANDS, Screen } from "./BoardMessages.ts"
+import { BoardEvents, BoardMessage, COMMANDS, PictureWay, Screen } from "./BoardMessages.ts"
 import {
 	CopyPicture,
 	fileName,
 	MeasurePicture,
+	pictureOf,
 	SavePicture,
 	storePicture,
 } from "./BoardPictures.ts"
@@ -244,6 +244,12 @@ const styles = stylex.create({
 	},
 })
 
+/** The picture asked for from outside, as `way:count`: none when it names no way. */
+const pictureAsked = (asked: string | null | undefined) => {
+	const way = asked?.split(":")[0]
+	return Schema.is(PictureWay)(way) ? BoardMessage.ClickedPicture({ way }) : undefined
+}
+
 // a copy just made, stepped aside from the shape it would cover: on it, it cannot be seen
 const aside = (before: CanvasState, after: CanvasState): CanvasState => ({
 	...after,
@@ -272,7 +278,7 @@ export const Board = Html.component({
 		locked: Schema.Boolean,
 		/** a shape to pick and bring into view: its id, a colon, and a count that asks again */
 		shown: Schema.NullOr(Schema.String),
-		/** a picture asked for from outside the board, as `how:count`: a new one takes it */
+		/** a picture asked for from outside the board, as `way:count`: a new one takes it */
 		picture: Schema.optional(Schema.NullOr(Schema.String)),
 		/** what the ids of shapes made here start with: this person's, on this page */
 		prefix: Schema.String,
@@ -330,12 +336,8 @@ export const Board = Html.component({
 				? BoardMessage.Told()
 				: props.shown !== previous.shown && props.shown !== null
 					? BoardMessage.Shown({ id: props.shown.split(":")[0] ?? "" })
-					: props.picture !== previous.picture &&
-						  props.picture !== undefined &&
-						  props.picture !== null
-						? BoardMessage.ClickedPicture({
-								how: props.picture.startsWith("copied") ? "copied" : "saved",
-							})
+					: props.picture !== previous.picture
+						? pictureAsked(props.picture)
 						: undefined,
 	update: ($, message) => {
 		const m = $.model
@@ -375,22 +377,21 @@ export const Board = Html.component({
 				},
 			})
 		return BoardMessage.match(message, {
-			// what is picked, or the whole board when nothing is; on white, as ink is drawn for
-			ClickedPicture: ({ how }) => {
-				const { shapes, selection } = $.model.canvas
-				const out = sceneToSvg(
-					shapes,
-					{ sketch: true, background: "#FFFFFF", padding: 24 },
-					selection.length === 0 ? undefined : selection,
-				)
-				if (out === null) {
-					return $.model
+			// what is picked, or the whole board when nothing is
+			ClickedPicture: ({ way }) => {
+				const picture = pictureOf(way, m.canvas.shapes, m.canvas.selection)
+				if (picture === null) {
+					return m
 				}
-				const picture = { svg: out.svg, w: out.w, h: out.h, scale: 2 }
-				return $.set($.model).run(
-					how === "saved"
-						? SavePicture.make({ ...picture, file: `${fileName($.props.label)}.png` })
-						: CopyPicture.make(picture),
+				const { to, ...snapshot } = picture
+				return $.set(m).run(
+					to === "clipboard"
+						? CopyPicture.make(snapshot)
+						: SavePicture.make({
+								...snapshot,
+								format: to,
+								file: `${fileName($.props.label)}.${to}`,
+							}),
 				)
 			},
 			Pictured: ({ how, ok }) => $.set($.model).emit(BoardEvents.Pictured({ how, ok })),
@@ -763,13 +764,13 @@ export const Board = Html.component({
 						step(
 							"Save as picture",
 							"download",
-							BoardMessage.ClickedPicture({ how: "saved" }),
+							BoardMessage.ClickedPicture({ way: "saved" }),
 							m.canvas.shapes.length === 0,
 						),
 						step(
 							"Copy as picture",
 							"duplicate",
-							BoardMessage.ClickedPicture({ how: "copied" }),
+							BoardMessage.ClickedPicture({ way: "copied" }),
 							m.canvas.shapes.length === 0,
 						),
 					),

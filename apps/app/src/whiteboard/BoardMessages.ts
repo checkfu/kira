@@ -68,6 +68,14 @@ const Arrange = Schema.Literals([
 ])
 
 /**
+ * A picture of the board asked for: saved as a PNG, or as an SVG, or copied as a PNG; on white as
+ * the board is drawn, or with nothing behind its shapes ("clear"), to lay over something else.
+ * BoardPictures.ts says what each one is.
+ */
+export const PictureWay = Schema.Literals(["saved", "saved-clear", "svg", "copied", "copied-clear"])
+export type PictureWay = typeof PictureWay.Type
+
+/**
  * The screen the board is on. A phone's look is a sheet over its tools, open or put away; a wide
  * screen keeps the look beside the board, with nothing to open.
  */
@@ -109,7 +117,7 @@ export const BoardMessage = UiSchema.TaggedEnum({
 	},
 	Opened: {},
 	/** a picture of the board asked for: a file, or on the clipboard */
-	ClickedPicture: { how: Schema.Literals(["saved", "copied"]) },
+	ClickedPicture: { way: PictureWay },
 	Pictured: { how: Schema.Literals(["saved", "copied"]), ok: Schema.Boolean },
 	ClickedRedo: {},
 	/** the board's scene, read again */
