@@ -3637,6 +3637,8 @@ describe("a design file's page", () => {
 					}
 					yield* TestHost.settle
 					assert.deepStrictEqual(read(board), [])
+					// SEEN: nothing showed until the board answered. It is drawn at once
+					yield* page.expect(HtmlLocator.role("button", { name: "Frame 1" })).toExist()
 					yield* letGo
 					yield* TestHost.settle
 					yield* page.expect(HtmlLocator.role("button", { name: "Frame 1" })).toExist()
@@ -3882,6 +3884,54 @@ describe("a design file's page", () => {
 			const two = holder(second)?.styles
 			assert.strictEqual(px(two?.["left"]) + 60 - px(one?.["left"]), 300)
 			assert.strictEqual(px(two?.["top"]) + 60 - px(one?.["top"]), 0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN by a new person: a shape dragged out over a frame joined the end of its stack
+	it("places a shape drawn over a frame where it was dragged, inside that frame", async () => {
+		const { board, layer } = seeded()
+		const find = (id: string) => read(board).find((each) => each.id === id)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Add rectangle" }))
+			// the card starts at 100,100 on the stage; dragged from 140,160, 80 wide and 50 high
+			yield* page.mounted(Track, {
+				_tag: "Drew",
+				box: { x: 140, y: 160, width: 80, height: 50 },
+				over: "card",
+				homes: [{ layer: "card", x: 100, y: 100 }],
+			})
+			yield* TestHost.settle
+			const made = read(board).find((each) => each.name === "Rectangle")
+			assert.strictEqual(made?.parent, "card")
+			assert.deepStrictEqual(
+				[
+					made?.styles["position"],
+					made?.styles["left"],
+					made?.styles["top"],
+					made?.styles["width"],
+					made?.styles["height"],
+				],
+				["absolute", "40px", "60px", "80px", "50px"],
+			)
+			// the frame is the origin of those offsets, and nothing is said of stacking
+			assert.strictEqual(find("card")?.styles["position"], "relative")
+			yield* page.expect(Locator.text("This frame stacks its layers")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN: the text tool pressed twice made two texts
+	it("makes one text when the text tool is pressed twice", async () => {
+		const { board, layer } = seeded()
+		const texts = () => read(board).filter((each) => each.kind === "text").length
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const before = texts()
+			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
+			yield* TestHost.settle
+			assert.strictEqual(texts(), before + 1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
