@@ -631,7 +631,8 @@ export const makeChannels = (sql: Sql, records: Records) => {
 		 * The person leaves a private channel: they read nothing of it from now on, and it tells
 		 * them nothing; a line of its history says they went. The last one in it who can still sign
 		 * in archives it instead, so no channel is left that nobody can open: one removed from the
-		 * workspace stays listed in it, and opens nothing.
+		 * workspace before removal took people out (`removedFromWorkspace`) is still listed in it,
+		 * and opens nothing.
 		 */
 		leave: (id: string, actor: Actor, key: string): void => {
 			records.once(key, () => {
@@ -655,6 +656,28 @@ export const makeChannels = (sql: Sql, records: Records) => {
 				records.noted("channel", id, "members", actor.by, null, actor, key)
 				return id
 			})
+		},
+
+		/**
+		 * A person removed from the workspace is out of every private channel they were in, each a
+		 * line of its history by whoever removed them: invited back, they read none of it again
+		 * unless one in it adds them. The last one in a private channel goes all the same (a removal
+		 * is never held back by a channel): it is left with nobody to open it, kept as it was. Their
+		 * direct conversations keep them: what was said there is theirs too.
+		 */
+		removedFromWorkspace: (person: string, actor: Actor, key: string): void => {
+			for (const { channel } of rows(
+				sql,
+				Schema.Struct({ channel: Schema.String }),
+				`SELECT member.channel FROM channel_members AS member
+				JOIN channels ON channels.id = member.channel
+				WHERE member.person = ? AND channels.private = 1`,
+				person,
+			)) {
+				sql.run("DELETE FROM channel_members WHERE channel = ? AND person = ?", channel, person)
+				sql.run("DELETE FROM channel_mutes WHERE channel = ? AND person = ?", channel, person)
+				records.noted("channel", channel, "members", person, null, actor, `${key}:out:${channel}`)
+			}
 		},
 
 		/**
