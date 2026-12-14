@@ -98,6 +98,12 @@ const TRIAGE_MOVES = [
  */
 const leaveIssue = BackOr.make({ href: AppRoute.print(AppRoute.Issues()) })
 
+/**
+ * The name of the write that makes a label typed into the labels menu: the name stays in the
+ * menu's search until its answer says it was kept, so a refusal leaves it there to send again.
+ */
+const OF_A_NEW_LABEL = "new-label"
+
 export const IssuePageMessage = UiSchema.TaggedEnum({
 	/** Escape, with nothing open and nothing being typed: back to where the issue was opened from */
 	PressedEscape: {},
@@ -402,11 +408,8 @@ export const IssuePage = Html.component({
 							const name = $.model.picker?.query.trim() ?? ""
 							return name === ""
 								? $.model
-								: $.evolve({
-										picker: (p) => (p === null ? null : { ...p, query: "" }),
-										error: null,
-									}).run(
-										setIssueLabels(ON_ITS_PAGE, shown, shown.labels, {
+								: $.evolve({ error: null }).run(
+										setIssueLabels(OF_A_NEW_LABEL, shown, shown.labels, {
 											name,
 											color: nextLabelColor(
 												AsyncResult.isSuccess($.queries.labels) ? $.queries.labels.value : [],
@@ -440,10 +443,15 @@ export const IssuePage = Html.component({
 					),
 				EditSettled: ({ request, reason }) => {
 					// the description's own answer goes on to its field, which holds what was sent
+					// a new label kept: the name typed for it is let go from the labels menu's search
 					const told =
 						request === OF_ITS_DESCRIPTION
 							? $.evolve({ described: (saves) => settledSave(saves, reason === null) })
-							: $.evolve({})
+							: request === OF_A_NEW_LABEL && reason === null
+								? $.evolve({
+										picker: (p) => (p === null || p.key !== "labels" ? p : { ...p, query: "" }),
+									})
+								: $.evolve({})
 					return reason === null ? told : told.evolve({ error: reason })
 				},
 				ClickedUnlink: ({ id }) => {

@@ -246,11 +246,9 @@ export const PropertyPickers = <K extends string, M>(
 			: picking.values !== undefined
 				? [
 						...choiceItems(picking.field, [...picking.values], NONE),
-						// a name no choice has, typed into a field that takes new ones: a row that makes it
-						...newChoiceItem(picking.field, state?.query ?? "").map((item) => ({
-							value: item.value,
-							label: `${item.create ?? ""} “${item.label}”`,
-						})),
+						// a name no choice has, typed into a field that takes new ones: the kit's row that
+						// makes it, which Enter presses when no choice is highlighted
+						...newChoiceItem(picking.field, state?.query ?? ""),
 					]
 				: choiceItems(
 						picking.field,

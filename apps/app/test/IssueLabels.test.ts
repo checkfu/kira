@@ -55,6 +55,9 @@ const opened = Effect.gen(function* () {
 	return page
 })
 
+/** The row a name typed that no label has is offered on, whatever it is drawn as. */
+const newLabelRow = Locator.text("New label")
+
 describe("an issue's labels on its page", () => {
 	it("are put on and taken off from the Labels row, which stays open for the next", async () => {
 		const { layer, board } = seeded()
@@ -113,9 +116,11 @@ describe("an issue's labels on its page", () => {
 			yield* page.type(HtmlLocator.role("searchbox"), "Perf")
 			yield* page.expect(HtmlLocator.role("searchbox")).toHaveValue("Perf")
 			yield* page.expect(HtmlLocator.role("menuitemcheckbox", { name: "Bug" })).toBeAbsent()
-			yield* page.click(HtmlLocator.role("menuitemcheckbox", { name: /^New label .Perf.$/u }))
+			yield* page.click(newLabelRow)
 			yield* TestHost.settle
 			yield* page.expect(HtmlLocator.role("button", { name: "Labels: Perf" })).toExist()
+			// kept: the search is empty again, for the next
+			yield* page.expect(HtmlLocator.role("searchbox")).toHaveValue("")
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.merge(layer, sampleFilePicker())),
@@ -125,5 +130,50 @@ describe("an issue's labels on its page", () => {
 		// the colour the fewest labels have: Bug is red, Old gray
 		assert.strictEqual(made?.color, "orange")
 		assert.deepStrictEqual(board.issues.get("issue_a")?.labels, [made?.id ?? ""])
+	})
+
+	it("a name typed is the row the menu's Enter makes it from: the kit's own new-choice row", async () => {
+		const { layer, board } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
+			yield* page.type(HtmlLocator.role("searchbox"), "Perf")
+			// the search's Enter presses this row while no choice is highlighted, as it is when the
+			// row is the only one: it is the menu's own item, marked as the row that makes a choice,
+			// and it takes no digit
+			const row = Locator.attr("data-new-choice")
+			yield* page.expect(row).toHaveCount(1)
+			yield* page.expect(HtmlLocator.role("menuitem", { name: /^New label\s*Perf$/u })).toExist()
+			yield* page.click(row)
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("button", { name: "Labels: Perf" })).toExist()
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(layer, sampleFilePicker())),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(board.issues.get("issue_a")?.labels, [
+			board.labels.named("Perf")?.id ?? "",
+		])
+	})
+
+	it("a new label the board does not keep leaves its name in the search, with why", async () => {
+		const { layer, board } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* opened
+			yield* page.click(HtmlLocator.role("button", { name: "Labels: Add label" }))
+			// someone else makes the name first, and this page has not heard
+			board.labels.create({ id: "l_theirs", name: "Perf" }, person(BEA, 5), "l9")
+			yield* page.type(HtmlLocator.role("searchbox"), "Perf")
+			yield* page.click(newLabelRow)
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("alert")).toExist()
+			yield* page.expect(HtmlLocator.role("searchbox")).toHaveValue("Perf")
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(layer, sampleFilePicker())),
+			Effect.runPromise,
+		)
+		assert.deepStrictEqual(board.issues.get("issue_a")?.labels, [])
 	})
 })
