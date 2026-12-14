@@ -7,6 +7,7 @@ import { Locator } from "effect/ui/testing"
 import { describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
+import { MESSAGE_MORE } from "../src/thread/MessageView.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -50,6 +51,10 @@ const message = (author: string) => HtmlLocator.role("article", { name: `${autho
 const toolbar = (author: string) =>
 	Locator.inside(message(author), HtmlLocator.role("toolbar", { name: "Message actions" }))
 
+/** A message's own More, in its toolbar: what is not done every minute, such as starting a session. */
+const more = (author: string) =>
+	Locator.inside(toolbar(author), HtmlLocator.role("button", { name: MESSAGE_MORE }))
+
 describe("a message's actions", () => {
 	it("sit in one toolbar, the picker with them until the message has emoji, then after the chips", async () => {
 		const { layer } = world((made) => {
@@ -66,11 +71,8 @@ describe("a message's actions", () => {
 					.expect(Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name })))
 					.toExist()
 			}
-			yield* page
-				.expect(
-					Locator.inside(toolbar("Bea"), HtmlLocator.role("link", { name: "Start a session" })),
-				)
-				.toExist()
+			// starting a Code session waits behind the message's own More, last in the toolbar
+			yield* page.expect(more("Bea")).toExist()
 			// no emoji yet: the picker is an action like the others, with no row of its own
 			yield* page
 				.expect(
@@ -111,7 +113,8 @@ describe("a message's actions", () => {
 			yield* page
 				.expect(Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Reply" })))
 				.toExist()
-			yield* page.expect(HtmlLocator.role("link", { name: "Start a session" })).toBeAbsent()
+			// a comment has no More of its own: Start a session is all it would hold
+			yield* page.expect(more("Bea")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
