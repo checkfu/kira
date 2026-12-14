@@ -266,6 +266,8 @@ export const RowPage = Html.component({
 		return Page(
 			h,
 			{
+				// the record layout's narrow rule answers to the page's own width
+				contained: true,
 				trail: [
 					{ label: "Docs", href: docsHref() },
 					{ label: table.title, href: tableHref(table.id) },
@@ -297,7 +299,7 @@ export const RowPage = Html.component({
 			},
 			PageColumn(
 				h,
-				{ width: "reading", style: styles.body },
+				{ width: "reading", style: [styles.body, record.alone] },
 				// archived: said first, above the title, as on every record's page
 				row.archived &&
 					ArchivedBanner(h, {

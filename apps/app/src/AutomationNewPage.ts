@@ -355,10 +355,14 @@ export const AutomationNewPage = Html.component({
 		const busy = isBusy(model.asked)
 		return Page(
 			h,
-			{ trail: [{ label: "Automations", href: automationsHref() }, { label: "New automation" }] },
+			{
+				trail: [{ label: "Automations", href: automationsHref() }, { label: "New automation" }],
+				// the record layout's narrow rule answers to the page's own width
+				contained: true,
+			},
 			PageColumn(
 				h,
-				{ width: "reading", style: styles.column },
+				{ width: "reading", style: [styles.column, record.alone] },
 				// its name leads, as a new issue's title does
 				h.input
 					.attrs({

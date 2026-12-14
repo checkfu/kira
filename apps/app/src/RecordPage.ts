@@ -144,6 +144,17 @@ const styles = stylex.create({
 
 /** The words a record's page is written in: its fields, title and notes. */
 export const record = stylex.create({
+	// SEEN across the apps: a record with no properties beside it (a row, a new automation) sat
+	// centred on its own, so its title started 100 further in than an issue's, and jumped sideways
+	// from one record to the next. It takes the layout's whole width (720 + 60 + 240) and leaves
+	// the properties' place empty: every record's title starts where an issue's does
+	alone: {
+		boxSizing: "border-box",
+		width: { default: "min(1020px, 100% - 112px)", [NARROW_PAGE]: "auto" },
+		maxWidth: "none",
+		marginInline: { default: "auto", [NARROW_PAGE]: 0 },
+		paddingInline: { default: "0 300px", [NARROW_PAGE]: 16 },
+	},
 	sideLabel: {
 		margin: 0,
 		marginBlockEnd: 8,
