@@ -8,9 +8,11 @@ on:
 # A pull request's newer push replaces its older run. On main every commit keeps its own run:
 # sharing one group there dropped a queued run whenever a newer commit landed, so the commit
 # someone meant to deploy often had no result.
+# One run at a time for a pull request and one for main: a newer push cancels the older run, so a
+# string of merges costs one run on the newest head, not one for each.
 concurrency:
-  group: check-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: check-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
