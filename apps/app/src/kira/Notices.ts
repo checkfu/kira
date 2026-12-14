@@ -4,6 +4,7 @@ import { Approval } from "@kira/board/Approvals"
 import { pipe, Effect, Schema } from "effect"
 import { Command, UiRpc } from "effect/ui"
 import { KiraClient, withClient, Failure, and, held, refreshed } from "./Client.ts"
+import { outliving } from "./Outliving.ts"
 
 /** The signed-in person's inbox: their notices and how many are unread. */
 export class InboxOf extends UiRpc.QueryService<InboxOf>()("kira/Inbox", {
@@ -13,19 +14,22 @@ export class InboxOf extends UiRpc.QueryService<InboxOf>()("kira/Inbox", {
 	staleTime: "1 minute",
 }) {}
 
-/** Marks one of the signed-in person's notices read, unread or done: their own, not history. */
+/**
+ * Marks one of the signed-in person's notices read, unread or done: their own, not history. A
+ * row opened marks its notice as the inbox may be left for another page, so the mark outlives
+ * the page that asked for it.
+ */
 export class MarkNotice extends Command.Service<MarkNotice>()("kira/MarkNotice", {
 	args: { id: Schema.Int, state: NoticeState },
 	success: Schema.Void,
 	error: Failure,
-	// no pulse moves for it: this read is the one that shows it
-	invalidates: () => [InboxOf],
 }) {
 	static readonly layer = this.toLayer(
 		withClient(
 			(client) =>
 				({ id, state }) =>
-					UiRpc.wrap(client.NoticeMark({ id, state })),
+					// no pulse moves for it: this read of the inbox is the one that shows it
+					outliving(UiRpc.wrap(client.NoticeMark({ id, state })), InboxOf.invalidate()),
 		),
 	)
 }
