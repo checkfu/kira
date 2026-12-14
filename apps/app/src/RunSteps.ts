@@ -114,6 +114,13 @@ export const failedAt = (steps: ReadonlyArray<TraceStep>): string | undefined =>
 }
 
 /**
+ * A bot step the run ends on is handed to its bot and the run's walk is over: Checkfu times the
+ * handing over (a tenth of a second), not the bot's work, and names no way out. That time said
+ * beside "Bot session" reads as how long the bot took, so it is not said.
+ */
+export const handedOver = (step: TraceStep): boolean => step.kind === "agent" && step.went === null
+
+/**
  * A run's steps as rows that open: what started it first, then each step it came to, then the
  * version's steps it never came to. `going` says the run has not ended, so a step not reached may
  * still be.
@@ -140,7 +147,7 @@ export const stepRows = (
 		const notes = [
 			kind,
 			step.reached ? undefined : going ? "Not reached yet" : "Didn't run",
-			step.tookMs === null ? undefined : formatElapsed(step.tookMs),
+			step.tookMs === null || handedOver(step) ? undefined : formatElapsed(step.tookMs),
 			step.tokens === null ? undefined : `${step.tokens.toLocaleString("en")} tokens in`,
 		].filter((note) => note !== undefined)
 		const mark = step.kind === null ? undefined : MARKS.get(step.kind)
