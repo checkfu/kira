@@ -6,6 +6,8 @@ import { assert, describe, it } from "vitest"
 import { DESIGN_KEYS, DESIGN_PARTS } from "../src/design/Keys.ts"
 import { KeysSheet } from "../src/KeysSheet.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { INBOX_KEYS, MOVE_KEYS } from "../src/ui/uicontext/components/Inbox.core.ts"
+import { gridKeymap } from "../src/ui/uicontext/components/RecordKeys.ts"
 import type { KeymapEntry } from "../src/ui/uicontext/components/RecordKeys.ts"
 import {
 	WHITEBOARD_SHAPES,
@@ -75,6 +77,54 @@ describe("?, from any page", () => {
 
 // each part of the sheet is a list named by its heading
 const part = (name: string) => Locator.attr("aria-label", name)
+
+describe("?, in the inbox and in a table", () => {
+	it("lists the inbox's keys this app answers, and not the ones it has no tool for", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, { page: "inbox" })
+			yield* page.press("?")
+			yield* TestHost.settle
+			yield* page.expect(part("In the inbox")).toExist()
+			for (const words of [
+				"Next notice",
+				"Open the notice",
+				"Mark it done",
+				"Mark it read, or unread",
+			]) {
+				yield* page.expect(Locator.text(words)).toExist()
+			}
+			// nothing is snoozed or undone in this inbox, so S and Z are not offered
+			yield* page.expect(Locator.text("Snooze it; on a snoozed one, wake it")).toBeAbsent()
+			yield* page.expect(Locator.text("Undo what you last did here")).toBeAbsent()
+			yield* page.expect(part("In an issue list")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("lists the grid's keys in a table", async () => {
+		const { layer } = world()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, { page: "table" })
+			yield* page.press("?")
+			yield* TestHost.settle
+			yield* page.expect(part("In a table")).toExist()
+			for (const entry of gridKeymap) {
+				yield* page.expect(Locator.text(entry.does)).toExist()
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("reads the inbox's rows from the keys the list listens for", () => {
+		// the set the list had before its rows were written down: no key gained or lost
+		assert.deepStrictEqual(
+			[...INBOX_KEYS].toSorted(),
+			["ArrowDown", "ArrowUp", "End", "Home", "e", "j", "k", "s", "u", "z"].toSorted(),
+		)
+		for (const key of MOVE_KEYS) {
+			assert.isTrue(INBOX_KEYS.has(key))
+		}
+	})
+})
 
 describe("?, on a page with no keys of its own", () => {
 	it("shows what works anywhere, and no issue keys", async () => {
