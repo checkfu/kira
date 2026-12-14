@@ -859,6 +859,47 @@ describe("an automation's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("tests a draft up to one step, saying first what a test that meets a bot spends", async () => {
+		const { board, layer } = world((made) => {
+			made.bots.connect(BOT, "Claude", person(BEA, 2))
+			made.automations.create({ id: "a1", title: "Morning summary" }, person(BEA, 3), "a1")
+			made.automations.saveDraft("a1", 0, morning, person(BEA, 4), "d1")
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheAutomation, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Test to summarize" }))
+			// nothing has run: it says what it spends, and waits for a yes
+			assert.strictEqual(board.automations.runs("a1").length, 0)
+			yield* page
+				.expect(
+					Locator.text(
+						"This runs the version from its start and stops after summarize. Its bot steps act in Kira as its bot and spend model time on this workspace's key, up to this automation's $2.00 a run. It sends nothing outside Kira.",
+					),
+				)
+				.toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Cancel" }))
+			assert.strictEqual(board.automations.runs("a1").length, 0)
+			yield* page.click(HtmlLocator.role("button", { name: "Test to summarize" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Run the test" }))
+			yield* page
+				.expect(Locator.text("Queued test 1: it stops after summarize and sends nothing outside."))
+				.toExist()
+			assert.deepStrictEqual(
+				[
+					board.automations.run("a1.1")?.dry,
+					board.automations.run("a1.1")?.version,
+					board.automations.run("a1.1")?.only,
+				],
+				[true, 1, "summarize"],
+			)
+			// one at a time: a second is refused in the board's words while the first goes
+			yield* page.click(HtmlLocator.role("button", { name: "Test to post" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Run the test" }))
+			yield* page.expect(Locator.text("A test of it is still going. Wait for it to end.")).toExist()
+			assert.strictEqual(board.automations.runs("a1").length, 1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("shows what a try would have sent", async () => {
 		const { layer } = world((made) => {
 			made.bots.connect(BOT, "Claude", person(BEA, 2))

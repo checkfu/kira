@@ -10,7 +10,14 @@ import type {
 	Trigger,
 } from "@kira/board/Automations"
 import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
-import { an, conditionsOf, Backlog, RETRY, WAITING_MOST } from "@kira/board/Automations"
+import {
+	an,
+	conditionsOf,
+	Backlog,
+	RETRY,
+	STOPS_AFTER,
+	WAITING_MOST,
+} from "@kira/board/Automations"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Head, UiSchema } from "effect/ui"
@@ -134,6 +141,7 @@ const styles = stylex.create({
 	via: { flexShrink: 0, color: color.muted, fontStyle: "italic" },
 	problem: { margin: 0, fontSize: font.sm, color: color.danger },
 	actions: { display: "flex", gap: space.sm },
+	test: { display: "flex", flexDirection: "column", gap: space.xs },
 	editor: {
 		minBlockSize: 280,
 		fontFamily: "ui-monospace, monospace",
@@ -323,6 +331,10 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	ClickedTurnOff: {},
 	ClickedRun: {},
 	ClickedTry: { version: Schema.NullOr(Schema.Int) },
+	/** a test that would spend is asked about first */
+	AskedTest: { version: Schema.Int, step: Schema.String },
+	CanceledTest: {},
+	ClickedTest: { version: Schema.Int, step: Schema.String },
 	ClickedRetry: { run: Schema.String },
 	ClickedStop: { run: Schema.String, number: Schema.Int },
 	ClickedSteps: { run: Schema.String },
@@ -340,6 +352,14 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	Done: { error: Schema.NullOr(Schema.String) },
 	Saved: { error: Schema.NullOr(Schema.String) },
 })
+
+/** What a test of a draft up to one step is, on the button that starts one. */
+const TEST_TO_HERE =
+	"Runs this version from its start and stops after this step. It sends nothing outside Kira."
+
+/** What a test that reaches a bot step costs, said before it runs. */
+const testSpends = (step: string, budget: number) =>
+	`This runs the version from its start and stops after ${step}. Its bot steps act in Kira as its bot and spend model time on this workspace's key, up to this automation's ${money(budget)} a run. It sends nothing outside Kira.`
 
 /** No draft is being written. */
 const CLOSED = { _tag: "Closed" as const }
@@ -398,6 +418,8 @@ export const AutomationPage = Html.component({
 		asked: AskedSaid,
 		/** the policies picked here, over each step's starting one */
 		picked: Schema.Record(Schema.String, Policy),
+		/** the test being asked about before it runs, since it would spend; null when none is */
+		testing: Schema.NullOr(Schema.Struct({ version: Schema.Int, step: Schema.String })),
 		/** the draft being written, one way at a time: in the builder or as text; Closed when none is */
 		draft: Schema.Union([Schema.TaggedStruct("Closed", {}), Building, Writing]),
 		/** a webhook address just made, shown this once */
@@ -422,6 +444,7 @@ export const AutomationPage = Html.component({
 	init: () => ({
 		asked: IDLE,
 		picked: {},
+		testing: null,
 		draft: CLOSED,
 		address: null,
 		steps: null,
@@ -518,6 +541,29 @@ export const AutomationPage = Html.component({
 							),
 						),
 			ClickedSteps: ({ run }) => $.evolve({ steps: $.model.steps === run ? null : run }),
+			AskedTest: ({ version, step }) =>
+				$.evolve({ testing: { version, step }, asked: withoutFailure($.model.asked) }),
+			CanceledTest: () => $.evolve({ testing: null }),
+			ClickedTest: ({ version, step }) =>
+				detail === undefined || isBusy($.model.asked)
+					? $.model
+					: $.evolve({ asked: BUSY, testing: null }).run(
+							RunAutomationNow.make({ id: detail.automation.id, version, step }).pipe(
+								Command.match({
+									onSuccess: (ran) =>
+										AutomationPageMessage.Ran({
+											said:
+												ran.outcome === "admitted"
+													? `Queued test ${ran.run.slice(ran.run.lastIndexOf(".") + 1)}: it stops after ${step} and sends nothing outside.`
+													: ran.outcome === "dropped"
+														? `No test started: ${ran.why}`
+														: "No test started.",
+										}),
+									onFailure: (failure: typeof Failure.Type) =>
+										AutomationPageMessage.Done({ error: failureText(failure) }),
+								}),
+							),
+						),
 			ClickedTry: ({ version }) =>
 				detail === undefined
 					? $.model
@@ -653,6 +699,11 @@ export const AutomationPage = Html.component({
 			latest.problems.length === 0 &&
 			!automation.archived &&
 			!(automation.on && automation.live === latest.number)
+		// a version with no problems may be tested up to a step, and a test that meets a bot spends
+		const testable = latest !== undefined && latest.problems.length === 0 && !automation.archived
+		const spends =
+			latest !== undefined &&
+			Object.values(latest.definition.steps).some((step) => step.kind === "agent")
 		// a draft may be tried before it is turned on: one that is not live, with no problems
 		const draft =
 			latest !== undefined &&
@@ -859,6 +910,58 @@ export const AutomationPage = Html.component({
 																.attrs({ role: "alert", ...sx(styles.problem) })
 																.children(problem.why),
 														),
+														testable &&
+															STOPS_AFTER.has(step.kind) &&
+															(model.testing?.version === latest.number &&
+															model.testing.step === name
+																? h.div
+																		.attrs({
+																			role: "group",
+																			"aria-label": `Test to ${name}`,
+																			...sx(styles.test),
+																		})
+																		.children(
+																			h.p
+																				.attrs(sx(styles.note))
+																				.children(testSpends(name, latest.definition.budget)),
+																			h.div.attrs(sx(styles.actions)).children(
+																				Button(h, { size: "sm" })
+																					.attrs({ disabled: busy ? "" : undefined })
+																					.on(
+																						"click",
+																						AutomationPageMessage.ClickedTest({
+																							version: latest.number,
+																							step: name,
+																						}),
+																					)
+																					.children("Run the test"),
+																				Button(h, { size: "sm", emphasis: "ghost" })
+																					.on("click", AutomationPageMessage.CanceledTest())
+																					.children("Cancel"),
+																			),
+																		)
+																: h.div.attrs(sx(styles.actions)).children(
+																		Button(h, { size: "sm", emphasis: "ghost" })
+																			.attrs({
+																				disabled: busy ? "" : undefined,
+																				"aria-label": `Test to ${name}`,
+																				title: TEST_TO_HERE,
+																			})
+																			.on(
+																				"click",
+																				// one with a bot step on its way spends: asked about first
+																				spends
+																					? AutomationPageMessage.AskedTest({
+																							version: latest.number,
+																							step: name,
+																						})
+																					: AutomationPageMessage.ClickedTest({
+																							version: latest.number,
+																							step: name,
+																						}),
+																			)
+																			.children("Test to here"),
+																	)),
 													)
 											}),
 										),

@@ -166,6 +166,8 @@ export const CONDITIONS_MOST = 20
 
 /** The longest text of a record an event run is given; past it, it is cut. */
 export const EVENT_TEXT_MOST = 4000
+/** The newest records looked through for one that would start a try. */
+const SAMPLES_READ = 50
 
 /** Every condition of an event trigger: its fields, each as "is", then its conditions. */
 export const conditionsOf = (trigger: {
@@ -571,8 +573,42 @@ export interface Trigger_ {
 	readonly dry?: boolean
 	/** The version it runs, when not the live one: a draft, run dry. */
 	readonly version?: number
+	/** A test: the step it stops after. */
+	readonly only?: string
 	/** A person's command that made it, as a retry is: its first line is theirs, under their key. */
 	readonly by?: { readonly actor: Actor; readonly key: string }
+}
+
+/**
+ * The kinds of step a test may stop after: those with one way on. A step that chooses a way (if,
+ * decide, approve), holds others (loop, at once), runs another automation, or ends the run is
+ * tested by trying the whole draft.
+ */
+export const STOPS_AFTER: ReadonlySet<Step["kind"]> = new Set([
+	"agent",
+	"tool",
+	"web",
+	"code",
+	"transform",
+	"wait",
+])
+
+/**
+ * A definition that stops after one step: that step's ways on are closed, and everything before
+ * it is as it was, so the step is given what the steps before it really gave.
+ */
+export const upTo = (definition: Definition, step: string): Definition => {
+	const at = definition.steps[step]
+	if (at === undefined || !STOPS_AFTER.has(at.kind) || !("next" in at)) {
+		return definition
+	}
+	return {
+		...definition,
+		steps: {
+			...definition.steps,
+			[step]: { ...at, next: null, ...("failed" in at ? { failed: null } : {}) },
+		},
+	}
 }
 
 /** Whether a version reaches outside content on its own: a web request does. */
@@ -630,6 +666,8 @@ export const AutomationRun = Schema.Struct({
 	result: Schema.NullOr(Schema.Array(DryStep)).pipe(
 		Schema.withDecodingDefaultKey(Effect.succeed(null)),
 	),
+	/** The step a test of a draft stops after; null for a run of the whole of it. */
+	only: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	budget: Schema.Int,
 	spent: Schema.Int,
 	depth: Schema.Int,
@@ -677,8 +715,8 @@ const runFrom = (row: typeof RunRow.Type): AutomationRun => ({
 	dry: row.dry === 1,
 })
 const RUN = `SELECT id, automation, number, version, cause, trigger_key AS triggerKey, for_person AS forPerson,
-	outside, dry, result, budget, spent, depth, state, ended_how AS endedHow, why, created_at AS createdAt,
-	started_at AS startedAt, ended_at AS endedAt FROM automation_runs`
+	outside, dry, result, only_step AS only, budget, spent, depth, state, ended_how AS endedHow, why,
+	created_at AS createdAt, started_at AS startedAt, ended_at AS endedAt FROM automation_runs`
 
 /**
  * What Checkfu holds of an automation, as one value: the live version's digest and the policies it
@@ -712,6 +750,8 @@ const PAUSED_AT = "automations_paused_at"
 const PAUSED = "Automations are paused in Workspace settings."
 /** After a version's digest: what the dry twin holds is that version's dry graph. */
 const DRY = "|dry"
+/** What a test adds to what its dry twin holds: the step the run stops after. `run` is the run. */
+const ONLY = `COALESCE('|only:' || run.only_step, '')`
 /** Turning on a queue: work what matches already too, or only what matches from now. */
 export const Backlog = Schema.Literals(["work", "only_new"])
 export type Backlog = typeof Backlog.Type
@@ -1338,8 +1378,8 @@ export const makeAutomations = (
 			const forPerson = trigger.forPerson ?? automation.turnedOnBy ?? automation.createdBy
 			sql.run(
 				`INSERT INTO automation_runs (id, automation, number, version, cause, trigger_key, for_person,
-					outside, dry, budget, depth, before, input, state, created_at, updated_at)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
+					outside, dry, only_step, budget, depth, before, input, state, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`,
 				run,
 				id,
 				number,
@@ -1349,6 +1389,7 @@ export const makeAutomations = (
 				forPerson,
 				outside ? 1 : 0,
 				dry ? 1 : 0,
+				trigger.only ?? null,
 				budget,
 				before.length,
 				JSON.stringify(before),
@@ -1506,7 +1547,10 @@ export const makeAutomations = (
 	 * field that changed ("created" for a new one), and for an issue its key and its labels by
 	 * name. A long text is cut, and only the fields a person would name are given.
 	 */
-	const eventBody = (line: Line, record: EventRow | undefined): string => {
+	const eventBody = (
+		line: { readonly type: string; readonly field: string },
+		record: EventRow | undefined,
+	): string => {
 		const fields = Object.fromEntries(
 			Object.entries(record ?? {})
 				.filter(([field]) => EVENT_FIELDS.get(line.type)?.has(field) === true)
@@ -1525,6 +1569,35 @@ export const makeAutomations = (
 					}
 				: {}
 		return JSON.stringify({ type: line.type, change: line.field, ...fields, ...issue })
+	}
+	/**
+	 * What a try of an event's automation is started with: the newest record of the kind it listens
+	 * to that meets its conditions, as a real run of it would be given, so `{{trigger.body.title}}`
+	 * reads as it will. Null when it starts some other way, or no record would start it yet.
+	 */
+	const sampleOf = (trigger: Trigger): string | null => {
+		if (trigger.kind !== "event") {
+			return null
+		}
+		const table = EVENT_TABLES.get(trigger.on)
+		if (table === undefined) {
+			return null
+		}
+		const conditions = conditionsOf(trigger)
+		const record = rows(
+			sql,
+			Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Finite, Schema.Null])),
+			`SELECT * FROM ${table} ORDER BY created_at DESC, id LIMIT ${SAMPLES_READ}`,
+		).find((each) => conditions.every((condition) => holds(each, condition)))
+		return record === undefined
+			? null
+			: eventBody(
+					{
+						type: trigger.on,
+						field: trigger.when?.kind === "changed" ? (trigger.when.field ?? "") : "",
+					},
+					record,
+				)
 	}
 	/** A definition with each label an issue trigger names by name kept as its id, so a rename doesn't break it. */
 	const withLabelIds = (definition: Definition): Definition => {
@@ -2106,9 +2179,10 @@ export const makeAutomations = (
 			id: string,
 			actor: Actor,
 			key: string,
-			how: { readonly dry?: boolean; readonly version?: number } = {},
+			how: { readonly dry?: boolean; readonly version?: number; readonly step?: string } = {},
 		): Admitted => {
-			const dry = how.dry === true
+			// a test of a step is a try that stops after it
+			const dry = how.dry === true || how.step !== undefined
 			if (dry || how.version !== undefined) {
 				personOnly("RunDry", actor)
 			}
@@ -2128,6 +2202,27 @@ export const makeAutomations = (
 					throw refusal("NotAllowedHere", "Fix its problems to try it.")
 				}
 			}
+			const tried = dry ? version(id, how.version ?? existing(id).live ?? 0)?.definition : undefined
+			if (how.step !== undefined) {
+				const at = tried?.steps[how.step]
+				if (how.version === undefined || at === undefined) {
+					throw refusal("BadInput")
+				}
+				if (!STOPS_AFTER.has(at.kind)) {
+					throw refusal("NotAllowedHere", "Try the whole draft to test a step of this kind.")
+				}
+				// one at a time: a test may spend, and each waits on the one before it
+				if (
+					any(
+						sql,
+						"SELECT 1 FROM automation_runs WHERE automation = ? AND only_step IS NOT NULL AND state != 'ended'",
+						id,
+					)
+				) {
+					throw refusal("NotAllowedHere", "A test of it is still going. Wait for it to end.")
+				}
+			}
+			const sample = tried === undefined ? null : sampleOf(tried.trigger)
 			const forPerson = actor.kind === "agent" ? (actor.for ?? actor.by) : actor.by
 			return admit(
 				id,
@@ -2138,6 +2233,8 @@ export const makeAutomations = (
 					forPerson,
 					dry,
 					...(how.version === undefined ? {} : { version: how.version }),
+					...(how.step === undefined ? {} : { only: how.step }),
+					...(sample === null ? {} : { input: sample }),
 				},
 				actor.at,
 			)
@@ -2410,10 +2507,11 @@ export const makeAutomations = (
 					digest: Schema.String,
 					checkfuId: Schema.NullOr(Schema.String),
 					definition: Schema.fromJsonString(Definition),
+					only: Schema.NullOr(Schema.String),
 				}),
 				`SELECT automations.id, run.id AS run, automations.title,
-					version.digest || ${runsAs("version.definition")} || '${DRY}' AS digest,
-					automations.dry_checkfu_id AS checkfuId, version.definition
+					version.digest || ${runsAs("version.definition")} || '${DRY}' || ${ONLY} AS digest,
+					automations.dry_checkfu_id AS checkfuId, version.definition, run.only_step AS only
 				FROM automation_runs AS run
 				JOIN automations ON automations.id = run.automation
 				JOIN automation_versions AS version ON version.automation = run.automation
@@ -2422,11 +2520,18 @@ export const makeAutomations = (
 					AND automations.archived = 0
 					AND run.number = (SELECT MIN(number) FROM automation_runs
 						WHERE automation = run.automation AND state = 'queued')
-					AND automations.dry_sent IS NOT version.digest || ${runsAs("version.definition")} || '${DRY}'`,
-			).map(({ definition, ...twin }) => ({
+					AND automations.dry_sent IS NOT version.digest || ${runsAs("version.definition")} || '${DRY}' || ${ONLY}`,
+			).map(({ definition, only, ...twin }) => ({
 				...twin,
 				bot: definition.bot,
-				translated: graphOf(definition, checkfuOf, {}, { dry: true }),
+				translated: graphOf(
+					only === null ? definition : upTo(definition, only),
+					checkfuOf,
+					{},
+					{
+						dry: true,
+					},
+				),
 			}))
 			const start = rows(
 				sql,
@@ -2437,7 +2542,8 @@ export const makeAutomations = (
 					retrying: Schema.NullOr(Schema.String),
 				}),
 				`SELECT run.id, run.automation, run.number, run.version, run.cause, run.trigger_key AS triggerKey,
-					run.for_person AS forPerson, run.outside, run.dry, run.result, run.budget, run.spent, run.depth, run.state,
+					run.for_person AS forPerson, run.outside, run.dry, run.result, run.only_step AS only, run.budget, run.spent,
+					run.depth, run.state,
 					run.ended_how AS endedHow, run.why, run.created_at AS createdAt, run.started_at AS startedAt,
 					run.ended_at AS endedAt, run.input, was.checkfu_run AS retrying,
 					CASE run.dry WHEN 1 THEN automations.dry_checkfu_id ELSE automations.checkfu_id END AS checkfuId
@@ -2450,7 +2556,7 @@ export const makeAutomations = (
 						OR (run.dry = 1 AND automations.archived = 0 AND automations.dry_checkfu_id IS NOT NULL
 							AND automations.dry_sent = (SELECT tried.digest || ${runsAs("tried.definition")}
 								FROM automation_versions AS tried
-								WHERE tried.automation = run.automation AND tried.number = run.version) || '${DRY}'))
+								WHERE tried.automation = run.automation AND tried.number = run.version) || '${DRY}' || ${ONLY}))
 					AND run.number = (SELECT MIN(number) FROM automation_runs
 						WHERE automation = run.automation AND state = 'queued')
 				ORDER BY run.created_at, run.id`,
