@@ -6,7 +6,7 @@ import { refusal } from "@kira/board/Refused"
 import { describe, it } from "vitest"
 import { InvitePerson, WithdrawInvite } from "../src/Kira.ts"
 import { CopySettled, CopyText } from "../src/Clipboard.ts"
-import { INVITE_NEXT, Members } from "../src/settings/Members.ts"
+import { INVITE_NEXT, Members, SIGN_IN_REFUSED } from "../src/settings/Members.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { showToast, ToastProvider } from "../src/ui/uicontext/components/Toast.ts"
 
@@ -61,10 +61,11 @@ describe("settings: members", () => {
 	it("says who to ask when sign-in refuses an invited person", () => {
 		scene((s) => {
 			loaded(s)
-				.expect(
-					Locator.text("whoever set up this Kira needs to allow the address", { exact: false }),
-				)
+				.expect(Locator.text(SIGN_IN_REFUSED))
 				.toExist()
+				// said once, by the field: not in the paragraph every member reads too
+				.expect(Locator.text("whoever set up this Kira", { exact: false }))
+				.toHaveCount(1)
 		})
 	})
 
