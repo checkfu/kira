@@ -175,6 +175,7 @@ describe("code sessions", () => {
 					work: null,
 					shown: null,
 					asks: "never",
+					tokens: 0,
 				}),
 			),
 		)

@@ -1,4 +1,5 @@
 import type { BotChat } from "@kira/board/HostedBots"
+import { formatTokenCount } from "../ui/uicontext/components/domain/Format.ts"
 import { BotChoices } from "./Choices.ts"
 import { CodeModels } from "../CodeRun.ts"
 import { BOT_INSTRUCTIONS_MOST, chatLifeOf, chatWord } from "@kira/board/HostedBots"
@@ -46,6 +47,19 @@ import { standingOf } from "./Yours.ts"
 // One of a person's bots: start a chat with it, go back to an earlier one, change what it was
 // told, share it with teammates, or remove it. What it changed in Kira is under Sessions, like any
 // bot's. A bot a teammate shares opens here too: to chat with, under whose it is, and not to change.
+
+/** What a bot's chats have used together, in tokens. */
+const usedIn = (chats: ReadonlyArray<Pick<BotChat, "tokens">>): number =>
+	chats.reduce((sum, chat) => sum + chat.tokens, 0)
+
+/**
+ * A bot's use, said: "Used 78.8K tokens in 2 chats." Only the chats that have a count are
+ * numbered: one that never ended a turn, or is from before counts were kept, has none.
+ */
+export const usedWords = (chats: ReadonlyArray<Pick<BotChat, "tokens">>): string => {
+	const counted = chats.filter((chat) => chat.tokens > 0).length
+	return `Used ${formatTokenCount(usedIn(chats))} tokens in ${counted} ${counted === 1 ? "chat" : "chats"}.`
+}
 
 const BotMessage = UiSchema.TaggedEnum({
 	Sent: { text: Schema.String, files: Schema.Array(Schema.String) },
@@ -422,6 +436,11 @@ export const BotHome = Html.component({
 				),
 				h.section.attrs({ "aria-label": "Chats", ...sx(styles.section) }).children(
 					h.h2.attrs(sx(styles.sectionTitle)).children("Chats"),
+					// what it has used in all of them, as its host counts it when a turn ends
+					usedIn(chats) > 0 &&
+						h.p
+							.attrs({ role: "note", "aria-label": `What ${bot.name} has used`, ...sx(part.hint) })
+							.children(usedWords(chats)),
 					chats.length === 0
 						? h.p.attrs(sx(part.empty)).children(`No chats with ${bot.name} yet.`)
 						: h.ul.attrs(sx(part.list)).children(
@@ -433,7 +452,9 @@ export const BotHome = Html.component({
 												// how it stands and when it last moved: the newest is first
 												h.span
 													.attrs(sx(part.hint))
-													.children(`${chatState(chat)} · ${ago(chat.updatedAt, nowOf(h))}`),
+													.children(
+														`${chatState(chat)} · ${ago(chat.updatedAt, nowOf(h))}${chat.tokens > 0 ? ` · ${formatTokenCount(chat.tokens)} tokens` : ""}`,
+													),
 											),
 										),
 									),

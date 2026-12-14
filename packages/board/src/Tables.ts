@@ -1850,4 +1850,8 @@ ALTER TABLE automations ADD COLUMN remade_at INTEGER;
 	`
 ALTER TABLE automation_runs ADD COLUMN only_step TEXT;
 `,
+	// what a bot's chat has used of its model so far, in tokens, as its host last counted them
+	`
+ALTER TABLE code_sessions ADD COLUMN tokens INTEGER NOT NULL DEFAULT 0;
+`,
 ]

@@ -46,6 +46,7 @@ const setUp = () => {
 	/** What the host says the chat's bot left for its person, and those files' bytes. */
 	const left = [{ id: "file_out1", name: "sorted report.csv", size: 12 }]
 	const routes = makeBotRoutes(board, {
+		used: () => Effect.succeed(0),
 		outputs: () => Effect.succeed(left),
 		fileBytes: (file) => Effect.succeed(Stream.make(new TextEncoder().encode(`bytes of ${file}`))),
 		attach: (run, file, folder) =>

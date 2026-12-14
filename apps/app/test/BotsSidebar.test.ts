@@ -125,6 +125,7 @@ const chat = (title: string, over: Partial<BotChat> = {}): BotChat => ({
 	title,
 	run: "sess_1",
 	failure: null,
+	tokens: 0,
 	standing: "idle",
 	createdAt: 1,
 	updatedAt: 1,

@@ -93,6 +93,7 @@ const NOT_MOVES = {
 	vaultsGone: "a read: host vaults of keys that went",
 	vaultDropped: "a chore done on the host",
 	teammate: "a read: whether a person is a teammate of a bot",
+	used: "a count of what a chat has used: where the chat or its bot stands is not changed",
 } as const
 type Unplaced = Exclude<keyof Board["hosted"], (typeof MOVED_BY)[number] | keyof typeof NOT_MOVES>
 const EVERY_METHOD: [Unplaced] extends [never] ? true : Unplaced = true

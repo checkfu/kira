@@ -151,6 +151,11 @@ export const BotChat = Schema.Struct({
 	run: Schema.NullOr(Schema.String),
 	failure: Schema.NullOr(Schema.String),
 	standing: Schema.NullOr(ChatStanding),
+	/**
+	 * What it has used of its model so far, in tokens, as its host last counted them when a turn
+	 * of it ended: 0 before its first turn ends, and for a chat from before this was kept.
+	 */
+	tokens: Schema.Int.pipe(Schema.withDecodingDefaultKey(Effect.succeed(0))),
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
 })
@@ -395,7 +400,7 @@ const ChatRow = Schema.Struct({
 	standing: Schema.NullOr(Schema.String),
 })
 // a chat is a session with a bot: its person is the session's owner, its run the host's
-const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS run, failure, standing, created_at AS createdAt,
+const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS run, failure, standing, tokens, created_at AS createdAt,
 	updated_at AS updatedAt FROM code_sessions`
 const shownChat = (row: typeof ChatRow.Type): BotChat => ({
 	...row,
@@ -949,7 +954,7 @@ export const makeHostedBots = (
 					vault: Schema.String,
 					model: Schema.NullOr(Schema.String),
 				}),
-				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.created_at AS createdAt,
+				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, h.agent,
 					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot
@@ -1029,6 +1034,26 @@ export const makeHostedBots = (
 				id,
 				standing,
 			)
+			beat()
+		},
+		/**
+		 * What a chat has used so far, as its host counts it: a total, so it only grows, and a
+		 * count that is not more than the one kept changes nothing (and wakes no screen).
+		 */
+		used: (id: string, tokens: number) => {
+			if (!Number.isSafeInteger(tokens) || tokens <= 0) {
+				return
+			}
+			const before = rows(
+				sql,
+				Schema.Struct({ tokens: Schema.Int }),
+				"SELECT tokens FROM code_sessions WHERE id = ? AND bot IS NOT NULL",
+				id,
+			)[0]
+			if (before === undefined || before.tokens >= tokens) {
+				return
+			}
+			sql.run("UPDATE code_sessions SET tokens = ? WHERE id = ?", tokens, id)
 			beat()
 		},
 		/**
