@@ -44,6 +44,17 @@ const seeded = () =>
 		board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 2), "k1")
 	})
 
+/** What the update's field was asked as the tab opened: the host records mounts, not runs them. */
+const asked = (write: boolean) =>
+	Effect.gen(function* () {
+		yield* HtmlPlay.make(updatesOf(write), {})
+		const { host } = yield* TestHost.TestHost
+		return host
+			.mounts()
+			.filter((m) => m.mount.name === "Composer.FocusDraft")
+			.map((m) => m.mount.args)
+	}).pipe(Effect.scoped, Effect.provide(withOutside(seeded().layer)), Effect.runPromise)
+
 describe("a project's Updates tab", () => {
 	it("keeps the project's actions in the bar, and names the health a choice for the update", async () => {
 		const { board, layer } = seeded()
@@ -58,16 +69,6 @@ describe("a project's Updates tab", () => {
 	})
 
 	it("gives the update's field the caret when the reader came to write one, and not otherwise", async () => {
-		const asked = (write: boolean) =>
-			Effect.gen(function* () {
-				yield* HtmlPlay.make(updatesOf(write), {})
-				// the host records mounts instead of running them: what the field was asked
-				const { host } = yield* TestHost.TestHost
-				return host
-					.mounts()
-					.filter((m) => m.mount.name === "Composer.FocusDraft")
-					.map((m) => m.mount.args)
-			}).pipe(Effect.scoped, Effect.provide(withOutside(seeded().layer)), Effect.runPromise)
 		assert.deepStrictEqual(await asked(true), [{ focus: true }])
 		assert.deepStrictEqual(await asked(false), [{ focus: false }])
 	})
