@@ -30,6 +30,7 @@ import {
 	ThreadsMine,
 } from "./Kira.ts"
 import { failedRead } from "./NotLoaded.ts"
+import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "./Archiving.ts"
 import { Input, Select, Textarea } from "./ui/uicontext/components/FormControls.ts"
 import type { Failure } from "./kira/Client.ts"
 import { ThreadPanel } from "./ThreadPanel.ts"
@@ -359,6 +360,8 @@ export const ChatPageMessage = UiSchema.TaggedEnum({
 	Watched: {},
 	Seen: {},
 	ClickedArchive: { archived: Schema.Boolean },
+	/** the board answered the page's archive or restore, and the page has read the channel again */
+	ArchiveAnswered: { error: Schema.NullOr(Schema.String) },
 	ClickedMute: { on: Schema.Boolean },
 	PickedProject: { project: Schema.String },
 	/** the bot that hears what people say here to nobody in particular; "" for none */
@@ -407,8 +410,12 @@ export const ChatPage = Html.component({
 		 * page kept in the browser's history by an earlier build has none, and was showing.
 		 */
 		visible: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+		/** the page's own archive or restore, while it is on its way */
+		archiving: ArchivingField,
 	}),
 	message: ChatPageMessage,
+	// Back, forward and a reload start no call again: nothing is on its way
+	restore: (model) => ({ ...model, archiving: AS_READ }),
 	// its labels in the reader's language, and the shell's shared time for "5m ago"
 	reads: { locale: localeSource, now: nowSource },
 	queries: {
@@ -423,7 +430,14 @@ export const ChatPage = Html.component({
 	},
 })
 	.make({
-		init: () => ({ error: null, details: false, typing: {}, since: null, visible: true }),
+		init: () => ({
+			error: null,
+			details: false,
+			typing: {},
+			since: null,
+			visible: true,
+			archiving: AS_READ,
+		}),
 		subscriptions: ($) => [
 			HtmlSubscription.onVisibility((visible: boolean) => ChatPageMessage.Shown({ visible })),
 			$.model.visible &&
@@ -529,10 +543,13 @@ export const ChatPage = Html.component({
 					return first === undefined ? kept : $.set(kept).run(first, ...rest)
 				},
 				Seen: () => $.model,
-				ClickedArchive: ({ archived }) =>
-					channel === undefined
+				// shown at once, sent once: see Archiving.ts
+				ClickedArchive: ({ archived }) => {
+					const to =
+						channel === undefined ? null : archivingTo($.model.archiving, channel.id, archived)
+					return channel === undefined || to === null
 						? $.model
-						: $.evolve({ error: null }).run(
+						: $.evolve({ error: null, archiving: to }).run(
 								EditChannel.make({
 									id: channel.id,
 									field: "archived",
@@ -540,12 +557,15 @@ export const ChatPage = Html.component({
 									to: archived,
 								}).pipe(
 									Command.match({
-										onSuccess: () => ChatPageMessage.Edited({ error: null }),
+										onSuccess: () => ChatPageMessage.ArchiveAnswered({ error: null }),
 										onFailure: (failure: typeof Failure.Type) =>
-											ChatPageMessage.Edited({ error: failureText(failure) }),
+											ChatPageMessage.ArchiveAnswered({ error: failureText(failure) }),
 									}),
+									Command.afterRefetch(READ_BACK),
 								),
-							),
+							)
+				},
+				ArchiveAnswered: ({ error }) => $.evolve({ archiving: AS_READ, error }),
 				ClickedMute: ({ on }) =>
 					channel === undefined
 						? $.model
@@ -629,7 +649,12 @@ export const ChatPage = Html.component({
 		view: (h, model) => {
 			const loaded = AsyncResult.isSuccess(h.queries.channels)
 			const channels = Option.getOrElse(AsyncResult.value(h.queries.channels), () => [])
-			const channel = channels.find((each) => each.id === h.props.id)
+			const read = channels.find((each) => each.id === h.props.id)
+			// as the page shows it: archived at once, while its archive is on its way
+			const channel =
+				read === undefined
+					? undefined
+					: { ...read, archived: archivedShown(model.archiving, read.id, read.archived) }
 			const projects = liveProjectsOf(h.queries.projects)
 			const bots = Option.getOrElse(AsyncResult.value(h.queries.bots), () => [])
 			const people = Option.getOrElse(AsyncResult.value(h.queries.people), () => [])

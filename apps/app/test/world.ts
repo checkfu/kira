@@ -3,6 +3,7 @@ import { BackOr, FollowLink } from "../src/ui/uicontext/components/app/FollowLin
 import { makeBoard } from "@kira/board/Board"
 import type { Board } from "@kira/board/Board"
 import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
+import type { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, PubSub, Stream } from "effect"
 import { SecureRandom } from "effect/crypto"
@@ -71,6 +72,12 @@ export const world = (
 	designEdits: Effect.Effect<void> | null = null,
 	/** What a whiteboard's change waits for before the board takes it, as `designEdits` is for a design. */
 	whiteboardChanges: Effect.Effect<void> | null = null,
+	/**
+	 * What an archive or restore of a channel, a doc or a table waits for before the board takes
+	 * it: a test holds the answer back to see the page while it waits, or fails it to see the page
+	 * refused. Nothing by default: it is taken at once.
+	 */
+	archives: Effect.Effect<void, Refused> | null = null,
 ) => {
 	const board = makeBoard(memory())
 	board.people.join(BEA, "Bea", person(BEA, 1))
@@ -138,6 +145,20 @@ export const world = (
 						...(designEdits !== null && {
 							DesignEdit: (...args: Parameters<typeof answers.DesignEdit>) =>
 								Effect.andThen(designEdits, answers.DesignEdit(...args)),
+						}),
+						...(archives !== null && {
+							ChannelEdit: (...args: Parameters<typeof answers.ChannelEdit>) =>
+								args[0].field === "archived"
+									? Effect.andThen(archives, answers.ChannelEdit(...args))
+									: answers.ChannelEdit(...args),
+							DocEdit: (...args: Parameters<typeof answers.DocEdit>) =>
+								args[0].field === "archived"
+									? Effect.andThen(archives, answers.DocEdit(...args))
+									: answers.DocEdit(...args),
+							TableEdit: (...args: Parameters<typeof answers.TableEdit>) =>
+								args[0].field === "archived"
+									? Effect.andThen(archives, answers.TableEdit(...args))
+									: answers.TableEdit(...args),
 						}),
 						...(whiteboardChanges !== null && {
 							WhiteboardChange: (...args: Parameters<typeof answers.WhiteboardChange>) =>
