@@ -5,6 +5,7 @@ import {
 	HostedBots,
 	actorsOf,
 	AutomationOf,
+	BotChatsMine,
 	BotNames,
 	Bots,
 	EditAutomation,
@@ -33,6 +34,8 @@ import type {
 	Trigger,
 } from "@kira/board/Automations"
 import { OutwardPolicy, POLICY_WORDS, startingPolicy } from "@kira/board/Outward"
+import { chatLifeOf } from "@kira/board/HostedBots"
+import type { BotChat } from "@kira/board/HostedBots"
 import {
 	an,
 	conditionsOf,
@@ -88,9 +91,9 @@ import { PropertyFact, PropertyPickers } from "./PropertyPickers.ts"
 import type { Fact, PickerRow } from "./PropertyPickers.ts"
 import { quietList } from "./QuietRow.ts"
 import { record, RecordLayout } from "./RecordPage.ts"
-import { AppRoute, automationsHref, botsYoursHref } from "./routes.ts"
+import { AppRoute, automationsHref, botChatHref, botsYoursHref } from "./routes.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
-import { Button, ButtonLabel } from "./ui/uicontext/components/Button.ts"
+import { Button, ButtonLabel, ButtonLink } from "./ui/uicontext/components/Button.ts"
 import { archivingTo, ArchivingField, AS_READ, READ_BACK } from "./Archiving.ts"
 import { ConfirmDialog } from "./ui/uicontext/components/Dialog.ts"
 import type { Glyph } from "./ui/uicontext/components/domain/Glyph.ts"
@@ -483,6 +486,79 @@ const AutomationPageMessage = UiSchema.TaggedEnum({
 	LeftDraft: {},
 })
 
+/**
+ * A bot asked to draft it, as the reader's newest chat that drafts it stands: at work on it,
+ * stopped to wait for its person, or never started, and why. None when no chat of theirs drafts
+ * it, or that chat rests: its draft shows as a version, or the chat says why there is none.
+ */
+export type Drafting =
+	| { readonly _tag: "None" }
+	| { readonly _tag: "Working"; readonly bot: string; readonly chat: string }
+	| { readonly _tag: "Waiting"; readonly bot: string; readonly chat: string }
+	| {
+			readonly _tag: "NotStarted"
+			readonly bot: string
+			readonly chat: string
+			readonly why: string
+	  }
+
+const NOT_DRAFTING: Drafting = { _tag: "None" }
+
+/** How the reader's newest chat asked to draft automation `id` stands; their chats come newest first. */
+export const draftingOf = (chats: ReadonlyArray<BotChat>, id: string): Drafting => {
+	const chat = chats.find((each) => each.drafts === id)
+	if (chat === undefined) {
+		return NOT_DRAFTING
+	}
+	const life = chatLifeOf(chat)
+	switch (life._tag) {
+		case "Starting":
+		case "Working": {
+			return { _tag: "Working", bot: chat.bot, chat: chat.id }
+		}
+		case "Waiting": {
+			return { _tag: "Waiting", bot: chat.bot, chat: chat.id }
+		}
+		case "NotStarted": {
+			return { _tag: "NotStarted", bot: chat.bot, chat: chat.id, why: life.why }
+		}
+		case "Resting": {
+			return NOT_DRAFTING
+		}
+	}
+}
+
+type AskedToDraft = Exclude<Drafting, { readonly _tag: "None" }>
+
+/** What the page says of a bot asked to draft it, by the bot's name. */
+const draftingTitle = (drafting: AskedToDraft, bot: string): string => {
+	switch (drafting._tag) {
+		case "Working": {
+			return `${bot} is drafting it…`
+		}
+		case "Waiting": {
+			return `${bot} is waiting for you`
+		}
+		case "NotStarted": {
+			return `${bot}'s chat didn't start`
+		}
+	}
+}
+
+const draftingHint = (drafting: AskedToDraft): string => {
+	switch (drafting._tag) {
+		case "Working": {
+			return "The draft shows here as a new version when it's saved. Nothing runs until a person turns a version on."
+		}
+		case "Waiting": {
+			return "It needs you in the chat before it saves a draft. Nothing runs until a person turns a version on."
+		}
+		case "NotStarted": {
+			return drafting.why
+		}
+	}
+}
+
 /** Run now's press, held for a while after it was turned on, as the page's clock says. */
 const holding = (
 	press: typeof RunPress.Type,
@@ -698,6 +774,8 @@ export const AutomationPage = Html.component({
 		bots: { query: Bots, args: () => ({}) },
 		hosted: { query: HostedBots, args: () => ({}) },
 		named: { query: BotNames, args: () => ({}) },
+		// the reader's chats: one asked to draft it says so while no version is saved
+		chats: { query: BotChatsMine, args: () => ({}) },
 		models: { query: CodeModels, args: () => ({}) },
 		// a trigger's labels are said by name; archived ones too, as an issue shows them
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
@@ -1144,6 +1222,10 @@ export const AutomationPage = Html.component({
 		}
 		const { automation, versions, outward, policies, runs, queueMatching: matching } = detail
 		const actors = actorsOf(h.queries.people, h.queries.bots, h.queries.named)
+		const drafting = draftingOf(
+			Option.getOrElse(AsyncResult.value(h.queries.chats), () => []),
+			automation.id,
+		)
 		// it acts and spends as one person, the one "Runs as" names: only they turn it on or off, run
 		// it or change it, as the board refuses everyone else. Anyone else reads it, and duplicates it
 		const me = Option.getOrUndefined(AsyncResult.value(h.queries.me))?.email.toLowerCase()
@@ -1159,9 +1241,10 @@ export const AutomationPage = Html.component({
 		const live: AutomationVersion | undefined = versions.find(
 			(version) => version.number === automation.live,
 		)
+		const hosted = Option.getOrElse(AsyncResult.value(h.queries.hosted), () => [])
 		const choices = runsAsChoices(
 			Option.getOrElse(AsyncResult.value(h.queries.bots), () => []),
-			Option.getOrElse(AsyncResult.value(h.queries.hosted), () => []),
+			hosted,
 		)
 		const firstBot = firstRunsAs(choices)
 		const opened = opening(
@@ -1522,21 +1605,41 @@ export const AutomationPage = Html.component({
 								)
 							: latest === undefined
 								? [
-										// with no version yet, a bot drafting it from plain words is a first way in
+										// with no version yet, a bot drafting it from plain words is a first way in;
+										// while one is at work on it, its chat is the way to it, and it isn't asked again
 										writes &&
+											drafting._tag !== "Working" &&
+											drafting._tag !== "Waiting" &&
 											PlainWordsDraft(h, {
 												key: "plain-words",
 												props: { id: automation.id, title: automation.title, was: 0 },
 											}),
 										writes
-											? EmptyState(h, {
-													title: "No draft yet",
-													hint: "A bot can save one, or write one here. Nothing runs until a person turns a version on.",
-													density: "comfortable",
-													actions: Button(h, { size: "sm" })
-														.on("click", opened)
-														.children("Write a draft"),
-												})
+											? drafting._tag === "None"
+												? EmptyState(h, {
+														title: "No draft yet",
+														hint: "A bot can save one, or write one here. Nothing runs until a person turns a version on.",
+														density: "comfortable",
+														actions: Button(h, { size: "sm" })
+															.on("click", opened)
+															.children("Write a draft"),
+													})
+												: EmptyState(h, {
+														title: draftingTitle(
+															drafting,
+															hosted.find((bot) => bot.id === drafting.bot)?.name ?? "Your bot",
+														),
+														hint: draftingHint(drafting),
+														density: "comfortable",
+														actions: [
+															ButtonLink(h, botChatHref(drafting.chat), { size: "sm" }).children(
+																"Open the chat",
+															),
+															Button(h, { size: "sm", emphasis: "ghost" })
+																.on("click", opened)
+																.children("Write a draft"),
+														],
+													})
 											: EmptyState(h, {
 													title: "No draft yet",
 													hint: "Nothing runs until the person it runs as saves a draft and turns it on.",

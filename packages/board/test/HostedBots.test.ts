@@ -149,6 +149,28 @@ describe("bots that live in Kira", () => {
 		refused("NotFound", () => b.hosted.ownChat("chat_00000001", person(BOB, 10)))
 	})
 
+	it("keeps the automation a chat was asked to draft, and none for any other chat", () => {
+		const b = board()
+		b.hosted.make(NEW, person(ADA, 2), DOOR)
+		b.hosted.startChat(
+			{ id: "chat_00000001", bot: MAX, text: "Draft it", drafts: "auto_1" },
+			person(ADA, 3),
+		)
+		b.hosted.startChat({ id: "chat_00000002", bot: MAX, text: "Hi" }, person(ADA, 4))
+		assert.deepStrictEqual(
+			b.hosted.chatsOf(ADA).map((chat) => [chat.id, chat.drafts]),
+			[
+				["chat_00000002", undefined],
+				["chat_00000001", "auto_1"],
+			],
+		)
+		madeOnHost(b)
+		assert.deepStrictEqual(
+			b.hosted.unstarted(5).map((waiting) => waiting.chat.drafts),
+			["auto_1", undefined],
+		)
+	})
+
 	it("starts a chat with the files its person sent ahead of it, and no one else's", () => {
 		const b = board()
 		b.hosted.make(NEW, person(ADA, 2), DOOR)

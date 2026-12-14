@@ -7,7 +7,7 @@ import type { People } from "./People.ts"
 import { refusal } from "./Refused.ts"
 import { Flag, rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
-import { Email } from "./Values.ts"
+import { Email, Id } from "./Values.ts"
 import type { Actor } from "./Values.ts"
 
 /**
@@ -127,6 +127,8 @@ export const NewBotChat = Schema.Struct({
 	text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(BOT_MESSAGE_MOST)),
 	/** Where their clock is, as their browser says (an IANA time zone): kept for their bots. */
 	zone: Schema.optional(Schema.String.check(Schema.isMaxLength(64))),
+	/** The automation it is asked to draft, when it is: that automation's page shows the chat at work. */
+	drafts: Schema.optional(Id),
 })
 export type NewBotChat = typeof NewBotChat.Type
 
@@ -170,6 +172,8 @@ export const BotChat = Schema.Struct({
 	 * from a server from before chats were archived, where none is.
 	 */
 	archived: Schema.optional(Schema.Boolean),
+	/** The automation it was asked to draft: absent for any other chat, and from a server from before this was kept. */
+	drafts: Schema.optional(Schema.String),
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
 })
@@ -417,14 +421,16 @@ const ChatRow = Schema.Struct({
 	...BotChat.fields,
 	standing: Schema.NullOr(Schema.String),
 	archived: Schema.Int,
+	drafts: Schema.NullOr(Schema.String),
 })
 // a chat is a session with a bot: its person is the session's owner, its run the host's
 const CHAT_SELECT = `SELECT id, bot, owner AS person, title, checkfu AS run, failure, standing, tokens, archived,
-	created_at AS createdAt, updated_at AS updatedAt FROM code_sessions`
-const shownChat = (row: typeof ChatRow.Type): BotChat => ({
+	drafts, created_at AS createdAt, updated_at AS updatedAt FROM code_sessions`
+const shownChat = ({ drafts, ...row }: typeof ChatRow.Type): BotChat => ({
 	...row,
 	standing: Schema.is(ChatStanding)(row.standing) ? row.standing : null,
 	archived: row.archived === 1,
+	...(drafts === null ? {} : { drafts }),
 })
 
 /** How long after a bot is made again that its host forgetting it again is a failure, not a host replaced. */
@@ -901,13 +907,14 @@ export const makeHostedBots = (
 					)
 				}
 				sql.run(
-					`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, created_at, updated_at)
-					VALUES (?, ?, ?, ?, ?, 'pi', ?, ?)`,
+					`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, drafts, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, 'pi', ?, ?, ?)`,
 					input.id,
 					input.bot,
 					emailOf(actor.by),
 					titleOf(input.text),
 					input.text,
+					input.drafts ?? null,
 					actor.at,
 					actor.at,
 				)
@@ -975,7 +982,7 @@ export const makeHostedBots = (
 					model: Schema.NullOr(Schema.String),
 				}),
 				`SELECT c.id, c.bot, c.owner AS person, c.title, c.checkfu AS run, c.failure, c.standing, c.tokens, c.archived,
-					c.created_at AS createdAt,
+					c.drafts, c.created_at AS createdAt,
 					c.updated_at AS updatedAt, c.prompt AS first, h.agent,
 					CASE WHEN c.owner = b.owner THEN h.vault ELSE k.vault END AS vault, h.model
 				FROM code_sessions c JOIN hosted_bots h ON h.bot = c.bot JOIN bots b ON b.id = c.bot

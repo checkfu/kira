@@ -1864,4 +1864,9 @@ ALTER TABLE issues ADD COLUMN due INTEGER;
 	`
 ALTER TABLE channels ADD COLUMN private INTEGER NOT NULL DEFAULT 0;
 `,
+	// the automation a bot's chat was asked to draft, by its id, or null for any other chat: that
+	// automation's page shows the chat at work while no version is saved
+	`
+ALTER TABLE code_sessions ADD COLUMN drafts TEXT;
+`,
 ]
