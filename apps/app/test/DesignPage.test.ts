@@ -1841,7 +1841,7 @@ describe("a design file's page", () => {
 
 	// The board's own refusal there is written for a bot ("wrap it in a div"). A person is told what
 	// to do, and nothing is sent to be refused.
-	it("says to draw a frame first when words are pasted with no frame to take them", async () => {
+	it("says to add a frame first when words are pasted with no frame to take them", async () => {
 		const { board, layer } = seeded()
 		const before = read(board).length
 		await Effect.gen(function* () {
@@ -1849,7 +1849,7 @@ describe("a design file's page", () => {
 			yield* page.expect(Locator.text("Hello there")).toExist()
 			yield* page.mounted(Track, { _tag: "Pasted", html: "<p>Loose words</p>", near: null })
 			yield* TestHost.settle
-			yield* page.expect(Locator.text("Draw a frame first, then paste into it.")).toExist()
+			yield* page.expect(Locator.text("Add a frame first, then paste into it.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.strictEqual(read(board).length, before)
 	})
