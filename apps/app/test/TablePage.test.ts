@@ -178,14 +178,22 @@ describe("a table's page", () => {
 			// the old value stays, and the page says what happened
 			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 3)
 			yield* page.expect(editor).toBeAbsent()
-			yield* page.expect(Locator.text(DROPPED_TYPING)).toExist()
+			yield* page.expect(Locator.text(DROPPED_TYPING.title)).toExist()
 			yield* page.press("z", { code: "KeyZ", ctrl: true })
 			yield* TestHost.settle
 			yield* page.expect(editor).toHaveValue("8")
+			// dropped again: the toast's Undo brings them back too
+			yield* page.type(editor, "9")
+			yield* page.keydown(editor, "Escape")
+			yield* TestHost.settle
+			const toasts = HtmlLocator.role("region", { name: "Notifications" })
+			yield* page.click(Locator.inside(toasts, HtmlLocator.role("button", { name: "Undo" })))
+			yield* TestHost.settle
+			yield* page.expect(editor).toHaveValue("9")
 			// Enter now writes it
 			yield* page.submit(editor)
 			yield* TestHost.settle
-			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 8)
+			assert.strictEqual(board.tables.row("r1")?.cells["f_size"], 9)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
@@ -199,7 +207,7 @@ describe("a table's page", () => {
 			yield* page.press("Enter")
 			yield* page.keydown(editor, "Escape")
 			yield* TestHost.settle
-			yield* page.expect(Locator.text(DROPPED_TYPING)).toBeAbsent()
+			yield* page.expect(Locator.text(DROPPED_TYPING.title)).toBeAbsent()
 			yield* page.press("z", { code: "KeyZ", ctrl: true })
 			yield* TestHost.settle
 			yield* page.expect(editor).toBeAbsent()
