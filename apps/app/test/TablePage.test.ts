@@ -904,3 +904,27 @@ describe("a table's column form, closed, adds nothing", () => {
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, held)), Effect.runPromise)
 	})
 })
+
+// SEEN in a browser: Enter on Add a column's Type select sent the form, and the column was added
+// with the form still open. Only Add, and Enter in a typed field, send it: Enter on Type is kept
+// from the form (the browser's own sending of a form on Enter)
+describe("Enter on a column form's Type", () => {
+	it("is kept from the form, and adds nothing", async () => {
+		const { board, layer } = launch()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ToastedTable, {})
+			yield* page.expect(Locator.text("Write the post")).toExist()
+			const before = board.tables.get("t1")?.fields.map((field) => field.name)
+			yield* page.click(HtmlLocator.role("button", { name: "Add a column" }))
+			yield* page.type(HtmlLocator.label("Column name"), "Kind")
+			yield* page.focus(HtmlLocator.label("Type"))
+			yield* page.press("Enter")
+			yield* TestHost.settle
+			yield* page.expect(HtmlLocator.role("dialog", { name: "Add a column" })).toExist()
+			assert.deepStrictEqual(
+				board.tables.get("t1")?.fields.map((field) => field.name),
+				before,
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

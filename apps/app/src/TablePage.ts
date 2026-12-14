@@ -3,7 +3,7 @@ import { NoSuchPage } from "./NoSuchPage.ts"
 import { Command, Head, Router, Subscription, UiSchema } from "effect/ui"
 import { leavePrompt, saveAfterPause } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
-import { Html, HtmlCommand } from "effect/ui/html"
+import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
@@ -359,6 +359,8 @@ const TablePageMessage = UiSchema.TaggedEnum({
 	ColumnAction: { key: Schema.String, action: Schema.String },
 	/** the column form's name has the caret (and, for a rename, the name selected) */
 	ReadiedName: {},
+	/** Enter on the form's Type: kept from the form, which only Add and Enter in a typed field send */
+	PressedEnterOnType: {},
 	/** Undo on the toast of a dropped field form: it opens again as it was let go */
 	ReopenedField: { form: OpenForm },
 	TypedName: { value: Schema.String },
@@ -860,6 +862,7 @@ export const TablePage = Html.component({
 				)
 			},
 			ReadiedName: () => $.model,
+			PressedEnterOnType: () => $.model,
 			TypedName: ({ value }) =>
 				$.model.form._tag === "Adding" || $.model.form._tag === "Renaming"
 					? $.evolve({ form: { ...$.model.form, name: value } })
@@ -1478,6 +1481,18 @@ export const TablePage = Html.component({
 									// the select's own value: a form opened again by Undo shows the kind it had
 									.value(form.kind)
 									.on("change", ({ value }) => TablePageMessage.PickedKind({ value }))
+									// a browser may send the form on Enter in a select: here it sends nothing
+									.on(
+										"keydown",
+										HtmlKeyboard.shortcuts([
+											{
+												key: "Enter",
+												whileTyping: true,
+												message: TablePageMessage.PressedEnterOnType(),
+											},
+										]),
+										{ preventDefault: true },
+									)
 									.children(
 										KINDS.map((each) =>
 											h.option
