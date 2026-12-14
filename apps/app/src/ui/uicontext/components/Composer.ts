@@ -1,4 +1,5 @@
 import { Component, Mount, Subscription, UiSchema } from "effect/ui"
+import { canDictate, hear, saidAfter, withSaid } from "./Dictation.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Queue, Schema, Stream } from "effect"
@@ -80,6 +81,10 @@ const ComposerMessage = UiSchema.TaggedEnum({
 	ClickedStop: {},
 	/** Escape in an empty field while the agent runs */
 	PressedStopKey: {},
+	/** the mic: starts dictation, or stops it */
+	ClickedDictate: {},
+	HeardWords: { text: Schema.String, final: Schema.Boolean },
+	EndedDictation: { why: Schema.NullOr(Schema.String) },
 })
 
 /** What the composer asks of the app. */
@@ -307,6 +312,8 @@ const styles = stylex.create({
 		outlineOffset: 2,
 	},
 	attachDisabled: { opacity: 0.5, cursor: "not-allowed", pointerEvents: "none" },
+	// the mic while it hears: lit, so it is plain the page is listening
+	hearing: { color: color.danger, backgroundColor: color.hover },
 	file: { position: "absolute", width: 1, height: 1, opacity: 0, overflow: "hidden", clipPath: "inset(50%)" },
 	icon16: { display: "block", width: 16, height: 16 },
 	// attachments sit above the text as small cards: a thumbnail for an image, a tile for the rest
@@ -395,6 +402,15 @@ const ComposerModel = Schema.Struct({
 	dropping: Schema.optional(Schema.Boolean),
 	/** the thread reply goes to the channel too */
 	broadcast: Schema.optional(Schema.Boolean),
+	/**
+	 * Dictation, one state at a time. On: what is said goes between `before` and `after`, the draft
+	 * on either side of the caret when it began; settled words join `before`. Failed: it ended, with why.
+	 * Left out: off, the one way to be off.
+	 */
+	hearing: Schema.optional(Schema.Union([
+		Schema.TaggedStruct("On", { before: Schema.String, after: Schema.String }),
+		Schema.TaggedStruct("Failed", { why: Schema.String }),
+	])),
 	submission: Schema.optional(Schema.Struct({
 		nonce: Schema.String,
 		sequence: Schema.Number,
@@ -406,6 +422,8 @@ const ComposerModel = Schema.Struct({
 type ComposerModel = typeof ComposerModel.Type
 
 const Draft = Html.ref("Composer.draft", "textarea")
+/** The subscription that holds the microphone while dictation is on. */
+export const DICTATION = "composer-dictation"
 /** Takes focus when the composer mounts asking for it, and again each time it is asked anew, as a Reply opens it. */
 // `reveal`, when given, asks for the cursor again each time it changes, with the field scrolled into
 // view: what a comment will be about was just chosen somewhere else on the page.
@@ -722,6 +740,11 @@ export const Composer = Html.component({
 		 * draft until the app accepts it; a refusal keeps the draft and shows the reason.
 		 */
 		outcome: Schema.optional(Schema.NullOr(Outcome)),
+		/**
+		 * a mic beside the attach button: what the person says is written into the field. Shown only
+		 * where the browser can hear (its own speech recognition); Kira keeps no sound
+		 */
+		dictation: Schema.optional(Schema.Boolean),
 	}),
 	model: ComposerModel,
 	message: ComposerMessage,
@@ -733,6 +756,8 @@ export const Composer = Html.component({
 		// object URLs don't outlive the page
 		files: model.files.map((file) => ({ ...file, preview: null })),
 		dropping: false,
+		// the microphone doesn't outlive the page
+		hearing: undefined,
 		submission: props.outcome === undefined ? undefined : initializeSubmission(),
 	}),
 }).make({
@@ -752,11 +777,38 @@ export const Composer = Html.component({
 				Subscription.make("composer-submission", outcome.request, () =>
 					Stream.make(ComposerMessage.SettledSubmission({ outcome })),
 				),
+			// the microphone is held only while dictation is on, and let go of as it goes off
+			$.model.hearing?._tag === "On" &&
+				Subscription.make(DICTATION, "on", () =>
+					hear().pipe(Stream.map((heard) =>
+						heard._tag === "Words"
+							? ComposerMessage.HeardWords({ text: heard.text, final: heard.final })
+							: ComposerMessage.EndedDictation({ why: heard.why }),
+					)),
+				),
 		]
 	},
 	update: {
+		// typing ends dictation: the person has taken the field back
 		ChangedDraft: ($, { text, caret }) =>
-			isSending($.model) ? $.model : $.evolve({ draft: text, caret: caret ?? null, mention: 0 }).emit(ComposerEvents.Drafted({ text })),
+			isSending($.model) ? $.model : $.evolve({ draft: text, caret: caret ?? null, mention: 0, hearing: undefined }).emit(ComposerEvents.Drafted({ text })),
+		ClickedDictate: ($) => {
+			if (isSending($.model) || $.props.dictation !== true) return $.model
+			if ($.model.hearing?._tag === "On") return $.evolve({ hearing: undefined })
+			const at = $.model.caret ?? $.model.draft.length
+			return $.evolve({ hearing: { _tag: "On", before: $.model.draft.slice(0, at), after: $.model.draft.slice(at) } })
+		},
+		HeardWords: ($, { text, final }) => {
+			const hearing = $.model.hearing
+			if (hearing?._tag !== "On" || isSending($.model)) return $.model
+			// settled words join what is before; words still being heard stand until the next ones replace them
+			const before = final ? saidAfter(hearing.before, text) : hearing.before
+			const draft = withSaid(hearing.before, text, hearing.after)
+			return $.evolve({ draft, caret: null, mention: 0, hearing: { ...hearing, before } })
+				.emit(ComposerEvents.Drafted({ text: draft }))
+		},
+		EndedDictation: ($, { why }) =>
+			$.model.hearing?._tag !== "On" ? $.model : $.evolve({ hearing: why === null ? undefined : { _tag: "Failed", why } }),
 		PressedEditLastKey: ($) => $.model.draft === "" && !isSending($.model) ? $.emit(ComposerEvents.RequestedEditLast()) : $.model,
 		ToggledBroadcast: ($, { checked }) => $.evolve({ broadcast: checked }),
 		PickedChannel: ($, { name }) => {
@@ -852,12 +904,14 @@ export const Composer = Html.component({
 				...($.props.broadcast === undefined ? {} : { broadcast: $.model.broadcast === true }),
 			}
 			if (submission === undefined) {
-				return $.evolve({ draft: "", caret: null, files: [], broadcast: false })
+				return $.evolve({ draft: "", caret: null, files: [], broadcast: false, hearing: undefined })
 					.emit(ComposerEvents.Sent(sent))
 					.emit(ComposerEvents.Drafted({ text: "" }))
 			}
 			const request = `${submission.nonce}.${submission.sequence}`
+			// sent: the microphone is let go of
 			return $.evolve({
+				hearing: undefined,
 				submission: { ...submission, sequence: submission.sequence + 1, request, refusal: null },
 			}).emit(ComposerEvents.Sent({ ...sent, request }))
 		},
@@ -892,6 +946,7 @@ export const Composer = Html.component({
 		const suggests = mentionables.length > 0 || (h.props.commands ?? []).length > 0 || (h.props.channels ?? []).length > 0 || h.props.emoji === true
 		const heading = ahead === null ? "" : { command: "Commands", mention: "Mention", channel: "Channels", emoji: "Emoji" }[ahead.kind]
 		const accepts = h.props.attachments === true && !blocked
+		const hearing = model.hearing?._tag === "On"
 		const option = (key: string, i: number) =>
 			h.button.key(key).attrs({
 				type: "button",
@@ -1055,7 +1110,29 @@ export const Composer = Html.component({
 									files: incoming(files),
 								})),
 						),
+					h.props.dictation === true && !blocked && canDictate() &&
+						h.button.key("dictate").attrs({
+							type: "button",
+							"aria-pressed": hearing ? "true" : "false",
+							"aria-label": hearing ? "Stop dictating" : "Dictate",
+							title: hearing ? "Stop dictating" : "Dictate: your browser turns what you say into words here",
+							...sx(styles.attach, hearing && styles.hearing, sending && styles.attachDisabled),
+						}).disabled(sending).on("click", ComposerMessage.ClickedDictate()).children(
+							h.svg
+								.attrs({ viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true", ...sx(styles.icon16) })
+								.children(
+									h.path.attrs({
+										d: "M8 1.75a2 2 0 0 0-2 2v4a2 2 0 0 0 4 0v-4a2 2 0 0 0-2-2ZM3.75 7.5a4.25 4.25 0 0 0 8.5 0M8 11.75v2.5",
+										stroke: "currentColor",
+										"stroke-width": "1.5",
+										"stroke-linecap": "round",
+										"stroke-linejoin": "round",
+									}),
+								),
+						),
 					h.slots.tools,
+					hearing && h.span.key("hearing").attrs({ role: "status", ...sx(styles.progress) }).children("Listening…"),
+					model.hearing?._tag === "Failed" && h.span.key("unheard").attrs({ role: "alert", ...sx(styles.reason) }).children(model.hearing.why),
 					h.props.broadcast !== undefined && !blocked &&
 						h.label.key("broadcast").attrs(sx(styles.broadcast)).children(
 							h.input.attrs({ type: "checkbox", ...sx(styles.broadcastBox) })
