@@ -19,8 +19,8 @@ import { BEA, StageMessage, world } from "./world.ts"
 
 // SEEN at 500 wide: the issue list spent three rows (about 150px) on its toolbar before the first
 // issue, and an issue's header kept six round buttons beside a breadcrumb cut to a few words. At
-// the frame's narrow width the list's toolbar is two rows, and the issue's header is its star and
-// More, which holds the rest. The wide page is as it was.
+// the frame's narrow width the list's toolbar is two rows. An issue's header is its star, Copy
+// issue link and More, which holds the rest, at every width.
 
 const TheIssue = Html.component({
 	name: "TheIssue",
@@ -96,50 +96,39 @@ const at = (narrow: boolean) => {
 const header = HtmlLocator.role("toolbar", { name: "Issue" })
 const inHeader = (name: string) => Locator.inside(header, HtmlLocator.role("button", { name }))
 const more = HtmlLocator.role("button", { name: "More" })
-const MOVED = ["Copy issue link", "Copy issue ID", "Copy git branch name", "Archive issue"]
+const MOVED = ["Copy issue ID", "Copy git branch name", "Archive issue"]
 
-describe("an issue's header at the frame's narrow width", () => {
-	it("is its star and More, and More holds the rest", async () => {
-		const { board, layer, narrow } = at(true)
-		await Effect.gen(function* () {
-			yield* narrow
-			const router = yield* Router.Router
-			yield* router.push(AppRoute.Issue({ params: { key: "KIR-1", slug: "login-breaks" } }))
-			const page = yield* HtmlPlay.make(TheIssue, {})
-			yield* page.expect(Locator.text("Login breaks", { exact: false })).toExist()
-			yield* page.expect(inHeader("Star")).toExist()
-			for (const name of [...MOVED, "Following: you hear about changes", "Not following"]) {
-				yield* page.expect(inHeader(name)).toBeAbsent()
-			}
-			yield* page.click(Locator.inside(header, more))
-			for (const name of MOVED) {
-				yield* page.expect(HtmlLocator.role("menuitem", { name })).toExist()
-			}
-			// filing it followed it: More says so, and turns it off
-			yield* page
-				.expect(HtmlLocator.role("menuitemcheckbox", { name: "Follow" }))
-				.toHaveAttribute("aria-checked", "true")
-			// what More does is what the button did
-			yield* page.click(HtmlLocator.role("menuitem", { name: "Archive issue" }))
-			yield* TestHost.settle
-			assert.isTrue(board.issues.get("issue_a")?.archived)
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
-
-	it("keeps every button and no More where the frame is wide", async () => {
-		const { layer, narrow } = at(false)
-		await Effect.gen(function* () {
-			yield* narrow
-			const router = yield* Router.Router
-			yield* router.push(AppRoute.Issue({ params: { key: "KIR-1", slug: "login-breaks" } }))
-			const page = yield* HtmlPlay.make(TheIssue, {})
-			yield* page.expect(Locator.text("Login breaks", { exact: false })).toExist()
-			for (const name of ["Star", "Following: you hear about changes", ...MOVED]) {
-				yield* page.expect(inHeader(name)).toExist()
-			}
-			yield* page.expect(Locator.inside(header, more)).toBeAbsent()
-		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-	})
+// SEEN wide: six unlabeled round buttons. One arrangement at every width: the star, Copy issue
+// link and More, which names the rest.
+describe("an issue's header, at any width", () => {
+	for (const narrow of [false, true]) {
+		it(`is its star, Copy issue link and More, and More holds the rest by name (${narrow ? "narrow" : "wide"})`, async () => {
+			const { board, layer, narrow: sized } = at(narrow)
+			await Effect.gen(function* () {
+				yield* sized
+				const router = yield* Router.Router
+				yield* router.push(AppRoute.Issue({ params: { key: "KIR-1", slug: "login-breaks" } }))
+				const page = yield* HtmlPlay.make(TheIssue, {})
+				yield* page.expect(Locator.text("Login breaks", { exact: false })).toExist()
+				yield* page.expect(Locator.inside(header, HtmlLocator.role("button"))).toHaveCount(3)
+				for (const name of ["Star", "Copy issue link", "More"]) {
+					yield* page.expect(inHeader(name)).toExist()
+				}
+				yield* page.click(Locator.inside(header, more))
+				for (const name of MOVED) {
+					yield* page.expect(HtmlLocator.role("menuitem", { name })).toExist()
+				}
+				// filing it followed it: More says so, and turns it off
+				yield* page
+					.expect(HtmlLocator.role("menuitemcheckbox", { name: "Follow" }))
+					.toHaveAttribute("aria-checked", "true")
+				// what More does is what the button did
+				yield* page.click(HtmlLocator.role("menuitem", { name: "Archive issue" }))
+				yield* TestHost.settle
+				assert.isTrue(board.issues.get("issue_a")?.archived)
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		})
+	}
 })
 
 const filter = HtmlLocator.role("button", { name: "Filter" })

@@ -7,13 +7,13 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { Menu } from "./ui/uicontext/components/Menu.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
-// An issue's header on a narrow frame: its star, then this one button for the rest of what the
-// wide header shows as round buttons: follow, copy its link, key or branch, archive. Follow is
-// kept here, as the bell keeps it; the copies and the archive are the page's, so they go up.
+// An issue's header at every width: its star and Copy issue link, then this one button for the
+// rest, each named: follow, copy its key or branch, archive. Follow is kept here, as the bell
+// keeps it; the copies and the archive are the page's, so they go up.
 
-/** What a pick asks of the page: each is one of the wide header's buttons. */
+/** What a pick asks of the page. */
 export const IssueMoreEvents = UiSchema.TaggedEnum({
-	Picked: { action: Schema.Literals(["link", "key", "branch", "archive"]) },
+	Picked: { action: Schema.Literals(["key", "branch", "archive"]) },
 })
 
 const IssueMoreMessage = UiSchema.TaggedEnum({
@@ -22,7 +22,7 @@ const IssueMoreMessage = UiSchema.TaggedEnum({
 	FollowSettled: { reason: Schema.NullOr(Schema.String) },
 })
 
-const PICKS = ["link", "key", "branch", "archive"] as const
+const PICKS = ["key", "branch", "archive"] as const
 
 export const IssueMore = Html.component({
 	name: "IssueMore",
@@ -71,7 +71,6 @@ export const IssueMore = Html.component({
 				entries: [
 					{ _tag: "Checkbox", value: "follow", label: "Follow", checked: on },
 					{ _tag: "Separator" },
-					{ _tag: "Item", value: "link", label: "Copy issue link" },
 					{ _tag: "Item", value: "key", label: "Copy issue ID" },
 					{ _tag: "Item", value: "branch", label: "Copy git branch name" },
 					{ _tag: "Separator" },
