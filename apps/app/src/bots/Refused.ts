@@ -10,16 +10,8 @@ import { actorName, actorsOf, Bots, People, RefusalsOf } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { Page, PageColumn } from "../ui/uicontext/components/AppFrame.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { commandSaid } from "./CallWords.ts"
 import { loading, part } from "./parts.ts"
-
-/**
- * A command's name as words: "AutomationSaveDraft" reads "Automation save draft". The board names
- * a command in one word; a person reading what was refused is not shown that word.
- */
-export const commandWords = (command: string): string => {
-	const words = command.replaceAll(/([a-z0-9])([A-Z])/gu, "$1 $2").toLowerCase()
-	return words.charAt(0).toUpperCase() + words.slice(1)
-}
 
 /** The commands that did nothing, newest first: who sent each and why it was refused. */
 export const Refused = Html.component({
@@ -52,7 +44,7 @@ export const Refused = Html.component({
 				h.p
 					.attrs(sx(part.lede))
 					.children(
-						"Commands that did nothing, newest first: who sent each one and why it was refused. What a command was sent with is never kept.",
+						"Commands that did nothing, newest first: what each one tried, why it was refused and who sent it. What a command was sent with is never kept.",
 					),
 				lines === undefined
 					? loading(h, h.queries.refusals)
@@ -64,16 +56,15 @@ export const Refused = Html.component({
 										.key(String(line.seq))
 										.attrs(sx(part.row))
 										.children(
-											h.div
-												.attrs(sx(part.rowText))
-												.children(
-													h.span.attrs(sx(part.label)).children(REFUSALS[line.refused]),
-													h.span
-														.attrs(sx(part.hint))
-														.children(
-															`${whoOf(line)} · ${commandWords(line.command)} · ${ago(line.at, now)}`,
-														),
-												),
+											h.div.attrs(sx(part.rowText)).children(
+												// what was tried first: the reason alone is the same for many commands
+												h.span.attrs(sx(part.label)).children(commandSaid(line.command)),
+												h.span
+													.attrs(sx(part.hint))
+													.children(
+														`${REFUSALS[line.refused]} · ${whoOf(line)} · ${ago(line.at, now)}`,
+													),
+											),
 										),
 								),
 							),

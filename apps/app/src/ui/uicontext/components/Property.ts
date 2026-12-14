@@ -120,6 +120,8 @@ const styles = stylex.create({
 	number: { fontVariantNumeric: "tabular-nums" },
 	// a percent with its ring: the ring, a small gap, the number
 	meter: { display: "inline-flex", alignItems: "center", gap: space.xs },
+	// plain words, a block in a line so a long one can end in an ellipsis
+	words: { display: "inline-block", maxWidth: "100%", verticalAlign: "bottom" },
 	// a long address ends in an ellipsis inside its cell; the title holds the whole of it
 	link: {
 		display: "inline-block", maxWidth: "100%", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", verticalAlign: "bottom",
@@ -493,10 +495,13 @@ export const ValueView = <M>(
 					h.span.attrs(sx(styles.more)).children(`+${files.length - (compact === true ? 1 : 3)}`),
 			)
 		}
-		default:
+		default: {
+			// a long value ends in an ellipsis inside its cell; the title holds the whole of it
+			const words = formatValue(property, value, locale)
 			return h.span
-				.attrs(sx(styles.value, isComputedKind(property.kind) && styles.computed))
-				.children(formatValue(property, value, locale))
+				.attrs({ title: words, ...sx(styles.value, styles.words, isComputedKind(property.kind) && styles.computed) })
+				.children(words)
+		}
 	}
 }
 

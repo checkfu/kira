@@ -74,6 +74,7 @@ export const DeploysPage = Html.component({
 	view: (h) => {
 		const now = nowOf(h)
 		const failed = readFailed(h.queries.deploys)
+		const deploys = AsyncResult.getOrElse(h.queries.deploys, () => [])
 		return Page(
 			h,
 			{ trail: [{ label: "Deploys" }] },
@@ -84,12 +85,17 @@ export const DeploysPage = Html.component({
 						rowHeight: LIST_ROW,
 						label: "Deploys",
 						heads: "Deploy",
-						records: AsyncResult.getOrElse(h.queries.deploys, () => []).map((deploy) =>
-							itemOf(deploy, now),
-						),
+						records: deploys.map((deploy) => itemOf(deploy, now)),
 						loading: AsyncResult.isInitial(h.queries.deploys),
 						fields: FIELDS,
-						columns: [{ key: "worker" }, { key: "sha" }, { key: "seen" }, { key: "serving" }],
+						// a commit is read from what whoever deployed wrote: a deploy made without a tag or a
+						// message naming one has none, so the column shows only when a deploy has one
+						columns: [
+							{ key: "worker" },
+							...(deploys.some((deploy) => deploy.sha !== null) ? [{ key: "sha" }] : []),
+							{ key: "seen" },
+							{ key: "serving" },
+						],
 						barFields: false,
 						noPeekButton: true,
 						selectable: false,

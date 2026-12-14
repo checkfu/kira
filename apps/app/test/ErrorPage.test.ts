@@ -86,6 +86,10 @@ describe("the errors screens", () => {
 			const page = yield* HtmlPlay.make(TheList, {})
 			yield* page.expect(HtmlLocator.role("link", { name: /TypeError in loadUser/u })).toExist()
 			yield* page.expect(Locator.text("v2")).toExist()
+			// each column's whole name over it; a value cut short in its slot keeps its whole in a title
+			yield* page.expect(Locator.text("Last seen")).toExist()
+			yield* page.expect(Locator.text("Release")).toExist()
+			yield* page.expect(Locator.attr("title", "v2")).toHaveText("v2")
 			yield* page.click(HtmlLocator.role("radio", { name: "Resolved" }))
 			yield* page.expect(Locator.text("No resolved errors")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
