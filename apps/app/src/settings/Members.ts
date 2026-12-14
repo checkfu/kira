@@ -1,7 +1,8 @@
-import { Command, UiSchema } from "effect/ui"
+import { Command, Component, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
+import { CopyText } from "../Clipboard.ts"
 import { ago, DAY } from "../Dates.ts"
 import {
 	failureText,
@@ -23,6 +24,7 @@ import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
+import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
 import { header, part } from "./parts.ts"
 
 const MembersMessage = UiSchema.TaggedEnum({
@@ -34,6 +36,8 @@ const MembersMessage = UiSchema.TaggedEnum({
 	ConfirmedRemove: {},
 	PeopleChanged: { reason: Schema.NullOr(Schema.String), invited: Schema.Boolean },
 	ClickedChanges: {},
+	ClickedCopyInvite: {},
+	CopySettled: { title: Schema.String, copied: Schema.Boolean },
 })
 type MembersMessage = typeof MembersMessage.Type
 
@@ -46,8 +50,15 @@ const inviteRefusal = (failure: Parameters<typeof failureText>[0]) =>
 		? "They are already a member."
 		: failureText(failure)
 
-/** Everyone in the workspace, and those invited to it: invite, withdraw, remove. */
-export const Members = Html.component({
+/**
+ * What an invited person is told, by the one who invited them: Kira sends no email, and an
+ * invitation is taken up by signing in at this workspace's address as the address invited
+ * (People.invite and its join on first sign-in, in the board).
+ */
+export const INVITE_NEXT =
+	"Kira sends no email. Send them this workspace's address; they join by signing in there with the email invited, within 7 days."
+
+const MembersShown = Html.component({
 	name: "SettingsMembers",
 	// the pieces' words: Kira's, from the shell
 	reads: { locale: localeSource, now: nowSource },
@@ -102,6 +113,14 @@ export const Members = Html.component({
 			PeopleChanged: ({ reason, invited }) =>
 				$.evolve(invited ? { error: reason, invite: "" } : { error: reason }),
 			ClickedChanges: () => $.emit(MembersEvents.Left()),
+			// the workspace's own address: where an invited person signs in
+			ClickedCopyInvite: () =>
+				$.run(CopyText.make({ text: "/", title: "Invite link copied", here: true })),
+			CopySettled: ({ title, copied }) =>
+				$.send(
+					ToastProvider,
+					showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
+				),
 		})
 	},
 	view: (h, model) => {
@@ -184,6 +203,16 @@ export const Members = Html.component({
 							),
 						),
 					),
+			invited.length === 0
+				? null
+				: h.div
+						.attrs(sx(part.note))
+						.children(
+							h.p.attrs(sx(part.noteText)).children(INVITE_NEXT),
+							Button(h, { size: "sm", emphasis: "outline" })
+								.on("click", MembersMessage.ClickedCopyInvite())
+								.children("Copy invite link"),
+						),
 			// not the page's own name again: who is invited, then how many have joined
 			h.h3
 				.attrs(sx(part.heading))
@@ -218,3 +247,6 @@ export const Members = Html.component({
 		)
 	},
 })
+
+/** Everyone in the workspace, and those invited to it: invite, withdraw, remove. */
+export const Members = MembersShown.pipe(Component.provide(CopyText.layer))

@@ -79,6 +79,9 @@ export const part = stylex.create({
 	empty: { margin: 0, padding: 16, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 	error: { margin: 0, marginBlockStart: 12, fontSize: text.base, color: color.danger },
 	inlineLink: { color: color.fg, textDecoration: "underline" },
+	// a line under a card that says what to do next, with the one control that does it
+	note: { display: "flex", alignItems: "center", gap: 12, marginBlockStart: 12 },
+	noteText: { margin: 0, flexGrow: 1, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
 })
 
 /** A section's title and the line under it. */
