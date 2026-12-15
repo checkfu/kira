@@ -59,6 +59,7 @@ import {
 	Bots,
 	ALL_LABELS,
 	LabelsOf,
+	MilestonesOf,
 	BotNames,
 	CONTACTS_A_READ,
 	Contacts,
@@ -85,7 +86,7 @@ import {
 	ON_ITS_PAGE,
 } from "./Kira.ts"
 import { copiedToast, onOpenFiled, openFiled } from "./NewIssue.ts"
-import type { BotChoice, Label } from "./Kira.ts"
+import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
 import type { LinkShown, NewLink } from "@kira/board/Links"
 import { LinksPanel, linkFrom, linkOf } from "./LinksPanel.ts"
 import type { Project } from "./Project.ts"
@@ -387,6 +388,14 @@ export const IssuePage = Html.component({
 		people: { query: People, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ALL_LABELS },
+		// the milestones of the issue's project, once it is read and has one
+		milestones: {
+			query: MilestonesOf,
+			args: ({ queries }) => {
+				const project = Option.getOrUndefined(issueOf(queries.detail))?.project
+				return project === null || project === undefined ? undefined : { project }
+			},
+		},
 		// every member's bots, by name: someone else's bot is named like your own
 		named: { query: BotNames, args: () => ({}) },
 		// the people outside the team, by name: who wrote what an import brought in
@@ -809,6 +818,7 @@ export const IssuePage = Html.component({
 							loadedIssues(h.queries.candidates).filter((other) => other.id !== loaded.id),
 							botsOf(h.queries.bots),
 							AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
+							AsyncResult.isSuccess(h.queries.milestones) ? h.queries.milestones.value : [],
 							nowOf(h),
 						),
 				}),
@@ -956,6 +966,7 @@ const issueView = (
 	candidates: ReadonlyArray<IssueRef>,
 	bots: ReadonlyArray<BotChoice>,
 	labels: ReadonlyArray<Label>,
+	milestones: ReadonlyArray<MilestoneListed>,
 	/** the shell's shared time, for "5m ago" */
 	now: number | null,
 ) =>
@@ -1125,6 +1136,7 @@ const issueView = (
 				assignee: issue.assignee,
 				project: issue.project,
 				estimate: issue.estimate,
+				milestones: { milestone: issue.milestone, of: milestones },
 				delegation: { delegate: issue.delegate, bots },
 				due: {
 					day: issue.due,

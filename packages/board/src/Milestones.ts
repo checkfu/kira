@@ -84,8 +84,8 @@ const LISTED = `SELECT milestones.id, milestones.project, milestones.name, miles
 	milestones.created_at AS createdAt, COUNT(issues.id) AS issues, COALESCE(SUM(issues.status = 'done'), 0) AS done
 FROM milestones LEFT JOIN issues
 	ON issues.milestone = milestones.id AND issues.project = milestones.project AND issues.archived = 0
-WHERE milestones.project = ? AND milestones.archived = 0
-GROUP BY milestones.id ORDER BY milestones.position, milestones.id`
+WHERE (milestones.project = ? OR ? IS NULL) AND milestones.archived = 0
+GROUP BY milestones.id ORDER BY milestones.project, milestones.position, milestones.id`
 
 const nameIsFree = (sql: Sql, project: string, name: string, except: string) => {
 	if (
@@ -133,9 +133,12 @@ export const makeMilestones = (sql: Sql, records: Records) => {
 	return {
 		get: read,
 
-		/** A project's live milestones in the order it keeps them, each with how far along it is. */
-		of: (project: string): ReadonlyArray<MilestoneListed> =>
-			rows(sql, ListedRow, LISTED, project).map((row) => ({
+		/**
+		 * A project's live milestones in the order it keeps them, each with how far along it is;
+		 * every project's when none is named.
+		 */
+		of: (project: string | null = null): ReadonlyArray<MilestoneListed> =>
+			rows(sql, ListedRow, LISTED, project, project).map((row) => ({
 				...shaped(row),
 				issues: row.issues,
 				done: row.done,

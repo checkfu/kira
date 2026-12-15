@@ -80,6 +80,8 @@ export interface IssueChange {
 	readonly due?: Day | null
 	/** its points; null for none */
 	readonly estimate?: Estimate | null
+	/** the milestone of its project it belongs to; null for none */
+	readonly milestone?: string | null
 }
 
 /**

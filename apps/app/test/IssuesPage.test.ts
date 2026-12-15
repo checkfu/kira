@@ -672,6 +672,42 @@ const dated = () =>
 		board.issues.file({ id: "c", title: "Undated one" }, person(BEA, 2), "k3")
 	})
 
+describe("the issue list grouped by milestone", () => {
+	it("heads a group per milestone of the project, in its order, with No milestone last", async () => {
+		const { layer } = world((board) => {
+			board.projects.create({ id: "p1", title: "Launch" }, person(BEA, 1), "pk")
+			board.milestones.create({ id: "m1", project: "p1", name: "Alpha" }, person(BEA, 1), "m1")
+			board.milestones.create({ id: "m2", project: "p1", name: "Beta" }, person(BEA, 1), "m2")
+			board.issues.file({ id: "a", title: "In beta", project: "p1" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "b", title: "In alpha", project: "p1" }, person(BEA, 2), "k2")
+			board.issues.file({ id: "c", title: "In none" }, person(BEA, 2), "k3")
+			board.issues.edit("a", "milestone", null, "m2", person(BEA, 3), "e1")
+			board.issues.edit("b", "milestone", null, "m1", person(BEA, 3), "e2")
+		})
+		const groups = Locator.make("the groups, in order", (root) =>
+			Locator.elements(root).filter(
+				(node) =>
+					node.attrs?.["role"] === "row" &&
+					node.attrs["aria-level"] === "1" &&
+					node.attrs["aria-expanded"] !== undefined,
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("In none")).toExist()
+			yield* groupedBy(page, "Milestone")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("In none")).toExist()
+			assert.deepStrictEqual(
+				page.root
+					.all(groups)
+					.map((node) => /^(Alpha|Beta|No milestone)/u.exec(Locator.textOf(node))?.[1]),
+				["Alpha", "Beta", "No milestone"],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 describe("the issue list grouped by due day and by month filed", () => {
 	const groups = Locator.make("the groups, in order", (root) =>
 		Locator.elements(root).filter(
