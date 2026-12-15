@@ -8,7 +8,7 @@ import { actAddressOf, actProofOf, hasActs, newBoundary, withActs } from "./Auto
 import { ranStep } from "@kira/board/AutomationTrace"
 import { FILTERED } from "@kira/board/Automations"
 import type { DryStep, EndedHow, TraceStep } from "@kira/board/Automations"
-import type { Board } from "@kira/board/Board"
+import type { Board as TheBoard } from "@kira/board/Board"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
@@ -21,6 +21,7 @@ import { forgets, hostSaid, hostWords } from "./Checkfu.ts"
 import type { Checkfu, CheckfuError, CheckfuRun } from "./Checkfu.ts"
 import { faultOf } from "./HostWhy.ts"
 import { isGone } from "./CodeRuns.ts"
+import { Board, Host } from "./Services.ts"
 
 /**
  * Automations run on Checkfu. Each pass, in order: queued runs that will never start end; the live
@@ -176,12 +177,22 @@ export const traceOf = (run: CheckfuRun, spends: ReadonlyArray<Spend>): Readonly
 export const failedStep = (run: CheckfuRun): string | undefined =>
 	run.steps.findLast((step) => step.error !== undefined)?.node
 
+/**
+ * Automations' runs on the agent service: sent, started and followed while any is going. It reads the
+ * board and, where the workspace has one, the host from the services it is made in.
+ */
 export const makeAutomationRunner = (
-	board: Board,
-	checkfu: Calls | undefined,
 	/** the key an act step's proof is made with; none, no act step can be sent */
 	actKey?: string,
-) => {
+) =>
+	Effect.map(Effect.all([Board, Effect.serviceOption(Host)]), ([board, host]) =>
+		runnerOf(board, Option.getOrUndefined(host), actKey),
+	)
+
+/** What a runner is: when its next pass is due, and the pass. */
+export type AutomationRunner = ReturnType<typeof runnerOf>
+
+const runnerOf = (board: TheBoard, checkfu: Calls | undefined, actKey: string | undefined) => {
 	// When the last pass ran. Runs going are read again FOLLOW_EVERY after it: counted from the time
 	// of asking, the moment would slide each time the alarm asked, and never come due. Kept in
 	// memory: a workspace that slept reads them at once.

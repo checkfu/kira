@@ -61,7 +61,7 @@ import type { Mail } from "./AutomationMail.ts"
 import { refusal } from "@kira/board/Refused"
 import { checkTool } from "./ToolCredentials.ts"
 import { wholeRun } from "./AutomationBranches.ts"
-import { traceOf } from "./AutomationRunner.ts"
+import { makeAutomationRunner, traceOf } from "./AutomationRunner.ts"
 import { spendsOf } from "./AutomationSpend.ts"
 import { hostSettings, makeCheckfu } from "./Checkfu.ts"
 import { makeAutomationSecretRoutes } from "./AutomationSecretRoutes.ts"
@@ -407,6 +407,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						Layer.succeed(Services.Pulse, { tell }),
 					]),
 				)
+				// automations' runs on the agent service: sent, started and followed while any is going
+				const runner = yield* makeAutomationRunner(actKey).pipe(
+					Effect.provide([
+						Layer.succeed(Services.Board, board),
+						checkfu === undefined ? Layer.empty : Layer.succeed(Services.Host, checkfu),
+					]),
+				)
 				// bots that live in Kira are made on the host, and their chats' runs started, the same way
 				const tendBots = makeBotTending(
 					board,
@@ -424,7 +431,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					board,
 					storage,
 					checkfu,
-					actKey,
+					runner,
 					tell,
 					settle,
 					// the alarm's other user: the earliest wake the scheduled callbacks hold, read as

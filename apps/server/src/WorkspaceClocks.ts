@@ -2,7 +2,7 @@ import type { Board } from "@kira/board/Board"
 import { WINDOW } from "@kira/board/Errors"
 import { Clock, Effect } from "effect"
 import { makeLocalRunner } from "./AutomationLocalRunner.ts"
-import { makeAutomationRunner } from "./AutomationRunner.ts"
+import type { AutomationRunner } from "./AutomationRunner.ts"
 import { makeBotClocks } from "./BotClocks.ts"
 import type { Checkfu } from "./Checkfu.ts"
 import { makeCodeDeadlines } from "./CodeDeadlines.ts"
@@ -37,7 +37,7 @@ export const makeWorkspaceClocks = ({
 	board,
 	storage,
 	checkfu,
-	actKey,
+	runner,
 	tell,
 	settle,
 	other,
@@ -46,8 +46,8 @@ export const makeWorkspaceClocks = ({
 	readonly storage: ClockStorage
 	/** the agents' host; none, and what runs on it has no clock */
 	readonly checkfu: Checkfu | undefined
-	/** the key an automation's act steps are proved by */
-	readonly actKey: string | undefined
+	/** automations' runs on the agent service: sent, started and followed while any is going */
+	readonly runner: AutomationRunner
 	/** tells every open page the pulse, if it moved */
 	readonly tell: Effect.Effect<void>
 	/** tells the pages, and tends what a change may have left to do */
@@ -163,8 +163,6 @@ export const makeWorkspaceClocks = ({
 				}
 			}),
 	}
-	/** Automations' runs on Checkfu: sent, started and followed while any is going. */
-	const runner = makeAutomationRunner(board, checkfu, actKey)
 	const runsClock: Timed = {
 		name: "automation runs",
 		nextDue: (now) => Effect.sync(() => runner.nextDue(now)),
