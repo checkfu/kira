@@ -54,13 +54,25 @@ const Edit = Schema.Union([
 		to: Schema.Literals(["backlog", "todo", "in_progress", "done", "canceled"]),
 	}),
 	Schema.Struct({ field: Schema.Literal("priority"), to: Schema.Literals(["none", "urgent"]) }),
-	Schema.Struct({ field: Schema.Literal("assignee"), to: Schema.Literals([ADA, BEN, null]) }),
-	Schema.Struct({ field: Schema.Literal("project"), to: Schema.Literals(["p0", "p1", null]) }),
-	Schema.Struct({ field: Schema.Literal("parent"), to: Schema.Literals(["i0", "i1", "i2", null]) }),
+	Schema.Struct({
+		field: Schema.Literal("assignee"),
+		to: Schema.NullOr(Schema.Literals([ADA, BEN])),
+	}),
+	Schema.Struct({
+		field: Schema.Literal("project"),
+		to: Schema.NullOr(Schema.Literals(["p0", "p1"])),
+	}),
+	Schema.Struct({
+		field: Schema.Literal("parent"),
+		to: Schema.NullOr(Schema.Literals(["i0", "i1", "i2"])),
+	}),
 	Schema.Struct({ field: Schema.Literal("archived"), to: Schema.Boolean }),
 ])
 const Command = Schema.Union([
-	Schema.TaggedStruct("FileIssue", { title: Words, project: Schema.Literals(["p0", "p1", null]) }),
+	Schema.TaggedStruct("FileIssue", {
+		title: Words,
+		project: Schema.NullOr(Schema.Literals(["p0", "p1"])),
+	}),
 	Schema.TaggedStruct("EditIssue", { which: Which, edit: Edit }),
 	Schema.TaggedStruct("CreateProject", { title: Words }),
 	Schema.TaggedStruct("EditProject", {
@@ -90,14 +102,17 @@ const Command = Schema.Union([
 		which: Which,
 		cells: Schema.Union([
 			Schema.Struct({ said: Schema.NullOr(Words) }),
-			Schema.Struct({ cost: Schema.Literals([0, -1.5, null]) }),
-			Schema.Struct({ said: Words, cost: Schema.Literals([7, null]) }),
+			Schema.Struct({ cost: Schema.NullOr(Schema.Literals([0, -1.5])) }),
+			Schema.Struct({ said: Words, cost: Schema.NullOr(Schema.Literals([7])) }),
 		]),
 	}),
 	Schema.TaggedStruct("EditRow", {
 		which: Which,
 		edit: Schema.Union([
-			Schema.Struct({ field: Schema.Literal("assignee"), to: Schema.Literals([ADA, BEN, null]) }),
+			Schema.Struct({
+				field: Schema.Literal("assignee"),
+				to: Schema.NullOr(Schema.Literals([ADA, BEN])),
+			}),
 			Schema.Struct({ field: Schema.Literal("archived"), to: Schema.Boolean }),
 		]),
 	}),

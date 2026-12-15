@@ -60,7 +60,7 @@ export const copiesOf = (fill: (sql: Sql) => void): (() => Sql) => {
 	}
 }
 
-const opened = (): { readonly database: DatabaseSync; readonly sql: Sql } => {
+const opened = () => {
 	const database = new DatabaseSync(":memory:", {
 		limits: {
 			compoundSelect: COMPOUND_TERMS,
