@@ -1,4 +1,5 @@
 import { assert, describe, it } from "vitest"
+import { FIRST } from "../src/whiteboard/Choices.ts"
 import { connectorLine } from "../src/ui/uicontext/components/canvas/Hit.ts"
 import { isLoop } from "../src/ui/uicontext/components/canvas/Line.ts"
 import { middles } from "../src/ui/uicontext/components/canvas/LineEdit.ts"
@@ -205,8 +206,7 @@ describe("the board's menu on a line", () => {
 				selection: [id],
 				locked: false,
 				look: false,
-				grid: false,
-				marquee: "enclosed",
+				choices: FIRST,
 			}).find((each) => each._tag === "Item" && each.label === "Edit line")
 		const entry = { _tag: "Item", value: "Edit line", label: "Edit line", shortcut: "mod+enter" }
 		assert.deepStrictEqual(on([line()], "l"), { ...entry, disabled: false } as never)

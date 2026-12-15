@@ -174,7 +174,7 @@ export const styleOf = (style: DrawStyle, selected: ReadonlyArray<Shape>, reache
 export const styleRows = (tool: string, selected: ReadonlyArray<Shape>, reached: ReadonlyArray<Shape> = selected) => {
 	const kinds = new Set(selected.flatMap((s) => (s.kind === "group" ? [] : [s.kind])))
 	if (selected.length === 0) {
-		if (["rect", "ellipse", "diamond"].includes(tool)) kinds.add(tool)
+		if (tool === "rect" || tool === "ellipse" || tool === "diamond") kinds.add(tool)
 		if (tool === "arrow" || tool === "line") kinds.add(tool)
 		if (tool === "pen") kinds.add("draw")
 		if (tool === "text") kinds.add("text")

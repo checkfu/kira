@@ -160,7 +160,7 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		gradient: Gradient,
 		index: number,
 		name: string,
-	): ReadonlyArray<View.Content<M>> => {
+	): View.Children<M, never> => {
 		const { shape, space } = gradient
 		const given = (next: Gradient): Paint => ({ _tag: "Gradient", gradient: next })
 		const keepGradient = (next: Gradient) => repaint(index, given(next))
@@ -393,7 +393,7 @@ export const Fills = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 	}
 
 	/** What is under a row while it is open. */
-	const under = (fill: Fill, index: number, name: string): View.Content<M> => {
+	const under = (fill: Fill, index: number, name: string): View.Input<M, never> => {
 		const { paint } = fill
 		switch (paint._tag) {
 			case "Solid":

@@ -117,7 +117,7 @@ export interface BranchColumnsOptions<M> {
 export const BranchColumns = <M>(
 	h: Html.H<M>,
 	options_: BranchColumnsOptions<M>,
-): View.Children<M> => {
+): View.Children<M, never> => {
 	const { step } = options_
 	const held = branchesHeld(options_.form, step.id)
 	const name = nameWords(step.id)

@@ -78,7 +78,7 @@ const started =
 		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
 		made.automations.started("a1.1", "run_1", 7)
 	}
-const button = (name: string) => HtmlLocator.role("button", { name, exact: true })
+const button = (name: string) => HtmlLocator.role("button", { name })
 
 describe("a run's own page", () => {
 	it("says what started it with credentials hidden, and stops it while it goes", async () => {

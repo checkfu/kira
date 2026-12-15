@@ -250,7 +250,11 @@ export const AutomationRunPage = Html.component({
 			{ label: `Run ${props.number}` },
 		]
 		if (detail === undefined || read === undefined) {
-			const unread = [h.queries.detail, h.queries.read].find((each) => AsyncResult.isFailure(each))
+			const unread = AsyncResult.isFailure(h.queries.detail)
+				? h.queries.detail
+				: AsyncResult.isFailure(h.queries.read)
+					? h.queries.read
+					: undefined
 			return Page(
 				h,
 				{ trail },

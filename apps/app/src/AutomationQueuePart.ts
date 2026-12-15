@@ -138,7 +138,7 @@ const filterValue = <M>(
 	at: number,
 	choices: QueueChoices,
 	edit: (edit: QueueEdit) => M,
-): View.Content<M> => {
+): View.Input<M, never> => {
 	const set = (value: string) => edit({ _tag: "SetFilter", index: at, field: "value", value })
 	const label = `Value for filter ${at + 1}`
 	switch (filter.op) {
@@ -174,7 +174,7 @@ const filterValue = <M>(
 			const nameOf = (id: string) => all.find(([value]) => value === id)?.[1] ?? id
 			if (several) {
 				return [
-					chosen.map((value) =>
+					...chosen.map((value) =>
 						Button(h, { size: "sm" })
 							.key(value)
 							.attrs({ "aria-label": `Take out ${nameOf(value)}` })
@@ -210,12 +210,15 @@ const filterValue = <M>(
 	}
 }
 
+/** What a page showing a queue's filters has to provide: the count of what matches now. */
+export type QueueNeeds = QuestionAnswerOf
+
 export const QueuePart = <M>(
 	h: Html.H<M>,
 	queue: FormQueue,
 	choices: QueueChoices,
 	onEdit: (edit: FormEdit) => M,
-): ReadonlyArray<View.Content<M>> => {
+): View.Children<M, QueueNeeds> => {
 	const edit = (each: QueueEdit) => onEdit({ _tag: "SetQueue", edit: each })
 	const written = writeQueue(queue)
 	return [

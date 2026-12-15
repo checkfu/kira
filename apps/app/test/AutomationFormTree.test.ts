@@ -202,7 +202,7 @@ describe("the form's steps as a tree", () => {
 
 	it("sets an if's rule as a comparison, says it in words, and turns it back to words", () => {
 		const base = after(formFor(STARTER("bot_1")), { _tag: "AddStep", kind: "if", at: 0 })
-		const test = { all: [{ value: "{{trigger.body.amount}}", op: "gt", to: 5 }] }
+		const test = { all: [{ value: "{{trigger.body.amount}}", op: "gt" as const, to: 5 }] }
 		const compared = after(base, { _tag: "SetBranchTest", owner: "if", branch: 0, test })
 		const rule = compared.branches?.at(0)
 		assert.deepStrictEqual(rule?.test, test)

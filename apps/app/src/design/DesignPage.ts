@@ -1468,7 +1468,7 @@ const DesignPageMade = Html.component({
 		// With nothing picked, a page of one frame saves that frame: the stage reads where it is
 		// drawn (KIR-252: Save as was off until a frame was picked, on a page of one)
 		const lone = selected === undefined ? loneFrame(layers, shownPage()?.id) : undefined
-		const pictured = () => {
+		const takenPicture = () => {
 			const { box, camera, loneBox } = $.model
 			const of =
 				selected !== undefined
@@ -1488,7 +1488,7 @@ const DesignPageMade = Html.component({
 					}
 		}
 		const copyPng = () => {
-			const picture = pictured()
+			const picture = takenPicture()
 			return picture === undefined
 				? $.model
 				: $.run(
@@ -1551,7 +1551,7 @@ const DesignPageMade = Html.component({
 						)
 			},
 			ClickedExport: ({ as, scale }) => {
-				const picture = pictured()
+				const picture = takenPicture()
 				const saved = selected ?? lone
 				return saved === undefined || picture === undefined
 					? $.model
@@ -3282,7 +3282,7 @@ const DesignPageMade = Html.component({
 							.attrs({
 								type: "file",
 								accept: ACCEPTED_PICTURES,
-								multiple: true,
+								multiple: "",
 								"aria-label": "Add a picture",
 								...sx(visuallyHidden),
 							})
