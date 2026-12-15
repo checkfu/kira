@@ -79,7 +79,7 @@ import { Present, presentKey, stepped } from "./Present.ts"
 import { ALIGN_KEYS, boldToggled, heardOnRow, keysOf, textKeyOf, textStyled } from "./Keys.ts"
 import { CANVAS_OPS, LayerTold } from "@kira/board/Designs"
 import type { CanvasOutcome, CanvasVersion } from "@kira/board/Designs"
-import { Command, Component, Head, Subscription } from "effect/ui"
+import { Command, Component, Head, Mount, Subscription } from "effect/ui"
 import { codeOf, CODE_COPIED } from "./CopyAs.ts"
 import type { Code } from "./CopyAs.ts"
 import { keptSize, looseSize } from "./FixedSize.ts"
@@ -238,6 +238,7 @@ import { BringPictures } from "../kira/DesignPictures.ts"
 import type { GivenFile } from "../kira/Messages.ts"
 import { FileTitle, NAME_SHOWN, Naming, NameStep, stepNaming } from "./FileTitle.ts"
 import { allFolded, foldToggled, KeepFolds, openedTo, readFolds } from "./Folds.ts"
+import { boardBox, KeepPlace, Places, ReadPlaces, stillOnPage } from "./ViewKept.ts"
 import { PageList } from "./PageList.ts"
 import { pageAsked, pageBeside, pageCopied, pageEntries, pageMoved, pageOfMenu } from "./Pages.ts"
 import { layerOfMenuRow, SIDE_TABS, SidePanel } from "./SidePanel.ts"
@@ -677,6 +678,10 @@ const DesignPageMade = Html.component({
 			),
 		),
 		camera: Camera,
+		/** where this person last looked on each page, as this browser kept it: unset until it has been read */
+		places: Schema.optional(Places),
+		/** the camera the page was brought in to, or where it was put back: not a place of its person's */
+		fitted: Schema.optional(Camera),
 		/** who has this design open, this person among them */
 		here: Schema.Array(Schema.String),
 		/** what is beside the canvas: the inspector, or the comments and the one open */
@@ -701,7 +706,13 @@ const DesignPageMade = Html.component({
 		framing: Framing,
 		/** how large the stage is and where everything drawn is, as the stage measured it */
 		view: Schema.NullOr(
-			Schema.Struct({ width: Schema.Finite, height: Schema.Finite, all: Schema.NullOr(Box) }),
+			Schema.Struct({
+				width: Schema.Finite,
+				height: Schema.Finite,
+				all: Schema.NullOr(Box),
+				/** the page's first frame: what a phone opens on */
+				first: Schema.optional(Schema.NullOr(Box)),
+			}),
 		),
 		/** where a layer being dragged would go, as the stage marked it */
 		drop: Schema.NullOr(Box),
@@ -1931,6 +1942,29 @@ const DesignPageMade = Html.component({
 					})
 		}
 		const shownPage = () => pageShown(canvas?.pages ?? [], $.model.page)
+		/**
+		 * The camera as the first measure leaves it. It waits for the places this browser kept; then a
+		 * page the person left somewhere is put back there (never somewhere with nothing of the page
+		 * in it), and any other is brought in to the stage as before.
+		 */
+		const framedAs = (places: Places | undefined, view: NonNullable<(typeof $.model)["view"]>) => {
+			if (places === undefined && $.model.framing === "waiting") {
+				return {}
+			}
+			const all = openedOn(view)
+			const page = shownPage()?.id
+			const place = page === undefined ? undefined : places?.[page]
+			if (
+				$.model.framing === "waiting" &&
+				place !== undefined &&
+				all !== null &&
+				stillOnPage(place, boardBox($.model.camera, all), view)
+			) {
+				return { camera: place, framing: "done" as const, fitted: FIRST_VIEW }
+			}
+			const framed = framedOnView($.model.camera, $.model.framing, all, view, FIRST_VIEW)
+			return { ...framed, ...(framed.framing === $.model.framing ? {} : { fitted: framed.camera }) }
+		}
 		// The selected layer, or everything on the page, brought to fill the stage.
 		const fit = (whole: boolean) => {
 			const { view, camera, box } = $.model
@@ -2362,11 +2396,11 @@ const DesignPageMade = Html.component({
 				),
 			Exported: ({ saved }) => (saved ? $.model : $.evolve({ error: "That could not be saved." })),
 			// the first measure frames a design wider than the page; a view moved since stays
-			Viewed: (view) =>
-				$.evolve({
-					view,
-					...framedOnView($.model.camera, $.model.framing, openedOn(view), view, FIRST_VIEW),
-				}),
+			Viewed: (view) => $.evolve({ view, ...framedAs($.model.places, view) }),
+			// where this person last looked, read as the page opened: the place its page was left in is
+			// put back once the stage has measured, unless that is no longer where anything is
+			ReadPlaces: ({ places }) =>
+				$.evolve({ places, ...($.model.view === null ? {} : framedAs(places, $.model.view)) }),
 			Pinned: ({ pins }) => $.evolve({ pins: [...pins] }),
 			// "Custom" changes nothing: the sizes stay as they are, to be typed over
 			// a screen's size may run past the page: the next measure brings the frame in
@@ -5115,6 +5149,31 @@ const DesignPageMade = Html.component({
 							NotLoaded(h, { key: "not-loaded", props: { what: "this design", page: true } }),
 						)
 				: h.div.attrs(sx(styles.root)).children(
+						// where this person last looked is read as the file opens, and kept as it changes
+						file !== undefined &&
+							h.span
+								.key("read-places")
+								.attrs({ "aria-hidden": "true", hidden: "" })
+								.onMount(
+									ReadPlaces({ design: file.id }).pipe(
+										Mount.map((places) => DesignPageMessage.ReadPlaces({ places })),
+									),
+								),
+						file !== undefined &&
+							page !== undefined &&
+							model.framing === "done" &&
+							model.fitted !== undefined &&
+							h.span
+								.key("keep-place")
+								.attrs({ "aria-hidden": "true", hidden: "" })
+								.onMount(
+									KeepPlace({
+										design: file.id,
+										page: page.id,
+										camera: model.camera,
+										fitted: model.fitted,
+									}),
+								),
 						model.nudging === true &&
 							NudgeSettings(h, {
 								far: model.farNudge ?? FAR_NUDGE,
