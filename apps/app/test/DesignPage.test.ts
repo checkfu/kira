@@ -5718,6 +5718,29 @@ describe("a design file's page", () => {
 		)
 	})
 
+	// SEEN building a page: with the text tool in hand a click near the edge of the card picked went to
+	// the edge's handle. No text was added, and the words typed next were taken for tools' letters
+	it("has no handles on the layer picked while a tool is in hand, and has them back after", async () => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 0, y: 0, width: 320, height: 200 },
+				lie: { width: 320, height: 200, turn: 0 },
+			})
+			const edge = Locator.attr("data-handle", "bottom")
+			yield* page.expect(edge).toExist()
+			for (const letter of ["t", "f", "r", "o", "p", "h", "c"]) {
+				yield* page.press(letter)
+				yield* page.expect(edge).toBeAbsent()
+				yield* page.press("v")
+				yield* page.expect(edge).toExist()
+			}
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	it("goes on saying what went wrong when an earlier change's answer comes after it", async () => {
 		const { state, wait, letGo } = holding()
 		const { board, layer } = seeded(wait)
