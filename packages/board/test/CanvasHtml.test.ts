@@ -228,6 +228,30 @@ describe("HTML as layers", () => {
 		)
 	})
 
+	// SEEN: an icon pasted with its place was drawn nowhere: its left and top were the layer's, and
+	// still its own inside the layer, which moved it out of sight; a faded one was faded twice
+	it("gives an svg's place and size to its layer, and leaves it only how it is painted", () => {
+		const path = '<path d="M0 0h4"/>'
+		assert.deepStrictEqual(
+			drawn(
+				`<svg style="position: absolute; left: 40px; width: 48px; opacity: 0.5; color: #7c3aed; stroke-width: 2" viewBox="0 0 4 4" stroke="currentColor">${path}</svg>`,
+			),
+			[
+				`vector(svg|<svg style="color: #7c3aed; stroke-width: 2" viewBox="0 0 4 4" stroke="currentColor">${path}</svg>|position:absolute;left:40px;width:48px;opacity:0.5;color:#7c3aed;stroke-width:2)`,
+			],
+		)
+		// one with a box of its own keeps its place in there no more than it would out of it
+		assert.deepStrictEqual(
+			drawn(
+				`<div data-kind="vector" style="width: 8px"><svg style='margin: 4px' viewBox="0 0 8 4">${path}</svg></div>`,
+			),
+			[`vector(<svg viewBox="0 0 8 4">${path}</svg>|width:8px)`],
+		)
+		assert.deepStrictEqual(drawn(`<svg viewBox="0 0 4 4"><g style="opacity: 0.5"></g></svg>`), [
+			`vector(svg|<svg viewBox="0 0 4 4"><g style="opacity: 0.5"></g></svg>)`,
+		])
+	})
+
 	it("reads a drawing back as one, with its look on the div the canvas writes around it", () => {
 		assert.deepStrictEqual(
 			drawn(

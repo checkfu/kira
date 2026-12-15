@@ -73,9 +73,35 @@ interface Writing {
 	readonly pictures?: boolean
 }
 
-/** A drawing's markup as the address of a picture. A picture of svg needs its namespace said. */
+/** An svg's opening tag, and the style in it. */
+const SVG_OPEN = /^\s*<svg\b(?:[^>"']|"[^"]*"|'[^']*')*>/iu
+const STYLE_IN = /\sstyle\s*=\s*(?:"([^"]*)"|'([^']*)')/iu
+/** What an svg's style may say of how the shapes in it are painted: all that is not its box. */
+const PAINTS =
+	/^(?:--|color|fill|stroke|font|text-anchor|letter-spacing|word-spacing|paint-order)/iu
+
+/**
+ * A drawing's markup without its own place, size or fading: its layer has those, and said again
+ * inside it they would move, size or fade the drawing within its layer.
+ */
+const placeless = (markup: string): string =>
+	markup.replace(SVG_OPEN, (tag) =>
+		tag.replace(STYLE_IN, (_, double: string | undefined, single: string | undefined) => {
+			const kept = split(decodeText(double ?? single ?? ""), (letter) => letter === ";").filter(
+				(each) => PAINTS.test(each.trim()),
+			)
+			return kept.length === 0
+				? ""
+				: ` style="${escapeAttr(kept.map((each) => each.trim()).join("; "))}"`
+		}),
+	)
+
+/**
+ * A drawing's markup as the address of a picture. A picture of svg needs its namespace said. One
+ * kept before its place was taken out of it is drawn without it too.
+ */
 export const drawingSrc = (markup: string): string => {
-	const svg = markup.trimStart()
+	const svg = placeless(markup).trimStart()
 	const named = /^<svg[^>]*\sxmlns=/u.test(svg)
 		? svg
 		: svg.replace(/^<svg/u, '<svg xmlns="http://www.w3.org/2000/svg"')
@@ -920,14 +946,14 @@ export const fromHtml = (html: string, mayLoad: MayLoad = loadsNothing): Read | 
 		if (element.tag === "svg") {
 			return element.raw.length > CONTENT_LIMIT
 				? []
-				: [{ kind: "vector", name, content: element.raw, styles, inside: [] }]
+				: [{ kind: "vector", name, content: placeless(element.raw), styles, inside: [] }]
 		}
 		// a drawing as the canvas writes one: its look on a div, its markup the svg in it
 		const drawing = element.attrs.get("data-kind") === "vector" ? onlyDrawing(element) : undefined
 		if (drawing !== undefined) {
 			return drawing.raw.length > CONTENT_LIMIT
 				? []
-				: [{ kind: "vector", name, content: drawing.raw, styles, inside: [] }]
+				: [{ kind: "vector", name, content: placeless(drawing.raw), styles, inside: [] }]
 		}
 		if (element.tag === "img") {
 			for (const side of ["width", "height"]) {
