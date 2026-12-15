@@ -937,7 +937,12 @@ describe("which turns a bot asked for", () => {
 			yield* page.click(button)
 			const panel = HtmlLocator.role("complementary", { name: "Changes" })
 			yield* page.expect(panel).toExist()
-			yield* page.expect(panel).toHaveText(/not a diff of its branch/u)
+			// what its commands changed is not in it, and it says so plainly
+			yield* page
+				.expect(panel)
+				.toHaveText(
+					/What its agent changed with its edit tool in this session\. Changes made by its commands are not shown here\./u,
+				)
 			// the edit is placed in the written text; the one whose text is not there stands on its own
 			yield* page.expect(Locator.text("TWO")).toExist()
 			yield* page.expect(Locator.text("NINE")).toExist()

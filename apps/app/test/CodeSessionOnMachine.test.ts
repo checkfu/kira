@@ -29,6 +29,8 @@ import { BEA, StageMessage, world } from "./world.ts"
 // Its machine has no line here, so no terminal is drawn: what is read is the frame round it.
 
 const STUDIO = `machine_${"a".repeat(32)}`
+/** What its person is told while its tool asks them something in its terminal. */
+const ASKING = "Its tool is asking you something in the terminal: answer it there."
 const ADA = "ada@example.com"
 
 const Page = Html.component({
@@ -203,7 +205,7 @@ describe("A session on a machine, on the session page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(Locator.text(", needs you")).toExist()
-			yield* page.expect(Locator.text("Type in the terminal to steer it.")).toExist()
+			yield* page.expect(Locator.text(ASKING)).toExist()
 			yield* page.expect(Locator.text("wants to use")).toBeAbsent()
 			yield* page.expect(HtmlLocator.role("button", { name: "Allow" })).toBeAbsent()
 			assert.deepStrictEqual(reads, [])
@@ -215,6 +217,19 @@ describe("A session on a machine, on the session page", () => {
 			BEA,
 			(board) => {
 				board.code.placed("code_one", "t1", person(BEA, 3), "p1")
+			},
+			true,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Type in the terminal to steer it.")).toExist()
+			yield* page.expect(Locator.text(ASKING)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(mine.layer), Effect.runPromise)
+		// its tool asks her something in its terminal (a first run's folder trust): said so, plainly
+		const asked = onStudio(
+			BEA,
+			(board) => {
+				board.code.placed("code_one", "t1", person(BEA, 3), "p1")
 				board.code.told("code_one", "waiting", person(BEA, 4), 4)
 			},
 			true,
@@ -223,8 +238,9 @@ describe("A session on a machine, on the session page", () => {
 			const page = yield* HtmlPlay.make(Page, {})
 			// the same words a waiting session on the host has, and the list's: it is hers
 			yield* page.expect(Locator.text(", needs you")).toExist()
-			yield* page.expect(Locator.text("Type in the terminal to steer it.")).toExist()
-		}).pipe(Effect.scoped, Effect.provide(mine.layer), Effect.runPromise)
+			yield* page.expect(Locator.text(ASKING)).toExist()
+			yield* page.expect(Locator.text("Type in the terminal to steer it.")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(asked.layer), Effect.runPromise)
 		const theirs = onStudio(
 			ADA,
 			(board) => {
@@ -255,11 +271,12 @@ describe("A session on a machine, on the session page", () => {
 			yield* page.expect(Locator.text(", needs you")).toExist()
 			yield* page.expect(Locator.text(offline)).toExist()
 			yield* page.expect(Locator.text("Type in the terminal")).toBeAbsent()
+			yield* page.expect(Locator.text(ASKING)).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(away.layer), Effect.runPromise)
 		const back = onStudio(BEA, running, true)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			yield* page.expect(Locator.text("Type in the terminal to steer it.")).toExist()
+			yield* page.expect(Locator.text(ASKING)).toExist()
 			yield* page.expect(Locator.text("is offline")).toBeAbsent()
 		}).pipe(Effect.scoped, Effect.provide(back.layer), Effect.runPromise)
 	})
