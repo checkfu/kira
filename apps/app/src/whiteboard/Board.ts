@@ -85,6 +85,8 @@ import {
 import { OpenFile, SaveBoard } from "./BoardFiles.ts"
 import { lookKeyOf, lookOf, withLook } from "./Look.ts"
 import { isPictureKey } from "./PictureKey.ts"
+import { FindBar, FindField } from "./FindBar.ts"
+import { Finding, foundAt, matchesOf, NOTHING_SOUGHT, steppedTo } from "./Finding.ts"
 import { LinkDialog } from "./LinkDialog.ts"
 import { linkAddress } from "../ui/uicontext/components/canvas/ShapeLink.ts"
 import { AskKeys } from "../KeysAsked.ts"
@@ -226,8 +228,12 @@ const styles = stylex.create({
 	help: { position: "absolute", insetBlockEnd: 12, insetInlineEnd: 12 },
 })
 
-/** What an archived board still does by key: it is saved as a picture. */
-const ANY_BOARD = [{ key: "e", mod: true, shift: true, message: BoardMessage.OpenedExport() }]
+/** What an archived board still does by key: it is saved as a picture, and words are found on it. */
+const ANY_BOARD = [
+	{ key: "e", mod: true, shift: true, message: BoardMessage.OpenedExport() },
+	// from a text field too, its own among them: the browser's find sees none of a board's words
+	{ key: "f", mod: true, shift: false, whileTyping: true, message: BoardMessage.OpenedFind() },
+]
 const ARCHIVED_KEYS = HtmlKeyboard.shortcuts(ANY_BOARD)
 
 /** Mod+K asks for the link of the one shape picked. */
@@ -319,6 +325,8 @@ export const Board = Html.component({
 		exporting: Schema.Boolean,
 		/** the link field is open, on the one shape picked */
 		linking: Schema.Boolean,
+		/** what was last looked for on the board, and whether the find field is open */
+		finding: Finding,
 		/** the zoom last asked for in the main menu, and how many times one was: the canvas acts on each once */
 		zoomTo: Schema.NullOr(Schema.Struct({ value: Schema.String, ask: Schema.Int })),
 		/** the canvas's menu: for what is picked, or for the board when nothing is */
@@ -344,6 +352,7 @@ export const Board = Html.component({
 		asked: { stroke: 0, background: 0 },
 		editLine: null,
 		zoomTo: null,
+		finding: NOTHING_SOUGHT,
 		exporting: false,
 		linking: false,
 		choices: FIRST,
@@ -457,6 +466,20 @@ export const Board = Html.component({
 			SavedLink: ({ address }) => linked(address),
 			// no link is an empty one: a patch sets what it names
 			RemovedLink: () => linked(""),
+			// what was looked for last is picked, to go on with or to type over
+			OpenedFind: () =>
+				$.evolve({ finding: { ...m.finding, open: true, ask: m.finding.ask + 1 } }).run(
+					HtmlCommand.focus(FindField, () => BoardMessage.ReadiedFind()),
+					HtmlCommand.select(FindField, () => BoardMessage.ReadiedFind()),
+				),
+			ReadiedFind: () => m,
+			TypedFind: ({ words }) =>
+				$.evolve({ finding: { ...m.finding, words, at: 0, ask: m.finding.ask + 1 } }),
+			SteppedFind: ({ by }) =>
+				$.evolve({
+					finding: steppedTo(m.finding, matchesOf(m.canvas.shapes, m.finding.words).length, by),
+				}),
+			ClosedFind: () => $.evolve({ finding: { ...m.finding, open: false } }),
 			OpenedExport: () => (m.canvas.shapes.length === 0 ? m : $.evolve({ exporting: true })),
 			ClosedExport: () => $.evolve({ exporting: false }),
 			Exported: ({ to, svg, w, h, scale }) =>
@@ -790,6 +813,8 @@ export const Board = Html.component({
 				.disabled(off)
 				.on("click", message)
 				.children(Icon(h, icon))
+		const matches = m.finding.open ? matchesOf(m.canvas.shapes, m.finding.words) : []
+		const found = foundAt(m.finding, matches)
 		// the canvas's keys (undo, Delete, the arrows) are heard with one of the bars focused too:
 		// a tool just clicked would otherwise keep them until the canvas is pressed again
 		return h.div
@@ -839,6 +864,13 @@ export const Board = Html.component({
 										narrowZoom: { above: 80 },
 										zoomSide: "start",
 										zoomTo: m.zoomTo,
+										...(m.finding.open && {
+											show: found === undefined ? null : `${found}:${m.finding.ask}`,
+											marks: matches.map((id) => ({
+												id,
+												tone: id === found ? ("here" as const) : ("found" as const),
+											})),
+										}),
 										gridChoice: true,
 										...(m.choices.grid && { snapGrid: CELL }),
 										snap: m.choices.objects,
@@ -866,6 +898,7 @@ export const Board = Html.component({
 							phone,
 						}),
 					),
+				m.finding.open && FindBar(h, { finding: m.finding, matches: matches.length }),
 				m.linking &&
 					selected.length === 1 &&
 					LinkDialog(h, {

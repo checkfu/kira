@@ -1231,6 +1231,8 @@ const markTone = stylex.create({
 	added: { color: color.success },
 	changed: { color: color.caution },
 	removed: { color: color.danger },
+	found: { color: color.caution },
+	here: { color: color.caution },
 })
 
 const overlayTone = stylex.create({
@@ -1522,7 +1524,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					h.polygon.key(s.id).attrs({ points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), 0)), fill: "none", stroke: "currentColor", "stroke-width": "1.5", "stroke-dasharray": "6 4" }))),
 				(props.marks ?? []).length > 0 && h.g.key("marks").children((props.marks ?? []).map((mark) => {
 					const s = live.byId.get(mark.id)
-					return s === undefined ? null : h.polygon.key(mark.id).attrs({ "data-mark": mark.tone, points: polygon(cornersOnScreen(camera, box(s.x, s.y, s.w, s.h), s.rotation ?? 0)), fill: "none", stroke: "currentColor", "stroke-width": "2", ...sx(markTone[mark.tone]) })
+					return s === undefined ? null : h.polygon.key(mark.id).attrs({ "data-mark": mark.tone, points: polygon(cornersOnScreen(camera, isConnector(s) ? boundsOf(live, s) : box(s.x, s.y, s.w, s.h), isConnector(s) ? 0 : s.rotation ?? 0)), fill: mark.tone === "here" ? "currentColor" : "none", "fill-opacity": "0.2", stroke: "currentColor", "stroke-width": mark.tone === "found" ? "1" : "2", ...sx(markTone[mark.tone]) })
 				})),
 				generating.size > 0 && h.g.key("generating").attrs(sx(overlayTone.agent)).children([...generating].map((id) => {
 					const s = live.byId.get(id)
