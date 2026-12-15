@@ -135,6 +135,31 @@ const inOrder = (
 const room = (from: number) => `${Math.max(0, Math.floor(from))}px`
 
 /**
+ * The room around layers, as their frame's padding. They start at its start, so the room after them
+ * is no more than the room before: all that is left of a tall page would be padding otherwise, and
+ * the next layer would have to go in what is not there. Across the way they run it stays whole for
+ * those lined up by their middles or ends, which would move with it.
+ */
+const paddingAround = (
+	inner: Holding["inner"],
+	spots: ReadonlyArray<Spot>,
+	styles: Styles,
+): Styles => {
+	const left = Math.min(...spots.map((each) => each.left))
+	const top = Math.min(...spots.map((each) => each.top))
+	const right = inner.width - Math.max(...spots.map((each) => end(across(each))))
+	const bottom = inner.height - Math.max(...spots.map((each) => end(down(each))))
+	const row = styles["flex-direction"] === "row"
+	const starts = styles["align-items"] === "flex-start"
+	return {
+		"padding-top": room(top),
+		"padding-right": room(row || starts ? Math.min(left, right) : right),
+		"padding-bottom": room(!row || starts ? Math.min(top, bottom) : bottom),
+		"padding-left": room(left),
+	}
+}
+
+/**
  * A frame starts to lay out what it holds, keeping the look: the padding is the room around its
  * layers, rounded down, so nothing has less room than it had.
  */
@@ -151,18 +176,7 @@ export const addFlex = (
 			: []
 	const { order, styles } = layoutOf(spots)
 	const padding =
-		measured === null || spots.length === 0
-			? {}
-			: {
-					"padding-top": room(Math.min(...spots.map((each) => each.top))),
-					"padding-right": room(
-						measured.inner.width - Math.max(...spots.map((each) => end(across(each)))),
-					),
-					"padding-bottom": room(
-						measured.inner.height - Math.max(...spots.map((each) => end(down(each)))),
-					),
-					"padding-left": room(Math.min(...spots.map((each) => each.left))),
-				}
+		measured === null || spots.length === 0 ? {} : paddingAround(measured.inner, spots, styles)
 	return [
 		...set(frame.id, { ...styles, ...padding, "box-sizing": "border-box" }),
 		...inOrder(held, order, frame.id),
