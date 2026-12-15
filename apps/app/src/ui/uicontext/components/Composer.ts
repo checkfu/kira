@@ -74,7 +74,8 @@ const ComposerMessage = UiSchema.TaggedEnum({
 	ChangedDraft: { text: Schema.String, caret: Schema.optional(Schema.NullOr(Schema.Number)) },
 	MovedCaret: { caret: Schema.NullOr(Schema.Number) },
 	ChangedMode: { mode: Schema.String },
-	SubmittedDraft: {},
+	/** `interrupts`: Stop and send, the agent's run is stopped, then this message goes */
+	SubmittedDraft: { interrupts: Schema.optional(Schema.Boolean) },
 	SettledSubmission: { outcome: Outcome },
 	PickedFiles: { files: Schema.Array(IncomingFile) },
 	PastedFiles: { files: Schema.Array(IncomingFile) },
@@ -118,6 +119,8 @@ export const ComposerEvents = UiSchema.TaggedEnum({
 		command: Schema.optional(Schema.String),
 		/** in a thread with `broadcast`: send the reply to the channel too */
 		broadcast: Schema.optional(Schema.Boolean),
+		/** sent with Stop and send: the run in progress is to be stopped first, then this goes */
+		interrupts: Schema.optional(Schema.Boolean),
 	},
 	/**
 	 * The attachments changed: picked, pasted, dropped or removed. `files` is the list now, and
@@ -438,6 +441,7 @@ const Queued = Schema.Struct({
 	mentions: Schema.optional(Schema.Array(Actor)),
 	command: Schema.optional(Schema.String),
 	broadcast: Schema.optional(Schema.Boolean),
+	interrupts: Schema.optional(Schema.Boolean),
 })
 type Queued = typeof Queued.Type
 
@@ -593,7 +597,7 @@ const sentShown = (send: { readonly words: string; readonly files: ReadonlyArray
 const isSending = (model: ComposerModel) => model.submission?.send._tag === "Sending"
 
 /** The box's words and files as a message to send, its `Sent` fixed now. */
-const queuedOf = (model: ComposerModel, props: ComposerProps): Queued => {
+const queuedOf = (model: ComposerModel, props: ComposerProps, interrupts = false): Queued => {
 	const text = model.draft.trim()
 	const mentions = props.mentionables === undefined ? undefined : [...mentionsIn(text, props.mentionables)]
 	const command = commandIn(text, props.commands ?? [])
@@ -604,6 +608,7 @@ const queuedOf = (model: ComposerModel, props: ComposerProps): Queued => {
 		...(mentions === undefined ? {} : { mentions }),
 		...(command === undefined ? {} : { command }),
 		...(props.broadcast === undefined ? {} : { broadcast: model.broadcast === true }),
+		...(interrupts ? { interrupts } : {}),
 	}
 }
 
@@ -616,6 +621,7 @@ const sentOf = (message: Queued, busy: boolean) => ({
 	...(message.files.length === 0 ? {} : { files: message.files }),
 	...(message.command === undefined ? {} : { command: message.command }),
 	...(message.broadcast === undefined ? {} : { broadcast: message.broadcast }),
+	...(message.interrupts === true ? { interrupts: true } : {}),
 })
 
 /** The submission with `message` on its way under the next request, `queued` behind it, and its `Sent`. */
@@ -837,6 +843,11 @@ const ComposerShown = Html.component({
 		busy: Schema.optional(Schema.Boolean),
 		/** the agent is running a reply: with nothing written, the send button is Stop */
 		running: Schema.optional(Schema.Boolean),
+		/**
+		 * while the agent runs a reply and something is written, a second choice beside Queue: Stop and
+		 * send. Its `Sent` carries `interrupts`, and the app stops the run before it sends
+		 */
+		stopAndSend: Schema.optional(Schema.Boolean),
 		/** why the person can't send right now ("You've used this week's limit"), or null */
 		disabledReason: Schema.optional(Schema.NullOr(Schema.String)),
 		/** modes or models to pick from ("Agent", "Ask"); the first is the default */
@@ -1049,10 +1060,14 @@ const ComposerShown = Html.component({
 				.run(HtmlCommand.select(Draft, silent, { start: next.caret }))
 		},
 		ClickedStop: ($) => $.props.running === true ? $.emit(ComposerEvents.RequestedStop()) : $.model,
-		SubmittedDraft: ($) => {
+		SubmittedDraft: ($, { interrupts }) => {
 			if (!canSubmit($.model, $.props)) return $.model
 			const { submission } = $.model
-			const message = queuedOf($.model, $.props)
+			const message = queuedOf(
+				$.model,
+				$.props,
+				interrupts === true && $.props.stopAndSend === true && $.props.running === true,
+			)
 			// sent by Send as by Enter, the box is empty at once and the caret is in it for what
 			// comes next: Send goes quiet (disabled) once nothing is left to send, and the focus on
 			// it would fall to the page, where letters run the page's keys. The microphone is let go
@@ -1153,7 +1168,7 @@ const ComposerShown = Html.component({
 			})
 		const form = h.form
 			.attrs({ "aria-label": h.props.label, ...sx(styles.composer, model.dropping === true && styles.dropping) })
-			.on("submit", ComposerMessage.SubmittedDraft())
+			.on("submit", ComposerMessage.SubmittedDraft({}))
 		// files come in three ways: the picker, a paste, and a drop on the composer
 		const receiving = accepts
 			? form.onMount(ReceiveFiles({ page: h.props.dropAnywhere === true, disabled: false }).pipe(Mount.map(receivedMessage)))
@@ -1293,7 +1308,7 @@ const ComposerShown = Html.component({
 									: key === "ArrowUp" && model.draft === "" && h.props.editLast === true
 										? ComposerMessage.PressedEditLastKey()
 									: key === "Enter" && (modSend ? meta || ctrl : !shift)
-										? ComposerMessage.SubmittedDraft()
+										? ComposerMessage.SubmittedDraft({})
 										: key === "Escape" && stop
 											? ComposerMessage.PressedStopKey()
 											: undefined,
@@ -1367,6 +1382,17 @@ const ComposerShown = Html.component({
 								: h.span.attrs(sx(styles.hint)).children(Kbd(h, modSend ? "mod+enter" : "enter", { size: "sm" }), h.props.busy === true ? "to queue" : "to send"),
 							!modSend && h.span.attrs(sx(styles.hint)).children(Kbd(h, "shift+enter", { size: "sm" }), "new line"),
 						),
+					// while it runs and words are written: Stop and send, beside Queue
+					!stop && h.props.stopAndSend === true && h.props.running === true && hasContent(model) &&
+						h.button.key("stop-and-send")
+							.attrs({
+								type: "button",
+								title: "Stop what it is doing, then send this",
+								...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })),
+							})
+							.disabled(blocked)
+							.on("click", ComposerMessage.SubmittedDraft({ interrupts: true }))
+							.children("Stop and send"),
 					// one slot: Send, or Stop while the agent runs and nothing is written
 					stop
 						? h.button.key("send")

@@ -146,6 +146,8 @@ export class SendToBot extends Command.Service<SendToBot>()("kira/SendToBot", {
 		id: Schema.String,
 		text: Schema.NullOr(Schema.String),
 		files: Schema.optional(Schema.Array(Schema.instanceOf(globalThis.File))),
+		/** stop the run in progress first, then send: the message goes once the stop was taken */
+		interrupt: Schema.optional(Schema.Boolean),
 	},
 	success: Schema.Void,
 	/** the server's words for why not */
@@ -156,7 +158,7 @@ export class SendToBot extends Command.Service<SendToBot>()("kira/SendToBot", {
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, text, files = [] }) =>
+				({ id, text, files = [], interrupt = false }) =>
 					text === null
 						? call(
 								http,
@@ -164,6 +166,13 @@ export class SendToBot extends Command.Service<SendToBot>()("kira/SendToBot", {
 								Schema.Unknown,
 							).pipe(Effect.asVoid)
 						: Effect.gen(function* () {
+								if (interrupt) {
+									yield* call(
+										http,
+										HttpClientRequest.post(`/api/bots/chats/${id}/interrupt`),
+										Schema.Unknown,
+									)
+								}
 								const others = files.filter((file) => !file.type.startsWith("image/"))
 								const big = tooBig(others)
 								if (big !== undefined) {
