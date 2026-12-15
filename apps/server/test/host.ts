@@ -16,6 +16,10 @@ export const scriptedHost = () => {
 	const looked: Array<string> = []
 	const interrupted: Array<string> = []
 	const wants = new Map<string, string>()
+	/** what the host's events say of a turn that ended at `retries_exhausted`, by run */
+	const caps = new Map<string, { readonly capped: boolean; readonly carried: number }>()
+	/** the carry-on messages the host took, one per run and turn: it takes a key once */
+	const carriedOn: Array<{ readonly run: string; readonly turn: number }> = []
 	let deaf = false
 	let down = false
 	return {
@@ -82,6 +86,23 @@ export const scriptedHost = () => {
 		goes: (to: "down" | "up") => {
 			down = to === "down"
 		},
+		/** What a turn that ended `retries_exhausted` was: at the host's cap or not, and how many carried on. */
+		capRead: (run: string) =>
+			runs.has(run)
+				? Effect.succeed(caps.get(run) ?? { capped: false, carried: 0 })
+				: Effect.fail(gone(run)),
+		/** Carries a run on after a capped turn: once for each turn, as the host takes a key once. */
+		carryOn: (run: string, turn: number) =>
+			runs.has(run)
+				? Effect.sync(() => {
+						if (!carriedOn.some((each) => each.run === run && each.turn === turn)) {
+							carriedOn.push({ run, turn })
+						}
+					})
+				: Effect.fail(gone(run)),
+		/** What `capRead` says of a run from now on. */
+		capped: (run: string, read: { readonly capped: boolean; readonly carried: number }) =>
+			void caps.set(run, read),
 		/** The tool a run's agent called last, as `wanted` says it from now on. */
 		called: (run: string, tool: string) => void wants.set(run, tool),
 		/** The host takes no stop from now on, or does again. */
@@ -91,6 +112,7 @@ export const scriptedHost = () => {
 		/** Forgets a run, as the host does one it no longer has. */
 		forgets: (run: string) => void runs.delete(run),
 		heard,
+		carriedOn,
 		ended,
 		/** Each run whose turn was stopped, in the order asked. */
 		interrupted,

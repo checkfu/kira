@@ -1,3 +1,4 @@
+import { CARRIED_ON_WORDS, isCarryOn } from "@kira/board/CarryOn"
 import { CodeEvent } from "@kira/board/CodeFeed"
 import { keptAs } from "../Drafts.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -115,6 +116,13 @@ const styles = stylex.create({
 	turn: { display: "flex", flexDirection: "column", gap: space.md, minWidth: 0 },
 	// the bot's face over its answer, at the answer's own start
 	answerer: { display: "flex", alignItems: "center", marginBlockEnd: `calc(-1 * ${space.sm})` },
+	// Kira carrying a turn on at the service's cap: a quiet line, never a person's bubble
+	carriedOn: {
+		alignSelf: "flex-start",
+		margin: 0,
+		fontSize: font.sm,
+		color: color.muted,
+	},
 	prompt: {
 		alignSelf: "flex-end",
 		maxInlineSize: "min(85%, 560px)",
@@ -780,7 +788,9 @@ const turnView = <M>(
 		.key(turn.id)
 		.attrs({ "aria-label": `Turn: ${turn.prompt.split("\n")[0] ?? ""}`, ...sx(styles.turn) })
 		.children(
-			h.div.attrs(sx(styles.prompt)).children(turn.prompt),
+			isCarryOn(turn.prompt)
+				? h.div.attrs(sx(styles.carriedOn)).children(CARRIED_ON_WORDS)
+				: h.div.attrs(sx(styles.prompt)).children(turn.prompt),
 			// who answers, above its answer: thinking until it does anything, working while it does
 			bot !== undefined &&
 				h.div.attrs(sx(styles.answerer)).children(

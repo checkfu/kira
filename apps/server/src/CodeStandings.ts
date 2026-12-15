@@ -39,7 +39,7 @@ const every = (life: CodeLife): number =>
  */
 export const makeCodeStandings = (
 	board: Board,
-	checkfu: Pick<Checkfu, "latest" | "wanted" | "interrupt"> | undefined,
+	checkfu: Pick<Checkfu, "latest" | "wanted" | "interrupt" | "capRead" | "carryOn"> | undefined,
 	told: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {
 	if (checkfu === undefined) {
