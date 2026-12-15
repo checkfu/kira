@@ -15,6 +15,8 @@ import type { CodeFeedItem } from "@kira/board/CodeFeed"
 import { CheckfuError, feedBody, hostSaid } from "./Checkfu.ts"
 import { sendComments } from "./CommentSending.ts"
 import { stand, standingAfter } from "./CodeRuns.ts"
+import { sendNext, sendOne } from "./CodeWaitingSend.ts"
+import { refusal } from "@kira/board/Refused"
 import type { makeCheckfu, Picture } from "./Checkfu.ts"
 import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictures.ts"
 import { answeringFault } from "./Recover.ts"
@@ -78,6 +80,11 @@ const MessageRequest = Schema.Struct({
 	/** what the host does with it while the agent works; none, from a page that cannot say: as before */
 	mode: Schema.optional(Schema.Literals(["steer", "queue"])),
 })
+const WAITING_ROUTE =
+	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/waiting(?:\/([0-9a-z_]{1,200})(\/send)?)?$/u
+/** What Kira says of a picture sent to wait: only words are kept. */
+export const PICTURES_CANT_WAIT =
+	"A picture can't wait for its turn. Send it with Steer, or once the agent has finished."
 const SESSION_ROUTE =
 	/^\/api\/code\/sessions\/(code_[0-9a-z_]{1,190})\/(feed|messages|comments|interrupt|end|asks|work|browser)$/u
 /** One thing a session's turn waits on: its id is the host's, as the host's events name it. */
@@ -148,7 +155,12 @@ const FRESH = 60_000
  * read their lists again. Whoever reads the feed, the board keeps it.
  */
 export const keepingEnd =
-	(board: Board, told: Effect.Effect<void> = Effect.void) =>
+	(
+		board: Board,
+		told: Effect.Effect<void> = Effect.void,
+		/** the session's agent came to rest, by the host's word: what waits for it can go */
+		atRest: (id: string) => Effect.Effect<void> = () => Effect.void,
+	) =>
 	<E extends { readonly _tag: string }, R>(id: string, feed: Stream.Stream<CodeFeedItem, E, R>) => {
 		// the host's word that the run is over: it finished; a run the host no longer has failed
 		const ended = (why: EndedWhy) =>
@@ -179,7 +191,7 @@ export const keepingEnd =
 								: Effect.andThen(
 										Effect.sync(() => stand(board, id, standing, at)),
 										told,
-									),
+									).pipe(Effect.andThen(standing === "idle" ? atRest(id) : Effect.void)),
 						)
 			}),
 			Stream.tapError((error) => (isGone(error) ? ended("failed") : Effect.void)),
@@ -195,7 +207,27 @@ export const makeCodeRoutes = (
 	checkfu: Checkfu,
 	told: Effect.Effect<void> = Effect.void,
 ) => {
-	const kept = keepingEnd(board, told)
+	/**
+	 * The agent of a session came to rest: what waits for it goes, the oldest, once. A message whose
+	 * end is not known is left as it is.
+	 */
+	const atRest = (id: string) =>
+		Effect.gen(function* () {
+			const session = board.code.get(id)
+			const run = session === undefined ? null : runIn(session.life)
+			if (run === null) {
+				return
+			}
+			const at = yield* Clock.currentTimeMillis
+			if ((yield* sendNext(board, checkfu, id, run, at)) !== "none") {
+				yield* told
+			}
+		}).pipe(
+			Effect.catchCause((cause) =>
+				Effect.logWarning("Code: a waiting message was not sent", cause),
+			),
+		)
+	const kept = keepingEnd(board, told, atRest)
 	/** The member calling: the gate named them, and the board knows them. */
 	const caller = Effect.gen(function* () {
 		const request = yield* HttpServerRequest
@@ -323,7 +355,8 @@ export const makeCodeRoutes = (
 		})
 	const message = (id: string): Answer =>
 		Effect.gen(function* () {
-			const run = yield* Effect.flatMap(sessionOf(id), runOf)
+			const session = yield* sessionOf(id)
+			const run = yield* runOf(session)
 			const request = yield* HttpServerRequest
 			const body = yield* Effect.mapError(
 				Effect.flatMap(request.json, Schema.decodeUnknownEffect(MessageRequest)),
@@ -333,6 +366,29 @@ export const makeCodeRoutes = (
 			const refused = refusedMessage(body.text.trim(), pictures)
 			if (refused !== undefined) {
 				return yield* refused
+			}
+			// to wait for its turn: kept here while its agent works, and sent when it rests. Its turn
+			// at rest, it goes now; waiting on a yes, it is no answer to it, and nothing is kept.
+			if (body.mode === "queue") {
+				const tag = session.life._tag
+				if (tag === "Waiting") {
+					return yield* new Answered({ status: 409, message: WAITS_ON_A_YES })
+				}
+				if (tag === "Working" || tag === "Started") {
+					if (pictures.length > 0) {
+						return yield* new Answered({ status: 400, message: PICTURES_CANT_WAIT })
+					}
+					const actor = yield* caller
+					const key = (yield* Effect.provide(
+						SecureRandom.SecureRandom,
+						SecureRandom.layerWebCrypto,
+					).pipe(Effect.flatMap((random) => random.ulid))).toLowerCase()
+					const waitingId = `wait_${key}`
+					yield* askBoard(() =>
+						board.codeWaiting.add({ id: waitingId, session: id, text: body.text }, actor),
+					)
+					return HttpServerResponse.jsonUnsafe({ queued: waitingId }, { status: 202 })
+				}
 			}
 			const taken = yield* say(id, run, body.text, pictures, undefined, body.mode)
 			// a host that could not steer queued it: the page says so
@@ -356,6 +412,66 @@ export const makeCodeRoutes = (
 				}),
 			)
 		}).pipe(Effect.ensuring(told))
+	/** What waits for a session's agent: its owner's to read, oldest first. */
+	const waitingList = (id: string): Answer =>
+		Effect.gen(function* () {
+			const actor = yield* caller
+			const waiting = yield* askBoard(() => board.codeWaiting.list(id, actor))
+			return HttpServerResponse.jsonUnsafe(
+				{
+					waiting: waiting.map(({ id: waited, text, at, state, sendingAt }) => ({
+						id: waited,
+						text,
+						at,
+						state,
+						sendingAt,
+					})),
+				},
+				{ headers: { "cache-control": "private, no-store" } },
+			)
+		})
+	/** Its owner takes one back. Once it has gone, it is not there to take. */
+	const waitingRemove = (id: string, waited: string): Answer =>
+		Effect.gen(function* () {
+			const actor = yield* caller
+			yield* askBoard(() => {
+				if (board.codeWaiting.get(waited, actor).session !== id) {
+					throw refusal("NotFound", "It isn't waiting any more: the agent has it.")
+				}
+				board.codeWaiting.remove(waited, actor)
+			})
+			return HttpServerResponse.empty({ status: 204 })
+		})
+	/** Its owner sends one now: one that may have been sent already, sent again under its own name. */
+	const waitingSend = (id: string, waited: string): Answer =>
+		Effect.gen(function* () {
+			const session = yield* sessionOf(id)
+			const run = yield* runOf(session)
+			const actor = yield* caller
+			yield* askBoard(() => {
+				if (board.codeWaiting.get(waited, actor).session !== id) {
+					throw refusal("NotFound", "It isn't waiting any more: the agent has it.")
+				}
+			})
+			const sending = yield* sendOne(board, checkfu, waited, run, actor.at)
+			yield* told
+			switch (sending) {
+				case "sent":
+					return HttpServerResponse.empty({ status: 204 })
+				case "none":
+					return yield* new Answered({ status: 409, message: "It is on its way to the agent now." })
+				case "refused":
+					return yield* new Answered({
+						status: 409,
+						message: "The agent did not take it. It is still waiting.",
+					})
+				case "unsure":
+					return yield* new Answered({
+						status: 502,
+						message: "The agent service did not answer, so it may have been sent.",
+					})
+			}
+		})
 	/**
 	 * Its owner stops its turn. Once the host has taken the stop the session rests, and the board
 	 * keeps that now, as its owner's doing: a rest they brought about is not news to them, and the
@@ -633,6 +749,18 @@ export const makeCodeRoutes = (
 		}
 		if (action === "end" && method === "POST") {
 			return end(id)
+		}
+		const [, waitedIn = "", waited, sendIt] = WAITING_ROUTE.exec(path) ?? []
+		if (waitedIn !== "") {
+			if (waited === undefined && method === "GET") {
+				return waitingList(waitedIn)
+			}
+			if (waited !== undefined && sendIt === undefined && method === "DELETE") {
+				return waitingRemove(waitedIn, waited)
+			}
+			if (waited !== undefined && sendIt !== undefined && method === "POST") {
+				return waitingSend(waitedIn, waited)
+			}
 		}
 		if (action === "asks" && method === "GET") {
 			return asks(id)

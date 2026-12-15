@@ -103,7 +103,7 @@ export const makeCodeWaiting = (sql: Sql, sessionOf: (id: string) => CodeSession
 		get: (id: string, actor: Actor): WaitingMessage => {
 			const found = one(id)
 			if (found === undefined) {
-				throw refusal("NotFound", "That message is not waiting any more.")
+				throw refusal("NotFound", "It isn't waiting any more: the agent has it.")
 			}
 			ownedBy(found.session, actor)
 			return found
@@ -195,7 +195,7 @@ export const makeCodeWaiting = (sql: Sql, sessionOf: (id: string) => CodeSession
 			sql.atomically(() => {
 				const found = one(id)
 				if (found === undefined) {
-					throw refusal("NotFound", "That message is not waiting any more.")
+					throw refusal("NotFound", "It isn't waiting any more: the agent has it.")
 				}
 				ownedBy(found.session, actor)
 				if (found.sendingAt !== null && actor.at - found.sendingAt < UNSURE_AFTER) {
