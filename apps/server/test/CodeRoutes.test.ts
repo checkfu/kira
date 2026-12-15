@@ -400,7 +400,7 @@ const event = (seq: number, type: string, text = "", at = "2026-01-01T00:00:00Z"
 
 /** A feed's body, as its response carries it. */
 const bodyOf = (feed: Stream.Stream<never, CheckfuError>) =>
-	Stream.mkString(Stream.decodeText(feedBody("code: the feed of code_x", feed)))
+	Stream.mkString(Stream.decodeText(feedBody("code: the feed", "code_x", feed)))
 
 describe("Code's routes", () => {
 	it.effect("are for members: any member reads a session, only its owner speaks to it", () =>
@@ -695,8 +695,8 @@ describe("Code's routes", () => {
 				assert.strictEqual(yield* bodyOf(Stream.empty), "")
 				// the session and the host's status, and no trace: the same line comes on every ask
 				assert.deepStrictEqual(logged, [
-					'["code: the feed of code_x broke: the host answered 404"]',
-					'["code: the feed of code_x broke before the host answered"]',
+					'["code: the feed broke",{"session":"code_x","status":404}]',
+					'["code: the feed broke before the host answered",{"session":"code_x"}]',
 				])
 			}).pipe(
 				Effect.provide(

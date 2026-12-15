@@ -67,7 +67,9 @@ export const makeWorkspaceClocks = ({
 			Effect.gen(function* () {
 				const tended = board.errors.tend(now)
 				if (tended.failed > 0) {
-					yield* Effect.logError(`errors: ${tended.failed} spiked groups could not be filed`)
+					yield* Effect.logError("errors: spiked groups could not be filed", {
+						groups: tended.failed,
+					})
 				}
 				yield* tell
 				yield* board.errors.any()

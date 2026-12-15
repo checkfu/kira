@@ -18,7 +18,10 @@ export const keepCosts = (
 		Effect.map((turns) => board.costs.keep(session, turns)),
 		Effect.catch((error) =>
 			Effect.as(
-				Effect.logWarning(`costs: what ${session} cost could not be read: ${error.message}`),
+				Effect.logWarning("costs: what a session cost could not be read", {
+					session,
+					why: error.message,
+				}),
 				false,
 			),
 		),

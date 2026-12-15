@@ -10,6 +10,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import * as Logger from "effect/Logger"
+import * as References from "effect/References"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import { DatabaseSync } from "node:sqlite"
@@ -39,8 +40,14 @@ const sentAndLogged = <E, R>(work: Effect.Effect<HttpServerResponse.HttpServerRe
 			Effect.provide(
 				Logger.layer([
 					Logger.make(
-						({ message, cause }) =>
-							void logged.push(`${JSON.stringify(message)} ${Cause.pretty(cause)}`),
+						({ message, cause, fiber }) =>
+							void logged.push(
+								[
+									JSON.stringify(message),
+									JSON.stringify(fiber.getRef(References.CurrentLogAnnotations)),
+									Cause.pretty(cause),
+								].join(" "),
+							),
 					),
 				]),
 			),
@@ -54,14 +61,17 @@ describe("a route's last resort", () => {
 		Effect.gen(function* () {
 			const { status, body, logged } = yield* sentAndLogged(
 				Effect.die(new TypeError(INSIDE)).pipe(
-					answeringFault("code: GET /api/code/models failed", "Code couldn't do that."),
+					answeringFault("code: a request failed", "Code couldn't do that.", {
+						method: "GET",
+						path: "/api/code/models",
+					}),
 				),
 			)
 			assert.strictEqual(status, 500)
 			// the browser is told the words and nothing of the inside
 			assert.deepStrictEqual(JSON.parse(body), { error: "Code couldn't do that." })
 			// the operator can find it, with the call it was
-			assert.isTrue(logged.includes("GET /api/code/models"), logged)
+			assert.isTrue(logged.includes('{"method":"GET","path":"/api/code/models"}'), logged)
 			assert.isTrue(logged.includes(INSIDE), logged)
 		}),
 	)

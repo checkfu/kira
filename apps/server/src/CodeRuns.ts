@@ -157,7 +157,8 @@ export const look = (
 						(error) =>
 							Effect.as(
 								Effect.logWarning(
-									`code: ${session.id} rests on a yes nobody can give, and the host would not stop it: ${error.message}`,
+									"code: a session rests on a yes nobody can give, and the host would not stop it",
+									{ session: session.id, why: error.message },
 								),
 								stands("waiting"),
 							),
@@ -178,9 +179,10 @@ export const look = (
 			if (!isGone(error)) {
 				// asked again when its clock next rings; said, so a host that is down can be seen
 				return Effect.as(
-					Effect.logWarning(
-						`code: how ${session.id} stands on the host could not be read: ${error.message}`,
-					),
+					Effect.logWarning("code: how a session stands on the host could not be read", {
+						session: session.id,
+						why: error.message,
+					}),
 					{ _tag: "Down" } satisfies Looked,
 				)
 			}
@@ -472,7 +474,8 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				stand(board, session.id, "working", actor.at)
 				return true
 			}).pipe(
-				recovering(`Code: the host started a run for ${session.id} that could not be kept`, false),
+				recovering("code: the host started a run that could not be kept", false),
+				Effect.annotateLogs({ session: session.id }),
 			)
 			if (kept) {
 				return true
@@ -485,9 +488,10 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				.end(run)
 				.pipe(
 					recovering(
-						`Code: the run ${run} of ${session.id}, which could not be kept, could not be ended on the host either`,
+						"code: a run that could not be kept could not be ended on the host either",
 						undefined,
 					),
+					Effect.annotateLogs({ session: session.id, run }),
 				)
 			return yield* Effect.sync(() => {
 				board.code.fail(
@@ -497,9 +501,16 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 					`run:${attempt}:${board.history("code_session", session.id).length}:unkept`,
 				)
 				return true
-			}).pipe(recovering(`Code: nor could ${session.id} be said to have failed to start`, false))
+			}).pipe(
+				recovering("code: nor could the session be said to have failed to start", false),
+				Effect.annotateLogs({ session: session.id }),
+			)
 		}
-		yield* Effect.logWarning("Code: Checkfu did not start a run", started.failure)
+		yield* Effect.logWarning(
+			"code: Checkfu did not start a run",
+			{ session: session.id },
+			started.failure,
+		)
 		board.code.fail(
 			session.id,
 			started.failure._tag === "SettingsGone"

@@ -167,7 +167,7 @@ export const makeBotRoutes = (
 			)
 			return HttpServerResponse.stream(
 				// a feed the host will not give says so in its last line, and the screen asks less often
-				feedBody(`bots: the feed of ${id}`, items),
+				feedBody("bots: the feed", id, items),
 				{
 					contentType: "text/event-stream",
 					headers: { "cache-control": "no-cache, no-transform" },
@@ -406,9 +406,9 @@ export const makeBotRoutes = (
 			return HttpServerResponse.stream(
 				bytes.pipe(
 					Stream.catchCause((cause) =>
-						Stream.fromEffect(
-							Effect.logWarning(`bots: the download of ${found.name} broke`, cause),
-						).pipe(Stream.drain),
+						Stream.fromEffect(Effect.logWarning("bots: a file's download broke", cause)).pipe(
+							Stream.drain,
+						),
 					),
 				),
 				{
@@ -565,7 +565,7 @@ export const makeBotRoutes = (
 						return Effect.succeed(HttpServerResponse.jsonUnsafe(body, { status }))
 					},
 				}),
-				answeringFault(`bots: ${method} ${path} failed`, "The bot couldn't do that."),
+				answeringFault("bots: a request failed", "The bot couldn't do that.", { method, path }),
 			),
 		)
 }
