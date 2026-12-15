@@ -1,7 +1,7 @@
 import { Api } from "@kira/board/Api"
 import { Cells, DataRow, FieldChange, NewField } from "@kira/board/DataTables"
 import { Refused } from "@kira/board/Refused"
-import { changedViews, ViewChange } from "@kira/board/TableViews"
+import { changedViews, NewView, ViewChange } from "@kira/board/TableViews"
 import { Id, Title } from "@kira/board/Values"
 import { Effect, Option, Schema, Semaphore } from "effect"
 import { Command, Query, UiRpc } from "effect/ui"
@@ -255,6 +255,28 @@ export class ChangeTableView extends Command.Service<ChangeTableView>()("kira/Ch
 	)
 }
 
+/** Adds a view to a table, under a new id, for everyone, and answers its id. */
+export class AddTableView extends Command.Service<AddTableView>()("kira/AddTableView", {
+	args: { table: Id, as: NewView },
+	success: Schema.String,
+	error: Failure,
+	invalidates: ({ table }) => [TableOf.entry({ id: table })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client, keyed, newId) =>
+				({ table, as }) =>
+					Effect.tap(newId("view"), (view) =>
+						UiRpc.wrap(
+							keyed((key) =>
+								client.TableViewChange({ table, change: { _tag: "Added", view, as }, key }),
+							),
+						),
+					),
+		),
+	)
+}
+
 /** Adds a row, under a new id, with the cells given, and answers its id. */
 export class AddRow extends Command.Service<AddRow>()("kira/AddRow", {
 	args: { table: Id, cells: Cells },
@@ -405,6 +427,7 @@ export const TablesData = together(
 	held(AddField),
 	held(EditField),
 	held(ChangeTableView),
+	held(AddTableView),
 	held(AddRow),
 	held(SetCells),
 	held(RereadRows),

@@ -2080,7 +2080,7 @@ export class FieldEdit extends Rpc.make("FieldEdit", {
 	error: Refused,
 }) {}
 
-/** Changes one part of how a table is shown: a column's width, its place, whether it shows, or a filter. */
+/** Changes one part of how a table is shown: its views, or one's name, layout, columns, filters, sort or group. */
 export class TableViewChange extends Rpc.make("TableViewChange", {
 	payload: { table: Id, change: ViewChange, key: Key },
 	success: DataTable,

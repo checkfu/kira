@@ -3,10 +3,11 @@ import type { TableField } from "./DataTables.ts"
 import { refusal } from "./Refused.ts"
 import { filterFits, FILTERS_A_VIEW, ViewFilter } from "./TableFilters.ts"
 
-// How a table is shown: its views, each with its columns' order, widths and which are hidden, and
-// the filters its rows pass. They are the table's, the same for everyone, kept on it as one value.
-// What changes one names the part that moves, so two people changing different parts of a view both
-// have their way. A table nobody has arranged has one view, which shows every column as it was added.
+// How a table is shown: its views, each a tab with its layout, its columns' order, widths and which
+// are hidden, the filters its rows pass, and how they are sorted and grouped. They are the table's,
+// the same for everyone, kept on it as one value. What changes one names the part that moves, so two
+// people changing different parts of a view both have their way. A table nobody has arranged has one
+// view, which shows every row and every column as it was added.
 
 /** A field's id: opaque, made by whoever adds it, never used again in its table. */
 export const FieldId = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,40}$/u))
@@ -22,8 +23,24 @@ const Width = Schema.Int.check(Schema.isBetween({ minimum: NARROWEST, maximum: W
 const Fields = Schema.Array(FieldId).check(Schema.isMaxLength(FIELDS_A_TABLE))
 const none = Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<string>>([]))
 
-export const TableView = Schema.Struct({
-	id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,40}$/u)),
+/** The most views one table has. */
+export const VIEWS_A_TABLE = 30
+
+/** How a view draws its rows: a grid, or a board with a column for each choice of its status. */
+export const ViewLayout = Schema.Literals(["grid", "board"])
+export type ViewLayout = typeof ViewLayout.Type
+
+/** Rows in the order of a column's cells; those alike go by the next. */
+const SortBy = Schema.Struct({ field: FieldId, direction: Schema.Literals(["asc", "desc"]) })
+export type SortBy = typeof SortBy.Type
+
+const Name = Schema.String.check(Schema.isTrimmed(), Schema.isMaxLength(100))
+
+/** What a view is, but for its id. */
+const Shape = {
+	/** what its tab says; "" for the view a table came with, until someone names it */
+	name: Name.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+	layout: ViewLayout.pipe(Schema.withDecodingDefaultKey(Effect.succeed("grid" as const))),
 	/** its columns in order; one not named comes after them, in the order the fields were added */
 	order: Fields.pipe(none),
 	hidden: Fields.pipe(none),
@@ -35,24 +52,46 @@ export const TableView = Schema.Struct({
 	filters: Schema.Array(ViewFilter)
 		.check(Schema.isMaxLength(FILTERS_A_VIEW))
 		.pipe(Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<ViewFilter>>([]))),
+	/** none: the order the rows were added */
+	sort: Schema.Array(SortBy)
+		.check(Schema.isMaxLength(5))
+		.pipe(Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<SortBy>>([]))),
+	/** the column whose choices the rows are gathered under, if any */
+	group: Schema.NullOr(FieldId).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+}
+/** A view before it has an id. */
+export const NewView = Schema.Struct(Shape)
+export type NewView = typeof NewView.Type
+export const TableView = Schema.Struct({
+	id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,60}$/u)),
+	...Shape,
 })
 export type TableView = typeof TableView.Type
 
 /** The view a table has before anyone arranges it. */
 export const FIRST_VIEW: TableView = {
 	id: "first",
+	name: "",
+	layout: "grid",
 	order: [],
 	hidden: [],
 	widths: {},
 	filters: [],
+	sort: [],
+	group: null,
 }
 
 export const TableViews = Schema.NonEmptyArray(TableView)
 export type TableViews = typeof TableViews.Type
 const FIRST: TableViews = [FIRST_VIEW]
 
-/** A table's views, for an answer: one from a board of before they were kept says none. */
+/**
+ * A table's views, for an answer: one from a board of before they were kept says none, and one a
+ * page open since before can't read (a layout it has never heard of) costs it the views, not the
+ * whole table.
+ */
 export const ViewsAnswered = TableViews.pipe(
+	Schema.catchDecoding(() => Effect.succeedSome([FIRST_VIEW] as const)),
 	Schema.withDecodingDefaultKey(Effect.succeed([FIRST_VIEW] as const)),
 )
 
@@ -88,6 +127,8 @@ export const viewsFor = (text: string | null, fields: ReadonlyArray<Field>): Tab
 			const kind = live.get(filter.field)
 			return kind !== undefined && filterFits(kind, filter)
 		}),
+		sort: view.sort.filter(({ field }) => live.has(field)),
+		group: view.group !== null && live.has(view.group) ? view.group : null,
 	})
 	const [first, ...rest] = viewsOf(text) ?? FIRST
 	return [each(first), ...rest.map(each)]
@@ -110,10 +151,20 @@ export const ViewChange = Schema.Union([
 	Schema.TaggedStruct("Filtered", { view: Schema.String, filter: ViewFilter }),
 	/** a filter taken off, by its id */
 	Schema.TaggedStruct("Unfiltered", { view: Schema.String, filter: Schema.String }),
+	Schema.TaggedStruct("Sorted", { view: Schema.String, sort: NewView.fields.sort }),
+	Schema.TaggedStruct("Grouped", { view: Schema.String, group: NewView.fields.group }),
+	Schema.TaggedStruct("LaidOut", { view: Schema.String, layout: ViewLayout }),
+	Schema.TaggedStruct("Named", { view: Schema.String, name: Name }),
+	/** a view added after the rest, under a new id */
+	Schema.TaggedStruct("Added", { view: TableView.fields.id, as: NewView }),
+	Schema.TaggedStruct("Removed", { view: Schema.String }),
 ])
 export type ViewChange = typeof ViewChange.Type
 
-const moved = (view: TableView, change: ViewChange): TableView => {
+/** A change of a view that is there, and not of which there are. */
+type PartChange = Exclude<ViewChange, { readonly _tag: "Added" | "Removed" }>
+
+const moved = (view: TableView, change: PartChange): TableView => {
 	switch (change._tag) {
 		case "Widened": {
 			const { [change.field]: _, ...others } = view.widths
@@ -141,11 +192,34 @@ const moved = (view: TableView, change: ViewChange): TableView => {
 		case "Unfiltered": {
 			return { ...view, filters: view.filters.filter((each) => each.id !== change.filter) }
 		}
+		case "Sorted": {
+			return { ...view, sort: change.sort }
+		}
+		case "Grouped": {
+			return { ...view, group: change.group }
+		}
+		case "LaidOut": {
+			return { ...view, layout: change.layout }
+		}
+		case "Named": {
+			return { ...view, name: change.name }
+		}
 	}
 }
 
 /** The views with one changed: what the board keeps, and what a page shows until it has. */
-export const changedViews = ([first, ...rest]: TableViews, change: ViewChange): TableViews => {
+export const changedViews = (views: TableViews, change: ViewChange): TableViews => {
+	const [first, ...rest] = views
+	if (change._tag === "Added") {
+		return views.some((view) => view.id === change.view)
+			? views
+			: [...views, { id: change.view, ...change.as }]
+	}
+	if (change._tag === "Removed") {
+		// a table is always shown some way: its only view stays
+		const [left, ...others] = views.filter((view) => view.id !== change.view)
+		return left === undefined ? views : [left, ...others]
+	}
 	const each = (view: TableView) => (view.id === change.view ? moved(view, change) : view)
 	return [each(first), ...rest.map(each)]
 }
@@ -153,6 +227,13 @@ export const changedViews = ([first, ...rest]: TableViews, change: ViewChange): 
 /** The part a change moves as it is in these views, or undefined when they have no such view. */
 export const partNow = (views: TableViews, change: ViewChange): ViewChange | undefined => {
 	const view = views.find((each) => each.id === change.view)
+	if (change._tag === "Added" || change._tag === "Removed") {
+		if (view === undefined) {
+			return { _tag: "Removed", view: change.view }
+		}
+		const { id, ...as } = view
+		return { _tag: "Added", view: id, as }
+	}
 	if (view === undefined) {
 		return undefined
 	}
@@ -174,6 +255,18 @@ export const partNow = (views: TableViews, change: ViewChange): ViewChange | und
 				? { _tag: "Unfiltered", view: view.id, filter: id }
 				: { _tag: "Filtered", view: view.id, filter }
 		}
+		case "Sorted": {
+			return { ...change, sort: view.sort }
+		}
+		case "Grouped": {
+			return { ...change, group: view.group }
+		}
+		case "LaidOut": {
+			return { ...change, layout: view.layout }
+		}
+		case "Named": {
+			return { ...change, name: view.name }
+		}
 	}
 }
 
@@ -191,12 +284,14 @@ export const revertView = (kept: string | null, was: unknown, now: unknown) => {
 	const before = Option.getOrUndefined(readPart(was))
 	const after = Option.getOrUndefined(readPart(now))
 	const current = views && after && partNow(views, after)
-	return views && before && after && current && samePart(current, after)
-		? {
-				full: JSON.stringify(changedViews(views, before)),
-				was: partText(after),
-				now: partText(before),
-			}
+	if (!views || !before || !after || !current || !samePart(current, after)) {
+		return undefined
+	}
+	const back = changedViews(views, before)
+	// the only view left, taken back by undoing its adding: it stays
+	const done = partNow(back, before)
+	return done !== undefined && samePart(done, before)
+		? { full: JSON.stringify(back), was: partText(after), now: partText(before) }
 		: undefined
 }
 
@@ -213,7 +308,18 @@ const namedIn = (change: ViewChange): ReadonlyArray<string> => {
 		case "Filtered": {
 			return [change.filter.field]
 		}
-		case "Unfiltered": {
+		case "Sorted": {
+			return change.sort.map(({ field }) => field)
+		}
+		case "Grouped": {
+			return change.group === null ? [] : [change.group]
+		}
+		// a view as it was may name columns gone since: they are left out as it is read
+		case "Added":
+		case "Removed":
+		case "Unfiltered":
+		case "LaidOut":
+		case "Named": {
 			return []
 		}
 	}
@@ -226,6 +332,18 @@ export const checkChange = (
 	change: ViewChange,
 ): void => {
 	const view = views.find((each) => each.id === change.view)
+	if (change._tag === "Added") {
+		if (view !== undefined) {
+			throw refusal("BadInput", "This table has a view with that id.")
+		}
+		if (views.length >= VIEWS_A_TABLE) {
+			throw refusal("BadInput", `A table has at most ${VIEWS_A_TABLE} views.`)
+		}
+		return
+	}
+	if (change._tag === "Removed" && views.length === 1) {
+		throw refusal("BadInput", "A table keeps at least one view.")
+	}
 	if (view === undefined) {
 		throw refusal("NotFound", "This table has no view like that.")
 	}

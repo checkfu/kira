@@ -8,7 +8,7 @@ import {
 } from "@kira/board/TableFilters"
 import type { FilterOp } from "@kira/board/TableFilters"
 import type { ViewChange } from "@kira/board/TableViews"
-import { Option, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import type { View } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -38,13 +38,30 @@ export const TableFilterMenu = UiSchema.TaggedEnum({
 })
 export type TableFilterMenu = typeof TableFilterMenu.Type
 
-/** What this page holds of the filters: its menu, and the one not finished. */
+/** What this page holds of one view's filters: its menu, and the one not finished. */
 export const Filtering = Schema.Struct({
+	/** the view they are of: another view's tab starts with none */
+	view: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
 	menu: TableFilterMenu,
 	draft: Schema.NullOr(ViewFilter),
+	/**
+	 * rows made or edited here while something narrowed them: they stay shown, whatever they hold,
+	 * until what narrows them changes, so a new row or an edit never vanishes under the caret
+	 */
+	kept: Schema.Array(Schema.String).pipe(
+		Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<string>>([])),
+	),
 })
 export type Filtering = typeof Filtering.Type
-export const NOT_FILTERING: Filtering = { menu: TableFilterMenu.Closed(), draft: null }
+export const notFiltering = (view: string): Filtering => ({
+	view,
+	menu: TableFilterMenu.Closed(),
+	draft: null,
+	kept: [],
+})
+/** What the page holds of this view's filters: nothing, when what it holds is another's. */
+export const filteringOf = (held: Filtering, view: string): Filtering =>
+	held.view === view ? held : notFiltering(view)
 
 /** What a step does: what the page holds next, and what it asks the table to keep. */
 export interface FilterStep {
@@ -90,12 +107,12 @@ export const edited = (of: Filtered, filtering: Filtering, filter: ViewFilter): 
 /** A filter taken off. */
 export const removed = (of: Filtered, filtering: Filtering, id: string): FilterStep =>
 	filtering.draft?.id === id
-		? { filtering: NOT_FILTERING, changes: [] }
+		? { filtering: { ...filtering, draft: null }, changes: [] }
 		: { filtering, changes: [{ _tag: "Unfiltered", view: of.view, filter: id }] }
 
 /** Every filter taken off. */
 export const cleared = (of: Filtered): FilterStep => ({
-	filtering: NOT_FILTERING,
+	filtering: notFiltering(of.view),
 	changes: of.filters.map(({ id }) => ({ _tag: "Unfiltered", view: of.view, filter: id })),
 })
 
