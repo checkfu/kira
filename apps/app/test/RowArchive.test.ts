@@ -1,3 +1,4 @@
+import * as stylex from "@stylexjs/stylex"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
@@ -8,6 +9,8 @@ import { assert, describe, it } from "vitest"
 import { NowProvider } from "../src/Now.ts"
 import { TablePage } from "../src/TablePage.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { sx } from "../src/ui/uicontext/components/Sx.ts"
+import { color } from "../src/ui/uicontext/components/tokens.stylex.ts"
 import { Toaster } from "../src/ui/uicontext/components/Toast.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -206,6 +209,46 @@ describe("a table's archived rows", () => {
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Hide archived rows" }))
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("Record the demo")).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+/** The dim a read-only cell takes, as the grid's own styles write it. */
+const dims = stylex.create({ locked: { color: color.muted } })
+const dimmed = (node: Locator.Node) => {
+	const has = new Set(String(node.attrs?.["class"] ?? "").split(/\s+/u))
+	return String(sx(dims.locked).class ?? "")
+		.split(/\s+/u)
+		.filter((one) => one !== "")
+		.every((one) => has.has(one))
+}
+
+// SEEN on the stage: with archived rows shown, an archived row's name looked like a live row's;
+// only its other cells were dim. Its name is dim too now, as the rest of the row is.
+describe("an archived row shown in its table", () => {
+	it("has its name dim, as its other cells are, and a live row's name is not", async () => {
+		const { board, layer } = launch()
+		board.tables.editRow("r2", "archived", false, true, person(BEA, 8), "k-a2")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.expect(Locator.text("Book the room")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "More" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Show archived rows" }))
+			yield* TestHost.settle
+			const [archived] = page.root.all(HtmlLocator.role("rowheader", { name: /Record the demo/u }))
+			const [live] = page.root.all(HtmlLocator.role("rowheader", { name: /Book the room/u }))
+			assert.isDefined(archived)
+			assert.isDefined(live)
+			// the matcher is the grid's: the row's other cells were dim already
+			const cells = page.root.all(
+				Locator.inside(
+					HtmlLocator.role("row", { name: /Record the demo/u }),
+					HtmlLocator.role("gridcell"),
+				),
+			)
+			assert.isTrue(cells.some(dimmed), "other cells dim")
+			assert.isTrue(dimmed(archived!), "archived name dim")
+			assert.isFalse(dimmed(live!))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })
