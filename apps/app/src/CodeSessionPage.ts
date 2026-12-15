@@ -91,7 +91,8 @@ import {
 	workTotal,
 } from "./CodeWork.ts"
 import type { WorkShown } from "./CodeWork.ts"
-import { FilesPanel } from "./CodeFiles.ts"
+import { FilesPanel, FolderOf, FoundIn } from "./CodeFiles.ts"
+import { filesNamed, folderNamed, wordsNamed } from "./CodeNames.ts"
 import { shellOf, ShellPanel } from "./CodeShell.ts"
 import { PlanList } from "./CodePlan.ts"
 import { handOf, HandoffCard, LiveFrame } from "./BrowserPane.ts"
@@ -567,6 +568,8 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	},
 	/** the person chose the other of steering and waiting for Enter */
 	SwappedEnter: {},
+	/** the letters after an "@" being typed in the composer; null once none are */
+	NamedFile: { query: Schema.NullOr(Schema.String) },
 	/** the pictures picked in the composer changed: `ids` is the list now, `added` the new ones */
 	Attached: {
 		ids: Schema.Array(Schema.String),
@@ -630,6 +633,22 @@ const restsIn = (events: ReadonlyArray<CodeEvent>) => {
 	return rests
 }
 
+/**
+ * Where the files of a session on the agents' host are named from: its project's repository, or the
+ * workspace with none. Undefined for one on a machine, whose files its host does not have.
+ */
+const rootIn = (
+	detail: Parameters<typeof sessionOf>[0],
+	projects: Parameters<typeof liveProjectsOf>[0],
+): string | undefined => {
+	const card = sessionOf(detail)
+	if (card === undefined || card.machine !== null) {
+		return undefined
+	}
+	const repo = liveProjectsOf(projects).find((project) => project.id === card.project)?.repo
+	return repo === undefined || repo === null ? "/workspace" : cloneRoot(repo)
+}
+
 export const CodeSessionPage = Html.component({
 	name: "CodeSession",
 	// the pieces' words: Kira's, from the shell
@@ -667,6 +686,8 @@ export const CodeSessionPage = Html.component({
 		enter: WhileRunning.pipe(Schema.withDecodingDefaultKey(Effect.succeed("steer" as const))),
 		/** what the server said of the last message it took, besides taking it, until the next goes */
 		note: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** the file being named in the composer: the letters after its "@" */
+		naming: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the pictures picked in the composer, by its ids for them, until the message goes */
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
@@ -695,6 +716,17 @@ export const CodeSessionPage = Html.component({
 				)
 					? { id: props.id, rests: restsIn(model.events) }
 					: undefined,
+		},
+		// the saved files "@" names: the folder typed so far, and those that hold the words
+		folder: {
+			query: FolderOf,
+			args: ({ props, model, queries }) =>
+				folderNamed(props.id, rootIn(queries.detail, queries.projects), model.naming),
+		},
+		found: {
+			query: FoundIn,
+			args: ({ props, model, queries }) =>
+				wordsNamed(props.id, rootIn(queries.detail, queries.projects), model.naming),
 		},
 		// whether the machine one runs on is up: nothing is typed into a terminal whose machine is gone.
 		// Read only for one on a machine
@@ -726,6 +758,7 @@ export const CodeSessionPage = Html.component({
 			narrow: false,
 			enter: enterKept(),
 			note: null,
+			naming: null,
 			held: [],
 		}),
 		subscriptions: ($) => [
@@ -773,6 +806,7 @@ export const CodeSessionPage = Html.component({
 				GotPreview: ({ id, text }) => $.evolve({ preview: { id, text } }),
 				LostFeed: ({ reason }) => $.evolve({ feed: { _tag: "Lost", reason } }),
 				MendedFeed: () => $.evolve({ feed: LIVE }),
+				NamedFile: ({ query }) => $.evolve({ naming: query }),
 				SwappedEnter: () => {
 					const enter = $.model.enter === "steer" ? "queue" : "steer"
 					return $.evolve({ enter }).run(KeepEnter.make({ enter }).pipe(Command.asNoop))
@@ -1556,7 +1590,12 @@ export const CodeSessionPage = Html.component({
 						machineUp &&
 						MachineComposer(h, {
 							key: `say:${h.props.id}`,
-							props: { session: h.props.id, machine: machineName, stands: standingIn(card.life) },
+							props: {
+								session: h.props.id,
+								machine: machineName,
+								stands: standingIn(card.life),
+								changed: work._tag === "files" ? work.work.files : [],
+							},
 						}),
 					// the agent's request for its person to take its browser over, and what they do with it
 					hand._tag !== "Agent" &&
@@ -1638,6 +1677,18 @@ export const CodeSessionPage = Html.component({
 								hints: false,
 								// pictures go with a message to its running agent: its first words went as text
 								attachments: true,
+								names: {
+									query: model.naming,
+									items: filesNamed(
+										{
+											changed: work._tag === "files" ? work.work.files : [],
+											folder: h.queries.folder,
+											found: h.queries.found,
+										},
+										rootIn(h.queries.detail, h.queries.projects) ?? "/workspace",
+										model.naming,
+									),
+								},
 								outcome: model.sending,
 							},
 							onEmit: (event) =>
@@ -1655,7 +1706,9 @@ export const CodeSessionPage = Html.component({
 											})
 										: event._tag === "RequestedStop"
 											? CodeSessionMessage.RequestedStop()
-											: undefined,
+											: event._tag === "Named"
+												? CodeSessionMessage.NamedFile({ query: event.query })
+												: undefined,
 						}),
 						// what became of the last message, and what Enter does while it works: this person's to swap
 						!ended &&

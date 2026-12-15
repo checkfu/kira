@@ -1,7 +1,9 @@
+import { WorkFile } from "@kira/board/MachineWords"
 import * as stylex from "@stylexjs/stylex"
-import { Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
+import { changedNamed } from "./CodeNames.ts"
 import { SayOnMachine } from "./CodeRun.ts"
 import { keptAs } from "./Drafts.ts"
 import { GetMe } from "./Kira.ts"
@@ -28,6 +30,8 @@ const MachineComposerMessage = UiSchema.TaggedEnum({
 	Attached: { ids: Schema.Array(Schema.String), added: Schema.Array(Held) },
 	/** the machine has it: typed in, or held until its agent rests */
 	Taken: { request: Schema.String, outcome: Schema.Literals(["sent", "queued"]) },
+	/** the letters after an "@" being typed; null once none are */
+	Named: { query: Schema.NullOr(Schema.String) },
 	NotTaken: { request: Schema.String, error: Schema.String },
 })
 
@@ -39,6 +43,8 @@ export const MachineComposer = Html.component({
 		machine: Schema.String,
 		/** how its agent stands; null before its machine has said */
 		stands: Schema.NullOr(Schema.Literals(["working", "waiting", "idle"])),
+		/** the files its work changed, as its machine last said: what "@" offers */
+		changed: Schema.Array(WorkFile),
 	}),
 	model: Schema.Struct({
 		sending: Schema.NullOr(Outcome),
@@ -46,11 +52,12 @@ export const MachineComposer = Html.component({
 		last: Schema.NullOr(Schema.Literals(["sent", "queued"])),
 		/** the pictures picked, until the message goes */
 		held: Schema.Array(Held),
+		naming: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	message: MachineComposerMessage,
 	queries: { me: { query: GetMe, args: () => ({}) } },
 }).make({
-	init: () => ({ sending: null, last: null, held: [] }),
+	init: () => ({ sending: null, last: null, held: [], naming: null }),
 	update: ($, message) =>
 		MachineComposerMessage.match(message, {
 			Sent: ({ text, files, request }) =>
@@ -70,6 +77,7 @@ export const MachineComposer = Html.component({
 				$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
 			Taken: ({ request, outcome }) =>
 				$.evolve({ sending: accepted(request), last: outcome, held: [] }),
+			Named: ({ query }) => $.evolve({ naming: query }),
 			NotTaken: ({ request, error }) => $.evolve({ sending: refused(request, error) }),
 		}),
 	view: (h, model) => {
@@ -99,6 +107,7 @@ export const MachineComposer = Html.component({
 					busy: stands === "working",
 					disabledReason: stands === "waiting" ? "Answer in the terminal first." : null,
 					hints: false,
+					names: { query: model.naming, items: changedNamed(h.props.changed, model.naming) },
 					attachments: true,
 					outcome: model.sending,
 				},
@@ -114,7 +123,9 @@ export const MachineComposer = Html.component({
 									ids: (event.files ?? []).map((file) => file.id),
 									added: event.added ?? [],
 								})
-							: undefined,
+							: event._tag === "Named"
+								? MachineComposerMessage.Named({ query: event.query })
+								: undefined,
 			}),
 		)
 	},
