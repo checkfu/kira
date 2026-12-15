@@ -289,7 +289,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const hostHookScreen = makeHostHookScreen(board, checkfu)
 				const hostCall = makeHostCall(board, checkfu, makeChatAppAdoption(board, checkfu))
 				// the apps a bot can be connected to: the agent service's own list, kept an hour
-				const catalogRoutes = makeCatalogRoutes(board, checkfu)
+				const catalogRoutes = yield* makeCatalogRoutes(board, checkfu)
 				// a person's group conversations with several of their own bots
 				const groupRoutes = yield* makeBotGroupRoutes(
 					board,
@@ -674,9 +674,9 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						if (Option.isSome(grouped)) {
 							return grouped.value
 						}
-						const catalogued = catalogRoutes(path, request.method)
+						const catalogued = yield* catalogRoutes
 						if (Option.isSome(catalogued)) {
-							return yield* catalogued.value
+							return catalogued.value
 						}
 						const heardOf = hostHookScreen(path, request.method)
 						if (Option.isSome(heardOf)) {
