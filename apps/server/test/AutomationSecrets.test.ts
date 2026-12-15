@@ -129,6 +129,61 @@ const setUp = () =>
 		return { sql, board, sent, host, ask, save, everything }
 	})
 
+const MAX = `agent_${"a".repeat(32)}`
+const KEY = {
+	name: "GITHUB_KEY",
+	site: "https://api.github.com",
+	header: "Authorization",
+	before: "Bearer ",
+}
+
+describe("a secret a bot asked for", () => {
+	it.effect("is kept as the ask named it, whatever is sent with the value, and nowhere else", () =>
+		Effect.gen(function* () {
+			const { sql, board, sent, ask, everything } = yield* setUp()
+			board.hosted.make(
+				{ id: MAX, name: "Max", emoji: "🦊", instructions: "" },
+				person(ADA, 2),
+				null,
+			)
+			board.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 3)
+			const asked = board.secretAsks.ask(
+				{ id: "ask_one0000", secret: KEY, why: "To read your pull requests" },
+				MAX,
+				{ by: MAX, kind: "agent", for: ADA, door: "mcp", at: 10, outside: true },
+			)
+			assert.ok("ask" in asked && asked.ask.outside)
+			const path = `${SECRETS_PATH}/asked/ask_one0000`
+			// Ben can't give Ada's ask
+			assert.strictEqual((yield* ask(BEN, path, { value: TOKEN })).status, 404)
+			// Ada gives it, and tries to say a different place: the ask's own place is the one kept
+			const given = yield* ask(ADA, path, {
+				value: TOKEN,
+				site: "https://evil.example",
+				header: "X-Other",
+				name: "OTHER",
+			})
+			assert.strictEqual(given.status, 200)
+			const credential = JSON.parse(sent.at(-1)?.body ?? "{}")
+			assert.deepStrictEqual(credential.auth.scope, {
+				match: "prefix",
+				targets: ["https://api.github.com"],
+			})
+			assert.strictEqual(credential.auth.send.name, "Authorization")
+			assert.deepStrictEqual(
+				board.secrets.list(person(ADA, 20)).map(({ name, site, header }) => [name, site, header]),
+				[["GITHUB_KEY", "https://api.github.com", "Authorization"]],
+			)
+			// answered: gone from the card, and not to be given again
+			assert.deepStrictEqual(board.secretAsks.of(MAX, person(ADA, 21)), [])
+			assert.strictEqual((yield* ask(ADA, path, { value: TOKEN })).status, 404)
+			const held = [everything(), JSON.stringify(backup(sql)), given.said].join("\n")
+			assert.notInclude(held, TOKEN)
+			assert.include(held, "GITHUB_KEY")
+		}),
+	)
+})
+
 describe("an automation's secret", () => {
 	it.effect("signs a request in, and its value is nowhere but the agent service", () => {
 		const logged: Array<string> = []

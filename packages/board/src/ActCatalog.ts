@@ -64,6 +64,7 @@ export const CATALOG: ReadonlyArray<CatalogAction> = [
 	action("code", "CodeStart", "Start a coding session", "Start a coding session"),
 	action("code", "CodeSay", "Say something in a session", "Say something in a coding session"),
 	action("bots", "TaskAdd", "Give a bot a task", "Give a bot a task"),
+	action("bots", "SecretAsk", "Ask for a secret", "Ask a person for a secret"),
 ]
 
 /** The actions of one app, in order. */

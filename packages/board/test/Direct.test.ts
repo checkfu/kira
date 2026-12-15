@@ -159,6 +159,8 @@ const ROWS = {
 	Contacts: { none: "contacts" },
 	Files: { ask: (api, as) => api.Files({ homeType: "message", home: "said1" }, as), bobSees: true },
 	ChannelFiles: { ask: (api, as) => api.ChannelFiles({ id: "dm1" }, as), bobSees: true },
+	SecretAsks: { none: "a bot's asks are personal: no conversation is involved" },
+	SecretAskDecline: { none: "a bot's asks are personal: no conversation is involved" },
 	ChannelUnseen: { ask: (api, as) => api.ChannelUnseen({ id: "dm1", message: "said1" }, as) },
 	ChannelPins: { ask: (api, as) => api.ChannelPins({ id: "dm1" }, as), bobSees: true },
 	PinSet: { ask: (api, as) => api.PinSet({ message: "said1", on: true, key: "pin1" }, as) },

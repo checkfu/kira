@@ -1,0 +1,140 @@
+import { person } from "@kira/board/Values"
+import { Effect, Layer, Schema } from "effect"
+import { UiSchema } from "effect/ui"
+import { Html } from "effect/ui/html"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator, TestHost } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { SecretAskCards, savedWords, wherewords } from "../src/bots/SecretAsks.ts"
+import { DeclineAsked, GiveAsked } from "../src/Kira.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, world } from "./world.ts"
+
+// A bot's ask for a secret, as a card in its chat: where the value would go said in plain words, a
+// bot that had read words from outside said so, the value sent by the ask's id and nothing else.
+
+const MAX = `agent_${"a".repeat(32)}`
+const TOKEN = "tok-5f1e0c77-never-shown"
+const KEY = {
+	name: "GITHUB_KEY",
+	site: "https://api.github.com",
+	header: "Authorization",
+	before: "Bearer ",
+}
+
+const StageEvent = UiSchema.TaggedEnum({ Told: { tell: Schema.String } })
+const Stage = Html.component({
+	name: "AsksStage",
+	model: Schema.Struct({ told: Schema.NullOr(Schema.String) }),
+	message: StageEvent,
+}).make({
+	init: () => ({ told: null }),
+	update: ($, message) =>
+		StageEvent.match(message, { Told: ({ tell }) => $.evolve({ told: tell }) }),
+	view: (h, model) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				h.div.children(
+					SecretAskCards(h, {
+						key: "asks",
+						props: { bot: MAX, name: "Max" },
+						onEmit: (event) => StageEvent.Told({ tell: event.tell }),
+					}),
+					model.told !== null && h.p.children(`Told: ${model.told}`),
+				),
+		}),
+})
+
+const setUp = (outside: boolean) =>
+	world((made) => {
+		const bea = person(BEA, 2)
+		made.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, bea, null)
+		made.hosted.made(MAX, { agent: "agent_host_1", vault: "vlt_1", keyDigest: "d1" }, 3)
+		made.secretAsks.ask(
+			{ id: "ask_one0000", secret: KEY, why: "To read your pull requests" },
+			MAX,
+			{
+				by: MAX,
+				kind: "agent",
+				for: BEA,
+				door: "mcp",
+				at: 4,
+				...(outside ? { outside: true } : {}),
+			},
+		)
+	})
+
+const button = (name: string) => HtmlLocator.role("button", { name })
+
+describe("a bot's ask for a secret", () => {
+	it("says where it would go and how, and why, and a bot marked outside says that too", async () => {
+		for (const outside of [false, true]) {
+			const { layer } = setUp(outside)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(Stage, {})
+				yield* page.expect(Locator.text("Max asks for GITHUB_KEY")).toExist()
+				yield* page.expect(Locator.text("Max says: To read your pull requests")).toExist()
+				yield* page.expect(Locator.text(wherewords(KEY))).toExist()
+				const warned = Locator.text("had read words from outside this chat")
+				yield* outside ? page.expect(warned).toExist() : page.expect(warned).toBeAbsent()
+			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		}
+		assert.include(wherewords(KEY), "https://api.github.com")
+		assert.include(wherewords(KEY), "Authorization")
+	})
+
+	it("sends only the value, by the ask's id, shows it nowhere, and tells the bot once saved", async () => {
+		const { layer, board } = setUp(false)
+		const sent: Array<{ readonly id: string; readonly value: string }> = []
+		const gives = GiveAsked.toLayer(
+			Effect.succeed(({ id, value }) =>
+				Effect.sync(() => {
+					sent.push({ id, value })
+					board.secretAsks.saved(id, person(BEA, 9))
+					return { error: null }
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.type(HtmlLocator.label("Value of GITHUB_KEY"), TOKEN)
+			yield* page.click(button("Save"))
+			yield* TestHost.settle
+			assert.deepStrictEqual(sent, [{ id: "ask_one0000", value: TOKEN }])
+			yield* page.expect(Locator.text(TOKEN)).toBeAbsent()
+			yield* page.expect(Locator.text(`Told: ${savedWords("GITHUB_KEY")}`)).toExist()
+			yield* page.expect(Locator.text("Max asks for GITHUB_KEY")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.provideMerge(gives, layer)), Effect.runPromise)
+	})
+
+	it("is declined without a value, and the bot is told", async () => {
+		const { layer, board } = setUp(false)
+		const declines = DeclineAsked.toLayer(
+			Effect.succeed(({ id }) =>
+				Effect.sync(() => void board.secretAsks.declined(id, person(BEA, 9))),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(button("Decline"))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("I said no to giving you GITHUB_KEY")).toExist()
+			yield* page.expect(Locator.text("Max asks for GITHUB_KEY")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(Layer.provideMerge(declines, layer)), Effect.runPromise)
+	})
+
+	it("refuses a value too short to be one, in words that don't repeat it", async () => {
+		const { layer } = setUp(false)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.type(HtmlLocator.label("Value of GITHUB_KEY"), "short")
+			yield* page.click(button("Save"))
+			yield* TestHost.settle
+			yield* page
+				.expect(Locator.text("Its value is 8 characters or more, with no spaces."))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})

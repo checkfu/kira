@@ -38,6 +38,49 @@ const keeping = (http: HttpClient.HttpClient, path: string, body: unknown) =>
 		Effect.orElseSucceed(() => ({ error: "Couldn't reach the workspace. Try again." })),
 	)
 
+/** What a bot of the reader's has asked them for and they have not answered. */
+export class SecretAsksOf extends UiRpc.QueryService<SecretAsksOf>()("kira/SecretAsks", {
+	group: Api,
+	client: KiraClient,
+	tag: "SecretAsks",
+	staleTime: "10 seconds",
+}) {}
+
+/**
+ * Gives what a bot asked for, by the ask's id: the server keeps it as the ask named it, so only
+ * the value goes. Answers why it was not kept, or null.
+ */
+export class GiveAsked extends Command.Service<GiveAsked>()("kira/GiveAsked", {
+	args: { id: Schema.String, bot: Schema.String, value: SecretValue },
+	success: Settled,
+	invalidates: ({ bot }) => [AutomationSecretsOf, SecretAsksOf.entry({ bot })],
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(http) =>
+				({ id, value }) =>
+					keeping(http, `${PATH}/asked/${id}`, { value }),
+		),
+	)
+}
+
+/** Says no to a bot's ask. */
+export class DeclineAsked extends Command.Service<DeclineAsked>()("kira/DeclineAsked", {
+	args: { id: Schema.String, bot: Schema.String },
+	success: Schema.Void,
+	error: Failure,
+	invalidates: ({ bot }) => [SecretAsksOf.entry({ bot })],
+}) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ id }) =>
+					Effect.asVoid(UiRpc.wrap(client.SecretAskDecline({ id }))),
+		),
+	)
+}
+
 /** Adds a secret, or gives one a new value. */
 export class KeepSecret extends Command.Service<KeepSecret>()("kira/KeepSecret", {
 	args: {
@@ -80,7 +123,10 @@ export class RemoveSecret extends Command.Service<RemoveSecret>()("kira/RemoveSe
 
 export const AutomationSecretsData = together(
 	refreshed(AutomationSecretsOf),
+	refreshed(SecretAsksOf),
 	held(KeepSecret),
+	held(GiveAsked),
+	held(DeclineAsked),
 	held(RemoveSecret),
 )
 

@@ -874,6 +874,10 @@ export const handlers = (
 			),
 		AutomationSecretList: (_, { headers }) =>
 			read("AutomationSecretList", headers, (actor) => board.secrets.list(actor)),
+		SecretAsks: ({ bot }, { headers }) =>
+			read("SecretAsks", headers, (actor) => board.secretAsks.of(bot, actor)),
+		SecretAskDecline: ({ id }, { headers }) =>
+			change("SecretAskDecline", headers, (actor) => board.secretAsks.declined(id, actor)),
 		AutomationSecretRemove: ({ name }, { headers }) =>
 			change("AutomationSecretRemove", headers, (actor) => ({
 				name: board.secrets.remove(name, actor),
