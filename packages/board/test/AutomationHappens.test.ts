@@ -60,7 +60,7 @@ const listening = (
 
 type Made = ReturnType<typeof board>
 const started = (made: Made) => made.automations.runs("a1").length
-const input = (made: Made): unknown =>
+const input = (made: Made): Schema.Json =>
 	Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))(
 		made.automations.work().start[0]?.input,
 	)

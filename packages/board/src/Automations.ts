@@ -1599,6 +1599,17 @@ const runsAsWords = (name: string): string =>
 const traceWords = (name: string): string =>
 	`Only ${name} can read what this run's steps took in and gave back.`
 
+/**
+ * The chain a trigger of this automation comes at the end of: one that already holds it, which
+ * `admit` drops, or else the longest, which it counts.
+ */
+const chainTo = (id: string, chains: ReadonlyArray<ReadonlyArray<string>>): ReadonlyArray<string> =>
+	chains.find((chain) => chain.includes(id)) ??
+	chains.reduce<ReadonlyArray<string>>(
+		(longest, chain) => (chain.length > longest.length ? chain : longest),
+		[],
+	)
+
 export const makeAutomations = (
 	sql: Sql,
 	records: Records,
@@ -1607,7 +1618,7 @@ export const makeAutomations = (
 	botCannot: (bot: string) => { readonly why: CannotRun; readonly name: string } | null,
 	whose: Whose,
 	messages: {
-		readonly post: (message: NewMessage, actor: Actor, key: string) => unknown
+		readonly post: (message: NewMessage, actor: Actor, key: string) => void
 	},
 ) => {
 	const read = (id: string): Automation | undefined =>
@@ -2337,19 +2348,6 @@ export const makeAutomations = (
 					at,
 				).map(({ automation, before }) => [...before, automation])
 	/**
-	 * The chain a trigger of this automation comes at the end of: one that already holds it, which
-	 * `admit` drops, or else the longest, which it counts.
-	 */
-	const chainTo = (
-		id: string,
-		chains: ReadonlyArray<ReadonlyArray<string>>,
-	): ReadonlyArray<string> =>
-		chains.find((chain) => chain.includes(id)) ??
-		chains.reduce<ReadonlyArray<string>>(
-			(longest, chain) => (chain.length > longest.length ? chain : longest),
-			[],
-		)
-	/**
 	 * The automations behind something that happened. A coding session goes on after the run that
 	 * began it, and its pull request after that, so they are what was behind its beginning.
 	 */
@@ -2388,10 +2386,7 @@ export const makeAutomations = (
 	 * comment on, the thread it is in (its first message, itself when it begins one) and that
 	 * message's words, and whom it mentions.
 	 */
-	const besides = (
-		type: EventOn,
-		record: EventRow | undefined,
-	): Readonly<Record<string, Schema.Json>> => {
+	const besides = (type: EventOn, record: EventRow | undefined) => {
 		const id = String(record?.["id"] ?? "")
 		const counted = (query: string) =>
 			rows(sql, Schema.Struct({ count: Schema.Int }), query, id)[0]?.count ?? 0
@@ -2692,6 +2687,19 @@ export const makeAutomations = (
 			outside: records.outsideAmong(on, [record]).has(record),
 		}
 	}
+	/** A condition on a label, naming it by id. */
+	const byLabelId = (condition: EventCondition): EventCondition => {
+		if (condition.field !== "labels") {
+			return condition
+		}
+		if ("has" in condition) {
+			return { field: condition.field, has: labelIdOf(condition.has) ?? condition.has }
+		}
+		if ("hasNot" in condition) {
+			return { field: condition.field, hasNot: labelIdOf(condition.hasNot) ?? condition.hasNot }
+		}
+		return condition
+	}
 	/** A definition with each label an issue trigger names by name kept as its id, so a rename doesn't break it. */
 	const withLabelIds = (definition: Definition): Definition => {
 		const { trigger } = definition
@@ -2702,24 +2710,14 @@ export const makeAutomations = (
 		) {
 			return definition
 		}
-		const named = (condition: EventCondition): EventCondition => {
-			if (condition.field !== "labels") {
-				return condition
-			}
-			if ("has" in condition) {
-				return { field: condition.field, has: labelIdOf(condition.has) ?? condition.has }
-			}
-			if ("hasNot" in condition) {
-				return { field: condition.field, hasNot: labelIdOf(condition.hasNot) ?? condition.hasNot }
-			}
-			return condition
-		}
 		return {
 			...definition,
 			trigger: {
 				...trigger,
-				...(trigger.conditions === undefined ? {} : { conditions: trigger.conditions.map(named) }),
-				...(trigger.any === undefined ? {} : { any: trigger.any.map(named) }),
+				...(trigger.conditions === undefined
+					? {}
+					: { conditions: trigger.conditions.map(byLabelId) }),
+				...(trigger.any === undefined ? {} : { any: trigger.any.map(byLabelId) }),
 			},
 		}
 	}
@@ -3571,7 +3569,7 @@ export const makeAutomations = (
 					readonly person: string
 					readonly bot: string
 					readonly command: string
-					readonly input: typeof Schema.Json.Type
+					readonly input: Schema.Json
 					/** the run was started by words from outside the team: what it changes is marked so */
 					readonly outside: boolean
 			  }
