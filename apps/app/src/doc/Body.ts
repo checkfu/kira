@@ -1,4 +1,4 @@
-import { Command, Router, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Mount, Router, Subscription, UiSchema } from "effect/ui"
 import { archivedShown, archivingTo, ArchivingField, AS_READ, READ_BACK } from "../Archiving.ts"
 import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
@@ -44,10 +44,12 @@ import { StarButton } from "../Stars.ts"
 import { FollowLink } from "../ui/uicontext/components/app/FollowLink.ts"
 import { PointAt, Presence } from "../PulseLine.ts"
 import { OpenedByKey } from "./OpenedByKey.ts"
+import { KeepDetailsOpen, ReadDetailsOpen } from "./DetailsOpen.ts"
+import { DocHistory } from "./History.ts"
 import { TypedAhead } from "./TypedAhead.ts"
 import { Caret, drawnCarets, pointed, present } from "./Carets.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
-import { NameFirst, record, recordActions, RecordLayout } from "../RecordPage.ts"
+import { NameFirst, record, recordActions, RecordLayout, recordToggle } from "../RecordPage.ts"
 import { AppRoute, docHref, docsHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
@@ -305,6 +307,11 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	ClickedNewInside: {},
 	/** a new doc with this one's title and text, beside it */
 	ClickedDuplicate: {},
+	/** whether this person keeps the details open, read as the page opens */
+	ReadDetails: { open: Schema.Boolean },
+	ToggledDetails: {},
+	OpenedHistory: {},
+	ClosedHistory: {},
 	Settled: { reason: Schema.NullOr(Schema.String) },
 	/** typing in the title stopped: it is saved as it stands, with the reader still in it */
 	TitleDue: {},
@@ -366,6 +373,7 @@ const MORE = {
 	inside: { _tag: "Item" as const, value: "inside", label: "New doc inside" },
 	download: { _tag: "Item" as const, value: "download", label: "Download as markdown" },
 	duplicate: { _tag: "Item" as const, value: "duplicate", label: "Duplicate" },
+	history: { _tag: "Item" as const, value: "history", label: "History" },
 	archive: { _tag: "Item" as const, value: "archive", label: "Archive doc" },
 }
 const moreMessage = (value: string) =>
@@ -375,9 +383,11 @@ const moreMessage = (value: string) =>
 			? DocBodyMessage.ClickedDownload()
 			: value === MORE.duplicate.value
 				? DocBodyMessage.ClickedDuplicate()
-				: value === MORE.archive.value
-					? DocBodyMessage.ClickedArchive()
-					: undefined
+				: value === MORE.history.value
+					? DocBodyMessage.OpenedHistory()
+					: value === MORE.archive.value
+						? DocBodyMessage.ClickedArchive()
+						: undefined
 
 /**
  * What leaving the page may do to a doc still untouched. `alone`: nobody else has been on it since
@@ -458,6 +468,7 @@ const revealLine = (line: string) =>
 	})
 
 const TitleField = Html.ref("DocBody.title", "textarea")
+const SideTop = Html.ref("DocBody.side", "div")
 
 /** Asks, once as the page starts, whether this doc was opened with Enter from the docs list. */
 const AskOpened = Command.make("DocBody.AskOpened", { args: { id: Schema.String } }, ({ id }) =>
@@ -560,6 +571,10 @@ export const DocBody = Html.component({
 		leave: Leave,
 		/** where the others on this doc are in its text: one for each of their tabs */
 		carets: Schema.Array(Caret),
+		/** whether the details show beside the text (under it on a phone) */
+		details: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** whether the doc's history shows, over the page */
+		history: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the page's own archive or restore, while it is on its way */
 		archiving: ArchivingField,
 	}),
@@ -643,6 +658,8 @@ export const DocBody = Html.component({
 			clash: {},
 			letGo: null,
 			commentAsks: 0,
+			details: false,
+			history: false,
 			stored: [],
 			card: null,
 			here: [],
@@ -1126,8 +1143,16 @@ export const DocBody = Html.component({
 			// any. The board turns it into ops on the items that differ, and the page reads them.
 			PickedVersion: ({ text: found }) =>
 				$.model.sync._tag !== "Clean"
-					? $.evolve({ error: "Wait until your text is saved, then bring the version back." })
-					: $.evolve({ sync: (sync) => moved(sync, { _tag: "RestoreSent" }), error: null }).run(
+					? $.evolve({
+							history: false,
+							error: "Wait until your text is saved, then bring the version back.",
+						})
+					: // the history closes: what came back is the text on the page
+						$.evolve({
+							history: false,
+							sync: (sync) => moved(sync, { _tag: "RestoreSent" }),
+							error: null,
+						}).run(
 							SaveDoc.make({ id: $.props.id, was: $.props.body, text: found, back: true }).pipe(
 								Command.match({
 									onSuccess: (doc) => DocBodyMessage.BroughtBack({ body: doc.body, reason: null }),
@@ -1200,6 +1225,21 @@ export const DocBody = Html.component({
 			// its text as the board has it, so only once what was typed is saved: comments, suggestions
 			// and history stay with this one. It sits where this one does: in its home, or at the top
 			// in its project.
+			ReadDetails: ({ open }) => $.evolve({ details: open }),
+			// on a phone they open under the text: they come into view, however long the doc is
+			ToggledDetails: () => {
+				const open = !$.model.details
+				const next = $.evolve({ details: open }).run(
+					KeepDetailsOpen.make({ open }).pipe(Command.asNoop),
+				)
+				return open
+					? next.run(
+							HtmlCommand.scrollIntoView(SideTop, () => Component.noop, { block: "nearest" }),
+						)
+					: next
+			},
+			OpenedHistory: () => $.evolve({ history: true }),
+			ClosedHistory: () => $.evolve({ history: false }),
 			ClickedDuplicate: () =>
 				$.model.sync._tag !== "Clean"
 					? $.evolve({ error: DUPLICATE_UNSAVED })
@@ -1271,11 +1311,12 @@ export const DocBody = Html.component({
 					size: "md",
 					align: "end",
 					entries: props.archived
-						? [MORE.download]
+						? [MORE.download, MORE.history]
 						: [
 								MORE.inside,
 								MORE.download,
 								MORE.duplicate,
+								MORE.history,
 								{ _tag: "Separator" as const },
 								MORE.archive,
 							],
@@ -1311,6 +1352,19 @@ export const DocBody = Html.component({
 			Button(h, { size: "sm", emphasis: "ghost" })
 				.on("click", DocBodyMessage.ClickedComment())
 				.children("Comments"),
+			recordToggle(
+				h,
+				{
+					icon: "panel",
+					on: model.details,
+					label: model.details ? "Hide details" : "Show details",
+					title: model.details
+						? "Hide details"
+						: "Show details: its project, its parent and what links to it",
+					tone: "accent",
+				},
+				DocBodyMessage.ToggledDetails(),
+			),
 		])
 		const prefix = prefixShown(h.queries.me)
 		const people = peopleOf(h.queries.people)
@@ -1412,6 +1466,7 @@ export const DocBody = Html.component({
 				.on("change", ({ value }) => DocBodyMessage.ChangedTitle({ title: value })),
 			h.p
 				.attrs(sx(styles.meta))
+				.onMount(ReadDetailsOpen().pipe(Mount.map((open) => DocBodyMessage.ReadDetails({ open }))))
 				.children(props.project === null ? `By ${props.by}` : `By ${props.by} · ${props.project}`),
 			clashing &&
 				h.div
@@ -1473,6 +1528,11 @@ export const DocBody = Html.component({
 				}),
 			model.title?._tag === "NotSaved" &&
 				InlineNotice(h, { tone: "danger", text: DOC_TITLE_NOT_SAVED }),
+			// what waits for an answer is over the text, not behind the details: gone once answered
+			Suggestions(h, {
+				key: `suggestions:${props.id}`,
+				props: { doc: props.id, archived: props.archived },
+			}),
 			Editor(h, {
 				key: `editor:${props.id}`,
 				props: {
@@ -1658,29 +1718,38 @@ export const DocBody = Html.component({
 			h.p
 				.attrs({ role: "status", ...sx(styles.saved) })
 				.children(savedWords(model.sync) || (model.said._tag === "Saved" ? SAVED : "")),
-		]
-		const side = [
-			Details(h, {
-				key: `details:${props.id}`,
+			DocHistory(h, {
+				key: `history:${props.id}`,
 				props: {
 					id: props.id,
+					open: model.history,
 					body: props.body,
 					text: props.text,
 					archived: props.archived,
-					project: props.project,
-					projectHref: props.projectHref,
-					projectId: props.projectId,
-					top: props.top,
-					under: props.under,
-					home: props.home,
 					held: onItsWay(model.sync),
 				},
-				onEmit: (event) => DocBodyMessage.PickedVersion({ text: event.text }),
+				onEmit: {
+					PickedVersion: ({ text: found }) => DocBodyMessage.PickedVersion({ text: found }),
+					Closed: () => DocBodyMessage.ClosedHistory(),
+				},
 			}),
-			Suggestions(h, {
-				key: `suggestions:${props.id}`,
-				props: { doc: props.id, archived: props.archived },
-			}),
+		]
+		const side = [
+			h.div.ref(SideTop).children(
+				Details(h, {
+					key: `details:${props.id}`,
+					props: {
+						id: props.id,
+						archived: props.archived,
+						project: props.project,
+						projectHref: props.projectHref,
+						projectId: props.projectId,
+						top: props.top,
+						under: props.under,
+						home: props.home,
+					},
+				}),
+			),
 		]
 		return Page(
 			h,
@@ -1718,6 +1787,7 @@ export const DocBody = Html.component({
 					}),
 				main: body,
 				side,
+				asked: model.details ? "open" : "closed",
 				readOnly: props.archived,
 			}),
 		)

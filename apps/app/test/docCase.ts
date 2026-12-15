@@ -94,6 +94,8 @@ export const typing = (
 				clash: {},
 				letGo: null,
 				commentAsks: 0,
+				details: false,
+				history: false,
 				stored: [],
 				card: null,
 				here: [],
