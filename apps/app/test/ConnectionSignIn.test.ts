@@ -73,6 +73,30 @@ describe("a connection's account sign-in", () => {
 		)
 	})
 
+	it("is offered again when the person comes back from the app's page by the browser's cache", async () => {
+		const { layer, went } = server(stands.none)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* TestHost.settle
+			yield* page.click(button("Sign in with an account"))
+			yield* TestHost.settle
+			// gone to the app's page: nothing more is sent from here
+			yield* page.expect(button("Going to the app…")).toExist()
+			yield* TestHost.setVisible(false)
+			yield* TestHost.setVisible(true)
+			yield* TestHost.settle
+			// back by Back, with the page as it was left: another try is possible
+			yield* page.expect(button("Sign in with an account")).toExist()
+			yield* page.click(button("Sign in with an account"))
+			yield* TestHost.settle
+			assert.deepStrictEqual(went, ["c1", "c1"])
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.provideMerge(layer, world().layer)),
+			Effect.runPromise,
+		)
+	})
+
 	it("says in words when a try was refused, never finished, or went through, and offers another try", async () => {
 		for (const [stand, again] of [
 			[stands.refused, true],

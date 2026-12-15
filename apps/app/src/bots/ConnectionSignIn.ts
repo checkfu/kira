@@ -3,9 +3,10 @@ import { Effect, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Query, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlSubscription } from "effect/ui/html"
 import { AppCommand } from "../AppCommand.ts"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
+import { AskedSaid, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
+import type { AskedSaid as AskedSaidType } from "../Asked.ts"
 import { call } from "../CodeRun.ts"
 import { problemOf } from "../kira/Client.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
@@ -118,13 +119,21 @@ export const SIGN_IN_ABOUT =
 const SignInMessage = UiSchema.TaggedEnum({
 	ClickedSignIn: {},
 	Settled: { error: Schema.NullOr(Schema.String) },
+	/** the page was put away: the person is at the app's page */
+	Left: {},
+	/** the page was shown again: the person came back from the app's page, by Back or the browser's cache */
+	ShownAgain: {},
 })
+
+/** The page is gone to, and has not been put away yet; then it is, and shown again it is back. */
+const GOING: AskedSaidType = { _tag: "Said", text: "going" }
+const AWAY: AskedSaidType = { _tag: "Said", text: "away" }
 
 /** A connection's account sign-in: how it stands, and a button to start it. */
 export const ConnectionSignIn = Html.component({
 	name: "ConnectionSignIn",
 	props: Schema.Struct({ id: Schema.String }),
-	model: Schema.Struct({ asked: Asked }),
+	model: Schema.Struct({ asked: AskedSaid }),
 	message: SignInMessage,
 	restore: false,
 	queries: { stand: { query: SignInOf, args: ({ props }) => ({ id: props.id }) } },
@@ -141,8 +150,20 @@ export const ConnectionSignIn = Html.component({
 							),
 						),
 			// the page is gone to when it starts: back here, it says why it did not
-			Settled: ({ error }) => $.evolve({ asked: error === null ? BUSY : ended(error) }),
+			Settled: ({ error }) => $.evolve({ asked: error === null ? GOING : ended(error) }),
+			Left: () => ($.model.asked._tag === "Said" ? $.evolve({ asked: AWAY }) : $.model),
+			// back from it with the page as it was left (the browser's cache): it may be tried again
+			ShownAgain: () =>
+				$.model.asked._tag === "Said" && $.model.asked.text === AWAY.text
+					? $.evolve({ asked: IDLE })
+					: $.model,
 		}),
+	subscriptions: ($) => [
+		$.model.asked._tag === "Said" &&
+			HtmlSubscription.onVisibility((visible: boolean) =>
+				visible ? SignInMessage.ShownAgain() : SignInMessage.Left(),
+			),
+	],
 	view: (h, model) => {
 		const stand = Option.getOrNull(AsyncResult.value(h.queries.stand))
 		// not its person's: nothing is offered
@@ -150,7 +171,7 @@ export const ConnectionSignIn = Html.component({
 			return h.div.attrs({ hidden: "" })
 		}
 		const failed = failureOf(model.asked)
-		const busy = isBusy(model.asked)
+		const busy = isBusy(model.asked) || model.asked._tag === "Said"
 		return h.div.attrs(sx(styles.box)).children(
 			h.p
 				.attrs({ role: "status", ...sx(styles.note) })
