@@ -263,6 +263,8 @@ type Made = {
 	readonly design: string
 	readonly layers: readonly [string, string]
 	readonly whiteboard: string
+	readonly table: string
+	readonly row: string
 	readonly suggestion: string
 	readonly message: string
 	readonly forAda: number
@@ -371,6 +373,18 @@ const ROWS = {
 	DocSetProject: { input: (made) => ({ doc: made.doc, project: "Launch" }), expect: "answered" },
 	DocArchive: { input: (made) => ({ doc: made.doc }), expect: "answered" },
 	DocRestore: { input: (made) => ({ doc: made.doc }), expect: "answered" },
+	TableCreate: { input: () => ({ title: "Ben's table" }), expect: "answered" },
+	TableAddColumn: {
+		input: (made) => ({ table: made.table, name: "Size", kind: "number" }),
+		expect: "answered",
+	},
+	RowAdd: {
+		input: (made) => ({ table: made.table, rows: [{ Name: "Ben's", Size: 2 }] }),
+		expect: "answered",
+	},
+	RowSet: { input: (made) => ({ row: made.row, set: { Name: "Theirs" } }), expect: "answered" },
+	RowArchive: { input: (made) => ({ row: made.row }), expect: "answered" },
+	RowRestore: { input: (made) => ({ row: made.row }), expect: "answered" },
 	DesignCreate: { input: () => ({ title: "Ben's screen" }), expect: "answered" },
 	DesignDraw: {
 		input: (made) => ({
@@ -518,6 +532,8 @@ const world = () => {
 		},
 		forAda,
 	)
+	const table = act("TableCreate", { title: "Deals" }, forAda).table?.id ?? ""
+	const row = act("RowAdd", { table, rows: [{ Name: "First" }] }, forAda).rows?.[0] ?? ""
 	const whiteboard = act("WhiteboardCreate", { title: "Board" }, forAda).doc?.id ?? ""
 	act("MessagePost", { issue: "KIR-1", body: "Ada's note" }, forAda)
 	act(
@@ -533,7 +549,7 @@ const world = () => {
 		forAda,
 	)
 	const line = board.standingBy(MAX, 0, DAY + 1).find((one) => one.for === ADA)
-	return { board, door, act, callFor, doc, design, whiteboard, forAda: line?.seq ?? 0 }
+	return { board, door, act, callFor, doc, design, table, row, whiteboard, forAda: line?.seq ?? 0 }
 }
 
 const isCommand = (name: string): name is Command => name in ROWS
@@ -550,6 +566,8 @@ describe("a shared bot at the door, in a teammate's chat", () => {
 			docBase: board.docs.get(made.doc)?.body ?? "",
 			design: made.design,
 			layers: [one?.id ?? "", two?.id ?? ""],
+			table: made.table,
+			row: made.row,
 			whiteboard: made.whiteboard,
 			suggestion: board.suggestions.forDoc(made.doc)[0]?.id ?? "",
 			message: message ?? "",
