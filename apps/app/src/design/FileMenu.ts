@@ -134,10 +134,11 @@ export const FileMenu = Html.component({
 						align: "end",
 						entries: [
 							{ _tag: "Item" as const, value: "rename", label: "Rename" },
-							{ _tag: "Separator" as const },
-							...exportsOf(h.props).map((each) => ({ _tag: "Item" as const, ...each })),
-							...(exportsOf(h.props).length > 0 ? [{ _tag: "Separator" as const }] : []),
+							// the row after Rename in a design's menu and a whiteboard's alike: the ways to
+							// save differ in number, and Archive was a different row in each
 							{ _tag: "Item" as const, value: "archive", label: "Archive" },
+							...(exportsOf(h.props).length > 0 ? [{ _tag: "Separator" as const }] : []),
+							...exportsOf(h.props).map((each) => ({ _tag: "Item" as const, ...each })),
 						],
 					},
 					onEmit: only({ RequestedPick: ({ value }) => FileMenuMessage.Picked({ value }) }),
