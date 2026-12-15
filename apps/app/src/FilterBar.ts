@@ -11,7 +11,8 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { text } from "./text.stylex.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, corner, font, space, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import { tint } from "./ui/uicontext/components/tints.stylex.ts"
 import { toolbarTrigger } from "./ListToolbar.ts"
 import { assigneeField, delegateField, labelsField, projectField, issueFields } from "./fields.ts"
 import type { BotChoice, Label } from "./Kira.ts"
@@ -198,32 +199,62 @@ export interface FilterMessages<M> {
 }
 
 const styles = stylex.create({
-	bar: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" },
+	// the trigger and its menu: one button in the toolbar
+	bar: { display: "flex", alignItems: "center", gap: 6 },
+	// What is chosen, in a row of its own under the toolbar, from the start edge, wrapping only when
+	// the chips outrun the line. A chip is the kit's chip (a quiet wash of the ink, no outline, a tag's
+	// corner) in parts: what it filters, then what it keeps, then its remove, the parts set apart by
+	// hairlines: one height and one type size on every list.
+	row: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		gap: space.sm,
+		paddingInline: 10,
+		paddingBlockEnd: space.sm,
+		flexShrink: 0,
+	},
 	chip: {
 		display: "inline-flex",
+		alignItems: "stretch",
+		height: 24,
+		maxWidth: "100%",
+		boxSizing: "border-box",
+		overflow: "hidden",
+		borderRadius: corner.tag,
+		backgroundColor: tint.fgWash,
+		fontSize: font.sm,
+		whiteSpace: "nowrap",
+	},
+	part: {
+		display: "inline-flex",
 		alignItems: "center",
-		gap: 4,
-		height: 26,
-		paddingInlineStart: 10,
-		paddingInlineEnd: 4,
-		borderRadius: 999,
-		borderWidth: 1,
-		borderStyle: "solid",
-		borderColor: color.line,
-		fontSize: text.base,
+		minWidth: 0,
+		paddingInline: space.md,
 	},
 	field: { color: color.muted },
+	value: {
+		borderInlineStartWidth: 1,
+		borderInlineStartStyle: "solid",
+		borderInlineStartColor: tint.fgSoft,
+		color: color.fg,
+		fontWeight: weight.medium,
+	},
+	words: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
 	remove: {
 		display: "grid",
 		placeItems: "center",
-		width: 18,
-		height: 18,
+		width: 24,
 		padding: 0,
 		borderWidth: 0,
-		borderRadius: 999,
-		backgroundColor: { default: "transparent", ":hover": color.hover },
-		color: color.muted,
+		borderInlineStartWidth: 1,
+		borderInlineStartStyle: "solid",
+		borderInlineStartColor: tint.fgSoft,
+		borderRadius: 0,
+		backgroundColor: { default: "transparent", ":hover": tint.fgSoft },
+		color: { default: color.muted, ":hover": color.fg },
 		cursor: "pointer",
+		flexShrink: 0,
 	},
 	add: {
 		display: "inline-flex",
@@ -300,52 +331,111 @@ const archivedField: Property = {
 	})),
 }
 
+/** What a list's filter reads its fields and their values from. */
+export interface FilterData {
+	readonly chosen: Chosen
+	readonly people: ReadonlyArray<Person>
+	readonly projects: ReadonlyArray<Project>
+	readonly bots: ReadonlyArray<BotChoice>
+	/** the workspace's labels, archived ones too: a list can still be narrowed to one */
+	readonly labels: ReadonlyArray<Label>
+	/** issues with sub-issues, for the parent filter: "KIR-3 Draft the notes" */
+	readonly parents: ReadonlyArray<{ readonly value: string; readonly label: string }>
+	/** fields the list already decides, such as status on Triage */
+	readonly fixed?: ReadonlyArray<FilterField>
+}
+
+/** The filter's fields as properties, each with the values it can keep. */
+const fieldsOf = (options: FilterData): ReadonlyArray<Property> => [
+	...issueFields,
+	assigneeField(options.people),
+	// the issue's own field says Delegate; asked of a list, it reads as what it means
+	{ ...delegateField(options.bots, "all"), label: LABELS.delegate },
+	projectField(options.projects),
+	// every label, archived too, in the filter: none is made from here
+	(({ create: _, ...field }) => field)(
+		labelsField(options.labels.map((label) => ({ ...label, archived: false }))),
+	),
+	archivedField,
+	outsideField,
+	{
+		key: "parent",
+		label: LABELS.parent,
+		kind: "select",
+		empty: "No parent",
+		options: options.parents,
+	},
+]
+
+/** What a chosen value reads as: its option's label, or the field's words for "none". */
+const valueLabel = (fields: ReadonlyArray<Property>, key: FilterField, value: string) => {
+	const field = fields.find((f) => f.key === key)
+	return value === NONE
+		? (field?.empty ?? "None")
+		: (field?.options?.find((o) => o.value === value)?.label ?? value)
+}
+
+/**
+ * What is chosen, as chips in a row of their own under the toolbar: each says what it keeps and
+ * takes itself off. Nothing is drawn while nothing narrows the list.
+ */
+export const FilterChips = <M>(
+	h: Html.H<M>,
+	options: FilterData & { readonly removed: (field: FilterField) => M },
+) => {
+	const { chosen } = options
+	const fixed = new Set(options.fixed ?? [])
+	const fields = fieldsOf(options)
+	const shown = FilterField.literals.filter((key) => chosen[key].length > 0 && !fixed.has(key))
+	return (
+		shown.length > 0 &&
+		h.div.attrs({ role: "group", "aria-label": "Filters", ...sx(styles.row) }).children(
+			...shown.map((key) =>
+				h.span
+					.key(key)
+					.attrs(sx(styles.chip))
+					.children(
+						CHIP_SAYS[key] !== "" &&
+							h.span.attrs(sx(styles.part, styles.field)).children(CHIP_SAYS[key]),
+						h.span
+							.attrs(sx(styles.part, CHIP_SAYS[key] !== "" && styles.value))
+							.children(
+								h.span
+									.attrs(sx(styles.words))
+									.children(
+										key === "archived"
+											? ARCHIVED[archivedChoice(chosen.archived)].label
+											: chosen[key].map((value) => valueLabel(fields, key, value)).join(", "),
+									),
+							),
+						h.button
+							.attrs({
+								type: "button",
+								"aria-label": `Remove the ${LABELS[key].toLowerCase()} filter`,
+								title: `Remove the ${LABELS[key].toLowerCase()} filter`,
+								...sx(styles.remove),
+							})
+							.on("click", options.removed(key))
+							.children(FrameIcon(h, "close", 12)),
+					),
+			),
+		)
+	)
+}
+
 export const FilterBar = <M>(
 	h: Html.H<M>,
-	options: {
-		readonly chosen: Chosen
-		readonly people: ReadonlyArray<Person>
-		readonly projects: ReadonlyArray<Project>
-		readonly bots: ReadonlyArray<BotChoice>
-		/** the workspace's labels, archived ones too: a list can still be narrowed to one */
-		readonly labels: ReadonlyArray<Label>
-		/** issues with sub-issues, for the parent filter: "KIR-3 Draft the notes" */
-		readonly parents: ReadonlyArray<{ readonly value: string; readonly label: string }>
+	options: FilterData & {
 		readonly menu: FilterMenu
 		readonly messages: FilterMessages<M>
-		/** fields the list already decides, such as status on Triage */
-		readonly fixed?: ReadonlyArray<FilterField>
 		/** its button is its icon alone, named Filter: a narrow frame's toolbar */
 		readonly iconOnly?: boolean
 	},
 ) => {
 	const { chosen, menu, messages } = options
 	const fixed = new Set(options.fixed ?? [])
-	const fields: ReadonlyArray<Property> = [
-		...issueFields,
-		assigneeField(options.people),
-		// the issue's own field says Delegate; asked of a list, it reads as what it means
-		{ ...delegateField(options.bots, "all"), label: LABELS.delegate },
-		projectField(options.projects),
-		// every label, archived too, in the filter: none is made from here
-		(({ create: _, ...field }) => field)(
-			labelsField(options.labels.map((label) => ({ ...label, archived: false }))),
-		),
-		archivedField,
-		outsideField,
-		{
-			key: "parent",
-			label: LABELS.parent,
-			kind: "select",
-			empty: "No parent",
-			options: options.parents,
-		},
-	]
+	const fields = fieldsOf(options)
 	const fieldOf = (key: FilterField) => fields.find((f) => f.key === key)
-	const labelOf = (key: FilterField, value: string) =>
-		value === NONE
-			? (fieldOf(key)?.empty ?? "None")
-			: (fieldOf(key)?.options?.find((o) => o.value === value)?.label ?? value)
 	const picking = menu === null || menu.step === "fields" ? undefined : fieldOf(menu.step)
 	const items =
 		menu === null
@@ -414,28 +504,7 @@ export const FilterBar = <M>(
 							menu === null ? trigger.quiet && menuTriggerStyle.quiet : menuTriggerStyle.open,
 						)),
 			})
-			return h.div.attrs({ role: "group", "aria-label": "Filter", ...sx(styles.bar) }).children(
-				...FilterField.literals
-					.filter((key) => chosen[key].length > 0 && !fixed.has(key))
-					.map((key) =>
-						h.span
-							.key(key)
-							.attrs(sx(styles.chip))
-							.children(
-								CHIP_SAYS[key] !== "" && h.span.attrs(sx(styles.field)).children(CHIP_SAYS[key]),
-								key === "archived"
-									? ARCHIVED[archivedChoice(chosen.archived)].label
-									: chosen[key].map((value) => labelOf(key, value)).join(", "),
-								h.button
-									.attrs({
-										type: "button",
-										"aria-label": `Remove the ${LABELS[key].toLowerCase()} filter`,
-										...sx(styles.remove),
-									})
-									.on("click", messages.removed(key))
-									.children("×"),
-							),
-					),
+			return h.div.attrs(sx(styles.bar)).children(
 				(menu === null
 					? add.on("click", messages.opened)
 					: parts.trigger({ element: add })
