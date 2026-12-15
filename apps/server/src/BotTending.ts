@@ -14,6 +14,7 @@ import { skillFile } from "./SkillFile.ts"
 import { recovering } from "./Recover.ts"
 import { Board, Pulse } from "./Services.ts"
 import { credentialCovers } from "./ToolCredentials.ts"
+import type { Listed } from "./McpTools.ts"
 
 /** How many bots, and chats, one look at the board may ask the host about. */
 export const BOTS_A_TEND = 5
@@ -98,8 +99,8 @@ export const makeBotTending = (
 		tending(board, checkfu, later, tell, lists),
 	)
 
-/** The tools a server lists when it is asked with no key: none (undefined) where it wants one or is down. */
-export type ListsTools = (server: string) => Effect.Effect<ReadonlyArray<string> | undefined>
+/** The tools a server lists, with its words for each, when it is asked with no key: none (undefined) where it wants one or is down. */
+export type ListsTools = (server: string) => Effect.Effect<ReadonlyArray<Listed> | undefined>
 
 const tending = (
 	board: TheBoard,
@@ -319,6 +320,8 @@ const tending = (
 	 * at a look takes nothing away, and is not asked at every look.
 	 */
 	const keyless = new Map<string, string>()
+	/** A server that would not list its tools when connected, kept a minute so it is not asked at every look. */
+	const notListed = new Map<string, { readonly server: string; readonly at: number }>()
 	/** A no (wants a key, is down, or lists none of what was confirmed), kept a minute so it is not asked at every look. */
 	const notKeyless = new Map<
 		string,
@@ -340,11 +343,14 @@ const tending = (
 			}
 			const agent = work.agent
 			const door = work.door
-			const working = board.connections.list(id).filter((each) => each.state === "working")
+			const all = board.connections.list(id)
+			const working = all.filter((each) => each.state === "working")
+			// being checked with nothing found yet: a server that needs no key can list its tools itself
+			const checking = all.filter((each) => each.state === "checking" && each.foundDigest === null)
 			const now = yield* Clock.currentTimeMillis
 			const known = held.get(id)
 			const credentials =
-				working.length === 0
+				working.length === 0 && checking.length === 0
 					? []
 					: known !== undefined && known.asOf === work.asOf && now - known.at < KEYS_KEPT
 						? known.auths
@@ -384,7 +390,10 @@ const tending = (
 					continue
 				}
 				const names = yield* lists(connection.server)
-				if (names !== undefined && confirmed.some((name) => names.includes(name))) {
+				if (
+					names !== undefined &&
+					confirmed.some((name) => names.some((tool) => tool.name === name))
+				) {
 					keyless.set(connection.id, connection.server)
 					notKeyless.delete(connection.id)
 					keyedIds.add(connection.id)
@@ -394,6 +403,33 @@ const tending = (
 						confirmed: confirmed.join(","),
 						at: now,
 					})
+				}
+			}
+			// what a keyless server lists is held for its person to confirm, none on; one with a key is the
+			// agent service's to check, which lists nothing, so a name is typed
+			if (lists !== undefined) {
+				for (const connection of checking) {
+					if (
+						credentials.some((credential) => credentialCovers(credential.auth, connection.server))
+					) {
+						continue
+					}
+					const no = notListed.get(connection.id)
+					if (no !== undefined && no.server === connection.server && now - no.at < KEYS_KEPT) {
+						continue
+					}
+					const listed = yield* lists(connection.server)
+					if (listed === undefined || listed.length === 0) {
+						notListed.set(connection.id, { server: connection.server, at: now })
+						continue
+					}
+					notListed.delete(connection.id)
+					board.connections.listed(
+						connection.id,
+						listed.map(({ name, description, readOnly }) => ({ name, description, readOnly })),
+						now,
+					)
+					yield* after
 				}
 			}
 			const wanted = agentConnections(working, keyedIds)
@@ -494,13 +530,15 @@ const tending = (
 			...board.hosted
 				.agentsGone(BOTS_A_TEND)
 				.map((agent) => [`agent:${agent}`, archiveAgent(agent)] as const),
-			// bots with connections, or that had some pushed: the rest have nothing to keep in step
+			// bots with connections (one being checked may be listed by its server), or that had some pushed: the rest have nothing to keep in step
 			...board.hosted
 				.onTheHost()
 				.filter(
 					(work) =>
 						pushed.has(work.bot.id) ||
-						board.connections.list(work.bot.id).some((each) => each.state === "working"),
+						board.connections
+							.list(work.bot.id)
+							.some((each) => each.state === "working" || each.state === "checking"),
 				)
 				.map((work) => [`apps:${work.bot.id}`, tendConnections(work)] as const),
 		]

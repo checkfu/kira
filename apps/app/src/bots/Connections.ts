@@ -49,6 +49,8 @@ const ConnectionsMessage = UiSchema.TaggedEnum({
 	ToggledOwn: { on: Schema.Boolean },
 	ClickedConnect: { owner: Schema.String, me: Schema.NullOr(Schema.String) },
 	ToggledTool: { connection: Schema.String, tool: Schema.String, on: Schema.Boolean },
+	/** what is typed to narrow a long list of found tools */
+	TypedFilter: { connection: Schema.String, value: Schema.String },
 	ClickedConfirm: { connection: Schema.String, was: Schema.String },
 	TypedToolName: { connection: Schema.String, value: Schema.String },
 	ClickedNameTool: { connection: Schema.String },
@@ -96,6 +98,8 @@ const styles = stylex.create({
 	head: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 },
 	server: { fontSize: font.base, fontWeight: 600, color: color.fg, overflowWrap: "anywhere" },
 	state: { fontSize: font.base, color: color.muted, flexShrink: 0 },
+	// a long list scrolls, and a person narrows it
+	scrolled: { maxBlockSize: 360, overflowY: "auto" },
 	tools: {
 		display: "flex",
 		flexDirection: "column",
@@ -172,6 +176,8 @@ export const Connections = Html.component({
 		own: Schema.Boolean,
 		/** the found tools a person left out, by connection */
 		leftOut: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+		/** what narrows a long list of found tools, by connection */
+		filter: Schema.Record(Schema.String, Schema.String),
 		/** the name of a tool a person is typing, by connection */
 		named: Schema.Record(Schema.String, Schema.String),
 		/** what was last asked about a connection: on its way, or why it did not happen */
@@ -192,6 +198,7 @@ export const Connections = Html.component({
 		bringsOutside: true,
 		own: false,
 		leftOut: {},
+		filter: {},
 		named: {},
 		asked: IDLE,
 	}),
@@ -239,6 +246,8 @@ export const Connections = Html.component({
 					}).pipe(settled),
 				)
 			},
+			TypedFilter: ({ connection, value }) =>
+				$.evolve({ filter: { ...$.model.filter, [connection]: value } }),
 			TypedToolName: ({ connection, value }) =>
 				$.evolve({ named: { ...$.model.named, [connection]: value } }),
 			ClickedNameTool: ({ connection }) => {
@@ -415,32 +424,51 @@ export const Connections = Html.component({
 								h.p
 									.attrs(sx(styles.warn))
 									.children(
-										"The check found these tools. Read each one, and confirm the ones to list.",
+										"This server lists these tools. The ones switched on are used: read each, and switch off any you do not want.",
 									),
 								h.p.attrs(sx(styles.warn)).children(writeWords(connection.found)),
-								h.ul.attrs({ "aria-label": "Found tools", ...sx(styles.tools) }).children(
-									connection.found.map((tool) =>
-										h.li
-											.key(tool.name)
-											.attrs(sx(styles.tool))
-											.children(
-												toolWords(h, tool),
-												Switch(h, {
-													label: `List ${tool.name}`,
-													checked: !out.has(tool.name),
-													onToggle: (on) =>
-														ConnectionsMessage.ToggledTool({
-															connection: connection.id,
-															tool: tool.name,
-															on,
+								connection.found.length > 8 &&
+									Input(h, { size: "sm" })
+										.attrs({ "aria-label": "Filter tools", placeholder: "Filter tools" })
+										.value(model.filter[connection.id] ?? "")
+										.on("input", ({ value }) =>
+											ConnectionsMessage.TypedFilter({ connection: connection.id, value }),
+										),
+								h.ul
+									.attrs({ "aria-label": "Found tools", ...sx(styles.tools, styles.scrolled) })
+									.children(
+										connection.found
+											.filter((tool) => {
+												const narrow = (model.filter[connection.id] ?? "").trim().toLowerCase()
+												return (
+													narrow === "" ||
+													`${tool.name} ${tool.description}`.toLowerCase().includes(narrow)
+												)
+											})
+											.map((tool) =>
+												h.li
+													.key(tool.name)
+													.attrs(sx(styles.tool))
+													.children(
+														toolWords(h, tool),
+														Switch(h, {
+															label: `List ${tool.name}`,
+															checked: !out.has(tool.name),
+															onToggle: (on) =>
+																ConnectionsMessage.ToggledTool({
+																	connection: connection.id,
+																	tool: tool.name,
+																	on,
+																}),
 														}),
-												}),
+													),
 											),
 									),
-								),
 								h.div.attrs(sx(styles.actions)).children(
 									Button(h, { size: "sm" })
-										.attrs({ disabled: busy ? "" : undefined })
+										.attrs({
+											disabled: busy || connection.found.length === out.size ? "" : undefined,
+										})
 										.on(
 											"click",
 											ConnectionsMessage.ClickedConfirm({
@@ -448,12 +476,20 @@ export const Connections = Html.component({
 												was: connection.foundDigest,
 											}),
 										)
-										.children("Confirm tools"),
+										.children(
+											connection.found.length - out.size === 1
+												? "Use this tool"
+												: `Use these ${connection.found.length - out.size} tools`,
+										),
 								),
 							),
 					// the agent service checks a tool by its name and can't list a server's tools: a person
 					// types the name, and it is listed only when the service finds no problem calling it
-					theirs || connection.state === "disconnected" || connection.state === "broken"
+					theirs ||
+						connection.state === "disconnected" ||
+						connection.state === "broken" ||
+						// one that listed its tools needs no name typed
+						connection.foundDigest !== null
 						? h.div.attrs({ hidden: "" })
 						: h.div.attrs(sx(styles.stack)).children(
 								h.p
