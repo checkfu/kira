@@ -9,6 +9,7 @@ import { AsyncResult } from "effect/reactivity"
 import { archiveSaid, saidOf } from "../ActivityFeed.ts"
 import type { Described } from "../ActivityFeed.ts"
 import { ago, DAY, HOUR } from "../Dates.ts"
+import type { Actor } from "../Issue.ts"
 import { listFields } from "../fields.ts"
 import {
 	actorsOf,
@@ -158,6 +159,25 @@ export const otherSaid = (line: SessionLine): string => {
 	}
 }
 
+/** What a change did, in words, on any record. */
+export const changeSaid = (
+	line: SessionLine,
+	issue: Described,
+	project: Described,
+	actors: ReadonlyArray<Actor>,
+): string =>
+	line.type === "issue"
+		? saidOf(line, issue, actors)
+		: line.type === "project"
+			? saidOf(line, project, actors)
+			: otherSaid(line)
+
+/** The place a change is on, by name: "KIR-12 Login fails", "Launch". */
+export const homeName = (home: NonNullable<SessionLine["home"]>, prefix: string): string =>
+	home.type === "issue" && home.number !== null
+		? `${prefix}-${home.number} ${home.title}`
+		: home.title
+
 /**
  * A group's heading: its record's name, a link to the record's own page when it has one. With
  * no record, it is erased since only when it really is; otherwise this page can't show where.
@@ -173,10 +193,7 @@ const homeHeading = <M>(
 			.attrs(sx(part.home))
 			.children(group.lines.some((line) => line.gone) ? "Erased since" : "Can't be shown here")
 	}
-	const name =
-		home.type === "issue" && home.number !== null
-			? `${prefix}-${home.number} ${home.title}`
-			: home.title
+	const name = homeName(home, prefix)
 	const href = placeHref(prefix, home)
 	return href === undefined
 		? h.span.attrs(sx(part.home)).children(name)
@@ -510,12 +527,7 @@ export const Changes = Html.component({
 		}
 		const projectRecord: Described = { what: "project", fields: projectFields(people) }
 		const lineView = (line: SessionLine) => {
-			const said =
-				line.type === "issue"
-					? saidOf(line, issueRecord, actors)
-					: line.type === "project"
-						? saidOf(line, projectRecord, actors)
-						: otherSaid(line)
+			const said = changeSaid(line, issueRecord, projectRecord, actors)
 			// put back since, by anyone: it stays in the session, struck through
 			const undone = line.undoes === null && !line.standing
 			const ending = endingOf(model.undo, line.seq)

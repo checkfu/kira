@@ -118,6 +118,7 @@ const PARAMS: Partial<Record<Tag, Record<string, string>>> = {
 	BotSession: { bot: BOT, day: "2026-12-14" },
 	BotsChanges: { by: BOT, from: "0" },
 	HostedBot: { id: BOT },
+	HostedBotActivity: { id: BOT },
 	BotChat: { id: CHAT },
 	SettingsSection: { section: "members" },
 }

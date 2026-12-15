@@ -58,6 +58,7 @@ import { color, density, font } from "../ui/uicontext/components/tokens.stylex.t
 import { botDoing } from "./Doing.ts"
 import { BotFace } from "./Face.ts"
 import { Look } from "./Look.ts"
+import { BotTabs } from "./Tabs.ts"
 import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
 import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { Tasks } from "./Tasks.ts"
@@ -586,6 +587,8 @@ const BotHomeShown = Html.component({
 		return Page(
 			h,
 			{ trail: [{ label: "Your bots", href: botsYoursHref() }, { label: bot.name }] },
+			// what it did is its person's to read: a teammate's page has no second tab
+			!teammate && BotTabs(h, bot.id, "overview"),
 			PageColumn(
 				h,
 				{ style: part.body },

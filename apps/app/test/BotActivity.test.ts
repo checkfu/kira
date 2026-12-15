@@ -1,0 +1,132 @@
+import { person } from "@kira/board/Values"
+import type { Actor } from "@kira/board/Values"
+import { Effect, Schema } from "effect"
+import { Html } from "effect/ui/html"
+import { ToastProvider } from "effect/ui/kit"
+import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
+import { Locator } from "effect/ui/testing"
+import { assert, describe, it } from "vitest"
+import { BotActivity, spanOf } from "../src/bots/Activity.ts"
+import { NowProvider } from "../src/Now.ts"
+import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
+import { KIRA_WORDS } from "../src/words.ts"
+import { BEA, StageMessage, world } from "./world.ts"
+
+// A bot's Activity: everything it did on one line of time, narrowed by kind and by day, with Undo on
+// each change that still stands (KIR-479).
+
+const MAX = `agent_${"d".repeat(32)}`
+const TASK = `task_${"1".repeat(32)}`
+/** Two of the reader's days, at noon. */
+const MONDAY = new Date(2026, 11, 14, 12).getTime()
+const TUESDAY = new Date(2026, 11, 15, 12).getTime()
+const max = (at: number): Actor => ({ by: MAX, kind: "agent", for: BEA, door: "mcp", at })
+
+const ThePage = Html.component({
+	name: "ThePage",
+	model: Schema.Struct({}),
+	message: StageMessage,
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) =>
+		LocaleProvider(h, {
+			props: { locale: "en", labels: KIRA_WORDS },
+			view: () =>
+				NowProvider(h, {
+					key: "now",
+					view: () =>
+						ToastProvider(h, {
+							props: {},
+							view: () => BotActivity(h, { key: "page", props: { id: MAX } }),
+						}),
+				}),
+		}),
+})
+
+/** Max, who on Monday ran a task and changed an issue, and on Tuesday was refused and asked. */
+const busy = () =>
+	world((made) => {
+		made.hosted.make({ id: MAX, name: "Max", emoji: "🦊", instructions: "" }, person(BEA, 3), null)
+		made.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
+		made.issues.file(
+			{ id: "inv", title: "Sort the invoices", status: "todo" },
+			person(BEA, 5),
+			"inv",
+		)
+		made.tasks.add(
+			{
+				id: TASK,
+				bot: MAX,
+				prompt: "Summarise my day",
+				cron: "*/5 * * * *",
+				timezone: "UTC",
+				runsIn: "chat",
+			},
+			person(BEA, MONDAY),
+		)
+		made.tasks.due(MONDAY + 300_000)
+		made.tasks.edit(TASK, { paused: true }, person(BEA, MONDAY + 300_001))
+		made.issues.edit("inv", "priority", "none", "high", max(MONDAY + 400_000), "m1")
+		made.refusals.note("IssueArchive", "NotFound", max(TUESDAY))
+		made.approvals.ask(
+			{
+				id: "approval_1",
+				bot: MAX,
+				for: BEA,
+				day: "2026-12-15",
+				why: "More than 20 in a day.",
+				held: { command: "IssueFile", input: "{}", key: "k1" },
+				shown: "IssueFile",
+			},
+			TUESDAY + 60_000,
+		)
+	})
+
+const pill = (name: string) => HtmlLocator.role("radio", { name })
+const RAN = "Summarise my day"
+const CHANGED = "Sort the invoices"
+const REFUSED = "Refused:"
+const ASKED = "Asked for a yes:"
+
+describe("a bot's activity", () => {
+	it("shows every kind by day, and one kind at a time", async () => {
+		const { layer } = busy()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePage, {})
+			for (const each of [RAN, CHANGED, REFUSED, ASKED]) {
+				yield* page.expect(Locator.text(each)).toExist()
+			}
+			yield* page.expect(Locator.text("Set the priority to High")).toExist()
+			yield* page.click(pill("Refused"))
+			yield* page.expect(Locator.text(REFUSED)).toExist()
+			for (const each of [RAN, CHANGED, ASKED]) {
+				yield* page.expect(Locator.text(each)).toHaveCount(0)
+			}
+			yield* page.click(pill("Runs"))
+			yield* page.expect(Locator.text(RAN)).toExist()
+			yield* page.expect(Locator.text(REFUSED)).toHaveCount(0)
+			yield* page.click(pill("Asked"))
+			yield* page.expect(Locator.text(ASKED)).toExist()
+			yield* page.expect(Locator.text(RAN)).toHaveCount(0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("puts a change back, and offers Undo for it no more", async () => {
+		const { board, layer } = busy()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(ThePage, {})
+			const undo = HtmlLocator.role("button", { name: /^Undo:/u })
+			yield* page.click(undo)
+			yield* page.expect(undo).toHaveCount(0)
+			yield* page.expect(Locator.text(CHANGED)).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(board.issues.get("inv")?.priority, "none")
+	})
+
+	it("asks for the reader's own day, from its midnight to the next", () => {
+		const { from, until } = spanOf("2026-12-14")
+		assert.strictEqual(new Date(from).getHours(), 0)
+		assert.isTrue(from <= MONDAY && MONDAY < until && until <= TUESDAY)
+	})
+})

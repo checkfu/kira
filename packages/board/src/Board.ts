@@ -24,6 +24,7 @@ import { makeBotDelegations } from "./BotDelegations.ts"
 import { makeChatMade } from "./ChatMade.ts"
 import { botGroupType, makeBotGroups } from "./BotGroups.ts"
 import { makeBotTasks, shortOf } from "./BotTasks.ts"
+import { makeBotTimeline } from "./BotTimeline.ts"
 import { makeConversationRuns } from "./ConversationRuns.ts"
 import { makeBotWatches } from "./BotWatches.ts"
 import { makeHostHook } from "./HostHook.ts"
@@ -572,6 +573,7 @@ export const makeBoard = (
 	const attachments = makeAttachments(sql, records)
 	const sessions = makeSessions(sql, records)
 	const undoGroups = makeUndoGroups(sql, records)
+	const timeline = makeBotTimeline(sql, records, (bot) => bots.get(bot)?.owner)
 	/**
 	 * Whether the reader may read a thread's home and what is said there, a message's, or a
 	 * file's where it is attached: the one rule in Channels.ts, asked of one place. Only a direct
@@ -1227,6 +1229,7 @@ export const makeBoard = (
 		botNotes,
 		handoffs,
 		botGroups,
+		timeline,
 		conversationRuns,
 
 		/**

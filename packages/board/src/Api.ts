@@ -46,6 +46,7 @@ import {
 import { LinkShown, NewLink } from "./Links.ts"
 import { SessionShown, SessionWork } from "./MachineWords.ts"
 import { Import, PeopleMatches } from "./Imports.ts"
+import { Timeline, TimelineAsked } from "./BotTimeline.ts"
 import { Day, Session, SessionLine, UndoGroup, UndoRun } from "./Sessions.ts"
 import { Attachment, AttachmentHome, NewAttachment } from "./Attachments.ts"
 import { Contact, SeenContact } from "./Contacts.ts"
@@ -1292,6 +1293,13 @@ export class Sessions extends Rpc.make("Sessions", {
 export class SessionChanges extends Rpc.make("SessionChanges", {
 	payload: { bot: BotId, day: Day },
 	success: Schema.Array(SessionLine),
+	error: Refused,
+}) {}
+
+/** Everything one of the caller's bots did, newest first: its runs, changes, refusals and asks. */
+export class BotTimeline extends Rpc.make("BotTimeline", {
+	payload: { asked: TimelineAsked },
+	success: Timeline,
 	error: Refused,
 }) {}
 
@@ -2585,6 +2593,7 @@ export const PeopleCalls = RpcGroup.make(
 	Refusals,
 	Sessions,
 	SessionChanges,
+	BotTimeline,
 	SessionUndo,
 	SessionUndoPlan,
 	SessionReview,

@@ -72,6 +72,7 @@ import { UndoDocToast } from "./doc/Moving.ts"
 import { TriageCount } from "./TriageCount.ts"
 import { InboxDot } from "./InboxCount.ts"
 import { SessionsMark } from "./SessionsMark.ts"
+import { BotActivity } from "./bots/Activity.ts"
 import { BotHome } from "./bots/Bot.ts"
 import { BotChatPage } from "./bots/ChatPage.ts"
 import { BotGroupPage, BotGroups } from "./bots/Groups.ts"
@@ -212,7 +213,7 @@ const sessionOpen = (route: typeof AppRoute.Type): string | null =>
 
 /** The bot whose page is open, or the conversation with one. */
 const botOpen = (route: typeof AppRoute.Type) => ({
-	bot: route._tag === "HostedBot" ? route.params.id : null,
+	bot: route._tag === "HostedBot" || route._tag === "HostedBotActivity" ? route.params.id : null,
 	chat: route._tag === "BotChat" ? route.params.id : null,
 })
 
@@ -294,6 +295,7 @@ const SECTION_OF: Record<(typeof AppRoute.Type)["_tag"], Section> = {
 	BotsRun: "bots",
 	BotsYours: "bots",
 	HostedBot: "bots",
+	HostedBotActivity: "bots",
 	BotChat: "bots",
 	BotsGroups: "bots",
 	BotGroup: "bots",
@@ -558,6 +560,11 @@ export const app = createApp({
 					key: `bot-group:${route.params.id}`,
 					props: { id: route.params.id },
 				})
+			case "HostedBotActivity":
+				return BotActivity(h, {
+					key: `bot-activity:${route.params.id}`,
+					props: { id: route.params.id },
+				})
 			case "BotChat":
 				return BotChatPage(h, {
 					key: `bot-chat:${route.params.id}`,
@@ -699,8 +706,7 @@ export const app = createApp({
 						BotsSidebar(h, {
 							key: "bots-sidebar",
 							props: {
-								bot: route._tag === "HostedBot" ? route.params.id : null,
-								chat: route._tag === "BotChat" ? route.params.id : null,
+								...botOpen(route),
 								page:
 									route._tag === "BotsYours"
 										? "new"

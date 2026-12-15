@@ -175,6 +175,20 @@ const askedWords = (what: string | null) =>
 const TOLD_ANSWERED = 1
 const TOLD_STOPPED = 2
 
+/** How a chat Kira woke a bot in went, read off its row here and nowhere else. */
+export const wokenState = (chat: {
+	readonly failure: string | null
+	readonly wokenAt: number | null
+	readonly told: number
+}): TaskRunState =>
+	chat.failure !== null
+		? "failed"
+		: chat.wokenAt !== null
+			? "waiting"
+			: chat.told === TOLD_STOPPED
+				? "stopped"
+				: "answered"
+
 /** One time a task ran: the chat it started, and how that went. */
 export const TaskRun = Schema.Struct({
 	/** the chat to read it in: its own, or the conversation it ran in; empty when there is none */
@@ -715,14 +729,7 @@ export const makeBotTasks = (
 				chat,
 				at,
 				...(wokenAt === null && failure === null ? { took: Math.max(0, updatedAt - at) } : {}),
-				state:
-					failure !== null
-						? "failed"
-						: wokenAt !== null
-							? "waiting"
-							: told === TOLD_STOPPED
-								? "stopped"
-								: "answered",
+				state: wokenState({ failure, wokenAt, told }),
 			}))
 			return [...inConversation, ...inChats]
 				.toSorted((a, b) => b.at - a.at)
