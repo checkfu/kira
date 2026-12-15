@@ -2723,4 +2723,11 @@ ALTER TABLE hosted_bots ADD COLUMN skills TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE code_sessions ADD COLUMN sent_with TEXT;
 ALTER TABLE code_waiting ADD COLUMN sent_with TEXT;
 `,
+	// the proof of a sign-in and where the app sends people back (ConnectionSignIns.ts), kept until its
+	// callback takes it: the workspace's object may sleep, and forget all it holds in memory, while a
+	// person is at the app's own page. Null once taken, and for an attempt that began before this
+	`
+ALTER TABLE connection_signins ADD COLUMN verifier TEXT;
+ALTER TABLE connection_signins ADD COLUMN redirect TEXT;
+`,
 ]

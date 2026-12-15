@@ -219,6 +219,8 @@ const columnsOf = (sql: Sql, table: string) =>
  */
 export const LEFT_OUT_COLUMNS: Partial<Record<(typeof TABLES)[number], ReadonlyArray<string>>> = {
 	code_sessions: ["standing_detail", "setup", "setup_answer", "carry", "agent_lost"],
+	// the proof of a sign-in that is not finished: nothing to take back out of a backup
+	connection_signins: ["verifier", "redirect"],
 }
 
 /** The channels ?1 may not read: direct conversations they are not in (the rule). */
