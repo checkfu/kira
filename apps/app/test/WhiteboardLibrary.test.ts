@@ -72,6 +72,7 @@ describe("the whiteboard library", () => {
 			yield* page.click(button("Board menu"))
 			yield* page.click(HtmlLocator.role("menuitem", { name: "Library" }))
 			yield* TestHost.settle
+			const undo = Locator.inside(Locator.attr("aria-label", "Library"), button("Undo"))
 			const put = button("Put Login on the board")
 			yield* page.expect(put).toExist()
 			yield* page.click(put)
@@ -85,11 +86,22 @@ describe("the whiteboard library", () => {
 				["rect", "Login", null],
 			)
 			assert.notStrictEqual(made?.id, "z")
+			const names = () => board.whiteboardItems.list().map((item) => item.name)
+			yield* page.click(button("Rename Login"))
+			yield* TestHost.settle
+			const field = HtmlLocator.role("textbox", { name: "Name of Login" })
+			yield* page.type(field, "Sign in")
+			yield* page.fire(field, "keydown", { key: "Enter" })
+			yield* TestHost.settle
+			assert.deepStrictEqual(names(), ["Sign in"])
+			yield* page.click(undo)
+			yield* TestHost.settle
+			assert.deepStrictEqual(names(), ["Login"])
 			yield* page.click(button("Remove Login from the library"))
 			yield* TestHost.settle
 			yield* page.expect(put).toBeAbsent()
 			assert.strictEqual(board.whiteboardItems.list().length, 0)
-			yield* page.click(button("Put back"))
+			yield* page.click(undo)
 			yield* TestHost.settle
 			yield* page.expect(put).toExist()
 			yield* page.click(button("Close library"))

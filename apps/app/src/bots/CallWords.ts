@@ -197,6 +197,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["DesignRestore", "Restoring an earlier version of a design"],
 	["WhiteboardChange", "Changing a whiteboard"],
 	["WhiteboardItemAdd", "Adding to the whiteboard library"],
+	["WhiteboardItemRename", "Renaming an item of the whiteboard library"],
 	["WhiteboardItemArchive", "Changing the whiteboard library"],
 	["CodeHost", "Starting a coding session"],
 	["CodeRetry", "Starting a coding session again"],

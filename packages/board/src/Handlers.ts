@@ -517,6 +517,10 @@ export const handlers = (
 			read("WhiteboardItems", headers, () => board.whiteboardItems.list()),
 		WhiteboardItemAdd: ({ item }, { headers }) =>
 			change("WhiteboardItemAdd", headers, (actor) => board.whiteboardItems.add(item, actor)),
+		WhiteboardItemRename: ({ id, name }, { headers }) =>
+			change("WhiteboardItemRename", headers, (actor) =>
+				board.whiteboardItems.rename(id, name, actor),
+			),
 		WhiteboardItemArchive: ({ id, archived }, { headers }) =>
 			change("WhiteboardItemArchive", headers, (actor) =>
 				board.whiteboardItems.archive(id, archived, actor),

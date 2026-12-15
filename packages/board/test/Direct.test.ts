@@ -177,6 +177,7 @@ const ROWS = {
 	WhiteboardGet: { none: "a whiteboard" },
 	WhiteboardChange: { none: "a whiteboard" },
 	WhiteboardItemAdd: { none: "shapes put aside to use again" },
+	WhiteboardItemRename: { none: "shapes put aside to use again" },
 	WhiteboardItemArchive: { none: "shapes put aside to use again" },
 	DocEdit: { none: "a doc" },
 	DocSave: { none: "a doc" },

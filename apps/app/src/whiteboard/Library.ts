@@ -2,13 +2,21 @@ import type { WhiteboardItem } from "@kira/board/WhiteboardItems"
 import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
-import { Html } from "effect/ui/html"
+import { Html, HtmlCommand } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
-import { ArchiveLibraryItem, failureText, LibraryItems, readFailed } from "../Kira.ts"
+import {
+	ArchiveLibraryItem,
+	failureText,
+	LibraryItems,
+	readFailed,
+	RenameLibraryItem,
+} from "../Kira.ts"
+import type { Failure } from "../kira/Client.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { LAYERS_DRAG, layersJson } from "../ui/uicontext/components/canvas/Clipboard.ts"
 import { sceneToSvg, svgDataUrl } from "../ui/uicontext/components/canvas/Export.ts"
 import { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
+import { Input } from "../ui/uicontext/components/FormControls.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font, space, stroke } from "../ui/uicontext/components/tokens.stylex.ts"
 import { chrome } from "../ui/uicontext/components/whiteboard/chrome.ts"
@@ -20,9 +28,15 @@ import { Icon } from "../ui/uicontext/components/whiteboard/icons.ts"
 const LibraryMessage = UiSchema.TaggedEnum({
 	ClickedItem: { shapes: Schema.Array(Shape) },
 	ClickedRemove: { id: Schema.String, name: Schema.String },
-	ClickedPutBack: { id: Schema.String },
-	/** an item was taken out or put back, or could not be, and why */
-	Archived: { reason: Schema.NullOr(Schema.String) },
+	/** an item's name pressed: it becomes a field, typed in, then kept or let go */
+	ClickedName: { id: Schema.String, name: Schema.String },
+	ReadiedName: {},
+	TypedName: { name: Schema.String },
+	KeptName: {},
+	LeftName: {},
+	ClickedUndo: {},
+	/** a change to the library was made, or could not be, and why */
+	Changed: { reason: Schema.NullOr(Schema.String) },
 	Closed: {},
 })
 
@@ -31,6 +45,14 @@ const LibraryEvents = UiSchema.TaggedEnum({
 	Picked: { shapes: Schema.Array(Shape) },
 	Closed: {},
 })
+
+/** The last change made here, with what takes it back. */
+const Done = UiSchema.TaggedEnum({
+	Removed: { id: Schema.String, name: Schema.String },
+	Renamed: { id: Schema.String, was: Schema.String, name: Schema.String },
+})
+
+const NameField = Html.ref("WhiteboardLibrary.name", "input")
 
 const NARROW = "@media (max-width: 639px)"
 
@@ -82,6 +104,22 @@ const styles = stylex.create({
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 	},
+	name: {
+		display: "block",
+		width: "100%",
+		padding: 2,
+		borderWidth: 0,
+		backgroundColor: "transparent",
+		color: color.muted,
+		fontFamily: "inherit",
+		fontSize: font.xs,
+		textAlign: "center",
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+		cursor: "text",
+		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
+	},
 	picture: { display: "block", maxWidth: "100%", maxHeight: 78, objectFit: "contain" },
 	remove: { position: "absolute", insetBlockStart: 0, insetInlineEnd: 0, color: "#6b6b73" },
 	words: { margin: 0, fontSize: font.sm, color: color.muted },
@@ -108,29 +146,61 @@ const drawnOf = (items: ReadonlyArray<WhiteboardItem>) =>
 export const Library = Html.component({
 	name: "WhiteboardLibrary",
 	model: Schema.Struct({
-		/** the item last taken out, which can be put back */
-		removed: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
+		done: Schema.NullOr(Done),
+		/** the item being renamed: its name before, and as typed so far */
+		naming: Schema.NullOr(
+			Schema.Struct({ id: Schema.String, was: Schema.String, name: Schema.String }),
+		),
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: LibraryMessage,
 	events: LibraryEvents,
 	queries: { items: { query: LibraryItems, args: () => ({}) } },
 }).make({
-	init: () => ({ removed: null, error: null }),
+	init: () => ({ done: null, naming: null, error: null }),
 	update: ($, message) => {
+		const told = {
+			onSuccess: () => LibraryMessage.Changed({ reason: null }),
+			onFailure: (failure: typeof Failure.Type) =>
+				LibraryMessage.Changed({ reason: failureText(failure) }),
+		}
 		const archive = (id: string, archived: boolean) =>
-			ArchiveLibraryItem.make({ id, archived }).pipe(
-				Command.match({
-					onSuccess: () => LibraryMessage.Archived({ reason: null }),
-					onFailure: (failure) => LibraryMessage.Archived({ reason: failureText(failure) }),
-				}),
-			)
+			ArchiveLibraryItem.make({ id, archived }).pipe(Command.match(told))
+		const rename = (id: string, name: string) =>
+			RenameLibraryItem.make({ id, name }).pipe(Command.match(told))
 		return LibraryMessage.match(message, {
 			ClickedItem: ({ shapes }) => $.emit(LibraryEvents.Picked({ shapes })),
-			ClickedRemove: ({ id, name }) => $.evolve({ removed: { id, name } }).run(archive(id, true)),
-			ClickedPutBack: ({ id }) => $.evolve({ removed: null }).run(archive(id, false)),
-			Archived: ({ reason }) =>
-				$.evolve({ error: reason, ...(reason !== null && { removed: null }) }),
+			ClickedRemove: ({ id, name }) =>
+				$.evolve({ done: Done.Removed({ id, name }) }).run(archive(id, true)),
+			ClickedName: ({ id, name }) =>
+				$.evolve({ naming: { id, was: name, name } }).run(
+					HtmlCommand.focus(NameField, () => LibraryMessage.ReadiedName()),
+					HtmlCommand.select(NameField, () => LibraryMessage.ReadiedName()),
+				),
+			ReadiedName: () => $.model,
+			TypedName: ({ name }) =>
+				$.model.naming === null ? $.model : $.evolve({ naming: { ...$.model.naming, name } }),
+			// an empty name, or the one it had, changes nothing
+			KeptName: () => {
+				const { naming } = $.model
+				const name = naming?.name.trim() ?? ""
+				return naming === null || name === "" || name === naming.was
+					? $.evolve({ naming: null })
+					: $.evolve({
+							naming: null,
+							done: Done.Renamed({ id: naming.id, was: naming.was, name }),
+						}).run(rename(naming.id, name))
+			},
+			LeftName: () => $.evolve({ naming: null }),
+			ClickedUndo: () => {
+				const { done } = $.model
+				return done === null
+					? $.model
+					: $.evolve({ done: null }).run(
+							done._tag === "Removed" ? archive(done.id, false) : rename(done.id, done.was),
+						)
+			},
+			Changed: ({ reason }) => $.evolve({ error: reason, ...(reason !== null && { done: null }) }),
 			Closed: () => $.emit(LibraryEvents.Closed()),
 		})
 	},
@@ -183,6 +253,39 @@ export const Library = Html.component({
 								})
 								.on("click", LibraryMessage.ClickedRemove({ id: item.id, name: item.name }))
 								.children(Icon(h, "close", 14)),
+							model.naming?.id === item.id
+								? Input(h, { size: "sm" })
+										.ref(NameField)
+										.attrs({
+											type: "text",
+											"aria-label": `Name of ${item.name}`,
+											maxlength: "80",
+											autocomplete: "off",
+										})
+										.value(model.naming.name)
+										.on("input", ({ value }) => LibraryMessage.TypedName({ name: value }))
+										.on("blur", LibraryMessage.KeptName())
+										.on(
+											"keydown",
+											({ key, composing }) =>
+												composing
+													? undefined
+													: key === "Enter"
+														? LibraryMessage.KeptName()
+														: key === "Escape"
+															? LibraryMessage.LeftName()
+															: undefined,
+											{ preventDefault: true },
+										)
+								: h.button
+										.attrs({
+											type: "button",
+											"aria-label": `Rename ${item.name}`,
+											title: "Rename",
+											...sx(styles.name),
+										})
+										.on("click", LibraryMessage.ClickedName({ id: item.id, name: item.name }))
+										.children(item.name),
 						),
 				),
 			),
@@ -193,7 +296,7 @@ export const Library = Html.component({
 					.children("The library couldn't be read."),
 			Option.isSome(read) &&
 				items.length === 0 &&
-				model.removed === null &&
+				model.done === null &&
 				h.p
 					.attrs(sx(styles.words))
 					.children(
@@ -201,13 +304,15 @@ export const Library = Html.component({
 					),
 			model.error !== null &&
 				h.p.attrs({ role: "alert", ...sx(styles.problem) }).children(model.error),
-			model.removed !== null &&
-				h.div.attrs({ role: "status", ...sx(styles.words, styles.removed) }).children(
-					`Removed ${model.removed.name}`,
-					Button(h, { size: "sm" })
-						.on("click", LibraryMessage.ClickedPutBack({ id: model.removed.id }))
-						.children("Put back"),
-				),
+			model.done !== null &&
+				h.div
+					.attrs({ role: "status", ...sx(styles.words, styles.removed) })
+					.children(
+						model.done._tag === "Removed"
+							? `Removed ${model.done.name}`
+							: `Renamed to ${model.done.name}`,
+						Button(h, { size: "sm" }).on("click", LibraryMessage.ClickedUndo()).children("Undo"),
+					),
 		)
 	},
 })

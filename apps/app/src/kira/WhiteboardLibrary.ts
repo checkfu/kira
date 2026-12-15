@@ -34,6 +34,25 @@ export class AddLibraryItem extends Command.Service<AddLibraryItem>()("kira/AddL
 	)
 }
 
+/** Gives an item of the library another name. */
+export class RenameLibraryItem extends Command.Service<RenameLibraryItem>()(
+	"kira/RenameLibraryItem",
+	{
+		args: { id: Id, name: NewWhiteboardItem.fields.name },
+		success: Schema.Void,
+		error: Failure,
+		invalidates: () => [LibraryItems],
+	},
+) {
+	static readonly layer = this.toLayer(
+		withClient(
+			(client) =>
+				({ id, name }) =>
+					UiRpc.wrap(client.WhiteboardItemRename({ id, name })),
+		),
+	)
+}
+
 /** Takes an item out of the library, or puts it back. */
 export class ArchiveLibraryItem extends Command.Service<ArchiveLibraryItem>()(
 	"kira/ArchiveLibraryItem",
@@ -59,5 +78,6 @@ export const WhiteboardLibraryData = together(
 	refreshed(LibraryItems),
 	// the rest: commands
 	held(AddLibraryItem),
+	held(RenameLibraryItem),
 	held(ArchiveLibraryItem),
 )

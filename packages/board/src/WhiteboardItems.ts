@@ -99,6 +99,16 @@ export const makeWhiteboardItems = (sql: Sql, told: () => void) => {
 			told()
 		},
 
+		/** Gives an item another name. */
+		rename: (id: string, name: string, actor: Actor): void => {
+			personOnly("LibraryItem", actor)
+			if (!any(sql, "SELECT 1 FROM whiteboard_items WHERE id = ? AND archived = 0", id)) {
+				throw refusal("NotFound", "There is no such item in the library.")
+			}
+			sql.run("UPDATE whiteboard_items SET name = ? WHERE id = ?", name, id)
+			told()
+		},
+
 		/** Takes an item out of the library, or puts it back. */
 		archive: (id: string, archived: boolean, actor: Actor): void => {
 			personOnly("LibraryItem", actor)

@@ -330,6 +330,7 @@ export const REACH = {
 	ViewDelete: { person: "View" },
 	EmojiSet: { person: "Emoji" },
 	WhiteboardItemAdd: { person: "LibraryItem" },
+	WhiteboardItemRename: { person: "LibraryItem" },
 	WhiteboardItemArchive: { person: "LibraryItem" },
 	NotificationsSet: { person: "Notifications" },
 	NoticeMark: { person: "Notice" },

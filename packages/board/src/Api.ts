@@ -134,7 +134,7 @@ import {
 import { HUNKS_LIMIT, ProposedEdit, Suggestion } from "./Suggestions.ts"
 import { RefusalNoted } from "./Refusals.ts"
 import { Refused } from "./Refused.ts"
-import { NewWhiteboardItem, WhiteboardItem } from "./WhiteboardItems.ts"
+import { ItemName, NewWhiteboardItem, WhiteboardItem } from "./WhiteboardItems.ts"
 import { WhiteboardChange, WhiteboardRead } from "./Whiteboards.ts"
 import { Value } from "./Sql.ts"
 import { PlaceInList } from "./IssuePlace.ts"
@@ -765,6 +765,12 @@ export class WhiteboardItems extends Rpc.make("WhiteboardItems", {
 /** Adds an item to the library, once for its id. A person's. */
 export class WhiteboardItemAdd extends Rpc.make("WhiteboardItemAdd", {
 	payload: { item: NewWhiteboardItem },
+	error: Refused,
+}) {}
+
+/** Gives an item of the library another name. A person's. */
+export class WhiteboardItemRename extends Rpc.make("WhiteboardItemRename", {
+	payload: { id: Id, name: ItemName },
 	error: Refused,
 }) {}
 
@@ -2332,6 +2338,7 @@ export const Api = RpcGroup.make(
 	WhiteboardChanged,
 	WhiteboardItems,
 	WhiteboardItemAdd,
+	WhiteboardItemRename,
 	WhiteboardItemArchive,
 	DocPurge,
 	DocDiscard,

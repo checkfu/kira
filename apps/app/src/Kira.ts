@@ -114,6 +114,7 @@ export {
 	AddLibraryItem,
 	ArchiveLibraryItem,
 	LibraryItems,
+	RenameLibraryItem,
 	WhiteboardLibraryData,
 } from "./kira/WhiteboardLibrary.ts"
 export {

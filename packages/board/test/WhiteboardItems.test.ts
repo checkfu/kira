@@ -39,6 +39,9 @@ describe("the whiteboard library", () => {
 			createdBy: "ada@example.com",
 			createdAt: 1,
 		})
+		items.rename("one", "Sign in", bea())
+		assert.deepStrictEqual(names(), ["Server", "Sign in"])
+		items.rename("one", "Login", ada())
 		items.archive("one", true, bea())
 		assert.deepStrictEqual(names(), ["Server"])
 		items.archive("one", false, bea())
