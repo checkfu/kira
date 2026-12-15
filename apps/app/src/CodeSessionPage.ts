@@ -1678,12 +1678,13 @@ export const CodeSessionPage = Html.component({
 							}),
 						),
 					filesOpen &&
-						h.aside
-							.attrs({ "aria-label": "Files", ...sx(styles.changes) })
-							.children(
-								changesHead(h, CodeSessionMessage.ToggledFiles(), "Files", "Close files"),
-								FilesPanel(h, { key: `files:${h.props.id}`, props: { session: h.props.id } }),
-							),
+						h.aside.attrs({ "aria-label": "Files", ...sx(styles.changes) }).children(
+							changesHead(h, CodeSessionMessage.ToggledFiles(), "Files", "Close files"),
+							FilesPanel(h, {
+								key: `files:${h.props.id}`,
+								props: { kind: "code", session: h.props.id },
+							}),
+						),
 					changesOpen &&
 						work._tag !== "none" &&
 						h.aside.attrs({ "aria-label": "Changes", ...sx(styles.changes) }).children(

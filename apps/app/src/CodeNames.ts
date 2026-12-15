@@ -27,13 +27,13 @@ const placeOf = (root: string, query: string) => {
 export const folderNamed = (id: string, root: string | undefined, query: string | null) =>
 	root === undefined || query === null
 		? undefined
-		: { id, path: placeOf(root, query).folder, page: null }
+		: { kind: "code" as const, id, path: placeOf(root, query).folder, page: null }
 
 /** The words to search the saved files for; none for a path, which its folder answers. */
 export const wordsNamed = (id: string, root: string | undefined, query: string | null) =>
 	root === undefined || query === null || query.length < SEARCHED_FROM || query.includes("/")
 		? undefined
-		: { id, query }
+		: { kind: "code" as const, id, query }
 
 /** A path as it is read in the list: from the project's root, which every one of them is under. */
 const within = (root: string | undefined, path: string) =>

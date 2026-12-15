@@ -19,9 +19,22 @@ import { color, family, font, space } from "./ui/uicontext/components/tokens.sty
 // without waking. A file whose name looks like a secret is never listed or read: the server leaves
 // it out, and the panel says how many.
 
+/** Whose saved files: a coding session's, or a person's conversation with a bot. */
+export const SavedKind = Schema.Literals(["code", "bot"])
+export type SavedKind = typeof SavedKind.Type
+
+/** Where the server answers for them. A bot's `/files` are what it left for its person. */
+const savedAt = (kind: SavedKind, id: string): string =>
+	kind === "code" ? `/api/code/sessions/${id}/files` : `/api/bots/chats/${id}/saved`
+
 /** One page of a folder of a session's saved files. */
 export class FolderOf extends Query.Service<FolderOf>()("kira/FolderOf", {
-	args: { id: Schema.String, path: Schema.String, page: Schema.NullOr(Schema.String) },
+	args: {
+		kind: SavedKind,
+		id: Schema.String,
+		path: Schema.String,
+		page: Schema.NullOr(Schema.String),
+	},
 	success: FolderRead,
 	/** the server's words for why not */
 	error: Schema.String,
@@ -32,10 +45,10 @@ export class FolderOf extends Query.Service<FolderOf>()("kira/FolderOf", {
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, path, page }) =>
+				({ kind, id, path, page }) =>
 					call(
 						http,
-						HttpClientRequest.get(`/api/code/sessions/${id}/files`).pipe(
+						HttpClientRequest.get(savedAt(kind, id)).pipe(
 							HttpClientRequest.setUrlParam("path", path),
 							page === null ? (request) => request : HttpClientRequest.setUrlParam("page", page),
 						),
@@ -47,7 +60,7 @@ export class FolderOf extends Query.Service<FolderOf>()("kira/FolderOf", {
 
 /** One file of a session's saved files, to read. */
 export class FileOf extends Query.Service<FileOf>()("kira/FileOf", {
-	args: { id: Schema.String, path: Schema.String },
+	args: { kind: SavedKind, id: Schema.String, path: Schema.String },
 	success: FileRead,
 	error: Schema.String,
 	staleTime: "30 seconds",
@@ -56,10 +69,10 @@ export class FileOf extends Query.Service<FileOf>()("kira/FileOf", {
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, path }) =>
+				({ kind, id, path }) =>
 					call(
 						http,
-						HttpClientRequest.get(`/api/code/sessions/${id}/files/content`).pipe(
+						HttpClientRequest.get(`${savedAt(kind, id)}/content`).pipe(
 							HttpClientRequest.setUrlParam("path", path),
 						),
 						FileRead,
@@ -70,7 +83,7 @@ export class FileOf extends Query.Service<FileOf>()("kira/FileOf", {
 
 /** The lines of a session's saved files that hold some text. */
 export class FoundIn extends Query.Service<FoundIn>()("kira/FoundIn", {
-	args: { id: Schema.String, query: Schema.String },
+	args: { kind: SavedKind, id: Schema.String, query: Schema.String },
 	success: FilesFound,
 	error: Schema.String,
 	staleTime: "30 seconds",
@@ -79,10 +92,10 @@ export class FoundIn extends Query.Service<FoundIn>()("kira/FoundIn", {
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, query }) =>
+				({ kind, id, query }) =>
 					call(
 						http,
-						HttpClientRequest.get(`/api/code/sessions/${id}/files/search`).pipe(
+						HttpClientRequest.get(`${savedAt(kind, id)}/search`).pipe(
 							HttpClientRequest.setUrlParam("query", query),
 						),
 						FilesFound,
@@ -94,6 +107,10 @@ export class FoundIn extends Query.Service<FoundIn>()("kira/FoundIn", {
 /** What the panel says under its name: where the files are from, and what it leaves out. */
 export const FILES_NOTE =
 	"As of its last save: the agent service saves a session's files after each command, so this reads without waking it. Files whose names look like secrets are not shown."
+
+/** The same of a bot's conversation. */
+export const BOT_FILES_NOTE =
+	"As of its last save: the agent service saves this conversation's files after each command, so reading them doesn't wake the bot. Files whose names look like secrets are not shown."
 
 /** What is said in place of a file's text when there is none to draw. */
 export const fileWords = (read: Exclude<FileRead, { readonly _tag: "Text" }>): string => {
@@ -211,6 +228,7 @@ const entryWords = (entry: FolderEntry): string =>
 export const FolderPage = Html.component({
 	name: "FolderPage",
 	props: Schema.Struct({
+		kind: SavedKind,
 		session: Schema.String,
 		path: Schema.String,
 		page: Schema.NullOr(Schema.String),
@@ -224,7 +242,12 @@ export const FolderPage = Html.component({
 	queries: {
 		folder: {
 			query: FolderOf,
-			args: ({ props }) => ({ id: props.session, path: props.path, page: props.page }),
+			args: ({ props }) => ({
+				kind: props.kind,
+				id: props.session,
+				path: props.path,
+				page: props.page,
+			}),
 		},
 	},
 }).make({
@@ -247,7 +270,9 @@ export const FolderPage = Html.component({
 				.attrs(sx(styles.note))
 				.children(
 					h.props.path === "/"
-						? "Nothing is saved yet: its agent has not run a command."
+						? h.props.kind === "bot"
+							? "Nothing is saved yet: the bot has not run a command in this conversation."
+							: "Nothing is saved yet: its agent has not run a command."
 						: "Nothing is saved here.",
 				)
 		}
@@ -320,7 +345,10 @@ export const FileView = Html.component({
 	model: Schema.Struct({}),
 	message: FileViewMessage,
 	queries: {
-		file: { query: FileOf, args: ({ props }) => ({ id: props.session, path: props.path }) },
+		file: {
+			query: FileOf,
+			args: ({ props }) => ({ kind: props.kind, id: props.session, path: props.path }),
+		},
 	},
 }).make({
 	init: () => ({}),
@@ -358,7 +386,10 @@ export const SearchResults = Html.component({
 	message: SearchResultsMessage,
 	events: SearchEvents,
 	queries: {
-		found: { query: FoundIn, args: ({ props }) => ({ id: props.session, query: props.query }) },
+		found: {
+			query: FoundIn,
+			args: ({ props }) => ({ kind: props.kind, id: props.session, query: props.query }),
+		},
 	},
 }).make({
 	init: () => ({}),
@@ -424,7 +455,7 @@ const PanelMessage = UiSchema.TaggedEnum({
  */
 export const FilesPanel = Html.component({
 	name: "FilesPanel",
-	props: Schema.Struct({ session: Schema.String }),
+	props: Schema.Struct({ kind: SavedKind, session: Schema.String }),
 	model: Schema.Struct({
 		/** the folder shown */
 		path: Schema.String,
@@ -461,12 +492,13 @@ export const FilesPanel = Html.component({
 			ClearedSearch: () => $.evolve({ query: "", searched: null }),
 		}),
 	view: (h, model) => {
-		const session = h.props.session
+		const { kind, session } = h.props
 		const here = model.file !== null ? model.file : model.path
 		const page = (cursor: string | null) =>
 			FolderPage(h, {
 				key: `page:${model.path}:${cursor ?? "first"}`,
 				props: {
+					kind,
 					session,
 					path: model.path,
 					page: cursor,
@@ -481,7 +513,7 @@ export const FilesPanel = Html.component({
 							: PanelMessage.ShowedMore({ cursor: event.cursor }),
 			})
 		return h.section.attrs({ "aria-label": "Files", ...sx(styles.panel) }).children(
-			h.p.attrs(sx(styles.note)).children(FILES_NOTE),
+			h.p.attrs(sx(styles.note)).children(kind === "bot" ? BOT_FILES_NOTE : FILES_NOTE),
 			h.form
 				.attrs({ role: "search", "aria-label": "Search the files", ...sx(styles.search) })
 				.on("submit", PanelMessage.SubmittedSearch(), { preventDefault: true })
@@ -506,7 +538,7 @@ export const FilesPanel = Html.component({
 			model.searched !== null
 				? SearchResults(h, {
 						key: `found:${model.searched}`,
-						props: { session, query: model.searched },
+						props: { kind, session, query: model.searched },
 						onEmit: ({ path }) => PanelMessage.OpenedFile({ path }),
 					})
 				: h.div.attrs(sx(styles.panel)).children(
@@ -518,7 +550,10 @@ export const FilesPanel = Html.component({
 									.children(model.file !== null ? "Back to the folder" : "Up one folder"),
 						),
 						model.file !== null
-							? FileView(h, { key: `file:${model.file}`, props: { session, path: model.file } })
+							? FileView(h, {
+									key: `file:${model.file}`,
+									props: { kind, session, path: model.file },
+								})
 							: [page(null), ...model.pages.map((cursor) => page(cursor))],
 					),
 		)
