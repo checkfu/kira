@@ -249,7 +249,7 @@ export const linksField = {
 		Schema.Struct({ name: Schema.String, kind: Schema.String, size: Schema.Int }),
 	).annotate({
 		description:
-			"The files on it, by name, kind and size in bytes. Their contents aren't served here.",
+			"The files on it, by name, kind and size in bytes. get shows an issue's pictures as images after the answer; other files' contents aren't served here.",
 	}),
 	attachments: Schema.Array(
 		Schema.Struct({ title: Schema.String, address: Schema.String, app: Schema.String }),
