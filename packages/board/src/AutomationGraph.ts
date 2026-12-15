@@ -66,12 +66,13 @@ export type Translated = { readonly graph: Graph } | { readonly problems: Readon
 const ANSWER = /^[a-z][a-z0-9_]{0,39}$/u
 const ITS_ANSWERS: ReadonlySet<string> = new Set(["unsure", "error"])
 
+const takes = (answer: string) => ANSWER.test(answer) && !ITS_ANSWERS.has(answer)
+
 /**
  * What the agent service calls each of a decision's answers: the answer's own words where it takes
  * them, and otherwise a name made of them. The words themselves are what the model reads.
  */
 export const answerNames = (answers: ReadonlyArray<string>): ReadonlyMap<string, string> => {
-	const takes = (answer: string) => ANSWER.test(answer) && !ITS_ANSWERS.has(answer)
 	const used = new Set(answers.filter(takes))
 	return new Map(
 		answers.map((answer, at) => {

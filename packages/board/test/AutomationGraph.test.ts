@@ -16,6 +16,27 @@ const definition = (
 })
 const none = () => false
 
+/** A node a loop's bot goes round by, as far as the test follows it. */
+const readNode = Schema.decodeUnknownSync(
+	Schema.Union([
+		Schema.Struct({
+			type: Schema.Literal("code"),
+			script: Schema.String,
+			then: Schema.Struct({ out: Schema.String }),
+		}),
+		Schema.Struct({
+			type: Schema.Literal("agent"),
+			then: Schema.Struct({ done: Schema.String }),
+		}),
+		Schema.Struct({ type: Schema.Literal("if"), else: Schema.String }),
+	]),
+)
+const readHeld = Schema.decodeUnknownSync(
+	Schema.Struct({ item: Schema.Json, going: Schema.Boolean, more: Schema.Boolean }),
+)
+/** What a script answers, as the service keeps it. */
+const readJson = (value: unknown) => Schema.decodeUnknownSync(Schema.Json)(structuredClone(value))
+
 describe("an automation as Checkfu's workflow", () => {
 	it("makes one node per step under its own id, texts as they are", () => {
 		const made = graphOf(
@@ -260,7 +281,7 @@ describe("an automation as Checkfu's workflow", () => {
 		})
 	})
 
-	const asking = (over: Partial<Record<string, Definition["steps"][string]>> = {}) =>
+	const asking = (over: Definition["steps"] = {}) =>
 		definition({
 			each: { kind: "loop", items: "{{trigger.body.names}}", max: 10, each: "ask", next: "done" },
 			ask: {
@@ -270,7 +291,7 @@ describe("an automation as Checkfu's workflow", () => {
 			},
 			done: { kind: "end", result: "{{nodes.each.output}}" },
 			...over,
-		} as Definition["steps"])
+		})
 
 	it("goes round a loop's bot once for each item, and answers with what each gave", () => {
 		const made = graphOf(asking(), none)
@@ -281,33 +302,31 @@ describe("an automation as Checkfu's workflow", () => {
 			"Greet {{nodes.each__item.output.item.name}}, {{nodes.each__item.output.index }} of {{trigger.body.items}}",
 		)
 		/** The graph run as the service runs one: what it asked the bot of, and what the loop gave. */
-		const run = (names: unknown) => {
-			const gave: Record<string, { output: Schema.Json }> = {}
-			const asked: Array<unknown> = []
+		const run = (names: Schema.Json) => {
+			const gave: Record<string, { readonly output: Schema.Json }> = {}
+			const asked: Array<Schema.Json> = []
 			let backs = 0
 			for (let at = start, steps = 0; at !== "done"; steps += 1) {
 				assert.isBelow(steps, 100)
-				const node = nodes[at]!
-				const held = gave["each__item"]?.output as Readonly<Record<string, Schema.Json>>
-				const then = node["then"] as Readonly<Record<string, string>>
-				if (node["type"] === "code") {
-					gave[at] = {
-						output: JSON.parse(
-							JSON.stringify(ran(node, { body: { names } as never }, gave as never)),
-						) as Schema.Json,
-					}
-					at = then["out"]!
-				} else if (node["type"] === "agent") {
-					asked.push(held["item"])
-					gave[at] = { output: { text: `Hi ${String(held["item"])}` } }
-					at = then["done"]!
-				} else if (held[at === "each__more" ? "going" : "more"] === true) {
-					const back = at === "each__back"
-					backs += back ? 1 : 0
+				const node = readNode(nodes[at])
+				if (node.type === "code") {
+					gave[at] = { output: readJson(ran(node, { body: { names } }, gave)) }
+					at = node.then.out
+					continue
+				}
+				const held = readHeld(gave["each__item"]?.output)
+				if (node.type === "agent") {
+					asked.push(held.item)
+					gave[at] = { output: { text: `Hi ${String(held.item)}` } }
+					at = node.then.done
+				} else if (at === "each__more") {
+					at = held.going ? "ask" : node.else
+				} else if (held.more) {
 					// the tenth time is refused by the service, and goes to the end instead
-					at = back ? (backs >= 10 ? "each" : "each__item") : "ask"
+					backs += 1
+					at = backs >= 10 ? "each" : "each__item"
 				} else {
-					at = node["else"] as string
+					at = node.else
 				}
 			}
 			return { asked, gave: gave["each"]?.output }
@@ -327,7 +346,7 @@ describe("an automation as Checkfu's workflow", () => {
 		const first = {
 			first: { kind: "wait", seconds: 1, next: "each" },
 			ask: { kind: "agent", prompt: "Hi", bot: "bot_other", next: null },
-		} as const
+		} satisfies Definition["steps"]
 		for (const how of [{}, { dry: true }]) {
 			const made = graphOf({ ...asking(first), start: "first" }, none, {}, how)
 			assert.ok("graph" in made, JSON.stringify(made))

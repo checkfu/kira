@@ -15,12 +15,12 @@ type Steps = Definition["steps"]
 
 const web: Step = { kind: "web", method: "GET", url: "https://a.example.com/x", next: null }
 const bot: Step = { kind: "agent", prompt: "Hi", next: null }
-const loop = (items = "{{trigger.body.list}}", max = 5): Step => ({
+const loop = (items = "{{trigger.body.list}}", max = 5, next: string | null = null): Step => ({
 	kind: "loop",
 	items,
 	max,
 	each: "b",
-	next: null,
+	next,
 })
 const decide = (paths: Readonly<Record<string, null>>, question = "Is it?"): Step => ({
 	kind: "decide",
@@ -57,6 +57,8 @@ const drafted = (steps: Steps) => {
 		made.automations.turnOn("a1", 1, saved.digest, policies, ada(6), "on")
 	return { made, saved, turnOn }
 }
+
+type Cannot = readonly [steps: Steps, step: string | null, why: RegExp]
 
 /** Every kind of flow that can't be sent, with the step it is said of and words from what is said. */
 const cannot: Readonly<Record<string, readonly [steps: Steps, step: string | null, why: RegExp]>> =
@@ -187,7 +189,7 @@ const cannot: Readonly<Record<string, readonly [steps: Steps, step: string | nul
 			/at most 32/u,
 		],
 		"a step named where Kira puts a loop's": [
-			{ a: { ...loop(), next: "a__more" } as Step, b: bot, a__more: web },
+			{ a: loop(undefined, 5, "a__more"), b: bot, a__more: web },
 			"a",
 			/Rename/u,
 		],
@@ -199,17 +201,20 @@ const cannot: Readonly<Record<string, readonly [steps: Steps, step: string | nul
 			"n".repeat(38),
 			/too long/u,
 		],
-	}
+	} satisfies Readonly<Record<string, Cannot>>
 
 describe("what would stop an automation being sent", () => {
-	it.each(Object.entries(cannot))("says %s as the draft is saved", (_, [steps, step, why]) => {
-		const { saved, turnOn } = drafted(steps)
-		assert.isTrue(
-			saved.problems.some((each) => each.step === step && why.test(each.why)),
-			JSON.stringify(saved.problems),
-		)
-		assert.throws(() => turnOn(), /Fix its problems/u)
-	})
+	it.each(Object.entries<Cannot>(cannot))(
+		"says %s as the draft is saved",
+		(_, [steps, step, why]) => {
+			const { saved, turnOn } = drafted(steps)
+			assert.isTrue(
+				saved.problems.some((each) => each.step === step && why.test(each.why)),
+				JSON.stringify(saved.problems),
+			)
+			assert.throws(() => turnOn(), /Fix its problems/u)
+		},
+	)
 
 	it.each<readonly [string, Steps]>([
 		["a loop of bots", { a: loop(undefined, 10), b: { ...bot, prompt: "Do {{trigger.item}}" } }],
