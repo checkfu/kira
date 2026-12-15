@@ -91,7 +91,7 @@ describe("a message's bar of actions", () => {
 			yield* page.expect(barOf("m2")).toHaveCount(1)
 			yield* page
 				.expect(Locator.inside(barOf("m2"), HtmlLocator.role("button", { name: "Retract" })))
-				.toExist()
+				.toBeAbsent()
 			yield* page
 				.expect(Locator.inside(barOf("m2"), HtmlLocator.role("link", { name: "Start a session" })))
 				.toBeAbsent()
@@ -99,6 +99,7 @@ describe("a message's bar of actions", () => {
 				Locator.inside(barOf("m2"), HtmlLocator.role("button", { name: "More actions" })),
 			)
 			yield* page.expect(HtmlLocator.role("menuitem", { name: /^Start a session/u })).toHaveCount(1)
+			yield* page.expect(HtmlLocator.role("menuitem", { name: /^Retract/u })).toHaveCount(1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

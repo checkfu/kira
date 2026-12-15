@@ -68,13 +68,19 @@ describe("a message's actions", () => {
 			const page = yield* HtmlPlay.make(General, {})
 			yield* page.expect(Locator.text("Lunch?")).toExist()
 			yield* page.expect(toolbar("Bea")).toHaveCount(1)
-			for (const name of ["Reply", "Edit", "Retract"]) {
+			for (const name of ["Reply", "Edit"]) {
 				yield* page
 					.expect(Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name })))
 					.toExist()
 			}
-			// starting a Code session waits behind the message's own More, last in the toolbar
+			// retracting, like starting a Code session, waits behind the message's own More, last in the
+			// toolbar: the row of actions is the same few words wide and never wraps in a narrow thread
+			yield* page
+				.expect(Locator.inside(toolbar("Bea"), HtmlLocator.role("button", { name: "Retract" })))
+				.toBeAbsent()
 			yield* page.expect(more("Bea")).toExist()
+			yield* page.click(more("Bea"))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: /^Retract/u })).toHaveCount(1)
 			// no emoji yet: the picker is an action like the others, with no row of its own
 			yield* page
 				.expect(

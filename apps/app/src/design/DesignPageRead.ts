@@ -154,6 +154,18 @@ export const frameName = (tops: ReadonlyArray<{ readonly name: string }>): strin
 	return names.find((name) => !taken.has(name)) ?? `Frame ${tops.length + 1}`
 }
 
+/**
+ * The name of the frame made around a shape put on empty canvas: Frame, then Frame 2 and on, the
+ * first no frame on the page has. The shape in it keeps its own name, so the two are not alike.
+ */
+export const wrapperName = (tops: ReadonlyArray<{ readonly name: string }>): string => {
+	const taken = new Set(tops.map((each) => each.name))
+	const free = Array.from({ length: tops.length + 1 }, (_, at) =>
+		at === 0 ? "Frame" : `Frame ${at + 1}`,
+	)
+	return free.find((name) => !taken.has(name)) ?? `Frame ${tops.length + 1}`
+}
+
 const asRead = Schema.decodeUnknownOption(LayerTold)
 
 /** What these changes set a layer they add to, beside what it is added with. */
@@ -479,6 +491,10 @@ interface Framed {
 
 /** A stage narrower than this is a phone's. */
 const PHONE = 640
+
+/** Whether the stage measured is a phone's: it looks, presents and comments, and changes nothing. */
+export const onAPhone = (view: { readonly width: number } | null): boolean =>
+	view !== null && view.width < PHONE
 
 /** What a design is brought in to when it opens: all of it, or on a phone the page's first frame. */
 export const openedOn = <B>(view: {
