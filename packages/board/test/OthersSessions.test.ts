@@ -7,7 +7,7 @@ import { makeBoard } from "../src/Board.ts"
 import type { Board } from "../src/Board.ts"
 import { answering, makeDoor } from "../src/Door.ts"
 import type { DoorCall } from "../src/Door.ts"
-import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS } from "../src/Handlers.ts"
+import { ACTOR_HEADER, AGENT_HEADER, handlers, PLAIN_HEADERS, served } from "../src/Handlers.ts"
 import { isRefused } from "../src/Refused.ts"
 import { person } from "../src/Values.ts"
 import { memory } from "./sqlite.ts"
@@ -86,7 +86,7 @@ const seeded = () => {
 const clientOf = (board: Board) =>
 	Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
 		Effect.provide(
-			Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
+			served(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
 		),
 	)
 

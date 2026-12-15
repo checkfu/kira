@@ -3,7 +3,7 @@ import { makeBoard } from "@kira/board/Board"
 import { FIRST_PAGE } from "@kira/board/Designs"
 import { makeDoor } from "@kira/board/Door"
 import type { DoorCall } from "@kira/board/Door"
-import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
+import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
 import { person } from "@kira/board/Values"
 import { Effect } from "effect"
 import { RpcTest } from "effect/rpc"
@@ -37,9 +37,7 @@ describe("a design two people and a bot work on", () => {
 		await Effect.gen(function* () {
 			const api = yield* RpcTest.makeClient(Api).pipe(
 				Effect.provide(
-					Api.toLayer(
-						Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true)),
-					),
+					served(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
 				),
 			)
 			// Ada starts a design: it is in the list, with one page and nothing on it

@@ -1,7 +1,7 @@
 import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
 import { MachineHarness } from "@kira/board/CodeSessions"
-import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
+import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
 import type { Refused } from "@kira/board/Refused"
 import { person } from "@kira/board/Values"
 import { Effect, Layer, Schema } from "effect"
@@ -87,7 +87,7 @@ export type Held = Effect.Effect<void, Refused>
 export const clientOver = (board: Board, held: Held | null = null) =>
 	Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
 		Layer.provide(
-			Api.toLayer(
+			served(
 				Effect.sync(() => {
 					const answers = handlers(board, PLAIN_HEADERS)
 					return held === null

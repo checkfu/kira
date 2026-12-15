@@ -16,25 +16,25 @@ export const PageTitled = Schema.Struct({ title: Schema.NullOr(Schema.String) })
 const LONGEST = 200
 const LOOKED_IN = 512 * 1024
 
-const NAMED: Readonly<Record<string, string>> = {
-	amp: "&",
-	lt: "<",
-	gt: ">",
-	quot: '"',
-	apos: "'",
-	nbsp: " ",
-	ndash: "–",
-	mdash: "—",
-	hellip: "…",
-	lsquo: "‘",
-	rsquo: "’",
-	ldquo: "“",
-	rdquo: "”",
-	middot: "·",
-}
+const NAMED: ReadonlyMap<string, string> = new Map([
+	["amp", "&"],
+	["lt", "<"],
+	["gt", ">"],
+	["quot", '"'],
+	["apos", "'"],
+	["nbsp", " "],
+	["ndash", "–"],
+	["mdash", "—"],
+	["hellip", "…"],
+	["lsquo", "‘"],
+	["rsquo", "’"],
+	["ldquo", "“"],
+	["rdquo", "”"],
+	["middot", "·"],
+])
 
 const letterOf = (code: number): string =>
-	code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff)
+	code > 0 && code <= 0x10_ff_ff && !(code >= 0xd8_00 && code <= 0xdf_ff)
 		? String.fromCodePoint(code)
 		: ""
 
@@ -46,7 +46,7 @@ const plain = (html: string): string =>
 				? letterOf(Number.parseInt(hex, 16))
 				: typeof dec === "string"
 					? letterOf(Number(dec))
-					: (NAMED[String(name).toLowerCase()] ?? whole),
+					: (NAMED.get(String(name).toLowerCase()) ?? whole),
 		)
 		.replaceAll(/\s+/gu, " ")
 		.replaceAll(/\p{C}/gu, "")
@@ -68,6 +68,6 @@ export const titleIn = (html: string): string | undefined => {
 	if (title === undefined) {
 		return undefined
 	}
-	const letters = [...title]
+	const letters = Array.from(title)
 	return letters.length > LONGEST ? `${letters.slice(0, LONGEST - 1).join("")}…` : title
 }

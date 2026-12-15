@@ -7,7 +7,7 @@ import { HtmlLocator, TestHtmlHost } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { Api } from "@kira/board/Api"
 import { makeBoard } from "@kira/board/Board"
-import { ACTOR_HEADER, handlers, PLAIN_HEADERS } from "@kira/board/Handlers"
+import { ACTOR_HEADER, handlers, PLAIN_HEADERS, served } from "@kira/board/Handlers"
 import { afterEach, assert, beforeEach, describe, it, vi } from "vitest"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { KiraClient } from "../src/kira/Client.ts"
@@ -58,7 +58,7 @@ const seeded = () => {
 const layerAt = (at: string, board: ReturnType<typeof seeded>) =>
 	servicesOver(
 		Layer.effect(KiraClient, RpcTest.makeClient(Api)).pipe(
-			Layer.provide(Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
+			Layer.provide(served(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
 			Layer.provideMerge(
 				Layer.succeed(RpcClient.CurrentHeaders, Headers.fromInput({ [ACTOR_HEADER]: BEA })),
 			),

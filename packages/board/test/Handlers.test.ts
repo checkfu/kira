@@ -11,6 +11,7 @@ import {
 	callerHeaders,
 	handlers,
 	PLAIN_HEADERS,
+	served,
 } from "../src/Handlers.ts"
 import { NO_HOST } from "../src/CodeSessions.ts"
 import { PERSON_ONLY } from "../src/People.ts"
@@ -34,13 +35,13 @@ const joined = () => {
 const hostedClientOf = (board: Board) =>
 	Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
 		Effect.provide(
-			Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
+			served(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
 		),
 	)
 
 const clientOf = (board: Board) =>
 	Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
-		Effect.provide(Api.toLayer(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
+		Effect.provide(served(Effect.sync(() => handlers(board, PLAIN_HEADERS)))),
 	)
 
 /** The tag a call was refused with, or "ran". */
@@ -345,7 +346,7 @@ describe("the server's answers", () => {
 		Effect.gen(function* () {
 			const names = callerHeaders("made-up-by-the-server")
 			const api = yield* Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
-				Effect.provide(Api.toLayer(Effect.sync(() => handlers(makeBoard(memory()), names)))),
+				Effect.provide(served(Effect.sync(() => handlers(makeBoard(memory()), names)))),
 			)
 			const spoofed = yield* Effect.flip(api.Join({ name: "Mallory" }, ADA))
 			assert.strictEqual(spoofed.tag, "SignedOut")
@@ -480,7 +481,7 @@ describe("the server's answers", () => {
 				const asked: Array<ReadonlyArray<string>> = []
 				const api = yield* Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
 					Effect.provide(
-						Api.toLayer(
+						served(
 							Effect.sync(() =>
 								handlers(board, PLAIN_HEADERS, undefined, (ids) => {
 									asked.push(ids)
@@ -559,7 +560,7 @@ describe("the server's answers", () => {
 				const asked: Array<string> = []
 				const api = yield* Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
 					Effect.provide(
-						Api.toLayer(
+						served(
 							Effect.sync(() =>
 								handlers(
 									board,
@@ -860,9 +861,7 @@ describe("the server's answers", () => {
 				const ada = person("ada@example.com", 4)
 				const api = yield* Effect.suspend(() => RpcTest.makeClient(Api)).pipe(
 					Effect.provide(
-						Api.toLayer(
-							Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true)),
-						),
+						served(Effect.sync(() => handlers(board, PLAIN_HEADERS, undefined, undefined, true))),
 					),
 				)
 				board.channels.create({ id: "c1", title: "general" }, ada, "c1")
