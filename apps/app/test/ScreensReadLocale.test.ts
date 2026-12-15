@@ -14,7 +14,7 @@ import { Refused } from "../src/bots/Refused.ts"
 import { BotsPage } from "../src/BotsPage.ts"
 import { Yours } from "../src/bots/Yours.ts"
 import { ChatPage } from "../src/ChatPage.ts"
-import { InboxPage } from "../src/InboxPage.ts"
+import { InboxNotices } from "../src/InboxNotices.ts"
 import { NowProvider } from "../src/Now.ts"
 import { ThreadsPage } from "../src/ThreadsPage.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
@@ -60,7 +60,7 @@ const TheInbox = Html.component({
 					view: () =>
 						ToastProvider(h, {
 							props: {},
-							view: () => InboxPage(h, { key: "page", props: { shows: "all", open: null } }),
+							view: () => InboxNotices(h, { key: "page", props: { shows: "all", open: null } }),
 						}),
 				}),
 		}),
@@ -294,8 +294,8 @@ describe("screens read the reader's locale, so their labels follow the LocalePro
 		assert.deepStrictEqual(said, [])
 	})
 
-	it("InboxPage", async () => {
-		const said = await ignoredBy("InboxPage", () =>
+	it("InboxNotices", async () => {
+		const said = await ignoredBy("InboxNotices", () =>
 			Effect.gen(function* () {
 				const page = yield* HtmlPlay.make(TheInbox, {})
 				yield* page.expect(Locator.text("Nothing needs you")).toExist()

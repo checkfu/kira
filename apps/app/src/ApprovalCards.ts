@@ -245,7 +245,7 @@ export const detailsOf = (approval: HeldCommand) => {
 }
 
 /** Who asks: "Ada via Claude", or "Ada via a bot" when the app gave no name. */
-const askerOf = (approval: HeldCommand, actors: ReadonlyArray<Actor>) =>
+export const askerOf = (approval: HeldCommand, actors: ReadonlyArray<Actor>) =>
 	`${nameOf(actors, approval.for)} via ${approval.client ?? "a bot"}`
 
 /** What a settled approval tells the person who answered. */
@@ -284,15 +284,17 @@ const ApprovalCardsMessage = UiSchema.TaggedEnum({
 export const ApprovalCardsEvents = UiSchema.TaggedEnum({
 	/** A chat's card was answered: what its bot should be told, for the chat to say to it. */
 	Answered: { tell: Schema.String },
+	/** One card alone (`only`) was answered: what came of it, for the page that holds it to say. */
+	Settled: { said: Schema.String },
 })
 
 /**
- * Commands a bot sent that wait for a person's yes, oldest first, at the
- * top of the inbox. The card shows why it was held and the command word for
+ * Commands a bot sent that wait for a person's yes, oldest first: a chat's, or the one open beside
+ * the inbox. The card shows why it was held and the command word for
  * word, as it will run; any member may approve or deny it.
  */
 /** A start runs a person's own coding tool on their machine: only they answer it. */
-const theirsAlone = (approval: HeldCommand) => approval.command === "CodeStart"
+export const theirsAlone = (approval: HeldCommand) => approval.command === "CodeStart"
 
 export const ApprovalCards = Html.component({
 	name: "ApprovalCards",
@@ -304,6 +306,8 @@ export const ApprovalCards = Html.component({
 		 * the bot is told each answer in this chat.
 		 */
 		chat: Schema.optionalKey(Schema.Struct({ id: Schema.String, bot: Schema.String })),
+		/** one held command alone, by its id, as a card with what will run in full */
+		only: Schema.optionalKey(Schema.String),
 	}),
 	model: Schema.Struct({ outcome: Schema.NullOr(Outcome) }),
 	message: ApprovalCardsMessage,
@@ -363,7 +367,10 @@ export const ApprovalCards = Html.component({
 				// a yes can file, change or archive records: every screen reads again; in a chat its
 				// bot hears the answer too, said in the chat
 				return tell === null
-					? answered.run(refresh)
+					? ($.props.only === undefined
+							? answered
+							: answered.emit(ApprovalCardsEvents.Settled({ said: text }))
+						).run(refresh)
 					: answered.emit(ApprovalCardsEvents.Answered({ tell })).run(refresh)
 			},
 			Refreshed: () => $.model,
@@ -380,10 +387,13 @@ export const ApprovalCards = Html.component({
 		const said = (approval: HeldCommand) =>
 			saidOf(approval, approval.client ?? nameOf(actors, approval.bot))
 		// a chat's: its bot's, for the person signed in, who answers them here
+		const { only: alone } = h.props
 		const shown =
-			chat === undefined
-				? open
-				: open.filter((approval) => approval.bot === chat.bot && approval.for === me)
+			alone !== undefined
+				? open.filter((approval) => approval.id === alone)
+				: chat === undefined
+					? open
+					: open.filter((approval) => approval.bot === chat.bot && approval.for === me)
 		return shown.length === 0
 			? h.props.whenNone === null
 				? h.div.attrs({ hidden: "" })
@@ -391,7 +401,7 @@ export const ApprovalCards = Html.component({
 			: h.section
 					.attrs({
 						"aria-label": chat === undefined ? "Waiting for approval" : "Waiting for your approval",
-						...sx(styles.list, chat === undefined && styles.rows),
+						...sx(styles.list, chat === undefined && alone === undefined && styles.rows),
 					})
 					.children(
 						...shown.map((approval) =>
@@ -428,8 +438,9 @@ export const ApprovalCards = Html.component({
 												: "Any member",
 									state: { _tag: "Pending" },
 									listed: true,
-									// in the inbox a row like the notices under it; in a chat, a card among the messages
-									look: chat === undefined ? "row" : "card",
+									// several together, rows of one list; in a chat, or open alone beside the inbox, a card
+									look: chat === undefined && alone === undefined ? "row" : "card",
+									...(alone === undefined ? {} : { inFull: true }),
 									outcome: model.outcome,
 								},
 								onEmit: only({

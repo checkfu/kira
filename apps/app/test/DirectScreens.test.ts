@@ -11,7 +11,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { ChatPage } from "../src/ChatPage.ts"
 import { ChatSidebar } from "../src/ChatSidebar.ts"
-import { InboxPage } from "../src/InboxPage.ts"
+import { InboxNotices } from "../src/InboxNotices.ts"
 import { NowProvider } from "../src/Now.ts"
 import { AppRoute } from "../src/routes.ts"
 import { ThreadsPage } from "../src/ThreadsPage.ts"
@@ -432,7 +432,7 @@ describe("a direct conversation elsewhere", () => {
 	it("Bea's inbox says who wrote to her, and names the conversation by them", async () => {
 		const { layer } = seeded()
 		const TheInbox = staged("TheInbox", (h) =>
-			InboxPage(h, { key: "page", props: { shows: "all", open: null } }),
+			InboxNotices(h, { key: "page", props: { shows: "all", open: null } }),
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, {})

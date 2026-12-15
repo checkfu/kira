@@ -1,5 +1,6 @@
+import { Schema } from "effect"
 import type { View } from "effect/ui"
-import type { Html } from "effect/ui/html"
+import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AppShell, ShowSidebarButton, SidebarButton } from "./AppShell.ts"
 import { sx } from "./Sx.ts"
@@ -13,7 +14,8 @@ import type { FrameAccount, FrameCreate, FrameLink, FrameSection } from "./frame
 import { ColorDot } from "./ColorDot.ts"
 import { NavigationLinks } from "effect/ui/kit"
 import { AccountMenu } from "./AccountMenu.ts"
-import { Button } from "./Button.ts"
+import { besideSource } from "./Beside.ts"
+import { Button, ButtonLink } from "./Button.ts"
 import { Kbd } from "./Kbd.ts"
 
 const { t } = labels(appFrameLabels)
@@ -80,6 +82,8 @@ export const frame = stylex.create({
 		backgroundColor: { default: "transparent", ":active": color.pressed, "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover": color.hover, ":active": color.pressed } },
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
 	},
+	// beside a list, the page's link to its own address: as quiet as the bar's other icons
+	own: { color: { default: color.muted, ":hover": color.fg } },
 	backIcon: { display: "grid", transform: { default: null, ":dir(rtl)": "scaleX(-1)" } },
 	trailHide: { display: { default: "flex", [compact]: "none" } },
 	trailCurrent: { color: color.fg, fontWeight: weight.medium, overflow: "hidden", textOverflow: "ellipsis" },
@@ -386,6 +390,38 @@ export interface PageBarOptions<A, N = never, B = never> {
 	readonly current?: N | undefined
 }
 
+const BesideBack = /* @__PURE__ */ Html.component({
+	name: "BesideBack",
+	model: Schema.Struct({}),
+	message: Schema.Never,
+	reads: { beside: besideSource },
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => {
+		const back = h.reads.beside?.back
+		return back === undefined
+			? h.span.attrs({ hidden: "" })
+			: h.a.attrs({ href: back.href, "aria-label": back.label, title: back.label, ...sx(frame.back) }).children(h.span.attrs(sx(frame.backIcon)).children(FrameIcon(h, "back", 18)))
+	},
+})
+
+const BesideOwn = /* @__PURE__ */ Html.component({
+	name: "BesideOwn",
+	model: Schema.Struct({}),
+	message: Schema.Never,
+	reads: { beside: besideSource },
+}).make({
+	init: () => ({}),
+	update: ($) => $.model,
+	view: (h) => {
+		const own = h.reads.beside?.own ?? null
+		return own === null
+			? h.span.attrs({ hidden: "" })
+			: ButtonLink(h, own, { size: "sm", emphasis: "ghost", iconOnly: true, style: frame.own }).attrs({ "aria-label": "Open on its own", title: "Open on its own" }).children(FrameIcon(h, "expand", 15))
+	},
+})
+
 /** A page's header row: where you are on the start side, the page's actions on the end side. */
 export const PageBar = <M, const A extends View.Input<M, unknown> = never, const N extends View.Input<M, unknown> = never, const B extends View.Input<M, unknown> = never>(
 	h: Html.H<M>,
@@ -422,9 +458,9 @@ export const PageBar = <M, const A extends View.Input<M, unknown> = never, const
 				options.beside,
 			)
 			: options.sidebarId === undefined
-			? h.div.attrs(sx(frame.start)).children(ShowSidebarButton(h), trail, options.beside)
+			? h.div.attrs(sx(frame.start)).children(ShowSidebarButton(h), BesideBack(h, { key: "beside-back" }), trail, options.beside)
 			: h.div.attrs(sx(frame.lead)).children(ShowSidebarButton(h), SidebarButton(h, { sidebarId: options.sidebarId, label: t(h, "appFrame.showNavigation") }), trail, options.beside),
-		options.actions !== undefined && h.div.attrs(sx(frame.actions)).children(options.actions),
+		h.div.attrs(sx(frame.actions)).children(BesideOwn(h, { key: "beside-own" }), options.actions),
 	)
 }
 

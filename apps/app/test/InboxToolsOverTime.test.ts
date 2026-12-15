@@ -28,11 +28,18 @@ describe("an inbox row's tools, shown in place of its time", () => {
 	it("and the time, while faded, cannot be pressed", () => {
 		const time = style("time")
 		// faded on hover and while the row holds focus
-		assert.match(time, /opacity: \{[\s\S]*?when\.ancestor\(":hover"\)[\s\S]*?: 0 \}/u)
+		assert.match(time, /opacity: \{[\s\S]*?when\.ancestor\(":hover", inboxRow\)[\s\S]*?: 0 \}/u)
 		// and for those same two, nothing to press
 		const pointer = /pointerEvents: \{([\s\S]*?)^\t\t\},/mu.exec(time)?.[1] ?? ""
-		assert.match(pointer, /when\.ancestor\(":hover"\)\]: \{[^}]*"none" \}/u)
-		assert.match(pointer, /when\.ancestor\(":focus-within"\)\]: "none"/u)
+		assert.match(pointer, /when\.ancestor\(":hover", inboxRow\)\]: \{[^}]*"none" \}/u)
+		assert.match(pointer, /when\.ancestor\(":focus-within", inboxRow\)\]: "none"/u)
+	})
+
+	// SEEN in the side column: the pointer over one row showed every row's tools. The frame's sidebar
+	// carries the default marker too, and the pointer was in it.
+	it("answer to their own row, not to whatever holds the list", () => {
+		assert.notInclude(source, "defaultMarker")
+		assert.notMatch(source, /when\.ancestor\("[^"]+"\)/u)
 	})
 
 	it("reads the styles it is meant to read", () => {
