@@ -15,8 +15,7 @@ import { Day } from "@kira/board/Values"
 import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { record, RecordLayout } from "./RecordPage.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { text } from "./text.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { ProjectActions } from "./ProjectActions.ts"
 import { ArchivedBanner } from "./ArchivedBanner.ts"
 import type { Actor, Person } from "./Issue.ts"
@@ -238,7 +237,7 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "baseline",
 		justifyContent: "space-between",
-		fontSize: text.base,
+		fontSize: font.base,
 	},
 	openList: {
 		display: "flex",
@@ -258,16 +257,16 @@ const styles = stylex.create({
 		borderRadius: 6,
 		color: color.fg,
 		textDecoration: "none",
-		fontSize: text.base,
+		fontSize: font.base,
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 	},
 	openKey: { color: color.muted, flexShrink: 0 },
 	openTitle: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	latestEmpty: { margin: 0, color: color.muted, fontSize: text.base },
+	latestEmpty: { margin: 0, color: color.muted, fontSize: font.base },
 	latestSaid: {
 		margin: 0,
 		marginBlockStart: 6,
-		fontSize: text.base,
+		fontSize: font.base,
 		lineHeight: 1.5,
 		whiteSpace: "pre-wrap",
 		display: "-webkit-box",
@@ -275,11 +274,11 @@ const styles = stylex.create({
 		WebkitBoxOrient: "vertical",
 		overflow: "hidden",
 	},
-	progressTitle: { margin: 0, fontSize: text.base, fontWeight: 600, color: color.fg },
+	progressTitle: { margin: 0, fontSize: font.base, fontWeight: 600, color: color.fg },
 	progressLink: {
 		color: { default: color.muted, ":hover": color.fg },
 		textDecoration: "none",
-		fontSize: text.base,
+		fontSize: font.base,
 	},
 	bar: {
 		height: 6,
@@ -288,7 +287,7 @@ const styles = stylex.create({
 		overflow: "hidden",
 	},
 	fill: { height: "100%", borderRadius: 999, backgroundColor: color.accent },
-	counts: { display: "flex", gap: 20, fontSize: text.base, color: color.muted },
+	counts: { display: "flex", gap: 20, fontSize: font.base, color: color.muted },
 	count: { display: "flex", flexDirection: "column", gap: 2 },
 	countValue: { color: color.fg, fontWeight: 600, fontVariantNumeric: "tabular-nums" },
 })

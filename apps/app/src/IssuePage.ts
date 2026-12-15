@@ -32,9 +32,8 @@ import { CopyText } from "./Clipboard.ts"
 import { StarButton } from "./Stars.ts"
 import { recordMore } from "./RecordMore.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, corner } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, corner, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { slaLeft } from "./Dates.ts"
-import { text } from "./text.stylex.ts"
 import type { ActivityLine, Actor, DetailedIssue, IssueChange, Person } from "./Issue.ts"
 import { Day, dueStanding, issueKey } from "./Issue.ts"
 import {
@@ -253,7 +252,7 @@ const styles = stylex.create({
 		alignItems: "center",
 		gap: 6,
 		margin: 0,
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 	},
 	late: { color: color.danger },
@@ -278,7 +277,7 @@ const styles = stylex.create({
 	triageSays: {
 		flexBasis: { default: "auto", "@media (max-width: 520px)": "100%" },
 		marginInlineEnd: "auto",
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 	},
 	triageMove: { gap: 6 },
@@ -286,7 +285,7 @@ const styles = stylex.create({
 	triageKey: {
 		display: { default: "inline-flex", "@media (hover: none) and (pointer: coarse)": "none" },
 	},
-	description: { fontSize: text.body, lineHeight: 1.6, minHeight: 120 },
+	description: { fontSize: font.prose, lineHeight: 1.6, minHeight: 120 },
 
 	link: { color: color.fg, textDecoration: { default: "none", ":hover": "underline" } },
 	inset: { paddingInline: 8 },
@@ -295,7 +294,7 @@ const styles = stylex.create({
 		flexDirection: "column",
 		gap: 4,
 		marginBlockStart: 28,
-		fontSize: text.base,
+		fontSize: font.base,
 	},
 })
 

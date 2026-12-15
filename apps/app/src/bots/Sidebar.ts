@@ -21,11 +21,10 @@ import {
 	sidebarShelf,
 	toggledShelf,
 } from "../Sidebar.ts"
-import { text } from "../text.stylex.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { WorkspaceGlyph } from "../ui/uicontext/components/WorkspaceList.ts"
 import type { WorkspaceStatus } from "../ui/uicontext/components/WorkspaceList.ts"
 import type { PersonaState } from "../ui/uicontext/components/Persona.ts"
@@ -65,7 +64,7 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		gap: 8,
-		minHeight: 44,
+		minHeight: density.header,
 		paddingBlock: 4,
 		paddingInlineStart: 6,
 		paddingInlineEnd: 36,
@@ -84,7 +83,7 @@ const styles = stylex.create({
 		overflow: "hidden",
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 	},
 	preview: {

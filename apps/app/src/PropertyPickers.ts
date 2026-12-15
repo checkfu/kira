@@ -22,8 +22,7 @@ import { dayLabel, todayIso } from "./Dates.ts"
 import { dayFromIso, dayToIso } from "./Project.ts"
 import { record } from "./RecordPage.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { text } from "./text.stylex.ts"
-import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A record's properties as menus: one trigger a property, one menu that the open one fills.
 // The page owns which picker is open and what was typed into it; this draws them and says
@@ -111,12 +110,12 @@ const styles = stylex.create({
 		display: "inline-flex",
 		alignItems: "center",
 		gap: 8,
-		height: 28,
+		height: density.control,
 		borderWidth: 0,
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		color: color.fg,
 		fontFamily: "inherit",
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
@@ -138,7 +137,7 @@ const styles = stylex.create({
 		borderStyle: "solid",
 		borderColor: color.line,
 		textAlign: "start",
-		fontSize: text.base,
+		fontSize: font.base,
 	},
 	// pills on more than one line make their row as tall as they need
 	pillRow: { height: "auto", minHeight: { default: 32, [NARROW_PAGE]: 28 }, paddingBlock: 4 },

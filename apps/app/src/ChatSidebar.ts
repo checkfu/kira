@@ -26,7 +26,6 @@ import {
 } from "./Kira.ts"
 import type { Person } from "./Issue.ts"
 import { NotLoaded } from "./NotLoaded.ts"
-import { text } from "./text.stylex.ts"
 import { excerpt } from "./Search.ts"
 import type { Failure } from "./kira/Client.ts"
 import {
@@ -105,7 +104,7 @@ const styles = stylex.create({
 		minBlockSize: density.navRow,
 		paddingInline: 8,
 		borderRadius: 6,
-		fontSize: text.base,
+		fontSize: font.base,
 		borderColor: {
 			default: "transparent",
 			":focus-visible": color.focusRing,

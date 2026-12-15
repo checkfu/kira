@@ -9,8 +9,7 @@ import { only } from "./ui/uicontext/components/Emit.ts"
 import { RecordFiles } from "./ui/uicontext/components/RecordFiles.ts"
 import { quiet } from "./QuietRow.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { text } from "./text.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import * as stylex from "@stylexjs/stylex"
 import { HeldFile } from "./kira/Messages.ts"
 
@@ -44,7 +43,7 @@ export const FilesOnEvents = UiSchema.TaggedEnum({
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column" },
-	heading: { margin: 0, marginBlockEnd: 4, fontSize: text.base, fontWeight: 500, color: color.fg },
+	heading: { margin: 0, marginBlockEnd: 4, fontSize: font.base, fontWeight: 500, color: color.fg },
 })
 
 /** A file as the kit's list shows it: its bytes are where the board serves them. */

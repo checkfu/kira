@@ -38,7 +38,6 @@ import { failedRead } from "./NotLoaded.ts"
 import { SendCode } from "./CodeRun.ts"
 import { Presence } from "./PulseLine.ts"
 import { STEER, STEER_MODES, steerableOf } from "./thread/Steer.ts"
-import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { Avatar } from "./ui/uicontext/components/Glyph.ts"
 import { ago, dayHeading, sameDay } from "./Dates.ts"
@@ -50,7 +49,7 @@ import { accepted, pending, refused } from "./ui/uicontext/components/domain/Out
 import type { Outcome } from "./ui/uicontext/components/domain/Outcome.ts"
 import { StreamLine, streamLine } from "./StreamLines.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, space, typography } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font, space, typography } from "./ui/uicontext/components/tokens.stylex.ts"
 import { markedName } from "./ChannelMark.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { READ_BACK } from "./Archiving.ts"
@@ -65,11 +64,11 @@ const styles = stylex.create({
 		display: "flex",
 		flexDirection: "column",
 		gap: 12,
-		fontSize: text.base,
+		fontSize: font.base,
 		containerType: "inline-size",
 		containerName: "thread",
 	},
-	head: { margin: 0, fontSize: text.base, fontWeight: 500 },
+	head: { margin: 0, fontSize: font.base, fontWeight: 500 },
 	// a channel's conversation takes the page's height: it scrolls, the dock under it stays
 	chat: { flexGrow: 1, minHeight: 0, gap: 0, flexDirection: "row" },
 	chatMain: { flexGrow: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" },
@@ -91,7 +90,7 @@ const styles = stylex.create({
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		font: "inherit",
 		// secondary to the message above it: the size of the time beside a name, never its words
-		fontSize: text.base,
+		fontSize: font.base,
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
@@ -117,7 +116,7 @@ const styles = stylex.create({
 		justifyContent: "space-between",
 		paddingBlockEnd: 8,
 	},
-	paneTitle: { margin: 0, fontSize: text.base, fontWeight: 600 },
+	paneTitle: { margin: 0, fontSize: font.base, fontWeight: 600 },
 	paneBody: {
 		flexGrow: 1,
 		minHeight: 0,
@@ -143,7 +142,7 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		gap: 8,
-		fontSize: text.body,
+		fontSize: font.prose,
 		color: color.muted,
 		"::after": {
 			content: "''",
@@ -161,7 +160,7 @@ const styles = stylex.create({
 		alignItems: "center",
 		gap: 12,
 		marginBlock: 4,
-		fontSize: 12,
+		fontSize: font.meta,
 		fontWeight: 500,
 		color: color.muted,
 	},
@@ -187,7 +186,7 @@ const styles = stylex.create({
 		borderBlockStartStyle: "solid",
 		borderBlockStartColor: color.line,
 	},
-	streamHead: { marginBlockEnd: 4, fontSize: text.body, fontWeight: 600 },
+	streamHead: { marginBlockEnd: 4, fontSize: font.prose, fontWeight: 600 },
 	count: { color: color.muted, fontWeight: 400, marginInlineStart: 8 },
 	nobody: { margin: 0, color: color.muted, textAlign: "center" },
 	// a channel's first page while nobody has written: the kit's compact empty state, drawn here

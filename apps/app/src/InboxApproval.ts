@@ -6,7 +6,6 @@ import { Html } from "effect/ui/html"
 import { ApprovalCards } from "./ApprovalCards.ts"
 import { ApprovalsOf } from "./Kira.ts"
 import { inboxHref } from "./routes.ts"
-import { text } from "./text.stylex.ts"
 import { FollowLink } from "./ui/uicontext/components/app/FollowLink.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { BesideProvider } from "./ui/uicontext/components/Beside.ts"
@@ -14,11 +13,11 @@ import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { pageKeys } from "./ui/uicontext/components/PageKeys.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
 	column: { padding: 24 },
-	settled: { margin: 0, fontSize: text.base, color: color.muted },
+	settled: { margin: 0, fontSize: font.base, color: color.muted },
 })
 
 const InboxApprovalMessage = UiSchema.TaggedEnum({

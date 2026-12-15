@@ -28,7 +28,6 @@ import {
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { AppRoute } from "./routes.ts"
 import type { Actor } from "./Issue.ts"
-import { text } from "./text.stylex.ts"
 import { Page } from "./ui/uicontext/components/AppFrame.ts"
 import { RecordLayout } from "./RecordPage.ts"
 import { ArchivedBanner } from "./ArchivedBanner.ts"
@@ -40,13 +39,13 @@ import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { SegmentedControl } from "./ui/uicontext/components/SegmentedControl.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 
 const styles = stylex.create({
 	composer: { display: "flex", flexDirection: "column", gap: 8 },
 	// the health this update gives the project, named, before what it says
-	healthRow: { display: "flex", alignItems: "center", gap: 10, fontSize: text.base },
+	healthRow: { display: "flex", alignItems: "center", gap: 10, fontSize: font.base },
 	healthLabel: { color: color.muted },
 	list: {
 		display: "flex",
@@ -66,12 +65,12 @@ const styles = stylex.create({
 		borderStyle: "solid",
 		borderColor: color.line,
 	},
-	head: { display: "flex", alignItems: "center", gap: 8, fontSize: text.base },
+	head: { display: "flex", alignItems: "center", gap: 8, fontSize: font.base },
 	health: { display: "inline-flex", alignItems: "center", gap: 6, fontWeight: 500 },
 	muted: { color: color.muted },
 	end: { marginInlineStart: "auto" },
-	said: { margin: 0, whiteSpace: "pre-wrap", fontSize: text.base, lineHeight: 1.5 },
-	empty: { margin: 0, color: color.muted, fontSize: text.base },
+	said: { margin: 0, whiteSpace: "pre-wrap", fontSize: font.base, lineHeight: 1.5 },
+	empty: { margin: 0, color: color.muted, fontSize: font.base },
 	error: { margin: 0, color: color.danger },
 })
 

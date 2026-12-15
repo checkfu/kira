@@ -4,8 +4,7 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { text } from "./text.stylex.ts"
-import { color, density, weight } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font, weight } from "./ui/uicontext/components/tokens.stylex.ts"
 import { shellTones } from "./ui/uicontext/components/appShell.stylex.ts"
 
 /**
@@ -26,12 +25,12 @@ export const sidebar = stylex.create({
 	/** a section's name, on the line of the rail's first icon and the page's title */
 	heading: {
 		margin: 0,
-		height: 44,
+		height: density.header,
 		marginBlockEnd: 8,
 		paddingInline: 8,
 		display: "flex",
 		alignItems: "center",
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		color: color.fg,
 	},
@@ -51,7 +50,7 @@ export const sidebar = stylex.create({
 		// its words read as text, a step under the page's own; its icon stays dim (sidebarIcon)
 		color: shellTones.navLabel,
 		fontFamily: "inherit",
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		textAlign: "start",
 		textDecoration: "none",
@@ -73,7 +72,7 @@ export const sidebar = stylex.create({
 		height: 24,
 		display: "flex",
 		alignItems: "center",
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		color: color.muted,
 	},

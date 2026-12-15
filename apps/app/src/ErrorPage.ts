@@ -24,7 +24,6 @@ import { nowOf, nowSource } from "./Now.ts"
 import { OutsideMark } from "./Outside.ts"
 import { record } from "./RecordPage.ts"
 import { errorsHref, issueHref } from "./routes.ts"
-import { text } from "./text.stylex.ts"
 import { Page, PageColumn } from "./ui/uicontext/components/AppFrame.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -38,12 +37,12 @@ import { color, corner, font, space } from "./ui/uicontext/components/tokens.sty
 
 const styles = stylex.create({
 	body: { display: "flex", flexDirection: "column", gap: 24, paddingBlock: 32 },
-	title: { margin: 0, fontSize: 24, fontWeight: 600, color: color.fg },
-	facts: { margin: 0, color: color.muted, fontSize: text.base },
+	title: { margin: 0, fontSize: font.xxl, fontWeight: 600, color: color.fg },
+	facts: { margin: 0, color: color.muted, fontSize: font.base },
 	actions: { display: "flex", gap: space.sm, flexWrap: "wrap" },
 	heading: { margin: 0, fontSize: font.sm, fontWeight: 600, color: color.fg },
 	section: { display: "flex", flexDirection: "column", gap: space.md },
-	table: { borderCollapse: "collapse", fontSize: text.base, inlineSize: "100%" },
+	table: { borderCollapse: "collapse", fontSize: font.base, inlineSize: "100%" },
 	cell: {
 		textAlign: "start",
 		paddingBlock: space.xs,

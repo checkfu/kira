@@ -7,12 +7,11 @@ import { Html } from "effect/ui/html"
 import { Refused } from "@kira/board/Refused"
 import { stepTitle } from "./AutomationSteps.ts"
 import { AutomationRunStepsOf, readFailed, RefreshRunSteps } from "./Kira.ts"
-import { text } from "./text.stylex.ts"
 import { formatElapsed } from "./ui/uicontext/components/domain/Time.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { ToolCallRow } from "./ui/uicontext/components/ToolCall.ts"
 import type { ToolCall } from "./ui/uicontext/components/ToolCall.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A run's steps, read through Kira: each with what it is, what it was given, what went wrong there
 // and what it gave back, with credentials hidden and long values cut. Each opens to read. Checkfu
@@ -38,19 +37,19 @@ const styles = stylex.create({
 		listStyle: "none",
 		minWidth: 0,
 	},
-	failed: { margin: 0, fontSize: text.base, color: color.danger, overflowWrap: "anywhere" },
-	muted: { margin: 0, fontSize: text.base, color: color.muted },
+	failed: { margin: 0, fontSize: font.base, color: color.danger, overflowWrap: "anywhere" },
+	muted: { margin: 0, fontSize: font.base, color: color.muted },
 	failure: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0 },
 	details: {
 		width: "fit-content",
 		color: { default: color.muted, ":hover": color.fg },
 		cursor: "pointer",
 	},
-	raw: { margin: 0, fontSize: text.base, color: color.muted, overflowWrap: "anywhere" },
+	raw: { margin: 0, fontSize: font.base, color: color.muted, overflowWrap: "anywhere" },
 	came: { display: "flex", flexDirection: "column", gap: 2 },
 	said: {
 		margin: 0,
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.fg,
 		whiteSpace: "pre-wrap",
 		overflowWrap: "anywhere",

@@ -18,11 +18,10 @@ import {
 import { readOf } from "./ListDisplay.ts"
 import type { View as SavedView } from "@kira/board/Views"
 import { viewsOf } from "./SavedViews.ts"
-import { text } from "./text.stylex.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { GlyphView } from "./ui/uicontext/components/Glyph.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A live list in a doc, drawn over its block: the issues a list's address asks for, or a saved
 // view, as they are now and as the reader may see them. It reads one page, the size the list page
@@ -48,10 +47,10 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		gap: 6,
-		height: 28,
+		height: density.navRow,
 		paddingInline: 12,
 		color: color.fg,
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		textDecoration: { default: "none", ":hover": "underline" },
 	},
@@ -63,19 +62,19 @@ const styles = stylex.create({
 		height: 30,
 		paddingInline: 12,
 		color: color.fg,
-		fontSize: text.base,
+		fontSize: font.base,
 		textDecoration: "none",
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 	key: { flexShrink: 0, minWidth: 56, color: color.muted, fontVariantNumeric: "tabular-nums" },
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	note: { margin: 0, paddingInline: 12, paddingBlock: 6, color: color.muted, fontSize: text.base },
+	note: { margin: 0, paddingInline: 12, paddingBlock: 6, color: color.muted, fontSize: font.base },
 	more: {
 		paddingInline: 12,
 		paddingBlock: 6,
 		color: color.muted,
-		fontSize: text.base,
+		fontSize: font.base,
 		textDecoration: { default: "none", ":hover": "underline" },
 	},
 })

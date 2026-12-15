@@ -7,7 +7,6 @@ import { AsyncResult } from "effect/reactivity"
 import { Docs } from "../Kira.ts"
 import { nowOf, nowSource } from "../Now.ts"
 import { NONE } from "../PropertyPickers.ts"
-import { text } from "../text.stylex.ts"
 import { FrameIcon } from "../ui/uicontext/components/AppFrame.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { ChoicePicker, choicePickerStyle } from "../ui/uicontext/components/ChoicePicker.ts"
@@ -17,7 +16,7 @@ import { only } from "../ui/uicontext/components/Emit.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { Menu } from "../ui/uicontext/components/Menu.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { parentField } from "./Details.ts"
 
 // What a doc's row in the sidebar offers at its end: "+", a new doc inside it, and "…" with Rename,
@@ -80,7 +79,7 @@ const styles = stylex.create({
 	name: {
 		width: "100%",
 		boxSizing: "border-box",
-		height: 32,
+		height: density.field,
 		paddingInline: 10,
 		borderWidth: 1,
 		borderStyle: "solid",
@@ -89,7 +88,7 @@ const styles = stylex.create({
 		backgroundColor: "transparent",
 		color: color.fg,
 		fontFamily: "inherit",
-		fontSize: text.base,
+		fontSize: font.base,
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 })

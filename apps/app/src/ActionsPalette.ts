@@ -9,7 +9,7 @@ import { Kbd } from "./ui/uicontext/components/Kbd.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import type { IconName } from "./ui/uicontext/components/icons/paths.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { choice, color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { choice, color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Label } from "./Kira.ts"
 import { CopyText } from "./Clipboard.ts"
 import { archiveIssue, editIssue, restoreIssue, setIssueLabels } from "./kira/Edits.ts"
@@ -20,7 +20,6 @@ import { issueKey, PRIORITIES, priorityLabel, STATUSES, statusLabel } from "./Is
 import { issueFields, personGlyph, issueKeyFor } from "./fields.ts"
 import type { Project } from "./Project.ts"
 import { projectRing } from "./Project.ts"
-import { text } from "./text.stylex.ts"
 
 export const PaletteStep = Schema.Literals([
 	"commands",
@@ -362,7 +361,7 @@ const styles = stylex.create({
 		borderRadius: 6,
 		backgroundColor: color.hover,
 		color: color.muted,
-		fontSize: 12,
+		fontSize: font.meta,
 		fontWeight: 500,
 	},
 	input: {
@@ -378,14 +377,14 @@ const styles = stylex.create({
 		backgroundColor: "transparent",
 		color: color.fg,
 		fontFamily: "inherit",
-		fontSize: text.body,
+		fontSize: font.prose,
 	},
 	section: {
 		margin: 0,
 		paddingBlock: "10px 4px",
 		paddingInline: 16,
 		color: color.muted,
-		fontSize: 12,
+		fontSize: font.meta,
 		fontWeight: 500,
 	},
 	list: {
@@ -408,7 +407,7 @@ const styles = stylex.create({
 		backgroundColor: "transparent",
 		color: color.fg,
 		fontFamily: "inherit",
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		textAlign: "start",
 		cursor: "pointer",
@@ -416,7 +415,7 @@ const styles = stylex.create({
 	highlighted: { backgroundColor: color.hover },
 	mark: { display: "grid", placeItems: "center", width: 16, flexShrink: 0, color: color.muted },
 	label: { flexGrow: 1 },
-	note: { margin: 0, paddingBlock: 14, paddingInline: 16, color: color.muted, fontSize: text.base },
+	note: { margin: 0, paddingBlock: 14, paddingInline: 16, color: color.muted, fontSize: font.base },
 })
 
 export interface PaletteMessages<M> {

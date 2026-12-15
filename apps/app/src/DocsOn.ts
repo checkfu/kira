@@ -10,10 +10,9 @@ import { AsyncResult } from "effect/reactivity"
 import { CreateDoc, Docs, failureText, TablesOf, UNTITLED } from "./Kira.ts"
 import { QuietAction, quiet } from "./QuietRow.ts"
 import { AppRoute, docHref, tableHref } from "./routes.ts"
-import { text } from "./text.stylex.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // The docs on an issue, the docs inside a doc, or a project's docs at the top: each a link to its
 // page, and a way to start one there. Inside a doc they are part of its body, under its text, with
@@ -25,7 +24,7 @@ const styles = stylex.create({
 	heading: {
 		margin: 0,
 		marginBlockEnd: 4,
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		color: color.fg,
 	},
@@ -33,14 +32,14 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		gap: 8,
-		height: 28,
+		height: density.navRow,
 		marginInline: -8,
 		paddingInline: 8,
 		borderRadius: 6,
 		borderWidth: 0,
 		color: color.fg,
 		fontFamily: "inherit",
-		fontSize: text.base,
+		fontSize: font.base,
 		textAlign: "start",
 		textDecoration: "none",
 		cursor: "pointer",
@@ -48,10 +47,10 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
 	// in a doc's body, a link is as large as the text above it
-	inBody: { minHeight: 32, height: "auto", fontSize: text.body },
+	inBody: { minHeight: density.field, height: "auto", fontSize: font.prose },
 	add: { color: color.muted },
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	error: { margin: 0, fontSize: text.base, color: color.danger },
+	error: { margin: 0, fontSize: font.base, color: color.danger },
 })
 
 const DocsOnMessage = UiSchema.TaggedEnum({

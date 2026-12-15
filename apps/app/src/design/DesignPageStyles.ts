@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex"
-import { text } from "../text.stylex.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // How a design's page is laid out: its bars, its sides and the foot of its canvas.
 
@@ -53,7 +52,7 @@ export const styles = stylex.create({
 		borderStyle: "solid",
 		borderColor: color.line,
 		backgroundColor: color.panel,
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 		pointerEvents: "none",
 	},
@@ -67,7 +66,7 @@ export const styles = stylex.create({
 		justifyContent: "center",
 		gap: 12,
 		color: color.muted,
-		fontSize: text.base,
+		fontSize: font.base,
 		// its words lie over the canvas and are not in its way: a press there is the canvas's,
 		// so a shape is dragged out on an empty page as on any other
 		pointerEvents: "none",

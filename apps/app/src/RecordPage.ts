@@ -7,7 +7,7 @@ import { AHEAD } from "./doc/TypedAhead.ts"
 import { FrameIcon } from "./ui/uicontext/components/AppFrame.ts"
 import { editor } from "./ui/uicontext/components/editor.stylex.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { choice, color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { choice, color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 
 /**
@@ -48,7 +48,6 @@ export const NameFirst = Mount.make(
 			})
 		}).pipe(Effect.as(Component.noop)),
 )
-import { text } from "./text.stylex.ts"
 
 // A record's page, shared by every record that has one (an issue, a project, a doc): what it
 // holds in a reading column, its properties in a column beside it, and its actions in the page's
@@ -174,7 +173,7 @@ export const record = stylex.create({
 		margin: 0,
 		marginBlockEnd: 8,
 		paddingInline: 8,
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		color: color.muted,
 	},
@@ -190,10 +189,10 @@ export const record = stylex.create({
 		resize: "none",
 		fieldSizing: "content",
 	},
-	title: { fontSize: text.title, fontWeight: 600, lineHeight: 1.25, letterSpacing: "-0.01em" },
+	title: { fontSize: font.xxl, fontWeight: 600, lineHeight: 1.25, letterSpacing: "-0.01em" },
 	muted: { color: color.muted, padding: 48 },
-	error: { margin: 0, fontSize: text.base, color: color.danger },
-	archived: { margin: 0, fontSize: text.base, color: color.muted },
+	error: { margin: 0, fontSize: font.base, color: color.danger },
+	archived: { margin: 0, fontSize: font.base, color: color.muted },
 })
 
 /** A round button in a record's corner: copy its link, archive it. */

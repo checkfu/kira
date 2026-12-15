@@ -3,7 +3,7 @@ import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { pillStyle } from "./ui/uicontext/components/PillRow.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density } from "./ui/uicontext/components/tokens.stylex.ts"
 import { projectDocsHref, projectHref, projectIssuesHref, projectUpdatesHref } from "./routes.ts"
 import type { ProjectTab } from "./routes.ts"
 
@@ -13,7 +13,7 @@ const styles = stylex.create({
 	tabs: {
 		display: "flex",
 		alignItems: "center",
-		minHeight: 44,
+		minHeight: density.header,
 		paddingInline: 12,
 		flexShrink: 0,
 		borderBlockEndWidth: 1,

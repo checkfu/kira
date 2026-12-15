@@ -17,11 +17,10 @@ import {
 import type { Failure } from "../kira/Client.ts"
 import { failureText } from "../kira/Selectors.ts"
 import { record } from "../RecordPage.ts"
-import { text } from "../text.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 
 // What was suggested for a doc and is not all decided: each suggestion with who made it and
 // why, and each of its changes with the block as it read and as it would read. A person takes
@@ -32,8 +31,8 @@ const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column", gap: 12, marginBlockStart: 16 },
 	// on the line of the side's labels
 	one: { display: "flex", flexDirection: "column", gap: 8, paddingInline: 8 },
-	who: { margin: 0, fontSize: text.base, color: color.muted },
-	summary: { margin: 0, fontSize: text.base },
+	who: { margin: 0, fontSize: font.base, color: color.muted },
+	summary: { margin: 0, fontSize: font.base },
 	hunks: {
 		display: "flex",
 		flexDirection: "column",
@@ -52,8 +51,8 @@ const styles = stylex.create({
 		borderStyle: "solid",
 		borderColor: color.line,
 	},
-	label: { margin: 0, fontSize: text.base, color: color.muted },
-	words: { margin: 0, fontSize: text.base, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
+	label: { margin: 0, fontSize: font.base, color: color.muted },
+	words: { margin: 0, fontSize: font.base, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
 	was: { color: color.muted, textDecorationLine: "line-through" },
 	actions: { display: "flex", gap: 6, flexWrap: "wrap" },
 })

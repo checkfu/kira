@@ -9,8 +9,7 @@ import { Button } from "./ui/uicontext/components/Button.ts"
 import type { DialogOptions } from "./ui/uicontext/components/Dialog.ts"
 import { Dialog } from "./ui/uicontext/components/Dialog.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { text } from "./text.stylex.ts"
-import { color, space } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font, space } from "./ui/uicontext/components/tokens.stylex.ts"
 import type { Person } from "./Issue.ts"
 import type { ProjectPickerKey } from "./ProjectPickers.ts"
 import {
@@ -177,7 +176,7 @@ const styles = stylex.create({
 		paddingInline: 18,
 	},
 	dialog: { alignSelf: "start", marginBlockStart: "14vh" },
-	error: { margin: 0, fontSize: text.base, color: color.danger },
+	error: { margin: 0, fontSize: font.base, color: color.danger },
 	footer: { display: "flex", alignItems: "flex-end", gap: space.sm, paddingBlockStart: space.md },
 	create: { marginInlineStart: "auto", flexShrink: 0 },
 	// before Create project, at the row's end with it
@@ -189,7 +188,7 @@ const styles = stylex.create({
 		boxShadow: "none",
 		backgroundColor: "transparent",
 		color: color.fg,
-		fontSize: text.headline,
+		fontSize: font.xl,
 		fontWeight: 500,
 		padding: 0,
 	},
@@ -201,7 +200,7 @@ const styles = stylex.create({
 		backgroundColor: "transparent",
 		color: color.fg,
 		font: "inherit",
-		fontSize: text.body,
+		fontSize: font.prose,
 		minHeight: 96,
 		resize: "none",
 		padding: 0,

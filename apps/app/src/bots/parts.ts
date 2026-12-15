@@ -11,7 +11,6 @@ import type { Actor } from "../Issue.ts"
 import { nameOf } from "../Kira.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { FormField, Select } from "../ui/uicontext/components/FormControls.ts"
-import { text } from "../text.stylex.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, density, font, weight } from "../ui/uicontext/components/tokens.stylex.ts"
 
@@ -22,7 +21,7 @@ export const HOST_UNREACHABLE_BOTS = `${HOST_UNREACHED}, so your bots' chats and
 
 export const part = stylex.create({
 	body: { paddingBlock: 16, paddingInline: 16 },
-	lede: { margin: 0, marginBlockEnd: 16, fontSize: text.base, color: color.muted, lineHeight: 1.5 },
+	lede: { margin: 0, marginBlockEnd: 16, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
 	list: { display: "flex", flexDirection: "column", margin: 0, padding: 0, listStyle: "none" },
 	row: {
 		display: "flex",
@@ -62,13 +61,13 @@ export const part = stylex.create({
 		fontSize: font.sm,
 		color: color.faint,
 	},
-	label: { fontSize: text.base, fontWeight: 500, color: color.fg },
-	hint: { fontSize: text.base, color: color.muted },
+	label: { fontSize: font.base, fontWeight: 500, color: color.fg },
+	hint: { fontSize: font.base, color: color.muted },
 	empty: {
 		margin: 0,
 		paddingBlock: 24,
 		textAlign: "center",
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 	},
 	head: { display: "flex", alignItems: "center", gap: 12, marginBlockEnd: 16 },
@@ -76,7 +75,7 @@ export const part = stylex.create({
 	home: {
 		display: "inline-block",
 		marginBlockEnd: 6,
-		fontSize: text.base,
+		fontSize: font.base,
 		fontWeight: 500,
 		color: color.fg,
 		textDecoration: { default: "none", ":hover": "underline" },
@@ -85,12 +84,12 @@ export const part = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		gap: 8,
-		minHeight: 32,
+		minHeight: density.field,
 		paddingInlineStart: 12,
 		borderInlineStartWidth: 1,
 		borderInlineStartStyle: "solid",
 		borderInlineStartColor: color.line,
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 	},
 	lineText: { flexGrow: 1, minWidth: 0 },

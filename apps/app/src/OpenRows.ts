@@ -7,7 +7,7 @@ import { AsyncResult } from "effect/reactivity"
 import { RowsOpenOf } from "./Kira.ts"
 import { rowHref } from "./routes.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 // A person's open rows, under their issues: rows of any table assigned to them whose status is
 // still to do or doing, so open work is one place whether it is an issue or a row. Nothing shows
@@ -36,7 +36,7 @@ const styles = stylex.create({
 		display: "flex",
 		alignItems: "center",
 		gap: 12,
-		height: 36,
+		height: density.row,
 		paddingInline: 24,
 		color: color.fg,
 		fontSize: font.sm,

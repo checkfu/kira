@@ -24,7 +24,6 @@ import { ReadMarkdown } from "./ReadMarkdown.ts"
 import { record } from "./RecordPage.ts"
 import { leavePrompt, SAVED, saveAfterPause, savedFades } from "./SaveAfterPause.ts"
 import { whenHidden } from "./WhenHidden.ts"
-import { text } from "./text.stylex.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
@@ -39,7 +38,7 @@ import { tidied, wrapped } from "./ui/uicontext/components/TextMarks.ts"
 const readType = stylex.createTheme(editor, { body: "15px" })
 
 const styles = stylex.create({
-	field: { fontSize: text.body, lineHeight: 1.6, minHeight: 120 },
+	field: { fontSize: font.prose, lineHeight: 1.6, minHeight: 120 },
 	read: { minHeight: 120, cursor: "text", outline: "none" },
 	// in a row of small controls the description reaches down over the gap below it, so a click
 	// anywhere between its words and the next part edits it and is not lost to the page's keys
@@ -55,7 +54,7 @@ const styles = stylex.create({
 		insetBlockStart: "100%",
 		insetInlineEnd: 0,
 		margin: 0,
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 		pointerEvents: "none",
 	},

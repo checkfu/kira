@@ -24,8 +24,7 @@ import { Approval } from "./ui/uicontext/components/Approval.ts"
 import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/domain/Outcome.ts"
 import { only } from "./ui/uicontext/components/Emit.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
-import { text } from "./text.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
 const styles = stylex.create({
@@ -33,7 +32,7 @@ const styles = stylex.create({
 		margin: 0,
 		paddingBlock: 24,
 		textAlign: "center",
-		fontSize: text.base,
+		fontSize: font.base,
 		color: color.muted,
 	},
 	list: { display: "flex", flexDirection: "column", gap: 8, paddingBlockEnd: 8 },

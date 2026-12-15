@@ -2,10 +2,9 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Schema } from "effect"
 import { Command } from "effect/ui"
 import type { Html } from "effect/ui/html"
-import { text } from "../text.stylex.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
-import { color } from "../ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "../ui/uicontext/components/tokens.stylex.ts"
 import { styles } from "./InspectorStyles.ts"
 
 // The sizes a frame on the page is commonly made as, by what they are for; the list of them, shown
@@ -158,7 +157,7 @@ export const besideAll = (
 const list = stylex.create({
 	rows: { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column" },
 	row: { width: "100%", justifyContent: "space-between", paddingInline: 8, fontWeight: 400 },
-	size: { color: color.muted, fontSize: text.base, fontVariantNumeric: "tabular-nums" },
+	size: { color: color.muted, fontSize: font.base, fontVariantNumeric: "tabular-nums" },
 })
 
 /** Beside the canvas while the frame tool is in hand: pressing one makes a frame of that size. */

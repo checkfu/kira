@@ -17,8 +17,7 @@ import { accepted, Outcome, pending, refused } from "./ui/uicontext/components/d
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { text } from "./text.stylex.ts"
-import { color } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
 import {
 	anyChosen,
 	Chosen,
@@ -373,7 +372,7 @@ const listFilter = (
 
 const styles = stylex.create({
 	/** Triage's one line on what it is, where the other lists keep their views */
-	says: { margin: 0, paddingInline: 4, color: color.muted, fontSize: text.base },
+	says: { margin: 0, paddingInline: 4, color: color.muted, fontSize: font.base },
 
 	list: {
 		flexGrow: 1,
