@@ -75,8 +75,13 @@ const sentOf = (request: HttpClientRequest.HttpClientRequest): Sent => ({
 			: null,
 })
 
+/** The things a host's lists hold, by the list's path. */
+interface Lists {
+	readonly [path: string]: ReadonlyArray<{ readonly id: string }>
+}
+
 /** A host that keeps what it is sent. `lists` are the things its lists hold, by path. */
-const capturing = (sent: Array<Sent>, lists: Readonly<Record<string, ReadonlyArray<object>>>) =>
+const capturing = (sent: Array<Sent>, lists: Lists) =>
 	Layer.succeed(
 		HttpClient.HttpClient,
 		HttpClient.make((request) =>
@@ -115,6 +120,10 @@ const endpointOf = (sent: Sent) =>
 const takesKey = (sent: Sent): boolean =>
 	JSON.stringify(endpointOf(sent)?.of.headers?.ast ?? null).includes("idempotency-key")
 
+/** A body's schema, which needs nothing but the body to read it: the contract's own declare no services. */
+const readsAlone = (schema: Schema.Top): schema is Schema.Codec<Schema.Json, Schema.Json> =>
+	Schema.isSchema(schema)
+
 /** What the contract says of a request: null when it takes it, else why not, in its own words. */
 const refusalOf = (sent: Sent): string | null => {
 	const line = `${sent.method} ${sent.path}`
@@ -124,12 +133,14 @@ const refusalOf = (sent: Sent): string | null => {
 	if (endpoint === undefined) {
 		return `${line}: no such route`
 	}
-	const schemas = [...endpoint.of.payload.values()].flatMap(({ schemas }) => [...schemas])
+	const schemas = [...endpoint.of.payload.values()].flatMap(({ schemas: each }) =>
+		[...each].filter(readsAlone),
+	)
 	if (sent.json === null || schemas.length === 0) {
 		return sent.json === null ? null : `${line}: takes no body`
 	}
 	// as the service's own server reads it (`HttpApi.PayloadParseOptions`): every field it knows, no other
-	const read = Schema.decodeUnknownResult(Schema.fromJsonString(Schema.Union(schemas)))(sent.json, {
+	const read = Schema.decodeResult(Schema.fromJsonString(Schema.Union(schemas)))(sent.json, {
 		onExcessProperty: "error",
 		errors: "all",
 	})
@@ -240,181 +251,184 @@ const apps = {
 }
 
 /** Every method of the client, called in each way that changes what it sends. A new one is asked for here. */
-const calls = (
-	host: Checkfu,
-): { readonly [Method in keyof Checkfu]: ReadonlyArray<Effect.Effect<unknown, unknown>> } => ({
-	makeBot: [
-		host.makeBot(bot, DOOR, "kira_key_1"),
-		host.makeBot({ ...bot, again: 5 }, DOOR, "kira_key_1"),
-	],
-	makeTeammateKey: [host.makeTeammateKey(bot, "life_1", DOOR, "kira_key_1")],
-	dropVault: [host.dropVault("vlt_1")],
-	makeSecret: [
-		host.makeSecret(
-			{
-				name: "Pager",
-				site: "https://api.example.com/v1",
-				header: "Authorization",
-				before: "Bearer ",
-			},
-			value,
+const calls = (host: Checkfu) =>
+	({
+		makeBot: [
+			host.makeBot(bot, DOOR, "kira_key_1"),
+			host.makeBot({ ...bot, again: 5 }, DOOR, "kira_key_1"),
+		],
+		makeTeammateKey: [host.makeTeammateKey(bot, "life_1", DOOR, "kira_key_1")],
+		dropVault: [host.dropVault("vlt_1")],
+		makeSecret: [
+			host.makeSecret(
+				{
+					name: "Pager",
+					site: "https://api.example.com/v1",
+					header: "Authorization",
+					before: "Bearer ",
+				},
+				value,
+			),
+		],
+		replaceSecret: [host.replaceSecret({ vault: "vlt_1", credential: "vcrd_1" }, value)],
+		addKey: [
+			host.addKey(
+				"vlt_1",
+				{
+					server: "https://mcp.example.com/v1",
+					header: "Authorization",
+					before: "Bearer ",
+					by: "Ada",
+				},
+				value,
+			),
+		],
+		removeKey: [host.removeKey("vlt_1", "vcrd_1")],
+		updateBot: [host.updateBot("agent_host_1", bot), host.updateBot("agent_host_1", bot, apps)],
+		startChat: [host.startChat(chatted), host.startChat({ ...chatted, teammate: { door: DOOR } })],
+		twin: [null, { agent: "agent_host_1", vault: "vlt_1" }].flatMap((as) =>
+			[null, "auto_1"].map((checkfuId) =>
+				host.twin({
+					kiraId: "automation_1",
+					title: "Watch",
+					digest: "d",
+					checkfuId,
+					graph: everyStep(),
+					as,
+				}),
+			),
 		),
-	],
-	replaceSecret: [host.replaceSecret({ vault: "vlt_1", credential: "vcrd_1" }, value)],
-	addKey: [
-		host.addKey(
-			"vlt_1",
-			{
-				server: "https://mcp.example.com/v1",
-				header: "Authorization",
-				before: "Bearer ",
-				by: "Ada",
-			},
-			value,
-		),
-	],
-	removeKey: [host.removeKey("vlt_1", "vcrd_1")],
-	updateBot: [host.updateBot("agent_host_1", bot), host.updateBot("agent_host_1", bot, apps)],
-	startChat: [host.startChat(chatted), host.startChat({ ...chatted, teammate: { door: DOOR } })],
-	twin: [null, { agent: "agent_host_1", vault: "vlt_1" }].flatMap((as) =>
-		[null, "auto_1"].map((checkfuId) =>
-			host.twin({
-				kiraId: "automation_1",
-				title: "Watch",
-				digest: "d",
-				checkfuId,
-				graph: everyStep(),
-				as,
+		runAutomation: [host.runAutomation("auto_1", "run_1", { body: { service: "api" } })],
+		rerun: [host.rerun("arun_1", "run_2", "fetch"), host.rerun("arun_1", "run_3", undefined)],
+		signal: [host.signal("arun_1", { node: "wait", visit: 1 })],
+		automationRun: [host.automationRun("arun_1")],
+		archiveAgent: [host.archiveAgent("agent_host_1")],
+		agentVersion: [host.agentVersion("agent_host_1")],
+		credentials: [host.credentials("vlt_1")],
+		testTools: [host.testTools(everyStep())],
+		cancelRun: [host.cancelRun("arun_1")],
+		resolveApproval: [host.resolveApproval("arun_1", { node: "ask", visit: 1 }, "approved")],
+		start: [
+			host.start(started),
+			// past what one message holds: several, each of which fits
+			host.start({ ...started, about: "The project.", text: "A line of it.\n\n".repeat(4000) }),
+			host.start({
+				...started,
+				asks: "never",
+				repo: "https://github.com/acme/api",
+				branch: "main",
+				vaults: ["vlt_2"],
+				files: [{ file: "file_1", path: "a/notes.txt" }],
+				plan: true,
+				spendLimit: 5_000_000,
+				effort: "high",
+			}),
+			host.start({ ...started, asks: "commands_and_files", browser: true }),
+			host.start({ ...started, repo: "https://github.com/acme/api", askOnly: true }),
+			host.start({ ...started, repo: "https://github.com/acme/api", review: true }),
+		],
+		models: [host.models()],
+		environments: [host.environments()],
+		vaults: [host.vaults()],
+		latest: [host.latest(SESSION)],
+		answerPlans: [host.answerPlans(SESSION)],
+		unanswered: [host.unanswered(SESSION, "ask")],
+		cloudEnvironment: [
+			host.cloudEnvironment("project_1", configOf(NO_CLOUD)),
+			host.cloudEnvironment(
+				"project_1",
+				configOf({
+					...NO_CLOUD,
+					network: { _tag: "Listed", hosts: ["api.example.com"] },
+					apt: ["jq"],
+					npm: ["tsx"],
+					pip: ["ruff"],
+					setup: "echo ready",
+					browser: true,
+				}),
+			),
+		],
+		catalogEntries: [host.catalogEntries({ query: "mail", page: "p2" })],
+		catalogEntry: [host.catalogEntry("mail")],
+		findProjectVault: [host.findProjectVault("project_1")],
+		projectVault: [host.projectVault("project_1")],
+		addRepoAccess: [
+			host.addRepoAccess(
+				"vlt_1",
+				{ repo: "https://github.com/acme/api", project: "project_1", by: "Ada" },
+				value,
+			),
+		],
+		addProjectSecret: [
+			host.addProjectSecret(
+				"vlt_1",
+				{ name: "API_KEY", hosts: ["api.example.com"], project: "project_1", by: "Ada" },
+				value,
+			),
+		],
+		capRead: [host.capRead(SESSION)],
+		limitSpend: [host.limitSpend(SESSION, 5_000_000), host.limitSpend(SESSION, null)],
+		carryOn: [host.carryOn(SESSION, 2)],
+		used: [host.used(SESSION)],
+		sessionSpend: [host.sessionSpend(SESSION)],
+		turnCosts: [host.turnCosts(SESSION, null)],
+		actAnswers: [host.actAnswers(SESSION)],
+		calls: [host.calls(SESSION)],
+		message: [
+			host.message(SESSION, "Go on", [{ mediaType: "image/png", data: "iVBORw0KGgo=" }], "once-1"),
+			host.message(SESSION, "Go on", [], undefined, "steer"),
+			host.message(SESSION, "Go on", [], undefined, "queue"),
+		],
+		interrupt: [host.interrupt(SESSION)],
+		wanted: [host.wanted(SESSION)],
+		asks: [host.asks(SESSION)],
+		confirm: [
+			host.confirm(SESSION, "sevt_1", true, null),
+			host.confirm(SESSION, "sevt_1", false, "Not now"),
+		],
+		restoreTools: [host.restoreTools(SESSION)],
+		limitTools: [host.limitTools(SESSION)],
+		approvePlan: [host.approvePlan(SESSION, "sevt_1", "Go ahead")],
+		answerQuestion: [host.answerQuestion(SESSION, "sevt_1", "Blue")],
+		runs: [host.runs(SESSION)],
+		runDiff: [host.runDiff(SESSION, "run_1")],
+		workspaceFile: [host.workspaceFile(SESSION, "README.md")],
+		workspaceFolder: [host.workspaceFolder(SESSION, "src", "p2")],
+		workspaceSearch: [host.workspaceSearch(SESSION, "todo", "src", 10)],
+		outputs: [host.outputs(SESSION)],
+		outputHistory: [host.outputHistory(SESSION, "p2")],
+		fileBytes: [host.fileBytes("file_1")],
+		attach: [
+			host.attach(
+				SESSION,
+				{ name: "a.txt", type: "text/plain", bytes: new Uint8Array([97]) },
+				"f1",
+			),
+		],
+		hasRoute: [host.hasRoute("POST", "/v1/sessions")],
+		addWebhook: [host.addWebhook(`${DOOR}/api/host`, ["session.status_idled"])],
+		dropWebhook: [host.dropWebhook("wh_1")],
+		fork: (["works", "plans_first", "only_asks"] as const).map((mode) =>
+			host.fork({
+				kiraId: "code_2",
+				attempt: `kira-fork-${mode}`,
+				from: SESSION,
+				at: 4,
+				title: "Again",
+				mode,
+				context: "You are in a copy.",
+				text: "Try it another way",
 			}),
 		),
-	),
-	runAutomation: [host.runAutomation("auto_1", "run_1", { body: { service: "api" } })],
-	rerun: [host.rerun("arun_1", "run_2", "fetch"), host.rerun("arun_1", "run_3", undefined)],
-	signal: [host.signal("arun_1", { node: "wait", visit: 1 })],
-	automationRun: [host.automationRun("arun_1")],
-	archiveAgent: [host.archiveAgent("agent_host_1")],
-	agentVersion: [host.agentVersion("agent_host_1")],
-	credentials: [host.credentials("vlt_1")],
-	testTools: [host.testTools(everyStep())],
-	cancelRun: [host.cancelRun("arun_1")],
-	resolveApproval: [host.resolveApproval("arun_1", { node: "ask", visit: 1 }, "approved")],
-	start: [
-		host.start(started),
-		// past what one message holds: several, each of which fits
-		host.start({ ...started, about: "The project.", text: "A line of it.\n\n".repeat(4000) }),
-		host.start({
-			...started,
-			asks: "never",
-			repo: "https://github.com/acme/api",
-			branch: "main",
-			vaults: ["vlt_2"],
-			files: [{ file: "file_1", path: "a/notes.txt" }],
-			plan: true,
-			spendLimit: 5_000_000,
-			effort: "high",
-		}),
-		host.start({ ...started, asks: "commands_and_files", browser: true }),
-		host.start({ ...started, repo: "https://github.com/acme/api", askOnly: true }),
-		host.start({ ...started, repo: "https://github.com/acme/api", review: true }),
-	],
-	models: [host.models()],
-	environments: [host.environments()],
-	vaults: [host.vaults()],
-	latest: [host.latest(SESSION)],
-	answerPlans: [host.answerPlans(SESSION)],
-	unanswered: [host.unanswered(SESSION, "ask")],
-	cloudEnvironment: [
-		host.cloudEnvironment("project_1", configOf(NO_CLOUD)),
-		host.cloudEnvironment(
-			"project_1",
-			configOf({
-				...NO_CLOUD,
-				network: { _tag: "Listed", hosts: ["api.example.com"] },
-				apt: ["jq"],
-				npm: ["tsx"],
-				pip: ["ruff"],
-				setup: "echo ready",
-				browser: true,
-			}),
-		),
-	],
-	catalogEntries: [host.catalogEntries({ query: "mail", page: "p2" })],
-	catalogEntry: [host.catalogEntry("mail")],
-	findProjectVault: [host.findProjectVault("project_1")],
-	projectVault: [host.projectVault("project_1")],
-	addRepoAccess: [
-		host.addRepoAccess(
-			"vlt_1",
-			{ repo: "https://github.com/acme/api", project: "project_1", by: "Ada" },
-			value,
-		),
-	],
-	addProjectSecret: [
-		host.addProjectSecret(
-			"vlt_1",
-			{ name: "API_KEY", hosts: ["api.example.com"], project: "project_1", by: "Ada" },
-			value,
-		),
-	],
-	capRead: [host.capRead(SESSION)],
-	limitSpend: [host.limitSpend(SESSION, 5_000_000), host.limitSpend(SESSION, null)],
-	carryOn: [host.carryOn(SESSION, 2)],
-	used: [host.used(SESSION)],
-	sessionSpend: [host.sessionSpend(SESSION)],
-	turnCosts: [host.turnCosts(SESSION, null)],
-	actAnswers: [host.actAnswers(SESSION)],
-	calls: [host.calls(SESSION)],
-	message: [
-		host.message(SESSION, "Go on", [{ mediaType: "image/png", data: "iVBORw0KGgo=" }], "once-1"),
-		host.message(SESSION, "Go on", [], undefined, "steer"),
-		host.message(SESSION, "Go on", [], undefined, "queue"),
-	],
-	interrupt: [host.interrupt(SESSION)],
-	wanted: [host.wanted(SESSION)],
-	asks: [host.asks(SESSION)],
-	confirm: [
-		host.confirm(SESSION, "sevt_1", true, null),
-		host.confirm(SESSION, "sevt_1", false, "Not now"),
-	],
-	restoreTools: [host.restoreTools(SESSION)],
-	limitTools: [host.limitTools(SESSION)],
-	approvePlan: [host.approvePlan(SESSION, "sevt_1", "Go ahead")],
-	answerQuestion: [host.answerQuestion(SESSION, "sevt_1", "Blue")],
-	runs: [host.runs(SESSION)],
-	runDiff: [host.runDiff(SESSION, "run_1")],
-	workspaceFile: [host.workspaceFile(SESSION, "README.md")],
-	workspaceFolder: [host.workspaceFolder(SESSION, "src", "p2")],
-	workspaceSearch: [host.workspaceSearch(SESSION, "todo", "src", 10)],
-	outputs: [host.outputs(SESSION)],
-	outputHistory: [host.outputHistory(SESSION, "p2")],
-	fileBytes: [host.fileBytes("file_1")],
-	attach: [
-		host.attach(SESSION, { name: "a.txt", type: "text/plain", bytes: new Uint8Array([97]) }, "f1"),
-	],
-	hasRoute: [host.hasRoute("POST", "/v1/sessions")],
-	addWebhook: [host.addWebhook(`${DOOR}/api/host`, ["session.status_idled"])],
-	dropWebhook: [host.dropWebhook("wh_1")],
-	fork: (["works", "plans_first", "only_asks"] as const).map((mode) =>
-		host.fork({
-			kiraId: "code_2",
-			attempt: `kira-fork-${mode}`,
-			from: SESSION,
-			at: 4,
-			title: "Again",
-			mode,
-			context: "You are in a copy.",
-			text: "Try it another way",
-		}),
-	),
-	forks: [host.forks()],
-	dropFile: [host.dropFile("file_1")],
-	liveView: [host.liveView(SESSION)],
-	end: [host.end(SESSION)],
-	follow: [Stream.runDrain(host.follow(SESSION, 0))],
-})
+		forks: [host.forks()],
+		dropFile: [host.dropFile("file_1")],
+		liveView: [host.liveView(SESSION)],
+		end: [host.end(SESSION)],
+		follow: [Stream.runDrain(host.follow(SESSION, 0))],
+	}) satisfies Readonly<Record<keyof Checkfu, ReadonlyArray<object>>>
 
 /** What a host needs before anything can run on it: a model, and here a key for its provider. */
-const NEW: Readonly<Record<string, ReadonlyArray<object>>> = {
+const NEW = {
 	"/v1/models": [{ id: "anthropic/claude-sonnet-5-5" }],
 	"/v1/provider_credentials": [
 		{ id: "pcrd_0123456789abcdef0123456789abcdef", provider: "anthropic" },
@@ -422,7 +436,7 @@ const NEW: Readonly<Record<string, ReadonlyArray<object>>> = {
 }
 
 /** One Kira has used before: what it finds there it changes or uses, and makes no second of. */
-const USED: typeof NEW = {
+const USED = {
 	...NEW,
 	"/v1/environments": [{ id: "env_1", name: "kira-bots", config: { type: "cloud" } }],
 	"/v1/vaults": [{ id: "vlt_1", display_name: "Keys" }],
@@ -453,7 +467,7 @@ const SINCE_0_0_6 = [
 // which is the same said twice. To be emptied, not added to (KIR-554).
 const UNKEYED: ReadonlyArray<string> = [`POST /v1/sessions/${SESSION}/events`]
 
-const sentTo = (lists: typeof NEW) =>
+const sentTo = (lists: Lists) =>
 	Effect.gen(function* () {
 		const sent: Array<Sent> = []
 		const host = yield* makeCheckfu(
@@ -463,7 +477,9 @@ const sentTo = (lists: typeof NEW) =>
 		for (const [method, ways] of Object.entries(calls(host))) {
 			for (const way of ways) {
 				// a call that fails at an answer may have had more to send: each must go to its end
-				yield* way.pipe(Effect.mapError((error) => new Error(`${method}: ${String(error)}`)))
+				const one: Effect.Effect<unknown, { readonly _tag: string }> = way
+				const result = yield* Effect.result(one)
+				assert.strictEqual(result._tag, "Success", `${method}: ${JSON.stringify(result)}`)
 			}
 		}
 		// the service's own document is a public file beside its API, not one of its endpoints
@@ -512,7 +528,10 @@ describe("what Kira sends the agent service", () => {
 	)
 
 	it("is refused, as the service refuses it, for a field beside the ones it knows", () => {
-		const teammate = (agent: object) =>
+		const teammate = (agent: {
+			readonly mcp_servers?: []
+			readonly overrides?: { readonly mcp_servers: [] }
+		}) =>
 			refusalOf({
 				method: "POST",
 				path: "/v1/sessions",
