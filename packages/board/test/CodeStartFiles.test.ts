@@ -48,10 +48,13 @@ describe("files given to a session before it begins", () => {
 	it("are held for the person who gave them, in order, and read back for that person alone", () => {
 		const { code } = board()
 		code.holdFile(held("f1"), ada(10))
-		code.holdFile(held("f2"), ada(11))
+		code.holdFile({ ...held("f2"), picture: 70 }, ada(11))
 		assert.deepStrictEqual(
-			code.heldFiles("code_s1", ADA, "host").map((each) => each.file),
-			["f1", "f2"],
+			code.heldFiles("code_s1", ADA, "host").map(({ file, picture }) => [file, picture]),
+			[
+				["f1", null],
+				["f2", 70],
+			],
 		)
 		// the id is the page's choice: a teammate who starts a session of that id is no one these files are for
 		assert.deepStrictEqual(code.heldFiles("code_s1", BOB, "host"), [])

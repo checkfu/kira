@@ -1,4 +1,5 @@
 import { ABOUT_SESSION } from "@kira/board/CodeFeed"
+import { SAID_PICTURES_MOST } from "@kira/wire/Machine"
 
 // The host takes messages of a length, and refuses one that is longer, the same way each time it is
 // sent. So a long one goes as several, here and nowhere else.
@@ -41,6 +42,32 @@ export const aboutPieces = (text: string): ReadonlyArray<string> =>
 	text === ""
 		? []
 		: piecesOf(text, MESSAGE_MOST - ABOUT_SESSION.length).map((piece) => `${ABOUT_SESSION}${piece}`)
+
+/** The most a turn's words and pictures may hold together, as JSON with the pictures in base64. */
+const SEEN_MOST = 1_500_000
+/** Room left for what the host puts around each of them: more than it counts. */
+const AROUND = 1024
+
+/**
+ * Which of the files given to a session its agent can be shown in its first message: the pictures, in
+ * the order they were given, as many as the host takes in one and as fit beside the words. `picture` is
+ * a picture's size in bytes. One that is left out is still among the session's files.
+ */
+export const seenAtFirst = (
+	files: ReadonlyArray<{ readonly file: string; readonly picture?: number | null | undefined }>,
+	texts: ReadonlyArray<string>,
+): ReadonlyArray<string> => {
+	let room = SEEN_MOST - AROUND - new TextEncoder().encode(JSON.stringify(texts.join("\n"))).length
+	const seen: Array<string> = []
+	for (const { file, picture } of files) {
+		const takes = 4 * Math.ceil((picture ?? 0) / 3) + AROUND
+		if (picture !== undefined && picture !== null && takes <= room) {
+			room -= takes
+			seen.push(file)
+		}
+	}
+	return seen.slice(0, SAID_PICTURES_MOST)
+}
 
 /**
  * A session's first messages, which the host reads as one turn: what Kira tells its agent, what its

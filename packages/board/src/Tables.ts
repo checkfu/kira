@@ -2669,4 +2669,9 @@ CREATE INDEX code_sessions_asked_in ON code_sessions (asked_in) WHERE asked_in I
 	`
 ALTER TABLE code_start_files ADD COLUMN kept TEXT NOT NULL DEFAULT 'host';
 `,
+	// how many bytes a file given to a session before it began is, when it is a picture its agent can be
+	// shown in the first message (CODE-32); null for any other file, and for those given before this
+	`
+ALTER TABLE code_start_files ADD COLUMN picture INTEGER;
+`,
 ]

@@ -44,6 +44,13 @@ export const START_FILES_KEPT = 24 * 60 * 60 * 1000
  */
 export const FileKept = Schema.Literals(["host", "kira"])
 export type FileKept = typeof FileKept.Type
+/** A file held for a session: `picture` is its size in bytes when it is one, and null for any other. */
+const HeldFile = Schema.Struct({
+	file: Schema.String,
+	path: Schema.String,
+	name: Schema.String,
+	picture: Schema.NullOr(Schema.Int),
+})
 /**
  * The files whose session will not take them any more: it never began. One in Kira's bucket is also
  * over once its machine has started the session, and has it, or could not.
@@ -1503,6 +1510,8 @@ export const makeCodeSessions = (
 				readonly path: string
 				readonly name: string
 				readonly kept: FileKept
+				/** its size in bytes, when it is a picture an agent can be shown */
+				readonly picture?: number | undefined
 			},
 			actor: Actor,
 		): void =>
@@ -1528,13 +1537,14 @@ export const makeCodeSessions = (
 					throw refusal("BadInput", "That file is already held.")
 				}
 				sql.run(
-					"INSERT INTO code_start_files (session, person, file, path, name, kept, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+					"INSERT INTO code_start_files (session, person, file, path, name, kept, picture, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
 					input.session,
 					person,
 					input.file,
 					input.path,
 					input.name,
 					input.kept,
+					input.picture ?? null,
 					actor.at,
 				)
 			}),
@@ -1544,11 +1554,11 @@ export const makeCodeSessions = (
 			session: string,
 			person: string,
 			kept: FileKept,
-		): ReadonlyArray<{ readonly file: string; readonly path: string; readonly name: string }> =>
+		): ReadonlyArray<typeof HeldFile.Type> =>
 			rows(
 				sql,
-				Schema.Struct({ file: Schema.String, path: Schema.String, name: Schema.String }),
-				"SELECT file, path, name FROM code_start_files WHERE session = ? AND person = ? AND kept = ? ORDER BY created_at, rowid",
+				HeldFile,
+				"SELECT file, path, name, picture FROM code_start_files WHERE session = ? AND person = ? AND kept = ? ORDER BY created_at, rowid",
 				session,
 				person,
 				kept,

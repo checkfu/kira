@@ -141,12 +141,17 @@ describe("files given to a session before it begins", () => {
 		"are typed by their bytes, not by what the browser called them, and sized by them",
 		() =>
 			Effect.gen(function* () {
-				const { attached, send } = setUp()
+				const { board, attached, send } = setUp()
 				yield* send(ADA, "a.txt", PNG, "text/plain")
 				yield* send(ADA, "b.png", new TextEncoder().encode("just text"), "image/png")
 				assert.deepStrictEqual(
 					attached.map((each) => each.type),
 					["image/png", "application/octet-stream"],
+				)
+				// only the picture is one its agent can be shown
+				assert.deepStrictEqual(
+					board.code.heldFiles(NEW, ADA, "host").map((held) => held.picture),
+					[PNG.length, null],
 				)
 				assert.strictEqual((yield* send(ADA, "empty", new Uint8Array(0))).status, 400)
 				assert.strictEqual(

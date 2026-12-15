@@ -1079,11 +1079,19 @@ export const makeCodeRoutes = (
 			}
 			const { name, bytes } = yield* givenFile(request)
 			const folder = (yield* Clock.currentTimeMillis).toString(36)
-			const placed = yield* checkfu.attach(null, { name, type: typeOfBytes(bytes), bytes }, folder)
+			const type = typeOfBytes(bytes)
+			const placed = yield* checkfu.attach(null, { name, type, bytes }, folder)
 			// held for its start; one that cannot be held (too many, a person's alone) is not left on the host
 			yield* askBoard(() =>
 				board.code.holdFile(
-					{ session: id, file: placed.file, path: placed.mount, name, kept: "host" },
+					{
+						session: id,
+						file: placed.file,
+						path: placed.mount,
+						name,
+						kept: "host",
+						...(type.startsWith("image/") ? { picture: bytes.length } : {}),
+					},
 					actor,
 				),
 			).pipe(Effect.tapError(() => checkfu.dropFile(placed.file).pipe(Effect.ignoreCause)))

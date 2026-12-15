@@ -499,7 +499,7 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 		const prompt = session.prompt
 		const held = board.code
 			.heldFiles(session.id, session.owner, "host")
-			.map(({ file, path }) => ({ file, path }))
+			.map(({ file, path, picture }) => ({ file, path, picture }))
 		const started = yield* Effect.gen(function* () {
 			if (session.forked !== null) {
 				return yield* forkRun(board, checkfu, session, session.forked, prompt, attempt)
