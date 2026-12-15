@@ -77,6 +77,8 @@ export interface StylePanelOptions<M> {
 	readonly asked: { readonly stroke: number; readonly background: number }
 	readonly onChange: (pick: StylePick, group?: string) => M
 	readonly onArrange: (action: ArrangeAction) => M
+	/** opens the one line picked for its points to be changed; left out when there is none to open */
+	readonly onEditLine?: M | undefined
 	readonly style?: Style
 }
 
@@ -218,6 +220,7 @@ export const BoardStylePanel = <M>(h: Html.H<M>, options: StylePanelOptions<M>) 
 		n > 0 && h.div.key("actions").attrs(sx(styles.row)).children(
 			h.p.attrs(sx(chrome.heading)).children("Actions"),
 			h.div.attrs({ role: "group", "aria-label": "Actions", ...sx(styles.choices) }).children(
+				options.onEditLine !== undefined && h.button.key("edit-line").attrs({ type: "button", "aria-label": "Edit line", title: "Edit line", ...sx(styles.option) }).on("click", options.onEditLine).children(Icon(h, "points")),
 				action("duplicate", "Duplicate", "duplicate"),
 				action("delete", "Delete", "trash"),
 				n > 1 && action("group", "Group", "group"),
