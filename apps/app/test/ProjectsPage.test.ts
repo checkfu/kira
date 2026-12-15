@@ -241,6 +241,40 @@ describe("the projects list, by keyboard", () => {
 		assert.deepStrictEqual(made(board), [["Launch", "Ship it in spring"]])
 	})
 
+	// SEEN in a bug bash: a name typed into New project, then Escape, and the next open was empty:
+	// what was typed was gone with no word. Kept for the next open as a new issue's is, until made or
+	// discarded. Escape is the kit dialog's own (a mount this host does not run) and asks the same
+	// close as a press on the dialog's trigger, which the host can press
+	it("keeps a new project's name and words when its dialog closes, until discarded", async () => {
+		const { layer, board } = world()
+		const header = Locator.make("the header's New project", (root) =>
+			Locator.all(root, HtmlLocator.role("button", { name: "New project" })).slice(0, 1),
+		)
+		const name = HtmlLocator.label("Project name")
+		const description = HtmlLocator.label("Description")
+		const discard = HtmlLocator.role("button", { name: "Discard" })
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllProjects, {})
+			const opened = page.click(header)
+			const closed = page.click(header)
+			yield* opened
+			yield* page.expect(discard).toBeAbsent()
+			yield* page.type(name, "prj-kept")
+			yield* page.type(description, "Half a thought")
+			yield* closed
+			yield* TestHost.settle
+			yield* opened
+			yield* page.expect(name).toHaveValue("prj-kept")
+			yield* page.expect(description).toHaveValue("Half a thought")
+			yield* page.click(discard)
+			yield* TestHost.settle
+			yield* opened
+			yield* page.expect(name).toHaveValue("")
+			yield* page.expect(discard).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(made(board), [])
+	})
+
 	// SEEN in the new issue form, and the same here: Cmd+Enter in the name did nothing
 	it("Cmd+Enter makes a new project from its name too", async () => {
 		const { layer, board } = world()
