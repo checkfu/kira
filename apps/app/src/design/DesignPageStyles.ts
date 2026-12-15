@@ -52,7 +52,7 @@ export const styles = stylex.create({
 		borderStyle: "solid",
 		borderColor: color.line,
 		backgroundColor: color.panel,
-		fontSize: font.sm,
+		fontSize: font.base,
 		color: color.muted,
 		pointerEvents: "none",
 	},
@@ -66,7 +66,7 @@ export const styles = stylex.create({
 		justifyContent: "center",
 		gap: 12,
 		color: color.muted,
-		fontSize: font.sm,
+		fontSize: font.base,
 		// its words lie over the canvas and are not in its way: a press there is the canvas's,
 		// so a shape is dragged out on an empty page as on any other
 		pointerEvents: "none",

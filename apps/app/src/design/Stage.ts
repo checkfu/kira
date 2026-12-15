@@ -2155,7 +2155,7 @@ const styles = stylex.create({
 		insetInlineStart: 0,
 		margin: 0,
 		paddingBlockEnd: 6,
-		fontSize: font.sm,
+		fontSize: font.base,
 		color: color.muted,
 		whiteSpace: "nowrap",
 		transformOrigin: "0 100%",

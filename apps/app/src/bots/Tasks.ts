@@ -238,7 +238,7 @@ const styles = stylex.create({
 		flexBasis: 220,
 	},
 	prompt: {
-		fontSize: font.sm,
+		fontSize: font.base,
 		color: color.fg,
 		overflow: "hidden",
 		textOverflow: "ellipsis",

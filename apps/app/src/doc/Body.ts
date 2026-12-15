@@ -236,10 +236,10 @@ const styles = stylex.create({
 		borderBlockStartStyle: "solid",
 		borderBlockStartColor: color.line,
 	},
-	meta: { margin: 0, marginBlockStart: -8, fontSize: font.sm, color: color.muted },
+	meta: { margin: 0, marginBlockStart: -8, fontSize: font.base, color: color.muted },
 	// who else is here: their avatars, before the page's actions
 	here: { display: "flex", alignItems: "center", gap: 4, marginInlineEnd: 8 },
-	saved: { margin: 0, fontSize: font.sm, color: color.muted, minHeight: "1.4em" },
+	saved: { margin: 0, fontSize: font.base, color: color.muted, minHeight: "1.4em" },
 	// words two people changed: the notice, the other's words, and the choice
 	// it stays in view while the doc scrolls under it: whoever is typing far down the page (on a
 	// phone, anywhere below the title) is the one it speaks to, and nothing of theirs is saved
@@ -260,7 +260,7 @@ const styles = stylex.create({
 		borderInlineStartWidth: 2,
 		borderInlineStartStyle: "solid",
 		borderInlineStartColor: color.line,
-		fontSize: font.sm,
+		fontSize: font.base,
 		color: color.muted,
 		whiteSpace: "pre-wrap",
 		overflowWrap: "anywhere",

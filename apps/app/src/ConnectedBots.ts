@@ -70,17 +70,17 @@ const styles = stylex.create({
 	switches: { display: "flex", flexDirection: "column", gap: 8, paddingInlineStart: 36 },
 	choice: { display: "flex", alignItems: "center", gap: 12 },
 	// what the list says of itself, above it: at its edge, not under a row's avatar
-	note: { margin: 0, fontSize: font.sm, color: color.muted },
+	note: { margin: 0, fontSize: font.base, color: color.muted },
 	words: { flexGrow: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 },
-	label: { fontSize: font.sm, fontWeight: 500, color: color.fg },
+	label: { fontSize: font.base, fontWeight: 500, color: color.fg },
 	hint: {
-		fontSize: font.sm,
+		fontSize: font.base,
 		color: color.muted,
 		overflow: "hidden",
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
 	},
-	empty: { margin: 0, padding: 16, fontSize: font.sm, color: color.muted, lineHeight: 1.5 },
+	empty: { margin: 0, padding: 16, fontSize: font.base, color: color.muted, lineHeight: 1.5 },
 })
 
 /**

@@ -115,7 +115,7 @@ const styles = stylex.create({
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		color: color.fg,
 		fontFamily: "inherit",
-		fontSize: font.sm,
+		fontSize: font.base,
 		fontWeight: 500,
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
@@ -137,7 +137,7 @@ const styles = stylex.create({
 		borderStyle: "solid",
 		borderColor: color.line,
 		textAlign: "start",
-		fontSize: font.sm,
+		fontSize: font.base,
 	},
 	// pills on more than one line make their row as tall as they need
 	pillRow: { height: "auto", minHeight: { default: 32, [NARROW_PAGE]: 28 }, paddingBlock: 4 },

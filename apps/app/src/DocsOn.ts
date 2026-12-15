@@ -24,7 +24,7 @@ const styles = stylex.create({
 	heading: {
 		margin: 0,
 		marginBlockEnd: 4,
-		fontSize: font.sm,
+		fontSize: font.base,
 		fontWeight: 500,
 		color: color.fg,
 	},
@@ -39,7 +39,7 @@ const styles = stylex.create({
 		borderWidth: 0,
 		color: color.fg,
 		fontFamily: "inherit",
-		fontSize: font.sm,
+		fontSize: font.base,
 		textAlign: "start",
 		textDecoration: "none",
 		cursor: "pointer",
@@ -50,7 +50,7 @@ const styles = stylex.create({
 	inBody: { minHeight: density.field, height: "auto", fontSize: font.prose },
 	add: { color: color.muted },
 	title: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	error: { margin: 0, fontSize: font.sm, color: color.danger },
+	error: { margin: 0, fontSize: font.base, color: color.danger },
 })
 
 const DocsOnMessage = UiSchema.TaggedEnum({

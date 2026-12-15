@@ -43,7 +43,7 @@ export const FilesOnEvents = UiSchema.TaggedEnum({
 
 const styles = stylex.create({
 	root: { display: "flex", flexDirection: "column" },
-	heading: { margin: 0, marginBlockEnd: 4, fontSize: font.sm, fontWeight: 500, color: color.fg },
+	heading: { margin: 0, marginBlockEnd: 4, fontSize: font.base, fontWeight: 500, color: color.fg },
 })
 
 /** A file as the kit's list shows it: its bytes are where the board serves them. */
