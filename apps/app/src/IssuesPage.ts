@@ -79,8 +79,8 @@ import { DisplayPanel, ISSUE_PROPERTIES } from "./DisplayPanel.ts"
 import { DisplayKept, KeepDisplay, ReadDisplay } from "./DisplayKept.ts"
 import { groupingOf, orderingOf, readOf, shownOf } from "./ListDisplay.ts"
 import { ViewGrouping, ViewOrdering } from "@kira/board/Views"
-import { AppRoute, projectHref } from "./routes.ts"
-import type { ListSearch } from "./routes.ts"
+import { AppRoute, MINE_TABS, projectHref } from "./routes.ts"
+import type { ListSearch, MineTab } from "./routes.ts"
 import { SavedViews } from "./SavedViews.ts"
 import { ProjectTabs } from "./ProjectTabs.ts"
 import { ProjectActions } from "./ProjectActions.ts"
@@ -122,6 +122,8 @@ import { onNarrow } from "./Narrow.ts"
 
 export const IssuesPageMessage = UiSchema.TaggedEnum({
 	ChoseTab: { tab: Schema.Literals(["all", "active", "backlog"]) },
+	/** a pill of the Issues page: its address changes, and the page follows */
+	ChosePill: { pill: Schema.Literals(["assigned", "created", "subscribed", "activity", "all"]) },
 	ChangedComposer: { open: Schema.Boolean },
 	ComposedInGroup: { group: Schema.String },
 	UpdatedTitle: { title: Schema.String },
@@ -242,6 +244,15 @@ const fileIssue = (draft: Writing) => {
 
 type Tab = "all" | "active" | "backlog"
 
+/** The pills of the Issues page, in order: what is mine in four ways, then the workspace's whole list. */
+const PILLS: ReadonlyArray<{ readonly pill: MineTab | "all"; readonly label: string }> = [
+	{ pill: "assigned", label: "Assigned" },
+	{ pill: "created", label: "Created" },
+	{ pill: "subscribed", label: "Subscribed" },
+	{ pill: "activity", label: "Activity" },
+	{ pill: "all", label: "All" },
+]
+
 const TABS: ReadonlyArray<{ readonly tab: Tab; readonly label: string }> = [
 	{ tab: "all", label: "All issues" },
 	{ tab: "active", label: "Active" },
@@ -293,7 +304,7 @@ const EMPTY = {
 const emptyOf = (list: IssueList, project: string | null, chosen: Chosen) =>
 	anyChosen(chosen) ? "filtered" : project === null ? list : "project"
 
-const TITLES: Record<IssueList, string> = { all: "Issues", mine: "My issues", triage: "Triage" }
+const TITLES: Record<IssueList, string> = { all: "Issues", mine: "Issues", triage: "Triage" }
 
 /** What Triage is, said at its top for someone who meets it first. */
 export const TRIAGE_SAYS = "New issues wait here until someone accepts them."
@@ -303,7 +314,11 @@ export const TRIAGE_SAYS = "New issues wait here until someone accepts them."
  * to know who I am.
  */
 const listFilter = (
-	props: { readonly project: string | null; readonly list: IssueList },
+	props: {
+		readonly project: string | null
+		readonly list: IssueList
+		readonly mine?: MineTab | undefined
+	},
 	me: AsyncResult.AsyncResult<{ readonly email: string }, unknown>,
 	chosen: Chosen,
 ): IssueFilter | undefined => {
@@ -314,8 +329,20 @@ const listFilter = (
 			return base
 		case "triage":
 			return { ...base, statuses: ["triage"] }
-		case "mine":
-			return AsyncResult.isSuccess(me) ? { ...base, assignee: me.value.email } : undefined
+		case "mine": {
+			if (!AsyncResult.isSuccess(me)) {
+				return undefined
+			}
+			// what is mine, four ways: given to me, filed by me, followed by me, touched by me
+			const mine = props.mine ?? "assigned"
+			return mine === "assigned"
+				? { ...base, assignee: me.value.email }
+				: mine === "created"
+					? { ...base, createdBy: me.value.email }
+					: mine === "subscribed"
+						? { ...base, followedBy: me.value.email }
+						: { ...base, touchedBy: me.value.email }
+		}
 	}
 }
 
@@ -341,6 +368,8 @@ const IssuesPageShown = Html.component({
 	props: Schema.Struct({
 		project: Schema.NullOr(Schema.String),
 		list: IssueList,
+		/** from the address (`?tab=created`): which of the personal page's pills is lit; Assigned when left out */
+		mine: Schema.optional(Schema.Literals(MINE_TABS)),
 		/** from the address (`?view=board`), so a link and a reload keep it */
 		layout: Schema.Literals(["list", "board"]),
 		/** the tab's title of what is open over this list by its own address, as Settings is */
@@ -392,7 +421,8 @@ const IssuesPageShown = Html.component({
 			args: ({ props, model, queries }) => {
 				const filter = listFilter(props, queries.me, model.chosen)
 				// triage is one status, oldest first; the other lists take the tab's statuses
-				const tab = props.list === "triage" ? undefined : statusesOf(model.tab)
+				const tab =
+					props.list === "triage" || props.list === "mine" ? undefined : statusesOf(model.tab)
 				const statuses =
 					tab === undefined
 						? filter?.statuses
@@ -488,8 +518,9 @@ const IssuesPageShown = Html.component({
 		 * address, with only the layout riding on it.
 		 */
 		const addressed = (layout: "list" | "board", chosen: Chosen) => {
-			const search: ListSearch & { readonly view?: "board" } = {
+			const search: ListSearch & { readonly view?: "board"; readonly tab?: MineTab } = {
 				...(layout === "board" ? { view: "board" as const } : {}),
+				...($.props.mine !== undefined && $.props.mine !== "assigned" ? { tab: $.props.mine } : {}),
 				...searchOf(chosen),
 			}
 			const { project, list, view } = $.props
@@ -522,6 +553,15 @@ const IssuesPageShown = Html.component({
 		}
 		return IssuesPageMessage.match(message, {
 			ChoseTab: ({ tab }) => $.evolve({ tab }),
+			ChosePill: ({ pill }) =>
+				$.run(
+					Router.push(
+						AppRoute,
+						pill === "all"
+							? AppRoute.Issues()
+							: AppRoute.MyIssues({ search: pill === "assigned" ? {} : { tab: pill } }),
+					).pipe(Command.as(IssuesPageMessage.Went())),
+				),
 			// the layout lives in the address: choosing one replaces it, and the page follows
 			ChoseLayout: ({ layout }) => readdress(layout, $.model.chosen),
 			// a saved view has its own display: what a person picks on it is not kept for the lists
@@ -772,6 +812,53 @@ const IssuesPageShown = Html.component({
 				...(h.props.project === null ? [] : (["project"] as const)),
 			],
 		}
+		// Filter and Display: round buttons at the end of the row. A project's page puts them on its
+		// tabs' row, so it has one row; any other list has its own under the title
+		const toolbarEnd = h.div
+			.attrs(sx(listToolbar.end, model.narrow && listToolbar.endNarrow))
+			.onMount(
+				ReadDisplay().pipe(Mount.map((read) => IssuesPageMessage.ReadDisplay({ kept: read }))),
+			)
+			.children(
+				FilterBar(h, {
+					...filterData,
+					menu: model.filterMenu,
+					messages: {
+						opened: IssuesPageMessage.OpenedFilter(),
+						closed: IssuesPageMessage.ClosedFilter(),
+						typed: (query) => IssuesPageMessage.TypedFilter({ query }),
+						picked: (value) => IssuesPageMessage.PickedFilter({ value }),
+						removed: (field) => IssuesPageMessage.RemovedFilter({ field }),
+					},
+				}),
+				// narrow, the saved views' menu is its icon alone, here
+				h.props.list !== "triage" && model.narrow && inProject === null && savedViews(),
+				// Display: the layout first, then grouping (a board's columns are its groups), the
+				// order and the properties each row shows
+				h.props.list !== "triage" &&
+					DisplayPanel(h, {
+						key: "display",
+						props: {
+							layout: h.props.layout,
+							grouping: model.grouping,
+							ordering: model.ordering,
+							groups: !onBoard(h.props.list, h.props.layout),
+							properties: ISSUE_PROPERTIES,
+							hidden: model.hidden,
+						},
+						onEmit: only({
+							ChoseDisplay: ({ choice, value }) =>
+								choice === "layout"
+									? IssuesPageMessage.ChoseLayout({
+											layout: value === "board" ? "board" : "list",
+										})
+									: choice === "grouping"
+										? IssuesPageMessage.ChoseGrouping({ value })
+										: IssuesPageMessage.ChoseOrdering({ value }),
+							ToggledProperty: ({ key }) => IssuesPageMessage.ToggledProperty({ key }),
+						}),
+					}),
+			)
 		const empty = emptyOf(h.props.list, inProject, model.chosen)
 		return Page(
 			h,
@@ -834,72 +921,41 @@ const IssuesPageShown = Html.component({
 				],
 			},
 			inProject !== null &&
-				ProjectTabs(h, inProject, "issues", totalOf(h.queries.counts) ?? issues.length),
+				ProjectTabs(h, inProject, "issues", totalOf(h.queries.counts) ?? issues.length, toolbarEnd),
 			// one row under the title: the views at the start; the filter and the layout at the end. On a
 			// narrow frame the tabs alone at the start, then Filter and Display as icons: Display holds
 			// the saved views and the layout, so nothing takes a row of its own
-			h.div
-				.attrs(sx(listToolbar.bar, model.narrow && listToolbar.barNarrow))
-				.onMount(
-					ReadDisplay().pipe(Mount.map((read) => IssuesPageMessage.ReadDisplay({ kept: read }))),
-				)
-				.children(
+			inProject === null &&
+				h.div.attrs(sx(listToolbar.bar, model.narrow && listToolbar.barNarrow)).children(
 					h.props.list === "triage" && h.p.attrs(sx(styles.says)).children(TRIAGE_SAYS),
 					h.props.list !== "triage" &&
 						h.div.attrs(sx(listToolbar.start, model.narrow && listToolbar.startNarrow)).children(
 							// one Tab stop: the arrow keys move between the views and pick one
-							PillRow(h, {
-								key: "views",
-								label: "Views",
-								value: model.tab,
-								options: TABS.map(({ tab, label }) => ({ value: tab, label })),
-								onChange: (value) =>
-									IssuesPageMessage.ChoseTab({
-										tab: TABS.find((each) => each.tab === value)?.tab ?? "all",
+							h.props.project === null && h.props.view === undefined
+								? // the workspace's own pages: what is mine in four ways, and the whole list
+									PillRow(h, {
+										key: "issues",
+										label: "Issues",
+										value: h.props.list === "all" ? "all" : (h.props.mine ?? "assigned"),
+										options: PILLS.map(({ pill, label }) => ({ value: pill, label })),
+										onChange: (value) =>
+											IssuesPageMessage.ChosePill({
+												pill: PILLS.find((each) => each.pill === value)?.pill ?? "assigned",
+											}),
+									})
+								: PillRow(h, {
+										key: "views",
+										label: "Views",
+										value: model.tab,
+										options: TABS.map(({ tab, label }) => ({ value: tab, label })),
+										onChange: (value) =>
+											IssuesPageMessage.ChoseTab({
+												tab: TABS.find((each) => each.tab === value)?.tab ?? "all",
+											}),
 									}),
-							}),
 							!model.narrow && savedViews(),
 						),
-					h.div.attrs(sx(listToolbar.end, model.narrow && listToolbar.endNarrow)).children(
-						FilterBar(h, {
-							...filterData,
-							menu: model.filterMenu,
-							messages: {
-								opened: IssuesPageMessage.OpenedFilter(),
-								closed: IssuesPageMessage.ClosedFilter(),
-								typed: (query) => IssuesPageMessage.TypedFilter({ query }),
-								picked: (value) => IssuesPageMessage.PickedFilter({ value }),
-								removed: (field) => IssuesPageMessage.RemovedFilter({ field }),
-							},
-						}),
-						// narrow, the saved views' menu is its icon alone, here
-						h.props.list !== "triage" && model.narrow && savedViews(),
-						// Display: the layout first, then grouping (a board's columns are its groups), the
-						// order and the properties each row shows
-						h.props.list !== "triage" &&
-							DisplayPanel(h, {
-								key: "display",
-								props: {
-									layout: h.props.layout,
-									grouping: model.grouping,
-									ordering: model.ordering,
-									groups: !onBoard(h.props.list, h.props.layout),
-									properties: ISSUE_PROPERTIES,
-									hidden: model.hidden,
-								},
-								onEmit: only({
-									ChoseDisplay: ({ choice, value }) =>
-										choice === "layout"
-											? IssuesPageMessage.ChoseLayout({
-													layout: value === "board" ? "board" : "list",
-												})
-											: choice === "grouping"
-												? IssuesPageMessage.ChoseGrouping({ value })
-												: IssuesPageMessage.ChoseOrdering({ value }),
-									ToggledProperty: ({ key }) => IssuesPageMessage.ToggledProperty({ key }),
-								}),
-							}),
-					),
+					toolbarEnd,
 				),
 			// what is chosen, in a row of its own under the toolbar
 			FilterChips(h, {

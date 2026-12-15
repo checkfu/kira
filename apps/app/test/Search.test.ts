@@ -546,7 +546,7 @@ describe("search", () => {
 			"New doc",
 			"New channel",
 			"Go to Issues",
-			"Go to My issues",
+			"Go to All issues",
 			"Go to Inbox",
 			"Go to Docs",
 			"Go to Chat",

@@ -1,3 +1,5 @@
+import { Effect } from "effect"
+import { Component, Mount } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import { RadioGroup as KitRadioGroup } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
@@ -69,6 +71,24 @@ const styles = stylex.create({
 /** The pills' look, for a row of links (a page's tabs) that is not a radio group: `on` marks the current page's. */
 export const pillStyle = { row: styles.root, pill: styles.pill, on: styles.on, count: styles.count } as const
 
+/**
+ * Where the row is wider than its place (a phone), it scrolls sideways in its own space: the picked
+ * pill is scrolled into view as the row appears, so the page never opens with its own tab hidden.
+ */
+const ShowPicked = /* @__PURE__ */ Mount.make("PillRow.ShowPicked", {}, (node: HTMLElement) =>
+	// once the row is laid out and its picked pill is marked: a moment after it appears
+	Effect.sleep("80 millis").pipe(
+		Effect.andThen(
+			Effect.sync(() => {
+				node
+					.querySelector<HTMLElement>("[data-checked]")
+					?.scrollIntoView({ block: "nearest", inline: "nearest" })
+			}),
+		),
+		Effect.as(Component.noop),
+	),
+)
+
 export interface PillRowOptions<M> {
 	/** names the row among others in the same view; needed for more than one */
 	readonly key?: string
@@ -99,6 +119,7 @@ export const PillRow = <M>(h: Html.H<M>, options: PillRowOptions<M>) =>
 			radioGroup
 				.root(h.div)
 				.attrs({ "aria-label": options.label, "aria-orientation": "horizontal", ...sx(styles.root, options.style) })
+				.onMount(ShowPicked({}))
 				.children(
 					...options.options.map((pill) =>
 						radioGroup

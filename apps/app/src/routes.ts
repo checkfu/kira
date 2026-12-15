@@ -22,6 +22,10 @@ export const ListSearch = {
 }
 export type ListSearch = { readonly [K in keyof typeof ListSearch]?: string | undefined }
 
+/** The personal Issues page's pills, as its address holds them (`?tab=created`); Assigned is the page itself. */
+export const MINE_TABS = ["assigned", "created", "subscribed", "activity"] as const
+export type MineTab = (typeof MINE_TABS)[number]
+
 /** An issue list's layout as its address holds it: the list has none, the board says so. */
 const LayoutInAddress = Schema.optional(Schema.Literals(["board"]))
 
@@ -30,7 +34,13 @@ export const AppRoute = Route.union(
 		// `?view=board` is the board, and the filter rides along (`?status=todo`): a link and a
 		// reload keep both
 		Issues: Route.make("/", { search: { view: LayoutInAddress, ...ListSearch } }),
-		MyIssues: Route.make("/my-issues", { search: { view: LayoutInAddress, ...ListSearch } }),
+		MyIssues: Route.make("/my-issues", {
+			search: {
+				view: LayoutInAddress,
+				tab: Schema.optional(Schema.Literals(MINE_TABS)),
+				...ListSearch,
+			},
+		}),
 		Inbox: Route.make("/inbox"),
 		InboxFilter: Route.make("/inbox/:filter", {
 			params: { filter: Schema.Literals(["mentions", "assigned", "approvals"]) },

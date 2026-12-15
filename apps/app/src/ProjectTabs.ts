@@ -1,3 +1,4 @@
+import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { pillStyle } from "./ui/uicontext/components/PillRow.ts"
@@ -19,17 +20,24 @@ const styles = stylex.create({
 		borderBlockEndColor: color.line,
 	},
 	link: { textDecoration: "none" },
+	// on a phone the pills give way first: they scroll sideways in their own box, and the buttons stay
+	scroll: { minInlineSize: 0, overflowX: "auto", scrollbarWidth: "none" },
 })
 
-/** The project's pages: what it is, its issues, its updates and its docs. */
-export const ProjectTabs = <M>(
+/**
+ * The project's pages: what it is, its issues, its updates and its docs. A page may put its own
+ * round buttons at the end of the same row (the issues' Filter and Display), so it has one row; the
+ * buttons bring their own auto margin.
+ */
+export const ProjectTabs = <M, R = never>(
 	h: Html.H<M>,
 	projectId: string,
 	current: "overview" | "issues" | "updates" | "docs",
 	issues: number,
+	end: View.Content<M, R> | null = null,
 ) =>
 	h.nav.attrs({ "aria-label": "Project", ...sx(styles.tabs) }).children(
-		h.div.attrs(sx(pillStyle.row)).children(
+		h.div.attrs(sx(pillStyle.row, styles.scroll)).children(
 			h.a
 				.attrs({
 					href: projectHref(projectId),
@@ -59,4 +67,5 @@ export const ProjectTabs = <M>(
 				})
 				.children("Docs"),
 		),
+		end,
 	)
