@@ -3,6 +3,7 @@ import type { Definition, Step, TraceStep } from "./Automations.ts"
 import { refusal } from "./Refused.ts"
 import { SECRET_PATH } from "./WebHeaders.ts"
 import { Option, Schema } from "effect"
+import { isList, isRecord } from "./JsonValues.ts"
 
 type Json = Schema.Json
 
@@ -12,9 +13,6 @@ type Json = Schema.Json
 // written as it is anything it can't know. Credentials are hidden by name before anything is filled.
 
 const readJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
-const isRecord = (value: Json | undefined): value is { readonly [key: string]: Json } =>
-	typeof value === "object" && value !== null && !Array.isArray(value)
-
 /** What was delivered: its JSON as a value, or text that is not JSON as it came. */
 export const bodyOf = (delivered: string): Json =>
 	Option.getOrElse(readJson(delivered), () => delivered)
@@ -50,8 +48,7 @@ export const runInput = (
 /** A place in a value by its keys, as Checkfu reads a path: nothing where a key is missing. */
 const at = (value: Json | undefined, keys: ReadonlyArray<string>): Json | undefined =>
 	keys.reduce<Json | undefined>(
-		(here, key) =>
-			Array.isArray(here) ? here[Number(key)] : isRecord(here) ? here[key] : undefined,
+		(here, key) => (isList(here) ? here[Number(key)] : isRecord(here) ? here[key] : undefined),
 		value,
 	)
 
@@ -133,13 +130,10 @@ export const inputWords = (input: string | null): string | null => {
 
 /** A changed body with each ‹secret› that still stands where one was hidden put back. */
 const withSecrets = (changed: Json, was: Json | undefined): Json =>
-	Array.isArray(changed)
+	isList(changed)
 		? changed.map((each, index) =>
 				// a list that grew or shrank no longer says which was which
-				withSecrets(
-					each,
-					Array.isArray(was) && was.length === changed.length ? was[index] : undefined,
-				),
+				withSecrets(each, isList(was) && was.length === changed.length ? was[index] : undefined),
 			)
 		: isRecord(changed)
 			? Object.fromEntries(

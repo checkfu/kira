@@ -5,7 +5,6 @@ import type { BoardLook, LayerDrawn, LayoutLook, LookAsked, PictureLook } from "
 import { refusal } from "@kira/board/Refused"
 import type { Refused } from "@kira/board/Refused"
 import { SecureRandom } from "effect/crypto"
-import * as Data from "effect/Data"
 import * as Deferred from "effect/Deferred"
 import * as Effect from "effect/Effect"
 import * as Headers from "effect/http/Headers"
@@ -67,12 +66,11 @@ export interface LookDrawn {
 }
 
 /** How a page answered a look. */
-type LookAnswer = Data.TaggedEnum<{
-	Drawn: { readonly picture: LookDrawn }
-	Told: { readonly told: LookTold }
-	Undrawn: {}
-}>
-const LookAnswer = Data.taggedEnum<LookAnswer>()
+type LookAnswer =
+	| { readonly _tag: "Drawn"; readonly picture: LookDrawn }
+	| { readonly _tag: "Told"; readonly told: LookTold }
+	| { readonly _tag: "Undrawn" }
+const NOT_DRAWN: LookAnswer = { _tag: "Undrawn" }
 
 /** A look a page was asked for and has not answered. */
 interface Waiting {
@@ -125,7 +123,7 @@ export const makeLooks = (
 			waiting.set(id, { person: seat.person, asked, answer })
 			const heard = yield* Deferred.await(answer).pipe(
 				Effect.timeoutOption(wait),
-				Effect.map(Option.getOrElse(() => LookAnswer.Undrawn())),
+				Effect.map(Option.getOrElse(() => NOT_DRAWN)),
 				Effect.ensuring(Effect.sync(() => waiting.delete(id))),
 			)
 			return { person: seat.person, heard }
@@ -149,7 +147,7 @@ export const makeLooks = (
 					return taken
 				}
 			}
-			return yield* Effect.fail(refusal("Unavailable", unseen(asked, passed.size)))
+			return yield* refusal("Unavailable", unseen(asked, passed.size))
 		})
 
 	/** A layer of a design, or a whiteboard, as a picture. */
@@ -179,7 +177,7 @@ export const makeLooks = (
 				{ concurrency: "unbounded" },
 			)
 			if (passed.size === 0) {
-				return yield* Effect.fail(refusal("Unavailable", NOBODY))
+				return yield* refusal("Unavailable", NOBODY)
 			}
 			const picked = new Map<string, ReadonlyArray<string>>()
 			for (const answer of answers) {
@@ -236,7 +234,7 @@ export const makeLooks = (
 				if (Option.isNone(told) || told.value._tag !== found.asked._tag) {
 					return yield* new Answered({ status: 400, message: "That isn't what was asked." })
 				}
-				yield* Deferred.succeed(found.answer, LookAnswer.Told({ told: told.value }))
+				yield* Deferred.succeed(found.answer, { _tag: "Told", told: told.value })
 				return HttpServerResponse.empty({ status: 204 })
 			}
 			const pixels = pngSizeOf(bytes)
@@ -244,17 +242,14 @@ export const makeLooks = (
 			if (pixels === undefined || !(scale > 0)) {
 				return yield* new Answered({ status: 400, message: "That isn't a PNG and its scale." })
 			}
-			yield* Deferred.succeed(
-				found.answer,
-				LookAnswer.Drawn({ picture: { bytes, ...pixels, scale } }),
-			)
+			yield* Deferred.succeed(found.answer, { _tag: "Drawn", picture: { bytes, ...pixels, scale } })
 			return HttpServerResponse.empty({ status: 204 })
 		})
 
 	const undrawn = (id: string) =>
 		Effect.gen(function* () {
 			const found = yield* asked(id)
-			yield* Deferred.succeed(found.answer, LookAnswer.Undrawn())
+			yield* Deferred.succeed(found.answer, NOT_DRAWN)
 			return HttpServerResponse.empty({ status: 204 })
 		})
 

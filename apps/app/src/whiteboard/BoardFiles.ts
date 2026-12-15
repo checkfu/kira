@@ -6,6 +6,7 @@ import { downloadText } from "../ui/uicontext/components/canvas/ExportFile.ts"
 import { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 import { dataOf } from "./BoardFonts.ts"
 import { BoardMessage } from "./BoardMessages.ts"
+import { FetchHttpClient, HttpClient } from "effect/http"
 
 // A whiteboard saved as a file and opened from one. What is opened is always added to the board,
 // beside what is there, so nothing needs asking and one Undo takes it off again.
@@ -78,7 +79,9 @@ export const OpenFile = Command.make(
 		},
 	},
 	({ uri, at }) =>
-		Effect.tryPromise(() => fetch(uri).then((answer) => answer.text())).pipe(
+		HttpClient.get(uri).pipe(
+			Effect.flatMap((answer) => answer.text),
+			Effect.provide(FetchHttpClient.layer),
 			Effect.map((text) => openedFrom(text)),
 			Effect.orElseSucceed(() => null),
 			Effect.ensuring(Effect.sync(() => URL.revokeObjectURL(uri))),

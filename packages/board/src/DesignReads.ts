@@ -227,11 +227,14 @@ const said = (layer: Layer): string | undefined => {
 const pageName = (drawn: Canvas, id: string): string =>
 	drawn.pages.get(pageOf(drawn, id) ?? "")?.name ?? ""
 
+/** What the layers asked about are, and the ids that are no layer's. */
+export interface LayersInfo {
+	readonly layers: ReadonlyArray<LayerInfo>
+	readonly missing: ReadonlyArray<string>
+}
+
 /** What these layers are, in the order asked, and the ids that are no layer's. */
-export const infoOf = (
-	canvas: Canvas,
-	ids: ReadonlyArray<string>,
-): { readonly layers: ReadonlyArray<LayerInfo>; readonly missing: ReadonlyArray<string> } => {
+export const infoOf = (canvas: Canvas, ids: ReadonlyArray<string>): LayersInfo => {
 	const drawn = drawnCanvas(canvas)
 	const found = [...new Set(ids)].map((id) => [id, liveIn(drawn, id)] as const)
 	return {
@@ -281,7 +284,7 @@ const overview = (canvas: Canvas): DesignAnswer => {
 				}
 			}),
 		})),
-		components: live.filter((layer) => layer.component).map(({ id, name }) => ({ id, name })),
+		components: live.flatMap(({ component, id, name }) => (component ? [{ id, name }] : [])),
 		tokens: tokensOf(canvas).map(({ name, value }) => ({ name, value })),
 		textStyles: textStylesOf(canvas).map(({ name }) => name),
 		fonts: {

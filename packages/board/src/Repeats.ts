@@ -131,6 +131,14 @@ export const copiesOutside = (definition: Definition): boolean =>
 		return again?._tag === "Some" && (again.value.again.outside ?? []).length > 0
 	})
 
+/** An issue an automation is about to file again. */
+export interface Filing {
+	readonly automation: string
+	readonly inTheWay: InTheWay
+	/** which of its words are from outside, as the first one's were when they were copied */
+	readonly outside: ReadonlyArray<CopiedWords>
+}
+
 export const makeRepeats = (
 	sql: Sql,
 	automations: Automations,
@@ -230,16 +238,7 @@ export const makeRepeats = (
 		 * The automation a run files an issue again for, and the one that is in the way now, if any:
 		 * the last one still open where those are skipped, or filed too short a time ago.
 		 */
-		filing: (
-			run: string | undefined,
-			again: FiledAgain,
-			at: number,
-		): {
-			readonly automation: string
-			readonly inTheWay: InTheWay
-			/** which of its words are from outside, as the first one's were when they were copied */
-			readonly outside: ReadonlyArray<CopiedWords>
-		} => {
+		filing: (run: string | undefined, again: FiledAgain, at: number): Filing => {
 			const automation = run === undefined ? undefined : automations.run(run)?.automation
 			if (automation === undefined) {
 				throw refusal("BadInput", "Only a step of an automation files an issue again.")

@@ -140,6 +140,47 @@ const drawn = (
 		})
 	})
 
+/** One file asked for, as it is saved. */
+const written = (
+	http: HttpClient.HttpClient,
+	fonts: Parameters<typeof carriedBy>[2],
+	file: ExportFile,
+) =>
+	Effect.gen(function* () {
+		const [first] = file.pages
+		if (first === undefined) {
+			return yield* Effect.fail("undrawn" as const)
+		}
+		switch (file.as) {
+			case "svg":
+				return new Blob([first.html], { type: MIME.svg })
+			case "html": {
+				const carried = yield* carriedBy(http, first.html, fonts)
+				const title = file.name.replace(/\.html$/u, "")
+				return new Blob(
+					[pageOf(first.html, title, heldWithin(carried.files), carried.faces, location.origin)],
+					{ type: MIME.html },
+				)
+			}
+			case "pdf": {
+				const pages = yield* Effect.forEach(file.pages, (page) =>
+					Effect.gen(function* () {
+						const { blob, pixels } = yield* drawn(http, fonts, page, file.scale, MIME.jpg)
+						return {
+							jpeg: yield* bytesOf(blob),
+							pixels,
+							width: page.width,
+							height: page.height,
+						}
+					}),
+				)
+				return new Blob([picturesPdf(pages)], { type: MIME.pdf })
+			}
+			default:
+				return (yield* drawn(http, fonts, first, file.scale, MIME[file.as])).blob
+		}
+	})
+
 /**
  * Saves layers as files: pictures at their drawn size times a scale, a PDF of a page each, a
  * drawing's own SVG, or a page of HTML and CSS of its own. The stored pictures they draw and the
@@ -160,51 +201,8 @@ export class ExportLayers extends Command.Service<ExportLayers>()("kira/ExportLa
 		Effect.map(HttpClient.HttpClient, (http) => {
 			return ({ name, files, fonts }) =>
 				Effect.gen(function* () {
-					const written = (file: ExportFile) =>
-						Effect.gen(function* () {
-							const [first] = file.pages
-							if (first === undefined) {
-								return yield* Effect.fail("undrawn" as const)
-							}
-							switch (file.as) {
-								case "svg":
-									return new Blob([first.html], { type: MIME.svg })
-								case "html": {
-									const carried = yield* carriedBy(http, first.html, fonts)
-									const title = file.name.replace(/\.html$/u, "")
-									return new Blob(
-										[
-											pageOf(
-												first.html,
-												title,
-												heldWithin(carried.files),
-												carried.faces,
-												location.origin,
-											),
-										],
-										{ type: MIME.html },
-									)
-								}
-								case "pdf": {
-									const pages = yield* Effect.forEach(file.pages, (page) =>
-										Effect.gen(function* () {
-											const { blob, pixels } = yield* drawn(http, fonts, page, file.scale, MIME.jpg)
-											return {
-												jpeg: yield* bytesOf(blob),
-												pixels,
-												width: page.width,
-												height: page.height,
-											}
-										}),
-									)
-									return new Blob([picturesPdf(pages)], { type: MIME.pdf })
-								}
-								default:
-									return (yield* drawn(http, fonts, first, file.scale, MIME[file.as])).blob
-							}
-						})
 					const made = yield* Effect.forEach(files, (file) =>
-						Effect.map(written(file), (blob) => ({ name: file.name, blob })),
+						Effect.map(written(http, fonts, file), (blob) => ({ name: file.name, blob })),
 					)
 					const [only, ...more] = made
 					if (only === undefined) {

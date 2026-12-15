@@ -53,14 +53,14 @@ export const RULE_TARGETS: Readonly<Record<BuiltInRule, ReadonlyArray<RuleStatus
 
 /** An issue's way forward. Triage waits for a person, and a finished one stays finished. */
 const FORWARD: ReadonlyArray<Status> = ["backlog", "todo", "in_progress", "in_review", "done"]
-const FINISHED: ReadonlyArray<Status> = ["done", "canceled", "duplicate"]
+const FINISHED: ReadonlySet<Status> = new Set<Status>(["done", "canceled", "duplicate"])
 
 /**
  * Whether a rule moves an issue from where it is: only ever forward, but for a pull request closed
  * without merging, which takes it back or cancels it. Never out of triage, never a finished one.
  */
 export const ruleMoves = (rule: BuiltInRule, from: Status, to: RuleStatus): boolean => {
-	if (FINISHED.includes(from) || !FORWARD.includes(from)) {
+	if (FINISHED.has(from) || !FORWARD.includes(from)) {
 		return false
 	}
 	if (to === "canceled") {

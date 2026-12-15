@@ -7,6 +7,7 @@ import type { Board } from "@kira/board/Board"
 import { makeDoor } from "@kira/board/Door"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
+import { isRecord } from "@kira/board/JsonValues"
 
 // Runs of flows that need no agent service, driven here: the same door, gate and holds for every
 // action (ActRun.ts), the same chain for a sub step (Automations.child), the same yes for an
@@ -32,9 +33,6 @@ const outputOf = (text: string | null): Json | undefined => {
 	const read = readJson(text)
 	return read._tag === "Some" ? read.value : undefined
 }
-
-const isRecord = (value: Json | undefined): value is { readonly [key: string]: Json } =>
-	typeof value === "object" && value !== null && !Array.isArray(value)
 
 /** Where a finished visit goes next, or why the run fails there. */
 type Onward = { readonly to: string | null } | { readonly fails: string } | { readonly ends: true }
@@ -121,10 +119,8 @@ export const makeLocalRunner = (board: Board, now: () => number) => {
 			return
 		}
 		const delivered = entry.input === null ? null : bodyOf(entry.input)
-		const scope: { trigger: Json | null; outputs: Map<string, Json> } = {
-			trigger: delivered,
-			outputs: new Map(),
-		}
+		const given = new Map<string, Json>()
+		const scope: Scope = { trigger: delivered, outputs: given }
 		const visits = new Map<string, number>()
 		let step: string | null = definition.start
 		let waitingOn: string | null = null
@@ -169,7 +165,7 @@ export const makeLocalRunner = (board: Board, now: () => number) => {
 			}
 			const out = outputOf(finished.output)
 			if (out !== undefined) {
-				scope.outputs.set(here, out)
+				given.set(here, out)
 			}
 			const onward = onwardOf(definition, here, finished, scope)
 			if ("fails" in onward) {

@@ -40,6 +40,10 @@ const toGive = (holds: Holds): string => {
 	}
 }
 
+const isMany = (
+	value: ConditionValue | ReadonlyArray<ConditionValue> | undefined,
+): value is ReadonlyArray<ConditionValue> => Array.isArray(value)
+
 const isBlank = (value: ConditionValue) => typeof value === "string" && value.trim() === ""
 
 /**
@@ -57,9 +61,7 @@ export const stillToGive = (
 		case "isNotEmpty":
 			return undefined
 		case "in":
-			return Array.isArray(value) && value.some((each) => !isBlank(each))
-				? undefined
-				: toGive(holds)
+			return isMany(value) && value.some((each) => !isBlank(each)) ? undefined : toGive(holds)
 		case "is":
 		case "isNot":
 			return value === "" && holds._tag !== "Text" ? toGive(holds) : undefined

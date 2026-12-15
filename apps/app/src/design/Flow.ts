@@ -318,7 +318,7 @@ export const sized = (
 		readonly wide?: boolean
 		readonly tall?: boolean
 	},
-): Readonly<Record<string, string>> => {
+): Styles => {
 	const width = kept(styles["width"], size.wide ?? true, size.width)
 	const height = kept(styles["height"], size.tall ?? true, size.height)
 	return { ...(width === null ? {} : { width }), ...(height === null ? {} : { height }) }

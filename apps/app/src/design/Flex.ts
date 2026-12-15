@@ -131,6 +131,8 @@ const inOrder = (
 	})
 }
 
+const room = (from: number) => `${Math.max(0, Math.floor(from))}px`
+
 /**
  * A frame starts to lay out what it holds, keeping the look: the padding is the room around its
  * layers, rounded down, so nothing has less room than it had.
@@ -147,7 +149,6 @@ export const addFlex = (
 			? measured.spots.filter((spot) => held.some((each) => each.id === spot.layer))
 			: []
 	const { order, styles } = layoutOf(spots)
-	const room = (from: number) => `${Math.max(0, Math.floor(from))}px`
 	const padding =
 		measured === null || spots.length === 0
 			? {}

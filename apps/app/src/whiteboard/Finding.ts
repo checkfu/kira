@@ -1,10 +1,6 @@
 import { Schema } from "effect"
-import {
-	boundsOf,
-	indexScene,
-	isHidden,
-	type Shape,
-} from "../ui/uicontext/components/canvas/Scene.ts"
+import { boundsOf, indexScene, isHidden } from "../ui/uicontext/components/canvas/Scene.ts"
+import type { Shape } from "../ui/uicontext/components/canvas/Scene.ts"
 
 // Finding words on a board: a text, the words in a shape or on an arrow, a note, and a frame by its
 // name. What matches is worked out from the board as it is, so a match somebody deletes is no longer
@@ -42,8 +38,11 @@ export const matchesOf = (
 	}
 	const index = indexScene(shapes)
 	return shapes
-		.filter((shape) => plain(saidBy(shape)).includes(wanted) && !isHidden(index, shape))
-		.map((shape) => ({ id: shape.id, ...boundsOf(index, shape) }))
+		.flatMap((shape) =>
+			plain(saidBy(shape)).includes(wanted) && !isHidden(index, shape)
+				? [{ id: shape.id, ...boundsOf(index, shape) }]
+				: [],
+		)
 		.toSorted((a, b) => a.y - b.y || a.x - b.x)
 		.map(({ id }) => id)
 }
