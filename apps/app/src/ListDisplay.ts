@@ -17,6 +17,8 @@ const GROUPINGS: ReadonlyArray<{ readonly value: ViewGrouping; readonly label: s
 	{ value: "project", label: "Project" },
 	{ value: "assignee", label: "Assignee" },
 	{ value: "priority", label: "Priority" },
+	// an issue is under its first label; one with none, under No labels, last
+	{ value: "labels", label: "Labels" },
 ]
 const ORDERINGS: ReadonlyArray<{ readonly value: ViewOrdering; readonly label: string }> = [
 	{ value: "priority", label: "Priority" },
@@ -51,7 +53,8 @@ export const readOf = (grouping: ViewGrouping | null, ordering: ViewOrdering | n
 	if (by === "status" && order === "priority") {
 		return { order: "board" }
 	}
-	return by === "none" ? { order } : { order, group: by }
+	// labels are many to an issue: the board keeps no group of them together, the list groups what came
+	return by === "none" || by === "labels" ? { order } : { order, group: by }
 }
 
 /** How the list draws what it holds: the field its groups are by, and the sort within them. */

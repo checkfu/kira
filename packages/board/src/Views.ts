@@ -36,7 +36,14 @@ export type ViewChosen = typeof ViewChosen.Type
 export const ViewTab = Schema.Literals(["all", "active", "backlog"])
 export const ViewLayout = Schema.Literals(["list", "board"])
 /** What a list's rows are grouped by: null is the list's own (by status). */
-export const ViewGrouping = Schema.Literals(["none", "status", "project", "assignee", "priority"])
+export const ViewGrouping = Schema.Literals([
+	"none",
+	"status",
+	"project",
+	"assignee",
+	"priority",
+	"labels",
+])
 export type ViewGrouping = typeof ViewGrouping.Type
 /**
  * The order of a list's rows: null is the list's own (by priority, then number). "updated" is the

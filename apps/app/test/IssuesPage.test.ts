@@ -437,6 +437,43 @@ describe("the issue list's status groups", () => {
 	})
 })
 
+describe("the issue list grouped by labels", () => {
+	// ASKED: Display groups by labels, as it does by status or project; issues with none come last
+	it("heads a group per label, in the labels' order, with No labels last", async () => {
+		const { layer } = world((board) => {
+			board.labels.create({ id: "l_bug", name: "Bug", color: "red" }, person(BEA, 1), "l1")
+			board.labels.create({ id: "l_ui", name: "Look", color: "blue" }, person(BEA, 1), "l2")
+			board.issues.file({ id: "a", title: "Login breaks" }, person(BEA, 2), "k1")
+			board.issues.file({ id: "b", title: "New header" }, person(BEA, 2), "k2")
+			board.issues.file({ id: "c", title: "Plain one" }, person(BEA, 2), "k3")
+			board.issues.edit("a", "labels", "[]", '["l_bug"]', person(BEA, 3), "e1")
+			board.issues.edit("b", "labels", "[]", '["l_ui"]', person(BEA, 3), "e2")
+		})
+		const groups = Locator.make("the groups, in order", (root) =>
+			Locator.elements(root).filter(
+				(node) =>
+					node.attrs?.["role"] === "row" &&
+					node.attrs["aria-level"] === "1" &&
+					node.attrs["aria-expanded"] !== undefined,
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(AllIssues, {})
+			yield* page.expect(Locator.text("Plain one")).toExist()
+			yield* page.click(HtmlLocator.role("button", { name: "Display" }))
+			yield* page.click(HtmlLocator.role("menuitemradio", { name: "Labels" }))
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("Plain one")).toExist()
+			assert.deepStrictEqual(
+				page.root
+					.all(groups)
+					.map((node) => /^(Bug|Look|No labels)/u.exec(Locator.textOf(node))?.[1]),
+				["Bug", "Look", "No labels"],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
 /** The cards' titles, in the order the page shows them. */
 const titlesShown = Locator.make("the titles shown", (root) =>
 	Locator.elements(root).filter(
