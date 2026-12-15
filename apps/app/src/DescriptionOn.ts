@@ -4,8 +4,9 @@ import { Effect, Option, Schema } from "effect"
 import { Command, Router, Subscription, UiSchema } from "effect/ui"
 import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
 import { AsyncResult } from "effect/reactivity"
-import { descriptionChange, pictureMarkdown, withPictures } from "./DescriptionBlocks.ts"
+import { descriptionChange } from "./DescriptionBlocks.ts"
 import { FilesOn } from "./FilesOn.ts"
+import { uploaded, withoutUploading, withUploading } from "./PastedPictures.ts"
 import { EditIssue, EditProject, FilesOf, People, peopleOf, settledAs } from "./Kira.ts"
 import { ReadMarkdown } from "./ReadMarkdown.ts"
 import { record } from "./RecordPage.ts"
@@ -109,7 +110,14 @@ const DescriptionMessage = UiSchema.TaggedEnum({
 	ClickedRetry: {},
 	/** "Saved" has been said long enough */
 	SavedFaded: {},
-	Attached: { files: Schema.Array(Stored) },
+	/** pictures were pasted: their lines go in at the caret now, and are the pictures once stored */
+	Adding: {
+		request: Schema.String,
+		pictures: Schema.Array(Schema.Struct({ index: Schema.Int, name: Schema.String })),
+	},
+	Attached: { request: Schema.String, files: Schema.Array(Stored) },
+	/** the pictures of a paste did not go up: their lines go */
+	Refused: { request: Schema.String },
 	/** Down or Up in the people an "@" offers: the one lit moves by this much */
 	MovedMention: { by: Schema.Int },
 	/** Enter, Tab or a press on one of them: its name goes in where the "@" was typed */
@@ -469,15 +477,31 @@ export const DescriptionOn = Html.component({
 				return goOn($.model.leaving).evolve({ save: { _tag: "Saved" } })
 			},
 			SavedFaded: () => ($.model.save._tag === "Saved" ? $.evolve({ save: CLEAN }) : $.evolve({})),
-			Attached: ({ files }) => {
-				const pictures = files.filter((file) => file.type.startsWith("image/"))
+			// pictures pasted while editing are named at the caret at once, as lines that say they
+			// are uploading
+			Adding: ({ request, pictures }) => {
 				const field = $.model.field
 				if (field._tag !== "Editing" || pictures.length === 0) {
 					return $.evolve({})
 				}
 				const now = heldOf($.model.save) ?? $.props.text
-				const next = withPictures(now, field.caret ?? now.length, pictures.map(pictureMarkdown))
+				const next = withUploading(now, field.caret ?? now.length, request, pictures)
 				return typedTo(next.text, next.caret)
+			},
+			// stored: each line becomes its picture, where it stands now
+			Attached: ({ request, files }) => {
+				const now = heldOf($.model.save) ?? $.props.text
+				const next = files.reduce(
+					(text, file, index) =>
+						file.type.startsWith("image/") ? uploaded(text, request, index, file) : text,
+					now,
+				)
+				return next === now ? $.evolve({}) : typedTo(next, null)
+			},
+			Refused: ({ request }) => {
+				const now = heldOf($.model.save) ?? $.props.text
+				const next = withoutUploading(now, request)
+				return next === now ? $.evolve({}) : typedTo(next, null)
 			},
 			Noop: () => $.evolve({}),
 		})
@@ -662,7 +686,16 @@ export const DescriptionOn = Html.component({
 					...(readOnly ? { readOnly: true } : {}),
 				},
 				onEmit: only({
-					Attached: ({ files: stored }) => DescriptionMessage.Attached({ files: stored }),
+					Adding: ({ request, files: added }) =>
+						DescriptionMessage.Adding({
+							request,
+							pictures: added.flatMap((file, index) =>
+								file.type.startsWith("image/") ? [{ index, name: file.name }] : [],
+							),
+						}),
+					Attached: ({ request, files: stored }) =>
+						DescriptionMessage.Attached({ request, files: stored }),
+					Refused: ({ request }) => DescriptionMessage.Refused({ request }),
 				}),
 			}),
 		)
