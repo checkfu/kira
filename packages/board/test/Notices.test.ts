@@ -259,6 +259,33 @@ describe("notices", () => {
 		assert.strictEqual(inboxOf(made, BEN).entries[0]?.subject, "p")
 	})
 
+	it("an issue's status changed by someone else tells who follows it; the last done tells its lead too", () => {
+		const made = board()
+		made.projects.create({ id: "p", title: "Launch", lead: CY }, ada(), key())
+		made.issues.file(
+			{ id: "t", title: "Fix", project: "p", status: "todo", assignee: BEN },
+			ada(),
+			key(),
+		)
+		made.issues.edit("t", "status", "todo", "in_progress", ben(), key())
+		// the filer follows it and hears; the one who changed it does not
+		const [heard] = inboxOf(made, ADA).entries
+		assert.strictEqual(heard?.reason, "status")
+		assert.strictEqual(heard?.subject, "t")
+		assert.strictEqual(heard?.by, BEN)
+		assert.deepStrictEqual(
+			inboxOf(made, BEN).entries.map((entry) => entry.reason),
+			["assigned"],
+		)
+		// done, and the last open one: the followers hear of the issue, the lead of the project
+		made.issues.edit("t", "status", "in_progress", "done", ben(), key())
+		assert.strictEqual(inboxOf(made, ADA).entries[0]?.count, 2)
+		assert.deepStrictEqual(
+			inboxOf(made, CY).entries.map((entry) => [entry.subject, entry.reason]),
+			[["p", "lead"]],
+		)
+	})
+
 	it("imports tell nobody; an archived subject's notices leave the inbox", () => {
 		const made = board()
 		made.issues.import(

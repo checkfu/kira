@@ -162,6 +162,15 @@ interface Hears {
 	readonly reason: NoticeReason
 }
 
+/** A subject a line of history tells people of, who hears, and what caused it. */
+interface Concern {
+	readonly subject: readonly [SubjectType, string]
+	readonly hear: ReadonlyArray<Hears>
+	readonly source: readonly [string, string]
+	/** whoever did it hears of it too: a bot's suggestion waits on its own person */
+	readonly own?: boolean
+}
+
 /** Who an automation's notices are by: the board's automations, named as a system. */
 const AUTOMATIONS_BY = "automations"
 /** Who a session's own notices are by: Code, named as a system. */
@@ -295,17 +304,7 @@ export const makeNotices = (sql: Sql) => {
 		rows(sql, schema, query, ...binds)[0]
 
 	/** Who a line of history concerns, and what about. Reads only for the lines that can concern someone. */
-	const concerns = (
-		line: Line,
-	):
-		| {
-				readonly subject: readonly [SubjectType, string]
-				readonly hear: ReadonlyArray<Hears>
-				readonly source: readonly [string, string]
-				/** whoever did it hears of it too: a bot's suggestion waits on its own person */
-				readonly own?: boolean
-		  }
-		| undefined => {
+	const concern = (line: Line): Concern | undefined => {
 		const { type, field, record } = line
 		if (type === "message" && field === "created") {
 			const message = one(
@@ -588,6 +587,26 @@ export const makeNotices = (sql: Sql) => {
 		return undefined
 	}
 
+	/**
+	 * An issue's status changed: whoever follows it hears, beside anything else the change tells (the
+	 * last open issue of a project done tells its lead of the project).
+	 */
+	const statusTold = (line: Line): Concern | undefined =>
+		line.type === "issue" && line.field === "status"
+			? {
+					subject: ["issue", line.record],
+					source: ["issue", line.record],
+					hear: followers("issue", line.record).map((person) => ({
+						person,
+						reason: "status" as const,
+					})),
+				}
+			: undefined
+
+	/** Each subject a line of history tells someone of. */
+	const concerns = (line: Line): ReadonlyArray<Concern> =>
+		[concern(line), statusTold(line)].filter((found) => found !== undefined)
+
 	/** Takes the notices a message or update caused back while it is down, and gives them back when it is up. */
 	const retracted = (line: Line) => {
 		if ((line.type === "message" || line.type === "update") && line.field === "archived") {
@@ -610,10 +629,13 @@ export const makeNotices = (sql: Sql) => {
 			return
 		}
 		retracted(line)
-		const found = concerns(line)
-		if (found === undefined) {
-			return
+		for (const found of concerns(line)) {
+			tellOne(line, found)
 		}
+	}
+
+	/** Tells whom one subject of a line concerns, each once, with the strongest reason it gives them. */
+	const tellOne = (line: Line, found: Concern) => {
 		// nobody hears of what they may not read: a mention of someone outside a direct
 		// conversation tells them nothing, and adds them to nothing
 		const [subjectType, subject] = found.subject
