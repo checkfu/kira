@@ -393,13 +393,25 @@ const Drag = /* @__PURE__ */ Mount.makeStream(
 		).pipe(Stream.map(({ width, done }) => ShellMessage.DraggedResizer({ side: args.side, width, done }))),
 )
 
-/** A click on a link inside the drawer closes it: the person is going somewhere. */
+/**
+ * A click on a link inside the drawer closes it: the person is going somewhere. So does a click on
+ * a button that says it opens a page of its own (`data-opens-page`): New table makes one and goes
+ * to it, and the page's name field only takes the caret once it has read its rows.
+ */
 const CloseOnLink = /* @__PURE__ */ Mount.makeStream("AppShell.CloseOnLink", {}, (node: HTMLElement) =>
 	Stream.callback<null>((queue) =>
 		Effect.acquireRelease(
 			Effect.sync(() => {
 				const click = (event: MouseEvent) => {
-					if (event.composedPath().some((node) => (node as Partial<HTMLAnchorElement>).tagName === "A")) {
+					if (
+						event
+							.composedPath()
+							.some(
+								(node) =>
+									(node as Partial<HTMLAnchorElement>).tagName === "A" ||
+									(node as Partial<HTMLElement>).dataset?.["opensPage"] !== undefined,
+							)
+					) {
 						Queue.offerUnsafe(queue, null)
 					}
 				}
