@@ -2206,7 +2206,7 @@ export const AutomationPage = Html.component({
 											latest.outside &&
 												InlineNotice(h, {
 													tone: "warning",
-													text: "A bot its person doesn't trust saved this version. Read every step before turning it on.",
+													text: "A bot its person doesn't trust wrote this version. Read every step before turning it on.",
 												}),
 											h.section
 												.attrs({ "aria-labelledby": "version", ...sx(styles.section) })

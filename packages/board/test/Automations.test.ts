@@ -376,11 +376,36 @@ describe("automations", () => {
 		assert.isFalse(made.automations.get("a1")?.on)
 	})
 
+	it("keeps that mark on a copy a person saves unchanged, and on the version brought back", () => {
+		const made = board()
+		const { automations } = made
+		const outside = (id: string, number: number) => automations.version(id, number)?.outside
+		automations.saveDraft("a1", 0, morning, untrusted(), "d1")
+		const copy = (id: string, definition: Definition) =>
+			automations.create({ id, title: "Copy", definition, copyOf: "a1" }, ada(30), id)
+		// what it spends is not its words
+		copy("same", { ...morning, budget: morning.budget + 1 })
+		assert.isTrue(outside("same", 1))
+		const ours: Definition = { ...morning, trigger: { kind: "manual" } }
+		copy("changed", ours)
+		assert.isFalse(outside("changed", 1))
+		automations.saveDraft("a1", 1, ours, ada(31), "d2")
+		assert.isFalse(outside("a1", 2))
+		automations.saveDraft("a1", 2, morning, ada(32), "d3")
+		assert.isTrue(outside("a1", 3))
+		// the team's words are theirs whoever saves them next: brought back, they are unmarked
+		automations.saveDraft("a1", 3, ours, untrusted(33), "d4")
+		automations.saveDraft("a1", 4, morning, ada(34), "d5")
+		automations.saveDraft("a1", 5, ours, ada(35), "d6")
+		assert.deepStrictEqual([outside("a1", 4), outside("a1", 6)], [true, false])
+	})
+
 	it("marks a draft from an untrusted bot as outside", () => {
 		const made = board()
 		made.automations.saveDraft("a1", 0, morning, untrusted(11), "d1")
 		assert.isTrue(made.automations.version("a1", 1)?.outside)
-		made.automations.saveDraft("a1", 1, morning, ada(12), "d2")
+		// a person's own words are theirs; the same ones saved again are not
+		made.automations.saveDraft("a1", 1, { ...morning, trigger: { kind: "manual" } }, ada(12), "d2")
 		assert.isFalse(made.automations.version("a1", 2)?.outside)
 	})
 

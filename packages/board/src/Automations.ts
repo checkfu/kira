@@ -79,6 +79,7 @@ import { any, Flag, rows } from "./Sql.ts"
 import type { Sql, Value } from "./Sql.ts"
 import { Description, Id, Title } from "./Values.ts"
 import type { Actor } from "./Values.ts"
+import { firstSavedOutside } from "./VersionWords.ts"
 import { credentialWritten, WebHeaders, writtenOutWords } from "./WebHeaders.ts"
 
 // Automations: a trigger and steps that Checkfu runs, while Kira keeps the record and decides.
@@ -1550,7 +1551,7 @@ export const AutomationVersion = Schema.Struct({
 	problems: Schema.Array(Problem),
 	/** Who saved it: a person, or a bot for its person. */
 	by: Schema.String,
-	/** Saved by a bot its person doesn't trust: the turn-on screen says so plainly. */
+	/** Its words are from a bot its person doesn't trust: the turn-on screen says so plainly. */
 	outside: Schema.Boolean,
 	at: Schema.Int,
 })
@@ -1566,6 +1567,8 @@ export const NewAutomation = Schema.Struct({
 	 * first save, so one they leave unwritten is never made at all.
 	 */
 	definition: Schema.optional(Definition),
+	/** The automation it is a copy of: words it saves unchanged keep the mark they have there. */
+	copyOf: Schema.optional(Id),
 })
 export type NewAutomation = typeof NewAutomation.Type
 
@@ -2337,6 +2340,7 @@ export const makeAutomations = (
 		asked: Definition,
 		actor: Actor,
 		key: string,
+		copyOf?: string,
 	): DraftSaved => {
 		const automation = existing(id)
 		if (automation.archived) {
@@ -2421,7 +2425,10 @@ export const makeAutomations = (
 			text,
 			JSON.stringify(problems),
 			actor.by,
-			actor.untrusted === true ? 1 : 0,
+			actor.untrusted === true ||
+				firstSavedOutside(sql, copyOf === undefined ? [id] : [id, copyOf], text)
+				? 1
+				: 0,
 			actor.at,
 		)
 		sql.run(
@@ -3163,7 +3170,7 @@ export const makeAutomations = (
 					)
 					if (given.definition !== undefined) {
 						// its own line in the same write: a change's key names one line
-						saveVersion(given.id, 0, given.definition, actor, `${key}:first`)
+						saveVersion(given.id, 0, given.definition, actor, `${key}:first`, given.copyOf)
 					}
 					return given.id
 				}),
