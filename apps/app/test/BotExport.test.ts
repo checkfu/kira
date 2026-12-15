@@ -9,6 +9,7 @@ import { turnsOf } from "../src/CodeRun.ts"
 import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { conversationText, exportName } from "../src/bots/Export.ts"
 import { BEA } from "./world.ts"
+import { hearing } from "./Hearing.ts"
 
 // A conversation with a bot, saved as a markdown file from its person's own page.
 
@@ -76,11 +77,11 @@ describe("a conversation as a file", () => {
 		board.hosted.made(MAX, { agent: "host-agent", vault: "host-vault", keyDigest: "d1" }, 4)
 		board.hosted.startChat({ id: CHAT, bot: MAX, text: "Sort the report" }, person(BEA, 5))
 		board.hosted.attach(CHAT, "run_1", 6)
-		const feed = `bot-chat-feed:${JSON.stringify(CHAT)}`
 		const button = HtmlLocator.role("button", { name: "Export" })
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
@@ -89,10 +90,10 @@ describe("a conversation as a file", () => {
 						.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 						.expect(button)
 						.toBeAbsent()
-						.subscription(feed, { _tag: "GotEvent", event: asked })
+						.loaded("feed", hears({ _tag: "Event", event: asked }))
 						.expect(button)
 						.toExist()
-						.subscription(feed, { _tag: "LostFeed", reason: "Can't read it just now." })
+						.loaded("feed", hears({ _tag: "Broken" }))
 						.expect(button)
 						.toBeAbsent()
 				}),

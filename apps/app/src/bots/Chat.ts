@@ -1,28 +1,34 @@
 import { SecureRandom } from "effect/crypto"
 import { Command, Query } from "effect/ui"
-import { Context, Effect, Layer, Schema } from "effect"
-import type { Stream } from "effect"
+import { Effect, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { HtmlFiles } from "effect/ui/html"
-import { call, feedAt } from "../CodeRun.ts"
-import type { CodeFeedNews } from "../CodeRun.ts"
+import { call, FeedHeard, feedHeard } from "../CodeRun.ts"
 import { BotChatGet, BotChats, BotChatsMine } from "../Kira.ts"
 import { picturesOf } from "./Pictures.ts"
 
 // A chat with a bot that lives in Kira, as its page follows it: what the bot says and does,
 // streamed from the server, and what its person sends it. The same shape as a coding session's.
 
-/** Follows a chat: stored events first, then live ones. */
-export class ChatFeed extends Context.Service<
-	ChatFeed,
-	{ readonly follow: (id: string) => Stream.Stream<CodeFeedNews> }
->()("kira/ChatFeed") {
-	static readonly layer = Layer.effect(
-		ChatFeed,
-		Effect.map(Effect.service(HttpClient.HttpClient), (client) => ({
-			// a chat is not over while its page is open: its feed is followed as it goes
-			follow: (id: string) => feedAt(client, `/api/bots/chats/${id}/feed`, "live"),
-		})),
+/**
+ * What a chat's page has heard of its feed, followed for as long as the page is open: a chat is not
+ * over while it is. Kept out of history: it is read again, never brought back old.
+ */
+export class ChatFeedOf extends Query.StreamService<ChatFeedOf>()("kira/ChatFeedOf", {
+	args: { id: Schema.String },
+	success: FeedHeard,
+	// a feed has no end to wait for: only an open page follows it
+	server: false,
+	// it stays open this long after its page is left, so going back and forth reads it once
+	idleTimeToLive: "30 seconds",
+}) {
+	static readonly layer = this.toLayer(
+		Effect.map(
+			Effect.service(HttpClient.HttpClient),
+			(client) =>
+				({ id }) =>
+					feedHeard(client, `/api/bots/chats/${id}/feed`, "live"),
+		),
 	)
 }
 

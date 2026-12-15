@@ -9,6 +9,7 @@ import { BotChatPage, BROWSER_NOTE, lacksWords } from "../src/bots/ChatPage.ts"
 import { FilesButton } from "../src/CodeFiles.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
+import { hearing } from "./Hearing.ts"
 
 // The browser a chat's bot drives: offered once it has used it, shown on request. What the frame and
 // the bot's request for its person to take it over draw and do is the shared pane's (BrowserPane.test.ts):
@@ -16,8 +17,6 @@ import { BEA } from "./world.ts"
 
 const MAX = `agent_${"d".repeat(32)}`
 const CHAT = `chat_${"1".repeat(32)}`
-/** The feed the page follows once the chat has its run: keyed by the chat. */
-const FEED = `bot-chat-feed:${JSON.stringify(CHAT)}`
 /** The person signed in: the workspace's key prefix comes with them. */
 const ME = { email: BEA, name: "Bea", prefix: "KIR" }
 
@@ -81,6 +80,7 @@ describe("the files a chat's bot made", () => {
 						.loaded("shared", [])
 						.loaded("approvals", [])
 						.loaded("files", [{ id: "file_1", name: "report.csv", size: 2048 }])
+						.keepPending("feed")
 						.loaded("me", ME)
 						.expect(HtmlLocator.role("link", { name: "Download report.csv, 2 KB" }))
 						.toHaveAttribute("href", `/api/bots/chats/${CHAT}/files/file_1`)
@@ -95,14 +95,24 @@ describe("what a chat's bot wrote", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(page(), (s) => {
-					s.subscription(FEED, {
-						_tag: "GotEvent",
-						event: { ...event(1, null), type: "user.message", text: "File it." },
-					})
-						.subscription(FEED, {
-							_tag: "GotEvent",
-							event: { ...event(2, null), text: "Filed **KIR-10** for the door. ISO-8601 dates." },
-						})
+					const hears = hearing()
+					s.loaded(
+						"feed",
+						hears({
+							_tag: "Event",
+							event: { ...event(1, null), type: "user.message", text: "File it." },
+						}),
+					)
+						.loaded(
+							"feed",
+							hears({
+								_tag: "Event",
+								event: {
+									...event(2, null),
+									text: "Filed **KIR-10** for the door. ISO-8601 dates.",
+								},
+							}),
+						)
 						.expect(HtmlLocator.role("link", { name: "KIR-10" }))
 						.toHaveAttribute("href", "/issue/KIR-10")
 						// not this workspace's prefix: words, as written
@@ -121,13 +131,14 @@ describe("the browser a chat's bot drives", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(page(), (s) => {
-					s.subscription(FEED, { _tag: "GotEvent", event: event(1, null) })
+					const hears = hearing()
+					s.loaded("feed", hears({ _tag: "Event", event: event(1, null) }))
 						.expect(watch)
 						.toBeAbsent()
-						.subscription(FEED, { _tag: "GotEvent", event: event(2, "browser") })
+						.loaded("feed", hears({ _tag: "Event", event: event(2, "browser") }))
 						.expect(watch)
 						.toBeAbsent()
-						.subscription(FEED, { _tag: "GotEvent", event: back(2) })
+						.loaded("feed", hears({ _tag: "Event", event: back(2) }))
 						.expect(watch)
 						.toExist()
 						.expect(watch)
@@ -144,10 +155,11 @@ describe("the browser a chat's bot drives", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(page(), (s) => {
-					s.subscription(FEED, { _tag: "GotEvent", event: event(1, "browser") })
-						.subscription(FEED, { _tag: "GotEvent", event: back(1, none) })
-						.subscription(FEED, { _tag: "GotEvent", event: event(2, "web_fetch") })
-						.subscription(FEED, { _tag: "GotEvent", event: back(2, pages) })
+					const hears = hearing()
+					s.loaded("feed", hears({ _tag: "Event", event: event(1, "browser") }))
+						.loaded("feed", hears({ _tag: "Event", event: back(1, none) }))
+						.loaded("feed", hears({ _tag: "Event", event: event(2, "web_fetch") }))
+						.loaded("feed", hears({ _tag: "Event", event: back(2, pages) }))
 						.expect(watch)
 						.toBeAbsent()
 						.expect(Locator.text(BROWSER_NOTE, { exact: false }))
@@ -163,8 +175,9 @@ describe("the browser a chat's bot drives", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(page(), (s) => {
-					s.subscription(FEED, { _tag: "GotEvent", event: event(1, "browser") })
-						.subscription(FEED, { _tag: "GotEvent", event: back(1) })
+					const hears = hearing()
+					s.loaded("feed", hears({ _tag: "Event", event: event(1, "browser") }))
+						.loaded("feed", hears({ _tag: "Event", event: back(1) }))
 						.click(watch)
 						.expect(hide)
 						.toHaveAttribute("aria-pressed", "true")
@@ -184,19 +197,26 @@ describe("the browser a chat's bot drives", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(page(), (s) => {
-					s.subscription(FEED, { _tag: "GotEvent", event: event(1, "browser") })
-						.subscription(FEED, {
-							_tag: "GotEvent",
-							event: {
-								...event(2, "request_browser_handoff"),
-								text: JSON.stringify({ instructions: "Sign in to the dashboard" }),
-								gate: "asked",
-							},
-						})
-						.subscription(FEED, {
-							_tag: "GotEvent",
-							event: { ...event(3, null), type: "session.status_idle", text: "requires_action" },
-						})
+					const hears = hearing()
+					s.loaded("feed", hears({ _tag: "Event", event: event(1, "browser") }))
+						.loaded(
+							"feed",
+							hears({
+								_tag: "Event",
+								event: {
+									...event(2, "request_browser_handoff"),
+									text: JSON.stringify({ instructions: "Sign in to the dashboard" }),
+									gate: "asked",
+								},
+							}),
+						)
+						.loaded(
+							"feed",
+							hears({
+								_tag: "Event",
+								event: { ...event(3, null), type: "session.status_idle", text: "requires_action" },
+							}),
+						)
 						// the page holds one place for the browser and the request over the conversation
 						.expect(watch)
 						.toExist()
@@ -214,7 +234,8 @@ describe("the files and commands beside a chat", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(page(), (s) => {
-					s.subscription(FEED, { _tag: "GotEvent", event: event(1, null) })
+					const hears = hearing()
+					s.loaded("feed", hears({ _tag: "Event", event: event(1, null) }))
 						.childEmit(FilesButton, "files-button", { _tag: "Pressed" })
 						.expect(panel("Files"))
 						.toExist()
@@ -235,10 +256,12 @@ describe("the files and commands beside a chat", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(page(), (s) => {
-					s.click(commands)
+					const hears = hearing()
+					s.keepPending("feed")
+						.click(commands)
 						.expect(Locator.text("Reading what it ran…"))
 						.toExist()
-						.subscription(FEED, { _tag: "GotEvent", event: event(1, null) })
+						.loaded("feed", hears({ _tag: "Event", event: event(1, null) }))
 						.expect(Locator.text("Reading what it ran…"))
 						.toBeAbsent()
 				}),

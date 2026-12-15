@@ -12,13 +12,13 @@ import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { Composer } from "../src/ui/uicontext/components/Composer.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
+import { hearing } from "./Hearing.ts"
 
 // What a bot's chat says of the bot while it works and once it rests: "ready for you" only once
 // the answer it speaks of is on the page.
 
 const MAX = `agent_${"d".repeat(32)}`
 const CHAT = `chat_${"1".repeat(32)}`
-const FEED = `bot-chat-feed:${JSON.stringify(CHAT)}`
 const ME = { email: BEA, name: "Bea", prefix: "KIR" }
 
 const at = (second: number) => `2026-01-01T00:00:${String(second).padStart(2, "0")}.000Z`
@@ -43,7 +43,7 @@ const event = (
 	...more,
 })
 
-const got = (e: CodeEvent) => ({ _tag: "GotEvent", event: e }) as const
+const got = (e: CodeEvent) => ({ _tag: "Event", event: e }) as const
 
 /** A chat that has its run, with its board to move it on as the server would. */
 const chatOf = () => {
@@ -66,6 +66,7 @@ describe('a chat\'s "ready for you"', () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					const hears = hearing()
 					// a chat just begun: the board says its bot is at work, and its feed has said nothing yet
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
 						.loaded("bots", board.hosted.of(BEA))
@@ -78,9 +79,9 @@ describe('a chat\'s "ready for you"', () => {
 						.expect(working)
 						.toExist()
 						// its first turn, whole: the answer is on the page, and then it is ready
-						.subscription(FEED, got(event(1, "user.message", 1, { text: "What is stuck?" })))
-						.subscription(FEED, got(event(2, "agent.message", 3, { text: "Nothing is stuck." })))
-						.subscription(FEED, got(event(3, "session.status_idle", 3, { text: "end_turn" })))
+						.loaded("feed", hears(got(event(1, "user.message", 1, { text: "What is stuck?" }))))
+						.loaded("feed", hears(got(event(2, "agent.message", 3, { text: "Nothing is stuck." }))))
+						.loaded("feed", hears(got(event(3, "session.status_idle", 3, { text: "end_turn" }))))
 						.loaded("files", [])
 						.expect(Locator.text("Nothing is stuck."))
 						.toExist()
@@ -106,15 +107,16 @@ describe('a chat\'s "ready for you"', () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])
 						.loaded("files", [])
 						.loaded("me", ME)
-						.subscription(FEED, got(event(1, "user.message", 1, { text: "What is stuck?" })))
-						.subscription(FEED, got(event(2, "agent.message", 3, { text: "Nothing is stuck." })))
-						.subscription(FEED, got(event(3, "session.status_idle", 3, { text: "end_turn" })))
+						.loaded("feed", hears(got(event(1, "user.message", 1, { text: "What is stuck?" }))))
+						.loaded("feed", hears(got(event(2, "agent.message", 3, { text: "Nothing is stuck." }))))
+						.loaded("feed", hears(got(event(3, "session.status_idle", 3, { text: "end_turn" }))))
 						.loaded("files", [])
 						.expect(ready)
 						.toExist()
@@ -128,9 +130,9 @@ describe('a chat\'s "ready for you"', () => {
 						.toBeAbsent()
 						.expect(working)
 						.toExist()
-						.subscription(FEED, got(event(4, "user.message", 20, { text: "And now?" })))
-						.subscription(FEED, got(event(5, "agent.message", 22, { text: "Still nothing." })))
-						.subscription(FEED, got(event(6, "session.status_idle", 22, { text: "end_turn" })))
+						.loaded("feed", hears(got(event(4, "user.message", 20, { text: "And now?" }))))
+						.loaded("feed", hears(got(event(5, "agent.message", 22, { text: "Still nothing." }))))
+						.loaded("feed", hears(got(event(6, "session.status_idle", 22, { text: "end_turn" }))))
 						.loaded("files", [])
 						.expect(Locator.text("Still nothing."))
 						.toExist()
@@ -160,14 +162,18 @@ describe("Stop and send", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])
 						.loaded("files", [])
 						.loaded("me", ME)
-						.subscription(FEED, got(event(1, "user.message", 1, { text: "What is stuck?" })))
-						.subscription(FEED, got(event(2, "agent.tool_use", 3, { tool: "bash", toolId: "t1" })))
+						.loaded("feed", hears(got(event(1, "user.message", 1, { text: "What is stuck?" }))))
+						.loaded(
+							"feed",
+							hears(got(event(2, "agent.tool_use", 3, { tool: "bash", toolId: "t1" }))),
+						)
 						.loaded("files", [])
 						.childEmit(Composer, CHAT, stopping)
 						.expectExact(
@@ -192,19 +198,20 @@ describe("a turn Kira carried on at the service's cap", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])
 						.loaded("files", [])
 						.loaded("me", ME)
-						.subscription(FEED, got(event(1, "user.message", 1, { text: "What is stuck?" })))
-						.subscription(
-							FEED,
-							got(event(2, "session.status_idle", 2, { text: "retries_exhausted" })),
+						.loaded("feed", hears(got(event(1, "user.message", 1, { text: "What is stuck?" }))))
+						.loaded(
+							"feed",
+							hears(got(event(2, "session.status_idle", 2, { text: "retries_exhausted" }))),
 						)
 						.loaded("files", [])
-						.subscription(FEED, got(event(3, "user.message", 3, { text: CARRY_ON })))
+						.loaded("feed", hears(got(event(3, "user.message", 3, { text: CARRY_ON }))))
 						.loaded("files", [])
 						.expect(Locator.text("Carried on by itself"))
 						.toExist()
@@ -226,16 +233,17 @@ describe("a message sent while the bot works", () => {
 			Effect.runSync(
 				Effect.scoped(
 					Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+						const hears = hearing()
 						s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 9)))
 							.loaded("bots", board.hosted.of(BEA))
 							.loaded("shared", [])
 							.loaded("approvals", [])
 							.loaded("files", [])
 							.loaded("me", ME)
-							.subscription(FEED, got(event(1, "user.message", 1, { text: "What is stuck?" })))
-							.subscription(
-								FEED,
-								got(event(2, "agent.tool_use", 3, { tool: "bash", toolId: "t1" })),
+							.loaded("feed", hears(got(event(1, "user.message", 1, { text: "What is stuck?" }))))
+							.loaded(
+								"feed",
+								hears(got(event(2, "agent.tool_use", 3, { tool: "bash", toolId: "t1" }))),
 							)
 							.loaded("files", [])
 							.childEmit(Composer, CHAT, {

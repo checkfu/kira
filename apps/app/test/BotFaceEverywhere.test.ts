@@ -12,6 +12,7 @@ import { PlainWordsDraft } from "../src/PlainWordsDraft.ts"
 import { DialogFrame } from "../src/ui/uicontext/components/Dialog.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
+import { hearing } from "./Hearing.ts"
 
 // A bot is drawn by its face wherever it is named: over its answers in a chat, on its days of
 // changes, and beside the choice of the bot that drafts an automation.
@@ -19,7 +20,6 @@ import { BEA } from "./world.ts"
 const MAX = `agent_${"d".repeat(32)}`
 const REX = `agent_${"e".repeat(32)}`
 const CHAT = `chat_${"1".repeat(32)}`
-const FEED = `bot-chat-feed:${JSON.stringify(CHAT)}`
 const ME = { email: BEA, name: "Bea", prefix: "KIR" }
 
 /** Bea's board, with her bot Max made and a chat with it begun. */
@@ -52,7 +52,7 @@ const event = (seq: number, type: string, more: Partial<CodeEvent> = {}): CodeEv
 	...more,
 })
 
-const got = (e: CodeEvent) => ({ _tag: "GotEvent", event: e }) as const
+const got = (e: CodeEvent) => ({ _tag: "Event", event: e }) as const
 
 const SESSION: Session = {
 	bot: MAX,
@@ -89,19 +89,20 @@ describe("a bot's face", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])
 						.loaded("files", [])
 						.loaded("me", ME)
-						.subscription(FEED, got(event(1, "user.message", { text: "What is stuck?" })))
+						.loaded("feed", hears(got(event(1, "user.message", { text: "What is stuck?" }))))
 						.expect(Locator.inside(turn, face("thinking")))
 						.toExist()
-						.subscription(FEED, got(event(2, "agent.message", { text: "Nothing is stuck." })))
+						.loaded("feed", hears(got(event(2, "agent.message", { text: "Nothing is stuck." }))))
 						.expect(Locator.inside(turn, face("working")))
 						.toExist()
-						.subscription(FEED, got(event(3, "session.status_idle", { text: "end_turn" })))
+						.loaded("feed", hears(got(event(3, "session.status_idle", { text: "end_turn" }))))
 						.loaded("files", [])
 						.expect(Locator.inside(turn, face("idle")))
 						.toExist()
@@ -118,16 +119,19 @@ describe("a bot's face", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])
 						.loaded("files", [])
 						.loaded("me", ME)
-						.subscription(FEED, got(event(1, "user.message", { text: "What is stuck?" })))
-						.subscription(
-							FEED,
-							got(event(2, "agent.tool_use", { tool: "browser", toolId: "t1", kind: "other" })),
+						.loaded("feed", hears(got(event(1, "user.message", { text: "What is stuck?" }))))
+						.loaded(
+							"feed",
+							hears(
+								got(event(2, "agent.tool_use", { tool: "browser", toolId: "t1", kind: "other" })),
+							),
 						)
 						.expect(Locator.inside(header, face("working")))
 						.toExist()
@@ -135,7 +139,7 @@ describe("a bot's face", () => {
 						.toExist()
 						.expect(Locator.inside(header, Locator.text("Using the browser")))
 						.toExist()
-						.subscription(FEED, got(event(3, "session.status_idle", { text: "end_turn" })))
+						.loaded("feed", hears(got(event(3, "session.status_idle", { text: "end_turn" }))))
 						.loaded("files", [])
 						.expect(Locator.inside(header, Locator.attr("title", "Using the browser")))
 						.toBeAbsent()

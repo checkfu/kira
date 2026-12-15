@@ -3,10 +3,11 @@ import { Context, Data, Effect, Layer, Option, Ref, Schema, Stream } from "effec
 import * as Sse from "effect/encoding/Sse"
 import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
-import type { CallState, CodeEvent, CodeFeedItem } from "@kira/board/CodeFeed"
+import type { CallState, CodeFeedItem } from "@kira/board/CodeFeed"
 import {
 	ASK_TOOL,
 	callStates,
+	CodeEvent,
 	CodeFeedLine,
 	pathIn,
 	PLAN_TOOL,
@@ -1087,17 +1088,24 @@ export class CodeFeed extends Context.Service<
 /** The server's word, as a feed's last line, that the host would not give it. */
 class FeedBroke extends Data.TaggedError("FeedBroke")<{ readonly status: number }> {}
 
+/** What one stretch of a feed brought, all at once; `over` once it was read whole and is at its end. */
+interface FeedSaid {
+	readonly news: ReadonlyArray<CodeFeedNews>
+	readonly over: boolean
+}
+
 /**
  * Follows a feed the server keeps of a run on the agents' host, at its path: stored events first,
  * then live ones, asking again from the last event seen. A coding session's and a chat with a
  * bot's are the same shape. A feed that breaks is asked for again after a wait that doubles, up
- * to a minute, for as long as the page is open: `afterAsk` is the whole rule.
+ * to a minute, for as long as the page is open: `afterAsk` is the whole rule. What arrived
+ * together is told together, so a long conversation opens in a few steps and not one an event.
  */
-export const feedAt = (
+const feedSaid = (
 	client: HttpClient.HttpClient,
 	path: string,
 	read: FeedRead,
-): Stream.Stream<CodeFeedNews> => {
+): Stream.Stream<FeedSaid> => {
 	const http = client.pipe(HttpClient.filterStatusOk)
 	return Stream.unwrap(
 		Effect.gen(function* () {
@@ -1107,7 +1115,24 @@ export const feedAt = (
 			const said = (asked: "heard" | "ended" | "broke") =>
 				Ref.modify(asking, (from) => {
 					const { next, says } = afterAsk(read, from, asked)
-					return [says === null ? [] : [{ _tag: says }], next] as const
+					const news: ReadonlyArray<CodeFeedNews> = says === null ? [] : [{ _tag: says }]
+					return [{ news, over: next._tag === "Read" }, next] as const
+				})
+			/** What the feed held before the server's word that the host would not give more, and that word. */
+			const heard = (lines: ReadonlyArray<CodeFeedLine>) =>
+				Effect.gen(function* () {
+					const items = lines.filter((line) => line._tag !== "Broke")
+					const broke = lines.find((line) => line._tag === "Broke")
+					if (items.length > 0) {
+						yield* Ref.update(after, (seen) =>
+							items.reduce(
+								(most, item) => (item._tag === "Event" ? Math.max(most, item.event.seq) : most),
+								seen,
+							),
+						)
+					}
+					const { news } = items.length === 0 ? { news: [] } : yield* said("heard")
+					return { told: { news: [...news, ...items], over: false }, broke }
 				})
 			const ask = Stream.unwrap(
 				Effect.gen(function* () {
@@ -1117,17 +1142,14 @@ export const feedAt = (
 					return response.stream.pipe(
 						Stream.decodeText,
 						Stream.pipeThroughChannel(Sse.decodeDataSchema(CodeFeedLine)),
-						Stream.mapEffect(({ data }) =>
-							data._tag === "Broke"
-								? Effect.fail(new FeedBroke({ status: data.status }))
-								: Effect.map(
-										Effect.andThen(
-											data._tag === "Event"
-												? Ref.update(after, (seen) => Math.max(seen, data.event.seq))
-												: Effect.void,
-											said("heard"),
-										),
-										(news): ReadonlyArray<CodeFeedNews> => [...news, data],
+						Stream.chunks,
+						Stream.mapEffect((lines) => heard(lines.map(({ data }) => data))),
+						Stream.flatMap(({ told, broke }) =>
+							broke === undefined
+								? Stream.succeed(told)
+								: Stream.concat(
+										Stream.succeed(told),
+										Stream.fail(new FeedBroke({ status: broke.status })),
 									),
 						),
 					)
@@ -1141,12 +1163,97 @@ export const feedAt = (
 				Stream.forever,
 				// read whole, a feed is not asked for again: each ask ends by saying how it went,
 				// if only with nothing to tell, so this is looked at after every one
-				Stream.takeUntilEffect(() => Effect.map(Ref.get(asking), (now) => now._tag === "Read")),
-				Stream.flattenIterable,
+				Stream.takeUntil(({ over }) => over),
 			)
 		}),
 	)
 }
+
+/** The same feed, an item at a time. */
+export const feedAt = (
+	client: HttpClient.HttpClient,
+	path: string,
+	read: FeedRead,
+): Stream.Stream<CodeFeedNews> =>
+	feedSaid(client, path, read).pipe(
+		Stream.map(({ news }) => news),
+		Stream.flattenIterable,
+	)
+
+/** All a page has heard of a feed: what it draws is read from this, and nothing of it is the page's own. */
+export const FeedHeard = Schema.Struct({
+	/** what was said, oldest first, each once */
+	events: Schema.Array(CodeEvent),
+	/** the reply so far, while the agent writes it */
+	preview: Schema.NullOr(Schema.Struct({ id: Schema.String, text: Schema.String })),
+	/** it is broken, and asked for again: what came since is not here */
+	lost: Schema.Boolean,
+})
+export type FeedHeard = typeof FeedHeard.Type
+
+/** A feed nothing has been heard of yet. */
+export const NOTHING_HEARD: FeedHeard = { events: [], preview: null, lost: false }
+
+/** What a page has heard of the feed it asks for: nothing, until it has said something. */
+export const heardIn = (feed: AsyncResult.AsyncResult<FeedHeard, unknown>): FeedHeard =>
+	Option.getOrElse(AsyncResult.value(feed), () => NOTHING_HEARD)
+
+/** What a page has heard once these are told too: the very same where they say nothing new. */
+export const heardAlso = (from: FeedHeard, news: ReadonlyArray<CodeFeedNews>): FeedHeard => {
+	const added: Array<CodeEvent> = []
+	const seen = new Set(from.events.map((event) => event.seq))
+	let { preview, lost } = from
+	for (const item of news) {
+		switch (item._tag) {
+			case "Event": {
+				// asked again from where it broke, a feed can say an event twice
+				if (!seen.has(item.event.seq)) {
+					seen.add(item.event.seq)
+					added.push(item.event)
+				}
+				preview = preview?.id === item.event.id ? null : preview
+				lost = false
+				break
+			}
+			case "Preview": {
+				preview = { id: item.id, text: item.text }
+				break
+			}
+			case "Broken": {
+				lost = true
+				break
+			}
+			case "Mended": {
+				lost = false
+				break
+			}
+		}
+	}
+	return added.length === 0 && preview === from.preview && lost === from.lost
+		? from
+		: { events: added.length === 0 ? from.events : [...from.events, ...added], preview, lost }
+}
+
+/**
+ * A feed as all that was heard of it, told again as it grows. One that is followed tells each
+ * stretch as it comes. One that is over is told when it has been read to its end, so a page that
+ * followed it until then goes on showing what it had; and when it breaks, which a page says.
+ */
+export const feedHeard = (
+	client: HttpClient.HttpClient,
+	path: string,
+	read: FeedRead,
+): Stream.Stream<FeedHeard> =>
+	feedSaid(client, path, read).pipe(
+		Stream.mapAccum(
+			() => NOTHING_HEARD,
+			(from, { news, over }) => {
+				const heard = heardAlso(from, news)
+				const tells = read === "live" ? heard !== from : over || heard.lost !== from.lost
+				return [heard, tells ? [heard] : []] as const
+			},
+		),
+	)
 
 /** What the agent did with one message: its replies and its tool calls, in order. */
 export type TurnItem =

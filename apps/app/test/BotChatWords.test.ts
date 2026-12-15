@@ -11,13 +11,13 @@ import { BotChatPage } from "../src/bots/ChatPage.ts"
 import { ToolCall } from "../src/ui/uicontext/components/domain/ToolCall.ts"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BEA } from "./world.ts"
+import { hearing } from "./Hearing.ts"
 
 // What a bot's chat says of its steps: each in a person's words, never a tool's own name, and no
 // time for a step that took under a second.
 
 const MAX = `agent_${"d".repeat(32)}`
 const CHAT = `chat_${"1".repeat(32)}`
-const FEED = `bot-chat-feed:${JSON.stringify(CHAT)}`
 const ME = { email: BEA, name: "Bea", prefix: "KIR" }
 
 const at = (second: number) => `2026-01-01T00:00:${String(second).padStart(2, "0")}.000Z`
@@ -42,7 +42,7 @@ const event = (
 	...more,
 })
 
-const got = (e: CodeEvent) => ({ _tag: "GotEvent", event: e }) as const
+const got = (e: CodeEvent) => ({ _tag: "Event", event: e }) as const
 
 /** A chat that has its run, with its board to move it on as the server would. */
 const chatOf = () => {
@@ -100,26 +100,31 @@ describe("a bot's steps in its chat", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])
 						.loaded("files", [])
 						.loaded("me", ME)
-						.subscription(FEED, got(event(1, "user.message", 1, { text: "File the bug" })))
+						.loaded("feed", hears(got(event(1, "user.message", 1, { text: "File the bug" }))))
 					for (const [i, step] of steps.entries()) {
 						const id = `t${i}`
-						s.subscription(FEED, got(event(2 + i * 2, step.type, 2, { ...step, toolId: id })))
+						s.loaded("feed", hears(got(event(2 + i * 2, step.type, 2, { ...step, toolId: id }))))
 						if (i < steps.length - 1) {
 							// each answered in the same second it was asked
-							s.subscription(
-								FEED,
-								got(
-									event(
-										3 + i * 2,
-										step.type === "agent.tool_use" ? "agent.tool_result" : "agent.mcp_tool_result",
-										2,
-										{ toolId: id },
+							s.loaded(
+								"feed",
+								hears(
+									got(
+										event(
+											3 + i * 2,
+											step.type === "agent.tool_use"
+												? "agent.tool_result"
+												: "agent.mcp_tool_result",
+											2,
+											{ toolId: id },
+										),
 									),
 								),
 							)
@@ -130,9 +135,9 @@ describe("a bot's steps in its chat", () => {
 						target: "",
 						duration: undefined,
 					})
-					s.subscription(FEED, got(event(9, "agent.mcp_tool_result", 2, { toolId: "t3" })))
-						.subscription(FEED, got(event(10, "agent.message", 7, { text: "Filed KIR-1." })))
-						.subscription(FEED, got(event(11, "session.status_idle", 7, { text: "end_turn" })))
+					s.loaded("feed", hears(got(event(9, "agent.mcp_tool_result", 2, { toolId: "t3" }))))
+						.loaded("feed", hears(got(event(10, "agent.message", 7, { text: "Filed KIR-1." }))))
+						.loaded("feed", hears(got(event(11, "session.status_idle", 7, { text: "end_turn" }))))
 						.loaded("files", [])
 					assert.deepStrictEqual(callsShown(s.view), [
 						{ label: "Looked for the right tool", target: "", duration: undefined },
@@ -156,22 +161,23 @@ describe("a bot's steps in its chat", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])
 						.loaded("files", [])
 						.loaded("me", ME)
-						.subscription(FEED, got(event(1, "user.message", 1, { text: "File the bug" })))
+						.loaded("feed", hears(got(event(1, "user.message", 1, { text: "File the bug" }))))
 					for (const [i, text] of code.entries()) {
 						const toolId = `t${i}`
-						s.subscription(
-							FEED,
-							got(event(2 + i * 2, "agent.tool_use", 2, { tool: "codemode", toolId, text })),
-						).subscription(FEED, got(event(3 + i * 2, "agent.tool_result", 2, { toolId })))
+						s.loaded(
+							"feed",
+							hears(got(event(2 + i * 2, "agent.tool_use", 2, { tool: "codemode", toolId, text }))),
+						).loaded("feed", hears(got(event(3 + i * 2, "agent.tool_result", 2, { toolId }))))
 					}
-					s.subscription(FEED, got(event(8, "agent.message", 7, { text: "Filed KIR-2." })))
-						.subscription(FEED, got(event(9, "session.status_idle", 7, { text: "end_turn" })))
+					s.loaded("feed", hears(got(event(8, "agent.message", 7, { text: "Filed KIR-2." }))))
+						.loaded("feed", hears(got(event(9, "session.status_idle", 7, { text: "end_turn" }))))
 						.loaded("files", [])
 					assert.deepStrictEqual(callsShown(s.view), [
 						{ label: "Ran some code", target: "", duration: undefined },
@@ -232,22 +238,25 @@ describe("a task's run in the conversation", () => {
 		Effect.runSync(
 			Effect.scoped(
 				Effect.map(HtmlScene.make(BotChatPage, { id: CHAT }), (s) => {
+					const hears = hearing()
 					s.loaded("chat", board.hosted.ownChat(CHAT, person(BEA, 7)))
 						.loaded("bots", board.hosted.of(BEA))
 						.loaded("shared", [])
 						.loaded("approvals", [])
 						.loaded("files", [])
 						.loaded("me", ME)
-						.subscription(
-							FEED,
-							got(
-								event(1, "user.message", 1, {
-									text: runMessage("task", "Morning summary", "9:00", "What is due today?"),
-								}),
+						.loaded(
+							"feed",
+							hears(
+								got(
+									event(1, "user.message", 1, {
+										text: runMessage("task", "Morning summary", "9:00", "What is due today?"),
+									}),
+								),
 							),
 						)
-						.subscription(FEED, got(event(2, "agent.message", 3, { text: "Nothing is due." })))
-						.subscription(FEED, got(event(3, "session.status_idle", 3, { text: "end_turn" })))
+						.loaded("feed", hears(got(event(2, "agent.message", 3, { text: "Nothing is due." }))))
+						.loaded("feed", hears(got(event(3, "session.status_idle", 3, { text: "end_turn" }))))
 						.loaded("files", [])
 						.expect(Locator.text("Task: Morning summary, 9:00"))
 						.toExist()
