@@ -15,6 +15,7 @@ import {
 } from "@kira/board/CodeFeed"
 import { ReviewOffer } from "@kira/board/CodeReviews"
 import { CodeAsks as AskChoice } from "@kira/board/CodeSessions"
+import { CodeEffort, SpendLimit } from "@kira/board/SpendLimits"
 import { StartFrom as StartPick } from "@kira/board/StartFrom"
 import type { Approval } from "@kira/board/Approvals"
 import { FilePatch, MachineTool, SessionWork } from "@kira/board/MachineWords"
@@ -133,6 +134,10 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 		base: Schema.optionalKey(StartPick),
 		/** Ask: it reads and answers, for the whole session, and starts no work */
 		askOnly: Schema.optionalKey(Schema.Boolean),
+		/** the most it may spend, in millionths of a dollar, or null for no limit; its project's when left out */
+		spendLimit: Schema.optionalKey(Schema.NullOr(SpendLimit)),
+		/** how hard its agent thinks, or null for the model's own; its project's when left out */
+		effort: Schema.optionalKey(Schema.NullOr(CodeEffort)),
 	},
 	success: CodeStarted,
 	error: Failure,
@@ -162,6 +167,8 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 				planFirst,
 				base,
 				askOnly,
+				spendLimit,
+				effort,
 			}) =>
 				Effect.gen(function* () {
 					const id = chosen ?? `code_${(yield* random.uuidV4()).replaceAll("-", "")}`
@@ -179,6 +186,8 @@ export class HostCode extends Command.Service<HostCode>()("kira/HostCode", {
 							...(planFirst === true ? { planFirst: true } : {}),
 							...(base === undefined ? {} : { base }),
 							...(askOnly === true ? { askOnly: true } : {}),
+							...(spendLimit === undefined ? {} : { spendLimit }),
+							...(effort === undefined ? {} : { effort }),
 						},
 						key,
 						...(askedIn === null ? {} : { askedIn }),
@@ -1244,14 +1253,14 @@ const STOPPED: ReadonlyMap<
 		"budget_reached",
 		{
 			state: "stopped",
-			says: "**It stopped at the spending limit set for it on the agent service.** Whoever runs the agent service can raise it; then send a message to go on.",
+			says: "**It stopped at its spending limit.** Nothing it did is lost, and it can carry on once the limit is raised.",
 		},
 	],
 	[
 		"budget_unavailable",
 		{
 			state: "stopped",
-			says: "**It stopped: the agent service could not check what it has spent.** Send a message to try again.",
+			says: "**It stopped: a request had no price, so its spending limit can't be checked.** Nothing it did is lost, and it can carry on once the limit is removed.",
 		},
 	],
 	[

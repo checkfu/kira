@@ -7,6 +7,8 @@ import type { Board } from "@kira/board/Board"
 import type { CodeSession, CodeStanding, ForkedFrom } from "@kira/board/CodeSessions"
 import type { Doer } from "@kira/board/CodeTold"
 import { isRefused } from "@kira/board/Refused"
+import { limitStopOf } from "@kira/board/SpendLimits"
+import type { LimitStop } from "@kira/board/SpendLimits"
 import type { Actor } from "@kira/board/Values"
 import * as Data from "effect/Data"
 import * as Effect from "effect/Effect"
@@ -31,9 +33,11 @@ export const stand = (
 	at: number,
 	/** whose doing it was: the host's word, or the session's own person on its page */
 	by: Doer = "host",
+	/** at rest: whether its spending limit is what ended its turn, and when the host says it did */
+	ended?: { readonly stop: LimitStop | null; readonly at: number },
 ): void => {
 	try {
-		board.code.stood(id, standing, at, by)
+		board.code.stood(id, standing, at, by, ended)
 	} catch (error) {
 		if (!isRefused(error)) {
 			throw error
@@ -104,7 +108,14 @@ export const look = (
 			// the host's own time, when it gave one that is a time; else when the row last moved
 			const since = turn.at !== undefined && Number.isFinite(turn.at) ? turn.at : session.updatedAt
 			const stands = (standing: CodeStanding): Looked => {
-				stand(board, session.id, standing, Math.max(since, session.updatedAt))
+				stand(
+					board,
+					session.id,
+					standing,
+					Math.max(since, session.updatedAt),
+					"host",
+					turn.turn === "ready" ? { stop: limitStopOf(turn.stopped), at: since } : undefined,
+				)
 				board.code.heard(session.id, since)
 				return { _tag: "Stands", standing, since, unanswered: turn.unanswered === true }
 			}
@@ -531,6 +542,8 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				.filter((part) => part !== "")
 				.join("\n\n")
 			const branch = review?.branch ?? onBranch
+			// kept before it is asked for: whatever comes of the start, a limit changed since is told again
+			board.spendLimits.told(session.id, session.spend_limit, actor.at)
 			return yield* checkfu.start({
 				kiraId: session.id,
 				attempt,
@@ -551,6 +564,8 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 				...(session.mode === "plans_first" ? { plan: true } : {}),
 				...(session.mode === "only_asks" ? { askOnly: true } : {}),
 				...(review === undefined ? {} : { review: true as const }),
+				...(session.spend_limit === null ? {} : { spendLimit: session.spend_limit }),
+				...(session.effort === null ? {} : { effort: session.effort }),
 				text: prompt,
 				...(about === "" ? {} : { about }),
 				...(review === undefined ? {} : { given: review.text }),

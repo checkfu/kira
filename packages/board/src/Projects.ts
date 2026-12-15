@@ -9,6 +9,7 @@ import { refusal } from "./Refused.ts"
 import { PromptsText } from "./SavedPrompts.ts"
 import { RefName as BaseBranch } from "./SessionBase.ts"
 import { CopyFiles, SetupScript } from "./SetupWords.ts"
+import { CodeEffort, SpendLimit } from "./SpendLimits.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { containing } from "./Issues.ts"
@@ -117,7 +118,13 @@ export const reviewBotsOf = (bots: string | null | undefined): ReadonlyArray<str
 	bots === null || bots === undefined ? [] : bots.split(" ")
 
 /** When Kira writes to a project's sessions by itself, and how their work is merged: people alone set these. */
-const PEOPLE_FIELDS: ReadonlySet<string> = new Set(["review_tells", "review_bots", "merge_method"])
+const PEOPLE_FIELDS: ReadonlySet<string> = new Set([
+	"review_tells",
+	"review_bots",
+	"merge_method",
+	"spend_limit",
+	"effort",
+])
 
 /** How many hours a coding session of a project may work before it is ended: one unless set. */
 export const SESSION_HOURS_DEFAULT = 1
@@ -163,6 +170,9 @@ export const ProjectFields = {
 	delete_branch: Schema.Boolean,
 	/** what a review of its sessions' changes looks for, in its people's words (CodeReviews.ts) */
 	review_looks: Schema.NullOr(ReviewLooks),
+	/** what its new sessions on the agent service may each spend, and how hard they think (SpendLimits.ts) */
+	spend_limit: Schema.NullOr(SpendLimit),
+	effort: Schema.NullOr(CodeEffort),
 }
 
 export const ProjectField = Schema.Literals([
@@ -190,6 +200,8 @@ export const ProjectField = Schema.Literals([
 	"archive_script",
 	"delete_branch",
 	"review_looks",
+	"spend_limit",
+	"effort",
 	"archived",
 ])
 
@@ -225,6 +237,9 @@ export const Project = Schema.Struct({
 	archive_script: Schema.optional(Schema.NullOr(Schema.String)),
 	delete_branch: Schema.optional(Schema.Boolean),
 	review_looks: Schema.optional(Schema.NullOr(Schema.String)),
+	/** absent from a server from before they could be set: no limit, and the model's own */
+	spend_limit: Schema.optional(Schema.NullOr(SpendLimit)),
+	effort: Schema.optional(Schema.NullOr(CodeEffort)),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -349,7 +364,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 		const [row] = rows(
 			sql,
 			Row,
-			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, cloud, review_tells, review_bots, setup_script, copy_files, run_script, run_alone, merge_method, base_branch, archive_script, delete_branch, review_looks, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
+			"SELECT id, title, description, status, priority, lead, start, target, repo, environment, vaults, session_hours, prompts, cloud, review_tells, review_bots, setup_script, copy_files, run_script, run_alone, merge_method, base_branch, archive_script, delete_branch, review_looks, spend_limit, effort, archived, created_at AS createdAt, updated_at AS updatedAt FROM projects WHERE id = ?",
 			id,
 		)
 		return row === undefined
@@ -542,7 +557,7 @@ export const makeProjects = (sql: Sql, records: Records) => {
 			const listed = rows(
 				sql,
 				ListedRow,
-				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, start, target, repo, environment, vaults, session_hours, review_tells, review_bots, merge_method,
+				`SELECT projects.id, projects.title, projects.status, projects.priority, lead, start, target, repo, environment, vaults, session_hours, review_tells, review_bots, merge_method, projects.spend_limit, projects.effort,
 					projects.archived, projects.created_at AS createdAt, projects.updated_at AS updatedAt,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status NOT IN ('canceled', 'duplicate')) AS issues,
 					(SELECT COUNT(*) FROM issues WHERE project = projects.id AND archived = 0 AND status = 'done') AS done

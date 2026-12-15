@@ -3,6 +3,7 @@ import { PROJECT_STATUS_WORDS } from "@kira/board/FieldWords"
 import { ProjectStatus } from "@kira/board/Projects"
 import type { MergeMethod } from "@kira/board/PullMerge"
 import type { Project as BoardProject, ProjectListed } from "@kira/board/Projects"
+import type { CodeEffort } from "@kira/board/SpendLimits"
 import type { Day, Priority } from "@kira/board/Values"
 import { color, status as statusColor } from "./ui/uicontext/components/tokens.stylex.ts"
 
@@ -30,6 +31,8 @@ export interface ProjectChange {
 	readonly review_bots?: string | null
 	readonly merge_method?: MergeMethod | null
 	readonly review_looks?: string | null
+	readonly spend_limit?: number | null
+	readonly effort?: CodeEffort | null
 }
 
 export const PROJECT_STATUSES: ReadonlyArray<ProjectStatus> = ProjectStatus.literals

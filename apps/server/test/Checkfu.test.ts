@@ -711,6 +711,45 @@ describe("a session forked from a turn of another (CODE-26)", () => {
 	)
 })
 
+describe("what a session may spend and how hard it thinks", () => {
+	it.effect("goes with its start: the limit on the session, the effort over its agent's", () =>
+		Effect.gen(function* () {
+			const { made, layer } = host([])
+			yield* start(undefined, layer, { spendLimit: 5_000_000, effort: "high" })
+			assert.include(asked(made), '"model_spend_limit_micro_usd":5000000')
+			assert.include(asked(made), '"overrides":{"model":"anthropic/m","effort":"high"')
+			// neither is named when nobody set it: the host's own stand
+			const plain = host([])
+			yield* start(undefined, plain.layer)
+			assert.notInclude(asked(plain.made), "model_spend_limit_micro_usd")
+			assert.notInclude(asked(plain.made), '"effort"')
+		}),
+	)
+
+	it.effect("is changed on the session, and taken away with a null", () =>
+		Effect.gen(function* () {
+			const sent: Array<readonly [string, string]> = []
+			const checkfu = yield* client(
+				slow((path, request) =>
+					Effect.sync(() => {
+						sent.push([
+							path,
+							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "",
+						])
+						return Response.json({})
+					}),
+				),
+			)
+			yield* checkfu.limitSpend("sesn_1", 10_000_000)
+			yield* checkfu.limitSpend("sesn_1", null)
+			assert.deepStrictEqual(sent, [
+				["/v1/sessions/sesn_1", '{"model_spend_limit_micro_usd":10000000}'],
+				["/v1/sessions/sesn_1", '{"model_spend_limit_micro_usd":null}'],
+			])
+		}),
+	)
+})
+
 describe("the agent a coding session runs as", () => {
 	it.effect(
 		"is made without the host's tool that waits for a yes, and with the rest as the host gives them",

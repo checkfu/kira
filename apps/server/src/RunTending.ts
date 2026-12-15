@@ -58,6 +58,10 @@ export const makeRunTending = (
 		if (at - say.at > SAY_WAITS || session === undefined || session.archived || run === null) {
 			return Effect.sync(() => board.code.dropped(say.id, owner))
 		}
+		// stopped at its spending limit, its agent would not read it: it waits here for its person
+		if (session.limitStop !== null) {
+			return Effect.void
+		}
 		// under its own name: sent again after a send that ran out of time, the host takes it once
 		return checkfu.message(run, say.text, [], `kira-say-${say.id}`).pipe(
 			// taken: gone from the board, and its agent at work on it

@@ -19,6 +19,7 @@ import { personOnly } from "./People.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
 import { SessionBase } from "./SessionBase.ts"
+import { CodeEffort, limitStopAfter, LIMIT_STOPPED, LimitStop, SpendLimit } from "./SpendLimits.ts"
 import { startFrom, StartFrom } from "./StartFrom.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
@@ -127,6 +128,7 @@ export const CodeSessionField = Schema.Literals([
 	"archived",
 	"reviewed",
 	"pinned",
+	"spend_limit",
 ])
 export type CodeSessionField = typeof CodeSessionField.Type
 
@@ -577,6 +579,20 @@ export const CodeSession = Schema.Struct({
 	reviews: Schema.NullOr(Id).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** How many findings a review gave; null until it has, and for one that is not a review. */
 	reviewFound: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** The most it may spend on the host, in millionths of a dollar; null for no limit (SpendLimits.ts). */
+	spend_limit: Schema.NullOr(SpendLimit).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** How hard its agent thinks, set as it starts; null for the model's own. A level added since reads as none. */
+	effort: Schema.NullOr(CodeEffort).pipe(
+		Schema.catchDecoding(() => Effect.succeedSome(null)),
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
+	/** The limit the host was last told: for a moment after its person changed it, not yet the one above. */
+	limitSent: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** Why the host stopped it for its limit, while it is stopped so; null otherwise. */
+	limitStop: Schema.NullOr(LimitStop).pipe(
+		Schema.catchDecoding(() => Effect.succeedSome(null)),
+		Schema.withDecodingDefaultKey(Effect.succeed(null)),
+	),
 	archived: Schema.Boolean,
 	createdAt: Schema.Int,
 	updatedAt: Schema.Int,
@@ -627,6 +643,10 @@ export const NewHostedSession = Schema.Struct({
 	planFirst: Schema.optional(Schema.Boolean),
 	/** Ask: it reads and answers, for the whole session; never with Plan first. */
 	askOnly: Schema.optional(Schema.Boolean),
+	/** The most it may spend; null for no limit. Left out, its project's. A person's to say. */
+	spendLimit: Schema.optional(Schema.NullOr(SpendLimit)),
+	/** How hard its agent thinks; null for the model's own. Left out, its project's. A person's to say. */
+	effort: Schema.optional(Schema.NullOr(CodeEffort)),
 })
 export type NewHostedSession = typeof NewHostedSession.Type
 
@@ -709,7 +729,7 @@ const SETUP_WAITS = `CASE WHEN terminal IS NULL AND state IS NULL AND end_asked_
 		WHEN 'Failed' THEN CASE WHEN json_valid(setup_answer) AND json_extract(setup_answer, '$.run') = json_extract(setup, '$.run') THEN NULL ELSE 'failed' END
 	END END AS setupWaits`
 
-const COLUMNS = `${SETUP_WAITS}, id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, planning, ask_only AS askOnly, forked_from AS forkedFrom, forked_at AS forkedAt, base, place, asks, reviews, review_found AS reviewFound, archived, created_at AS createdAt, updated_at AS updatedAt`
+const COLUMNS = `${SETUP_WAITS}, id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, planning, ask_only AS askOnly, forked_from AS forkedFrom, forked_at AS forkedAt, base, place, asks, reviews, review_found AS reviewFound, spend_limit, spend_limit_sent AS limitSent, effort, limit_stop AS limitStop, archived, created_at AS createdAt, updated_at AS updatedAt`
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({
@@ -822,6 +842,7 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 		reviewed: Schema.Boolean,
 		pinned: Schema.Boolean,
 		main: Schema.Boolean,
+		spend_limit: Schema.NullOr(SpendLimit),
 	},
 	facts: ["terminal", "checkfu", "failure", "said", "unsent", "ended_why", "asked_by", "thread"],
 	check: (field, value) => {
@@ -843,9 +864,23 @@ export const codeSessionType = (sql: Sql): RecordType => ({
 		if (field === "pinned" && actor.kind !== "person") {
 			throw refusal("PeopleOnly", "Only its person pins a session.")
 		}
+		// its person's money: no bot gives itself more of it, even for them
+		if (field === "spend_limit" && actor.kind !== "person") {
+			throw refusal("PeopleOnly", "Only its person sets how much a session may spend.")
+		}
 	},
 	// looked over only once it is over: a session that ran, and ended
 	checkChange: (before, field, to) => {
+		// the agent service holds a session to its limit: one on a machine spends its person's own plan
+		if (
+			field === "spend_limit" &&
+			(before["machine"] !== null || before["bot"] !== null || before["state"] === "ended")
+		) {
+			throw refusal(
+				"BadInput",
+				"Only a session on the agent service that is still going has a spending limit.",
+			)
+		}
 		// a bot's conversation with a person is put away by Reset, which a new one then replaces: it
 		// comes back only while none has been started since
 		if (
@@ -1046,6 +1081,14 @@ export const makeCodeSessions = (
 		)
 		return found === undefined ? undefined : read(found.id)
 	}
+	/** What a project gives its new sessions: a limit on what each spends, and how hard its agent thinks. */
+	const givenBy = (project: string | null) =>
+		rows(
+			sql,
+			Schema.Struct({ limit: Schema.NullOr(SpendLimit), effort: Schema.NullOr(CodeEffort) }),
+			'SELECT spend_limit AS "limit", effort FROM projects WHERE id = ?',
+			project,
+		)[0] ?? { limit: null, effort: null }
 	/**
 	 * Whether something may be said to a session now, refused in words if not:
 	 * only by its owner or their bot, only to a run on the host that has started
@@ -1073,6 +1116,9 @@ export const makeCodeSessions = (
 		}
 		if (found.life._tag === "Ended") {
 			throw refusal("BadInput", "This session has ended.")
+		}
+		if (found.limitStop !== null) {
+			throw refusal("NotAllowedHere", LIMIT_STOPPED[found.limitStop])
 		}
 	}
 	/** A fact about a hosted session's run, recorded once: what the host said. */
@@ -1229,10 +1275,20 @@ export const makeCodeSessions = (
 					const project = session.project ?? null
 					type.check?.("project", project)
 					const asks = session.asks ?? "never"
+					if (
+						actor.kind !== "person" &&
+						(session.spendLimit !== undefined || session.effort !== undefined)
+					) {
+						throw refusal("PeopleOnly", "Only a person sets how much a session may spend.")
+					}
+					// what its person said, else what its project gives every session
+					const given = givenBy(project)
+					const limit = session.spendLimit === undefined ? given.limit : session.spendLimit
+					const effort = session.effort === undefined ? given.effort : session.effort
 					const base = startFrom(sql, project, session.base)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, planning, ask_only, reviews, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, planning, ask_only, reviews, spend_limit, effort, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						personOf(actor),
 						session.title,
@@ -1249,6 +1305,8 @@ export const makeCodeSessions = (
 						session.planFirst === true ? 1 : 0,
 						session.askOnly === true ? 1 : 0,
 						reviews,
+						limit,
+						effort,
 						actor.at,
 						actor.at,
 					)
@@ -1266,6 +1324,8 @@ export const makeCodeSessions = (
 							...(asks === "never" ? {} : { asks }),
 							...(base === undefined ? {} : { base: writeBase(base) }),
 							...(reviews === null ? {} : { reviews }),
+							...(limit === null ? {} : { spend_limit: limit }),
+							...(effort === null ? {} : { effort }),
 						},
 						actor,
 						key,
@@ -1311,8 +1371,8 @@ export const makeCodeSessions = (
 					}
 					type.check?.("project", first.project)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, issue, asks, base, planning, ask_only, forked_from, forked_at, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, issue, asks, base, planning, ask_only, forked_from, forked_at, spend_limit, spend_limit_sent, effort, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						fork.id,
 						first.owner,
 						fork.title,
@@ -1327,6 +1387,10 @@ export const makeCodeSessions = (
 						first.mode === "only_asks" ? 1 : 0,
 						first.id,
 						fork.from.at,
+						// the service copies the limit it holds: one changed since it was told is sent again
+						first.spend_limit,
+						first.limitSent,
+						first.effort,
 						actor.at,
 						actor.at,
 					)
@@ -1342,6 +1406,8 @@ export const makeCodeSessions = (
 							...(first.issue === null ? {} : { issue: first.issue }),
 							...(first.asks === "never" ? {} : { asks: first.asks }),
 							...(first.base === null ? {} : { base: writeBase(first.base) }),
+							...(first.spend_limit === null ? {} : { spend_limit: first.spend_limit }),
+							...(first.effort === null ? {} : { effort: first.effort }),
 						},
 						actor,
 						key,
@@ -1557,7 +1623,13 @@ export const makeCodeSessions = (
 			}
 		},
 
-		stood: (id: string, standing: CodeStanding, at: number): CodeSession => {
+		stood: (
+			id: string,
+			standing: CodeStanding,
+			at: number,
+			/** at rest: what the host said its turn ended for, and when it said so */
+			ended?: { readonly stop: LimitStop | null; readonly at: number },
+		): CodeSession => {
 			const session = existing(id)
 			if (!isLive(session.life)) {
 				throw refusal(
@@ -1565,9 +1637,23 @@ export const makeCodeSessions = (
 					"Only a session with a run on the host that has not ended stands some way.",
 				)
 			}
-			if (standingIn(session.life) !== standing) {
+			const stop = limitStopAfter(session, {
+				standing,
+				hasLimit: session.spend_limit !== null,
+				ended:
+					ended === undefined
+						? undefined
+						: { stop: ended.stop, since: ended.at > session.updatedAt },
+			})
+			if (standingIn(session.life) !== standing || stop !== session.limitStop) {
 				records.beat()
-				sql.run("UPDATE code_sessions SET state = ?, updated_at = ? WHERE id = ?", standing, at, id)
+				sql.run(
+					"UPDATE code_sessions SET state = ?, limit_stop = ?, updated_at = ? WHERE id = ?",
+					standing,
+					stop,
+					at,
+					id,
+				)
 			}
 			return existing(id)
 		},

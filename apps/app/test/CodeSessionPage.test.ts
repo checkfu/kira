@@ -44,6 +44,8 @@ import {
 	stateWord,
 } from "../src/CodeSessionPage.ts"
 import { NowProvider } from "../src/Now.ts"
+import { CARRY_ON } from "../src/SessionLimit.ts"
+import { LIMIT_LABEL, LIMIT_NOTE } from "../src/SpendWords.ts"
 import { CodeWaitingList, SendWaitingNow, TakeBackWaiting } from "../src/WaitingMessages.ts"
 import type { WaitingOne } from "../src/WaitingMessages.ts"
 import { UNSURE_AFTER } from "@kira/board/CodeWaiting"
@@ -745,7 +747,7 @@ describe("A hosted session's page", () => {
 				yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
 				yield* says === null
 					? page.expect(Locator.text("Cost ", { exact: false })).toBeAbsent()
-					: page.expect(Locator.text(says)).toExist()
+					: page.expect(Locator.text(says, { exact: false })).toExist()
 			}).pipe(
 				Effect.scoped,
 				Effect.provide([layer, Layer.succeed(HttpClient.HttpClient, silent)]),
@@ -1980,7 +1982,10 @@ describe("a turn's calls", () => {
 		assert.strictEqual(ends("budget_reached")?.state, "stopped")
 		assert.match(said("budget_reached")[0] ?? "", /spending limit/u)
 		assert.strictEqual(ends("budget_unavailable")?.state, "stopped")
-		assert.match(said("budget_unavailable")[0] ?? "", /could not check/u)
+		assert.match(
+			said("budget_unavailable")[0] ?? "",
+			/had no price, so its spending limit can't be checked/u,
+		)
 		assert.strictEqual(ends("refusal")?.state, "done")
 		assert.match(said("refusal")[0] ?? "", /declined/u)
 		// the ordinary end, and a reason from a newer host, say nothing more
@@ -2772,6 +2777,129 @@ const inProject =
 		}
 		board.code.edit("code_one", "project", null, "p1", person(owner, 3), "e1")
 	}
+describe("what a session may spend", () => {
+	const FIVE = 5_000_000
+	const button = (name: string) => HtmlLocator.role("button", { name })
+	const amount = HtmlLocator.role("textbox", { name: LIMIT_LABEL })
+	/** A session with a $5 limit the service knows, that cost $4.90 and was stopped for it. */
+	const stopped = (stop: "reached" | "unpriced" | null, owner = BEA) =>
+		hosted(owner, false, "running", (board) => {
+			const at = Date.now()
+			board.code.edit("code_one", "spend_limit", null, FIVE, person(owner, at), "l1")
+			board.spendLimits.told("code_one", FIVE, at)
+			board.code.stood("code_one", "working", at + 1)
+			board.code.stood("code_one", "idle", at + 2, "host", { stop, at: at + 2 })
+			board.costs.keep("code_one", [{ turn: 1, micros: 4_900_000, unpriced: 0, at }])
+		})
+	/** What the page sent the agent, and a list of what waits. */
+	const sending = (waiting: ReadonlyArray<WaitingOne> = []) => {
+		const said: Array<string | null> = []
+		const layer = Layer.mergeAll(
+			SendCode.toLayer(
+				Effect.succeed(({ text }: { readonly text: string | null }) =>
+					Effect.sync(() => {
+						said.push(text)
+						return null
+					}),
+				),
+			),
+			CodeWaitingList.toLayer(Effect.succeed(() => Effect.succeed(waiting))),
+			Layer.succeed(HttpClient.HttpClient, silent),
+		)
+		return { said, layer }
+	}
+	it("is beside its cost, and its person sets and removes it there", async () => {
+		const { board, layer } = stopped(null)
+		const { said, layer: sends } = sending()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.click(button("Cost $4.90 of $5.00"))
+			yield* page.expect(amount).toHaveValue("5")
+			yield* page.expect(Locator.text(LIMIT_NOTE)).toExist()
+			yield* page.type(amount, "12.50")
+			yield* page.click(button("Save"))
+			yield* page.expect(button("Cost $4.90 of $12.50")).toExist()
+			yield* page.expect(amount).toBeAbsent()
+			assert.strictEqual(board.code.get("code_one")?.spend_limit, 12_500_000)
+			yield* page.click(button("Cost $4.90 of $12.50"))
+			yield* page.click(button("Remove the limit"))
+			yield* page.expect(button("Cost $4.90 · Set a limit")).toExist()
+			assert.isNull(board.code.get("code_one")?.spend_limit)
+			// setting one is no message to the agent
+			assert.deepStrictEqual(said, [])
+		}).pipe(Effect.scoped, Effect.provide([layer, sends]), Effect.runPromise)
+	})
+
+	it("reached, says so, and is raised to carry on: with a message, as nothing waits", async () => {
+		const { board, layer } = stopped("reached")
+		const { said, layer: sends } = sending()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(Locator.text("It stopped at its spending limit of $5.00.", { exact: false }))
+				.toExist()
+			yield* page.expect(Locator.text("Bea, needs you")).toExist()
+			// twice it is offered; no more than it was would stop it at once
+			yield* page.expect(amount).toHaveValue("10")
+			yield* page.type(amount, "4")
+			yield* page.click(button("Raise the limit and carry on"))
+			yield* page.expect(Locator.text("more than $5.00", { exact: false })).toExist()
+			yield* page.type(amount, "10")
+			yield* page.click(button("Raise the limit and carry on"))
+			yield* TestHost.settle
+			assert.strictEqual(board.code.get("code_one")?.spend_limit, 2 * FIVE)
+			assert.deepStrictEqual(said, [CARRY_ON])
+			yield* page.expect(Locator.text("The limit is now $10.00.", { exact: false })).toExist()
+		}).pipe(Effect.scoped, Effect.provide([layer, sends]), Effect.runPromise)
+	})
+
+	it("reached, is raised with no message of its own where one waits: that one carries it on", async () => {
+		const { layer } = stopped("reached")
+		const { said, layer: sends } = sending([
+			{ id: "wait_1", text: "and the tests", at: 1, state: "Waiting", sendingAt: null },
+		])
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("and the tests")).toExist()
+			yield* page.click(button("Raise the limit and carry on"))
+			yield* TestHost.settle
+			assert.deepStrictEqual(said, [])
+		}).pipe(Effect.scoped, Effect.provide([layer, sends]), Effect.runPromise)
+	})
+
+	it("that can't be checked is only removed: raising it would not help", async () => {
+		const { board, layer } = stopped("unpriced")
+		const { said, layer: sends } = sending()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page
+				.expect(
+					Locator.text("A request had no price, so the limit can't be checked.", {
+						exact: false,
+					}),
+				)
+				.toExist()
+			yield* page.expect(button("Raise the limit and carry on")).toBeAbsent()
+			yield* page.click(button("Remove the limit and carry on"))
+			yield* TestHost.settle
+			assert.isNull(board.code.get("code_one")?.spend_limit)
+			assert.deepStrictEqual(said, [CARRY_ON])
+		}).pipe(Effect.scoped, Effect.provide([layer, sends]), Effect.runPromise)
+	})
+
+	it("is everyone's to read and its person's alone to change", async () => {
+		const { layer } = stopped("reached", ADA)
+		const { layer: sends } = sending()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Cost $4.90 of $5.00")).toExist()
+			yield* page.expect(Locator.text("Only Ada can raise the limit.", { exact: false })).toExist()
+			yield* page.expect(button("Raise the limit and carry on")).toBeAbsent()
+			yield* page.expect(button("Cost $4.90 of $5.00")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide([layer, sends]), Effect.runPromise)
+	})
+})
+
 describe("a message that could not be sent", () => {
 	it("stays in the field with why, and goes once a send is taken", async () => {
 		const { layer } = hosted(BEA, false, "running", inProject("vault_1"))

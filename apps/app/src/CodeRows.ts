@@ -174,6 +174,7 @@ export type Stands = Pick<CodeSessionListed, "life" | "endedWhy"> & {
 	readonly waitsForSlot?: boolean
 	readonly doing?: CodeSessionListed["doing"]
 	readonly setupWaits?: CodeSessionListed["setupWaits"]
+	readonly limitStop?: CodeSessionListed["limitStop"]
 	/** when its row last moved: with the time, tells whether a session at rest is asleep */
 	readonly updatedAt?: number
 }
@@ -295,6 +296,10 @@ export const standingOf = (
 			return going("waiting", theirs, "working")
 		}
 		case "Idle": {
+			// stopped at its spending limit: its person puts that right, and it carries on
+			if (session.limitStop !== undefined && session.limitStop !== null) {
+				return theirs ? "waits_on_them" : "needs_you"
+			}
 			const asleep =
 				now !== undefined &&
 				now !== null &&

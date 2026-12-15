@@ -8,7 +8,10 @@ import { Given, WaitingMessages } from "./WaitingMessages.ts"
 import { ArchivedBanner, archivedWords } from "./ArchivedBanner.ts"
 import { SessionRestore } from "./SessionRestore.ts"
 import { costWhy, costWords } from "./CostWords.ts"
+import { SessionLimit } from "./SessionLimit.ts"
+import { limitWords } from "./SpendWords.ts"
 import { factLook } from "./HeaderFacts.ts"
+import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
 import {
 	HOSTED_SLOTS,
 	isAsleep,
@@ -555,6 +558,21 @@ const styles = stylex.create({
 	// on a wide screen what stands after the facts pushes them to the end; on a phone they start
 	// at the left edge
 	push: { flexGrow: 1, display: { default: "block", [NARROW_SHELL]: "none" } },
+	// the cost, where pressing it sets a limit: the same chip, as a button
+	spend: {
+		fontFamily: "inherit",
+		backgroundColor: "transparent",
+		cursor: "pointer",
+		// a finger gets 44px around it. The chip clips its own words, so the reach is let out
+		overflow: "visible",
+		position: { default: null, "@media (pointer: coarse)": "relative" },
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: touchArea.reach,
+			insetBlock: touchArea.reach,
+		},
+	},
 	// End session: last on a wide screen, as ever; on a phone, at the end of the title's line
 	end: { flexShrink: 0, order: { default: 1, [NARROW_SHELL]: 0 } },
 	// the one chip that may be long (a repository and a branch): it gives way before the title does
@@ -684,6 +702,8 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	SaidOnMachine: {},
 	/** a waiting message was taken back: its words go back in the box */
 	TookBack: { given: Given },
+	/** its person opened the field that sets what it may spend, or is done with it */
+	ToggledLimit: { open: Schema.Boolean },
 	/**
 	 * `request`: the composer's own name for this send, which its answer is told by; `files`: the
 	 * pictures that go with it, by the composer's ids for them
@@ -916,6 +936,8 @@ export const CodeSessionPage = Html.component({
 		naming: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the words of the message last taken back, for the box to take in */
 		given: Schema.NullOr(Given).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** whether the field that sets what it may spend is open */
+		limiting: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** the pictures picked in the composer, by its ids for them, until the message goes */
 		held: Schema.Array(
 			Schema.Struct({ id: Schema.String, file: Schema.instanceOf(globalThis.File) }),
@@ -1044,6 +1066,7 @@ export const CodeSessionPage = Html.component({
 				note: null,
 				naming: null,
 				given: null,
+				limiting: false,
 				fromAnswer: null,
 				forking: null,
 				held: [],
@@ -1103,6 +1126,7 @@ export const CodeSessionPage = Html.component({
 				},
 				// what waits is read again: it may wait now
 				TookBack: ({ given }) => $.evolve({ given }),
+				ToggledLimit: ({ open }) => $.evolve({ limiting: open }),
 				SaidOnMachine: () => $.evolve({ latest: (sends) => String(Number(sends || "0") + 1) }),
 				SentMessage: ({ text, files, request, how }) =>
 					// a new value for each send: the transcript scrolls to the newest when it changes
@@ -1132,6 +1156,10 @@ export const CodeSessionPage = Html.component({
 						note: error === null ? (note ?? null) : null,
 						sending: error === null ? accepted(request) : refused(request, error),
 						held: error === null ? [] : $.model.held,
+						// stopped at its limit, it waits: it is in the list at once, not when that is next read
+						...(error === null && (sessionOf($.queries.detail)?.limitStop ?? null) !== null
+							? { latest: String(Number($.model.latest || "0") + 1) }
+							: {}),
 					}),
 				Attached: ({ ids, added }) =>
 					$.evolve({ held: (held) => [...held, ...added].filter((one) => ids.includes(one.id)) }),
@@ -1478,14 +1506,16 @@ export const CodeSessionPage = Html.component({
 					: asking
 						? // the one thing to do is the card's: the header says whose it is to do
 							wordsOf(card.owner === me?.email ? "needs_you" : "waits_on_them")
-						: stateWord(
-								{ life: card.life, endedWhy, waitsForSlot: queued },
-								card.owner !== me?.email,
-								working,
-								turns.length === 0,
-								card.life._tag === "Idle" &&
-									isAsleep("idle", card.updatedAt, now ?? card.updatedAt),
-							)
+						: card.limitStop !== null && !working
+							? wordsOf(standingOf(card, card.owner !== me?.email))
+							: stateWord(
+									{ life: card.life, endedWhy, waitsForSlot: queued },
+									card.owner !== me?.email,
+									working,
+									turns.length === 0,
+									card.life._tag === "Idle" &&
+										isAsleep("idle", card.updatedAt, now ?? card.updatedAt),
+								)
 			// where its work goes: the repository and its own branch, on the host
 			const where = card === undefined ? null : worksIn(card, project?.repo)
 			// what its agent changed, folded from the feed: only once there is something
@@ -1567,6 +1597,18 @@ export const CodeSessionPage = Html.component({
 					(card.life._tag === "Started" || card.life._tag === "Working"))
 					? null
 					: detail.cost
+			// its person sets what it may spend, while it can spend anything; everyone sees what it is
+			const limitable =
+				card !== undefined && !onMachine && !ended && !card.archived && runIn(card.life) !== null
+			const limit = limitable && card.spend_limit !== null ? limitWords(card.spend_limit) : null
+			const spend =
+				cost === null
+					? limit === null
+						? ""
+						: `Limit ${limit}`
+					: `Cost ${costWords(cost)}${
+							limit === null ? "" : cost._tag === "NotKnown" ? `, limit ${limit}` : ` of ${limit}`
+						}`
 			const step = nextStep(
 				landing,
 				{
@@ -1785,13 +1827,32 @@ export const CodeSessionPage = Html.component({
 								!ended &&
 								h.span.attrs(sx(...factLook())).children(FrameIcon(h, "target", 12), "Planning"),
 							// what it cost so far, once a turn of it has ended: its first one has no price yet
-							cost !== null &&
-								h.span
-									.attrs({
-										title: costWhy(cost) ?? "What its model requests cost so far",
-										...sx(...factLook()),
-									})
-									.children(`Cost ${costWords(cost)}`),
+							limitable && card.owner === me?.email
+								? h.button
+										.attrs({
+											type: "button",
+											title: `${cost === null ? "" : `${costWhy(cost) ?? "What its model requests cost so far"}. `}Set what it may spend`,
+											"aria-expanded": model.limiting || card.limitStop !== null ? "true" : "false",
+											...sx(...factLook(styles.spend)),
+										})
+										.on("click", CodeSessionMessage.ToggledLimit({ open: !model.limiting }))
+										.children(
+											spend === ""
+												? "Set a spending limit"
+												: limit === null
+													? `${spend} · Set a limit`
+													: spend,
+										)
+								: spend !== "" &&
+										h.span
+											.attrs({
+												title:
+													cost === null
+														? "The most it may spend"
+														: (costWhy(cost) ?? "What its model requests cost so far"),
+												...sx(...factLook()),
+											})
+											.children(spend),
 							// said only when it asks: a session that doesn't looks as every one did before
 							card !== undefined &&
 								card.asks !== "never" &&
@@ -2314,6 +2375,25 @@ export const CodeSessionPage = Html.component({
 											.on("click", CodeSessionMessage.ClosedFromAnswer())
 											.children("Close"),
 									)),
+						// what it may spend: its person's to set, and the way on once it stopped for it
+						limitable &&
+							SessionLimit(h, {
+								key: `limit:${h.props.id}`,
+								props: {
+									id: h.props.id,
+									limit: card.spend_limit,
+									sent: card.limitSent,
+									stop: working ? null : card.limitStop,
+									mine: card.owner === me?.email,
+									person,
+									open: model.limiting,
+									tick: model.latest,
+								},
+								onEmit: (event) =>
+									event._tag === "Closed"
+										? CodeSessionMessage.ToggledLimit({ open: false })
+										: CodeSessionMessage.SaidOnMachine(),
+							}),
 						// what was written while it worked and has not been read yet: above the box, in order
 						card !== undefined &&
 							!onMachine &&
