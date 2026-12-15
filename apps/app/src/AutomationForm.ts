@@ -33,16 +33,17 @@ import {
 } from "./AutomationDateForm.ts"
 import { actProblem, actOf } from "@kira/board/AutomationActs"
 import {
-	FAILED,
-	FOR_EACH,
-	OTHERWISE,
-	flowOf,
-	payloadOf,
-	stepsOf,
-	type FlowBranch,
-	type FlowStep,
-	type Payload,
-} from "./AutomationTree.ts"
+	allSteps,
+	branchesHeld,
+	stepsIn,
+	withBranch,
+	withoutBranch,
+	withoutStep,
+	withSteps,
+	stepsRunBefore,
+} from "./AutomationFormPaths.ts"
+import { FAILED, FOR_EACH, OTHERWISE, flowOf, payloadOf, stepsOf } from "./AutomationTree.ts"
+import type { FlowBranch, FlowStep, Payload } from "./AutomationTree.ts"
 
 // An automation's definition as a form a person fills in: what starts it, its steps one after the
 // other, its bot and what a run may spend. The form holds what the definition holds, as text where
@@ -67,7 +68,18 @@ export const FORM_KINDS = [
 export type FormKind = (typeof FORM_KINDS)[number]
 
 /** The kinds a person adds here. A tool step needs a connected app, which Kira doesn't hold yet. */
-export const ADDABLE: ReadonlyArray<FormKind> = ["agent", "web", "code", "wait", "end"]
+export const ADDABLE: ReadonlyArray<FormKind> = [
+	"agent",
+	"web",
+	"code",
+	"wait",
+	"if",
+	"decide",
+	"approve",
+	"loop",
+	"sub",
+	"end",
+]
 
 /** How each kind is called where a person picks one. */
 export const KIND_WORDS = {
@@ -615,10 +627,7 @@ export const branchesOf = (form: Form, id: string): ReadonlyArray<FormBranch> =>
  * a definition can't take. A step's paths must be the ones its kind has: an if's rules and its
  * otherwise, a decide's answers, an approval's two, a loop's one, the one a step may take on failure.
  */
-const treeOf = (
-	form: Form,
-	list: ReadonlyArray<FormStep>,
-): ReadonlyArray<FlowStep> | Unwritten => {
+const treeOf = (form: Form, list: ReadonlyArray<FormStep>): ReadonlyArray<FlowStep> | Unwritten => {
 	const out: Array<FlowStep> = []
 	for (const step of list) {
 		const written = writeStep(step, null)
@@ -674,7 +683,7 @@ const branchProblem = (step: FormStep, held: ReadonlyArray<FormBranch>): string 
 		case "approve":
 			return held.length === 2 ? null : "An approval has a Yes path and a No path."
 		case "loop":
-			return held.length === 1 && (held[0]?.steps.length ?? 0) > 0
+			return held.length === 1 && (held.at(0)?.steps.length ?? 0) > 0
 				? null
 				: "A loop needs a step to do for each item."
 		case "tool":
@@ -750,6 +759,12 @@ const NAMED = {
 	code: "code",
 	wait: "wait",
 	end: "end",
+	act: "act",
+	if: "if",
+	decide: "decide",
+	approve: "approve",
+	loop: "loop",
+	sub: "run_automation",
 } as const satisfies Record<FormKind, string>
 
 /** What a new bot step was named before it was named for what it does; drafts saved then keep it. */
@@ -791,11 +806,14 @@ export const freshId = (steps: ReadonlyArray<FormStep>, kind: FormKind): string 
 export const stepsBefore = (
 	form: Form,
 	at: number,
-): ReadonlyArray<{ readonly text: string; readonly words: string }> =>
-	form.steps.slice(0, Math.max(0, at)).map((step, index) => ({
+	within?: Within,
+): ReadonlyArray<{ readonly text: string; readonly words: string }> => {
+	const path = stepsRunBefore(form, within, at)
+	return path.map((step, index) => ({
 		text: `{{nodes.${step.id}.output}}`,
 		words: `Step ${index + 1}, ${nameWords(step.id)}`,
 	}))
+}
 export const WHAT_STARTED_IT = "{{trigger.body}}"
 
 const STEP_FIELDS = [
@@ -810,6 +828,12 @@ const STEP_FIELDS = [
 	"input",
 	"seconds",
 	"result",
+	"command",
+	"question",
+	"message",
+	"items",
+	"max",
+	"automation",
 ] as const
 const TRIGGER_FIELDS = [
 	"kind",
@@ -848,24 +872,64 @@ export const FormEdit = Schema.Union([
 	Schema.TaggedStruct("AddStep", {
 		kind: Schema.Literals(FORM_KINDS),
 		at: Schema.optional(Schema.Int),
+		/** the list it goes in: one of a step's branches; left out, the path */
+		within: Schema.optional(Within),
 	}),
 	/** a step's name, as a person writes it; what later steps take from it follows */
-	Schema.TaggedStruct("RenameStep", { index: Schema.Int, name: Schema.String }),
+	Schema.TaggedStruct("RenameStep", {
+		index: Schema.Int,
+		within: Schema.optional(Within),
+		name: Schema.String,
+	}),
 	Schema.TaggedStruct("SetStep", {
 		index: Schema.Int,
+		within: Schema.optional(Within),
 		field: Schema.Literals(STEP_FIELDS),
 		value: Schema.String,
 	}),
 	/** text put at the end of a step's field: what fills it in from the run */
 	Schema.TaggedStruct("AppendToStep", {
 		index: Schema.Int,
-		field: Schema.Literals(["prompt", "url", "body", "script", "result"]),
+		within: Schema.optional(Within),
+		field: Schema.Literals([
+			"prompt",
+			"url",
+			"body",
+			"script",
+			"result",
+			"question",
+			"message",
+			"items",
+		]),
 		text: Schema.String,
 	}),
 	/** a web step's headers: one added, changed or taken away */
-	Schema.TaggedStruct("SetHeaders", { index: Schema.Int, edit: HeadersEdit }),
-	Schema.TaggedStruct("MoveStep", { index: Schema.Int, by: Schema.Literals([-1, 1]) }),
-	Schema.TaggedStruct("RemoveStep", { index: Schema.Int }),
+	Schema.TaggedStruct("SetHeaders", {
+		index: Schema.Int,
+		within: Schema.optional(Within),
+		edit: HeadersEdit,
+	}),
+	Schema.TaggedStruct("MoveStep", {
+		index: Schema.Int,
+		within: Schema.optional(Within),
+		by: Schema.Literals([-1, 1]),
+	}),
+	Schema.TaggedStruct("RemoveStep", { index: Schema.Int, within: Schema.optional(Within) }),
+	/** another path for a step: an if's rule, a decide's answer, or what a step does if it fails */
+	Schema.TaggedStruct("AddBranch", { owner: Schema.String }),
+	/** a branch's words: an if's rule or a decide's answer */
+	Schema.TaggedStruct("SetBranch", {
+		owner: Schema.String,
+		branch: Schema.Int,
+		label: Schema.String,
+	}),
+	/** whether a branch goes on after its step or ends the run there */
+	Schema.TaggedStruct("SetBranchRejoins", {
+		owner: Schema.String,
+		branch: Schema.Int,
+		rejoins: Schema.Boolean,
+	}),
+	Schema.TaggedStruct("RemoveBranch", { owner: Schema.String, branch: Schema.Int }),
 	Schema.TaggedStruct("Set", { field: Schema.Literals(PLAIN_FIELDS), value: Schema.String }),
 ])
 export type FormEdit = typeof FormEdit.Type
@@ -976,10 +1040,77 @@ export const stepAfter = (
 	if (open === null) {
 		return null
 	}
-	if (edit._tag === "RenameStep" && before.steps[edit.index]?.id === open) {
-		return after.steps[edit.index]?.id ?? null
+	if (edit._tag === "RenameStep" && stepsIn(before, edit.within)[edit.index]?.id === open) {
+		// a rename gives the step a new id: the step open is the one now where it was
+		return stepsIn(after, edit.within)[edit.index]?.id ?? null
 	}
-	return after.steps.some((step) => step.id === open) ? open : null
+	return allSteps(after).some((step) => step.id === open) ? open : null
+}
+
+/** The kinds a step may fail in: each may hold a path for when it does. */
+const FAILS: ReadonlySet<FormKind> = new Set(["tool", "web", "code", "act"])
+
+/**
+ * A step of another kind holds the paths of that kind: those it held are taken away, with what was
+ * in them, and the new kind's own are added. A step that may fail before and after keeps its path.
+ */
+const rebranched = (form: Form, id: string, from: FormKind, to: FormKind): Form => {
+	if (FAILS.has(from) && FAILS.has(to)) {
+		return form
+	}
+	const held = branchesHeld(form, id)
+	const cleared = held.reduceRight((each, _, at) => withoutBranch(each, id, at), form)
+	const paths = blankBranches(id, to)
+	return paths.length === 0
+		? cleared
+		: { ...cleared, branches: [...(cleared.branches ?? []), ...paths] }
+}
+
+const newBranch = (owner: string, label: string, rejoins: boolean): FormBranch => ({
+	owner,
+	label,
+	rejoins,
+	steps: [],
+})
+
+/** The form with one branch of a step changed. */
+const withBranchEdit = (
+	form: Form,
+	owner: string,
+	place: number,
+	change: (branch: FormBranch) => FormBranch,
+): Form => {
+	const at = (form.branches ?? [])
+		.map((branch, index) => ({ branch, index }))
+		.filter(({ branch }) => branch.owner === owner)
+		.at(place)?.index
+	return at === undefined
+		? form
+		: {
+				...form,
+				branches: (form.branches ?? []).map((branch, index) =>
+					index === at ? change(branch) : branch,
+				),
+			}
+}
+
+/** The form with a step under a new id: what takes from it, and the paths it holds, follow. */
+const renamedEverywhere = (form: Form, from: string, to: string): Form => {
+	const named = (step: FormStep) =>
+		withRefsTo(step.id === from ? { ...step, id: to } : step, from, to)
+	return {
+		...form,
+		steps: form.steps.map(named),
+		...(form.branches === undefined
+			? {}
+			: {
+					branches: form.branches.map((branch) => ({
+						...branch,
+						owner: branch.owner === from ? to : branch.owner,
+						steps: branch.steps.map(named),
+					})),
+				}),
+	}
 }
 
 export const edited = (form: Form, edit: FormEdit): Form => {
@@ -1042,43 +1173,44 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 				},
 			}
 		case "AddStep": {
+			const list = stepsIn(form, edit.within)
 			// a step added after an end goes before it: an end ends the run
-			const last = form.steps.at(-1)
-			const step = blankStep(freshId(form.steps, edit.kind), edit.kind)
-			if (edit.at !== undefined) {
-				const at = Math.max(0, Math.min(edit.at, form.steps.length))
-				return { ...form, steps: [...form.steps.slice(0, at), step, ...form.steps.slice(at)] }
-			}
-			return {
-				...form,
-				steps:
-					last?.kind === "end" && edit.kind !== "end"
-						? [...form.steps.slice(0, -1), step, last]
-						: [...form.steps, step],
-			}
+			const last = list.at(-1)
+			const step = blankStep(freshId(allSteps(form), edit.kind), edit.kind)
+			const at =
+				edit.at !== undefined
+					? Math.max(0, Math.min(edit.at, list.length))
+					: last?.kind === "end" && edit.kind !== "end"
+						? list.length - 1
+						: list.length
+			const added = withSteps(form, edit.within, [...list.slice(0, at), step, ...list.slice(at)])
+			const paths = blankBranches(step.id, edit.kind)
+			return paths.length === 0
+				? added
+				: { ...added, branches: [...(added.branches ?? []), ...paths] }
 		}
 		case "RenameStep": {
-			const step = form.steps[edit.index]
+			const step = stepsIn(form, edit.within)[edit.index]
 			if (step === undefined) {
 				return form
 			}
-			const others = form.steps.filter((_, at) => at !== edit.index)
-			const id = idFrom(edit.name, others, step.kind)
-			return id === step.id
-				? form
-				: {
-						...form,
-						steps: form.steps.map((each, at) =>
-							withRefsTo(at === edit.index ? { ...each, id } : each, step.id, id),
-						),
-					}
+			const id = idFrom(
+				edit.name,
+				allSteps(form).filter((each) => each.id !== step.id),
+				step.kind,
+			)
+			return id === step.id ? form : renamedEverywhere(form, step.id, id)
 		}
 		case "SetStep": {
-			const steps = replaced(form.steps, edit.index, (step) =>
-				setStep(step, edit.field, edit.value),
-			)
-			const was = form.steps[edit.index]
+			const list = stepsIn(form, edit.within)
+			const steps = replaced(list, edit.index, (step) => setStep(step, edit.field, edit.value))
+			const was = list[edit.index]
 			const now = steps[edit.index]
+			const changed = withSteps(form, edit.within, steps)
+			const set =
+				was === undefined || now === undefined || was.kind === now.kind
+					? changed
+					: rebranched(changed, was.id, was.kind, now.kind)
 			// a step never named, named only for what it did, is named for what it does now, as a new
 			// step of its kind would be ("web", then "web_2"); what took from it follows. SEEN: a bot step
 			// made a web request said "Web request · Ask a bot", and its failure "Failed at Ask a bot"
@@ -1088,49 +1220,101 @@ export const edited = (form: Form, edit: FormEdit): Form => {
 				now.kind === was.kind ||
 				!unnamed(was.id, was.kind)
 			) {
-				return { ...form, steps }
+				return set
 			}
-			const id = freshId(
-				steps.filter((_, at) => at !== edit.index),
-				now.kind,
-			)
-			return {
-				...form,
-				steps: steps.map((each, at) =>
-					withRefsTo(at === edit.index ? { ...each, id } : each, was.id, id),
+			return renamedEverywhere(
+				set,
+				was.id,
+				freshId(
+					allSteps(set).filter((each) => each.id !== was.id),
+					now.kind,
 				),
-			}
+			)
 		}
 		case "AppendToStep":
-			return {
-				...form,
-				steps: replaced(form.steps, edit.index, (step) => ({
-					...step,
-					[edit.field]: `${step[edit.field]}${step[edit.field] === "" || step[edit.field].endsWith(" ") ? "" : " "}${edit.text}`,
-				})),
-			}
+			return withSteps(
+				form,
+				edit.within,
+				replaced(stepsIn(form, edit.within), edit.index, (step) => {
+					const held = step[edit.field] ?? ""
+					return {
+						...step,
+						[edit.field]: `${held}${held === "" || held.endsWith(" ") ? "" : " "}${edit.text}`,
+					}
+				}),
+			)
 		case "SetHeaders":
-			return {
-				...form,
-				steps: replaced(form.steps, edit.index, (step) => ({
+			return withSteps(
+				form,
+				edit.within,
+				replaced(stepsIn(form, edit.within), edit.index, (step) => ({
 					...step,
 					headers: editedHeaders(step.headers, edit.edit),
 				})),
-			}
+			)
 		case "MoveStep": {
+			const list = stepsIn(form, edit.within)
 			const to = edit.index + edit.by
-			const from = form.steps[edit.index]
-			const other = form.steps[to]
+			const from = list[edit.index]
+			const other = list[to]
 			if (from === undefined || other === undefined) {
 				return form
 			}
-			return {
-				...form,
-				steps: form.steps.map((step, at) => (at === edit.index ? other : at === to ? from : step)),
-			}
+			return withSteps(
+				form,
+				edit.within,
+				list.map((step, at) => (at === edit.index ? other : at === to ? from : step)),
+			)
 		}
 		case "RemoveStep":
-			return { ...form, steps: form.steps.filter((_, at) => at !== edit.index) }
+			return withoutStep(form, edit.within, edit.index)
+		case "AddBranch": {
+			const owner = allSteps(form).find((step) => step.id === edit.owner)
+			const held = branchesHeld(form, edit.owner)
+			switch (owner?.kind) {
+				case "if":
+					return withBranch(form, edit.owner, newBranch(edit.owner, "", true), true)
+				case "decide":
+					return withBranch(
+						form,
+						edit.owner,
+						newBranch(edit.owner, `Answer ${held.length + 1}`, true),
+						false,
+					)
+				case "tool":
+				case "web":
+				case "code":
+				case "act":
+					return held.length === 0
+						? withBranch(form, edit.owner, newBranch(edit.owner, FAILED, false), false)
+						: form
+				default:
+					return form
+			}
+		}
+		case "SetBranch":
+			return withBranchEdit(form, edit.owner, edit.branch, (branch) => ({
+				...branch,
+				label: edit.label,
+			}))
+		case "SetBranchRejoins":
+			return withBranchEdit(form, edit.owner, edit.branch, (branch) => ({
+				...branch,
+				rejoins: edit.rejoins,
+			}))
+		case "RemoveBranch": {
+			const owner = allSteps(form).find((step) => step.id === edit.owner)
+			const held = branchesHeld(form, edit.owner)
+			const least = owner?.kind === "if" || owner?.kind === "decide" ? 2 : 0
+			// an if keeps its otherwise: the last path is never taken away
+			const keepsLast = owner?.kind === "if" && edit.branch === held.length - 1
+			return held.length <= least ||
+				keepsLast ||
+				owner?.kind === "approve" ||
+				owner?.kind === "loop"
+				? form
+				: withoutBranch(form, edit.owner, edit.branch)
+		}
 		case "Set":
 			return { ...form, [edit.field]: edit.value }
 	}
@@ -1201,7 +1385,7 @@ const withRefsTo = (step: FormStep, from: string, to: string): FormStep => ({
 
 /** The steps that take what a step gives: renaming it changes what they say too. */
 export const usersOf = (form: Form, id: string): ReadonlyArray<FormStep> =>
-	form.steps.filter(
+	allSteps(form).filter(
 		(step) =>
 			step.id !== id &&
 			(TEXT_FIELDS.some((field) => refTo(id).test(step[field])) ||

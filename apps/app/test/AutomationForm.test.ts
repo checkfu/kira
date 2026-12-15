@@ -215,21 +215,10 @@ describe("an automation as a form", () => {
 		})
 	})
 
-	it("doesn't hold, and says why, what branches, loops back, isn't reached or starts from a queue", () => {
+	it("doesn't hold, and says why, what loops back, isn't reached or starts from a queue", () => {
 		const one = { kind: "agent", prompt: "x", next: null } as const
 		const base = { trigger: { kind: "manual" }, start: "a", bot: BOT, budget: 1 } as const
 		const unheld: ReadonlyArray<Definition> = [
-			{
-				...base,
-				steps: { a: { kind: "approve", message: "ok?", yes: "b", no: null }, b: one },
-			},
-			{
-				...base,
-				steps: {
-					a: { kind: "web", method: "GET", url: "https://x.test", next: null, failed: "b" },
-					b: one,
-				},
-			},
 			{ ...base, steps: { a: { kind: "agent", prompt: "x", next: "a" } } },
 			{ ...base, steps: { a: one, b: one } },
 			{
@@ -548,7 +537,7 @@ describe("a step with no name of its own", () => {
 		assert.isFalse(unnamed("summarize", "agent"))
 		assert.isFalse(unnamed("bot", "web"))
 		assert.isFalse(unnamed("bot_two", "agent"))
-		assert.isFalse(unnamed("if", "if"))
+		assert.isFalse(unnamed("branch", "branch"))
 	})
 })
 

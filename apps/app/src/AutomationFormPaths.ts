@@ -1,0 +1,146 @@
+import type { Form, FormBranch, FormStep, Within } from "./AutomationForm.ts"
+
+// Where a step is in a form: on its path, or inside one of the branches of another step. Every list
+// of steps is addressed the same way, so a change names its list and a place in it.
+
+/** Every step of the form, those on its path and those inside branches. */
+export const allSteps = (form: Form): ReadonlyArray<FormStep> => [
+	...form.steps,
+	...(form.branches ?? []).flatMap((branch) => branch.steps),
+]
+
+/** The branches of a step, each with its place among them. */
+const ownedBy = (form: Form, owner: string) =>
+	(form.branches ?? []).flatMap((branch, at) => (branch.owner === owner ? [{ branch, at }] : []))
+
+/** The steps in a list: the path of the form, or the branch a place names. */
+export const stepsIn = (form: Form, within: Within | undefined): ReadonlyArray<FormStep> =>
+	within === undefined
+		? form.steps
+		: (ownedBy(form, within.owner).at(within.branch)?.branch.steps ?? [])
+
+/** The form with the steps of a list put in place of what it held; a list there isn't, none. */
+export const withSteps = (
+	form: Form,
+	within: Within | undefined,
+	steps: ReadonlyArray<FormStep>,
+): Form => {
+	if (within === undefined) {
+		return { ...form, steps }
+	}
+	const held = ownedBy(form, within.owner).at(within.branch)
+	return held === undefined
+		? form
+		: {
+				...form,
+				branches: (form.branches ?? []).map((branch, at) =>
+					at === held.at ? { ...branch, steps } : branch,
+				),
+			}
+}
+
+/** Where a step is: the list that holds it and its place there. */
+export interface Located {
+	readonly within: Within | undefined
+	readonly index: number
+}
+
+export const locate = (form: Form, id: string): Located | undefined => {
+	const onPath = form.steps.findIndex((step) => step.id === id)
+	if (onPath >= 0) {
+		return { within: undefined, index: onPath }
+	}
+	for (const [at, branch] of (form.branches ?? []).entries()) {
+		const index = branch.steps.findIndex((step) => step.id === id)
+		if (index >= 0) {
+			const place = (form.branches ?? [])
+				.slice(0, at)
+				.filter((each) => each.owner === branch.owner).length
+			return { within: { owner: branch.owner, branch: place }, index }
+		}
+	}
+	return undefined
+}
+
+/**
+ * The steps that have run when a step of a list is reached: those before it in its list, and those
+ * before its owner and the owner itself, on up to the start of the path.
+ */
+export const stepsRunBefore = (
+	form: Form,
+	within: Within | undefined,
+	at: number,
+): ReadonlyArray<FormStep> => {
+	const mine = stepsIn(form, within).slice(0, Math.max(0, at))
+	if (within === undefined) {
+		return mine
+	}
+	const owner = locate(form, within.owner)
+	return owner === undefined
+		? mine
+		: [...stepsRunBefore(form, owner.within, owner.index + 1), ...mine]
+}
+
+/** A step's id, and the ids of every step inside its branches, and theirs. */
+const idsWithin = (form: Form, step: FormStep): ReadonlyArray<string> => [
+	step.id,
+	...ownedBy(form, step.id).flatMap(({ branch }) =>
+		branch.steps.flatMap((each) => idsWithin(form, each)),
+	),
+]
+
+/** The form without the branches owned by steps of those ids. */
+const withoutBranchesOf = (form: Form, ids: ReadonlyArray<string>): Form => {
+	const kept = (form.branches ?? []).filter((branch) => !ids.includes(branch.owner))
+	const { branches: _held, ...rest } = form
+	return kept.length === 0 ? rest : { ...rest, branches: kept }
+}
+
+/** The form without a step of a list, and without every path that step held. */
+export const withoutStep = (form: Form, within: Within | undefined, index: number): Form => {
+	const list = stepsIn(form, within)
+	const gone = list[index]
+	if (gone === undefined) {
+		return form
+	}
+	const ids = idsWithin(form, gone)
+	return withoutBranchesOf(
+		withSteps(
+			form,
+			within,
+			list.filter((_, at) => at !== index),
+		),
+		ids,
+	)
+}
+
+/** The form without one branch of a step, and without every path inside it. */
+export const withoutBranch = (form: Form, owner: string, place: number): Form => {
+	const held = ownedBy(form, owner).at(place)
+	if (held === undefined) {
+		return form
+	}
+	const inside = held.branch.steps.flatMap((each) => idsWithin(form, each))
+	return withoutBranchesOf(
+		{ ...form, branches: (form.branches ?? []).filter((_, at) => at !== held.at) },
+		inside,
+	)
+}
+
+/** The form with a branch added to a step, after the ones it has or before its last. */
+export const withBranch = (
+	form: Form,
+	owner: string,
+	branch: FormBranch,
+	beforeLast: boolean,
+): Form => {
+	const held = ownedBy(form, owner)
+	const all = form.branches ?? []
+	const last = held.at(-1)
+	const at = last === undefined ? all.length : beforeLast ? last.at : last.at + 1
+	return { ...form, branches: [...all.slice(0, at), branch, ...all.slice(at)] }
+}
+
+/** The branches a step holds, in order, each with its place. */
+export const branchesHeld = (form: Form, owner: string): ReadonlyArray<FormBranch> =>
+	ownedBy(form, owner).map(({ branch }) => branch)

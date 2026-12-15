@@ -318,7 +318,8 @@ export const flowOf = (
 	if (list === null) {
 		return {
 			why:
-				refusal.why ?? "Its steps aren't in a shape the builder shows, so it is written as text.",
+				refusals.at(0) ??
+				"Its steps aren't in a shape the builder shows, so it is written as text.",
 		}
 	}
 	if (used.size !== Object.keys(steps).length) {
