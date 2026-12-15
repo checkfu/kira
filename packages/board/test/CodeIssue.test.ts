@@ -75,6 +75,61 @@ describe("a coding session started from an issue", () => {
 		)
 	})
 
+	it("on a machine of its person's: told the issue before what was asked, and the issue moves on", () => {
+		const made = board()
+		const MINI = { id: `machine_${"a".repeat(32)}`, name: "Mini" } as const
+		made.machines.connect(MINI, ada(2))
+		const session = made.code.start(
+			{
+				id: "m1",
+				title: "Fix login",
+				prompt: "Start with the form",
+				machine: MINI.id,
+				harness: "claude-code",
+				issue: "i1",
+			},
+			ada(5),
+			"k1",
+		)
+		assert.deepStrictEqual([session.issue, session.project], ["i1", "p1"])
+		assert.include(session.prompt, 'the issue KIR-1, "Login fails"')
+		assert.include(session.prompt, 'put "Fixes KIR-1" in its body')
+		assert.isTrue((session.prompt ?? "").endsWith("Start with the form"))
+		assert.strictEqual(made.issues.get("i1")?.status, "in_progress")
+		assert.deepStrictEqual(
+			made.code.list(null, { issue: "i1" }, { take: 10 }).entries.map((each) => each.id),
+			["m1"],
+		)
+		// one undo of the issue's move puts it back, as a hosted one's does
+		made.undo(
+			made
+				.history("issue", "i1")
+				.filter((line) => line.field === "status")
+				.at(-1)?.seq ?? 0,
+			ada(6),
+			"u",
+		)
+		assert.strictEqual(made.issues.get("i1")?.status, "todo")
+	})
+
+	it("on a machine is refused for an issue that is gone, archived or in another project", () => {
+		const made = board()
+		const MINI = { id: `machine_${"a".repeat(32)}`, name: "Mini" } as const
+		made.machines.connect(MINI, ada(2))
+		const on = {
+			id: "m1",
+			title: "Fix",
+			machine: MINI.id,
+			harness: "claude-code",
+			prompt: "Go",
+		} as const
+		refused("NotFound", () => made.code.start({ ...on, issue: "nope" }, ada(5), "k1"))
+		refused("BadInput", () => made.code.start({ ...on, issue: "i1", project: "p2" }, ada(5), "k2"))
+		made.issues.edit("i1", "archived", false, true, ada(5), "a")
+		refused("BadInput", () => made.code.start({ ...on, issue: "i1" }, ada(6), "k3"))
+		assert.deepStrictEqual(made.code.list(null, { issue: "i1" }, { take: 10 }).entries, [])
+	})
+
 	it("leaves an issue already under way where it is", () => {
 		const made = board()
 		made.issues.edit("i1", "status", "todo", "in_review", ada(4), "s")

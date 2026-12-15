@@ -211,6 +211,48 @@ describe("starting a session", () => {
 		})
 	})
 
+	it("from an issue, with no host and a machine, starts there and tells the board which issue", () => {
+		Effect.runSync(
+			Effect.scoped(
+				Effect.map(
+					HtmlScene.make(StartSession, {
+						project: null,
+						from: null,
+						issue: { id: "i1", key: "KIR-1", title: "Login fails", path: "/issue/KIR-1" },
+					}),
+					(s) => {
+						s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
+							.loaded("machines", [machine(STUDIO, "Studio", BEA)])
+							.loaded("projects", [])
+							.loaded("models", [])
+							.mounted(ReadAsks, NEVER_CHOSEN)
+							// no host is no reason to say a session from an issue cannot run
+							.expect(HtmlLocator.role("status"))
+							.toBeAbsent()
+							.childEmit(Composer, "start", {
+								_tag: "Sent",
+								text: "Start with the form",
+								mode: null,
+								queued: false,
+							})
+							.expectExact(
+								StartCode.make({
+									prompt: "Start with the form",
+									project: null,
+									machine: STUDIO,
+									harness: "claude-code",
+									askedIn: null,
+									issue: "i1",
+								}).pipe(answered),
+							)
+							.resolve(StartCode, { id: "code_1" })
+							.emitted(StartSessionEvents.Started({ id: "code_1" }))
+					},
+				),
+			),
+		)
+	})
+
 	it("with no host and no machine, says what to do: connect a machine first, or set up the host", () => {
 		scene((s) => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
