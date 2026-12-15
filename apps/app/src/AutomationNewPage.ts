@@ -31,6 +31,8 @@ import {
 	Writing,
 } from "./AutomationForm.ts"
 import { LabelsOf } from "./kira/Labels.ts"
+import { Projects } from "./kira/Issues.ts"
+import { projectsOf } from "./kira/Selectors.ts"
 import { PlainWordsDraft, UNTITLED } from "./PlainWordsDraft.ts"
 import { STARTING_DRAFTS, startingDefinition } from "./AutomationStartingDrafts.ts"
 import { AppRoute, automationsHref, botsYoursHref } from "./routes.ts"
@@ -169,6 +171,8 @@ export const AutomationNewPage = Html.component({
 		hosted: { query: HostedBots, args: () => ({}) },
 		channels: { query: Channels, args: () => ({}) },
 		labels: { query: LabelsOf, args: () => ({ archived: true }) },
+		// a trigger may be in one project, said and picked by its name
+		projects: { query: Projects, args: () => ({}) },
 	},
 }).make({
 	init: ($) => ({
@@ -434,6 +438,7 @@ export const AutomationNewPage = Html.component({
 								Builder(h, {
 									form: shown,
 									labels,
+									projects: projectsOf(h.queries.projects),
 									bots: choices,
 									channels: openChannels(
 										Option.getOrElse(AsyncResult.value(h.queries.channels), () => []),

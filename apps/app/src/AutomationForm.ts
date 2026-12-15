@@ -1,3 +1,4 @@
+import { pickApp, pickEvent } from "./AutomationEventPick.ts"
 import { EventOn } from "@kira/board/AutomationEvents"
 import type { Definition, EventCondition, Step, Trigger } from "@kira/board/Automations"
 import {
@@ -97,7 +98,7 @@ export const FormTrigger = Schema.Struct({
 	cron: Schema.String,
 	timezone: Schema.String,
 	on: EventOn,
-	/** the project it's in, if it says; kept as it is */
+	/** the project it's in, by id; empty is any */
 	project: Schema.String,
 	when: Schema.Literals(WHEN),
 	/** for "changed": the one field; empty for any */
@@ -507,7 +508,16 @@ const STEP_FIELDS = [
 	"seconds",
 	"result",
 ] as const
-const TRIGGER_FIELDS = ["kind", "cron", "timezone", "on", "when", "whenField"] as const
+const TRIGGER_FIELDS = [
+	"kind",
+	"cron",
+	"timezone",
+	"on",
+	"app",
+	"event",
+	"project",
+	"whenField",
+] as const
 const CONDITION_FIELDS = ["field", "op", "value"] as const
 const PLAIN_FIELDS = ["bot", "budget", "errorLimit", "tells", "tellsIn"] as const
 
@@ -615,15 +625,15 @@ const setTrigger = (
 		}
 		case "on": {
 			const on = oneOf(EventOn.literals, value)
-			// a condition names a field of the type it was on
+			// a start by a date: its type of record, as a condition names a field of the type it was on
 			return on === undefined || on === trigger.on
 				? trigger
 				: { ...trigger, on, conditions: [], date: dateFor(trigger.date, dateOn(on)) }
 		}
-		case "when": {
-			const when = oneOf(WHEN, value)
-			return when === undefined ? trigger : { ...trigger, when }
-		}
+		case "app":
+			return pickApp(trigger, value)
+		case "event":
+			return pickEvent(trigger, value)
 		default:
 			return { ...trigger, [field]: value }
 	}
@@ -909,6 +919,8 @@ export const startedFields = (
 			return [
 				...(trigger.on === "issue" ? ["key", "labels"] : []),
 				...[...(EVENT_FIELDS.get(trigger.on) ?? [])].filter((field) => field !== "id"),
+				...(trigger.on === "design" ? ["pages"] : trigger.on === "whiteboard" ? ["shapes"] : []),
+				"link",
 			].map((field) => ({ text: `{{trigger.body.${field}}}`, words: `Its ${field}` }))
 		case "webhook":
 			return [{ text: WHAT_STARTED_IT, words: "What the webhook was sent" }]
