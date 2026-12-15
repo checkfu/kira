@@ -29,6 +29,7 @@ import {
 } from "../src/CodeWork.ts"
 import { NowProvider } from "../src/Now.ts"
 import { machineHref } from "../src/routes.ts"
+import { CodeWaitingList, SendWaitingNow } from "../src/WaitingMessages.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import type { Board } from "@kira/board/Board"
@@ -287,57 +288,90 @@ describe("A session on a machine, on the session page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
-	it("takes messages for its agent from its owner, says when one waits for it to rest, and why one was not sent", async () => {
+	const box = HtmlLocator.role("combobox", { name: "Message the agent" })
+
+	it("takes messages for its agent from its owner: into its work, or to wait for it, and why one was not sent", async () => {
 		const { layer } = onStudio(BEA, standing("working"), true)
 		const said: Array<string> = []
 		const answers = SayOnMachine.toLayer(
-			Effect.succeed(({ id, text }: { readonly id: string; readonly text: string }) => {
-				said.push(`${id} ${text}`)
-				return said.length === 1
-					? Effect.succeed({ outcome: "queued" } as const)
-					: Effect.fail("Its machine is not connected right now, so this was not sent.")
-			}),
+			Effect.succeed(
+				(asked: {
+					readonly id: string
+					readonly text: string
+					readonly how?: "steer" | "queue" | undefined
+				}) => {
+					const { id, text, how } = asked
+					said.push(`${id} ${text} ${how ?? "none"}`)
+					return said.length < 3
+						? Effect.succeed({ outcome: how === "queue" ? "queued" : "steered" } as const)
+						: Effect.fail("It waits on an answer. Answer in the terminal first.")
+				},
+			),
 		)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
-			const box = HtmlLocator.role("combobox", { name: "Message the agent" })
-			yield* page.type(box, "and the logout one")
+			yield* page.type(box, "the logout one too")
 			yield* page.keydown(box, "Enter")
-			yield* page
-				.expect(
-					Locator.text("Your message waits on Studio, and is lost if its connection restarts."),
-				)
-				.toExist()
+			yield* page.type(box, "then the tests")
+			yield* page.keydown(box, "Enter", { meta: true })
 			yield* page.type(box, "and this")
 			yield* page.keydown(box, "Enter")
-			yield* page.expect(Locator.text("so this was not sent.")).toExist()
-			yield* page
-				.expect(
-					Locator.text("Your message waits on Studio, and is lost if its connection restarts."),
-				)
-				.toBeAbsent()
+			yield* page.expect(Locator.text("Answer in the terminal first.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide([layer, answers]), Effect.runPromise)
-		assert.deepStrictEqual(said, ["code_one and the logout one", "code_one and this"])
+		assert.deepStrictEqual(said, [
+			"code_one the logout one too steer",
+			"code_one then the tests queue",
+			"code_one and this steer",
+		])
 	})
 
-	it("takes no message while its agent waits on an answer, while its machine is away, or from a teammate", async () => {
-		const box = HtmlLocator.role("combobox", { name: "Message the agent" })
+	it("lists what waits for its agent, and what was written while its machine was away for its owner to send", async () => {
+		const { layer } = onStudio(BEA, standing("idle"))
+		const list = [
+			{ id: "w1", text: "while away", at: 5, state: "Offline", sendingAt: null },
+			{ id: "w2", text: "behind it", at: 6, state: "Waiting", sendingAt: null },
+		] as const
+		const sent: Array<string> = []
+		const waits = Layer.mergeAll(
+			CodeWaitingList.toLayer(Effect.succeed(() => Effect.succeed(list))),
+			SendWaitingNow.toLayer(
+				Effect.succeed(({ waiting }: { readonly waiting: string }) =>
+					Effect.sync(() => void sent.push(waiting)),
+				),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(Locator.text("Not sent: Studio was offline.")).toExist()
+			yield* page.expect(Locator.text("Goes after the one above.")).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Take back: while away" })).toExist()
+			yield* page.expect(HtmlLocator.role("button", { name: "Send: behind it" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Send: while away" }))
+			// and more may be written meanwhile: kept the same way
+			yield* page.expect(box).toExist()
+		}).pipe(Effect.scoped, Effect.provide([layer, waits]), Effect.runPromise)
+		assert.deepStrictEqual(sent, ["w1"])
+	})
+
+	it("takes no message while its agent waits on an answer, or from a teammate", async () => {
 		const asks = onStudio(BEA, running, true)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(Page, {})
 			yield* page.expect(Locator.text("Answer in the terminal first.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(asks.layer), Effect.runPromise)
-		const theirs = (board: Board) => {
-			board.code.placed("code_one", "t1", person(ADA, 3), "p1")
-			board.code.told("code_one", "idle", person(ADA, 4), 4)
-		}
-		for (const { layer } of [onStudio(BEA, standing("idle")), onStudio(ADA, theirs, true)]) {
-			await Effect.gen(function* () {
-				const page = yield* HtmlPlay.make(Page, {})
-				yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
-				yield* page.expect(box).toBeAbsent()
-			}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		}
+		const theirs = onStudio(
+			ADA,
+			(board) => {
+				board.code.placed("code_one", "t1", person(ADA, 3), "p1")
+				board.code.told("code_one", "idle", person(ADA, 4), 4)
+			},
+			true,
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Page, {})
+			yield* page.expect(HtmlLocator.role("heading", { name: "Fix the login bug" })).toExist()
+			yield* page.expect(box).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(theirs.layer), Effect.runPromise)
 	})
 
 	it("asked to end, says it ends when its machine is back, and is not asked twice", async () => {

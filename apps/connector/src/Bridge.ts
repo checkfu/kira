@@ -26,7 +26,6 @@ import { PicturesError } from "./Pictures.ts"
 import type { Pictures } from "./Pictures.ts"
 import type { Places } from "./Places.ts"
 import { SHOWN_LINES, keptOf } from "./Shown.ts"
-import { makeSaying } from "./Saying.ts"
 import { standingOf } from "./Standing.ts"
 
 /**
@@ -357,7 +356,6 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 			)
 		const keep: Pictures["keep"] =
 			pictures?.keep ?? (() => new PicturesError({ message: "This machine keeps no pictures." }))
-		const saying = makeSaying(core, terminalOf, keep, log)
 		const deliver = makeDelivering(core, terminalOf, keep, options.typed ?? makeTyped())
 
 		/** Stops what a session's agent is doing, and says what came of it. */
@@ -584,16 +582,6 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 				const fibers = yield* FiberMap.make<number>()
 				const views = new Map<number, View>()
 				const say = (words: FromMachine) => line.send(JSON.stringify(words))
-				/** Reads how the sessions stand, then types what waited for one of them to come to rest. */
-				const look = Effect.andThen(
-					reconcile,
-					Effect.forkScoped(
-						Effect.catch(saying.drain, (error: CoreError) =>
-							log(`Could not type what was held: ${error.message}`),
-						),
-					),
-				)
-
 				const show = (
 					view: number,
 					terminal: string,
@@ -642,13 +630,13 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						yield* changes.pipe(
 							Stream.filter((change) => TELLING.has(change.type)),
 							Stream.debounce(SETTLE),
-							Stream.runForEach(() => look),
+							Stream.runForEach(() => reconcile),
 						)
 					}).pipe(
 						Effect.catch((error: CoreError) => log(`Could not watch terminals: ${error.message}`)),
 					),
 				)
-				yield* Effect.forkScoped(Effect.repeat(look, Schedule.spaced(READ_EVERY)))
+				yield* Effect.forkScoped(Effect.repeat(reconcile, Schedule.spaced(READ_EVERY)))
 				yield* Stream.runForEach(line.incoming, (message) => {
 					if (typeof message !== "string") {
 						const unpacked = unpackView(message)
@@ -682,7 +670,7 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 							return FiberMap.remove(fibers, words.view)
 						}
 						case "poke": {
-							return Effect.forkScoped(look)
+							return Effect.forkScoped(reconcile)
 						}
 						case "stop": {
 							// watched apart from the line, as a patch is read
@@ -695,10 +683,8 @@ export const makeBridge = (core: Core, kira: Kira, options: BridgeOptions) =>
 						case "say": {
 							// typed apart from the line: the core may wait for its person to finish typing
 							return Effect.forkScoped(
-								(words.mode === undefined
-									? saying.say(words.session, words.text, words.pictures)
-									: deliver(words.session, { ...words, mode: words.mode })
-								).pipe(
+								// a Kira from before modes means to wait for rest; nothing waits here, and it is told so
+								deliver(words.session, { ...words, mode: words.mode ?? "rest" }).pipe(
 									Effect.catch((error: CoreError | PicturesError) =>
 										Effect.as(
 											log(`Could not type to ${words.session}: ${error.message}`),

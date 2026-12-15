@@ -558,6 +558,8 @@ const CodeSessionMessage = UiSchema.TaggedEnum({
 	LostFeed: { reason: Schema.String },
 	/** its feed, which had broken, is back */
 	MendedFeed: {},
+	/** a message to an agent on a machine was taken */
+	SaidOnMachine: {},
 	/**
 	 * `request`: the composer's own name for this send, which its answer is told by; `files`: the
 	 * pictures that go with it, by the composer's ids for them
@@ -822,6 +824,9 @@ export const CodeSessionPage = Html.component({
 					const enter = $.model.enter === "steer" ? "queue" : "steer"
 					return $.evolve({ enter }).run(KeepEnter.make({ enter }).pipe(Command.asNoop))
 				},
+				// what waits is read again: it may wait now
+				SaidOnMachine: () =>
+					$.evolve({ latest: (sends) => String(Number(sends || "0") + 1) }),
 				SentMessage: ({ text, files, request, how }) =>
 					// a new value for each send: the transcript scrolls to the newest when it changes
 					$.evolve({
@@ -1163,13 +1168,6 @@ export const CodeSessionPage = Html.component({
 					h.div.attrs(sx(styles.titleLine)).children(
 						ShowSidebarButton(h),
 						h.h1.attrs(sx(styles.title)).children(card === undefined ? "Session" : card.title),
-						// on the host the composer stops it; on a machine it is stopped here
-						steers &&
-							machineUp &&
-							standingIn(card.life) === "working" &&
-							Button(h, { size: "sm", emphasis: "ghost", style: styles.end })
-								.on("click", CodeSessionMessage.RequestedStop())
-								.children("Stop"),
 						// its owner ends it for good: its run on the host, or its terminal on their machine
 						card !== undefined &&
 							((card.owner === me?.email && !card.archived && isLive(card.life)) || steers) &&
@@ -1599,17 +1597,30 @@ export const CodeSessionPage = Html.component({
 									: "Type in the terminal, or send a message from here.",
 						),
 					// what is typed into its terminal may also be said from here, by its owner alone
+					card !== undefined &&
+						onMachine &&
+						card.owner === me?.email &&
+						!card.archived &&
+						(ended || card.life._tag === "Terminal") &&
+						WaitingMessages(h, {
+							key: `waiting:${h.props.id}`,
+							props: { id: h.props.id, tick: model.latest, ended, machine: machineName },
+						}),
 					steers &&
-						machineUp &&
 						MachineComposer(h, {
 							key: `say:${h.props.id}`,
 							props: {
 								session: h.props.id,
 								machine: machineName,
+								up: machineUp,
 								stands: standingIn(card.life),
 								changed: work._tag === "files" ? work.work.files : [],
 								project: card.project,
 							},
+							onEmit: (event) =>
+								event._tag === "Taken"
+									? CodeSessionMessage.SaidOnMachine()
+									: CodeSessionMessage.RequestedStop(),
 						}),
 					// the agent's request for its person to take its browser over, and what they do with it
 					hand._tag !== "Agent" &&
