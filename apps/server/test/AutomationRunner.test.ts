@@ -22,7 +22,8 @@ import type { Graph } from "@kira/board/AutomationGraph"
 import { actAddressOf } from "../src/AutomationAct.ts"
 import * as Schema from "effect/Schema"
 import { CheckfuError, failureOf, CheckfuRun as CheckfuRunSchema } from "../src/Checkfu.ts"
-import type { CheckfuRun } from "../src/Checkfu.ts"
+import type { CheckfuRun, WaitAt } from "../src/Checkfu.ts"
+import { wholeRun } from "../src/AutomationBranches.ts"
 
 // Automations run on Checkfu: the runner sends the live version, starts runs with their own id as
 // the idempotency key, and mirrors them until they end, stopping one past its budget.
@@ -68,6 +69,8 @@ const notFound = (what: string, id: string) =>
 		}),
 	)
 
+const inBranch = (at: WaitAt) => (at.branch === undefined ? "" : ` in ${at.branch}`)
+
 const setUp = () => {
 	const board = makeBoard(memory())
 	board.people.join(ADA, "Ada", person(ADA, 1))
@@ -77,6 +80,13 @@ const setUp = () => {
 	board.automations.turnOn("a1", 1, saved.digest, {}, person(ADA, 5), "on")
 	const asked: Array<string> = []
 	const runs = new Map<string, CheckfuRun>()
+	/** The steps each at-once branch ran, by the host's id of it. */
+	const branches = new Map<string, CheckfuRun["steps"]>()
+	/** The sessions each run opened, as the host lists them, and the branch each is in. */
+	const sessions = new Map<
+		string,
+		ReadonlyArray<{ readonly id: string; readonly branch: string | null }>
+	>()
 	let refuseStart = false
 	const gone = new Set<string>()
 	/** Copies of automations, and bots' agents, a replaced host no longer knows. */
@@ -157,9 +167,9 @@ const setUp = () => {
 				runs.set(`cr_${run}`, { id: `cr_${run}`, status: "running", steps: [] })
 				return `cr_${run}`
 			}),
-		signal: (checkfuRun: string, at: { readonly node: string; readonly visit: number }) =>
+		signal: (checkfuRun: string, at: WaitAt) =>
 			Effect.sync(() => {
-				asked.push(`signal ${checkfuRun} ${at.node} ${at.visit}`)
+				asked.push(`signal ${checkfuRun} ${at.node} ${at.visit}${inBranch(at)}`)
 			}),
 		agentVersion: (_agent: string) => Effect.succeed(3),
 		credentials: (vault: string) =>
@@ -174,14 +184,17 @@ const setUp = () => {
 				toolsAsked.push(graph)
 				return { checked: toolsChecked ?? Object.keys(graph.nodes).length, problems: toolProblems }
 			}),
-		automationRun: (checkfuRun: string) =>
+		automationRun: (checkfuRun: string, branch?: string) =>
 			Effect.andThen(
 				unless(checkfuRun),
-				Effect.sync(
-					(): CheckfuRun =>
-						runs.get(checkfuRun) ?? { id: checkfuRun, status: "running", steps: [] },
-				),
+				Effect.sync((): CheckfuRun => {
+					const run = runs.get(checkfuRun) ?? { id: checkfuRun, status: "running", steps: [] }
+					return branch === undefined
+						? run
+						: { ...run, branch_steps: { branch_id: branch, steps: branches.get(branch) ?? [] } }
+				}),
 			),
+		runSessions: (run: { readonly id: string }) => Effect.sync(() => sessions.get(run.id) ?? []),
 		cancelRun: (checkfuRun: string) =>
 			Effect.andThen(
 				unless(checkfuRun),
@@ -195,13 +208,9 @@ const setUp = () => {
 					return Effect.void
 				}),
 			),
-		resolveApproval: (
-			checkfuRun: string,
-			wait: { readonly node: string; readonly visit: number },
-			resolution: "approved" | "declined",
-		) =>
+		resolveApproval: (checkfuRun: string, wait: WaitAt, resolution: "approved" | "declined") =>
 			Effect.sync(() => {
-				asked.push(`${resolution} ${checkfuRun} ${wait.node} ${wait.visit}`)
+				asked.push(`${resolution} ${checkfuRun} ${wait.node} ${wait.visit}${inBranch(wait)}`)
 			}),
 	}
 	/** What each session spent, in cents; null where it can't be read. */
@@ -230,6 +239,8 @@ const setUp = () => {
 		toolsCount: (n: number) => void (toolsChecked = n),
 		toolsSay: (problems: typeof toolProblems) => void (toolProblems = problems),
 		runs,
+		branches,
+		sessions,
 		spends: (session: string, cents: number | null) => void spent.set(session, cents),
 		refuse: () => void (refuseStart = true),
 		/** The host forgets a run: it answers 404 for it from now on. */
@@ -1338,6 +1349,121 @@ describe("running automations on Checkfu", () => {
 				assert.ok(asked.includes("signal cr_a1.1 child 1"))
 				assert.strictEqual(asked.filter((each) => each.startsWith("run aut_1 a2.")).length, 1)
 			}),
+	)
+
+	// The host runs each at-once branch apart, and says what a branch waits at and did apart too.
+	it.effect("asks for each branch's yes by itself, and hands its answer to that branch", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
+			const { board, runner, asked, runs } = setUp()
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* runner.pass
+			const wait = (node: string, branch_id: string) => ({
+				node,
+				kind: "approval",
+				visit: 1,
+				message: `Send ${node}`,
+				branch_id,
+			})
+			runs.set("cr_a1.1", {
+				id: "cr_a1.1",
+				status: "waiting",
+				branch_waits: [wait("left", "wfbranch_1"), wait("right", "wfbranch_2")],
+				steps: [],
+			})
+			yield* runner.pass
+			yield* runner.pass
+			const open = board.approvals.open(40)
+			assert.deepStrictEqual(
+				open.map((each) => each.shown.split("\n").at(-1)),
+				["Send left", "Send right"],
+			)
+			const run = board.automations.run("a1.1")
+			assert.strictEqual(run?.state, "waiting")
+			makeDoor(board).answer(open[1]?.id ?? "", true, person(ADA, 41))
+			yield* runner.pass
+			assert.deepStrictEqual(
+				asked.filter((line) => line.startsWith("approved")),
+				["approved cr_a1.1 right 1 in wfbranch_2"],
+			)
+			// the other's question still stands, until its run ends
+			assert.lengthOf(board.approvals.open(42), 1)
+			board.automations.stop("a1.1", person(ADA, 43), "s1")
+			yield* runner.pass
+			assert.lengthOf(board.approvals.open(44), 0)
+		}),
+	)
+
+	it.effect("wakes the branch that waits for another automation", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
+			const { board, runner, asked, runs } = withChild()
+			yield* runner.pass
+			parentOn(board)
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* runner.pass
+			runs.set("cr_a1.1", {
+				id: "cr_a1.1",
+				status: "waiting",
+				branch_waits: [{ node: "child", kind: "signal", visit: 1, branch_id: "wfbranch_1" }],
+				steps: [],
+			})
+			yield* runner.pass
+			yield* runner.pass
+			runs.set("cr_a2.1", { id: "cr_a2.1", status: "succeeded", steps: [] })
+			yield* runner.pass
+			yield* runner.pass
+			assert.include(asked, "signal cr_a1.1 child 1 in wfbranch_1")
+			assert.strictEqual(asked.filter((each) => each.startsWith("run aut_1 a2.")).length, 1)
+		}),
+	)
+
+	it.effect("counts what a run's branches spent, and stops it past its budget", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
+			const { board, runner, asked, runs, branches, sessions, spends } = setUp()
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			yield* runner.pass
+			// one branch's step is over and listed; the other is still at work, known by its session
+			runs.set("cr_a1.1", { id: "cr_a1.1", status: "running", steps: [] })
+			branches.set("wfbranch_1", [{ node: "left", session_id: "sesn_1" }])
+			sessions.set("cr_a1.1", [
+				{ id: "sesn_1", branch: "wfbranch_1" },
+				{ id: "sesn_2", branch: "wfbranch_2" },
+			])
+			spends("sesn_1", 90)
+			spends("sesn_2", 100)
+			yield* runner.pass
+			assert.strictEqual(board.automations.run("a1.1")?.spent, 190)
+			spends("sesn_2", 111)
+			yield* runner.pass
+			assert.strictEqual(board.automations.run("a1.1")?.endedHow, "over_budget")
+			assert.include(asked, "cancel cr_a1.1")
+		}),
+	)
+
+	it.effect("puts each branch's steps after the step that started it, branches within too", () =>
+		Effect.gen(function* () {
+			const { host, branches } = setUp()
+			branches.set("wfbranch_1", [
+				{ node: "left", output: "one" },
+				{ node: "inner", branch_runs: { deep: "wfbranch_3" } },
+			])
+			branches.set("wfbranch_2", [{ node: "right", error: { message: "It broke." } }])
+			branches.set("wfbranch_3", [{ node: "deep" }])
+			const whole = yield* wholeRun(host, {
+				id: "cr_1",
+				status: "failed",
+				steps: [
+					{ node: "fork", branch_runs: { left: "wfbranch_1", right: "wfbranch_2" } },
+					{ node: "join" },
+				],
+			})
+			assert.deepStrictEqual(
+				whole.steps.map((step) => step.node),
+				["fork", "left", "inner", "deep", "right", "join"],
+			)
+		}),
 	)
 
 	it.effect("fails the run when the automation it runs as a step fails", () =>
