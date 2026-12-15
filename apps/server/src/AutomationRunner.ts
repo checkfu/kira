@@ -29,6 +29,9 @@ import { isGone } from "./CodeRuns.ts"
 /** How often a run that is going is read again. */
 export const FOLLOW_EVERY = 15_000
 
+/** The longest between two asks to stop a run the host will not stop. */
+const STOP_EVERY_MOST = 60 * 60_000
+
 /** How a run Checkfu says is over ended; undefined while it goes. */
 export const endedHowOf = (status: string): EndedHow | undefined => {
 	switch (status) {
@@ -146,6 +149,19 @@ export const makeAutomationRunner = (
 	// of asking, the moment would slide each time the alarm asked, and never come due. Kept in
 	// memory: a workspace that slept reads them at once.
 	let passedAt = 0
+	// When the host was last asked to stop each run it would not stop, in memory as `passedAt` is
+	const stopAskedAt = new Map<string, number>()
+	/**
+	 * When to ask again to stop a run: as long after the last ask as it had been going on by then,
+	 * so the gap doubles, from FOLLOW_EVERY to STOP_EVERY_MOST. `at` for one not asked about since
+	 * the workspace woke.
+	 */
+	const stopDue = (left: { readonly checkfuRun: string; readonly since: number }, at: number) => {
+		const asked = stopAskedAt.get(left.checkfuRun)
+		return asked === undefined
+			? at
+			: asked + Math.min(Math.max(asked - left.since, FOLLOW_EVERY), STOP_EVERY_MOST)
+	}
 	/** When the next pass is due: now with anything to send or start, soon with runs going. */
 	const nextDue = (at: number): number | null => {
 		if (checkfu === undefined) {
@@ -160,7 +176,11 @@ export const makeAutomationRunner = (
 		) {
 			return at
 		}
-		return work.follow.length > 0 || work.unstopped.length > 0 ? passedAt + FOLLOW_EVERY : null
+		const dues = work.unstopped.map((left) => stopDue(left, at))
+		if (work.follow.length > 0) {
+			dues.push(passedAt + FOLLOW_EVERY)
+		}
+		return dues.length === 0 ? null : Math.min(...dues)
 	}
 
 	const pass: Effect.Effect<void> = Effect.gen(function* () {
@@ -357,8 +377,14 @@ export const makeAutomationRunner = (
 				),
 			)
 		for (const left of board.automations.work().unstopped) {
+			const at = now()
+			if (stopDue(left, at) > at) {
+				continue
+			}
+			stopAskedAt.set(left.checkfuRun, at)
 			if (yield* cancel(left)) {
 				board.automations.stoppedOnHost(left.checkfuRun)
+				stopAskedAt.delete(left.checkfuRun)
 			}
 		}
 		for (const { run, checkfuId, input: delivered, retrying } of board.automations.work().start) {
@@ -376,9 +402,11 @@ export const makeAutomationRunner = (
 				if (!board.automations.started(run.id, queued.success, now())) {
 					// stopped while it was being started: the board has ended it, so no later pass
 					// follows it, and the host's run would go on for no one. It stops there too; one the
-					// host would not stop is kept, and asked about again each pass
+					// host would not stop is kept, and asked about again later
 					if (!(yield* cancel({ run: run.id, checkfuRun: queued.success }))) {
-						board.automations.leftOnHost(run.id, queued.success, now())
+						const at = now()
+						board.automations.leftOnHost(run.id, queued.success, at)
+						stopAskedAt.set(queued.success, at)
 					}
 				}
 			} else if (
