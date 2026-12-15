@@ -72,6 +72,8 @@ export const frame = stylex.create({
 	// one crumb and its separator, on one line; only the current page's label shrinks
 	crumb: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0, flexShrink: 0, whiteSpace: "nowrap" },
 	crumbLast: { flexShrink: 1 },
+	// where the page's title is under the bar, the crumb before it is the last one seen on a phone
+	crumbLastSeen: { flexShrink: { default: 0, [compact]: 1 } },
 	// the sidebar's button and the trail, at the start of a page's header row on a phone
 	lead: { display: "flex", alignItems: "center", gap: space.sm, minWidth: "min(9rem, 50%)", flexShrink: 1 },
 	// the hidden sidebar's button and the trail on a wide frame: sized as the trail alone is, so the
@@ -440,7 +442,7 @@ export const PageBar = <M, const A extends View.Input<M, unknown> = never, const
 				const early = hides(index)
 				const leads = index > 0 && !early && hides(index - 1)
 				const own = last && options.current !== undefined
-				return h.span.key(`${index}`).attrs(sx(frame.crumb, last && frame.crumbLast, (early || (last && options.titleBelow === true)) && frame.trailHide)).children(
+				return h.span.key(`${index}`).attrs(sx(frame.crumb, last && frame.crumbLast, options.titleBelow === true && index === options.trail.length - 2 && frame.crumbLastSeen, (early || (last && options.titleBelow === true)) && frame.trailHide)).children(
 					index > 0 && h.span.attrs({ "aria-hidden": "true", ...sx(frame.trailSep, leads && frame.trailHide) }).children("›"),
 					last && options.heading !== false
 						? h.h1.attrs({ "aria-current": "page", ...sx(frame.trailCurrent, frame.trailHeading, own && frame.trailOwn) }).children(own ? options.current : crumb.label)
