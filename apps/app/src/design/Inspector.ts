@@ -101,6 +101,9 @@ const CAPTIONS = {
 	"Border width": "Width",
 	"Outline width": "Width",
 	"Stroke width": "Width",
+	// SEEN: a line of 30 read as "3", cut off by its own caption
+	"Line height": "Line",
+	"Letter spacing": "Letters",
 } satisfies Readonly<Record<string, string>>
 
 // a length's number when it is in pixels
