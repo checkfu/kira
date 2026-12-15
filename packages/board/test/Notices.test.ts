@@ -159,6 +159,26 @@ describe("notices", () => {
 		assert.deepStrictEqual(inbox.unread, { all: 1, mention: 1, assigned: 1 })
 	})
 
+	it("naming someone in an issue's description tells them once; who was named already hears nothing", () => {
+		const made = board()
+		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
+		made.issues.edit("t", "description", "", "@Ben can you look", ada(), key())
+		const [heard] = inboxOf(made, BEN).entries
+		assert.deepStrictEqual([heard?.subject, heard?.reason, heard?.by], ["t", "mention", ADA])
+		made.issues.edit(
+			"t",
+			"description",
+			"@Ben can you look",
+			"@Ben can you look today",
+			ada(),
+			key(),
+		)
+		assert.strictEqual(inboxOf(made, BEN).entries[0]?.count, 1)
+		// the writer is not told of their own words
+		made.issues.edit("t", "description", "@Ben can you look today", "@Ben and @Ada", ada(), key())
+		assert.deepStrictEqual(inboxOf(made, ADA).entries, [])
+	})
+
 	it("posting follows the thread; followers hear replies, one notice per thread", () => {
 		const made = board()
 		made.issues.file({ id: "t", title: "Fix" }, ada(), key())
