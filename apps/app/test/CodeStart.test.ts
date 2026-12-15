@@ -1,3 +1,4 @@
+import { CodeHostFailed } from "@kira/wire/CodeApi"
 import { KeepAsks, ReadAsks } from "../src/AsksKept.ts"
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
@@ -615,7 +616,7 @@ describe("starting a session", () => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 				.loaded("machines", [])
 				.loaded("projects", [])
-				.loadFailed("models", "The agent service answered 404")
+				.loadFailed("models", new CodeHostFailed({ error: "The agent service answered 404" }))
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(
 					/^The agent service could not be reached, so a session cannot start there now\. Reload to try again\.Or run sessions on a machine of your own: your computer, or any machine or container that runs the Kira connector \(the small program that links a machine to Kira\)\.Connect a machine$/u,
@@ -646,7 +647,7 @@ describe("starting a session", () => {
 			s.loaded("me", { email: BEA, name: "Bea", prefix: "KIR" })
 				.loaded("machines", [machine(STUDIO, "Studio", BEA)])
 				.loaded("projects", [])
-				.loadFailed("models", "The agent service answered 404")
+				.loadFailed("models", new CodeHostFailed({ error: "The agent service answered 404" }))
 				.expect(HtmlLocator.role("status"))
 				.toHaveText(
 					"A session that carries one on runs on the agent service, and it could not be reached. Reload to try again.",
