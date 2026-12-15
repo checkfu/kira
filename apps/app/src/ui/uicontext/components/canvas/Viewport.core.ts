@@ -1161,7 +1161,7 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				const at = whole(p)
 				if (line !== undefined && handle !== null) {
 					const n = Number(handle[2])
-					if (handle[1] === "mid") return out({ ...pre, gesture: { ...g, picked: [], drag: { what: { _tag: "Between", run: n }, start: at, current: at, onto: null, moved: false } } })
+					if (handle[1] === "mid") return out({ ...pre, gesture: { ...g, picked: [], drag: { what: { _tag: "Between", run: n }, start: at, current: at, onto: null, moved: message.alt } } })
 					// Shift adds a point to those picked, or takes it out; a press on one of several holds them all
 					if (message.shift) return out({ ...pre, gesture: { ...g, picked: g.picked.includes(n) ? g.picked.filter((each) => each !== n) : [...g.picked, n] } })
 					const picked = g.picked.includes(n) ? g.picked : [n]
@@ -1244,6 +1244,11 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 				const middle = /^mid-(\d+)$/u.exec(message.handle)
 				if (middle !== null) {
 					const line = props.selection.length === 1 ? openLine(props.selection[0]!) : undefined
+					// pressed twice it is the line that is meant: its points, or an arrow's words
+					if (line !== undefined && message.clicks >= 2) {
+						const twice = reduce(props, pre, { ...message, handle: null, target: line.id })
+						return { ...twice, events: [...preEvents, ...twice.events] }
+					}
 					return out(line === undefined ? pre : { ...pre, gesture: { _tag: "Bending", id: line.id, drag: { what: { _tag: "Between", run: Number(middle[1]) }, start: whole(p), current: whole(p), onto: null, moved: false } } })
 				}
 				const end = END_HANDLES[message.handle]

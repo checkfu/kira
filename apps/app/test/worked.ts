@@ -109,6 +109,7 @@ export const worked = (
 			send({ _tag: "ReleasedPointer", ...here, ...held })
 		},
 		gesture: () => model.gesture,
+		editing: () => model.editing,
 		camera: () => model.camera,
 		hover: () => model.hover,
 		selection: () => state.selection,
@@ -117,6 +118,7 @@ export const worked = (
 			at: readonly [number, number],
 			target: string | null = null,
 			held: typeof keys = keys,
+			handle: string | null = null,
 		) => {
 			const here = { x: at[0], y: at[1], target }
 			for (const clicks of [1, 2]) {
@@ -125,7 +127,7 @@ export const worked = (
 					...here,
 					button: 0,
 					clicks,
-					handle: null,
+					handle,
 					label: false,
 					...held,
 				})
