@@ -1,4 +1,4 @@
-import { defaultInk, defaultSticky, inDark, inkOn, isLight, parseHex, SHEET, toCss, toHex } from "./Color.ts"
+import { defaultInk, defaultSticky, inDark, inkOn, isLight, parseHex, toCss, toHex } from "./Color.ts"
 import { type Box, mainCluster, union } from "./Geometry.ts"
 import { angularWedges, gradientLine, sortedStops } from "./Paint.ts"
 import { outlinesData, outlinesOf } from "./Path.ts"
@@ -26,7 +26,7 @@ export interface SvgOptions {
 	 */
 	// eslint-disable-next-line props/names -- an export format that saved files and the file library store as `look`
 	readonly look?: "board" | "design"
-	/** the page color behind the shapes; null leaves it transparent */
+	/** the page color behind the shapes, as it is in the light; null leaves it transparent */
 	readonly background: string | null
 	/** a dark export: each color as the board shows it in the dark (`inDark`), pictures as they are */
 	readonly dark?: boolean
@@ -301,7 +301,7 @@ export const sceneToSvg = (shapes: ReadonlyArray<Shape>, options: SvgOptions, id
 	const view = { x: bounds.x - pad, y: bounds.y - pad, w: bounds.w + pad * 2, h: bounds.h + pad * 2 }
 	const ctx: Context = { clips: 0, defs: [], alone, tone }
 	const body = roots.map((s) => shapeSvg(all, s, options, ctx)).join("")
-	const bg = options.background === null ? "" : `<rect x="${n(view.x)}" y="${n(view.y)}" width="${n(view.w)}" height="${n(view.h)}" fill="${options.dark === true ? SHEET.dark : options.background}"/>`
+	const bg = options.background === null ? "" : `<rect x="${n(view.x)}" y="${n(view.y)}" width="${n(view.w)}" height="${n(view.h)}" fill="${tone(options.background)}"/>`
 	const defs = ctx.defs.length === 0 ? "" : `<defs>${ctx.defs.join("")}</defs>`
 	const w = Math.ceil(view.w), h = Math.ceil(view.h)
 	return {

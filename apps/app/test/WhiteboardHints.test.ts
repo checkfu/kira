@@ -115,6 +115,7 @@ describe("the line under the tools", () => {
 			locked: false,
 			viewing: false,
 			zen: false,
+			background: null,
 			empty: false,
 			picked: false,
 			phone: false,
