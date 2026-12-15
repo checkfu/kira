@@ -8,6 +8,7 @@ import type { MenuEntry, MenuEvents } from "../ui/uicontext/components/Menu.core
 import type { ArrangeAction } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import { BoardMessage } from "./BoardMessages.ts"
 import type { Choices } from "./Choices.ts"
+import { forLibrary } from "./ForLibrary.ts"
 import { hiddenIds, lockedIds } from "./Locks.ts"
 import { LOOK_KEYS } from "./Look.ts"
 import { entriesOf, messageOf } from "./MenuParts.ts"
@@ -203,6 +204,11 @@ const onShapes = ({ shapes, selection, locked, look }: OnMenu): ReadonlyArray<Pa
 			shortcut: "mod+enter",
 			off: locked || lineToEdit(shapes, ids) === undefined,
 			sends: BoardMessage.ClickedEditLine(),
+		},
+		{
+			label: "Add to library",
+			off: locked || forLibrary(shapes, ids, "") === null,
+			sends: BoardMessage.ClickedAddToLibrary(),
 		},
 		{
 			label: linkAddress(picked.at(0)?.link ?? "") === null ? "Add link" : "Edit link",

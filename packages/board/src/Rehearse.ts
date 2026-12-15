@@ -380,6 +380,7 @@ const readsOf = (
 			(session) => api.SessionChanges(session, who),
 		),
 		Stars: [one("", api.Stars(undefined, who))],
+		WhiteboardItems: [one("", api.WhiteboardItems(undefined, who))],
 		Views: [one("", api.Views(undefined, who))],
 		ErrorList: [one("", api.ErrorList({}, who))],
 		ErrorGet: each(

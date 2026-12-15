@@ -52,6 +52,7 @@ import { makeImports } from "./Imports.ts"
 import { makeSessions, makeUndoGroups } from "./Sessions.ts"
 import { makeEmoji } from "./Emoji.ts"
 import { makeStars } from "./Stars.ts"
+import { makeWhiteboardItems } from "./WhiteboardItems.ts"
 import { makeDataTables, rowType, tableType } from "./DataTables.ts"
 import { errorType, makeErrors } from "./Errors.ts"
 import { deployType, makeDeploys } from "./Deploys.ts"
@@ -317,6 +318,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const updates = makeUpdates(sql, records)
 	const links = makeLinks(sql, records)
 	const stars = makeStars(sql)
+	const whiteboardItems = makeWhiteboardItems(sql, () => records.beat())
 	const views = makeViews(sql, records)
 	const tables = makeDataTables(sql, records)
 	const deploys = makeDeploys(sql, records)
@@ -987,6 +989,7 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 		updates,
 		links,
 		stars,
+		whiteboardItems,
 		views,
 		tables,
 		errors,

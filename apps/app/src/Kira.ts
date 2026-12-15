@@ -8,6 +8,7 @@ import { IssuesData } from "./kira/Issues.ts"
 import { DocsData } from "./kira/Docs.ts"
 import { DesignsData } from "./kira/Designs.ts"
 import { LooksData } from "./kira/Looks.ts"
+import { WhiteboardLibraryData } from "./kira/WhiteboardLibrary.ts"
 import { WhiteboardsData } from "./kira/Whiteboards.ts"
 import { CodeData } from "./kira/Code.ts"
 import { MessagesData } from "./kira/Messages.ts"
@@ -109,6 +110,13 @@ export {
 	Whiteboard,
 	WhiteboardsData,
 } from "./kira/Whiteboards.ts"
+export {
+	AddLibraryItem,
+	ArchiveLibraryItem,
+	LibraryItems,
+	RenameLibraryItem,
+	WhiteboardLibraryData,
+} from "./kira/WhiteboardLibrary.ts"
 export {
 	AddLayer,
 	AddPage,
@@ -383,6 +391,7 @@ const everything = together(
 	DesignsData,
 	LooksData,
 	WhiteboardsData,
+	WhiteboardLibraryData,
 	CodeData,
 	MessagesData,
 	NoticesData,

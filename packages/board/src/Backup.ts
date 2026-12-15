@@ -56,6 +56,7 @@ export const TABLES = [
 	"design_versions",
 	"whiteboard_shapes",
 	"whiteboard_steps",
+	"whiteboard_items",
 	"data_tables",
 	"data_rows",
 	"error_groups",
