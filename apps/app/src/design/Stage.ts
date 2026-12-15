@@ -2255,6 +2255,9 @@ const styles = stylex.create({
 	// a picture is as large as its styles say, as in a page of its own: the app's own rule that
 	// keeps pictures inside what holds them is not the design's
 	picture: { maxWidth: "none" },
+	// with nothing in it, a frame that fits has the size it kept (FixedSize.ts): CSS reads that only
+	// for a box whose size is contained
+	frame: { contain: { default: null, ":empty": "size" } },
 	picked: {
 		outlineStyle: "solid",
 		outlineColor: color.accent,
@@ -2469,6 +2472,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 					: undefined,
 			...sx(
 				(layer.kind === "image" || layer.kind === "vector") && styles.placeholder,
+				layer.kind === "frame" && styles.frame,
 				layer.id === selected && styles.picked,
 			),
 		})

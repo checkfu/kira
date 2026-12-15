@@ -78,6 +78,33 @@ describe("a layer's sizing", () => {
 		assert.deepInclude(pulled[0]?.styles, { width: "410px", "flex-shrink": "0" })
 	})
 
+	it("keeps the size of a frame with nothing in it when it fits, until it holds a layer", () => {
+		const padded = layer({ width: "100px", "padding-left": "10px", "border-right-width": "2px" })
+		// what CSS keeps for an empty box is the size of its content: the padding is added to it
+		assert.deepInclude(sizedAs(padded, row, "width", "fit", 100, null, true), [
+			"contain-intrinsic-width",
+			"88px",
+		])
+		assert.deepInclude(sizedAs(layer({}), column, "height", "fit", 40.4, null, true), [
+			"contain-intrinsic-height",
+			"40px",
+		])
+		// with a layer in it, it fits that, and keeps nothing from before
+		const kept = layer({ width: "fit-content", "contain-intrinsic-width": "88px" })
+		assert.deepInclude(sizedAs(kept, row, "width", "fit", 30), ["contain-intrinsic-width", ""])
+		assert.deepInclude(sizedAs(kept, row, "width", "fixed", 100), ["contain-intrinsic-width", ""])
+		assert.isUndefined(
+			sizedAs(layer({}), row, "width", "fit", 30).find(([prop]) => prop.startsWith("contain")),
+		)
+	})
+
+	it("fixes a layer drawn with no size at one that can be seen", () => {
+		assert.deepInclude(sizedAs(layer({ width: "fit-content" }), row, "width", "fixed", 0), [
+			"width",
+			"100px",
+		])
+	})
+
 	it("fixes a layer at the size it is drawn, and undoes filling when it fits or is fixed", () => {
 		assert.deepStrictEqual(sizedAs(layer({ "flex-grow": "1" }), row, "width", "fixed", 211.6), [
 			["width", "212px"],
