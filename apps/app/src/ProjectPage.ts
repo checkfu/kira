@@ -945,8 +945,9 @@ const projectView = (
 					dated: (key, day) => ProjectPageMessage.PickedDay({ key, day }),
 				},
 				look: "rows",
-				// where its sessions run and the secrets they get: there only with a host to pick from
-				...(host === undefined
+				// where its coding sessions run and the keys they get: there only with a host to pick
+				// from and a repository for those sessions to work on
+				...(host === undefined || project.repo === null
 					? {}
 					: {
 							host: {
