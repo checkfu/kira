@@ -2,7 +2,13 @@ import { HOSTED_HARNESS } from "@kira/board/CodeSessions"
 import type { CodeAsks } from "@kira/board/CodeSessions"
 import { CAP_ERRORS, CARRY_ON, isCarryOn } from "@kira/board/CarryOn"
 import { digestOf } from "@kira/board/HookSecret"
-import { CHANGE_TEXT_MOST, CodeEvent, CodeFeedBroke, CodeFeedItem } from "@kira/board/CodeFeed"
+import {
+	CHANGE_TEXT_MOST,
+	CodeEvent,
+	CodeFeedBroke,
+	CodeFeedItem,
+	PLAN_TOOL,
+} from "@kira/board/CodeFeed"
 import type { CodeChange, CodeGate } from "@kira/board/CodeFeed"
 import type { Graph } from "@kira/board/AutomationGraph"
 import type { NewSecret } from "@kira/board/SecretRefs"
@@ -310,6 +316,8 @@ export const StoredEvent = Schema.Struct({
 	is_error: Schema.optional(Schema.NullOr(Schema.Boolean)),
 	/** on a tool call: "ask" when it stopped for its person's yes before running */
 	evaluated_permission: Schema.optional(Schema.NullOr(Schema.String)),
+	/** on a plan tool's result: the call it answers */
+	custom_tool_use_id: Schema.optional(Schema.String),
 	/** on a tool result: set ("blocked") when the call never ran because its person said no */
 	rejected: Schema.optional(Schema.NullOr(Schema.String)),
 	/** on a person's answer to an ask: "allow" or "deny" */
@@ -502,7 +510,10 @@ const gateOf = (event: typeof StoredEvent.Type, isCall: boolean): CodeGate | nul
 
 /** A host's event as Kira's feed carries it. */
 export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
-	const isCall = event.type === "agent.tool_use" || event.type === "agent.mcp_tool_use"
+	const isCall =
+		event.type === "agent.tool_use" ||
+		event.type === "agent.mcp_tool_use" ||
+		event.type === "agent.custom_tool_use"
 	const gate = gateOf(event, isCall)
 	return CodeEvent.make({
 		seq: event.seq,
@@ -520,7 +531,7 @@ export const codeEventOf = (event: typeof StoredEvent.Type): CodeEvent => {
 							(event.deny_message ?? "").slice(0, DENY_REASON_SHOWN)
 						: textOf(event.content),
 		tool: event.name ?? null,
-		toolId: event.tool_use_id ?? event.mcp_tool_use_id ?? null,
+		toolId: event.tool_use_id ?? event.mcp_tool_use_id ?? event.custom_tool_use_id ?? null,
 		// an edit or a write: what it did, for the session's changes
 		...(isCall ? { change: changeOf(event.input) } : {}),
 		...(gate === null ? {} : { gate }),
@@ -550,7 +561,34 @@ const SYSTEM = [
 	"You have a Linux machine with git, node, npm, python3 and ripgrep. Work in /workspace.",
 	"Do the work yourself with your tools, then say briefly what you did and what is left.",
 	"Ask one short question when you truly need an answer before going on.",
+	"For work of more than a step or two, call set_plan at the start with the steps you mean to take, and again whenever a step changes: each step is todo, doing or done. Keep at most one step doing.",
 ].join("\n")
+
+/** Which make of the code agent has the plan tool: an agent of another make is not used again. */
+const PLAN_VERSION = "1"
+const planTool = {
+	type: "custom",
+	name: PLAN_TOOL,
+	description:
+		"Set the plan for this work: every step, each todo, doing or done. Call it when you start work of more than a step or two, and whenever a step changes. It replaces the plan before it and answers at once.",
+	input_schema: {
+		type: "object",
+		properties: {
+			steps: {
+				type: "array",
+				items: {
+					type: "object",
+					properties: {
+						text: { type: "string", description: "What the step is, in a few words" },
+						state: { type: "string", enum: ["todo", "doing", "done"] },
+					},
+					required: ["text", "state"],
+				},
+			},
+		},
+		required: ["steps"],
+	},
+} as const
 
 const ENVIRONMENT = "kira-code"
 /** The environment bots that live in Kira run in: their own, so it can differ from Code's. */
@@ -596,6 +634,7 @@ const codeTools = [
 		type: "agent_toolset",
 		configs: [{ name: "send_channel_message", enabled: false }],
 	},
+	planTool,
 ]
 /**
  * A coding session's agent that stops to ask its person before each command it runs and each
@@ -612,6 +651,7 @@ const askingCodeTools = [
 			})),
 		],
 	},
+	planTool,
 ]
 /** Where on the door a bot that lives in Kira calls, with its key. */
 export const BOT_DOOR_PATH = "/bot/mcp"
@@ -904,7 +944,9 @@ export const makeCheckfu = (
 						agent.metadata?.["kira"] === "code" &&
 						agent.metadata["kira_harness"] === HOSTED_HARNESS &&
 						agent.metadata["kira_provider"] === provider &&
-						(agent.metadata["kira_asks"] ?? "never") === asks,
+						(agent.metadata["kira_asks"] ?? "never") === asks &&
+						// one made before the plan tool is not used again: its sessions could not keep a plan
+						agent.metadata["kira_plan"] === PLAN_VERSION,
 				)
 				if (existing !== undefined) {
 					agents.set(key, existing.id)
@@ -932,6 +974,7 @@ export const makeCheckfu = (
 									kira: "code",
 									kira_harness: HOSTED_HARNESS,
 									kira_provider: provider,
+									kira_plan: PLAN_VERSION,
 									...(asks === "never" ? {} : { kira_asks: asks }),
 								},
 							}),
@@ -1343,6 +1386,49 @@ export const makeCheckfu = (
 					HttpClientRequest.bodyJsonUnsafe({ events }),
 				),
 			).pipe(Effect.asVoid)
+
+		/**
+		 * Answers the calls of the plan tool a session's agent has made and nothing has answered, each
+		 * with an empty success so the turn goes on, once each however often this is asked. How many
+		 * it answered.
+		 */
+		const answerPlans = (session: string) =>
+			Effect.gen(function* () {
+				const path = `/v1/sessions/${session}/events`
+				const recent = yield* json(
+					Page(StoredEvent),
+					HttpClientRequest.get(path).pipe(
+						HttpClientRequest.setUrlParam("order", "desc"),
+						HttpClientRequest.setUrlParam("limit", "100"),
+						HttpClientRequest.appendUrlParam("types[]", "agent.custom_tool_use"),
+						HttpClientRequest.appendUrlParam("types[]", "user.custom_tool_result"),
+					),
+				)
+				const answered = new Set(
+					recent.data.flatMap((event) =>
+						event.type === "user.custom_tool_result" && event.custom_tool_use_id !== undefined
+							? [event.custom_tool_use_id]
+							: [],
+					),
+				)
+				const waiting = recent.data.filter(
+					(event) =>
+						event.type === "agent.custom_tool_use" &&
+						event.name === PLAN_TOOL &&
+						!answered.has(event.id),
+				)
+				yield* Effect.forEach(
+					waiting,
+					(call) =>
+						post(
+							session,
+							[{ type: "user.custom_tool_result", custom_tool_use_id: call.id, content: [] }],
+							`kira-plan-${call.id}`,
+						),
+					{ concurrency: 1 },
+				)
+				return waiting.length
+			})
 
 		/**
 		 * A session's events after `after`, as Kira's feed: stored events, then live ones with the reply
@@ -1919,6 +2005,7 @@ export const makeCheckfu = (
 			environments,
 			vaults,
 			latest,
+			answerPlans,
 			capRead,
 			carryOn,
 			used,

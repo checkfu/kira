@@ -20,6 +20,10 @@ export const scriptedHost = () => {
 	const caps = new Map<string, { readonly capped: boolean; readonly carried: number }>()
 	/** the carry-on messages the host took, one per run and turn: it takes a key once */
 	const carriedOn: Array<{ readonly run: string; readonly turn: number }> = []
+	/** the calls of the plan tool a run's agent made that nothing has answered yet, by run */
+	const plans = new Map<string, number>()
+	/** each time the plan calls of a run were answered, with how many */
+	const answeredPlans: Array<{ readonly run: string; readonly calls: number }> = []
 	let deaf = false
 	let down = false
 	return {
@@ -100,6 +104,21 @@ export const scriptedHost = () => {
 						}
 					})
 				: Effect.fail(gone(run)),
+		/** Answers the plan calls waiting on a run with an empty success: how many it answered. */
+		answerPlans: (run: string) =>
+			runs.has(run)
+				? Effect.sync(() => {
+						const calls = plans.get(run) ?? 0
+						plans.delete(run)
+						if (calls > 0) {
+							answeredPlans.push({ run, calls })
+						}
+						return calls
+					})
+				: Effect.fail(gone(run)),
+		/** The plan calls a run's agent has made that wait on an answer, from now on. */
+		planned: (run: string, calls: number) => void plans.set(run, calls),
+		answeredPlans,
 		/** What `capRead` says of a run from now on. */
 		capped: (run: string, read: { readonly capped: boolean; readonly carried: number }) =>
 			void caps.set(run, read),
