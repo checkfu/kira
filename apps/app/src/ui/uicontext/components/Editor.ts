@@ -55,7 +55,6 @@ import {
 	safeHref,
 	revision,
 	setLink,
-	setType,
 	textIn,
 	toggleMark,
 	toMarkdown,
@@ -233,7 +232,7 @@ export const EditorMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	ClickedEditLink: {},
 	ClickedOpenLink: {},
 	PressedToolbarEscape: {},
-	PickedTurnInto: { type: BlockType },
+	PickedTurnInto: { kind: Schema.String },
 	ClickedAction: { action: Schema.String },
 	CompletedFocus: {},
 	/** "+": a line below the block, or above it with Alt held */
@@ -794,7 +793,7 @@ export const blockMenuEntries = (
 ): ReadonlyArray<MenuEntry> => {
 	const chosen = new Set(targets)
 	const blocks = props.blocks.filter((b) => chosen.has(b.id))
-	const types = new Set(blocks.map((b) => b.type))
+	const kinds = new Set(blocks.map(kindOf))
 	const colors = new Set(blocks.map((b) => b.color ?? "default"))
 	const text = blocks.some((b) => isTextBlock(b))
 	const allowed = new Set(props.blockTypes ?? blockItems.map((i) => i.type))
@@ -809,8 +808,8 @@ export const blockMenuEntries = (
 				{
 					_tag: "Radio",
 					group: "type",
-					value: types.size === 1 ? [...types][0]! : null,
-					options: turnable.filter((i) => allowed.has(i.type)).map((i) => ({ value: i.type, label: t(from, blockWords[itemKey(i)]![0]) })),
+					value: kinds.size === 1 ? [...kinds][0]! : null,
+					options: turnable.filter((i) => allowed.has(i.type)).map((i) => ({ value: kindOf(i), label: t(from, blockWords[itemKey(i)]![0]) })),
 				},
 			],
 		},
@@ -939,8 +938,17 @@ const previewBlocks = (type: BlockType, toggle = false): ReadonlyArray<Block> =>
 	}
 }
 
-// a heading that folds is a heading here: Turn into keeps whether it folds
-const turnable = blockItems.filter((i) => i.type !== "divider" && i.type !== "image" && i.type !== "toc" && i.type !== "table" && i.columns === undefined && i.toggle === undefined)
+/** What a block may turn into: the kinds made of words. */
+const turnable = blockItems.filter((i) => i.type !== "divider" && i.type !== "image" && i.type !== "toc" && i.type !== "table" && i.type !== "button" && i.columns === undefined)
+
+/** A block's kind as Turn into offers it: its type, and for a heading whether it folds. */
+const kindOf = (of: { readonly type: BlockType; readonly toggle?: boolean | undefined }) => (of.toggle === true ? `${of.type}-toggle` : of.type)
+
+/** The blocks `ids` turned into a kind Turn into offers. */
+const turned = (blocks: ReadonlyArray<Block>, ids: ReadonlyArray<string>, kind: string | null) => {
+	const item = turnable.find((i) => kindOf(i) === kind)
+	return item === undefined ? blocks : setTypes(blocks, ids, item.type, item.toggle === true)
+}
 
 /** A soft gradient that stands in for a picture in the `/` menu's preview. */
 const PREVIEW_PICTURE =
@@ -1353,9 +1361,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 				if (first === undefined || !editable(p)) return $.model
 				const blocks =
 					message.group === "type"
-						? Schema.is(BlockType)(message.value)
-							? setTypes(p.blocks, targets, message.value)
-							: p.blocks
+						? turned(p.blocks, targets, message.value)
 						: colorBlocks(p.blocks, targets, Schema.is(BlockColor)(message.value) ? message.value : undefined)
 				return edits($.evolve({ select: putBack(caretAt(first, blocks)), nonce: (n) => n + 1, chosen: [] }), blocks)
 			}
@@ -1457,10 +1463,7 @@ export const Editor = /* @__PURE__ */ Html.component({
 				const range = $.model.selection
 				if (range === null || !editable(p)) return $.model
 				const ids = blocksIn(p.blocks, range).map((b) => b.id)
-				const blocks = ids.reduce((acc, id) => {
-					const block = acc.find((b) => b.id === id)
-					return block !== undefined && isTextBlock(block) ? setType(acc, id, message.type) : acc
-				}, p.blocks)
+				const blocks = turned(p.blocks, ids, message.kind)
 				return formatted(blocks, range)
 			}
 			case "ClickedAction": {
@@ -1576,9 +1579,10 @@ export const Editor = /* @__PURE__ */ Html.component({
 		// one type for every text block the selection touches, or null when they differ
 		const currentType = (() => {
 			if (range === null) return "paragraph"
-			const types = new Set(blocksIn(p.blocks, range).filter(isTextBlock).map((b) => b.type))
+			const types = new Set(blocksIn(p.blocks, range).filter(isTextBlock).map(kindOf))
 			if (types.size > 1) return null
-			return [...types][0] ?? p.blocks.find((b) => b.id === range.focus.block)?.type ?? "paragraph"
+			const at = p.blocks.find((b) => b.id === range.focus.block)
+			return [...types][0] ?? (at === undefined ? "paragraph" : kindOf(at))
 		})()
 		let lastGroup = ""
 		return h.div
@@ -1926,13 +1930,13 @@ export const Editor = /* @__PURE__ */ Html.component({
 									h.select
 										.ref(TurnSelect)
 										.attrs({ "aria-label": t(h, "editor.turnInto"), title: t(h, "editor.turnInto"), ...sx(styles.turn) })
-										.on("change", ({ value }) => EditorMessage.PickedTurnInto({ type: value as BlockType }))
+										.on("change", ({ value }) => EditorMessage.PickedTurnInto({ kind: value }))
 										.children(
 											currentType === null &&
 												h.option.key("mixed").attrs({ value: "", disabled: "", hidden: "" }).selected(true).children(t(h, "editor.mixed")),
 											...turnable.flatMap((i) =>
 												(p.blockTypes ?? blockItems.map((x) => x.type)).includes(i.type)
-													? [h.option.key(i.type).attrs({ value: i.type }).selected(i.type === currentType).children(t(h, blockWords[itemKey(i)]![0]))]
+													? [h.option.key(kindOf(i)).attrs({ value: kindOf(i) }).selected(kindOf(i) === currentType).children(t(h, blockWords[itemKey(i)]![0]))]
 													: [],
 											),
 										),

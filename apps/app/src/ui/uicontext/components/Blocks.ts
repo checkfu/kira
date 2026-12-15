@@ -855,10 +855,30 @@ export const setType = (
 	const block = blocks[index]
 	if (block === undefined) return blocks
 	const next = retyped(block, type, extra)
-	return next === block ? blocks : replaceAt(blocks, index, 1, next)
+	return next === block ? blocks : letGo(blocks, replaceAt(blocks, index, 1, next))
 }
 
-/** One block as `type`, or the block itself where it can't turn into that. */
+/**
+ * A page after some of its blocks turned into other kinds, one for one: what was nested under a
+ * block that can't hold blocks now (a heading, code) steps out from under it, a level for each.
+ */
+const letGo = (before: ReadonlyArray<Block>, after: ReadonlyArray<Block>): ReadonlyArray<Block> => {
+	// where the blocks under each one that let go end
+	let ends: ReadonlyArray<number> = []
+	return after.map((b, i) => {
+		ends = ends.filter((end) => i < end)
+		const own = ends.length === 0 ? b : setIndent(b, indentOf(b) - ends.length)
+		const was = before[i]!
+		if (was !== b && holdsChildren(was) && !holdsChildren(b)) ends = [...ends, subtreeEnd(before, i)]
+		return own
+	})
+}
+
+/**
+ * One block as `type`, or the block itself where it can't turn into that or is that already. What
+ * the new kind can say too is kept: a tick, a language, whether it is closed. So is what its note
+ * says that this editor doesn't know.
+ */
 const retyped = (block: Block, type: BlockType, extra: Partial<Pick<Block, "language" | "checked" | "embed" | "toggle">> = {}): Block => {
 	// a picture stays a picture and a button a button: turning either into text would lose it
 	if (block.type === "image" || type === "image" || block.type === "button" || type === "button" || block.type === "table" || type === "table") return block
@@ -870,16 +890,21 @@ const retyped = (block: Block, type: BlockType, extra: Partial<Pick<Block, "lang
 				: block.content
 	// a heading that folds still folds as another size; `extra.toggle` says so outright
 	const foldsAfter = isHeadingType(type) && (extra.toggle ?? (block.toggle === true && isHeadingType(block.type)))
-	return makeBlock(block.id, type, content, {
-		indent: block.indent,
-		checked: type === "todo" ? (extra.checked ?? false) : undefined,
-		toggle: foldsAfter,
-		collapsed: foldsAfter && block.collapsed === true ? true : undefined,
-		language: type === "code" ? extra.language : undefined,
-		embed: type === "embed" || type === "database" ? extra.embed : undefined,
-		color: block.color,
-		column: block.column,
-	})
+	if (type === block.type && foldsAfter === (block.toggle === true) && extra.checked === undefined && extra.language === undefined && extra.embed === undefined) return block
+	return {
+		...makeBlock(block.id, type, content, {
+			indent: block.indent,
+			checked: type === "todo" ? (extra.checked ?? block.checked ?? false) : undefined,
+			toggle: foldsAfter,
+			collapsed: (foldsAfter || type === "toggle") && folds(block) && block.collapsed === true ? true : undefined,
+			language: type === "code" ? (extra.language ?? block.language) : undefined,
+			embed: type === "embed" || type === "database" ? extra.embed : undefined,
+			color: block.color,
+			column: block.column,
+		}),
+		...(block.note === undefined ? {} : { note: block.note }),
+		...(block.synced === undefined ? {} : { synced: block.synced }),
+	}
 }
 
 /**
@@ -2958,18 +2983,21 @@ export const deleteBlocks = (
 	)
 }
 
-/** Turns the chosen blocks into a type: text blocks only; a divider, card or database stays. */
-export const setTypes = (blocks: ReadonlyArray<Block>, ids: ReadonlyArray<string>, type: BlockType): ReadonlyArray<Block> => {
+/**
+ * Turns the chosen blocks into a type: text blocks only; a divider, card or database stays. `toggle`
+ * says whether a heading folds; left out, one that does still does.
+ */
+export const setTypes = (blocks: ReadonlyArray<Block>, ids: ReadonlyArray<string>, type: BlockType, toggle?: boolean): ReadonlyArray<Block> => {
 	// one pass over the page, however many blocks are chosen
 	const chosen = new Set(ids)
 	let moved = false
 	const out = blocks.map((b) => {
 		if (!chosen.has(b.id) || !isTextBlock(b)) return b
-		const next = retyped(b, type)
+		const next = retyped(b, type, toggle === undefined ? {} : { toggle })
 		moved ||= next !== b
 		return next
 	})
-	return moved ? out : blocks
+	return moved ? letGo(blocks, out) : blocks
 }
 
 /** A synced block in a page: its id and where its run of blocks starts and ends (exclusive). */
