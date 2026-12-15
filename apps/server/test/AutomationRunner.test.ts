@@ -328,6 +328,19 @@ describe("running automations on Checkfu", () => {
 				version: 3,
 			})
 			assert.deepStrictEqual(nodes?.["second"]?.["vault_ids"], ["vlt_eve"])
+			// she is edited: her agent will be a newer version, so the twin pinned to the old one is
+			// due again, and waits until the host has heard her before it reads the version
+			const sentTimes = () => asked.filter((line) => line.startsWith("twin a3")).length
+			const before = sentTimes()
+			board.hosted.edit(EVE, { instructions: "Be brief." }, person(ADA, 40))
+			yield* runner.pass
+			assert.strictEqual(sentTimes(), before)
+			board.hosted.heard(EVE, 40)
+			yield* runner.pass
+			assert.strictEqual(sentTimes(), before + 1)
+			// and nothing is sent again while nothing has changed
+			yield* runner.pass
+			assert.strictEqual(sentTimes(), before + 1)
 		}),
 	)
 

@@ -1077,7 +1077,7 @@ const RUN = `SELECT id, automation, number, version, cause, trigger_key AS trigg
 const runsAs = (definition: string) =>
 	`COALESCE('|' || (SELECT agent FROM hosted_bots WHERE bot = json_extract(${definition}, '$.bot')
 		AND agent IS NOT NULL AND vault IS NOT NULL), '')
-		|| COALESCE((SELECT group_concat(hosted_bots.agent, ',') FROM json_each(${definition}, '$.steps') AS step
+		|| COALESCE((SELECT group_concat(hosted_bots.agent || '@' || hosted_bots.updated_at, ',') FROM json_each(${definition}, '$.steps') AS step
 			JOIN hosted_bots ON hosted_bots.bot = json_extract(step.value, '$.bot')
 				AND hosted_bots.agent IS NOT NULL AND hosted_bots.vault IS NOT NULL
 			WHERE json_extract(step.value, '$.kind') = 'agent'

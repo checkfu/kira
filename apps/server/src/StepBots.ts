@@ -43,6 +43,13 @@ export const withStepBots = (
 					why: `${board.botName(bot) ?? "A bot a step is done by"} is not on the agent service yet, so a step done by it can't be sent. Pick another under Done by, or wait for it.`,
 				}
 			}
+			// its agent has changes the host has not heard yet: the version read now would be the old
+			// one, and pinned. It waits until the host has them; the twin is due again when it does.
+			if (board.hosted.get(bot)?.behind === true) {
+				return {
+					why: `${board.botName(bot) ?? "A bot a step is done by"} is being updated on the agent service, so it waits for that.`,
+				}
+			}
 			found.set(bot, { ...on, version: yield* host.agentVersion(on.agent) })
 		}
 		return {
