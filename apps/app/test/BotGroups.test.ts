@@ -19,6 +19,7 @@ import {
 	MakeGroup,
 	PutAwayGroup,
 	SayToGroup,
+	TakeBackFromGroup,
 } from "../src/bots/GroupCalls.ts"
 import { BotGroupPage } from "../src/bots/GroupPage.ts"
 import { roundsOf } from "../src/bots/GroupRounds.ts"
@@ -124,8 +125,9 @@ interface Done {
 	readonly passes: Array<{ seq: number; yes: boolean }>
 	readonly made: Array<{ title: string; bots: ReadonlyArray<string>; lead: string }>
 	readonly stopped: Array<string>
+	readonly tookBack: Array<number>
 }
-const none = (): Done => ({ said: [], passes: [], made: [], stopped: [] })
+const none = (): Done => ({ said: [], passes: [], made: [], stopped: [], tookBack: [] })
 
 const serving = (
 	seed: (board: Board) => void,
@@ -189,6 +191,9 @@ const serving = (
 						})
 					: Effect.fail(refuse),
 			),
+		),
+		TakeBackFromGroup.toLayer(
+			Effect.succeed(({ seq }) => Effect.sync(() => void done.tookBack.push(seq))),
 		),
 		PutAwayGroup.toLayer(Effect.succeed(() => Effect.void)),
 	)
@@ -384,7 +389,7 @@ describe("a group's page", () => {
 		assert.deepStrictEqual(done.said, [])
 	})
 
-	it("shuts the box while a bot answers, saying which, and stops it from there", async () => {
+	it("takes words while a bot answers, saying which, and stops it from there", async () => {
 		const done = none()
 		let chat = ""
 		const layer = serving((board) => {
@@ -394,12 +399,34 @@ describe("a group's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(PageStage, {})
 			yield* page
-				.expect(Locator.text("Max is answering. Write again when it has finished."))
-				.toExist()
-			yield* page.expect(box).toBeDisabled()
+				.expect(box)
+				.toHaveAttribute("placeholder", "Max is answering. What you write goes after it…")
 			yield* page.click(HtmlLocator.role("button", { name: "Stop now" }))
+			yield* page.type(box, "@Sam and you?")
+			yield* page.click(HtmlLocator.role("button", { name: "Send" }))
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(done.stopped, [chat])
+		assert.deepStrictEqual(done.said, [{ id: GROUP, text: "@Sam and you?", to: SAM }])
+	})
+
+	it("lists what waits with the bot it is for, and takes one back into the box", async () => {
+		const done = none()
+		const layer = serving((board) => {
+			planning(board)
+			said(board, MAX, "Plan the week", 10, "working")
+			board.botGroups.say(GROUP, "And the budget?", person(BEA, 11), SAM)
+		}, done)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(PageStage, {})
+			const list = HtmlLocator.role("region", { name: "Waiting for the group" })
+			yield* page.expect(Locator.inside(list, Locator.text("And the budget?"))).toExist()
+			yield* page.expect(Locator.inside(list, Locator.text("To Sam"))).toExist()
+			// it is not yet part of the conversation
+			yield* page.expect(bubble(/And the budget/u)).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Take back: And the budget?" }))
+			yield* page.expect(box).toHaveValue("And the budget?")
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.deepStrictEqual(done.tookBack, [2])
 	})
 
 	it("sends a suggestion only when it is pressed, and says no on request", async () => {

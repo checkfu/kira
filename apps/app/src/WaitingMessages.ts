@@ -116,7 +116,8 @@ export const WaitingLayers = Layer.mergeAll(
 	SendWaitingNow.layer,
 )
 
-const styles = stylex.create({
+/** How what waits looks: the same above a group's box (bots/GroupWaiting.ts). */
+export const waitingLook = stylex.create({
 	list: { display: "flex", flexDirection: "column", gap: space.xs },
 	head: { margin: 0, color: color.muted, fontSize: font.sm },
 	one: {
@@ -162,7 +163,7 @@ const WaitingMessage = UiSchema.TaggedEnum({
 })
 
 /** The first words of a message, to name its buttons by. */
-const nameOf = (text: string) => {
+export const waitingName = (text: string) => {
 	const line = text.trim().replaceAll(/\s+/gu, " ")
 	return line.length > 40 ? `${line.slice(0, 39)}…` : line
 }
@@ -254,112 +255,117 @@ export const WaitingMessages = Html.component({
 		/** claimed and not heard of: it may have been sent, and only its person says to send it again */
 		const isUnsure = ({ state, sendingAt }: WaitingOne) =>
 			state === "Sending" && sendingAt !== null && now !== null && now - sendingAt >= UNSURE_AFTER
-		return h.section.attrs({ "aria-label": "Waiting for the agent", ...sx(styles.list) }).children(
-			waiting.length > 0 &&
-				h.p
-					.key("head")
-					.attrs(sx(styles.head))
-					.children(
-						h.props.ended
-							? "These were written for the agent and not sent:"
-							: waiting.every(({ state }) => state === "Offline")
-								? "Yours to send:"
-								: note !== undefined
-									? "Waiting:"
-									: waiting.length === 1
-										? "Waiting for the agent to finish:"
-										: `${waiting.length} waiting for the agent to finish:`,
-					),
-			note !== undefined && h.p.key("note").attrs(sx(styles.said)).children(note),
-			...waiting.map((one, at) => {
-				const unsure = isUnsure(one)
-				// one its person has to act on holds up those behind it
-				const behind =
-					one.state === "Waiting" &&
-					waiting.slice(0, at).some((each) => each.state === "Offline" || isUnsure(each))
-				return h.div
-					.key(`waiting:${one.id}`)
-					.attrs(sx(styles.one))
-					.children(
-						h.div
-							.attrs(sx(styles.body))
-							.children(
-								h.p.attrs(sx(styles.words)).children(one.text),
-								one.files !== undefined &&
-									h.p
-										.attrs(sx(styles.said))
-										.children(`With ${one.files.map((file) => file.name).join(", ")}`),
-								unsure &&
-									h.p
-										.attrs(sx(styles.said))
-										.children(
-											`It may have been sent already. Look in the ${machine === undefined ? "conversation" : "terminal"}.`,
-										),
-								one.state === "Offline" &&
-									!h.props.ended &&
-									h.p
-										.attrs(sx(styles.said))
-										.children(
-											one.why ??
-												`Not sent: the agent on ${machine ?? "its machine"} couldn't be reached.`,
-										),
-								behind &&
-									!h.props.ended &&
-									h.p.attrs(sx(styles.said)).children("Goes after the one above."),
-								one.state === "Sending" &&
-									!unsure &&
-									h.p.attrs(sx(styles.said)).children("Sending…"),
-							),
-						h.props.ended
-							? CopyButton(h, {
-									key: `copy:${one.id}`,
-									props: {
-										value: one.text,
-										label: "Copy",
-										accessibleName: `Copy: ${nameOf(one.text)}`,
-									},
-								})
-							: [
+		return h.section
+			.attrs({ "aria-label": "Waiting for the agent", ...sx(waitingLook.list) })
+			.children(
+				waiting.length > 0 &&
+					h.p
+						.key("head")
+						.attrs(sx(waitingLook.head))
+						.children(
+							h.props.ended
+								? "These were written for the agent and not sent:"
+								: waiting.every(({ state }) => state === "Offline")
+									? "Yours to send:"
+									: note !== undefined
+										? "Waiting:"
+										: waiting.length === 1
+											? "Waiting for the agent to finish:"
+											: `${waiting.length} waiting for the agent to finish:`,
+						),
+				note !== undefined && h.p.key("note").attrs(sx(waitingLook.said)).children(note),
+				...waiting.map((one, at) => {
+					const unsure = isUnsure(one)
+					// one its person has to act on holds up those behind it
+					const behind =
+						one.state === "Waiting" &&
+						waiting.slice(0, at).some((each) => each.state === "Offline" || isUnsure(each))
+					return h.div
+						.key(`waiting:${one.id}`)
+						.attrs(sx(waitingLook.one))
+						.children(
+							h.div
+								.attrs(sx(waitingLook.body))
+								.children(
+									h.p.attrs(sx(waitingLook.words)).children(one.text),
+									one.files !== undefined &&
+										h.p
+											.attrs(sx(waitingLook.said))
+											.children(`With ${one.files.map((file) => file.name).join(", ")}`),
 									unsure &&
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.key(`again:${one.id}`)
-											.attr("aria-label", `Send again: ${nameOf(one.text)}`)
-											.on("click", WaitingMessage.ClickedSendNow({ waiting: one.id }))
-											.children("Send again"),
+										h.p
+											.attrs(sx(waitingLook.said))
+											.children(
+												`It may have been sent already. Look in the ${machine === undefined ? "conversation" : "terminal"}.`,
+											),
 									one.state === "Offline" &&
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.key(`send:${one.id}`)
-											.attr("aria-label", `Send: ${nameOf(one.text)}`)
-											.on("click", WaitingMessage.ClickedSendNow({ waiting: one.id }))
-											.children("Send"),
-									(one.state !== "Sending" || unsure) &&
-										Button(h, { size: "sm", emphasis: "ghost" })
-											.key(`back:${one.id}`)
-											.attr("aria-label", `${unsure ? "Delete" : "Take back"}: ${nameOf(one.text)}`)
-											.on(
-												"click",
-												unsure
-													? WaitingMessage.ClickedDelete({ waiting: one.id })
-													: WaitingMessage.ClickedTakeBack({
-															// the box holds words alone: its files go back as where the agent has them
-															given: {
-																id: one.id,
-																text: withPaths(
-																	one.text,
-																	(one.files ?? []).map((file) => file.path),
-																),
-															},
-														}),
-											)
-											.children(unsure ? "Delete" : "Take back"),
-								],
-					)
-			}),
-			model.error !== null &&
-				h.p
-					.key("error")
-					.attrs({ role: "status", ...sx(styles.said) })
-					.children(model.error),
-		)
+										!h.props.ended &&
+										h.p
+											.attrs(sx(waitingLook.said))
+											.children(
+												one.why ??
+													`Not sent: the agent on ${machine ?? "its machine"} couldn't be reached.`,
+											),
+									behind &&
+										!h.props.ended &&
+										h.p.attrs(sx(waitingLook.said)).children("Goes after the one above."),
+									one.state === "Sending" &&
+										!unsure &&
+										h.p.attrs(sx(waitingLook.said)).children("Sending…"),
+								),
+							h.props.ended
+								? CopyButton(h, {
+										key: `copy:${one.id}`,
+										props: {
+											value: one.text,
+											label: "Copy",
+											accessibleName: `Copy: ${waitingName(one.text)}`,
+										},
+									})
+								: [
+										unsure &&
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.key(`again:${one.id}`)
+												.attr("aria-label", `Send again: ${waitingName(one.text)}`)
+												.on("click", WaitingMessage.ClickedSendNow({ waiting: one.id }))
+												.children("Send again"),
+										one.state === "Offline" &&
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.key(`send:${one.id}`)
+												.attr("aria-label", `Send: ${waitingName(one.text)}`)
+												.on("click", WaitingMessage.ClickedSendNow({ waiting: one.id }))
+												.children("Send"),
+										(one.state !== "Sending" || unsure) &&
+											Button(h, { size: "sm", emphasis: "ghost" })
+												.key(`back:${one.id}`)
+												.attr(
+													"aria-label",
+													`${unsure ? "Delete" : "Take back"}: ${waitingName(one.text)}`,
+												)
+												.on(
+													"click",
+													unsure
+														? WaitingMessage.ClickedDelete({ waiting: one.id })
+														: WaitingMessage.ClickedTakeBack({
+																// the box holds words alone: its files go back as where the agent has them
+																given: {
+																	id: one.id,
+																	text: withPaths(
+																		one.text,
+																		(one.files ?? []).map((file) => file.path),
+																	),
+																},
+															}),
+												)
+												.children(unsure ? "Delete" : "Take back"),
+									],
+						)
+				}),
+				model.error !== null &&
+					h.p
+						.key("error")
+						.attrs({ role: "status", ...sx(waitingLook.said) })
+						.children(model.error),
+			)
 	},
 })

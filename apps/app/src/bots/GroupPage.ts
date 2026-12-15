@@ -16,16 +16,18 @@ import { ConversationViewport } from "../ui/uicontext/components/ConversationVie
 import { EmptyState } from "../ui/uicontext/components/EmptyState.ts"
 import { InlineNotice } from "../ui/uicontext/components/InlineNotice.ts"
 import { SkeletonList } from "../ui/uicontext/components/Skeleton.ts"
+import { Given } from "../WaitingMessages.ts"
 import { sx } from "../ui/uicontext/components/Sx.ts"
 import { color, corner, font, space } from "../ui/uicontext/components/tokens.stylex.ts"
 import { SendToBot } from "./Chat.ts"
 import { BotFace } from "./Face.ts"
 import { AnswerPass, GroupOf, PutAwayGroup, SayToGroup } from "./GroupCalls.ts"
 import { GroupCards } from "./GroupCards.ts"
+import { GroupWaiting } from "./GroupWaiting.ts"
 import { GroupRound } from "./GroupRound.ts"
 import {
+	busyWords,
 	sentTo,
-	shutWords,
 	speakerOf,
 	standingFace,
 	standingWords,
@@ -37,7 +39,7 @@ import { turnLook } from "./TurnView.ts"
 // A group conversation: two to six of a person's own bots, talked to from one page, read as one
 // conversation. What the person writes goes to one bot, the one chosen or named, or the lead; what
 // it answers is under it, with its face and its name. One bot answers at a time: the box says who,
-// and waits. A bot may suggest another answers next: only a press on that sends anything.
+// and what is written meanwhile waits for it, listed above the box. A bot may suggest another answers next: only a press on that sends anything.
 
 /** The page is too narrow for the bots' names beside their faces. */
 const NAMELESS = "@container page (max-width: 820px)"
@@ -112,6 +114,8 @@ const PageMessage = UiSchema.TaggedEnum({
 		request: Schema.String,
 	},
 	PickedBot: { bot: Schema.String },
+	/** a message that waited was taken back: its words go back in the box */
+	TookBack: { given: Given },
 	SentTo: { request: Schema.String, error: Schema.NullOr(Schema.String) },
 	RequestedStop: { chat: Schema.String },
 	ClickedPass: { seq: Schema.Int, yes: Schema.Boolean },
@@ -133,6 +137,8 @@ export const BotGroupPage = Html.component({
 		send: Send,
 		/** the bot picked or last written to from here; null: the last one the group was written to */
 		to: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+		/** words taken back, for the composer to put in its box */
+		given: Schema.NullOr(Given).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** how many were sent from here: each brings the newest into view */
 		sends: Schema.Int,
 		/** a suggestion answered, the group put away, or a bot stopped: on its way, or why not */
@@ -145,7 +151,7 @@ export const BotGroupPage = Html.component({
 	},
 	restore: (model) => ({ ...model, send: NOT_SENT, asked: askedAtRest(model.asked) }),
 }).make({
-	init: () => ({ send: NOT_SENT, to: null, sends: 0, asked: IDLE }),
+	init: () => ({ send: NOT_SENT, to: null, given: null, sends: 0, asked: IDLE }),
 	head: ($) => [
 		Head.title(Option.getOrUndefined(AsyncResult.value($.queries.group))?.title ?? "Group"),
 	],
@@ -166,6 +172,7 @@ export const BotGroupPage = Html.component({
 					),
 				),
 			PickedBot: ({ bot }) => $.evolve({ to: bot }),
+			TookBack: ({ given }) => $.evolve({ given }),
 			SentTo: ({ request, error }) => $.evolve({ send: sendEnded(request, error) }),
 			RequestedStop: ({ chat }) =>
 				$.evolve({ asked: BUSY }).run(SendToBot.make({ id: chat, text: null }).pipe(settled)),
@@ -203,7 +210,7 @@ export const BotGroupPage = Html.component({
 		}
 		const failed = failureOf(model.asked)
 		const speaking = speakerOf(group)
-		const shut = shutWords(group)
+		const busy = busyWords(group)
 		const lead = group.members.find((member) => member.bot === group.lead)
 		// the next words go to the bot the last ones went to; the lead, before any
 		const to =
@@ -289,7 +296,7 @@ export const BotGroupPage = Html.component({
 											key: `round:${turn.seq}`,
 											props: { group: group.id, seq: turn.seq },
 										})
-									: suggestionView(h, group, turn, shut !== null),
+									: suggestionView(h, group, turn, busy !== null || group.waiting.length > 0),
 							),
 						),
 					},
@@ -307,6 +314,12 @@ export const BotGroupPage = Html.component({
 				),
 				failed !== null && InlineNotice(h, { tone: "danger", text: failed }),
 				!group.archived &&
+					GroupWaiting(h, {
+						key: `waiting:${group.id}`,
+						props: { group: group.id },
+						onEmit: ({ given }) => PageMessage.TookBack({ given }),
+					}),
+				!group.archived &&
 					Composer(h, {
 						key: group.id,
 						props: {
@@ -314,7 +327,8 @@ export const BotGroupPage = Html.component({
 							agentId: `bot-group-composer:${group.id}`,
 							...keptAs(h.queries.me, `bot-group:${group.id}`),
 							placeholder:
-								to === undefined ? "Write to the group…" : `Write to ${to.name}, or @ another…`,
+								busy ??
+								(to === undefined ? "Write to the group…" : `Write to ${to.name}, or @ another…`),
 							mentionables: group.members.map((member) => ({
 								id: member.bot,
 								name: member.name,
@@ -326,7 +340,8 @@ export const BotGroupPage = Html.component({
 							// a bot resting on its person is stopped from its card, not here
 							running: speaking?.standing === "working",
 							stopLabel: "Stop now",
-							disabledReason: shut,
+							busy: busy !== null,
+							given: model.given,
 							hints: false,
 							autoFocus: "fine",
 							dictation: true,

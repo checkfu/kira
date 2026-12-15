@@ -19,7 +19,7 @@ export type Sending = "none" | "sent" | "refused" | "unsure"
  * or the host does not have the run, or does not like it. Anything else (no answer in time, a fall,
  * a message of that name already being taken) leaves that unknown.
  */
-const notTaken = (failed: CheckfuError): boolean =>
+export const notTaken = (failed: CheckfuError): boolean =>
 	(failed.status >= 400 && failed.status < 500 && ![408, 409].includes(failed.status)) ||
 	hostSaid(failed)._tag === "AwaitsAction"
 

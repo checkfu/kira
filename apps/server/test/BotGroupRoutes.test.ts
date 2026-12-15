@@ -172,15 +172,23 @@ describe("a group, over HTTP", () => {
 			}),
 	)
 
-	it.effect("refuses a message while a bot is answering, naming it, and writes nothing", () =>
+	it.effect("keeps a message written while a bot is answering, to be sent or taken back", () =>
 		Effect.gen(function* () {
 			const { sent, call, make } = setUp()
 			yield* make()
 			yield* call(ADA, "POST", `/api/bots/groups/${GROUP}/messages`, say("Plan the week"))
-			const refused = yield* call(ADA, "POST", `/api/bots/groups/${GROUP}/messages`, say("Also"))
-			assert.strictEqual(refused.status, 409)
-			assert.include(refused.said, "Max is still answering")
+			const kept = yield* call(ADA, "POST", `/api/bots/groups/${GROUP}/messages`, say("Also"))
+			assert.strictEqual(kept.status, 202)
+			assert.deepStrictEqual(
+				viewOf(kept.said).waiting.map((each) => [each.seq, each.bot, each.text, each.sending]),
+				[[2, MAX, "Also", false]],
+			)
 			assert.deepStrictEqual(sent, [])
+			const waiting = `/api/bots/groups/${GROUP}/waiting/2`
+			assert.strictEqual((yield* call(BEN, "DELETE", waiting)).status, 404)
+			const back = yield* call(ADA, "DELETE", waiting)
+			assert.deepStrictEqual([back.status, JSON.parse(back.said)], [200, { text: "Also" }])
+			assert.strictEqual((yield* call(ADA, "DELETE", waiting)).status, 404)
 		}),
 	)
 
