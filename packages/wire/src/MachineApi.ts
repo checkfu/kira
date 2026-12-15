@@ -31,6 +31,7 @@ import { SetupState, SetupWanted } from "@kira/board/SetupWords"
  */
 
 export * from "@kira/board/SetupWords"
+export * from "@kira/board/MachineArranging"
 
 /** The board's words, for whoever speaks to Kira through this declaration. */
 export {

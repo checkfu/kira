@@ -29,31 +29,46 @@ export class FoldersError extends Data.TaggedError("FoldersError")<{
 /** Where the folders are kept: `folders.json`, beside the sign-in. */
 export const foldersPath = () => join(dirname(keptPath()), "folders.json")
 
-/** The folders kept. None kept, or a file that cannot be read as them, is none. */
-export const readFolders = Effect.gen(function* () {
+const notKept = () => new FoldersError({ message: `Could not read or write ${foldersPath()}` })
+
+/**
+ * The folders kept, to change them: none where there is no file yet. A file that is there and can't
+ * be read as them fails, so it is never written over with less than it held.
+ */
+export const keptFolders = Effect.gen(function* () {
 	const files = yield* FileSystem.FileSystem
-	const stored = yield* Effect.option(files.readFileString(foldersPath()))
-	return Option.getOrElse(
-		Option.flatMap(stored, Schema.decodeOption(Schema.fromJsonString(Folders))),
-		(): Folders => ({}),
-	)
-})
+	if (!(yield* files.exists(foldersPath()))) {
+		return {} satisfies Folders
+	}
+	const stored = yield* files.readFileString(foldersPath())
+	return yield* Schema.decodeEffect(Schema.fromJsonString(Folders))(stored)
+}).pipe(Effect.mapError(notKept))
+
+/** The folders kept. None kept, or a file that cannot be read as them, is none. */
+export const readFolders = Effect.orElseSucceed(keptFolders, (): Folders => ({}))
+
+/** Writes them whole beside the file first, so one cut off on the way leaves the file as it was. */
+const writeFolders = (folders: Folders) =>
+	Effect.gen(function* () {
+		const files = yield* FileSystem.FileSystem
+		const to = foldersPath()
+		yield* files.makeDirectory(dirname(to), { recursive: true })
+		yield* files.writeFileString(`${to}.new`, `${JSON.stringify(folders, null, "\t")}\n`)
+		yield* files.rename(`${to}.new`, to)
+	}).pipe(Effect.mapError(notKept))
 
 /** Keeps a folder for a project, in place of any kept for it before. */
 export const keepFolder = (
 	project: { readonly id: string; readonly title: string },
 	path: string,
 ) =>
-	Effect.gen(function* () {
-		const files = yield* FileSystem.FileSystem
-		const folders = yield* readFolders
-		const to = foldersPath()
-		yield* files.makeDirectory(dirname(to), { recursive: true })
-		yield* files.writeFileString(
-			to,
-			`${JSON.stringify({ ...folders, [project.id]: { title: project.title, path } }, null, "\t")}\n`,
-		)
-	}).pipe(Effect.mapError(() => new FoldersError({ message: `Could not write ${foldersPath()}` })))
+	Effect.flatMap(keptFolders, (folders) =>
+		writeFolders({ ...folders, [project.id]: { title: project.title, path } }),
+	)
+
+/** Keeps none for a project: its sessions start where every other session does. */
+export const dropFolder = (project: string) =>
+	Effect.flatMap(keptFolders, ({ [project]: _, ...others }) => writeFolders(others))
 
 /** The folder kept for a project, if one is. Read each time, so a folder kept while this runs is used. */
 export const folderOf = (project: string) =>

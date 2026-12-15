@@ -20,7 +20,7 @@ import { SHOWN_MOST, stateIn } from "@kira/board/CodeSessions"
 import * as Option from "effect/Option"
 import { SECRET_HIDDEN } from "@kira/board/MachineWords"
 import type { PatchAsked, SayAsked, StopAsked } from "../src/Machine.ts"
-import type { LandAnswer } from "../src/Relay.ts"
+import type { Arranging, LandAnswer } from "../src/Relay.ts"
 import { SourceError } from "../src/ImportJob.ts"
 import { makeMachineRoutes, PATCH_OFFLINE, PATCH_UNANSWERED } from "../src/MachineRoutes.ts"
 
@@ -1753,6 +1753,7 @@ describe("landing a session's work from its machine", () => {
 				say: () => Effect.succeed({ _tag: "Offline" }),
 				online: () => Effect.succeed(true),
 				outdated: () => Effect.succeed(false),
+				arrange: () => Effect.succeed({ _tag: "Offline" }),
 				poke: () => Effect.void,
 				push: (machine, session, fixes) =>
 					Effect.sync(() => {
@@ -1898,6 +1899,78 @@ describe("landing a session's work from its machine", () => {
 				outcome: { _tag: "Refused", why: "merge_failed", said: "Head branch was modified." },
 			}
 			assert.strictEqual(yield* press(HEAD), 409)
+		}),
+	)
+})
+
+describe("setting a machine up", () => {
+	const setUpArranging = () => {
+		const { board } = setUp()
+		board.machines.connect({ id: MINI, name: "Studio" }, person(ADA, 2))
+		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 3), "p1")
+		const asked: Array<Arranging> = []
+		const gate = makeMachineRoutes<string, never, never>(board, bucketOf().bucket, undefined, {
+			stop: () => Effect.succeed({ _tag: "Offline" }),
+			say: () => Effect.succeed({ _tag: "Offline" }),
+			online: () => Effect.succeed(true),
+			outdated: () => Effect.succeed(false),
+			push: () => Effect.succeed({ _tag: "Offline" }),
+			merge: () => Effect.succeed({ _tag: "Offline" }),
+			arrange: (_, asking) =>
+				Effect.sync(() => {
+					asked.push(asking)
+					return { _tag: "Answered", arranged: { _tag: "Refused", why: "missing" } } as const
+				}),
+			poke: () => Effect.void,
+		})
+		const ask = (as: string, change?: Said) => {
+			const path = `/api/code/machines/${MINI}/setup`
+			const method = change === undefined ? "GET" : "POST"
+			return Option.getOrThrow(gate.act(path, method)).pipe(
+				Effect.provideService(
+					HttpServerRequest.HttpServerRequest,
+					HttpServerRequest.fromWeb(
+						new Request(`http://kira${path}`, {
+							method,
+							headers: { [ACTOR_HEADER]: as },
+							...(change === undefined ? {} : { body: JSON.stringify({ change }) }),
+						}),
+					),
+				),
+				Effect.provide(SecureRandom.layerWebCrypto),
+				Effect.map(({ status }) => status),
+			)
+		}
+		return { board, ask, asked }
+	}
+
+	it.effect("is its owner's alone, to read and to change, until it is revoked", () =>
+		Effect.gen(function* () {
+			const { board, ask, asked } = setUpArranging()
+			const change = { _tag: "Folder", project: "p1", path: "/work/web" }
+			assert.strictEqual(yield* ask(BEN), 403)
+			assert.strictEqual(yield* ask(BEN, change), 403)
+			assert.deepStrictEqual(asked, [])
+			assert.strictEqual(yield* ask(ADA), 200)
+			assert.strictEqual(yield* ask(ADA, change), 200)
+			assert.deepStrictEqual(asked, [
+				{ change: null, title: null },
+				{ change: { _tag: "Folder", project: "p1", path: "/work/web" }, title: "Launch" },
+			])
+			board.machines.revoke(MINI, person(ADA, 9))
+			assert.strictEqual(yield* ask(ADA), 404)
+		}),
+	)
+
+	it.effect("asks the machine for no project that isn't here, no loose path and no option", () =>
+		Effect.gen(function* () {
+			const { ask, asked } = setUpArranging()
+			assert.strictEqual(yield* ask(ADA, { _tag: "Folder", project: "p9", path: "/work" }), 404)
+			assert.strictEqual(yield* ask(ADA, { _tag: "Folder", project: "p1", path: "../x" }), 400)
+			assert.strictEqual(yield* ask(ADA, { _tag: "Model", tool: "codex", model: "--yolo" }), 400)
+			assert.deepStrictEqual(asked, [])
+			// a folder kept for a project that went can still be taken away
+			assert.strictEqual(yield* ask(ADA, { _tag: "Folder", project: "p9", path: null }), 200)
 		}),
 	)
 })
