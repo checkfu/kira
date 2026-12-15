@@ -1,4 +1,4 @@
-import { Command, Head, Router, UiSchema } from "effect/ui"
+import { Command, Head, Mount, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Option, Schema } from "effect"
@@ -25,13 +25,14 @@ import { FrameIcon, Page } from "./ui/uicontext/components/AppFrame.ts"
 import { NewEntry } from "./NewEntry.ts"
 import { entriesOf, factsOf } from "./doc/Entries.ts"
 import type { Entry } from "./doc/Entries.ts"
+import { ReadVisited, Visited, VISITS_SHOWN } from "./doc/Visits.ts"
 import { Button } from "./ui/uicontext/components/Button.ts"
 import type { Item, Property } from "./ui/uicontext/components/domain/Record.ts"
 import { InlineNotice } from "./ui/uicontext/components/InlineNotice.ts"
 import { localeSource } from "./ui/uicontext/components/Locale.ts"
 import { RecordList } from "./ui/uicontext/components/RecordList.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
-import { color, font } from "./ui/uicontext/components/tokens.stylex.ts"
+import { color, density, font } from "./ui/uicontext/components/tokens.stylex.ts"
 
 const styles = stylex.create({
 	// the page header's create action, as the issue list's "New issue" (IssuesPage.ts)
@@ -41,6 +42,34 @@ const styles = stylex.create({
 		fontWeight: 500,
 		gap: 6,
 	},
+	// the docs opened last, over the list of them all: a row of links, on a phone two to a line
+	visits: { display: "flex", flexDirection: "column", gap: 6, paddingInline: 16, paddingBlock: 12 },
+	visitsName: { margin: 0, fontSize: font.sm, fontWeight: 500, color: color.muted },
+	visited: {
+		display: "grid",
+		gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))",
+		gap: 8,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+	},
+	visit: {
+		display: "flex",
+		alignItems: "center",
+		gap: 8,
+		minHeight: density.field,
+		paddingInline: 10,
+		borderWidth: 1,
+		borderStyle: "solid",
+		borderColor: color.line,
+		borderRadius: 6,
+		color: color.fg,
+		fontSize: font.base,
+		textDecoration: "none",
+		backgroundColor: { default: "transparent", ":hover": color.hover },
+		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
+	},
+	visitTitle: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	list: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column" },
 })
 
@@ -51,6 +80,7 @@ const DocsPageMessage = UiSchema.TaggedEnum({
 	ClickedNewTable: {},
 	CreatedTable: { id: Schema.NullOr(Schema.String), reason: Schema.NullOr(Schema.String) },
 	Went: {},
+	ReadVisits: { visited: Visited },
 })
 
 /** What differs between docs and design files: the words, the picture, and where a new one opens. */
@@ -130,7 +160,7 @@ export const DocsPage = Html.component({
 	reads: { locale: localeSource, now: nowSource },
 	props: Schema.Struct({ kind: Listed }),
 	// a doc on its way: a second press makes nothing
-	model: Schema.Struct({ error: Schema.NullOr(Schema.String), making: Making }),
+	model: Schema.Struct({ error: Schema.NullOr(Schema.String), making: Making, visited: Visited }),
 	message: DocsPageMessage,
 	queries: {
 		docs: { query: Docs, args: ({ props }) => ({ filter: { kind: props.kind } }) },
@@ -141,7 +171,7 @@ export const DocsPage = Html.component({
 		},
 	},
 }).make({
-	init: () => ({ error: null, making: "ready" as const }),
+	init: () => ({ error: null, making: "ready" as const, visited: [] }),
 	update: ($, message) =>
 		DocsPageMessage.match(message, {
 			ClickedNew: () =>
@@ -185,6 +215,7 @@ export const DocsPage = Html.component({
 							),
 						),
 			Went: () => $.model,
+			ReadVisits: ({ visited }) => $.evolve({ visited }),
 		}),
 	head: ({ props }) => [Head.title(KINDS[props.kind].heading)],
 	// SEEN in the bug bash: with some made, the page said "Pick a design" beside the sidebar, unlike
@@ -207,6 +238,13 @@ export const DocsPage = Html.component({
 		)
 			.filter((entry) => !factsOf(entry).archived)
 			.toSorted((a, b) => factsOf(b).updatedAt - factsOf(a).updatedAt)
+		const hrefOf = (entry: Entry) =>
+			entry._tag === "Doc" ? AppRoute.print(kind.route(entry.doc.id)) : tableHref(entry.table.id)
+		const visits = both
+			? model.visited
+					.flatMap((id) => shown.find((entry) => factsOf(entry).id === id) ?? [])
+					.slice(0, VISITS_SHOWN)
+			: []
 		return Page(
 			h,
 			{
@@ -231,6 +269,36 @@ export const DocsPage = Html.component({
 			shown.length > 0 &&
 				(failedRead(h, kind.failed, h.queries.docs) ??
 					(both ? failedRead(h, "the tables", h.queries.tables) : null)),
+			both &&
+				h.span
+					.key("visits-read")
+					.attrs({ hidden: "" })
+					.onMount(
+						ReadVisited().pipe(Mount.map((visited) => DocsPageMessage.ReadVisits({ visited }))),
+					),
+			visits.length > 0 &&
+				h.section
+					.key("visits")
+					.attrs({ "aria-label": "Recently visited", ...sx(styles.visits) })
+					.children(
+						h.h2.attrs(sx(styles.visitsName)).children("Recently visited"),
+						h.ul
+							.attrs(sx(styles.visited))
+							.children(
+								visits.map((entry) =>
+									h.li
+										.key(factsOf(entry).id)
+										.children(
+											h.a
+												.attrs({ href: hrefOf(entry), ...sx(styles.visit) })
+												.children(
+													FrameIcon(h, entry._tag === "Doc" ? "doc" : "table", 14),
+													h.span.attrs(sx(styles.visitTitle)).children(factsOf(entry).title),
+												),
+										),
+								),
+							),
+					),
 			h.div.attrs(sx(styles.list)).children(
 				RecordList(h, {
 					props: {
@@ -238,15 +306,7 @@ export const DocsPage = Html.component({
 						rowHeight: LIST_ROW,
 						label: kind.heading,
 						heads: "Name",
-						records: shown.map((entry) =>
-							itemOf(
-								entry,
-								entry._tag === "Doc"
-									? AppRoute.print(kind.route(entry.doc.id))
-									: tableHref(entry.table.id),
-								now,
-							),
-						),
+						records: shown.map((entry) => itemOf(entry, hrefOf(entry), now)),
 						loading:
 							AsyncResult.isInitial(h.queries.docs) ||
 							(both && AsyncResult.isInitial(h.queries.tables)),

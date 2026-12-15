@@ -47,6 +47,7 @@ import { isMember } from "./Members.ts"
 import { NotLoaded } from "./NotLoaded.ts"
 import { Presence } from "./PulseLine.ts"
 import { NameFirst, record, recordActions } from "./RecordPage.ts"
+import { visitNoted } from "./doc/Visits.ts"
 import { recordMore } from "./RecordMore.ts"
 import { rowIn } from "./AutomateLink.ts"
 import { AppRoute, docsHref, rowHref, tableHref } from "./routes.ts"
@@ -1544,6 +1545,7 @@ export const TablePage = Html.component({
 						what: "table",
 						restore: { pressed: TablePageMessage.ClickedRestore() },
 					}),
+				visitNoted(h, table.id),
 				// its name, written in place: a table just made waits for one
 				h.textarea
 					.ref(TitleField)
