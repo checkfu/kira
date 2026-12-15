@@ -19,7 +19,17 @@ const NAMES_MOST = 500
 const Result = Schema.Struct({
 	result: Schema.optional(
 		Schema.Struct({
-			tools: Schema.optional(Schema.Array(Schema.Struct({ name: Schema.String }))),
+			tools: Schema.optional(
+				Schema.Array(
+					Schema.Struct({
+						name: Schema.String,
+						description: Schema.optional(Schema.String),
+						annotations: Schema.optional(
+							Schema.Struct({ readOnlyHint: Schema.optional(Schema.Boolean) }),
+						),
+					}),
+				),
+			),
 			nextCursor: Schema.optional(Schema.String),
 		}),
 	),
@@ -40,10 +50,27 @@ const jsonOf = (text: string): string | undefined => {
 	return data
 }
 
+/** A tool as a server lists it: its name, its own words for it (outside text), and whether it says it only reads. */
+export interface Listed {
+	readonly name: string
+	readonly description: string
+	readonly readOnly: boolean
+}
+
+/** A name Kira can hold: letters, digits and . _ - only, up to 64 (a connection's tool). */
+const NAME = /^[A-Za-z0-9_.-]{1,64}$/u
+
 export const askTools = (
 	web: HttpClient.HttpClient,
 	server: string,
-): Effect.Effect<ReadonlyArray<string> | undefined> => {
+): Effect.Effect<ReadonlyArray<string> | undefined> =>
+	Effect.map(listTools(web, server), (listed) => listed?.map((tool) => tool.name))
+
+/** What a server lists, with its words for each: the same asking as `askTools`, which reads the names. */
+export const listTools = (
+	web: HttpClient.HttpClient,
+	server: string,
+): Effect.Effect<ReadonlyArray<Listed> | undefined> => {
 	if (publicHttps(server) === undefined) {
 		return Effect.undefined
 	}
@@ -90,7 +117,7 @@ export const askTools = (
 		}
 		const session = hello.session
 		yield* post({ jsonrpc: "2.0", method: "notifications/initialized" }, session)
-		const names: Array<string> = []
+		const names: Array<Listed> = []
 		let cursor: string | undefined
 		for (let page = 0; page < PAGES_MOST; page += 1) {
 			const listed = yield* post(
@@ -107,7 +134,15 @@ export const askTools = (
 			if (Option.isNone(read) || read.value.result?.tools === undefined) {
 				return undefined
 			}
-			names.push(...read.value.result.tools.map((tool) => tool.name))
+			names.push(
+				...read.value.result.tools
+					.filter((tool) => NAME.test(tool.name))
+					.map((tool) => ({
+						name: tool.name,
+						description: (tool.description ?? "").slice(0, 2000),
+						readOnly: tool.annotations?.readOnlyHint === true,
+					})),
+			)
 			cursor = read.value.result.nextCursor
 			if (cursor === undefined || names.length >= NAMES_MOST) {
 				break

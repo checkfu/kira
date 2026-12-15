@@ -95,6 +95,33 @@ describe("connections", () => {
 		)
 	})
 
+	it("holds what the server itself lists for a person to confirm, once, and switches nothing on", () => {
+		const board = setUp()
+		board.connections.start({ id: "c1", owner: AGENT, server: SERVER }, person(ADA, 10), "k-start")
+		board.connections.listed("c1", [READ, SEND], 11)
+		const held = board.connections.get("c1")
+		assert.deepStrictEqual(held?.found, [READ, SEND])
+		assert.strictEqual(held?.state, "checking")
+		assert.deepStrictEqual(held?.tools, [])
+		// asked again: what is held is not replaced, and an empty list holds nothing
+		board.connections.listed("c1", [READ], 12)
+		assert.deepStrictEqual(board.connections.get("c1")?.found, [READ, SEND])
+		board.connections.start(
+			{ id: "c2", owner: AGENT, server: "https://b.example.com/mcp" },
+			person(ADA, 13),
+			"k2",
+		)
+		board.connections.listed("c2", [], 14)
+		assert.isNull(board.connections.get("c2")?.foundDigest)
+		// confirmed, it lists only those the person kept
+		const was = board.connections.get("c1")?.foundDigest ?? ""
+		board.connections.confirm("c1", was, ["search"], person(ADA, 15), "k-confirm")
+		assert.deepStrictEqual(
+			board.connections.get("c1")?.tools.map((tool) => tool.name),
+			["search"],
+		)
+	})
+
 	it("drops an older check's word, and a check that runs too long breaks it", () => {
 		const board = setUp()
 		board.connections.start({ id: "c1", owner: AGENT, server: SERVER }, person(ADA, 10), "k-start")

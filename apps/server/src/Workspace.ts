@@ -61,7 +61,7 @@ import { AUTOMATION_HOOK_PATH, makeAutomationHook } from "./AutomationHook.ts"
 import { makeAutomationKnows, makeAutomationMail } from "./AutomationMail.ts"
 import type { Mail } from "./AutomationMail.ts"
 import { refusal } from "@kira/board/Refused"
-import { askTools } from "./McpTools.ts"
+import { askTools, listTools } from "./McpTools.ts"
 import { checkTool } from "./ToolCredentials.ts"
 import { wholeRun } from "./AutomationBranches.ts"
 import { makeAutomationRunner, traceOf } from "./AutomationRunner.ts"
@@ -450,7 +450,7 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				const tendBots = yield* makeBotTending(
 					checkfu,
 					behind("workspace: tending a bot behind an answer died"),
-					(server) => askTools(web, server),
+					(server) => listTools(web, server),
 				).pipe(
 					Effect.provide([
 						Layer.succeed(Services.Board, board),
