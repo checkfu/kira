@@ -264,9 +264,25 @@ describe("a link column", () => {
 			yield* page.type(HtmlLocator.label("Filter about"), "Bud")
 			yield* Effect.sleep("300 millis")
 			yield* TestHost.settle
-			yield* page.click(HtmlLocator.role("menuitem", { name: /Budget/u }))
+			yield* page.expect(HtmlLocator.role("menuitem", { name: /Budget/u })).toExist()
+			// found after the typing, so no key has highlighted it: Enter picks it still
+			yield* page.keydown(HtmlLocator.label("Filter about"), "Enter")
 			yield* TestHost.settle
 			assert.deepStrictEqual(board.tables.row("r1")?.cells["f_about"], { type: "doc", id: "doc_b" })
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("keeps what it links when its menu is opened and Enter pressed", async () => {
+		const { board, layer } = linked()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(TheTable, {})
+			yield* page.click(HtmlLocator.role("gridcell", { name: /Plan/u }))
+			yield* page.press("Enter")
+			yield* Effect.sleep("300 millis")
+			yield* TestHost.settle
+			yield* page.keydown(HtmlLocator.label("Filter about"), "Enter")
+			yield* TestHost.settle
+			assert.deepStrictEqual(board.tables.row("r1")?.cells["f_about"], { type: "doc", id: "doc_a" })
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
