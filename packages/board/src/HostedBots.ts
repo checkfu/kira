@@ -195,6 +195,8 @@ const Applied = Schema.Struct({
 	model: Schema.String,
 	/** its instructions, as its agent held them, or as its conversation was last told them; absent before this was kept */
 	instructions: Schema.optional(Schema.String),
+	/** the full names of its connected apps' tools, sorted and joined by commas, as its agent held them or its conversation was last told them; absent until known */
+	tools: Schema.optional(Schema.String),
 })
 const AppliedText = Schema.fromJsonString(Applied)
 /** The text a bot's applied state is kept as: the same state is the same text, whatever order skills came in. */
@@ -1121,7 +1123,15 @@ export const makeHostedBots = (
 		 */
 		heard: (id: string, asOf: number, applied: string | null = null) => {
 			if (applied !== null) {
-				sql.run("UPDATE hosted_bots SET applied = ? WHERE bot = ?", applied, id)
+				// the tools it holds are told apart from these (toolsHeld): what is kept of them stays
+				sql.run(
+					`UPDATE hosted_bots SET applied = CASE
+						WHEN json_extract(applied, '$.tools') IS NULL THEN ?1
+						ELSE json_set(?1, '$.tools', json_extract(applied, '$.tools')) END
+					WHERE bot = ?2`,
+					applied,
+					id,
+				)
 			}
 			sql.run("UPDATE hosted_bots SET behind = 0 WHERE bot = ? AND updated_at <= ?", id, asOf)
 			beat()
@@ -1540,6 +1550,55 @@ export const makeHostedBots = (
 			}
 			const held = made.value.instructions
 			return held === undefined || held === found.instructions ? null : found.instructions
+		},
+		/** What its agent holds of its connected apps' tools now, by their full names: kept with what it holds of the rest. */
+		toolsHeld: (bot: string, names: ReadonlyArray<string>): void => {
+			sql.run(
+				"UPDATE hosted_bots SET applied = json_set(applied, '$.tools', ?) WHERE bot = ? AND applied IS NOT NULL",
+				names.toSorted().join(","),
+				bot,
+			)
+		},
+		/**
+		 * The tools of its bot's connected apps, when they are not those this conversation began with or
+		 * last heard (a conversation that began with none has none): all of them as they stand, none when
+		 * the apps are gone. Null when they are as it has them, and when they are not known.
+		 */
+		toolsToTell: (chat: string): ReadonlyArray<string> | null => {
+			const [found] = rows(
+				sql,
+				Schema.Struct({
+					madeWith: Schema.NullOr(Schema.String),
+					applied: Schema.NullOr(Schema.String),
+				}),
+				`SELECT c.made_with AS madeWith, h.applied FROM code_sessions c
+				JOIN hosted_bots h ON h.bot = c.bot WHERE c.id = ?`,
+				chat,
+			)
+			const made =
+				found?.madeWith === undefined || found.madeWith === null
+					? undefined
+					: readApplied(found.madeWith)
+			const now =
+				found?.applied === undefined || found.applied === null
+					? undefined
+					: readApplied(found.applied)
+			if (made === undefined || now === undefined || made._tag === "None" || now._tag === "None") {
+				return null
+			}
+			const wanted = now.value.tools
+			if (wanted === undefined || wanted === (made.value.tools ?? "")) {
+				return null
+			}
+			return wanted === "" ? [] : wanted.split(",")
+		},
+		/** The conversation was told these tools: it holds them now. */
+		toolsTold: (chat: string, names: ReadonlyArray<string>): void => {
+			sql.run(
+				"UPDATE code_sessions SET made_with = json_set(made_with, '$.tools', ?) WHERE id = ? AND made_with IS NOT NULL",
+				names.toSorted().join(","),
+				chat,
+			)
 		},
 		/** The conversation was told these instructions: it holds them now. */
 		instructionsTold: (chat: string, instructions: string): void => {
