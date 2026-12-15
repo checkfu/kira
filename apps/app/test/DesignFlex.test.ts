@@ -249,6 +249,15 @@ describe("the square of nine", () => {
 		}
 	})
 
+	// SEEN building a page: a header's words and links spread to its two ends were pushed together
+	// again by lining them up in its middle
+	it("leaves layers spread out along the frame so, and lines them up across it alone", () => {
+		const spread = { "flex-direction": "row", "justify-content": "space-between" }
+		assert.deepStrictEqual(cellStyles(spread, 0, 1), [["align-items", "center"]])
+		const down = { "flex-direction": "column", "justify-content": "space-between" }
+		assert.deepStrictEqual(cellStyles(down, 2, 1), [["align-items", "flex-end"]])
+	})
+
 	it("is no one square where they are spread out or stretched", () => {
 		assert.deepStrictEqual(
 			cellOf({ "justify-content": "space-between", "align-items": "center" }),
