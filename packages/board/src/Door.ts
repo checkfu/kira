@@ -242,6 +242,39 @@ export const makeDoor = (board: Board, hosted = false) => {
 				`This waits for a person's approval: undoing ${standing} changes at once (approval ${approval.id}).`,
 			)
 		}
+		if (command === "Handoff") {
+			// work for another of its person's bots: it waits for their yes unless both bots are trusted
+			// and nothing it read today came from outside; refused at once when it may not be made at all
+			const given = decode(Acts.Handoff.input, input)
+			const { to } = board.handoffs.plan(actor.by, actor.for, given.bot, actor.at)
+			if (
+				board.bots.get(actor.by)?.trusted === true &&
+				board.bots.get(to.id)?.trusted === true &&
+				actor.untrusted !== true &&
+				actor.outside !== true
+			) {
+				return
+			}
+			const name = board.botName(actor.by) ?? "This bot"
+			const whose = board.people.list().find((each) => each.email === actor.for)?.name || actor.for
+			const approval = board.approvals.ask(
+				{
+					id: call.newId("approval"),
+					bot: actor.by,
+					for: actor.for,
+					day,
+					why: `${name} asks to hand this work to ${to.name}, another of ${whose}'s bots. Only ${whose} can answer.`,
+					// what is held is what is handed on, whole
+					held: { command, input: JSON.stringify({ ...given, bot: to.id }), key },
+					shown: [`To: ${to.name}`, "", given.what].join("\n"),
+				},
+				actor.at,
+			)
+			throw refusal(
+				"NeedsApproval",
+				`This waits for ${whose}'s yes in Kira: it hands work to ${to.name} ${whereYes(call, approval.id, "they")}`,
+			)
+		}
 		if (command === "CodeStart") {
 			// It runs for its person, on the workspace's model keys or as their own tool on their
 			// machine, so it waits for that person unless they said this agent need not ask; and

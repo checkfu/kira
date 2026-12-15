@@ -870,6 +870,7 @@ export type DoorRefused = typeof DoorRefused.Type
  */
 export const PERSONS_ONLY: ReadonlySet<Command> = new Set<Command>([
 	"SecretAsk",
+	"Handoff",
 	"Remember",
 	"Forget",
 	"Recall",
@@ -1649,6 +1650,15 @@ export const Acts = {
 			path: Schema.String.annotate({ description: "The note's path, from whoami" }),
 		}),
 	},
+	Handoff: {
+		does: "Only for a bot that lives in Kira: hand work to another of the bots of the person you act for, which does it in a chat of its own. When it stops you are told in your chat what came of it, and tell them. `bot` is its name or id (whoami's bots lists them). Words from outside, or a bot of theirs they don't trust, make it wait for their yes. At most three bots deep, and ten hand-offs a day.",
+		input: Schema.Struct({
+			bot: Schema.String.annotate({ description: "The other bot's name, or its id from whoami" }),
+			what: Schema.String.annotate({
+				description: "The work, written to it: what to do and what to tell back",
+			}),
+		}),
+	},
 	TaskAdd: {
 		does: "Only for a bot that lives in Kira: do something on your own for the person you act for, on a schedule. Each time it comes round the prompt reaches you in your conversation with them, as a card that says which task and when (their words are not in it), and they hear what you answered in their inbox; a task set before runs in chats of its own. Use it when they ask you to remind them, check something regularly or report on a schedule. At most every 5 minutes (*/5 * * * *); times are a cron line (minute hour day month weekday) in an IANA time zone: theirs, which whoami gives (timezone); ask them if it has none. For one time only, give `once`, a date and time as ISO 8601 with its offset: it runs then and is done. A time that came while Kira was away is skipped, unless `catchUp` is true: then it runs once when Kira is back. A task whose last three runs did not finish is paused, and your person is told. whoami lists your tasks.",
 		input: Schema.Struct({
@@ -1910,6 +1920,7 @@ export const COMMANDS = [
 	"WatchRemove",
 	"InstructionsSet",
 	"SecretAsk",
+	"Handoff",
 	"Remember",
 	"Forget",
 	"Recall",

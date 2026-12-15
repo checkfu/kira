@@ -15,6 +15,7 @@ import { Connection, NewConnection } from "./Connections.ts"
 import { OutwardPolicy } from "./Outward.ts"
 import { Made, MadeAsked } from "./ChatMade.ts"
 import { BotTask, BotTaskChanges, NewBotTask, TaskId, TaskRun } from "./BotTasks.ts"
+import { HandoffCard } from "./BotHandoffs.ts"
 import { BotWatch, NewBotWatch, WatchId } from "./BotWatches.ts"
 import { RunsIn } from "./ConversationRuns.ts"
 import { Note, NoteChange, NoteLine, NotePath } from "./BotNotes.ts"
@@ -283,6 +284,13 @@ export type BotTemplateWhole = typeof BotTemplateWhole.Type
 /** The bots teammates offer as templates: each with what a copy of it starts with. */
 export class BotTemplates extends Rpc.make("BotTemplates", {
 	success: Schema.Array(BotTemplateWhole),
+	error: Refused,
+}) {}
+
+/** The hand-offs a chat's bot made in it: the other bot with its mark, what it was handed, how its chat stands. */
+export class BotChatHandoffs extends Rpc.make("BotChatHandoffs", {
+	payload: { id: Schema.String },
+	success: Schema.Array(HandoffCard),
 	error: Refused,
 }) {}
 
@@ -2527,6 +2535,7 @@ export const PeopleCalls = RpcGroup.make(
 	BotChatsMine,
 	BotChatGet,
 	BotChatMade,
+	BotChatHandoffs,
 	BotChatStart,
 	BotChatEdit,
 	BotChatSeen,

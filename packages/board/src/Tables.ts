@@ -2424,4 +2424,19 @@ CREATE INDEX code_sessions_reviews ON code_sessions (reviews) WHERE reviews IS N
 	`
 CREATE INDEX changes_undoes ON changes (undoes) WHERE undoes IS NOT NULL;
 `,
+	// one of a person's bots hands work to another of theirs (BotHandoffs.ts): the chat made for the
+	// other bot, which bot handed it, the chat the first was working in, how deep it is (a bot handed
+	// work hands on at most twice more) and when. The first bot is told when that chat stops
+	`
+CREATE TABLE bot_handoffs (
+	id TEXT PRIMARY KEY,
+	from_bot TEXT NOT NULL,
+	to_bot TEXT NOT NULL,
+	person TEXT NOT NULL,
+	from_chat TEXT,
+	depth INTEGER NOT NULL,
+	at INTEGER NOT NULL
+) STRICT;
+CREATE INDEX bot_handoffs_day ON bot_handoffs (from_bot, at);
+`,
 ]

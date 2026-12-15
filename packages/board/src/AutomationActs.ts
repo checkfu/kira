@@ -25,6 +25,8 @@ export const ACTS_EXCLUDED: ReadonlySet<string> = new Set([
 	"InstructionsSet",
 	// a secret is asked of a person in their chat, not by a run
 	"SecretAsk",
+	// a bot hands work on from its own chat, not from a run
+	"Handoff",
 	// a bot's notes are its own, kept in its conversations
 	"Remember",
 	"Forget",

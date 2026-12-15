@@ -1,0 +1,238 @@
+import { Schema } from "effect"
+import { shortOf } from "./BotTasks.ts"
+import { BOT_MESSAGE_MOST, titleOf } from "./HostedBots.ts"
+import type { HostedBot, HostedBots } from "./HostedBots.ts"
+import { emailOf } from "./People.ts"
+import { refusal } from "./Refused.ts"
+import { rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+
+// One of a person's bots hands work to another of theirs: a chat starts for the other, with the
+// words it was handed, and when that chat's turn stops the first bot is told what came of it, in the
+// chat it was working in, as it is when a coding session it started stops. It is the same person's
+// bots only, at most three hand-offs deep (a bot that was handed work hands on at most twice more),
+// and ten a day for each bot. A hand-off waits for the person's yes unless both bots are trusted.
+
+/** How deep hand-offs go: the first bot hands to a second, which hands to a third, which to a fourth. */
+export const HANDOFF_DEPTH = 3
+/** How many hand-offs one bot makes in a day. */
+export const HANDOFFS_A_DAY = 10
+/** The longest words that are handed on. */
+export const HANDOFF_WORDS_MOST = BOT_MESSAGE_MOST
+
+/** The chat a hand-off makes for the other bot: the same key is the same chat. */
+export const handoffChatId = (key: string) => `chat_${shortOf(key)}h`
+
+/** What the other bot is told: Kira says it, not its person, and says whose bot handed it. */
+export const handoffPrompt = (from: string, what: string) =>
+	[
+		`Kira here, not your person: ${from}, another of your person's bots, hands you this work. Do it, and say in a few lines what came of it: your last words go back to ${from}, which tells your person.`,
+		"",
+		what,
+	].join("\n")
+
+/** One hand-off, as the first bot's page can show it: to whom, and the chat it went to. */
+export const Handoff = Schema.Struct({
+	chat: Schema.String,
+	from: Schema.String,
+	to: Schema.String,
+	depth: Schema.Int,
+	at: Schema.Int,
+})
+export type Handoff = typeof Handoff.Type
+
+const Row = Handoff
+
+/** A hand-off as the first bot's chat shows it: the other bot, with its mark, and how its chat stands. */
+export const HandoffCard = Schema.Struct({
+	/** the chat made for the other bot: where its run is read */
+	chat: Schema.String,
+	bot: Schema.String,
+	name: Schema.String,
+	emoji: Schema.String,
+	/** what it was handed, in a line */
+	title: Schema.String,
+	/** how its chat stands: "working", "idle", "waiting"; empty before it has run */
+	standing: Schema.String,
+	at: Schema.Int,
+})
+export type HandoffCard = typeof HandoffCard.Type
+
+export const makeBotHandoffs = (
+	sql: Sql,
+	hosted: Pick<HostedBots, "get" | "of">,
+	/** tells the first bot, when the chat stops (Board.ts: the same follow a coding session has) */
+	follow: (chat: string, bot: string, person: string, at: number) => void,
+	beat: () => void = () => undefined,
+) => {
+	/** The chat a bot is working in now: its latest with its person, with a run on the host. */
+	const workingIn = (bot: string, person: string): string | undefined =>
+		rows(
+			sql,
+			Schema.Struct({ id: Schema.String }),
+			`SELECT id FROM code_sessions WHERE bot = ? AND owner = ? AND checkfu IS NOT NULL
+			ORDER BY updated_at DESC, created_at DESC LIMIT 1`,
+			bot,
+			emailOf(person),
+		)[0]?.id
+	const one = (chat: string) =>
+		rows(
+			sql,
+			Row,
+			"SELECT id AS chat, from_bot AS 'from', to_bot AS 'to', depth, at FROM bot_handoffs WHERE id = ?",
+			chat,
+		)[0]
+
+	/**
+	 * Who a hand-off is to, and whether it may be made: another of the same person's bots, made, not
+	 * paused, not the first itself; at most three deep, and ten a day for the first. Refused in
+	 * words that say why. Answers the other bot, and how deep this makes it.
+	 */
+	const plan = (
+		from: string,
+		person: string,
+		named: string,
+		at: number,
+	): { readonly to: HostedBot; readonly depth: number } => {
+		const me = hosted.get(from)
+		const owner = emailOf(person)
+		if (me === undefined || me.owner !== owner) {
+			throw refusal(
+				"NotYours",
+				"Only a bot that lives in Kira hands work on, and only to another of its own person's bots.",
+			)
+		}
+		const wanted = named.trim().toLowerCase()
+		const candidates = hosted
+			.of(owner)
+			.filter(
+				(each) =>
+					each.id !== from && (each.id === named.trim() || each.name.toLowerCase() === wanted),
+			)
+		if (candidates.length > 1) {
+			throw refusal(
+				"Ambiguous",
+				`More than one of your person's bots is called "${named.trim()}": give its id.`,
+			)
+		}
+		const to = candidates[0]
+		if (to === undefined) {
+			throw refusal(
+				"NotFound",
+				"That isn't another of your person's bots. whoami's bots lists the ones you may hand work to.",
+			)
+		}
+		if (to.state !== "ready" || to.paused) {
+			throw refusal(
+				"Unavailable",
+				`${to.name} can't take work now: ${to.paused ? "it is paused" : "it isn't ready yet"}.`,
+			)
+		}
+		const working = workingIn(from, owner)
+		const depth = (working === undefined ? 0 : (one(working)?.depth ?? 0)) + 1
+		if (depth > HANDOFF_DEPTH) {
+			throw refusal(
+				"TooMany",
+				`Work is handed on ${HANDOFF_DEPTH} bots deep at most, and yours came by that many: do it yourself, or say so.`,
+			)
+		}
+		const start = at - (at % 86_400_000)
+		const today =
+			rows(
+				sql,
+				Schema.Struct({ n: Schema.Int }),
+				"SELECT COUNT(*) AS n FROM bot_handoffs WHERE from_bot = ? AND at >= ?",
+				from,
+				start,
+			)[0]?.n ?? 0
+		if (today >= HANDOFFS_A_DAY) {
+			throw refusal(
+				"TooMany",
+				`A bot hands work on ${HANDOFFS_A_DAY} times a day at most: that was today's last.`,
+			)
+		}
+		return { to, depth }
+	}
+
+	return {
+		plan,
+
+		/**
+		 * Hands work on: a chat is made for the other bot, with a run to be started as any chat's is,
+		 * and the first bot is to be told when it stops. The same chat again (the same key) is the
+		 * hand-off there is. Answers the chat.
+		 */
+		start: (
+			chat: string,
+			from: string,
+			person: string,
+			named: string,
+			what: string,
+			at: number,
+		): { readonly chat: string; readonly to: string; readonly name: string } =>
+			sql.atomically(() => {
+				if (what.trim() === "" || what.length > HANDOFF_WORDS_MOST) {
+					throw refusal("BadInput", `What is handed on is one to ${HANDOFF_WORDS_MOST} characters.`)
+				}
+				const before = one(chat)
+				if (before !== undefined) {
+					return { chat, to: before.to, name: hosted.get(before.to)?.name ?? before.to }
+				}
+				const { to, depth } = plan(from, person, named, at)
+				const owner = emailOf(person)
+				sql.run(
+					`INSERT INTO code_sessions (id, bot, owner, title, prompt, harness, created_at, updated_at)
+					VALUES (?, ?, ?, ?, ?, 'pi', ?, ?)`,
+					chat,
+					to.id,
+					owner,
+					titleOf(what),
+					handoffPrompt(hosted.get(from)?.name ?? "A bot", what).slice(0, BOT_MESSAGE_MOST),
+					at,
+					at,
+				)
+				sql.run(
+					"INSERT INTO bot_handoffs (id, from_bot, to_bot, person, from_chat, depth, at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+					chat,
+					from,
+					to.id,
+					owner,
+					workingIn(from, owner) ?? null,
+					depth,
+					at,
+				)
+				// the first bot is told when it stops, in the chat it was working in
+				follow(chat, from, owner, at)
+				beat()
+				return { chat, to: to.id, name: to.name }
+			}),
+
+		/** The hand-offs made from one chat, oldest first: the cards its feed shows. */
+		ofChat: (chat: string): ReadonlyArray<HandoffCard> =>
+			rows(
+				sql,
+				HandoffCard,
+				`SELECT h.id AS chat, h.to_bot AS bot, hb.name AS name, hb.emoji AS emoji, cs.title AS title,
+					COALESCE(cs.standing, '') AS standing, h.at AS at
+				FROM bot_handoffs AS h
+				JOIN code_sessions AS cs ON cs.id = h.id
+				JOIN hosted_bots AS hb ON hb.bot = h.to_bot
+				WHERE h.from_chat = ? ORDER BY h.at, h.id LIMIT 20`,
+				chat,
+			),
+
+		/** A hand-off by its chat, or undefined. */
+		get: one,
+
+		/** The hand-offs a bot made, newest first. */
+		of: (from: string): ReadonlyArray<Handoff> =>
+			rows(
+				sql,
+				Row,
+				`SELECT id AS chat, from_bot AS 'from', to_bot AS 'to', depth, at FROM bot_handoffs
+				WHERE from_bot = ? ORDER BY at DESC, id LIMIT 50`,
+				from,
+			),
+	}
+}
+export type BotHandoffs = ReturnType<typeof makeBotHandoffs>

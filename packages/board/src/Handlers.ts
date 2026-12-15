@@ -325,6 +325,11 @@ export const handlers = (
 			read("BotChatGet", headers, (actor) => board.hosted.ownChat(id, actor)),
 		BotChatMade: ({ id, asked }, { headers }) =>
 			read("BotChatMade", headers, (actor) => board.chatMade(id, asked, actor)),
+		BotChatHandoffs: ({ id }, { headers }) =>
+			read("BotChatHandoffs", headers, (actor) => {
+				board.hosted.ownChat(id, actor)
+				return board.handoffs.ofChat(id)
+			}),
 		BotChatStart: ({ chat }, { headers }) =>
 			change("BotChatStart", headers, (actor) => {
 				personOnly("ChatWithBot", actor)
