@@ -12,6 +12,7 @@ import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { Track } from "../src/ui/uicontext/components/canvas/Viewport.ts"
 import { NOWHERE, sayingOf } from "../src/whiteboard/Peers.ts"
 import { WhiteboardSaver } from "../src/whiteboard/Saver.ts"
+import { ReadView, restoredView } from "../src/whiteboard/ViewKept.ts"
 import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
 import { KIRA_WORDS } from "../src/words.ts"
 import { BEA, StageMessage, world } from "./world.ts"
@@ -477,5 +478,45 @@ describe("the others on a whiteboard", () => {
 			// whoever is here is told of this page each time that changes
 			assert.isAbove(sent.filter((each) => each.here === "w").length, 1)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+})
+
+describe("where a person last looked", () => {
+	const around = async (
+		kept: { x: number; y: number; w: number; h: number } | null,
+		level: string,
+	) => {
+		const { layer } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Ship it")).toExist()
+			// what this browser kept, as the page's reading of it answers, and then the board measured
+			yield* page.mounted(ReadView, kept)
+			yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 400, h: 400 })
+			yield* TestHost.settle
+			yield* page.expect(Locator.text(level)).toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	}
+
+	it("is where the board opens again, while a shape is there", async () => {
+		// SEEN by a newcomer: a reload went back to the start, whatever zoom and pan had been left
+		await around({ x: 20, y: 20, w: 200, h: 150 }, "200%")
+		// nothing kept, or a view with nothing of the board in it: as it always opened
+		await around(null, "100%")
+		await around({ x: 9000, y: 9000, w: 200, h: 150 }, "100%")
+	})
+
+	it("is kept as the box the board is told to keep in view, centred, and only while a shape is in it", () => {
+		const shape = { x: 40, y: 40, w: 120, h: 24 }
+		assert.deepStrictEqual(restoredView({ x: 20, y: 20, w: 200, h: 150 }, [shape]), {
+			x: 120,
+			y: 95,
+			w: 200,
+			h: 150,
+		})
+		assert.isNull(restoredView({ x: 5000, y: 5000, w: 200, h: 150 }, [shape]))
+		assert.isNull(restoredView({ x: 20, y: 20, w: 200, h: 150 }, []))
+		assert.isNull(restoredView(null, [shape]))
+		assert.isNull(restoredView(undefined, [shape]))
 	})
 })
