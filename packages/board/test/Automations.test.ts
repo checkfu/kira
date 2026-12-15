@@ -259,7 +259,7 @@ describe("automations", () => {
 	})
 
 	// SEEN by reading: a step with nothing in it saved with no problem, turned on, and failed every run
-	it("finds a step left blank, and a question the service reads no more of", () => {
+	it("finds a step left blank, and a question too long to be asked", () => {
 		const made = board()
 		const saved = made.automations.saveDraft(
 			"a1",
@@ -285,9 +285,10 @@ describe("automations", () => {
 			[
 				["ask", "It has no words for the bot: write what it is to do."],
 				["run", "Its code is empty."],
-				["pick", "Its question is over 4096 characters: the agent service reads no more."],
+				["pick", saved.problems.at(-1)?.why ?? ""],
 			],
 		)
+		assert.match(saved.problems.at(-1)?.why ?? "", /characters too long together/u)
 	})
 
 	// SEEN by reading: a request to localhost or a private address saved clean, then failed every run

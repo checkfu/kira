@@ -599,6 +599,9 @@ describe("running automations on Checkfu", () => {
 				version: 2,
 			})
 			assert.deepStrictEqual(judge?.["vault_ids"], [])
+			// what came in stands between lines nothing in it could have guessed
+			assert.match(String(judge?.["prompt"]), /\n[0-9a-f]{32}\nWhat started the run:\n/u)
+			assert.notInclude(String(judge?.["prompt"]), "kira-decide-boundary")
 		}),
 	)
 

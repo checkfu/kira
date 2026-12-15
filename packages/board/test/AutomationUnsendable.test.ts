@@ -14,7 +14,7 @@ const ada = (at: number) => person(ADA, at)
 type Steps = Definition["steps"]
 
 const web: Step = { kind: "web", method: "GET", url: "https://a.example.com/x", next: null }
-const bot: Step = { kind: "agent", prompt: "Hi", next: null }
+const bot = { kind: "agent", prompt: "Hi", next: null } as const satisfies Step
 const loop = (items = "{{trigger.body.list}}", max = 5, next: string | null = null): Step => ({
 	kind: "loop",
 	items,
@@ -264,5 +264,26 @@ describe("what would stop an automation being sent", () => {
 		const each = Object.fromEntries(Object.keys(steps).map((name) => [name, "ask"]))
 		assert.throws(() => turnOn(each), /comes to 48 steps/u)
 		assert.strictEqual(made.automations.get("a1")?.on, false)
+	})
+
+	it("says by the step that its bot is to be picked, or can't reach Kira's own actions", () => {
+		const { made } = drafted({ a: decide({ yes: null, no: null }) })
+		made.automations.create({ id: "b1", title: "B" }, ada(9), "b1")
+		const saved = (steps: Steps, as: string) => {
+			const was = made.automations.get("b1")?.latest ?? 0
+			return made.automations.saveDraft(
+				"b1",
+				was,
+				{ trigger: { kind: "manual" }, start: "a", steps, bot: as, budget: 10 },
+				ada(10),
+				`d:${as}`,
+			).problems
+		}
+		const none = saved({ a: decide({ yes: null, no: null }) }, "")
+		assert.isTrue(none.some(({ step, why }) => step === "a" && /pick one/u.test(why)))
+		// a bot that only connects from outside has no address there: SEEN, refused as it was sent
+		const act: Step = { kind: "act", command: "IssueFile", input: { title: "x" }, next: null }
+		const beside = saved({ a: { ...bot, next: "b" }, b: act }, BOT)
+		assert.isTrue(beside.some(({ step, why }) => step === "b" && /lives in Kira/u.test(why)))
 	})
 })

@@ -365,6 +365,23 @@ describe("a run's steps as rows", () => {
 		assert.strictEqual(said({ reached: false }, true), "Approval · Not done yet")
 	})
 
+	it("says a question a person said no to, or nobody answered, was not a yes", () => {
+		const shown = (went: string, step = "ask", kind: string | null = "approve") => {
+			const [row] = stepRows([ranStep({ step, kind, went, tookMs: 5000 })], false)
+			return [row?.status, row?.summary]
+		}
+		assert.deepStrictEqual(shown("approved"), ["succeeded", "Approval · 5s"])
+		assert.deepStrictEqual(shown("declined"), ["refused", "Approval · Declined · 5s"])
+		assert.deepStrictEqual(shown("timed_out"), [
+			"refused",
+			"Approval · Nobody answered in time · 5s",
+		])
+		// the yes Kira puts before an outward step is a row of its own
+		assert.strictEqual(shown("declined", "file__ask", null)[0], "refused")
+		// a wait that ran its time did what it was for
+		assert.strictEqual(shown("timed_out", "pause", "wait")[0], "succeeded")
+	})
+
 	it("says no time for a bot step: what the host timed there is not the bot's work", () => {
 		// as seen on a real try: the bot answered after eight seconds and the step read "0.1s",
 		// with its way out named (the run had waited for it)

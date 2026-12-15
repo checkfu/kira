@@ -436,7 +436,11 @@ describe("a flow Kira runs itself", () => {
 				// queued while the workspace still had the service
 				const before = makeBoard(sql)
 				before.people.join(ADA, "Ada", person(ADA, 1))
-				before.bots.connect(BOT, "Claude", person(ADA, 2))
+				before.hosted.make(
+					{ id: BOT, name: "Claude", emoji: "🦊", instructions: "" },
+					person(ADA, 2),
+					"https://door",
+				)
 				before.automations.create({ id: "a1", title: "Loop" }, person(ADA, 3), "a1")
 				const saved = before.automations.saveDraft("a1", 0, looping, person(ADA, 4), "d1")
 				assert.deepStrictEqual(saved.problems, [])

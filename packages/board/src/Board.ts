@@ -611,6 +611,7 @@ export const makeBoard = (
 		{
 			ownerOf: (id) => bots.get(id)?.owner,
 			actProblem,
+			actDoor: (bot) => hosted.doorOf(bot) !== null,
 			toolProblem: (bot, connection, tool, input) =>
 				toolProblem(
 					connection === null ? undefined : connections.get(connection),

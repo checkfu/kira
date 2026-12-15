@@ -317,14 +317,14 @@ describe("a trace from the version before", () => {
 		const rows = withWritten(definition, [
 			...none,
 			ranStep({ step: "urgent__judge", output: { text: "Yes" }, went: "done", ...asked }),
-			ranStep({ step: "urgent", output: { answer: "Yes" }, went: "out" }),
+			ranStep({ step: "urgent", output: { answer: "Yes", why: "It is down." }, went: "out" }),
 			ranStep({ step: "urgent__way", went: "case_2" }),
 			ranStep({ step: "page", output: { text: "ok" } }),
 		])
 		assert.deepStrictEqual(
 			rows.map(({ step, kind, output, filled }) => [step, kind, output, filled]),
 			[
-				["urgent", "decide", "Yes", null],
+				["urgent", "decide", "Yes\nIt is down.", null],
 				["page", "agent", { text: "ok" }, "Page: Yes"],
 			],
 		)

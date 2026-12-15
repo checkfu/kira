@@ -327,6 +327,14 @@ export const untimed = (step: TraceStep): boolean => step.kind === "agent"
 export const stepCost = (micros: number): string =>
 	micros < 10_000 ? "under $0.01" : `$${(micros / 1_000_000).toFixed(2)}`
 
+/** How a question to a person ended when it was not a yes; undefined for any other step. */
+const refusedAs = (step: TraceStep): string | undefined =>
+	step.went === "declined"
+		? "Declined"
+		: step.went === "timed_out" && step.kind !== "wait"
+			? "Nobody answered in time"
+			: undefined
+
 /**
  * A run's steps as rows that open: each step it came to, then the
  * version's steps it never came to. `going` says the run has not ended, so a step not reached may
@@ -348,6 +356,7 @@ export const stepRows = (
 		const notes = [
 			kind,
 			step.reached ? undefined : going ? "Not done yet" : "Didn't run",
+			refusedAs(step),
 			step.item === null ? undefined : `${step.item.at} of ${step.item.of}`,
 			step.tookMs === null || untimed(step) ? undefined : formatElapsed(step.tookMs),
 			step.tokens === null ? undefined : `${step.tokens.toLocaleString("en")} tokens`,
@@ -357,7 +366,13 @@ export const stepRows = (
 		return {
 			id: `${at}:${step.step}`,
 			title: stepTitle(step.step, step.kind),
-			status: !step.reached ? "skipped" : step.failed !== null ? "failed" : "succeeded",
+			status: !step.reached
+				? "skipped"
+				: step.failed !== null
+					? "failed"
+					: refusedAs(step) !== undefined
+						? "refused"
+						: "succeeded",
 			...(mark === undefined ? {} : { tool: mark }),
 			...(notes.length === 0 ? {} : { summary: notes.join(" · ") }),
 			// what it was given, filled in from what Kira holds; else its words as the version wrote them

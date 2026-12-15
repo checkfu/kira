@@ -1273,6 +1273,15 @@ const UpdateSent = Schema.Struct({
 	tools: Schema.optionalKey(Schema.Array(Schema.Record(Schema.String, Schema.Json))),
 })
 
+/** What an agent is made or changed with, as far as these read it. */
+const Made = Schema.Struct({
+	model: Schema.Struct({
+		id: Schema.String,
+		provider_credential_id: Schema.optional(Schema.NullOr(Schema.String)),
+	}),
+	metadata: Schema.Record(Schema.String, Schema.String),
+})
+
 describe("an agent changed on the host", () => {
 	const BOT = { kiraId: "agent_x", name: "Max", instructions: "", model: "kimi-k3", person: "Ada" }
 	const DOOR_TOOLS = { type: "mcp_toolset", mcp_server_name: "kira", configs: [] }
@@ -1420,37 +1429,86 @@ describe("an agent changed on the host", () => {
 			}),
 	)
 
-	it.effect("makes one agent for each model's decisions, with every tool turned off", () =>
+	/** A host that makes one agent for a key, as the real one does, and holds an update to its version. */
+	const decides = (models: ReadonlyArray<string>) => {
+		const agents = new Map<string, typeof Made.Type & { readonly id: string; version: number }>()
+		const byKey = new Map<string, string>()
+		let next = 0
+		const bodies: Array<string> = []
+		const host = slow((path, request) =>
+			Effect.gen(function* () {
+				if (request.method === "GET") {
+					const held = agents.get(path.slice("/v1/agents/".length))
+					const data =
+						path === "/v1/models"
+							? models.map((id) => ({ id, provider: "moon" }))
+							: path === "/v1/agents"
+								? [...agents.values()]
+								: path === "/v1/provider_credentials"
+									? [key("k1")]
+									: []
+					// both of two that ask at once read before either makes
+					yield* Effect.yieldNow
+					return Response.json(held ?? { data, next_page: null })
+				}
+				const text =
+					request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : ""
+				bodies.push(text)
+				const body = yield* Effect.orDie(Schema.decodeEffect(Schema.fromJsonString(Made))(text))
+				const known =
+					path === "/v1/agents"
+						? byKey.get(request.headers["idempotency-key"] ?? "")
+						: path.slice("/v1/agents/".length)
+				const id = known ?? `agent_${(next += 1)}`
+				if (path === "/v1/agents") {
+					byKey.set(request.headers["idempotency-key"] ?? "", id)
+				}
+				if (known === undefined || path !== "/v1/agents") {
+					agents.set(id, { ...body, id, version: (agents.get(id)?.version ?? 0) + 1 })
+				}
+				return Response.json({ id })
+			}),
+		)
+		return { agents, bodies, host }
+	}
+
+	it.effect("makes one agent for each model's decisions, with no tools, when two ask at once", () =>
 		Effect.gen(function* () {
-			const made: Array<string> = []
-			const answers = new Map<string, ReadonlyArray<object>>([
-				["/v1/models", [{ id: "kimi-k3", provider: "moon" }]],
-				["/v1/provider_credentials", [key("k1")]],
+			const { agents, bodies, host } = decides(["kimi-k3"])
+			// two workspaces' own clients, which share nothing but the host
+			const both = [yield* client(host), yield* client(host)]
+			const found = yield* Effect.forEach(both, (each) => each.decider("kimi-k3"), {
+				concurrency: "unbounded",
+			})
+			assert.deepStrictEqual(found, [
+				{ agent: "agent_1", version: 1 },
+				{ agent: "agent_1", version: 1 },
 			])
-			const host = slow((path, request) =>
-				Effect.sync(() => {
-					if (request.method === "POST") {
-						made.push(
-							request.body._tag === "Uint8Array" ? new TextDecoder().decode(request.body.body) : "",
-						)
-						return Response.json({ id: "agent_1" })
-					}
-					return path === "/v1/agents/agent_1"
-						? Response.json({ version: 4 })
-						: Response.json({ data: answers.get(path) ?? [], next_page: null })
-				}),
-			)
-			const checkfu = yield* client(host)
-			const first = yield* checkfu.decider("kimi-k3")
-			const again = yield* checkfu.decider(null)
-			assert.deepStrictEqual([first, again], [{ agent: "agent_1", version: 4 }, first])
-			assert.strictEqual(made.length, 1)
+			assert.strictEqual(agents.size, 1)
 			assert.include(
-				made[0],
+				bodies[0],
 				'"tools":[{"type":"agent_toolset","default_config":{"enabled":false}}]',
 			)
-			assert.notInclude(made[0], "mcp_servers")
-			assert.include(made[0], '"provider_credential_id":"k1"')
+			assert.notInclude(bodies[0], "mcp_servers")
+			// found again by a client that never made it
+			assert.deepStrictEqual(yield* (yield* client(host)).decider(null), found[0])
+			assert.strictEqual(agents.size, 1)
+		}),
+	)
+
+	it.effect("gives the agent of a model that went to the next model, and leaves none behind", () =>
+		Effect.gen(function* () {
+			const models = ["kimi-k3"]
+			const { agents, host } = decides(models)
+			yield* (yield* client(host)).decider("kimi-k3")
+			models.splice(0, 1, "kimi-k4")
+			const next = yield* (yield* client(host)).decider("kimi-k4")
+			assert.deepStrictEqual(next, { agent: "agent_1", version: 2 })
+			assert.strictEqual(agents.get("agent_1")?.metadata["kira_model"], "kimi-k4")
+			// the one that went is back: the key it was made with first is not used again
+			models.push("kimi-k3")
+			const back = yield* (yield* client(host)).decider("kimi-k3")
+			assert.deepStrictEqual([back.agent, agents.size], ["agent_2", 2])
 		}),
 	)
 

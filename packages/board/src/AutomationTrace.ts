@@ -188,6 +188,13 @@ const inAll = (steps: ReadonlyArray<TraceStep>, field: "tookMs" | "tokens" | "mi
 		null,
 	)
 
+/** The answer a decision gave with why, as its run's page reads it. */
+const answeredWords = (output: Json | null): string | null => {
+	const answer = answerOf(output)
+	const why = output !== null && isRecord(output) ? output["why"] : undefined
+	return answer === null || typeof why !== "string" || why === "" ? answer : `${answer}\n${why}`
+}
+
 /** The answer a decision gave: none while it has none, or gave one that is not among its own. */
 const answerOf = (output: Json | null): string | null => {
 	const answer = output !== null && isRecord(output) ? output["answer"] : undefined
@@ -261,7 +268,9 @@ export const withWritten = (
 			? { ...shown(step), within }
 			: {
 					...shown(step),
-					...(wrote.kind === "decide" ? { output: answerOf(step.output) ?? step.output } : {}),
+					...(wrote.kind === "decide"
+						? { output: answeredWords(step.output) ?? shownOutput(step.output) }
+						: {}),
 					within,
 					kind: wrote.kind,
 					written: writtenOf(wrote),

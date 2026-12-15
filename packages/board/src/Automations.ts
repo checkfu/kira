@@ -52,6 +52,7 @@ import {
 } from "./Conditions.ts"
 import { isZone, nextSlot, parseCron } from "./Cron.ts"
 import { formatProblemsOf } from "./AutomationFormat.ts"
+import { decideProblem } from "./AutomationDecide.ts"
 import { parallelProblems } from "./AutomationParallel.ts"
 import { RuleTest, testProblem } from "./RuleTests.ts"
 import { digestOf } from "./Docs.ts"
@@ -610,6 +611,8 @@ export interface Checking {
 	readonly labelStands?: (id: string) => boolean
 	/** Why an act step's input does not fit its command, or null; absent, not asked. */
 	readonly actProblem?: (command: string, input: unknown) => string | null
+	/** Whether the agent service has this bot's address, to reach Kira's own actions by; absent, not asked. */
+	readonly actDoor?: (bot: string) => boolean
 	/** Why a tool step can't run, or null; absent, a tool step is a problem. */
 	readonly toolProblem?: (
 		bot: string,
@@ -759,9 +762,6 @@ const eventProblems = (
 	return problems
 }
 
-/** The most a decision's question may be: the agent service's own. */
-const QUESTION_MOST = 4096
-
 export const problemsOf = (definition: Definition, checking: Checking): ReadonlyArray<Problem> => {
 	const problems: Array<Problem> = []
 	const names = Object.keys(definition.steps)
@@ -827,6 +827,7 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 			problems.push({ step: null, why: BOT_CANNOT[cannot.why](cannot.name) })
 		}
 	}
+	const onHost = definition.bot !== "" && !localSafe(definition)
 	for (const [name, step] of Object.entries(definition.steps)) {
 		if (!STEPS_RUN.has(step.kind)) {
 			problems.push({ step: name, why: `A ${step.kind} step can't run yet.` })
@@ -868,10 +869,22 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 		if (step.kind === "code" && step.script.trim() === "") {
 			problems.push({ step: name, why: "Its code is empty." })
 		}
-		if (step.kind === "decide" && step.question.length > QUESTION_MOST) {
+		const unasked = step.kind === "decide" ? decideProblem(step) : null
+		if (unasked !== null) {
+			problems.push({ step: name, why: unasked })
+		}
+		if (step.kind === "decide" && definition.bot === "") {
 			problems.push({
 				step: name,
-				why: `Its question is over ${QUESTION_MOST} characters: the agent service reads no more.`,
+				why: "It is decided by the model of the bot this runs as: pick one.",
+			})
+		}
+		// the agent service reaches Kira's own actions by the bot's address, so it is refused as it is sent
+		const acts = step.kind === "loop" ? definition.steps[step.each] : step
+		if (acts?.kind === "act" && onHost && checking.actDoor?.(definition.bot) === false) {
+			problems.push({
+				step: name,
+				why: "A Kira action beside a step the agent service runs needs a bot that lives in Kira. Pick one under Runs as.",
 			})
 		}
 		if (step.kind === "code" && step.tools.length > 0) {
@@ -1890,6 +1903,8 @@ export interface Whose {
 	readonly nameOf: (person: string) => string
 	/** why an act step's input does not fit its command, or null (AutomationActs.ts); absent, not asked */
 	readonly actProblem?: (command: string, input: unknown) => string | null
+	/** whether the agent service has this bot's address, for an act step; absent, not asked */
+	readonly actDoor?: (bot: string) => boolean
 	/**
 	 * why a tool step can't run (AutomationTools.ts), or null; the policy the tool's own is, when
 	 * it is one a person confirmed. Absent, not asked, and a tool step is a problem.
@@ -2675,6 +2690,7 @@ export const makeAutomations = (
 			columnsOf: (table) => columnsInWords(tableOf(table).fields),
 			labelStands: (label) => any(sql, "SELECT 1 FROM labels WHERE id = ?", label),
 			...(whose.actProblem === undefined ? {} : { actProblem: whose.actProblem }),
+			...(whose.actDoor === undefined ? {} : { actDoor: whose.actDoor }),
 			...(whose.toolProblem === undefined ? {} : { toolProblem: whose.toolProblem }),
 			channelOpen,
 		})

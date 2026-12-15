@@ -74,7 +74,11 @@ const setUp = (definition: Definition = filing, outside = false) =>
 	Effect.gen(function* () {
 		const board = makeBoard(memory())
 		board.people.join(ADA, "Ada", person(ADA, 1))
-		board.bots.connect(BOT, "Claude", person(ADA, 2))
+		board.hosted.make(
+			{ id: BOT, name: "Claude", emoji: "🦊", instructions: "" },
+			person(ADA, 2),
+			"https://door",
+		)
 		board.automations.create({ id: "a1", title: "Files" }, person(ADA, 3), "a1")
 		const saved = board.automations.saveDraft(
 			"a1",

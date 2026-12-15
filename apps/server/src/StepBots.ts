@@ -1,8 +1,9 @@
 import { botAtOf } from "@kira/board/AutomationStepBots"
-import { DECIDER_AT } from "@kira/board/AutomationDecide"
+import { DECIDE_BOUNDARY_AT, DECIDER_AT } from "@kira/board/AutomationDecide"
 import type { Graph } from "@kira/board/AutomationGraph"
 import type { Board } from "@kira/board/Board"
 import * as Effect from "effect/Effect"
+import { newBoundary } from "./AutomationAct.ts"
 import type { CheckfuError } from "./Checkfu.ts"
 import { isRecord } from "@kira/board/JsonValues"
 
@@ -66,6 +67,7 @@ export const withStepBots = (
 		const decider = Object.values(graph.nodes).some(asksDecision)
 			? yield* host.decider(board.hosted.get(as)?.model ?? null)
 			: undefined
+		const boundary = yield* newBoundary
 		return {
 			graph: {
 				...graph,
@@ -73,7 +75,17 @@ export const withStepBots = (
 					Object.entries(graph.nodes).map(([id, node]) => {
 						if (decider !== undefined && asksDecision(node)) {
 							const { agent, version } = decider
-							return [id, { ...node, agent: { type: "agent", id: agent, version } }]
+							const prompt = node["prompt"]
+							return [
+								id,
+								{
+									...node,
+									agent: { type: "agent", id: agent, version },
+									...(typeof prompt === "string"
+										? { prompt: prompt.replaceAll(DECIDE_BOUNDARY_AT, boundary) }
+										: {}),
+								},
+							]
 						}
 						const bot = botOf(node)
 						const on = bot === undefined ? undefined : found.get(bot)
