@@ -11,6 +11,7 @@ import { type Box, box, boxFromPoints, center, containsPoint, intersects, mainCl
 import type { Side } from "./Elbow.ts"
 import { isStep, KEY_SIDES, opposite, SIDE_MIDDLE, stepsBeside, stepToward } from "./Flowchart.ts"
 import { bindDistance, Hold, holdAt, holdOf } from "./Binding.ts"
+import { withLinesFramed } from "./FrameLines.ts"
 import { aimedAt, ATTACH_PX, attachNear, isBoard, marqueeCandidates, MarqueeTakes, onFrame, pickTarget, shapesIn } from "./Hit.ts"
 import {
 	type AlignEdge, alignChanges, ancestorsOf, applyChanges, ArrowHead, boundsOf, CanvasWire, type CanvasChange, CanvasChange as CanvasChangeSchema, CanvasCommand, create, Dash, descendantsOf, distributeChanges, FillStyle,
@@ -865,8 +866,10 @@ const step = (props: CanvasViewportProps, model: CanvasViewportModel, message: C
 	const mode = props.mode ?? "design"
 	const edit = canEdit(props)
 	const select = (ids: ReadonlyArray<string>): ViewportEvent => CanvasViewportEvents.RequestedSelect({ ids })
-	const change = (changes: ReadonlyArray<CanvasChange>, group?: string): ViewportEvent =>
-		CanvasViewportEvents.RequestedChange(group === undefined ? { changes } : { changes, group })
+	const change = (asked: ReadonlyArray<CanvasChange>, group?: string): ViewportEvent => {
+		const changes = props.sketch === undefined ? asked : withLinesFramed(props.shapes, asked)
+		return CanvasViewportEvents.RequestedChange(group === undefined ? { changes } : { changes, group })
+	}
 	const idAt = (n: number) => `${props.idPrefix ?? "shape"}-${m.nonce.slice(0, 6)}-${m.counter + n}`
 	/** The pen's path as a new layer, selected, and the pen back to the select tool; fewer than two nodes make nothing. */
 	const finishPath = (nodes: ReadonlyArray<PathNode>, closed: boolean): Result => {
