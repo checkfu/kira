@@ -31,7 +31,7 @@ import { wholeOf } from "./Crop.ts"
 import { BOARD_FRAME, dashArray, inkOutline, inkSize, loopHatch, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
-	canEdit, CanvasViewportLogic, CanvasViewportMessage, controlKeeps, creatingBox, creatingEnds, grownSteps, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen, worksControl,
+	canEdit, CanvasViewportLogic, CanvasViewportMessage, controlKeeps, creatingBox, creatingEnds, grownSteps, type KeyFocus, keysReach, type CanvasViewportModel, type CanvasViewportProps, defaultFont, minimapFrame, namedFrames, pinchBetween, previewOf, showsTextBar, touchedHandle, visiblePaints, wireOnScreen, withWordsFont, worksControl,
 } from "./Viewport.core.ts"
 import { TextBar } from "./TextBar.ts"
 import { paintImage } from "./Paint.ts"
@@ -1002,7 +1002,7 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 			heads.map((head, i) => h.path.key(`head-${i}`).attrs({ d: head.d, fill: head.filled ? ink : "none", stroke: ink, "stroke-width": String(width), "stroke-linecap": "round", "stroke-linejoin": "round" })),
 			label !== null && h.g.key("label").children(
 				h.rect.attrs({ x: String(round(label.x)), y: String(round(label.y)), width: String(round(label.w)), height: String(round(label.h)), ...sx(styles.labelHit) }),
-				h.svgText.attrs({ x: String(round(path.mid.x)), y: String(round(path.mid.y - ((label.lines.length - 1) * label.leading) / 2)), "text-anchor": "middle", "dominant-baseline": "central", fill: ink, "font-size": String(size), "font-family": s.font?.family ?? "inherit", ...sx(styles.labelText) })
+				h.svgText.attrs({ x: String(round(path.mid.x)), y: String(round(path.mid.y - ((label.lines.length - 1) * label.leading) / 2)), "text-anchor": "middle", "dominant-baseline": "central", fill: ink, "font-size": String(size), "font-family": `${s.font?.family ?? "Inter"}, Inter, ui-sans-serif, system-ui, sans-serif`, ...sx(styles.labelText) })
 					.children(label.lines.map((line, i) => h.tspan.key(`l${i}`).attrs({ x: String(round(path.mid.x)), dy: i === 0 ? "0" : `${label.leading}` }).children(line))),
 			),
 		)
@@ -1775,7 +1775,8 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 					}).on("click", CanvasViewportMessage.ClickedPin({ id: pin.id }))
 				}),
 				editingShape !== undefined && (() => {
-					const s = live.byId.get(editingShape.id) ?? editingShape
+					const found = live.byId.get(editingShape.id) ?? editingShape
+					const s = isConnector(found) ? withWordsFont(props, found) : found
 					// a frame's name is typed where its title stands: one line, at the title's own size
 					if (s.kind === "frame") {
 						const title = toScreen(camera, { x: s.x, y: s.y })
