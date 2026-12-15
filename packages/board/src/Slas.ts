@@ -1,6 +1,7 @@
 import { Option, Schema } from "effect"
 import { EVENT_FIELDS, EventCondition, holdsAll } from "./Automations.ts"
 import type { Happened } from "./Automations.ts"
+import { STATUS_WORDS } from "./FieldWords.ts"
 import { Status } from "./Issues.ts"
 import { personOnly } from "./People.ts"
 import type { Records } from "./Records.ts"
@@ -44,6 +45,16 @@ export const Sla = Schema.Struct({
 	from: Schema.Int,
 })
 export type Sla = typeof Sla.Type
+
+/** How long a rule gives, in words: "4 hours", "2 days". */
+export const slaTime = (hours: number): string => {
+	const [many, unit] = hours % 24 === 0 ? [hours / 24, "day"] : [hours, "hour"]
+	return `${many} ${unit}${many === 1 ? "" : "s"}`
+}
+
+/** What a rule asks of an issue, as an automation's run is told it: "In Progress within 4 hours". */
+export const slaSays = ({ to, hours }: Pick<Sla, "to" | "hours">): string =>
+	`${STATUS_WORDS[to]} within ${slaTime(hours)}`
 
 /** How much of its time an issue has used when it is said to be nearly late. */
 export const NEARLY = 0.75
@@ -220,10 +231,11 @@ export const makeSlas = (
 				return
 			}
 			const rules = kept()
-			for (const { id, by } of rows(
+			const says = new Map(rules.map((each) => [each.id, slaSays(each)]))
+			for (const { id, by, rule } of rows(
 				sql,
-				Schema.Struct({ id: Schema.String, by: Schema.Int }),
-				`SELECT id, sla_by AS by FROM issues WHERE ${WAITS} AND ${NEXT} <= ? ORDER BY sla_by, id LIMIT ?`,
+				Schema.Struct({ id: Schema.String, by: Schema.Int, rule: Schema.NullOr(Schema.String) }),
+				`SELECT id, sla_by AS by, sla_rule AS rule FROM issues WHERE ${WAITS} AND ${NEXT} <= ? ORDER BY sla_by, id LIMIT ?`,
 				now,
 				SLA_AT_ONCE,
 			)) {
@@ -231,7 +243,15 @@ export const makeSlas = (
 				sql.atomically(() => {
 					// said only of what is so now: a moment that moved is told of when it comes
 					settle(id, rules)
-					if (!any(sql, "SELECT 1 FROM issues WHERE id = ? AND sla_by = ?", id, by)) {
+					if (
+						!any(
+							sql,
+							"SELECT 1 FROM issues WHERE id = ? AND sla_by = ? AND sla_rule = ?",
+							id,
+							by,
+							rule,
+						)
+					) {
 						return
 					}
 					sql.run("UPDATE issues SET sla_told = ? WHERE id = ?", late ? "breached" : "soon", id)
@@ -240,6 +260,8 @@ export const makeSlas = (
 						record: id,
 						event: late ? "sla_breached" : "sla_soon",
 						key: String(by),
+						// which rule, by its id and in words
+						about: { sla_rule: rule, sla: says.get(rule ?? "") ?? "" },
 						actor: { by: "slas", kind: "system", for: null, door: "system", at: now },
 					})
 				})

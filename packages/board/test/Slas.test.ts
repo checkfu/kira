@@ -90,6 +90,14 @@ describe("how long an issue may take", () => {
 		made.slas.tend(soon)
 		made.slas.tend(soon + 1)
 		assert.deepStrictEqual(runs(), [1, 0])
+		// the run is told which rule, by its id and in words
+		const sent = made.automations.work().send.find((each) => each.id === "sla_soon")
+		made.automations.sent("sla_soon", "aut_1", sent?.digest ?? "")
+		assert.deepInclude(JSON.parse(String(made.automations.work().start[0]?.input)), {
+			key: "KIR-2",
+			sla_rule: "s1",
+			sla: "In Progress within 4 hours",
+		})
 		assert.strictEqual(made.slas.nextDue(), FILED + 4 * HOUR)
 		made.slas.tend(FILED + 4 * HOUR)
 		made.slas.tend(FILED + 5 * HOUR)
