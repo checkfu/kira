@@ -133,8 +133,23 @@ export const Said = <M>(
 				h.pre.children(named(block.value)),
 			// a link goes where a message's links may, and no further: anything else stays its words
 			Link: (_h, link, content) => {
+				const [only] = link.content
+				// an address on its own is drawn as a link by the words it is (`withLinks`), or as a chip
+				if (link.content.length === 1 && only?._tag === "Text" && only.value === link.url) {
+					return h.span.children(...content)
+				}
 				const to = linkTo(link.url)
-				return to === undefined ? h.span.children(...content) : messageLink(h, to, ...content)
+				// a key or an address in a link's own words is no link of its own: one inside the other
+				// is heard twice, and a press on it goes to either
+				return to === undefined
+					? h.span.children(...content)
+					: messageLink(
+							h,
+							to,
+							...link.content.map((each, at) =>
+								each._tag === "Text" ? named(each.value) : (content[at] ?? ""),
+							),
+						)
 			},
 			// a picture never loads from elsewhere: it is a link to it, in its words
 			Image: (_h, image) => {

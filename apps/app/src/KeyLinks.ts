@@ -2,6 +2,7 @@ import type { View } from "effect/ui"
 import type { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { AppRoute } from "./routes.ts"
+import { siteOrigin } from "./SiteOrigin.ts"
 import { sx } from "./ui/uicontext/components/Sx.ts"
 import { color } from "./ui/uicontext/components/tokens.stylex.ts"
 import { touchArea } from "./ui/uicontext/components/touch.stylex.ts"
@@ -62,16 +63,14 @@ export const keyRuns = (
 	return runs
 }
 
+const keyLink = <M>(h: Html.H<M>, key: string, href: string) =>
+	h.a.attrs({ href, ...sx(styles.key) }).children(h.span.attrs(sx(styles.keyWords)).children(key))
+
 /** The text, with each issue key in it a link to that issue. */
 export const withKeyLinks = <M>(h: Html.H<M>, text: string, prefix: string) =>
 	keyRuns(text, prefix).map((run) =>
 		run.key
-			? h.a
-					.attrs({
-						href: AppRoute.IssueByKey.href({ params: { key: run.text } }),
-						...sx(styles.key),
-					})
-					.children(h.span.attrs(sx(styles.keyWords)).children(run.text))
+			? keyLink(h, run.text, AppRoute.IssueByKey.href({ params: { key: run.text } }))
 			: run.text,
 	)
 
@@ -117,13 +116,29 @@ export const linkRuns = (text: string): ReadonlyArray<LinkRun> => {
 }
 
 /**
+ * An address of this app written whole (pasted from the browser's bar) as the page's path, so it
+ * opens here and not in a new tab. Any other address is left as it is; so is what the server answers
+ * itself, such as a file, which is no page.
+ */
+export const hereAs = (address: string, origin: string): string =>
+	origin !== "" && address.startsWith(`${origin}/`) && !address.startsWith(`${origin}/api/`)
+		? address.slice(origin.length)
+		: address
+
+/** The key of the issue a path here opens, when it is one of this workspace's. */
+const issueAt = (path: string, prefix: string): string | undefined => {
+	const key = /^\/issue\/([^/?#]+)/u.exec(path)?.[1]
+	return key !== undefined && keyRuns(key, prefix)[0]?.key === true ? key : undefined
+}
+
+/**
  * Where a message's link may go: a page here (a path), or a page on the web. Anything else
  * (`javascript:`, `data:`, `//elsewhere`, a mail address) is no link, and its words stay words.
  */
 export const linkTo = (
 	address: string,
 ): { readonly href: string; readonly outside: boolean } | undefined => {
-	const href = address.trim()
+	const href = hereAs(address.trim(), siteOrigin())
 	return /^https?:\/\/\S/iu.test(href)
 		? { href, outside: true }
 		: /^\/(?!\/)/u.test(href)
@@ -147,6 +162,12 @@ export const messageLink = <M, R = never>(
 
 /** The text, with each link and issue key in it a link. */
 export const withLinks = <M>(h: Html.H<M>, text: string, prefix: string) =>
-	linkRuns(text).flatMap((run) =>
-		run._tag === "Words" ? withKeyLinks(h, run.text, prefix) : [messageLink(h, run, run.text)],
-	)
+	linkRuns(text).flatMap((run) => {
+		if (run._tag === "Words") {
+			return withKeyLinks(h, run.text, prefix)
+		}
+		const to = linkTo(run.href) ?? run
+		// an issue's address, pasted, reads as its key does when typed
+		const key = run.text === run.href ? issueAt(to.href, prefix) : undefined
+		return [key === undefined ? messageLink(h, to, run.text) : keyLink(h, key, to.href)]
+	})
