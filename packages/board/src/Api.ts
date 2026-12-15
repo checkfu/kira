@@ -420,6 +420,13 @@ export class BotWatchPause extends Rpc.make("BotWatchPause", {
 	error: Refused,
 }) {}
 
+/** A webhook watch's address, made anew: its path with the secret in it, shown once and never kept. */
+export class BotWatchAddress extends Rpc.make("BotWatchAddress", {
+	payload: { id: WatchId },
+	success: Schema.Struct({ path: Schema.String }),
+	error: Refused,
+}) {}
+
 /** Says where a watch runs: a chat of its own, or its person's conversation with the bot. */
 export class BotWatchRunsIn extends Rpc.make("BotWatchRunsIn", {
 	payload: { id: WatchId, runsIn: RunsIn },
@@ -2483,6 +2490,7 @@ export const PeopleCalls = RpcGroup.make(
 	BotWatchAdd,
 	BotWatchPause,
 	BotWatchRunsIn,
+	BotWatchAddress,
 	BotWatchRemove,
 	Pulse,
 	Connections,

@@ -1,5 +1,10 @@
 import { assert, describe, it } from "vitest"
-import { AUTOMATION_HOOK_MOST, GITHUB_HOOK_MOST, hookAtDoor } from "../src/HookSecret.ts"
+import {
+	AUTOMATION_HOOK_MOST,
+	GITHUB_HOOK_MOST,
+	hookAtDoor,
+	WATCH_DELIVERY_MOST,
+} from "../src/HookSecret.ts"
 
 // A webhook as the public door meets it: what is turned away before the workspace hears anything.
 
@@ -58,4 +63,25 @@ describe("a webhook at the door", () => {
 			)
 		}
 	})
+
+	// a bot's watch has an address of an automation's shape, with its own id first: what is delivered
+	// to it is handed to a bot whole, so it may weigh 16 KB, not an automation's 256
+	it("turns away a delivery to a bot's watch that weighs more than 16 KB", () => {
+		const watch = {
+			...automation,
+			path: `/api/hooks/automation/watch_abcdefgh12/${SECRET}`,
+		}
+		assert.strictEqual(WATCH_DELIVERY_MOST, 16 * 1024)
+		assert.strictEqual(refusedAs(watch), "Pass")
+		assert.strictEqual(refusedAs({ ...watch, length: String(WATCH_DELIVERY_MOST) }), "Pass")
+		assert.strictEqual(refusedAs({ ...watch, length: String(WATCH_DELIVERY_MOST + 1) }), 413)
+		// an automation's own is as it was
+		assert.strictEqual(refusedAs({ ...automation, length: String(WATCH_DELIVERY_MOST + 1) }), "Pass")
+		// and it is still found by its address alone, wrong or missing secrets as before
+		assert.strictEqual(
+			refusedAs({ ...watch, path: "/api/hooks/automation/watch_abcdefgh12/short" }),
+			404,
+		)
+	})
 })
+

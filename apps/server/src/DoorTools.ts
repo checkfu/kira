@@ -147,11 +147,12 @@ const Whoami = Tool.make("whoami", {
 					id: Schema.String,
 					prompt: Schema.String,
 					phrase: Schema.String,
+					kind: Schema.Literals(["phrase", "event", "hook"]),
 					paused: Schema.Boolean,
 				}),
 			).annotate({
 				description:
-					"Only for a bot that lives in Kira: what it starts on for its person when a message in a channel says a phrase. WatchAdd and WatchRemove change them.",
+					"Only for a bot that lives in Kira: what it starts on for its person: a phrase said in a channel, something that happens in Kira, or a delivery to a webhook address. WatchAdd and WatchRemove change them.",
 			}),
 		),
 		timezone: Schema.optional(

@@ -90,6 +90,7 @@ export const TABLES = [
 	"bot_tasks",
 	"bot_watches",
 	"bot_conversation_runs",
+	"bot_watch_hits",
 	"bot_code",
 	"connections",
 	"connection_tools",
@@ -214,6 +215,8 @@ const HELD_BACK: Partial<Record<(typeof TABLES)[number], string>> = {
 	bot_notes: "person = ?1",
 	// a run in a conversation holds what a watch heard in channels: its person's alone, as the conversation is
 	bot_conversation_runs: "person = ?1",
+	// what a watch is waiting to start on, which may hold what was delivered to it: its person's alone
+	bot_watch_hits: "watch IN (SELECT id FROM bot_watches WHERE person = ?1)",
 	bot_note_history: "person = ?1",
 	docs: OTHERS_MEMORY.replaceAll("{id}", "docs.id"),
 	doc_versions: OTHERS_MEMORY.replaceAll("{id}", "doc_versions.doc"),

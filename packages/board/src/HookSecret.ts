@@ -58,6 +58,8 @@ export const sameDigest = (one: string, other: string): boolean => {
 export const GITHUB_HOOK_MOST = 1_000_000
 /** The most an automation's delivery may weigh. */
 export const AUTOMATION_HOOK_MOST = 256 * 1024
+/** The most a delivery to a bot's watch may weigh: its words are handed to the bot whole. */
+export const WATCH_DELIVERY_MOST = 16 * 1024
 /** The most a whole email to an automation may weigh, what is attached included: only its words are kept. */
 export const AUTOMATION_MAIL_MOST = 10 * 1024 * 1024
 /** An automation's address after its prefix: its id, encoded, then its secret. */
@@ -105,7 +107,18 @@ export const hookAtDoor = (call: {
 	if (weighs === undefined) {
 		return { _tag: "Refused", status: 411, words: "A delivery says how much it weighs." }
 	}
-	if (weighs > (github ? GITHUB_HOOK_MOST : act ? ACT_BODY_MOST : AUTOMATION_HOOK_MOST)) {
+	// a bot's watch has an address of the same shape, its id first: its deliveries are smaller
+	const watch = automation && call.path.slice(AUTOMATION_HOOK_PATH.length).startsWith("watch_")
+	if (
+		weighs >
+		(github
+			? GITHUB_HOOK_MOST
+			: act
+				? ACT_BODY_MOST
+				: watch
+					? WATCH_DELIVERY_MOST
+					: AUTOMATION_HOOK_MOST)
+	) {
 		return { _tag: "Refused", status: 413, words: "That delivery is too large." }
 	}
 	if (github && !call.signed) {

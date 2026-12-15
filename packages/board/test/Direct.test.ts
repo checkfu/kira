@@ -265,6 +265,7 @@ const ROWS = {
 	BotWatchAdd: { none: "bots' watches" },
 	BotWatchPause: { none: "bots' watches" },
 	BotWatchRunsIn: { none: "bots' watches" },
+	BotWatchAddress: { none: "bots' watches" },
 	BotWatchRemove: { none: "bots' watches" },
 	IssueImport: { none: "issues" },
 	ContactMirror: { none: "contacts" },

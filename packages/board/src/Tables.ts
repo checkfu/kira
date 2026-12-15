@@ -2330,4 +2330,25 @@ ALTER TABLE code_sessions ADD COLUMN planning INTEGER NOT NULL DEFAULT 0;
 	`
 ALTER TABLE code_sessions ADD COLUMN ask_only INTEGER NOT NULL DEFAULT 0;
 `,
+	// what starts a watch (BotWatches.ts): a phrase said in a channel, as every watch did until now; an
+	// event in Kira, named as the automations name theirs (`event`), with `field = value` lines
+	// (`filters`, JSON); or a delivery to a webhook address of its own, of which only the digest of the
+	// secret is kept (`hook_digest`). What a watch is to start on piles up as hits, which one run
+	// names together; a run that holds words from outside says so (`outside`, kept 1 for the runs
+	// before). Hits go when they are taken, and past 50 for a watch the oldest do.
+	`
+ALTER TABLE bot_watches ADD COLUMN kind TEXT NOT NULL DEFAULT 'phrase';
+ALTER TABLE bot_watches ADD COLUMN event TEXT;
+ALTER TABLE bot_watches ADD COLUMN filters TEXT;
+ALTER TABLE bot_watches ADD COLUMN hook_digest TEXT;
+ALTER TABLE bot_conversation_runs ADD COLUMN outside INTEGER NOT NULL DEFAULT 1;
+CREATE TABLE bot_watch_hits (
+	id TEXT PRIMARY KEY,
+	watch TEXT NOT NULL,
+	at INTEGER NOT NULL,
+	words TEXT NOT NULL,
+	outside INTEGER NOT NULL
+) STRICT;
+CREATE INDEX bot_watch_hits_watch ON bot_watch_hits (watch, at);
+`,
 ]
