@@ -389,6 +389,28 @@ describe("a repository's access a project's form made", () => {
 	)
 })
 
+describe("a chat app's token given to a vault", () => {
+	it.effect(
+		"is sent under the press's own key every time, so a press asked again is the same credential",
+		() =>
+			Effect.gen(function* () {
+				const keys: Array<string | undefined> = []
+				const checkfu = yield* client(
+					slow((_path, request) =>
+						Effect.sync(() => {
+							keys.push(request.headers["idempotency-key"])
+							return Response.json({ id: "cred_1" }, { status: 201 })
+						}),
+					),
+				)
+				const app = { service: "chatapp", credential: "bot", by: "Ada", attempt: "press-1" }
+				yield* checkfu.addCatalogCredential("vlt_1", app, Redacted.make("a-token-of-enough-length"))
+				yield* checkfu.addCatalogCredential("vlt_1", app, Redacted.make("a-token-of-enough-length"))
+				assert.deepStrictEqual(keys, ["press-1", "press-1"])
+			}),
+	)
+})
+
 describe("the agent service's webhook", () => {
 	it.effect(
 		"is made with the events and the address, and its secret comes back once; taken away by its id",

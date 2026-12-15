@@ -3052,7 +3052,9 @@ export const makeCheckfu = (
 			},
 			token: Redacted.Redacted,
 		) =>
-			making(
+			// under the press's own key, not one made for the call: asked again after a lost answer, it is the
+			// same credential the service already holds, never a second
+			json(
 				Created,
 				HttpClientRequest.post(`/v1/vaults/${vault}/catalog_credentials`).pipe(
 					HttpClientRequest.setHeader("idempotency-key", app.attempt),
