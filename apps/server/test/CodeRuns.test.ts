@@ -10,7 +10,7 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { DatabaseSync } from "node:sqlite"
-import { CantAsk, CheckfuError } from "../src/Checkfu.ts"
+import { CantAsk, CheckfuError, failureOf } from "../src/Checkfu.ts"
 import type { Checkfu } from "../src/Checkfu.ts"
 import {
 	attemptOf,
@@ -101,8 +101,10 @@ const threw = () => {
 }
 
 /** The host's answer to a start it did not make: in its own words unless said otherwise. */
-const hostSaid = (status: number, message = '{"error":{"message":"no"}}') =>
-	new CheckfuError({ status, message })
+const hostSaid = (
+	status: number,
+	answer = '{"type":"error","error":{"type":"not_found_error","message":"no"}}',
+) => failureOf(status, answer)
 
 /** What a start tells the host, as much of it as a test keeps. */
 type Told<Key extends keyof Parameters<Checkfu["start"]>[0]> = Pick<
