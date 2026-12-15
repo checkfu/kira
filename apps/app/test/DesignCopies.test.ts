@@ -38,6 +38,13 @@ const instance = layer("use", {
 const all = [card, text, gone, other, instance]
 
 describe("a copy of a layer", () => {
+	it("keeps the parts of a text drawn differently", () => {
+		const runs = [{ from: 0, to: 2, styles: { "font-weight": "700" } }]
+		const bold = layer("bold", { kind: "text", content: "Words", runs })
+		const [change] = copiesOf([bold], [{ layer: bold, spot: after([bold], bold) }], "c").changes
+		assert.deepInclude(change ?? {}, { content: "Words", runs })
+	})
+
 	it("holds copies of what is in it, not what was deleted, and is a plain frame", () => {
 		const spot = { home: { page: "p" }, place: "k", styles: { left: "8px" } }
 		const { changes, made } = copiesOf(all, [{ layer: card, spot }], "copy")
