@@ -3,9 +3,11 @@ import { monthOf } from "@kira/board/BotBudgets"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
+import * as Layer from "effect/Layer"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { BUDGET_AGAIN_AFTER, makeBotBudgetClock, SEND_AGAIN_AFTER } from "../src/BotBudgetClock.ts"
 import { CheckfuError } from "../src/Checkfu.ts"
+import { Board, Host as HostService } from "../src/Services.ts"
 import type { AgentBudget } from "../src/Checkfu.ts"
 
 // A bot's monthly limit is carried to the agent service, read there once its turns end, and taken
@@ -47,30 +49,31 @@ const setUp = Effect.gen(function* () {
 	const sent: Array<string> = []
 	/** how the bot stands by the host's word */
 	const turn: Turn = { now: "ready" }
-	const [clock, waits] = makeBotBudgetClock(
-		board,
-		{
-			setBudget: ({ agent, name, limit: to, budget }) => {
-				asked.push({ agent, name, limit: to, budget })
-				limit = to
-				return answer({ budget: "bdg_1", limit: to, spent: host.spent, over: false })
-			},
-			readBudget: (budget) => {
-				asked.push(`read ${budget}`)
-				return answer({ budget, limit, spent: host.spent, over: false })
-			},
-			dropBudget: (budget) => {
-				asked.push(`drop ${budget}`)
-				return answer(undefined)
-			},
-			latest: () => Effect.sync(() => ({ turn: turn.now, said: null, asks: false })),
-			message: (_run, text) =>
-				Effect.sync(() => {
-					sent.push(text)
-					return "asked" as const
-				}),
-		},
-		Effect.void,
+	const [clock, waits] = yield* makeBotBudgetClock(Effect.void).pipe(
+		Effect.provide([
+			Layer.succeed(Board, board),
+			Layer.mock(HostService)({
+				setBudget: ({ agent, name, limit: to, budget }) => {
+					asked.push({ agent, name, limit: to, budget })
+					limit = to
+					return answer({ budget: "bdg_1", limit: to, spent: host.spent, over: false })
+				},
+				readBudget: (budget) => {
+					asked.push(`read ${budget}`)
+					return answer({ budget, limit, spent: host.spent, over: false })
+				},
+				dropBudget: (budget) => {
+					asked.push(`drop ${budget}`)
+					return answer(undefined)
+				},
+				latest: () => Effect.sync(() => ({ turn: turn.now, said: null, asks: false })),
+				message: (_run, text) =>
+					Effect.sync(() => {
+						sent.push(text)
+						return "asked" as const
+					}),
+			}),
+		]),
 	)
 	if (clock === undefined || waits === undefined) {
 		return yield* Effect.die("no clock")
