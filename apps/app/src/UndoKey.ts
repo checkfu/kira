@@ -7,9 +7,9 @@ import { undoLast, undoLastIn, undoToast } from "./Kira.ts"
 import { showToast, ToastProvider } from "./ui/uicontext/components/Toast.ts"
 
 // Ctrl+Z (⌘Z on a Mac) anywhere outside a text field puts back your own latest change, and a
-// toast says how it went. Pressed again, it walks further back. On a doc's page it keeps to the
-// changes made to that doc. In a text field the key is the
-// field's own undo.
+// toast says how it went. Pressed again, it walks further back. On the page of a doc, a
+// table or a row it keeps to the changes made to that. In a text field the key is the field's own
+// undo.
 
 const UndoKeyMessage = UiSchema.TaggedEnum({
 	Pressed: {},
@@ -23,9 +23,19 @@ const UndoKeyMessage = UiSchema.TaggedEnum({
 export const workspaceUndoOn = (route: string): boolean =>
 	route !== "Whiteboard" && route !== "Design"
 
-/** What the undo key keeps to on a page: the doc it shows; null for the whole workspace. */
-export const undoInside = (route: typeof AppRoute.Type): typeof UndoInside.Type | null =>
-	route._tag === "Doc" ? { type: "doc", id: route.params.id } : null
+/** What the undo key keeps to on a page: the doc, table or row it shows; null for the workspace. */
+export const undoInside = (route: typeof AppRoute.Type): typeof UndoInside.Type | null => {
+	switch (route._tag) {
+		case "Doc":
+			return { type: "doc", id: route.params.id }
+		case "Table":
+			return { type: "table", id: route.params.id }
+		case "Row":
+			return { type: "row", id: route.params.id }
+		default:
+			return null
+	}
+}
 
 /** Listens for the undo key. It shows nothing. */
 export const UndoKey = Html.component({

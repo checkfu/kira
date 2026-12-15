@@ -64,6 +64,82 @@ const tasks = () => {
 	return made
 }
 
+describe("undo inside a table, and on a row's page", () => {
+	const inTable = { type: "table", id: "t1" } as const
+	const nothing = "Nothing of yours to undo here."
+
+	it("walks the person's changes to its rows, columns and views, and no others", () => {
+		const made = tasks()
+		const { tables } = made
+		const row = () => tables.row("r1")
+		tables.setCells("r1", { f_size: 3 }, { f_size: 5 }, person(ADA, 30), "k-size")
+		tables.edit("t1", "title", "Launch tasks", "Launch", person(ADA, 31), "k-title")
+		// someone else's, then their own elsewhere: an issue, and a row of another table
+		tables.setCells(
+			"r1",
+			{ f_name: "Write the post" },
+			{ f_name: "Bob's words" },
+			person(BOB, 32),
+			"k-bob",
+		)
+		made.issues.file({ id: "a", title: "A" }, person(ADA, 33), "k-issue")
+		tables.create({ id: "t2", title: "Other" }, person(ADA, 34), "k-t2")
+		tables.addField("t2", { id: "g", name: "Name", kind: "text" }, person(ADA, 35), "k-g")
+		tables.addRow({ id: "r2", table: "t2", cells: { g: "Two" } }, person(ADA, 36), "k-r2")
+		tables.changeView(
+			"t1",
+			{ _tag: "Widened", view: "first", field: "f_size", width: 240 },
+			person(ADA, 37),
+			"k-view",
+		)
+		const undo = (n: number) => made.undoLast(person(ADA, 40 + n), 0, `u${n}`, inTable)
+		const width = () => tables.get("t1")?.views?.[0]?.widths["f_size"]
+		assert.strictEqual(width(), 240)
+		undo(0)
+		assert.isUndefined(width())
+		undo(1)
+		assert.strictEqual(tables.get("t1")?.title, "Launch tasks")
+		undo(2)
+		assert.strictEqual(row()?.cells["f_size"], 3)
+		assert.strictEqual(row()?.cells["f_name"], "Bob's words")
+		// the row they added goes with the table's own steps
+		undo(3)
+		assert.strictEqual(row()?.archived, true)
+		assert.strictEqual(tables.row("r2")?.archived, false)
+		assert.strictEqual(made.issues.get("a")?.archived, false)
+	})
+
+	it("walks back a new table's columns to the one it was made with, and stops there", () => {
+		const made = board()
+		const { tables } = made
+		tables.create({ id: "t1", title: "Untitled table" }, person(ADA, 10), "k1")
+		tables.addField("t1", { id: "f1", name: "Name", kind: "text" }, person(ADA, 11), "k2")
+		tables.addField("t1", { id: "f2", name: "Size", kind: "number" }, person(ADA, 12), "k3")
+		made.undoLast(person(ADA, 20), 0, "u1", inTable)
+		const live = () => tables.get("t1")?.fields.filter((field) => !field.retired)
+		assert.deepStrictEqual(
+			live()?.map((field) => field.id),
+			["f1"],
+		)
+		assert.throws(() => made.undoLast(person(ADA, 21), 0, "u2", inTable), nothing)
+		assert.strictEqual(tables.get("t1")?.archived, false)
+	})
+
+	it("on a row's page keeps to that row, and never takes the row itself away", () => {
+		const made = tasks()
+		const { tables } = made
+		tables.addRow({ id: "r2", table: "t1", cells: { f_name: "Two" } }, person(ADA, 21), "k-r2")
+		tables.setCells("r1", { f_size: 3 }, { f_size: 5 }, person(ADA, 30), "k-one")
+		tables.setCells("r2", { f_size: null }, { f_size: 8 }, person(ADA, 31), "k-two")
+		const inRow = { type: "row", id: "r1" } as const
+		made.undoLast(person(ADA, 40), 0, "u1", inRow)
+		assert.strictEqual(tables.row("r1")?.cells["f_size"], 3)
+		assert.strictEqual(tables.row("r2")?.cells["f_size"], 8)
+		assert.throws(() => made.undoLast(person(ADA, 41), 0, "u2", inRow), nothing)
+		assert.strictEqual(tables.row("r1")?.archived, false)
+	})
+})
+
 // SEEN: every New table pressed and left stayed in the sidebar as "Untitled table"
 /** The ids of a list of tables, in one order. */
 const idsOf = (list: ReadonlyArray<{ readonly id: string }>) =>
