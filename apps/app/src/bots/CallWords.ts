@@ -244,6 +244,7 @@ const SCREEN_WORDS: ReadonlyMap<string, string> = new Map<Rpc, string>([
 	["AutomationHookMake", "Making an automation's webhook"],
 	["AutomationsPause", "Pausing all automations"],
 	["BuiltInRuleSet", "Changing a built-in rule"],
+	["StaleRuleSet", "Changing a built-in rule"],
 	["TableCreate", "Making a table"],
 	["TableDiscard", "Discarding a new table"],
 	["FieldAdd", "Adding a field to a table"],

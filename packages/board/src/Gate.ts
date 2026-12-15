@@ -259,6 +259,8 @@ export const REACH = {
 	AutomationGet: "read",
 	AutomationsPaused: "read",
 	BuiltInRules: "read",
+	StaleRules: "read",
+	StaleRuleCount: "read",
 	AutomationCreate: { act: ["AutomationCreate"] },
 	// archiving, at the door; renaming, describing or moving one is on its page for now
 	AutomationEdit: { act: ["AutomationArchive"] },
@@ -267,6 +269,7 @@ export const REACH = {
 	AutomationHookMake: { person: "MakeAutomationHook" },
 	AutomationsPause: { person: "PauseAutomations" },
 	BuiltInRuleSet: { person: "SetBuiltInRule" },
+	StaleRuleSet: { person: "SetBuiltInRule" },
 	AutomationRunRetry: { person: "RetryRun" },
 	AutomationRunAgain: { person: "RetryRun" },
 	// what it was given is the runs-as person's and their agents' alone, at the board (`runRead`)

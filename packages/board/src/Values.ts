@@ -25,13 +25,16 @@ export const Id = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(
 export const Kind = Schema.Literals(["person", "agent", "system"])
 
 /**
- * Who a system actor is, as people read it: the code host, or the board's error clock.
+ * Who a system actor is, as people read it: the code host, the board's error clock, or a built-in rule.
  * A system actor is never a person or a bot, and acts for nobody.
  */
 export const SYSTEM_NAMES = {
 	github: "GitHub",
 	errors: "Errors",
 	automations: "Automations",
+	// the built-in rules for issues nobody touches (StaleRules.ts), each by its own name
+	close_stale: "Close stale issues",
+	archive_finished: "Archive finished issues",
 } as const satisfies Readonly<Record<string, string>>
 
 /** A system actor's name, or the word for one Kira does not know. */
