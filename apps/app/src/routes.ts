@@ -22,6 +22,21 @@ export const ListSearch = {
 }
 export type ListSearch = { readonly [K in keyof typeof ListSearch]?: string | undefined }
 
+/**
+ * The runs list's filter as its address holds it (`?state=failed,over_budget&started=7d`): plain
+ * strings, which never fail; RunFilterBar.ts reads them.
+ */
+export const RunSearch = {
+	automation: Schema.optional(Schema.String),
+	state: Schema.optional(Schema.String),
+	cause: Schema.optional(Schema.String),
+	started: Schema.optional(Schema.String),
+	tests: Schema.optional(Schema.String),
+	/** "me": waiting for the reader's own yes */
+	waiting: Schema.optional(Schema.String),
+}
+export type RunSearch = { readonly [K in keyof typeof RunSearch]?: string | undefined }
+
 /** The personal Issues page's pills, as its address holds them (`?tab=created`); Assigned is the page itself. */
 export const MINE_TABS = ["assigned", "created", "subscribed", "activity"] as const
 export type MineTab = (typeof MINE_TABS)[number]
@@ -91,7 +106,7 @@ export const AppRoute = Route.union(
 		Automations: Route.make("/automations", {
 			search: { state: Schema.optional(Schema.Literals(["on", "archived", "built_in"])) },
 		}),
-		AutomationRuns: Route.make("/automations/runs"),
+		AutomationRuns: Route.make("/automations/runs", { search: RunSearch }),
 		// `?from=<recipe>`: a recipe picked before the page opened, ready to fill in; `?trigger=<json>`:
 		// what starts it, as "Automate…" on a record says it (AutomateLink.ts)
 		AutomationNew: Route.make("/automations/new", {
@@ -305,7 +320,9 @@ export const builtInRulesHref = () =>
 /** The archived automations: off, and kept with their versions and runs. */
 export const automationsArchivedHref = () =>
 	AppRoute.print(AppRoute.Automations({ search: { state: "archived" } }))
-export const automationRunsHref = () => AppRoute.print(AppRoute.AutomationRuns())
+/** The runs list, narrowed as asked: every run when nothing is. */
+export const automationRunsHref = (search: RunSearch = {}) =>
+	AppRoute.print(AppRoute.AutomationRuns({ search }))
 export const automationNewHref = () => AppRoute.print(AppRoute.AutomationNew())
 /** A new automation begun from a recipe, by its id. */
 export const automationFromHref = (recipe: string) =>

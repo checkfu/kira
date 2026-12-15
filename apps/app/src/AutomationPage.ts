@@ -122,6 +122,7 @@ import { record, RecordLayout } from "./RecordPage.ts"
 import {
 	AppRoute,
 	automationRunHref,
+	automationRunsHref,
 	automationsHref,
 	botChatHref,
 	botsYoursHref,
@@ -2495,6 +2496,15 @@ export const AutomationPage = Html.component({
 																			.children(model.refused.text),
 																),
 														),
+													),
+													// the newest are here; the list has them all, and its filters
+													h.p.attrs(sx(styles.sentence)).children(
+														h.a
+															.attrs({
+																href: automationRunsHref({ automation: automation.id }),
+																...sx(styles.runLink),
+															})
+															.children("All its runs"),
 													),
 												),
 											versions.length > 1 &&

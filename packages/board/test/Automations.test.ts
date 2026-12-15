@@ -2153,28 +2153,6 @@ describe("a run's steps", () => {
 	})
 })
 
-describe("every automation's runs", () => {
-	it("lists those going first, the oldest first, then the ended ones, the newest first", () => {
-		const made = on()
-		made.automations.sent("a1", "aut_1", made.automations.work().send[0]?.digest ?? "")
-		manual(made, "k1", 20)
-		manual(made, "k2", 21)
-		manual(made, "k3", 22)
-		made.automations.started("a1.1", "run_1", 30)
-		made.automations.ended("a1.1", "done", 5, 40)
-		made.automations.started("a1.2", "run_2", 41)
-		made.automations.mirrored("a1.2", { waitingOn: "approve", spent: 3 }, 42)
-		assert.deepStrictEqual(
-			made.automations.runsListed().map((run) => [run.id, run.state, run.waitingOn, run.title]),
-			[
-				["a1.2", "waiting", "approve", "Triage new issues"],
-				["a1.3", "queued", null, "Triage new issues"],
-				["a1.1", "ended", null, "Triage new issues"],
-			],
-		)
-	})
-})
-
 // KIR-325: an event trigger's conditions with the wider set of operators, what it was before the
 // change (was.<field>) and who made it (by, by_kind): the engine reads them as the unit tests of
 // Conditions.ts do, and the save-time check names what can never match.

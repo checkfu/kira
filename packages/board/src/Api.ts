@@ -145,6 +145,7 @@ import {
 	IssueOrder,
 	IssueGroup,
 } from "./Issues.ts"
+import { RunFilter, RunsWaiting } from "./RunList.ts"
 import { Change, Id, Title } from "./Values.ts"
 import { BuiltInRule, RuleDoes, RulesShown } from "./BuiltInRules.ts"
 import { StaleAfter, StaleDoes, StaleRule, StaleSet } from "./StaleRules.ts"
@@ -1548,6 +1549,21 @@ export class AutomationRunAgain extends Rpc.make("AutomationRunAgain", {
 }) {}
 
 /** Every automation's runs going, then the newest ended: the workspace's runs list. */
+/** Runs a filter keeps, a page at a time: those going first, then the ended ones, the newest first. */
+export class AutomationRunList extends Rpc.make("AutomationRunList", {
+	payload: { filter: RunFilter, take: Take, after: Schema.optional(Schema.String) },
+	success: page(RunListed),
+	error: Refused,
+}) {}
+
+/** How many runs wait at a step for the reader's own yes. */
+export class AutomationRunsWaiting extends Rpc.make("AutomationRunsWaiting", {
+	payload: {},
+	success: RunsWaiting,
+	error: Refused,
+}) {}
+
+/** The start of that list in one answer: what a page from before it had pages still asks for. */
 export class AutomationRunsListed extends Rpc.make("AutomationRunsListed", {
 	payload: {},
 	success: Schema.Array(RunListed),
@@ -2231,6 +2247,8 @@ export const Api = RpcGroup.make(
 	AutomationRunAgain,
 	AutomationRunStop,
 	AutomationRunTrace,
+	AutomationRunList,
+	AutomationRunsWaiting,
 	AutomationRunsListed,
 	QuestionAsk,
 	TableList,
