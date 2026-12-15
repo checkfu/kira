@@ -39,7 +39,9 @@ const contextOf = (): ExecutionContext => {
 	return made
 }
 
-const setUp = () => {
+const DUMP_KEY = "made-up-for-this-test"
+
+const setUp = (more: { readonly KIRA_DUMP_KEY?: string } = { KIRA_DUMP_KEY: DUMP_KEY }) => {
 	const sent: Array<Request> = []
 	const env = {
 		OAUTH_KV: store(),
@@ -50,6 +52,7 @@ const setUp = () => {
 			},
 		},
 		APP_URL: "https://kira-app-test.example.workers.dev",
+		...more,
 	}
 	const ask = (path: string, init?: RequestInit) =>
 		door.fetch(new Request(`${DOOR}${path}`, init), env, contextOf())
@@ -114,21 +117,47 @@ describe("the agent door, to someone who has not signed in", () => {
 		assert.strictEqual(server.status, 200)
 	})
 
-	it("passes on a seed request carrying nothing of the caller's", async () => {
-		const { sent, ask } = setUp()
-		const answer = await ask("/seed", {
-			method: "POST",
-			headers: { [ACTOR_HEADER]: "ada@example.com", "content-type": "application/json" },
-			body: JSON.stringify({ tables: {} }),
-		})
-		assert.strictEqual(await answer.text(), "the server answered")
-		const [forwarded] = sent
-		assert.strictEqual(new URL(forwarded?.url ?? "").pathname, "/api/seed")
-		assert.strictEqual(forwarded?.headers.has(ACTOR_HEADER), false)
-		assert.strictEqual(await forwarded?.text(), "")
-		// only a POST asks for it
-		assert.notStrictEqual((await ask("/seed")).status, 200)
-		assert.strictEqual(sent.length, 1)
+	it("passes on the deployer's /dump and /seed carrying nothing of the caller's", async () => {
+		for (const path of ["/dump", "/seed"]) {
+			const { sent, ask } = setUp()
+			const answer = await ask(path, {
+				method: "POST",
+				headers: {
+					authorization: `Bearer ${DUMP_KEY}`,
+					[ACTOR_HEADER]: "ada@example.com",
+					"content-type": "application/json",
+				},
+				body: JSON.stringify({ tables: {} }),
+			})
+			assert.strictEqual(await answer.text(), "the server answered")
+			const [forwarded] = sent
+			assert.strictEqual(new URL(forwarded?.url ?? "").pathname, `/api${path}`)
+			assert.strictEqual(forwarded?.headers.has(ACTOR_HEADER), false)
+			assert.strictEqual(forwarded?.headers.has("authorization"), false)
+			assert.strictEqual(await forwarded?.text(), "")
+			// only a POST asks for it
+			assert.notStrictEqual((await ask(path)).status, 200)
+			assert.strictEqual(sent.length, 1)
+		}
+	})
+
+	it("has no /dump or /seed for anyone without the deployer's key, or when none is set", async () => {
+		for (const path of ["/dump", "/seed"]) {
+			for (const [set, sends] of [
+				[{ KIRA_DUMP_KEY: DUMP_KEY }, undefined],
+				[{ KIRA_DUMP_KEY: DUMP_KEY }, "Bearer another"],
+				[{}, `Bearer ${DUMP_KEY}`],
+				[{ KIRA_DUMP_KEY: "" }, "Bearer "],
+			] as const) {
+				const { sent, ask } = setUp(set)
+				const answer = await ask(path, {
+					method: "POST",
+					...(sends === undefined ? {} : { headers: { authorization: sends } }),
+				})
+				assert.strictEqual(answer.status, 404)
+				assert.strictEqual(sent.length, 0)
+			}
+		}
 	})
 })
 

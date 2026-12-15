@@ -10,6 +10,7 @@ import * as Output from "alchemy/Output"
 import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
+import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
 
 export default Alchemy.Stack(
@@ -69,6 +70,9 @@ export default Alchemy.Stack(
 					policies: [{ decision: "allow", include: [...signInRules(owner, allow)] }],
 					// A deployment made before this was its own resource keeps its application.
 				}).pipe(Alchemy.renamedFrom({ fqn: "App/Access" }))
+		// What the deployer proves itself with to ask the door for a backup, or to have one taken.
+		// Unset: the door has neither path.
+		const dumpKey = yield* Config.option(Config.Redacted("KIRA_DUMP_KEY"))
 		const app = yield* Cloudflare.Website.EffectUI("App", {
 			rootDir: "apps/app",
 			main: "worker.ts",
@@ -90,7 +94,12 @@ export default Alchemy.Stack(
 		const door = yield* Cloudflare.Worker("Door", {
 			name: app.workerName.pipe(Output.map((name) => name.replace(/^kira-app-/u, "kira-door-"))),
 			main: "apps/door/src/Door.worker.ts",
-			env: { KIRA: server, OAUTH_KV: oauth, APP_URL: app.url.as<string>() },
+			env: {
+				KIRA: server,
+				OAUTH_KV: oauth,
+				APP_URL: app.url.as<string>(),
+				...(Option.isSome(dumpKey) ? { KIRA_DUMP_KEY: dumpKey.value } : {}),
+			},
 			compatibility: { flags: ["global_fetch_strictly_public"] },
 			// the door is outside Access: only the version deployed now answers, never an older one
 			// at its preview address

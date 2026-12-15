@@ -12,8 +12,9 @@ import {
 	SIGNED_OUT_HEADER,
 } from "@kira/board/Handlers"
 import { CONNECT_PATH, connectBody } from "@kira/board/Connect"
-import { hookAtDoor } from "@kira/board/HookSecret"
+import { digestOf, hookAtDoor, sameDigest } from "@kira/board/HookSecret"
 import { dropClaims } from "@kira/board/ScreensDoor"
+import * as Effect from "effect/Effect"
 import {
 	MACHINE_HEADER,
 	MACHINE_NAME_HEADER,
@@ -52,6 +53,8 @@ export interface Env {
 	readonly KIRA: { readonly fetch: (request: Request) => Promise<Response> }
 	/** The app worker's origin, where the consent page lives. */
 	readonly APP_URL: string
+	/** What the deployer proves itself with at /dump and /seed. Unset: neither is there. */
+	readonly KIRA_DUMP_KEY?: string
 }
 
 /** What a grant carries: the person who allowed it, and the agent or the machine it made. */
@@ -378,6 +381,26 @@ const delivered = (request: Request, path: string, env: Env) => {
 	return env.KIRA.fetch(forwarded)
 }
 
+/** Where the deployer asks for a backup, or leaves one to be taken, and where the workspace hears it. */
+const DEPLOYER_PATHS = new Map([
+	["/dump", "/api/dump"],
+	["/seed", "/api/seed"],
+])
+
+/**
+ * Whether this call carries the deployer's key: `Authorization: Bearer <KIRA_DUMP_KEY>`. Digests
+ * are compared, so how long it takes says nothing of the key.
+ */
+const fromDeployer = async (request: Request, env: Env) => {
+	const key = env.KIRA_DUMP_KEY ?? ""
+	const given = /^Bearer (\S+)$/u.exec(request.headers.get("authorization") ?? "")?.[1]
+	if (key === "" || given === undefined) {
+		return false
+	}
+	const [one, other] = await Effect.runPromise(Effect.all([digestOf(key), digestOf(given)]))
+	return sameDigest(one, other)
+}
+
 export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext) {
 		const url = new URL(request.url)
@@ -389,19 +412,14 @@ export default {
 			if (url.pathname === "/authorize" && request.method === "GET") {
 				return await authorize(clean, env, auth)
 			}
-			// An empty workspace takes the backup its deployer left in its bucket. The call
-			// carries nothing: no body, no claim of who is calling.
-			if (url.pathname === "/seed" && request.method === "POST") {
-				return await env.KIRA.fetch(
-					new Request("https://kira.internal/api/seed", { method: "POST" }),
-				)
-			}
-			// The workspace leaves a backup of itself in its own bucket, which only its deployer
-			// reads. The call carries nothing and is told nothing but that it was kept.
-			if (url.pathname === "/dump" && request.method === "POST") {
-				return await env.KIRA.fetch(
-					new Request("https://kira.internal/api/dump", { method: "POST" }),
-				)
+			// The workspace leaves a backup of itself in its own bucket, or an empty one takes the
+			// backup left there. Only its deployer may ask; to anyone else the path is not there. The
+			// call on carries nothing: no body, no claim of who is calling, and not the key.
+			const asked = DEPLOYER_PATHS.get(url.pathname)
+			if (asked !== undefined && request.method === "POST") {
+				return (await fromDeployer(request, env))
+					? await env.KIRA.fetch(new Request(`https://kira.internal${asked}`, { method: "POST" }))
+					: new Response("Not found", { status: 404 })
 			}
 			// A webhook from outside: the code host's, or an automation's. Outside services cannot
 			// sign in, so they deliver here, where no sign-in stands in front. The door checks what

@@ -106,6 +106,14 @@ Runs get sender, subject, text, and attachment names (no files); emails over 10 
 
 Download a JSON backup in **Settings** (excludes private chats you aren't in; uploaded files stay in R2) and restore it on an empty workspace's setup screen to recover or migrate. To upgrade, back up first and deploy a newer commit; migrations run automatically.
 
+Whoever deploys Kira can also take a backup without signing in. Set `KIRA_DUMP_KEY` to a long random text of your own (`openssl rand -hex 32`) and deploy; then this leaves a backup in the workspace's R2 bucket, under `dump/`:
+
+```sh
+curl -X POST -H "Authorization: Bearer $KIRA_DUMP_KEY" <door address>/dump
+```
+
+`/seed` takes the same key: an empty workspace restores the backup left in its bucket at `seed/backup.json`. Without the key set, the door has neither address. **Upgrading:** both used to be open to anyone, so a script that calls `/dump` or `/seed` needs the key from this version on.
+
 ## Architecture
 
 - `packages/board`: SQLite workspace state, undoable `changes` log, `Api.ts`, and `Door.ts`
