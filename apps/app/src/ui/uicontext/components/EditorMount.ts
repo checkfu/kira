@@ -1174,6 +1174,23 @@ export const historyOnArrival = (arrival: Arrival, wordsChanged: boolean): "Keep
 	arrival === "replace" && wordsChanged ? "Clear" : "Keep"
 
 /**
+ * Whether `after` is `before` with one line added and nothing else changed: the line is a single
+ * link (one run that has an address). Only then is a placed link the whole of an arrival: with
+ * someone else's words beside it, undoing the step would go back past their words.
+ */
+export const placedOnly = (before: ReadonlyArray<Block>, after: ReadonlyArray<Block>): boolean =>
+	after.length === before.length + 1 &&
+	after.some((added, at) => {
+		const [only] = added.content
+		return (
+			added.type === "paragraph" &&
+			added.content.length === 1 &&
+			only?.href !== undefined &&
+			sameWords(before, [...after.slice(0, at), ...after.slice(at + 1)])
+		)
+	})
+
+/**
  * Whether a document handed to the editor is a step of the reader's to undo: only an `own` arrival
  * whose words differ (a table or a doc picked from the `/` menu comes to the page as the link its
  * record is made for, long after the pick). The page before it is pushed, with the caret where it
@@ -4213,8 +4230,14 @@ const createSession = (root: HTMLElement, first: EditorArgs, report: (r: EditorR
 			echoes.splice(0, echoes.indexOf(json) + 1)
 		} else if (change !== undefined) {
 			// a change the reader asked for that came by the page, not by their keys: a step of theirs
+			// only when the link is the whole change: with someone else's words in it, it clears as theirs
 			const arrival: Arrival =
-				change === "replace" && next.placed !== undefined && next.placed > lastPlaced ? "own" : change
+				change === "replace" &&
+				next.placed !== undefined &&
+				next.placed > lastPlaced &&
+				placedOnly(doc, next.blocks)
+					? "own"
+					: change
 			if (next.placed !== undefined) lastPlaced = Math.max(lastPlaced, next.placed)
 			lastArgsJson = json
 			echoes.length = 0
