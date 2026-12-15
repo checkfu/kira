@@ -59,6 +59,28 @@ export const withLook = (content: string, look: Look, value: string): string => 
 	return `${start}${kept}${added}${end}${content.slice(whole.length)}`
 }
 
+/**
+ * The drawing as a file of its own: its markup with the name an svg has outside a page, and with
+ * `size` its width and height in pixels, in place of any it says. Undefined when it is no svg.
+ */
+export const standing = (
+	content: string,
+	size?: { readonly width: number; readonly height: number },
+): string | undefined => {
+	const root = ROOT.exec(content)
+	if (root === null) {
+		return undefined
+	}
+	const [whole, start = "", attributes = "", end = ""] = root
+	const kept = [...attributes.matchAll(ATTRIBUTE)].filter((each) => {
+		const name = each[1]?.toLowerCase()
+		return name !== "xmlns" && (size === undefined || (name !== "width" && name !== "height"))
+	})
+	const sized =
+		size === undefined ? "" : ` width="${round(size.width)}" height="${round(size.height)}"`
+	return `${start.trimStart()} xmlns="http://www.w3.org/2000/svg"${sized}${kept.map((each) => each[0]).join("")}${end}${content.slice(whole.length)}`
+}
+
 const VIEW_BOX = /\sviewBox\s*=\s*("[^"]*"|'[^']*')/u
 
 /** A drawing's viewBox, read off its outermost svg; undefined when it has none to read. */

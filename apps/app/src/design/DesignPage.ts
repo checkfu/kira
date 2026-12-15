@@ -59,6 +59,19 @@ import type { CanvasVersion } from "@kira/board/Designs"
 import { Command, Component, Head, Subscription } from "effect/ui"
 import { codeOf, CODE_COPIED, copyOf, copyRows } from "./CopyAs.ts"
 import type { Code } from "./CopyAs.ts"
+import { ExportRef, ExportSection } from "./ExportSection.ts"
+import {
+	asRead,
+	baseName,
+	ExportSetting,
+	ExportSize,
+	FIRST_EXPORT,
+	Format,
+	formatsFor,
+	namedApart,
+	scaleOf,
+} from "./ExportSettings.ts"
+import type { ExportFile } from "../kira/DesignExport.ts"
 import { CopyText } from "../Clipboard.ts"
 import { CopyHtml } from "./CopyHtml.ts"
 import { showToast, ToastProvider } from "../ui/uicontext/components/Toast.ts"
@@ -72,7 +85,8 @@ import {
 	CanvasVersions,
 	CopyLayerPng,
 	DrawLook,
-	ExportLayer,
+	ExportLayers,
+	formatsMade,
 	GetMe,
 	GroupLayers,
 	meOf,
@@ -204,7 +218,7 @@ import { pageKeys } from "../ui/uicontext/components/PageKeys.ts"
 import { CLOSE_REACH, drawingOf, framedDrawingOf, penShown } from "./Pen.ts"
 import { aligned, HELD_BY_FRAME, heldByFrame, spread } from "./Align.ts"
 import type { Alignment, Spread } from "./Align.ts"
-import { refitted, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
+import { refitted, standing, viewBoxOf, withStrokeWidth } from "./Drawing.ts"
 import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } from "./PathEdit.ts"
 import { pictured, readFills, writeFills } from "./Fills.ts"
 import { GradientHandles } from "./GradientHandles.ts"
@@ -288,6 +302,10 @@ const ReadDeep = Command.make("DesignPage.ReadDeepPick", {}, () =>
 
 const ReadCalm = Command.make("DesignPage.ReadCalmBots", {}, () =>
 	Effect.map(readCalmBots, (on) => DesignPageMessage.ReadCalmBots({ on })),
+)
+
+const ReadFormats = Command.make("DesignPage.ReadFormats", {}, () =>
+	Effect.map(formatsMade, (made) => DesignPageMessage.ReadFormats({ made })),
 )
 
 /** The File menu's choices of how a press picks and how bots are shown, beside the ways to save. */
@@ -522,6 +540,10 @@ const DesignPageMade = Html.component({
 		atWork: Schema.optional(Schema.Array(AtWork)),
 		/** whether they are shown without motion, as this person chose */
 		calm: Schema.optional(Schema.Boolean),
+		/** how each layer is saved, for those changed from the first: kept while the page is open */
+		exports: Schema.optional(Schema.Record(Schema.String, Schema.Array(ExportSetting))),
+		/** the formats this browser writes beside those all do; none until it has said */
+		formats: Schema.optional(Schema.Array(Format)),
 		/** the box being drawn on the empty canvas to pick frames, in the stage's pixels */
 		marquee: Schema.NullOr(Box),
 		/** where the layer being carried snapped, in the stage's pixels */
@@ -727,7 +749,7 @@ const DesignPageMade = Html.component({
 			framing: "waiting",
 			error: null,
 			steps: NO_STEPS,
-		}).run(PickMint.make(), ReadDeep.make(), ReadCalm.make()),
+		}).run(PickMint.make(), ReadDeep.make(), ReadCalm.make(), ReadFormats.make()),
 	update: ($, message) => {
 		const canvas = readCanvas($.queries)
 		// what names the next layer this page makes: its random part, and one more than it has made
@@ -1512,24 +1534,85 @@ const DesignPageMade = Html.component({
 		// With nothing picked, a page of one frame saves that frame: the stage reads where it is
 		// drawn (KIR-252: Save as was off until a frame was picked, on a page of one)
 		const lone = selected === undefined ? loneFrame(layers, shownPage()?.id) : undefined
+		// every layer picked, the selected one first: a page of one frame is that frame with none
+		const drawnNow = () => {
+			const { box, camera, loneBox, alsoBoxes } = $.model
+			const also = new Set(alsoOf($.model))
+			const found =
+				selected === undefined
+					? lone === undefined || loneBox === undefined || loneBox === null
+						? []
+						: [{ layer: lone, box: loneBox }]
+					: box === null
+						? []
+						: [
+								{ layer: selected, box },
+								...alsoBoxes.flatMap((each) => {
+									const layer = layers.find((one) => one.id === each.layer)
+									return layer === undefined || !also.has(each.layer)
+										? []
+										: [{ layer, box: each.box }]
+								}),
+							]
+			return found.map(({ layer, box: at }) => ({
+				layer,
+				x: at.x,
+				y: at.y,
+				width: at.width / camera.zoom,
+				height: at.height / camera.zoom,
+			}))
+		}
+		const carriedFonts = () => fontsOf(canvas).map(({ family, file }) => ({ family, file }))
+		const htmlOf = (layer: string) => layerHtml(engineCanvas(canvas), layer, true)
 		const takenPicture = () => {
-			const { box, camera, loneBox } = $.model
-			const of =
-				selected !== undefined
-					? box === null
-						? undefined
-						: { layer: selected, box }
-					: lone === undefined || loneBox === undefined || loneBox === null
-						? undefined
-						: { layer: lone, box: loneBox }
-			return of === undefined
+			const [first] = drawnNow()
+			return first === undefined
 				? undefined
 				: {
-						html: layerHtml(engineCanvas(canvas), of.layer.id, true),
-						width: of.box.width / camera.zoom,
-						height: of.box.height / camera.zoom,
-						fonts: fontsOf(canvas).map(({ family, file }) => ({ family, file })),
+						html: htmlOf(first.layer.id),
+						width: first.width,
+						height: first.height,
+						fonts: carriedFonts(),
 					}
+		}
+		const save = (name: string, files: ReadonlyArray<ExportFile>) =>
+			files.length === 0
+				? $.model
+				: $.evolve({ error: null }).run(
+						ExportLayers.make({
+							name: baseName(name),
+							files: namedApart(files),
+							fonts: carriedFonts(),
+						}).pipe(Command.map((saved) => DesignPageMessage.Exported({ saved }))),
+					)
+		// each layer picked, each way asked: an SVG only of a drawing, which is its own markup
+		const saveAs = (settings: ReadonlyArray<ExportSetting>) => {
+			const drawn = drawnNow()
+			const [first] = drawn
+			return first === undefined
+				? $.model
+				: save(
+						first.layer.name,
+						drawn.flatMap(({ layer, width, height }) => {
+							const formats = formatsFor(layer.kind, $.model.formats ?? [])
+							return settings.flatMap((setting): ReadonlyArray<ExportFile> => {
+								const html =
+									setting.as === "svg"
+										? standing(layer.content, { width, height })
+										: htmlOf(layer.id)
+								return html === undefined || !formats.includes(setting.as)
+									? []
+									: [
+											{
+												name: `${baseName(layer.name)}${setting.suffix}`,
+												as: setting.as,
+												scale: scaleOf(setting.size, { width, height }),
+												pages: [{ html, width, height }],
+											},
+										]
+							})
+						}),
+					)
 		}
 		const copyPng = () => {
 			const picture = takenPicture()
@@ -1564,20 +1647,28 @@ const DesignPageMade = Html.component({
 							showToast({ id: "pictures:left", title: left, variant: "danger" }),
 						)
 			},
-			ClickedExport: ({ as, scale }) => {
-				const picture = takenPicture()
-				const saved = selected ?? lone
-				return saved === undefined || picture === undefined
-					? $.model
-					: $.evolve({ error: null }).run(
-							ExportLayer.make({
-								...picture,
-								name: saved.name === "" ? "layer" : saved.name,
-								as,
-								scale,
-							}).pipe(Command.map((saved) => DesignPageMessage.Exported({ saved }))),
-						)
+			ClickedExport: ({ as, scale }) =>
+				saveAs([{ as, size: ExportSize.Times({ by: scale }), suffix: "" }]),
+			ChangedExports: ({ layer, settings }) =>
+				$.evolve({ exports: { ...$.model.exports, [layer]: settings } }),
+			ClickedExportAll: () =>
+				selected === undefined ? $.model : saveAs($.model.exports?.[selected.id] ?? [FIRST_EXPORT]),
+			ClickedCombinedPdf: () => {
+				const frames = asRead(drawnNow().filter(({ layer }) => layer.kind === "frame"))
+				return save(readFile($.queries)?.title ?? "", [
+					{
+						name: baseName(readFile($.queries)?.title ?? ""),
+						as: "pdf",
+						scale: 2,
+						pages: frames.map(({ layer, width, height }) => ({
+							html: htmlOf(layer.id),
+							width,
+							height,
+						})),
+					},
+				])
 			},
+			ReadFormats: ({ made }) => $.evolve({ formats: made }),
 			// said as a copy of its HTML is: in a toast, with why when the browser would not
 			ClickedCopyPng: () => copyPng(),
 			// its pictures go with it: read here, so the page pasted into need not reach this site
@@ -1623,8 +1714,7 @@ const DesignPageMade = Html.component({
 					ToastProvider,
 					showToast({ id: `copy:${title}`, title, variant: copied ? "success" : "danger" }),
 				),
-			Exported: ({ saved }) =>
-				saved ? $.model : $.evolve({ error: "That layer could not be saved." }),
+			Exported: ({ saved }) => (saved ? $.model : $.evolve({ error: "That could not be saved." })),
 			// the first measure frames a design wider than the page; a view moved since stays
 			Viewed: (view) =>
 				$.evolve({
@@ -2288,6 +2378,13 @@ const DesignPageMade = Html.component({
 						return copyCode("tailwind")
 					case "copyPng":
 						return copyPng()
+					// the inspector shows, and its Export button has the keys: Enter saves
+					case "toExport":
+						return selected === undefined
+							? $.model
+							: $.evolve({ side: Side.Inspector() }).run(
+									HtmlCommand.focus(ExportRef, () => Component.noop),
+								)
 					case "align": {
 						const how = ALIGN_KEYS.find(
 							([letter]) => pressed.code === `Key${letter.toUpperCase()}`,
@@ -3881,6 +3978,37 @@ const DesignPageMade = Html.component({
 											: layers.find((each) => each.id === selected.parent),
 									component: layers.find((each) => each.id === selected?.master && !each.deleted),
 									texts: textsOf(layers, selected?.master ?? ""),
+									saves:
+										selected === undefined
+											? false
+											: ExportSection(h, {
+													kind: selected.kind,
+													drawn:
+														model.box === null
+															? null
+															: {
+																	width: model.box.width / model.camera.zoom,
+																	height: model.box.height / model.camera.zoom,
+																},
+													settings: model.exports?.[selected.id] ?? [FIRST_EXPORT],
+													formats: formatsFor(selected.kind, model.formats ?? []),
+													picked: Math.max(1, pickedBoxes.length),
+													pages:
+														pickedBoxes.length > 1 &&
+														[selected.id, ...also].every(
+															(id) => layers.find((each) => each.id === id)?.kind === "frame",
+														),
+													to: {
+														changed: (settings) =>
+															DesignPageMessage.ChangedExports({ layer: selected.id, settings }),
+														saved: () => DesignPageMessage.ClickedExportAll(),
+														combined: () => DesignPageMessage.ClickedCombinedPdf(),
+														copied: (as) =>
+															as === "png"
+																? DesignPageMessage.ClickedCopyPng()
+																: DesignPageMessage.ClickedCopyCode({ as }),
+													},
+												}),
 									connect: ConnectAgent(h, { key: "connect-agent", props: {} }),
 									computed: model.computed,
 									drawn:

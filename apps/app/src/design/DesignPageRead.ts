@@ -353,12 +353,12 @@ export const storedAs = <A>(
 /** The tools' letters, as the shortcuts list names them (Keys.ts). */
 /**
  * The ways to save the layer picked as a file, as the File menu and the layer's actions offer
- * them: what each is saved as, and a PNG at its drawn size or at twice it.
+ * them: what each is saved as, and a PNG at its drawn size or at twice it. The inspector's Export
+ * section has every format and size.
  */
 export const SAVES = [
 	{ value: "png-1x", label: "Save as PNG 1x", as: "png", scale: 1 },
 	{ value: "png-2x", label: "Save as PNG 2x", as: "png", scale: 2 },
-	{ value: "svg", label: "Save as SVG", as: "svg", scale: 1 },
 	{ value: "html", label: "Save as HTML", as: "html", scale: 1 },
 ] as const
 

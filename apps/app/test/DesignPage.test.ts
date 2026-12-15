@@ -41,7 +41,8 @@ import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { ariaShortcut } from "../src/ui/uicontext/components/Menu.ts"
 import { KIRA_WORDS } from "../src/words.ts"
-import { CopyLayerPng, ExportLayer } from "../src/kira/Designs.ts"
+import { CopyLayerPng, ExportLayers } from "../src/kira/DesignExport.ts"
+import type { ExportFile } from "../src/kira/DesignExport.ts"
 import { BEA, StageMessage, world } from "./world.ts"
 
 // A design file's page and its sidebar on a real board: the canvas is the board's layers drawn
@@ -478,7 +479,8 @@ describe("a design file's page", () => {
 				box: { x: 0, y: 0, width: 120, height: 40 },
 				lie: { width: 120, height: 40, turn: 0 },
 			})
-			yield* page.expect(HtmlLocator.role("menuitem", { name: "Save as SVG" })).toExist()
+			// a text in an SVG would show in a browser and nowhere else: it is not offered
+			yield* page.expect(HtmlLocator.role("menuitem", { name: "Save as SVG" })).toBeAbsent()
 			yield* page
 				.expect(
 					Locator.and(
@@ -498,7 +500,7 @@ describe("a design file's page", () => {
 			const file = HtmlLocator.role("button", { name: "File" })
 			yield* page.click(file)
 			// the rows are there whatever is picked, off with nothing picked, saying why
-			for (const name of ["Save as PNG 1x", "Save as PNG 2x", "Save as SVG", "Save as HTML"]) {
+			for (const name of ["Save as PNG 1x", "Save as PNG 2x", "Save as HTML"]) {
 				yield* page
 					.expect(HtmlLocator.role("menuitem", { name: `${name} · pick a frame first` }))
 					.toHaveAttribute("aria-disabled", "true")
@@ -511,7 +513,7 @@ describe("a design file's page", () => {
 				lie: { width: 320, height: 200, turn: 0 },
 			})
 			yield* page.click(file)
-			for (const name of ["Save as PNG 1x", "Save as PNG 2x", "Save as SVG", "Save as HTML"]) {
+			for (const name of ["Save as PNG 1x", "Save as PNG 2x", "Save as HTML"]) {
 				yield* page.expect(HtmlLocator.role("menuitem", { name })).toExist()
 			}
 			yield* page.expect(HtmlLocator.role("menuitem", { name: /pick a frame first/u })).toBeAbsent()
@@ -521,10 +523,10 @@ describe("a design file's page", () => {
 	it("saves a PNG at the layer's drawn size or at twice it, as picked", async () => {
 		const { layer } = seeded()
 		const asked: Array<{ as: string; scale: number | undefined }> = []
-		const saving = ExportLayer.toLayer(
-			Effect.succeed(({ as, scale }) =>
+		const saving = ExportLayers.toLayer(
+			Effect.succeed(({ files }) =>
 				Effect.sync(() => {
-					asked.push({ as, scale })
+					asked.push(...files.map(({ as, scale }) => ({ as, scale })))
 					return true
 				}),
 			),
@@ -557,10 +559,12 @@ describe("a design file's page", () => {
 	it("saves the page's only frame as a picture with nothing picked", async () => {
 		const { layer } = seeded()
 		const asked: Array<{ name: string; width: number; height: number }> = []
-		const saving = ExportLayer.toLayer(
-			Effect.succeed(({ name, width, height }) =>
+		const saving = ExportLayers.toLayer(
+			Effect.succeed(({ name, files }) =>
 				Effect.sync(() => {
-					asked.push({ name, width, height })
+					for (const { width, height } of files.flatMap((file) => file.pages)) {
+						asked.push({ name, width, height })
+					}
 					return true
 				}),
 			),
@@ -583,6 +587,56 @@ describe("a design file's page", () => {
 			yield* TestHost.settle
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, saving)), Effect.runPromise)
 		assert.deepStrictEqual(asked, [{ name: "Card", width: 320, height: 200 }])
+	})
+
+	it("saves the layer picked each way its Export section lists, and its settings are its own", async () => {
+		const { layer } = seeded()
+		const asked: Array<ExportFile> = []
+		const saving = ExportLayers.toLayer(
+			Effect.succeed(({ files }) =>
+				Effect.sync(() => {
+					asked.push(...files)
+					return true
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			const save = HtmlLocator.role("button", { name: "Export" })
+			// not drawn yet: there is no size to save it at
+			yield* page.expect(save).toHaveAttribute("disabled", "")
+			yield* page.mounted(Track, {
+				_tag: "Measured",
+				box: { x: 0, y: 0, width: 320, height: 200 },
+				lie: { width: 320, height: 200, turn: 0 },
+			})
+			yield* page.click(save)
+			yield* TestHost.settle
+			yield* page.click(HtmlLocator.role("button", { name: "Add an export setting" }))
+			yield* page.change(HtmlLocator.role("combobox", { name: "Format 2" }), "jpg")
+			yield* page.change(HtmlLocator.role("combobox", { name: "Size 2" }), "width")
+			yield* page.change(HtmlLocator.role("textbox", { name: "Width in pixels 2" }), "160")
+			yield* page.change(
+				HtmlLocator.role("textbox", { name: "Ending of the file's name 2" }),
+				"-small",
+			)
+			yield* page.click(HtmlLocator.role("button", { name: "Export 2 files" }))
+			yield* TestHost.settle
+			// another layer is saved as the first way until it is changed, and this one keeps its own
+			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Format 2" })).toBeAbsent()
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.expect(HtmlLocator.role("combobox", { name: "Format 2" })).toExist()
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, saving)), Effect.runPromise)
+		assert.deepStrictEqual(
+			asked.map(({ name, as, scale }) => ({ name, as, scale })),
+			[
+				{ name: "Card.png", as: "png", scale: 2 },
+				{ name: "Card.png", as: "png", scale: 2 },
+				{ name: "Card-small.jpg", as: "jpg", scale: 0.5 },
+			],
+		)
 	})
 
 	it("copies the selected layer's picture as a PNG, and says so, or why the browser would not", async () => {
