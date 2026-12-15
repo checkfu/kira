@@ -57,10 +57,9 @@ describe("the runs page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheRuns, {})
 			yield* page.expect(Locator.text("Queued")).toExist()
-			// a failed run says why where it says it failed
-			yield* page
-				.expect(Locator.text("Failed: The agent service would not start it: bad input"))
-				.toExist()
+			// a failed run says it failed, and why after its title, not in the engine's words in its state
+			yield* page.expect(Locator.text("Failed")).toExist()
+			yield* page.expect(Locator.text("The agent service would not start it: bad input")).toExist()
 			yield* page
 				.expect(HtmlLocator.role("link", { name: /#2 · Morning summary/u }))
 				.toHaveAttribute("href", "/automation/a1")

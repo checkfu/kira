@@ -277,6 +277,17 @@ export const AutomationsPage = Html.component({
 		const now = nowOf(h)
 		const botName = (id: string) => runsAsWords(actors, id)
 		const hosted = AsyncResult.getOrElse(h.queries.hosted, () => [])
+		// each bot shown, by the words its column says, with whose face it has
+		const shownBots = [...glances.values()].flatMap((glance) =>
+			glance.bot === null
+				? []
+				: [
+						[
+							botName(glance.bot),
+							{ id: glance.bot, emoji: hosted.find((bot) => bot.id === glance.bot)?.emoji ?? "" },
+						] as const,
+					],
+		)
 		const on = h.props.on === true
 		const archived = h.props.archived === true
 		const all = AsyncResult.getOrElse(h.queries.automations, () => [])
@@ -305,27 +316,20 @@ export const AutomationsPage = Html.component({
 							itemOf(automation, glanceValues(glances.get(automation.id), botName, now)),
 						),
 						loading: AsyncResult.isInitial(h.queries.automations),
-						fields: fieldsFor(
-							all,
-							[...glances.values()].flatMap((glance) =>
-								glance.bot === null
-									? []
-									: [
-											[
-												botName(glance.bot),
-												{
-													id: glance.bot,
-													emoji: hosted.find((bot) => bot.id === glance.bot)?.emoji ?? "",
-												},
-											] as const,
-										],
-							),
-						),
+						fields: fieldsFor(all, shownBots),
 						columns: [
 							// what starts it, by its mark, before its name
 							{ key: "starts", at: "start", iconOnly: true },
 							{ key: "state" },
-							{ key: "bot" },
+							// as wide as its longest words and the face before them: a crowded row gave way here
+							// first, and cut "Ben via Rex" to "Ben via"
+							{
+								key: "bot",
+								width: Math.min(
+									280,
+									Math.max(3, ...shownBots.map(([words]) => words.length)) * 7 + 56,
+								),
+							},
 							{ key: "last" },
 							{ key: "next" },
 							{ key: "spent" },

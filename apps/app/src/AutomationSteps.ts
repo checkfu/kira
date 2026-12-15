@@ -210,6 +210,36 @@ export const filledWords = (definition: Definition, path: string): string =>
 export const inWords = (definition: Definition, text: string): string =>
 	text.replaceAll(FILLED, (_, path: string) => filledWords(definition, path))
 
+/** Words and what is filled in when it runs, in order: each fill said in words, marked as one. */
+export const filledParts = (
+	definition: Definition,
+	text: string,
+): ReadonlyArray<{ readonly words: string; readonly filled: boolean }> =>
+	// split by a pattern with one group: the words, then each fill's path, in turn
+	text
+		.split(new RegExp(FILLED.source, "u"))
+		.map((part, at) =>
+			at % 2 === 0
+				? { words: part, filled: false }
+				: { words: filledWords(definition, part), filled: true },
+		)
+		.filter((part) => part.words !== "")
+
+/**
+ * A step's sentence in parts, so what it is given when it runs can be drawn as a value, not as
+ * words of the sentence. SEEN: a prompt ending in its input read "…as its description. what
+ * started it"
+ */
+export const stepSentenceParts = (
+	definition: Definition,
+	step: Step,
+): ReadonlyArray<{ readonly words: string; readonly filled: boolean }> =>
+	step.kind === "agent"
+		? filledParts(definition, step.prompt)
+		: step.kind === "decide"
+			? filledParts(definition, step.question)
+			: [{ words: stepSentence(definition, step), filled: false }]
+
 /** ", using what step 1, Work, wrote": what a step fills in that its sentence doesn't show. */
 const using = (definition: Definition, step: Step): string => {
 	const words = [...new Set(filledIn(step).map((path) => filledWords(definition, path)))]
