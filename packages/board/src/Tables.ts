@@ -2420,4 +2420,8 @@ ALTER TABLE code_sessions ADD COLUMN review_saw TEXT;
 ALTER TABLE code_comments ADD COLUMN review TEXT;
 CREATE INDEX code_sessions_reviews ON code_sessions (reviews) WHERE reviews IS NOT NULL;
 `,
+	// KIR-564. An undo, and an amend on the way in, ask of each line whether another undoes it.
+	`
+CREATE INDEX changes_undoes ON changes (undoes) WHERE undoes IS NOT NULL;
+`,
 ]

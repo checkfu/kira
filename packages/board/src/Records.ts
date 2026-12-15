@@ -837,7 +837,7 @@ export const makeRecords = (
 								sql,
 								ChangeRow,
 								`SELECT ${CHANGE} AS c
-						 WHERE substr(key, 1, length(?1) + 1) = ?1 || ':' AND undoes IS NOT NULL
+						 WHERE key >= ?1 || ':' AND key < ?1 || ';' AND undoes IS NOT NULL
 						   AND NOT EXISTS (SELECT 1 FROM changes AS u WHERE u.undoes = c.seq)
 						 ORDER BY seq DESC LIMIT 1000`,
 								group.undo,
