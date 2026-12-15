@@ -293,8 +293,12 @@ export const Definition = Schema.Struct({
 	trigger: Trigger,
 	start: StepId,
 	steps: Schema.Record(StepId, Step),
-	/** The bot whose connections its steps use, and whose sessions its agent steps are. */
-	bot: Id,
+	/**
+	 * The bot whose connections its steps use, and whose sessions its agent steps are. A draft may
+	 * leave it empty while nobody has picked one (a workspace with no bot yet): it saves, and says
+	 * "Pick who it runs as" as its one problem, which keeps it from being turned on.
+	 */
+	bot: Schema.String.check(Schema.isMaxLength(200)),
 	/** The most one run may spend, in cents. */
 	budget: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 	/** How many failed runs in a row turn it off. */
@@ -313,6 +317,9 @@ const OUTWARD: ReadonlySet<StepKind> = new Set<StepKind>(["tool", "web", "code"]
 export const Policy = OutwardPolicy
 export const Policies = Schema.Record(StepId, Policy)
 export type Policies = typeof Policies.Type
+
+/** What a draft with no bot says: the one thing to fix before it can be turned on. */
+export const NO_BOT = "Pick who it runs as."
 
 /** Why a version's bot can't run it, said of that bot by name, with what its person can do. */
 const BOT_CANNOT: Readonly<Record<CannotRun, (name: string) => string>> = {
@@ -460,9 +467,13 @@ export const problemsOf = (definition: Definition, checking: Checking): Readonly
 	if (definition.trigger.kind === "event") {
 		problems.push(...eventProblems(definition.trigger, checking))
 	}
-	const cannot = checking.botCannot(definition.bot)
-	if (cannot !== null) {
-		problems.push({ step: null, why: BOT_CANNOT[cannot.why](cannot.name) })
+	if (definition.bot === "") {
+		problems.push({ step: null, why: NO_BOT })
+	} else {
+		const cannot = checking.botCannot(definition.bot)
+		if (cannot !== null) {
+			problems.push({ step: null, why: BOT_CANNOT[cannot.why](cannot.name) })
+		}
 	}
 	for (const [name, step] of Object.entries(definition.steps)) {
 		if (!STEPS_RUN.has(step.kind)) {

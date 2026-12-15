@@ -67,6 +67,25 @@ const on = () => {
 	return made
 }
 
+// KIR-339: a workspace with no bot yet could save no draft at all. A draft with no bot saves, says
+// the one thing to fix, and is not turned on until a bot is picked.
+describe("a draft that names no bot", () => {
+	it("saves, says to pick who it runs as, and cannot be turned on", () => {
+		const made = board()
+		const saved = made.automations.saveDraft("a1", 0, { ...morning, bot: "" }, ada(11), "d1")
+		assert.deepStrictEqual(
+			saved.problems.map((problem) => [problem.step, problem.why]),
+			[[null, "Pick who it runs as."]],
+		)
+		refused("NotAllowedHere", () =>
+			made.automations.turnOn("a1", 1, saved.digest, {}, ada(12), "on"),
+		)
+		// picking one is the next version, and clears it
+		const picked = made.automations.saveDraft("a1", 1, morning, ada(13), "d2")
+		assert.deepStrictEqual(picked.problems, [])
+	})
+})
+
 const event = (change: number) => ({
 	key: `event:${change}`,
 	cause: { kind: "event" as const, type: "issue", record: "t1", field: `f${change}` },
