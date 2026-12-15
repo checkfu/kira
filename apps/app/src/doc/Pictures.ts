@@ -1,4 +1,5 @@
 import { asLink, storedFileOf } from "../DescriptionBlocks.ts"
+import { uploadingFile } from "../ui/uicontext/components/Blocks.ts"
 import type { Block } from "../ui/uicontext/components/Blocks.ts"
 
 /** Where a stored file is read from: what a picture's block names once it is kept. */
@@ -44,6 +45,20 @@ export const withoutLinks = (
 	})
 }
 
-/** The blocks a save sends: a picture still on its way up is not in the text yet. */
+/** The card of a file that has been stored becomes a line that links to it: what a doc's text can say. */
+export const fileLine = (
+	blocks: ReadonlyArray<Block>,
+	id: string,
+	file: { readonly id: string; readonly name: string },
+): ReadonlyArray<Block> =>
+	blocks.map((block) => {
+		if (block.id !== id) {
+			return block
+		}
+		const { embed: _, ...rest } = block
+		return { ...rest, type: "paragraph", content: [{ text: file.name, href: fileSrc(file.id) }] }
+	})
+
+/** The blocks a save sends: a picture or a file still on its way up is not in the text yet. */
 export const withoutUploads = (blocks: ReadonlyArray<Block>): ReadonlyArray<Block> =>
-	blocks.filter((block) => !uploading(block))
+	blocks.filter((block) => !uploading(block) && !uploadingFile(block))
