@@ -10,12 +10,15 @@ import type * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
 import type { makeCheckfu } from "./Checkfu.ts"
 import { answeringFault } from "./Recover.ts"
+import { orNotOurs, partsOf } from "./RouteCalls.ts"
 
 /**
  * Where a person signs in to an app with an account, at the app's own page, for a connection of theirs:
@@ -134,6 +137,24 @@ const originOf = (request: HttpServerRequest): string | undefined => {
  * `web`: asks the app's own servers, which a person named. `checkfu`: undefined where this workspace has
  * no agent service, which is where the tokens would go.
  */
+/** What the part of a route's path must look like: a path that does not is not this file's. */
+const OfConnection = Schema.Struct({
+	id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,200}$/u)),
+})
+
+/** What a route answers with: a refusal in its words, any other fault plainly. */
+const answering = (answer: Answer) =>
+	answer.pipe(
+		Effect.catchTag("Answered", (refused) =>
+			Effect.succeed(
+				HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
+			),
+		),
+		answeringFault("connections: a sign-in failed", "Kira couldn't finish that sign-in."),
+	)
+const ofConnection = (answer: (id: string) => Answer) =>
+	partsOf(OfConnection).pipe(Effect.flatMap(({ id }) => answering(answer(id))))
+
 export const makeConnectionSignInRoutes = (
 	board: Board,
 	checkfu: Checkfu | undefined,
@@ -396,31 +417,12 @@ export const makeConnectionSignInRoutes = (
 		return back(attempt.returnTo)
 	})
 
-	const SHAPE = /^\/api\/connections\/([A-Za-z0-9_-]{1,200})\/sign-in$/u
-	const route = (path: string, method: string): Answer | undefined => {
-		if (path === CALLBACK_PATH) {
-			return method === "GET" ? callback : undefined
-		}
-		const id = SHAPE.exec(path)?.[1]
-		return id === undefined
-			? undefined
-			: method === "POST"
-				? begin(id)
-				: method === "GET"
-					? standing(id)
-					: undefined
-	}
+	const routes = Layer.mergeAll(
+		HttpRouter.add("GET", CALLBACK_PATH, answering(callback)),
+		HttpRouter.add("POST", `${SIGN_IN_PATH}/:id/sign-in`, ofConnection(begin)),
+		HttpRouter.add("GET", `${SIGN_IN_PATH}/:id/sign-in`, ofConnection(standing)),
+	)
 
 	/** Answers a sign-in route, or None when the path is not one. */
-	return (path: string, method: string) =>
-		Option.map(Option.fromUndefinedOr(route(path, method)), (answer) =>
-			answer.pipe(
-				Effect.catchTag("Answered", (refused) =>
-					Effect.succeed(
-						HttpServerResponse.jsonUnsafe({ error: refused.message }, { status: refused.status }),
-					),
-				),
-				answeringFault("connections: a sign-in failed", "Kira couldn't finish that sign-in."),
-			),
-		)
+	return Effect.map(HttpRouter.toHttpEffect(routes), orNotOurs)
 }
