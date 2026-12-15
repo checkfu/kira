@@ -147,6 +147,7 @@ import { inDrawing, pathIn, pointsShown, reshaped, withoutPoint, withPoint } fro
 import { along, framed, TURN_REACH, turned, turnOf } from "./Turn.ts"
 import {
 	arranged,
+	loneFrame,
 	Box,
 	CanvasRef,
 	FIRST_VIEW,
@@ -350,6 +351,8 @@ const DesignPageMade = Html.component({
 		computed: Schema.Record(Schema.String, Schema.String),
 		/** where the layers picked beside the selected one are drawn, in the stage's pixels */
 		alsoBoxes: Schema.Array(Schema.Struct({ layer: Schema.String, box: Box })),
+		/** where the page's only frame is drawn while nothing is picked: what saving the page is sized by */
+		loneBox: Schema.optional(Schema.NullOr(Box)),
 		/**
 		 * A size being dragged by a handle: drawn without being kept, for as long as the layer
 		 * still holds `was`. `from` is its size when the drag began, in the canvas's pixels.
@@ -1197,14 +1200,25 @@ const DesignPageMade = Html.component({
 					})
 		}
 		// the selected layer at the size it is drawn at, whatever the zoom; none before it is drawn
+		// With nothing picked, a page of one frame saves that frame: the stage reads where it is
+		// drawn (KIR-252: Save as was off until a frame was picked, on a page of one)
+		const lone = selected === undefined ? loneFrame(layers, shownPage()?.id) : undefined
 		const pictured = () => {
-			const { box, camera } = $.model
-			return selected === undefined || box === null
+			const { box, camera, loneBox } = $.model
+			const of =
+				selected !== undefined
+					? box === null
+						? undefined
+						: { layer: selected, box }
+					: lone === undefined || loneBox === undefined || loneBox === null
+						? undefined
+						: { layer: lone, box: loneBox }
+			return of === undefined
 				? undefined
 				: {
-						html: layerHtml(engineCanvas(canvas), selected.id, true),
-						width: box.width / camera.zoom,
-						height: box.height / camera.zoom,
+						html: layerHtml(engineCanvas(canvas), of.layer.id, true),
+						width: of.box.width / camera.zoom,
+						height: of.box.height / camera.zoom,
 						fonts: fontsOf(canvas).map(({ family, file }) => ({ family, file })),
 					}
 		}
@@ -1230,12 +1244,13 @@ const DesignPageMade = Html.component({
 			},
 			ClickedExport: ({ as, scale }) => {
 				const picture = pictured()
-				return selected === undefined || picture === undefined
+				const saved = selected ?? lone
+				return saved === undefined || picture === undefined
 					? $.model
 					: $.evolve({ error: null }).run(
 							ExportLayer.make({
 								...picture,
-								name: selected.name === "" ? "layer" : selected.name,
+								name: saved.name === "" ? "layer" : saved.name,
 								as,
 								scale,
 							}).pipe(Command.map((saved) => DesignPageMessage.Exported({ saved }))),
@@ -1482,6 +1497,7 @@ const DesignPageMade = Html.component({
 			Measured: ({ box, lie }) => $.evolve({ box, lie }),
 			Computed: ({ values }) => $.evolve({ computed: { ...values } }),
 			MeasuredAlso: ({ boxes }) => $.evolve({ alsoBoxes: [...boxes] }),
+			MeasuredLone: ({ box }) => $.evolve({ loneBox: box }),
 			Aligned: ({ how }) => alignTo(how),
 			// someone who left takes their pointers with them
 			// the canvas is read as it is at each pulse, from what this page last had: every edit
@@ -2887,7 +2903,12 @@ const DesignPageMade = Html.component({
 								// (SEEN, KIR-247: with nothing picked they collapsed to one line); with nothing
 								// picked they are off, and say why
 								exports: SAVES.map(({ value, label }) => {
-									const none = selected === undefined || model.box === null
+									const none =
+										selected === undefined
+											? loneFrame(layers, page?.id) === undefined ||
+												model.loneBox === undefined ||
+												model.loneBox === null
+											: model.box === null
 									return {
 										value,
 										label: none ? `${label} · pick a frame first` : label,
@@ -3042,6 +3063,7 @@ const DesignPageMade = Html.component({
 										: [],
 								),
 								also,
+								lone: selected === undefined ? (loneFrame(layers, page?.id)?.id ?? null) : null,
 								theirs: new Map(
 									model.points.flatMap((point): ReadonlyArray<readonly [string, string]> =>
 										point.layer === null ? [] : [[point.layer, personColor(point.from)]],

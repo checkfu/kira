@@ -527,6 +527,39 @@ describe("a design file's page", () => {
 		])
 	})
 
+	// KIR-252: on a page of one frame, saving needs no pick: the page's frame is what is saved, at
+	// the size the stage read it drawn
+	it("saves the page's only frame as a picture with nothing picked", async () => {
+		const { layer } = seeded()
+		const asked: Array<{ name: string; width: number; height: number }> = []
+		const saving = ExportLayer.toLayer(
+			Effect.succeed(({ name, width, height }) =>
+				Effect.sync(() => {
+					asked.push({ name, width, height })
+					return true
+				}),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const file = HtmlLocator.role("button", { name: "File" })
+			// before the stage has read the frame the saves are off, saying why
+			yield* page.click(file)
+			yield* page
+				.expect(HtmlLocator.role("menuitem", { name: "Save as PNG 1x · pick a frame first" }))
+				.toHaveAttribute("aria-disabled", "true")
+			yield* page.click(file)
+			yield* page.mounted(Track, {
+				_tag: "MeasuredLone",
+				box: { x: 100, y: 100, width: 320, height: 200 },
+			})
+			yield* page.click(file)
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Save as PNG 1x" }))
+			yield* TestHost.settle
+		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, saving)), Effect.runPromise)
+		assert.deepStrictEqual(asked, [{ name: "Card", width: 320, height: 200 }])
+	})
+
 	it("copies the selected layer's picture as a PNG, and says so, or why the browser would not", async () => {
 		const { layer } = seeded()
 		const answers = ["copied", "refused"] as const
