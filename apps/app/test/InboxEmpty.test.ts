@@ -18,7 +18,7 @@ import { BEA, StageMessage, world } from "./world.ts"
 
 const TheInbox = Html.component({
 	name: "TheInbox",
-	props: Schema.Struct({ shows: Schema.Literals(["all", "mentions", "approvals"]) }),
+	props: Schema.Struct({ shows: Schema.Literals(["all", "mentions", "assigned", "approvals"]) }),
 	model: Schema.Struct({}),
 	message: StageMessage,
 }).make({
@@ -91,21 +91,40 @@ describe("the inbox's empty words", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, { shows: "mentions" })
 			yield* page.expect(CARDS).toBeAbsent()
-			yield* page.expect(NOTHING).toExist()
+			yield* page.expect(Locator.text("No mentions")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
 
-	it("on Approvals with none waiting, say where else a yes may wait", async () => {
+	// SEEN by a tester: All said its empty words in the kit's empty state, centred under a drawing,
+	// while Approvals said its own in a grey line at the top, and Mentions and Assigned borrowed
+	// All's words. Each tab says its own words, in the one shape.
+	it("on Approvals with none waiting, say where else a yes may wait, in the same shape", async () => {
 		const { layer } = seeded(false)
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(TheInbox, { shows: "approvals" })
+			// the kit's empty state: a title, and a hint under it
+			yield* page.expect(Locator.text("Nothing waits for approval", { exact: true })).toExist()
 			yield* page
 				.expect(
 					Locator.text(
-						"Nothing waits for approval. A command a bot sends that is too big to run by itself shows here. A coding session that asks first waits in Code, under Needs you.",
+						"A command a bot sends that is too big to run by itself shows here. A coding session that asks first waits in Code, under Needs you.",
 					),
 				)
 				.toExist()
 		}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
 	})
+
+	for (const [shows, title] of [
+		["all", "Nothing needs you"],
+		["mentions", "No mentions"],
+		["assigned", "Nothing assigned to you"],
+	] as const) {
+		it(`on ${shows}, say its own words in the same shape`, async () => {
+			const { layer } = seeded(false)
+			await Effect.gen(function* () {
+				const page = yield* HtmlPlay.make(TheInbox, { shows })
+				yield* page.expect(Locator.text(title, { exact: true })).toExist()
+			}).pipe(Effect.scoped, Effect.provide(withOutside(layer)), Effect.runPromise)
+		})
+	}
 })
