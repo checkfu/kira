@@ -229,6 +229,7 @@ import {
 	themePasted,
 	tokenAdded,
 	tokenCopied,
+	tokenDeleted,
 	tokenRenamed,
 } from "./ThemeEdits.ts"
 import { describedAs, readTheme, themeCss } from "@kira/board/ThemeCss"
@@ -3533,9 +3534,11 @@ const DesignPageMade = Html.component({
 				)
 			},
 			SetToken: ({ name, value }) =>
-				readFile($.queries)?.archived === true
+				canvas === undefined || readFile($.queries)?.archived === true
 					? $.model
-					: edit([{ _tag: "SetToken", token: name, value }]),
+					: value === null
+						? atOnce(tokenDeleted(canvas, name))
+						: edit([{ _tag: "SetToken", token: name, value }]),
 			// named after those of its kind, to be changed in place
 			AddedToken: ({ kind }) =>
 				readFile($.queries)?.archived === true ? $.model : naming(tokenAdded(taken(), kind)),

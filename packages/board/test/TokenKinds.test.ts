@@ -1,6 +1,13 @@
 import { assert, describe, it } from "vitest"
 import { apply, empty, TOKEN_NAME } from "../src/Canvas.ts"
-import { kindOf, kindsFor, renamedIn, resolved, TOKEN_KINDS } from "../src/TokenKinds.ts"
+import {
+	kindOf,
+	kindsFor,
+	renamedIn,
+	resolved,
+	spelledOut,
+	TOKEN_KINDS,
+} from "../src/TokenKinds.ts"
 
 const token = (name: string, value = "8px") => ({ name, value })
 
@@ -51,6 +58,13 @@ describe("what names a token", () => {
 		assert.strictEqual(
 			renamedIn("var(--brand) var(--brand-2) var(--brand, red)", "brand", "color-brand"),
 			"var(--color-brand) var(--brand-2) var(--color-brand, red)",
+		)
+	})
+
+	it("leaves its value where it was named once it is gone", () => {
+		assert.strictEqual(
+			spelledOut("0 0 4px var(--brand), var(--brand-2) var( --brand , red)", "brand", "#0a7"),
+			"0 0 4px #0a7, var(--brand-2) #0a7",
 		)
 	})
 })

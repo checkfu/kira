@@ -4327,6 +4327,38 @@ describe("a design file's page", () => {
 		])
 	})
 
+	it("leaves what a token was on everything that named it, once it is deleted", async () => {
+		const { board, layer } = seeded()
+		board.designs.edit(
+			"f",
+			0,
+			[
+				{ id: "t1", _tag: "SetToken", token: "brand", value: "#ff8800" },
+				{ id: "t2", _tag: "SetToken", token: "accent", value: "var(--brand)" },
+				{
+					id: "t3",
+					_tag: "SetStyle",
+					layer: "card",
+					prop: "background-color",
+					value: "var(--brand)",
+				},
+			],
+			person(BEA, 32),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("radio", { name: "Theme" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Actions for brand" }))
+			yield* page.click(HtmlLocator.role("menuitem", { name: "Delete" }))
+			yield* page.expect(HtmlLocator.label("Token accent")).toHaveValue("#ff8800")
+			yield* page.expect(HtmlLocator.label("Token brand")).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(
+			read(board).find((each) => each.id === "card")?.styles["background-color"],
+			"#ff8800",
+		)
+	})
+
 	it("makes two tokens when + is pressed again before the first is back", async () => {
 		const { state, wait, letGo } = holding()
 		const { board, layer } = seeded(wait)
