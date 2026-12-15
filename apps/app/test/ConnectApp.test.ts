@@ -254,6 +254,29 @@ describe("connecting an app from the list", () => {
 		assert.deepStrictEqual(went, [...made, ...made])
 	})
 
+	it("is not asked to make a second connection while the sign-in of the first is being begun", async () => {
+		const { board, layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Stage, {})
+			yield* page.click(open)
+			yield* page.click(HtmlLocator.role("button", { name: "Signing App, Sign-in" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Connect" }))
+			yield* page.expect(Locator.text("Connecting…")).toExist()
+			// back to the list, and the same app again, while the first is still on its way
+			yield* page.click(HtmlLocator.role("button", { name: "Back to the list" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Signing App, Sign-in" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Connecting…" }))
+		}).pipe(
+			Effect.scoped,
+			Effect.provide([
+				serving(layer, LIST),
+				BeginSignIn.toLayer(Effect.succeed(() => Effect.never)),
+			]),
+			Effect.runPromise,
+		)
+		assert.strictEqual(board.connections.list().length, 1)
+	})
+
 	it("makes the connection for an app with no sign-in, with no key to ask for", async () => {
 		const { board, layer } = world((made) => made.bots.connect(BOT, "Claude", person(BEA, 2)))
 		await Effect.gen(function* () {
