@@ -56,6 +56,8 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	/** Start a session, from a message's More: Code's start with its words */
 	PickedStartSession: { id: Schema.String },
 	Edited: { reason: Schema.NullOr(Schema.String) },
+	/** what came of a Retract or Restore, once the thread is read again */
+	Retracted: { reason: Schema.NullOr(Schema.String) },
 	/** the write of a message's rewritten words has its answer: kept, or why not */
 	SavedWords: { reason: Schema.NullOr(Schema.String) },
 	/** the emoji picker under one message opened or closed */
