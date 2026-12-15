@@ -1150,6 +1150,7 @@ describe("a design file's page", () => {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
 			// the new text is selected: the inspector shows its words
 			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
 			assert.deepStrictEqual(inCard(), ["Hello there", "Text"])
@@ -1264,6 +1265,8 @@ describe("a design file's page", () => {
 			yield* page.press("f")
 			yield* page.press("f")
 			yield* page.expect(HtmlLocator.role("button", { name: "Frame 2" })).toExist()
+			// the text tool is taken in hand, then pressed again to add it at once
+			yield* page.press("t")
 			yield* page.press("t")
 			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
 			// the new text opens to be written in; left as it is, as Escape leaves it
@@ -1300,6 +1303,7 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
 			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
 			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
 			assert.deepStrictEqual(inCard(), ["Hello there", "Text"])
@@ -3346,6 +3350,8 @@ describe("a design file's page", () => {
 		await Effect.gen(function* () {
 			const page = yield* HtmlPlay.make(File, {})
 			yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
+			// the text tool is taken in hand, then pressed again to add it at once
+			yield* page.press("t")
 			yield* page.press("t")
 			yield* TestHost.settle
 			const fresh =
@@ -3550,6 +3556,8 @@ describe("a design file's page", () => {
 				const page = yield* HtmlPlay.make(File, {})
 				yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 				state.on = true
+				// the text tool is taken in hand, then pressed again to add it at once
+				yield* page.press("t")
 				yield* page.press("t")
 				// f, r, o and t are tools' letters: here they are words
 				for (const key of "front") {
@@ -3578,6 +3586,8 @@ describe("a design file's page", () => {
 				const page = yield* HtmlPlay.make(File, {})
 				yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 				state.on = true
+				// the text tool is taken in hand, then pressed again to add it at once
+				yield* page.press("t")
 				yield* page.press("t")
 				yield* page.press("q")
 				yield* page.press("Escape", { code: "Escape" })
@@ -3602,6 +3612,8 @@ describe("a design file's page", () => {
 				const page = yield* HtmlPlay.make(File, {})
 				yield* page.click(HtmlLocator.role("button", { name: "Hello there" }))
 				state.on = true
+				// the text tool is taken in hand, then pressed again to add it at once
+				yield* page.press("t")
 				yield* page.press("t")
 				yield* page.press("h")
 				yield* page.press("i")
@@ -3634,10 +3646,8 @@ describe("a design file's page", () => {
 					yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 					yield* page.click(HtmlLocator.role("button", { name: "Add frame" }))
 					yield* page.click(HtmlLocator.role("button", { name: label }))
-					// a shape's tool is taken in hand, then pressed again to add it at once
-					if (label !== "Add text") {
-						yield* page.click(HtmlLocator.role("button", { name: label }))
-					}
+					// a tool is taken in hand, then pressed again to add it at once
+					yield* page.click(HtmlLocator.role("button", { name: label }))
 					yield* TestHost.settle
 					assert.deepStrictEqual(read(board), [])
 					// SEEN: nothing showed until the board answered. It is drawn at once
@@ -3740,6 +3750,8 @@ describe("a design file's page", () => {
 			for (const label of ["Add text", "Add rectangle", "Add ellipse"]) {
 				yield* page.expect(HtmlLocator.role("button", { name: label })).toExist()
 			}
+			// the text tool is taken in hand, then pressed again to add it at once
+			yield* page.press("t")
 			yield* page.press("t")
 			yield* page.expect(HtmlLocator.label("Text")).toHaveValue("Text")
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
@@ -3886,6 +3898,44 @@ describe("a design file's page", () => {
 			const two = holder(second)?.styles
 			assert.strictEqual(px(two?.["left"]) + 60 - px(one?.["left"]), 300)
 			assert.strictEqual(px(two?.["top"]) + 60 - px(one?.["top"]), 0)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	// SEEN by a new person: the text tool made its text at once, elsewhere; their click to put it
+	// where they wanted took its caret, and the words they typed then worked the tools' keys
+	it("puts a text where it is clicked, open to be written in, and as wide as it is dragged", async () => {
+		const { board, layer } = seeded()
+		const texts = () =>
+			read(board).filter((each) => each.kind === "text" && each.id !== "title" && !each.deleted)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, { _tag: "Viewed", width: 1000, height: 800, all: null })
+			const before = texts().length
+			// the tool is taken in hand: nothing is made yet, and it says how to put it down
+			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
+			yield* page.expect(Locator.text("Click where the text goes", { exact: false })).toExist()
+			assert.lengthOf(texts(), before)
+			// a click: the text is made there, and is the one being typed in
+			yield* page.mounted(Track, {
+				_tag: "Drew",
+				box: { x: 500, y: 300, width: 0, height: 0 },
+				over: null,
+			})
+			yield* TestHost.settle
+			const made = texts().find((each) => each.content === "Text")
+			assert.isDefined(made)
+			yield* page.mounted(TypeWords, { _tag: "ClosedText", layer: made?.id ?? "", content: "Text" })
+			// dragged 240 wide: as wide as that, its height its words'
+			yield* page.click(HtmlLocator.role("button", { name: "Add text" }))
+			yield* page.mounted(Track, {
+				_tag: "Drew",
+				box: { x: 500, y: 500, width: 240, height: 40 },
+				over: null,
+			})
+			yield* TestHost.settle
+			const wide = texts().find((each) => each.styles["width"] === "240px")
+			assert.isDefined(wide)
+			assert.isUndefined(wide?.styles["height"])
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
