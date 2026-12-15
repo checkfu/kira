@@ -147,6 +147,10 @@ export const ArrowHead = /* @__PURE__ */ Schema.Literals([
 ])
 export type ArrowHead = typeof ArrowHead.Type
 
+/** The part of a picture that shows, as fractions of the whole of it: how far in from its left and top, and how much (Crop.ts). */
+export const Crop = /* @__PURE__ */ Schema.Struct({ x: Schema.Number, y: Schema.Number, w: Schema.Number, h: Schema.Number })
+export type Crop = typeof Crop.Type
+
 const shapeFields = {
 	id: Schema.String,
 	kind: ShapeKind,
@@ -209,6 +213,8 @@ const shapeFields = {
 	fillStyle: Schema.optional(FillStyle),
 	/** an image's address */
 	src: Schema.optional(Schema.String),
+	/** the part of an image its box shows; the whole of it without */
+	crop: Schema.optional(Crop),
 	/** where a press of the mark on this shape goes: an http or https address (ShapeLink.ts) */
 	link: Schema.optional(Schema.String),
 	/** the canvas a shape on the clipboard was copied from, for the app that keeps where its words are from */

@@ -162,7 +162,8 @@ export const boardFile = (shapes: ReadonlyArray<Shape>, pictures: ReadonlyMap<st
 				return [element(s, "freedraw", { backgroundColor: "transparent", points: s.points ?? [], pressures: s.pressures ?? [], simulatePressure: s.pressures === undefined, lastCommittedPoint: null }, { ...(s.highlight === true && { highlight: true }) })]
 			case "image": {
 				const data = s.src === undefined ? undefined : s.src.startsWith("data:") ? s.src : pictures.get(s.src)
-				return data === undefined ? [] : [picture(data)]
+				// the layout has a crop in the picture's own pixels, which are not known here: it is kept beside it
+				return data === undefined ? [] : [picture(data, { ...(s.crop !== undefined && { crop: s.crop }) })]
 			}
 			// curves the layout has no element for: their picture, with the curves beside it
 			case "path": {

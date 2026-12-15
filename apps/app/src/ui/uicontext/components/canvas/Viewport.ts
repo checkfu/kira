@@ -27,6 +27,7 @@ import { fitLabel, heldBy, labelLines } from "./Labels.ts"
 import { fitText, textLines } from "./TextBox.ts"
 import { isLoop } from "./Line.ts"
 import { hasPoints, middles, pointsShown } from "./LineEdit.ts"
+import { wholeOf } from "./Crop.ts"
 import { BOARD_FRAME, dashArray, inkOutline, inkSize, loopHatch, routePath, shapePaths, sketchRoute, stickyHeight, stickyTextHeight } from "./Sketch.ts"
 import { formatSize, type Gap, type Guide, labelSize, type Measure, measureBetween, measureLabelAt } from "./Snap.ts"
 import {
@@ -589,6 +590,10 @@ const styles = stylex.create({
 	editorLabel: { textAlign: "center", backgroundColor: canvasColor.stage, borderRadius: `calc(${corner.tag} - 2px)` },
 	componentSet: { outlineWidth: 1, outlineStyle: "dashed", outlineColor: canvasColor.component, outlineOffset: 0, borderRadius: `calc(${corner.tag} - 2px)` },
 	image: { backgroundSize: "cover", backgroundPosition: "center" },
+	// the whole of a picture under the part of it that shows
+	whole: { position: "absolute" },
+	// and around that part while it is being cropped: faint, over what else is there
+	around: { position: "absolute", opacity: 0.35, pointerEvents: "none" },
 	// a picture the app is still storing shows through a veil
 	uploading: { "::after": { content: '""', position: "absolute", inset: 0, backgroundColor: color.panel, opacity: 0.45, pointerEvents: "none" } },
 	overlay: { position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible", pointerEvents: "none" },
@@ -879,6 +884,7 @@ const dyn = stylex.create({
 	// with its tools at the bottom of a narrow canvas, the zoom sits `above` pixels up, beside the undo pair
 	low: (above: number) => ({ bottom: { default: space.lg, "@container (max-width: 639px)": `${above}px` } }),
 	image: (backgroundImage: string) => ({ backgroundImage }),
+	origin: (transformOrigin: string) => ({ transformOrigin }),
 	tint: (backgroundColor: string) => ({ backgroundColor }),
 	at: (transform: string) => ({ transform }),
 	max: (maxWidth: string) => ({ maxWidth }),
@@ -1065,21 +1071,25 @@ const ShapeView = (h: H, index: SceneIndex, shape: Shape, ox: number, oy: number
 			? h.p.attrs(sx(styles.textBody)).children(s.text ?? "")
 			: h.p.attrs(sx(styles.textBody, styles.labelBody)).children(words.join("\n"))
 		: null
+	// a cropped picture is drawn whole, and its box shows the part it was cropped to
+	const whole = s.kind === "image" && s.crop !== undefined && s.src !== undefined ? wholeOf(s) : null
 	return h.div.key(s.id).attrs({
 		...attrs,
 		...(s.kind === "component" || s.kind === "instance" ? { "data-kind": s.kind } : {}),
 		...sx(
 			styles.shape, place, turn, look, type, deco,
-			s.clip && styles.clip,
+			(s.clip || whole !== null) && styles.clip,
 			s.kind === "sticky" && styles.sticky,
 			s.componentSet && styles.componentSet,
 			// a picture among the fills covers the box, as an image layer's does
 			(s.kind === "image" || visiblePaints(s.fills).some((f) => f.image !== undefined)) && styles.image,
 			s.kind === "image" && s.uploading === true && styles.uploading,
-			s.kind === "image" && s.src !== undefined && dyn.image(`url("${s.src.replaceAll("\"", "%22")}")`),
+			s.kind === "image" && s.src !== undefined && whole === null && dyn.image(pictureUrl(s.src)),
 		),
-	}).children(body, kids.map((k) => ShapeView(h, index, k, s.x, s.y, preview, editing, sketch)))
+	}).children(body, whole !== null && h.div.key("whole").attrs(sx(styles.whole, styles.image, dyn.place(px(whole.x - s.x), px(whole.y - s.y), px(whole.w), px(whole.h)), dyn.image(pictureUrl(s.src!)))), kids.map((k) => ShapeView(h, index, k, s.x, s.y, preview, editing, sketch)))
 }
+
+const pictureUrl = (src: string) => `url("${src.replaceAll("\"", "%22")}")`
 
 const decoOf = (font: { readonly italic?: boolean | undefined; readonly decoration?: "none" | "underline" | "strike" | undefined }) =>
 	dyn.deco(font.italic === true ? "italic" : "normal", font.decoration === "underline" ? "underline" : font.decoration === "strike" ? "line-through" : "none")
@@ -1360,6 +1370,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 		const selectionShape = selection.length === 1 ? live.byId.get(selection[0]!) : undefined
 		const turned = selectionShape !== undefined && (selectionShape.rotation ?? 0) !== 0 && !isConnector(selectionShape)
 		// several layers turning together keep the box they started in, turned with them
+		const cropping = gesture._tag === "Cropping" ? live.byId.get(gesture.id) : undefined
 		const turning = gesture._tag === "Rotating" && gesture.ids.length > 1 ? gesture : null
 		const selBox = turning !== null ? turning.bounds : turned ? box(selectionShape.x, selectionShape.y, selectionShape.w, selectionShape.h) : selectionBounds(live, selection)
 		const selRotation = turning !== null ? turning.angle - turning.from : turned ? selectionShape.rotation ?? 0 : 0
@@ -1468,6 +1479,13 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 			h.div.key("plane").attrs(sx(styles.plane, props.follow !== undefined && props.follow !== null && props.follow.w === undefined && styles.following, dyn.plane(`translate(${round(ox, 2)}px, ${round(oy, 2)}px) scale(${camera.zoom})`, String(camera.zoom)))).children(
 				top.filter((s) => intersects(boundsOf(live, s), { x: view.x - 200 / camera.zoom, y: view.y - 200 / camera.zoom, w: view.w + 400 / camera.zoom, h: view.h + 400 / camera.zoom }) || preview.has(s.id))
 					.map((s) => ShapeView(h, index, s, 0, 0, preview, model.editing, props.sketch)),
+				cropping !== undefined && cropping.src !== undefined && (() => {
+					const all = wholeOf(cropping)
+					return h.div.key("around").attrs({ "data-crop-around": "", ...sx(
+						styles.around, styles.image, dyn.place(px(all.x), px(all.y), px(all.w), px(all.h)), dyn.image(pictureUrl(cropping.src)),
+						dyn.origin(`${round(cropping.x + cropping.w / 2 - all.x)}px ${round(cropping.y + cropping.h / 2 - all.y)}px`), dyn.turn(`${cropping.rotation ?? 0}deg`),
+					) })
+				})(),
 				// a new stroke draws as the pointer moves
 				gesture._tag === "Drawing" && h.svg.key("ink").attrs({ ...sx(styles.svg, dyn.place("0px", "0px", "1px", "1px")), width: "1", height: "1", ...(props.drawStyle?.opacity !== undefined && { opacity: String(props.drawStyle.opacity) }) }).children(
 					props.sketch !== undefined && props.tool === "pen"
@@ -1590,7 +1608,7 @@ export const CanvasViewport = /* @__PURE__ */ Html.component(CanvasViewportLogic
 						})()
 						: SelectionBox(h, camera, selBox, selRotation, {
 							resizable: showHandles,
-							rotatable: showHandles && selection.some((id) => { const s = live.byId.get(id); return s !== undefined && !isConnector(s) }),
+							rotatable: showHandles && cropping === undefined && selection.some((id) => { const s = live.byId.get(id); return s !== undefined && !isConnector(s) }),
 							link: mode === "prototype" && selection.length === 1 && gesture._tag === "Idle",
 						}),
 				),

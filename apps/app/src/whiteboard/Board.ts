@@ -92,7 +92,7 @@ import { Finding, foundAt, matchesOf, NOTHING_SOUGHT, steppedTo } from "./Findin
 import { LinkDialog } from "./LinkDialog.ts"
 import { linkAddress } from "../ui/uicontext/components/canvas/ShapeLink.ts"
 import { AskKeys } from "../KeysAsked.ts"
-import { lineToEdit, menuEntries, menuMessage } from "./BoardMenu.ts"
+import { lineToEdit, pictureToCrop, menuEntries, menuMessage } from "./BoardMenu.ts"
 import { ExportDialog } from "./ExportDialog.ts"
 import { MainMenu } from "./MainMenu.ts"
 import { ReadClipboard } from "./ReadClipboard.ts"
@@ -331,6 +331,8 @@ export const Board = Html.component({
 		asked: Schema.Struct({ stroke: Schema.Int, background: Schema.Int }),
 		/** the line last asked to be opened, and how many times one was: the canvas acts on each once */
 		editLine: Schema.NullOr(Schema.Struct({ id: Schema.String, ask: Schema.Int })),
+		/** the picture last asked to be cropped, the same way */
+		crop: Schema.NullOr(Schema.Struct({ id: Schema.String, ask: Schema.Int })),
 		/** the Export image dialog is open */
 		exporting: Schema.Boolean,
 		/** the link field is open, on the one shape picked */
@@ -365,6 +367,7 @@ export const Board = Html.component({
 		menu: contextMenuClosed,
 		asked: { stroke: 0, background: 0 },
 		editLine: null,
+		crop: null,
 		zoomTo: null,
 		finding: NOTHING_SOUGHT,
 		zen: false,
@@ -754,6 +757,12 @@ export const Board = Html.component({
 					? m
 					: $.evolve({ editLine: { id: line, ask: (m.editLine?.ask ?? 0) + 1 } })
 			},
+			ClickedCrop: () => {
+				const picture = pictureToCrop(m.canvas.shapes, m.canvas.selection)
+				return picture === undefined || still
+					? m
+					: $.evolve({ crop: { id: picture, ask: (m.crop?.ask ?? 0) + 1 } })
+			},
 			PickedArrange: ({ action }) => {
 				const ids = m.canvas.selection
 				if (ids.length === 0 || still) {
@@ -882,6 +891,7 @@ export const Board = Html.component({
 										pins: h.props.pins,
 										reveal: h.props.shown,
 										editLine: m.editLine === null ? null : `${m.editLine.id}:${m.editLine.ask}`,
+										cropPicture: m.crop === null ? null : `${m.crop.id}:${m.crop.ask}`,
 										uploads: true,
 										// a picture dropped or pasted takes at most a third of the view
 										pictureShare: 1 / 3,
@@ -1054,6 +1064,10 @@ export const Board = Html.component({
 								lineToEdit(m.canvas.shapes, m.canvas.selection) === undefined
 									? undefined
 									: BoardMessage.ClickedEditLine(),
+							onCrop:
+								pictureToCrop(m.canvas.shapes, m.canvas.selection) === undefined
+									? undefined
+									: BoardMessage.ClickedCrop(),
 							style: [styles.look, styles.lookFoot],
 						}),
 					),
