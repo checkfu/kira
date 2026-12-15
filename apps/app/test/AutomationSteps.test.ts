@@ -7,6 +7,7 @@ import {
 	stepCalled,
 	stepSentence,
 	stepsInOrder,
+	wayWords,
 } from "../src/AutomationSteps.ts"
 
 // An automation's steps as a person reads them: in run order from the start, each way out set in.
@@ -54,6 +55,84 @@ describe("an automation's steps in order", () => {
 				["spare", 0, "Not reached from the start"],
 			],
 		)
+	})
+
+	// KIR-333: a step several paths join at was set in under the first path that reached it, before the
+	// step that actually leads to it, and the way a path went to a step already shown was not said at all
+	const branching: Definition = {
+		trigger: { kind: "manual" },
+		start: "triage",
+		steps: {
+			triage: {
+				kind: "decide",
+				question: "Is it a bug?",
+				paths: { yes: "draft_reply", no: "done" },
+			},
+			draft_reply: { kind: "agent", prompt: "Write a reply.", next: "ok" },
+			ok: { kind: "approve", message: "Send it?", yes: "notify", no: null },
+			notify: {
+				kind: "web",
+				method: "POST",
+				url: "https://hooks.example.com/reply",
+				next: "pause",
+				failed: "done",
+			},
+			pause: { kind: "wait", seconds: 60, next: "done" },
+			done: { kind: "end" },
+		},
+		bot: `agent_${"c".repeat(32)}`,
+		budget: 100,
+	}
+
+	it("numbers a step several paths join at after the last step that leads to it, with no step missing", () => {
+		const placed = stepsInOrder(branching)
+		assert.deepStrictEqual(
+			placed.map(({ name }) => name),
+			["triage", "draft_reply", "ok", "notify", "pause", "done"],
+		)
+		// Done sits after Pause, on the main path that leads to it, not under Triage's "no"
+		const done = placed.find(({ name }) => name === "done")
+		const pause = placed.find(({ name }) => name === "pause")
+		assert.deepStrictEqual([done?.depth, done?.via], [pause?.depth, null])
+		assert.isAbove(
+			placed.findIndex(({ name }) => name === "done"),
+			placed.findIndex(({ name }) => name === "pause"),
+		)
+	})
+
+	it("says every way out of a step: both of a decision's answers, a failure's target, a path that ends the run", () => {
+		const placed = stepsInOrder(branching)
+		const waysOf = (name: string) =>
+			placed
+				.find((each) => each.name === name)
+				?.ways.map(({ via, to, number, under }) => [via, to, number, under])
+		assert.deepStrictEqual(waysOf("triage"), [
+			["“yes”", "draft_reply", 2, true],
+			["“no”", "done", 6, false],
+		])
+		// Notify goes on to Pause (set in under it) and, if it fails, to Done, step 6
+		assert.deepStrictEqual(waysOf("notify"), [
+			[null, "pause", 5, true],
+			["If it fails", "done", 6, false],
+		])
+		// a path whose target is none ends the run
+		assert.deepStrictEqual(waysOf("ok"), [
+			["Yes", "notify", 4, true],
+			["No", null, null, false],
+		])
+	})
+
+	it("says a way out that is not set in under its step: where it goes by number, or that it ends the run", () => {
+		const placed = stepsInOrder(branching)
+		const lines = (name: string) =>
+			placed
+				.find((each) => each.name === name)
+				?.ways.filter((way) => !way.under)
+				.map((way) => wayWords(branching, way))
+		assert.deepStrictEqual(lines("triage"), ["“no”, goes to step 6, Done"])
+		assert.deepStrictEqual(lines("notify"), ["If it fails, goes to step 6, Done"])
+		assert.deepStrictEqual(lines("ok"), ["No, ends the run"])
+		assert.deepStrictEqual(lines("pause"), [])
 	})
 
 	it("says what a step fills in at run time, each once", () => {

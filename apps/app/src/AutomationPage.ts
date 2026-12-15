@@ -83,6 +83,7 @@ import {
 	stepCalled,
 	stepSentenceParts,
 	stepsInOrder,
+	wayWords,
 	stepTitle,
 } from "./AutomationSteps.ts"
 import { REMADE_SAID_FOR, remadeWords } from "./CodeStart.ts"
@@ -2000,7 +2001,7 @@ export const AutomationPage = Html.component({
 														),
 														h.ol.attrs({ "aria-label": "Steps", ...sx(flow.list) }).children(
 															stepsInOrder(latest.definition).map(
-																({ name, step, depth, via }, at) => {
+																({ name, step, depth, via, ways }, at) => {
 																	// a step never named reads as its kind, once: "Bot", not "Bot" then "bot"
 																	const bare = unnamed(name, step.kind)
 																	const called = stepTitle(name, step.kind)
@@ -2111,6 +2112,15 @@ export const AutomationPage = Html.component({
 																							.attrs({ role: "alert", ...sx(styles.problem) })
 																							.children(problem.why),
 																					),
+																					// a path to a step shown elsewhere, or to the end: said, not left out
+																					ways
+																						.filter((way) => !way.under)
+																						.map((way, index) =>
+																							h.p
+																								.key(`way:${index}`)
+																								.attrs(sx(styles.note))
+																								.children(wayWords(latest.definition, way)),
+																						),
 																					testable &&
 																						asking &&
 																						h.div
