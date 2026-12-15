@@ -28,7 +28,11 @@ const stored = () => {
 	const alarm: Alarm = { at: null }
 	const storage: ClockStorage = {
 		getAlarm: () => Promise.resolve(alarm.at),
+		// the platform refuses a time of 0 or less
 		setAlarm: (at) => {
+			if (at <= 0) {
+				return Promise.reject(new TypeError("setAlarm() cannot be called with an alarm time <= 0"))
+			}
 			alarm.at = at
 			return Promise.resolve()
 		},
@@ -75,6 +79,42 @@ const workspace = () => {
 }
 
 describe("the workspace's alarm", () => {
+	it.effect("asks a queue never asked at once, and answers the change that woke it", () =>
+		Effect.gen(function* () {
+			const { board, alarm, scheduler, ringWhenDue } = workspace()
+			yield* TestClock.setTime(START)
+			board.automations.create({ id: "q1", title: "Work urgent" }, person(ADA, START), "q1")
+			const saved = board.automations.saveDraft(
+				"q1",
+				0,
+				{
+					trigger: {
+						kind: "queue",
+						view: "lake_issues",
+						filters: [{ column: "priority", op: "eq", value: "urgent" }],
+						on: ["issue"],
+					},
+					start: "work",
+					steps: { work: { kind: "agent", prompt: "Work it.", next: null } },
+					bot: CLAUDE,
+					budget: 50,
+				},
+				person(ADA, START),
+				"q1-draft",
+			)
+			board.automations.turnOn("q1", 1, saved.digest, {}, person(ADA, START), "q1-on", "work")
+			board.issues.file({ id: "i1", title: "Down", priority: "urgent" }, person(ADA, START), "i1")
+			// the change that wakes the clocks answers; the queue is due now, not at 0
+			yield* scheduler.wake
+			assert.strictEqual(alarm.at, START)
+			assert.strictEqual(yield* ringWhenDue, START)
+			assert.deepStrictEqual(
+				board.automations.runs("q1").map((run) => run.triggerKey),
+				["queue:i1"],
+			)
+		}),
+	)
+
 	it.effect("tells of an issue nearly late, then late, each as its moment comes", () =>
 		Effect.gen(function* () {
 			const { board, alarm, scheduler, ringWhenDue } = workspace()
