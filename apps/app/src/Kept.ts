@@ -24,7 +24,9 @@ interface KeptReads {
 type Opened = Pick<Storage, "getItem" | "setItem">
 
 /** The browser would not read or write: its storage is off, refused to this page, or full. */
-class NotKept extends Schema.TaggedError<NotKept>()("NotKept", { cause: Schema.Unknown }) {}
+class NotKept extends Schema.TaggedError<NotKept, { readonly brand: unique symbol }>()("NotKept", {
+	cause: Schema.Unknown,
+}) {}
 
 /** Kept in what `open` gives, asked for at each use: a browser may refuse even to name it. */
 export const keptIn = (open: (where: KeptWhere) => Opened): KeptReads => ({
@@ -37,12 +39,17 @@ export const keptIn = (open: (where: KeptWhere) => Opened): KeptReads => ({
 			Effect.orElseSucceed(() => otherwise),
 		),
 	keep: ({ key, where, as }, to) =>
-		Effect.try({
-			try: () => {
-				open(where).setItem(key, Schema.encodeSync(as)(to))
-			},
-			catch: (cause) => new NotKept({ cause }),
-		}).pipe(Effect.ignore),
+		Schema.encodeEffect(as)(to).pipe(
+			Effect.flatMap((text) =>
+				Effect.try({
+					try: () => {
+						open(where).setItem(key, text)
+					},
+					catch: (cause) => new NotKept({ cause }),
+				}),
+			),
+			Effect.ignore,
+		),
 })
 
 export class Kept extends Context.Service<Kept, KeptReads>()("kira/Kept") {
