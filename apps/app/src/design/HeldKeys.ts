@@ -1,4 +1,9 @@
+import { controlFocus } from "../ui/uicontext/components/canvas/ControlFocus.ts"
+import { isTypingTarget } from "../ui/uicontext/components/PageKeys.ts"
 import { elementOf } from "./Targets.ts"
+
+/** What has the keys for itself while the focus is in it. */
+const OVERLAYS = "dialog, [role=dialog], [role=menu], [role=listbox]"
 
 /**
  * The keys that make the pointer do something else for as long as they are held over the canvas:
@@ -55,6 +60,23 @@ export const heldKeys = (stage: HTMLElement) => {
 			shown()
 		}
 	}
+	const control = controlFocus(document)
+	// Space with the focus off the stage, as a press of a tool leaves it, and the pointer on it
+	const onAway = (event: KeyboardEvent) => {
+		const target = elementOf(event.target)
+		if (
+			event.code !== "Space" ||
+			(target !== undefined && stage.contains(target)) ||
+			(hold !== "carry" &&
+				(!stage.matches(":hover") ||
+					isTypingTarget(event.target) ||
+					control.keeps(" ") ||
+					(target?.closest(OVERLAYS) ?? null) !== null))
+		) {
+			return
+		}
+		onKey(event)
+	}
 	const onLeft = () => {
 		hold = null
 		out = false
@@ -67,8 +89,14 @@ export const heldKeys = (stage: HTMLElement) => {
 		listen: () => {
 			stage.addEventListener("keydown", onKey)
 			stage.addEventListener("keyup", onKey)
+			window.addEventListener("keydown", onAway, true)
+			window.addEventListener("keyup", onAway, true)
 			window.addEventListener("blur", onLeft)
+			const unfocused = control.listen()
 			return () => {
+				unfocused()
+				window.removeEventListener("keydown", onAway, true)
+				window.removeEventListener("keyup", onAway, true)
 				stage.removeEventListener("keydown", onKey)
 				stage.removeEventListener("keyup", onKey)
 				window.removeEventListener("blur", onLeft)
