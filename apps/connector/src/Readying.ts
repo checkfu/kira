@@ -3,16 +3,18 @@ import type { Copied, SetupPlan, SetupState } from "@kira/wire/MachineApi"
 import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import type { KiraError, MachineSession } from "./Bridge.ts"
+import type { ProjectText } from "./Agreed.ts"
 import type { Core, CoreError, Terminal } from "./Core.ts"
 import type { Places } from "./Places.ts"
-import { nextStep, NONE_COPIED, outputOf, portOf, RUN_LABEL, SETUP_LABEL } from "./Setup.ts"
+import { portFor, portOf } from "./Ports.ts"
+import { nextStep, NONE_COPIED, outputOf, RUN_LABEL, SETUP_LABEL } from "./Setup.ts"
 
 // Takes the steps Setup.ts names for a session whose agent has not started: asks, copies, runs the
 // script in a terminal of its own, and says when the agent may start.
 
 /** What this machine's owner allowed, as this machine keeps it. Only they add to it (Allowing.ts). */
 export interface Agreements {
-	readonly is: (project: string, plan: SetupPlan) => Effect.Effect<boolean>
+	readonly is: (project: string, text: ProjectText) => Effect.Effect<boolean>
 }
 
 /** Whether a session's agent may start now. */
@@ -95,7 +97,7 @@ export const makeReadying = (
 			}
 			const { plan, state } = setup
 			const project = session.project?.id ?? ""
-			const isKept = yield* agreed?.is(project, plan) ?? Effect.succeed(false)
+			const isKept = yield* agreed?.is(project, { _tag: "Setup", plan }) ?? Effect.succeed(false)
 			const asking = terminal === undefined && !isKept && (plan.script ?? plan.copy) !== null
 			const step = nextStep({
 				wanted: setup,
@@ -148,6 +150,7 @@ export const makeReadying = (
 				case "Run": {
 					// agreed to with the script: it may need what is copied
 					const before = state?._tag === "Failed" ? copied : copiedOf(yield* place.copy(plan.copy))
+					const port = (yield* portFor(session.id, terminals)) ?? portOf(session.id)
 					const started = yield* Effect.result(
 						core.run({
 							argv: ["/bin/sh", "-c", plan.script ?? ""],
@@ -159,7 +162,7 @@ export const makeReadying = (
 								KIRA_ROOT: place.root,
 								KIRA_BRANCH: place.branch,
 								KIRA_BASE: place.base,
-								KIRA_PORT: String(portOf(session.id)),
+								KIRA_PORT: String(port),
 							},
 							size: WIDE,
 						}),

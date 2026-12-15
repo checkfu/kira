@@ -17,6 +17,7 @@ import { PointAt, Presence, Pulses } from "../src/PulseLine.ts"
 import { CodeAsks, CodeHostSettings, CodeModels } from "../src/CodeRun.ts"
 import { ConnectionKeyOf } from "../src/bots/ConnectionKey.ts"
 import { BotAsksOf } from "../src/bots/Asks.ts"
+import { CodeRunOf } from "../src/SessionRun.ts"
 import { AnswerSetup, CodeSetupOf } from "../src/SessionSetup.ts"
 import { CodeWaitingList, SendWaitingNow, TakeBackWaiting } from "../src/WaitingMessages.ts"
 import { GetDoor } from "../src/settings/Door.ts"
@@ -252,6 +253,11 @@ export const world = (
 		BotAsksOf.toLayer(Effect.succeed(() => Effect.succeed({ asks: [] }))),
 		// as where no host is set up
 		ConnectionKeyOf.toLayer(Effect.succeed(() => Effect.fail("No host is set up."))),
+		CodeRunOf.toLayer(
+			Effect.succeed(() =>
+				Effect.succeed({ script: null, run: null, instead: null, yours: false }),
+			),
+		),
 	)
 	const layer = said.pipe(
 		// every other service is the app's own, so one the app gains is here too. What they ask of the

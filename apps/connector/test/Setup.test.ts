@@ -9,13 +9,7 @@ import { execFileSync } from "node:child_process"
 import { mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import {
-	agreedPath,
-	isAgreed,
-	isArchiveAgreed,
-	keepAgreed,
-	keepArchiveAgreed,
-} from "../src/Agreed.ts"
+import { agreedPath, isAgreed, keepAgreed } from "../src/Agreed.ts"
 import { allowing } from "../src/Allowing.ts"
 import { makePlaces } from "../src/Places.ts"
 import { ANSWER_WAITS, nextStep, outputOf } from "../src/Setup.ts"
@@ -94,8 +88,6 @@ const inRepository = (plan: SetupPlan) =>
 					sessions: made.sessions,
 					is: isAgreed,
 					keep: keepAgreed,
-					isArchive: isArchiveAgreed,
-					keepArchive: keepArchiveAgreed,
 					say: (line) => Effect.sync(() => void said.push(line)),
 					ask: (line) =>
 						Effect.sync(() => {

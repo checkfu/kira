@@ -114,6 +114,8 @@ export const MachineTerminals = Html.component({
 		terminals: Schema.Array(SessionTerminal),
 		/** whether its worktree was made ready first, which has a tab then */
 		setup: Schema.Boolean,
+		/** its run of the project's run script, while that goes: stopped by its own button, not closed here */
+		run: Schema.NullOr(Schema.String),
 		/** the one shown, by its id; null for its agent's */
 		picked: Schema.NullOr(Schema.String),
 		/** its owner's, while its machine is connected: then more may be opened */
@@ -168,7 +170,7 @@ export const MachineTerminals = Html.component({
 		})
 	},
 	view: (h, model) => {
-		const { agent, terminals, setup, picked, opens, closes } = h.props
+		const { agent, terminals, setup, run, picked, opens, closes } = h.props
 		const shown = terminals.find((each) => each.id === picked)
 		const asked = terminals.find((each) => each.id === model.closing)
 		return h.div.attrs(sx(styles.root)).children(
@@ -177,7 +179,10 @@ export const MachineTerminals = Html.component({
 					PillRow(h, {
 						key: "tabs",
 						label: "Terminals",
-						value: setup && picked === SETUP_TAB ? SETUP_TAB : (shown?.id ?? AGENT),
+						value:
+							(setup && picked === SETUP_TAB) || (run !== null && picked === run)
+								? picked
+								: (shown?.id ?? AGENT),
 						options: [
 							{ value: AGENT, label: agent, icon: "bot" },
 							...terminals.map((each) => ({
@@ -185,6 +190,7 @@ export const MachineTerminals = Html.component({
 								label: tabWords(each),
 								icon: each.tool === null ? ("terminal" as const) : ("bot" as const),
 							})),
+							...(run === null ? [] : [{ value: run, label: "Run", icon: "terminal" as const }]),
 							...(setup ? [{ value: SETUP_TAB, label: "Setup", icon: "terminal" as const }] : []),
 						],
 						onChange: (value) => MachineTerminalsMessage.PickedTab({ value }),

@@ -1,7 +1,7 @@
 import { readFromMachine } from "@kira/wire/Machine"
 import type { FromMachine, ToMachine } from "@kira/wire/Machine"
 import type { SessionPlace } from "@kira/board/MachineWords"
-import type { MachineArchiving, SetupState, StandingDetail } from "@kira/wire/MachineApi"
+import type { MachineArchiving, RunState, SetupState, StandingDetail } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 import * as Stream from "effect/Stream"
@@ -68,6 +68,8 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 		const shown: Array<string> = []
 		/** What was said of the terminals besides an agent's: its id, where it is, how it stands. */
 		const extras: Array<string> = []
+		/** What was said of each run: its id and how it stands. */
+		const ran: Array<readonly [string, RunState]> = []
 		/** The status Kira refuses what a terminal showed with, if it does. */
 		const kira: FakeKira = { refuses: null }
 		const change = (id: string, to: Partial<MachineSession>) => {
@@ -102,6 +104,14 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 								.find((each) => each.id === session)
 								?.terminals?.map((each) => (each.id === id ? { ...each, terminal, state } : each)),
 						})
+					}),
+				ran: (session, id, state) =>
+					Effect.sync(() => {
+						ran.push([id, state])
+						const run = sessions.find((each) => each.id === session)?.run
+						if (run?.id === id) {
+							change(session, { run: { ...run, state } })
+						}
 					}),
 				worked: () => Effect.void,
 				setup: (session, state) =>
@@ -148,6 +158,7 @@ export const setUpWith = (more: Partial<BridgeOptions>) =>
 			restarts,
 			setups,
 			extras,
+			ran,
 			shown,
 			change,
 			kira,

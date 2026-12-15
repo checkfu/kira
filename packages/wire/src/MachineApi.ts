@@ -20,6 +20,7 @@ import {
 	WORK_FILES_MOST,
 } from "@kira/board/MachineWords"
 import { SessionBase } from "@kira/board/SessionBase"
+import { RunState, RunWanted } from "@kira/board/RunWords"
 import { SetupState, SetupWanted } from "@kira/board/SetupWords"
 
 /**
@@ -35,6 +36,7 @@ export * from "@kira/board/SetupWords"
 export * from "@kira/board/MachineArranging"
 export * from "@kira/board/StayWords"
 export * from "@kira/board/SessionTurns"
+export * from "@kira/board/RunWords"
 
 /** The board's words, for whoever speaks to Kira through this declaration. */
 export {
@@ -104,6 +106,8 @@ export const MachineSession = Schema.Struct({
 	terminals: Schema.optionalKey(Schema.Array(ExtraTerminal)),
 	/** What makes its worktree ready, only until its terminal has started. A Kira built before it says nothing. */
 	setup: Schema.optionalKey(SetupWanted),
+	/** The run of its project's run script it is to have; null for none. A Kira built before runs says nothing. */
+	run: Schema.optionalKey(Schema.NullOr(RunWanted)),
 	/** Where it starts from, only until its terminal has started, and only when it is not the default. */
 	start: Schema.optionalKey(MachineStart),
 })
@@ -265,6 +269,12 @@ export class MachineCalls extends HttpApiGroup.make("machine")
 				terminal: Schema.NullOr(TerminalAddress),
 				state: ExtraState,
 			}),
+			success: Schema.Struct({}),
+			error: MachineRefused,
+		}),
+		/** How a session's run of its project's run script stands. Said only of the one Kira named. */
+		HttpApiEndpoint.post("run", "/run", {
+			payload: Schema.Struct({ session: Schema.String, id: Schema.String, state: RunState }),
 			success: Schema.Struct({}),
 			error: MachineRefused,
 		}),

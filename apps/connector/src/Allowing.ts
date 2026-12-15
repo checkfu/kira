@@ -1,6 +1,7 @@
 import { oneLine, plainly } from "@kira/wire/MachineApi"
-import type { MachineArchiving, SetupPlan } from "@kira/wire/MachineApi"
+import type { MachineArchiving } from "@kira/wire/MachineApi"
 import * as Effect from "effect/Effect"
+import type { ProjectText } from "./Agreed.ts"
 import type { MachineSession } from "./Bridge.ts"
 
 // `kira-connector setup`: where this machine's owner reads what a project would run and copy here,
@@ -9,28 +10,42 @@ import type { MachineSession } from "./Bridge.ts"
 
 interface Waiting {
 	readonly project: { readonly id: string; readonly title: string }
-	readonly plan: SetupPlan
-	/** the sessions that wait for it, by title */
+	readonly text: ProjectText
+	/** the sessions that wait for it, by title; none for what waits for no session */
 	readonly titles: ReadonlyArray<string>
+}
+
+/** What a session waits for a yes to: its setup before it starts, its run once it has. */
+const textOf = ({ setup, terminal, ending, run }: MachineSession): ProjectText | undefined => {
+	if (ending === true) {
+		return undefined
+	}
+	if (terminal === null) {
+		return setup === undefined || (setup.plan.script ?? setup.plan.copy) === null
+			? undefined
+			: { _tag: "Setup", plan: setup.plan }
+	}
+	return run === undefined ||
+		run === null ||
+		run.script === null ||
+		run.stopping ||
+		!(run.state === null || run.state._tag === "Asks")
+		? undefined
+		: { _tag: "Run", script: run.script }
 }
 
 /** Each text that waits, once, with the sessions that wait for it. */
 const waitingIn = (sessions: ReadonlyArray<MachineSession>): ReadonlyArray<Waiting> => {
 	const found = new Map<string, Waiting>()
-	for (const { project, setup, terminal, ending, title } of sessions) {
-		if (
-			terminal !== null ||
-			ending === true ||
-			project === null ||
-			project === undefined ||
-			setup === undefined ||
-			(setup.plan.script ?? setup.plan.copy) === null
-		) {
+	for (const session of sessions) {
+		const { project, title } = session
+		const text = textOf(session)
+		if (text === undefined || project === null || project === undefined) {
 			continue
 		}
-		const key = JSON.stringify([project.id, setup.plan.script, setup.plan.copy])
+		const key = JSON.stringify([project.id, text])
 		const titles = found.get(key)?.titles ?? []
-		found.set(key, { project, plan: setup.plan, titles: [...titles, title] })
+		found.set(key, { project, text, titles: [...titles, title] })
 	}
 	return [...found.values()]
 }
@@ -42,27 +57,64 @@ const quoted = (text: string) =>
 		.map((line) => `  | ${line}`)
 		.join("\n")
 
-/** What is read before it is allowed: the whole text. */
-const shownOf = ({ project, plan, titles }: Waiting): string =>
+/** What is read before each kind is allowed: the whole text, and when it would run. */
+const wordsOf = (text: ProjectText): ReadonlyArray<string> => {
+	switch (text._tag) {
+		case "Setup": {
+			return [
+				...(text.plan.script === null ? [] : ["Script to run:", quoted(text.plan.script)]),
+				...(text.plan.copy === null
+					? []
+					: ["Files to copy into the worktree:", quoted(text.plan.copy)]),
+				"It runs on this machine as you, for each new session of this project. Anyone in your Kira",
+				"workspace can write it. If one character changes, you are asked again.",
+			]
+		}
+		case "Run": {
+			return [
+				"Run script:",
+				quoted(text.script),
+				"It runs on this machine as you, each time you press Run in a session of this project. Anyone",
+				"in your Kira workspace can write it. If one character changes, you are asked again.",
+			]
+		}
+		case "Archive": {
+			return [
+				"Script to run when a session of it is archived:",
+				quoted(text.script),
+				"It runs on this machine as you, in the session's worktree, before its work is saved and the",
+				"worktree is removed. Anyone in your Kira workspace can write it. If one character changes, you",
+				"are asked again.",
+			]
+		}
+	}
+}
+
+const shownOf = ({ project, text, titles }: Waiting): string =>
 	[
 		`Project: ${oneLine(project.title)}`,
-		`Waiting for it: ${titles.map(oneLine).join(", ")}`,
-		...(plan.script === null ? [] : ["Script to run:", quoted(plan.script)]),
-		...(plan.copy === null ? [] : ["Files to copy into the worktree:", quoted(plan.copy)]),
-		"It runs on this machine as you, for each new session of this project. Anyone in your Kira",
-		"workspace can write it. If one character changes, you are asked again.",
+		...(titles.length === 0 ? [] : [`Waiting for it: ${titles.map(oneLine).join(", ")}`]),
+		...wordsOf(text),
 	].join("\n")
 
-/** What is read before an archive script is allowed. */
-const archiveShownOf = (project: string, script: string): string =>
-	[
-		`Project: ${oneLine(project)}`,
-		"Script to run when a session of it is archived:",
-		quoted(script),
-		"It runs on this machine as you, in the session's worktree, before its work is saved and the",
-		"worktree is removed. Anyone in your Kira workspace can write it. If one character changes, you",
-		"are asked again.",
-	].join("\n")
+const SOON = "Allowed. It runs within half a minute, while the connector is running here."
+/** What is said once it is allowed, and once it is not. */
+const SAID = {
+	Setup: {
+		yes: SOON,
+		no: "Not allowed, and nothing runs. To start the agent without it, use the session's page in Kira.",
+	},
+	Run: {
+		yes: SOON,
+		no: "Not allowed, and nothing runs. To stop asking, press Stop on the session's page in Kira.",
+	},
+	Archive: {
+		yes: "Allowed. It runs the next time a session of this project is archived.",
+		no: "Not allowed. Sessions are archived without it.",
+	},
+} as const satisfies Readonly<
+	Record<ProjectText["_tag"], { readonly yes: string; readonly no: string }>
+>
 
 /** Shows each text that waits and is not allowed yet, and keeps a yes to it. */
 export const allowing = <E, R>({
@@ -70,53 +122,37 @@ export const allowing = <E, R>({
 	is,
 	keep,
 	archiving = [],
-	isArchive,
-	keepArchive,
 	say,
 	ask,
 }: {
 	readonly sessions: ReadonlyArray<MachineSession>
-	readonly is: (project: string, plan: SetupPlan) => Effect.Effect<boolean, E, R>
-	readonly keep: (project: string, plan: SetupPlan) => Effect.Effect<void, E, R>
+	readonly is: (project: string, text: ProjectText) => Effect.Effect<boolean, E, R>
+	readonly keep: (project: string, text: ProjectText) => Effect.Effect<void, E, R>
 	/** the projects with an archive script, or none said */
 	readonly archiving?: ReadonlyArray<MachineArchiving>
-	readonly isArchive: (project: string, script: string) => Effect.Effect<boolean, E, R>
-	readonly keepArchive: (project: string, script: string) => Effect.Effect<void, E, R>
 	readonly say: (line: string) => Effect.Effect<void>
 	/** says this and answers the line typed after it */
 	readonly ask: (line: string) => Effect.Effect<string>
 }): Effect.Effect<void, E, R> =>
 	Effect.gen(function* () {
-		const left = yield* Effect.filter(waitingIn(sessions), ({ project, plan }) =>
-			Effect.map(is(project.id, plan), (agreed) => !agreed),
+		const scripts = archiving.flatMap(({ project, script }): ReadonlyArray<Waiting> =>
+			script === null ? [] : [{ project, text: { _tag: "Archive", script }, titles: [] }],
 		)
-		const scripts = yield* Effect.filter(
-			archiving.flatMap(({ project, script }) => (script === null ? [] : [{ project, script }])),
-			({ project, script }) => Effect.map(isArchive(project.id, script), (agreed) => !agreed),
+		const left = yield* Effect.filter([...waitingIn(sessions), ...scripts], ({ project, text }) =>
+			Effect.map(is(project.id, text), (agreed) => !agreed),
 		)
-		if (left.length === 0 && scripts.length === 0) {
+		if (left.length === 0) {
 			return yield* say("Nothing waits to be allowed on this machine.")
 		}
 		for (const each of left) {
 			yield* say(shownOf(each))
 			const typed = yield* ask("Allow this on this machine? Type yes to allow it: ")
+			const words = SAID[each.text._tag]
 			if (typed.trim().toLowerCase() === "yes") {
-				yield* keep(each.project.id, each.plan)
-				yield* say("Allowed. It runs within half a minute, while the connector is running here.")
+				yield* keep(each.project.id, each.text)
+				yield* say(words.yes)
 			} else {
-				yield* say(
-					"Not allowed, and nothing runs. To start the agent without it, use the session's page in Kira.",
-				)
-			}
-		}
-		for (const { project, script } of scripts) {
-			yield* say(archiveShownOf(project.title, script))
-			const typed = yield* ask("Allow this on this machine? Type yes to allow it: ")
-			if (typed.trim().toLowerCase() === "yes") {
-				yield* keepArchive(project.id, script)
-				yield* say("Allowed. It runs the next time a session of this project is archived.")
-			} else {
-				yield* say("Not allowed. Sessions are archived without it.")
+				yield* say(words.no)
 			}
 		}
 	})

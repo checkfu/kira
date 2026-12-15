@@ -234,6 +234,8 @@ export class Machine extends Cloudflare.DurableObject<Machine>()(
 				online: () => Effect.sync(() => machine() !== undefined),
 				/** Whether its line is up and its connector is too old to be handed words. */
 				outdated: () => Effect.sync(() => relay.outdated()),
+				/** Whether its line is up and its connector knows of runs. */
+				runs: () => Effect.sync(() => relay.runs()),
 				/** What let these lines open may no longer hold: close them all. */
 				drop: (reason: string) => Effect.sync(() => relay.drop(reason)),
 				/** The board has something new for the machine. */

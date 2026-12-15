@@ -1,0 +1,216 @@
+import { Option, Schema } from "effect"
+import type { CodeTerminal, makeCodeSessions } from "./CodeSessions.ts"
+import type { makeProjects } from "./Projects.ts"
+import type { Records } from "./Records.ts"
+import { refusal } from "./Refused.ts"
+import { RunStands } from "./RunWords.ts"
+import type { RunShown, RunState, RunWanted } from "./RunWords.ts"
+import { rows } from "./Sql.ts"
+import type { Sql } from "./Sql.ts"
+import { Id } from "./Values.ts"
+import type { Actor } from "./Values.ts"
+
+// A project's run script on the machine a session works on (RunWords.ts). A session has one run at
+// most, so its row is the session's: what its owner wants, and what the machine last said of it.
+//
+// It says what is so now and is in no backup. A row goes when its run was stopped; one whose script
+// ended by itself stays until the next, so its owner can read why.
+
+export const NewRun = Schema.Struct({ id: Id })
+
+const Row = Schema.Struct({
+	id: Schema.String,
+	state: Schema.String,
+	stopAskedAt: Schema.NullOr(Schema.Int),
+})
+const readState = Schema.decodeUnknownOption(Schema.fromJsonString(RunStands))
+const SENT: RunStands = { _tag: "Sent" }
+
+export const makeCodeScriptRuns = (
+	sql: Sql,
+	records: Records,
+	code: Pick<ReturnType<typeof makeCodeSessions>, "get" | "steered" | "terminalOf">,
+	projects: Pick<ReturnType<typeof makeProjects>, "get">,
+	/** whether a person may type on a machine: its owner, and nobody else */
+	steers: (machine: string, actor: Actor) => boolean,
+) => {
+	const of = (session: string) => {
+		const [row] = rows(
+			sql,
+			Row,
+			"SELECT id, state, stop_asked_at AS stopAskedAt FROM code_script_runs WHERE session = ?",
+			session,
+		)
+		return row === undefined
+			? null
+			: {
+					id: row.id,
+					stopping: row.stopAskedAt !== null,
+					// of one that can't be read, the machine says again how it stands
+					state: Option.getOrElse(readState(row.state), () => SENT),
+				}
+	}
+	const remove = (id: string) => {
+		records.beat()
+		sql.run("DELETE FROM code_script_runs WHERE id = ?", id)
+	}
+	const projectOf = (session: string) => {
+		const project = code.get(session)?.project ?? null
+		return project === null ? undefined : projects.get(project)
+	}
+
+	/** The session whose run goes on the same machine, where the project has one at a time. */
+	const insteadOf = (session: string): RunShown["instead"] => {
+		const machine = code.get(session)?.machine ?? null
+		const project = projectOf(session)
+		if (machine === null || project?.run_alone !== "yes") {
+			return null
+		}
+		const [other] = rows(
+			sql,
+			Schema.Struct({ id: Schema.String, title: Schema.String }),
+			`SELECT s.id, s.title FROM code_script_runs r JOIN code_sessions s ON s.id = r.session
+			WHERE s.machine = ? AND s.project = ? AND s.id <> ? AND r.stop_asked_at IS NULL
+				AND json_extract(r.state, '$._tag') IN ('Sent', 'Going')
+			ORDER BY r.created_at DESC LIMIT 1`,
+			machine,
+			project.id,
+			session,
+		)
+		return other ?? null
+	}
+
+	return {
+		/** What its machine is told of a session's run; null for a session with none. */
+		wanted: (session: string): RunWanted | null => {
+			const run = of(session)
+			if (run === null) {
+				return null
+			}
+			const project = projectOf(session)
+			return {
+				...run,
+				script: project?.run_script ?? null,
+				alone: project?.run_alone === "yes",
+			}
+		},
+
+		/**
+		 * Its owner starts it. The same id asked for again is the same run, and one that is over makes
+		 * way. Answers the machine to tell. `can`: that machine is connected, and its connector knows of runs.
+		 */
+		start: (session: string, id: string, actor: Actor, at: number, can: boolean): string => {
+			const { machine, over } = code.steered(
+				session,
+				actor,
+				"Its terminal is not open yet. Run this once it is.",
+			)
+			if (over || (code.get(session)?.endAskedAt ?? null) !== null) {
+				throw refusal("Unavailable", "This session has ended, so nothing is run in it.")
+			}
+			const before = of(session)
+			if (before?.id === id) {
+				return machine
+			}
+			if (before !== null && before.state._tag !== "Over") {
+				throw refusal("Changed", "It runs already. Stop it first.")
+			}
+			if ((projectOf(session)?.run_script ?? null) === null) {
+				throw refusal("Unavailable", "This project has no run script. Add one on its page.")
+			}
+			if (!can) {
+				throw refusal(
+					"Unavailable",
+					"Its machine isn't connected, or its connector is too old to run this. Start or update the connector there.",
+				)
+			}
+			if (
+				rows(
+					sql,
+					Schema.Struct({ id: Schema.String }),
+					"SELECT id FROM code_script_runs WHERE id = ?",
+					id,
+				).length > 0
+			) {
+				throw refusal("IdTaken")
+			}
+			sql.atomically(() => {
+				records.beat()
+				sql.run("DELETE FROM code_script_runs WHERE session = ?", session)
+				sql.run(
+					"INSERT INTO code_script_runs (session, id, state, created_at) VALUES (?, ?, ?, ?)",
+					session,
+					id,
+					JSON.stringify(SENT),
+					at,
+				)
+			})
+			return machine
+		},
+
+		/**
+		 * Its owner stops it. Kept until its machine says it is over, so one that is away hears it when
+		 * it is back. One that is over already is put out of sight. Another run's id changes nothing.
+		 */
+		stop: (session: string, id: string, actor: Actor, at: number): string => {
+			const { machine } = code.steered(session, actor)
+			const run = of(session)
+			if (run?.id === id && run.state._tag === "Over") {
+				remove(id)
+			} else if (run?.id === id && !run.stopping) {
+				records.beat()
+				sql.run("UPDATE code_script_runs SET stop_asked_at = ? WHERE id = ?", at, id)
+			}
+			return machine
+		},
+
+		/** Its machine says how one stands; the caller has checked the session is that machine's. */
+		told: (session: string, id: string, state: RunState): void => {
+			const run = of(session)
+			if (run?.id !== id) {
+				return
+			}
+			// stopped is what was wanted, so there is nothing to say of it
+			if (state._tag === "Over" && (state.why === "stopped" || run.stopping)) {
+				remove(id)
+				return
+			}
+			const text = JSON.stringify(state)
+			if (JSON.stringify(run.state) !== text) {
+				records.beat()
+				sql.run("UPDATE code_script_runs SET state = ? WHERE id = ?", text, id)
+			}
+		},
+
+		/**
+		 * How it stands, for a page. What it wrote may quote a file of its person's computer, so once it
+		 * is kept here only they are answered it.
+		 */
+		shown: (session: string, actor: Actor): RunShown => {
+			const found = code.get(session)
+			if (found === undefined || found.machine === null) {
+				throw refusal("NotFound")
+			}
+			const yours =
+				actor.kind === "person" && found.owner === actor.by && steers(found.machine, actor)
+			const run = of(session)
+			return {
+				script: projectOf(session)?.run_script ?? null,
+				run:
+					run === null || run.state._tag !== "Over" || yours
+						? run
+						: { ...run, state: { ...run.state, output: "" } },
+				instead: insteadOf(session),
+				yours,
+			}
+		},
+
+		/** The way to its terminal, where the id is a run's: as to the session's own. */
+		reach: (session: string, id: string, actor: Actor): CodeTerminal | undefined => {
+			const run = of(session)
+			return run?.id === id && run.state._tag === "Going"
+				? { ...code.terminalOf(session, actor), terminal: run.state.terminal }
+				: undefined
+		},
+	}
+}
