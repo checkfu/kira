@@ -263,6 +263,8 @@ type Made = {
 	readonly design: string
 	readonly layers: readonly [string, string]
 	readonly whiteboard: string
+	readonly table: string
+	readonly row: string
 	readonly suggestion: string
 	readonly message: string
 	readonly forAda: number
@@ -452,6 +454,18 @@ const ROWS = {
 		input: (made) => ({ whiteboard: made.whiteboard, shapes: ["box"] }),
 		expect: "answered",
 	},
+	TableCreate: { input: () => ({ title: "Ben's table" }), expect: "answered" },
+	TableAddColumn: {
+		input: (made) => ({ table: made.table, name: "Amount", kind: "number" }),
+		expect: "answered",
+	},
+	RowAdd: {
+		input: (made) => ({ table: made.table, rows: [{ Name: "Ben's" }] }),
+		expect: "answered",
+	},
+	RowSet: { input: (made) => ({ row: made.row, set: { Name: "Changed" } }), expect: "answered" },
+	RowArchive: { input: (made) => ({ row: made.row }), expect: "answered" },
+	RowRestore: { input: (made) => ({ row: made.row }), expect: "answered" },
 	// held for the teammate's own yes: on the host, never its person's machine
 	CodeStart: {
 		input: () => ({ prompt: "Fix the crash", issue: "KIR-1" }),
@@ -519,6 +533,8 @@ const world = () => {
 		forAda,
 	)
 	const whiteboard = act("WhiteboardCreate", { title: "Board" }, forAda).doc?.id ?? ""
+	const table = act("TableCreate", { title: "Leads" }, forAda).table?.id ?? ""
+	const row = act("RowAdd", { table, rows: [{ Name: "Ada's" }] }, forAda).rows?.[0] ?? ""
 	act("MessagePost", { issue: "KIR-1", body: "Ada's note" }, forAda)
 	act(
 		"DocSuggest",
@@ -533,7 +549,8 @@ const world = () => {
 		forAda,
 	)
 	const line = board.standingBy(MAX, 0, DAY + 1).find((one) => one.for === ADA)
-	return { board, door, act, callFor, doc, design, whiteboard, forAda: line?.seq ?? 0 }
+	const made = { doc, design, whiteboard, table, row }
+	return { board, door, act, callFor, ...made, forAda: line?.seq ?? 0 }
 }
 
 const isCommand = (name: string): name is Command => name in ROWS
@@ -551,6 +568,8 @@ describe("a shared bot at the door, in a teammate's chat", () => {
 			design: made.design,
 			layers: [one?.id ?? "", two?.id ?? ""],
 			whiteboard: made.whiteboard,
+			table: made.table,
+			row: made.row,
 			suggestion: board.suggestions.forDoc(made.doc)[0]?.id ?? "",
 			message: message ?? "",
 			forAda: made.forAda,

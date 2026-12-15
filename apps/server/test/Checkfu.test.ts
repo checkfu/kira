@@ -90,6 +90,8 @@ const start = (
 		readonly asks?: "never" | "commands_and_files"
 		readonly project?: string
 		readonly plan?: boolean
+		readonly branch?: string
+		readonly bare?: true
 	} = {},
 ) =>
 	Effect.flatMap(

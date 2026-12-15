@@ -135,13 +135,13 @@ describe("starting a run", () => {
 			Effect.gen(function* () {
 				const board = makeBoard(memory())
 				board.people.join(ADA, "Ada", ada)
-				const starts: Array<{ readonly plan?: boolean; readonly text: string }> = []
+				const starts: Array<{ readonly plan: boolean | undefined; readonly text: string }> = []
 				const host = (fails: boolean) => ({
 					models: () => Effect.succeed(["first"]),
 					environments: () => Effect.succeed([]),
 					vaults: () => Effect.succeed([]),
 					end: () => Effect.void,
-					start: (options: { readonly plan?: boolean; readonly text: string }) => {
+					start: (options: { readonly plan?: boolean | undefined; readonly text: string }) => {
 						starts.push({ plan: options.plan, text: options.text })
 						return fails
 							? Effect.fail(new CheckfuError({ status: 500, message: "down" }))
