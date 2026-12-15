@@ -1036,9 +1036,19 @@ export const upTo = (definition: Definition, step: string): Definition => {
 	}
 }
 
-/** Whether a version reaches outside content on its own: a web request does. */
-const readsOutside = (definition: Definition): boolean =>
-	Object.values(definition.steps).some((step) => step.kind === "web")
+/**
+ * Whether a version reaches outside content on its own: a web request does, and so does a tool of a
+ * connection that may bring words from outside (a person says it does not, or it does: the default).
+ */
+const readsOutside = (
+	definition: Definition,
+	bringsOutside: (connection: string) => boolean,
+): boolean =>
+	Object.values(definition.steps).some(
+		(step) =>
+			step.kind === "web" ||
+			(step.kind === "tool" && (step.connection === null || bringsOutside(step.connection))),
+	)
 
 /**
  * One step of a run as a person reads it: what went wrong there and what it gave back, as Checkfu
@@ -1689,6 +1699,8 @@ export interface Whose {
 		input: unknown,
 	) => string | null
 	readonly toolPolicy?: (bot: string, connection: string, tool: string) => OutwardPolicy | undefined
+	/** whether what a connection reads may carry words from outside; absent, it may */
+	readonly bringsOutside?: (connection: string) => boolean
 	/**
 	 * an open ask for a yes, as a run for this person is told it (ApprovalWords.ts), as happening to
 	 * the bot that asks; absent, none is told
@@ -2154,7 +2166,9 @@ export const makeAutomations = (
 			const number = automation.runs + 1
 			const run = `${id}.${number}`
 			const budget = Math.min(trigger.budget ?? live.definition.budget, live.definition.budget)
-			const outside = trigger.outside || readsOutside(live.definition)
+			const outside =
+				trigger.outside ||
+				readsOutside(live.definition, (connection) => whose.bringsOutside?.(connection) !== false)
 			const forPerson = trigger.forPerson ?? automation.turnedOnBy ?? automation.createdBy
 			sql.run(
 				`INSERT INTO automation_runs (id, automation, number, version, cause, trigger_key, for_person,
