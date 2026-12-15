@@ -6,7 +6,6 @@ import { assert, describe, it } from "@effect/vitest"
 import * as Effect from "effect/Effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as Logger from "effect/Logger"
-import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { TestClock } from "effect/testing"
 import { DatabaseSync } from "node:sqlite"
@@ -408,21 +407,21 @@ describe("the door's tools", () => {
 						),
 					),
 				)
-				const answer = yield* Schema.decodeUnknownEffect(DoorTools.tools.get.successSchema)(
-					[...results].at(-1)?.encodedResult,
-				)
-				assert.strictEqual(answer.issue?.key, "KIR-1")
-				// the picture with bytes, in base64; not the one whose bytes are gone, nor the text file
-				assert.deepStrictEqual(answer.pictures, [
-					{ name: "now.png", kind: "image/png", data: "AQID" },
-				])
-				// the agent is sent the answer as text, then the picture as an image
-				const parts = DoorTools.tools.get.toModelOutput?.(answer) ?? []
+				const last = [...results].at(-1)
+				// the agent is sent the answer as text, then the picture with bytes as an image; not the
+				// one whose bytes are gone, nor the text file
+				const [words, ...shown] = last?.modelOutput ?? []
 				assert.deepStrictEqual(
-					parts.map((part) => part.type),
-					["text", "file"],
+					shown.map((part) =>
+						part.type === "file" ? [part.fileName, part.mediaType, part.data] : part.type,
+					),
+					[["now.png", "image/png", "AQID"]],
 				)
-				assert.notInclude(JSON.stringify(parts[0]), "AQID")
+				// and no picture's bytes are among the words, in either form they are sent
+				const said = JSON.stringify(last?.encodedResult)
+				assert.include(said, '"KIR-1"')
+				assert.notInclude(said, "AQID")
+				assert.strictEqual(words?.type === "text" ? words.text : null, said)
 			}),
 	)
 })
