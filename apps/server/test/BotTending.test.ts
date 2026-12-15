@@ -15,6 +15,7 @@ import { BOT_DOOR_PATH, CheckfuError, failureOf, botSystem, makeCheckfu } from "
 import type { AgentConnection } from "../src/AgentConnections.ts"
 import type { BotOnHost, Checkfu } from "../src/Checkfu.ts"
 import { makeBotTending, UNKEPT } from "../src/BotTending.ts"
+import { Board as BoardService, Pulse } from "../src/Services.ts"
 
 const ADA = "ada@example.com"
 const MAX = `agent_${"a".repeat(32)}`
@@ -85,82 +86,88 @@ const setUp = (
 		/** How the host answers being asked to archive an agent: by default, it does. */
 		readonly archiving?: () => Effect.Effect<void, CheckfuError>
 	} = {},
-) => {
-	const board = makeBoard(memory())
-	board.people.join(ADA, "Ada", person(ADA, 1))
-	board.hosted.make(
-		{ id: MAX, name: "Max", emoji: "🦊", instructions: "Keep my week tidy." },
-		person(ADA, 2),
-		options.door === undefined ? DOOR : options.door,
-	)
-	const keys: Array<string> = []
-	const updated: Array<[string, BotOnHost]> = []
-	const started: Array<Parameters<Checkfu["startChat"]>[0]> = []
-	const held: Array<Effect.Effect<void>> = []
-	const teammates: Array<{ bot: string; life: string; key: string }> = []
-	const dropped: Array<string> = []
-	const archived: Array<string> = []
-	/** what the host's vault of the bot holds, and what its agent was told of connections */
-	const creds: Array<{
-		readonly id: string
-		readonly auth: {
-			readonly type: string
-			readonly scope?: { readonly match: string; readonly targets: ReadonlyArray<string> }
-		}
-	}> = []
-	const apps: Array<
-		{ readonly door: string; readonly connections: ReadonlyArray<AgentConnection> } | undefined
-	> = []
-	const checkfu = {
-		credentials: () => Effect.succeed(creds),
-		makeBot: (_bot: BotOnHost, _door: string, key: string) => {
-			keys.push(key)
-			return options.make?.() ?? Effect.succeed({ agent: "agent_host_1", vault: "vlt_1" })
-		},
-		updateBot: (
-			agent: string,
-			bot: BotOnHost,
-			told?: { readonly door: string; readonly connections: ReadonlyArray<AgentConnection> },
-		) => {
-			updated.push([agent, bot])
-			apps.push(told)
-			return options.update?.(agent) ?? Effect.void
-		},
-		startChat: (chat: Parameters<Checkfu["startChat"]>[0]) => {
-			started.push(chat)
-			return options.start?.(chat) ?? Effect.succeed("sesn_1")
-		},
-		makeTeammateKey: (bot: { kiraId: string }, life: string, _door: string, key: string) => {
-			teammates.push({ bot: bot.kiraId, life, key })
-			// as the host does: the same life, the same vault; a new life, a new vault
-			return options.teammateKey?.() ?? Effect.succeed(`vlt_${life}`)
-		},
-		dropVault: (vault: string) => Effect.sync(() => void dropped.push(vault)),
-		archiveAgent: (agent: string) =>
-			Effect.andThen(
-				options.archiving?.() ?? Effect.void,
-				Effect.sync(() => void archived.push(agent)),
-			),
-	}
-	const tend = makeBotTending(options.given?.(board) ?? board, checkfu, (work) =>
-		Effect.sync(() => void held.push(work)),
-	)
-	/** Runs the work held so far, and whatever it held in turn. */
-	const land: Effect.Effect<void> = Effect.suspend(() =>
-		held.length === 0
-			? Effect.void
-			: Effect.andThen(
-					Effect.forEach(held.splice(0), (work) => work, { discard: true }),
-					land,
+) =>
+	Effect.gen(function* () {
+		const board = makeBoard(memory())
+		board.people.join(ADA, "Ada", person(ADA, 1))
+		board.hosted.make(
+			{ id: MAX, name: "Max", emoji: "🦊", instructions: "Keep my week tidy." },
+			person(ADA, 2),
+			options.door === undefined ? DOOR : options.door,
+		)
+		const keys: Array<string> = []
+		const updated: Array<[string, BotOnHost]> = []
+		const started: Array<Parameters<Checkfu["startChat"]>[0]> = []
+		const held: Array<Effect.Effect<void>> = []
+		const teammates: Array<{ bot: string; life: string; key: string }> = []
+		const dropped: Array<string> = []
+		const archived: Array<string> = []
+		/** what the host's vault of the bot holds, and what its agent was told of connections */
+		const creds: Array<{
+			readonly id: string
+			readonly auth: {
+				readonly type: string
+				readonly scope?: { readonly match: string; readonly targets: ReadonlyArray<string> }
+			}
+		}> = []
+		const apps: Array<
+			{ readonly door: string; readonly connections: ReadonlyArray<AgentConnection> } | undefined
+		> = []
+		const checkfu = {
+			credentials: () => Effect.succeed(creds),
+			makeBot: (_bot: BotOnHost, _door: string, key: string) => {
+				keys.push(key)
+				return options.make?.() ?? Effect.succeed({ agent: "agent_host_1", vault: "vlt_1" })
+			},
+			updateBot: (
+				agent: string,
+				bot: BotOnHost,
+				told?: { readonly door: string; readonly connections: ReadonlyArray<AgentConnection> },
+			) => {
+				updated.push([agent, bot])
+				apps.push(told)
+				return options.update?.(agent) ?? Effect.void
+			},
+			startChat: (chat: Parameters<Checkfu["startChat"]>[0]) => {
+				started.push(chat)
+				return options.start?.(chat) ?? Effect.succeed("sesn_1")
+			},
+			makeTeammateKey: (bot: { kiraId: string }, life: string, _door: string, key: string) => {
+				teammates.push({ bot: bot.kiraId, life, key })
+				// as the host does: the same life, the same vault; a new life, a new vault
+				return options.teammateKey?.() ?? Effect.succeed(`vlt_${life}`)
+			},
+			dropVault: (vault: string) => Effect.sync(() => void dropped.push(vault)),
+			archiveAgent: (agent: string) =>
+				Effect.andThen(
+					options.archiving?.() ?? Effect.void,
+					Effect.sync(() => void archived.push(agent)),
 				),
-	)
-	return { board, keys, updated, started, teammates, dropped, archived, tend, land, creds, apps }
-}
+		}
+		const tend = yield* makeBotTending(checkfu, (work) =>
+			Effect.sync(() => void held.push(work)),
+		).pipe(
+			Effect.provide([
+				Layer.succeed(BoardService, options.given?.(board) ?? board),
+				Layer.succeed(Pulse, { tell: Effect.void }),
+			]),
+		)
+		/** Runs the work held so far, and whatever it held in turn. */
+		const land: Effect.Effect<void> = Effect.suspend(() =>
+			held.length === 0
+				? Effect.void
+				: Effect.andThen(
+						Effect.forEach(held.splice(0), (work) => work, { discard: true }),
+						land,
+					),
+		)
+		return { board, keys, updated, started, teammates, dropped, archived, tend, land, creds, apps }
+	})
 
 describe("tending bots that live in Kira", () => {
 	it.effect("makes a new bot on the host with a fresh key, keeping only its digest", () =>
 		Effect.gen(function* () {
-			const { board, keys, tend, land } = setUp()
+			const { board, keys, tend, land } = yield* setUp()
 			yield* tend
 			yield* land
 			assert.strictEqual(board.hosted.get(MAX)?.state, "ready")
@@ -179,7 +186,7 @@ describe("tending bots that live in Kira", () => {
 
 	it.effect("starts a chat once its bot is made, as the bot's agent with its vault", () =>
 		Effect.gen(function* () {
-			const { board, started, tend, land } = setUp()
+			const { board, started, tend, land } = yield* setUp()
 			board.hosted.startChat({ id: "chat_00000001", bot: MAX, text: "Hi" }, person(ADA, 3))
 			yield* tend
 			yield* land
@@ -209,7 +216,7 @@ describe("tending bots that live in Kira", () => {
 
 	it.effect("tells the host what changed before the bot's next chat starts", () =>
 		Effect.gen(function* () {
-			const { board, updated, started, tend, land } = setUp()
+			const { board, updated, started, tend, land } = yield* setUp()
 			yield* tend
 			yield* land
 			board.hosted.edit(MAX, { instructions: "Plan my week." }, person(ADA, 6))
@@ -227,7 +234,7 @@ describe("tending bots that live in Kira", () => {
 
 	it.effect("keeps what the host refused, and asks nothing more until its person tries again", () =>
 		Effect.gen(function* () {
-			const { board, keys, tend, land } = setUp({
+			const { board, keys, tend, land } = yield* setUp({
 				make: () => Effect.fail(new CheckfuError({ status: 400, message: "bad model" })),
 			})
 			yield* tend
@@ -249,7 +256,7 @@ describe("tending bots that live in Kira", () => {
 
 	it.effect("keeps a failure on a bot the host made when the board could not keep its answer", () =>
 		Effect.gen(function* () {
-			const { board, keys, tend, land } = setUp({
+			const { board, keys, tend, land } = yield* setUp({
 				given: (board) => ({ ...board, hosted: { ...board.hosted, made: throwing } }),
 			})
 			yield* tend
@@ -266,7 +273,7 @@ describe("tending bots that live in Kira", () => {
 
 	it.effect("asks the host no more when not even the failure could be kept", () =>
 		Effect.gen(function* () {
-			const { board, keys, tend, land } = setUp({
+			const { board, keys, tend, land } = yield* setUp({
 				given: (board) => ({
 					...board,
 					hosted: { ...board.hosted, made: throwing, failed: throwing },
@@ -281,7 +288,7 @@ describe("tending bots that live in Kira", () => {
 
 	it.effect("refuses a bot made where the door's address couldn't be told", () =>
 		Effect.gen(function* () {
-			const { board, keys, tend, land } = setUp({ door: null })
+			const { board, keys, tend, land } = yield* setUp({ door: null })
 			yield* tend
 			yield* land
 			assert.strictEqual(board.hosted.get(MAX)?.state, "failed")
@@ -295,7 +302,7 @@ describe("tending a bot its person shares", () => {
 	/** Max made and shared, and Ben, a teammate, starting a chat with it. */
 	const sharedWithBen = (options: Parameters<typeof setUp>[0] = {}) =>
 		Effect.gen(function* () {
-			const made = setUp(options)
+			const made = yield* setUp(options)
 			yield* made.tend
 			yield* made.land
 			made.board.people.invite(BEN, person(ADA, 3))
@@ -382,7 +389,7 @@ describe("tending a bot its person shares", () => {
 	it.effect("archives a deleted bot's agent on the host, asked again until it answers", () =>
 		Effect.gen(function* () {
 			let down = true
-			const { board, archived, dropped, tend, land } = setUp({
+			const { board, archived, dropped, tend, land } = yield* setUp({
 				archiving: () =>
 					down
 						? Effect.fail(new CheckfuError({ status: 503, message: "starting up" }))
@@ -468,7 +475,7 @@ describe("a host replaced", () => {
 	it.effect("makes again a bot whose agent the host doesn't know, on a new key, and says so", () =>
 		Effect.gen(function* () {
 			let forget = true
-			const { board, keys, tend, land } = setUp({
+			const { board, keys, tend, land } = yield* setUp({
 				make: madeAnew(),
 				update: (agent) => (forget ? Effect.fail(unknown(agent)) : Effect.void),
 			})
@@ -499,7 +506,7 @@ describe("a host replaced", () => {
 		() =>
 			Effect.gen(function* () {
 				let starts = 0
-				const { board, keys, started, tend, land } = setUp({
+				const { board, keys, started, tend, land } = yield* setUp({
 					make: madeAnew(),
 					start: (chat) => {
 						starts += 1
@@ -526,7 +533,7 @@ describe("a host replaced", () => {
 		Effect.gen(function* () {
 			const BEN = "ben@example.com"
 			let starts = 0
-			const { board, teammates, started, tend, land } = setUp({
+			const { board, teammates, started, tend, land } = yield* setUp({
 				make: madeAnew(),
 				start: (chat) => {
 					starts += 1
@@ -576,7 +583,7 @@ describe("a host replaced", () => {
 						error: { type: "not_found_error", message: "Agent agent_someone_else not found." },
 					}),
 				]) {
-					const { board, keys, tend, land } = setUp({
+					const { board, keys, tend, land } = yield* setUp({
 						make: madeAnew(),
 						update: () => Effect.fail(new CheckfuError({ status: 404, message: answer })),
 					})
@@ -601,7 +608,7 @@ describe("a host replaced", () => {
 		"fails, saying so, when the host forgets it again soon after: never made over and over",
 		() =>
 			Effect.gen(function* () {
-				const { board, keys, tend, land } = setUp({
+				const { board, keys, tend, land } = yield* setUp({
 					make: madeAnew(),
 					update: (agent) => Effect.fail(unknown(agent)),
 				})
@@ -847,7 +854,7 @@ describe("a bot's agent and its connections", () => {
 	/** Max, made, with a working connection that has both tools confirmed. */
 	const connected = () =>
 		Effect.gen(function* () {
-			const made = setUp()
+			const made = yield* setUp()
 			yield* made.tend
 			yield* made.land
 			made.board.connections.start(

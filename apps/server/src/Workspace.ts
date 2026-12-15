@@ -415,11 +415,14 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 					]),
 				)
 				// bots that live in Kira are made on the host, and their chats' runs started, the same way
-				const tendBots = makeBotTending(
-					board,
+				const tendBots = yield* makeBotTending(
 					checkfu,
 					behind("workspace: tending a bot behind an answer died"),
-					tell,
+				).pipe(
+					Effect.provide([
+						Layer.succeed(Services.Board, board),
+						Layer.succeed(Services.Pulse, { tell }),
+					]),
 				)
 				const settle = Effect.andThen(
 					tell,

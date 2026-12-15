@@ -1,4 +1,4 @@
-import type { Board } from "@kira/board/Board"
+import type { Board as TheBoard } from "@kira/board/Board"
 import { digestOf, newHookSecret } from "@kira/board/HookSecret"
 import type { HostedBotWork, KeyWanted, UnstartedChat } from "@kira/board/HostedBots"
 import * as Clock from "effect/Clock"
@@ -8,6 +8,7 @@ import { forgets } from "./Checkfu.ts"
 import type { BotOnHost, Checkfu } from "./Checkfu.ts"
 import { agentConnections, digestOfConnections } from "./AgentConnections.ts"
 import { recovering } from "./Recover.ts"
+import { Board, Pulse } from "./Services.ts"
 import { credentialCovers } from "./ToolCredentials.ts"
 
 /** How many bots, and chats, one look at the board may ask the host about. */
@@ -66,7 +67,6 @@ const orRecorded =
  * every change.
  */
 export const makeBotTending = (
-	board: Board,
 	checkfu:
 		| Pick<
 				Checkfu,
@@ -80,7 +80,27 @@ export const makeBotTending = (
 		  >
 		| undefined,
 	later: (work: Effect.Effect<void>) => Effect.Effect<void>,
-	after: Effect.Effect<void> = Effect.void,
+) =>
+	Effect.map(Effect.all([Board, Pulse]), ([board, { tell }]) =>
+		tending(board, checkfu, later, tell),
+	)
+
+const tending = (
+	board: TheBoard,
+	checkfu:
+		| Pick<
+				Checkfu,
+				| "makeBot"
+				| "updateBot"
+				| "startChat"
+				| "makeTeammateKey"
+				| "dropVault"
+				| "archiveAgent"
+				| "credentials"
+		  >
+		| undefined,
+	later: (work: Effect.Effect<void>) => Effect.Effect<void>,
+	after: Effect.Effect<void>,
 ) => {
 	if (checkfu === undefined) {
 		return Effect.void
