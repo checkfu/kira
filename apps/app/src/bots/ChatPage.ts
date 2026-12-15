@@ -29,6 +29,7 @@ import {
 import { ApprovalCards } from "../ApprovalCards.ts"
 import { BotAsks } from "./Asks.ts"
 import { SecretAskCards } from "./SecretAsks.ts"
+import { WaitingMessages } from "../WaitingMessages.ts"
 import { withLinks } from "../KeyLinks.ts"
 import { NotLoaded } from "../NotLoaded.ts"
 import { record } from "../RecordPage.ts"
@@ -242,6 +243,8 @@ const ChatMessage = UiSchema.TaggedEnum({
 		request: Schema.String,
 		/** Stop and send: the run is stopped first */
 		interrupts: Schema.Boolean,
+		/** while the bot works: steering its turn, or waiting for it to end */
+		how: Schema.optional(Schema.Literals(["steer", "queue"])),
 	},
 	Attached: {
 		ids: Schema.Array(Schema.String),
@@ -424,7 +427,7 @@ export const BotChatPage = Html.component({
 				GotPreview: ({ id, text }) => $.evolve({ preview: { id, text } }),
 				LostFeed: ({ reason }) => $.evolve({ lost: reason }),
 				MendedFeed: () => $.evolve({ lost: null }),
-				SentMessage: ({ text, files, request, interrupts }) => {
+				SentMessage: ({ text, files, request, interrupts, how }) => {
 					const pictures = files.flatMap(
 						(id) => $.model.held.find((held) => held.id === id)?.file ?? [],
 					)
@@ -442,6 +445,7 @@ export const BotChatPage = Html.component({
 									text,
 									files: pictures,
 									...(interrupts ? { interrupt: true } : {}),
+									...(how === undefined || interrupts ? {} : { how }),
 								}).pipe(
 									Command.match({
 										onSuccess: () => ChatMessage.SentTo({ request, error: null }),
@@ -738,6 +742,12 @@ export const BotChatPage = Html.component({
 						}),
 					}),
 					model.error !== null && h.p.attrs(sx(styles.error)).children(model.error),
+					// what was written for the bot while it worked and is not read yet: kept by Kira, each
+					// with a way to take it back, and sent when the bot rests
+					WaitingMessages(h, {
+						key: `waiting:${chat.id}`,
+						props: { id: chat.id, tick: model.latest, ended: false, kind: "bot" },
+					}),
 					Composer(h, {
 						key: h.props.id,
 						props: {
@@ -747,12 +757,15 @@ export const BotChatPage = Html.component({
 							placeholder: starting
 								? `${name} is starting…`
 								: working
-									? "Queue another message…"
+									? `Tell ${name} something now…`
 									: `Reply to ${name}…`,
 							busy: working,
 							running: working && !starting,
 							// words written while it works can stop it and go, not only queue behind it
 							stopAndSend: true,
+							// while it works: Enter steers its turn, mod+Enter waits for it to end
+							whileRunning: "steer",
+							stopLabel: "Stop now",
 							disabledReason:
 								life._tag === "Starting" || life._tag === "NotStarted"
 									? `Wait for ${name} to start.`
@@ -783,6 +796,7 @@ export const BotChatPage = Html.component({
 										// the composer names every send
 										request: event.request ?? "",
 										interrupts: event.interrupts === true,
+										...(event.how === undefined ? {} : { how: event.how }),
 									})
 								: event._tag === "Attached"
 									? ChatMessage.Attached({

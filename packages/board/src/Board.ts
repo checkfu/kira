@@ -327,7 +327,13 @@ export const makeBoard = (sql: Sql, said: (line: string) => void = () => {}) => 
 	const code = makeCodeSessions(sql, records, machines, said)
 	const codeTerminals = makeCodeTerminals(sql, records, code)
 	const codeComments = makeCodeComments(sql, records, code.get)
-	const codeWaiting = makeCodeWaiting(sql, code.get)
+	// a bot's chat is a session too: what is written to it while its bot works waits the same way
+	const codeWaiting = makeCodeWaiting(sql, (id) => {
+		const chat = code.get(id) === undefined ? hosted.chat(id) : undefined
+		return chat === undefined
+			? code.get(id)
+			: { owner: chat.person, archived: chat.archived === true }
+	})
 	const messages = makeMessages(sql, records)
 	const channels = makeChannels(sql, records)
 	/** The first channel of a workspace, made as it is claimed. */

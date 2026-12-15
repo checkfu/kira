@@ -148,6 +148,8 @@ export class SendToBot extends Command.Service<SendToBot>()("kira/SendToBot", {
 		files: Schema.optional(Schema.Array(Schema.instanceOf(globalThis.File))),
 		/** stop the run in progress first, then send: the message goes once the stop was taken */
 		interrupt: Schema.optional(Schema.Boolean),
+		/** while the bot works: steer its turn, or wait for it to end */
+		how: Schema.optional(Schema.Literals(["steer", "queue"])),
 	},
 	success: Schema.Void,
 	/** the server's words for why not */
@@ -158,7 +160,7 @@ export class SendToBot extends Command.Service<SendToBot>()("kira/SendToBot", {
 		Effect.map(
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
-				({ id, text, files = [], interrupt = false }) =>
+				({ id, text, files = [], interrupt = false, how }) =>
 					text === null
 						? call(
 								http,
@@ -188,7 +190,11 @@ export class SendToBot extends Command.Service<SendToBot>()("kira/SendToBot", {
 								yield* call(
 									http,
 									HttpClientRequest.post(`/api/bots/chats/${id}/messages`).pipe(
-										HttpClientRequest.bodyJsonUnsafe({ text: withAttached(text, paths), pictures }),
+										HttpClientRequest.bodyJsonUnsafe({
+											text: withAttached(text, paths),
+											pictures,
+											...(how === undefined ? {} : { mode: how }),
+										}),
 									),
 									Schema.Unknown,
 								)
