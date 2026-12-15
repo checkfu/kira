@@ -155,7 +155,7 @@ const InboxAgent = Agent.contract({
 		},
 		ClickedMarkAllRead: { description: "Mark every row read", enabled: (_model, props) => canRead(props) },
 		ClickedUndo: {
-			description: "Take back the last change, as the undo bar says",
+			description: "Take back the last change, as the notice that offered it says",
 			enabled: (_model, props) => props.undo != null,
 		},
 		ClickedItemAction: {
@@ -411,34 +411,8 @@ const styles = stylex.create({
 		outline: { default: "none", ":focus": "2px solid transparent" },
 	},
 	choiceWhen: { color: color.faint, fontSize: font.xs, fontVariantNumeric: "tabular-nums" },
-	undo: {
-		display: "flex",
-		alignItems: "center",
-		gap: space.sm,
-		paddingBlock: space.xs,
-		paddingInlineStart: space.lg,
-		paddingInlineEnd: space.sm,
-		borderTopWidth: stroke.hairline,
-		borderTopStyle: "solid",
-		borderTopColor: color.line,
-		fontSize: font.sm,
-		color: color.muted,
-	},
-	undoText: { flexGrow: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-	kbd: {
-		marginInlineStart: space.xs,
-		paddingInline: space.xs,
-		borderRadius: corner.tag,
-		boxShadow: `inset 0 0 0 ${stroke.hairline} ${color.line}`,
-		color: color.faint,
-		fontFamily: "inherit",
-		fontSize: font.xs,
-		display: { default: "inline", "@media (pointer: coarse)": "none" },
-	},
 	// a finger needs 40px: tabs, row tools, answers and Undo grow on touch screens
 	touch: { minHeight: { default: null, "@media (pointer: coarse)": density.control } },
-	// the side column scrolls around the list, so the bar keeps to its foot
-	undoSide: { position: "sticky", insetBlockEnd: 0, backgroundColor: color.app },
 	empty: { padding: space.xxl, textAlign: "center", color: color.faint },
 	skeleton: { height: 40, margin: space.xs, borderRadius: corner.control, backgroundColor: color.hover },
 })
@@ -811,16 +785,6 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 						model.view === "snoozed" ? t(h, "inbox.nothingSnoozed") : (model.view === "unread" ? t(h, "inbox.nothingUnread") : (props.empty ?? t(h, "inbox.youReAllCaught"))),
 					),
 				] : null),
-			h.div
-					// the live region stays, so the next undo is announced; it has a bar, its padding and its line, only while there is something to take back
-					.attrs({ role: "status", ...sx(liveRegion.quiet, props.undo != null && styles.undo, side && props.undo != null && styles.undoSide) })
-					.children(
-						props.undo != null ? [h.span.attrs(sx(styles.undoText)).children(props.undo.text),
-						h.button
-							.attrs({ type: "button", "aria-keyshortcuts": "z", ...sx(...buttonStyle({ size: "sm", emphasis: "ghost" }), styles.touch) })
-							.on("click", InboxMessage.ClickedUndo())
-							.children(t(h, "inbox.undo"), h.kbd.attrs({ "aria-hidden": "true", ...sx(styles.kbd) }).children("z"))] : null,
-					),
 		)
 	},
 })

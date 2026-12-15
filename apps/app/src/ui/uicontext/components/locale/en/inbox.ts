@@ -26,7 +26,6 @@ export const inboxLabels = {
 	"inbox.snoozeS": "Snooze (s)",
 	"inbox.snoozeUntil": "Snooze until",
 	"inbox.snoozed": "Snoozed",
-	"inbox.undo": "Undo",
 	"inbox.unread": "Unread",
 	"inbox.unreadFirst": "Unread first",
 	"inbox.untilTimetext": "Until {timeText}",
