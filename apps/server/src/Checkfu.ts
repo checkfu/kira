@@ -1477,36 +1477,66 @@ export const makeCheckfu = (
 				return made.id
 			})
 
+		/** Whether a session of this project may use this credential for this repository. */
+		const opens = (each: typeof VaultCredential.Type, repo: string, project?: string) =>
+			!each.archived_at &&
+			each.auth.scope?.match === "prefix" &&
+			covers(each.auth.scope.targets, repo) &&
+			// one a project's form made is that project's alone: a session of another does not
+			// get it. One from before the form, with no project named, is found as it was
+			(each.metadata?.["kira_project"] === undefined || each.metadata["kira_project"] === project)
+
+		/** Where a repository's access was last found, by repository and project: ids alone. */
+		const accessFound = new Map<string, { readonly vault: string; readonly credential: string }>()
+		const accessName = (repo: string, project?: string) => JSON.stringify([repo, project ?? null])
+
 		/**
-		 * The credential the host keeps for a repository, with its vault: the
-		 * first that is scoped to the repository's address. None for a public
-		 * repository, or one nobody saved a credential for. Read at each start,
-		 * so one saved or replaced since is the one used; nothing of it is kept here.
+		 * The credential the host keeps for a repository, with its vault: the first that is scoped to
+		 * the repository's address. None for a public repository, or one nobody saved a credential for.
+		 * Where it was found before is looked at first, and used only if it still opens the repository
+		 * now: the host has a vault for each secret and bot, and a start does not read them all again.
 		 */
 		const accessTo = (repo: string, project?: string) =>
 			Effect.gen(function* () {
-				for (const vault of yield* all("/v1/vaults", Vault)) {
-					if (vault.archived_at) {
-						continue
-					}
-					const credential = (yield* all(
-						`/v1/vaults/${vault.id}/credentials`,
+				const name = accessName(repo, project)
+				const before = accessFound.get(name)
+				if (before !== undefined) {
+					const now = yield* json(
 						VaultCredential,
-					)).find(
-						(each) =>
-							!each.archived_at &&
-							each.auth.scope?.match === "prefix" &&
-							covers(each.auth.scope.targets, repo) &&
-							// one a project's form made is that project's alone: a session of another does not
-							// get it. One from before the form, with no project named, is found as it was
-							(each.metadata?.["kira_project"] === undefined ||
-								each.metadata["kira_project"] === project),
+						HttpClientRequest.get(`/v1/vaults/${before.vault}/credentials/${before.credential}`),
+					).pipe(
+						Effect.map((each) => opens(each, repo, project)),
+						Effect.catchIf(
+							(error) => error.status === 404,
+							() => Effect.succeed(false),
+						),
 					)
-					if (credential !== undefined) {
-						return { vault: vault.id, credential: credential.id }
+					if (now) {
+						return before
 					}
+					accessFound.delete(name)
 				}
-				return undefined
+				const vaults = (yield* all("/v1/vaults", Vault)).filter((vault) => !vault.archived_at)
+				// several at a time; the first in the host's order is the one used
+				const each = yield* Effect.forEach(
+					vaults,
+					(vault) =>
+						Effect.map(
+							all(`/v1/vaults/${vault.id}/credentials`, VaultCredential),
+							(credentials) => {
+								const credential = credentials.find((one) => opens(one, repo, project))
+								return credential === undefined
+									? undefined
+									: { vault: vault.id, credential: credential.id }
+							},
+						),
+					{ concurrency: 5 },
+				)
+				const found = each.find((one) => one !== undefined)
+				if (found !== undefined) {
+					accessFound.set(name, found)
+				}
+				return found
 			})
 
 		/**
@@ -1567,7 +1597,13 @@ export const makeCheckfu = (
 						},
 					}),
 				),
-			).pipe(Effect.map(({ id }) => id))
+			).pipe(
+				Effect.map(({ id }) => {
+					// the project's own is looked for anew: it may stand before the one found until now
+					accessFound.delete(accessName(access.repo, access.project))
+					return id
+				}),
+			)
 
 		/**
 		 * Puts a secret for a project's sessions in its vault: a variable on the machine that holds a
@@ -1643,16 +1679,20 @@ export const makeCheckfu = (
 			readonly askOnly?: boolean | undefined
 		}) =>
 			Effect.gen(function* () {
-				const agent = yield* agentFor(
-					options.model,
-					options.review === undefined ? options.asks : "review",
-					options.browser === true && options.review === undefined,
+				const [agent, environment_id, access] = yield* Effect.all(
+					[
+						agentFor(
+							options.model,
+							options.review === undefined ? options.asks : "review",
+							options.browser === true && options.review === undefined,
+						),
+						options.environment === undefined ? environmentId : Effect.succeed(options.environment),
+						options.repo === undefined || options.bare === true
+							? Effect.succeed(undefined)
+							: accessTo(options.repo, options.project),
+					],
+					{ concurrency: 3 },
 				)
-				const environment_id = options.environment ?? (yield* environmentId)
-				const access =
-					options.repo === undefined || options.bare === true
-						? undefined
-						: yield* accessTo(options.repo, options.project)
 				const vaultIds = [
 					...new Set([...(options.vaults ?? []), ...(access === undefined ? [] : [access.vault])]),
 				]

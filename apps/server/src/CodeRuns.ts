@@ -463,29 +463,29 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			if (session.forked !== null) {
 				return yield* forkRun(board, checkfu, session, session.forked, prompt, attempt)
 			}
-			// a session that names no model runs on the host's first
-			const model = session.model ?? (yield* checkfu.models())[0]
+			// a session that names no model runs on the host's first; and what the project names must
+			// still be on the host, never another in its place. Three lists, read beside each other
+			const [models, environments, kept] = yield* Effect.all(
+				[
+					session.model === null ? checkfu.models() : Effect.succeed([session.model]),
+					environment === null ? Effect.succeed([]) : checkfu.environments(),
+					vaults.length === 0 ? Effect.succeed([]) : checkfu.vaults(),
+				],
+				{ concurrency: 3 },
+			)
+			const [model] = models
 			if (model === undefined) {
 				return yield* new CheckfuError({
 					status: 400,
 					message: "The agent service lists no model to run on.",
 				})
 			}
-			if (works && cloud._tag === "Unreadable") {
+			if (
+				(works && cloud._tag === "Unreadable") ||
+				(environment !== null && !environments.some((each) => each.id === environment)) ||
+				vaults.some((vault) => !kept.some((each) => each.id === vault))
+			) {
 				return yield* new SettingsGone()
-			}
-			// what the project names must still be on the host: never another in its place
-			if (environment !== null || vaults.length > 0) {
-				const [environments, kept] = yield* Effect.all([
-					environment === null ? Effect.succeed([]) : checkfu.environments(),
-					vaults.length === 0 ? Effect.succeed([]) : checkfu.vaults(),
-				])
-				const gone =
-					(environment !== null && !environments.some((each) => each.id === environment)) ||
-					vaults.some((vault) => !kept.some((each) => each.id === vault))
-				if (gone) {
-					return yield* new SettingsGone()
-				}
 			}
 			const review = works ? undefined : yield* changesToReview(board, checkfu, session)
 			if (review !== undefined) {
