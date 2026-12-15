@@ -4276,6 +4276,70 @@ describe("a design file's page", () => {
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 
+	it("carries a copy with alt: the frame stays, with one undo for the copy and what is in it", async () => {
+		const { board, layer } = seeded()
+		const frames = () => read(board).filter((each) => each.name === "Card")
+		const canvas = HtmlLocator.role("application", { name: "Canvas" })
+		const before = read(board).length
+		const carried = (phase: "start" | "move" | "end", copy: boolean) => ({
+			_tag: "MovedLayer" as const,
+			layer: "card",
+			phase,
+			dx: 80,
+			dy: 60,
+			from: { x: 0, y: 0 },
+			copy,
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			const drawn = Locator.inside(canvas, Locator.text("Hello there"))
+			yield* page.mounted(Track, carried("start", true))
+			// drawn as it is carried, beside the one that stays
+			yield* page.expect(drawn).toHaveCount(2)
+			// alt let go on the way: the frame itself is carried again
+			yield* page.mounted(Track, carried("move", false))
+			yield* page.expect(drawn).toHaveCount(1)
+			yield* page.mounted(Track, carried("end", true))
+			yield* TestHost.settle
+			assert.deepStrictEqual(
+				frames().map((each) => [each.styles["left"], each.styles["top"]]),
+				[
+					[undefined, undefined],
+					["80px", "60px"],
+				],
+			)
+			const copy = frames().find((each) => each.id !== "card")
+			yield* page.expect(canvas).toHaveAttribute("data-selected", copy?.id ?? "")
+			assert.strictEqual(
+				read(board).find((each) => each.parent === copy?.id && each.kind === "text")?.content,
+				"Hello there",
+			)
+			yield* page.press("z", { code: "KeyZ", meta: true })
+			yield* TestHost.settle
+			assert.strictEqual(read(board).filter((each) => !each.deleted).length, before)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
+	it("puts a copy where a layer laid out by its frame is let go with alt, and keeps it where it is", async () => {
+		const { board, layer } = seeded()
+		const texts = () => read(board).filter((each) => each.content === "Hello there")
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.mounted(Track, {
+				_tag: "DroppedLayer",
+				layer: "title",
+				over: "title",
+				where: "before",
+				copy: true,
+			})
+			yield* TestHost.settle
+			assert.deepStrictEqual(
+				texts().map((each) => each.parent),
+				["card", "card"],
+			)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+	})
+
 	// SEEN by a new person: the rectangle tool made a rectangle at once, not where or as large as
 	// they dragged
 	it("draws a shape where and as large as it is dragged, and adds it at a click", async () => {
