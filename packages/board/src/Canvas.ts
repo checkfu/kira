@@ -23,6 +23,7 @@
 import { inOrder, RUN_PROPS, RUNS_MOST, sameRuns } from "./Runs.ts"
 import type { Run } from "./Runs.ts"
 import { FONT_FAMILY, sameFaces } from "./FontFile.ts"
+import { notAColour } from "./ColourText.ts"
 import { guidesKept } from "./LayerGuides.ts"
 import type { FontFaces } from "./FontFile.ts"
 
@@ -270,6 +271,8 @@ export type Refusal =
 	| "TopNotAFrame"
 	/** a property off the list, or a value that was not let through */
 	| "BadStyle"
+	/** a color's property given what is not a color: a gradient, a url, a stray word */
+	| "NotAColour"
 	/** a name, place or content that is too long or not a value of its part */
 	| "BadValue"
 	/** an instance's master is a component frame that is there */
@@ -477,7 +480,12 @@ export const checkStyle = (
 	value: string,
 	mayLoad: MayLoad = loadsNothing,
 ): boolean => {
-	if (!PROPERTIES.has(prop) || value.length === 0 || value.length > STYLE_LIMIT) {
+	if (
+		!PROPERTIES.has(prop) ||
+		value.length === 0 ||
+		value.length > STYLE_LIMIT ||
+		notAColour(prop, value)
+	) {
 		return false
 	}
 	const words = CANVAS_WORDS.get(prop)
@@ -816,7 +824,7 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 			if (op.slot === "background") {
 				// nothing clears it; else a color as a layer's would be, so it is drawn as one
 				if (op.value !== "" && !checkStyle("background-color", op.value)) {
-					return refuse("BadValue")
+					return refuse(notAColour("background-color", op.value) ? "NotAColour" : "BadValue")
 				}
 				const { background: _, ...rest } = page
 				return applied(
@@ -859,6 +867,9 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				return refuse("BadKind")
 			}
 			const styles = Object.entries(op.styles ?? {})
+			if (styles.some(([prop, value]) => notAColour(prop, value))) {
+				return refuse("NotAColour")
+			}
 			if (
 				!checkRuns(content, runs) ||
 				!styles.every(([prop, value]) => checkStyle(prop, value, mayLoad))
@@ -1042,7 +1053,7 @@ export const apply = (canvas: Canvas, op: Op, mayLoad: MayLoad = loadsNothing): 
 				styles.delete(op.prop)
 			} else {
 				if (!checkStyle(op.prop, op.value, mayLoad)) {
-					return refuse("BadStyle")
+					return refuse(notAColour(op.prop, op.value) ? "NotAColour" : "BadStyle")
 				}
 				styles.set(op.prop, op.value)
 			}

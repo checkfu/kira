@@ -318,6 +318,8 @@ export const Inspector = <M, R>(
 		readonly colors: ReadonlyArray<string>
 		/** the file's tokens, by name */
 		readonly tokens: ReadonlyArray<{ readonly name: string; readonly value: string }>
+		/** how many typed colors were turned away: a color field is made anew by each, to show what is kept */
+		readonly refusals: number
 		/** the fonts the file carries, by family */
 		readonly fonts: ReadonlyArray<Carried>
 		/** the file's text styles, by name */
@@ -350,7 +352,11 @@ export const Inspector = <M, R>(
 	}
 	if (layer === undefined) {
 		// what the page's color picker offers: the colors the design uses, and its tokens
-		const pageColors = { colors: options.colors, tokens: options.tokens }
+		const pageColors = {
+			colors: options.colors,
+			tokens: options.tokens,
+			refusals: options.refusals,
+		}
 		// a part picked of a text being typed stays picked while it is styled here (Stage.ts)
 		return h.aside
 			.attrs({ "aria-label": "Inspector", "data-styles-text": "", ...sx(styles.root) })
@@ -600,7 +606,12 @@ export const Inspector = <M, R>(
 			to,
 		})
 	/** what every picker here offers */
-	const palette = { colors: options.colors, tokens: options.tokens, named: to.colorNamed }
+	const palette = {
+		colors: options.colors,
+		tokens: options.tokens,
+		refusals: options.refusals,
+		named: to.colorNamed,
+	}
 	// a color: its value as written, a swatch of it, and under them its picker when open
 	const tint = (label: string, props: ReadonlyArray<string>) => {
 		const prop = props[0] ?? label
@@ -669,7 +680,7 @@ export const Inspector = <M, R>(
 					value,
 					otherwise: "#18181B",
 					// a drawing stands on its own, outside the design whose tokens these are
-					palette: { colors: options.colors, tokens: [] },
+					palette: { colors: options.colors, tokens: [], refusals: options.refusals },
 					tinted: (picked, live) =>
 						live ? undefined : to.wrote(withLook(layer.content, attr, picked)),
 					typed: (picked) => to.wrote(withLook(layer.content, attr, picked)),

@@ -122,6 +122,12 @@ const paintOf = (css: string): Paint => {
 	return gradient === undefined ? { _tag: "Css", css } : { _tag: "Gradient", gradient }
 }
 
+/** The fill CSS written where a color goes is, when it is a gradient: one pasted there is that gradient. */
+export const pastedPaint = (css: string): Paint | undefined =>
+	/^(?:repeating-)?(?:linear|radial|conic)-gradient\(.*\)$/isu.test(css.trim())
+		? paintOf(css.trim())
+		: undefined
+
 const listed = (value: string | undefined): ReadonlyArray<string> =>
 	value === undefined || value === "" || value === "none" ? [] : partsOf(value)
 

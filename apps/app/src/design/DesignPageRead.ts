@@ -1,3 +1,4 @@
+import { NOT_A_COLOUR } from "@kira/board/ColourText"
 import { shifted } from "./Constraints.ts"
 import type { CanvasChange, CanvasEdited, TextStyleValue } from "@kira/board/Designs"
 import { LayerTold } from "@kira/board/Designs"
@@ -634,10 +635,11 @@ export const nudged = (
 	})
 
 /** What a refused change says. */
-export const REFUSED = new Map([
+export const REFUSED: ReadonlyMap<string, string> = new Map([
 	["BadImage", "That file isn't attached to this design."],
 	["BadStyle", "That value can't be used there."],
 	["BadValue", "That value can't be used there."],
+	["NotAColour", NOT_A_COLOUR],
 	["NotThere", "That layer is gone."],
 	["Changed", "Someone changed that first. Try again."],
 ])

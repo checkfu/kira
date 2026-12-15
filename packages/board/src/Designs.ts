@@ -42,6 +42,7 @@ import { Run, sameRuns } from "./Runs.ts"
 import { rows } from "./Sql.ts"
 import type { Sql } from "./Sql.ts"
 import type { Actor } from "./Values.ts"
+import { NOT_A_COLOUR } from "./ColourText.ts"
 import { personOnly } from "./People.ts"
 
 /**
@@ -196,6 +197,7 @@ export const CanvasOutcome = Schema.Literals([
 	"NotAFrame",
 	"TopNotAFrame",
 	"BadStyle",
+	"NotAColour",
 	"BadValue",
 	"BadImage",
 	"NotAComponent",
@@ -496,11 +498,12 @@ const KEPT = 1000
 export { FIRST_PAGE } from "./CanvasStore.ts"
 
 /** Why a drawing was not taken, in words for whoever drew it. */
-const WHY = new Map([
+const WHY: ReadonlyMap<string, string> = new Map([
 	["NotThere", "There is no such layer or page in this design."],
 	["NotAFrame", "Layers go in a frame: that layer is not one."],
 	["TopNotAFrame", "Only a frame sits straight on a page: wrap it in a div, or draw into a frame."],
 	["BadStyle", "A style is not allowed there."],
+	["NotAColour", NOT_A_COLOUR],
 	["BadValue", "A name or a text is too long."],
 	[
 		"BadImage",
@@ -513,6 +516,10 @@ const WHY = new Map([
 		"An instance holds no layers of its own: change its component, or the instance's own styles and words.",
 	],
 ])
+
+/** Why an edit was refused, in words for whoever made it. */
+export const whyRefused = (outcome: string): string =>
+	WHY.get(outcome) ?? "That could not be changed."
 
 /** A short name for a key: the start of the ids of what one call adds. */
 export const stemOf = (key: string): string => {
@@ -1046,7 +1053,7 @@ export const makeDesigns = (
 						ops.some((each) => "layer" in each && each.layer !== op.layer)
 							? ` That was for the layer ${op.layer}; nothing was changed.`
 							: ""
-					throw refusal("BadInput", `${WHY.get(refused) ?? "That could not be changed."}${which}`)
+					throw refusal("BadInput", `${whyRefused(refused)}${which}`)
 				}
 				if (actor.kind === "agent" && outcomes.includes("applied")) {
 					worked(

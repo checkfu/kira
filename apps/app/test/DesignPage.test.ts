@@ -1,5 +1,6 @@
 import { actorOf } from "@kira/board/Bots"
 import { FIRST_PAGE } from "@kira/board/Designs"
+import { NOT_A_COLOUR } from "@kira/board/ColourText"
 import { person } from "@kira/board/Values"
 import { Clock, Deferred, Effect, Layer, Schema } from "effect"
 import { TestClock } from "effect/testing"
@@ -14,6 +15,7 @@ import { Drag as TreeDrag } from "../src/design/LayerTree.ts"
 import { anchors, centredOn, DesignPage, designTrail, nudged } from "../src/design/DesignPage.ts"
 import { familyOf } from "../src/design/Fonts.ts"
 import { INSPECTOR_SAYS } from "../src/design/Inspector.ts"
+import { colourFault, NOT_COLOUR_DRAWN } from "../src/design/InspectorColor.ts"
 import { SIZING_SAYS } from "../src/design/InspectorSizing.ts"
 import { LINE_UP_SAYS } from "../src/design/InspectorLayout.ts"
 import { ComputerFontsTold, ListComputerFonts } from "../src/kira/ComputerFonts.ts"
@@ -496,8 +498,8 @@ describe("a design file's page", () => {
 			yield* page.change(HtmlLocator.label("Words"), "Goodbye")
 			yield* page.click(HtmlLocator.role("radio", { name: "Design" }))
 			yield* page.expect(HtmlLocator.role("button", { name: "Goodbye" })).toExist()
-			// a value the board will not keep
-			yield* page.change(HtmlLocator.label("Color"), "url(javascript:alert(1))")
+			// a value the board will not keep, on a property that is no color's
+			yield* page.change(HtmlLocator.label("Font size"), "url(javascript:alert(1))")
 			yield* page.expect(Locator.text("That value can't be used there.")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		assert.deepStrictEqual(title()?.styles, { color: "red", "font-size": "32px" })
@@ -1235,6 +1237,49 @@ describe("a design file's page", () => {
 			"font-style": "italic",
 			"text-wrap": "balance",
 		})
+	})
+
+	it("turns a gradient pasted where a color goes into that gradient, a circle one staying a circle", async () => {
+		const { board, layer } = seeded()
+		const card = () => read(board).find((each) => each.id === "card")?.styles
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.change(
+				HtmlLocator.label("Background"),
+				"radial-gradient(circle closest-side at 30% 70%, #ff0000, #0000ff)",
+			)
+			// SEEN: it was kept as the color's text, and the frame was drawn with nothing
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.isUndefined(card()?.["background-color"])
+		const image = card()?.["background-image"] ?? ""
+		assert.match(image, /^radial-gradient\(circle closest-side at 30% 70%/u)
+	})
+
+	it("refuses what is no color at the field, in words, and keeps what was there", async () => {
+		const { board, layer } = seeded()
+		const background = () =>
+			read(board).find((each) => each.id === "card")?.styles["background-color"]
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.click(HtmlLocator.role("button", { name: "Card" }))
+			yield* page.change(HtmlLocator.label("Background"), "banana")
+			yield* page.expect(Locator.text(NOT_A_COLOUR)).toExist()
+			// the field is what is kept, not what was typed
+			yield* page.expect(HtmlLocator.label("Background")).toHaveValue("#ffffff")
+			// a color typed next is taken, and the words go
+			yield* page.change(HtmlLocator.label("Background"), "#112233")
+			yield* page.expect(Locator.text(NOT_A_COLOUR)).toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		assert.strictEqual(background(), "#112233")
+	})
+
+	it("says of a field that holds what is no color that it is drawn as nothing", () => {
+		assert.isUndefined(colourFault("#ff6347"))
+		assert.isUndefined(colourFault("var(--ink)"))
+		assert.isUndefined(colourFault(""))
+		assert.strictEqual(colourFault("radial-gradient(circle, red, blue)"), NOT_COLOUR_DRAWN)
+		assert.strictEqual(colourFault("banana"), NOT_COLOUR_DRAWN)
 	})
 
 	it("keeps a color in the notation it was written in, and writes it in another when asked", async () => {

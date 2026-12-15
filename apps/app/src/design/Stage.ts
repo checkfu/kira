@@ -1,3 +1,4 @@
+import { drawnStyles } from "@kira/board/ColourText"
 import { piecesOf, Run } from "@kira/board/Runs"
 import type { Rich } from "@kira/board/Runs"
 import { TEXT_MARKS } from "./TextMarks.ts"
@@ -2456,8 +2457,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 	...overlay: C
 ) => {
 	const { camera, selected } = options
-	/** A layer as the element it is. Its styles were checked by the board before they were kept. */
-	const styled = (layer: Layer) => {
+	/** A layer's styles with the ring it is drawn in: picked, theirs, hovered or a text in a picked frame. */
+	const ringed = (layer: Layer) => {
 		const ring = options.also.has(layer.id) ? String(color.accent) : options.theirs.get(layer.id)
 		return layer.id === selected
 			? layer.styles
@@ -2469,6 +2470,8 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 						? lined(layer.styles, "dotted")
 						: layer.styles
 	}
+	/** A layer as the element it is: what its styles hold that is no color is not drawn. */
+	const styled = (layer: Layer) => drawnStyles(ringed(layer))
 	/** A text's words, each part drawn differently in a span of its own. */
 	const wordsDrawn = (rich: Rich): View.Children<M, never> =>
 		piecesOf(rich).map(({ text, styles: own }) =>
