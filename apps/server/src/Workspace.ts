@@ -627,14 +627,14 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 						at: (time) => storage.getBookmarkForTime(time),
 						next: (bookmark) => storage.onNextSessionRestoreBookmark(bookmark),
 						// its answer goes first: ending the object ends every request it holds
-						restart: Effect.sleep("1 second").pipe(
-							Effect.andThen(
-								Effect.sync(() => {
-									state.raw.abort("rewind: the workspace starts again at its bookmark")
-								}),
+						restart: behind("rewind: the workspace could not be started again")(
+							Effect.sleep("1 second").pipe(
+								Effect.andThen(
+									Effect.sync(() => {
+										state.raw.abort("rewind: the workspace starts again at its bookmark")
+									}),
+								),
 							),
-							Effect.forkDetach,
-							Effect.asVoid,
 						),
 					},
 					scheduler.wake,
