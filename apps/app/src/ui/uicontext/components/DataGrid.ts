@@ -2284,7 +2284,10 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 						// changed since is left alone
 						const edits = batch.flatMap((c) => {
 							const item = layout.byId.get(c.item)
-							return item !== undefined && sameValue(shownValue(model, props, item, c.key), c.after)
+							const now = item === undefined ? undefined : shownValue(model, props, item, c.key)
+							// a cell left empty is empty however it reads back: a cleared name is "", not null
+							return item !== undefined &&
+								(sameValue(now, c.after) || (isEmpty(now) && isEmpty(c.after)))
 								? [{ item: c.item, key: c.key, value: c.before }]
 								: []
 						})
