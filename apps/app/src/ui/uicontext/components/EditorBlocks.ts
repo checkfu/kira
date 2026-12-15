@@ -37,6 +37,9 @@ const { t } = labels(editorBlocksLabels)
 // editor's Mount, so the page doesn't shift when the editor takes over. `BlocksView` is also the
 // read-only renderer apps use for a comment or a description someone can't edit.
 
+/** a pointer that hovers: without one, what hovering would show is always there */
+const hovers = "@media (hover: hover) and (pointer: fine)"
+
 export const blockStyles = stylex.create({
 	doc: {
 		color: color.fg,
@@ -393,27 +396,28 @@ export const blockStyles = stylex.create({
 	embedLineTitle: { textDecoration: "underline", textDecorationColor: color.line, textUnderlineOffset: "0.2em", whiteSpace: "nowrap" },
 	// a card with actions: they hang under it, so the block is what they are placed against
 	embedActing: { position: "relative" },
-	// a card's actions: over the line below, shown while the card is under the pointer or holds focus
-	// (always where there is no pointer to hover with), so they take no room and move nothing
+	// a card's actions: over the line below, shown while the card is under the pointer or holds focus,
+	// so they take no room and move nothing. Where there is no pointer to hover with they are always
+	// there, so they have a row of their own under the card: over the next line they would hide it
 	embedActions: {
-		position: "absolute",
+		position: { default: "static", [hovers]: "absolute" },
 		insetInlineStart: 0,
 		insetBlockStart: "100%",
 		zIndex: 1,
 		display: "flex",
 		alignItems: "center",
 		gap: space.xs,
-		marginBlockStart: `calc(-1 * ${space.xs})`,
-		padding: space.xs,
+		marginBlockStart: { default: space.xxs, [hovers]: `calc(-1 * ${space.xs})` },
+		padding: { default: 0, [hovers]: space.xs },
 		borderRadius: corner.control,
-		borderWidth: stroke.hairline,
+		borderWidth: { default: 0, [hovers]: stroke.hairline },
 		borderStyle: "solid",
 		borderColor: color.line,
-		backgroundColor: color.panel,
-		boxShadow: elevation.card,
+		backgroundColor: { default: "transparent", [hovers]: color.panel },
+		boxShadow: { default: "none", [hovers]: elevation.card },
 		userSelect: "none",
-		opacity: { default: 1, "@media (hover: hover) and (pointer: fine)": { default: 0, [stylex.when.ancestor(":hover")]: 1, ":focus-within": 1 } },
-		pointerEvents: { default: null, "@media (hover: hover) and (pointer: fine)": { default: "none", [stylex.when.ancestor(":hover")]: "auto", ":focus-within": "auto" } },
+		opacity: { default: 1, [hovers]: { default: 0, [stylex.when.ancestor(":hover")]: 1, ":focus-within": 1 } },
+		pointerEvents: { default: null, [hovers]: { default: "none", [stylex.when.ancestor(":hover")]: "auto", ":focus-within": "auto" } },
 		transitionProperty: "opacity",
 		transitionDuration: motion.fast,
 		transitionTimingFunction: motion.ease,
