@@ -1,4 +1,4 @@
-import { cellsOf } from "./DataTables.ts"
+import { cellsOf, CHECKED } from "./DataTables.ts"
 import type { CellValue, FieldKind, TableField } from "./DataTables.ts"
 import type { FieldWords, Holds } from "./FieldWords.ts"
 
@@ -102,6 +102,8 @@ export const cellHolds = (kind: FieldKind, choices: ReadonlyArray<string> = []):
 		case "choice":
 		case "status":
 			return { _tag: "Choice", words: Object.fromEntries(choices.map((name) => [name, name])) }
+		case "checkbox":
+			return { _tag: "Choice", words: { [CHECKED]: CHECKED } }
 		case "person":
 			return { _tag: "Named", of: "person", none: "no one" }
 		case "text":

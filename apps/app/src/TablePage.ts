@@ -8,7 +8,7 @@ import { Html, HtmlCommand, HtmlKeyboard } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { CELL_TEXT, Cells } from "@kira/board/DataTables"
+import { CELL_TEXT, Cells, CHECKED } from "@kira/board/DataTables"
 import type { CellValue, Choice, DataRow, DataTable, TableField } from "@kira/board/DataTables"
 import { ViewChange } from "@kira/board/TableViews"
 import {
@@ -97,6 +97,7 @@ const KINDS = [
 	{ kind: "choice", label: "Choice" },
 	{ kind: "status", label: "Status" },
 	{ kind: "person", label: "Person" },
+	{ kind: "checkbox", label: "Checkbox" },
 ] as const
 const AddedKind = Schema.Literals(KINDS.map((each) => each.kind))
 type AddedKind = typeof AddedKind.Type
@@ -315,7 +316,12 @@ type RowGrouping = typeof RowGrouping.Type
 const UNGROUPED: RowGrouping = { _tag: "Ungrouped" }
 
 /** The kinds a table's rows group by: the ones whose cells hold one of a few values. */
-const GROUPABLE: ReadonlySet<TableField["kind"]> = new Set(["choice", "status", "person"])
+const GROUPABLE: ReadonlySet<TableField["kind"]> = new Set([
+	"choice",
+	"status",
+	"person",
+	"checkbox",
+])
 
 /** The grid's group for the page's grouping: a column's key, or none. */
 const groupOf = (grouping: RowGrouping) => (grouping._tag === "Grouped" ? grouping.column : null)
@@ -712,7 +718,7 @@ const shown = (value: CellValue | undefined): Value =>
 export const wasOf = (held: CellValue, seen: unknown): CellValue =>
 	seen === undefined || cellOf(seen) === cellOf(shown(held)) ? held : cellOf(seen)
 
-/** What the grid sent, as a cell: words, a number, or nothing. */
+/** What the grid sent, as a cell: words, a number, a check, or nothing. */
 const cellOf = (value: unknown): CellValue => {
 	if (typeof value === "number" && Number.isFinite(value)) {
 		return value
@@ -720,11 +726,18 @@ const cellOf = (value: unknown): CellValue => {
 	if (typeof value === "string") {
 		return value.trim() === "" ? null : value
 	}
+	if (value === true) {
+		return CHECKED
+	}
 	if (Schema.is(Schema.Array(Schema.String))(value)) {
 		return value[0] ?? null
 	}
 	return null
 }
+
+/** A cell's value as its column's property reads it: a checkbox's as checked or not. */
+const valueOf = (value: CellValue | undefined, field: TableField): Value =>
+	field.kind === "checkbox" ? value === CHECKED : shown(value)
 
 const propertyOf = (
 	field: TableField,
@@ -734,6 +747,7 @@ const propertyOf = (
 		case "text":
 		case "number":
 		case "date":
+		case "checkbox":
 			return { key: field.id, label: field.name, kind: field.kind }
 		case "choice":
 		case "status":
@@ -765,7 +779,9 @@ const itemOf = (
 		id: row.id,
 		href: rowHref(row.id),
 		title: title === undefined ? "" : String(shown(row.cells[title.id]) ?? ""),
-		values: Object.fromEntries(fields.map((field) => [field.id, shown(row.cells[field.id])])),
+		values: Object.fromEntries(
+			fields.map((field) => [field.id, valueOf(row.cells[field.id], field)]),
+		),
 		...(links.length === 0
 			? {}
 			: {

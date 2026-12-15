@@ -1,0 +1,104 @@
+import { Schema } from "effect"
+import { assert, describe, it } from "vitest"
+import { makeBoard } from "../src/Board.ts"
+import { CHECKED, DataTable, TableField } from "../src/DataTables.ts"
+import type { CellValue } from "../src/DataTables.ts"
+import { isRefused } from "../src/Refused.ts"
+import { cellFields, columnsInWords } from "../src/RowEvents.ts"
+import { person } from "../src/Values.ts"
+import { memory } from "./sqlite.ts"
+
+// The kinds a column came to have after the first: each kept and sent as text that says what it
+// is, so a page or a board from before it reads the column's words and never fails on the table.
+
+const ADA = "ada@example.com"
+const ada = (at: number) => person(ADA, at)
+
+/** A table as a page from before these kinds reads it. */
+const BEFORE = Schema.Struct({
+	fields: Schema.Array(
+		Schema.Struct({
+			id: Schema.String,
+			name: Schema.String,
+			kind: Schema.Literals(["text", "number", "date", "choice", "status", "person", "link"]),
+		}),
+	),
+})
+
+const made = () => {
+	const sql = memory()
+	const board = makeBoard(sql)
+	board.people.join(ADA, "Ada", ada(1))
+	board.tables.create({ id: "t1", title: "Launch" }, ada(2), "k-t")
+	board.tables.addField("t1", { id: "f_name", name: "Name", kind: "text" }, ada(3), "k-n")
+	board.tables.addField("t1", { id: "f_done", name: "Done", kind: "checkbox" }, ada(4), "k-d")
+	board.tables.addRow({ id: "r1", table: "t1", cells: { f_name: "Post" } }, ada(5), "k-r")
+	return { ...board, sql }
+}
+
+const why = (work: () => unknown): string => {
+	try {
+		work()
+	} catch (error) {
+		return isRefused(error) ? error.message : String(error)
+	}
+	return "taken"
+}
+
+describe("a checkbox column", () => {
+	it("holds Yes when checked and nothing when not, and refuses anything else", () => {
+		const { tables } = made()
+		const set = (was: CellValue, now: CellValue, key: string) =>
+			tables.setCells("r1", { f_done: was }, { f_done: now }, ada(6), key)
+		assert.strictEqual(set(null, CHECKED, "k-1").cells["f_done"], "Yes")
+		assert.strictEqual(set(CHECKED, null, "k-2").cells["f_done"], undefined)
+		assert.strictEqual(
+			why(() => set(null, "maybe", "k-3")),
+			"Done is a checkbox: Yes when checked, nothing when not.",
+		)
+	})
+
+	it("is read as text by a page from before it, and as itself by this one", () => {
+		const { tables } = made()
+		const table = tables.get("t1")
+		assert.isDefined(table)
+		assert.deepStrictEqual(
+			table?.fields.map((field) => field.kind),
+			["text", "checkbox"],
+		)
+		const sent = table === undefined ? null : Schema.encodeSync(DataTable)(table)
+		assert.deepStrictEqual(
+			Schema.decodeUnknownSync(BEFORE)(sent).fields.map((field) => field.kind),
+			["text", "text"],
+		)
+		assert.deepStrictEqual(Schema.decodeUnknownSync(DataTable)(sent), table)
+	})
+
+	it("of a kind this code does not know yet is text too", () => {
+		const field = { id: "f", name: "F", kind: "text", choices: [], retired: false, as: "stars" }
+		assert.strictEqual(Schema.decodeUnknownSync(TableField)(field).kind, "text")
+	})
+
+	it("keeps its kind through a rename, and its check comes back with Undo", () => {
+		const { tables, history, undo } = made()
+		tables.editField("t1", "f_done", { name: "Shipped" }, ada(6), "k-e")
+		assert.deepInclude(tables.get("t1")?.fields[1], { name: "Shipped", kind: "checkbox" })
+		tables.setCells("r1", { f_done: null }, { f_done: CHECKED }, ada(7), "k-1")
+		tables.setCells("r1", { f_done: CHECKED }, { f_done: null }, ada(8), "k-2")
+		undo(history("row", "r1").at(-1)?.seq ?? 0, ada(9), "k-3")
+		assert.strictEqual(tables.row("r1")?.cells["f_done"], CHECKED)
+	})
+
+	it("is asked about by an automation as Yes, or empty", () => {
+		const { tables } = made()
+		const fields = tables.get("t1")?.fields ?? []
+		assert.deepInclude(columnsInWords(fields)[1], {
+			holds: { _tag: "Choice", words: { Yes: "Yes" } },
+			offered: true,
+		})
+		assert.deepStrictEqual(cellFields('{"f_done":"Yes"}', fields), {
+			"cells.f_name": null,
+			"cells.f_done": "Yes",
+		})
+	})
+})
