@@ -4,6 +4,7 @@ import { createServer } from "node:net"
 import { stripTypeScriptTypes } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import workerd from "workerd"
 
@@ -59,6 +60,14 @@ export default {
 }
 `
 
+/** What each block left behind, by what was thrown. */
+const Left = Schema.Struct({
+	inner: Schema.Array(Schema.String),
+	outer: Schema.Array(Schema.String),
+	refusedByTheDatabase: Schema.Array(Schema.String),
+	next: Schema.Array(Schema.String),
+})
+
 const freePort = () =>
 	new Promise<number>((found, failed) => {
 		const server = createServer()
@@ -74,7 +83,7 @@ const freePort = () =>
 	})
 
 /** Serves the object in a folder of its own, and answers what it says. */
-const asked = async (): Promise<unknown> => {
+const asked = async (): Promise<typeof Left.Type> => {
 	const folder = mkdtempSync(join(tmpdir(), "kira-board-sql-"))
 	const port = await freePort()
 	const source = readFileSync(new URL("../src/BoardSql.ts", import.meta.url), "utf8")
@@ -112,7 +121,7 @@ const asked :Workerd.Worker = (
 			const answer = await fetch(`http://127.0.0.1:${port}/`).catch(() => undefined)
 			if (answer !== undefined) {
 				assert.strictEqual(answer.status, 200, said)
-				return await answer.json()
+				return Schema.decodeUnknownSync(Left)(await answer.json())
 			}
 			await new Promise((done) => setTimeout(done, 100))
 		}
