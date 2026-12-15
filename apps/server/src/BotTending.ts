@@ -102,6 +102,8 @@ const tending = (
 				Checkfu,
 				| "makeBot"
 				| "updateBot"
+				| "putSkill"
+				| "hasRoute"
 				| "startChat"
 				| "makeTeammateKey"
 				| "dropVault"
