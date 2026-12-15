@@ -532,6 +532,7 @@ describe("the server's answers", () => {
 			// one call per entry: a new entry on the list without one here fails to compile
 			const asBot: Record<PersonOnly, Effect.Effect<string>> = {
 				Join: refusedTag(api.Join({ name: "Claude" }, CLAUDE)),
+				Rename: refusedTag(api.PersonRename({ name: "Claude" }, CLAUDE)),
 				ConnectBot: thrown(() => board.bots.connect(`agent_${"d".repeat(32)}`, "Other", claude)),
 				Standing: refusedTag(api.StandingRevoke({ id: "none", key: "sr" }, CLAUDE)),
 				DesignAgentEditsSeen: refusedTag(api.DesignAgentEditsSeen({ id: "none", at: 1 }, CLAUDE)),
