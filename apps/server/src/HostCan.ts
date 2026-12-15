@@ -115,6 +115,10 @@ export const releaseOf = (document: typeof OpenApi.Type): HostRelease => {
 	}
 }
 
+/** Whether a release holds an agent to a monthly budget. */
+export const takesBudgets = ({ routes }: Pick<HostRelease, "routes">): boolean =>
+	routes.has("post /v1/budgets")
+
 /** The call a session's Changes and its reviews are read with. */
 export const RUN_DIFF = "/v1/sessions/{session_id}/runs/{run_id}/diff"
 /** The call a session's Files panel is read with. */
@@ -129,6 +133,7 @@ export const lacksOf = ({ routes, can }: HostRelease): ReadonlyArray<string> => 
 	...(can.ownTools ? [] : ["A coding session has no plan and can't ask its person a question."]),
 	...(can.asks ? [] : ["A coding session can't stop for a yes before commands and file changes."]),
 	...(can.machines ? [] : ["A project can't set its machines' size, or when they sleep."]),
+	...(takesBudgets({ routes }) ? [] : ["A bot can't be given a monthly limit."]),
 	...(can.whileRunning
 		? []
 		: ["A message sent while an agent works is read when its turn is over, not at once."]),

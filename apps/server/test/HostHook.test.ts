@@ -247,6 +247,7 @@ describe("a person's press to hear from the agent service", () => {
 		const route = makeHostHookScreen(board, {
 			hasRoute: () => Effect.succeed(routes),
 			setsMachines: Effect.succeed(routes),
+			setsBudgets: Effect.succeed(routes),
 			lacks: Effect.succeed(routes ? [] : ["A hosted session's files can't be opened."]),
 			addWebhook: (url, events) =>
 				Effect.sync(() => {
@@ -292,7 +293,7 @@ describe("a person's press to hear from the agent service", () => {
 					older.body._tag === "Uint8Array" ? older.body.body : undefined,
 				)
 				assert.include(said, "files can't be opened")
-				assert.include(said, '"machines":false')
+				assert.include(said, '"machines":false,"budgets":false')
 				const made = yield* press("POST", "https://kira.example.com")
 				assert.strictEqual(made.status, 200)
 				assert.deepStrictEqual(asked, ["add https://kira.example.com/api/code/github 4"])

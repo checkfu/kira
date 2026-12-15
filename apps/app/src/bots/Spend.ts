@@ -2,12 +2,14 @@ import * as stylex from "@stylexjs/stylex"
 import { BudgetStanding } from "@kira/board/BotBudgets"
 import { Cost } from "@kira/board/Costs"
 import { SPEND_LIMIT_MOST } from "@kira/board/SpendLimits"
-import { Schema } from "effect"
+import { Option, Schema } from "effect"
+import { AsyncResult } from "effect/reactivity"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { costWhy, costWords } from "../CostWords.ts"
 import { EditHostedBot, settledAs } from "../Kira.ts"
+import { HostHookOf } from "../settings/HostHook.ts"
 import { limitFrom, limitText, limitWords } from "../SpendWords.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { FormField, Input } from "../ui/uicontext/components/FormControls.ts"
@@ -44,6 +46,9 @@ export const standingWords = (standing: BudgetStanding): string | null => {
 		}
 	}
 }
+
+/** Where the agent service has no limits: none is offered that nothing would hold the bot to. */
+const NOT_KEPT = "This agent service can't hold a bot to a monthly limit, so none can be set here."
 
 const LIMIT_MEANS =
 	"It stops when it gets there, and goes on once you raise the limit or a new month begins (on the 1st, UTC). Its automations count too, and what it spent before the limit was set does not. With a model from a custom provider, which has no price, each conversation stops after its first request."
@@ -84,6 +89,8 @@ export const Spend = Html.component({
 	/** what is in the field; null before anything is typed */
 	model: Schema.Struct({ typed: Schema.NullOr(Schema.String), asked: Asked }),
 	message: SpendMessage,
+	// whether the agent service holds a bot to a limit; until it says it can't, one is offered
+	queries: { host: { query: HostHookOf, args: () => ({}) } },
 	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 }).make({
 	init: () => ({ typed: null, asked: IDLE }),
@@ -131,6 +138,7 @@ export const Spend = Html.component({
 	view: (h, model) => {
 		const { bot, month, standing, mine, person } = h.props
 		const failed = failureOf(model.asked)
+		const kept = Option.getOrUndefined(AsyncResult.value(h.queries.host))?.budgets !== false
 		const says = standingWords(standing)
 		const why = month === null ? null : costWhy(month)
 		const busy = isBusy(model.asked)
@@ -142,7 +150,9 @@ export const Spend = Html.component({
 			reached
 				? InlineNotice(h, { tone: "warning", text: mine ? (says ?? "") : `${says} ${whose}` })
 				: says !== null && h.p.attrs({ role: "status", ...sx(part.hint) }).children(says),
+			!kept && h.p.attrs(sx(part.hint)).children(NOT_KEPT),
 			mine &&
+				kept &&
 				h.form
 					.attrs({ "aria-label": "Monthly limit", ...sx(styles.box) })
 					.on("submit", SpendMessage.Submitted(), { preventDefault: true })

@@ -1,4 +1,6 @@
 import { HANDOFF_TOOL } from "@kira/board/CodeFeed"
+import { heldWords, LEFT_OVER, monthOf } from "@kira/board/BotBudgets"
+import type { WaitingHeld } from "@kira/board/CodeWaiting"
 import { refusal } from "@kira/board/Refused"
 import type { Board } from "@kira/board/Board"
 import { BOT_MESSAGE_MOST } from "@kira/board/HostedBots"
@@ -29,6 +31,10 @@ import { MessagePictures, refusedMessage, UNREAD_MESSAGE } from "./MessagePictur
 import { answeringFault } from "./Recover.ts"
 import { orNotOurs, partsOf } from "./RouteCalls.ts"
 import { savedFiles } from "./SavedFiles.ts"
+
+/** A picture sent to a bot at its monthly limit: only words wait. */
+const PICTURES_CANT_WAIT_FOR_LIMIT =
+	"The bot is at its monthly limit, and a picture can't wait for it. Send it once the limit is raised."
 
 /**
  * What a chat with a bot that lives in Kira asks of its run on the host:
@@ -227,6 +233,24 @@ export const makeBotRoutes = (
 			)
 		})
 
+	/** Keeps a message to send later: once its turn comes, or once the bot's limit is raised. */
+	const keepWaiting = (id: string, text: string, held?: WaitingHeld) =>
+		Effect.gen(function* () {
+			const actor = yield* actorOf
+			const key = (yield* Effect.provide(
+				SecureRandom.SecureRandom,
+				SecureRandom.layerWebCrypto,
+			).pipe(Effect.flatMap((random) => random.ulid))).toLowerCase()
+			const waitingId = `wait_${key}`
+			yield* askBoard(() =>
+				board.codeWaiting.add(
+					{ id: waitingId, session: id, text, ...(held === undefined ? {} : { held }) },
+					actor,
+				),
+			)
+			return HttpServerResponse.jsonUnsafe({ queued: waitingId }, { status: 202 })
+		})
+
 	const message = (id: string): Answer =>
 		Effect.gen(function* () {
 			const chat = yield* chatOf(id)
@@ -260,6 +284,14 @@ export const makeBotRoutes = (
 					return HttpServerResponse.empty({ status: 204 })
 				}
 			}
+			// at its monthly limit the bot would read nothing: it is kept here, whatever it was sent as,
+			// and the list of what waits says why
+			if (board.botBudgets.stopped(chat.bot, yield* Clock.currentTimeMillis)) {
+				if (pictures.length > 0) {
+					return yield* new Answered({ status: 400, message: PICTURES_CANT_WAIT_FOR_LIMIT })
+				}
+				return yield* keepWaiting(id, body.text, "limit")
+			}
 			// to wait for its turn: kept here while the bot works, and sent when it rests (as for a
 			// coding session). Its turn at rest, it goes now; waiting on a yes, it is no answer to it
 			if (body.mode === "queue") {
@@ -270,16 +302,7 @@ export const makeBotRoutes = (
 					if (pictures.length > 0) {
 						return yield* new Answered({ status: 400, message: PICTURES_CANT_WAIT })
 					}
-					const actor = yield* actorOf
-					const key = (yield* Effect.provide(
-						SecureRandom.SecureRandom,
-						SecureRandom.layerWebCrypto,
-					).pipe(Effect.flatMap((random) => random.ulid))).toLowerCase()
-					const waitingId = `wait_${key}`
-					yield* askBoard(() =>
-						board.codeWaiting.add({ id: waitingId, session: id, text: body.text }, actor),
-					)
-					return HttpServerResponse.jsonUnsafe({ queued: waitingId }, { status: 202 })
+					return yield* keepWaiting(id, body.text)
 				}
 			}
 			const taken = yield* checkfu.message(run, text, pictures, undefined, body.mode)
@@ -516,14 +539,21 @@ export const makeBotRoutes = (
 		Effect.gen(function* () {
 			const actor = yield* actorOf
 			const waiting = yield* askBoard(() => board.codeWaiting.list(id, actor))
+			const bot = board.hosted.chat(id)?.bot
+			const limit = bot === undefined ? null : board.botBudgets.atLimit(bot, actor.by, actor.at)
+			/** written at the limit in a month that is over: raised or not, it goes only as its person sends it */
+			const isLeft = (at: number) => limit === null || at < monthOf(actor.at).from
 			return HttpServerResponse.jsonUnsafe(
 				{
-					waiting: waiting.map(({ id: waited, text, at, state, sendingAt }) => ({
+					waiting: waiting.map(({ id: waited, text, at, state, held, sendingAt }) => ({
 						id: waited,
 						text,
 						at,
-						state,
+						// held at the limit it waits for that; left from a month that is over, it is its person's
+						state: held === "limit" && !isLeft(at) && state !== "Sending" ? "Waiting" : state,
 						sendingAt,
+						...(limit === null ? {} : { note: heldWords(limit) }),
+						...(held === "limit" && isLeft(at) ? { why: LEFT_OVER } : {}),
 					})),
 				},
 				{ headers: { "cache-control": "private, no-store" } },
@@ -552,6 +582,10 @@ export const makeBotRoutes = (
 					throw refusal("NotFound", "It isn't waiting any more: the bot has it.")
 				}
 			})
+			const limit = board.botBudgets.atLimit(chat.bot, actor.by, actor.at)
+			if (limit !== null) {
+				return yield* new Answered({ status: 409, message: heldWords(limit) })
+			}
 			const sending = yield* sendOne(board, checkfu, waited, run, actor.at)
 			yield* told
 			switch (sending) {

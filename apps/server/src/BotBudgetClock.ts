@@ -5,12 +5,15 @@ import * as Effect from "effect/Effect"
 import type { Checkfu, CheckfuError } from "./Checkfu.ts"
 import { isGone } from "./CodeRuns.ts"
 import { faultOf } from "./HostWhy.ts"
+import { sendNext } from "./CodeWaitingSend.ts"
 import type { Clock } from "./Scheduler.ts"
 
 /** How many budgets one ring tells, drops and reads, of each. */
 export const BUDGETS_A_RING = 10
 /** How long until a budget the host did not take, drop or read is asked about again. */
 export const BUDGET_AGAIN_AFTER = 60_000
+/** How long until a conversation with something to send, whose bot was not at rest, is asked about again. */
+export const SEND_AGAIN_AFTER = 5000
 
 const failed = (what: string, bot: string, error: CheckfuError) =>
 	Effect.logWarning(`bots: a monthly limit could not be ${what}`, { bot, ...faultOf(error) })
@@ -25,11 +28,17 @@ const isOver = (error: CheckfuError) => isGone(error) || error.status === 409
  * ended, and its person is told when that nears the limit, or reaches it (Board.ts). While a bot is
  * stopped the clock rings as the month turns, when what waited for the bot can start.
  *
+ * A second clock keeps the word given to who wrote to a bot at its limit: a thread that named it is
+ * answered once; what was held in a conversation goes once the bot may go on, one a turn; and as a
+ * month begins, whoever something still waits for is told, and none of it starts by itself.
+ *
  * When a limit was last told is kept in memory: after a restart each untold one is due at once.
  */
 export const makeBotBudgetClock = (
 	board: Board,
-	checkfu: Pick<Checkfu, "setBudget" | "readBudget" | "dropBudget"> | undefined,
+	checkfu:
+		| Pick<Checkfu, "setBudget" | "readBudget" | "dropBudget" | "latest" | "message">
+		| undefined,
 	told: Effect.Effect<void>,
 ): ReadonlyArray<Clock> => {
 	if (checkfu === undefined) {
@@ -54,7 +63,7 @@ export const makeBotBudgetClock = (
 					? // the host has the budget no more: it is made again, at the next ring
 						Effect.sync(() => {
 							tried.delete(each.agent)
-							board.botBudgets.dropped(each.agent)
+							board.botBudgets.dropped(each, now)
 						})
 					: failed("told", each.bot, error),
 			),
@@ -64,7 +73,7 @@ export const makeBotBudgetClock = (
 		tried.set(agent, now)
 		const gone = Effect.sync(() => {
 			tried.delete(agent)
-			board.botBudgets.dropped(agent)
+			board.botBudgets.dropped({ agent, bot }, now)
 		})
 		return checkfu.dropBudget(budget).pipe(
 			Effect.andThen(gone),
@@ -74,15 +83,35 @@ export const makeBotBudgetClock = (
 	const read = (each: KeptBudget, now: number) =>
 		checkfu.readBudget(each.budget).pipe(
 			Effect.map((said) =>
-				said.over ? board.botBudgets.dropped(each.agent) : board.botBudgets.kept(each, said, now),
+				said.over ? board.botBudgets.dropped(each, now) : board.botBudgets.kept(each, said, now),
 			),
 			Effect.catch((error) =>
 				isGone(error)
-					? Effect.sync(() => board.botBudgets.dropped(each.agent))
+					? Effect.sync(() => board.botBudgets.dropped(each, now))
 					: Effect.andThen(
 							Effect.sync(() => board.botBudgets.lookAgain(each.agent, now + BUDGET_AGAIN_AFTER)),
 							failed("read", each.bot, error),
 						),
+			),
+		)
+	/** when conversations were last looked at to send, and the month whose beginning was told of */
+	let sentAt = 0
+	let leftTold = 0
+	/** The oldest message of a chat goes if its bot is at rest by the host's word; the next, when that turn ends. */
+	const send = ({ chat, run }: { readonly chat: string; readonly run: string }, now: number) =>
+		checkfu.latest(run).pipe(
+			Effect.flatMap((turn) =>
+				turn.turn === "ready" && !turn.asks
+					? sendNext(board, checkfu, chat, run, now)
+					: Effect.succeed(turn.turn === "working" ? ("sent" as const) : ("none" as const)),
+			),
+			Effect.flatMap((sending) =>
+				sending === "sent"
+					? Effect.sync(() => board.hosted.stood(chat, "working", now))
+					: Effect.void,
+			),
+			Effect.catch((error) =>
+				Effect.logWarning("bots: what waited could not be sent", { chat, ...faultOf(error) }),
 			),
 		)
 	const { untold, unwanted, toLook, nextLook, anyStopped } = board.botBudgets
@@ -116,6 +145,37 @@ export const makeBotBudgetClock = (
 						: Effect.forEach(work, (each) => each, { discard: true, concurrency: 4 }).pipe(
 								Effect.andThen(told),
 							)
+				}),
+		},
+		{
+			name: "what waited for bots at their limits",
+			nextDue: (now) =>
+				Effect.sync(() => {
+					const due = [
+						...(board.botMentions.heldUntold(1).length > 0 ? [0] : []),
+						...(leftTold !== monthOf(now).from && board.botBudgets.leftOver(now) ? [0] : []),
+						...(board.codeWaiting.chatsToSend(1).length > 0 ? [sentAt + SEND_AGAIN_AFTER] : []),
+					]
+					return due.length === 0 ? null : Math.min(...due)
+				}),
+			tend: (now) =>
+				Effect.suspend(() => {
+					board.botBudgets.answerHeld(now, BUDGETS_A_RING)
+					if (leftTold !== monthOf(now).from) {
+						leftTold = monthOf(now).from
+						board.botBudgets.tellLeftOver(now)
+					}
+					if (now < sentAt + SEND_AGAIN_AFTER) {
+						return told
+					}
+					const chats = board.codeWaiting.chatsToSend(BUDGETS_A_RING)
+					if (chats.length > 0) {
+						sentAt = now
+					}
+					return Effect.forEach(chats, (each) => send(each, now), {
+						discard: true,
+						concurrency: 4,
+					}).pipe(Effect.andThen(told))
 				}),
 		},
 	]

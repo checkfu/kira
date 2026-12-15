@@ -82,6 +82,54 @@ export const budgetNotice = (
 		? `It has spent ${dollars(stands.spent)} of its monthly limit of ${dollars(stands.limit)}. It stops when it gets there.`
 		: `It stopped: it reached its monthly limit of ${dollars(stands.limit)}. Nothing it did is lost. Raise the limit on its page, or it goes on next month.`
 
+/**
+ * What is said where someone writes to a bot at its limit. `raiser` is whose the bot is, by name, who
+ * alone raises the limit; null when that is who reads it.
+ */
+export interface AtLimit {
+	readonly name: string
+	readonly limit: number
+	readonly raiser: string | null
+}
+const raised = ({ raiser }: AtLimit): string =>
+	raiser === null ? "you raise the limit on its page" : `${raiser} raises the limit on its page`
+
+/** Over what waits for it in a conversation. */
+export const heldWords = (at: AtLimit): string =>
+	`Held: ${at.name} reached its monthly limit of ${dollars(at.limit)}. What you write waits here and goes, in order, once ${raised(at)}. If a new month begins first, it stays here for you to send.`
+
+/** What a new conversation is refused with. */
+export const cantBeginWords = (at: AtLimit): string =>
+	`${at.name} reached its monthly limit of ${dollars(at.limit)}. Write to it once ${raised(at)}, or next month.`
+
+/** Under a message held until the month was over. */
+export const LEFT_OVER = "Not sent: the bot was at its monthly limit, and a new month has begun."
+
+/** The bot's one answer in a thread that named it. Everyone there reads it. */
+export const heldReply = (limit: number, raiser: string): string =>
+	`I reached my monthly limit of ${dollars(limit)}, so I can't answer yet. I'll read this once ${raiser} raises the limit on my page. If a new month begins first, name me again.`
+
+const counted = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
+
+/**
+ * What a person is told as a month begins: what they wrote to the bot at its limit that still waits,
+ * and, of their own bot, how many messages that named it got no answer. Short: the inbox cuts a line.
+ */
+export const leftWords = (left: { readonly written: number; readonly named: number }): string =>
+	[
+		"A new month began.",
+		...(left.written === 0
+			? []
+			: [
+					`${counted(left.written, "message", "messages")} you wrote at its limit still ${left.written === 1 ? "waits" : "wait"}: send what matters.`,
+				]),
+		...(left.named === 0
+			? []
+			: [
+					`${counted(left.named, "message that", "messages that")} named it got no answer: name it again.`,
+				]),
+	].join(" ")
+
 /** Why a time of a task's did not run, and what a run asked for by hand is refused with. */
 export const AT_LIMIT = "it reached its monthly limit"
 
@@ -143,6 +191,17 @@ export const makeBotBudgets = (sql: Sql, beat: () => void) => {
 
 		/** Whose the bot is: who is told of its limit. */
 		ownerOf: (bot: string): string | undefined => one(bot)?.owner,
+
+		/** The limit the service holds it stopped at now, with whose it is; null when it is not stopped. */
+		stoppedAt: (
+			bot: string,
+			now: number,
+		): { readonly limit: number; readonly owner: string } | null => {
+			const found = one(bot)
+			return found?.told !== undefined && holds(found.told, now)
+				? { limit: found.told.limit, owner: found.owner }
+				: null
+		},
 
 		/** Whether the service starts no turn of the bot's now: what would wake it waits, or is skipped. */
 		stopped: (bot: string, now: number): boolean => holds(one(bot)?.told, now),
