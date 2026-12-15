@@ -7,9 +7,12 @@ import { issueKey } from "./Issue.ts"
 import { closedPicker, openPicker, PickerKey } from "./IssuePickers.ts"
 import {
 	ALL_LABELS,
+	Bots,
+	botsOf,
 	Docs,
 	failureText,
 	FileIssue,
+	HostedBots,
 	Issues,
 	GetMe,
 	LabelsOf,
@@ -152,7 +155,15 @@ export const NewIssueKey = Html.component({
 		},
 		people: { query: People, args: () => ({}) },
 		projects: { query: Projects, args: () => ({}) },
-		// read while the dialog is open: what it can be filed with
+		// read while the dialog is open: who can do it, and what it can be filed with
+		bots: {
+			query: Bots,
+			args: ({ model }) => (draftShown(model.draft) ? {} : undefined),
+		},
+		hosted: {
+			query: HostedBots,
+			args: ({ model }) => (draftShown(model.draft) ? {} : undefined),
+		},
 		labels: {
 			query: LabelsOf,
 			args: ({ model }) =>
@@ -286,6 +297,7 @@ export const NewIssueKey = Html.component({
 					h,
 					model.draft,
 					peopleOf(h.queries.people),
+					botsOf(h.queries.bots, h.queries.hosted),
 					liveProjectsOf(h.queries.projects),
 					labelsOf(h.queries.labels),
 					{

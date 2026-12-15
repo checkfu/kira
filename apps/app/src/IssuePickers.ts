@@ -15,7 +15,7 @@ import type { DueStanding, IssueChange, Person } from "./Issue.ts"
 import type { BotChoice, Label, MilestoneListed } from "./Kira.ts"
 import { nextLabelColor } from "./Kira.ts"
 import { LabelColor } from "@kira/board/Labels"
-import { NEW_CHOICE } from "./ui/uicontext/components/ChoicePicker.core.ts"
+import { menuPick, NEW_CHOICE } from "./ui/uicontext/components/ChoicePicker.core.ts"
 import {
 	changeOf,
 	estimateField,
@@ -68,6 +68,42 @@ export type PickerMessages<M> = Messages<PickerKey, M>
 const decodeStatus = Schema.decodeUnknownOption(Status)
 const decodePriority = Schema.decodeUnknownOption(Priority)
 
+/**
+ * What a pick in the Assign menu does: gives the issue to a person, to a bot, or to nobody. The
+ * two stand apart: a bot does the work for whoever the issue belongs to, so naming one, or taking
+ * it off, leaves the assignee as they are.
+ */
+export type AssignPick =
+	| { readonly _tag: "Person"; readonly email: string }
+	| { readonly _tag: "Nobody" }
+	| { readonly _tag: "Bot"; readonly id: string }
+	| { readonly _tag: "NoBot" }
+
+export const assignPick = (value: string): AssignPick => {
+	const picked = menuPick(value, NONE)
+	switch (picked._tag) {
+		case "None":
+			return { _tag: "Nobody" }
+		case "Choice":
+			return { _tag: "Person", email: picked.value }
+		case "Also":
+			return picked.value === null ? { _tag: "NoBot" } : { _tag: "Bot", id: picked.value }
+	}
+}
+
+const assigned = (pick: AssignPick): IssueChange => {
+	switch (pick._tag) {
+		case "Person":
+			return { assignee: pick.email }
+		case "Nobody":
+			return { assignee: null }
+		case "Bot":
+			return { delegate: pick.id }
+		case "NoBot":
+			return { delegate: null }
+	}
+}
+
 export const pickedChange = (picking: PickerKey | null, value: string): IssueChange | undefined => {
 	if (picking === "status") {
 		const status = decodeStatus(value)
@@ -78,7 +114,7 @@ export const pickedChange = (picking: PickerKey | null, value: string): IssueCha
 		return priority._tag === "Some" ? { priority: priority.value } : undefined
 	}
 	if (picking === "assignee") {
-		return { assignee: value === NONE ? null : value }
+		return assigned(assignPick(value))
 	}
 	if (picking === "delegate") {
 		return { delegate: value === NONE ? null : value }
@@ -203,10 +239,10 @@ export const IssuePickers = <M>(
 			readonly of: ReadonlyArray<MilestoneListed>
 		}
 		/**
-		 * Where the page offers a bot to do the issue: the bots that can
-		 * be given work, and the one doing it now.
+		 * The bots the Assign menu offers after the people, and the one doing the issue now, which
+		 * has a trigger of its own under the assignee's while there is one.
 		 */
-		readonly delegation?: {
+		readonly delegation: {
 			readonly delegate: string | null
 			readonly bots: ReadonlyArray<BotChoice>
 		}
@@ -284,20 +320,22 @@ export const IssuePickers = <M>(
 		},
 		{
 			key: "assignee",
-			field: assigneeField(options.people),
+			field: assigneeField(options.people, options.delegation.bots),
 			value: options.assignee ?? "",
+			also: options.delegation.delegate,
 			empty: "Assign",
 			unset: { _tag: "Person" },
 		},
-		// where the page offers them, a bot, a parent and an original wait behind "Add" until set
-		options.delegation && {
-			key: "delegate",
-			field: delegateField(options.delegation.bots, options.delegation.delegate),
-			value: options.delegation.delegate ?? "",
-			empty: "Delegate to a bot",
-			unset: { _tag: "Icon", name: "bot" },
-			addLabel: "Delegate to a bot",
-		},
+		options.delegation.delegate === null
+			? undefined
+			: {
+					key: "delegate",
+					field: delegateField(options.delegation.bots, options.delegation.delegate),
+					value: options.delegation.delegate,
+					empty: "Bot",
+					unset: { _tag: "Icon", name: "bot" },
+				},
+		// where the page offers them, points, a parent and an original wait behind "Add" until set
 		options.estimate === undefined
 			? undefined
 			: {
