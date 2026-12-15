@@ -1,5 +1,5 @@
 import { Query, UiHttpApi, UiRpc } from "effect/ui"
-import { Data, Effect, Layer, Option, Ref, Schema, Stream } from "effect"
+import { Data, Effect, Equal, Layer, Option, Ref, Schema, Stream } from "effect"
 import * as Sse from "effect/encoding/Sse"
 import { AsyncResult } from "effect/reactivity"
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
@@ -1437,6 +1437,9 @@ const readAnswer = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unkno
  */
 const isHeld = (went: CallState) =>
 	(went._tag === "Failed" || went._tag === "Succeeded") &&
+	// read only where the word is: a long conversation has thousands of results, each looked at
+	// again for every word of a reply
+	went.result.text.includes("NeedsApproval") &&
 	Option.match(readAnswer(went.result.text), {
 		onNone: () => false,
 		onSome: (said) => (Array.isArray(said) ? said.some(isHeldAnswer) : isHeldAnswer(said)),
@@ -1758,6 +1761,29 @@ export const turnsOf = (
 		last.items.push({ _tag: "Text", id: preview.id, body: preview.text })
 	}
 	return turns
+}
+
+/**
+ * Keeps the turns a page draws the very same objects for as long as nothing in them changed, from
+ * one drawing to the next. A turn is drawn again only when it is another object (`h.lazy`), so a
+ * reply coming in word by word redraws its own turn and not the thousand before it.
+ */
+export const turnKeeper = <T extends { readonly id: string }>() => {
+	/** what was last drawn of each feed, by its first event: that stays one object as a feed grows */
+	const drawn = new WeakMap<CodeEvent, ReadonlyMap<string, T>>()
+	return (events: ReadonlyArray<CodeEvent>, turns: ReadonlyArray<T>): ReadonlyArray<T> => {
+		const [first] = events
+		if (first === undefined) {
+			return turns
+		}
+		const before = drawn.get(first)
+		const kept = turns.map((turn) => {
+			const was = before?.get(turn.id)
+			return was !== undefined && Equal.equals(was, turn) ? was : turn
+		})
+		drawn.set(first, new Map(kept.map((turn) => [turn.id, turn])))
+		return kept
+	}
 }
 
 /** Whether the agent is working now: the last turn hasn't ended. */
