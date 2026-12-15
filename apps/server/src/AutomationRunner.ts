@@ -7,6 +7,7 @@ import { ranStep } from "@kira/board/AutomationTrace"
 import { FILTERED } from "@kira/board/Automations"
 import type { DryStep, EndedHow, TraceStep } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
+import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schedule from "effect/Schedule"
@@ -141,7 +142,6 @@ export const failedStep = (run: CheckfuRun): string | undefined =>
 export const makeAutomationRunner = (
 	board: Board,
 	checkfu: Calls | undefined,
-	now: () => number,
 	/** the key an act step's proof is made with; none, no act step can be sent */
 	actKey?: string,
 ) => {
@@ -187,11 +187,15 @@ export const makeAutomationRunner = (
 		if (checkfu === undefined) {
 			return
 		}
-		passedAt = now()
+		passedAt = yield* Clock.currentTimeMillis
 		board.automations.tidy(passedAt)
 		for (const each of board.automations.work().send) {
 			if ("problems" in each.translated) {
-				board.automations.unsendable(each.id, each.translated.problems, now())
+				board.automations.unsendable(
+					each.id,
+					each.translated.problems,
+					yield* Clock.currentTimeMillis,
+				)
 				continue
 			}
 			const as = board.hosted.onHost(each.bot)
@@ -201,7 +205,11 @@ export const makeAutomationRunner = (
 			let graph = each.translated.graph
 			if (hasActs(graph.nodes)) {
 				if (actKey === undefined || door === null) {
-					board.automations.unsendable(each.id, [{ step: null, why: NO_ACT_DOOR }], now())
+					board.automations.unsendable(
+						each.id,
+						[{ step: null, why: NO_ACT_DOOR }],
+						yield* Clock.currentTimeMillis,
+					)
 					continue
 				}
 				graph = withActs(graph, {
@@ -240,7 +248,11 @@ export const makeAutomationRunner = (
 					continue
 				}
 				if ("why" in toolled.success) {
-					board.automations.unsendable(each.id, [{ step: null, why: toolled.success.why }], now())
+					board.automations.unsendable(
+						each.id,
+						[{ step: null, why: toolled.success.why }],
+						yield* Clock.currentTimeMillis,
+					)
 					continue
 				}
 				graph = toolled.success.graph
@@ -259,12 +271,12 @@ export const makeAutomationRunner = (
 				board.automations.sent(each.id, sent.success, each.digest)
 				// the copy the host had no longer known there, so it was made again
 				if (each.checkfuId !== null && sent.success !== each.checkfuId) {
-					board.automations.remade(each.id, now())
+					board.automations.remade(each.id, yield* Clock.currentTimeMillis)
 				}
 			} else if (as !== null && forgets(sent.failure, [as.agent, as.vault])) {
 				// its bot's agent or vault the host no longer knows: the bot is made again, and this
 				// is sent once it is. Nothing is refused
-				board.hosted.hostLost(each.bot, as.agent, now())
+				board.hosted.hostLost(each.bot, as.agent, yield* Clock.currentTimeMillis)
 			} else {
 				yield* Effect.logWarning("automations: a run could not be sent", {
 					run: each.id,
@@ -274,7 +286,7 @@ export const makeAutomationRunner = (
 					board.automations.unsendable(
 						each.id,
 						[{ step: "", why: `The agent service refused it: ${hostWords(sent.failure)}` }],
-						now(),
+						yield* Clock.currentTimeMillis,
 					)
 				}
 			}
@@ -285,7 +297,7 @@ export const makeAutomationRunner = (
 					each.run,
 					"failed",
 					0,
-					now(),
+					yield* Clock.currentTimeMillis,
 					undefined,
 					undefined,
 					problemsWords(each.translated.problems),
@@ -322,13 +334,13 @@ export const makeAutomationRunner = (
 				board.automations.drySent(each.id, sent.success, each.digest)
 			} else if (as !== null && forgets(sent.failure, [as.agent, as.vault])) {
 				// as above: its bot is made again, and the try waits for it
-				board.hosted.hostLost(each.bot, as.agent, now())
+				board.hosted.hostLost(each.bot, as.agent, yield* Clock.currentTimeMillis)
 			} else if (refused(sent.failure)) {
 				board.automations.ended(
 					each.run,
 					"failed",
 					0,
-					now(),
+					yield* Clock.currentTimeMillis,
 					undefined,
 					undefined,
 					`The agent service refused it: ${hostWords(sent.failure)}`,
@@ -390,7 +402,7 @@ export const makeAutomationRunner = (
 				),
 			)
 		for (const left of board.automations.work().unstopped) {
-			const at = now()
+			const at = yield* Clock.currentTimeMillis
 			if (stopDue(left, at) > at) {
 				continue
 			}
@@ -412,12 +424,12 @@ export const makeAutomationRunner = (
 						),
 			)
 			if (queued._tag === "Success") {
-				if (!board.automations.started(run.id, queued.success, now())) {
+				if (!board.automations.started(run.id, queued.success, yield* Clock.currentTimeMillis)) {
 					// stopped while it was being started: the board has ended it, so no later pass
 					// follows it, and the host's run would go on for no one. It stops there too; one the
 					// host would not stop is kept, and asked about again later
 					if (!(yield* cancel({ run: run.id, checkfuRun: queued.success }))) {
-						const at = now()
+						const at = yield* Clock.currentTimeMillis
 						board.automations.leftOnHost(run.id, queued.success, at)
 						stopAskedAt.set(queued.success, at)
 					}
@@ -425,7 +437,7 @@ export const makeAutomationRunner = (
 			} else if (
 				retrying === null &&
 				forgets(queued.failure, [checkfuId]) &&
-				board.automations.hostLost(run.automation, checkfuId, now())
+				board.automations.hostLost(run.automation, checkfuId, yield* Clock.currentTimeMillis)
 			) {
 				// the host no longer knows its copy: it is sent again, as new, and this run waits for
 				// it, counted as nothing
@@ -439,7 +451,7 @@ export const makeAutomationRunner = (
 					run.id,
 					"failed",
 					0,
-					now(),
+					yield* Clock.currentTimeMillis,
 					undefined,
 					undefined,
 					`The agent service would not start it: ${hostWords(queued.failure)}`,
@@ -462,7 +474,7 @@ export const makeAutomationRunner = (
 						going.run,
 						"stopped",
 						0,
-						now(),
+						yield* Clock.currentTimeMillis,
 						going.stopBy ?? (going.on ? (following.pausedBy ?? undefined) : undefined),
 					)
 				}
@@ -481,7 +493,7 @@ export const makeAutomationRunner = (
 						going.run,
 						"failed",
 						0,
-						now(),
+						yield* Clock.currentTimeMillis,
 						undefined,
 						undefined,
 						"The agent service no longer has this run.",
@@ -497,21 +509,26 @@ export const makeAutomationRunner = (
 					going.run,
 					how,
 					spent,
-					now(),
+					yield* Clock.currentTimeMillis,
 					undefined,
 					dryResult(read.success),
 					how === "done" ? filteredWhy(read.success) : whyOf(read.success),
 				)
 			} else if (spent > going.budget) {
 				if (yield* cancel(going)) {
-					board.automations.ended(going.run, "over_budget", spent, now())
+					board.automations.ended(going.run, "over_budget", spent, yield* Clock.currentTimeMillis)
 				}
 			} else {
 				const wait = read.success.wait
 				if (read.success.status === "waiting" && wait?.kind === "signal") {
 					// another automation run as a step: Kira admits it, then wakes this run when it is done
 					const at = { node: wait.node, visit: wait.visit ?? 1 }
-					const sub = board.automations.child(going.run, at.node, at.visit, now())
+					const sub = board.automations.child(
+						going.run,
+						at.node,
+						at.visit,
+						yield* Clock.currentTimeMillis,
+					)
 					const child = sub.outcome === "admitted" ? board.automations.run(sub.run) : undefined
 					const failed =
 						sub.outcome !== "admitted" || (child?.state === "ended" && child.endedHow !== "done")
@@ -521,7 +538,7 @@ export const makeAutomationRunner = (
 								going.run,
 								"failed",
 								spent,
-								now(),
+								yield* Clock.currentTimeMillis,
 								undefined,
 								undefined,
 								`${at.node}: the automation it runs ${sub.outcome === "admitted" ? "didn't finish" : "couldn't start"}.`,
@@ -544,7 +561,7 @@ export const makeAutomationRunner = (
 					const answer = board.automations.yesFor(
 						going.run,
 						{ ...at, message: wait.message ?? "" },
-						now(),
+						yield* Clock.currentTimeMillis,
 					)
 					if (answer === "expired") {
 						// nobody answered in time: the run fails rather than waiting for ever
@@ -553,7 +570,7 @@ export const makeAutomationRunner = (
 								going.run,
 								"failed",
 								spent,
-								now(),
+								yield* Clock.currentTimeMillis,
 								undefined,
 								undefined,
 								`${at.node.replace(/__ask$/u, "")}: nobody answered in time.`,
@@ -573,7 +590,7 @@ export const makeAutomationRunner = (
 				board.automations.mirrored(
 					going.run,
 					{ waitingOn: read.success.wait === undefined ? null : read.success.wait.node, spent },
-					now(),
+					yield* Clock.currentTimeMillis,
 				)
 			}
 		}

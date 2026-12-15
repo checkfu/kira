@@ -4,7 +4,7 @@ import { cloudOf } from "@kira/board/CloudEnvironment"
 import { isRefName, trustOf } from "@kira/board/SessionBase"
 import { cloneRoot, repoName, vaultsOf } from "@kira/board/Projects"
 import type { Board } from "@kira/board/Board"
-import type { CodeSession, CodeStanding } from "@kira/board/CodeSessions"
+import type { CodeSession, CodeStanding, ForkedFrom } from "@kira/board/CodeSessions"
 import type { Doer } from "@kira/board/CodeTold"
 import { isRefused } from "@kira/board/Refused"
 import type { Actor } from "@kira/board/Values"
@@ -229,7 +229,7 @@ export const PLAN_FIRST_BRIEF =
 
 type Checkfu = Pick<
 	Effect.Success<ReturnType<typeof makeCheckfu>>,
-	"start" | "end" | "models" | "environments" | "vaults"
+	"start" | "fork" | "end" | "models" | "environments" | "vaults"
 > &
 	ChangesHost
 
@@ -358,6 +358,57 @@ const beginningOf = (session: CodeSession, branch: string | undefined): string =
 	return branch === undefined || base === null ? "" : `This work begins on the branch ${branch}.`
 }
 
+/**
+ * What a fork's agent is told of where it is now, after the turns it carries over: those named the
+ * first session's branch as its own. One that only answers, or works on someone else's code, was
+ * given no branch and is given none here.
+ */
+const forkedContext = (session: CodeSession, first: string, repo: boolean): string =>
+	[
+		"This session was forked from an earlier one, at the end of the turn before this. The earlier one goes on by itself: leave its work as it is.",
+		!repo || session.mode === "only_asks" || trustOf(session.base) === "foreign"
+			? ""
+			: `Your branch from here on is ${branchOf(session.id)}, not ${branchOf(first)}. ` +
+				`${session.mode === "plans_first" ? "Once your plan is approved, and before" : "Before"} you change anything, ` +
+				`move to it from where you stand with \`git switch -c ${branchOf(session.id)}\`. Commit to it and push only it.`,
+	]
+		.filter((part) => part !== "")
+		.join("\n\n")
+
+/**
+ * Starts a fork's run: made on the host from the first session's, with its access and its limits. It
+ * is given nothing of the project here, so one of someone else's code has no more than the first had.
+ */
+const forkRun = (
+	board: Board,
+	checkfu: Pick<Checkfu, "fork">,
+	session: CodeSession,
+	forked: ForkedFrom,
+	prompt: string,
+	attempt: string,
+) =>
+	Effect.gen(function* () {
+		const first = board.code.get(forked.session)
+		const from = first === undefined ? null : runIn(first.life)
+		if (from === null) {
+			return yield* new CheckfuError({
+				status: 400,
+				message: "The session this was forked from has no run.",
+			})
+		}
+		const project = session.project === null ? undefined : board.projects.get(session.project)
+		return yield* checkfu.fork({
+			kiraId: session.id,
+			attempt,
+			from,
+			at: forked.at,
+			title: titleOf(prompt),
+			mode: session.mode,
+			context: forkedContext(session, forked.session, (project?.repo ?? null) !== null),
+			text: prompt,
+		})
+	})
+
 export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, actor: Actor) =>
 	Effect.gen(function* () {
 		// a session on a person's machine has no run on Checkfu to start
@@ -409,6 +460,9 @@ export const startRun = (board: Board, checkfu: Checkfu, session: CodeSession, a
 			.heldFiles(session.id, session.owner)
 			.map(({ file, path }) => ({ file, path }))
 		const started = yield* Effect.gen(function* () {
+			if (session.forked !== null) {
+				return yield* forkRun(board, checkfu, session, session.forked, prompt, attempt)
+			}
 			// a session that names no model runs on the host's first
 			const model = session.model ?? (yield* checkfu.models())[0]
 			if (model === undefined) {

@@ -11,7 +11,6 @@ import * as Headers from "effect/http/Headers"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Option from "effect/Option"
-import * as Redacted from "effect/Redacted"
 import * as Schema from "effect/Schema"
 import { Answered, askBoard } from "./Answered.ts"
 import type { CheckfuError, makeCheckfu } from "./Checkfu.ts"
@@ -223,7 +222,7 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 			// who may, before anything is sent to the service
 			yield* askBoard(() => board.projects.mayEdit(project, "vaults", actor))
 			const service = yield* host
-			const value = Redacted.make(body.value)
+			const { value } = body
 			const vault = yield* vaultFor(project, actor)
 			const state = yield* repoState(project, now.repo)
 			if (state.credential !== undefined && state.credential.auth.type === "static_secret") {
@@ -288,7 +287,7 @@ export const makeProjectSecretRoutes = (board: Board, checkfu: Checkfu | undefin
 			yield* projectOf(project)
 			yield* askBoard(() => board.projects.mayEdit(project, "vaults", actor))
 			const service = yield* host
-			const value = Redacted.make(body.value)
+			const { value } = body
 			const vault = yield* vaultFor(project, actor)
 			const { credentials } = yield* held(project)
 			const same = credentials.filter(

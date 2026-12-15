@@ -55,6 +55,7 @@ import type {
 	EndedWhy,
 	HostedStartFailed,
 	NewCodeSession,
+	NewFork,
 	NewHostedSession,
 } from "./CodeSessions.ts"
 import { happensOf, SETTLED, standOf, TOLD_WORDS, toldOf } from "./CodeTold.ts"
@@ -799,6 +800,20 @@ export const makeBoard = (
 			}
 			return made
 		})
+	/**
+	 * Makes a session from a turn of another (see CodeSessions.ts). What the first was told from
+	 * outside is in the turns it carries over, so a fork of one that holds outside words does too.
+	 */
+	const fork = (made: NewFork, actor: Actor, key: string): CodeSession =>
+		sql.atomically(() =>
+			code.fork(
+				made,
+				records.outsideAmong("code_session", [made.from.session]).has(made.from.session)
+					? { ...actor, outside: true }
+					: actor,
+				key,
+			),
+		)
 	// Delegating an issue to a bot that lives in Kira starts a coding session on it, for the
 	// person who delegated it; when that session ends without a pull request that fixes the
 	// issue, the bot no longer has it and its assignee is told. A bot signed in from outside
@@ -1118,6 +1133,7 @@ export const makeBoard = (
 		code: {
 			...code,
 			host,
+			fork,
 			/** Starts one on a machine (see CodeSessions.ts), told its issue when it has one. */
 			start,
 			/** The host said a run is over (see CodeSessions.ts); then what that means for its issue. */

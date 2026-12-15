@@ -197,23 +197,17 @@ const shaped = <R extends typeof MessageRow.Type>({
 const shapedFound = (row: typeof FoundRow.Type): MessageFound => {
 	return Object.assign(shaped(row), { homeArchived: row.homeArchived === 1 })
 }
+/** The table each kind of home is kept in. */
 const TABLES = {
 	issue: "issues",
 	project: "projects",
 	channel: "channels",
 	doc: "docs",
 	row: "data_rows",
-} as const
-const tableOf = (homeType: Value): string =>
-	homeType === "project"
-		? "projects"
-		: homeType === "channel"
-			? "channels"
-			: homeType === "doc"
-				? "docs"
-				: homeType === "row"
-					? "data_rows"
-					: "issues"
+} as const satisfies { readonly [Home in HomeType]: string }
+const isHomeType = Schema.is(HomeType)
+/** The table of a stored message's home. */
+const tableOf = (homeType: Value) => TABLES[isHomeType(homeType) ? homeType : "issue"]
 
 /**
  * Who may take down something written for a person (retract a message,

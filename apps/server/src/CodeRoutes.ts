@@ -1,5 +1,5 @@
 import type { Board } from "@kira/board/Board"
-import { runIn } from "@kira/board/CodeSessions"
+import { CodePrompt, CodeTitle, runIn } from "@kira/board/CodeSessions"
 import type { CodeSession, EndedWhy } from "@kira/board/CodeSessions"
 import { ACTOR_HEADER } from "@kira/board/Handlers"
 import * as Clock from "effect/Clock"
@@ -65,6 +65,8 @@ import type { FilePatch, SessionWork } from "@kira/board/MachineWords"
  *   POST /api/code/sessions/:id/end        ends its run on the host, for good
  *   GET  /api/code/sessions/:id/asks       what its turn waits on a yes for → { asks, owner, answerable }
  *   POST /api/code/sessions/:id/asks/:ask  { allow, why? }: its owner's answer to one
+ *   GET  /api/code/sessions/:id/fork       whether its owner may fork it on this host → { offered }
+ *   POST /api/code/sessions/:id/fork       { id, title, prompt, at, key }: makes a session from the turn that ended at `at`
  *   GET  /api/code/sessions/:id/work       what its runs changed in its workspace → SessionWork
  *   GET  /api/code/sessions/:id/review     whether its changes can be reviewed now → ReviewOffer
  *   GET  /api/code/sessions/:id/work/file?path=…   one file's change over the session → FilePatch
@@ -101,6 +103,7 @@ type Checkfu = Pick<
 	| "turnCosts"
 	| "unanswered"
 	| "hasRoute"
+	| "forks"
 >
 
 // pictures only once its agent is running: a session's first words go with its start, as text
@@ -121,6 +124,20 @@ export const WAITS_ON_A_YES =
 /** What Kira says of a message the host could only queue: its release does not know how to steer. */
 export const WAITED_ITS_TURN =
 	"The agent service can't steer a turn yet, so your message waits for its turn to end."
+
+/** What Kira says where a fork would begin with none of the turns it was made from. */
+export const CANT_FORK = "The agent service can't fork a session yet: it needs a newer release."
+
+const ForkRequest = Schema.Struct({
+	/** the new session's id, as the page chose it */
+	id: Schema.String.check(Schema.isPattern(/^code_[0-9a-z_]{1,190}$/u)),
+	title: CodeTitle,
+	prompt: CodePrompt,
+	/** where in the session's events the turn ended */
+	at: Schema.Int.check(Schema.isGreaterThan(0)),
+	/** names the fork, so a retry of it is the same fork */
+	key: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+})
 
 /** What Kira says to someone who writes to a session the host no longer has. */
 export const GONE_FROM_THE_HOST =
@@ -899,6 +916,41 @@ export const makeCodeRoutes = (
 			return HttpServerResponse.jsonUnsafe({ name, path: placed.path })
 		})
 
+	/** Whether a session may be forked here: its owner's, on a host whose forks remember their turns. */
+	const forkOffered = (id: string): Answer =>
+		Effect.gen(function* () {
+			yield* sessionOf(id)
+			return HttpServerResponse.jsonUnsafe({ offered: yield* checkfu.forks() })
+		})
+	/** Records a fork of the caller's own session: the host makes it when it starts (CodeRuns). */
+	const fork = (id: string): Answer =>
+		Effect.gen(function* () {
+			const actor = yield* caller
+			yield* sessionOf(id)
+			const request = yield* HttpServerRequest
+			const body = yield* Effect.mapError(
+				Effect.flatMap(request.json, Schema.decodeUnknownEffect(ForkRequest)),
+				() => new Answered({ status: 400, message: "Say what to do from there." }),
+			)
+			if (!(yield* checkfu.forks())) {
+				return yield* new Answered({ status: 409, message: CANT_FORK })
+			}
+			const made = yield* askBoard(() =>
+				board.code.fork(
+					{
+						id: body.id,
+						title: body.title,
+						prompt: body.prompt,
+						from: { session: id, at: body.at },
+					},
+					actor,
+					body.key,
+				),
+			)
+			yield* told
+			return HttpServerResponse.jsonUnsafe({ id: made.id })
+		})
+
 	/** What a route answers with: a refusal in its words, the host's fault as the host's, any other fault plainly. */
 	const answering = (answer: Answer) =>
 		Effect.flatMap(HttpServerRequest, (request) =>
@@ -989,6 +1041,8 @@ export const makeCodeRoutes = (
 			`${SESSION}/files/search`,
 			ofSession((id) => savedOf(id, saved.search)),
 		),
+		HttpRouter.add("GET", `${SESSION}/fork`, ofSession(forkOffered)),
+		HttpRouter.add("POST", `${SESSION}/fork`, ofSession(fork)),
 		HttpRouter.add("GET", `${SESSION}/work/file`, ofSession(workFile)),
 		HttpRouter.add("POST", `${SESSION}/asks/:ask`, ofAsk(answer)),
 	)

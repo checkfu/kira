@@ -500,6 +500,13 @@ export type SessionMode = typeof SessionMode.Type
 export const modeOf = (planning: boolean, askOnly: boolean): SessionMode =>
 	askOnly ? "only_asks" : planning ? "plans_first" : "works"
 
+/** Where a forked session was made from: the session, and where in its events that turn ended. */
+export const ForkedFrom = Schema.Struct({
+	session: Id,
+	at: Schema.Int.check(Schema.isGreaterThan(0)),
+})
+export type ForkedFrom = typeof ForkedFrom.Type
+
 export const CodeSession = Schema.Struct({
 	id: Id,
 	owner: Email,
@@ -521,6 +528,8 @@ export const CodeSession = Schema.Struct({
 	reviewed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/** Where it starts from when not its project's base branch: a branch, or a pull request's own branch. */
 	base: Schema.NullOr(SessionBase).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+	/** The session it was made from and the turn of it, when it was forked; null for every other. */
+	forked: Schema.NullOr(ForkedFrom).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** Whether its person keeps it at the top of their list. */
 	pinned: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/**
@@ -621,6 +630,19 @@ export const NewHostedSession = Schema.Struct({
 })
 export type NewHostedSession = typeof NewHostedSession.Type
 
+/**
+ * A session made from a turn of another, to try another way. Nothing else is the caller's to say:
+ * its project, its issue, its model and its limits are the first session's.
+ */
+export const NewFork = Schema.Struct({
+	id: Id,
+	title: CodeTitle,
+	/** what to do from there */
+	prompt: CodePrompt,
+	from: ForkedFrom,
+})
+export type NewFork = typeof NewFork.Type
+
 /** The machine a session is spoken to, stopped or ended on, and whether it is over there already. */
 interface Steered {
 	readonly machine: string
@@ -653,7 +675,7 @@ export const CodeSessionFilter = Schema.Struct({
 export type CodeSessionFilter = typeof CodeSessionFilter.Type
 
 /** A session as its row holds it: its life in three columns, and its mode in two flags. */
-const stored = ({ life: _, mode: __, ...fields }: typeof CodeSession.fields) => ({
+const stored = ({ life: _, mode: __, forked: ___, ...fields }: typeof CodeSession.fields) => ({
 	...fields,
 	terminal: Schema.NullOr(TerminalAddress),
 	state: Schema.NullOr(CodeState),
@@ -667,6 +689,8 @@ const stored = ({ life: _, mode: __, ...fields }: typeof CodeSession.fields) => 
 	base: Schema.NullOr(Schema.String),
 	planning: Flag,
 	askOnly: Flag,
+	forkedFrom: Schema.NullOr(Schema.String),
+	forkedAt: Schema.NullOr(Schema.Int),
 	/** as JSON, both */
 	doing: Schema.NullOr(Schema.String),
 	place: Schema.NullOr(Schema.String),
@@ -685,7 +709,7 @@ const SETUP_WAITS = `CASE WHEN terminal IS NULL AND state IS NULL AND end_asked_
 		WHEN 'Failed' THEN CASE WHEN json_valid(setup_answer) AND json_extract(setup_answer, '$.run') = json_extract(setup, '$.run') THEN NULL ELSE 'failed' END
 	END END AS setupWaits`
 
-const COLUMNS = `${SETUP_WAITS}, id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, planning, ask_only AS askOnly, base, place, asks, reviews, review_found AS reviewFound, archived, created_at AS createdAt, updated_at AS updatedAt`
+const COLUMNS = `${SETUP_WAITS}, id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, planning, ask_only AS askOnly, forked_from AS forkedFrom, forked_at AS forkedAt, base, place, asks, reviews, review_found AS reviewFound, archived, created_at AS createdAt, updated_at AS updatedAt`
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({
@@ -905,6 +929,8 @@ const sessionOf = <R extends typeof ListedRow.Type>({
 	failure,
 	planning,
 	askOnly,
+	forkedFrom,
+	forkedAt,
 	...row
 }: R) => {
 	const life = lifeOf({ machine: row.machine, terminal, state, startFailed, checkfu, failure })
@@ -917,6 +943,8 @@ const sessionOf = <R extends typeof ListedRow.Type>({
 			reviewed: row.reviewed === 1,
 			pinned: row.pinned === 1,
 			base: baseIn(row.base),
+			forked:
+				forkedFrom === null || forkedAt === null ? null : { session: forkedFrom, at: forkedAt },
 			mode: modeOf(planning === 1, askOnly === 1),
 			place: placeIn(row.place),
 			// what it asks is never in a session as it is read: only `asksTo` puts it there
@@ -1243,6 +1271,82 @@ export const makeCodeSessions = (
 						key,
 					)
 					return session.id
+				}),
+			),
+
+		/**
+		 * Makes a session from a turn of one of the caller's own on the host, to try another way: the
+		 * first is left as it is. Its project, issue, model, base and limits (what it asks, plan first,
+		 * Ask) are the first session's as they stand, never the caller's to choose. It starts, and
+		 * waits for a free slot, as every session on the host does. A person's alone.
+		 */
+		fork: (fork: NewFork, actor: Actor, key: string): CodeSession =>
+			existing(
+				records.once(key, () => {
+					if (!Schema.is(NewFork)(fork)) {
+						throw refusal("BadInput")
+					}
+					if (actor.kind !== "person") {
+						throw refusal("PeopleOnly", "Only its person forks a session.")
+					}
+					const before = read(fork.id)
+					if (before !== undefined) {
+						ownedBy(before.owner, actor)
+						return before.id
+					}
+					const first = existing(fork.from.session)
+					ownedBy(first.owner, actor)
+					if (first.archived) {
+						throw refusal("Archived")
+					}
+					if (first.machine !== null) {
+						throw refusal("BadInput", "A session on a machine can't be forked.")
+					}
+					// a review has tools and rules of its own, which a fork of it would not be held to
+					if (first.reviews !== null) {
+						throw refusal("BadInput", "A review can't be forked. Ask for another one instead.")
+					}
+					if (runIn(first.life) === null) {
+						throw refusal("BadInput", "This session has no run yet. Fork it once a turn has ended.")
+					}
+					type.check?.("project", first.project)
+					sql.run(
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, issue, asks, base, planning, ask_only, forked_from, forked_at, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						fork.id,
+						first.owner,
+						fork.title,
+						fork.prompt,
+						first.project,
+						HOSTED_HARNESS,
+						first.model,
+						first.issue,
+						first.asks,
+						first.base === null ? null : writeBase(first.base),
+						first.mode === "plans_first" ? 1 : 0,
+						first.mode === "only_asks" ? 1 : 0,
+						first.id,
+						fork.from.at,
+						actor.at,
+						actor.at,
+					)
+					records.created(
+						"code_session",
+						fork.id,
+						{
+							title: fork.title,
+							project: first.project,
+							harness: HOSTED_HARNESS,
+							model: first.model,
+							forked_from: first.id,
+							...(first.issue === null ? {} : { issue: first.issue }),
+							...(first.asks === "never" ? {} : { asks: first.asks }),
+							...(first.base === null ? {} : { base: writeBase(first.base) }),
+						},
+						actor,
+						key,
+					)
+					return fork.id
 				}),
 			),
 

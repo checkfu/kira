@@ -6,6 +6,7 @@ import { FILTERED } from "@kira/board/Automations"
 import type { Definition } from "@kira/board/Automations"
 import type { Board } from "@kira/board/Board"
 import { makeDoor } from "@kira/board/Door"
+import * as Clock from "effect/Clock"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import { isRecord } from "@kira/board/JsonValues"
@@ -96,14 +97,13 @@ const wouldOf = (board: Board, run: string) =>
 			: []
 	})
 
-export const makeLocalRunner = (board: Board, now: () => number) => {
+export const makeLocalRunner = (board: Board) => {
 	const door = makeDoor(board, true)
 	const outputs = board.automations.outputs
 
 	/** Moves one run on as far as it goes now: until it waits, or is over. */
-	const advance = (entry: Entry): void => {
+	const advance = (entry: Entry, at: number): void => {
 		const { run, definition } = entry
-		const at = now()
 		const work = board.automations.work()
 		// turned off, every automation paused, or a person stopped it: a stop is not an error
 		if (!entry.fresh && (!entry.on || work.paused || entry.stopBy !== null)) {
@@ -131,7 +131,7 @@ export const makeLocalRunner = (board: Board, now: () => number) => {
 					run.id,
 					"failed",
 					0,
-					now(),
+					at,
 					undefined,
 					undefined,
 					`It went through ${LOCAL_VISITS_MOST} steps: it may be going round in a circle.`,
@@ -146,7 +146,7 @@ export const makeLocalRunner = (board: Board, now: () => number) => {
 				outputs.list(run.id).find((each) => each.step === here && each.visit === visit)
 			let row = rowAt()
 			if (row === undefined) {
-				outputs.begin(run.id, here, visit, now())
+				outputs.begin(run.id, here, visit, at)
 				row = rowAt()
 			}
 			if (row === undefined) {
@@ -154,7 +154,7 @@ export const makeLocalRunner = (board: Board, now: () => number) => {
 			}
 			if (row.finishedAt === null) {
 				// the step's turn: it ends here, or it waits and a later pass comes back to it
-				if (visitStep(entry, here, visit, turn, row.output) === "waits") {
+				if (visitStep(entry, here, visit, turn, row.output, at) === "waits") {
 					waitingOn = here
 					break
 				}
@@ -170,7 +170,7 @@ export const makeLocalRunner = (board: Board, now: () => number) => {
 			}
 			const onward = onwardOf(definition, here, finished, scope)
 			if ("fails" in onward) {
-				board.automations.ended(run.id, "failed", 0, now(), undefined, undefined, onward.fails)
+				board.automations.ended(run.id, "failed", 0, at, undefined, undefined, onward.fails)
 				return
 			}
 			if ("ends" in onward) {
@@ -178,7 +178,7 @@ export const makeLocalRunner = (board: Board, now: () => number) => {
 					run.id,
 					"done",
 					0,
-					now(),
+					at,
 					undefined,
 					run.dry ? wouldOf(board, run.id) : undefined,
 				)
@@ -190,7 +190,7 @@ export const makeLocalRunner = (board: Board, now: () => number) => {
 					run.id,
 					"done",
 					0,
-					now(),
+					at,
 					undefined,
 					run.dry ? wouldOf(board, run.id) : undefined,
 					filtersOut(definition, here, scope) ? `${FILTERED}${here}` : undefined,
@@ -198,7 +198,7 @@ export const makeLocalRunner = (board: Board, now: () => number) => {
 				return
 			}
 		}
-		board.automations.mirrored(run.id, { waitingOn, spent: 0 }, now())
+		board.automations.mirrored(run.id, { waitingOn, spent: 0 }, at)
 	}
 
 	/**
@@ -211,11 +211,11 @@ export const makeLocalRunner = (board: Board, now: () => number) => {
 		visit: number,
 		turn: ReturnType<typeof turnOf>,
 		held: string | null,
+		at: number,
 	): "done" | "waits" => {
 		const { run } = entry
-		const at = now()
 		const finish = (output: unknown, failed = false) => {
-			outputs.finish(run.id, step, visit, now(), output, failed)
+			outputs.finish(run.id, step, visit, at, output, failed)
 			return "done" as const
 		}
 		switch (turn._tag) {
@@ -349,12 +349,13 @@ export const makeLocalRunner = (board: Board, now: () => number) => {
 		return soonest
 	}
 
-	const pass: Effect.Effect<void> = Effect.sync(() => {
+	const pass: Effect.Effect<void> = Effect.gen(function* () {
+		const at = yield* Clock.currentTimeMillis
 		for (const { run, why } of board.automations.neverStart()) {
-			board.automations.ended(run, "failed", 0, now(), undefined, undefined, `It can't run: ${why}`)
+			board.automations.ended(run, "failed", 0, at, undefined, undefined, `It can't run: ${why}`)
 		}
 		for (const entry of board.automations.work().local) {
-			advance(entry)
+			advance(entry, at)
 		}
 	})
 

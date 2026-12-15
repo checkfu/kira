@@ -5,6 +5,9 @@ import {
 	LANDS,
 	LANDS_PULL,
 	packView,
+	REASON_MOST,
+	SAID_PICTURE_MOST,
+	readFromMachine,
 	readToMachine,
 	readToPage,
 	unpackView,
@@ -426,5 +429,35 @@ describe("a changed file asked of a machine", () => {
 		relay.machineSaid(JSON.stringify({ _tag: "patched", ask: 1, patch: SHOWN }))
 		assert.strictEqual(said(owner).length, before)
 		assert.isUndefined(owner.closed)
+	})
+
+	it("reads no more of a machine's words than it may say, and still hears that a terminal ended", () => {
+		const long = "x".repeat(REASON_MOST + 50)
+		assert.deepStrictEqual(
+			readFromMachine(JSON.stringify({ _tag: "closed", view: 2, reason: long })),
+			{ _tag: "closed", view: 2, reason: "x".repeat(REASON_MOST) },
+		)
+		assert.deepStrictEqual(readToPage(JSON.stringify({ _tag: "ended", reason: long })), {
+			_tag: "ended",
+			reason: "x".repeat(REASON_MOST),
+		})
+		const say = (data: string) =>
+			readToMachine(
+				JSON.stringify({
+					_tag: "say",
+					ask: 1,
+					session: "s",
+					text: "",
+					pictures: [{ kind: "png", data }],
+				}),
+			)
+		assert.isDefined(say("A".repeat(SAID_PICTURE_MOST)))
+		assert.isUndefined(say("A".repeat(SAID_PICTURE_MOST + 1)))
+		const open = (terminal: string) =>
+			readToMachine(
+				JSON.stringify({ _tag: "open", view: 1, terminal, steer: true, cols: 80, rows: 24 }),
+			)
+		assert.isDefined(open("a.terminal"))
+		assert.isUndefined(open("t".repeat(201)))
 	})
 })

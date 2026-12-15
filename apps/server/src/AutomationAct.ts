@@ -15,6 +15,8 @@ import { AUTOMATION_ACT_PATH } from "@kira/board/HookSecret"
 import { makeDoor } from "@kira/board/Door"
 import { isRecord } from "@kira/board/JsonValues"
 import * as Clock from "effect/Clock"
+import { SecureRandom } from "effect/crypto"
+import * as Hex from "effect/encoding/Hex"
 import * as Effect from "effect/Effect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
@@ -128,12 +130,15 @@ export const withActs = (
 export const actAddressOf = (door: string, automation: string) =>
 	`${door.replace(/\/+$/u, "")}${ACT_PATH}${encodeURIComponent(automation)}`
 
+/** `size` bytes from the secure source, as hex: no value could have guessed them. */
+const randomHex = (size: number) =>
+	Effect.gen(function* () {
+		const random = yield* SecureRandom.SecureRandom
+		return Hex.encode(yield* random.randomBytes(size))
+	}).pipe(Effect.provide(SecureRandom.layerWebCrypto))
+
 /** A fresh boundary: 32 hex digits no value could have guessed. */
-export const newBoundary = Effect.sync(() =>
-	[...crypto.getRandomValues(new Uint8Array(16))]
-		.map((byte) => byte.toString(16).padStart(2, "0"))
-		.join(""),
-)
+export const newBoundary = randomHex(16)
 
 const decoded = (part: string): string | undefined => {
 	try {
@@ -200,9 +205,7 @@ export const makeAutomationAct = (board: Board, actKey: string) => {
 					refused: "What the action fills in did not arrive as the version wrote it.",
 				})
 			}
-			const seed = [...crypto.getRandomValues(new Uint8Array(10))]
-				.map((byte) => byte.toString(16).padStart(2, "0"))
-				.join("")
+			const seed = yield* randomHex(10)
 			const acted = actedIn(board, door, run, acting, input, key, at, seed)
 			switch (acted._tag) {
 				case "Done":

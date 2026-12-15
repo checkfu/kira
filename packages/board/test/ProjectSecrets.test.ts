@@ -1,6 +1,7 @@
-import { Schema } from "effect"
+import { Option, Redacted, Schema } from "effect"
 import { assert, describe, it } from "vitest"
 import { GivenSecret, ProjectSecretName, SecretHosts } from "../src/ProjectSecrets.ts"
+import { SentSecret } from "../src/SecretRefs.ts"
 
 // What a person may give for a project's secret: a variable's name, a value, and the exact hosts it
 // is sent to; none without a host.
@@ -31,10 +32,23 @@ describe("a project's secret", () => {
 	})
 
 	it("is a value the service takes and hosts, and a secret without a host is not one", () => {
-		const given = Schema.is(GivenSecret)
+		const read = Schema.decodeUnknownOption(GivenSecret)
+		const given = (sent: unknown) => Option.isSome(read(sent))
 		assert.isTrue(given({ value: "tok-12345678", hosts: ["api.example.com"] }))
 		assert.isFalse(given({ value: "short", hosts: ["api.example.com"] }))
 		assert.isFalse(given({ value: "has space 1234", hosts: ["api.example.com"] }))
 		assert.isFalse(given({ value: "tok-12345678", hosts: [] }))
+	})
+
+	it("is wrapped as a route reads it: nothing written of what was sent says the value", () => {
+		const read = Schema.decodeUnknownSync(GivenSecret)({
+			value: "tok-12345678",
+			hosts: ["api.example.com"],
+		})
+		assert.strictEqual(Redacted.value(read.value), "tok-12345678")
+		assert.notInclude(`${JSON.stringify(read)} ${String(read.value)}`, "tok-12345678")
+		// nor does what is thrown of one that could not be read
+		const refused = Schema.decodeUnknownExit(SentSecret)("has space 1234")
+		assert.notInclude(`${JSON.stringify(refused)} ${String(refused)}`, "has space 1234")
 	})
 })
