@@ -50,10 +50,12 @@ const asked = ({ question, paths }: Decide): string =>
 		"{{trigger.body}}",
 	].join("\n")
 
+/** What a step gave, as a script reads it: nothing before it has run. */
+const gave = (name: string): string => `nodes[${JSON.stringify(name)}]?.output`
+
 /** Reads which answer was given: as written, or but for its case and the marks around it. */
-const readAnswer = (id: string, paths: Decide["paths"]): string => {
-	const gave = (name: string) => `nodes[${JSON.stringify(name)}]?.output`
-	return [
+const readAnswer = (id: string, paths: Decide["paths"]): string =>
+	[
 		`const answers = ${JSON.stringify(Object.keys(paths))};`,
 		`const said = String(${gave(`${id}${JUDGE}`)}?.text ?? "");`,
 		String.raw`const plain = (text) => text.trim().replace(/^[\s"'*_\x60-]+|[\s"'*_\x60.]+$/gu, "").toLowerCase();`,
@@ -63,7 +65,6 @@ const readAnswer = (id: string, paths: Decide["paths"]): string => {
 		`if (answer === "" && (${gave(id)} ?? null) !== null) { throw new Error(${JSON.stringify(TWICE)}); }`,
 		"return { answer };",
 	].join("\n")
-}
 
 /** Whether a node is one of this decision's, by its name. */
 export const ofDecision = (id: string, node: string): boolean =>

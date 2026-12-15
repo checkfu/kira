@@ -168,15 +168,19 @@ describe("an automation as Checkfu's workflow", () => {
 			none,
 		)
 		const script = "graph" in made ? String(made.graph.nodes["d"]?.["script"]) : ""
-		const read = (before: object) =>
-			runInNewContext(`JSON.stringify((({ trigger, nodes }) => { ${script} })(given))`, {
-				given: { trigger: {}, nodes: { d__judge: { output: { text: said } }, ...before } },
-			})
+		const read = (before: Readonly<Record<string, Schema.Json>>) =>
+			String(
+				runInNewContext(`JSON.stringify((({ trigger, nodes }) => { ${script} })(given))`, {
+					given: { trigger: {}, nodes: { d__judge: { output: { text: said } }, ...before } },
+				}),
+			)
 		assert.strictEqual(read({}), JSON.stringify({ answer }))
 		// asked a second time, an answer that is none of them is the end of it
 		const again = { d: { output: { answer: "" } } }
 		if (answer === "") {
-			assert.throws(() => read(again), /neither answer was one of its choices/u)
+			assert.throws(() => {
+				read(again)
+			}, /neither answer was one of its choices/u)
 		} else {
 			assert.strictEqual(read(again), JSON.stringify({ answer }))
 		}
