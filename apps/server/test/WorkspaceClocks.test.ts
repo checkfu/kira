@@ -1,11 +1,11 @@
 import { makeBoard } from "@kira/board/Board"
 import { person } from "@kira/board/Values"
 import { assert, describe, it } from "@effect/vitest"
-import { Effect } from "effect"
+import { Effect, Layer } from "effect"
 import { TestClock } from "effect/testing"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeAutomationRunner } from "../src/AutomationRunner.ts"
-import { Board } from "../src/Services.ts"
+import { Board, Pulse } from "../src/Services.ts"
 import { makeWorkspaceClocks } from "../src/WorkspaceClocks.ts"
 import type { ClockStorage } from "../src/WorkspaceClocks.ts"
 
@@ -57,16 +57,17 @@ const workspace = () => {
 	board.people.join(ADA, "Ada", person(ADA, 1))
 	board.bots.connect(CLAUDE, "Claude", person(ADA, 2))
 	const { alarm, storage } = stored()
-	const { scheduler } = makeWorkspaceClocks({
-		erase: () => Effect.succeed(true),
-		board,
-		storage,
-		checkfu: undefined,
-		runner: Effect.runSync(makeAutomationRunner().pipe(Effect.provideService(Board, board))),
-		tell: Effect.void,
-		settle: Effect.void,
-		other: Effect.succeed(null),
-	})
+	const { scheduler } = Effect.runSync(
+		makeWorkspaceClocks({
+			erase: () => Effect.succeed(true),
+			storage,
+			runner: Effect.runSync(makeAutomationRunner().pipe(Effect.provideService(Board, board))),
+			settle: Effect.void,
+			other: Effect.succeed(null),
+		}).pipe(
+			Effect.provide([Layer.succeed(Board, board), Layer.succeed(Pulse, { tell: Effect.void })]),
+		),
+	)
 	/** The platform's part: time goes on to when the alarm is set for, and it rings. */
 	const ringWhenDue = Effect.gen(function* () {
 		const { at } = alarm

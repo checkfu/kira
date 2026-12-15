@@ -447,10 +447,8 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 				)
 				const storage = state.raw.storage
 				// everything that runs on time, on the one alarm
-				const { scheduler, wakeForErrors } = makeWorkspaceClocks({
-					board,
+				const { scheduler, wakeForErrors } = yield* makeWorkspaceClocks({
 					storage,
-					checkfu,
 					runner,
 					erase: (key) =>
 						bucket.delete(key).pipe(
@@ -458,7 +456,6 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							Effect.as(true),
 							Effect.orElseSucceed(() => false),
 						),
-					tell,
 					settle,
 					// the alarm's other user: the earliest wake the scheduled callbacks hold, read as
 					// they read it themselves. Their tables are made at their first schedule.
@@ -484,7 +481,13 @@ export class Workspace extends Cloudflare.DurableObject<Workspace>()(
 							.filter((at) => at !== null)
 						return earliest.length === 0 ? null : Math.min(...earliest)
 					}),
-				})
+				}).pipe(
+					Effect.provide([
+						Layer.succeed(Services.Board, board),
+						Layer.succeed(Services.Pulse, { tell }),
+						checkfu === undefined ? Layer.empty : Layer.succeed(Services.Host, checkfu),
+					]),
+				)
 				armed.wake = scheduler.wake
 				/** After a change: pages and machines hear of it, and the alarm moves for a schedule turned on. */
 				const settled = Effect.andThen(settle, scheduler.wake)

@@ -18,7 +18,7 @@ import { answeredBy, builtOf } from "./Calls.ts"
 import { startRun } from "../src/CodeRuns.ts"
 import { FILE_BYTES_MOST, FILE_NAME_HEADER } from "../src/UploadedFiles.ts"
 import { makeAutomationRunner } from "../src/AutomationRunner.ts"
-import { Board } from "../src/Services.ts"
+import { Board, Host, Pulse } from "../src/Services.ts"
 import { makeWorkspaceClocks } from "../src/WorkspaceClocks.ts"
 import type { ClockStorage } from "../src/WorkspaceClocks.ts"
 
@@ -261,16 +261,19 @@ describe("files given to a session before it begins", () => {
 				delete: () => Promise.resolve(true),
 			}
 			const runner = yield* makeAutomationRunner().pipe(Effect.provideService(Board, board))
-			const { scheduler } = makeWorkspaceClocks({
-				board,
+			const { scheduler } = yield* makeWorkspaceClocks({
 				storage,
-				checkfu,
 				runner,
 				erase: (key) => Effect.sync(() => erased.push(key) > 0),
-				tell: Effect.void,
 				settle: Effect.void,
 				other: Effect.succeed(null),
-			})
+			}).pipe(
+				Effect.provide([
+					Layer.succeed(Board, board),
+					Layer.succeed(Pulse, { tell: Effect.void }),
+					Layer.succeed(Host, checkfu),
+				]),
+			)
 			yield* scheduler.wake
 			assert.isNotNull(alarm.at)
 			yield* TestClock.setTime(1_800_000_000_000 + START_FILES_KEPT + 1000)
