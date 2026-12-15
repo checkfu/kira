@@ -1,4 +1,4 @@
-import { AccessKey, AccessKeys, personIn } from "@kira/board/AccessToken"
+import { makeKeyOf, personIn } from "@kira/board/AccessToken"
 import { ACTOR_HEADER, DOOR_URL_HEADER } from "@kira/board/Handlers"
 import { AUTOMATION_HOOK_PATH } from "@kira/board/HookSecret"
 import {
@@ -8,7 +8,6 @@ import {
 	GITHUB_HOOK_PATH,
 } from "@kira/board/ScreensDoor"
 import { CONSENT_PATH } from "@kira/door/Waiting"
-import { Option, Schema } from "effect"
 import type { WaitingStore } from "@kira/door/Waiting"
 import { handleConsent } from "./Consent.ts"
 
@@ -22,6 +21,8 @@ interface Env {
 	readonly OAUTH_KV: WaitingStore
 	/** The audience tag of the sign-in application in front of this worker. */
 	readonly ACCESS_AUD?: string
+	/** The address of the Access team that application is in, when the deployer named it. */
+	readonly ACCESS_TEAM?: string
 	/** Where this run's door is reached from outside, when it was told: a local run behind a tunnel. */
 	readonly DOOR_URL?: string
 	/** The address automations are sent email at, each with its secret after a "+", when there is one. */
@@ -32,36 +33,16 @@ interface Access {
 	getIdentity(): Promise<{ readonly email?: string } | undefined>
 }
 
-/** How long a team's published keys are kept before they are read again. */
-const KEYS_LAST = 10 * 60_000
-const teams = new Map<string, { readonly keys: ReadonlyArray<AccessKey>; readonly at: number }>()
-
-/** An Access team's public keys, read from the team and kept for a while. */
-const keysOf = async (team: string): Promise<ReadonlyArray<AccessKey>> => {
-	const kept = teams.get(team)
-	if (kept !== undefined && Date.now() - kept.at < KEYS_LAST) {
-		return kept.keys
-	}
-	const answer = await fetch(`${team}/cdn-cgi/access/certs`)
-	if (!answer.ok) {
-		return kept?.keys ?? []
-	}
-	const published = Option.getOrUndefined(
-		Schema.decodeUnknownOption(AccessKeys)(await answer.json()),
-	)
-	const keys = (published?.keys ?? []).flatMap((key) =>
-		Option.toArray(Schema.decodeUnknownOption(AccessKey)(key)),
-	)
-	teams.set(team, { keys, at: Date.now() })
-	return keys
-}
+/** Access teams' public keys, kept by this isolate for a while. */
+const keyOf = makeKeyOf((url, init) => fetch(url, init), Date.now)
 
 /**
  * The person Cloudflare Access let through. Never a header that merely names
  * someone: a request can carry any header. Where the runtime hands over who
  * signed in, that is used (local dev). Deployed, this worker serves static
  * files and is handed nothing, so the token Access signed for this
- * deployment's sign-in is checked: its signature, its audience, its time.
+ * deployment's sign-in is checked: its signature, its audience, its time, and
+ * its team when the deployer named one.
  */
 const emailOf = async (
 	request: Request,
@@ -71,8 +52,9 @@ const emailOf = async (
 	(await ctx.access?.getIdentity())?.email ??
 	(await personIn(request.headers.get("cf-access-jwt-assertion"), {
 		audience: env.ACCESS_AUD ?? "",
+		team: env.ACCESS_TEAM,
 		now: Date.now(),
-		keysOf,
+		keyOf,
 	}))
 
 /**
