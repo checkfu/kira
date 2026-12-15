@@ -62,6 +62,7 @@ import { BotTabs } from "./Tabs.ts"
 import { part, HOST_UNREACHABLE_BOTS, ModelPicker, notRead } from "./parts.ts"
 import { SESSIONS_SHOWN } from "./Sidebar.ts"
 import { Tasks } from "./Tasks.ts"
+import { ChatApp } from "./ChatApp.ts"
 import { Memory } from "./Memory.ts"
 import { Publish } from "./Publish.ts"
 import { Watches } from "./Watches.ts"
@@ -950,6 +951,13 @@ const BotHomeShown = Html.component({
 							h.h2.attrs(sx(styles.sectionTitle)).children("What it remembers"),
 							Memory(h, { key: `memory:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
 						),
+				// a member's own private conversation in the team's chat app: theirs, owner or teammate
+				h.section
+					.attrs({ "aria-label": "Chat app", ...sx(styles.section) })
+					.children(
+						h.h2.attrs(sx(styles.sectionTitle)).children("In your team's chat app"),
+						ChatApp(h, { key: `chat-app:${bot.id}`, props: { bot: bot.id, name: bot.name } }),
+					),
 				ConfirmDialog(h, {
 					key: "remove-bot",
 					open: model.mode._tag === "ConfirmingRemove",
