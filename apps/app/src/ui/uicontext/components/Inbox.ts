@@ -240,6 +240,15 @@ const styles = stylex.create({
 		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
 	},
 	rowSide: { gridTemplateColumns: { default: "28px minmax(0, 1fr)", "@media (pointer: coarse)": "28px minmax(0, 1fr)" }, columnGap: space.md, minHeight: 52, paddingInline: space.md },
+	// its tools take a column of their own while they show: the words end before them
+	rowSideTools: {
+		gridTemplateColumns: {
+			default: "28px minmax(0, 1fr)",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "28px minmax(0, 1fr) auto" },
+			":focus-within": "28px minmax(0, 1fr) auto",
+			"@media (pointer: coarse)": "28px minmax(0, 1fr)",
+		},
+	},
 	rowCompact: { minHeight: `calc(${density.row} + 4px)` },
 	rowCurrent: { backgroundColor: { default: stylex.firstThatWorks(inboxVars.current, color.selected), ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": stylex.firstThatWorks(inboxVars.current, color.selected) } } },
 	// "needs you" is carried by the chip; the row itself stays calm
@@ -307,13 +316,53 @@ const styles = stylex.create({
 		height: { default: null, "@media (pointer: coarse)": 28 },
 		boxSizing: "content-box",
 	},
-	// a side row's tools float over its end; the time stands in its second line
+	// a side row's tools: out of the way until they show, then beside its words; the time stands in
+	// its second line
 	sideOver: {
-		position: { default: "absolute", "@media (pointer: coarse)": "relative" },
-		insetInlineEnd: { default: space.sm, "@media (pointer: coarse)": "auto" },
-		insetBlock: { default: 0, "@media (pointer: coarse)": "auto" },
-		gridColumn: { default: "auto", "@media (pointer: coarse)": "2" },
-		gridRow: { default: "auto", "@media (pointer: coarse)": "3" },
+		position: {
+			default: "absolute",
+			[stylex.when.ancestor(":hover", inboxRow)]: { default: null, "@media (hover: hover) and (pointer: fine)": "relative" },
+			[stylex.when.ancestor(":focus-within", inboxRow)]: "relative",
+			"@media (pointer: coarse)": "relative",
+		},
+		insetInlineEnd: {
+			default: space.sm,
+			[stylex.when.ancestor(":hover", inboxRow)]: { default: null, "@media (hover: hover) and (pointer: fine)": "auto" },
+			[stylex.when.ancestor(":focus-within", inboxRow)]: "auto",
+			"@media (pointer: coarse)": "auto",
+		},
+		insetBlock: {
+			default: 0,
+			[stylex.when.ancestor(":hover", inboxRow)]: { default: null, "@media (hover: hover) and (pointer: fine)": "auto" },
+			[stylex.when.ancestor(":focus-within", inboxRow)]: "auto",
+			"@media (pointer: coarse)": "auto",
+		},
+		gridColumn: {
+			default: "auto",
+			[stylex.when.ancestor(":hover", inboxRow)]: { default: null, "@media (hover: hover) and (pointer: fine)": "3" },
+			[stylex.when.ancestor(":focus-within", inboxRow)]: "3",
+			"@media (pointer: coarse)": "2",
+		},
+		gridRow: {
+			default: "auto",
+			[stylex.when.ancestor(":hover", inboxRow)]: { default: null, "@media (hover: hover) and (pointer: fine)": "1" },
+			[stylex.when.ancestor(":focus-within", inboxRow)]: "1",
+			"@media (pointer: coarse)": "3",
+		},
+	},
+	toolsSide: {
+		position: {
+			default: "absolute",
+			[stylex.when.ancestor(":hover", inboxRow)]: { default: null, "@media (hover: hover) and (pointer: fine)": "static" },
+			[stylex.when.ancestor(":focus-within", inboxRow)]: "static",
+			"@media (pointer: coarse)": "static",
+		},
+		transform: {
+			default: "translateY(-50%)",
+			[stylex.when.ancestor(":hover", inboxRow)]: { default: null, "@media (hover: hover) and (pointer: fine)": "none" },
+			[stylex.when.ancestor(":focus-within", inboxRow)]: "none",
+			"@media (pointer: coarse)": "none",
+		},
 	},
 	answersSide: { gridColumnStart: "2" },
 	answers: {
@@ -349,7 +398,13 @@ const styles = stylex.create({
 		},
 	},
 	// at the end of a side row's second line
-	timeSide: { marginInlineStart: "auto", flexShrink: 0, paddingInline: 0 },
+	// and gone from it while the tools show: the words take its room
+	timeSide: { marginInlineStart: "auto", flexShrink: 0, paddingInline: 0, display: {
+			default: "inline",
+			[stylex.when.ancestor(":hover", inboxRow)]: { default: null, "@media (hover: hover) and (pointer: fine)": "none" },
+			[stylex.when.ancestor(":focus-within", inboxRow)]: "none",
+			"@media (pointer: coarse)": "inline",
+		} },
 	// over the time, not beside it: hidden tools would otherwise keep their width and squeeze the
 	// title to nothing on a narrow screen
 	tools: {
@@ -535,6 +590,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 						inboxRow,
 						styles.row,
 						side && styles.rowSide,
+						side && item.fixed !== true && styles.rowSideTools,
 						compact && styles.rowCompact,
 						props.current === item.id && styles.rowCurrent,
 						item.needsYou === true && item.closed === undefined && styles.rowNeeds,
@@ -623,7 +679,7 @@ export const Inbox = /* @__PURE__ */ Html.component(InboxLogic, { message: Inbox
 								),
 							),
 					!(side && item.fixed === true) && h.span.attrs(sx(styles.side, side && styles.sideOver)).children(
-						h.span.attrs(sx(styles.tools)).children(
+						h.span.attrs(sx(styles.tools, side && styles.toolsSide)).children(
 							canRead(props) &&
 							item.fixed !== true &&
 							h.button
