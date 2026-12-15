@@ -118,6 +118,8 @@ const BotMessage = UiSchema.TaggedEnum({
 	Carried: { id: Schema.String },
 	ClickedEdit: { instructions: Schema.String },
 	TypedInstructions: { value: Schema.String },
+	/** a starter above the composer is pressed: its words fill the box */
+	PickedStarter: { text: Schema.String },
 	/** instructions typed before a reload and not saved: being changed to them again */
 	RestoredInstructions: { text: Schema.String },
 	ClickedSave: {},
@@ -164,6 +166,7 @@ const styles = stylex.create({
 	// a form's row under what it holds: as far below as a row of actions
 	below: { marginBlockStart: 8 },
 	composer: { marginBlockStart: 8 },
+	starters: { display: "flex", flexWrap: "wrap", gap: 8, marginBlockEnd: 8 },
 	// the same room above as below: not pressed against the line of what was used
 	find: { marginBlockStart: 8, marginBlockEnd: 8 },
 })
@@ -246,6 +249,9 @@ const notStarted = (first: Send, error: string | null): Send =>
 		? sendEnded(first.request, error ?? "The chat couldn't be started. Try again.")
 		: first
 
+/** What a new bot is offered to begin with: each fills the box, for its person to change and send. */
+const STARTERS = ["Watch my issues", "Summarise my day at 9", "Review pull requests"]
+
 /** What removing a bot does, asked before it is done. */
 const REMOVE_MEANS =
 	"It is disconnected and can't act in Kira again. Its chats go with it and can't be read again. What it changed stays, and can still be put back from history."
@@ -308,6 +314,8 @@ const BotHomeShown = Html.component({
 		letGo: LetGo.pipe(Schema.withDecodingDefaultKey(Effect.succeed(KEPT))),
 		/** what is in the composer's box: written after Send, it goes with the page to the new chat */
 		typed: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+		/** the starter that filled the box, if one did: the box begins again from its words */
+		starter: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	}),
 	message: BotMessage,
 	reads: { locale: localeSource, now: nowSource },
@@ -333,6 +341,7 @@ const BotHomeShown = Html.component({
 		leaving: STAYING,
 		letGo: KEPT,
 		typed: "",
+		starter: null,
 	}),
 	// a Save closes the edit as it is sent: from then on its words are not being changed
 	subscriptions: ($) => {
@@ -424,6 +433,8 @@ const BotHomeShown = Html.component({
 				$.evolve({ mode: withDraft(mode, instructions), letGo: KEPT }).run(
 					HtmlCommand.Focus.make({ ref: InstructionsField }).pipe(Command.asNoop),
 				),
+			// the box is drawn again (its key names the starter) with the starter's words in it
+			PickedStarter: ({ text }) => $.evolve({ starter: text, typed: text }),
 			TypedInstructions: ({ value }) => $.evolve({ mode: withDraft(mode, value), letGo: KEPT }),
 			RestoredInstructions: ({ text }) => $.evolve({ mode: withDraft(mode, text), letGo: KEPT }),
 			// changed and not saved, Discard lets the words go, and Undo brings them back
@@ -644,9 +655,34 @@ const BotHomeShown = Html.component({
 							}).children("Open your conversation"),
 						)
 					: h.div.attrs(sx(styles.composer)).children(
+							// a bot with no conversation yet speaks first, and offers what to begin with
+							bot.state !== "failed" &&
+								!bot.paused &&
+								h.p
+									.attrs(sx(part.hint))
+									.children(
+										`${bot.name}: What should I help you with? Tell me, or start from one of these.`,
+									),
+							bot.state !== "failed" &&
+								!bot.paused &&
+								h.div
+									.attrs({ role: "group", "aria-label": "Ways to begin", ...sx(styles.starters) })
+									.children(
+										STARTERS.map((text) =>
+											Button(h, { size: "sm", emphasis: "outline" })
+												.key(text)
+												.on("click", BotMessage.PickedStarter({ text }))
+												.children(text),
+										),
+									),
 							Composer(h, {
-								key: `new-chat:${bot.id}`,
+								// a starter chosen draws the box again, beginning from its words
+								key:
+									model.starter === null
+										? `new-chat:${bot.id}`
+										: `new-chat:${bot.id}:${model.starter}`,
 								props: {
+									...(model.starter === null ? {} : { initialDraft: model.starter }),
 									label: `Message ${bot.name}`,
 									agentId: `bot-new-chat:${bot.id}`,
 									...keptAs(h.queries.me, `new-chat:${bot.id}`),
