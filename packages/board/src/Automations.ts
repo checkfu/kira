@@ -1159,7 +1159,12 @@ export const StartedWith = Schema.Union([
 export type StartedWith = typeof StartedWith.Type
 
 /** One run with what it started with. */
-export const RunRead = Schema.Struct({ run: AutomationRun, started: StartedWith })
+export const RunRead = Schema.Struct({
+	run: AutomationRun,
+	started: StartedWith,
+	/** It was stopped here, and the agent service has not stopped it yet: it may still be spending. */
+	stillOnHost: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+})
 export type RunRead = typeof RunRead.Type
 
 /** A run as the workspace's runs list it: with its automation's title, and what it waits on. */
@@ -1382,6 +1387,8 @@ export interface Work {
 		/** a person asked it to stop: it is cancelled, and ends stopped for them */
 		readonly stopBy: string | null
 	}>
+	/** Runs that are over here and still going on the host, which failed to stop them: asked again. */
+	readonly unstopped: ReadonlyArray<{ readonly run: string; readonly checkfuRun: string }>
 }
 
 /**
@@ -4215,13 +4222,15 @@ export const makeAutomations = (
 			if (found === undefined) {
 				throw refusal("NotFound")
 			}
+			const stillOnHost = any(sql, "SELECT 1 FROM host_runs_to_stop WHERE run = ?", run)
 			const person = runsAsPerson(existing(found.automation))
 			if (emailOf(actor.for ?? actor.by) !== person) {
-				return { run: found, started: { kind: "theirs" } }
+				return { run: found, stillOnHost, started: { kind: "theirs" } }
 			}
 			const words = inputWords(deliveredTo(run).input)
 			return {
 				run: found,
+				stillOnHost,
 				started: words === null ? { kind: "nothing" } : { kind: "input", words },
 			}
 		},
@@ -4605,6 +4614,11 @@ export const makeAutomations = (
 					retrying,
 				})),
 				follow: follow.map((each) => ({ ...each, on: each.on === 1 })),
+				unstopped: rows(
+					sql,
+					Schema.Struct({ run: Schema.String, checkfuRun: Schema.String }),
+					"SELECT run, checkfu_run AS checkfuRun FROM host_runs_to_stop ORDER BY since, checkfu_run",
+				),
 			}
 		},
 
@@ -5036,10 +5050,27 @@ export const makeAutomations = (
 			}),
 
 		/**
-		 * Checkfu took the run: it is going now. False when the run is no longer
-		 * waiting to start (a person stopped it while it was being started): the host's run is
-		 * then the caller's to stop.
+		 * The host would not stop a run that is over here. It is kept, and each pass asks again
+		 * (`work().unstopped`) until `stoppedOnHost`. The pulse moves, so its page says so.
 		 */
+		leftOnHost: (run: string, checkfuRun: string, at: number): void =>
+			sql.atomically(() => {
+				sql.run(
+					"INSERT OR IGNORE INTO host_runs_to_stop (checkfu_run, run, since) VALUES (?, ?, ?)",
+					checkfuRun,
+					run,
+					at,
+				)
+				records.beat()
+			}),
+
+		/** The host stopped a run it was asked again to stop, or no longer has it: nothing is left to ask. */
+		stoppedOnHost: (checkfuRun: string): void =>
+			sql.atomically(() => {
+				sql.run("DELETE FROM host_runs_to_stop WHERE checkfu_run = ?", checkfuRun)
+				records.beat()
+			}),
+
 		/**
 		 * A run Kira runs itself begins: it is going, as one on the host is, with no run of the
 		 * host's to name. False when it is no longer waiting to start.
@@ -5059,6 +5090,11 @@ export const makeAutomations = (
 				return true
 			}),
 
+		/**
+		 * Checkfu took the run: it is going now. False when the run is no longer
+		 * waiting to start (a person stopped it while it was being started): the host's run is
+		 * then the caller's to stop.
+		 */
 		started: (run: string, checkfuRun: string, at: number): boolean =>
 			sql.atomically(() => {
 				const known = runOf(run)

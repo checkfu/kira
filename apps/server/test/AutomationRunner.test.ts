@@ -791,6 +791,60 @@ describe("running automations on Checkfu", () => {
 		}),
 	)
 
+	/** A run stopped while it was being started, whose stop the host failed at every ask. */
+	const leftGoing = () =>
+		Effect.gen(function* () {
+			const made = setUp()
+			const { board, runner, whileStarting, failsCancels } = made
+			whileStarting((run) => void board.automations.stop(run, person(ADA, 11), "s1"))
+			// the ask and each of its three tries again
+			failsCancels(4)
+			board.automations.runNow("a1", person(ADA, 10), "k1")
+			const passing = yield* Effect.forkChild(runner.pass)
+			yield* TestClock.adjust("10 seconds")
+			yield* Fiber.join(passing)
+			return made
+		})
+
+	it.effect("keeps a run the host would not stop, says so, and wakes to ask again", () =>
+		Effect.gen(function* () {
+			const { board, runner, asked } = yield* leftGoing()
+			assert.strictEqual(asked.filter((line) => line === "cancel cr_a1.1 failed").length, 4)
+			const read = board.automations.runRead("a1.1", person(ADA, 12))
+			assert.deepStrictEqual(
+				[read.run.state, read.run.endedHow, read.stillOnHost],
+				["ended", "stopped", true],
+			)
+			// nothing else is going: the clock still has a next time
+			assert.isNotNull(runner.nextDue(100))
+		}),
+	)
+
+	it.effect("asks again on the next pass, and once it is stopped has nothing left to ask", () =>
+		Effect.gen(function* () {
+			const { board, runner, asked } = yield* leftGoing()
+			const before = board.pulse()
+			yield* runner.pass
+			assert.strictEqual(asked.at(-1), "cancel cr_a1.1")
+			assert.isFalse(board.automations.runRead("a1.1", person(ADA, 12)).stillOnHost)
+			// a page that shows it reads again
+			assert.isAbove(board.pulse(), before)
+			assert.isNull(runner.nextDue(100))
+			yield* runner.pass
+			assert.strictEqual(asked.filter((line) => line === "cancel cr_a1.1").length, 1)
+		}),
+	)
+
+	it.effect("asks no more about one the host no longer has", () =>
+		Effect.gen(function* () {
+			const { board, runner, forgets } = yield* leftGoing()
+			forgets("cr_a1.1")
+			yield* runner.pass
+			assert.isFalse(board.automations.runRead("a1.1", person(ADA, 12)).stillOnHost)
+			assert.isNull(runner.nextDue(100))
+		}),
+	)
+
 	it.effect("ends a run the host no longer has, so its automation runs again", () =>
 		Effect.gen(function* () {
 			const { board, runner, forgets, asked } = setUp()
