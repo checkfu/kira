@@ -96,9 +96,7 @@ export const skillIdsOf = (text: string): SkillIds => {
 }
 /** The field of a bot's record that holds them. */
 export const SkillIdsText = Schema.String.check(
-	Schema.makeFilter(
-		(text: string) => Schema.decodeOption(SkillIdsJson)(text)._tag === "Some",
-	),
+	Schema.makeFilter((text: string) => Schema.decodeOption(SkillIdsJson)(text)._tag === "Some"),
 )
 
 /** A skill as the server gives it to the agent service, and what that holds of it already. */
@@ -150,6 +148,15 @@ export const skillType = (sql: Sql): RecordType => ({
 	},
 })
 
+/**
+ * Whom a draft is for: the person its bot wrote it for, whose private notes and conversations it may have come
+ * from. Until that person saves it, nobody else reads it: not in a list, not by its id, not in a backup.
+ */
+const DRAFT_FOR = `(SELECT on_behalf FROM changes WHERE type = 'skill' AND record = skills.id AND field = 'created')`
+/** The rule, for SQL over `skills`: a saved skill is the workspace's, a draft its person's alone. */
+export const SKILL_SEEN_BY = (reader: string): string =>
+	`(skills.saved IS NOT NULL OR lower(COALESCE(${DRAFT_FOR}, '')) = lower(${reader}))`
+
 const LineRow = Schema.Struct({ ...SkillLine.fields, archived: Flag })
 const Row = Schema.Struct({ ...LineRow.fields, text: Schema.String })
 const LINE = `id, name, use_when AS "when", saved, source, archived, updated_at AS updatedAt,
@@ -179,6 +186,15 @@ export const makeSkills = (sql: Sql, records: Records) => {
 		}
 		return found
 	}
+	/** One skill, as its reader may see it: a draft of someone else's is none. */
+	const seen = (id: string, reader: string): Skill | undefined =>
+		rows(
+			sql,
+			Row,
+			`SELECT ${LINE}, text FROM skills WHERE id = ?1 AND ${SKILL_SEEN_BY("?2")}`,
+			id,
+			reader,
+		).map(shown)[0]
 	const add = (
 		given: NewSkill,
 		standing: { readonly saved: string | null; readonly source: string | null },
@@ -223,7 +239,10 @@ export const makeSkills = (sql: Sql, records: Records) => {
 				records.created(
 					"skill",
 					given.id,
-					{ title: given.name, when: given.when, text: given.text, source: standing.source },
+					// a draft's words are its person's alone: its first line says no more than what it is for
+					standing.saved === null
+						? { title: given.name, when: given.when, source: standing.source }
+						: { title: given.name, when: given.when, text: given.text, source: standing.source },
 					actor,
 					key,
 				)
@@ -234,14 +253,21 @@ export const makeSkills = (sql: Sql, records: Records) => {
 	return {
 		get,
 
-		/** The skills by name, drafts first; those put away only when asked for. */
-		list: (archived = false): ReadonlyArray<SkillLine> =>
+		/**
+		 * The skills by name, drafts first; those put away only when asked for. A draft is listed to the
+		 * person it was written for alone.
+		 */
+		list: (archived: boolean, reader: string): ReadonlyArray<SkillLine> =>
 			rows(
 				sql,
 				LineRow,
-				`SELECT ${LINE} FROM skills WHERE archived = ? ORDER BY saved IS NOT NULL, name LIMIT ${SKILLS_MOST}`,
+				`SELECT ${LINE} FROM skills WHERE archived = ?1 AND ${SKILL_SEEN_BY("?2")} ORDER BY saved IS NOT NULL, name LIMIT ${SKILLS_MOST}`,
 				archived ? 1 : 0,
+				reader,
 			).map(shown),
+
+		/** One skill, as its reader may see it: a draft of someone else's is none. */
+		seenBy: seen,
 
 		/** A person writes a skill: saved as it is made. */
 		make: (given: NewSkill, actor: Actor, key: string): Skill => {
@@ -264,6 +290,10 @@ export const makeSkills = (sql: Sql, records: Records) => {
 				records.once(key, () => {
 					personOnly("Skill", actor)
 					const before = existing(id)
+					// a draft is its person's: another member has none to save
+					if (before.saved === null && seen(id, actor.for ?? actor.by) === undefined) {
+						throw refusal("NotFound")
+					}
 					const changes: ReadonlyArray<readonly [string, Value, Value]> = [
 						["name", was.name, to.name],
 						["use_when", was.when, to.when],

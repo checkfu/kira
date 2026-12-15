@@ -337,6 +337,9 @@ export class BotCheckIn extends Rpc.make("BotCheckIn", {
 /** Makes a bot the caller's one main bot, or stops it checking in. */
 export class BotCheckInSet extends Rpc.make("BotCheckInSet", {
 	payload: { bot: BotId, on: Schema.Boolean, timezone: Schema.String },
+	error: Refused,
+}) {}
+
 /** The workspace's skills: how a job is done, for any bot. Drafts first, then by name. */
 export class SkillList extends Rpc.make("SkillList", {
 	payload: { archived: Schema.Boolean },

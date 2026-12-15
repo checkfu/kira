@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema"
 import { memory } from "../../../packages/board/test/sqlite.ts"
 import { makeBotTending, NO_SKILLS } from "../src/BotTending.ts"
 import { makeCheckfu } from "../src/Checkfu.ts"
+import { Board as BoardService, Pulse } from "../src/Services.ts"
 
 // A bot's skills reach the agent service: each kept there as an artifact with a SKILL.md, a new
 // version when its words change, and the bot's agent told which it has, at which version.
@@ -138,7 +139,12 @@ const setUp = (options?: { readonly skills: boolean }) =>
 		)
 		board.skills.make({ id: "s1", ...REPORT }, person(ADA, 3), "k1")
 		board.skills.give(MAX, [], ["s1"], person(ADA, 4), "g1")
-		const tend = makeBotTending(board, checkfu, (work) => work)
+		const tend = yield* makeBotTending(checkfu, (work) => work).pipe(
+			Effect.provide([
+				Layer.succeed(BoardService, board),
+				Layer.succeed(Pulse, { tell: Effect.void }),
+			]),
+		)
 		return { ...service, board, tend }
 	})
 

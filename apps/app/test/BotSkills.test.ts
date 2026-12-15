@@ -70,7 +70,7 @@ describe("the Skills page", () => {
 			yield* TestHost.settle
 			yield* page.expect(button("weekly-report")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		const [made] = board.skills.list()
+		const [made] = board.skills.list(false, BEA)
 		assert.deepStrictEqual([made?.name, made?.when, made?.saved], [REPORT.name, REPORT.when, BEA])
 	})
 

@@ -585,8 +585,8 @@ export const hostedBotType = (
 			}
 			return
 		}
-		// the agent itself is told its instructions; its limit is its budget's to hold (BotBudgets.ts)
-		if (field === "instructions") {
+		// the agent itself is told its instructions and its skills; its limit is its budget's to hold (BotBudgets.ts)
+		if (field === "instructions" || field === "skills") {
 			sql.run("UPDATE hosted_bots SET behind = 1 WHERE bot = ?", bot)
 		}
 	},

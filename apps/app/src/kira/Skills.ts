@@ -3,7 +3,8 @@ import { Skill, SkillChange, SkillWords } from "@kira/board/Skills"
 import { Id } from "@kira/board/Values"
 import { HostedBot } from "@kira/board/HostedBots"
 import { Effect, Schema } from "effect"
-import { Command, UiRpc } from "effect/ui"
+import { UiRpc } from "effect/ui"
+import { AppCommand } from "../AppCommand.ts"
 import { Failure, held, KiraClient, refreshed, together, withClient } from "./Client.ts"
 import { HostedBots } from "./HostedBots.ts"
 
@@ -26,7 +27,7 @@ export class SkillOf extends UiRpc.QueryService<SkillOf>()("kira/Skill", {
 }) {}
 
 /** Writes a skill, saved as it is made. */
-export class MakeSkill extends Command.Service<MakeSkill>()("kira/MakeSkill", {
+export class MakeSkill extends AppCommand.Service<MakeSkill>()("kira/MakeSkill", {
 	args: { words: SkillWords },
 	success: Skill,
 	error: Failure,
@@ -44,7 +45,7 @@ export class MakeSkill extends Command.Service<MakeSkill>()("kira/MakeSkill", {
 }
 
 /** Saves what a person made of a skill: a draft becomes one bots can be given. */
-export class SaveSkill extends Command.Service<SaveSkill>()("kira/SaveSkill", {
+export class SaveSkill extends AppCommand.Service<SaveSkill>()("kira/SaveSkill", {
 	args: { change: SkillChange },
 	success: Skill,
 	error: Failure,
@@ -60,7 +61,7 @@ export class SaveSkill extends Command.Service<SaveSkill>()("kira/SaveSkill", {
 }
 
 /** Puts a skill away, or back. */
-export class ArchiveSkill extends Command.Service<ArchiveSkill>()("kira/ArchiveSkill", {
+export class ArchiveSkill extends AppCommand.Service<ArchiveSkill>()("kira/ArchiveSkill", {
 	args: { id: Id, archived: Schema.Boolean },
 	success: Skill,
 	error: Failure,
@@ -76,7 +77,7 @@ export class ArchiveSkill extends Command.Service<ArchiveSkill>()("kira/ArchiveS
 }
 
 /** Sets which skills a bot has: told to it before its next chat. */
-export class GiveSkills extends Command.Service<GiveSkills>()("kira/GiveSkills", {
+export class GiveSkills extends AppCommand.Service<GiveSkills>()("kira/GiveSkills", {
 	args: { id: Schema.String, was: Schema.Array(Id), to: Schema.Array(Id) },
 	success: HostedBot,
 	error: Failure,
