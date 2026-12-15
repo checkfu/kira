@@ -225,6 +225,59 @@ describe("a message's actions", () => {
 	})
 })
 
+describe("pinning a message", () => {
+	it("is in a channel message's More, and not in a comment's, and pins it to the channel", async () => {
+		const { board, layer } = world((made) => {
+			const bea = person(BEA, 2)
+			made.channels.create({ id: "c1", title: "general" }, bea, "c1")
+			made.messages.post({ id: "m1", homeType: "channel", home: "c1", body: "Lunch?" }, bea, "m1")
+			made.docs.create({ id: "doc_a", title: "Plan", text: "First words.\n" }, bea, "k1")
+			made.messages.post(
+				{ id: "m2", homeType: "doc", home: "doc_a", body: "Looks right" },
+				bea,
+				"m2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(General, {})
+			yield* page.expect(Locator.text("Lunch?")).toExist()
+			yield* page.click(more("Bea"))
+			yield* page.click(
+				Locator.inside(toolbar("Bea"), HtmlLocator.role("menuitem", { name: /Pin to channel/u })),
+			)
+			yield* TestHost.settle
+			assert.deepStrictEqual(
+				board.pins.list("c1", BEA).map((pin) => pin.message),
+				["m1"],
+			)
+			// pinned, its menu offers to take it off
+			yield* page.click(more("Bea"))
+			yield* page
+				.expect(Locator.inside(toolbar("Bea"), HtmlLocator.role("menuitem", { name: /Unpin/u })))
+				.toExist()
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
+		const comments = world((made) => {
+			const bea = person(BEA, 2)
+			made.docs.create({ id: "doc_a", title: "Plan", text: "First words.\n" }, bea, "k1")
+			made.messages.post(
+				{ id: "m2", homeType: "doc", home: "doc_a", body: "Looks right" },
+				bea,
+				"m2",
+			)
+		})
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Comments, {})
+			yield* page.expect(Locator.text("Looks right")).toExist()
+			yield* page.click(more("Bea"))
+			yield* page
+				.expect(
+					Locator.inside(toolbar("Bea"), HtmlLocator.role("menuitem", { name: /Pin to channel/u })),
+				)
+				.toBeAbsent()
+		}).pipe(Effect.scoped, Effect.provide(comments.layer), Effect.runPromise)
+	})
+})
+
 describe("the link to a message", () => {
 	it("lands on it in its channel, beside the thread it is in, and on another page where it is read", () => {
 		assert.strictEqual(

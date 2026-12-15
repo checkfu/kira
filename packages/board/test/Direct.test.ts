@@ -81,6 +81,7 @@ const world = (kind: Kind = "direct") => {
 		person(ADA, 8),
 	)
 	board.files.attach("file1", "message", "said1", person(ADA, 8), "f1")
+	board.pins.set("said1", true, person(ADA, 8), "pin0")
 	board.emoji.set("said1", "👍", true, person(BOB, 9))
 	// bob has read the thread under said1: a mark of his, on a message of a conversation cy is not in
 	board.channels.threadSeen("said1", person(BOB, 10))
@@ -156,6 +157,8 @@ const ROWS = {
 	Contacts: { none: "contacts" },
 	Files: { ask: (api, as) => api.Files({ homeType: "message", home: "said1" }, as), bobSees: true },
 	ChannelFiles: { ask: (api, as) => api.ChannelFiles({ id: "dm1" }, as), bobSees: true },
+	ChannelPins: { ask: (api, as) => api.ChannelPins({ id: "dm1" }, as), bobSees: true },
+	PinSet: { ask: (api, as) => api.PinSet({ message: "said1", on: true, key: "pin1" }, as) },
 	Updates: { none: "project updates" },
 	IssueFile: { none: "files an issue" },
 	IssueEdit: { none: "edits an issue" },

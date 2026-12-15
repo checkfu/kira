@@ -153,9 +153,15 @@ export const HISTORY_IN_A_DIRECT = {
 	automation_run: "never",
 	// the workspace's labels: issues carry them, never a conversation
 	label: "never",
+	// a pin is a message's, in a channel or a direct conversation: held back by its channel
+	pin: "held back by its pin",
 } as const satisfies Record<
 	string,
-	"never" | "held back by itself" | "held back by its channel" | "held back by its message"
+	| "never"
+	| "held back by itself"
+	| "held back by its channel"
+	| "held back by its message"
+	| "held back by its pin"
 >
 export type RecordTypeName = keyof typeof HISTORY_IN_A_DIRECT
 type Holding = Exclude<(typeof HISTORY_IN_A_DIRECT)[RecordTypeName], "never">
@@ -168,6 +174,8 @@ const HOME_OF = {
 	"held back by itself": (alias: string) => `${alias}.record`,
 	"held back by its channel": (alias: string) =>
 		`(SELECT home FROM messages WHERE id = ${alias}.record AND home_type = 'channel')`,
+	"held back by its pin": (alias: string) =>
+		`(SELECT channel FROM channel_pins WHERE id = ${alias}.record)`,
 	"held back by its message": (alias: string) =>
 		`(SELECT said.home FROM files JOIN messages AS said ON said.id = files.home WHERE files.id = ${alias}.record AND files.home_type = 'message' AND said.home_type = 'channel')`,
 } satisfies { readonly [Way in Holding]: (alias: string) => string }

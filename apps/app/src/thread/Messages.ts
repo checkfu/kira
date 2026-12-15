@@ -56,6 +56,8 @@ export const ThreadMessage = UiSchema.TaggedEnum({
 	ClickedRetract: { id: Schema.String, archived: Schema.Boolean },
 	/** Start a session, from a message's More: Code's start with its words */
 	PickedStartSession: { id: Schema.String },
+	/** Pin to channel, or Unpin, from a message's More */
+	PickedPin: { id: Schema.String, on: Schema.Boolean },
 	/** Copy link, from a message's More: an address that lands on it */
 	PickedCopyLink: { id: Schema.String },
 	/** the link was copied, or the clipboard refused */

@@ -36,6 +36,7 @@ import { Attachment, AttachmentHome, NewAttachment } from "./Attachments.ts"
 import { Contact, SeenContact } from "./Contacts.ts"
 import { EmojiMark } from "./Emoji.ts"
 import { File, FileHome } from "./Files.ts"
+import { PinnedMessage } from "./Pins.ts"
 import { GoBackLine } from "./GoBack.ts"
 import { Machine, MachineId, MachineListed, MachineName } from "./Machines.ts"
 import { StarredList, StarType } from "./Stars.ts"
@@ -993,6 +994,21 @@ export class Search extends Rpc.make("Search", {
 export class ChannelFiles extends Rpc.make("ChannelFiles", {
 	payload: { id: Id },
 	success: Schema.Array(File),
+	error: Refused,
+}) {}
+
+/** The messages pinned in a channel or direct conversation, the newest pin first. Whoever may read it. */
+export class ChannelPins extends Rpc.make("ChannelPins", {
+	payload: { id: Id },
+	success: Schema.Array(PinnedMessage),
+	error: Refused,
+}) {}
+
+/** Pins a message to its channel, or takes its pin off. Anyone in the channel; it is undone like any change. */
+export class PinSet extends Rpc.make("PinSet", {
+	payload: { message: Id, on: Schema.Boolean, key: Key },
+	/** whether the message is pinned now */
+	success: Schema.Struct({ pinned: Schema.Boolean }),
 	error: Refused,
 }) {}
 
@@ -2050,6 +2066,8 @@ export class Thread extends Rpc.make("Thread", {
 			),
 			/** The Code sessions asked for in it, oldest first: what came of the asking. */
 			sessions: Schema.Array(Id),
+			/** It is pinned to its channel now. */
+			pinned: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		}),
 	),
 	error: Refused,
@@ -2309,6 +2327,8 @@ export const Api = RpcGroup.make(
 	CodeEdit,
 	Search,
 	ChannelFiles,
+	ChannelPins,
+	PinSet,
 	LinkSet,
 	Unlink,
 	PersonRename,
