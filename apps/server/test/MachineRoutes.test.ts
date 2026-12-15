@@ -23,6 +23,7 @@ import type { PatchAsked, SayAsked, StopAsked } from "../src/Machine.ts"
 import type { Arranging, LandAnswer } from "../src/Relay.ts"
 import { SourceError } from "../src/ImportJob.ts"
 import { makeMachineRoutes, PATCH_OFFLINE, PATCH_UNANSWERED } from "../src/MachineRoutes.ts"
+import type { MachineHand } from "../src/MachineRoutes.ts"
 
 /** What a page or a machine sends, as JSON. */
 type Said = Readonly<Record<string, Schema.Json>>
@@ -36,6 +37,23 @@ const ADA = "ada@example.com"
 const BEN = "ben@example.com"
 const MINI = `machine_${"a".repeat(32)}`
 const OTHER = `machine_${"b".repeat(32)}`
+
+/**
+ * A hand that reaches no machine, whole: every fake of one is made from it, so a call a hand
+ * has can never be left out of a fake and pass here, while the real one has none.
+ */
+const NOT_CONNECTED: MachineHand = {
+	stop: () => Effect.succeed({ _tag: "Offline" }),
+	say: () => Effect.succeed({ _tag: "Offline" }),
+	online: () => Effect.succeed(false),
+	outdated: () => Effect.succeed(false),
+	push: () => Effect.succeed({ _tag: "Offline" }),
+	pushTo: () => Effect.succeed({ _tag: "Offline" }),
+	merge: () => Effect.succeed({ _tag: "Offline" }),
+	arrange: () => Effect.succeed({ _tag: "Offline" }),
+	turns: () => Effect.succeed({ _tag: "Offline" }),
+	poke: () => Effect.void,
+}
 
 const memory = (): Sql => {
 	const database = new DatabaseSync(":memory:")
@@ -1047,6 +1065,7 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 			bucketOf().bucket,
 			undefined,
 			{
+				...NOT_CONNECTED,
 				stop: (machine, session) =>
 					Effect.sync(() => {
 						heard.push(`stop ${machine} ${session}`)
@@ -1065,11 +1084,6 @@ describe("a session on a machine, stopped and ended from Kira", () => {
 						)
 						return first.shift() ?? said
 					}),
-				push: () => Effect.succeed({ _tag: "Offline" }),
-				pushTo: () => Effect.succeed({ _tag: "Offline" }),
-				turns: () => Effect.succeed({ _tag: "Offline" }),
-				arrange: () => Effect.succeed({ _tag: "Offline" }),
-				merge: () => Effect.succeed({ _tag: "Offline" }),
 				online: () => Effect.sync(() => line.up),
 				outdated: () => Effect.sync(() => line.outdated),
 				poke: (machine) => Effect.sync(() => void heard.push(`poke ${machine}`)),
@@ -1754,13 +1768,8 @@ describe("landing a session's work from its machine", () => {
 			bucketOf().bucket,
 			undefined,
 			{
-				stop: () => Effect.succeed({ _tag: "Offline" }),
-				say: () => Effect.succeed({ _tag: "Offline" }),
+				...NOT_CONNECTED,
 				online: () => Effect.succeed(true),
-				outdated: () => Effect.succeed(false),
-				turns: () => Effect.succeed({ _tag: "Offline" }),
-				arrange: () => Effect.succeed({ _tag: "Offline" }),
-				poke: () => Effect.void,
 				push: (machine, session, fixes) =>
 					Effect.sync(() => {
 						asked.push(`push ${machine} ${session} ${fixes}`)
@@ -2042,20 +2051,13 @@ describe("setting a machine up", () => {
 		board.projects.create({ id: "p1", title: "Launch" }, person(ADA, 3), "p1")
 		const asked: Array<Arranging> = []
 		const gate = makeMachineRoutes<string, never, never>(board, bucketOf().bucket, undefined, {
-			stop: () => Effect.succeed({ _tag: "Offline" }),
-			say: () => Effect.succeed({ _tag: "Offline" }),
+			...NOT_CONNECTED,
 			online: () => Effect.succeed(true),
-			outdated: () => Effect.succeed(false),
-			push: () => Effect.succeed({ _tag: "Offline" }),
-			pushTo: () => Effect.succeed({ _tag: "Offline" }),
-			merge: () => Effect.succeed({ _tag: "Offline" }),
-			turns: () => Effect.succeed({ _tag: "Offline" }),
 			arrange: (_, asking) =>
 				Effect.sync(() => {
 					asked.push(asking)
 					return { _tag: "Answered", arranged: { _tag: "Refused", why: "missing" } } as const
 				}),
-			poke: () => Effect.void,
 		})
 		const ask = (as: string, change?: Said) => {
 			const path = `/api/code/machines/${MINI}/setup`
