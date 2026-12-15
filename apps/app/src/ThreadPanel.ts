@@ -1538,7 +1538,7 @@ const ThreadPanelShown = Html.component({
 												content: h.div.attrs(sx(styles.chatList)).children(
 													// a read that failed says so, in the messages' own place
 													failedRead(h, "the messages", h.queries.older, h.queries.newer),
-													leftToRead("older"),
+													read.settled && leftToRead("older"),
 													// a channel nobody has written in says so, not nothing
 													empty &&
 														(h.props.opening === undefined
@@ -1547,7 +1547,7 @@ const ThreadPanelShown = Html.component({
 																	.children("Nobody has written here yet.")
 															: opening(h, h.props.opening)),
 													...said,
-													leftToRead("newer"),
+													read.settled && leftToRead("newer"),
 												),
 											},
 											onEmit: ConversationViewportEvents.match({

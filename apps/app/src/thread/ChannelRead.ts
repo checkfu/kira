@@ -45,8 +45,8 @@ export const channelRead = (from: PageFrom, older: Pages, newer: Pages): Channel
 	return {
 		settled,
 		messages: settled ? [...before.items.toReversed(), ...(after?.items ?? [])] : [],
-		older: before?.more._tag ?? "End",
-		newer: after?.more._tag ?? "End",
+		older: before?.more._tag ?? "Loading",
+		newer: from._tag === "Newest" ? "End" : (after?.more._tag ?? "Loading"),
 	}
 }
 

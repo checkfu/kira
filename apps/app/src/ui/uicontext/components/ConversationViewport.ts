@@ -242,8 +242,13 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 	let following = !unfinished
 	let unreadAbove = false
 	let previousTop = viewport.scrollTop
-	// the row the reader is reading, and how far below the viewport's top it sits
-	let anchor: { readonly node: Element; readonly offset: number } | null = null
+	// the row the reader is reading, how far below the viewport's top it sits, and how far down the
+	// view was scrolled then
+	let anchor: {
+		readonly node: Element
+		readonly offset: number
+		readonly scrolled: number
+	} | null = null
 	let lastStartHeight = -1
 	let lastEndHeight = -1
 	let unread = options.unread
@@ -278,16 +283,38 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		options.report(Message.UnreadAboveChanged({ above }))
 	}
 
+	// The row to keep in place: the first in view, but not the list's first while another shows. That
+	// one stops being the first when older rows are read in, and what it carried as the first (its
+	// day, its writer's name) goes, so the rows under it would move.
 	const remember = () => {
-		const top = viewport.getBoundingClientRect().top
-		for (const node of viewport.querySelectorAll("[data-anchor]")) {
-			const rect = node.getBoundingClientRect()
-			if (rect.bottom > top) {
-				anchor = { node, offset: rect.top - top }
-				return
-			}
+		const { top, bottom } = viewport.getBoundingClientRect()
+		const rows = viewport.querySelectorAll("[data-anchor]")
+		const at = [...rows].findIndex((row) => row.getBoundingClientRect().bottom > top)
+		const next = at === 0 ? rows[1] : undefined
+		const node = next !== undefined && next.getBoundingClientRect().top < bottom ? next : rows[at]
+		anchor =
+			node === undefined
+				? null
+				: {
+						node,
+						offset: node.getBoundingClientRect().top - top,
+						scrolled: viewport.scrollTop,
+					}
+	}
+
+	// Content grew or shrank above the reader: the row they were reading goes back where it was. Rows
+	// may arrive between a scroll and its event, so the row is looked for where the scroll took it,
+	// before anything else is made of the new rows.
+	const keepPlace = () => {
+		if (following || anchor === null || !anchor.node.isConnected) {
+			return
 		}
-		anchor = null
+		const offset = anchor.node.getBoundingClientRect().top - viewport.getBoundingClientRect().top
+		const grown = offset - anchor.offset + (viewport.scrollTop - anchor.scrolled)
+		if (Math.abs(grown) > 0.5) {
+			viewport.scrollTop += grown
+			previousTop += grown
+		}
 	}
 
 	const sync = () => {
@@ -346,25 +373,16 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		}
 	}
 
-	const resized = () => {
-		// content grew or shrank above the reader: put the row they were reading back where it was
-		if (!following && anchor !== null && anchor.node.isConnected) {
-			const shift =
-				anchor.node.getBoundingClientRect().top -
-				viewport.getBoundingClientRect().top -
-				anchor.offset
-			if (Math.abs(shift) > 0.5) {
-				viewport.scrollTop += shift
-				previousTop = viewport.scrollTop
-			}
-		}
-		sync()
+	// the row to open at before the ends: at the top of a list about to be left, nothing is asked for
+	const moved = () => {
+		keepPlace()
 		openAtRow()
+		sync()
 	}
 
 	openAtRow()
 
-	const dispose = watchScrollport(viewport, resized, sync)
+	const dispose = watchScrollport(viewport, moved, moved)
 	sync()
 
 	return {
@@ -405,10 +423,11 @@ function observeViewport(viewport: HTMLElement, options: Options) {
 		},
 		setUnfinished: (next: boolean) => {
 			unfinished = next
-			if (next) {
-				follow(false)
-				sync()
+			// all of it is here and its reader has gone nowhere: it is followed, as one opened so is
+			if (next || opening) {
+				follow(!next)
 			}
+			moved()
 		},
 		dispose,
 	}
