@@ -384,6 +384,13 @@ export const SessionTerminal = Html.component({
 			)
 		}
 		return h.div.attrs(sx(styles.body)).children(
+			// its machine gone: said over the terminal, which stays, and takes the line again when it is back
+			!up &&
+				h.p
+					.attrs({ role: "status", ...sx(styles.note) })
+					.children(
+						`${machineName} is offline. This session goes on when it is back: run the Kira connector there.`,
+					),
 			where !== null && PlaceLine(h, where, true),
 			h.div.attrs(sx(styles.surface)).children(
 				TerminalView(h)
