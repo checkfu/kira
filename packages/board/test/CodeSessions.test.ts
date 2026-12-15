@@ -54,6 +54,66 @@ describe("code sessions", () => {
 		refused("BadInput", () => code.start({ ...NEW, id: "s2", title: " " }, ada(), "k4"))
 	})
 
+	it("keeps where it starts from, a branch or a pull request of its project, and starts from the base branch otherwise", () => {
+		const made = board()
+		const { code, projects, pullRequests } = made
+		projects.create({ id: "p", title: "Plan" }, ada(), "kp")
+		projects.edit("p", "repo", null, "https://github.com/acme/web", ada(), "kr")
+		pullRequests.seen(
+			{
+				repo: "acme/web",
+				number: 7,
+				title: "Make login work",
+				url: "https://github.com/acme/web/pull/7",
+				state: "open",
+				body: "",
+				branch: "fix/login",
+				fork: true,
+			},
+			5,
+		)
+		assert.isNull(code.start(NEW, ada(), "k1").base)
+		assert.deepStrictEqual(
+			code.start(
+				{ ...NEW, id: "s2", project: "p", base: { kind: "branch", name: "release/2" } },
+				ada(),
+				"k2",
+			).base,
+			{ kind: "branch", name: "release/2" },
+		)
+		const hosted = {
+			id: "h2",
+			title: "Review",
+			prompt: "Look at it",
+			model: "sonnet",
+			project: "p",
+		} as const
+		assert.deepStrictEqual(
+			code.host({ ...hosted, base: { kind: "pull", number: 7 } }, ada(), "k3").base,
+			{ kind: "pull", number: 7, branch: "fix/login", fork: true },
+		)
+		// kept, listed and read back
+		assert.deepStrictEqual(code.get("h2")?.base, {
+			kind: "pull",
+			number: 7,
+			branch: "fix/login",
+			fork: true,
+		})
+		assert.deepStrictEqual(
+			code.list(ADA, {}, { take: 10 }).entries.find((each) => each.id === "s2")?.base,
+			{ kind: "branch", name: "release/2" },
+		)
+		// a name git must not be given, and a pull request that is not there, start nothing
+		refused("BadInput", () =>
+			code.start({ ...NEW, id: "s3", base: { kind: "branch", name: "--evil" } }, ada(), "k4"),
+		)
+		refused("NotFound", () =>
+			code.host({ ...hosted, id: "h3", base: { kind: "pull", number: 99 } }, ada(), "k5"),
+		)
+		assert.isUndefined(code.get("s3"))
+		assert.isUndefined(code.get("h3"))
+	})
+
 	it("only its owner renames, moves, archives or undoes it", () => {
 		const { code, projects, undo, history } = board()
 		code.start(NEW, ada(), "k1")
@@ -171,6 +231,7 @@ describe("code sessions", () => {
 					thread: null,
 					reviewed: 0,
 					pinned: 0,
+					base: null,
 					named_at: null,
 					place: null,
 					work: null,

@@ -6,6 +6,7 @@ import { NewMachine } from "@kira/board/Machines"
 import { holdsSecret, SECRET_HIDDEN } from "@kira/board/MachineWords"
 import type { FilePatch } from "@kira/board/MachineWords"
 import { isRefused, refusal } from "@kira/board/Refused"
+import type { SessionBase } from "@kira/board/SessionBase"
 import { SetupAnswer } from "@kira/board/SetupWords"
 import { person } from "@kira/board/Values"
 import { MACHINE_HEADER, MACHINE_NAME_HEADER, SAID_MOST } from "@kira/wire/Machine"
@@ -387,6 +388,17 @@ export const makeMachineRoutes = <E, R, BodyE>(
 		const project = id === null ? undefined : board.projects.get(id)
 		return project === undefined ? null : { id: project.id, title: project.title }
 	}
+	/** Where a session about to start begins: its pick and its project's base branch; nothing to say of the default. */
+	const startOf = (session: {
+		readonly base: SessionBase | null
+		readonly project: string | null
+	}) => {
+		const baseBranch =
+			session.project === null ? null : (board.projects.get(session.project)?.base_branch ?? null)
+		return session.base === null && baseBranch === null
+			? {}
+			: { start: { base: session.base, baseBranch } }
+	}
 	/** Its own machine's word only: a session on another machine is not this one's to speak of. */
 	const own = (session: string, machine: string) => {
 		if (board.code.get(session)?.machine !== machine) {
@@ -419,6 +431,7 @@ export const makeMachineRoutes = <E, R, BodyE>(
 										...(terminalIn(session.life) === null
 											? { setup: board.codeSetup.wanted(session.id) }
 											: {}),
+										...(terminalIn(session.life) === null ? startOf(session) : {}),
 									},
 								],
 					),

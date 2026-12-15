@@ -18,6 +18,8 @@ import type { HomeType } from "./Messages.ts"
 import { personOnly } from "./People.ts"
 import type { RecordType, Records } from "./Records.ts"
 import { refusal } from "./Refused.ts"
+import { SessionBase } from "./SessionBase.ts"
+import { startFrom, StartFrom } from "./StartFrom.ts"
 import { any, Flag, rows } from "./Sql.ts"
 import type { Bind, Sql, Value } from "./Sql.ts"
 import { Email, Id } from "./Values.ts"
@@ -506,6 +508,8 @@ export const CodeSession = Schema.Struct({
 	issue: Schema.NullOr(Id),
 	/** Whether its person has looked over what it did, once it ended (ReviewedOnlyOnceEnded). */
 	reviewed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+	/** Where it starts from when not its project's base branch: a branch, or a pull request's own branch. */
+	base: Schema.NullOr(SessionBase).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 	/** Whether its person keeps it at the top of their list. */
 	pinned: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 	/** Why it ended, once it has; null before, and for one that ended before Kira kept why. */
@@ -561,6 +565,8 @@ export const NewCodeSession = Schema.Struct({
 	prompt: Schema.optional(CodePrompt),
 	/** The issue it works on: the board checks it, tells the session of it and moves it on (Board.ts). */
 	issue: Schema.optional(Schema.NullOr(Id)),
+	/** Where it starts from; left out, its project's base branch. */
+	base: Schema.optional(StartFrom),
 })
 export type NewCodeSession = typeof NewCodeSession.Type
 
@@ -576,6 +582,8 @@ export const NewHostedSession = Schema.Struct({
 	issue: Schema.optional(Schema.NullOr(Id)),
 	/** What it stops to ask its person before. Left out, nothing, as before it could ask. */
 	asks: Schema.optional(CodeAsks),
+	/** Where it starts from; left out, its project's base branch. */
+	base: Schema.optional(StartFrom),
 })
 export type NewHostedSession = typeof NewHostedSession.Type
 
@@ -621,6 +629,8 @@ const stored = ({ life: _, ...fields }: typeof CodeSession.fields) => ({
 	archived: Flag,
 	reviewed: Flag,
 	pinned: Flag,
+	/** as JSON */
+	base: Schema.NullOr(Schema.String),
 	/** as JSON, both */
 	doing: Schema.NullOr(Schema.String),
 	place: Schema.NullOr(Schema.String),
@@ -629,7 +639,7 @@ const Row = Schema.Struct(stored(CodeSession.fields))
 const ListedRow = Schema.Struct((({ prompt: _, ...fields }) => fields)(stored(CodeSession.fields)))
 
 const COLUMNS =
-	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt"
+	"id, owner, title, project, harness, machine, model, checkfu, failure, terminal, state, start_failed AS startFailed, asked_in AS askedIn, issue, ended_why AS endedWhy, end_asked_at AS endAskedAt, plan_done AS planDone, plan_all AS planAll, standing_detail AS doing, reviewed, pinned, base, place, asks, archived, created_at AS createdAt, updated_at AS updatedAt"
 
 /** Something said to a hosted session that waits for the host. */
 const Unsaid = Schema.Struct({
@@ -813,6 +823,12 @@ const writeDetail = Schema.encodeSync(Schema.fromJsonString(StandingDetail))
 const detailIn = (kept: string | null): StandingDetail | null =>
 	kept === null ? null : Option.getOrNull(readDetail(kept))
 
+const readBase = Schema.decodeUnknownOption(Schema.fromJsonString(SessionBase))
+const writeBase = Schema.encodeSync(Schema.fromJsonString(SessionBase))
+/** Where a row says it starts from; one that cannot be read is none: the project's base branch. */
+const baseIn = (kept: string | null): SessionBase | null =>
+	kept === null ? null : Option.getOrNull(readBase(kept))
+
 const readWork = Schema.decodeUnknownOption(Schema.fromJsonString(SessionWork))
 const writeWork = Schema.encodeSync(Schema.fromJsonString(SessionWork))
 const readShown = Schema.decodeUnknownOption(Schema.fromJsonString(SessionShown))
@@ -843,6 +859,7 @@ const sessionOf = <R extends typeof ListedRow.Type>({
 			archived: row.archived === 1,
 			reviewed: row.reviewed === 1,
 			pinned: row.pinned === 1,
+			base: baseIn(row.base),
 			place: placeIn(row.place),
 			// what it asks is never in a session as it is read: only `asksTo` puts it there
 			doing: doing === null ? null : { ...doing, message: null },
@@ -1048,9 +1065,10 @@ export const makeCodeSessions = (
 					const project = session.project ?? null
 					const prompt = session.prompt ?? null
 					type.check?.("project", project)
+					const base = startFrom(sql, project, session.base)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, machine, asked_in, asked_by, thread, issue, base, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						// an agent's session is its person's: it runs on their machine, with their tools
 						personOf(actor),
@@ -1063,6 +1081,7 @@ export const makeCodeSessions = (
 						seat?.askedBy ?? null,
 						seat?.thread ?? null,
 						session.issue ?? null,
+						base === undefined ? null : writeBase(base),
 						actor.at,
 						actor.at,
 					)
@@ -1074,6 +1093,7 @@ export const makeCodeSessions = (
 							project,
 							harness: session.harness,
 							machine: session.machine,
+							...(base === undefined ? {} : { base: writeBase(base) }),
 							...(session.issue === undefined || session.issue === null
 								? {}
 								: { issue: session.issue }),
@@ -1117,9 +1137,10 @@ export const makeCodeSessions = (
 					const project = session.project ?? null
 					type.check?.("project", project)
 					const asks = session.asks ?? "never"
+					const base = startFrom(sql, project, session.base)
 					sql.run(
-						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, created_at, updated_at)
-						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+						`INSERT INTO code_sessions (id, owner, title, prompt, project, harness, model, asked_in, asked_by, thread, issue, asks, base, created_at, updated_at)
+						VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 						session.id,
 						personOf(actor),
 						session.title,
@@ -1132,6 +1153,7 @@ export const makeCodeSessions = (
 						seat?.thread ?? null,
 						session.issue ?? null,
 						asks,
+						base === undefined ? null : writeBase(base),
 						actor.at,
 						actor.at,
 					)
@@ -1147,6 +1169,7 @@ export const makeCodeSessions = (
 								? {}
 								: { issue: session.issue }),
 							...(asks === "never" ? {} : { asks }),
+							...(base === undefined ? {} : { base: writeBase(base) }),
 						},
 						actor,
 						key,

@@ -4,6 +4,7 @@ import type { BuiltInRule, RuleDoes } from "./BuiltInRules.ts"
 import type { Happening } from "./AutomationEvents.ts"
 import type { EventRow, Happened } from "./Automations.ts"
 import { branchOf } from "./CodeSessions.ts"
+import { isRefName } from "./SessionBase.ts"
 import { IssueRef } from "./Issues.ts"
 import type { Issue, Status } from "./Issues.ts"
 import { isRefused } from "./Refused.ts"
@@ -120,6 +121,8 @@ export interface PullRequestSeen {
 	readonly branch: string
 	/** the commit at its head, when the host said */
 	readonly head?: string
+	/** whether its head is in another repository, when the host said: left out, it is not known */
+	readonly fork?: boolean
 	/** the host is telling that it was a draft and now asks for a review */
 	readonly ready?: boolean
 }
@@ -288,11 +291,12 @@ export const makePullRequests = (
 				const head =
 					given.head !== undefined && /^[0-9a-f]{40}$/u.test(given.head) ? given.head : null
 				sql.run(
-					`INSERT INTO code_changes (id, repo, number, title, url, state, session, opened_at, at, head, merged_at)
-					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'merged' THEN ? END)
+					`INSERT INTO code_changes (id, repo, number, title, url, state, session, opened_at, at, head, merged_at, head_branch, fork)
+					VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 'merged' THEN ? END, ?, ?)
 					ON CONFLICT (id) DO UPDATE SET title = excluded.title, url = excluded.url,
 						state = excluded.state, session = excluded.session, at = excluded.at,
-						head = coalesce(excluded.head, head), merged_at = coalesce(merged_at, excluded.merged_at)`,
+						head = coalesce(excluded.head, head), merged_at = coalesce(merged_at, excluded.merged_at),
+						head_branch = coalesce(excluded.head_branch, head_branch), fork = coalesce(excluded.fork, fork)`,
 					id,
 					repo,
 					given.number,
@@ -305,6 +309,9 @@ export const makePullRequests = (
 					head,
 					given.state,
 					at,
+					// outside text: kept only as a name git can be given
+					isRefName(given.branch) ? given.branch : null,
+					given.fork === undefined ? null : given.fork ? 1 : 0,
 				)
 				// a new head: checks on the old one are not its checks
 				if (head !== null) {
