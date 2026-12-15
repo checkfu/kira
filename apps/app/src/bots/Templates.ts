@@ -1,5 +1,4 @@
-import type { BotTemplateWhole } from "@kira/board/Api"
-import type { HostedBotCopied } from "@kira/board/Api"
+import type { BotTemplateWhole, HostedBotCopied } from "@kira/board/Api"
 import { Command, Router, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import * as stylex from "@stylexjs/stylex"
