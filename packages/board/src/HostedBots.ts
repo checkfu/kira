@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect"
 import { BotId, cannotRun, ClientName, MAY_ACT_NOW } from "./Bots.ts"
 import { isZone } from "./Cron.ts"
+import type { TaskHappened } from "./BotTasks.ts"
 import type { Bot } from "./Bots.ts"
 import { emailOf, personOnly } from "./People.ts"
 import type { People } from "./People.ts"
@@ -440,6 +441,8 @@ export const makeHostedBots = (
 	bots: { readonly get: (id: string) => Bot | undefined },
 	/** Moves the pulse, so open pages read again what the host answered: no change of a person's. */
 	beat: () => void = () => undefined,
+	/** Tells automations that a time a task ran couldn't start. */
+	happened: TaskHappened = () => undefined,
 ) => {
 	const row = (id: string) => rows(sql, BotRow, `${BOT_SELECT} WHERE h.bot = ?`, id)[0]
 	const live = (id: string) => {
@@ -1015,12 +1018,23 @@ export const makeHostedBots = (
 		},
 		/** The host wouldn't start its run. Its person can try again. */
 		failChat: (id: string, why: string, at: number) => {
+			// a task's that had not failed before: the host may refuse the same one again
+			const [task] = rows(
+				sql,
+				Schema.Struct({ bot: Schema.String, person: Schema.String, task: Schema.String }),
+				`SELECT bot, owner AS person, task FROM code_sessions
+				WHERE id = ? AND bot IS NOT NULL AND checkfu IS NULL AND task IS NOT NULL AND failure IS NULL`,
+				id,
+			)
 			sql.run(
 				"UPDATE code_sessions SET failure = ?, updated_at = ? WHERE id = ? AND bot IS NOT NULL AND checkfu IS NULL",
 				why.slice(0, 500),
 				at,
 				id,
 			)
+			if (task !== undefined) {
+				happened({ ...task, chat: id }, "task_failed", at)
+			}
 			beat()
 		},
 		retryChat: (id: string, actor: Actor) => {

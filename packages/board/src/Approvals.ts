@@ -164,7 +164,19 @@ export const shownOf = (command: string, input: unknown): string => {
  * `beat` moves the workspace's pulse: a held command is no record, so asking for one and settling
  * one say so to every screen that way.
  */
-export const makeApprovals = (sql: Sql, beat: () => void = () => {}) => {
+export const makeApprovals = (
+	sql: Sql,
+	beat: () => void = () => {},
+	/**
+	 * Tells automations that a bot asked, or that a person answered it. A step of an automation
+	 * that waits for a yes is its own question, not a bot's, and is not told.
+	 */
+	happened: (
+		approval: Approval,
+		event: "asked_approval" | "approval_answered",
+		at: number,
+	) => void = () => {},
+) => {
 	/** Questions nobody answered in time are over, and their held commands erased. */
 	const expire = (at: number) =>
 		sql.run(
@@ -246,6 +258,9 @@ export const makeApprovals = (sql: Sql, beat: () => void = () => {}) => {
 			const made = read(asked.id)
 			if (made === undefined) {
 				throw refusal("NotFound")
+			}
+			if (made.command !== STEP_HELD) {
+				happened(made, "asked_approval", at)
 			}
 			return made
 		},
@@ -331,6 +346,11 @@ export const makeApprovals = (sql: Sql, beat: () => void = () => {}) => {
 			const [changed] = rows(sql, Schema.Struct({ n: Schema.Int }), "SELECT changes() AS n")
 			if ((changed?.n ?? 0) > 0) {
 				beat()
+				const settled = read(id)
+				// taken back, or asked too long ago, nobody answered it
+				if (settled !== undefined && settled.answeredBy !== null && settled.command !== STEP_HELD) {
+					happened(settled, "approval_answered", at)
+				}
 			}
 		},
 

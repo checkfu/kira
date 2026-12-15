@@ -737,6 +737,8 @@ export interface Happened {
 	readonly key: string
 	/** What it says beside the record. */
 	readonly about?: EventRow
+	/** Where it happened, when that is not the record: its project and its link are that one's. */
+	readonly within?: { readonly type: "message"; readonly record: string }
 	readonly actor: Actor
 }
 
@@ -2036,6 +2038,8 @@ export const makeAutomations = (
 				return `/code/${id}`
 			case "deploy":
 				return "/deploys"
+			case "bot":
+				return "/bots"
 			// where its code host shows it: Kira has no page of one
 			case "pull_request":
 				return one("SELECT NULL AS type, url AS home FROM code_changes WHERE id = ?")?.home ?? null
@@ -2083,6 +2087,75 @@ export const makeAutomations = (
 					id,
 				).some(({ repo, host }) => repoName(repo).toLowerCase() === host)
 			: projectOf(type, id) === project
+	/**
+	 * The automations behind what a bot did at a moment: for each run going then that runs as that
+	 * bot, the ones before it and its own. A bot at the door doesn't say which of its runs it acts
+	 * in, so what it does while one goes is taken as that run's. None for anyone but a bot. `going`
+	 * leaves out a run that only waits, for something a bot does as often outside its runs.
+	 */
+	const runsOf = (
+		actor: Pick<Actor, "by" | "kind">,
+		at: number,
+		which: "in_flight" | "going",
+	): ReadonlyArray<ReadonlyArray<string>> =>
+		actor.kind !== "agent"
+			? []
+			: rows(
+					sql,
+					Schema.Struct({
+						automation: Schema.String,
+						before: Schema.fromJsonString(Schema.Array(Schema.String)),
+					}),
+					`SELECT run.automation, run.before FROM automation_runs AS run
+					JOIN automation_versions AS version ON version.automation = run.automation
+						AND version.number = run.version
+					WHERE json_extract(version.definition, '$.bot') = ? AND run.started_at <= ?
+						AND (run.state <> 'ended' OR run.ended_at >= ?)
+						${which === "going" ? "AND run.state <> 'waiting'" : ""}`,
+					actor.by,
+					at,
+					at,
+				).map(({ automation, before }) => [...before, automation])
+	/**
+	 * The chain a trigger of this automation comes at the end of: one that already holds it, which
+	 * `admit` drops, or else the longest, which it counts.
+	 */
+	const chainTo = (
+		id: string,
+		chains: ReadonlyArray<ReadonlyArray<string>>,
+	): ReadonlyArray<string> =>
+		chains.find((chain) => chain.includes(id)) ??
+		chains.reduce<ReadonlyArray<string>>(
+			(longest, chain) => (chain.length > longest.length ? chain : longest),
+			[],
+		)
+	/**
+	 * The automations behind something that happened. A coding session goes on after the run that
+	 * began it, and its pull request after that, so they are what was behind its beginning.
+	 */
+	const chainsBehind = (it: Happened): ReadonlyArray<ReadonlyArray<string>> => {
+		switch (it.on) {
+			case "code_session":
+			case "pull_request": {
+				const [began] = rows(
+					sql,
+					Schema.Struct({
+						by: Schema.String,
+						kind: Schema.Literals(["person", "agent", "system"]),
+						at: Schema.Int,
+					}),
+					`SELECT by, kind, at FROM changes WHERE type = 'code_session' AND field = 'created'
+					AND record = ${it.on === "code_session" ? "?" : "(SELECT session FROM code_changes WHERE id = ?)"}
+					ORDER BY seq LIMIT 1`,
+					it.record,
+				)
+				return began === undefined ? [] : runsOf(began, began.at, "in_flight")
+			}
+			default:
+				// a bot asks for a yes in its chats too, while a run of its own waits an hour or a day
+				return runsOf(it.actor, it.actor.at, it.event === "asked_approval" ? "going" : "in_flight")
+		}
+	}
 	/** The keys of the issues a query names, in its order. */
 	const keysOf = (query: string, id: string): ReadonlyArray<string> =>
 		rows(sql, Schema.Struct({ number: Schema.Int }), query, id).map(
@@ -2170,8 +2243,9 @@ export const makeAutomations = (
 			/** the field's value before the change, and who made it: a try's sample has neither */
 			readonly was?: unknown
 			readonly actor?: Actor
-			/** what a happening says beside its record */
+			/** what a happening says beside its record, and where it was when not there */
 			readonly about?: EventRow
+			readonly within?: Happened["within"]
 		},
 		record: EventRow | undefined,
 	): string => {
@@ -2193,7 +2267,11 @@ export const makeAutomations = (
 					}
 				: {}
 		const link =
-			record === undefined ? null : linkOf(EVENT_RECORDS[line.type].type, String(record["id"]))
+			line.within !== undefined
+				? linkOf(line.within.type, line.within.record)
+				: record === undefined
+					? null
+					: linkOf(EVENT_RECORDS[line.type].type, String(record["id"]))
 		// what the changed field was before, and who made the change: `{{trigger.body.was.status}}`,
 		// `{{trigger.body.by_name}}`; left out of a try's sample, which is no change
 		const before =
@@ -2639,6 +2717,7 @@ export const makeAutomations = (
 			}
 			const record = rowOf(heardAs, line.record)
 			const project = projectOf(line.type, line.record)
+			const chains = runsOf(line.actor, line.actor.at, "in_flight")
 			return listening.flatMap(({ id, trigger }) => {
 				if (trigger.project !== undefined && trigger.project !== project) {
 					return []
@@ -2681,6 +2760,7 @@ export const makeAutomations = (
 							),
 							cause: { kind: "event", type: trigger.on, record: line.record, field: line.field },
 							outside: line.actor.outside === true,
+							before: chainTo(id, chains),
 						},
 						line.actor.at,
 					),
@@ -2695,7 +2775,11 @@ export const makeAutomations = (
 		 * read by the conditions and given to the run.
 		 */
 		happened: (it: Happened): ReadonlyArray<Admitted> => {
-			if (it.actor.by === AUTOMATIONS || !heardOf(it.on, it.record)) {
+			if (
+				it.actor.by === AUTOMATIONS ||
+				!heardOf(it.on, it.record) ||
+				(it.within !== undefined && !heardOf(it.within.type, it.within.record))
+			) {
 				return []
 			}
 			const listening = listeningTo(it.on).filter(
@@ -2706,9 +2790,11 @@ export const makeAutomations = (
 			}
 			const record = rowOf(it.on, it.record)
 			const facts = { ...record, ...it.about, by: it.actor.by, by_kind: it.actor.kind }
+			const place = it.within ?? { type: it.on, record: it.record }
+			const chains = chainsBehind(it)
 			return listening.flatMap(({ id, trigger }) =>
 				isOn(trigger.on, record) &&
-				(trigger.project === undefined || isIn(it.on, it.record, trigger.project)) &&
+				(trigger.project === undefined || isIn(place.type, place.record, trigger.project)) &&
 				conditionsOf(trigger).every((condition) => holds(facts, condition))
 					? [
 							admit(
@@ -2721,11 +2807,13 @@ export const makeAutomations = (
 											field: it.event,
 											actor: it.actor,
 											...(it.about === undefined ? {} : { about: it.about }),
+											...(it.within === undefined ? {} : { within: it.within }),
 										},
 										record,
 									),
 									cause: { kind: "event", type: trigger.on, record: it.record, field: it.event },
 									outside: it.actor.outside === true,
+									before: chainTo(id, chains),
 								},
 								it.actor.at,
 							),
