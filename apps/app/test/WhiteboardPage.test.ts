@@ -10,6 +10,8 @@ import { DocsSidebar } from "../src/DocsSidebar.ts"
 import { NowProvider } from "../src/Now.ts"
 import { LocaleProvider } from "../src/ui/uicontext/components/Locale.ts"
 import { pictureOf } from "../src/whiteboard/BoardPictures.ts"
+import { Track } from "../src/ui/uicontext/components/canvas/Viewport.ts"
+import { NOWHERE, sayingOf } from "../src/whiteboard/Peers.ts"
 import { WhiteboardSaver } from "../src/whiteboard/Saver.ts"
 import { WhiteboardPage } from "../src/whiteboard/WhiteboardPage.ts"
 import { KIRA_WORDS } from "../src/words.ts"
@@ -489,5 +491,58 @@ describe("a picture of a whiteboard", () => {
 		const svg = pictureOf("svg", BOX, [])
 		assert.strictEqual(svg?.to, "svg")
 		assert.isTrue(svg?.svg.startsWith("<svg"))
+	})
+})
+
+describe("the others on a whiteboard", () => {
+	const ADA = "ada@example.com"
+	const view = { x: 0, y: 0, w: 800, h: 600 }
+
+	it("are followed by a press on their picture, until the board is moved", async () => {
+		const { layer, here, points, sent } = seeded()
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(File, {})
+			yield* page.expect(Locator.text("Ship it")).toExist()
+			yield* here("w", [ADA, BEA])
+			yield* TestHost.settle
+			const face = HtmlLocator.role("button", { name: `Follow ${ADA}` })
+			const on = face.pipe(Locator.and(Locator.attr("aria-pressed", "true")))
+			yield* page.expect(on).toBeAbsent()
+			yield* page.click(face)
+			yield* page.expect(on).toExist()
+			yield* points("w", {
+				from: ADA,
+				tab: 1,
+				at: sayingOf({ at: { x: 1, y: 1 }, laser: true, view }, []),
+			})
+			yield* TestHost.settle
+			yield* page.expect(Locator.attr("data-laser", `${ADA}:1`)).toExist()
+			yield* page.expect(on).toExist()
+			// a view led by theirs is not told back to them: two who follow each other stay still
+			const told = () => sent.at(-1)?.at
+			yield* page.mounted(Track, { _tag: "MeasuredViewport", w: 400, h: 400 })
+			yield* TestHost.settle
+			const before = told()
+			yield* points("w", {
+				from: ADA,
+				tab: 1,
+				at: sayingOf({ ...NOWHERE, view: { ...view, x: 500 } }, []),
+			})
+			yield* TestHost.settle
+			yield* page.expect(on).toExist()
+			assert.deepEqual(told(), before)
+			// moving the board stops it, and that is told
+			yield* page.mounted(Track, { _tag: "ScrolledWheel", x: 0, y: 0, dx: 100, dy: 0, zoom: false })
+			yield* TestHost.settle
+			yield* page.expect(on).toBeAbsent()
+			// half their scale, so the same view is as wide as theirs, 100 pixels further on
+			assert.deepInclude(told(), { view: [700, -100, 800, 800] })
+			// they leave, and there is no one to follow
+			yield* here("w", [BEA])
+			yield* TestHost.settle
+			yield* page.expect(face).toBeAbsent()
+			// whoever is here is told of this page each time that changes
+			assert.isAbove(sent.filter((each) => each.here === "w").length, 1)
+		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 	})
 })

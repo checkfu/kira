@@ -60,7 +60,7 @@ import {
 } from "../ui/uicontext/components/whiteboard/style.ts"
 import { BoardStylePanel } from "../ui/uicontext/components/whiteboard/StylePanel.ts"
 import { BoardToolbar, boardTools } from "../ui/uicontext/components/whiteboard/Toolbar.ts"
-import { LEFT_OUT, offered } from "./Offered.ts"
+import { offered } from "./Offered.ts"
 import { fontsArrive, inBoardFonts } from "./BoardFonts.ts"
 import { forClipboard, KeepCopy, steppedAside } from "./BoardClipboard.ts"
 import { hiddenIds, lockedIds } from "./Locks.ts"
@@ -239,7 +239,7 @@ const styles = stylex.create({
 /** Each tool's digit, Q to keep the tool picked, and S and G for the colors. */
 const TOOL_KEYS = HtmlKeyboard.shortcuts([
 	...boardTools.flatMap((each) =>
-		each.digit === undefined || LEFT_OUT.includes(each.tool)
+		each.digit === undefined
 			? []
 			: [{ key: each.digit, message: BoardMessage.PickedTool({ tool: each.tool }) }],
 	),
@@ -280,6 +280,17 @@ export const Board = Html.component({
 		pins: Schema.Array(CanvasPin),
 		/** the others here, each where they point */
 		peers: Schema.Array(CanvasPeer),
+		/** what to keep in view: the part of the board someone followed has on their screen */
+		follow: Schema.optional(
+			Schema.NullOr(
+				Schema.Struct({
+					x: Schema.Finite,
+					y: Schema.Finite,
+					w: Schema.optional(Schema.Finite),
+					h: Schema.optional(Schema.Finite),
+				}),
+			),
+		),
 		/** it can be looked at and not changed */
 		locked: Schema.Boolean,
 		/** a shape to pick and bring into view: its id, a colon, and a count that asks again */
@@ -464,9 +475,13 @@ export const Board = Html.component({
 							? m
 							: stepped(withTool(m.canvas, event.tool))
 					case "MovedPointer":
-						return $.set(m).emit(BoardEvents.Pointed({ at: { x: event.x, y: event.y } }))
+						return $.set(m).emit(
+							BoardEvents.Pointed({ at: { x: event.x, y: event.y }, laser: event.laser }),
+						)
 					case "LeftPointer":
-						return $.set(m).emit(BoardEvents.Pointed({ at: null }))
+						return $.set(m).emit(BoardEvents.Pointed({ at: null, laser: false }))
+					case "ShowedView":
+						return $.set(m).emit(BoardEvents.Showed({ view: event.view, by: event.by }))
 					case "RequestedUpload":
 						return $.props.locked
 							? m
@@ -741,6 +756,7 @@ export const Board = Html.component({
 										tool,
 										can: locked ? [] : ["edit"],
 										peers: h.props.peers,
+										follow: h.props.follow ?? null,
 										pins: h.props.pins,
 										reveal: h.props.shown,
 										editLine: m.editLine === null ? null : `${m.editLine.id}:${m.editLine.ask}`,
@@ -798,8 +814,6 @@ export const Board = Html.component({
 						locked: m.toolLocked,
 						onToolChange: (picked) => BoardMessage.PickedTool({ tool: picked }),
 						onLock: BoardMessage.ToggledToolLock(),
-						// pictures and the pointer for presenting come with their own pieces
-						without: LEFT_OUT,
 						// a phone's bar keeps the everyday tools, and the rest are a press away in More
 						layout: phone ? "phone" : "auto",
 						// a phone's look is a press away, once there is something to style

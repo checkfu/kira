@@ -1,3 +1,4 @@
+import { Box } from "../ui/uicontext/components/canvas/Geometry.ts"
 import { Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { ArrowHead, FillStyle, VerticalAlign } from "../ui/uicontext/components/canvas/Scene.ts"
@@ -159,8 +160,13 @@ export const BoardMessage = UiSchema.TaggedEnum({
 })
 
 export const BoardEvents = UiSchema.TaggedEnum({
-	/** where this person points on the board, in its own measure; null off it */
-	Pointed: { at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })) },
+	/** where this person points on the board, in its own measure, null off it; and whether they draw with the laser there */
+	Pointed: {
+		at: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite })),
+		laser: Schema.Boolean,
+	},
+	/** the part of the board in view changed: by this person, by whom they follow, or by the window's size */
+	Showed: { view: Box, by: Schema.Literals(["person", "follow", "size"]) },
 	/** a picture of the board was saved or copied, or could not be */
 	Pictured: { how: Schema.Literals(["saved", "copied"]), ok: Schema.Boolean },
 	/** a picture could not be put on the board, and why */
