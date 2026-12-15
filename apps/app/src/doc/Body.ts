@@ -15,6 +15,7 @@ import {
 import {
 	AttachFiles,
 	CreateDoc,
+	CreateTable,
 	Docs,
 	RowCardsOf,
 	FilesOf,
@@ -26,6 +27,7 @@ import {
 	projectsOf,
 	DownloadDoc,
 	DiscardDoc,
+	DocMentionsOf,
 	EditDocBody,
 	EditIssue,
 	SaveDoc,
@@ -37,6 +39,7 @@ import {
 	Thread,
 	settledAs,
 	UNTITLED,
+	UNTITLED_TABLE,
 } from "../Kira.ts"
 import { DOC_BLOCKS } from "../DocBlocks.ts"
 import { CopyButton } from "../ui/uicontext/components/CopyButton.ts"
@@ -46,11 +49,12 @@ import { PointAt, Presence } from "../PulseLine.ts"
 import { OpenedByKey } from "./OpenedByKey.ts"
 import { KeepDetailsOpen, ReadDetailsOpen } from "./DetailsOpen.ts"
 import { DocHistory } from "./History.ts"
+import { INSIDE_COMMANDS, InsideKind, insideKindOf, withLinkAt } from "./Inside.ts"
 import { TypedAhead } from "./TypedAhead.ts"
 import { Caret, drawnCarets, pointed, present } from "./Carets.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
 import { NameFirst, record, recordActions, RecordLayout, recordToggle } from "../RecordPage.ts"
-import { AppRoute, docHref, docsHref } from "../routes.ts"
+import { AppRoute, docHref, docsHref, tableHref } from "../routes.ts"
 import { text } from "../text.stylex.ts"
 import { Page } from "../ui/uicontext/components/AppFrame.ts"
 import { BodyEdited } from "@kira/board/Docs"
@@ -81,7 +85,7 @@ import { DocsOn } from "../DocsOn.ts"
 import { ROW_CARDS_A_READ } from "@kira/board/DataTables"
 import { DocView } from "../DocView.ts"
 import { DocTable } from "../DocTable.ts"
-import { viewsIn, withViews } from "../DocViews.ts"
+import { listOf, viewsIn, withViews } from "../DocViews.ts"
 import { Status, statusLabel, issueKey } from "../Issue.ts"
 import { ThreadPanel } from "../ThreadPanel.ts"
 import { Suggestions } from "./Suggestions.ts"
@@ -307,6 +311,17 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	ClickedNewInside: {},
 	/** a new doc with this one's title and text, beside it */
 	ClickedDuplicate: {},
+	/** "/" asked for a doc or a table inside this one, on the line `block` */
+	AskedInside: { block: Schema.String, kind: InsideKind },
+	/** a doc made inside waits to open: its link is sent, then, once kept, it opens */
+	OpeningStep: {},
+	/** it is made, or why not: its link goes on that line */
+	MadeInside: {
+		block: Schema.String,
+		kind: InsideKind,
+		id: Schema.NullOr(Schema.String),
+		reason: Schema.NullOr(Schema.String),
+	},
 	/** whether this person keeps the details open, read as the page opens */
 	ReadDetails: { open: Schema.Boolean },
 	ToggledDetails: {},
@@ -396,9 +411,24 @@ const moreMessage = (value: string) =>
  */
 const Leave = Schema.Literals(["alone", "shared", "discarding"])
 
+/** A doc inside another with no words yet, as the board has it. */
+const bareInside = (props: {
+	readonly home: string | null
+	readonly title: string
+	readonly text: string
+}): boolean =>
+	props.home?.startsWith("doc:") === true && props.title === UNTITLED && props.text.trim() === ""
+
+/** Whether another doc's text names this one; taken as so until the read says otherwise. */
+const namedElsewhere = (
+	props: Parameters<typeof bareInside>[0],
+	mentions: AsyncResult.AsyncResult<{ readonly docs: ReadonlyArray<unknown> }, unknown>,
+): boolean =>
+	bareInside(props) && !(AsyncResult.isSuccess(mentions) && mentions.value.docs.length === 0)
+
 /**
  * A doc opened here and left as it was made: still "Untitled", nothing in it, nothing on its way,
- * nobody else on it meanwhile. Leaving it removes it.
+ * nobody else on it meanwhile, and no other doc's text linking it. Leaving it removes it.
  */
 const untouched = (
 	model: {
@@ -408,8 +438,10 @@ const untouched = (
 		readonly stored: ReadonlyArray<string>
 	},
 	props: { readonly title: string; readonly archived: boolean },
+	named: boolean,
 ): boolean =>
 	!props.archived &&
+	!named &&
 	model.leave === "alone" &&
 	model.stored.length === 0 &&
 	(model.title?.words ?? props.title) === UNTITLED &&
@@ -575,6 +607,8 @@ export const DocBody = Html.component({
 		details: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
 		/** whether the doc's history shows, over the page */
 		history: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
+		/** a doc made inside this one, to open once the line that links it is kept */
+		opening: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
 		/** the page's own archive or restore, while it is on its way */
 		archiving: ArchivingField,
 	}),
@@ -616,6 +650,12 @@ export const DocBody = Html.component({
 					? undefined
 					: { filter: { text: model.mentionQuery.trim(), archived: true } },
 			debounce: "150 millis",
+		},
+		// whether another doc's text names this one, while it is a doc inside another with nothing in
+		// it: leaving such a doc removes it only when no line is left pointing at it
+		mentions: {
+			query: DocMentionsOf,
+			args: ({ props }) => (bareInside(props) ? { id: props.id } : undefined),
 		},
 		// the issues the text names as cards, all in one read; none named, nothing read
 		cards: {
@@ -660,6 +700,7 @@ export const DocBody = Html.component({
 			commentAsks: 0,
 			details: false,
 			history: false,
+			opening: null,
 			stored: [],
 			card: null,
 			here: [],
@@ -739,8 +780,15 @@ export const DocBody = Html.component({
 			// a move to another page waits until the text is kept
 			// (words that wait on a choice hold it too: leaving is the one way they can still go)
 			// and so does one left untouched, while it is removed
-			(holdsReader(sync) || untouched($.model, $.props)) &&
+			(holdsReader(sync) ||
+				untouched($.model, $.props, namedElsewhere($.props, $.queries.mentions))) &&
 				Router.blocked(`doc:${$.props.id}`, (attempt) => DocBodyMessage.Leaving({ attempt })),
+			// a doc made inside opens once the line that links it is kept: one step sends it, the next,
+			// when nothing is unsent, opens
+			$.model.opening !== null &&
+				Subscription.make("doc-opening", `${$.model.opening}:${holdsReader(sync)}`, () =>
+					Stream.succeed(DocBodyMessage.OpeningStep()),
+				),
 			// and a reload or a closed tab is asked about by the browser, only while it would lose words
 			holdsReader(sync) && Subscription.make("doc-leave-prompt", "", () => leavePrompt),
 		]
@@ -1021,7 +1069,8 @@ export const DocBody = Html.component({
 			// leaves no empty "Untitled" behind (the board keeps it if its maker is someone else, or
 			// anything was done in it)
 			Leaving: ({ attempt }) =>
-				!holdsReader($.model.sync) && untouched($.model, $.props)
+				!holdsReader($.model.sync) &&
+				untouched($.model, $.props, namedElsewhere($.props, $.queries.mentions))
 					? $.evolve({ leave: "discarding" }).run(
 							DiscardDoc.make({ id: $.props.id }).pipe(
 								Command.match({
@@ -1072,6 +1121,7 @@ export const DocBody = Html.component({
 						// and one the board will never take is not sent again until the reader types
 						stopped: never && unsent(sync),
 						leaving: null,
+						opening: null,
 						// a read that failed is not asked again for the same text
 						known: (known) => [...known, $.props.body],
 						error: never && unsent(sync) && reason !== null ? `${reason} ${NOT_KEPT}` : reason,
@@ -1129,6 +1179,7 @@ export const DocBody = Html.component({
 					error: refused ? DOC_REFUSED : $.model.error,
 					// a move away does not wait on words only Retry sends
 					leaving: refused ? null : $.model.leaving,
+					opening: refused || clashing ? null : $.model.opening,
 				})
 				// words still unsent: the wait for them has just started over, and a move waits on
 				if (refused || unsent(sync) || $.model.leaving === null) {
@@ -1240,6 +1291,56 @@ export const DocBody = Html.component({
 			},
 			OpenedHistory: () => $.evolve({ history: true }),
 			ClosedHistory: () => $.evolve({ history: false }),
+			AskedInside: ({ block, kind }) => {
+				const made = Command.match({
+					onSuccess: (answer: string | { readonly id: string }) =>
+						DocBodyMessage.MadeInside({
+							block,
+							kind,
+							id: typeof answer === "string" ? answer : answer.id,
+							reason: null,
+						}),
+					onFailure: (failure: Parameters<typeof failureText>[0]) =>
+						DocBodyMessage.MadeInside({ block, kind, id: null, reason: failureText(failure) }),
+				})
+				const asking = $.evolve({ error: null })
+				return kind === "doc"
+					? asking.run(
+							CreateDoc.make({ doc: { title: UNTITLED, home: `doc:${$.props.id}` } }).pipe(made),
+						)
+					: asking.run(CreateTable.make({ title: UNTITLED_TABLE, doc: $.props.id }).pipe(made))
+			},
+			// the link is text to save. A doc opens to be written, once that is kept (OpeningStep). A
+			// table's rows show on the line, so the writer stays
+			MadeInside: ({ block, kind, id, reason }) => {
+				if (id === null) {
+					return $.evolve({ error: reason })
+				}
+				const link =
+					kind === "doc"
+						? { href: docHref(id), label: UNTITLED }
+						: { href: tableHref(id), label: UNTITLED_TABLE }
+				const placed = $.evolve({
+					blocks: (blocks) => withLinkAt(blocks, block, link, newBlockId),
+					sync: (sync) => moved(sync, { _tag: "Typed" }),
+					wait: SAVE_AFTER,
+					stopped: false,
+					tick: (tick) => tick + 1,
+				})
+				return kind === "doc" ? placed.evolve({ opening: id }) : placed
+			},
+			OpeningStep: () => {
+				const id = $.model.opening
+				return id === null
+					? $.model
+					: holdsReader($.model.sync)
+						? save()
+						: $.evolve({ opening: null }).run(
+								Router.push(AppRoute, AppRoute.Doc({ params: { id } })).pipe(
+									Command.as(DocBodyMessage.Settled({ reason: null })),
+								),
+							)
+			},
 			ClickedDuplicate: () =>
 				$.model.sync._tag !== "Clean"
 					? $.evolve({ error: DUPLICATE_UNSAVED })
@@ -1605,6 +1706,7 @@ export const DocBody = Html.component({
 					emptyPlaceholder: "Write something, or press / for blocks",
 					// only what markdown reads back as the same block: see DocBlocks
 					blockTypes: DOC_BLOCKS,
+					commands: INSIDE_COMMANDS,
 					// a block is found again by its item: the board keeps that, not the id it was typed under
 					blockLink: `${props.site}${docHref(props.id)}`,
 					blockAnchors: model.owners,
@@ -1647,6 +1749,10 @@ export const DocBody = Html.component({
 				},
 				onEmit: only({
 					RequestedChange: ({ blocks }) => DocBodyMessage.ChangedBlocks({ blocks }),
+					RequestedPickCommand: ({ command, block }) => {
+						const kind = insideKindOf(command)
+						return kind === undefined ? undefined : DocBodyMessage.AskedInside({ block, kind })
+					},
 					RequestedQueryMention: ({ query }) => DocBodyMessage.QueriedMention({ query }),
 					ChangedSelection: ({ range }) => DocBodyMessage.MovedCaret({ range }),
 					RequestedEmbedAction: ({ block, action }) => {
@@ -1686,8 +1792,11 @@ export const DocBody = Html.component({
 					readOnly: props.archived,
 					shown: model.blocks.flatMap((block) => {
 						const only = soleLink(block)
-						const doc = only === undefined ? undefined : docIdOf(only.href, props.site)
-						return doc === undefined ? [] : [doc]
+						const id =
+							only === undefined
+								? undefined
+								: (docIdOf(only.href, props.site) ?? listOf(only.href, props.site)?.table)
+						return id === undefined || id === null ? [] : [id]
 					}),
 				},
 			}),

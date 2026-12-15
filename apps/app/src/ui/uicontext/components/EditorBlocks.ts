@@ -378,6 +378,19 @@ export const blockStyles = stylex.create({
 		transitionDuration: motion.fast,
 		transitionTimingFunction: motion.ease,
 	},
+	// a page in the text: its outline and its name, as tall as a line, the whole row one link
+	embedLine: {
+		gap: space.xs,
+		marginBlock: 0,
+		marginInline: `calc(-1 * ${space.xs})`,
+		paddingBlock: space.xs,
+		paddingInline: space.xs,
+		borderWidth: 0,
+		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		boxShadow: "none",
+		fontSize: "1em",
+	},
+	embedLineTitle: { textDecoration: "underline", textDecorationColor: color.line, textUnderlineOffset: "0.2em", whiteSpace: "nowrap" },
 	// a card with actions: they hang under it, so the block is what they are placed against
 	embedActing: { position: "relative" },
 	// a card's actions: over the line below, shown while the card is under the pointer or holds focus
@@ -864,6 +877,10 @@ export const mentionStyle = (mention: MentionRef): ReadonlyArray<Style> => [
 /** A mention of a day or an instant: a date, or a reminder (see domain/DateWords.ts). */
 export const isTime = (mention: MentionRef) => mention.kind === "date" || mention.kind === "reminder"
 
+/** An embed's card, or the line a page of the app is shown as. */
+export const embedStyle = (embed: { readonly line?: boolean | undefined }) =>
+	embed.line === true ? [blockStyles.embed, blockStyles.embedLine] : [blockStyles.embed]
+
 /** The outline of a page, for a page mention without an icon of its own. */
 export const PAGE_GLYPH = "M4.5 1.75h4.25l3 3v9.5h-7.25zM8.5 1.75v3.25h3.25M6.5 8.5h3.5M6.5 11h3.5"
 
@@ -1136,8 +1153,8 @@ export const BlocksView = <M>(
 				// a file still uploading is only its card: its address is a preview on someone else's screen
 				const href = e.href === undefined || e.uploading === true ? undefined : safeHref(e.href)
 				const inner = [
-					h.span.attrs(sx(blockStyles.embedKind)).children(e.kind),
-					h.span.attrs(sx(blockStyles.embedTitle)).children(e.title),
+					e.line === true ? PageGlyph(h) : h.span.attrs(sx(blockStyles.embedKind)).children(e.kind),
+					h.span.attrs(sx(blockStyles.embedTitle, e.line === true && blockStyles.embedLineTitle)).children(e.title),
 					e.detail !== undefined && h.span.attrs(sx(blockStyles.embedDetail)).children(e.detail),
 				]
 				const media = e.media === undefined || e.href === undefined || e.uploading === true ? undefined : e.media === "frame" ? frameSrc(e.href) : mediaSrc(e.href)
@@ -1155,7 +1172,7 @@ export const BlocksView = <M>(
 					.attrs(attrs)
 					.children(
 						player,
-						href === undefined ? h.span.attrs(sx(blockStyles.embed)).children(...inner) : h.a.attrs({ href, ...sx(blockStyles.embed) }).children(...inner),
+						href === undefined ? h.span.attrs(sx(...embedStyle(e))).children(...inner) : h.a.attrs({ href, ...sx(...embedStyle(e)) }).children(...inner),
 						// the card's actions, in place before the editor is live: a press is the live editor's to hear
 						e.actions !== undefined &&
 							e.actions.length > 0 &&

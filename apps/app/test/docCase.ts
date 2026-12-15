@@ -96,6 +96,7 @@ export const typing = (
 				commentAsks: 0,
 				details: false,
 				history: false,
+				opening: null,
 				stored: [],
 				card: null,
 				here: [],

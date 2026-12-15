@@ -91,6 +91,7 @@ import { EditorChangeToken, EditorSync, Trigger } from "./Editor.core.ts"
 import {
 	blockStyle,
 	blockStyles,
+	embedStyle,
 	codeLanguages,
 	blockTag,
 	classOf,
@@ -840,12 +841,12 @@ const drawBlock = (
 				}
 			}
 			const href = e.href === undefined || e.uploading === true ? undefined : safeHref(e.href)
-			const card = el(href === undefined ? "span" : "a", classOf(blockStyles.embed))
+			const card = el(href === undefined ? "span" : "a", classOf(...embedStyle(e)))
 			if (href !== undefined) card.setAttribute("href", href)
 			card.dataset.embed = ""
-			const kind = el("span", classOf(blockStyles.embedKind))
-			kind.textContent = e.kind
-			const title = el("span", classOf(blockStyles.embedTitle))
+			const kind = e.line === true ? pageGlyph() : el("span", classOf(blockStyles.embedKind))
+			if (e.line !== true) kind.textContent = e.kind
+			const title = el("span", classOf(blockStyles.embedTitle, e.line === true && blockStyles.embedLineTitle))
 			title.textContent = e.title
 			card.append(kind, title)
 			if (e.detail !== undefined) {
