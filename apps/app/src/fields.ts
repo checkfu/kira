@@ -155,7 +155,8 @@ export const toItem =
 			delegate: issue.delegate,
 			labels: issue.labels.length === 0 ? null : [...issue.labels],
 			project: issue.project,
-			subIssues: issue.subIssues === 0 ? null : issue.subIssuesDone / issue.subIssues,
+			// counted in the words the issue's own page uses: a percent alone ("0%") says not of what
+			subIssues: issue.subIssues === 0 ? null : `${issue.subIssuesDone} of ${issue.subIssues} done`,
 			due: dayToIso(issue.due),
 		},
 		cells: {
@@ -169,10 +170,6 @@ export const toItem =
 						},
 					}),
 			created: { note: `Filed ${dayLabel(dayFromIso(todayIso(new Date(issue.createdAt)))) ?? ""}` },
-			// a percent alone ("0%") doesn't say of what: its hint counts them
-			...(issue.subIssues === 0
-				? {}
-				: { subIssues: { note: `${issue.subIssuesDone} of ${issue.subIssues} sub-issues done` } }),
 		},
 	})
 
@@ -351,8 +348,7 @@ export const listFields = (
 	{
 		key: "subIssues",
 		label: "Sub-issues done",
-		kind: "number",
-		format: { style: "percent", decimals: 0 },
+		kind: "text",
 		empty: "",
 		readOnly: "Worked out from its sub-issues",
 	},
