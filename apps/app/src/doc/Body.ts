@@ -53,7 +53,7 @@ import { PointAt, Presence } from "../PulseLine.ts"
 import { OpenedByKey } from "./OpenedByKey.ts"
 import { KeepDetailsOpen, ReadDetailsOpen } from "./DetailsOpen.ts"
 import { DocHistory } from "./History.ts"
-import { INSIDE_COMMANDS, InsideKind, insideKindOf, withLinkAt } from "./Inside.ts"
+import { INSIDE_COMMANDS, InsideKind, insideKindOf, withHrefAt, withLinkAt } from "./Inside.ts"
 import { TypedAhead } from "./TypedAhead.ts"
 import { Caret, drawnCarets, pointed, present } from "./Carets.ts"
 import { Avatar } from "../ui/uicontext/components/Glyph.ts"
@@ -348,6 +348,8 @@ export const DocBodyMessage = UiSchema.TaggedEnum({
 	Moved: { move: Move, to: Schema.String, reason: Schema.NullOr(Schema.String) },
 	/** "/" asked for a doc or a table inside this one, on the line `block` */
 	AskedInside: { block: Schema.String, kind: InsideKind },
+	/** another view of the table on the line `block`: the line keeps its address */
+	PickedTableView: { block: Schema.String, href: Schema.String },
 	/** a doc made inside waits to open: its link is sent, then, once kept, it opens */
 	OpeningStep: {},
 	/** it is made, or why not: its link goes on that line */
@@ -1522,6 +1524,16 @@ export const DocBody = Html.component({
 				})
 				return kind === "doc" ? placed.evolve({ opening: id }) : placed
 			},
+			PickedTableView: ({ block, href }) =>
+				$.evolve({
+					blocks: (blocks) => withHrefAt(blocks, block, href),
+					// the reader's own step, as a link made here is: one Cmd+Z goes back to the view before
+					placed: (placed) => placed + 1,
+					sync: (sync) => moved(sync, { _tag: "Typed" }),
+					wait: SAVE_AFTER,
+					stopped: false,
+					tick: (tick) => tick + 1,
+				}),
 			OpeningStep: () => {
 				const id = $.model.opening
 				return id === null
@@ -1608,6 +1620,9 @@ export const DocBody = Html.component({
 			archived,
 			restorable: archived && (h.props.archived ? h.props.restorable : true),
 		}
+		// a doc with words is not typed in until its items are here: a block must belong to one.
+		// An empty one is, at once: a new doc's first words are no item's, and the read keeps them
+		const readOnly = archived || (model.held === null && props.text.trim() !== "")
 		// its actions sit at the end of the page's bar, as an issue's and a project's do
 		// the others who have this doc open, by name; this person's own tabs are not others
 		const mine = meOf(h.queries.me)?.email
@@ -1987,9 +2002,7 @@ export const DocBody = Html.component({
 								detail: "Project",
 							})),
 					],
-					// a doc with words is not typed in until its items are here: a block must belong to one.
-					// An empty one is, at once: a new doc's first words are no item's, and the read keeps them
-					readOnly: props.archived || (model.held === null && props.text.trim() !== ""),
+					readOnly,
 					emptyPlaceholder: "Write something, or press / for blocks",
 					// only what markdown reads back as the same block: see DocBlocks
 					blockTypes: DOC_BLOCKS,
@@ -2022,14 +2035,20 @@ export const DocBody = Html.component({
 					databases: viewsIn(model.blocks, props.site).map((view) =>
 						view.table !== null
 							? DocTable(h, {
-									key: `table:${view.block}:${view.href}`,
+									// another view of it is the same table: what was chosen with keeps the caret
+									key: `table:${view.block}:${view.table}`,
 									props: {
 										block: view.block,
 										label: view.label,
 										href: view.href,
 										table: view.table,
 										view: view.tableView,
+										readOnly,
 									},
+									onEmit: only({
+										RequestedView: ({ href }) =>
+											DocBodyMessage.PickedTableView({ block: view.block, href }),
+									}),
 								})
 							: DocView(h, {
 									key: `view:${view.block}:${view.href}`,

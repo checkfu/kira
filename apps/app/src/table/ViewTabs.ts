@@ -8,6 +8,7 @@ import { SortableList } from "effect/ui/kit"
 import { READ_BACK } from "../Archiving.ts"
 import { AddTableView, ChangeTableView, failureText } from "../Kira.ts"
 import { AppRoute } from "../routes.ts"
+import { viewName, viewRoute } from "./ViewAddress.ts"
 import { Button } from "../ui/uicontext/components/Button.ts"
 import { Dialog, DialogBody } from "../ui/uicontext/components/Dialog.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
@@ -38,17 +39,6 @@ const styles = stylex.create({
 		},
 	},
 })
-
-/** What a view's tab says. */
-export const viewName = (view: TableView): string =>
-	view.name === "" ? (view.layout === "board" ? "Board" : "All rows") : view.name
-
-/** The address of one of a table's views: the table's own for its first. */
-export const viewRoute = (table: string, views: ReadonlyArray<TableView>, view: string) =>
-	AppRoute.Table({
-		params: { id: table },
-		search: views[0]?.id === view ? {} : { view },
-	})
 
 /** A name no view here has: "Board", then "Board 2". */
 export const freshName = (views: ReadonlyArray<TableView>, name: string): string => {

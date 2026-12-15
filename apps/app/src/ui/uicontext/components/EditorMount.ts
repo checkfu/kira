@@ -1456,10 +1456,13 @@ const soleHref = (block: Block | undefined): string | undefined => {
 	return line.type === "paragraph" && line.content.length === 1 ? line.content[0]?.href : undefined
 }
 
+/** An address without what it asks of its page: one page, whichever of its views is shown. */
+const pageOf = (href: string | undefined): string | undefined => href?.split(/[?#]/u, 1)[0]
+
 /**
  * Whether `after` is `before` with one link shown another way (a card or a page as its link again, its
- * address as the page's title): the same line, going to the same place. As with `placedOnly`, only
- * while that is the whole of the arrival.
+ * address as the page's title), or the same page under another of its views (`?view=`): the same
+ * line, going to the same place. As with `placedOnly`, only while that is the whole of the arrival.
  */
 export const reshownOnly = (before: ReadonlyArray<Block>, after: ReadonlyArray<Block>): boolean => {
 	if (after.length !== before.length) {
@@ -1473,7 +1476,7 @@ export const reshownOnly = (before: ReadonlyArray<Block>, after: ReadonlyArray<B
 		now !== undefined &&
 		was.id === now.id &&
 		soleHref(now) !== undefined &&
-		soleHref(was) === soleHref(now) &&
+		pageOf(soleHref(was)) === pageOf(soleHref(now)) &&
 		sameWords(before.slice(at + 1), after.slice(at + 1))
 	)
 }
