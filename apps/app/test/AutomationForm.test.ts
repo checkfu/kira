@@ -577,6 +577,9 @@ describe("filling in the form", () => {
 			{ text: "{{trigger.body}}", words: "What the webhook was sent" },
 		])
 		assert.deepStrictEqual(startedFields({ ...event, kind: "manual" }), [])
+		// SEEN: a row's "Its table" twice, its name and its id
+		const ofRow = startedFields({ ...event, on: "row" }).map((each) => each.words)
+		assert.deepStrictEqual(ofRow, [...new Set(ofRow)])
 	})
 
 	it("writes a draft one way at a time, and turns it to the other with nothing lost", () => {

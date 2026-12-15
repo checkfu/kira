@@ -25,6 +25,9 @@ describe("a step's text as runs and chips", () => {
 		// a field of a record is called what a person calls it, never by its column
 		assert.strictEqual(tokenWords("{{trigger.body.created_at}}", known, "issue"), "time made")
 		assert.strictEqual(tokenWords("{{trigger.body.due}}", known, "issue"), "due date")
+		// a cell of a row by its column; a webhook's own "cells" is only a path
+		assert.strictEqual(tokenWords("{{trigger.body.cells.Stage}}", known, "row"), "Stage")
+		assert.strictEqual(said("{{trigger.body.cells.Stage}}"), "cells › Stage")
 		assert.isUndefined(said("{{nodes.gone.output.id}}"))
 		assert.isUndefined(said("{{trigger.day}}"))
 		assert.isUndefined(said("{{whatever}}"))
