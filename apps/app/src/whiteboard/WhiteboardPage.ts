@@ -1,7 +1,7 @@
 import { WhiteboardChange } from "@kira/board/Whiteboards"
 import { Effect, Option, Schema, Stream } from "effect"
 import { AsyncResult } from "effect/reactivity"
-import { Command, Component, Head, Subscription, UiSchema } from "effect/ui"
+import { Command, Component, Head, Mount, Subscription, UiSchema } from "effect/ui"
 import { keptDrawn } from "../Drawn.ts"
 import { only } from "../ui/uicontext/components/Emit.ts"
 import { Html } from "effect/ui/html"
@@ -39,6 +39,7 @@ import { sx } from "../ui/uicontext/components/Sx.ts"
 import { FileMenu } from "../design/FileMenu.ts"
 import { FileTitle, NAME_SHOWN, Naming, NameStep, stepNaming } from "../design/FileTitle.ts"
 import { Board } from "./Board.ts"
+import { KeepView, ReadView, restoredView } from "./ViewKept.ts"
 import {
 	holdsBack,
 	readsNow,
@@ -80,6 +81,8 @@ const WhiteboardPageMessage = UiSchema.TaggedEnum({
 	Aimed: { at: Schema.NullOr(Spot), laser: Schema.Boolean },
 	/** the part of the board in view changed, and by what */
 	Showed: { view: Box, by: Schema.Literals(["person", "follow", "size"]) },
+	/** the part of the board this person last had in view, as this browser kept it: none if nothing was */
+	ReadView: { view: Schema.NullOr(Box) },
 	/** someone here pressed, to see the board as they do, or to stop */
 	PressedPerson: { email: Schema.String },
 	/** that was said to the others */
@@ -182,6 +185,10 @@ const WhiteboardPageShown = Html.component({
 		mine: Schema.optional(Mine),
 		/** whose view of the board this page keeps to, by email */
 		following: Schema.optional(Schema.NullOr(Schema.String)),
+		/** where this person last looked, as this browser kept it: unset until it has been read */
+		kept: Schema.optional(Schema.NullOr(Box)),
+		/** the part of the board in view after this person moved it: it is theirs to keep */
+		moved: Schema.optional(Schema.NullOr(Box)),
 		/** the shape last asked to be shown, and how many times one has been */
 		shown: Schema.NullOr(Schema.Struct({ shape: Schema.String, asked: Schema.Int })),
 		/** how many times Export image was picked in File */
@@ -271,9 +278,10 @@ const WhiteboardPageShown = Html.component({
 					? $.model
 					: $.evolve({
 							mine: now,
-							...(by === "person" && { following: null }),
+							...(by === "person" && { following: null, moved: view }),
 						}).run(tell(now, $.model.selected))
 			},
+			ReadView: ({ view }) => $.evolve({ kept: view }),
 			PressedPerson: ({ email }) =>
 				$.evolve({ following: $.model.following === email ? null : email }),
 			Said: () => $.model,
@@ -407,6 +415,8 @@ const WhiteboardPageShown = Html.component({
 		// what the page could not send, or what the board refused of what was sent
 		const error = model.error ?? refusalOf(h.reads.saves, h.props.id)
 		const shapes = (board?.shapes ?? []).flatMap((shape) => Option.toArray(drawable(shape)))
+		// the part of the board in view after this person moved it, if they have
+		const moved = model.moved ?? null
 		// said, so that nobody takes a board with shapes missing for the whole of it
 		const missing = (board?.shapes.length ?? 0) - shapes.length
 		// the others who have this whiteboard open, by name; this person's own tabs are not others
@@ -531,6 +541,20 @@ const WhiteboardPageShown = Html.component({
 					onEmit: only({}),
 				}),
 			h.div.attrs(sx(styles.root)).children(
+				// where this person last looked is read as the whiteboard opens, and kept as they move it
+				h.span
+					.key("read-view")
+					.attrs({ "aria-hidden": "true", hidden: "" })
+					.onMount(
+						ReadView({ board: h.props.id }).pipe(
+							Mount.map((view) => WhiteboardPageMessage.ReadView({ view })),
+						),
+					),
+				moved !== null &&
+					h.span
+						.key("keep-view")
+						.attrs({ "aria-hidden": "true", hidden: "" })
+						.onMount(KeepView({ board: h.props.id, view: moved })),
 				// no board to draw: said in words, so that nobody takes it for an empty whiteboard
 				board === undefined &&
 					standing === "failed" &&
@@ -564,7 +588,16 @@ const WhiteboardPageShown = Html.component({
 							peers: model.points.map((point) =>
 								peerOf(point, nameOf(point.from), personColor(point.from)),
 							),
-							follow: followed(model.points, model.following ?? null),
+							// someone's view while following them; else, once the canvas has measured itself, where
+							// this person last looked, until they move it or an address names a shape
+							follow:
+								followed(model.points, model.following ?? null) ??
+								((model.following ?? null) === null &&
+								moved === null &&
+								(h.props.shape ?? null) === null &&
+								model.mine?.view !== undefined
+									? restoredView(model.kept, shapes)
+									: null),
 							locked: file?.archived === true,
 							shown: model.shown === null ? null : `${model.shown.shape}:${model.shown.asked}`,
 							exporting: model.exporting ?? 0,
