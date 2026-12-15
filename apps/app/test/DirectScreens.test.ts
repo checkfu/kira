@@ -9,6 +9,7 @@ import { ToastProvider } from "effect/ui/kit"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
+import { LiveIssues } from "../src/LiveIssues.ts"
 import { ChatPage } from "../src/ChatPage.ts"
 import { ChatSidebar } from "../src/ChatSidebar.ts"
 import { InboxNotices } from "../src/InboxNotices.ts"
@@ -501,6 +502,48 @@ describe("what is new in a conversation", () => {
 			yield* TestHost.settle
 			assert.strictEqual(unread(), 0)
 			yield* page.expect(line).toHaveCount(1)
+		}).pipe(
+			Effect.scoped,
+			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),
+			Effect.runPromise,
+		)
+	})
+
+	it("is counted beside the conversation's name until its newest is in view, and not as it comes there", async () => {
+		const { layer, board, pulse } = seeded()
+		board.notices.seen("channel", OURS, person(BEA, 4))
+		const say = (id: string, at: number) =>
+			board.messages.post(
+				{ id, homeType: "channel", home: OURS, body: `Said ${id}` },
+				person(SAM, at),
+				id,
+			)
+		say("m4", 6)
+		const Both = staged("Both", (h) =>
+			h.div.children(
+				LiveIssues(h, { key: "live" }),
+				ChatSidebar(h, { key: "sidebar", props: { current: OURS, onThreads: false } }),
+				ChatPage(h, { key: "page", props: { id: OURS } }),
+			),
+		)
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(Both, {})
+			const count = Locator.attr("aria-label", /^\d+ new$/u)
+			const pass = TestClock.adjust("5 seconds").pipe(Effect.andThen(TestHost.settle))
+			yield* page.mounted(ObserveViewport, { _tag: "FollowingChanged", following: false })
+			yield* pass
+			yield* page.expect(count).toHaveCount(1)
+			yield* page.mounted(ObserveViewport, { _tag: "FollowingChanged", following: true })
+			yield* pass
+			yield* page.expect(count).toBeAbsent()
+			// more come while its end is in view: read as they come
+			for (const [n, id] of ["m5", "m6", "m7"].entries()) {
+				say(id, 10 + n)
+				yield* pulse
+				yield* pass
+			}
+			yield* page.expect(Locator.text("Said m7")).toExist()
+			yield* page.expect(count).toBeAbsent()
 		}).pipe(
 			Effect.scoped,
 			Effect.provide(Layer.merge(withOutside(layer), TestClock.layer())),

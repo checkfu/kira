@@ -7,6 +7,7 @@ import { Locator, TestHost } from "effect/ui/testing"
 import { HtmlPlay } from "effect/ui/html/testing"
 import { assert, describe, it } from "vitest"
 import type { HomeType } from "@kira/board/Messages"
+import { ChannelPages } from "../src/Kira.ts"
 import { LiveIssues } from "../src/LiveIssues.ts"
 import { NowProvider } from "../src/Now.ts"
 import { ThreadPanel } from "../src/ThreadPanel.ts"
@@ -81,6 +82,40 @@ describe("a thread someone else writes in", () => {
 			yield* TestHost.settle
 			yield* page.expect(Locator.text("Shipping Friday")).toExist()
 		}).pipe(Effect.scoped, Effect.provide(Layer.merge(layer, TestClock.layer())), Effect.runPromise)
+	})
+
+	// SEEN: opened while 80 messages came in, a channel stayed blank for over eight seconds. Each
+	// nudge began its first read again, and a read slower than they came never ended
+	it("shows its messages while nudges come faster than it can be read, then the last one's", async () => {
+		const { board, layer, nudge } = made()
+		const asked = { count: 0 }
+		// the board's own read, two seconds slow
+		const slow = ChannelPages.toLayer(
+			Effect.map(ChannelPages, (read) => (args, cursor) => {
+				asked.count += 1
+				return Effect.delay(read(args, cursor), "2 seconds")
+			}),
+		).pipe(Layer.provide(layer))
+		await Effect.gen(function* () {
+			const page = yield* HtmlPlay.make(stage("channel", "c1"), {})
+			for (let n = 0; n < 5; n++) {
+				yield* nudge("c1")
+				yield* TestClock.adjust("500 millis")
+				yield* TestHost.settle
+			}
+			yield* page.expect(Locator.text("Lunch?")).toExist()
+			board.messages.post(
+				{ id: "m9", homeType: "channel", home: "c1", body: "The last one" },
+				person(ADA, 9),
+				"m9",
+			)
+			yield* nudge("c1")
+			yield* TestClock.adjust("4 seconds")
+			yield* TestHost.settle
+			yield* page.expect(Locator.text("The last one")).toExist()
+			// the first read, then one for all that came during it, and one for what came during that
+			assert.isAtMost(asked.count, 3)
+		}).pipe(Effect.scoped, Effect.provide([layer, slow, TestClock.layer()]), Effect.runPromise)
 	})
 
 	it("in a project's thread too", async () => {
