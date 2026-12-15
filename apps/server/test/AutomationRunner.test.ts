@@ -486,6 +486,38 @@ describe("running automations on Checkfu", () => {
 		}),
 	)
 
+	// the agent service joins a branch that ran out of steps as one that did well, and goes on
+	it.effect("ends a run as failed when a branch's bot needed something, whatever came after", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(100)
+			const { board, runner, runs, branches } = setUp()
+			branches.set("wfbranch_1", [{ node: "left", exit: "needs_action" }])
+			branches.set("wfbranch_2", [{ node: "right", exit: "done" }])
+			const fork = {
+				node: "fork",
+				exit: "out",
+				branch_runs: { left: "wfbranch_1", right: "wfbranch_2" },
+			}
+			const ends = [
+				["skipped", [fork]],
+				["skipped", [fork, { node: "last", exit: "done" }]],
+				["succeeded", [fork, { node: "stop" }]],
+			] as const
+			for (const [index, [status, steps]] of ends.entries()) {
+				const number = index + 1
+				board.automations.runNow("a1", person(ADA, 10 * number), `k${number}`)
+				yield* runner.pass
+				runs.set(`cr_a1.${number}`, { id: `cr_a1.${number}`, status, steps })
+				yield* runner.pass
+				const run = board.automations.run(`a1.${number}`)
+				assert.deepStrictEqual(
+					[run?.endedHow, run?.why],
+					["failed", "left: its bot needs something it couldn't get by itself."],
+				)
+			}
+		}),
+	)
+
 	// An action step is a request to Kira's door, at the address the bot's own door has.
 	it.effect("sends an automation with an action step, its request at its bot's own door", () =>
 		Effect.gen(function* () {

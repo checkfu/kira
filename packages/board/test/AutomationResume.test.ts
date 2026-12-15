@@ -2,7 +2,7 @@ import type { Schema } from "effect"
 import { runInNewContext } from "node:vm"
 import { assert, describe, it } from "vitest"
 import { fillText } from "../src/AutomationFill.ts"
-import { graphOf } from "../src/AutomationGraph.ts"
+import { graphOf, keyedAs } from "../src/AutomationGraph.ts"
 import type { Graph } from "../src/AutomationGraph.ts"
 import { graphProblems } from "../src/AutomationGraphRules.ts"
 import { resumed } from "../src/AutomationResume.ts"
@@ -30,8 +30,47 @@ const graphFor = (start: string, steps: Definition["steps"]): Graph => {
 const recordOf = (value: Json | undefined) => (isRecord(value) ? value : {})
 const nameIn = (value: Json | undefined) => (typeof value === "string" ? value : null)
 
-/** Walks a workflow as the agent service does. A bot's step answers its own words, or fails. */
-const walk = (graph: Graph, trigger: Json, fails: (said: string) => boolean = () => false) => {
+/** Kira's door: an action is done once for its change key, and may die before it is done or after. */
+const makeDoor = () => {
+	const keys = new Set<string>()
+	const did: Array<string> = []
+	let dies: { readonly at: string; readonly done: boolean } | null = null
+	return {
+		did,
+		/** The next time this action is asked for, the run dies: having done it, or not. */
+		dying: (at: string, done: boolean) => {
+			dies = { at, done }
+		},
+		/** True when the action answered. */
+		ask: (action: string, key: string): boolean => {
+			const dead = dies?.at === action ? dies : null
+			if (!keys.has(key) && dead?.done !== false) {
+				keys.add(key)
+				did.push(action)
+			}
+			dies = dead === null ? dies : null
+			return dead === null
+		},
+	}
+}
+
+/**
+ * Walks a workflow as the agent service does. A bot's step answers its own words, or fails; an
+ * action asks `door`, under the key it was sent with.
+ */
+const walk = (
+	graph: Graph,
+	trigger: Json,
+	fails: (said: string) => boolean = () => false,
+	door = makeDoor(),
+	run = "run_1",
+) => {
+	const asks = (node: Json | undefined, step: string, index: number | null): boolean => {
+		const key = String(recordOf(recordOf(node)["headers"])["Idempotency-Key"])
+			.replace("{{trigger.body.run}}", run)
+			.replace("{{trigger.index}}", String(index))
+		return door.ask(index === null ? step : `${step} ${index}`, key)
+	}
 	const ran: Array<RanStep> = []
 	const said: Array<string> = []
 	const body = recordOf(trigger)["body"] ?? null
@@ -73,6 +112,22 @@ const walk = (graph: Graph, trigger: Json, fails: (said: string) => boolean = ()
 				})
 				ran.push({ node: at, exit: taken === -1 ? "else" : `case_${taken + 1}` })
 				at = nameIn(taken === -1 ? node["else"] : recordOf(cases[taken])["then"])
+			} else if (node["type"] === "http" || node["type"] === "each") {
+				const step = at
+				const items = node["type"] === "each" ? recordOf(body)["list"] : undefined
+				const well = isList(items)
+					? items.every((_, index) => asks(node["do"], step, index))
+					: asks(node, step, null)
+				ran.push({
+					node: at,
+					exit: well ? "out" : "error",
+					...(well ? { output: {} } : { error: { message: "It died." } }),
+				})
+				if (!well) {
+					return false
+				}
+				outputs.set(at, {})
+				at = nameIn(then["out"])
 			} else if (node["type"] === "parallel") {
 				const branches = Object.entries(recordOf(node["branches"]))
 				const place = ran.length
@@ -186,6 +241,15 @@ describe("what a retry is sent", () => {
 		})
 	})
 
+	it("asks a bot again that stopped needing something: it was not done", () => {
+		const graph = graphFor("read", { read: ask("Read", "file"), file: ask("File it") })
+		const stopped = [
+			{ node: "read", exit: "done", output: { text: "x" } },
+			{ node: "file", exit: "needs_action", output: { text: "Which one?" } },
+		]
+		assert.deepStrictEqual(walk(going(graph, stopped), {}).said, ["File it"])
+	})
+
 	it("says so when an answer still to be read is too long to keep, and goes on when none reads it", () => {
 		const steps = (reads: string) => ({ read: ask("Read", "file"), file: ask(reads) })
 		const ran = [
@@ -200,4 +264,61 @@ describe("what a retry is sent", () => {
 			"File it",
 		])
 	})
+})
+
+describe("an action a run did", () => {
+	const act = (next: string | null): Step => ({
+		kind: "act",
+		command: "IssueFile",
+		input: { title: "x" },
+		next,
+	})
+	const chain = graphFor("one", { one: act("two"), two: act("three"), three: act(null) })
+	const loop = graphFor("each", {
+		each: { kind: "loop", items: "{{trigger.body.list}}", max: 5, each: "one", next: "last" },
+		one: act(null),
+		last: act(null),
+	})
+	const atOnce = graphFor("both", {
+		both: { kind: "parallel", branches: ["left", "right"], next: "last" },
+		left: act(null),
+		right: act("more"),
+		more: act(null),
+		last: act(null),
+	})
+
+	// each of its actions, in order, for a run that dies at any one of them and at any one again
+	const flows: ReadonlyArray<readonly [string, Graph, ReadonlyArray<string>]> = [
+		["a chain", chain, ["one", "two", "three"]],
+		["a loop", loop, ["each 0", "each 1", "each 2", "last"]],
+		["two at once", atOnce, ["left", "right", "more", "last"]],
+	]
+	it.each(flows)(
+		"is never done again by a retry, or by a retry of that: %s",
+		(_, graph, actions) => {
+			const given = { body: { list: ["a", "b", "c"] } }
+			for (const first of actions) {
+				for (const second of actions.slice(actions.indexOf(first))) {
+					for (const [done, again] of [
+						[false, false],
+						[false, true],
+						[true, false],
+						[true, true],
+					] as const) {
+						const door = makeDoor()
+						const retried = (ran: ReadonlyArray<RanStep>, run: string) =>
+							walk(keyedAs(going(graph, ran), "run_1"), given, undefined, door, run)
+						door.dying(first, done)
+						const died = walk(graph, given, undefined, door)
+						assert.isFalse(died.well)
+						door.dying(second, again)
+						const diedAgain = retried(died.ran, "run_2")
+						// what another branch did by then isn't asked for again, so the run can't die there
+						assert.isTrue(diedAgain.well || retried(diedAgain.ran, "run_3").well)
+						assert.deepStrictEqual(door.did.toSorted(), [...actions].toSorted())
+					}
+				}
+			}
+		},
+	)
 })

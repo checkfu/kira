@@ -78,10 +78,12 @@ const loopsGoing = (graph: Graph, done: ReadonlyMap<string, number>) =>
  * kept. Or why it can't go on from there, in words: nothing is ever read as empty instead.
  */
 export const resumed = (graph: Graph, ran: ReadonlyArray<RanStep>): Resumed => {
-	// the last time each step was done; one that failed was not
+	// the last time each step was done; one that failed was not, nor a bot's that needed something
 	const done = new Map(
 		ran.flatMap((step, at) =>
-			step.error === undefined && graph.nodes[step.node] !== undefined
+			step.error === undefined &&
+			step.exit !== "needs_action" &&
+			graph.nodes[step.node] !== undefined
 				? [[step.node, at] as const]
 				: [],
 		),
