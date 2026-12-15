@@ -175,6 +175,13 @@ export const PropertyFact = <M>(h: Html.H<M>, fact: Fact, look: "chips" | "rows"
 			h.span.attrs(sx(styles.words)).children(fact.words),
 		)
 
+/**
+ * Whether a record's properties take a change where they are drawn: "changes", each is a trigger
+ * that opens its menu; "reads", an archived record's until Restore, each is drawn as it reads and
+ * is no control at all (nothing to hover, press or tab to), as an archived channel's messages are.
+ */
+export type PickersAccess = "changes" | "reads"
+
 /** The look of one trigger, for a control that sits among them (a project's day pickers). */
 export const pickerTrigger = (look: "chips" | "rows") =>
 	sx(styles.button, look === "chips" ? styles.chip : styles.row)
@@ -198,9 +205,24 @@ export const dayPicker = <M>(
 		readonly look: "chips" | "rows"
 		readonly picked: (day: Day | null) => M
 		readonly tone?: "plain" | "danger"
+		/** left out, it takes a change */
+		readonly access?: PickersAccess
 	},
 ) => {
 	const { key, label, day, empty, look } = options
+	const mark = h.span.attrs(pickerIcon(day === null)).children(FrameIcon(h, options.icon, 14))
+	const words = h.span
+		.attrs(sx(day === null && styles.empty, options.tone === "danger" && styles.danger))
+		.children(dayLabel(day) ?? empty)
+	if (options.access === "reads") {
+		return h.div
+			.key(key)
+			.attrs({
+				title: label,
+				...sx(styles.button, look === "chips" ? styles.chip : styles.row, styles.fact),
+			})
+			.children(mark, words)
+	}
 	const id = h.id(`${key}-day`)
 	return DatePicker(h, {
 		key,
@@ -214,12 +236,7 @@ export const dayPicker = <M>(
 					"aria-label": day === null ? label : `${label}: ${dayLabel(day) ?? ""}`,
 					...pickerTrigger(look),
 				})
-				.children(
-					h.span.attrs(pickerIcon(day === null)).children(FrameIcon(h, options.icon, 14)),
-					h.span
-						.attrs(sx(day === null && styles.empty, options.tone === "danger" && styles.danger))
-						.children(dayLabel(day) ?? empty),
-				),
+				.children(mark, words),
 		},
 	})
 }
@@ -247,9 +264,14 @@ export const PropertyPickers = <K extends string, M>(
 		readonly add?: K
 		/** drawn after the triggers, as some of them: a project's start and target, an issue's due day */
 		readonly after?: ReadonlyArray<View.Input<M, never>>
+		/** left out, they take a change */
+		readonly access?: PickersAccess
 	},
 ) => {
-	const { rows, state, messages, look } = options
+	const { rows, messages, look } = options
+	const reads = options.access === "reads"
+	// a record that only reads has no picker open, whatever the page last held
+	const state = reads ? null : options.state
 	const isSet = (row: PickerRow<K>) => row.set ?? row.value !== ""
 	// what "Add" offers: the properties that wait behind it and aren't set yet
 	const unset =
@@ -328,10 +350,51 @@ export const PropertyPickers = <K extends string, M>(
 					const each = row.field.options?.find((o) => o.value === value)
 					return each?.tone === undefined ? [] : [each]
 				})
+				const content = [
+					pills.length > 0
+						? h.span.attrs(sx(styles.pills)).children(...pills.map((each) => Pill(h, each)))
+						: false,
+					pills.length === 0 &&
+						(option?.glyph === undefined
+							? row.unset._tag === "Person"
+								? NoOne(h, row.empty)
+								: row.unset._tag === "Bars"
+									? h.span
+											.attrs(sx(styles.empty, styles.icon))
+											.children(GlyphView(h, { _tag: "Bars", level: 0, label: row.empty }, 14))
+									: row.unset._tag === "Icon"
+										? h.span
+												.attrs(sx(styles.empty, styles.icon))
+												.children(FrameIcon(h, row.unset.name, 14))
+										: h.span.attrs(sx(styles.empty)).children("---")
+							: GlyphView(h, option.glyph, 14)),
+					// the whole of the words on hover, for when they end in an ellipsis
+					pills.length === 0 &&
+						h.span
+							.attrs({
+								title: row.lead === undefined ? words : `${row.lead}: ${words}`,
+								...sx(styles.words, option === undefined && several.length === 0 && styles.empty),
+							})
+							.children(
+								row.lead !== undefined && h.span.attrs(sx(styles.empty)).children(`${row.lead}: `),
+								words,
+							),
+				] as const
+				const named = `${row.lead ?? row.field.label}: ${words}`
+				if (reads) {
+					// read, not changed: the same look, as a fact among the others
+					return h.div
+						.key(row.key)
+						.attrs({
+							title: named,
+							...sx(styles.button, look === "chips" ? styles.chip : styles.row, styles.fact),
+						})
+						.children(...content)
+				}
 				const button = h.button.attrs({
 					type: "button",
 					"aria-haspopup": "menu",
-					"aria-label": `${row.lead ?? row.field.label}: ${words}`,
+					"aria-label": named,
 					title: row.tip,
 					id: state?.key === row.key ? triggerId : undefined,
 					...sx(styles.button, look === "chips" ? styles.chip : styles.row),
@@ -340,36 +403,7 @@ export const PropertyPickers = <K extends string, M>(
 					state?.key === row.key
 						? menu.trigger({ element: button })
 						: button.on("click", messages.opened(row.key))
-				if (pills.length > 0) {
-					return opened.children(
-						h.span.attrs(sx(styles.pills)).children(...pills.map((each) => Pill(h, each))),
-					)
-				}
-				return opened.children(
-					option?.glyph === undefined
-						? row.unset._tag === "Person"
-							? NoOne(h, row.empty)
-							: row.unset._tag === "Bars"
-								? h.span
-										.attrs(sx(styles.empty, styles.icon))
-										.children(GlyphView(h, { _tag: "Bars", level: 0, label: row.empty }, 14))
-								: row.unset._tag === "Icon"
-									? h.span
-											.attrs(sx(styles.empty, styles.icon))
-											.children(FrameIcon(h, row.unset.name, 14))
-									: h.span.attrs(sx(styles.empty)).children("---")
-						: GlyphView(h, option.glyph, 14),
-					// the whole of the words on hover, for when they end in an ellipsis
-					h.span
-						.attrs({
-							title: row.lead === undefined ? words : `${row.lead}: ${words}`,
-							...sx(styles.words, option === undefined && several.length === 0 && styles.empty),
-						})
-						.children(
-							row.lead !== undefined && h.span.attrs(sx(styles.empty)).children(`${row.lead}: `),
-							words,
-						),
-				)
+				return opened.children(...content)
 			}
 			// in rows, what isn't set waits behind "Add": a row shows once it is set, or while it is being picked
 			const shown = (row: PickerRow<K>) =>
@@ -390,6 +424,7 @@ export const PropertyPickers = <K extends string, M>(
 				...rows.map((row) => shown(row) && trigger(row)),
 				...(options.after ?? []),
 				look === "rows" &&
+					!reads &&
 					addKey !== undefined &&
 					unset.length > 0 &&
 					(adding

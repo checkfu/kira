@@ -931,6 +931,7 @@ const issueView = (
 					picked: (value) => IssuePageMessage.PickedChoice({ id: issue.id, value }),
 				},
 				look: "rows",
+				access: issue.archived ? "reads" : "changes",
 			}),
 			links.duplicates.length > 0 &&
 				h.div
