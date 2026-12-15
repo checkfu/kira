@@ -5,6 +5,7 @@ import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator } from "effect/ui/testing"
 import { assert, describe, it } from "vitest"
 import { FIRST_VIEW, frameInView, Stage, stageMessages } from "../src/design/Stage.ts"
+import { doublePressed, pressed } from "../src/design/Reach.ts"
 import { pageTakes } from "../src/design/DesignPageRead.ts"
 import { world } from "./world.ts"
 
@@ -105,5 +106,75 @@ describe("what a page takes from a paste", () => {
 	it("leaves what cannot be read, or is nothing, to the board to answer", () => {
 		assert.isTrue(pageTakes("<div><p>never closed"))
 		assert.isTrue(pageTakes("   "))
+	})
+})
+
+describe("which layer a press picks", () => {
+	// a text in a row in a card in a frame on the page, pressed at each depth
+	const nest = [
+		{ layer: "frame", top: true },
+		{ layer: "card", top: false },
+		{ layer: "row", top: false },
+		{ layer: "text", top: false },
+	]
+	const none = { layers: [], above: [] }
+	const picked = (layer: string) => {
+		const at = nest.findIndex((each) => each.layer === layer)
+		return { layers: [layer], above: nest.slice(0, at).map((each) => each.layer) }
+	}
+
+	it("goes from the outside in: a press the card, then each double-click one deeper, then the words", () => {
+		assert.strictEqual(pressed(nest, none, false), "card")
+		// each double-click starts with presses, which keep what is picked
+		for (const [now, next] of [
+			["card", "row"],
+			["row", "text"],
+		] as const) {
+			assert.strictEqual(pressed(nest, picked(now), false), now)
+			assert.deepStrictEqual(doublePressed(nest, now, false), { layer: next, opens: false })
+		}
+		assert.deepStrictEqual(doublePressed(nest, "text", false), { layer: "text", opens: true })
+	})
+
+	it("goes straight to the deepest with the command key", () => {
+		assert.strictEqual(pressed(nest, none, true), "text")
+		assert.strictEqual(pressed(nest, picked("card"), true), "text")
+		assert.deepStrictEqual(doublePressed(nest, "card", true), { layer: "text", opens: false })
+	})
+
+	it("picks the frame by its name or its empty part, and goes into it when it is picked", () => {
+		assert.strictEqual(pressed(nest.slice(0, 1), none, false), "frame")
+		assert.strictEqual(pressed(nest.slice(0, 1), picked("text"), false), "frame")
+		assert.strictEqual(pressed(nest, picked("frame"), false), "card")
+		assert.isNull(pressed([], picked("card"), false))
+		assert.isNull(doublePressed([], null, false))
+	})
+
+	it("picks beside what is picked, or beside the nearest frame around it", () => {
+		const other = { layer: "other", top: false }
+		const inOther = { layer: "deep", top: false }
+		const [frame, card, row] = nest
+		assert.isDefined(frame)
+		assert.isDefined(card)
+		assert.isDefined(row)
+		if (frame === undefined || card === undefined || row === undefined) {
+			return
+		}
+		// another text in the same row, another row in the card, another card
+		assert.strictEqual(pressed([frame, card, row, other], picked("text"), false), "other")
+		assert.strictEqual(pressed([frame, card, other, inOther], picked("text"), false), "other")
+		assert.strictEqual(pressed([frame, other, inOther], picked("text"), false), "other")
+		// the card's own empty part
+		assert.strictEqual(pressed([frame, card], picked("text"), false), "card")
+		// another frame on the page: as with nothing picked
+		assert.strictEqual(
+			pressed([{ layer: "second", top: true }, other, inOther], picked("text"), false),
+			"other",
+		)
+		// one of several picked stays picked, to carry them all
+		assert.strictEqual(
+			pressed(nest, { layers: ["elsewhere", "row"], above: ["frame"] }, false),
+			"row",
+		)
 	})
 })

@@ -24,6 +24,7 @@ import { pointMessages, PointTrack } from "./PathEdit.ts"
 import type { PointsShown } from "./PathEdit.ts"
 import { heldPictures, pastesPictures } from "./Pictures.ts"
 import { HeldFile } from "../kira/Messages.ts"
+import { doublePressed, layersAt, layersUnder, pickedOn, pressed } from "./Reach.ts"
 import type { Measure } from "./Measure.ts"
 import type { Guide } from "./Snap.ts"
 
@@ -163,6 +164,10 @@ export const stageMessages = {
 	Guided: { lines: Schema.Array(GuideLine) },
 	/** a layer pressed and let go without moving: it alone is selected, not those picked with it */
 	TappedLayer: { layer: Schema.String },
+	/** ⌘-right-click: every layer drawn there, the front one first, to pick one from */
+	Listed: { layers: Schema.Array(Schema.String) },
+	/** the layer a press would pick where the pointer is; none off the layers */
+	Hovered: { layer: Schema.NullOr(Schema.String) },
 	/** a drag on the empty canvas: the box it spans, in the stage's pixels; null once let go */
 	Marquee: { box: Schema.NullOr(Box) },
 	/** the drag on the empty canvas was let go: the frames on the page it touched, in their order */
@@ -606,6 +611,9 @@ const unplaced = <L extends { readonly styles: Readonly<Record<string, string>> 
 export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElement) =>
 	Stream.callback<StageMessage>((queue) => {
 		const offer = (message: StageMessage) => Queue.offerUnsafe(queue, message)
+		/** Whether a press goes straight to the deepest layer: with ⌘, or always for who wants that. */
+		const deeply = (event: { readonly metaKey: boolean; readonly ctrlKey: boolean }) =>
+			event.metaKey || event.ctrlKey || node.hasAttribute("data-deep")
 		// a pointer press carries no count of presses: the double click does
 		const onDouble = (event: MouseEvent) => {
 			// what is drawn at that point, through the picked layer's resize handles: they cover a few
@@ -615,6 +623,16 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				document
 					.elementsFromPoint(event.clientX, event.clientY)
 					.find((each) => each.closest("[data-handle]") === null) ?? null
+			const reached = doublePressed(
+				layersUnder(under),
+				node.getAttribute("data-selected"),
+				event.shiftKey || event.metaKey || event.ctrlKey,
+			)
+			// a level in, until it is on the layer itself: then it is opened
+			if (reached !== null && !reached.opens) {
+				offer(StageMessage.PressedLayer({ layer: reached.layer, shift: false }))
+				return
+			}
 			const text = under?.closest('[data-plane] [data-kind="text"]')
 			const id = text?.getAttribute("data-layer")
 			if (id !== null && id !== undefined) {
@@ -624,6 +642,15 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 			const drawn = drawing?.getAttribute("data-layer")
 			if (drawn !== null && drawn !== undefined) {
 				offer(StageMessage.OpenedPath({ layer: drawn }))
+			}
+		}
+		// ⌘-right-click lists the layers there. Any other right click is the browser's, as it was: it
+		// stops here, before the area around the stage that opens the list
+		const onContext = (event: MouseEvent) => {
+			if (event.metaKey || event.ctrlKey) {
+				offer(StageMessage.Listed({ layers: layersAt(event.clientX, event.clientY) }))
+			} else {
+				event.stopPropagation()
 			}
 		}
 		// What a paste holds, as HTML: markup copied as text (a layer's Copy HTML) is that
@@ -835,8 +862,9 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						return
 					}
 					// a locked layer is not picked here: what holds it is, or nothing
-					const layer = under.closest("[data-layer]:not([data-locked])")
-					const id = layer?.getAttribute("data-layer") ?? null
+					const reached = layersUnder(under)
+					const id = pressed(reached, pickedOn(node), deeply(event))
+					const layer = reached.find((each) => each.layer === id)?.element ?? null
 					// with a shape's tool in hand every press starts its box, on a layer or on nothing
 					if (node.hasAttribute("data-armed")) {
 						sweep = { x: event.clientX, y: event.clientY, far: false }
@@ -1353,9 +1381,30 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 						gauge([])
 					}
 				}
+				// the layer a press would pick, said as it changes: while nothing is carried, and no
+				// tool or pen is in hand. A finger points at nothing until it presses
+				let hovered: string | null = null
+				const hover = (layer: string | null) => {
+					if (layer !== hovered) {
+						hovered = layer
+						offer(StageMessage.Hovered({ layer }))
+					}
+				}
+				const hovering = (event: PointerEvent) => {
+					const under = document.elementFromPoint(event.clientX, event.clientY)
+					hover(
+						event.buttons !== 0 ||
+							event.pointerType === "touch" ||
+							node.hasAttribute("data-armed") ||
+							under?.closest("[contenteditable]") != null
+							? null
+							: pressed(layersUnder(under), pickedOn(node), deeply(event)),
+					)
+				}
 				const onMove = (event: PointerEvent) => {
 					const rect = node.getBoundingClientRect()
 					gauging(event)
+					hovering(event)
 					at = { x: Math.round(event.clientX - rect.left), y: Math.round(event.clientY - rect.top) }
 					over =
 						document
@@ -1368,6 +1417,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				}
 				const onLeave = () => {
 					gauge([])
+					hover(null)
 					at = null
 					over = null
 					if (saying === 0) {
@@ -1380,6 +1430,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 				node.addEventListener("load", soon, true)
 				node.addEventListener("wheel", onWheel, { passive: false })
 				node.addEventListener("paste", onPaste)
+				node.addEventListener("contextmenu", onContext)
 				node.addEventListener("dragover", onFilesOver)
 				node.addEventListener("drop", onFilesDropped)
 				node.addEventListener("copy", onCopy)
@@ -1408,6 +1459,7 @@ export const Track = Mount.makeStream("DesignStage.Track", {}, (node: HTMLElemen
 					node.removeEventListener("load", soon, true)
 					node.removeEventListener("wheel", onWheel)
 					node.removeEventListener("paste", onPaste)
+					node.removeEventListener("contextmenu", onContext)
 					node.removeEventListener("dragover", onFilesOver)
 					node.removeEventListener("drop", onFilesDropped)
 					node.removeEventListener("copy", onCopy)
@@ -1769,14 +1821,18 @@ export interface Pointer {
 }
 
 /** A layer's own styles, with the outline of whoever else has it selected. */
-const outlined = (held: Layer["styles"], color: string | undefined): Layer["styles"] =>
-	color === undefined
-		? held
-		: {
-				...held,
-				outline: `calc(2px / var(--stage_zoom)) solid ${color}`,
-				"outline-offset": "calc(-1px / var(--stage_zoom))",
-			}
+const outlined = (held: Layer["styles"], ring: string): Layer["styles"] => ({
+	...held,
+	outline: `calc(2px / var(--stage_zoom)) solid ${ring}`,
+	"outline-offset": "calc(-1px / var(--stage_zoom))",
+})
+
+/** A thin line around a layer: the one a press would pick, or a text in the frame picked. */
+const lined = (held: Layer["styles"], line: "solid" | "dotted"): Layer["styles"] => ({
+	...held,
+	outline: `calc(1px / var(--stage_zoom)) ${line} ${String(color.accent)}`,
+	"outline-offset": "calc(-1px / var(--stage_zoom))",
+})
 
 /** A hidden layer is kept and listed, but not drawn: nor is what is in it. */
 const shown = (layers: ReadonlyArray<Layer>) => layers.filter((layer) => !layer.hidden)
@@ -1790,6 +1846,10 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		readonly selected: string | null
 		/** the other layers selected with it, picked with shift */
 		readonly also: ReadonlySet<string>
+		/** the layer pointed at, here or in the list: a press would pick it */
+		readonly hovered?: string | null
+		/** a press picks the deepest layer, always */
+		readonly deep?: boolean
 		/** the page's only frame while nothing is picked: measured where it is drawn */
 		readonly lone?: string | null
 		/** the text whose words are being typed in place */
@@ -1853,15 +1913,18 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 ) => {
 	const { camera, selected } = options
 	/** A layer as the element it is. Its styles were checked by the board before they were kept. */
-	const styled = (layer: Layer) =>
-		outlined(
-			layer.styles,
-			layer.id === selected
-				? undefined
-				: options.also.has(layer.id)
-					? String(color.accent)
-					: options.theirs.get(layer.id),
-		)
+	const styled = (layer: Layer) => {
+		const ring = options.also.has(layer.id) ? String(color.accent) : options.theirs.get(layer.id)
+		return layer.id === selected
+			? layer.styles
+			: ring !== undefined
+				? outlined(layer.styles, ring)
+				: layer.id === options.hovered
+					? lined(layer.styles, "solid")
+					: layer.kind === "text" && layer.parent !== null && layer.parent === selected
+						? lined(layer.styles, "dotted")
+						: layer.styles
+	}
 	const draw = (layer: Layer): View.Content<M> => {
 		const element = h.div.key(layer.id).attrs({
 			"data-layer": layer.id,
@@ -1938,6 +2001,7 @@ export const Stage = <M, const C extends ReadonlyArray<View.Input<M, unknown>>>(
 		.ref(CanvasRef)
 		.attrs({
 			"data-armed": options.armed ? "" : undefined,
+			"data-deep": options.deep === true ? "" : undefined,
 			role: "application",
 			"aria-label": "Canvas",
 			tabindex: "0",

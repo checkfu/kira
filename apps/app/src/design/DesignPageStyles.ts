@@ -45,6 +45,8 @@ export const styles = stylex.create({
 	},
 	// what the tool in hand does, at the foot of the canvas, clear of the zoom: beside it while
 	// there is room, and on a phone above it, as wide as the canvas
+	// the area the list of layers opens over: the stage fills it
+	around: { display: "flex", flex: 1, minWidth: 0, minHeight: 0 },
 	hint: {
 		position: "absolute",
 		// above the tools, which float in the middle of the canvas's foot: beside them a line
