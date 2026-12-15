@@ -288,9 +288,17 @@ export const undoOps = (was: Canvas, now: Canvas, stem: string): ReadonlyArray<O
 			})
 		}
 	}
+	// a layer in a frame that is an instance has to wait for that frame to be plain again
+	const inInstance = (op: Op) => {
+		const parent = op._tag === "SetLayer" ? now.layers.get(op.layer)?.parent : null
+		return (
+			parent !== null && parent !== undefined && (now.layers.get(parent)?.master ?? null) !== null
+		)
+	}
 	return [
-		...back,
+		...back.filter((op) => !inInstance(op)),
 		...freed,
+		...back.filter(inInstance),
 		...moves,
 		...styleBack,
 		...renamed,
