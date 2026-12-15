@@ -1,5 +1,4 @@
 import { actorOf } from "@kira/board/Bots"
-import type { Board } from "@kira/board/Board"
 import { makeDoor } from "@kira/board/Door"
 import { person } from "@kira/board/Values"
 import { Effect, Schema } from "effect"
@@ -29,10 +28,8 @@ const Stage = Html.component({
 
 describe("what a bot handed to another bot", () => {
 	it("shows as a card with the other bot's name and a link to its run, and nothing before any", async () => {
-		let held: Board | undefined
-		const { layer } = world(
+		const { board, layer } = world(
 			(made) => {
-				held = made
 				for (const [id, name] of [
 					[MAX, "Max"],
 					[OWL, "Owl"],
@@ -51,13 +48,13 @@ describe("what a bot handed to another bot", () => {
 			yield* page
 				.expect(HtmlLocator.role("list", { name: "Work handed to other bots" }))
 				.toHaveCount(0)
-			makeDoor(held as Board, true).act(
+			makeDoor(board, true).act(
 				{ command: "Handoff", input: { bot: "Owl", what: "Draft the release notes." }, key: "h" },
 				{ actor: actorOf(BEA, MAX, "mcp", 10), link: (path) => path, newId: (type) => `${type}_x` },
 			)
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
 		// the card is read from the board: one for the one hand-off
-		const cards = held?.handoffs.ofChat(CHAT) ?? []
+		const cards = board.handoffs.ofChat(CHAT)
 		assert.deepStrictEqual(
 			cards.map((card) => [card.name, card.title]),
 			[["Owl", "Draft the release notes."]],
@@ -66,10 +63,8 @@ describe("what a bot handed to another bot", () => {
 	})
 
 	it("says how the other bot's chat stands", async () => {
-		let held: Board | undefined
 		const { layer } = world(
 			(made) => {
-				held = made
 				for (const [id, name] of [
 					[MAX, "Max"],
 					[OWL, "Owl"],
@@ -96,6 +91,5 @@ describe("what a bot handed to another bot", () => {
 			yield* page.expect(Locator.text("Handed to Owl: Draft the release notes.")).toExist()
 			yield* page.expect(HtmlLocator.role("link", { name: /read its run/u })).toExist()
 		}).pipe(Effect.scoped, Effect.provide(layer), Effect.runPromise)
-		assert.isDefined(held)
 	})
 })
