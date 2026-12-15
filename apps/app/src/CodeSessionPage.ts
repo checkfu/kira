@@ -913,6 +913,18 @@ export const CodeSessionPage = Html.component({
 		/** the time, kept fresh while a run starts, to tell a slow start from a lost one */
 	}),
 	message: CodeSessionMessage,
+	// The feed is read from its start each time the page is drawn, so none of it is written to the
+	// browser's history. Nothing is on its way after Back or a reload, and no question about ending
+	// or merging comes back: how the pull request stood may have changed since.
+	restore: (model) => ({
+		...model,
+		events: [],
+		preview: null,
+		feed: LIVE,
+		sending: null,
+		action: IDLE,
+		held: [],
+	}),
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		detail: { query: CodeGet, args: ({ props }) => ({ id: props.id }) },

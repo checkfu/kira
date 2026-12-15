@@ -1,7 +1,7 @@
 import { checkedSecret, NewSecret, SecretValue } from "@kira/board/SecretRefs"
 import type { AutomationSecret } from "@kira/board/SecretRefs"
 import * as stylex from "@stylexjs/stylex"
-import { Option, Schema } from "effect"
+import { Option, Redacted, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
@@ -93,10 +93,10 @@ const newValue = (
 /** The typed value, or why it can't be one: never quoted. */
 const typedValue = (
 	fields: Readonly<Record<string, string>>,
-): { readonly value: string } | { readonly why: string } => {
+): { readonly value: Redacted.Redacted<string> } | { readonly why: string } => {
 	const value = (fields["secret-value"] ?? "").trim()
 	return Schema.is(SecretValue)(value)
-		? { value }
+		? { value: Redacted.make(value) }
 		: { why: "Its value is 8 characters or more, with no spaces." }
 }
 
@@ -116,7 +116,7 @@ const SecretsMessage = UiSchema.TaggedEnum({
 	Closed: {},
 	/** something was typed in the form, which holds it: what was wrong with it before is taken down */
 	Typed: {},
-	Submitted: { fields: Schema.Record(Schema.String, Schema.String) },
+	Submitted: { fields: Schema.Redacted(Schema.Record(Schema.String, Schema.String)) },
 	ConfirmedRemove: {},
 	Settled: { error: Schema.NullOr(Schema.String) },
 })
@@ -137,7 +137,8 @@ export const AutomationSecretsSection = Html.component({
 			ClickedRemove: ({ name }) => $.evolve({ open: { _tag: "Removing", name }, asked: IDLE }),
 			Closed: () => (isBusy($.model.asked) ? $.model : $.evolve({ open: CLOSED, asked: IDLE })),
 			Typed: () => $.evolve({ asked: withoutFailure }),
-			Submitted: ({ fields }) => {
+			Submitted: ({ fields: held }) => {
+				const fields = Redacted.value(held)
 				const open = $.model.open
 				if (isBusy($.model.asked) || (open._tag !== "Adding" && open._tag !== "Replacing")) {
 					return $.model
@@ -216,7 +217,9 @@ export const AutomationSecretsSection = Html.component({
 			h.form
 				.key(key)
 				.attrs({ "aria-label": label, ...sx(styles.form) })
-				.on("submit", ({ fields: typed }) => SecretsMessage.Submitted({ fields: typed }))
+				.on("submit", ({ fields: typed }) =>
+					SecretsMessage.Submitted({ fields: Redacted.make(typed) }),
+				)
 				.children(
 					...fields,
 					failed !== null && InlineNotice(h, { tone: "danger", text: failed }),

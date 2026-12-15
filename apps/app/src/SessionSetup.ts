@@ -166,6 +166,8 @@ export const SessionSetup = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: SetupMessage,
+	// a request that was out is not asked again by Back or a reload: nothing is on its way
+	restore: (model) => ({ ...model, sending: false }),
 	queries: { setup: { query: CodeSetupOf, args: ({ props }) => ({ id: props.id }) } },
 }).make({
 	init: () => ({ sending: false, error: null }),

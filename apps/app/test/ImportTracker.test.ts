@@ -1,7 +1,7 @@
 import { Refused } from "@kira/board/Refused"
 import { readKey } from "@kira/board/GitHubKey"
 import type { Import } from "@kira/board/Imports"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Redacted, Schema } from "effect"
 import { TestClock } from "effect/testing"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -33,7 +33,10 @@ const TheImport = Html.component({
 describe("starting an import from GitHub", () => {
 	it("sends the repositories, and the token only when one is given; the token leaves the page", async () => {
 		const { layer } = world()
-		const started: Array<{ readonly key: string; readonly source?: string | undefined }> = []
+		const started: Array<{
+			readonly key: Redacted.Redacted<string>
+			readonly source?: string | undefined
+		}> = []
 		const starts = StartImport.toLayer(
 			Effect.succeed((args) =>
 				Effect.sync(() => {
@@ -54,7 +57,7 @@ describe("starting an import from GitHub", () => {
 			yield* TestHost.settle
 			assert.strictEqual(started.length, 1)
 			assert.strictEqual(started[0]?.source, "github")
-			assert.deepStrictEqual(readKey(started[0]?.key ?? ""), {
+			assert.deepStrictEqual(readKey(Redacted.value(started[0]?.key ?? Redacted.make(""))), {
 				repos: ["acme/app", "acme/site"],
 				token: "fake-token-1",
 			})

@@ -13,7 +13,7 @@ import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Query, UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { call } from "../CodeRun.ts"
 import { Bots, GetMe } from "../Kira.ts"
 import { botGroupHref, botsGroupsHref } from "../routes.ts"
@@ -281,6 +281,7 @@ export const BotGroupPage = Html.component({
 	}),
 	message: PageMessage,
 	queries: { group: { query: GroupOf, args: ({ props }) => ({ id: props.id }) } },
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 }).make({
 	init: () => ({ text: "", to: "", shown: [], asked: IDLE }),
 	update: ($, message) =>
@@ -543,6 +544,7 @@ export const BotGroups = Html.component({
 		me: { query: GetMe, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },
 	},
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 }).make({
 	init: () => ({ open: false, title: "", chosen: [], lead: "", asked: IDLE }),
 	update: ($, message) =>

@@ -1,6 +1,6 @@
 import { Api } from "@kira/board/Api"
 import { NewSecret, SecretName, SecretValue } from "@kira/board/SecretRefs"
-import { Effect, Schema } from "effect"
+import { Effect, Redacted, Schema } from "effect"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { Command, UiRpc } from "effect/ui"
 import { AutomationOf, AutomationsOf } from "./Automations.ts"
@@ -51,7 +51,7 @@ export class SecretAsksOf extends UiRpc.QueryService<SecretAsksOf>()("kira/Secre
  * the value goes. Answers why it was not kept, or null.
  */
 export class GiveAsked extends Command.Service<GiveAsked>()("kira/GiveAsked", {
-	args: { id: Schema.String, bot: Schema.String, value: SecretValue },
+	args: { id: Schema.String, bot: Schema.String, value: Schema.Redacted(SecretValue) },
 	success: Settled,
 	invalidates: ({ bot }) => [AutomationSecretsOf, SecretAsksOf.entry({ bot })],
 }) {
@@ -60,7 +60,7 @@ export class GiveAsked extends Command.Service<GiveAsked>()("kira/GiveAsked", {
 			Effect.service(HttpClient.HttpClient),
 			(http) =>
 				({ id, value }) =>
-					keeping(http, `${PATH}/asked/${id}`, { value }),
+					keeping(http, `${PATH}/asked/${id}`, { value: Redacted.value(value) }),
 		),
 	)
 }
@@ -88,7 +88,7 @@ export class KeepSecret extends Command.Service<KeepSecret>()("kira/KeepSecret",
 			Schema.TaggedStruct("Add", { secret: NewSecret }),
 			Schema.TaggedStruct("Replace", { name: SecretName }),
 		]),
-		value: SecretValue,
+		value: Schema.Redacted(SecretValue),
 	},
 	success: Settled,
 	invalidates: () => [AutomationSecretsOf, AutomationsOf, AutomationOf],
@@ -99,8 +99,8 @@ export class KeepSecret extends Command.Service<KeepSecret>()("kira/KeepSecret",
 			(http) =>
 				({ to, value }) =>
 					to._tag === "Add"
-						? keeping(http, PATH, { ...to.secret, value })
-						: keeping(http, `${PATH}/${to.name}`, { value }),
+						? keeping(http, PATH, { ...to.secret, value: Redacted.value(value) })
+						: keeping(http, `${PATH}/${to.name}`, { value: Redacted.value(value) }),
 		),
 	)
 }

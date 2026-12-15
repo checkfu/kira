@@ -1,5 +1,5 @@
 import { ProjectSecretShown, RepoAccessShown, REPO_ACCESS_HELP } from "@kira/board/ProjectSecrets"
-import { Effect, Option, Schema } from "effect"
+import { Effect, Option, Redacted, Schema } from "effect"
 import { Command, Query, UiSchema } from "effect/ui"
 import { HttpClient, HttpClientRequest } from "effect/http"
 import { AsyncResult } from "effect/reactivity"
@@ -77,7 +77,7 @@ export class SecretsOf extends Query.Service<SecretsOf>()("kira/SecretsOf", {
 
 /** Gives a project's repository access a token, or a new one. */
 export class SetRepoAccess extends Command.Service<SetRepoAccess>()("kira/SetRepoAccess", {
-	args: { id: Schema.String, value: Schema.String },
+	args: { id: Schema.String, value: Schema.Redacted(Schema.String) },
 	success: Schema.Void,
 	/** the server's words for why not */
 	error: Schema.String,
@@ -91,7 +91,7 @@ export class SetRepoAccess extends Command.Service<SetRepoAccess>()("kira/SetRep
 					call(
 						http,
 						HttpClientRequest.put(`/api/projects/${encodeURIComponent(id)}/repo-access`).pipe(
-							HttpClientRequest.bodyJsonUnsafe({ value }),
+							HttpClientRequest.bodyJsonUnsafe({ value: Redacted.value(value) }),
 						),
 						Schema.Unknown,
 					).pipe(Effect.asVoid),
@@ -125,7 +125,7 @@ export class SetSecret extends Command.Service<SetSecret>()("kira/SetSecret", {
 	args: {
 		id: Schema.String,
 		name: Schema.String,
-		value: Schema.String,
+		value: Schema.Redacted(Schema.String),
 		hosts: Schema.Array(Schema.String),
 	},
 	success: Schema.Void,
@@ -141,7 +141,7 @@ export class SetSecret extends Command.Service<SetSecret>()("kira/SetSecret", {
 						http,
 						HttpClientRequest.put(
 							`/api/projects/${encodeURIComponent(id)}/secrets/${encodeURIComponent(name)}`,
-						).pipe(HttpClientRequest.bodyJsonUnsafe({ value, hosts })),
+						).pipe(HttpClientRequest.bodyJsonUnsafe({ value: Redacted.value(value), hosts })),
 						Schema.Unknown,
 					).pipe(Effect.asVoid),
 		),
@@ -190,9 +190,12 @@ const styles = stylex.create({
 	link: { color: color.fg },
 })
 
+/** Nothing typed in a box that holds a secret. */
+const NOTHING = Redacted.make("")
+
 const RepoMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
-	TypedToken: { value: Schema.String },
+	TypedToken: { value: Schema.Redacted(Schema.String) },
 	ClickedSave: {},
 	ClickedRemove: {},
 	Settled: { error: Schema.NullOr(Schema.String) },
@@ -209,7 +212,7 @@ export const ProjectRepoAccess = Html.component({
 	}),
 	model: Schema.Struct({
 		open: Schema.Boolean,
-		token: Schema.String,
+		token: Schema.Redacted(Schema.String),
 		saving: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
 	}),
@@ -218,22 +221,22 @@ export const ProjectRepoAccess = Html.component({
 	restore: false,
 	queries: { access: { query: RepoAccessOf, args: ({ props }) => ({ id: props.id }) } },
 }).make({
-	init: () => ({ open: false, token: "", saving: false, error: null }),
+	init: () => ({ open: false, token: NOTHING, saving: false, error: null }),
 	update: ($, message) =>
 		RepoMessage.match(message, {
-			ChangedOpen: ({ open }) => $.evolve({ open, token: "", saving: false, error: null }),
+			ChangedOpen: ({ open }) => $.evolve({ open, token: NOTHING, saving: false, error: null }),
 			TypedToken: ({ value }) => $.evolve({ token: value, error: null }),
 			ClickedSave: () => {
 				if ($.model.saving) {
 					return $.model
 				}
-				const made = valueFrom($.model.token)
+				const made = valueFrom(Redacted.value($.model.token))
 				if (made._tag === "Invalid") {
 					return $.evolve({ error: made.why })
 				}
 				// let go of what was typed as it is sent: only the request holds it now
-				return $.evolve({ saving: true, error: null, token: "" }).run(
-					SetRepoAccess.make({ id: $.props.id, value: made.value }).pipe(
+				return $.evolve({ saving: true, error: null, token: NOTHING }).run(
+					SetRepoAccess.make({ id: $.props.id, value: Redacted.make(made.value) }).pipe(
 						Command.match({
 							onSuccess: () => RepoMessage.Settled({ error: null }),
 							onFailure: (error: string) => RepoMessage.Settled({ error }),
@@ -254,7 +257,7 @@ export const ProjectRepoAccess = Html.component({
 						),
 			Settled: ({ error }) =>
 				error === null
-					? $.evolve({ saving: false, open: false, token: "", error: null })
+					? $.evolve({ saving: false, open: false, token: NOTHING, error: null })
 					: $.evolve({ saving: false, error }),
 		}),
 	view: (h, model) => {
@@ -319,8 +322,10 @@ export const ProjectRepoAccess = Html.component({
 										spellcheck: "false",
 										...(locked ? { disabled: "" } : {}),
 									})
-									.value(model.token)
-									.on("input", ({ value }) => RepoMessage.TypedToken({ value })),
+									.value(Redacted.value(model.token))
+									.on("input", ({ value }) =>
+										RepoMessage.TypedToken({ value: Redacted.make(value) }),
+									),
 							),
 							model.error !== null &&
 								h.p.attrs({ role: "alert", ...sx(styles.warn) }).children(model.error),
@@ -345,7 +350,8 @@ export const ProjectRepoAccess = Html.component({
 
 const SecretsMessage = UiSchema.TaggedEnum({
 	ChangedOpen: { open: Schema.Boolean },
-	Typed: { field: Schema.Literals(["name", "value", "hosts"]), value: Schema.String },
+	Typed: { field: Schema.Literals(["name", "hosts"]), value: Schema.String },
+	TypedValue: { value: Schema.Redacted(Schema.String) },
 	ClickedSave: {},
 	ClickedRemove: { name: Schema.String },
 	Settled: { error: Schema.NullOr(Schema.String), kept: Schema.Boolean },
@@ -358,7 +364,7 @@ export const ProjectSecrets = Html.component({
 	model: Schema.Struct({
 		open: Schema.Boolean,
 		name: Schema.String,
-		value: Schema.String,
+		value: Schema.Redacted(Schema.String),
 		hosts: Schema.String,
 		saving: Schema.Boolean,
 		error: Schema.NullOr(Schema.String),
@@ -368,26 +374,27 @@ export const ProjectSecrets = Html.component({
 	restore: false,
 	queries: { secrets: { query: SecretsOf, args: ({ props }) => ({ id: props.id }) } },
 }).make({
-	init: () => ({ open: false, name: "", value: "", hosts: "", saving: false, error: null }),
+	init: () => ({ open: false, name: "", value: NOTHING, hosts: "", saving: false, error: null }),
 	update: ($, message) =>
 		SecretsMessage.match(message, {
 			ChangedOpen: ({ open }) =>
-				$.evolve({ open, name: "", value: "", hosts: "", saving: false, error: null }),
+				$.evolve({ open, name: "", value: NOTHING, hosts: "", saving: false, error: null }),
 			Typed: ({ field, value }) => $.evolve({ [field]: value, error: null }),
+			TypedValue: ({ value }) => $.evolve({ value, error: null }),
 			ClickedSave: () => {
 				if ($.model.saving) {
 					return $.model
 				}
-				const made = secretFrom($.model)
+				const made = secretFrom({ ...$.model, value: Redacted.value($.model.value) })
 				if (made._tag === "Invalid") {
 					return $.evolve({ error: made.why })
 				}
 				// the value is let go of as it is sent; the name and hosts stay to try again
-				return $.evolve({ saving: true, error: null, value: "" }).run(
+				return $.evolve({ saving: true, error: null, value: NOTHING }).run(
 					SetSecret.make({
 						id: $.props.id,
 						name: made.name,
-						value: made.value,
+						value: Redacted.make(made.value),
 						hosts: made.hosts,
 					}).pipe(
 						Command.match({
@@ -412,7 +419,7 @@ export const ProjectSecrets = Html.component({
 				error !== null
 					? $.evolve({ saving: false, error })
 					: kept
-						? $.evolve({ saving: false, name: "", value: "", hosts: "", error: null })
+						? $.evolve({ saving: false, name: "", value: NOTHING, hosts: "", error: null })
 						: $.evolve({ saving: false, error: null }),
 		}),
 	view: (h, model) => {
@@ -494,8 +501,10 @@ export const ProjectSecrets = Html.component({
 									spellcheck: "false",
 									...(locked ? { disabled: "" } : {}),
 								})
-								.value(model.value)
-								.on("input", ({ value }) => SecretsMessage.Typed({ field: "value", value })),
+								.value(Redacted.value(model.value))
+								.on("input", ({ value }) =>
+									SecretsMessage.TypedValue({ value: Redacted.make(value) }),
+								),
 						),
 						h.label.attrs(sx(styles.field)).children(
 							"Hosts it may be sent to (one a line, exact names)",

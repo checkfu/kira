@@ -1,5 +1,14 @@
 import * as stylex from "@stylexjs/stylex"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy, withoutFailure } from "./Asked.ts"
+import {
+	Asked,
+	askedAtRest,
+	BUSY,
+	ended,
+	failureOf,
+	IDLE,
+	isBusy,
+	withoutFailure,
+} from "./Asked.ts"
 import { Effect, Layer, Option, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { AsyncResult } from "effect/reactivity"
@@ -498,6 +507,7 @@ export const ChatSidebar = Html.component({
 		archived: Shelf.pipe(Schema.withDecodingDefaultKey(Effect.succeed(SHUT))),
 	}),
 	message: ChatSidebarMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		// the archived ones too: those the reader may read wait in the list at the foot
 		channels: { query: Channels, args: () => ({ archived: true }) },

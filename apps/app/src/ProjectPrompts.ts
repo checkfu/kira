@@ -105,6 +105,11 @@ export const ProjectPrompts = Html.component({
 	props: Schema.Struct({ project: Schema.String, archived: Schema.Boolean }),
 	model: Schema.Struct({ writing: Writing, error: Schema.NullOr(Schema.String) }),
 	message: PromptsMessage,
+	// a request that was out is not asked again by Back or a reload: nothing is on its way
+	restore: (model) => ({
+		...model,
+		writing: model.writing._tag === "Writing" ? { ...model.writing, saving: false } : model.writing,
+	}),
 	queries: { detail: { query: ProjectGet, args: ({ props }) => ({ id: props.project }) } },
 }).make({
 	init: () => ({ writing: NOTHING, error: null }),

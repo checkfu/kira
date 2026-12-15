@@ -240,6 +240,8 @@ export const HandoffCard = Html.component({
 		error: Schema.NullOr(Schema.String),
 	}),
 	message: CardMessage,
+	// a request that was out is not asked again by Back or a reload: nothing is on its way
+	restore: (model) => ({ ...model, sending: false }),
 	events: HandoffEvents,
 }).make({
 	init: () => ({ denying: false, why: "", sending: false, error: null }),

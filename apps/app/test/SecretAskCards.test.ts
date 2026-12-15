@@ -1,5 +1,5 @@
 import { person } from "@kira/board/Values"
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Redacted, Schema } from "effect"
 import { UiSchema } from "effect/ui"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
@@ -91,7 +91,7 @@ describe("a bot's ask for a secret", () => {
 		const gives = GiveAsked.toLayer(
 			Effect.succeed(({ id, value }) =>
 				Effect.sync(() => {
-					sent.push({ id, value })
+					sent.push({ id, value: Redacted.value(value) })
 					board.secretAsks.saved(id, person(BEA, 9))
 					return { error: null }
 				}),

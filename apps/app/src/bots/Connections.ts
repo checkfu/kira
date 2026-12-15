@@ -1,7 +1,7 @@
 import { ConnectApp } from "./ConnectApp.ts"
 import { ConnectionKey } from "./ConnectionKey.ts"
 import { unseenWritten } from "@kira/board/Approvals"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import type { Connection, FoundTool, Tool } from "@kira/board/Connections"
 import { OutwardPolicy, POLICY_WORDS } from "@kira/board/Outward"
 import { Command, Head, UiSchema } from "effect/ui"
@@ -161,6 +161,7 @@ export const Connections = Html.component({
 		asked: Asked,
 	}),
 	message: ConnectionsMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		me: { query: GetMe, args: () => ({}) },
 		bots: { query: Bots, args: () => ({}) },

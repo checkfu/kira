@@ -1,6 +1,6 @@
 import { NO_HOST } from "@kira/board/CodeSessions"
 import type { HostedBot } from "@kira/board/HostedBots"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "../Asked.ts"
 import { localeSource } from "../ui/uicontext/components/Locale.ts"
 import { BOT_INSTRUCTIONS_MOST } from "@kira/board/HostedBots"
 import { Command, Component, Head, Router, UiSchema } from "effect/ui"
@@ -179,6 +179,7 @@ const YoursShown = Html.component({
 		letGo: LetGo.pipe(Schema.withDecodingDefaultKey(Effect.succeed(KEPT))),
 	}),
 	message: YoursMessage,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		bots: { query: HostedBots, args: () => ({}) },
 		// every chat of the caller's: a bot opens on its conversation once there is one

@@ -1,4 +1,4 @@
-import { Effect, Layer, Schema } from "effect"
+import { Effect, Layer, Redacted, Schema } from "effect"
 import { Html } from "effect/ui/html"
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing"
 import { Locator, TestHost } from "effect/ui/testing"
@@ -42,7 +42,7 @@ const server = (answers: { state: KeyState; error?: string | null }) => {
 		KeepConnectionKey.toLayer(
 			Effect.succeed(({ value, header }) =>
 				Effect.sync(() => {
-					kept.push({ value, header })
+					kept.push({ value: Redacted.value(value), header })
 					if ((answers.error ?? null) === null) {
 						answers.state = set
 					}

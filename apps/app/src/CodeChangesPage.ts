@@ -7,7 +7,7 @@ import { Option, Schema } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { Command, Component, Head, Mount, UiSchema } from "effect/ui"
 import { Html, HtmlCommand } from "effect/ui/html"
-import { Asked, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
+import { Asked, askedAtRest, BUSY, ended, failureOf, IDLE, isBusy } from "./Asked.ts"
 import {
 	DIFF_LAYOUTS,
 	DiffLayout,
@@ -351,6 +351,7 @@ export const CodeChangesPage = Html.component({
 		asked: Asked,
 	}),
 	message: Message,
+	restore: (model) => ({ ...model, asked: askedAtRest(model.asked) }),
 	queries: {
 		people: { query: People, args: () => ({}) },
 		// what is said of its changes, to whoever reads them: one on a machine answers only its person
