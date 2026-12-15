@@ -308,7 +308,8 @@ const styles = stylex.create({
 		fontSize: font.xs,
 		whiteSpace: "nowrap",
 	},
-	reason: { fontSize: font.sm, color: color.warning },
+	// said as the app's other archived notes are: muted words, not a warning
+	reason: { fontSize: font.sm, color: color.muted },
 	progress: { fontSize: font.sm, color: color.muted, fontVariantNumeric: "tabular-nums" },
 	refusal: { margin: 0, fontSize: font.sm, color: color.danger },
 	// the words sent, above the box, quiet while they are on their way or offered back
