@@ -25,20 +25,50 @@ export const Reaction = Schema.Struct({
 export type Reaction = typeof Reaction.Type
 
 /** The picker's choices: a short, calm set that covers what a team says with a reaction. */
-export const REACTION_CHOICES = ["👍", "❤️", "🎉", "👀", "✅", "🙏", "😄", "🚀", "🔥", "💯", "🤔", "👎"] as const
+export const REACTION_CHOICES = [
+	"👍",
+	"❤️",
+	"🎉",
+	"👀",
+	"✅",
+	"🙏",
+	"😄",
+	"🚀",
+	"🔥",
+	"💯",
+	"🤔",
+	"👎",
+] as const
 
 /** The reactions after the reader toggles `emoji`: the pure update an app applies optimistically. */
-export const toggleReaction = (reactions: ReadonlyArray<Reaction>, emoji: string, on: boolean, me?: string): ReadonlyArray<Reaction> => {
+export const toggleReaction = (
+	reactions: ReadonlyArray<Reaction>,
+	emoji: string,
+	on: boolean,
+	me?: string,
+): ReadonlyArray<Reaction> => {
 	const found = reactions.find((r) => r.emoji === emoji)
-	if (found === undefined) return on ? [...reactions, { emoji, count: 1, mine: true, ...(me === undefined ? {} : { names: [me] }) }] : reactions
+	if (found === undefined)
+		return on
+			? [
+					...reactions,
+					{ emoji, count: 1, mine: true, ...(me === undefined ? {} : { names: [me] }) },
+				]
+			: reactions
 	if (found.mine === on) return reactions
 	return reactions
-		.map((r) => r.emoji !== emoji ? r : {
-			...r,
-			mine: on,
-			count: r.count + (on ? 1 : -1),
-			...(r.names === undefined || me === undefined ? {} : { names: on ? [...r.names, me] : r.names.filter((n) => n !== me) }),
-		})
+		.map((r) =>
+			r.emoji !== emoji
+				? r
+				: {
+						...r,
+						mine: on,
+						count: r.count + (on ? 1 : -1),
+						...(r.names === undefined || me === undefined
+							? {}
+							: { names: on ? [...r.names, me] : r.names.filter((n) => n !== me) }),
+					},
+		)
 		.filter((r) => r.count > 0)
 }
 
@@ -77,8 +107,14 @@ const styles = stylex.create({
 		outlineOffset: 1,
 	},
 	mine: {
-		borderColor: { default: `color-mix(in srgb, ${color.info} 45%, ${color.line})`, ":hover": color.info },
-		backgroundColor: { default: `color-mix(in srgb, ${color.info} 10%, ${color.panel})`, ":hover": `color-mix(in srgb, ${color.info} 16%, ${color.panel})` },
+		borderColor: {
+			default: `color-mix(in srgb, ${color.info} 45%, ${color.line})`,
+			":hover": color.info,
+		},
+		backgroundColor: {
+			default: `color-mix(in srgb, ${color.info} 10%, ${color.panel})`,
+			":hover": `color-mix(in srgb, ${color.info} 16%, ${color.panel})`,
+		},
 		color: color.info,
 	},
 	emoji: { fontSize: 14, lineHeight: 1 },
@@ -97,7 +133,15 @@ const styles = stylex.create({
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 	},
-	grid: { display: "grid", gridTemplateColumns: { default: "repeat(6, 36px)", "@media (pointer: coarse)": "repeat(6, 44px)" }, gap: 2, padding: space.xs },
+	grid: {
+		display: "grid",
+		gridTemplateColumns: {
+			default: "repeat(6, 36px)",
+			"@media (pointer: coarse)": "repeat(6, 44px)",
+		},
+		gap: 2,
+		padding: space.xs,
+	},
 	choice: {
 		display: "grid",
 		placeItems: "center",
@@ -106,7 +150,11 @@ const styles = stylex.create({
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: corner.control,
-		backgroundColor: { default: "transparent", ":hover": color.hover, ":focus-visible": color.hover },
+		backgroundColor: {
+			default: "transparent",
+			":hover": color.hover,
+			":focus-visible": color.hover,
+		},
 		fontSize: 20,
 		cursor: "pointer",
 		transitionProperty: "transform, background-color",
@@ -126,16 +174,17 @@ const styles = stylex.create({
 
 /** The smiley-with-a-plus that opens the picker. */
 export const AddReactionIcon = <M>(h: Html.H<M>) =>
-	h.svg.attrs({ width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" }).children(
-		h.path.attrs({
-			d: "M13.5 7.6A5.6 5.6 0 1 1 8.4 2.4M5.7 9.4a2.8 2.8 0 0 0 4.6 0M6 6.4h.01M10 6.4h.01M12.5 1.5v4M10.5 3.5h4",
-			stroke: "currentColor",
-			"stroke-width": "1.4",
-			"stroke-linecap": "round",
-			"stroke-linejoin": "round",
-		}),
-	)
-
+	h.svg
+		.attrs({ width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", "aria-hidden": "true" })
+		.children(
+			h.path.attrs({
+				d: "M13.5 7.6A5.6 5.6 0 1 1 8.4 2.4M5.7 9.4a2.8 2.8 0 0 0 4.6 0M6 6.4h.01M10 6.4h.01M12.5 1.5v4M10.5 3.5h4",
+				stroke: "currentColor",
+				"stroke-width": "1.4",
+				"stroke-linecap": "round",
+				"stroke-linejoin": "round",
+			}),
+		)
 
 /** A button builder, for the functions below that leave what a press does to the caller. */
 export type ButtonBuilder<M> = Html.Element<M, never, Html.Events, HTMLButtonElement, "button">
@@ -151,28 +200,36 @@ export const reactionBarStyle = styles.bar
  * The chips on their own. `chip` gets each chip's button and what pressing it asks (the emoji, and
  * whether to add the reader's reaction or take it back), and binds the press.
  */
-export const ReactionChips = <M>(h: Html.H<M>, options: {
-	/** each emoji with its count, who reacted, and whether the reader did */
-	readonly reactions: ReadonlyArray<Reaction>
-	/** binds each chip's press: gets the button, the emoji, and whether pressing adds the reader's reaction */
-	readonly chip: (button: ButtonBuilder<M>, emoji: string, on: boolean) => ButtonBuilder<M>
-	/** shows the chips without letting the reader press them */
-	readonly disabled?: boolean
-}) =>
+export const ReactionChips = <M>(
+	h: Html.H<M>,
+	options: {
+		/** each emoji with its count, who reacted, and whether the reader did */
+		readonly reactions: ReadonlyArray<Reaction>
+		/** binds each chip's press: gets the button, the emoji, and whether pressing adds the reader's reaction */
+		readonly chip: (button: ButtonBuilder<M>, emoji: string, on: boolean) => ButtonBuilder<M>
+		/** shows the chips without letting the reader press them */
+		readonly disabled?: boolean
+	},
+) =>
 	options.reactions.map((r) => {
 		const who = r.names === undefined || r.names.length === 0 ? `${r.count}` : listOf(r.names)
-		return options.chip(
-			h.button.key(r.emoji).attrs({
-				type: "button",
-				"aria-pressed": `${r.mine}`,
-				"aria-label": `${r.emoji} ${r.count}: ${who} reacted${r.mine ? ", including you" : ""}`,
-				title: `${who} reacted with ${r.emoji}`,
-				disabled: options.disabled === true ? "" : undefined,
-				...sx(styles.chip, r.mine && styles.mine),
-			}),
-			r.emoji,
-			!r.mine,
-		).children(h.span.attrs({ "aria-hidden": "true", ...sx(styles.emoji) }).children(r.emoji), compactCount(r.count))
+		return options
+			.chip(
+				h.button.key(r.emoji).attrs({
+					type: "button",
+					"aria-pressed": `${r.mine}`,
+					"aria-label": `${r.emoji} ${r.count}: ${who} reacted${r.mine ? ", including you" : ""}`,
+					title: `${who} reacted with ${r.emoji}`,
+					disabled: options.disabled === true ? "" : undefined,
+					...sx(styles.chip, r.mine && styles.mine),
+				}),
+				r.emoji,
+				!r.mine,
+			)
+			.children(
+				h.span.attrs({ "aria-hidden": "true", ...sx(styles.emoji) }).children(r.emoji),
+				compactCount(r.count),
+			)
 	})
 
 /**
@@ -186,11 +243,15 @@ const RoveReactionGrid = Mount.makeStream("Reactions.RoveGrid", { args: {} }, (n
 		Effect.acquireRelease(
 			Effect.sync(() => {
 				const buttons = () => [...node.querySelectorAll<HTMLButtonElement>("button")]
-				const columns = () => getComputedStyle(node).gridTemplateColumns.split(" ").filter((c) => c !== "").length || 1
+				const columns = () =>
+					getComputedStyle(node)
+						.gridTemplateColumns.split(" ")
+						.filter((c) => c !== "").length || 1
 				const settle = (current: HTMLButtonElement | undefined) => {
 					for (const b of buttons()) b.tabIndex = b === current ? 0 : -1
 				}
-				const start = () => buttons().find((b) => b.getAttribute("aria-pressed") === "true") ?? buttons()[0]
+				const start = () =>
+					buttons().find((b) => b.getAttribute("aria-pressed") === "true") ?? buttons()[0]
 				settle(start())
 				const keydown = (event: KeyboardEvent) => {
 					const all = buttons()
@@ -203,7 +264,13 @@ const RoveReactionGrid = Mount.makeStream("Reactions.RoveGrid", { args: {} }, (n
 						ArrowUp: -columns(),
 					}
 					const next =
-						event.key === "Home" ? 0 : event.key === "End" ? all.length - 1 : step[event.key] === undefined ? -1 : at + step[event.key]!
+						event.key === "Home"
+							? 0
+							: event.key === "End"
+								? all.length - 1
+								: step[event.key] === undefined
+									? -1
+									: at + step[event.key]!
 					if (next === -1 && event.key !== "Home") return
 					event.preventDefault()
 					const target = all[Math.min(Math.max(next, 0), all.length - 1)]
@@ -234,29 +301,37 @@ const RoveReactionGrid = Mount.makeStream("Reactions.RoveGrid", { args: {} }, (n
 )
 
 /** The picker's grid of emoji. `choice` binds each button: the emoji, and whether it adds or takes back. */
-export const ReactionGrid = <M>(h: Html.H<M>, options: {
-	/** what the reader has already reacted with, shown chosen */
-	readonly mine?: ReadonlyArray<string>
-	/** the emoji to offer; a common set by default */
-	readonly choices?: ReadonlyArray<string>
-	/** binds each emoji's press: gets the button, the emoji, and whether pressing adds it */
-	readonly choice: (button: ButtonBuilder<M>, emoji: string, on: boolean) => ButtonBuilder<M>
-}) => {
+export const ReactionGrid = <M>(
+	h: Html.H<M>,
+	options: {
+		/** what the reader has already reacted with, shown chosen */
+		readonly mine?: ReadonlyArray<string>
+		/** the emoji to offer; a common set by default */
+		readonly choices?: ReadonlyArray<string>
+		/** binds each emoji's press: gets the button, the emoji, and whether pressing adds it */
+		readonly choice: (button: ButtonBuilder<M>, emoji: string, on: boolean) => ButtonBuilder<M>
+	},
+) => {
 	const mine = new Set(options.mine ?? [])
-	return h.div.attrs({ role: "group", "aria-label": "Pick a reaction", ...sx(styles.grid) }).onMount(RoveReactionGrid({})).children(
-		...(options.choices ?? REACTION_CHOICES).map((emoji) =>
-			options.choice(
-				h.button.key(emoji).attrs({
-					type: "button",
-					"aria-label": `React with ${emoji}`,
-					"aria-pressed": `${mine.has(emoji)}`,
-					...sx(styles.choice, mine.has(emoji) && styles.chosen),
-				}),
-				emoji,
-				!mine.has(emoji),
-			).children(emoji),
-		),
-	)
+	return h.div
+		.attrs({ role: "group", "aria-label": "Pick a reaction", ...sx(styles.grid) })
+		.onMount(RoveReactionGrid({}))
+		.children(
+			...(options.choices ?? REACTION_CHOICES).map((emoji) =>
+				options
+					.choice(
+						h.button.key(emoji).attrs({
+							type: "button",
+							"aria-label": `React with ${emoji}`,
+							"aria-pressed": `${mine.has(emoji)}`,
+							...sx(styles.choice, mine.has(emoji) && styles.chosen),
+						}),
+						emoji,
+						!mine.has(emoji),
+					)
+					.children(emoji),
+			),
+		)
 }
 
 export interface ReactionPickerOptions<M> {
@@ -286,11 +361,13 @@ export const ReactionPicker = <M>(h: Html.H<M>, options: ReactionPickerOptions<M
 		label: "Pick a reaction",
 		placement: "top-start",
 		style: styles.popover,
-		children: [ReactionGrid(h, {
-			...(options.mine === undefined ? {} : { mine: options.mine }),
-			...(options.choices === undefined ? {} : { choices: options.choices }),
-			choice: (button, emoji, on) => button.on("click", options.onPick(emoji, on)),
-		})],
+		children: [
+			ReactionGrid(h, {
+				...(options.mine === undefined ? {} : { mine: options.mine }),
+				...(options.choices === undefined ? {} : { choices: options.choices }),
+				choice: (button, emoji, on) => button.on("click", options.onPick(emoji, on)),
+			}),
+		],
 	}),
 ]
 
@@ -315,7 +392,12 @@ export const Reactions = <M>(h: Html.H<M>, options: ReactionsOptions<M>) => {
 			disabled: !canReact,
 			chip: (button, emoji, on) => button.on("click", options.onToggle(emoji, on)),
 		}),
-		options.picker !== undefined && canReact &&
-			ReactionPicker(h, { ...options.picker, onPick: options.onToggle, mine: options.reactions.filter((r) => r.mine).map((r) => r.emoji) }),
+		options.picker !== undefined &&
+			canReact &&
+			ReactionPicker(h, {
+				...options.picker,
+				onPick: options.onToggle,
+				mine: options.reactions.filter((r) => r.mine).map((r) => r.emoji),
+			}),
 	)
 }

@@ -56,7 +56,11 @@ export const StatusBadge = <M>(
 ) =>
 	h.span
 		.attrs(sx(styles.badge, tint[options.tone]))
-		.children(h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot, dotTone[options.tone]) }), options.label)
+		.children(
+			h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot, dotTone[options.tone]) }),
+			options.label,
+		)
 
 /** Text for screen readers only. */
-export const VisuallyHidden = <M>(h: Html.H<M>, text: string) => h.span.attrs(sx(visuallyHidden)).children(text)
+export const VisuallyHidden = <M>(h: Html.H<M>, text: string) =>
+	h.span.attrs(sx(visuallyHidden)).children(text)

@@ -46,9 +46,18 @@ const tagIn = (value: unknown): string | undefined =>
 export const rejectionTag = (failure: unknown): string | undefined => {
 	if (typeof failure === "string") return failure === "" ? undefined : failure
 	if (typeof failure !== "object" || failure === null) return undefined
-	const f = failure as { readonly rejection?: unknown; readonly error?: unknown; readonly reason?: unknown }
+	const f = failure as {
+		readonly rejection?: unknown
+		readonly error?: unknown
+		readonly reason?: unknown
+	}
 	const own = tagIn(failure)
-	return tagIn(f.rejection) ?? tagIn(f.error) ?? tagIn(f.reason) ?? (own === undefined || WRAPPERS.has(own) ? undefined : own)
+	return (
+		tagIn(f.rejection) ??
+		tagIn(f.error) ??
+		tagIn(f.reason) ??
+		(own === undefined || WRAPPERS.has(own) ? undefined : own)
+	)
 }
 
 /**

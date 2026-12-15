@@ -59,7 +59,13 @@ export const mentionMatches = (actors: ReadonlyArray<Actor>, query: string, limi
 /** One run of a text: plain words, or a mention of an actor. */
 export type MentionSegment =
 	| { readonly _tag: "Text"; readonly text: string }
-	| { readonly _tag: "Mention"; readonly text: string; readonly actor: Actor; readonly start: number; readonly end: number }
+	| {
+			readonly _tag: "Mention"
+			readonly text: string
+			readonly actor: Actor
+			readonly start: number
+			readonly end: number
+	  }
 
 const NAME_CHAR = /[\p{L}\p{N}_]/u
 
@@ -68,7 +74,10 @@ const NAME_CHAR = /[\p{L}\p{N}_]/u
  * follows a space or an opening bracket, and doesn't run on into another word ("@Ada" isn't in
  * "@Adams"). Where two names could match ("@Ada" and "@Ada Lovelace"), the longer wins.
  */
-export const mentionSegments = (text: string, actors: ReadonlyArray<Actor>): ReadonlyArray<MentionSegment> => {
+export const mentionSegments = (
+	text: string,
+	actors: ReadonlyArray<Actor>,
+): ReadonlyArray<MentionSegment> => {
 	const byLength = [...actors].sort((a, b) => b.name.length - a.name.length)
 	const out: Array<MentionSegment> = []
 	let plain = ""
@@ -99,6 +108,8 @@ export const mentionSegments = (text: string, actors: ReadonlyArray<Actor>): Rea
 
 /** The actors a text mentions by "@Name", each once, in the order of `actors`. */
 export const mentionsIn = (body: string, actors: ReadonlyArray<Actor>): ReadonlyArray<Actor> => {
-	const named = new Set(mentionSegments(body, actors).flatMap((s) => (s._tag === "Mention" ? [s.actor.id] : [])))
+	const named = new Set(
+		mentionSegments(body, actors).flatMap((s) => (s._tag === "Mention" ? [s.actor.id] : [])),
+	)
 	return actors.filter((a) => named.has(a.id))
 }

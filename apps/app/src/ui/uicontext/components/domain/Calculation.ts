@@ -29,7 +29,10 @@ export const Calculation = /* @__PURE__ */ Schema.Literals([
 export type Calculation = typeof Calculation.Type
 
 /** What each calculation is called in a menu, and in a cell before its result. */
-export const calculationLabels: Record<Calculation, { readonly menu: string; readonly short: string }> = {
+export const calculationLabels: Record<
+	Calculation,
+	{ readonly menu: string; readonly short: string }
+> = {
 	count_all: { menu: "Count all", short: "Count" },
 	count_values: { menu: "Count values", short: "Values" },
 	count_empty: { menu: "Count empty", short: "Empty" },
@@ -50,7 +53,14 @@ export const calculationLabels: Record<Calculation, { readonly menu: string; rea
 	percent_checked: { menu: "Percent checked", short: "Checked" },
 }
 
-const counts: ReadonlyArray<Calculation> = ["count_all", "count_values", "count_empty", "count_unique", "percent_empty", "percent_not_empty"]
+const counts: ReadonlyArray<Calculation> = [
+	"count_all",
+	"count_values",
+	"count_empty",
+	"count_unique",
+	"percent_empty",
+	"percent_not_empty",
+]
 const byKind = {
 	number: ["sum", "average", "median", "min", "max", "range"],
 	date: ["earliest", "latest", "date_range"],
@@ -61,19 +71,26 @@ const byKind = {
 export const calculationsFor = (property: Property): ReadonlyArray<Calculation> => {
 	const kind = valueKind(property)
 	if (kind === "checkbox") return ["count_all", ...byKind.checkbox]
-	const own = kind === "number" || kind === "rating" ? byKind.number : kind === "date" ? byKind.date : []
+	const own =
+		kind === "number" || kind === "rating" ? byKind.number : kind === "date" ? byKind.date : []
 	return [...counts, ...own]
 }
 
 /** A view's calculation for a field, if it names one that fits. */
-export const calculationOf = (calculations: Readonly<Record<string, string>> | undefined, property: Property): Calculation | undefined => {
+export const calculationOf = (
+	calculations: Readonly<Record<string, string>> | undefined,
+	property: Property,
+): Calculation | undefined => {
 	const named = calculations?.[property.key]
 	return calculationsFor(property).find((c) => c === named)
 }
 
-const numbers = (values: ReadonlyArray<Value>): ReadonlyArray<number> => values.flatMap((v) => (typeof v === "number" && Number.isFinite(v) ? [v] : []))
-const days = (values: ReadonlyArray<Value>): ReadonlyArray<string> => values.flatMap((v) => (typeof v === "string" && v !== "" ? [v] : [])).sort()
-const percent = (part: number, whole: number) => `${whole === 0 ? 0 : Math.round((part / whole) * 100)}%`
+const numbers = (values: ReadonlyArray<Value>): ReadonlyArray<number> =>
+	values.flatMap((v) => (typeof v === "number" && Number.isFinite(v) ? [v] : []))
+const days = (values: ReadonlyArray<Value>): ReadonlyArray<string> =>
+	values.flatMap((v) => (typeof v === "string" && v !== "" ? [v] : [])).sort()
+const percent = (part: number, whole: number) =>
+	`${whole === 0 ? 0 : Math.round((part / whole) * 100)}%`
 const median = (sorted: ReadonlyArray<number>) => {
 	const mid = Math.floor(sorted.length / 2)
 	return sorted.length % 2 === 1 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2
@@ -85,7 +102,12 @@ const keyOf = (value: Value) => (Array.isArray(value) ? value.join("\u0000") : S
  * A field's calculation over `items`, as the cell shows it: "12", "40%", "$4,200", "Dec 4 – Jan 31".
  * Null when there is nothing to say, as a sum over no numbers.
  */
-export const calculate = (calculation: Calculation, property: Property, items: ReadonlyArray<Item>, locale?: string): string | null => {
+export const calculate = (
+	calculation: Calculation,
+	property: Property,
+	items: ReadonlyArray<Item>,
+	locale?: string,
+): string | null => {
 	const values = items.map((item) => readValue(item, property.key))
 	const filled = values.filter((v) => !isEmpty(v) && v !== false)
 	const asNumber = (n: number) => formatNumber(property, Math.round(n * 100) / 100, locale)
@@ -97,7 +119,9 @@ export const calculate = (calculation: Calculation, property: Property, items: R
 		case "count_empty":
 			return new Intl.NumberFormat(locale).format(items.length - filled.length)
 		case "count_unique":
-			return new Intl.NumberFormat(locale).format(new Set(filled.flatMap((v) => (Array.isArray(v) ? v : [keyOf(v)]))).size)
+			return new Intl.NumberFormat(locale).format(
+				new Set(filled.flatMap((v) => (Array.isArray(v) ? v : [keyOf(v)]))).size,
+			)
 		case "percent_empty":
 			return percent(items.length - filled.length, items.length)
 		case "percent_not_empty":
@@ -115,7 +139,13 @@ export const calculate = (calculation: Calculation, property: Property, items: R
 			if (sorted.length === 0) return null
 			const first = formatDate(sorted[0]!, locale)
 			const last = formatDate(sorted.at(-1)!, locale)
-			return calculation === "earliest" ? first : calculation === "latest" ? last : first === last ? first : `${first} – ${last}`
+			return calculation === "earliest"
+				? first
+				: calculation === "latest"
+					? last
+					: first === last
+						? first
+						: `${first} – ${last}`
 		}
 		default: {
 			const found = numbers(values)
@@ -123,12 +153,18 @@ export const calculate = (calculation: Calculation, property: Property, items: R
 			const sorted = [...found].sort((a, b) => a - b)
 			const sum = found.reduce((a, b) => a + b, 0)
 			switch (calculation) {
-				case "sum": return asNumber(sum)
-				case "average": return asNumber(sum / found.length)
-				case "median": return asNumber(median(sorted))
-				case "min": return asNumber(sorted[0]!)
-				case "max": return asNumber(sorted.at(-1)!)
-				case "range": return asNumber(sorted.at(-1)! - sorted[0]!)
+				case "sum":
+					return asNumber(sum)
+				case "average":
+					return asNumber(sum / found.length)
+				case "median":
+					return asNumber(median(sorted))
+				case "min":
+					return asNumber(sorted[0]!)
+				case "max":
+					return asNumber(sorted.at(-1)!)
+				case "range":
+					return asNumber(sorted.at(-1)! - sorted[0]!)
 			}
 			return null
 		}

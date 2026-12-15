@@ -46,7 +46,10 @@ export const formatTimeRange = (
 	const from = new Date(start)
 	const to = new Date(end)
 	if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return ""
-	return dateFormat(format.locale, { ...options, ...(format.timeZone === undefined ? {} : { timeZone: format.timeZone }) }).formatRange(from, to)
+	return dateFormat(format.locale, {
+		...options,
+		...(format.timeZone === undefined ? {} : { timeZone: format.timeZone }),
+	}).formatRange(from, to)
 }
 
 /** The reader's time zone: "Europe/Berlin". */
@@ -54,11 +57,18 @@ export const readerTimeZone = (): string => Intl.DateTimeFormat().resolvedOption
 
 /** The calendar day an instant falls on in `timeZone` (the reader's when left out): "2026-11-30". */
 export const isoDay = (value: string | number | Date, timeZone?: string): string =>
-	formatTime(value, { locale: "en-CA", timeZone }, { year: "numeric", month: "2-digit", day: "2-digit" }).slice(0, 10)
+	formatTime(
+		value,
+		{ locale: "en-CA", timeZone },
+		{ year: "numeric", month: "2-digit", day: "2-digit" },
+	).slice(0, 10)
 
 /** A distance in time as words: `formatRelative(-1, "day")` reads "yesterday", `formatRelative(3, "hour")` "in 3 hours". */
-export const formatRelative = (value: number, unit: Intl.RelativeTimeFormatUnit, locale?: string): string =>
-	new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(value, unit)
+export const formatRelative = (
+	value: number,
+	unit: Intl.RelativeTimeFormatUnit,
+	locale?: string,
+): string => new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(value, unit)
 
 const UNITS: ReadonlyArray<readonly [Intl.RelativeTimeFormatUnit, number]> = [
 	["day", 24 * 3600],
@@ -68,14 +78,22 @@ const UNITS: ReadonlyArray<readonly [Intl.RelativeTimeFormatUnit, number]> = [
 const WEEK = 7 * 24 * 3600
 
 const yearOf = (date: Date, timeZone: string | undefined) =>
-	new Intl.DateTimeFormat("en", { year: "numeric", ...(timeZone === undefined ? {} : { timeZone }) }).format(date)
+	new Intl.DateTimeFormat("en", {
+		year: "numeric",
+		...(timeZone === undefined ? {} : { timeZone }),
+	}).format(date)
 
 /**
  * How long ago (or until) `iso` is from `now`: "2 hours ago", "in 3 days". From a week away it's a
  * date instead ("Nov 3", or "Nov 3, 2024" in another year), since "47 days ago" makes people count.
  * Without `now`, the date and time. `narrow` says it as a phone's row has room for: "2h ago".
  */
-export const relativeTime = (iso: string, now: string | undefined, format: TimeFormat = {}, style: "long" | "narrow" = "long") => {
+export const relativeTime = (
+	iso: string,
+	now: string | undefined,
+	format: TimeFormat = {},
+	style: "long" | "narrow" = "long",
+) => {
 	const date = new Date(iso)
 	if (Number.isNaN(date.getTime())) return iso
 	const reference = new Date(now ?? "")
@@ -99,10 +117,17 @@ export const relativeTime = (iso: string, now: string | undefined, format: TimeF
 
 /** The calendar day an instant falls on in `timeZone`: its year, and days since 1970. */
 const calendarDay = (date: Date, timeZone: string | undefined) => {
-	const parts = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", ...(timeZone === undefined ? {} : { timeZone }) })
-		.formatToParts(date)
+	const parts = new Intl.DateTimeFormat("en-CA", {
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+		...(timeZone === undefined ? {} : { timeZone }),
+	}).formatToParts(date)
 	const part = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0)
-	return { year: part("year"), day: Math.round(Date.UTC(part("year"), part("month") - 1, part("day")) / 86_400_000) }
+	return {
+		year: part("year"),
+		day: Math.round(Date.UTC(part("year"), part("month") - 1, part("day")) / 86_400_000),
+	}
 }
 
 /**
@@ -118,14 +143,20 @@ export const formatStamp = (iso: string, now: string, format: TimeFormat = {}) =
 	const then = calendarDay(date, format.timeZone)
 	const current = calendarDay(today, format.timeZone)
 	const days = current.day - then.day
-	if (days <= 0) return new Intl.DateTimeFormat(format.locale, { timeStyle: "short", ...zone }).format(date)
+	if (days <= 0)
+		return new Intl.DateTimeFormat(format.locale, { timeStyle: "short", ...zone }).format(date)
 	if (days === 1) {
 		const word = new Intl.RelativeTimeFormat(format.locale, { numeric: "auto" }).format(-1, "day")
 		return word.charAt(0).toLocaleUpperCase(format.locale) + word.slice(1)
 	}
-	if (days < 7) return new Intl.DateTimeFormat(format.locale, { weekday: "long", ...zone }).format(date)
-	return new Intl.DateTimeFormat(format.locale, { month: "short", day: "numeric", ...(then.year === current.year ? {} : { year: "numeric" }), ...zone })
-		.format(date)
+	if (days < 7)
+		return new Intl.DateTimeFormat(format.locale, { weekday: "long", ...zone }).format(date)
+	return new Intl.DateTimeFormat(format.locale, {
+		month: "short",
+		day: "numeric",
+		...(then.year === current.year ? {} : { year: "numeric" }),
+		...zone,
+	}).format(date)
 }
 
 /**
@@ -147,7 +178,11 @@ export const formatAge = (iso: string, now: string, format: TimeFormat = {}) => 
 }
 
 /** A date and time for a run or a schedule: "Mon, Nov 30, 9:00 AM". Set `year` where calendar years must differ, `zone` to name the time zone. */
-export const formatDateTime = (iso: string, where: TimeFormat, options?: { readonly zone?: boolean; readonly year?: boolean }) =>
+export const formatDateTime = (
+	iso: string,
+	where: TimeFormat,
+	options?: { readonly zone?: boolean; readonly year?: boolean },
+) =>
 	formatTime(iso, where, {
 		weekday: "short",
 		month: "short",
@@ -159,11 +194,21 @@ export const formatDateTime = (iso: string, where: TimeFormat, options?: { reado
 	})
 
 const unitFormats = new Map<string, Intl.NumberFormat>()
-const unit = (value: number, name: "second" | "minute" | "hour", locale: string | undefined, digits = 0) => {
+const unit = (
+	value: number,
+	name: "second" | "minute" | "hour",
+	locale: string | undefined,
+	digits = 0,
+) => {
 	const key = `${locale ?? ""}|${name}|${digits}`
 	let format = unitFormats.get(key)
 	if (format === undefined) {
-		format = new Intl.NumberFormat(locale, { style: "unit", unit: name, unitDisplay: "short", maximumFractionDigits: digits })
+		format = new Intl.NumberFormat(locale, {
+			style: "unit",
+			unit: name,
+			unitDisplay: "short",
+			maximumFractionDigits: digits,
+		})
 		unitFormats.set(key, format)
 	}
 	return format.format(value)
@@ -176,11 +221,15 @@ export const formatDuration = (ms: number, locale?: string) => {
 	const minutes = Math.floor(seconds / 60)
 	if (minutes < 60) {
 		const rest = Math.round(seconds - minutes * 60)
-		return rest === 0 ? unit(minutes, "minute", locale) : `${unit(minutes, "minute", locale)} ${unit(rest, "second", locale)}`
+		return rest === 0
+			? unit(minutes, "minute", locale)
+			: `${unit(minutes, "minute", locale)} ${unit(rest, "second", locale)}`
 	}
 	const hours = Math.floor(minutes / 60)
 	const rest = minutes - hours * 60
-	return rest === 0 ? unit(hours, "hour", locale) : `${unit(hours, "hour", locale)} ${unit(rest, "minute", locale)}`
+	return rest === 0
+		? unit(hours, "hour", locale)
+		: `${unit(hours, "hour", locale)} ${unit(rest, "minute", locale)}`
 }
 
 /** "2.4s", "1m 12s": how long a call took. */

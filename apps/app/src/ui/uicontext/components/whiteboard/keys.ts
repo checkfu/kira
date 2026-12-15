@@ -33,21 +33,26 @@ const ALIGN_WORDS: Readonly<Record<AlignEdge, string>> = {
 }
 
 /** Keys that do one thing, gathered: Backspace and Delete both delete. */
-const gathered = <A extends string>(table: Readonly<Record<string, A>>, words: Readonly<Record<A, string>>): ReadonlyArray<KeymapEntry> => {
+const gathered = <A extends string>(
+	table: Readonly<Record<string, A>>,
+	words: Readonly<Record<A, string>>,
+): ReadonlyArray<KeymapEntry> => {
 	const keys = new Map<A, Array<string>>()
 	for (const [key, does] of Object.entries(table)) keys.set(does, [...(keys.get(does) ?? []), key])
 	return [...keys].map(([does, all]) => ({ keys: all, does: words[does] }))
 }
 
 /** Each tool: its digit and its letter, as the toolbar shows them. */
-export const WHITEBOARD_TOOLS: ReadonlyArray<KeymapEntry> = [...boardTools, ...extraTools].flatMap((tool) => {
-	// a plain letter before one held with Shift
-	const letters = Object.entries(toolKeys)
-		.flatMap(([key, picks]) => (picks === tool.tool ? [key] : []))
-		.toSorted((a, b) => a.length - b.length)
-	const keys = [...(tool.digit === undefined ? [] : [tool.digit]), ...letters]
-	return keys.length === 0 ? [] : [{ keys, does: tool.label }]
-})
+export const WHITEBOARD_TOOLS: ReadonlyArray<KeymapEntry> = [...boardTools, ...extraTools].flatMap(
+	(tool) => {
+		// a plain letter before one held with Shift
+		const letters = Object.entries(toolKeys)
+			.flatMap(([key, picks]) => (picks === tool.tool ? [key] : []))
+			.toSorted((a, b) => a.length - b.length)
+		const keys = [...(tool.digit === undefined ? [] : [tool.digit]), ...letters]
+		return keys.length === 0 ? [] : [{ keys, does: tool.label }]
+	},
+)
 
 /** What works on the picked shapes. */
 export const WHITEBOARD_SHAPES: ReadonlyArray<KeymapEntry> = [
@@ -57,8 +62,14 @@ export const WHITEBOARD_SHAPES: ReadonlyArray<KeymapEntry> = [
 	{ keys: ["mod+shift+,", "mod+shift+."], does: "Make the words smaller, larger" },
 	...gathered(commandKeys, COMMAND_WORDS),
 	{ keys: ["arrowleft", "arrowright", "arrowup", "arrowdown"], does: "Nudge; with Shift, further" },
-	{ keys: ["mod+arrowleft", "mod+arrowright", "mod+arrowup", "mod+arrowdown"], does: "Join a new shape on that side; again for one more; made when you let go" },
-	{ keys: ["alt+arrowleft", "alt+arrowright", "alt+arrowup", "alt+arrowdown"], does: "Go to the shape joined on that side" },
+	{
+		keys: ["mod+arrowleft", "mod+arrowright", "mod+arrowup", "mod+arrowdown"],
+		does: "Join a new shape on that side; again for one more; made when you let go",
+	},
+	{
+		keys: ["alt+arrowleft", "alt+arrowright", "alt+arrowup", "alt+arrowdown"],
+		does: "Go to the shape joined on that side",
+	},
 	...gathered(alignKeys, ALIGN_WORDS),
 	...PALETTE_KEYS.map(({ key, does }) => ({ keys: [key], does })),
 	{ keys: ["alt+shift+h", "alt+shift+v"], does: "Space evenly, across or up and down" },

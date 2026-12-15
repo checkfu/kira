@@ -37,7 +37,10 @@ const sizes = stylex.create({
 // the color is the user's or the data's
 const paint = stylex.create({
 	fill: (fill: string) => ({ backgroundColor: fill }),
-	ring: (ring: string) => ({ backgroundColor: "transparent", boxShadow: `inset 0 0 0 2px ${ring}` }),
+	ring: (ring: string) => ({
+		backgroundColor: "transparent",
+		boxShadow: `inset 0 0 0 2px ${ring}`,
+	}),
 })
 
 export interface ColorDotOptions {
@@ -54,11 +57,15 @@ export interface ColorDotOptions {
 
 /** A small mark in any color, for what a color stands for. */
 export const ColorDot = <M>(h: Html.H<M>, options: ColorDotOptions): View.Content<M> =>
-	h.span
-		.attrs({
-			...(options.label === undefined ? { "aria-hidden": "true" } : { role: "img", "aria-label": options.label }),
-			...sx(
-				styles.dot, sizes[options.size ?? "sm"], options.shape === "square" && styles.square,
-				options.shape === "ring" ? paint.ring(options.color) : paint.fill(options.color), options.style,
-			),
-		})
+	h.span.attrs({
+		...(options.label === undefined
+			? { "aria-hidden": "true" }
+			: { role: "img", "aria-label": options.label }),
+		...sx(
+			styles.dot,
+			sizes[options.size ?? "sm"],
+			options.shape === "square" && styles.square,
+			options.shape === "ring" ? paint.ring(options.color) : paint.fill(options.color),
+			options.style,
+		),
+	})

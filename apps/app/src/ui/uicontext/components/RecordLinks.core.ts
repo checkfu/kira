@@ -34,7 +34,11 @@ export const RecordLinksProps = /* @__PURE__ */ Schema.Struct({
 export type RecordLinksProps = typeof RecordLinksProps.Type
 
 const Sent = /* @__PURE__ */ Schema.Union([
-	Schema.TaggedStruct("Attach", { request: Schema.String, url: Schema.String, title: Schema.String }),
+	Schema.TaggedStruct("Attach", {
+		request: Schema.String,
+		url: Schema.String,
+		title: Schema.String,
+	}),
 	Schema.TaggedStruct("Detach", { request: Schema.String, link: Schema.String }),
 ])
 
@@ -82,7 +86,9 @@ export const normalizeUrl = (text: string): string | null => {
 	const withScheme = /^[a-z][a-z0-9+.-]*:/iu.test(trimmed) ? trimmed : `https://${trimmed}`
 	try {
 		const url = new URL(withScheme)
-		return (url.protocol === "https:" || url.protocol === "http:") && url.hostname.includes(".") ? url.href : null
+		return (url.protocol === "https:" || url.protocol === "http:") && url.hostname.includes(".")
+			? url.href
+			: null
 	} catch {
 		return null
 	}
@@ -99,15 +105,21 @@ export const siteOf = (url: string) => {
 
 /** What a link is called: its title, or its address without the scheme. */
 export const titleOf = (link: Pick<RecordLink, "url" | "title">) =>
-	link.title !== undefined && link.title.trim() !== "" ? link.title : link.url.replace(/^https?:\/\/(www\.)?/u, "").replace(/\/$/u, "")
+	link.title !== undefined && link.title.trim() !== ""
+		? link.title
+		: link.url.replace(/^https?:\/\/(www\.)?/u, "").replace(/\/$/u, "")
 
 const answerTo = (props: RecordLinksProps, model: RecordLinksModel) =>
-	model.sent === null ? undefined : outcomeFor(props.outcome == null ? [] : [props.outcome], model.sent.request)
+	model.sent === null
+		? undefined
+		: outcomeFor(props.outcome == null ? [] : [props.outcome], model.sent.request)
 
 /** The request in flight, if the app hasn't answered it yet. */
 export const inFlight = (props: RecordLinksProps, model: RecordLinksModel) => {
 	const outcome = answerTo(props, model)
-	return model.sent !== null && (outcome === undefined || outcome._tag === "Pending") ? model.sent : null
+	return model.sent !== null && (outcome === undefined || outcome._tag === "Pending")
+		? model.sent
+		: null
 }
 
 /** Why the last request was refused, if it was. */
@@ -120,14 +132,25 @@ export const refusal = (props: RecordLinksProps, model: RecordLinksModel) => {
  * The links as the reader sees them: a link being attached shows (marked pending) until the app's
  * list has it, and one being removed is gone at once. A refusal undoes both.
  */
-export const shownLinks = (props: RecordLinksProps, model: RecordLinksModel): ReadonlyArray<RecordLink & { readonly pending?: boolean }> => {
+export const shownLinks = (
+	props: RecordLinksProps,
+	model: RecordLinksModel,
+): ReadonlyArray<RecordLink & { readonly pending?: boolean }> => {
 	const sent = model.sent
 	if (sent === null || refusal(props, model) !== null) return props.links
 	if (sent._tag === "Detach") return props.links.filter((l) => l.id !== sent.link)
 	const stored = props.links.some((l) => l.url === sent.url)
 	return stored || inFlight(props, model) === null
 		? props.links
-		: [...props.links, { id: sent.request, url: sent.url, ...(sent.title === "" ? {} : { title: sent.title }), pending: true }]
+		: [
+				...props.links,
+				{
+					id: sent.request,
+					url: sent.url,
+					...(sent.title === "" ? {} : { title: sent.title }),
+					pending: true,
+				},
+			]
 }
 
 const RecordLinksDefinition = /* @__PURE__ */ Component.define({
@@ -149,7 +172,8 @@ export const RecordLinksLogic = RecordLinksDefinition.logic({
 		const { props, model } = $
 		const busy = inFlight(props, model) !== null
 		return RecordLinksMessage.match(message, {
-			ClickedAdd: () => (props.can.includes("attach") ? $.evolve({ adding: true, invalid: false }) : $.model),
+			ClickedAdd: () =>
+				props.can.includes("attach") ? $.evolve({ adding: true, invalid: false }) : $.model,
 			ChangedUrl: ({ url }) => $.evolve({ url, invalid: false }),
 			ChangedTitle: ({ title }) => $.evolve({ title }),
 			SubmittedLink: () => {
@@ -159,14 +183,23 @@ export const RecordLinksLogic = RecordLinksDefinition.logic({
 				const request = `${props.id}:attach:${model.seq + 1}`
 				const title = model.title.trim()
 				// the form closes at once; a refusal offers what was typed back
-				return $.evolve({ adding: false, url: "", title: "", invalid: false, seq: model.seq + 1, sent: { _tag: "Attach", request, url, title } })
-					.emit(RecordLinksEvents.RequestedAttach({ request, url, title }))
+				return $.evolve({
+					adding: false,
+					url: "",
+					title: "",
+					invalid: false,
+					seq: model.seq + 1,
+					sent: { _tag: "Attach", request, url, title },
+				}).emit(RecordLinksEvents.RequestedAttach({ request, url, title }))
 			},
 			ClickedCancel: () => $.evolve({ adding: false, url: "", title: "", invalid: false }),
 			ClickedRemove: ({ link }) => {
-				if (!props.can.includes("detach") || busy || !props.links.some((l) => l.id === link)) return $.model
+				if (!props.can.includes("detach") || busy || !props.links.some((l) => l.id === link))
+					return $.model
 				const request = `${props.id}:detach:${model.seq + 1}`
-				return $.evolve({ seq: model.seq + 1, sent: { _tag: "Detach", request, link } }).emit(RecordLinksEvents.RequestedDetach({ request, link }))
+				return $.evolve({ seq: model.seq + 1, sent: { _tag: "Detach", request, link } }).emit(
+					RecordLinksEvents.RequestedDetach({ request, link }),
+				)
 			},
 			ClickedEditAgain: () =>
 				model.sent?._tag === "Attach" && refusal(props, model) !== null

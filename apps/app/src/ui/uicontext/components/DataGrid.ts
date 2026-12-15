@@ -31,7 +31,21 @@ import "./Truncated.ts"
 import { motionStyles } from "./Motion.ts"
 import { closeToast, onToastAction, showToast, ToastProvider } from "./Toast.ts"
 import { tint } from "./tints.stylex.ts"
-import { color, corner, density, elevation, font, icon, leading, motion, space, stroke, tracking, weight, state } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	density,
+	elevation,
+	font,
+	icon,
+	leading,
+	motion,
+	space,
+	stroke,
+	tracking,
+	weight,
+	state,
+} from "./tokens.stylex.ts"
 import { collectionTouch, tableLead } from "./collection.stylex.ts"
 import { gridEdge, gridVars } from "./grid.stylex.ts"
 import { touchArea } from "./touch.stylex.ts"
@@ -40,7 +54,12 @@ import { filterItems, listOf } from "./domain/RecordQuery.ts"
 import { searchMatches } from "./Menu.core.ts"
 import { halfTyped } from "./domain/DateInput.ts"
 import { Peek } from "./Peek.ts"
-import { calculate, calculationLabels, calculationOf, calculationsFor } from "./domain/Calculation.ts"
+import {
+	calculate,
+	calculationLabels,
+	calculationOf,
+	calculationsFor,
+} from "./domain/Calculation.ts"
 import { nestRecords } from "./domain/RecordTree.ts"
 import {
 	BusyMark,
@@ -205,7 +224,9 @@ export const DataGridProps = /* @__PURE__ */ Schema.Struct({
 	/** show placeholder rows while the records load */
 	loading: Schema.optional(Schema.Boolean),
 	/** what the grid says when there are no records: a title and a hint */
-	empty: Schema.optional(Schema.Struct({ title: Schema.String, hint: Schema.optional(Schema.String) })),
+	empty: Schema.optional(
+		Schema.Struct({ title: Schema.String, hint: Schema.optional(Schema.String) }),
+	),
 	/** how each requested change settled: pending, accepted, or refused with a reason */
 	outcomes: Schema.optional(Schema.Array(Outcome)),
 	/** a sentence about the last bulk action or a table-level refusal */
@@ -236,10 +257,19 @@ const Focus = /* @__PURE__ */ Schema.Struct({ item: Schema.String, key: Schema.S
  * in is a change from that, whatever the list has been re-read to since. A shortcut's picker has
  * no `seen`: it is anchored on a cell, not editing it.
  */
-const Opened = /* @__PURE__ */ Schema.Struct({ item: Schema.String, key: Schema.String, seen: Schema.optional(Value) })
+const Opened = /* @__PURE__ */ Schema.Struct({
+	item: Schema.String,
+	key: Schema.String,
+	seen: Schema.optional(Value),
+})
 
 /** One cell's change, kept so Mod+Z can put it back. */
-const Change = /* @__PURE__ */ Schema.Struct({ item: Schema.String, key: Schema.String, before: Value, after: Value })
+const Change = /* @__PURE__ */ Schema.Struct({
+	item: Schema.String,
+	key: Schema.String,
+	before: Value,
+	after: Value,
+})
 type Change = typeof Change.Type
 const HISTORY = 50
 
@@ -271,7 +301,9 @@ export const DataGridModel = /* @__PURE__ */ Schema.Struct({
 	/** the cell being edited, or the cell a shortcut's picker is anchored on */
 	editing: Schema.NullOr(Opened),
 	/** a shortcut's picker: the field it changes and the rows it changes */
-	shortcut: Schema.NullOr(Schema.Struct({ field: Schema.String, targets: Schema.Array(Schema.String) })),
+	shortcut: Schema.NullOr(
+		Schema.Struct({ field: Schema.String, targets: Schema.Array(Schema.String) }),
+	),
 	draft: Schema.String,
 	query: Schema.String,
 	pending: Schema.Array(Edit),
@@ -281,7 +313,12 @@ export const DataGridModel = /* @__PURE__ */ Schema.Struct({
 	scroll: Schema.NullOr(VirtualListScrollTo),
 	/** a column edge being dragged: where it started, and its width now */
 	resizing: Schema.NullOr(
-		Schema.Struct({ key: Schema.String, x: Schema.Number, base: Schema.Number, width: Schema.Number }),
+		Schema.Struct({
+			key: Schema.String,
+			x: Schema.Number,
+			base: Schema.Number,
+			width: Schema.Number,
+		}),
 	),
 	/** the press began on the cell that already had focus, so its click edits */
 	armed: Schema.Boolean,
@@ -325,7 +362,12 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	EnteredCell: { item: Schema.String, key: Schema.String },
 	ReleasedPointer: {},
 	DoubleClickedCell: { item: Schema.String, key: Schema.String },
-	PressedKey: { key: Schema.String, shift: Schema.Boolean, alt: Schema.Boolean, mod: Schema.Boolean },
+	PressedKey: {
+		key: Schema.String,
+		shift: Schema.Boolean,
+		alt: Schema.Boolean,
+		mod: Schema.Boolean,
+	},
 	ClickedSelect: { item: Schema.String, shift: Schema.Boolean },
 	ClickedSelectAll: {},
 	RequestedSelection: { items: Schema.Array(Schema.String) },
@@ -380,7 +422,12 @@ export const DataGridMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 	SteppedPeek: { by: Schema.Literals([1, -1]) },
 	OpenedPeekRecord: {},
 	RefusedEdits: { requests: Schema.Array(Schema.String) },
-	CompletedFocus: { found: Schema.Boolean, item: Schema.String, key: Schema.String, retry: Schema.Number },
+	CompletedFocus: {
+		found: Schema.Boolean,
+		item: Schema.String,
+		key: Schema.String,
+		retry: Schema.Number,
+	},
 	/** the app sent the reader to a row that is already there */
 	AskedFocus: { item: Schema.String },
 	CompletedWaitForPaint: { item: Schema.String, key: Schema.String, retry: Schema.Number },
@@ -406,7 +453,8 @@ const COLUMN_DRAG = "application/x-uicontext-column"
 /** the header row's id, for focus */
 const HEADER = ":header"
 /** the lead column's width: wider on a touch screen, where its checkbox and tools are finger-sized */
-const leadOf = (props: { readonly openable?: boolean | undefined }) => (props.openable === true ? tableLead.openable : tableLead.width)
+const leadOf = (props: { readonly openable?: boolean | undefined }) =>
+	props.openable === true ? tableLead.openable : tableLead.width
 const MIN_WIDTH = 72
 const ADD_WIDTH = 44
 const GROUP_HEIGHT = 36
@@ -486,7 +534,8 @@ const layoutOf = (props: DataGridProps, collapsed: ReadonlyArray<string>): Layou
 	const view = viewOf(props.view, "table")
 	const cacheKey = JSON.stringify([view, props.title, props.locale, props.fields.length, collapsed])
 	const cached = layouts.get(props.records)
-	if (cached !== undefined && cached.key === cacheKey && cached.fields === props.fields) return cached.layout
+	if (cached !== undefined && cached.key === cacheKey && cached.fields === props.fields)
+		return cached.layout
 	const widths = view.widths ?? {}
 	const title: Column = {
 		key: TITLE,
@@ -501,29 +550,44 @@ const layoutOf = (props: DataGridProps, collapsed: ReadonlyArray<string>): Layou
 		title,
 		...shown.map((property, n) => {
 			const width = widths[property.key] ?? kindWidth[property.kind]
-			const left = n < frozen ? `calc(${leadOf(props)} + ${edge}px + ${titleWidth(title.width)})` : undefined
+			const left =
+				n < frozen ? `calc(${leadOf(props)} + ${edge}px + ${titleWidth(title.width)})` : undefined
 			if (n < frozen) edge += width
 			return { key: property.key, property, width, left }
 		}),
 	]
 	const filtered = filterItems(props.records, view.filter, props.fields)
-	const sorted = props.sorted === true ? filtered : sortItems(filtered, props.fields, view.sort, props.locale)
-	const grouped = view.groupBy === null ? undefined : props.fields.find((p) => p.key === view.groupBy)
+	const sorted =
+		props.sorted === true ? filtered : sortItems(filtered, props.fields, view.sort, props.locale)
+	const grouped =
+		view.groupBy === null ? undefined : props.fields.find((p) => p.key === view.groupBy)
 	const entries: Array<Entry> = []
 	const order: Array<Item> = []
 	const numbers = new Map<string, number>()
 	// with sub-items, rows sit under their parent; a folded parent's rows are left out
-	const parent = view.subItems === undefined ? undefined : props.fields.find((p) => p.key === view.subItems)
+	const parent =
+		view.subItems === undefined ? undefined : props.fields.find((p) => p.key === view.subItems)
 	const folded = collapsed.flatMap((key) => (key.startsWith("r:") ? [key.slice(2)] : []))
 	const nested = parent === undefined ? undefined : new Map<string, Nesting>()
 	const rowsOf = (items: ReadonlyArray<Item>, closed: boolean) => {
-		const open = parent === undefined ? undefined : new Set(nestRecords(items, parent.key, folded).map((row) => row.item.id))
-		const rows = parent === undefined ? items.map((item) => ({ item, depth: 0, children: 0, folded: false })) : nestRecords(items, parent.key)
+		const open =
+			parent === undefined
+				? undefined
+				: new Set(nestRecords(items, parent.key, folded).map((row) => row.item.id))
+		const rows =
+			parent === undefined
+				? items.map((item) => ({ item, depth: 0, children: 0, folded: false }))
+				: nestRecords(items, parent.key)
 		rows.forEach((row, n) => {
 			order.push(row.item)
 			numbers.set(row.item.id, n + 1)
-			nested?.set(row.item.id, { depth: row.depth, children: row.children, folded: folded.includes(row.item.id) })
-			if (!closed && (open === undefined || open.has(row.item.id))) entries.push({ _tag: "Row", item: row.item })
+			nested?.set(row.item.id, {
+				depth: row.depth,
+				children: row.children,
+				folded: folded.includes(row.item.id),
+			})
+			if (!closed && (open === undefined || open.has(row.item.id)))
+				entries.push({ _tag: "Row", item: row.item })
 		})
 	}
 	if (grouped === undefined) rowsOf(sorted, false)
@@ -537,7 +601,9 @@ const layoutOf = (props: DataGridProps, collapsed: ReadonlyArray<string>): Layou
 	const layout: Layout = {
 		view,
 		entries,
-		at: new Map(entries.map((e, n) => [e._tag === "Group" ? groupKey(e.group.value) : e.item.id, n])),
+		at: new Map(
+			entries.map((e, n) => [e._tag === "Group" ? groupKey(e.group.value) : e.item.id, n]),
+		),
 		visible: entries.flatMap((e) => (e._tag === "Row" ? [e.item] : [])),
 		grouped,
 		order,
@@ -547,7 +613,9 @@ const layoutOf = (props: DataGridProps, collapsed: ReadonlyArray<string>): Layou
 		index: new Map(order.map((i, n) => [i.id, n])),
 		columns,
 		cells: columns.map((c) => c.key),
-		row: new Map(entries.flatMap((e) => (e._tag === "Row" ? [e.item.id] : [])).map((id, n) => [id, n])),
+		row: new Map(
+			entries.flatMap((e) => (e._tag === "Row" ? [e.item.id] : [])).map((id, n) => [id, n]),
+		),
 		frozen,
 		frozenEdge: `calc(${leadOf(props)} + ${edge}px + ${titleWidth(title.width)})`,
 		nested,
@@ -556,19 +624,28 @@ const layoutOf = (props: DataGridProps, collapsed: ReadonlyArray<string>): Layou
 	return layout
 }
 
-const effectiveFocus = (layout: Layout, focus: DataGridModel["focus"]): NonNullable<DataGridModel["focus"]> => {
+const effectiveFocus = (
+	layout: Layout,
+	focus: DataGridModel["focus"],
+): NonNullable<DataGridModel["focus"]> => {
 	if (focus !== null && (focus.item === HEADER || layout.at.has(focus.item))) {
 		return layout.cells.includes(focus.key) ? focus : { item: focus.item, key: TITLE }
 	}
 	const first = layout.entries[0]
 	return {
-		item: first === undefined ? HEADER : first._tag === "Group" ? groupKey(first.group.value) : first.item.id,
+		item:
+			first === undefined
+				? HEADER
+				: first._tag === "Group"
+					? groupKey(first.group.value)
+					: first.item.id,
 		key: TITLE,
 	}
 }
 
 /** Whether a column action shows in `key`'s column menu. */
-const offersOn = (action: ItemAction, key: string): boolean => action.columns === undefined || action.columns.includes(key)
+const offersOn = (action: ItemAction, key: string): boolean =>
+	action.columns === undefined || action.columns.includes(key)
 
 const propertyOf = (props: DataGridProps, key: string): Property | undefined =>
 	key === TITLE ? titlePropertyOf(props) : props.fields.find((p) => p.key === key)
@@ -576,7 +653,10 @@ const propertyOf = (props: DataGridProps, key: string): Property | undefined =>
 /** Why a cell can't be edited, or undefined when it can. */
 const lockedReason = (props: DataGridProps, item: Item, key: string): string | undefined => {
 	if (props.readOnly !== undefined) return props.readOnly
-	if (key === TITLE) return props.title?.editable === true ? item.locked : "The title is edited on the record's page."
+	if (key === TITLE)
+		return props.title?.editable === true
+			? item.locked
+			: "The title is edited on the record's page."
 	const property = propertyOf(props, key)
 	if (property === undefined) return `There's no field ${key}.`
 	return item.locked ?? fieldLocked(property) ?? item.cells?.[key]?.locked
@@ -587,7 +667,8 @@ const shownValue = (model: DataGridModel, props: DataGridProps, item: Item, key:
 	return shown._tag === "Pending" ? shown.value : readValue(item, key)
 }
 
-const visibleSelection = (model: DataGridModel, layout: Layout) => model.selected.filter((id) => layout.index.has(id))
+const visibleSelection = (model: DataGridModel, layout: Layout) =>
+	model.selected.filter((id) => layout.index.has(id))
 
 /** The picked records an action runs on: those of its `items`, or all of them when it names none. */
 const actionTargets = (action: ItemAction, picked: ReadonlyArray<string>) =>
@@ -636,7 +717,8 @@ const rangeOf = (model: DataGridModel, layout: Layout): Range | null => {
 	const anchor = model.range
 	const from = anchor === null ? undefined : layout.row.get(anchor.item)
 	const fromCol = anchor === null ? -1 : layout.cells.indexOf(anchor.key)
-	if (from === undefined || fromCol < 0) return { rows: [layout.visible[at]!], keys: [focus.key], single: true }
+	if (from === undefined || fromCol < 0)
+		return { rows: [layout.visible[at]!], keys: [focus.key], single: true }
 	const rows = layout.visible.slice(Math.min(at, from), Math.max(at, from) + 1)
 	const keys = layout.cells.slice(Math.min(col, fromCol), Math.max(col, fromCol) + 1)
 	return { rows, keys, single: rows.length === 1 && keys.length === 1 }
@@ -671,7 +753,8 @@ const pastedValue = (property: Property, text: string): Value => {
 	const trimmed = text.trim()
 	if (trimmed === "") return property.kind === "attachment" ? [] : null
 	const choice = (t: string) =>
-		property.options?.find((o) => o.value === t || o.label.toLowerCase() === t.toLowerCase())?.value ?? t
+		property.options?.find((o) => o.value === t || o.label.toLowerCase() === t.toLowerCase())
+			?.value ?? t
 	switch (property.kind) {
 		case "select":
 		case "person":
@@ -716,15 +799,23 @@ const takesText = (property: Property): string => {
 
 /** Whether the device's pointer is a finger, measured once on the client. */
 /** Focuses a just-added record's first cell as its row appears. */
-const FocusAdded = /* @__PURE__ */ Mount.make("DataGrid.FocusAdded", { args: { want: Schema.Boolean } }, (node: HTMLElement, { want }) =>
-	Effect.sync(() => {
-		if (want) node.focus()
-		return Component.noop
-	}),
+const FocusAdded = /* @__PURE__ */ Mount.make(
+	"DataGrid.FocusAdded",
+	{ args: { want: Schema.Boolean } },
+	(node: HTMLElement, { want }) =>
+		Effect.sync(() => {
+			if (want) node.focus()
+			return Component.noop
+		}),
 )
 
-const MeasurePointer = /* @__PURE__ */ Mount.make("DataGrid.MeasurePointer", {}, (node: HTMLElement) =>
-	Effect.sync(() => node.ownerDocument.defaultView?.matchMedia("(pointer: coarse)").matches === true),
+const MeasurePointer = /* @__PURE__ */ Mount.make(
+	"DataGrid.MeasurePointer",
+	{},
+	(node: HTMLElement) =>
+		Effect.sync(
+			() => node.ownerDocument.defaultView?.matchMedia("(pointer: coarse)").matches === true,
+		),
 )
 
 /** The footer's word on a range: its size, and the sum and average of its numbers. */
@@ -755,10 +846,14 @@ const cellRef = (item: string, key: string) => Cell.at(`${item}\u0001${key}`)
 
 const focusCell = (item: string, key: string, retry = 0) =>
 	isGroupKey(item)
-		? HtmlCommand.focus(cellRef(item, ""), ({ found }) => DataGridMessage.CompletedFocus({ found, item, key, retry }))
+		? HtmlCommand.focus(cellRef(item, ""), ({ found }) =>
+				DataGridMessage.CompletedFocus({ found, item, key, retry }),
+			)
 		: item === HEADER
 			? HtmlCommand.focus(Header.at(key), () => Component.noop)
-			: HtmlCommand.focus(cellRef(item, key), ({ found }) => DataGridMessage.CompletedFocus({ found, item, key, retry }))
+			: HtmlCommand.focus(cellRef(item, key), ({ found }) =>
+					DataGridMessage.CompletedFocus({ found, item, key, retry }),
+				)
 
 const HALF_TYPED = "That isn't a full date."
 
@@ -767,15 +862,16 @@ const silent = () => Component.noop
 /** Asks the date field in focus whether its parts are part typed, as Enter is pressed in it. */
 const ReadDateInput = /* @__PURE__ */ Command.make("DataGrid.ReadDateInput", { args: {} }, () =>
 	Effect.sync(() =>
-		halfTyped(globalThis.document?.activeElement) ? DataGridMessage.SaidHalfTyped() : DataGridMessage.SubmittedChecked(),
+		halfTyped(globalThis.document?.activeElement)
+			? DataGridMessage.SaidHalfTyped()
+			: DataGridMessage.SubmittedChecked(),
 	),
 )
 
-const CopyText = /* @__PURE__ */ Command.make("DataGrid.CopyText", { args: { text: Schema.String } }, ({ text }) =>
-	writeClipboard(text).pipe(
-		Effect.ignore,
-		Effect.as(Component.noop),
-	),
+const CopyText = /* @__PURE__ */ Command.make(
+	"DataGrid.CopyText",
+	{ args: { text: Schema.String } },
+	({ text }) => writeClipboard(text).pipe(Effect.ignore, Effect.as(Component.noop)),
 )
 
 /**
@@ -785,42 +881,48 @@ const CopyText = /* @__PURE__ */ Command.make("DataGrid.CopyText", { args: { tex
  * no-op animation, which starts again each time the element is inserted, and this puts the offset
  * back, which also tells the list to draw the rows there.
  */
-const KeepScrollOnMove = /* @__PURE__ */ Mount.makeStream("DataGrid.KeepScrollOnMove", {}, (viewport: HTMLElement) =>
-	Stream.callback<never>(() =>
-		Effect.acquireRelease(
-			Effect.sync(() => {
-				let top = viewport.scrollTop
-				let left = viewport.scrollLeft
-				const listeners = new AbortController()
-				viewport.addEventListener(
-					"scroll",
-					() => {
-						top = viewport.scrollTop
-						left = viewport.scrollLeft
-					},
-					{ signal: listeners.signal, passive: true },
-				)
-				viewport.addEventListener(
-					"animationstart",
-					(event) => {
-						// the edge fade's scroll-driven animation starts too; only the insertion one counts
-						if (event.target !== viewport || event.animationName !== inserted) return
-						if (viewport.scrollTop === top && viewport.scrollLeft === left) return
-						viewport.scrollTo({ top, left, behavior: "instant" })
-					},
-					{ signal: listeners.signal },
-				)
-				return () => listeners.abort()
-			}),
-			(cleanup) => Effect.sync(cleanup),
+const KeepScrollOnMove = /* @__PURE__ */ Mount.makeStream(
+	"DataGrid.KeepScrollOnMove",
+	{},
+	(viewport: HTMLElement) =>
+		Stream.callback<never>(() =>
+			Effect.acquireRelease(
+				Effect.sync(() => {
+					let top = viewport.scrollTop
+					let left = viewport.scrollLeft
+					const listeners = new AbortController()
+					viewport.addEventListener(
+						"scroll",
+						() => {
+							top = viewport.scrollTop
+							left = viewport.scrollLeft
+						},
+						{ signal: listeners.signal, passive: true },
+					)
+					viewport.addEventListener(
+						"animationstart",
+						(event) => {
+							// the edge fade's scroll-driven animation starts too; only the insertion one counts
+							if (event.target !== viewport || event.animationName !== inserted) return
+							if (viewport.scrollTop === top && viewport.scrollLeft === left) return
+							viewport.scrollTo({ top, left, behavior: "instant" })
+						},
+						{ signal: listeners.signal },
+					)
+					return () => listeners.abort()
+				}),
+				(cleanup) => Effect.sync(cleanup),
+			),
 		),
-	),
 )
 
 /** Starts again whenever the viewport is inserted into the document; see KeepScrollOnMove. */
 const inserted = stylex.keyframes({ from: { opacity: 1 }, to: { opacity: 1 } })
 // the grid's end fades while there are more columns past it, and stops fading once scrolled there
-const edgeFade = stylex.keyframes({ from: { maskPosition: "-32px 0" }, to: { maskPosition: "0 0" } })
+const edgeFade = stylex.keyframes({
+	from: { maskPosition: "-32px 0" },
+	to: { maskPosition: "0 0" },
+})
 
 const RevealAddColumn = /* @__PURE__ */ Mount.make(
 	"DataGrid.RevealAddColumn",
@@ -838,7 +940,8 @@ const RevealAddColumn = /* @__PURE__ */ Mount.make(
 							const left = viewport.getBoundingClientRect().left + viewport.clientLeft
 							const bounds = button.getBoundingClientRect()
 							const right = left + viewport.clientWidth
-							const offset = bounds.right > right ? bounds.right - right : Math.min(0, bounds.left - left)
+							const offset =
+								bounds.right > right ? bounds.right - right : Math.min(0, bounds.left - left)
 							if (offset !== 0) viewport.scrollBy({ left: offset, behavior: "instant" })
 						}
 						resume(Effect.void)
@@ -876,13 +979,19 @@ const DataGridAgent = Agent.contract({
 			groupBy: Schema.NullOr(Schema.String),
 			hidden: Schema.Array(Schema.String),
 			shown: Schema.Array(
-				Schema.Struct({ id: Schema.String, title: Schema.String, values: Schema.Record(Schema.String, Schema.String) }),
+				Schema.Struct({
+					id: Schema.String,
+					title: Schema.String,
+					values: Schema.Record(Schema.String, Schema.String),
+				}),
 			),
 			more: Schema.Number,
 			selected: Schema.Array(Schema.String),
 			peek: Schema.NullOr(Schema.String),
 			generating: Schema.Number,
-			refused: Schema.Array(Schema.Struct({ item: Schema.String, key: Schema.String, message: Schema.String })),
+			refused: Schema.Array(
+				Schema.Struct({ item: Schema.String, key: Schema.String, message: Schema.String }),
+			),
 			notice: Schema.NullOr(Schema.String),
 			readOnly: Schema.NullOr(Schema.String),
 		}),
@@ -906,7 +1015,11 @@ const DataGridAgent = Agent.contract({
 					values: Object.fromEntries(
 						columns.map((c) => {
 							const state = item.cells?.[c.key]
-							const text = formatValue(c.property, shownValue(model, props, item, c.key), props.locale)
+							const text = formatValue(
+								c.property,
+								shownValue(model, props, item, c.key),
+								props.locale,
+							)
 							const mark =
 								state?.status === "generating"
 									? " (being filled)"
@@ -923,14 +1036,17 @@ const DataGridAgent = Agent.contract({
 				selected: visibleSelection(model, layout).slice(0, 50),
 				peek: model.peek,
 				generating: props.records.reduce(
-					(n, i) => n + Object.values(i.cells ?? {}).filter((c) => c.status === "generating").length,
+					(n, i) =>
+						n + Object.values(i.cells ?? {}).filter((c) => c.status === "generating").length,
 					0,
 				),
-				refused: refusals(model.pending, props.records, props.outcomes).map(({ item, key, message }) => ({
-					item,
-					key,
-					message,
-				})),
+				refused: refusals(model.pending, props.records, props.outcomes).map(
+					({ item, key, message }) => ({
+						item,
+						key,
+						message,
+					}),
+				),
 				notice: props.notice ?? null,
 				readOnly: props.readOnly ?? null,
 			}
@@ -942,7 +1058,11 @@ const DataGridAgent = Agent.contract({
 			description:
 				"Set one cell. key: a column key (or title when it's editable). value: an option value, a list of them, text, a number, an ISO date, true/false, or null to clear",
 			enabled: (_model, props) => props.readOnly === undefined,
-			check: (_model, props, message: { readonly item: string; readonly key: string; readonly value: Value }) => {
+			check: (
+				_model,
+				props,
+				message: { readonly item: string; readonly key: string; readonly value: Value },
+			) => {
 				const item = props.records.find((i) => i.id === message.item)
 				if (item === undefined) return `There's no row ${message.item}.`
 				const locked = lockedReason(props, item, message.key)
@@ -958,9 +1078,15 @@ const DataGridAgent = Agent.contract({
 				)._tag !== "Pending",
 		},
 		ClickedCellAction: {
-			description: "Press a cell's button, such as Run agent or Retry (see the cell's action in the page)",
-			check: (_model, props, message: { readonly item: string; readonly key: string; readonly action: string }) =>
-				props.records.find((i) => i.id === message.item)?.cells?.[message.key]?.action?.id === message.action
+			description:
+				"Press a cell's button, such as Run agent or Retry (see the cell's action in the page)",
+			check: (
+				_model,
+				props,
+				message: { readonly item: string; readonly key: string; readonly action: string },
+			) =>
+				props.records.find((i) => i.id === message.item)?.cells?.[message.key]?.action?.id ===
+				message.action
 					? undefined
 					: `That cell has no ${message.action} button.`,
 		},
@@ -973,7 +1099,8 @@ const DataGridAgent = Agent.contract({
 			},
 		},
 		ClickedAction: {
-			description: "Run one of the table's actions on the selected rows; destructive ones name the selection as the target",
+			description:
+				"Run one of the table's actions on the selected rows; destructive ones name the selection as the target",
 			enabled: (model, props) => model.selected.length > 0 && (props.actions ?? []).length > 0,
 			check: (_model, props, message: { readonly action: string }) =>
 				(props.actions ?? []).some((a) => a.id === message.action)
@@ -984,18 +1111,25 @@ const DataGridAgent = Agent.contract({
 				(props.actions ?? []).find((a) => a.id === message.action)?.consequential === true,
 			confirmationTitle: (_model, props, message: { readonly action: string }) =>
 				props.actions?.find((action) => action.id === message.action)?.label,
-			targetOf: (model, props) => ({ selected: visibleSelection(model, layoutOf(props, model.collapsed)) }),
+			targetOf: (model, props) => ({
+				selected: visibleSelection(model, layoutOf(props, model.collapsed)),
+			}),
 		},
 		ClickedSort: {
-			description: "Order the rows by a column key (or title), asc or desc, replacing the view's sort; direction null drops it",
+			description:
+				"Order the rows by a column key (or title), asc or desc, replacing the view's sort; direction null drops it",
 			check: (_model, props, message: { readonly key: string }) =>
-				propertyOf(props, message.key) === undefined ? `There's no column ${message.key}.` : undefined,
+				propertyOf(props, message.key) === undefined
+					? `There's no column ${message.key}.`
+					: undefined,
 		},
 		ActivatedRow: {
 			description: "Open a row",
 			enabled: (_model, props) => props.openable === true,
 			check: (_model, props, message: { readonly item: string }) =>
-				props.records.some((i) => i.id === message.item) ? undefined : `There's no row ${message.item}.`,
+				props.records.some((i) => i.id === message.item)
+					? undefined
+					: `There's no row ${message.item}.`,
 		},
 		ClickedCreate: {
 			description: "Add a row",
@@ -1006,16 +1140,21 @@ const DataGridAgent = Agent.contract({
 			enabled: (_model, props) => props.addColumn !== undefined && props.readOnly === undefined,
 		},
 		ClickedColumnAction: {
-			description: "Run one of a column's actions (key: a column key, or title); destructive ones name the column",
+			description:
+				"Run one of a column's actions (key: a column key, or title); destructive ones name the column",
 			enabled: (_model, props) => (props.columnActions ?? []).length > 0,
 			check: (_model, props, message: { readonly key: string; readonly action: string }) =>
 				propertyOf(props, message.key) === undefined
 					? `There's no column ${message.key}.`
-					: (props.columnActions ?? []).some((a) => a.id === message.action && offersOn(a, message.key))
+					: (props.columnActions ?? []).some(
+								(a) => a.id === message.action && offersOn(a, message.key),
+						  )
 						? undefined
 						: `${message.action} isn't one of the columns' actions.`,
 			consequential: (_model, props, message: { readonly action: string }) =>
-				(props.columnActions ?? []).some((a) => a.id === message.action && a.consequential === true),
+				(props.columnActions ?? []).some(
+					(a) => a.id === message.action && a.consequential === true,
+				),
 			confirmationTitle: (_model, props, message: { readonly action: string }) =>
 				props.columnActions?.find((action) => action.id === message.action)?.label,
 			targetOf: (_model, _props, message: { readonly key: string }) => ({ column: message.key }),
@@ -1024,12 +1163,16 @@ const DataGridAgent = Agent.contract({
 			description: "Hide a field's column from this view (key: a field key)",
 			enabled: (_model, props) => props.hideable === true,
 			check: (_model, props, message: { readonly key: string }) =>
-				props.fields.some((f) => f.key === message.key) ? undefined : `There's no field ${message.key}.`,
+				props.fields.some((f) => f.key === message.key)
+					? undefined
+					: `There's no field ${message.key}.`,
 		},
 		ClickedPeek: {
 			description: "Show a row's fields in Peek, beside the grid",
 			check: (_model, props, message: { readonly item: string }) =>
-				props.records.some((i) => i.id === message.item) ? undefined : `There's no row ${message.item}.`,
+				props.records.some((i) => i.id === message.item)
+					? undefined
+					: `There's no row ${message.item}.`,
 		},
 		ClosedPeek: {
 			description: "Close Peek",
@@ -1039,7 +1182,6 @@ const DataGridAgent = Agent.contract({
 })
 
 // --- styles ----------------------------------------------------------------------------------------------
-
 
 const styles = stylex.create({
 	// the selection's actions float over the rows' foot, so choosing a row never pushes the rows down
@@ -1069,7 +1211,10 @@ const styles = stylex.create({
 		fontSize: font.sm,
 		color: color.muted,
 		opacity: { default: 1, "@starting-style": 0 },
-		translate: { default: "0 0", "@starting-style": { default: "0 8px", "@media (prefers-reduced-motion: reduce)": "0 0" } },
+		translate: {
+			default: "0 0",
+			"@starting-style": { default: "0 8px", "@media (prefers-reduced-motion: reduce)": "0 0" },
+		},
 		transitionProperty: "opacity, translate",
 		transitionDuration: motion.enter,
 		transitionTimingFunction: motion.easeOut,
@@ -1099,7 +1244,12 @@ const styles = stylex.create({
 		fontSize: font.sm,
 		color: color.muted,
 	},
-	barCount: { fontWeight: weight.medium, color: color.fg, marginInlineEnd: space.sm, fontVariantNumeric: "tabular-nums" },
+	barCount: {
+		fontWeight: weight.medium,
+		color: color.fg,
+		marginInlineEnd: space.sm,
+		fontVariantNumeric: "tabular-nums",
+	},
 	notice: { color: color.danger, fontSize: font.sm },
 	refusal: {
 		display: "inline-flex",
@@ -1197,7 +1347,11 @@ const styles = stylex.create({
 	 * frozen field does: together they are wider than the screen holds beside them, and nothing else
 	 * would show. Still sticky, so the header row keeps to the top
 	 */
-	frozenLead: { position: "sticky", insetInlineStart: { default: 0, "@container (max-width: 559px)": "auto" }, zIndex: 1 },
+	frozenLead: {
+		position: "sticky",
+		insetInlineStart: { default: 0, "@container (max-width: 559px)": "auto" },
+		zIndex: 1,
+	},
 	// the grid's root is its container: 100cqi is the width in view, whatever the columns add up to
 	emptyInView: { position: "sticky", insetInlineStart: 0, width: "100cqi", maxWidth: "100%" },
 	/** a frozen field: it sticks on a wide grid and scrolls with the rest on a phone */
@@ -1221,14 +1375,20 @@ const styles = stylex.create({
 	tdInRange: { backgroundColor: `color-mix(in srgb, ${color.info} 14%, ${color.panel})` },
 	stretching: { userSelect: "none" },
 	/** keeps a focused cell clear of the sticky header and frozen columns as it scrolls into view */
-	scrollPad: (edge: string) => ({ scrollPaddingInlineStart: edge, scrollPaddingBlockStart: { default: 32, "@media (pointer: coarse)": density.control } }),
+	scrollPad: (edge: string) => ({
+		scrollPaddingInlineStart: edge,
+		scrollPaddingBlockStart: { default: 32, "@media (pointer: coarse)": density.control },
+	}),
 	footerTools: { display: "flex", gap: space.xs, marginInlineStart: "auto" },
 	footerButton: {
 		height: `calc(${density.control} - 8px)`,
 		paddingInline: space.sm,
 		borderWidth: 0,
 		borderRadius: corner.tag,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: { default: color.muted, ":disabled": color.faint },
 		fontFamily: "inherit",
 		fontSize: font.xs,
@@ -1246,7 +1406,9 @@ const styles = stylex.create({
 			"@container (max-width: 559px)": "none",
 		},
 	},
-	frozenTitleOpenable: { insetInlineStart: { default: tableLead.openable, "@container (max-width: 559px)": "auto" } },
+	frozenTitleOpenable: {
+		insetInlineStart: { default: tableLead.openable, "@container (max-width: 559px)": "auto" },
+	},
 	thFrozen: { zIndex: 3 },
 	resizer: {
 		position: "absolute",
@@ -1257,7 +1419,10 @@ const styles = stylex.create({
 		zIndex: 1,
 		cursor: "col-resize",
 		touchAction: "none",
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.lineStrong } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.lineStrong },
+		},
 	},
 	calcCell: {
 		position: "sticky",
@@ -1283,7 +1448,10 @@ const styles = stylex.create({
 		paddingInline: space.sm,
 		borderWidth: 0,
 		borderRadius: corner.tag,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: color.muted,
 		fontFamily: "inherit",
 		fontSize: font.xs,
@@ -1296,7 +1464,12 @@ const styles = stylex.create({
 	},
 	// "Calculate" shows only when the pointer is over the row, or the button has focus; a touch screen always shows it
 	calcEmpty: {
-		opacity: { default: 1, "@media (hover: hover) and (pointer: fine)": 0, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": 1 }, ":focus-visible": 1 },
+		opacity: {
+			default: 1,
+			"@media (hover: hover) and (pointer: fine)": 0,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": 1 },
+			":focus-visible": 1,
+		},
 		transitionProperty: "opacity",
 		transitionDuration: motion.fast,
 	},
@@ -1306,18 +1479,29 @@ const styles = stylex.create({
 		width: { default: 20, "@media (pointer: coarse)": 28 },
 		height: 20,
 		position: { default: null, "@media (pointer: coarse)": "relative" },
-		"::after": { content: touchArea.content, position: "absolute", insetInline: touchArea.reach, insetBlock: touchArea.reach },
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: touchArea.reach,
+			insetBlock: touchArea.reach,
+		},
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: corner.tag,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.selected } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.selected },
+		},
 		color: color.faint,
 		fontSize: font.xs,
 		cursor: "pointer",
 		opacity: {
 			default: 0,
 			":focus-visible": 1,
-			[stylex.when.ancestor(":hover")]: { default: null, "@media (hover: hover) and (pointer: fine)": 1 },
+			[stylex.when.ancestor(":hover")]: {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": 1,
+			},
 			[stylex.when.ancestor(":focus-within")]: 1,
 		},
 	},
@@ -1329,7 +1513,11 @@ const styles = stylex.create({
 		paddingInline: space.md,
 		borderWidth: 0,
 		borderRadius: `calc(${corner.control} - 2px)`,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover }, ":focus-visible": color.hover },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+			":focus-visible": color.hover,
+		},
 		color: color.fg,
 		fontFamily: "inherit",
 		fontSize: font.sm,
@@ -1345,8 +1533,14 @@ const styles = stylex.create({
 		height: "100%",
 		padding: 0,
 		borderWidth: 0,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
-		color: { default: color.faint, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
+		color: {
+			default: color.faint,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg },
+		},
 		fontSize: font.lg,
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
@@ -1357,7 +1551,10 @@ const styles = stylex.create({
 		boxSizing: "border-box",
 		height: 36,
 		padding: 0,
-		backgroundColor: { default: color.panel, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: color.panel,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		borderBottomWidth: stroke.hairline,
 		borderBottomStyle: "solid",
 		borderBottomColor: stylex.firstThatWorks(gridVars.line, color.line),
@@ -1379,21 +1576,31 @@ const styles = stylex.create({
 	chevron: { width: 12, color: color.faint, fontSize: font.xs },
 	chevronGlyph: { "::before": { content: "'▾'" } },
 	chevronClosed: { rotate: { default: "-90deg", ":dir(rtl)": "90deg" } },
-	groupCount: { color: color.faint, fontWeight: weight.regular, fontVariantNumeric: "tabular-nums" },
+	groupCount: {
+		color: color.faint,
+		fontWeight: weight.regular,
+		fontVariantNumeric: "tabular-nums",
+	},
 	groupAdd: {
 		width: `calc(${density.control} - 8px)`,
 		height: `calc(${density.control} - 8px)`,
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: corner.control,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.selected } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.selected },
+		},
 		color: color.muted,
 		fontSize: font.base,
 		cursor: "pointer",
 	},
 	resizerActive: { backgroundColor: color.focusRing },
 	row: {
-		backgroundColor: { default: color.panel, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: color.panel,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 	},
 	rowHeight: (height: string) => ({ height }),
 	// The default height on a touch screen from the first paint. The server can't know the pointer, and
@@ -1405,8 +1612,18 @@ const styles = stylex.create({
 	rowSelected: { backgroundColor: color.selected },
 	rowPeeked: { boxShadow: `inset 2px 0 0 ${color.accent}` },
 	rowTools: { display: "flex", alignItems: "center", gap: space.xxs },
-	peekGlyph: { fill: "none", stroke: "currentColor", strokeWidth: `calc(${icon.stroke} * 1.4 / 1.5)`, strokeLinejoin: "round" },
-	failed: { color: color.danger, fontSize: font.xs, fontWeight: weight.semibold, letterSpacing: tracking.label },
+	peekGlyph: {
+		fill: "none",
+		stroke: "currentColor",
+		strokeWidth: `calc(${icon.stroke} * 1.4 / 1.5)`,
+		strokeLinejoin: "round",
+	},
+	failed: {
+		color: color.danger,
+		fontSize: font.xs,
+		fontWeight: weight.semibold,
+		letterSpacing: tracking.label,
+	},
 	td: {
 		boxSizing: "border-box",
 		height: 32,
@@ -1431,10 +1648,13 @@ const styles = stylex.create({
 	tdPending: { color: color.muted },
 	tdRefused: { boxShadow: `inset 0 0 0 ${stroke.hairline} ${color.danger}` },
 	tdChanged: {
-		animationName: { default: stylex.keyframes({
-			from: { backgroundColor: tint.infoSoft },
-			to: { backgroundColor: "transparent" },
-		}), "@media (prefers-reduced-motion: reduce)": "none" },
+		animationName: {
+			default: stylex.keyframes({
+				from: { backgroundColor: tint.infoSoft },
+				to: { backgroundColor: "transparent" },
+			}),
+			"@media (prefers-reduced-motion: reduce)": "none",
+		},
 		animationDuration: "1.6s",
 		animationTimingFunction: motion.easeOut,
 	},
@@ -1469,7 +1689,14 @@ const styles = stylex.create({
 	// why the words in an open editor are not saved: a tip under it for as long as it is open
 	editTip: { display: "block", backgroundColor: color.danger },
 	cellInner: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0, height: "100%" },
-	cellValue: { flexGrow: 1, minWidth: 0, display: "flex", alignItems: "center", gap: space.sm, overflow: "hidden" },
+	cellValue: {
+		flexGrow: 1,
+		minWidth: 0,
+		display: "flex",
+		alignItems: "center",
+		gap: space.sm,
+		overflow: "hidden",
+	},
 	numberCell: { justifyContent: "flex-end" },
 	inputNumber: { textAlign: "end", fontVariantNumeric: "tabular-nums" },
 	lead: {
@@ -1482,9 +1709,19 @@ const styles = stylex.create({
 		textAlign: "start",
 	},
 	leadOpenable: { width: tableLead.openable },
-	leadInner: { display: "flex", alignItems: "center", justifyContent: "space-between", height: "100%" },
+	leadInner: {
+		display: "flex",
+		alignItems: "center",
+		justifyContent: "space-between",
+		height: "100%",
+	},
 	// the row number and the checkbox share one slot: the checkbox shows on hover, focus or selection
-	slot: { display: "grid", placeItems: "center", width: { default: 22, "@media (pointer: coarse)": density.control }, height: { default: null, "@media (pointer: coarse)": "100%" } },
+	slot: {
+		display: "grid",
+		placeItems: "center",
+		width: { default: 22, "@media (pointer: coarse)": density.control },
+		height: { default: null, "@media (pointer: coarse)": "100%" },
+	},
 	// the header's checkbox: a fingertip reaches it like a row's
 	headHit: {
 		display: "inline-flex",
@@ -1508,7 +1745,10 @@ const styles = stylex.create({
 			default: 1,
 			// a touch screen has no hover to reveal the checkbox, so the checkbox shows instead
 			"@media (hover: none)": 0,
-			[stylex.when.ancestor(":hover")]: { default: null, "@media (hover: hover) and (pointer: fine)": 0 },
+			[stylex.when.ancestor(":hover")]: {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": 0,
+			},
 			[stylex.when.ancestor(":focus-within")]: 0,
 			[stylex.when.ancestor("[aria-selected=true]")]: 0,
 		},
@@ -1517,7 +1757,10 @@ const styles = stylex.create({
 		opacity: {
 			default: 0,
 			"@media (hover: none)": 1,
-			[stylex.when.ancestor(":hover")]: { default: null, "@media (hover: hover) and (pointer: fine)": 1 },
+			[stylex.when.ancestor(":hover")]: {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": 1,
+			},
 			[stylex.when.ancestor(":focus-within")]: 1,
 			[stylex.when.ancestor("[aria-selected=true]")]: 1,
 		},
@@ -1531,15 +1774,26 @@ const styles = stylex.create({
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: corner.tag,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: color.muted,
 		cursor: "pointer",
 		fontSize: font.sm,
 	},
-	titleText: { fontWeight: weight.medium, overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 },
+	titleText: {
+		fontWeight: weight.medium,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		minWidth: 0,
+	},
 	titleEmpty: { color: color.faint, fontWeight: weight.regular },
 	// a level is narrower on a phone, so a nested title keeps its words
-	indent: (depth: number) => ({ flexShrink: 0, width: { default: `${depth * 20}px`, "@container (max-width: 559px)": `${depth * 12}px` } }),
+	indent: (depth: number) => ({
+		flexShrink: 0,
+		width: { default: `${depth * 20}px`, "@container (max-width: 559px)": `${depth * 12}px` },
+	}),
 	// a parent's fold button, or the room it takes beside a row with none, so nested titles line up
 	fold: {
 		flexShrink: 0,
@@ -1551,7 +1805,10 @@ const styles = stylex.create({
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: corner.control,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: color.muted,
 		cursor: "pointer",
 		transitionProperty: "rotate",
@@ -1559,8 +1816,19 @@ const styles = stylex.create({
 	},
 	foldClosed: { rotate: { default: "-90deg", ":dir(rtl)": "90deg" } },
 	foldSpace: { flexShrink: 0, width: 16 },
-	foldGlyph: { fill: "none", stroke: "currentColor", strokeWidth: 1.75, strokeLinecap: "round", strokeLinejoin: "round" },
-	prefix: { flexShrink: 0, color: color.faint, fontSize: font.sm, fontVariantNumeric: "tabular-nums" },
+	foldGlyph: {
+		fill: "none",
+		stroke: "currentColor",
+		strokeWidth: 1.75,
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+	},
+	prefix: {
+		flexShrink: 0,
+		color: color.faint,
+		fontSize: font.sm,
+		fontVariantNumeric: "tabular-nums",
+	},
 	cellButton: {
 		flexShrink: 0,
 		height: 22,
@@ -1648,7 +1916,13 @@ const styles = stylex.create({
 		borderRadius: corner.tag,
 		backgroundColor: color.hover,
 	},
-	positioner: { margin: 0, padding: 0, borderWidth: 0, backgroundColor: "transparent", outline: { default: "none", ":focus": "2px solid transparent" } },
+	positioner: {
+		margin: 0,
+		padding: 0,
+		borderWidth: 0,
+		backgroundColor: "transparent",
+		outline: { default: "none", ":focus": "2px solid transparent" },
+	},
 	menu: {
 		width: 240,
 		overflow: "hidden",
@@ -1697,7 +1971,13 @@ const styles = stylex.create({
 	menuItemText: { flexGrow: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
 	menuCheck: { width: 14, color: color.muted, fontSize: font.sm },
 	menuEmpty: { padding: space.md, color: color.faint, fontSize: font.sm },
-	menuHead: { paddingInline: space.lg, paddingTop: space.md, color: color.muted, fontSize: font.xs, fontWeight: weight.medium },
+	menuHead: {
+		paddingInline: space.lg,
+		paddingTop: space.md,
+		color: color.muted,
+		fontSize: font.xs,
+		fontWeight: weight.medium,
+	},
 	menuMark: { width: 14, color: color.faint, fontSize: font.xs, textAlign: "center" },
 })
 
@@ -1728,7 +2008,9 @@ const HANDLED = new Set([
 const MOD_LETTERS: ReadonlySet<string> = new Set(["a", "c", "x", "d", "z", "y"])
 
 const gridKey = ({ key, shift, alt, ctrl, meta, editable }: Html.KeyPayload) =>
-	!editable && !someoneElses({ key, ctrl, meta }, MOD_LETTERS) && (HANDLED.has(key) || (key.length === 1 && !alt))
+	!editable &&
+	!someoneElses({ key, ctrl, meta }, MOD_LETTERS) &&
+	(HANDLED.has(key) || (key.length === 1 && !alt))
 		? DataGridMessage.PressedKey({ key, shift, alt, mod: ctrl || meta })
 		: undefined
 
@@ -1757,1189 +2039,1602 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 		landing: null,
 		calcMenu: null,
 	}),
-}).make({
-	init: () => ({
-		nonce: makeRequestNonce(),
-		seq: 0,
-		focus: null,
-		selected: [],
-		anchor: null,
-		editing: null,
-		shortcut: null,
-		draft: "",
-		query: "",
-		pending: [],
-		dismissed: [],
-		toasted: [],
-		scroll: null,
-		resizing: null,
-		armed: false,
-		columnMenu: null,
-		calcMenu: null,
-		collapsed: [],
-		peek: null,
-		range: null,
-		selecting: false,
-		targets: [],
-		history: [],
-		future: [],
-		dragging: null,
-		landing: null,
-		said: "",
-		coarse: false,
-		dropped: NOTHING_DROPPED,
-	}),
-	onPropsChange: (props, previous) =>
-		props.focusRecord !== undefined && (props.focusAsks ?? 0) !== (previous.focusAsks ?? 0)
-			? DataGridMessage.AskedFocus({ item: props.focusRecord })
-			: props.selectionScope !== previous.selectionScope
-				? DataGridMessage.ClickedClearSelection()
-				: undefined,
-	subscriptions: ($) => [
-		DataGridAgent($),
-		RefusalToasts(untoasted($.model.pending, $.props.records, $.props.outcomes, $.model.toasted), (requests) =>
-			DataGridMessage.RefusedEdits({ requests }),
-		),
-		// the dropped words' toast offers Undo while they can still come back
-		$.model.dropped._tag === "Dropped" &&
-			onToastAction(droppedUndoEvent($.model.nonce), () => DataGridMessage.PressedDroppedUndo()),
-	],
-	// the grid's own update, then one rule after every message: dropped words are forgotten once
-	// anything is edited or the focus leaves their cell
-	update: (grid, message) =>
-		grid.combine(
-			($) => {
-		const props = $.props
-		const model = $.model
-		const layout = layoutOf(withLocale($, props), model.collapsed)
-		const pending = prunePending(model.pending, props.records, props.outcomes, model.dismissed)
-		const editable = (itemId: string, key: string) => {
-			const item = layout.byId.get(itemId)
-			return item !== undefined && propertyOf(props, key) !== undefined && lockedReason(props, item, key) === undefined
-		}
-		/** asks for the view with `change` applied */
-		const requestView = (change: Partial<View>) =>
-			$.emit(DataGridEvents.RequestedView({ view: { ...layout.view, ...change } }))
-
-		/**
-		 * the new values of several cells, one request each; cells that refuse or don't change are
-		 * skipped. The batch goes on the undo stack (or, for an undo, on the redo stack).
-		 */
-		const commitMany = (
-			edits: ReadonlyArray<{ readonly item: string; readonly key: string; readonly value: Value }>,
-			close: boolean,
-			mode: "edit" | "undo" | "redo" = "edit",
-		) => {
-			let seq = model.seq
-			const next: Array<Edit> = []
-			const changes: Array<Change> = []
-			for (const e of edits) {
-				const item = layout.byId.get(e.item)
-				const property = propertyOf(props, e.key)
-				if (item === undefined || property === undefined || !editable(e.item, e.key)) continue
-				if (invalidValue(property, e.value) !== undefined) continue
-				const before = shownValue(model, props, item, e.key)
-				if (sameValue(before, e.value)) continue
-				// from what the person saw as the editor opened, when this is that cell; else from now. A menu
-				// of several choices stays open and shows the cell as it is, so each pick is from that: from
-				// the opening, the second pick would name a value the first already changed
-				const opened = picksMany(property) ? null : model.editing
-				const seen = opened !== null && opened.item === e.item && opened.key === e.key && "seen" in opened ? opened.seen : before
-				next.push({ request: `${model.nonce}.${seq}`, item: e.item, key: e.key, value: e.value, before: seen })
-				changes.push({ item: e.item, key: e.key, before, after: e.value })
-				seq++
-			}
-			const closed = close ? { editing: null, shortcut: null, draft: "", query: "", targets: [] } : {}
-			const push = (stack: ReadonlyArray<ReadonlyArray<Change>>) =>
-				changes.length === 0 ? stack : [...stack, changes].slice(-HISTORY)
-			const stacks =
-				mode === "edit"
-					? { history: push(model.history), future: changes.length === 0 ? model.future : [] }
-					: mode === "undo"
-						? { history: model.history.slice(0, -1), future: push(model.future) }
-						: { history: push(model.history), future: model.future.slice(0, -1) }
-			let step = $.evolve({ ...closed, ...stacks, seq, pending: [...pending, ...next], said: next.length > 0 ? "" : model.said })
-			for (const e of next) step = step.emit(DataGridEvents.RequestedEdit(e))
-			return step
-		}
-
-		/**
-		 * like commitMany, for a paste or a fill: the cells whose field can't take their value keep
-		 * theirs, and a sentence (and a toast) says which and why
-		 */
-		const commitReporting = (
-			edits: ReadonlyArray<{ readonly item: string; readonly key: string; readonly value: Value }>,
-			verb: string,
-		) => {
-			const bad = edits.flatMap((e) => {
-				const property = propertyOf(props, e.key)
-				return property !== undefined && editable(e.item, e.key) && invalidValue(property, e.value) !== undefined
-					? [{ ...e, property }]
-					: []
-			})
-			const step = commitMany(edits, false)
-			const first = bad[0]
-			if (first === undefined) return step
-			const fields = [...new Set(bad.map((b) => b.property.label))]
-			const why = fields.map((label) => takesText(bad.find((b) => b.property.label === label)!.property)).join(" ")
-			const row = layout.byId.get(first.item)
-			const said =
-				bad.length === 1
-					? `${why} ${row?.prefix ?? recordName(row)} kept its ${first.property.label.toLowerCase()}.`
-					: `${why} ${bad.length} of ${edits.length} cells kept their values.`
-			return step
-				.evolve({ said })
-				.send(ToastProvider, showToast({ id: `${verb}:${model.nonce}.${model.seq}`, title: t($, "table.couldnTVerbEvery", { verb }), description: said, variant: "danger" }))
-		}
-
-		/** puts the newest batch back (undo), or applies the newest undone one again (redo) */
-		const replay = (mode: "undo" | "redo") => {
-			const batch = (mode === "undo" ? model.history : model.future).at(-1)
-			if (batch === undefined || props.readOnly !== undefined) return $.model
-			// a batch on either stack is what it changed, so both put `before` back; a cell someone
-			// changed since is left alone
-			const edits = batch.flatMap((c) => {
-				const item = layout.byId.get(c.item)
-				return item !== undefined && sameValue(shownValue(model, props, item, c.key), c.after)
-					? [{ item: c.item, key: c.key, value: c.before }]
-					: []
-			})
-			const step = commitMany(edits, true, mode).evolve({ editing: null, draft: "", targets: [] })
-			const first = edits[0]
-			const row = first === undefined ? undefined : layout.at.get(first.item)
-			return first === undefined || row === undefined || !layout.cells.includes(first.key)
-				? step
-				: step
-						.evolve({
-							focus: { item: first.item, key: first.key },
-							range: null,
-							scroll: { target: { _tag: "Key", key: rowKey(first.item) }, align: "nearest", id: model.seq },
-						})
-						.run(focusCell(first.item, first.key))
-		}
-
-		/** the other rows an edit of this cell also writes: the range's in its column, or the selected rows */
-		const bulkTargets = (itemId: string, key: string): ReadonlyArray<string> => {
-			if (key === TITLE) return []
-			const range = rangeOf(model, layout)
-			const rows =
-				range !== null && !range.single && range.keys.includes(key) && range.rows.some((r) => r.id === itemId)
-					? range.rows.map((r) => r.id)
-					: shortcutTargets(itemId, visibleSelection(model, layout))
-			return rows.filter((id) => id !== itemId && editable(id, key))
-		}
-
-		const commit = (itemId: string, key: string, value: Value, refocus: boolean) => {
-			const rows = model.editing?.item === itemId && model.editing.key === key ? model.targets : []
-			const step = commitMany(
-				[itemId, ...rows].map((id) => ({ item: id, key, value })),
-				true,
-			)
-			return refocus ? step.run(focusCell(itemId, key)) : step
-		}
-
-		/**
-		 * The newest of these refused edits whose words go back in its cell's editor, to send again
-		 * or copy: one typed in an input, while no editor is open, in a cell that still holds what
-		 * they were typed over. A cell someone else wrote meanwhile shows theirs, and its refusal
-		 * says so: its editor stays shut.
-		 */
-		const keptBack = (requests: ReadonlyArray<string>) => {
-			const refused = new Set(requests)
-			if (model.editing !== null) return undefined
-			for (let i = model.pending.length - 1; i >= 0; i--) {
-				const edit = model.pending[i]!
-				if (!refused.has(edit.request)) continue
-				const item = layout.byId.get(edit.item)
-				const property = propertyOf(props, edit.key)
-				if (item === undefined || property === undefined || !editable(edit.item, edit.key)) continue
-				if (edit.key !== TITLE && editorOf(property) !== "input") continue
-				const held = readValue(item, edit.key)
-				if (edit.before !== undefined && !sameValue(held, edit.before)) continue
-				return { request: edit.request, item: edit.item, key: edit.key, seen: held, draft: inputText(edit.value) }
-			}
-			return undefined
-		}
-
-		/** starts editing a cell: the menu for choices, an input for the rest, a toggle for a checkbox */
-		const edit = (itemId: string, key: string, typed?: string) => {
-			const item = layout.byId.get(itemId)
-			const property = propertyOf(props, key)
-			if (item === undefined || property === undefined || !editable(itemId, key)) {
-				return $.evolve({ focus: { item: itemId, key } })
-			}
-			const editor = key === TITLE ? "input" : editorOf(property)
-			const targets = bulkTargets(itemId, key)
-			const everyRow = (value: Value) =>
-				commitMany(
-					[itemId, ...targets].map((id) => ({ item: id, key, value })),
-					false,
-				)
-			if (editor === "toggle") {
-				return typed === undefined ? everyRow(shownValue(model, props, item, key) !== true) : $.model
-			}
-			if (editor === "menu") {
-				// a digit on a rating sets it, as a spreadsheet's star column does
-				if (property.kind === "rating" && typed !== undefined && /^\d$/u.test(typed)) {
-					const stars = Number(typed)
-					return invalidValue(property, stars) === undefined ? everyRow(stars) : $.model
-				}
-				const opened = $.evolve({
-					focus: { item: itemId, key },
-					editing: { item: itemId, key, seen: shownValue(model, props, item, key) },
-					shortcut: null,
-					targets,
-					query: typed ?? "",
-				})
-				return property.searched === true ? opened.emit(DataGridEvents.RequestedOptions({ key, query: typed ?? "" })) : opened
-			}
-			if (editor === "none") return $.evolve({ focus: { item: itemId, key } })
-			return $.evolve({
-				focus: { item: itemId, key },
-				editing: { item: itemId, key, seen: shownValue(model, props, item, key) },
-				shortcut: null,
-				targets,
-				draft: typed ?? inputText(shownValue(model, props, item, key)),
-			}).run(HtmlCommand.focus(Editor, silent))
-		}
-
-		/** a shortcut's key on a row: the field's picker on the focused row, for every target row */
-		const openShortcut = (field: string, itemId: string, back: NonNullable<DataGridModel["focus"]>) => {
-			const property = props.fields.find((f) => f.key === field)
-			const item = layout.byId.get(itemId)
-			if (property === undefined || item === undefined) return $.model
-			const targets = shortcutTargets(itemId, visibleSelection(model, layout)).filter((id) => editable(id, field))
-			if (targets.length === 0) return $.model
-			const editor = editorOf(property)
-			if (editor === "toggle") {
-				const next = shownValue(model, props, item, field) !== true
-				return commitMany(
-					targets.map((id) => ({ item: id, key: field, value: next })),
-					false,
-				)
-			}
-			const anchor = layout.cells.includes(field) ? field : TITLE
-			if (editor === "menu") {
-				return $.evolve({ focus: back, editing: { item: itemId, key: anchor }, shortcut: { field, targets }, targets: [], query: "" })
-			}
-			// a text-like field edits in its cell, when the view shows it
-			return editor === "input" && anchor === field ? edit(itemId, field) : $.model
-		}
-
-		const changeSelection = (selected: ReadonlyArray<string>, anchor: string | null) => {
-			const next = [...new Set(selected)]
-			const step = $.evolve({ selected: next, anchor, pending })
-			return sameValue(next, model.selected) ? step : step.emit(DataGridEvents.Selected({ items: next }))
-		}
-
-		const toggleOne = (itemId: string, shift: boolean) => {
-			if (props.selectable === false || !layout.index.has(itemId)) return $.model
-			if (shift && model.anchor !== null) {
-				const a = layout.index.get(model.anchor) ?? 0
-				const b = layout.index.get(itemId) ?? 0
-				const span = layout.order.slice(Math.min(a, b), Math.max(a, b) + 1).map((i) => i.id)
-				return changeSelection([...model.selected, ...span], model.anchor)
-			}
-			return model.selected.includes(itemId)
-				? changeSelection(
-						model.selected.filter((id) => id !== itemId),
-						itemId,
+})
+	.make({
+		init: () => ({
+			nonce: makeRequestNonce(),
+			seq: 0,
+			focus: null,
+			selected: [],
+			anchor: null,
+			editing: null,
+			shortcut: null,
+			draft: "",
+			query: "",
+			pending: [],
+			dismissed: [],
+			toasted: [],
+			scroll: null,
+			resizing: null,
+			armed: false,
+			columnMenu: null,
+			calcMenu: null,
+			collapsed: [],
+			peek: null,
+			range: null,
+			selecting: false,
+			targets: [],
+			history: [],
+			future: [],
+			dragging: null,
+			landing: null,
+			said: "",
+			coarse: false,
+			dropped: NOTHING_DROPPED,
+		}),
+		onPropsChange: (props, previous) =>
+			props.focusRecord !== undefined && (props.focusAsks ?? 0) !== (previous.focusAsks ?? 0)
+				? DataGridMessage.AskedFocus({ item: props.focusRecord })
+				: props.selectionScope !== previous.selectionScope
+					? DataGridMessage.ClickedClearSelection()
+					: undefined,
+		subscriptions: ($) => [
+			DataGridAgent($),
+			RefusalToasts(
+				untoasted($.model.pending, $.props.records, $.props.outcomes, $.model.toasted),
+				(requests) => DataGridMessage.RefusedEdits({ requests }),
+			),
+			// the dropped words' toast offers Undo while they can still come back
+			$.model.dropped._tag === "Dropped" &&
+				onToastAction(droppedUndoEvent($.model.nonce), () => DataGridMessage.PressedDroppedUndo()),
+		],
+		// the grid's own update, then one rule after every message: dropped words are forgotten once
+		// anything is edited or the focus leaves their cell
+		update: (grid, message) =>
+			grid.combine(
+				($) => {
+					const props = $.props
+					const model = $.model
+					const layout = layoutOf(withLocale($, props), model.collapsed)
+					const pending = prunePending(
+						model.pending,
+						props.records,
+						props.outcomes,
+						model.dismissed,
 					)
-				: changeSelection([...model.selected, itemId], itemId)
-		}
-
-		const card = props.peek !== "sheet"
-
-		/** moves focus to an entry (a row or a group's header; the column header at -1) and a cell */
-		const moveTo = (row: number, key: string) => {
-			if (row < 0) return $.evolve({ focus: { item: HEADER, key }, range: null }).run(focusCell(HEADER, key))
-			const entry = layout.entries[Math.min(layout.entries.length - 1, row)]
-			if (entry === undefined) return $.evolve({})
-			const id = entry._tag === "Group" ? groupKey(entry.group.value) : entry.item.id
-			return $.evolve({
-				focus: { item: id, key },
-				range: null,
-				// the peek card follows focus while it's open
-				...(card && model.peek !== null && entry._tag !== "Group" ? { peek: id } : {}),
-				scroll: { target: { _tag: "Key", key: layout.keys[layout.at.get(id) ?? 0]! }, align: "nearest", id: model.seq },
-				seq: model.seq + 1,
-			}).run(focusCell(id, key))
-		}
-
-		/** stretches the cell range from its corner to a body row and column, as Shift+Arrow does */
-		const extendTo = (row: number, key: string, anchor: NonNullable<DataGridModel["focus"]>) => {
-			const target = layout.visible[Math.max(0, Math.min(layout.visible.length - 1, row))]
-			if (target === undefined) return $.model
-			return $.evolve({
-				focus: { item: target.id, key },
-				range: model.range ?? anchor,
-				scroll: { target: { _tag: "Key", key: rowKey(target.id) }, align: "nearest", id: model.seq },
-				seq: model.seq + 1,
-			}).run(focusCell(target.id, key))
-		}
-
-		/** the range as tab-separated text, a row per line */
-		const rangeText = (range: Range) =>
-			range.rows
-				.map((row) =>
-					range.keys
-						.map((key) => {
-							const property = propertyOf(props, key)
-							return property === undefined ? "" : copiedText(property, shownValue(model, props, row, key), localeOf($, props.locale))
-						})
-						.join("\t"),
-				)
-				.join("\n")
-
-		/** empties every cell of the range a person can edit */
-		const clearRange = (range: Range) =>
-			commitMany(
-				range.rows.flatMap((row) =>
-					range.keys.flatMap((key) => {
-						const property = propertyOf(props, key)
-						return property === undefined || key === TITLE
-							? []
-							: [{ item: row.id, key, value: property.kind === "attachment" ? [] : null }]
-					}),
-				),
-				false,
-			)
-
-		/** the field order with one column moved before or after another, or null when it can't move there */
-		const columnOrder = (key: string, on: string, after: boolean): ReadonlyArray<string> | null => {
-			if (props.movable !== true || key === on || key === TITLE || on === TITLE) return null
-			const order = visibleFields(props.fields, { ...layout.view, hidden: [] })
-				.map((f) => f.key)
-				.filter((k) => k !== key)
-			const at = order.indexOf(on)
-			if (at < 0 || !props.fields.some((f) => f.key === key)) return null
-			order.splice(after ? at + 1 : at, 0, key)
-			return order
-		}
-
-		const toggleGroup = (group: string, open?: boolean) => {
-			const closed = model.collapsed.includes(group)
-			if (open !== undefined && open === !closed) return $.model
-			return $.evolve({ collapsed: closed ? model.collapsed.filter((g) => g !== group) : [...model.collapsed, group] })
-		}
-
-		const resizeBy = (key: string, delta: number) => {
-			const column = layout.columns.find((c) => c.key === key)
-			if (column === undefined || props.resizable !== true) return $.model
-			const width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, widthOf(model, column) + delta))
-			return requestView({ widths: { ...layout.view.widths, [key]: width } })
-		}
-
-		const runCellAction = (itemId: string, key: string, action: string) =>
-			layout.byId.get(itemId)?.cells?.[key]?.action?.id === action
-				? $.emit(DataGridEvents.RequestedCellAction({ item: itemId, key, action }))
-				: $.model
-
-		/** closes whatever menu editor is open and puts focus back where it was */
-		const closeMenu = () => {
-			if (model.editing === null) return $.model
-			const back = model.focus ?? model.editing
-			return $.evolve({ editing: null, shortcut: null, query: "", targets: [] }).run(focusCell(back.item, back.key))
-		}
-
-		const submitDraft = () => {
-			if (model.editing === null) return $.model
-			const { item, key } = model.editing
-			const property = propertyOf(props, key)
-			if (property === undefined) return $.evolve({ editing: null })
-			// a value the field can't take keeps the editor open and says what it takes
-			if (key !== TITLE && invalidValue(property, parseInput(property, model.draft)) !== undefined) {
-				return $.evolve({ said: takesText(property) })
-			}
-			// Enter saves and moves down a row, as a spreadsheet does. On the last row there is none
-			// below: a name typed there asks for the next row, so a list is typed name after name;
-			// any other cell keeps focus
-			const below = layout.visible[(layout.row.get(item) ?? -2) + 1]
-			const saved = commit(item, key, parseInput(property, model.draft), below === undefined)
-			const next = key === TITLE && props.create !== undefined && model.draft.trim() !== ""
-			return below === undefined
-				? next
-					? saved.emit(DataGridEvents.RequestedCreate({}))
-					: saved
-				: saved
-						.evolve({
-							focus: { item: below.id, key },
-							range: null,
-							scroll: { target: { _tag: "Key", key: rowKey(below.id) }, align: "nearest", id: model.seq },
-						})
-						.run(focusCell(below.id, key))
-		}
-
-		return DataGridMessage.match(message, {
-			// focus arriving between a press and its click means the cell didn't have it: that click
-			// focuses, not edits, even on the cell the grid last had focus on (as after an edit saved by
-			// clicking away, when the next single-key shortcut must reach the grid, not a reopened editor)
-			FocusedCell: ({ item, key }) =>
-				model.focus?.item === item && model.focus.key === key && !model.armed
-					? $.model
-					: $.evolve({ focus: { item, key }, armed: false }),
-			PressedCell: ({ item, key, shift }) =>
-				shift === true && model.focus !== null && layout.row.has(model.focus.item) && layout.row.has(item)
-					? // Shift+click stretches a range from the focused cell
-						$.evolve({ armed: false, range: model.range ?? model.focus, selecting: false })
-					: $.evolve({
-							armed: model.focus?.item === item && model.focus.key === key && model.editing === null,
-							range: layout.row.has(item) ? { item, key } : null,
-							selecting: layout.row.has(item),
-						}),
-			// a click on the focused cell opens its picker or flips its checkbox, as a database does; a
-			// text, number or date cell edits on a double-click, Enter or typing, as a spreadsheet does
-			ClickedCell: ({ item, key, shift }) => {
-				const property = propertyOf(props, key)
-				const opensOnClick = property !== undefined && key !== TITLE && editorOf(property) !== "input"
-				// a finger has no Enter key and no dependable double tap: a tap on the cell that already
-				// has the focus starts its edit, so the first tap picks a cell and the second writes in it
-				// (`armed`: the press landed on the cell that already had the focus)
-				return shift !== true && model.armed && (opensOnClick || model.coarse) ? edit(item, key) : $.evolve({ focus: { item, key } })
-			},
-			ClickedRowNumber: ({ item }) =>
-				layout.row.has(item)
-					? $.evolve({ focus: { item, key: TITLE }, range: null }).run(focusCell(item, TITLE))
-					: $.model,
-			CompletedMeasurePointer: ({ coarse }) => (coarse === model.coarse ? $.model : $.evolve({ coarse })),
-			ClickedDismissNotice: () => $.evolve({ said: "" }),
-			PressedDroppedUndo: () =>
-				model.dropped._tag === "Dropped" && stillDropped(model)
-					? edit(model.dropped.item, model.dropped.key, model.dropped.text)
-					: $.model,
-			PressedEditorUndo: () => {
-				if (model.editing === null) return $.model
-				const { item, key } = model.editing
-				const closed = $.evolve({ editing: null, draft: "", query: "", targets: [] })
-				return model.history.length === 0 ? closed.run(focusCell(item, key)) : replay("undo")
-			},
-			EnteredCell: ({ item, key }) =>
-				!model.selecting || !layout.row.has(item) || (model.focus?.item === item && model.focus.key === key)
-					? $.model
-					: $.evolve({ focus: { item, key }, armed: false }),
-			ReleasedPointer: () => {
-				if (!model.selecting) return $.model
-				const step = $.evolve({ selecting: false })
-				const focus = model.focus
-				// the pointer stretched a range: focus follows its far corner, so keys go on from there
-				return focus !== null && model.range !== null && (model.range.item !== focus.item || model.range.key !== focus.key)
-					? step.run(focusCell(focus.item, focus.key))
-					: step
-			},
-			DoubleClickedCell: ({ item, key }) => edit(item, key),
-			PressedKey: ({ key, shift, alt, mod }) => {
-				const focus = effectiveFocus(layout, model.focus)
-				const row = focus.item === HEADER ? -1 : (layout.at.get(focus.item) ?? 0)
-				const col = Math.max(0, layout.cells.indexOf(focus.key))
-				const onHeader = focus.item === HEADER
-				const entry = onHeader ? undefined : layout.entries[row]
-				const onGroup = entry?._tag === "Group" ? entry.group.value : undefined
-				const item = onHeader || onGroup !== undefined ? undefined : layout.byId.get(focus.item)
-				const lastRow = layout.entries.length - 1
-				if (mod && key === "a") {
-					return props.selectable === false
-						? $.model
-						: changeSelection(
-								layout.order.map((i) => i.id),
-								model.anchor,
-							)
-				}
-				if (mod && (key === "c" || key === "x")) {
-					const range = rangeOf(model, layout)
-					if (range === null) return $.model
-					const copy = CopyText.make({ text: rangeText(range) })
-					return key === "x" && props.readOnly === undefined ? clearRange(range).run(copy) : $.run(copy)
-				}
-				// Mod+Z first brings back words Escape dropped from this cell
-				if (mod && key === "z" && !shift && model.dropped._tag === "Dropped" && stillDropped(model)) {
-					return edit(model.dropped.item, model.dropped.key, model.dropped.text)
-				}
-				if (mod && (key === "z" || key === "y")) return replay(key === "y" || shift ? "redo" : "undo")
-				if (mod && key === "d") {
-					// fill down: the range's top row into the rows below it, or the row above into this cell
-					const range = rangeOf(model, layout)
-					if (range === null || props.readOnly !== undefined) return $.model
-					const [top, ...below] = range.rows
-					if (top === undefined) return $.model
-					if (below.length === 0) {
-						const above = layout.visible[(layout.row.get(top.id) ?? 0) - 1]
-						return above === undefined
-							? $.model
-							: commitMany(
-									range.keys.map((k) => ({ item: top.id, key: k, value: shownValue(model, props, above, k) })),
-									false,
-								)
-					}
-					return commitMany(
-						below.flatMap((row) =>
-							range.keys.map((k) => ({ item: row.id, key: k, value: shownValue(model, props, top, k) })),
-						),
-						false,
-					)
-				}
-				if (mod && key === "Enter") {
-					const action = item?.cells?.[focus.key]?.action
-					return item === undefined || action === undefined ? $.model : runCellAction(item.id, focus.key, action.id)
-				}
-				// the shared triage keys: j/k, x, Space and the field shortcuts
-				// every configured shortcut is taken, so a key that opens nothing here never starts an edit
-				const intent = onHeader ? null : collectionIntent({ key, shift, alt, mod }, props.shortcuts ?? [])
-				if (intent !== null) {
-					switch (intent._tag) {
-						case "Move": {
-							const target = Math.max(0, Math.min(lastRow, row + intent.by))
-							const step = moveTo(target, focus.key)
-							const next = layout.entries[target]
-							if (!intent.extend || item === undefined || next?._tag !== "Row" || props.selectable === false) {
-								return step
-							}
-							const anchor = model.anchor !== null && layout.index.has(model.anchor) ? model.anchor : item.id
-							const a = layout.index.get(anchor) ?? 0
-							const b = layout.index.get(next.item.id) ?? 0
-							const span = layout.order.slice(Math.min(a, b), Math.max(a, b) + 1).map((i) => i.id)
-							const selected = [...new Set([...model.selected, ...span])]
-							return step.evolve({ selected, anchor }).emit(DataGridEvents.Selected({ items: selected }))
-						}
-						case "Select":
-							return item === undefined ? $.model : toggleOne(item.id, false)
-						case "Peek": {
-							if (item === undefined) return $.model
-							// Space on a checkbox still toggles it
-							if (propertyOf(props, focus.key)?.kind === "checkbox") return edit(item.id, focus.key)
-							// Space again closes the card
-							return card && model.peek === item.id ? $.evolve({ peek: null }) : $.evolve({ peek: item.id, focus })
-						}
-						case "Shortcut":
-							return item === undefined || !liveShortcuts(props).some((s) => s.field === intent.field)
-								? $.model
-								: openShortcut(intent.field, item.id, focus)
-					}
-				}
-				if (shift && !alt && !mod && item !== undefined && key.startsWith("Arrow")) {
-					const at = layout.row.get(item.id) ?? 0
-					const next =
-						key === "ArrowDown" || key === "ArrowUp"
-							? { row: at + (key === "ArrowDown" ? 1 : -1), key: focus.key }
-							: { row: at, key: layout.cells[col + (inlineKey(key, $.reads.direction) === "ArrowRight" ? 1 : -1)] ?? focus.key }
-					return extendTo(next.row, next.key, focus)
-				}
-				switch (key) {
-					case "ArrowDown":
-						return moveTo(Math.min(lastRow, row + 1), focus.key)
-					case "ArrowUp":
-						return moveTo(row - 1, focus.key)
-					case "ArrowLeft":
-					case "ArrowRight": {
-						const delta = inlineKey(key, $.reads.direction) === "ArrowRight" ? 1 : -1
-						if (onHeader && alt && shift) {
-							const neighbour = layout.cells[col + delta]
-							const order = neighbour === undefined ? null : columnOrder(focus.key, neighbour, delta > 0)
-							return order === null ? $.model : requestView({ order })
-						}
-						if (onHeader && alt) return resizeBy(focus.key, delta * 16)
-						// on a group's header, Left folds it and Right opens it, as a tree does
-						if (onGroup !== undefined) return toggleGroup(onGroup, delta > 0)
-						// so do they on the title of a row with sub-items
-						const nest = focus.key === TITLE ? layout.nested?.get(focus.item) : undefined
-						if (nest !== undefined && nest.children > 0 && (delta > 0) === nest.folded) return toggleGroup(`r:${focus.item}`, delta > 0)
-						const next = layout.cells[col + delta]
-						return next === undefined ? $.model : moveTo(row, next)
-					}
-					case "PageDown":
-					case "PageUp":
-						return moveTo(
-							Math.max(onHeader ? -1 : 0, Math.min(lastRow, row + (key === "PageDown" ? 10 : -10))),
-							focus.key,
+					const editable = (itemId: string, key: string) => {
+						const item = layout.byId.get(itemId)
+						return (
+							item !== undefined &&
+							propertyOf(props, key) !== undefined &&
+							lockedReason(props, item, key) === undefined
 						)
-					case "Home":
-					case "End": {
-						const edge = key === "Home" ? layout.cells[0]! : layout.cells.at(-1)!
-						return moveTo(mod ? (key === "Home" ? 0 : lastRow) : row, edge)
 					}
-					case "Enter":
-					case "F2": {
-						if (onHeader) {
-							return key === "Enter" ? requestView({ sort: nextSort(layout.view.sort, focus.key, shift) }) : $.model
+					/** asks for the view with `change` applied */
+					const requestView = (change: Partial<View>) =>
+						$.emit(DataGridEvents.RequestedView({ view: { ...layout.view, ...change } }))
+
+					/**
+					 * the new values of several cells, one request each; cells that refuse or don't change are
+					 * skipped. The batch goes on the undo stack (or, for an undo, on the redo stack).
+					 */
+					const commitMany = (
+						edits: ReadonlyArray<{
+							readonly item: string
+							readonly key: string
+							readonly value: Value
+						}>,
+						close: boolean,
+						mode: "edit" | "undo" | "redo" = "edit",
+					) => {
+						let seq = model.seq
+						const next: Array<Edit> = []
+						const changes: Array<Change> = []
+						for (const e of edits) {
+							const item = layout.byId.get(e.item)
+							const property = propertyOf(props, e.key)
+							if (item === undefined || property === undefined || !editable(e.item, e.key)) continue
+							if (invalidValue(property, e.value) !== undefined) continue
+							const before = shownValue(model, props, item, e.key)
+							if (sameValue(before, e.value)) continue
+							// from what the person saw as the editor opened, when this is that cell; else from now. A menu
+							// of several choices stays open and shows the cell as it is, so each pick is from that: from
+							// the opening, the second pick would name a value the first already changed
+							const opened = picksMany(property) ? null : model.editing
+							const seen =
+								opened !== null &&
+								opened.item === e.item &&
+								opened.key === e.key &&
+								"seen" in opened
+									? opened.seen
+									: before
+							next.push({
+								request: `${model.nonce}.${seq}`,
+								item: e.item,
+								key: e.key,
+								value: e.value,
+								before: seen,
+							})
+							changes.push({ item: e.item, key: e.key, before, after: e.value })
+							seq++
 						}
-						if (onGroup !== undefined) return key === "Enter" ? toggleGroup(onGroup) : $.model
-						if (item === undefined) return $.model
-						if (editable(item.id, focus.key)) return edit(item.id, focus.key)
-						const action = item.cells?.[focus.key]?.action
-						if (action !== undefined) return runCellAction(item.id, focus.key, action.id)
-						return focus.key === TITLE && props.openable === true && key === "Enter"
-							? $.emit(DataGridEvents.RequestedOpen({ item: item.id }))
-							: $.model
+						const closed = close
+							? { editing: null, shortcut: null, draft: "", query: "", targets: [] }
+							: {}
+						const push = (stack: ReadonlyArray<ReadonlyArray<Change>>) =>
+							changes.length === 0 ? stack : [...stack, changes].slice(-HISTORY)
+						const stacks =
+							mode === "edit"
+								? { history: push(model.history), future: changes.length === 0 ? model.future : [] }
+								: mode === "undo"
+									? { history: model.history.slice(0, -1), future: push(model.future) }
+									: { history: push(model.history), future: model.future.slice(0, -1) }
+						let step = $.evolve({
+							...closed,
+							...stacks,
+							seq,
+							pending: [...pending, ...next],
+							said: next.length > 0 ? "" : model.said,
+						})
+						for (const e of next) step = step.emit(DataGridEvents.RequestedEdit(e))
+						return step
 					}
-					case " ": {
-						if (item === undefined) return $.model
-						if (shift) return toggleOne(item.id, false)
-						const property = propertyOf(props, focus.key)
-						return property?.kind === "checkbox" ? edit(item.id, focus.key) : $.model
+
+					/**
+					 * like commitMany, for a paste or a fill: the cells whose field can't take their value keep
+					 * theirs, and a sentence (and a toast) says which and why
+					 */
+					const commitReporting = (
+						edits: ReadonlyArray<{
+							readonly item: string
+							readonly key: string
+							readonly value: Value
+						}>,
+						verb: string,
+					) => {
+						const bad = edits.flatMap((e) => {
+							const property = propertyOf(props, e.key)
+							return property !== undefined &&
+								editable(e.item, e.key) &&
+								invalidValue(property, e.value) !== undefined
+								? [{ ...e, property }]
+								: []
+						})
+						const step = commitMany(edits, false)
+						const first = bad[0]
+						if (first === undefined) return step
+						const fields = [...new Set(bad.map((b) => b.property.label))]
+						const why = fields
+							.map((label) => takesText(bad.find((b) => b.property.label === label)!.property))
+							.join(" ")
+						const row = layout.byId.get(first.item)
+						const said =
+							bad.length === 1
+								? `${why} ${row?.prefix ?? recordName(row)} kept its ${first.property.label.toLowerCase()}.`
+								: `${why} ${bad.length} of ${edits.length} cells kept their values.`
+						return step.evolve({ said }).send(
+							ToastProvider,
+							showToast({
+								id: `${verb}:${model.nonce}.${model.seq}`,
+								title: t($, "table.couldnTVerbEvery", { verb }),
+								description: said,
+								variant: "danger",
+							}),
+						)
 					}
-					case "Delete":
-					case "Backspace": {
-						// rows picked by their numbers: the action keyed to Delete runs on them, as its bar button does
-						const deletes = (props.actions ?? []).find((a) => a.key === "Delete")
-						const picked = deletes === undefined ? [] : actionTargets(deletes, visibleSelection(model, layout))
-						if (deletes !== undefined && picked.length > 0) {
-							// the action ends the picking, as the bar's button does
-							return changeSelection([], null).emit(DataGridEvents.RequestedAction({ action: deletes.id, items: picked }))
-						}
+
+					/** puts the newest batch back (undo), or applies the newest undone one again (redo) */
+					const replay = (mode: "undo" | "redo") => {
+						const batch = (mode === "undo" ? model.history : model.future).at(-1)
+						if (batch === undefined || props.readOnly !== undefined) return $.model
+						// a batch on either stack is what it changed, so both put `before` back; a cell someone
+						// changed since is left alone
+						const edits = batch.flatMap((c) => {
+							const item = layout.byId.get(c.item)
+							return item !== undefined && sameValue(shownValue(model, props, item, c.key), c.after)
+								? [{ item: c.item, key: c.key, value: c.before }]
+								: []
+						})
+						const step = commitMany(edits, true, mode).evolve({
+							editing: null,
+							draft: "",
+							targets: [],
+						})
+						const first = edits[0]
+						const row = first === undefined ? undefined : layout.at.get(first.item)
+						return first === undefined || row === undefined || !layout.cells.includes(first.key)
+							? step
+							: step
+									.evolve({
+										focus: { item: first.item, key: first.key },
+										range: null,
+										scroll: {
+											target: { _tag: "Key", key: rowKey(first.item) },
+											align: "nearest",
+											id: model.seq,
+										},
+									})
+									.run(focusCell(first.item, first.key))
+					}
+
+					/** the other rows an edit of this cell also writes: the range's in its column, or the selected rows */
+					const bulkTargets = (itemId: string, key: string): ReadonlyArray<string> => {
+						if (key === TITLE) return []
 						const range = rangeOf(model, layout)
-						if (range !== null && !range.single) return clearRange(range)
-						const property = propertyOf(props, focus.key)
-						return item === undefined || property === undefined || !editable(item.id, focus.key)
-							? $.model
-							: commitMany(
-									[{ item: item.id, key: focus.key, value: property.kind === "attachment" ? [] : null }],
+						const rows =
+							range !== null &&
+							!range.single &&
+							range.keys.includes(key) &&
+							range.rows.some((r) => r.id === itemId)
+								? range.rows.map((r) => r.id)
+								: shortcutTargets(itemId, visibleSelection(model, layout))
+						return rows.filter((id) => id !== itemId && editable(id, key))
+					}
+
+					const commit = (itemId: string, key: string, value: Value, refocus: boolean) => {
+						const rows =
+							model.editing?.item === itemId && model.editing.key === key ? model.targets : []
+						const step = commitMany(
+							[itemId, ...rows].map((id) => ({ item: id, key, value })),
+							true,
+						)
+						return refocus ? step.run(focusCell(itemId, key)) : step
+					}
+
+					/**
+					 * The newest of these refused edits whose words go back in its cell's editor, to send again
+					 * or copy: one typed in an input, while no editor is open, in a cell that still holds what
+					 * they were typed over. A cell someone else wrote meanwhile shows theirs, and its refusal
+					 * says so: its editor stays shut.
+					 */
+					const keptBack = (requests: ReadonlyArray<string>) => {
+						const refused = new Set(requests)
+						if (model.editing !== null) return undefined
+						for (let i = model.pending.length - 1; i >= 0; i--) {
+							const edit = model.pending[i]!
+							if (!refused.has(edit.request)) continue
+							const item = layout.byId.get(edit.item)
+							const property = propertyOf(props, edit.key)
+							if (item === undefined || property === undefined || !editable(edit.item, edit.key))
+								continue
+							if (edit.key !== TITLE && editorOf(property) !== "input") continue
+							const held = readValue(item, edit.key)
+							if (edit.before !== undefined && !sameValue(held, edit.before)) continue
+							return {
+								request: edit.request,
+								item: edit.item,
+								key: edit.key,
+								seen: held,
+								draft: inputText(edit.value),
+							}
+						}
+						return undefined
+					}
+
+					/** starts editing a cell: the menu for choices, an input for the rest, a toggle for a checkbox */
+					const edit = (itemId: string, key: string, typed?: string) => {
+						const item = layout.byId.get(itemId)
+						const property = propertyOf(props, key)
+						if (item === undefined || property === undefined || !editable(itemId, key)) {
+							return $.evolve({ focus: { item: itemId, key } })
+						}
+						const editor = key === TITLE ? "input" : editorOf(property)
+						const targets = bulkTargets(itemId, key)
+						const everyRow = (value: Value) =>
+							commitMany(
+								[itemId, ...targets].map((id) => ({ item: id, key, value })),
+								false,
+							)
+						if (editor === "toggle") {
+							return typed === undefined
+								? everyRow(shownValue(model, props, item, key) !== true)
+								: $.model
+						}
+						if (editor === "menu") {
+							// a digit on a rating sets it, as a spreadsheet's star column does
+							if (property.kind === "rating" && typed !== undefined && /^\d$/u.test(typed)) {
+								const stars = Number(typed)
+								return invalidValue(property, stars) === undefined ? everyRow(stars) : $.model
+							}
+							const opened = $.evolve({
+								focus: { item: itemId, key },
+								editing: { item: itemId, key, seen: shownValue(model, props, item, key) },
+								shortcut: null,
+								targets,
+								query: typed ?? "",
+							})
+							return property.searched === true
+								? opened.emit(DataGridEvents.RequestedOptions({ key, query: typed ?? "" }))
+								: opened
+						}
+						if (editor === "none") return $.evolve({ focus: { item: itemId, key } })
+						return $.evolve({
+							focus: { item: itemId, key },
+							editing: { item: itemId, key, seen: shownValue(model, props, item, key) },
+							shortcut: null,
+							targets,
+							draft: typed ?? inputText(shownValue(model, props, item, key)),
+						}).run(HtmlCommand.focus(Editor, silent))
+					}
+
+					/** a shortcut's key on a row: the field's picker on the focused row, for every target row */
+					const openShortcut = (
+						field: string,
+						itemId: string,
+						back: NonNullable<DataGridModel["focus"]>,
+					) => {
+						const property = props.fields.find((f) => f.key === field)
+						const item = layout.byId.get(itemId)
+						if (property === undefined || item === undefined) return $.model
+						const targets = shortcutTargets(itemId, visibleSelection(model, layout)).filter((id) =>
+							editable(id, field),
+						)
+						if (targets.length === 0) return $.model
+						const editor = editorOf(property)
+						if (editor === "toggle") {
+							const next = shownValue(model, props, item, field) !== true
+							return commitMany(
+								targets.map((id) => ({ item: id, key: field, value: next })),
+								false,
+							)
+						}
+						const anchor = layout.cells.includes(field) ? field : TITLE
+						if (editor === "menu") {
+							return $.evolve({
+								focus: back,
+								editing: { item: itemId, key: anchor },
+								shortcut: { field, targets },
+								targets: [],
+								query: "",
+							})
+						}
+						// a text-like field edits in its cell, when the view shows it
+						return editor === "input" && anchor === field ? edit(itemId, field) : $.model
+					}
+
+					const changeSelection = (selected: ReadonlyArray<string>, anchor: string | null) => {
+						const next = [...new Set(selected)]
+						const step = $.evolve({ selected: next, anchor, pending })
+						return sameValue(next, model.selected)
+							? step
+							: step.emit(DataGridEvents.Selected({ items: next }))
+					}
+
+					const toggleOne = (itemId: string, shift: boolean) => {
+						if (props.selectable === false || !layout.index.has(itemId)) return $.model
+						if (shift && model.anchor !== null) {
+							const a = layout.index.get(model.anchor) ?? 0
+							const b = layout.index.get(itemId) ?? 0
+							const span = layout.order.slice(Math.min(a, b), Math.max(a, b) + 1).map((i) => i.id)
+							return changeSelection([...model.selected, ...span], model.anchor)
+						}
+						return model.selected.includes(itemId)
+							? changeSelection(
+									model.selected.filter((id) => id !== itemId),
+									itemId,
+								)
+							: changeSelection([...model.selected, itemId], itemId)
+					}
+
+					const card = props.peek !== "sheet"
+
+					/** moves focus to an entry (a row or a group's header; the column header at -1) and a cell */
+					const moveTo = (row: number, key: string) => {
+						if (row < 0)
+							return $.evolve({ focus: { item: HEADER, key }, range: null }).run(
+								focusCell(HEADER, key),
+							)
+						const entry = layout.entries[Math.min(layout.entries.length - 1, row)]
+						if (entry === undefined) return $.evolve({})
+						const id = entry._tag === "Group" ? groupKey(entry.group.value) : entry.item.id
+						return $.evolve({
+							focus: { item: id, key },
+							range: null,
+							// the peek card follows focus while it's open
+							...(card && model.peek !== null && entry._tag !== "Group" ? { peek: id } : {}),
+							scroll: {
+								target: { _tag: "Key", key: layout.keys[layout.at.get(id) ?? 0]! },
+								align: "nearest",
+								id: model.seq,
+							},
+							seq: model.seq + 1,
+						}).run(focusCell(id, key))
+					}
+
+					/** stretches the cell range from its corner to a body row and column, as Shift+Arrow does */
+					const extendTo = (
+						row: number,
+						key: string,
+						anchor: NonNullable<DataGridModel["focus"]>,
+					) => {
+						const target = layout.visible[Math.max(0, Math.min(layout.visible.length - 1, row))]
+						if (target === undefined) return $.model
+						return $.evolve({
+							focus: { item: target.id, key },
+							range: model.range ?? anchor,
+							scroll: {
+								target: { _tag: "Key", key: rowKey(target.id) },
+								align: "nearest",
+								id: model.seq,
+							},
+							seq: model.seq + 1,
+						}).run(focusCell(target.id, key))
+					}
+
+					/** the range as tab-separated text, a row per line */
+					const rangeText = (range: Range) =>
+						range.rows
+							.map((row) =>
+								range.keys
+									.map((key) => {
+										const property = propertyOf(props, key)
+										return property === undefined
+											? ""
+											: copiedText(
+													property,
+													shownValue(model, props, row, key),
+													localeOf($, props.locale),
+												)
+									})
+									.join("\t"),
+							)
+							.join("\n")
+
+					/** empties every cell of the range a person can edit */
+					const clearRange = (range: Range) =>
+						commitMany(
+							range.rows.flatMap((row) =>
+								range.keys.flatMap((key) => {
+									const property = propertyOf(props, key)
+									return property === undefined || key === TITLE
+										? []
+										: [{ item: row.id, key, value: property.kind === "attachment" ? [] : null }]
+								}),
+							),
+							false,
+						)
+
+					/** the field order with one column moved before or after another, or null when it can't move there */
+					const columnOrder = (
+						key: string,
+						on: string,
+						after: boolean,
+					): ReadonlyArray<string> | null => {
+						if (props.movable !== true || key === on || key === TITLE || on === TITLE) return null
+						const order = visibleFields(props.fields, { ...layout.view, hidden: [] })
+							.map((f) => f.key)
+							.filter((k) => k !== key)
+						const at = order.indexOf(on)
+						if (at < 0 || !props.fields.some((f) => f.key === key)) return null
+						order.splice(after ? at + 1 : at, 0, key)
+						return order
+					}
+
+					const toggleGroup = (group: string, open?: boolean) => {
+						const closed = model.collapsed.includes(group)
+						if (open !== undefined && open === !closed) return $.model
+						return $.evolve({
+							collapsed: closed
+								? model.collapsed.filter((g) => g !== group)
+								: [...model.collapsed, group],
+						})
+					}
+
+					const resizeBy = (key: string, delta: number) => {
+						const column = layout.columns.find((c) => c.key === key)
+						if (column === undefined || props.resizable !== true) return $.model
+						const width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, widthOf(model, column) + delta))
+						return requestView({ widths: { ...layout.view.widths, [key]: width } })
+					}
+
+					const runCellAction = (itemId: string, key: string, action: string) =>
+						layout.byId.get(itemId)?.cells?.[key]?.action?.id === action
+							? $.emit(DataGridEvents.RequestedCellAction({ item: itemId, key, action }))
+							: $.model
+
+					/** closes whatever menu editor is open and puts focus back where it was */
+					const closeMenu = () => {
+						if (model.editing === null) return $.model
+						const back = model.focus ?? model.editing
+						return $.evolve({ editing: null, shortcut: null, query: "", targets: [] }).run(
+							focusCell(back.item, back.key),
+						)
+					}
+
+					const submitDraft = () => {
+						if (model.editing === null) return $.model
+						const { item, key } = model.editing
+						const property = propertyOf(props, key)
+						if (property === undefined) return $.evolve({ editing: null })
+						// a value the field can't take keeps the editor open and says what it takes
+						if (
+							key !== TITLE &&
+							invalidValue(property, parseInput(property, model.draft)) !== undefined
+						) {
+							return $.evolve({ said: takesText(property) })
+						}
+						// Enter saves and moves down a row, as a spreadsheet does. On the last row there is none
+						// below: a name typed there asks for the next row, so a list is typed name after name;
+						// any other cell keeps focus
+						const below = layout.visible[(layout.row.get(item) ?? -2) + 1]
+						const saved = commit(item, key, parseInput(property, model.draft), below === undefined)
+						const next = key === TITLE && props.create !== undefined && model.draft.trim() !== ""
+						return below === undefined
+							? next
+								? saved.emit(DataGridEvents.RequestedCreate({}))
+								: saved
+							: saved
+									.evolve({
+										focus: { item: below.id, key },
+										range: null,
+										scroll: {
+											target: { _tag: "Key", key: rowKey(below.id) },
+											align: "nearest",
+											id: model.seq,
+										},
+									})
+									.run(focusCell(below.id, key))
+					}
+
+					return DataGridMessage.match(message, {
+						// focus arriving between a press and its click means the cell didn't have it: that click
+						// focuses, not edits, even on the cell the grid last had focus on (as after an edit saved by
+						// clicking away, when the next single-key shortcut must reach the grid, not a reopened editor)
+						FocusedCell: ({ item, key }) =>
+							model.focus?.item === item && model.focus.key === key && !model.armed
+								? $.model
+								: $.evolve({ focus: { item, key }, armed: false }),
+						PressedCell: ({ item, key, shift }) =>
+							shift === true &&
+							model.focus !== null &&
+							layout.row.has(model.focus.item) &&
+							layout.row.has(item)
+								? // Shift+click stretches a range from the focused cell
+									$.evolve({ armed: false, range: model.range ?? model.focus, selecting: false })
+								: $.evolve({
+										armed:
+											model.focus?.item === item &&
+											model.focus.key === key &&
+											model.editing === null,
+										range: layout.row.has(item) ? { item, key } : null,
+										selecting: layout.row.has(item),
+									}),
+						// a click on the focused cell opens its picker or flips its checkbox, as a database does; a
+						// text, number or date cell edits on a double-click, Enter or typing, as a spreadsheet does
+						ClickedCell: ({ item, key, shift }) => {
+							const property = propertyOf(props, key)
+							const opensOnClick =
+								property !== undefined && key !== TITLE && editorOf(property) !== "input"
+							// a finger has no Enter key and no dependable double tap: a tap on the cell that already
+							// has the focus starts its edit, so the first tap picks a cell and the second writes in it
+							// (`armed`: the press landed on the cell that already had the focus)
+							return shift !== true && model.armed && (opensOnClick || model.coarse)
+								? edit(item, key)
+								: $.evolve({ focus: { item, key } })
+						},
+						ClickedRowNumber: ({ item }) =>
+							layout.row.has(item)
+								? $.evolve({ focus: { item, key: TITLE }, range: null }).run(focusCell(item, TITLE))
+								: $.model,
+						CompletedMeasurePointer: ({ coarse }) =>
+							coarse === model.coarse ? $.model : $.evolve({ coarse }),
+						ClickedDismissNotice: () => $.evolve({ said: "" }),
+						PressedDroppedUndo: () =>
+							model.dropped._tag === "Dropped" && stillDropped(model)
+								? edit(model.dropped.item, model.dropped.key, model.dropped.text)
+								: $.model,
+						PressedEditorUndo: () => {
+							if (model.editing === null) return $.model
+							const { item, key } = model.editing
+							const closed = $.evolve({ editing: null, draft: "", query: "", targets: [] })
+							return model.history.length === 0 ? closed.run(focusCell(item, key)) : replay("undo")
+						},
+						EnteredCell: ({ item, key }) =>
+							!model.selecting ||
+							!layout.row.has(item) ||
+							(model.focus?.item === item && model.focus.key === key)
+								? $.model
+								: $.evolve({ focus: { item, key }, armed: false }),
+						ReleasedPointer: () => {
+							if (!model.selecting) return $.model
+							const step = $.evolve({ selecting: false })
+							const focus = model.focus
+							// the pointer stretched a range: focus follows its far corner, so keys go on from there
+							return focus !== null &&
+								model.range !== null &&
+								(model.range.item !== focus.item || model.range.key !== focus.key)
+								? step.run(focusCell(focus.item, focus.key))
+								: step
+						},
+						DoubleClickedCell: ({ item, key }) => edit(item, key),
+						PressedKey: ({ key, shift, alt, mod }) => {
+							const focus = effectiveFocus(layout, model.focus)
+							const row = focus.item === HEADER ? -1 : (layout.at.get(focus.item) ?? 0)
+							const col = Math.max(0, layout.cells.indexOf(focus.key))
+							const onHeader = focus.item === HEADER
+							const entry = onHeader ? undefined : layout.entries[row]
+							const onGroup = entry?._tag === "Group" ? entry.group.value : undefined
+							const item =
+								onHeader || onGroup !== undefined ? undefined : layout.byId.get(focus.item)
+							const lastRow = layout.entries.length - 1
+							if (mod && key === "a") {
+								return props.selectable === false
+									? $.model
+									: changeSelection(
+											layout.order.map((i) => i.id),
+											model.anchor,
+										)
+							}
+							if (mod && (key === "c" || key === "x")) {
+								const range = rangeOf(model, layout)
+								if (range === null) return $.model
+								const copy = CopyText.make({ text: rangeText(range) })
+								return key === "x" && props.readOnly === undefined
+									? clearRange(range).run(copy)
+									: $.run(copy)
+							}
+							// Mod+Z first brings back words Escape dropped from this cell
+							if (
+								mod &&
+								key === "z" &&
+								!shift &&
+								model.dropped._tag === "Dropped" &&
+								stillDropped(model)
+							) {
+								return edit(model.dropped.item, model.dropped.key, model.dropped.text)
+							}
+							if (mod && (key === "z" || key === "y"))
+								return replay(key === "y" || shift ? "redo" : "undo")
+							if (mod && key === "d") {
+								// fill down: the range's top row into the rows below it, or the row above into this cell
+								const range = rangeOf(model, layout)
+								if (range === null || props.readOnly !== undefined) return $.model
+								const [top, ...below] = range.rows
+								if (top === undefined) return $.model
+								if (below.length === 0) {
+									const above = layout.visible[(layout.row.get(top.id) ?? 0) - 1]
+									return above === undefined
+										? $.model
+										: commitMany(
+												range.keys.map((k) => ({
+													item: top.id,
+													key: k,
+													value: shownValue(model, props, above, k),
+												})),
+												false,
+											)
+								}
+								return commitMany(
+									below.flatMap((row) =>
+										range.keys.map((k) => ({
+											item: row.id,
+											key: k,
+											value: shownValue(model, props, top, k),
+										})),
+									),
 									false,
 								)
-					}
-					case "Escape": {
-						// the peek card goes first, then the range, then the selection
-						if (card && model.peek !== null) return $.evolve({ peek: null })
-						const range = rangeOf(model, layout)
-						if (range !== null && !range.single) return $.evolve({ range: null })
-						return model.selected.length > 0 ? changeSelection([], null) : $.model
-					}
-					default:
-						// a printable character starts an edit with it, as a spreadsheet does
-						return item !== undefined && key.length === 1 && !mod ? edit(item.id, focus.key, key) : $.model
-				}
-			},
-			ClickedSelect: ({ item, shift }) => toggleOne(item, shift),
-			ClickedSelectAll: () =>
-				changeSelection(model.selected.length === layout.order.length ? [] : layout.order.map((i) => i.id), null),
-			RequestedSelection: ({ items }) =>
-				props.selectable === false
-					? $.model
-					: changeSelection(
-							items.filter((id) => layout.byId.has(id)),
-							items.at(-1) ?? null,
-						),
-			ClickedClearSelection: () => changeSelection([], null),
-			ClickedAction: ({ action }) => {
-				const asked = (props.actions ?? []).find((a) => a.id === action)
-				const items = asked === undefined ? [] : actionTargets(asked, visibleSelection(model, layout))
-				// the action ends the picking: the bar goes, so a second click on its place runs nothing
-				return items.length === 0 ? $.model : changeSelection([], null).emit(DataGridEvents.RequestedAction({ action, items }))
-			},
-			ActivatedRow: ({ item }) =>
-				layout.byId.has(item) && props.openable === true ? $.emit(DataGridEvents.RequestedOpen({ item })) : $.model,
-			ClickedHeader: ({ key, shift }) =>
-				model.resizing === null
-					? requestView({ sort: nextSort(layout.view.sort, key, shift === true) }).evolve({
-							focus: { item: HEADER, key },
-						})
-					: $.model,
-			ClickedSort: ({ key, direction }) =>
-				propertyOf(props, key) === undefined
-					? $.model
-					: requestView({ sort: direction === null ? [] : [{ key, direction }] }),
-			ClickedCellAction: ({ item, key, action }) => runCellAction(item, key, action),
-			CommittedEdit: ({ item, key, value }) => commit(item, key, value, false),
-			UpdatedDraft: ({ text }) => $.evolve({ draft: text }),
-			SubmittedDraft: () =>
-				// a date field with nothing to read may be empty, or part typed: ask which before saving it as empty
-				model.editing !== null && model.draft === "" && propertyOf(props, model.editing.key)?.kind === "date"
-					? $.run(ReadDateInput.make({}))
-					: submitDraft(),
-			SubmittedChecked: () => submitDraft(),
-			SaidHalfTyped: () => $.evolve({ said: HALF_TYPED }),
-			PressedEditorKey: ({ key, shift }) => {
-				if (model.editing === null) return $.model
-				const { item, key: cell } = model.editing
-				if (key === "Escape") {
-					const shut = $.evolve({ editing: null, draft: "", query: "", targets: [], said: "", focus: { item, key: cell } }).run(focusCell(item, cell))
-					// words changed from what the cell showed: kept for Mod+Z, and said, where the page asks
-					const opened = model.editing
-					const changed = opened.seen !== undefined && model.draft !== inputText(opened.seen)
-					return props.droppedNotice === undefined || !changed
-						? shut
-						: shut
-								.evolve({ dropped: { _tag: "Dropped", item, key: cell, text: model.draft } })
-								.send(
-									ToastProvider,
-									showToast({
-										id: droppedToastId(model.nonce),
-										title: props.droppedNotice.title,
-										action: { label: props.droppedNotice.undo, event: droppedUndoEvent(model.nonce) },
-									}),
-								)
-				}
-				if (key !== "Tab") return $.model
-				// Tab saves and moves to the next cell, as a spreadsheet does
-				const property = propertyOf(props, cell)
-				const col = layout.cells.indexOf(cell)
-				const next = layout.cells[col + (shift ? -1 : 1)] ?? cell
-				const value = property === undefined ? null : parseInput(property, model.draft)
-				const step =
-					property === undefined || model.shortcut !== null || (cell !== TITLE && editorOf(property) === "menu")
-						? $.evolve({ editing: null, shortcut: null, query: "", targets: [] })
-						: commitMany(
-								[item, ...model.targets].map((id) => ({ item: id, key: cell, value })),
-								true,
+							}
+							if (mod && key === "Enter") {
+								const action = item?.cells?.[focus.key]?.action
+								return item === undefined || action === undefined
+									? $.model
+									: runCellAction(item.id, focus.key, action.id)
+							}
+							// the shared triage keys: j/k, x, Space and the field shortcuts
+							// every configured shortcut is taken, so a key that opens nothing here never starts an edit
+							const intent = onHeader
+								? null
+								: collectionIntent({ key, shift, alt, mod }, props.shortcuts ?? [])
+							if (intent !== null) {
+								switch (intent._tag) {
+									case "Move": {
+										const target = Math.max(0, Math.min(lastRow, row + intent.by))
+										const step = moveTo(target, focus.key)
+										const next = layout.entries[target]
+										if (
+											!intent.extend ||
+											item === undefined ||
+											next?._tag !== "Row" ||
+											props.selectable === false
+										) {
+											return step
+										}
+										const anchor =
+											model.anchor !== null && layout.index.has(model.anchor)
+												? model.anchor
+												: item.id
+										const a = layout.index.get(anchor) ?? 0
+										const b = layout.index.get(next.item.id) ?? 0
+										const span = layout.order
+											.slice(Math.min(a, b), Math.max(a, b) + 1)
+											.map((i) => i.id)
+										const selected = [...new Set([...model.selected, ...span])]
+										return step
+											.evolve({ selected, anchor })
+											.emit(DataGridEvents.Selected({ items: selected }))
+									}
+									case "Select":
+										return item === undefined ? $.model : toggleOne(item.id, false)
+									case "Peek": {
+										if (item === undefined) return $.model
+										// Space on a checkbox still toggles it
+										if (propertyOf(props, focus.key)?.kind === "checkbox")
+											return edit(item.id, focus.key)
+										// Space again closes the card
+										return card && model.peek === item.id
+											? $.evolve({ peek: null })
+											: $.evolve({ peek: item.id, focus })
+									}
+									case "Shortcut":
+										return item === undefined ||
+											!liveShortcuts(props).some((s) => s.field === intent.field)
+											? $.model
+											: openShortcut(intent.field, item.id, focus)
+								}
+							}
+							if (shift && !alt && !mod && item !== undefined && key.startsWith("Arrow")) {
+								const at = layout.row.get(item.id) ?? 0
+								const next =
+									key === "ArrowDown" || key === "ArrowUp"
+										? { row: at + (key === "ArrowDown" ? 1 : -1), key: focus.key }
+										: {
+												row: at,
+												key:
+													layout.cells[
+														col + (inlineKey(key, $.reads.direction) === "ArrowRight" ? 1 : -1)
+													] ?? focus.key,
+											}
+								return extendTo(next.row, next.key, focus)
+							}
+							switch (key) {
+								case "ArrowDown":
+									return moveTo(Math.min(lastRow, row + 1), focus.key)
+								case "ArrowUp":
+									return moveTo(row - 1, focus.key)
+								case "ArrowLeft":
+								case "ArrowRight": {
+									const delta = inlineKey(key, $.reads.direction) === "ArrowRight" ? 1 : -1
+									if (onHeader && alt && shift) {
+										const neighbour = layout.cells[col + delta]
+										const order =
+											neighbour === undefined ? null : columnOrder(focus.key, neighbour, delta > 0)
+										return order === null ? $.model : requestView({ order })
+									}
+									if (onHeader && alt) return resizeBy(focus.key, delta * 16)
+									// on a group's header, Left folds it and Right opens it, as a tree does
+									if (onGroup !== undefined) return toggleGroup(onGroup, delta > 0)
+									// so do they on the title of a row with sub-items
+									const nest = focus.key === TITLE ? layout.nested?.get(focus.item) : undefined
+									if (nest !== undefined && nest.children > 0 && delta > 0 === nest.folded)
+										return toggleGroup(`r:${focus.item}`, delta > 0)
+									const next = layout.cells[col + delta]
+									return next === undefined ? $.model : moveTo(row, next)
+								}
+								case "PageDown":
+								case "PageUp":
+									return moveTo(
+										Math.max(
+											onHeader ? -1 : 0,
+											Math.min(lastRow, row + (key === "PageDown" ? 10 : -10)),
+										),
+										focus.key,
+									)
+								case "Home":
+								case "End": {
+									const edge = key === "Home" ? layout.cells[0]! : layout.cells.at(-1)!
+									return moveTo(mod ? (key === "Home" ? 0 : lastRow) : row, edge)
+								}
+								case "Enter":
+								case "F2": {
+									if (onHeader) {
+										return key === "Enter"
+											? requestView({ sort: nextSort(layout.view.sort, focus.key, shift) })
+											: $.model
+									}
+									if (onGroup !== undefined) return key === "Enter" ? toggleGroup(onGroup) : $.model
+									if (item === undefined) return $.model
+									if (editable(item.id, focus.key)) return edit(item.id, focus.key)
+									const action = item.cells?.[focus.key]?.action
+									if (action !== undefined) return runCellAction(item.id, focus.key, action.id)
+									return focus.key === TITLE && props.openable === true && key === "Enter"
+										? $.emit(DataGridEvents.RequestedOpen({ item: item.id }))
+										: $.model
+								}
+								case " ": {
+									if (item === undefined) return $.model
+									if (shift) return toggleOne(item.id, false)
+									const property = propertyOf(props, focus.key)
+									return property?.kind === "checkbox" ? edit(item.id, focus.key) : $.model
+								}
+								case "Delete":
+								case "Backspace": {
+									// rows picked by their numbers: the action keyed to Delete runs on them, as its bar button does
+									const deletes = (props.actions ?? []).find((a) => a.key === "Delete")
+									const picked =
+										deletes === undefined
+											? []
+											: actionTargets(deletes, visibleSelection(model, layout))
+									if (deletes !== undefined && picked.length > 0) {
+										// the action ends the picking, as the bar's button does
+										return changeSelection([], null).emit(
+											DataGridEvents.RequestedAction({ action: deletes.id, items: picked }),
+										)
+									}
+									const range = rangeOf(model, layout)
+									if (range !== null && !range.single) return clearRange(range)
+									const property = propertyOf(props, focus.key)
+									return item === undefined ||
+										property === undefined ||
+										!editable(item.id, focus.key)
+										? $.model
+										: commitMany(
+												[
+													{
+														item: item.id,
+														key: focus.key,
+														value: property.kind === "attachment" ? [] : null,
+													},
+												],
+												false,
+											)
+								}
+								case "Escape": {
+									// the peek card goes first, then the range, then the selection
+									if (card && model.peek !== null) return $.evolve({ peek: null })
+									const range = rangeOf(model, layout)
+									if (range !== null && !range.single) return $.evolve({ range: null })
+									return model.selected.length > 0 ? changeSelection([], null) : $.model
+								}
+								default:
+									// a printable character starts an edit with it, as a spreadsheet does
+									return item !== undefined && key.length === 1 && !mod
+										? edit(item.id, focus.key, key)
+										: $.model
+							}
+						},
+						ClickedSelect: ({ item, shift }) => toggleOne(item, shift),
+						ClickedSelectAll: () =>
+							changeSelection(
+								model.selected.length === layout.order.length ? [] : layout.order.map((i) => i.id),
+								null,
+							),
+						RequestedSelection: ({ items }) =>
+							props.selectable === false
+								? $.model
+								: changeSelection(
+										items.filter((id) => layout.byId.has(id)),
+										items.at(-1) ?? null,
+									),
+						ClickedClearSelection: () => changeSelection([], null),
+						ClickedAction: ({ action }) => {
+							const asked = (props.actions ?? []).find((a) => a.id === action)
+							const items =
+								asked === undefined ? [] : actionTargets(asked, visibleSelection(model, layout))
+							// the action ends the picking: the bar goes, so a second click on its place runs nothing
+							return items.length === 0
+								? $.model
+								: changeSelection([], null).emit(DataGridEvents.RequestedAction({ action, items }))
+						},
+						ActivatedRow: ({ item }) =>
+							layout.byId.has(item) && props.openable === true
+								? $.emit(DataGridEvents.RequestedOpen({ item }))
+								: $.model,
+						ClickedHeader: ({ key, shift }) =>
+							model.resizing === null
+								? requestView({ sort: nextSort(layout.view.sort, key, shift === true) }).evolve({
+										focus: { item: HEADER, key },
+									})
+								: $.model,
+						ClickedSort: ({ key, direction }) =>
+							propertyOf(props, key) === undefined
+								? $.model
+								: requestView({ sort: direction === null ? [] : [{ key, direction }] }),
+						ClickedCellAction: ({ item, key, action }) => runCellAction(item, key, action),
+						CommittedEdit: ({ item, key, value }) => commit(item, key, value, false),
+						UpdatedDraft: ({ text }) => $.evolve({ draft: text }),
+						SubmittedDraft: () =>
+							// a date field with nothing to read may be empty, or part typed: ask which before saving it as empty
+							model.editing !== null &&
+							model.draft === "" &&
+							propertyOf(props, model.editing.key)?.kind === "date"
+								? $.run(ReadDateInput.make({}))
+								: submitDraft(),
+						SubmittedChecked: () => submitDraft(),
+						SaidHalfTyped: () => $.evolve({ said: HALF_TYPED }),
+						PressedEditorKey: ({ key, shift }) => {
+							if (model.editing === null) return $.model
+							const { item, key: cell } = model.editing
+							if (key === "Escape") {
+								const shut = $.evolve({
+									editing: null,
+									draft: "",
+									query: "",
+									targets: [],
+									said: "",
+									focus: { item, key: cell },
+								}).run(focusCell(item, cell))
+								// words changed from what the cell showed: kept for Mod+Z, and said, where the page asks
+								const opened = model.editing
+								const changed = opened.seen !== undefined && model.draft !== inputText(opened.seen)
+								return props.droppedNotice === undefined || !changed
+									? shut
+									: shut
+											.evolve({ dropped: { _tag: "Dropped", item, key: cell, text: model.draft } })
+											.send(
+												ToastProvider,
+												showToast({
+													id: droppedToastId(model.nonce),
+													title: props.droppedNotice.title,
+													action: {
+														label: props.droppedNotice.undo,
+														event: droppedUndoEvent(model.nonce),
+													},
+												}),
+											)
+							}
+							if (key !== "Tab") return $.model
+							// Tab saves and moves to the next cell, as a spreadsheet does
+							const property = propertyOf(props, cell)
+							const col = layout.cells.indexOf(cell)
+							const next = layout.cells[col + (shift ? -1 : 1)] ?? cell
+							const value = property === undefined ? null : parseInput(property, model.draft)
+							const step =
+								property === undefined ||
+								model.shortcut !== null ||
+								(cell !== TITLE && editorOf(property) === "menu")
+									? $.evolve({ editing: null, shortcut: null, query: "", targets: [] })
+									: commitMany(
+											[item, ...model.targets].map((id) => ({ item: id, key: cell, value })),
+											true,
+										)
+							return step.evolve({ focus: { item, key: next } }).run(focusCell(item, next))
+						},
+						BlurredEditor: () => {
+							if (model.editing === null || model.shortcut !== null) return $.model
+							const property = propertyOf(props, model.editing.key)
+							if (
+								property === undefined ||
+								(model.editing.key !== TITLE && editorOf(property) === "menu")
 							)
-				return step.evolve({ focus: { item, key: next } }).run(focusCell(item, next))
-			},
-			BlurredEditor: () => {
-				if (model.editing === null || model.shortcut !== null) return $.model
-				const property = propertyOf(props, model.editing.key)
-				if (property === undefined || (model.editing.key !== TITLE && editorOf(property) === "menu")) return $.model
-				const { item, key } = model.editing
-				const value = parseInput(property, model.draft)
-				// left with words its field can't take: the cell keeps what it had, and says so
-				return key !== TITLE && invalidValue(property, value) !== undefined
-					? commitReporting([{ item, key, value }], "save").evolve({ editing: null, draft: "", targets: [] })
-					: commit(item, key, value, false)
-			},
-			RequestedCloseEditor: () => closeMenu(),
-			PickedEditorOption: ({ value, checked }) => {
-				if (model.editing === null) return $.model
-				const field = model.shortcut?.field ?? model.editing.key
-				const targets = model.shortcut?.targets ?? [model.editing.item, ...model.targets]
-				const property = propertyOf(props, field)
-				if (property === undefined) return $.evolve({ editing: null, shortcut: null })
-				if (picksMany(property)) {
-					// each row keeps its own other choices: the pick adds or removes this one
-					const edits = targets.flatMap((id) => {
-						const item = layout.byId.get(id)
-						if (item === undefined) return []
-						const current = shownValue(model, props, item, field)
-						const list = Array.isArray(current) ? current : []
-						const next = checked === false ? list.filter((v) => v !== value) : [...list.filter((v) => v !== value), value]
-						return [{ item: id, key: field, value: next }]
-					})
-					return commitMany(edits, false)
-				}
-				const picked: Value =
-					value === NONE ? null : property.kind === "relation" ? [value] : choiceValue(property, value)
-				const back = model.focus ?? model.editing
-				return commitMany(
-					targets.map((id) => ({ item: id, key: field, value: picked })),
-					true,
-				).run(focusCell(back.item, back.key))
-			},
-			RequestedEditorQuery: ({ query }) => {
-				const key = model.editing?.key
-				const typed = $.evolve({ query })
-				return key !== undefined && propertyOf(props, key)?.searched === true
-					? typed.emit(DataGridEvents.RequestedOptions({ key, query }))
-					: typed
-			},
-			ClickedDismissRefusal: ({ request }) =>
-				$.evolve({
-					dismissed: [...model.dismissed.slice(-49), request],
-					pending: pending.filter((e) => e.request !== request),
-				}),
-			ClickedCreate: ({ group }) =>
-				props.create === undefined || props.readOnly !== undefined
-					? $.model
-					: $.emit(DataGridEvents.RequestedCreate(group === undefined ? {} : { group })),
-			ToggledGroup: ({ group }) => toggleGroup(group),
-			PastedText: ({ text }) => {
-				if (model.editing !== null || props.readOnly !== undefined) return $.model
-				const range = rangeOf(model, layout)
-				if (range === null) return $.model
-				const lines = text.replaceAll("\r", "").split("\n")
-				if (lines.at(-1) === "") lines.pop()
-				// one value pasted on a range fills all of it
-				if (!range.single && lines.length === 1 && !lines[0]!.includes("\t")) {
-					return commitReporting(
-						range.rows.flatMap((item) =>
-							range.keys.flatMap((key) => {
-								const property = propertyOf(props, key)
-								return property === undefined ? [] : [{ item: item.id, key, value: pastedValue(property, lines[0]!) }]
+								return $.model
+							const { item, key } = model.editing
+							const value = parseInput(property, model.draft)
+							// left with words its field can't take: the cell keeps what it had, and says so
+							return key !== TITLE && invalidValue(property, value) !== undefined
+								? commitReporting([{ item, key, value }], "save").evolve({
+										editing: null,
+										draft: "",
+										targets: [],
+									})
+								: commit(item, key, value, false)
+						},
+						RequestedCloseEditor: () => closeMenu(),
+						PickedEditorOption: ({ value, checked }) => {
+							if (model.editing === null) return $.model
+							const field = model.shortcut?.field ?? model.editing.key
+							const targets = model.shortcut?.targets ?? [model.editing.item, ...model.targets]
+							const property = propertyOf(props, field)
+							if (property === undefined) return $.evolve({ editing: null, shortcut: null })
+							if (picksMany(property)) {
+								// each row keeps its own other choices: the pick adds or removes this one
+								const edits = targets.flatMap((id) => {
+									const item = layout.byId.get(id)
+									if (item === undefined) return []
+									const current = shownValue(model, props, item, field)
+									const list = Array.isArray(current) ? current : []
+									const next =
+										checked === false
+											? list.filter((v) => v !== value)
+											: [...list.filter((v) => v !== value), value]
+									return [{ item: id, key: field, value: next }]
+								})
+								return commitMany(edits, false)
+							}
+							const picked: Value =
+								value === NONE
+									? null
+									: property.kind === "relation"
+										? [value]
+										: choiceValue(property, value)
+							const back = model.focus ?? model.editing
+							return commitMany(
+								targets.map((id) => ({ item: id, key: field, value: picked })),
+								true,
+							).run(focusCell(back.item, back.key))
+						},
+						RequestedEditorQuery: ({ query }) => {
+							const key = model.editing?.key
+							const typed = $.evolve({ query })
+							return key !== undefined && propertyOf(props, key)?.searched === true
+								? typed.emit(DataGridEvents.RequestedOptions({ key, query }))
+								: typed
+						},
+						ClickedDismissRefusal: ({ request }) =>
+							$.evolve({
+								dismissed: [...model.dismissed.slice(-49), request],
+								pending: pending.filter((e) => e.request !== request),
 							}),
-						),
-						"paste",
-					)
-				}
-				const row = layout.row.get(range.rows[0]!.id) ?? 0
-				const col = layout.cells.indexOf(range.keys[0]!)
-				const edits = lines.flatMap((line, r) =>
-					line.split("\t").flatMap((cell, c) => {
-						const item = layout.visible[row + r]
-						const key = layout.cells[col + c]
-						const property = key === undefined ? undefined : propertyOf(props, key)
-						return item === undefined || key === undefined || property === undefined
-							? []
-							: [{ item: item.id, key, value: pastedValue(property, cell) }]
-					}),
-				)
-				return commitReporting(edits, "paste")
-			},
-			PressedResize: ({ key, x }) => {
-				const column = layout.columns.find((c) => c.key === key)
-				if (column === undefined || props.resizable !== true) return $.model
-				const base = widthOf(model, column)
-				return $.evolve({ resizing: { key, x, base, width: base } })
-			},
-			MovedResize: ({ x }) => {
-				if (model.resizing === null) return $.model
-				const width = Math.round(Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, model.resizing.base + x - model.resizing.x)))
-				return $.evolve({ resizing: { ...model.resizing, width } })
-			},
-			ReleasedResize: () => {
-				if (model.resizing === null) return $.model
-				const { key, width, base } = model.resizing
-				const step = $.evolve({ resizing: null })
-				return width === base
-					? step
-					: step.emit(DataGridEvents.RequestedView({ view: { ...layout.view, widths: { ...layout.view.widths, [key]: width } } }))
-			},
-			ClickedAddColumn: () =>
-				props.addColumn === undefined || props.readOnly !== undefined
-					? $.model
-					: $.emit(DataGridEvents.RequestedAddColumn()),
-			ToggledCalcMenu: ({ key, open }) =>
-				open ? $.evolve({ calcMenu: key }) : model.calcMenu === key ? $.evolve({ calcMenu: null }) : $.model,
-			PickedCalculation: ({ key, calculation }) => {
-				const property = propertyOf(props, key)
-				if (props.calculate !== true || property === undefined) return $.model
-				const { [key]: _, ...rest } = layout.view.calculations ?? {}
-				const fits = calculation !== null && calculationsFor(property).some((c) => c === calculation)
-				if (calculation !== null && !fits) return $.model
-				return requestView({ calculations: calculation === null ? rest : { ...rest, [key]: calculation } }).evolve({ calcMenu: null })
-			},
-			ToggledColumnMenu: ({ key, open }) =>
-				open ? $.evolve({ columnMenu: key }) : model.columnMenu === key ? $.evolve({ columnMenu: null }) : $.model,
-			ClickedColumnAction: ({ key, action }) =>
-				propertyOf(props, key) === undefined || !(props.columnActions ?? []).some((a) => a.id === action && offersOn(a, key))
-					? $.model
-					: $.evolve({ columnMenu: null }).emit(DataGridEvents.RequestedColumnAction({ key, action })),
-			ClickedHideColumn: ({ key }) =>
-				props.hideable !== true || !props.fields.some((f) => f.key === key) || layout.view.hidden.includes(key)
-					? $.model
-					: requestView({ hidden: [...layout.view.hidden, key] }).evolve({ columnMenu: null }),
-			ClickedFreezeColumn: ({ key }) => {
-				if (props.freezable !== true) return $.model
-				const at = layout.columns.findIndex((c) => c.key === key)
-				if (at < 1) return $.model
-				return requestView({ frozen: layout.frozen === at ? 0 : at }).evolve({ columnMenu: null })
-			},
-			StartedColumnDrag: ({ key }) => (props.movable === true ? $.evolve({ dragging: key }) : $.model),
-			EndedColumnDrag: () => $.evolve({ dragging: null, landing: null }),
-			DraggedColumnOver: ({ on, after }) => {
-				if (model.dragging === null || (model.landing?.on === on && model.landing.after === after)) return $.model
-				return $.evolve({ landing: columnOrder(model.dragging, on, after) === null ? null : { on, after } })
-			},
-			LeftColumn: ({ on }) => (model.landing?.on === on ? $.evolve({ landing: null }) : $.model),
-			DroppedColumn: ({ key, on, after }) => {
-				const order = columnOrder(key, on, after)
-				const step = $.evolve({ dragging: null, landing: null })
-				return order === null ? step : step.emit(DataGridEvents.RequestedView({ view: { ...layout.view, order } }))
-			},
-			ClickedUndo: () => replay("undo"),
-			ClickedRedo: () => replay("redo"),
-			ClickedPeek: ({ item }) =>
-				layout.index.has(item)
-					? $.evolve({
-							peek: item,
-							focus: { item, key: model.focus?.item === item ? model.focus.key : TITLE },
-						})
-					: $.model,
-			HoveredRow: ({ item }) => (card && model.peek !== null && model.peek !== item && layout.index.has(item) ? $.evolve({ peek: item }) : $.model),
-			ClosedPeek: () => {
-				if (model.peek === null) return $.model
-				const back = model.focus?.item === model.peek ? model.focus : { item: model.peek, key: TITLE }
-				const row = layout.at.get(back.item)
-				return row === undefined
-					? $.evolve({ peek: null })
-					: moveTo(row, layout.cells.includes(back.key) ? back.key : TITLE).evolve({ peek: null })
-			},
-			SteppedPeek: ({ by }) => {
-				if (model.peek === null) return $.model
-				const next = layout.order[(layout.index.get(model.peek) ?? 0) + by]
-				if (next === undefined) return $.model
-				const key = model.focus?.key ?? TITLE
-				const scroll = layout.at.has(next.id)
-					? { scroll: { target: { _tag: "Key" as const, key: rowKey(next.id) }, align: "nearest" as const, id: model.seq } }
-					: {}
-				return $.evolve({ peek: next.id, focus: { item: next.id, key }, seq: model.seq + 1, ...scroll })
-			},
-			OpenedPeekRecord: () =>
-				model.peek === null || props.openable !== true
-					? $.model
-					: $.emit(DataGridEvents.RequestedOpen({ item: model.peek })),
-			RefusedEdits: ({ requests }) => {
-				const back = keptBack(requests)
-				const toasts = refusalToasts(
-					requests,
-					model.pending,
-					props.records,
-					props.fields,
-					props.outcomes,
-					back === undefined ? NONE_IN_EDITOR : new Set([back.request]),
-				)
-				const remembered = $.evolve({
-					toasted: [...model.toasted, ...requests].slice(-50),
-					...(back === undefined
-						? {}
-						: {
-								focus: { item: back.item, key: back.key },
-								editing: { item: back.item, key: back.key, seen: back.seen },
-								shortcut: null,
-								targets: [],
-								draft: back.draft,
-							}),
-				})
-				const focusBack = HtmlCommand.focus(Editor, silent)
-				const [first, ...rest] = toasts
-				if (first === undefined) return back === undefined ? remembered : remembered.run(focusBack)
-				let step = remembered.send(ToastProvider, first)
-				for (const toast of rest) step = step.send(ToastProvider, toast)
-				return back === undefined ? step : step.run(focusBack)
-			},
-			AskedFocus: ({ item }) => {
-				const first = layout.cells[0]
-				return first === undefined || !layout.byId.has(item)
-					? $.model
-					: $.evolve({ focus: { item, key: first }, range: null }).run(focusCell(item, first))
-			},
-			CompletedFocus: ({ found, item, key, retry }) =>
-				found || retry >= 3
-					? $.model
-					: $.run(HtmlCommand.waitForPaint(() => DataGridMessage.CompletedWaitForPaint({ item, key, retry: retry + 1 }))),
-			CompletedWaitForPaint: ({ item, key, retry }) => $.run(focusCell(item, key, retry)),
-		})
-			},
-			($) =>
-				$.model.dropped._tag === "NothingDropped" || stillDropped($.model)
-					? $.model
-					: // forgotten, its toast goes too: its Undo would bring nothing back
-						$.evolve({ dropped: NOTHING_DROPPED }).send(ToastProvider, closeToast(droppedToastId($.model.nonce))),
-		),
-	view: (h, model) => {
-		const props = h.props
-		const layout = layoutOf(withLocale(h, props), model.collapsed)
-		const sorts = layout.view.sort
-		const columnActions = props.columnActions ?? []
-		const range = rangeOf(model, layout)
-		const spread = range !== null && !range.single ? range : null
-		const rangeRows = new Set(spread?.rows.map((r) => r.id) ?? [])
-		const rangeKeys = new Set(spread?.keys ?? [])
-		const selectable = props.selectable !== false
-		const editorTriggerId = h.id("editor")
-		const lockIds = h.id("lock")
-		const lockAnchor = `--${lockIds.replaceAll(/[^a-zA-Z0-9_-]/gu, "-")}`
-		const selected = new Set(visibleSelection(model, layout))
-		const refused = refusals(model.pending, props.records, props.outcomes).filter(
-			(r) => !model.dismissed.includes(r.request),
-		)
-		const focus = effectiveFocus(layout, model.focus)
-		const menuField = model.editing === null ? undefined : (model.shortcut?.field ?? model.editing.key)
-		const editingProperty = menuField === undefined ? undefined : propertyOf(props, menuField)
-		const editingItem = model.editing === null ? undefined : layout.byId.get(model.editing.item)
-		const menuOpen =
-			editingProperty !== undefined &&
-			editingItem !== undefined &&
-			editingProperty.key !== TITLE &&
-			editorOf(editingProperty) === "menu"
-		const editingValue =
-			editingItem === undefined || editingProperty === undefined
-				? null
-				: shownValue(model, props, editingItem, editingProperty.key)
-		const menuOptions = menuOpen ? choicesOf(editingProperty, editingProperty.searched === true ? listOf(editingValue) : []) : []
-		const multi = menuOpen && picksMany(editingProperty)
-		const rating = editingProperty?.kind === "rating"
-		const isChosen = (choice: string) =>
-			Array.isArray(editingValue)
-				? editingValue.includes(choice)
-				: rating
-					? String(typeof editingValue === "number" ? editingValue : 0) === choice
-					: editingValue === choice
-		const none =
-			menuOpen && !multi && !rating && editingProperty.empty !== undefined && !isEmpty(editingValue)
-				? [{ value: NONE, label: editingProperty.empty ?? t(h, "table.noLabel", { label: editingProperty.label.toLowerCase() }) }]
-				: []
-		const offered = menuOptions.map((o) => ({ value: o.value, label: o.label, checked: isChosen(o.value) }))
-		const menuItems: ReadonlyArray<{ readonly value: string; readonly label: string; readonly checked?: boolean }> =
-			editingProperty?.searched === true
-				? // what it holds first, so opening the menu and pressing Enter changes nothing
-					[...offered.filter((o) => o.checked), ...offered.filter((o) => !o.checked), ...none]
-				: [...none, ...offered]
-		const targetCount = model.shortcut?.targets.length ?? 1 + model.targets.length
-		// the lead column's width is the theme's (wider on a touch screen); 0 here stands in for it
-		const widths = [
-			0,
-			...layout.columns.map((c) => widthOf(model, c)),
-			...(props.addColumn === undefined ? [] : [ADD_WIDTH]),
-		]
-		const colKeys = [":lead", ...layout.columns.map((c) => c.key), ...(props.addColumn === undefined ? [] : [":add"])]
-		// the title column narrows on a phone, so the table's width is the rest plus the title's
-		const titlePixels = widthOf(model, layout.columns[0]!)
-		const tableWidth = `calc(${leadOf(props)} + ${widths.reduce((total, width) => total + width, 0) - titlePixels}px + ${titleWidth(titlePixels)})`
-		// a finger needs 44px, whatever height the table asks for (tdTouch draws it before this is known)
-		const asked = props.rowHeight ?? (props.density === "comfortable" ? 40 : 32)
-		const rowHeight = Math.max(asked, model.coarse ? 44 : 0)
-		const allSelected = selectable && layout.order.length > 0 && selected.size === layout.order.length
-		const peekRecord = model.peek === null ? undefined : layout.byId.get(model.peek)
-
-		const actionBar =
-			selectable && selected.size > 0
-				? h.div.attrs({ role: "toolbar", "aria-label": t(h, "table.labelSelectedRows", { label: props.label }), ...sx(styles.floatingBar) }).children(
-						h.span.attrs(sx(styles.barCount)).children(t(h, "table.sizeSelected", { size: formatNumber(selected.size, localeOf(h, props.locale)) })),
-						// an action for some records only shows while one of them is picked
-						...(props.actions ?? []).filter((a) => actionTargets(a, [...selected]).length > 0).map((a) =>
-							h.button
-								.key(a.id)
-								.attrs({
-									type: "button",
-									...sx(
-										...buttonStyle({
-											size: "sm",
-											tone: a.tone ?? "neutral",
-											emphasis: a.tone === "danger" ? "soft" : "outline",
+						ClickedCreate: ({ group }) =>
+							props.create === undefined || props.readOnly !== undefined
+								? $.model
+								: $.emit(DataGridEvents.RequestedCreate(group === undefined ? {} : { group })),
+						ToggledGroup: ({ group }) => toggleGroup(group),
+						PastedText: ({ text }) => {
+							if (model.editing !== null || props.readOnly !== undefined) return $.model
+							const range = rangeOf(model, layout)
+							if (range === null) return $.model
+							const lines = text.replaceAll("\r", "").split("\n")
+							if (lines.at(-1) === "") lines.pop()
+							// one value pasted on a range fills all of it
+							if (!range.single && lines.length === 1 && !lines[0]!.includes("\t")) {
+								return commitReporting(
+									range.rows.flatMap((item) =>
+										range.keys.flatMap((key) => {
+											const property = propertyOf(props, key)
+											return property === undefined
+												? []
+												: [{ item: item.id, key, value: pastedValue(property, lines[0]!) }]
 										}),
 									),
-								})
-								.on("click", DataGridMessage.ClickedAction({ action: a.id }))
-								.children(a.label),
-						),
-						h.button
-							.attrs({ type: "button", ...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })) })
-							.on("click", DataGridMessage.ClickedClearSelection())
-							.children(t(h, "table.clear")),
-					)
-				: null
-		const noticeBar =
-			(props.notice !== null && props.notice !== undefined) || refused.length > 0 || model.said !== ""
-				? h.div.attrs(sx(styles.bar)).children(
-						model.said !== "" &&
-							h.span.attrs(sx(styles.refusal)).children(
-								model.said,
-								h.button
-									.attrs({ type: "button", "aria-label": t(h, "table.dismiss"), ...sx(styles.dismiss) })
-									.on("click", DataGridMessage.ClickedDismissNotice())
-									.children("×"),
-							),
-						h.span.attrs({ role: "status", ...sx(liveRegion.quiet, styles.notice) }).children((props.notice !== null &&
-							props.notice !== undefined) ? props.notice : null),
-						...refused.slice(-3).map((r) => {
-							const row = layout.byId.get(r.item)
-							return h.span
-								.key(r.request)
-								.attrs(sx(styles.refusal))
-								.children(
-									`${row?.prefix ?? row?.title ?? r.item} · ${propertyOf(props, r.key)?.label ?? r.key}: ${r.message}`,
-									h.button
-										.attrs({ type: "button", "aria-label": t(h, "table.dismiss"), ...sx(styles.dismiss) })
-										.on("click", DataGridMessage.ClickedDismissRefusal({ request: r.request }))
-										.children("×"),
+									"paste",
 								)
-						}),
-					)
-				: null
-		const live = h.div
-			.attrs({ "aria-live": "polite", ...sx(visuallyHidden) })
-			.onMount(MeasurePointer({}).pipe(Mount.map((coarse) => DataGridMessage.CompletedMeasurePointer({ coarse }))))
-			.children(model.said !== "" ? model.said : refused.length === 0 ? "" : refused.at(-1)!.message)
+							}
+							const row = layout.row.get(range.rows[0]!.id) ?? 0
+							const col = layout.cells.indexOf(range.keys[0]!)
+							const edits = lines.flatMap((line, r) =>
+								line.split("\t").flatMap((cell, c) => {
+									const item = layout.visible[row + r]
+									const key = layout.cells[col + c]
+									const property = key === undefined ? undefined : propertyOf(props, key)
+									return item === undefined || key === undefined || property === undefined
+										? []
+										: [{ item: item.id, key, value: pastedValue(property, cell) }]
+								}),
+							)
+							return commitReporting(edits, "paste")
+						},
+						PressedResize: ({ key, x }) => {
+							const column = layout.columns.find((c) => c.key === key)
+							if (column === undefined || props.resizable !== true) return $.model
+							const base = widthOf(model, column)
+							return $.evolve({ resizing: { key, x, base, width: base } })
+						},
+						MovedResize: ({ x }) => {
+							if (model.resizing === null) return $.model
+							const width = Math.round(
+								Math.max(
+									MIN_WIDTH,
+									Math.min(MAX_WIDTH, model.resizing.base + x - model.resizing.x),
+								),
+							)
+							return $.evolve({ resizing: { ...model.resizing, width } })
+						},
+						ReleasedResize: () => {
+							if (model.resizing === null) return $.model
+							const { key, width, base } = model.resizing
+							const step = $.evolve({ resizing: null })
+							return width === base
+								? step
+								: step.emit(
+										DataGridEvents.RequestedView({
+											view: { ...layout.view, widths: { ...layout.view.widths, [key]: width } },
+										}),
+									)
+						},
+						ClickedAddColumn: () =>
+							props.addColumn === undefined || props.readOnly !== undefined
+								? $.model
+								: $.emit(DataGridEvents.RequestedAddColumn()),
+						ToggledCalcMenu: ({ key, open }) =>
+							open
+								? $.evolve({ calcMenu: key })
+								: model.calcMenu === key
+									? $.evolve({ calcMenu: null })
+									: $.model,
+						PickedCalculation: ({ key, calculation }) => {
+							const property = propertyOf(props, key)
+							if (props.calculate !== true || property === undefined) return $.model
+							const { [key]: _, ...rest } = layout.view.calculations ?? {}
+							const fits =
+								calculation !== null && calculationsFor(property).some((c) => c === calculation)
+							if (calculation !== null && !fits) return $.model
+							return requestView({
+								calculations: calculation === null ? rest : { ...rest, [key]: calculation },
+							}).evolve({ calcMenu: null })
+						},
+						ToggledColumnMenu: ({ key, open }) =>
+							open
+								? $.evolve({ columnMenu: key })
+								: model.columnMenu === key
+									? $.evolve({ columnMenu: null })
+									: $.model,
+						ClickedColumnAction: ({ key, action }) =>
+							propertyOf(props, key) === undefined ||
+							!(props.columnActions ?? []).some((a) => a.id === action && offersOn(a, key))
+								? $.model
+								: $.evolve({ columnMenu: null }).emit(
+										DataGridEvents.RequestedColumnAction({ key, action }),
+									),
+						ClickedHideColumn: ({ key }) =>
+							props.hideable !== true ||
+							!props.fields.some((f) => f.key === key) ||
+							layout.view.hidden.includes(key)
+								? $.model
+								: requestView({ hidden: [...layout.view.hidden, key] }).evolve({
+										columnMenu: null,
+									}),
+						ClickedFreezeColumn: ({ key }) => {
+							if (props.freezable !== true) return $.model
+							const at = layout.columns.findIndex((c) => c.key === key)
+							if (at < 1) return $.model
+							return requestView({ frozen: layout.frozen === at ? 0 : at }).evolve({
+								columnMenu: null,
+							})
+						},
+						StartedColumnDrag: ({ key }) =>
+							props.movable === true ? $.evolve({ dragging: key }) : $.model,
+						EndedColumnDrag: () => $.evolve({ dragging: null, landing: null }),
+						DraggedColumnOver: ({ on, after }) => {
+							if (
+								model.dragging === null ||
+								(model.landing?.on === on && model.landing.after === after)
+							)
+								return $.model
+							return $.evolve({
+								landing: columnOrder(model.dragging, on, after) === null ? null : { on, after },
+							})
+						},
+						LeftColumn: ({ on }) =>
+							model.landing?.on === on ? $.evolve({ landing: null }) : $.model,
+						DroppedColumn: ({ key, on, after }) => {
+							const order = columnOrder(key, on, after)
+							const step = $.evolve({ dragging: null, landing: null })
+							return order === null
+								? step
+								: step.emit(DataGridEvents.RequestedView({ view: { ...layout.view, order } }))
+						},
+						ClickedUndo: () => replay("undo"),
+						ClickedRedo: () => replay("redo"),
+						ClickedPeek: ({ item }) =>
+							layout.index.has(item)
+								? $.evolve({
+										peek: item,
+										focus: { item, key: model.focus?.item === item ? model.focus.key : TITLE },
+									})
+								: $.model,
+						HoveredRow: ({ item }) =>
+							card && model.peek !== null && model.peek !== item && layout.index.has(item)
+								? $.evolve({ peek: item })
+								: $.model,
+						ClosedPeek: () => {
+							if (model.peek === null) return $.model
+							const back =
+								model.focus?.item === model.peek ? model.focus : { item: model.peek, key: TITLE }
+							const row = layout.at.get(back.item)
+							return row === undefined
+								? $.evolve({ peek: null })
+								: moveTo(row, layout.cells.includes(back.key) ? back.key : TITLE).evolve({
+										peek: null,
+									})
+						},
+						SteppedPeek: ({ by }) => {
+							if (model.peek === null) return $.model
+							const next = layout.order[(layout.index.get(model.peek) ?? 0) + by]
+							if (next === undefined) return $.model
+							const key = model.focus?.key ?? TITLE
+							const scroll = layout.at.has(next.id)
+								? {
+										scroll: {
+											target: { _tag: "Key" as const, key: rowKey(next.id) },
+											align: "nearest" as const,
+											id: model.seq,
+										},
+									}
+								: {}
+							return $.evolve({
+								peek: next.id,
+								focus: { item: next.id, key },
+								seq: model.seq + 1,
+								...scroll,
+							})
+						},
+						OpenedPeekRecord: () =>
+							model.peek === null || props.openable !== true
+								? $.model
+								: $.emit(DataGridEvents.RequestedOpen({ item: model.peek })),
+						RefusedEdits: ({ requests }) => {
+							const back = keptBack(requests)
+							const toasts = refusalToasts(
+								requests,
+								model.pending,
+								props.records,
+								props.fields,
+								props.outcomes,
+								back === undefined ? NONE_IN_EDITOR : new Set([back.request]),
+							)
+							const remembered = $.evolve({
+								toasted: [...model.toasted, ...requests].slice(-50),
+								...(back === undefined
+									? {}
+									: {
+											focus: { item: back.item, key: back.key },
+											editing: { item: back.item, key: back.key, seen: back.seen },
+											shortcut: null,
+											targets: [],
+											draft: back.draft,
+										}),
+							})
+							const focusBack = HtmlCommand.focus(Editor, silent)
+							const [first, ...rest] = toasts
+							if (first === undefined)
+								return back === undefined ? remembered : remembered.run(focusBack)
+							let step = remembered.send(ToastProvider, first)
+							for (const toast of rest) step = step.send(ToastProvider, toast)
+							return back === undefined ? step : step.run(focusBack)
+						},
+						AskedFocus: ({ item }) => {
+							const first = layout.cells[0]
+							return first === undefined || !layout.byId.has(item)
+								? $.model
+								: $.evolve({ focus: { item, key: first }, range: null }).run(focusCell(item, first))
+						},
+						CompletedFocus: ({ found, item, key, retry }) =>
+							found || retry >= 3
+								? $.model
+								: $.run(
+										HtmlCommand.waitForPaint(() =>
+											DataGridMessage.CompletedWaitForPaint({ item, key, retry: retry + 1 }),
+										),
+									),
+						CompletedWaitForPaint: ({ item, key, retry }) => $.run(focusCell(item, key, retry)),
+					})
+				},
+				($) =>
+					$.model.dropped._tag === "NothingDropped" || stillDropped($.model)
+						? $.model
+						: // forgotten, its toast goes too: its Undo would bring nothing back
+							$.evolve({ dropped: NOTHING_DROPPED }).send(
+								ToastProvider,
+								closeToast(droppedToastId($.model.nonce)),
+							),
+			),
+		view: (h, model) => {
+			const props = h.props
+			const layout = layoutOf(withLocale(h, props), model.collapsed)
+			const sorts = layout.view.sort
+			const columnActions = props.columnActions ?? []
+			const range = rangeOf(model, layout)
+			const spread = range !== null && !range.single ? range : null
+			const rangeRows = new Set(spread?.rows.map((r) => r.id) ?? [])
+			const rangeKeys = new Set(spread?.keys ?? [])
+			const selectable = props.selectable !== false
+			const editorTriggerId = h.id("editor")
+			const lockIds = h.id("lock")
+			const lockAnchor = `--${lockIds.replaceAll(/[^a-zA-Z0-9_-]/gu, "-")}`
+			const selected = new Set(visibleSelection(model, layout))
+			const refused = refusals(model.pending, props.records, props.outcomes).filter(
+				(r) => !model.dismissed.includes(r.request),
+			)
+			const focus = effectiveFocus(layout, model.focus)
+			const menuField =
+				model.editing === null ? undefined : (model.shortcut?.field ?? model.editing.key)
+			const editingProperty = menuField === undefined ? undefined : propertyOf(props, menuField)
+			const editingItem = model.editing === null ? undefined : layout.byId.get(model.editing.item)
+			const menuOpen =
+				editingProperty !== undefined &&
+				editingItem !== undefined &&
+				editingProperty.key !== TITLE &&
+				editorOf(editingProperty) === "menu"
+			const editingValue =
+				editingItem === undefined || editingProperty === undefined
+					? null
+					: shownValue(model, props, editingItem, editingProperty.key)
+			const menuOptions = menuOpen
+				? choicesOf(editingProperty, editingProperty.searched === true ? listOf(editingValue) : [])
+				: []
+			const multi = menuOpen && picksMany(editingProperty)
+			const rating = editingProperty?.kind === "rating"
+			const isChosen = (choice: string) =>
+				Array.isArray(editingValue)
+					? editingValue.includes(choice)
+					: rating
+						? String(typeof editingValue === "number" ? editingValue : 0) === choice
+						: editingValue === choice
+			const none =
+				menuOpen &&
+				!multi &&
+				!rating &&
+				editingProperty.empty !== undefined &&
+				!isEmpty(editingValue)
+					? [
+							{
+								value: NONE,
+								label:
+									editingProperty.empty ??
+									t(h, "table.noLabel", { label: editingProperty.label.toLowerCase() }),
+							},
+						]
+					: []
+			const offered = menuOptions.map((o) => ({
+				value: o.value,
+				label: o.label,
+				checked: isChosen(o.value),
+			}))
+			const menuItems: ReadonlyArray<{
+				readonly value: string
+				readonly label: string
+				readonly checked?: boolean
+			}> =
+				editingProperty?.searched === true
+					? // what it holds first, so opening the menu and pressing Enter changes nothing
+						[...offered.filter((o) => o.checked), ...offered.filter((o) => !o.checked), ...none]
+					: [...none, ...offered]
+			const targetCount = model.shortcut?.targets.length ?? 1 + model.targets.length
+			// the lead column's width is the theme's (wider on a touch screen); 0 here stands in for it
+			const widths = [
+				0,
+				...layout.columns.map((c) => widthOf(model, c)),
+				...(props.addColumn === undefined ? [] : [ADD_WIDTH]),
+			]
+			const colKeys = [
+				":lead",
+				...layout.columns.map((c) => c.key),
+				...(props.addColumn === undefined ? [] : [":add"]),
+			]
+			// the title column narrows on a phone, so the table's width is the rest plus the title's
+			const titlePixels = widthOf(model, layout.columns[0]!)
+			const tableWidth = `calc(${leadOf(props)} + ${widths.reduce((total, width) => total + width, 0) - titlePixels}px + ${titleWidth(titlePixels)})`
+			// a finger needs 44px, whatever height the table asks for (tdTouch draws it before this is known)
+			const asked = props.rowHeight ?? (props.density === "comfortable" ? 40 : 32)
+			const rowHeight = Math.max(asked, model.coarse ? 44 : 0)
+			const allSelected =
+				selectable && layout.order.length > 0 && selected.size === layout.order.length
+			const peekRecord = model.peek === null ? undefined : layout.byId.get(model.peek)
 
-		const headerRow = h.tr.attrs({ role: "row", "aria-rowindex": "1" }).children(
-			h.th
-				.key(":lead")
-				.attrs({
-					role: "columnheader",
-					"aria-label": t(h, "table.row"),
-					...sx(styles.th, styles.lead, props.openable && styles.leadOpenable, styles.frozenLead, styles.thFrozen),
-				})
+			const actionBar =
+				selectable && selected.size > 0
+					? h.div
+							.attrs({
+								role: "toolbar",
+								"aria-label": t(h, "table.labelSelectedRows", { label: props.label }),
+								...sx(styles.floatingBar),
+							})
+							.children(
+								h.span.attrs(sx(styles.barCount)).children(
+									t(h, "table.sizeSelected", {
+										size: formatNumber(selected.size, localeOf(h, props.locale)),
+									}),
+								),
+								// an action for some records only shows while one of them is picked
+								...(props.actions ?? [])
+									.filter((a) => actionTargets(a, [...selected]).length > 0)
+									.map((a) =>
+										h.button
+											.key(a.id)
+											.attrs({
+												type: "button",
+												...sx(
+													...buttonStyle({
+														size: "sm",
+														tone: a.tone ?? "neutral",
+														emphasis: a.tone === "danger" ? "soft" : "outline",
+													}),
+												),
+											})
+											.on("click", DataGridMessage.ClickedAction({ action: a.id }))
+											.children(a.label),
+									),
+								h.button
+									.attrs({
+										type: "button",
+										...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })),
+									})
+									.on("click", DataGridMessage.ClickedClearSelection())
+									.children(t(h, "table.clear")),
+							)
+					: null
+			const noticeBar =
+				(props.notice !== null && props.notice !== undefined) ||
+				refused.length > 0 ||
+				model.said !== ""
+					? h.div.attrs(sx(styles.bar)).children(
+							model.said !== "" &&
+								h.span.attrs(sx(styles.refusal)).children(
+									model.said,
+									h.button
+										.attrs({
+											type: "button",
+											"aria-label": t(h, "table.dismiss"),
+											...sx(styles.dismiss),
+										})
+										.on("click", DataGridMessage.ClickedDismissNotice())
+										.children("×"),
+								),
+							h.span
+								.attrs({ role: "status", ...sx(liveRegion.quiet, styles.notice) })
+								.children(
+									props.notice !== null && props.notice !== undefined ? props.notice : null,
+								),
+							...refused.slice(-3).map((r) => {
+								const row = layout.byId.get(r.item)
+								return h.span
+									.key(r.request)
+									.attrs(sx(styles.refusal))
+									.children(
+										`${row?.prefix ?? row?.title ?? r.item} · ${propertyOf(props, r.key)?.label ?? r.key}: ${r.message}`,
+										h.button
+											.attrs({
+												type: "button",
+												"aria-label": t(h, "table.dismiss"),
+												...sx(styles.dismiss),
+											})
+											.on("click", DataGridMessage.ClickedDismissRefusal({ request: r.request }))
+											.children("×"),
+									)
+							}),
+						)
+					: null
+			const live = h.div
+				.attrs({ "aria-live": "polite", ...sx(visuallyHidden) })
+				.onMount(
+					MeasurePointer({}).pipe(
+						Mount.map((coarse) => DataGridMessage.CompletedMeasurePointer({ coarse })),
+					),
+				)
 				.children(
-					selectable &&
-						h.label.attrs(sx(styles.headHit)).children(
-							h.input
-								.attrs({
-									type: "checkbox",
-									tabindex: "-1",
-									"aria-label": t(h, "table.selectAllRows"),
-									...sx(styles.check),
-								})
-								.checked(allSelected)
-								.on("click", DataGridMessage.ClickedSelectAll()),
-						),
-				),
-			...layout.columns.map((column, i) => {
-				const at = sorts.findIndex((s) => s.key === column.key)
-				const sorted = at < 0 ? null : sorts[at]!.direction
-				const isFocus = focus.item === HEADER && focus.key === column.key
-				const isField = column.key !== TITLE
-				const locked = isField ? fieldLocked(column.property) : undefined
-				const actions = columnActions.filter((action) => offersOn(action, column.key))
-				const hasMenu = actions.length > 0 || props.hideable === true || props.freezable === true
-				const header = h.th
-					.key(column.key)
-					.ref(Header.at(column.key))
+					model.said !== "" ? model.said : refused.length === 0 ? "" : refused.at(-1)!.message,
+				)
+
+			const headerRow = h.tr.attrs({ role: "row", "aria-rowindex": "1" }).children(
+				h.th
+					.key(":lead")
 					.attrs({
 						role: "columnheader",
-						scope: "col",
-						tabindex: isFocus ? "0" : "-1",
-						"aria-sort": at !== 0 || sorted === null ? undefined : sorted === "asc" ? "ascending" : "descending",
-						"aria-colindex": String(i + 2),
-						"aria-keyshortcuts": hasMenu ? "Shift+F10" : undefined,
-						title: column.property.description ?? locked,
+						"aria-label": t(h, "table.row"),
 						...sx(
 							styles.th,
-							i === 0 && styles.frozenTitle,
-							i === 0 && props.openable && styles.frozenTitleOpenable,
-							i === 0 && styles.thFrozen,
-							i > 0 && column.left !== undefined && styles.frozenField,
-							i > 0 && column.left !== undefined && styles.stickAt(column.left),
-							i > 0 && column.left !== undefined && styles.thFrozen,
-							i === layout.frozen && i > 0 && styles.frozenEdge,
-							model.dragging === column.key && styles.thDragging,
-							model.landing?.on === column.key && (model.landing.after ? styles.thLandsAfter : styles.thLandsBefore),
-							stylex.defaultMarker(),
+							styles.lead,
+							props.openable && styles.leadOpenable,
+							styles.frozenLead,
+							styles.thFrozen,
 						),
 					})
-					.on("focusin", DataGridMessage.FocusedCell({ item: HEADER, key: column.key }))
-					.on(
-						"keydown",
-						(press) => {
-							const { key, shift, alt, ctrl, meta } = press
-							return hasMenu && !alt && !ctrl && !meta && (key === "ContextMenu" || (shift && key === "F10"))
-								? DataGridMessage.ToggledColumnMenu({ key: column.key, open: true })
-								: gridKey(press)
-						},
-						{ preventDefault: true },
-					)
-					.on("click", ({ shift }) => DataGridMessage.ClickedHeader({ key: column.key, shift }))
-				const movableHeader =
-					props.movable === true && isField
-						? header
-								.draggable({ [COLUMN_DRAG]: column.key })
-								.on("dragstart", DataGridMessage.StartedColumnDrag({ key: column.key }))
-								.on("dragend", DataGridMessage.EndedColumnDrag())
-								.dropTarget({ accepts: [COLUMN_DRAG], dropEffect: "move" })
-								.on("dragover", ({ x, width }) => DataGridMessage.DraggedColumnOver({ on: column.key, after: x > width / 2 }))
-								.on("dragleave", DataGridMessage.LeftColumn({ on: column.key }))
-								.on("drop", ({ data, x, width }) =>
-									data[COLUMN_DRAG] === undefined
-										? undefined
-										: DataGridMessage.DroppedColumn({ key: data[COLUMN_DRAG], on: column.key, after: x > width / 2 }),
-								)
-						: header
-				return movableHeader.children(
+					.children(
+						selectable &&
+							h.label.attrs(sx(styles.headHit)).children(
+								h.input
+									.attrs({
+										type: "checkbox",
+										tabindex: "-1",
+										"aria-label": t(h, "table.selectAllRows"),
+										...sx(styles.check),
+									})
+									.checked(allSelected)
+									.on("click", DataGridMessage.ClickedSelectAll()),
+							),
+					),
+				...layout.columns.map((column, i) => {
+					const at = sorts.findIndex((s) => s.key === column.key)
+					const sorted = at < 0 ? null : sorts[at]!.direction
+					const isFocus = focus.item === HEADER && focus.key === column.key
+					const isField = column.key !== TITLE
+					const locked = isField ? fieldLocked(column.property) : undefined
+					const actions = columnActions.filter((action) => offersOn(action, column.key))
+					const hasMenu = actions.length > 0 || props.hideable === true || props.freezable === true
+					const header = h.th
+						.key(column.key)
+						.ref(Header.at(column.key))
+						.attrs({
+							role: "columnheader",
+							scope: "col",
+							tabindex: isFocus ? "0" : "-1",
+							"aria-sort":
+								at !== 0 || sorted === null
+									? undefined
+									: sorted === "asc"
+										? "ascending"
+										: "descending",
+							"aria-colindex": String(i + 2),
+							"aria-keyshortcuts": hasMenu ? "Shift+F10" : undefined,
+							title: column.property.description ?? locked,
+							...sx(
+								styles.th,
+								i === 0 && styles.frozenTitle,
+								i === 0 && props.openable && styles.frozenTitleOpenable,
+								i === 0 && styles.thFrozen,
+								i > 0 && column.left !== undefined && styles.frozenField,
+								i > 0 && column.left !== undefined && styles.stickAt(column.left),
+								i > 0 && column.left !== undefined && styles.thFrozen,
+								i === layout.frozen && i > 0 && styles.frozenEdge,
+								model.dragging === column.key && styles.thDragging,
+								model.landing?.on === column.key &&
+									(model.landing.after ? styles.thLandsAfter : styles.thLandsBefore),
+								stylex.defaultMarker(),
+							),
+						})
+						.on("focusin", DataGridMessage.FocusedCell({ item: HEADER, key: column.key }))
+						.on(
+							"keydown",
+							(press) => {
+								const { key, shift, alt, ctrl, meta } = press
+								return hasMenu &&
+									!alt &&
+									!ctrl &&
+									!meta &&
+									(key === "ContextMenu" || (shift && key === "F10"))
+									? DataGridMessage.ToggledColumnMenu({ key: column.key, open: true })
+									: gridKey(press)
+							},
+							{ preventDefault: true },
+						)
+						.on("click", ({ shift }) => DataGridMessage.ClickedHeader({ key: column.key, shift }))
+					const movableHeader =
+						props.movable === true && isField
+							? header
+									.draggable({ [COLUMN_DRAG]: column.key })
+									.on("dragstart", DataGridMessage.StartedColumnDrag({ key: column.key }))
+									.on("dragend", DataGridMessage.EndedColumnDrag())
+									.dropTarget({ accepts: [COLUMN_DRAG], dropEffect: "move" })
+									.on("dragover", ({ x, width }) =>
+										DataGridMessage.DraggedColumnOver({ on: column.key, after: x > width / 2 }),
+									)
+									.on("dragleave", DataGridMessage.LeftColumn({ on: column.key }))
+									.on("drop", ({ data, x, width }) =>
+										data[COLUMN_DRAG] === undefined
+											? undefined
+											: DataGridMessage.DroppedColumn({
+													key: data[COLUMN_DRAG],
+													on: column.key,
+													after: x > width / 2,
+												}),
+									)
+							: header
+					return movableHeader.children(
 						h.span.attrs(sx(styles.thInner)).children(
 							h.span
 								.attrs({ "aria-hidden": "true", ...sx(styles.kind) })
-								.children(isField ? (column.property.ai !== undefined ? "✦" : kindGlyph[column.property.kind]) : kindGlyph.text),
-							h.span.attrs(sx(styles.thLabel, numeric(column.property) && styles.thLabelEnd)).children(column.property.label),
+								.children(
+									isField
+										? column.property.ai !== undefined
+											? "✦"
+											: kindGlyph[column.property.kind]
+										: kindGlyph.text,
+								),
+							h.span
+								.attrs(sx(styles.thLabel, numeric(column.property) && styles.thLabelEnd))
+								.children(column.property.label),
 							locked !== undefined &&
 								h.span
-									.attrs({ role: "img", "aria-label": t(h, "table.readOnly"), title: locked, ...sx(styles.locked) })
+									.attrs({
+										role: "img",
+										"aria-label": t(h, "table.readOnly"),
+										title: locked,
+										...sx(styles.locked),
+									})
 									.children(isComputedKind(column.property.kind) ? "" : "🔒︎"),
 							isField &&
 								isComputedKind(column.property.kind) &&
 								column.property.error !== undefined &&
 								h.span
-									.attrs({ role: "img", "aria-label": t(h, "table.errorError", { error: column.property.error }), title: column.property.error, ...sx(styles.headError) })
+									.attrs({
+										role: "img",
+										"aria-label": t(h, "table.errorError", { error: column.property.error }),
+										title: column.property.error,
+										...sx(styles.headError),
+									})
 									.children("!"),
 							sorted !== null &&
 								h.span
 									.attrs({ "aria-hidden": "true", ...sx(styles.sortMark) })
-									.children(`${sorted === "asc" ? "↑" : "↓"}${sorts.length > 1 ? String(at + 1) : ""}`),
+									.children(
+										`${sorted === "asc" ? "↑" : "↓"}${sorts.length > 1 ? String(at + 1) : ""}`,
+									),
 							hasMenu &&
-								PopoverTrigger(h, { target: h.id("column-menu", column.key), style: styles.headerMenu })
+								PopoverTrigger(h, {
+									target: h.id("column-menu", column.key),
+									style: styles.headerMenu,
+								})
 									.attrs({
 										tabindex: "-1",
 										"aria-label": t(h, "table.labelColumnMenu", { label: column.property.label }),
@@ -2967,7 +3662,10 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 												autofocus: index === 0 ? "" : undefined,
 												...sx(styles.menuAction, a.tone === "danger" && styles.menuDanger),
 											})
-											.on("click", DataGridMessage.ClickedColumnAction({ key: column.key, action: a.id }))
+											.on(
+												"click",
+												DataGridMessage.ClickedColumnAction({ key: column.key, action: a.id }),
+											)
 											.children(a.label),
 									),
 									props.freezable === true &&
@@ -2980,14 +3678,19 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 												...sx(styles.menuAction),
 											})
 											.on("click", DataGridMessage.ClickedFreezeColumn({ key: column.key }))
-											.children(layout.frozen === i ? t(h, "table.unfreezeColumns") : t(h, "table.freezeUpToHere")),
+											.children(
+												layout.frozen === i
+													? t(h, "table.unfreezeColumns")
+													: t(h, "table.freezeUpToHere"),
+											),
 									props.hideable === true &&
 										isField &&
 										h.button
 											.key(":hide")
 											.attrs({
 												type: "button",
-												autofocus: actions.length === 0 && props.freezable !== true ? "" : undefined,
+												autofocus:
+													actions.length === 0 && props.freezable !== true ? "" : undefined,
 												...sx(styles.menuAction),
 											})
 											.on("click", DataGridMessage.ClickedHideColumn({ key: column.key }))
@@ -3001,664 +3704,932 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 									"aria-hidden": "true",
 									...sx(styles.resizer, model.resizing?.key === column.key && styles.resizerActive),
 								})
-								.on("pointerdown", ({ x }) => DataGridMessage.PressedResize({ key: column.key, x }), {
-									capturePointer: true,
-									preventDefault: true,
-								})
-								.on("pointermove", ({ x }) => (model.resizing === null ? undefined : DataGridMessage.MovedResize({ x })))
+								.on(
+									"pointerdown",
+									({ x }) => DataGridMessage.PressedResize({ key: column.key, x }),
+									{
+										capturePointer: true,
+										preventDefault: true,
+									},
+								)
+								.on("pointermove", ({ x }) =>
+									model.resizing === null ? undefined : DataGridMessage.MovedResize({ x }),
+								)
 								.on("pointerup", DataGridMessage.ReleasedResize())
 								.on("pointercancel", DataGridMessage.ReleasedResize())
 								.on("click", () => undefined),
 					)
-			}),
-			props.addColumn !== undefined &&
-				h.th
-					.key(":add")
-					.attrs({ role: "columnheader", "aria-label": props.addColumn, ...sx(styles.th, styles.addColumn) })
-					.children(
-						props.readOnly === undefined &&
-							h.button
-								.attrs({
-									type: "button",
-									title: props.addColumn,
-									"aria-label": props.addColumn,
-									...sx(styles.addColumnButton),
-								})
-								.on("click", DataGridMessage.ClickedAddColumn())
-								// Keep native button activation out of the grid's cell shortcuts.
-								.on("keydown", () => undefined)
-								.onMount(RevealAddColumn({ columns: layout.columns.length }))
-								.children("+"),
-					),
-		)
-
-		// under the records, what each column adds up to over the rows the filter lets through
-		const counted = props.calculate === true ? filterItems(props.records, layout.view.filter, props.fields) : []
-		const calcRow = props.calculate === true && props.loading !== true &&
-			h.tfoot.children(h.tr.attrs({ role: "row", "aria-label": t(h, "table.calculations") }).children(
-				h.td.key(":lead").attrs({ role: "gridcell", ...sx(styles.calcCell, styles.lead, styles.frozenLead, styles.calcFrozen) }),
-				...layout.columns.map((column, i) => {
-					const picked = calculationOf(layout.view.calculations, column.property)
-					const result = picked === undefined ? null : calculate(picked, column.property, counted, localeOf(h, props.locale))
-					const menuId = h.id("calc-menu", column.key)
-					const words = picked === undefined ? t(h, "table.calculate") : `${calculationLabels[picked].short} ${result ?? "–"}`
-					return h.td
-						.key(column.key)
+				}),
+				props.addColumn !== undefined &&
+					h.th
+						.key(":add")
 						.attrs({
-							role: "gridcell",
-							...sx(
-								styles.calcCell,
-								i === 0 && styles.frozenTitle,
-								i === 0 && styles.calcFrozen,
-								i > 0 && column.left !== undefined && styles.frozenField,
-								i > 0 && column.left !== undefined && styles.stickAt(column.left),
-								i > 0 && column.left !== undefined && styles.calcFrozen,
-							),
+							role: "columnheader",
+							"aria-label": props.addColumn,
+							...sx(styles.th, styles.addColumn),
 						})
 						.children(
-							props.readOnly === undefined
-								? PopoverTrigger(h, { target: menuId, style: picked === undefined ? [styles.calcButton, styles.calcEmpty] : styles.calcButton })
-									.attrs({
-										"aria-label": picked === undefined ? t(h, "table.calculateLabel", { label: column.property.label }) : `${column.property.label}: ${words}`,
-										"aria-haspopup": "dialog",
-										"aria-expanded": `${model.calcMenu === column.key}`,
-									})
-									.on("keydown", () => undefined)
-									.children(words)
-								: picked !== undefined && h.span.attrs(sx(styles.calcButton)).children(words),
-							props.readOnly === undefined && Popover(h, {
-								id: menuId,
-								open: model.calcMenu === column.key,
-								onToggle: (open) => DataGridMessage.ToggledCalcMenu({ key: column.key, open }),
-								placement: "top-start",
-								label: t(h, "table.calculateLabel", { label: column.property.label }),
-								children: [null, ...calculationsFor(column.property)].map((c, index) =>
-									h.button
-										.key(c ?? ":none")
-										.attrs({ type: "button", autofocus: (c ?? undefined) === picked || (index === 0 && picked === undefined) ? "" : undefined, "aria-pressed": (c ?? undefined) === picked ? "true" : "false", ...sx(styles.menuAction) })
-										.on("click", DataGridMessage.PickedCalculation({ key: column.key, calculation: c }))
-										.children(c === null ? t(h, "table.noCalculation") : calculationLabels[c].menu),
-								),
-							}).on("keydown", () => undefined),
-						)
-				}),
-				props.addColumn !== undefined && h.td.key(":add").attrs({ role: "gridcell", ...sx(styles.calcCell) }),
-			))
-
-		const colgroup = h.colgroup.children(
-			// each column's own, by its key as its cells are: a column added takes a new one, and none
-			// is handed another's width
-			...widths.map((width, i) => h.col.key(colKeys[i]!).attrs(sx(styles.width(i === 0 ? leadOf(props) : i === 1 ? titleWidth(width) : `${width}px`)))),
-		)
-
-		if (props.loading === true) {
-			return h.div.attrs({ "aria-busy": "true", ...sx(styles.root) }).children(
-				h.div.attrs(sx(styles.viewport)).children(
-					h.table.attrs({ role: "grid", "aria-label": props.label, "aria-busy": "true", ...sx(styles.table) }).children(
-						colgroup,
-						h.thead.children(headerRow),
-						h.tbody.children(
-							...[0, 1, 2, 3, 4, 5].map((r) =>
-								h.tr.key(String(r)).children(
-									...widths.map((_, c) =>
-										h.td
-											.key(String(c))
-											.attrs(sx(styles.td))
-											.children(h.div.attrs(sx(styles.skeleton, styles.width(`${40 + ((r * 7 + c * 13) % 45)}%`)))),
-									),
-								),
-							),
-						),
-					),
-				),
-			)
-		}
-
-		/** what a cell shows when it isn't being edited */
-		const display = (item: Item, property: Property, value: Value) => {
-			const state = item.cells?.[property.key]
-			if (property.key === TITLE) {
-				const nest = layout.nested?.get(item.id)
-				return [
-					nest !== undefined && nest.depth > 0 && h.span.attrs({ "aria-hidden": "true", ...sx(styles.indent(Math.min(5, nest.depth))) }),
-					nest !== undefined &&
-						(nest.children === 0
-							? h.span.attrs({ "aria-hidden": "true", ...sx(styles.foldSpace) })
-							: h.button
-									.key("fold")
+							props.readOnly === undefined &&
+								h.button
 									.attrs({
 										type: "button",
-										tabindex: "-1",
-										"aria-label": t(h, nest.folded ? "table.showSubItems" : "table.hideSubItems", { count: String(nest.children) }),
-										...sx(styles.fold, nest.folded && styles.foldClosed),
+										title: props.addColumn,
+										"aria-label": props.addColumn,
+										...sx(styles.addColumnButton),
 									})
-									.on("click", DataGridMessage.ToggledGroup({ group: `r:${item.id}` }))
-									.children(FoldGlyph(h))),
-					item.prefix !== undefined && h.span.attrs(sx(styles.prefix)).children(item.prefix),
-					// a row with no name shows the word for none, dim: it is not the row's text
-					String(value ?? "") === ""
-						? h.span.attrs(sx(styles.titleText, styles.titleEmpty)).children(property.empty ?? "")
-						: h.span.attrs({ dir: "auto", ...sx(styles.titleText) }).children(String(value)),
-					item.busy !== undefined && BusyMark(h, item.busy),
-				]
-			}
-			if (isComputedKind(property.kind) && property.error === undefined && state?.status === "error") {
-				return [
-					h.span
-						.attrs({ title: state.note, "aria-label": t(h, "table.errorNote", { note: (state.note ?? t(h, "table.couldnTCompute")) }), ...sx(styles.failed) })
-						.children(t(h, "table.error")),
-				]
-			}
-			return [ValueView(h, { property, value, locale: localeOf(h, props.locale) })]
-		}
-
-		const cellView = (item: Item, column: Column, index: number) => {
-			const { key, property } = column
-			const shown = shownEdit(model.pending, props.outcomes, item, key)
-			const value = shown._tag === "Pending" ? shown.value : readValue(item, key)
-			const locked = lockedReason(props, item, key)
-			const isFocus = focus.item === item.id && focus.key === key
-			const editing = model.editing?.item === item.id && model.editing.key === key
-			const state = item.cells?.[key]
-			const isTitle = key === TITLE
-			const computedError = isComputedKind(property.kind) && (property.error !== undefined || state?.status === "error")
-			// a reason this one cell can't be edited (the whole grid's says so in the footer)
-			const lockNote =
-				locked !== undefined && locked !== props.readOnly && !isComputedKind(property.kind) && !editing ? locked : undefined
-			const lockId = lockNote === undefined ? undefined : `${lockIds}-${index}-${layout.index.get(item.id) ?? 0}`
-			// why the words in this cell's open editor are not saved: the board refused them and they were
-			// put back, or the field does not take them (`said`, set as Enter was refused)
-			const editNote = !editing
-				? undefined
-				: shown._tag === "Refused"
-					? shown.message
-					: model.said !== ""
-						? model.said
-						: undefined
-			const editNoteId = editNote === undefined ? undefined : `${lockIds}-why`
-			const inner = h.span.attrs(sx(styles.cellInner)).children(
-				h.span
-					.attrs(sx(styles.cellValue, numeric(property) && styles.numberCell))
-					.children(...display(item, property, value)),
-				CellMarks(h, computedError ? undefined : state),
-				state?.action !== undefined &&
-					h.button
-						.attrs({ type: "button", tabindex: "-1", ...sx(styles.cellButton) })
-						.on("click", DataGridMessage.ClickedCellAction({ item: item.id, key, action: state.action.id }))
-						// Leave native button activation to the browser when the button has focus.
-						.on("keydown", () => undefined)
-						.children(state.action.label),
+									.on("click", DataGridMessage.ClickedAddColumn())
+									// Keep native button activation out of the grid's cell shortcuts.
+									.on("keydown", () => undefined)
+									.onMount(RevealAddColumn({ columns: layout.columns.length }))
+									.children("+"),
+						),
 			)
-			const content = editing
-				? h.form
-						.attrs(sx(styles.form))
-						.on("submit", DataGridMessage.SubmittedDraft())
-						.children(
-							h.input
-								.ref(Editor)
-								.attrs({
-									// a number is typed as text, so a first "-" or "." survives and no spinner shows
-									type: isTitle ? "text" : inputType(property),
-									"aria-label": property.label,
-									inputmode: property.kind === "number" ? "decimal" : undefined,
-									placeholder: property.kind === "attachment" ? t(h, "table.fileUrlsSeparatedBy") : undefined,
-									// words not saved are here, and the tip under the cell says why
-									"aria-invalid": editNote === undefined ? undefined : "true",
-									"aria-describedby": editNoteId,
-									...sx(styles.input, numeric(property) && styles.inputNumber),
-								})
-								.value(model.draft)
-								.on("input", ({ value: text }) => DataGridMessage.UpdatedDraft({ text }))
-								.on(
-									"keydown",
-									({ key: pressed, shift, ctrl, meta, composing }) =>
-										// Enter saves here, not by the form: a browser sends no form from a date field
-										pressed === "Enter" && !composing && !shift && !ctrl && !meta
-											? DataGridMessage.SubmittedDraft()
-											: pressed === "Escape" || pressed === "Tab"
-											? DataGridMessage.PressedEditorKey({ key: pressed, shift })
-											: // nothing typed yet: Mod+Z undoes the grid's last change, not the field's text
-												(ctrl || meta) &&
-												  !shift &&
-												  pressed.toLowerCase() === "z" &&
-												  model.draft === inputText(value)
-												? DataGridMessage.PressedEditorUndo()
-												: undefined,
-									{ preventDefault: true },
-								)
-								.on("blur", DataGridMessage.BlurredEditor()),
-						)
-				: property.kind === "checkbox"
-					? h.span.attrs(sx(styles.cellInner)).children(
-							h.input
-								.attrs({
-									type: "checkbox",
-									tabindex: "-1",
-									"aria-label": property.label,
-									disabled: locked === undefined ? undefined : "",
-									...sx(styles.check),
-								})
-								.checked(value === true)
-								.on("click", DataGridMessage.DoubleClickedCell({ item: item.id, key })),
-							CellMarks(h, state),
-						)
-					: inner
-			return h.td
-				.key(key)
-				.ref(cellRef(item.id, key))
-				.onMount(FocusAdded({ want: index === 0 && props.focusRecord === item.id }))
-				.attrs({
-					role: isTitle ? "rowheader" : "gridcell",
-					tabindex: isFocus && !editing ? "0" : "-1",
-					"aria-colindex": String(index + 2),
-					"aria-readonly": locked === undefined ? undefined : "true",
-					"aria-busy": shown._tag === "Pending" || state?.status === "generating" ? "true" : undefined,
-					"aria-invalid": shown._tag === "Refused" || computedError ? "true" : undefined,
-					"aria-describedby": lockId,
-					title:
-						shown._tag === "Refused" ? shown.message : (computedError ? (property.error ?? state?.note) : (((state?.changed === undefined ? undefined : t(h, "table.changedByChanged", { changed: state.changed })) ?? state?.note) ?? (state?.setBy === undefined ? undefined : t(h, "table.setByLabel", { label: state.setBy.label })))),
-					...sx(
-						stylex.defaultMarker(),
-						((isFocus && lockNote !== undefined) || editNote !== undefined) && styles.anchor(lockAnchor),
-						styles.td,
-						isTitle && styles.frozenTitle,
-						isTitle && props.openable && styles.frozenTitleOpenable,
-						!isTitle && column.left !== undefined && styles.frozenField,
-						!isTitle && column.left !== undefined && styles.stickAt(column.left),
-						!isTitle && index === layout.frozen && styles.frozenEdge,
-						rangeRows.has(item.id) && rangeKeys.has(key) && styles.tdInRange,
-						editing && styles.tdEditing,
-						shown._tag === "Pending" && styles.tdPending,
-						shown._tag === "Refused" && styles.tdRefused,
-						state?.changed !== undefined && styles.tdChanged,
-						// a locked row (an archived one) is dim to its name; a title edited elsewhere is not
-						locked !== undefined && (!isTitle || item.locked !== undefined) && !isComputedKind(property.kind) && styles.tdLocked,
-					),
-				})
-				.on("focusin", DataGridMessage.FocusedCell({ item: item.id, key }))
-				.on("pointerdown", ({ shift, button }) =>
-					button === 0 ? DataGridMessage.PressedCell({ item: item.id, key, shift }) : undefined,
-				)
-				.on("pointerenter", () => (model.selecting ? DataGridMessage.EnteredCell({ item: item.id, key }) : undefined))
-				.on("click", ({ shift }) => DataGridMessage.ClickedCell({ item: item.id, key, shift }))
-				.on("dblclick", DataGridMessage.DoubleClickedCell({ item: item.id, key }))
-				.children(
-					content,
-					lockId !== undefined &&
-						// the cell's description for a screen reader, and a tip under the cell while it has focus
-						h.span
-							.attrs({
-								id: lockId,
-								"aria-hidden": "true",
-								...sx(styles.lockTip, isFocus && styles.lockTipAnchor(lockAnchor)),
-							})
-							.children(lockNote),
-					editNote !== undefined &&
-						h.span
-							.attrs({
-								id: editNoteId,
-								role: "alert",
-								...sx(styles.lockTip, styles.editTip, styles.lockTipAnchor(lockAnchor)),
-							})
-							.children(editNote),
-				)
-		}
 
-		const root = h.div
-			.attrs({ "data-uicontext-collection": "", ...sx(styles.root, model.selecting && styles.stretching) })
-			.on("pointerup", DataGridMessage.ReleasedPointer())
-			.on("pointercancel", DataGridMessage.ReleasedPointer())
-			.onMount(RestoreCollectionFocus())
-		return root.children(
-			actionBar,
-			noticeBar,
-			live,
-			Menu(h, {
-				props: {
-					open: menuOpen,
-					triggerId: menuOpen ? editorTriggerId : null,
-					items: menuItems,
-					query: model.query,
-					autoHighlight: "always",
-					// the grid opens this menu from its own keys and clicks, never from a menu trigger, so
-					// the menu can't see how: opened as by keyboard, its first choice is highlighted and
-					// Enter, Enter picks it
-					openMethod: "keyboard",
-					side: "bottom",
-					align: "start",
-					sideOffset: 0,
-				},
-				onEmit: only({
-					// the open cell is the menu's editor: pressing it again (a double-click's second press)
-					// keeps the menu open; Escape, a press outside and a pick shut it
-					RequestedClose: ({ reason }) => (reason === "trigger-press" ? undefined : DataGridMessage.RequestedCloseEditor()),
-					RequestedQuery: ({ query }) => DataGridMessage.RequestedEditorQuery({ query }),
-					Picked: ({ value, checked }) => DataGridMessage.PickedEditorOption({ value, checked }),
-				}),
-				view: (menu) => {
-					// options found after the typing have had no key to highlight one: the first that
-					// matches is drawn as highlighted, and Enter picks it, as if they had been there
-					const found =
-						editingProperty?.searched === true &&
-						model.query.trim() !== "" &&
-						!menuItems.some((mi) => mi.value === menu.highlighted)
-							? menuItems.find((mi) => searchMatches(mi.label, model.query))
-							: undefined
-					const groupView = (entry: Extract<Entry, { _tag: "Group" }>, element: ReturnType<typeof rowElement>) => {
-						const { group } = entry
-						const id = groupKey(group.value)
-						const option = layout.grouped === undefined ? undefined : optionOf(layout.grouped, group.value)
-						return element
-							.attrs({ "aria-level": "1", "aria-expanded": `${!entry.collapsed}`, ...sx(styles.groupRow) })
-							.children(
-								h.td
-									.ref(cellRef(id, ""))
-									.attrs({
-										role: "gridcell",
-										colspan: String(widths.length),
-										tabindex: focus.item === id ? "0" : "-1",
-										"aria-label": `${(layout.grouped?.label ?? t(h, "table.group"))}: ${group.label}, ${countLabel(h, group.items.length, "row", localeOf(h, props.locale))}`,
-										...sx(styles.groupCell),
-									})
-									.on("focusin", DataGridMessage.FocusedCell({ item: id, key: focus.key }))
-									.on("click", DataGridMessage.ToggledGroup({ group: group.value }))
-									.children(
-										h.span.attrs(sx(styles.groupInner)).children(
-											h.span
-												.attrs({
-													"aria-hidden": "true",
-													// drawn, so the row is named by its group alone
-													...sx(styles.chevron, styles.chevronGlyph, entry.collapsed && styles.chevronClosed),
-												}),
-											option?.tone !== undefined
-												? Pill(h, option)
-												: [group.glyph !== undefined && GlyphView(h, group.glyph), h.span.children(group.label)],
-											// a word break before the count; the flex row drops it
-											" ",
-											h.span.attrs(sx(styles.groupCount)).children(String(group.items.length)),
-											props.create !== undefined &&
-												props.readOnly === undefined &&
-												h.button
-													.attrs({
-														type: "button",
-														tabindex: "-1",
-														"aria-label": t(h, "table.createInLabel", { create: props.create, label: group.label }),
-														title: props.create,
-														...sx(styles.groupAdd),
-													})
-													.on("click", DataGridMessage.ClickedCreate({ group: group.value }))
-													.children("+"),
-										),
-									),
-							)
-					}
-					const rowView = (item: Item, element: ReturnType<typeof rowElement>) => {
-						const isSelected = selected.has(item.id)
-						const index = (layout.numbers.get(item.id) ?? 1) - 1
-						const cells = layout.columns.map((column, i) => {
-							const editingMenu = menuOpen && model.editing?.item === item.id && model.editing.key === column.key
-							if (!editingMenu) return cellView(item, column, i)
-							const value = shownValue(model, props, item, column.key)
-							const anchorsField = column.key === editingProperty.key
+			// under the records, what each column adds up to over the rows the filter lets through
+			const counted =
+				props.calculate === true ? filterItems(props.records, layout.view.filter, props.fields) : []
+			const calcRow =
+				props.calculate === true &&
+				props.loading !== true &&
+				h.tfoot.children(
+					h.tr.attrs({ role: "row", "aria-label": t(h, "table.calculations") }).children(
+						h.td.key(":lead").attrs({
+							role: "gridcell",
+							...sx(styles.calcCell, styles.lead, styles.frozenLead, styles.calcFrozen),
+						}),
+						...layout.columns.map((column, i) => {
+							const picked = calculationOf(layout.view.calculations, column.property)
+							const result =
+								picked === undefined
+									? null
+									: calculate(picked, column.property, counted, localeOf(h, props.locale))
+							const menuId = h.id("calc-menu", column.key)
+							const words =
+								picked === undefined
+									? t(h, "table.calculate")
+									: `${calculationLabels[picked].short} ${result ?? "–"}`
 							return h.td
 								.key(column.key)
-								.ref(cellRef(item.id, column.key))
 								.attrs({
-									role: column.key === TITLE ? "rowheader" : "gridcell",
-									tabindex: "-1",
-									"aria-colindex": String(i + 2),
+									role: "gridcell",
 									...sx(
-										styles.td,
-										styles.tdEditing,
-										column.key === TITLE && styles.frozenTitle,
-										column.key === TITLE && props.openable && styles.frozenTitleOpenable,
-										column.key !== TITLE && column.left !== undefined && styles.frozenField,
-										column.key !== TITLE && column.left !== undefined && styles.stickAt(column.left),
+										styles.calcCell,
+										i === 0 && styles.frozenTitle,
+										i === 0 && styles.calcFrozen,
+										i > 0 && column.left !== undefined && styles.frozenField,
+										i > 0 && column.left !== undefined && styles.stickAt(column.left),
+										i > 0 && column.left !== undefined && styles.calcFrozen,
 									),
 								})
 								.children(
-									menu
-										// the id goes on the element passed in: Menu reads it there to match `triggerId`
-										.trigger({ element: h.button.attr("id", editorTriggerId) })
-										.attrs({
-											"aria-label":
-												targetCount > 1 ? t(h, "table.labelForFormatcount", { label: editingProperty.label, formatCount: countLabel(h, targetCount, "row", localeOf(h, props.locale)) }) : `${editingProperty.label}: ${(formatValue(editingProperty, editingValue, localeOf(h, props.locale)) || t(h, "table.empty"))}`,
-											...sx(styles.trigger),
-										})
-										.children(
-											anchorsField
-												? ValueView(h, { property: column.property, value, locale: localeOf(h, props.locale) })
-												: display(item, column.property, value),
-										),
-								)
-						})
-						return element
-							.attrs({
-								"aria-selected": selectable ? `${isSelected}` : undefined,
-								"aria-disabled": item.locked === undefined ? undefined : "true",
-								"aria-level": layout.nested !== undefined ? String((layout.grouped === undefined ? 1 : 2) + (layout.nested.get(item.id)?.depth ?? 0)) : layout.grouped === undefined ? undefined : "2",
-								"aria-expanded": (layout.nested?.get(item.id)?.children ?? 0) > 0 ? `${layout.nested?.get(item.id)?.folded !== true}` : undefined,
-								...sx(
-									stylex.defaultMarker(),
-									styles.row,
-									rowHeight !== 32 && styles.rowHeight(`${rowHeight}px`),
-									isSelected && styles.rowSelected,
-									model.peek === item.id && styles.rowPeeked,
-								),
-							})
-							.on("pointerenter", ({ pointerType }) => (pointerType === "mouse" && model.peek !== null ? DataGridMessage.HoveredRow({ item: item.id }) : undefined))
-							.children(
-								h.td
-									.key(":lead")
-									.attrs({ role: "gridcell", ...sx(styles.td, styles.lead, props.openable && styles.leadOpenable, styles.frozenLead, asked === 32 ? styles.tdCoarse : styles.tdTouch) })
-									// the row number puts focus on the row's first cell; its checkbox selects
-									.on("click", DataGridMessage.ClickedRowNumber({ item: item.id }))
-									.children(
-										h.span.attrs(sx(styles.leadInner)).children(
-											(selectable ? h.label : h.span).attrs(sx(styles.slot, selectable && styles.hit)).children(
-												h.span.attrs(sx(styles.slotPart, selectable && styles.rowNumber)).children(String(index + 1)),
-												selectable &&
-													h.input
-														.attrs({
-															type: "checkbox",
-															tabindex: "-1",
-															"aria-label": t(h, "table.selectTitle", { title: item.title }),
-															...sx(styles.check, styles.slotPart, styles.revealed),
-														})
-														.checked(isSelected)
-														.on("click", ({ shift }) => DataGridMessage.ClickedSelect({ item: item.id, shift })),
-											),
-											h.span.attrs(sx(styles.rowTools)).children(
+									props.readOnly === undefined
+										? PopoverTrigger(h, {
+												target: menuId,
+												style:
+													picked === undefined
+														? [styles.calcButton, styles.calcEmpty]
+														: styles.calcButton,
+											})
+												.attrs({
+													"aria-label":
+														picked === undefined
+															? t(h, "table.calculateLabel", { label: column.property.label })
+															: `${column.property.label}: ${words}`,
+													"aria-haspopup": "dialog",
+													"aria-expanded": `${model.calcMenu === column.key}`,
+												})
+												.on("keydown", () => undefined)
+												.children(words)
+										: picked !== undefined && h.span.attrs(sx(styles.calcButton)).children(words),
+									props.readOnly === undefined &&
+										Popover(h, {
+											id: menuId,
+											open: model.calcMenu === column.key,
+											onToggle: (open) =>
+												DataGridMessage.ToggledCalcMenu({ key: column.key, open }),
+											placement: "top-start",
+											label: t(h, "table.calculateLabel", { label: column.property.label }),
+											children: [null, ...calculationsFor(column.property)].map((c, index) =>
 												h.button
+													.key(c ?? ":none")
 													.attrs({
 														type: "button",
-														tabindex: "-1",
-														"aria-label": t(h, "table.peekAtValue", { value: (item.title === "" ? t(h, "table.untitled") : item.title) }),
-														title: t(h, "table.peekSpace"),
-														...sx(styles.open, styles.revealed),
+														autofocus:
+															(c ?? undefined) === picked || (index === 0 && picked === undefined)
+																? ""
+																: undefined,
+														"aria-pressed": (c ?? undefined) === picked ? "true" : "false",
+														...sx(styles.menuAction),
 													})
-													.on("click", DataGridMessage.ClickedPeek({ item: item.id }))
-													.children(PeekGlyph(h)),
-												props.openable === true &&
+													.on(
+														"click",
+														DataGridMessage.PickedCalculation({ key: column.key, calculation: c }),
+													)
+													.children(
+														c === null ? t(h, "table.noCalculation") : calculationLabels[c].menu,
+													),
+											),
+										}).on("keydown", () => undefined),
+								)
+						}),
+						props.addColumn !== undefined &&
+							h.td.key(":add").attrs({ role: "gridcell", ...sx(styles.calcCell) }),
+					),
+				)
+
+			const colgroup = h.colgroup.children(
+				// each column's own, by its key as its cells are: a column added takes a new one, and none
+				// is handed another's width
+				...widths.map((width, i) =>
+					h.col
+						.key(colKeys[i]!)
+						.attrs(
+							sx(
+								styles.width(i === 0 ? leadOf(props) : i === 1 ? titleWidth(width) : `${width}px`),
+							),
+						),
+				),
+			)
+
+			if (props.loading === true) {
+				return h.div.attrs({ "aria-busy": "true", ...sx(styles.root) }).children(
+					h.div.attrs(sx(styles.viewport)).children(
+						h.table
+							.attrs({
+								role: "grid",
+								"aria-label": props.label,
+								"aria-busy": "true",
+								...sx(styles.table),
+							})
+							.children(
+								colgroup,
+								h.thead.children(headerRow),
+								h.tbody.children(
+									...[0, 1, 2, 3, 4, 5].map((r) =>
+										h.tr.key(String(r)).children(
+											...widths.map((_, c) =>
+												h.td
+													.key(String(c))
+													.attrs(sx(styles.td))
+													.children(
+														h.div.attrs(
+															sx(styles.skeleton, styles.width(`${40 + ((r * 7 + c * 13) % 45)}%`)),
+														),
+													),
+											),
+										),
+									),
+								),
+							),
+					),
+				)
+			}
+
+			/** what a cell shows when it isn't being edited */
+			const display = (item: Item, property: Property, value: Value) => {
+				const state = item.cells?.[property.key]
+				if (property.key === TITLE) {
+					const nest = layout.nested?.get(item.id)
+					return [
+						nest !== undefined &&
+							nest.depth > 0 &&
+							h.span.attrs({
+								"aria-hidden": "true",
+								...sx(styles.indent(Math.min(5, nest.depth))),
+							}),
+						nest !== undefined &&
+							(nest.children === 0
+								? h.span.attrs({ "aria-hidden": "true", ...sx(styles.foldSpace) })
+								: h.button
+										.key("fold")
+										.attrs({
+											type: "button",
+											tabindex: "-1",
+											"aria-label": t(
+												h,
+												nest.folded ? "table.showSubItems" : "table.hideSubItems",
+												{ count: String(nest.children) },
+											),
+											...sx(styles.fold, nest.folded && styles.foldClosed),
+										})
+										.on("click", DataGridMessage.ToggledGroup({ group: `r:${item.id}` }))
+										.children(FoldGlyph(h))),
+						item.prefix !== undefined && h.span.attrs(sx(styles.prefix)).children(item.prefix),
+						// a row with no name shows the word for none, dim: it is not the row's text
+						String(value ?? "") === ""
+							? h.span.attrs(sx(styles.titleText, styles.titleEmpty)).children(property.empty ?? "")
+							: h.span.attrs({ dir: "auto", ...sx(styles.titleText) }).children(String(value)),
+						item.busy !== undefined && BusyMark(h, item.busy),
+					]
+				}
+				if (
+					isComputedKind(property.kind) &&
+					property.error === undefined &&
+					state?.status === "error"
+				) {
+					return [
+						h.span
+							.attrs({
+								title: state.note,
+								"aria-label": t(h, "table.errorNote", {
+									note: state.note ?? t(h, "table.couldnTCompute"),
+								}),
+								...sx(styles.failed),
+							})
+							.children(t(h, "table.error")),
+					]
+				}
+				return [ValueView(h, { property, value, locale: localeOf(h, props.locale) })]
+			}
+
+			const cellView = (item: Item, column: Column, index: number) => {
+				const { key, property } = column
+				const shown = shownEdit(model.pending, props.outcomes, item, key)
+				const value = shown._tag === "Pending" ? shown.value : readValue(item, key)
+				const locked = lockedReason(props, item, key)
+				const isFocus = focus.item === item.id && focus.key === key
+				const editing = model.editing?.item === item.id && model.editing.key === key
+				const state = item.cells?.[key]
+				const isTitle = key === TITLE
+				const computedError =
+					isComputedKind(property.kind) &&
+					(property.error !== undefined || state?.status === "error")
+				// a reason this one cell can't be edited (the whole grid's says so in the footer)
+				const lockNote =
+					locked !== undefined &&
+					locked !== props.readOnly &&
+					!isComputedKind(property.kind) &&
+					!editing
+						? locked
+						: undefined
+				const lockId =
+					lockNote === undefined
+						? undefined
+						: `${lockIds}-${index}-${layout.index.get(item.id) ?? 0}`
+				// why the words in this cell's open editor are not saved: the board refused them and they were
+				// put back, or the field does not take them (`said`, set as Enter was refused)
+				const editNote = !editing
+					? undefined
+					: shown._tag === "Refused"
+						? shown.message
+						: model.said !== ""
+							? model.said
+							: undefined
+				const editNoteId = editNote === undefined ? undefined : `${lockIds}-why`
+				const inner = h.span.attrs(sx(styles.cellInner)).children(
+					h.span
+						.attrs(sx(styles.cellValue, numeric(property) && styles.numberCell))
+						.children(...display(item, property, value)),
+					CellMarks(h, computedError ? undefined : state),
+					state?.action !== undefined &&
+						h.button
+							.attrs({ type: "button", tabindex: "-1", ...sx(styles.cellButton) })
+							.on(
+								"click",
+								DataGridMessage.ClickedCellAction({ item: item.id, key, action: state.action.id }),
+							)
+							// Leave native button activation to the browser when the button has focus.
+							.on("keydown", () => undefined)
+							.children(state.action.label),
+				)
+				const content = editing
+					? h.form
+							.attrs(sx(styles.form))
+							.on("submit", DataGridMessage.SubmittedDraft())
+							.children(
+								h.input
+									.ref(Editor)
+									.attrs({
+										// a number is typed as text, so a first "-" or "." survives and no spinner shows
+										type: isTitle ? "text" : inputType(property),
+										"aria-label": property.label,
+										inputmode: property.kind === "number" ? "decimal" : undefined,
+										placeholder:
+											property.kind === "attachment"
+												? t(h, "table.fileUrlsSeparatedBy")
+												: undefined,
+										// words not saved are here, and the tip under the cell says why
+										"aria-invalid": editNote === undefined ? undefined : "true",
+										"aria-describedby": editNoteId,
+										...sx(styles.input, numeric(property) && styles.inputNumber),
+									})
+									.value(model.draft)
+									.on("input", ({ value: text }) => DataGridMessage.UpdatedDraft({ text }))
+									.on(
+										"keydown",
+										({ key: pressed, shift, ctrl, meta, composing }) =>
+											// Enter saves here, not by the form: a browser sends no form from a date field
+											pressed === "Enter" && !composing && !shift && !ctrl && !meta
+												? DataGridMessage.SubmittedDraft()
+												: pressed === "Escape" || pressed === "Tab"
+													? DataGridMessage.PressedEditorKey({ key: pressed, shift })
+													: // nothing typed yet: Mod+Z undoes the grid's last change, not the field's text
+														(ctrl || meta) &&
+														  !shift &&
+														  pressed.toLowerCase() === "z" &&
+														  model.draft === inputText(value)
+														? DataGridMessage.PressedEditorUndo()
+														: undefined,
+										{ preventDefault: true },
+									)
+									.on("blur", DataGridMessage.BlurredEditor()),
+							)
+					: property.kind === "checkbox"
+						? h.span.attrs(sx(styles.cellInner)).children(
+								h.input
+									.attrs({
+										type: "checkbox",
+										tabindex: "-1",
+										"aria-label": property.label,
+										disabled: locked === undefined ? undefined : "",
+										...sx(styles.check),
+									})
+									.checked(value === true)
+									.on("click", DataGridMessage.DoubleClickedCell({ item: item.id, key })),
+								CellMarks(h, state),
+							)
+						: inner
+				return h.td
+					.key(key)
+					.ref(cellRef(item.id, key))
+					.onMount(FocusAdded({ want: index === 0 && props.focusRecord === item.id }))
+					.attrs({
+						role: isTitle ? "rowheader" : "gridcell",
+						tabindex: isFocus && !editing ? "0" : "-1",
+						"aria-colindex": String(index + 2),
+						"aria-readonly": locked === undefined ? undefined : "true",
+						"aria-busy":
+							shown._tag === "Pending" || state?.status === "generating" ? "true" : undefined,
+						"aria-invalid": shown._tag === "Refused" || computedError ? "true" : undefined,
+						"aria-describedby": lockId,
+						title:
+							shown._tag === "Refused"
+								? shown.message
+								: computedError
+									? (property.error ?? state?.note)
+									: ((state?.changed === undefined
+											? undefined
+											: t(h, "table.changedByChanged", { changed: state.changed })) ??
+										state?.note ??
+										(state?.setBy === undefined
+											? undefined
+											: t(h, "table.setByLabel", { label: state.setBy.label }))),
+						...sx(
+							stylex.defaultMarker(),
+							((isFocus && lockNote !== undefined) || editNote !== undefined) &&
+								styles.anchor(lockAnchor),
+							styles.td,
+							isTitle && styles.frozenTitle,
+							isTitle && props.openable && styles.frozenTitleOpenable,
+							!isTitle && column.left !== undefined && styles.frozenField,
+							!isTitle && column.left !== undefined && styles.stickAt(column.left),
+							!isTitle && index === layout.frozen && styles.frozenEdge,
+							rangeRows.has(item.id) && rangeKeys.has(key) && styles.tdInRange,
+							editing && styles.tdEditing,
+							shown._tag === "Pending" && styles.tdPending,
+							shown._tag === "Refused" && styles.tdRefused,
+							state?.changed !== undefined && styles.tdChanged,
+							// a locked row (an archived one) is dim to its name; a title edited elsewhere is not
+							locked !== undefined &&
+								(!isTitle || item.locked !== undefined) &&
+								!isComputedKind(property.kind) &&
+								styles.tdLocked,
+						),
+					})
+					.on("focusin", DataGridMessage.FocusedCell({ item: item.id, key }))
+					.on("pointerdown", ({ shift, button }) =>
+						button === 0 ? DataGridMessage.PressedCell({ item: item.id, key, shift }) : undefined,
+					)
+					.on("pointerenter", () =>
+						model.selecting ? DataGridMessage.EnteredCell({ item: item.id, key }) : undefined,
+					)
+					.on("click", ({ shift }) => DataGridMessage.ClickedCell({ item: item.id, key, shift }))
+					.on("dblclick", DataGridMessage.DoubleClickedCell({ item: item.id, key }))
+					.children(
+						content,
+						lockId !== undefined &&
+							// the cell's description for a screen reader, and a tip under the cell while it has focus
+							h.span
+								.attrs({
+									id: lockId,
+									"aria-hidden": "true",
+									...sx(styles.lockTip, isFocus && styles.lockTipAnchor(lockAnchor)),
+								})
+								.children(lockNote),
+						editNote !== undefined &&
+							h.span
+								.attrs({
+									id: editNoteId,
+									role: "alert",
+									...sx(styles.lockTip, styles.editTip, styles.lockTipAnchor(lockAnchor)),
+								})
+								.children(editNote),
+					)
+			}
+
+			const root = h.div
+				.attrs({
+					"data-uicontext-collection": "",
+					...sx(styles.root, model.selecting && styles.stretching),
+				})
+				.on("pointerup", DataGridMessage.ReleasedPointer())
+				.on("pointercancel", DataGridMessage.ReleasedPointer())
+				.onMount(RestoreCollectionFocus())
+			return root.children(
+				actionBar,
+				noticeBar,
+				live,
+				Menu(h, {
+					props: {
+						open: menuOpen,
+						triggerId: menuOpen ? editorTriggerId : null,
+						items: menuItems,
+						query: model.query,
+						autoHighlight: "always",
+						// the grid opens this menu from its own keys and clicks, never from a menu trigger, so
+						// the menu can't see how: opened as by keyboard, its first choice is highlighted and
+						// Enter, Enter picks it
+						openMethod: "keyboard",
+						side: "bottom",
+						align: "start",
+						sideOffset: 0,
+					},
+					onEmit: only({
+						// the open cell is the menu's editor: pressing it again (a double-click's second press)
+						// keeps the menu open; Escape, a press outside and a pick shut it
+						RequestedClose: ({ reason }) =>
+							reason === "trigger-press" ? undefined : DataGridMessage.RequestedCloseEditor(),
+						RequestedQuery: ({ query }) => DataGridMessage.RequestedEditorQuery({ query }),
+						Picked: ({ value, checked }) => DataGridMessage.PickedEditorOption({ value, checked }),
+					}),
+					view: (menu) => {
+						// options found after the typing have had no key to highlight one: the first that
+						// matches is drawn as highlighted, and Enter picks it, as if they had been there
+						const found =
+							editingProperty?.searched === true &&
+							model.query.trim() !== "" &&
+							!menuItems.some((mi) => mi.value === menu.highlighted)
+								? menuItems.find((mi) => searchMatches(mi.label, model.query))
+								: undefined
+						const groupView = (
+							entry: Extract<Entry, { _tag: "Group" }>,
+							element: ReturnType<typeof rowElement>,
+						) => {
+							const { group } = entry
+							const id = groupKey(group.value)
+							const option =
+								layout.grouped === undefined ? undefined : optionOf(layout.grouped, group.value)
+							return element
+								.attrs({
+									"aria-level": "1",
+									"aria-expanded": `${!entry.collapsed}`,
+									...sx(styles.groupRow),
+								})
+								.children(
+									h.td
+										.ref(cellRef(id, ""))
+										.attrs({
+											role: "gridcell",
+											colspan: String(widths.length),
+											tabindex: focus.item === id ? "0" : "-1",
+											"aria-label": `${layout.grouped?.label ?? t(h, "table.group")}: ${group.label}, ${countLabel(h, group.items.length, "row", localeOf(h, props.locale))}`,
+											...sx(styles.groupCell),
+										})
+										.on("focusin", DataGridMessage.FocusedCell({ item: id, key: focus.key }))
+										.on("click", DataGridMessage.ToggledGroup({ group: group.value }))
+										.children(
+											h.span.attrs(sx(styles.groupInner)).children(
+												h.span.attrs({
+													"aria-hidden": "true",
+													// drawn, so the row is named by its group alone
+													...sx(
+														styles.chevron,
+														styles.chevronGlyph,
+														entry.collapsed && styles.chevronClosed,
+													),
+												}),
+												option?.tone !== undefined
+													? Pill(h, option)
+													: [
+															group.glyph !== undefined && GlyphView(h, group.glyph),
+															h.span.children(group.label),
+														],
+												// a word break before the count; the flex row drops it
+												" ",
+												h.span.attrs(sx(styles.groupCount)).children(String(group.items.length)),
+												props.create !== undefined &&
+													props.readOnly === undefined &&
 													h.button
 														.attrs({
 															type: "button",
 															tabindex: "-1",
-															// a row with no name yet is named as the peek beside it names it, not left as "Open "
-															"aria-label": t(h, "table.openTitle", { title: (item.title === "" ? t(h, "table.untitled") : item.title) }),
-															title: t(h, "table.open"),
+															"aria-label": t(h, "table.createInLabel", {
+																create: props.create,
+																label: group.label,
+															}),
+															title: props.create,
+															...sx(styles.groupAdd),
+														})
+														.on("click", DataGridMessage.ClickedCreate({ group: group.value }))
+														.children("+"),
+											),
+										),
+								)
+						}
+						const rowView = (item: Item, element: ReturnType<typeof rowElement>) => {
+							const isSelected = selected.has(item.id)
+							const index = (layout.numbers.get(item.id) ?? 1) - 1
+							const cells = layout.columns.map((column, i) => {
+								const editingMenu =
+									menuOpen && model.editing?.item === item.id && model.editing.key === column.key
+								if (!editingMenu) return cellView(item, column, i)
+								const value = shownValue(model, props, item, column.key)
+								const anchorsField = column.key === editingProperty.key
+								return h.td
+									.key(column.key)
+									.ref(cellRef(item.id, column.key))
+									.attrs({
+										role: column.key === TITLE ? "rowheader" : "gridcell",
+										tabindex: "-1",
+										"aria-colindex": String(i + 2),
+										...sx(
+											styles.td,
+											styles.tdEditing,
+											column.key === TITLE && styles.frozenTitle,
+											column.key === TITLE && props.openable && styles.frozenTitleOpenable,
+											column.key !== TITLE && column.left !== undefined && styles.frozenField,
+											column.key !== TITLE &&
+												column.left !== undefined &&
+												styles.stickAt(column.left),
+										),
+									})
+									.children(
+										menu
+											// the id goes on the element passed in: Menu reads it there to match `triggerId`
+											.trigger({ element: h.button.attr("id", editorTriggerId) })
+											.attrs({
+												"aria-label":
+													targetCount > 1
+														? t(h, "table.labelForFormatcount", {
+																label: editingProperty.label,
+																formatCount: countLabel(
+																	h,
+																	targetCount,
+																	"row",
+																	localeOf(h, props.locale),
+																),
+															})
+														: `${editingProperty.label}: ${formatValue(editingProperty, editingValue, localeOf(h, props.locale)) || t(h, "table.empty")}`,
+												...sx(styles.trigger),
+											})
+											.children(
+												anchorsField
+													? ValueView(h, {
+															property: column.property,
+															value,
+															locale: localeOf(h, props.locale),
+														})
+													: display(item, column.property, value),
+											),
+									)
+							})
+							return element
+								.attrs({
+									"aria-selected": selectable ? `${isSelected}` : undefined,
+									"aria-disabled": item.locked === undefined ? undefined : "true",
+									"aria-level":
+										layout.nested !== undefined
+											? String(
+													(layout.grouped === undefined ? 1 : 2) +
+														(layout.nested.get(item.id)?.depth ?? 0),
+												)
+											: layout.grouped === undefined
+												? undefined
+												: "2",
+									"aria-expanded":
+										(layout.nested?.get(item.id)?.children ?? 0) > 0
+											? `${layout.nested?.get(item.id)?.folded !== true}`
+											: undefined,
+									...sx(
+										stylex.defaultMarker(),
+										styles.row,
+										rowHeight !== 32 && styles.rowHeight(`${rowHeight}px`),
+										isSelected && styles.rowSelected,
+										model.peek === item.id && styles.rowPeeked,
+									),
+								})
+								.on("pointerenter", ({ pointerType }) =>
+									pointerType === "mouse" && model.peek !== null
+										? DataGridMessage.HoveredRow({ item: item.id })
+										: undefined,
+								)
+								.children(
+									h.td
+										.key(":lead")
+										.attrs({
+											role: "gridcell",
+											...sx(
+												styles.td,
+												styles.lead,
+												props.openable && styles.leadOpenable,
+												styles.frozenLead,
+												asked === 32 ? styles.tdCoarse : styles.tdTouch,
+											),
+										})
+										// the row number puts focus on the row's first cell; its checkbox selects
+										.on("click", DataGridMessage.ClickedRowNumber({ item: item.id }))
+										.children(
+											h.span.attrs(sx(styles.leadInner)).children(
+												(selectable ? h.label : h.span)
+													.attrs(sx(styles.slot, selectable && styles.hit))
+													.children(
+														h.span
+															.attrs(sx(styles.slotPart, selectable && styles.rowNumber))
+															.children(String(index + 1)),
+														selectable &&
+															h.input
+																.attrs({
+																	type: "checkbox",
+																	tabindex: "-1",
+																	"aria-label": t(h, "table.selectTitle", { title: item.title }),
+																	...sx(styles.check, styles.slotPart, styles.revealed),
+																})
+																.checked(isSelected)
+																.on("click", ({ shift }) =>
+																	DataGridMessage.ClickedSelect({ item: item.id, shift }),
+																),
+													),
+												h.span.attrs(sx(styles.rowTools)).children(
+													h.button
+														.attrs({
+															type: "button",
+															tabindex: "-1",
+															"aria-label": t(h, "table.peekAtValue", {
+																value: item.title === "" ? t(h, "table.untitled") : item.title,
+															}),
+															title: t(h, "table.peekSpace"),
 															...sx(styles.open, styles.revealed),
 														})
-														.on("click", DataGridMessage.ActivatedRow({ item: item.id }))
-														.children("⤢"),
-											),
-										),
-									),
-								...cells,
-							)
-					}
-					const rowElement = (key: string) => h.tr.key(key)
-					const sized = {
-						keys: layout.keys,
-						itemSize: rowHeight,
-						sizes: layout.entries.map((e) => (e._tag === "Group" ? GROUP_HEIGHT : rowHeight)),
-						initialCount: 40,
-						overscan: 8,
-						firstPosition: 2,
-						setSize: layout.entries.length + 1,
-						measure: false,
-					}
-					const virtualProps = model.scroll === null ? sized : { ...sized, scrollTo: model.scroll }
-					return VirtualList(h, {
-						// a new grouping starts at the top, not where the old first row went
-						key: `rows:${layout.view.groupBy ?? ""}`,
-						props: virtualProps,
-						view: (virtualList) =>
-							virtualList
-								.viewport(h.div)
-								.attrs(sx(styles.viewport, styles.scrollPad(layout.frozenEdge)))
-								.onMount(KeepScrollOnMove())
-								.children(
-									virtualList
-										.table(h.table)
-										.attrs({
-											role: layout.grouped === undefined && layout.nested === undefined ? "grid" : "treegrid",
-											"aria-label": props.label,
-											"aria-colcount": String(layout.columns.length + 1),
-											"aria-multiselectable": selectable ? "true" : undefined,
-											"aria-readonly": props.readOnly === undefined ? undefined : "true",
-											...sx(styles.table, styles.width(tableWidth)),
-										})
-										.on("keydown", gridKey, { preventDefault: true })
-										.on("paste", ({ text }) => DataGridMessage.PastedText({ text }))
-										.children(
-											colgroup,
-											h.thead.children(headerRow),
-											virtualList.list(h.tbody).children(
-												...virtualList.items.map((index) => {
-													const entry = layout.entries[index]!
-													const element = virtualList.item({ element: rowElement(layout.keys[index]!), index })
-													return entry._tag === "Group" ? groupView(entry, element) : rowView(entry.item, element)
-												}),
-											),
-											calcRow,
-										),
-									// the caller's own empty state, when it passes `slots.empty`, replaces this one
-									layout.order.length === 0 && h.div.attrs(sx(slot.box)).children(h.slots.empty),
-									layout.order.length === 0 &&
-										h.div.attrs(sx(slot.fallback)).children(
-											// held to the part of the grid in view: columns wider than a phone scroll past it
-											h.div.attrs(sx(styles.emptyInView)).children(EmptyState(
-												h,
-												props.empty?.hint === undefined
-													? { title: props.empty?.title ?? t(h, "table.noRows"), density: "compact" }
-													: { title: props.empty.title, hint: props.empty.hint, density: "compact" },
-											)),
-										),
-									// under the rows: the add-row button, a quiet button as elsewhere, and beside it the
-									// caller's own `slots.actions` (such as a paste), all in one group
-									props.create !== undefined &&
-										props.readOnly === undefined &&
-										h.div
-											.attrs({ role: "group", "aria-label": t(h, "table.addRows"), ...sx(styles.addRow) })
-											.children(
-												h.button
-													.attrs({ type: "button", ...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })) })
-													.on("click", DataGridMessage.ClickedCreate({}))
-													// the plus is the kit's plus icon, as every "New x" button draws it, and decoration:
-													// the name is the label
-													.children(
-														h.svg
-															.attrs({ width: "15", height: "15", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.65", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })
-															.children(h.path.attr("d", iconPaths.plus)),
-														h.span.children(props.create),
-													),
-												h.slots.actions,
-											),
-									menu
-										.positioner(h.div)
-										.attrs(sx(styles.positioner))
-										.children(
-											menu
-												.popup(h.div)
-												.attrs(sx(motionStyles.popup, styles.menu))
-												.children(
-													targetCount > 1 &&
-														h.div
-															.attrs(sx(styles.menuHead))
-															.children(`${editingProperty?.label ?? ""} · ${countLabel(h, targetCount, "row", localeOf(h, props.locale))}`),
-													menu.input(h.input).attrs({
-														placeholder:
-															editingProperty === undefined ? "" : (editingProperty.kind === "relation" ? t(h, "table.searchValue", { value: (editingProperty.relation?.target ?? editingProperty.label) }) : `${editingProperty.label}…`),
-														"aria-label":
-															editingProperty === undefined ? t(h, "table.filter") : t(h, "table.filterLabel", { label: editingProperty.label.toLowerCase() }),
-														...sx(styles.menuInput),
-													}).on("keydown", ({ key, composing }) =>
-														key === "Enter" && !composing && found !== undefined
-															? DataGridMessage.PickedEditorOption({ value: found.value, checked: true })
-															: undefined,
-													),
-													menu
-														.list(h.div)
-														.attrs(sx(styles.menuList))
-														.children(
-															...menuItems.map((mi) => {
-																const option = menuOptions.find((o) => o.value === mi.value)
-																const body =
-																	rating && mi.value !== NONE && mi.value !== "0" && editingProperty !== undefined
-																		? [
-																				h.span
-																					.attrs(sx(styles.menuItemText))
-																					.children(
-																						ValueView(h, { property: editingProperty, value: Number(mi.value) }),
-																					),
-																			]
-																		: option?.tone !== undefined
-																			? [h.span.attrs(sx(styles.menuItemText)).children(Pill(h, option))]
-																			: [
-																					option?.glyph !== undefined && GlyphView(h, option.glyph),
-																					editingProperty?.kind === "relation" &&
-																						h.span.attrs({ "aria-hidden": "true", ...sx(styles.menuMark) }).children("↗"),
-																					h.span.attrs(sx(styles.menuItemText)).children(mi.label),
-																				]
-																return multi
-																	? menu
-																			.checkboxItem({ element: h.div, value: mi.value })
-																			.attrs(sx(styles.menuItem))
-																			.children(
-																				h.span.attrs(sx(styles.menuCheck)).children(
-																					menu
-																						.checkboxItemIndicator({
-																							element: h.span,
-																							value: mi.value,
-																							keepMounted: false,
-																						})
-																						?.children("✓"),
-																				),
-																				...body,
-																			)
-																	: menu
-																			.item({ element: h.div, value: mi.value })
-																			.attrs({
-																				"aria-label": mi.label,
-																				...sx(styles.menuItem, mi.value === found?.value && styles.menuItemFound),
-																			})
-																			.children(
-																				...body,
-																				mi.checked && h.span.attrs(sx(styles.menuCheck)).children("✓"),
-																			)
-															}),
-															menu.empty(h.div)?.attrs(sx(styles.menuEmpty)).children(t(h, "table.noMatches")),
-														),
+														.on("click", DataGridMessage.ClickedPeek({ item: item.id }))
+														.children(PeekGlyph(h)),
+													props.openable === true &&
+														h.button
+															.attrs({
+																type: "button",
+																tabindex: "-1",
+																// a row with no name yet is named as the peek beside it names it, not left as "Open "
+																"aria-label": t(h, "table.openTitle", {
+																	title: item.title === "" ? t(h, "table.untitled") : item.title,
+																}),
+																title: t(h, "table.open"),
+																...sx(styles.open, styles.revealed),
+															})
+															.on("click", DataGridMessage.ActivatedRow({ item: item.id }))
+															.children("⤢"),
 												),
+											),
 										),
-								),
-					})
-				},
-			}),
-			h.div
-				.attrs(sx(styles.footer))
-				.children(
+									...cells,
+								)
+						}
+						const rowElement = (key: string) => h.tr.key(key)
+						const sized = {
+							keys: layout.keys,
+							itemSize: rowHeight,
+							sizes: layout.entries.map((e) => (e._tag === "Group" ? GROUP_HEIGHT : rowHeight)),
+							initialCount: 40,
+							overscan: 8,
+							firstPosition: 2,
+							setSize: layout.entries.length + 1,
+							measure: false,
+						}
+						const virtualProps =
+							model.scroll === null ? sized : { ...sized, scrollTo: model.scroll }
+						return VirtualList(h, {
+							// a new grouping starts at the top, not where the old first row went
+							key: `rows:${layout.view.groupBy ?? ""}`,
+							props: virtualProps,
+							view: (virtualList) =>
+								virtualList
+									.viewport(h.div)
+									.attrs(sx(styles.viewport, styles.scrollPad(layout.frozenEdge)))
+									.onMount(KeepScrollOnMove())
+									.children(
+										virtualList
+											.table(h.table)
+											.attrs({
+												role:
+													layout.grouped === undefined && layout.nested === undefined
+														? "grid"
+														: "treegrid",
+												"aria-label": props.label,
+												"aria-colcount": String(layout.columns.length + 1),
+												"aria-multiselectable": selectable ? "true" : undefined,
+												"aria-readonly": props.readOnly === undefined ? undefined : "true",
+												...sx(styles.table, styles.width(tableWidth)),
+											})
+											.on("keydown", gridKey, { preventDefault: true })
+											.on("paste", ({ text }) => DataGridMessage.PastedText({ text }))
+											.children(
+												colgroup,
+												h.thead.children(headerRow),
+												virtualList.list(h.tbody).children(
+													...virtualList.items.map((index) => {
+														const entry = layout.entries[index]!
+														const element = virtualList.item({
+															element: rowElement(layout.keys[index]!),
+															index,
+														})
+														return entry._tag === "Group"
+															? groupView(entry, element)
+															: rowView(entry.item, element)
+													}),
+												),
+												calcRow,
+											),
+										// the caller's own empty state, when it passes `slots.empty`, replaces this one
+										layout.order.length === 0 && h.div.attrs(sx(slot.box)).children(h.slots.empty),
+										layout.order.length === 0 &&
+											h.div.attrs(sx(slot.fallback)).children(
+												// held to the part of the grid in view: columns wider than a phone scroll past it
+												h.div.attrs(sx(styles.emptyInView)).children(
+													EmptyState(
+														h,
+														props.empty?.hint === undefined
+															? {
+																	title: props.empty?.title ?? t(h, "table.noRows"),
+																	density: "compact",
+																}
+															: {
+																	title: props.empty.title,
+																	hint: props.empty.hint,
+																	density: "compact",
+																},
+													),
+												),
+											),
+										// under the rows: the add-row button, a quiet button as elsewhere, and beside it the
+										// caller's own `slots.actions` (such as a paste), all in one group
+										props.create !== undefined &&
+											props.readOnly === undefined &&
+											h.div
+												.attrs({
+													role: "group",
+													"aria-label": t(h, "table.addRows"),
+													...sx(styles.addRow),
+												})
+												.children(
+													h.button
+														.attrs({
+															type: "button",
+															...sx(...buttonStyle({ size: "sm", emphasis: "ghost" })),
+														})
+														.on("click", DataGridMessage.ClickedCreate({}))
+														// the plus is the kit's plus icon, as every "New x" button draws it, and decoration:
+														// the name is the label
+														.children(
+															h.svg
+																.attrs({
+																	width: "15",
+																	height: "15",
+																	viewBox: "0 0 24 24",
+																	fill: "none",
+																	stroke: "currentColor",
+																	"stroke-width": "1.65",
+																	"stroke-linecap": "round",
+																	"stroke-linejoin": "round",
+																	"aria-hidden": "true",
+																})
+																.children(h.path.attr("d", iconPaths.plus)),
+															h.span.children(props.create),
+														),
+													h.slots.actions,
+												),
+										menu
+											.positioner(h.div)
+											.attrs(sx(styles.positioner))
+											.children(
+												menu
+													.popup(h.div)
+													.attrs(sx(motionStyles.popup, styles.menu))
+													.children(
+														targetCount > 1 &&
+															h.div
+																.attrs(sx(styles.menuHead))
+																.children(
+																	`${editingProperty?.label ?? ""} · ${countLabel(h, targetCount, "row", localeOf(h, props.locale))}`,
+																),
+														menu
+															.input(h.input)
+															.attrs({
+																placeholder:
+																	editingProperty === undefined
+																		? ""
+																		: editingProperty.kind === "relation"
+																			? t(h, "table.searchValue", {
+																					value:
+																						editingProperty.relation?.target ??
+																						editingProperty.label,
+																				})
+																			: `${editingProperty.label}…`,
+																"aria-label":
+																	editingProperty === undefined
+																		? t(h, "table.filter")
+																		: t(h, "table.filterLabel", {
+																				label: editingProperty.label.toLowerCase(),
+																			}),
+																...sx(styles.menuInput),
+															})
+															.on("keydown", ({ key, composing }) =>
+																key === "Enter" && !composing && found !== undefined
+																	? DataGridMessage.PickedEditorOption({
+																			value: found.value,
+																			checked: true,
+																		})
+																	: undefined,
+															),
+														menu
+															.list(h.div)
+															.attrs(sx(styles.menuList))
+															.children(
+																...menuItems.map((mi) => {
+																	const option = menuOptions.find((o) => o.value === mi.value)
+																	const body =
+																		rating &&
+																		mi.value !== NONE &&
+																		mi.value !== "0" &&
+																		editingProperty !== undefined
+																			? [
+																					h.span.attrs(sx(styles.menuItemText)).children(
+																						ValueView(h, {
+																							property: editingProperty,
+																							value: Number(mi.value),
+																						}),
+																					),
+																				]
+																			: option?.tone !== undefined
+																				? [
+																						h.span
+																							.attrs(sx(styles.menuItemText))
+																							.children(Pill(h, option)),
+																					]
+																				: [
+																						option?.glyph !== undefined &&
+																							GlyphView(h, option.glyph),
+																						editingProperty?.kind === "relation" &&
+																							h.span
+																								.attrs({
+																									"aria-hidden": "true",
+																									...sx(styles.menuMark),
+																								})
+																								.children("↗"),
+																						h.span
+																							.attrs(sx(styles.menuItemText))
+																							.children(mi.label),
+																					]
+																	return multi
+																		? menu
+																				.checkboxItem({ element: h.div, value: mi.value })
+																				.attrs(sx(styles.menuItem))
+																				.children(
+																					h.span.attrs(sx(styles.menuCheck)).children(
+																						menu
+																							.checkboxItemIndicator({
+																								element: h.span,
+																								value: mi.value,
+																								keepMounted: false,
+																							})
+																							?.children("✓"),
+																					),
+																					...body,
+																				)
+																		: menu
+																				.item({ element: h.div, value: mi.value })
+																				.attrs({
+																					"aria-label": mi.label,
+																					...sx(
+																						styles.menuItem,
+																						mi.value === found?.value && styles.menuItemFound,
+																					),
+																				})
+																				.children(
+																					...body,
+																					mi.checked &&
+																						h.span.attrs(sx(styles.menuCheck)).children("✓"),
+																				)
+																}),
+																menu
+																	.empty(h.div)
+																	?.attrs(sx(styles.menuEmpty))
+																	.children(t(h, "table.noMatches")),
+															),
+													),
+											),
+									),
+						})
+					},
+				}),
+				h.div.attrs(sx(styles.footer)).children(
 					props.total !== undefined && props.total > props.records.length
 						? t(h, "table.countOfTotal", {
 								count: new Intl.NumberFormat(localeOf(h, props.locale)).format(layout.order.length),
@@ -3666,9 +4637,17 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 							})
 						: countLabel(h, layout.order.length, "row", localeOf(h, props.locale)),
 					layout.order.length < props.records.length &&
-						h.span.children(t(h, "table.formatFilteredOut", { format: new Intl.NumberFormat(localeOf(h, props.locale)).format(props.records.length - layout.order.length) })),
+						h.span.children(
+							t(h, "table.formatFilteredOut", {
+								format: new Intl.NumberFormat(localeOf(h, props.locale)).format(
+									props.records.length - layout.order.length,
+								),
+							}),
+						),
 					props.readOnly !== undefined && h.span.children(`· ${props.readOnly}`),
-					h.span.attrs({ ...sx(liveRegion.quiet), "aria-live": "polite" }).children(spread !== null ? rangeSummary(spread, withLocale(h, props), model) : null),
+					h.span
+						.attrs({ ...sx(liveRegion.quiet), "aria-live": "polite" })
+						.children(spread !== null ? rangeSummary(spread, withLocale(h, props), model) : null),
 					props.readOnly === undefined &&
 						(model.history.length > 0 || model.future.length > 0) &&
 						h.span.attrs(sx(styles.footerTools)).children(
@@ -3694,34 +4673,54 @@ export const DataGrid = /* @__PURE__ */ Html.component({
 								.children(t(h, "table.redo")),
 						),
 				),
-			Peek(h, {
-				record: peekRecord,
-				fields: visibleFields(props.fields, layout.view),
-				shown: (record, key) => shownValue(model, props, record, key),
-				...(peekRecord === undefined
-					? {}
-					: { position: { index: layout.index.get(peekRecord.id) ?? 0, count: layout.order.length } }),
-				locale: localeOf(h, props.locale),
-				onClose: DataGridMessage.ClosedPeek(),
-				...(props.openable === true ? { onOpen: DataGridMessage.OpenedPeekRecord() } : {}),
-				onStep: (by) => DataGridMessage.SteppedPeek({ by }),
-				variant: props.peek ?? "card",
-			}),
-		)
-	},
-}).pipe(Component.provide(browserClipboardLayer))
+				Peek(h, {
+					record: peekRecord,
+					fields: visibleFields(props.fields, layout.view),
+					shown: (record, key) => shownValue(model, props, record, key),
+					...(peekRecord === undefined
+						? {}
+						: {
+								position: {
+									index: layout.index.get(peekRecord.id) ?? 0,
+									count: layout.order.length,
+								},
+							}),
+					locale: localeOf(h, props.locale),
+					onClose: DataGridMessage.ClosedPeek(),
+					...(props.openable === true ? { onOpen: DataGridMessage.OpenedPeekRecord() } : {}),
+					onStep: (by) => DataGridMessage.SteppedPeek({ by }),
+					variant: props.peek ?? "card",
+				}),
+			)
+		},
+	})
+	.pipe(Component.provide(browserClipboardLayer))
 
 /** An eye, for a row's Peek button. */
 const FoldGlyph = <M>(h: Html.H<M>) =>
 	h.svg
-		.attrs({ viewBox: "0 0 16 16", width: "12", height: "12", "aria-hidden": "true", ...sx(styles.foldGlyph) })
+		.attrs({
+			viewBox: "0 0 16 16",
+			width: "12",
+			height: "12",
+			"aria-hidden": "true",
+			...sx(styles.foldGlyph),
+		})
 		.children(h.path.attrs({ d: "M4 6l4 4 4-4" }))
 
 const PeekGlyph = <M>(h: Html.H<M>) =>
 	h.svg
-		.attrs({ viewBox: "0 0 16 16", width: "14", height: "14", "aria-hidden": "true", ...sx(styles.peekGlyph) })
+		.attrs({
+			viewBox: "0 0 16 16",
+			width: "14",
+			height: "14",
+			"aria-hidden": "true",
+			...sx(styles.peekGlyph),
+		})
 		.children(
-			h.path.attrs({ d: "M1.75 8s2.25-4.25 6.25-4.25S14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8Z" }),
+			h.path.attrs({
+				d: "M1.75 8s2.25-4.25 6.25-4.25S14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8Z",
+			}),
 			h.circle.attrs({ cx: "8", cy: "8", r: "1.9" }),
 		)
 

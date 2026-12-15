@@ -15,10 +15,22 @@ export const PasteAsk = /* @__PURE__ */ Schema.Struct({
 	what: Schema.Union([
 		/** nothing the canvas can read: its own last copy */
 		Schema.TaggedStruct("Own", {}),
-		Schema.TaggedStruct("Layers", { shapes: Schema.Array(Shape), outside: Schema.optional(Schema.Boolean), source: Schema.optional(PasteSource), x: Schema.optional(Schema.Number), y: Schema.optional(Schema.Number) }),
+		Schema.TaggedStruct("Layers", {
+			shapes: Schema.Array(Shape),
+			outside: Schema.optional(Schema.Boolean),
+			source: Schema.optional(PasteSource),
+			x: Schema.optional(Schema.Number),
+			y: Schema.optional(Schema.Number),
+		}),
 		Schema.TaggedStruct("Text", { text: Schema.String }),
 		/** a picture, at its own size; `preview` when `src` is local and the app stores it (`uploads`) */
-		Schema.TaggedStruct("Picture", { name: Schema.String, src: Schema.String, w: Schema.Finite, h: Schema.Finite, preview: Schema.optional(Schema.Struct({ size: Schema.Finite, type: Schema.String })) }),
+		Schema.TaggedStruct("Picture", {
+			name: Schema.String,
+			src: Schema.String,
+			w: Schema.Finite,
+			h: Schema.Finite,
+			preview: Schema.optional(Schema.Struct({ size: Schema.Finite, type: Schema.String })),
+		}),
 	]),
 })
 export type PasteAsk = typeof PasteAsk.Type

@@ -16,7 +16,6 @@ export { countLabel, type CountNoun } from "./locale/labels.ts"
 
 export { LocaleKey, labels, localeRead, localeSource, LocaleValue }
 
-
 export { directionOf }
 
 export const LocaleProviderProps = /* @__PURE__ */ Schema.Struct({
@@ -60,18 +59,25 @@ const LocaleOwner = /* @__PURE__ */ Html.component({
  * set `lang` and `dir` on the element `view` returns. It also shares the direction, with the
  * kit's readers and with pieces on any host, so arrow keys follow it.
  */
-export const LocaleProvider = <M, R = never>(h: Html.H<M>, options: {
-	readonly key?: string
-	/** the locale, and optionally the direction, currency, time zone and labels: `{ locale: "de-DE", labels: de }` */
-	readonly props: LocaleProviderProps
-	/** what it wraps, given the resolved locale; set `lang` and `dir` from it on the element it returns */
-	readonly view: (locale: LocaleValue) => View.Content<M, R>
-}): View.Content<M, R> =>
+export const LocaleProvider = <M, R = never>(
+	h: Html.H<M>,
+	options: {
+		readonly key?: string
+		/** the locale, and optionally the direction, currency, time zone and labels: `{ locale: "de-DE", labels: de }` */
+		readonly props: LocaleProviderProps
+		/** what it wraps, given the resolved locale; set `lang` and `dir` from it on the element it returns */
+		readonly view: (locale: LocaleValue) => View.Content<M, R>
+	},
+): View.Content<M, R> =>
 	// what the pieces inside read is optional, so the provider asks nothing of the page around it
 	LocaleOwner(h, {
 		...(options.key === undefined ? {} : { key: options.key }),
 		props: options.props,
-		view: (locale) => ReadingDirectionProvider(h, { props: { direction: locale.direction }, view: () => options.view(locale) }),
+		view: (locale) =>
+			ReadingDirectionProvider(h, {
+				props: { direction: locale.direction },
+				view: () => options.view(locale),
+			}),
 	}) as View.Content<M, R>
 
 const { t } = labels(localeLabels)
@@ -80,8 +86,18 @@ const { t } = labels(localeLabels)
  * A name with the notes that apply to it, for an accessible label: `withNotes(h, "Ada", [muted && t(h,
  * "call.muted")])` is "Ada, muted". Each note is a whole word or phrase; the translation says how one joins.
  */
-export const withNotes = (from: object, label: string, notes: ReadonlyArray<string | false | undefined>): string =>
-	notes.reduce<string>((text, note) => (note === false || note === undefined || note === "" ? text : t(from, "locale.withNote", { label: text, note })), label)
+export const withNotes = (
+	from: object,
+	label: string,
+	notes: ReadonlyArray<string | false | undefined>,
+): string =>
+	notes.reduce<string>(
+		(text, note) =>
+			note === false || note === undefined || note === ""
+				? text
+				: t(from, "locale.withNote", { label: text, note }),
+		label,
+	)
 
 /** A piece's own value, else the provider's: a string when the piece always has one. */
 interface Fallback {
@@ -90,13 +106,16 @@ interface Fallback {
 }
 
 /** The language formats follow: the piece's own `locale` prop, else the provider's, else the reader's browser's. */
-export const localeOf = ((from: object, own: string | undefined) => own ?? localeRead(from)?.locale) as Fallback
+export const localeOf = ((from: object, own: string | undefined) =>
+	own ?? localeRead(from)?.locale) as Fallback
 
 /** The time zone dates show in: the piece's own, else the provider's, else the reader's. */
-export const timeZoneOf = ((from: object, own: string | undefined) => own ?? localeRead(from)?.timeZone) as Fallback
+export const timeZoneOf = ((from: object, own: string | undefined) =>
+	own ?? localeRead(from)?.timeZone) as Fallback
 
 /** The currency amounts show in: the piece's own, else the provider's. */
-export const currencyOf = ((from: object, own: string | undefined) => own ?? localeRead(from)?.currency) as Fallback
+export const currencyOf = ((from: object, own: string | undefined) =>
+	own ?? localeRead(from)?.currency) as Fallback
 
 const filled = new WeakMap<object, { readonly key: string; readonly props: object }>()
 
@@ -104,13 +123,26 @@ const filled = new WeakMap<object, { readonly key: string; readonly props: objec
  * A piece's props with `locale`, `timeZone` and `currency` taken from the provider where the piece
  * sets none, for helpers that read props without `h`. The same props give the same object back.
  */
-export const withLocale = <P extends { readonly locale?: string | undefined; readonly timeZone?: string | undefined; readonly currency?: string | undefined }>(from: object, props: P): P => {
+export const withLocale = <
+	P extends {
+		readonly locale?: string | undefined
+		readonly timeZone?: string | undefined
+		readonly currency?: string | undefined
+	},
+>(
+	from: object,
+	props: P,
+): P => {
 	const shared = localeRead(from)
 	if (shared === undefined) return props
 	const fill = {
 		...(props.locale === undefined ? { locale: shared.locale } : {}),
-		...(props.timeZone === undefined && shared.timeZone !== undefined ? { timeZone: shared.timeZone } : {}),
-		...(props.currency === undefined && shared.currency !== undefined ? { currency: shared.currency } : {}),
+		...(props.timeZone === undefined && shared.timeZone !== undefined
+			? { timeZone: shared.timeZone }
+			: {}),
+		...(props.currency === undefined && shared.currency !== undefined
+			? { currency: shared.currency }
+			: {}),
 	}
 	const key = JSON.stringify(fill)
 	if (key === "{}") return props
@@ -122,5 +154,8 @@ export const withLocale = <P extends { readonly locale?: string | undefined; rea
 }
 
 /** `{ [key]: value }`, or nothing when there's no value: `...given("locale", localeOf(h, props.locale))`. */
-export const given = <K extends string, V>(key: K, value: V | undefined): { readonly [P in K]?: V } =>
+export const given = <K extends string, V>(
+	key: K,
+	value: V | undefined,
+): { readonly [P in K]?: V } =>
 	(value === undefined ? {} : { [key]: value }) as { readonly [P in K]?: V }

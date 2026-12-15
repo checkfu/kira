@@ -1,5 +1,10 @@
 /** The platform's random source, where it has one: a phone's JavaScript engine may not. Read on each call. */
-const platformRandom = () => (globalThis as { readonly crypto?: { readonly getRandomValues?: (bytes: Uint8Array) => Uint8Array } }).crypto
+const platformRandom = () =>
+	(
+		globalThis as {
+			readonly crypto?: { readonly getRandomValues?: (bytes: Uint8Array) => Uint8Array }
+		}
+	).crypto
 
 /** A request prefix for a new instance or a history snapshot. Updates can derive IDs from the Model. */
 export const makeRequestNonce = () => {

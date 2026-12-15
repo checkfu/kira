@@ -10,7 +10,19 @@ import { Popover } from "./Popover.ts"
 import { sx, liveRegion, visuallyHidden } from "./Sx.ts"
 import { touchArea } from "./touch.stylex.ts"
 import { tint } from "./tints.stylex.ts"
-import { color, corner, density, font, leading, motion, space, stroke, tracking, weight, family } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	density,
+	font,
+	leading,
+	motion,
+	space,
+	stroke,
+	tracking,
+	weight,
+	family,
+} from "./tokens.stylex.ts"
 import { direction, inlineKey } from "./Direction.ts"
 import { AgentAvatar } from "./AgentEditor.ts"
 import { StatusBadge } from "./StatusBadge.ts"
@@ -20,13 +32,41 @@ import { SampleEmail } from "./SampleEmail.ts"
 import { pullLines, withPull } from "./domain/EmailParser.ts"
 import { Outcome, pendingOf, refusalOf } from "./domain/Outcome.ts"
 import { RunStatus } from "./domain/Run.ts"
-import { conditionsFromGroups, conditionsHold, conditionsOf, decodeConditions, encodeConditions, MapperDataType, ruleGroups, ruleHolds, type RuleGroups, written } from "./domain/Conditions.ts"
+import {
+	conditionsFromGroups,
+	conditionsHold,
+	conditionsOf,
+	decodeConditions,
+	encodeConditions,
+	MapperDataType,
+	ruleGroups,
+	ruleHolds,
+	type RuleGroups,
+	written,
+} from "./domain/Conditions.ts"
 import { Callout } from "./Callout.ts"
 import { anchorName } from "./Anchor.ts"
 import { labels, localeSource } from "./Locale.ts"
 import { stepPanelLabels } from "./locale/en/stepPanel.ts"
 import {
-	choicesOf, flatRules, joinSegments, mapRules, type MapperChoice, MapperField, renamedTo, ruleEdits, segmentsOf, fieldErrors, setupDone, type Stage, stagesOf, StepPanelCapability, StepPanelEvents, StepPanelProps, TOKEN, tokenOf,
+	choicesOf,
+	flatRules,
+	joinSegments,
+	mapRules,
+	type MapperChoice,
+	MapperField,
+	renamedTo,
+	ruleEdits,
+	segmentsOf,
+	fieldErrors,
+	setupDone,
+	type Stage,
+	stagesOf,
+	StepPanelCapability,
+	StepPanelEvents,
+	StepPanelProps,
+	TOKEN,
+	tokenOf,
 } from "./StepPanel.core.ts"
 
 const english = stepPanelLabels
@@ -48,10 +88,27 @@ type LabelKey = keyof typeof english
 // (`change`), and an inserted pill asks at once, so typing never sends a command per key.
 
 export {
-	conditionOperators, conditionsFromGroups, conditionsHold, conditionsOf, encodeConditions, MapperCatalog, MapperChoice, MapperConditions, MapperData, MapperDataType,
-	MapperField, MapperOperator, MapperRule, MapperTest, ruleGroups, ruleHolds, segmentsOf, StepPanelCapability, StepPanelEvents, StepPanelProps,
+	conditionOperators,
+	conditionsFromGroups,
+	conditionsHold,
+	conditionsOf,
+	encodeConditions,
+	MapperCatalog,
+	MapperChoice,
+	MapperConditions,
+	MapperData,
+	MapperDataType,
+	MapperField,
+	MapperOperator,
+	MapperRule,
+	MapperTest,
+	ruleGroups,
+	ruleHolds,
+	segmentsOf,
+	StepPanelCapability,
+	StepPanelEvents,
+	StepPanelProps,
 } from "./StepPanel.core.ts"
-
 
 const StepPanelModel = /* @__PURE__ */ Schema.Struct({
 	/** text the person typed, by editor id, until it's committed and the value comes back */
@@ -92,7 +149,11 @@ const StepPanelMessage = /* @__PURE__ */ UiSchema.TaggedEnum({
 		caret: Schema.optional(Schema.NullOr(Schema.Number)),
 		segment: Schema.optional(Schema.Number),
 	},
-	MovedCaret: { field: Schema.String, caret: Schema.NullOr(Schema.Number), segment: Schema.optional(Schema.Number) },
+	MovedCaret: {
+		field: Schema.String,
+		caret: Schema.NullOr(Schema.Number),
+		segment: Schema.optional(Schema.Number),
+	},
 	PressedSegmentKey: {
 		field: Schema.String,
 		segment: Schema.Number,
@@ -156,9 +217,12 @@ const locate = (value: string, caret: number) => {
 const RULE = "#"
 const editorParts = (editor: string) => {
 	const [field = editor, rule, side] = editor.split(RULE)
-	return rule === undefined ? { field, rule: null, side: null } : { field, rule: Number(rule), side: side === "right" ? ("right" as const) : ("left" as const) }
+	return rule === undefined
+		? { field, rule: null, side: null }
+		: { field, rule: Number(rule), side: side === "right" ? ("right" as const) : ("left" as const) }
 }
-const ruleEditor = (field: string, rule: number, side: "left" | "right") => `${field}${RULE}${rule}${RULE}${side}`
+const ruleEditor = (field: string, rule: number, side: "left" | "right") =>
+	`${field}${RULE}${rule}${RULE}${side}`
 
 const editable = (p: StepPanelProps) => p.readOnly === undefined
 const idle = (p: StepPanelProps) => pendingOf(p.outcome) === null
@@ -200,13 +264,20 @@ const chosen = (c: MapperChoice | undefined, value: string) => {
 	return option === undefined ? `${value} isn't offered.` : option.disabled
 }
 const tokens = (p: StepPanelProps) =>
-	(p.data ?? []).flatMap((d) => d.fields.map((f) => ({ token: tokenOf(d.step, f.path), step: d, field: f })))
+	(p.data ?? []).flatMap((d) =>
+		d.fields.map((f) => ({ token: tokenOf(d.step, f.path), step: d, field: f })),
+	)
 const tokenInfo = (p: StepPanelProps, token: string) => tokens(p).find((t) => t.token === token)
 const isCustom = (m: StepPanelModel, f: MapperField) =>
-	f.kind !== "conditions" && f.kind !== "text" && f.kind !== "long" && (m.custom.includes(f.id) || f.value.includes("{{"))
+	f.kind !== "conditions" &&
+	f.kind !== "text" &&
+	f.kind !== "long" &&
+	(m.custom.includes(f.id) || f.value.includes("{{"))
 const filled = (m: StepPanelModel, p: StepPanelProps, f: MapperField) => {
 	if (f.kind !== "conditions") return shownOf(m, p, f.id).trim() !== ""
-	return flatRules(conditionsOf(f.value)).some((r, i) => shownOf(m, p, ruleEditor(f.id, i, "left")).trim() !== "" && r.op !== "")
+	return flatRules(conditionsOf(f.value)).some(
+		(r, i) => shownOf(m, p, ruleEditor(f.id, i, "left")).trim() !== "" && r.op !== "",
+	)
 }
 const missing = (m: StepPanelModel, p: StepPanelProps) =>
 	(p.fields ?? []).filter((f) => f.required === true && !filled(m, p, f))
@@ -217,7 +288,12 @@ const broken = (m: StepPanelModel, p: StepPanelProps) =>
 		return [...text.matchAll(TOKEN)].some((t) => tokenInfo(p, t[0]) === undefined)
 	})
 const canTest = (m: StepPanelModel, p: StepPanelProps) =>
-	p.can.includes("test") && editable(p) && idle(p) && setupDone(p) && missing(m, p).length === 0 && broken(m, p).length === 0
+	p.can.includes("test") &&
+	editable(p) &&
+	idle(p) &&
+	setupDone(p) &&
+	missing(m, p).length === 0 &&
+	broken(m, p).length === 0
 
 // The three stages a person works through, Setup › Configure › Test. A step without a test (a
 // path's rules) has the first two. Each is done, needs attention, or hasn't started.
@@ -226,7 +302,10 @@ const stageDone = (m: StepPanelModel, p: StepPanelProps, stage: Stage) =>
 	stage === "setup"
 		? setupDone(p)
 		: stage === "configure"
-			? setupDone(p) && missing(m, p).length === 0 && broken(m, p).length === 0 && fieldErrors(p).length === 0
+			? setupDone(p) &&
+				missing(m, p).length === 0 &&
+				broken(m, p).length === 0 &&
+				fieldErrors(p).length === 0
 			: p.test?.status === "succeeded" && p.test.stale !== true
 /** A stage opens once the stages before it are done. */
 const stageOpen = (m: StepPanelModel, p: StepPanelProps, stage: Stage) => {
@@ -248,9 +327,15 @@ const stageMark = (m: StepPanelModel, p: StepPanelProps, stage: Stage): StageMar
 	if (stageDone(m, p, stage)) return "done"
 	if (stage === "setup") return p.app.value !== null ? "attention" : "todo"
 	if (stage === "configure") return stageOpen(m, p, stage) ? "attention" : "todo"
-	return p.test?.status === "failed" || p.test?.status === "refused" || p.test?.stale === true ? "attention" : "todo"
+	return p.test?.status === "failed" || p.test?.status === "refused" || p.test?.stale === true
+		? "attention"
+		: "todo"
 }
-const markWords: Record<StageMark, string> = { done: "done", attention: "needs attention", todo: "not started" }
+const markWords: Record<StageMark, string> = {
+	done: "done",
+	attention: "needs attention",
+	todo: "not started",
+}
 
 const withoutKey = (record: Readonly<Record<string, string>>, key: string) =>
 	Object.fromEntries(Object.entries(record).filter(([k]) => k !== key))
@@ -279,37 +364,53 @@ const resolved = (p: StepPanelProps, value: string) =>
 	value.replaceAll(TOKEN, (token) => tokenInfo(p, token)?.field.sample ?? "…")
 /** The value with every pill's sample in place, or undefined when a pill has no sample. */
 const sampleOf = (p: StepPanelProps, value: string) => {
-	const unknown = [...value.matchAll(TOKEN)].some((t) => tokenInfo(p, t[0])?.field.sample === undefined)
+	const unknown = [...value.matchAll(TOKEN)].some(
+		(t) => tokenInfo(p, t[0])?.field.sample === undefined,
+	)
 	return unknown ? undefined : resolved(p, value)
 }
 
-const operatorTypeWords = { text: "stepPanel.typeText", number: "stepPanel.typeNumber", date: "stepPanel.typeDate", any: "stepPanel.typeAnyData" } as const satisfies Record<string, LabelKey>
+const operatorTypeWords = {
+	text: "stepPanel.typeText",
+	number: "stepPanel.typeNumber",
+	date: "stepPanel.typeDate",
+	any: "stepPanel.typeAnyData",
+} as const satisfies Record<string, LabelKey>
 
 /** A conditions field's rules as shown, typed text included, as groups. */
 const shownConditions = (m: StepPanelModel, p: StepPanelProps, f: MapperField) =>
-	conditionsFromGroups(mapRules(ruleGroups(conditionsOf(f.value)), (r, i) => ({
-		...r,
-		left: shownOf(m, p, ruleEditor(f.id, i, "left")),
-		right: shownOf(m, p, ruleEditor(f.id, i, "right")),
-	})))
+	conditionsFromGroups(
+		mapRules(ruleGroups(conditionsOf(f.value)), (r, i) => ({
+			...r,
+			left: shownOf(m, p, ruleEditor(f.id, i, "left")),
+			right: shownOf(m, p, ruleEditor(f.id, i, "right")),
+		})),
+	)
 /** One side of a rule in words: a lone pill reads as its data's name; typed text goes in quotes, numbers don't. */
 const sideWords = (p: StepPanelProps, value: string, quote: boolean) => {
 	const { texts, pills } = segmentsOf(value)
-	if (pills.length === 1 && texts.every((t) => t.trim() === "")) return tokenInfo(p, pills[0]!)?.field.label ?? "missing data"
-	const text = value.replaceAll(TOKEN, (token) => tokenInfo(p, token)?.field.label ?? "missing data").trim()
+	if (pills.length === 1 && texts.every((t) => t.trim() === ""))
+		return tokenInfo(p, pills[0]!)?.field.label ?? "missing data"
+	const text = value
+		.replaceAll(TOKEN, (token) => tokenInfo(p, token)?.field.label ?? "missing data")
+		.trim()
 	return quote && pills.length === 0 && !/^-?[\d.,]+$/u.test(text) ? `“${text}”` : text
 }
 /** The rules in a sentence, and whether the sample data passes them (undefined when that can't be told). */
 const describeRules = (h: object, m: StepPanelModel, p: StepPanelProps, f: MapperField) => {
 	const conditions = shownConditions(m, p, f)
-	const groups = ruleGroups(conditions).map((g) => g.filter(written)).filter((g) => g.length > 0)
+	const groups = ruleGroups(conditions)
+		.map((g) => g.filter(written))
+		.filter((g) => g.length > 0)
 	if (groups.length === 0) return undefined
 	const ops = f.operators ?? []
 	const words = groups.map((g) =>
-		g.map((r) => {
-			const op = ops.find((o) => o.value === r.op)
-			return `${sideWords(p, r.left, false)} ${op?.label ?? r.op}${op?.unary === true ? "" : ` ${sideWords(p, r.right, true)}`}`
-		}).join(" and "),
+		g
+			.map((r) => {
+				const op = ops.find((o) => o.value === r.op)
+				return `${sideWords(p, r.left, false)} ${op?.label ?? r.op}${op?.unary === true ? "" : ` ${sideWords(p, r.right, true)}`}`
+			})
+			.join(" and "),
 	)
 	const sample = conditionsHold(conditions, (r) => {
 		const left = sampleOf(p, r.left)
@@ -324,13 +425,17 @@ const sampleVerdict = (m: StepPanelModel, p: StepPanelProps, f: MapperField, ind
 	if (rule === undefined || !written(rule) || !rule.left.includes("{{")) return undefined
 	const left = sampleOf(p, rule.left)
 	const right = sampleOf(p, rule.right)
-	const holds = left === undefined || right === undefined ? undefined : ruleHolds(rule.op, left, right)
+	const holds =
+		left === undefined || right === undefined ? undefined : ruleHolds(rule.op, left, right)
 	return holds === undefined || left === undefined ? undefined : { holds, value: left }
 }
 
 /** The data list for an open editor: matches for the search, grouped by step. */
 const dataGroups = (m: StepPanelModel, p: StepPanelProps) => {
-	const words = m.pickQuery.toLowerCase().split(/\s+/u).filter((w) => w !== "")
+	const words = m.pickQuery
+		.toLowerCase()
+		.split(/\s+/u)
+		.filter((w) => w !== "")
 	return (p.data ?? [])
 		.map((d) => ({
 			step: d,
@@ -369,7 +474,12 @@ const StepPanelAgent = Agent.contract({
 					error: Schema.NullOr(Schema.String),
 				}),
 			),
-			test: Schema.NullOr(Schema.Struct({ status: Schema.NullOr(Schema.String), result: Schema.NullOr(Schema.String) })),
+			test: Schema.NullOr(
+				Schema.Struct({
+					status: Schema.NullOr(Schema.String),
+					result: Schema.NullOr(Schema.String),
+				}),
+			),
 			readOnly: Schema.NullOr(Schema.String),
 			outcome: Schema.NullOr(Outcome),
 			stage: Schema.String,
@@ -390,7 +500,11 @@ const StepPanelAgent = Agent.contract({
 			test:
 				p.test === undefined
 					? null
-					: { status: p.test.status ?? null, result: p.test.error ?? (p.test.output === undefined ? null : clip(p.test.output, 300)) },
+					: {
+							status: p.test.status ?? null,
+							result:
+								p.test.error ?? (p.test.output === undefined ? null : clip(p.test.output, 300)),
+						},
 			readOnly: p.readOnly?.text ?? null,
 			outcome: p.outcome ?? null,
 			stage: stageOf(m, p),
@@ -402,17 +516,22 @@ const StepPanelAgent = Agent.contract({
 			a.disabled !== undefined
 				? []
 				: a.events.flatMap((e) =>
-						e.disabled === undefined && (p.catalog?.for === "trigger" ? e.kind === "trigger" : e.kind !== "trigger")
+						e.disabled === undefined &&
+						(p.catalog?.for === "trigger" ? e.kind === "trigger" : e.kind !== "trigger")
 							? [{ value: `${a.id}/${e.id}`, label: `Step: ${a.name} › ${e.label}` }]
 							: [],
 					),
 		),
-		...p.app.options.flatMap((o) => (o.disabled === undefined ? [{ value: `app:${o.value}`, label: `App: ${o.label}` }] : [])),
+		...p.app.options.flatMap((o) =>
+			o.disabled === undefined ? [{ value: `app:${o.value}`, label: `App: ${o.label}` }] : [],
+		),
 		...(p.event?.options ?? []).flatMap((o) =>
 			o.disabled === undefined ? [{ value: `event:${o.value}`, label: `Event: ${o.label}` }] : [],
 		),
 		...(p.account?.options ?? []).flatMap((o) =>
-			o.disabled === undefined ? [{ value: `account:${o.value}`, label: `Account: ${o.label}` }] : [],
+			o.disabled === undefined
+				? [{ value: `account:${o.value}`, label: `Account: ${o.label}` }]
+				: [],
 		),
 		...tokens(p).map((t) => ({
 			value: t.token,
@@ -427,16 +546,20 @@ const StepPanelAgent = Agent.contract({
 		},
 		PickedEvent: {
 			description: "Choose the event by value",
-			enabled: (_m, p) => editable(p) && idle(p) && p.event !== undefined && p.catalog === undefined,
+			enabled: (_m, p) =>
+				editable(p) && idle(p) && p.event !== undefined && p.catalog === undefined,
 			check: (_m, p, message: { readonly value: string }) => chosen(p.event, message.value),
 		},
 		PickedStepPicker: {
-			description: "Choose what the step does from the catalog, by app id and event id (choices app/event)",
+			description:
+				"Choose what the step does from the catalog, by app id and event id (choices app/event)",
 			enabled: (_m, p) => editable(p) && idle(p) && p.catalog !== undefined,
 			check: (_m, p, message: { readonly app: string; readonly event: string }) => {
 				const app = p.catalog?.apps.find((a) => a.id === message.app)
 				const event = app?.events.find((e) => e.id === message.event)
-				return app === undefined || event === undefined ? `${message.app}/${message.event} isn't offered.` : (app.disabled ?? event.disabled)
+				return app === undefined || event === undefined
+					? `${message.app}/${message.event} isn't offered.`
+					: (app.disabled ?? event.disabled)
 			},
 		},
 		PickedAccount: {
@@ -446,20 +569,31 @@ const StepPanelAgent = Agent.contract({
 		},
 		ClickedConnect: {
 			description: "Start connecting a new account (a person signs in)",
-			enabled: (_m, p) => editable(p) && idle(p) && p.account !== undefined && p.can.includes("connect"),
+			enabled: (_m, p) =>
+				editable(p) && idle(p) && p.account !== undefined && p.can.includes("connect"),
 		},
 		UpdatedField: {
-			description: "Set a field by id. Map data with {{step.path}} tokens from page_query; a conditions field takes JSON {match, rules:[{left, op, right}]}.",
+			description:
+				"Set a field by id. Map data with {{step.path}} tokens from page_query; a conditions field takes JSON {match, rules:[{left, op, right}]}.",
 			enabled: (_m, p) => editable(p) && (p.fields ?? []).length > 0,
 			check: (_m, p, message: { readonly field: string; readonly value: string }) => {
 				const f = fieldOf(p, message.field)
 				if (f === undefined) return `${message.field} isn't a field here.`
-				if (f.kind === "select" && !message.value.includes("{{")) return chosen({ value: null, options: f.options ?? [] }, message.value)
-				if (f.kind === "boolean" && message.value !== "true" && message.value !== "false" && !message.value.includes("{{"))
+				if (f.kind === "select" && !message.value.includes("{{"))
+					return chosen({ value: null, options: f.options ?? [] }, message.value)
+				if (
+					f.kind === "boolean" &&
+					message.value !== "true" &&
+					message.value !== "false" &&
+					!message.value.includes("{{")
+				)
 					return "Use true or false, or map data."
-				if (f.kind === "conditions" && Option.isNone(decodeConditions(message.value))) return "Use {match: all|any, rules: [{left, op, right}]}."
+				if (f.kind === "conditions" && Option.isNone(decodeConditions(message.value)))
+					return "Use {match: all|any, rules: [{left, op, right}]}."
 				if (f.kind === "choices") {
-					const unknown = choicesOf(message.value).find((v) => !(f.options ?? []).some((o) => o.value === v && o.disabled === undefined))
+					const unknown = choicesOf(message.value).find(
+						(v) => !(f.options ?? []).some((o) => o.value === v && o.disabled === undefined),
+					)
 					if (unknown !== undefined) return `${unknown} isn't a choice here.`
 				}
 				return undefined
@@ -469,29 +603,67 @@ const StepPanelAgent = Agent.contract({
 			description: "Choose the sample record later steps use",
 			enabled: (_m, p) => editable(p) && (p.test?.samples?.options.length ?? 0) > 0,
 			check: (_m, p, message: { readonly sample: string }) =>
-				p.test?.samples?.options.some((o) => o.id === message.sample) === true ? undefined : `${message.sample} isn't a sample here.`,
+				p.test?.samples?.options.some((o) => o.id === message.sample) === true
+					? undefined
+					: `${message.sample} isn't a sample here.`,
 		},
-		ClickedTest: { description: "Test the step with the data it maps", enabled: (m, p) => canTest(m, p) },
+		ClickedTest: {
+			description: "Test the step with the data it maps",
+			enabled: (m, p) => canTest(m, p),
+		},
 		ClickedStage: {
-			description: "Open a stage: setup, configure or test. A stage opens once the ones before it are done.",
-			check: (m, p, message: { readonly stage: Stage }) => (stageOpen(m, p, message.stage) ? undefined : `Finish the stages before ${stageWords[message.stage]}.`),
+			description:
+				"Open a stage: setup, configure or test. A stage opens once the ones before it are done.",
+			check: (m, p, message: { readonly stage: Stage }) =>
+				stageOpen(m, p, message.stage)
+					? undefined
+					: `Finish the stages before ${stageWords[message.stage]}.`,
 		},
 		ClickedContinue: {
 			description: "Go to the next stage, or, from the last one, ask to open the next step",
 			enabled: (m, p) => stageDone(m, p, stageOf(m, p)),
 		},
-		ClickedAddRule: { description: "Add a blank \"and\" rule to a conditions field's group (the last by default)", enabled: (_m, p) => editable(p) },
-		ClickedAddGroup: { description: "Add an \"or\" group with one blank rule to a conditions field", enabled: (_m, p) => editable(p) },
+		ClickedAddRule: {
+			description: 'Add a blank "and" rule to a conditions field\'s group (the last by default)',
+			enabled: (_m, p) => editable(p),
+		},
+		ClickedAddGroup: {
+			description: 'Add an "or" group with one blank rule to a conditions field',
+			enabled: (_m, p) => editable(p),
+		},
 	},
 })
 
 const coarse = "@media (pointer: coarse)"
 const styles = stylex.create({
-	wrap: { display: "flex", flexDirection: "column", gap: space.lg, flexGrow: 1, maxWidth: 640, minWidth: 0, color: color.fg, fontSize: font.base },
+	wrap: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.lg,
+		flexGrow: 1,
+		maxWidth: 640,
+		minWidth: 0,
+		color: color.fg,
+		fontSize: font.base,
+	},
 	titleRow: { display: "flex", alignItems: "center", gap: space.sm, minWidth: 0 },
-	h: { margin: 0, flexGrow: 1, minWidth: 0, fontSize: font.lg, fontWeight: weight.semibold, letterSpacing: tracking.title, overflowWrap: "anywhere" },
+	h: {
+		margin: 0,
+		flexGrow: 1,
+		minWidth: 0,
+		fontSize: font.lg,
+		fontWeight: weight.semibold,
+		letterSpacing: tracking.title,
+		overflowWrap: "anywhere",
+	},
 	nameInput: { flexGrow: 1, minWidth: 0, fontSize: font.lg, fontWeight: weight.semibold },
-	labelRow: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: space.md, minHeight: `calc(${density.row} - 8px)` },
+	labelRow: {
+		display: "flex",
+		alignItems: "center",
+		justifyContent: "space-between",
+		gap: space.md,
+		minHeight: `calc(${density.row} - 8px)`,
+	},
 	labelText: { fontSize: font.sm, fontWeight: weight.medium, color: color.fg },
 	required: { color: color.danger, marginInlineStart: space.xxs },
 	chosen: {
@@ -509,7 +681,12 @@ const styles = stylex.create({
 	chosenText: { display: "flex", flexDirection: "column", minWidth: 0 },
 	chosenApp: { fontSize: font.xs, color: color.muted },
 	chosenEvent: { fontWeight: weight.semibold, overflowWrap: "anywhere" },
-	pickerBox: { display: "flex", flexDirection: "column", maxHeight: "min(70dvh, 720px)", minHeight: 0 },
+	pickerBox: {
+		display: "flex",
+		flexDirection: "column",
+		maxHeight: "min(70dvh, 720px)",
+		minHeight: 0,
+	},
 	// the pill editor: text runs and pills flow and wrap like one field
 	editor: {
 		boxSizing: "border-box",
@@ -529,7 +706,10 @@ const styles = stylex.create({
 		transitionProperty: "border-color",
 		transitionDuration: motion.fast,
 		cursor: "text",
-		outline: { default: "none", ":has(:focus-visible)": `${stroke.focus} solid ${color.focusRing}` },
+		outline: {
+			default: "none",
+			":has(:focus-visible)": `${stroke.focus} solid ${color.focusRing}`,
+		},
 		outlineOffset: 0,
 	},
 	editorLong: { minHeight: 76, alignItems: "flex-start", alignContent: "flex-start" },
@@ -600,11 +780,19 @@ const styles = stylex.create({
 		height: { default: density.chip, [coarse]: 32 },
 		// a finger gets 44px around it
 		position: { default: null, [coarse]: "relative" },
-		"::after": { content: touchArea.content, position: "absolute", insetInline: touchArea.reach, insetBlock: touchArea.reach },
+		"::after": {
+			content: touchArea.content,
+			position: "absolute",
+			insetInline: touchArea.reach,
+			insetBlock: touchArea.reach,
+		},
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: corner.tag,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: color.muted,
 		fontSize: font.sm,
 		cursor: "pointer",
@@ -620,7 +808,10 @@ const styles = stylex.create({
 		borderWidth: stroke.hairline,
 		borderStyle: "solid",
 		borderColor: color.line,
-		backgroundColor: { default: color.panel, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: color.panel,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: color.fg,
 		fontFamily: "inherit",
 		fontSize: font.xs,
@@ -638,7 +829,10 @@ const styles = stylex.create({
 		color: color.muted,
 		fontFamily: "inherit",
 		fontSize: font.xs,
-		textDecoration: { default: "underline", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "underline" } },
+		textDecoration: {
+			default: "underline",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": "underline" },
+		},
 		textUnderlineOffset: 2,
 		cursor: "pointer",
 		minHeight: { default: null, [coarse]: density.control },
@@ -649,13 +843,24 @@ const styles = stylex.create({
 	// a field and the sample email it reads: side by side where the panel is wide, else the email first
 	withSample: { containerType: "inline-size", minWidth: 0 },
 	withSampleGrid: {
-		display: "grid", gap: space.md, alignItems: "start",
-		gridTemplateColumns: { default: "minmax(0, 1fr)", "@container (min-width: 640px)": "minmax(0, 1fr) minmax(0, 1fr)" },
+		display: "grid",
+		gap: space.md,
+		alignItems: "start",
+		gridTemplateColumns: {
+			default: "minmax(0, 1fr)",
+			"@container (min-width: 640px)": "minmax(0, 1fr) minmax(0, 1fr)",
+		},
 	},
 	sampleFirst: { order: { default: -1, "@container (min-width: 640px)": 1 } },
 	previewValue: { color: color.fg },
 	// the data list, in a popover beside the field
-	dataPop: { width: "min(92vw, 360px)", maxHeight: "min(60dvh, 440px)", padding: 0, display: "flex", flexDirection: "column" },
+	dataPop: {
+		width: "min(92vw, 360px)",
+		maxHeight: "min(60dvh, 440px)",
+		padding: 0,
+		display: "flex",
+		flexDirection: "column",
+	},
 	dataSearch: {
 		boxSizing: "border-box",
 		width: "100%",
@@ -672,7 +877,13 @@ const styles = stylex.create({
 		outline: "none",
 		"::placeholder": { color: color.faint },
 	},
-	dataList: { margin: 0, padding: space.xs, listStyle: "none", overflowY: "auto", overscrollBehavior: "contain" },
+	dataList: {
+		margin: 0,
+		padding: space.xs,
+		listStyle: "none",
+		overflowY: "auto",
+		overscrollBehavior: "contain",
+	},
 	dataGroup: { margin: 0, padding: 0, listStyle: "none" },
 	dataHead: {
 		display: "flex",
@@ -700,7 +911,13 @@ const styles = stylex.create({
 	dataOptionActive: { backgroundColor: color.hover },
 	dataText: { display: "flex", flexDirection: "column", minWidth: 0 },
 	dataLabel: { fontSize: font.sm, fontWeight: weight.medium },
-	dataSample: { fontSize: font.xs, color: color.muted, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+	dataSample: {
+		fontSize: font.xs,
+		color: color.muted,
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
+	},
 	dataType: {
 		paddingInline: space.sm,
 		height: 18,
@@ -717,7 +934,13 @@ const styles = stylex.create({
 	note: { margin: 0, fontSize: font.sm, color: color.muted },
 	warn: { margin: 0, fontSize: font.sm, color: color.warning },
 	error: { margin: 0, fontSize: font.sm, color: color.danger },
-	check: { display: "flex", alignItems: "center", gap: space.sm, fontSize: font.sm, minHeight: { default: 28, [coarse]: 44 } },
+	check: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.sm,
+		fontSize: font.sm,
+		minHeight: { default: 28, [coarse]: 44 },
+	},
 	box: { width: 16, height: 16, margin: 0, accentColor: color.accent },
 	row: { display: "flex", alignItems: "center", gap: space.md, flexWrap: "wrap" },
 	reconnect: { display: "flex", flexDirection: "column", alignItems: "flex-start", gap: space.sm },
@@ -725,60 +948,200 @@ const styles = stylex.create({
 	rules: { display: "flex", flexDirection: "column", gap: space.md },
 	rule: {
 		display: "grid",
-		gridTemplateColumns: { default: "minmax(0, 3fr) minmax(7rem, 2fr) minmax(0, 2fr) auto", "@container (max-width: 480px)": "minmax(0, 1fr) auto" },
+		gridTemplateColumns: {
+			default: "minmax(0, 3fr) minmax(7rem, 2fr) minmax(0, 2fr) auto",
+			"@container (max-width: 480px)": "minmax(0, 1fr) auto",
+		},
 		alignItems: "start",
 		gap: space.sm,
 		padding: { default: 0, "@container (max-width: 480px)": space.md },
 		borderRadius: corner.control,
 		backgroundColor: { default: "transparent", "@container (max-width: 480px)": color.panel },
-		boxShadow: { default: "none", "@container (max-width: 480px)": `inset 0 0 0 ${stroke.hairline} ${color.line}` },
+		boxShadow: {
+			default: "none",
+			"@container (max-width: 480px)": `inset 0 0 0 ${stroke.hairline} ${color.line}`,
+		},
 	},
-	ruleCell: { minWidth: 0, gridColumn: { default: "auto", "@container (max-width: 480px)": "1 / 2" } },
-	ruleRemove: { gridColumn: { default: "auto", "@container (max-width: 480px)": "2 / 3" }, gridRow: { default: "auto", "@container (max-width: 480px)": "1 / 2" } },
+	ruleCell: {
+		minWidth: 0,
+		gridColumn: { default: "auto", "@container (max-width: 480px)": "1 / 2" },
+	},
+	ruleRemove: {
+		gridColumn: { default: "auto", "@container (max-width: 480px)": "2 / 3" },
+		gridRow: { default: "auto", "@container (max-width: 480px)": "1 / 2" },
+	},
 	ruleJoin: { fontSize: font.meta, fontWeight: weight.medium, color: color.faint },
 	// one "or" group: its rules must all hold
-	ruleGroup: { display: "flex", flexDirection: "column", alignItems: "stretch", gap: space.sm, minWidth: 0 },
-	orDivider: {
-		display: "flex", alignItems: "center", gap: space.sm,
-		"::before": { content: "''", flexGrow: 1, borderTopWidth: stroke.hairline, borderTopStyle: "dashed", borderTopColor: color.lineStrong },
-		"::after": { content: "''", flexGrow: 1, borderTopWidth: stroke.hairline, borderTopStyle: "dashed", borderTopColor: color.lineStrong },
+	ruleGroup: {
+		display: "flex",
+		flexDirection: "column",
+		alignItems: "stretch",
+		gap: space.sm,
+		minWidth: 0,
 	},
-	orAdd: { paddingTop: space.sm, borderTopWidth: stroke.hairline, borderTopStyle: "dashed", borderTopColor: color.lineStrong },
-	ruleSample: { gridColumnStart: "1", gridColumnEnd: "-1", margin: 0, fontSize: font.xs, overflowWrap: "anywhere", fontVariantNumeric: "tabular-nums" },
+	orDivider: {
+		display: "flex",
+		alignItems: "center",
+		gap: space.sm,
+		"::before": {
+			content: "''",
+			flexGrow: 1,
+			borderTopWidth: stroke.hairline,
+			borderTopStyle: "dashed",
+			borderTopColor: color.lineStrong,
+		},
+		"::after": {
+			content: "''",
+			flexGrow: 1,
+			borderTopWidth: stroke.hairline,
+			borderTopStyle: "dashed",
+			borderTopColor: color.lineStrong,
+		},
+	},
+	orAdd: {
+		paddingTop: space.sm,
+		borderTopWidth: stroke.hairline,
+		borderTopStyle: "dashed",
+		borderTopColor: color.lineStrong,
+	},
+	ruleSample: {
+		gridColumnStart: "1",
+		gridColumnEnd: "-1",
+		margin: 0,
+		fontSize: font.xs,
+		overflowWrap: "anywhere",
+		fontVariantNumeric: "tabular-nums",
+	},
 	samplePass: { color: color.success },
 	sampleFail: { color: color.warning },
-	ruleSummary: { display: "grid", gap: space.xxs, padding: space.md, borderRadius: `calc(${corner.card} - 4px)`, backgroundColor: color.raised },
-	ruleSummaryText: { margin: 0, fontSize: font.sm, lineHeight: leading.body, overflowWrap: "anywhere" },
+	ruleSummary: {
+		display: "grid",
+		gap: space.xxs,
+		padding: space.md,
+		borderRadius: `calc(${corner.card} - 4px)`,
+		backgroundColor: color.raised,
+	},
+	ruleSummaryText: {
+		margin: 0,
+		fontSize: font.sm,
+		lineHeight: leading.body,
+		overflowWrap: "anywhere",
+	},
 	ruleSummaryVerdict: { margin: 0, fontSize: font.sm, fontWeight: weight.medium },
 	// Setup › Configure › Test
-	stages: { display: "flex", alignItems: "stretch", gap: space.xxs, margin: 0, padding: 0, listStyle: "none", minWidth: 0,
-		borderBottomWidth: stroke.hairline, borderBottomStyle: "solid", borderBottomColor: color.line },
+	stages: {
+		display: "flex",
+		alignItems: "stretch",
+		gap: space.xxs,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+		minWidth: 0,
+		borderBottomWidth: stroke.hairline,
+		borderBottomStyle: "solid",
+		borderBottomColor: color.line,
+	},
 	stageItem: { display: "flex", alignItems: "center", gap: space.xxs, minWidth: 0 },
 	stageSep: { color: color.faint, fontSize: font.sm, paddingInline: space.xxs },
 	stage: {
-		display: "inline-flex", alignItems: "center", gap: space.xs, minHeight: { default: 36, [coarse]: 44 }, paddingInline: space.sm,
-		borderWidth: 0, borderBottomWidth: 2, borderBottomStyle: "solid", borderBottomColor: "transparent", marginBottom: -1,
-		backgroundColor: "transparent", color: { default: color.muted, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg } }, fontFamily: "inherit", fontSize: font.sm, fontWeight: weight.semibold,
-		cursor: "pointer", whiteSpace: "nowrap", borderStartStartRadius: corner.tag, borderStartEndRadius: corner.tag,
-		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` }, outlineOffset: `calc(-1 * ${stroke.focusGap})`,
-		transitionProperty: "color, border-color", transitionDuration: motion.fast, transitionTimingFunction: motion.easeOut,
+		display: "inline-flex",
+		alignItems: "center",
+		gap: space.xs,
+		minHeight: { default: 36, [coarse]: 44 },
+		paddingInline: space.sm,
+		borderWidth: 0,
+		borderBottomWidth: 2,
+		borderBottomStyle: "solid",
+		borderBottomColor: "transparent",
+		marginBottom: -1,
+		backgroundColor: "transparent",
+		color: {
+			default: color.muted,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.fg },
+		},
+		fontFamily: "inherit",
+		fontSize: font.sm,
+		fontWeight: weight.semibold,
+		cursor: "pointer",
+		whiteSpace: "nowrap",
+		borderStartStartRadius: corner.tag,
+		borderStartEndRadius: corner.tag,
+		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
+		outlineOffset: `calc(-1 * ${stroke.focusGap})`,
+		transitionProperty: "color, border-color",
+		transitionDuration: motion.fast,
+		transitionTimingFunction: motion.easeOut,
 	},
 	stageCurrent: { color: color.fg, borderBottomColor: color.fg },
-	stageLocked: { cursor: "not-allowed", color: { default: color.faint, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.faint } } },
-	mark: { display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0, width: 16, height: 16, borderRadius: corner.pill,
-		fontSize: font.xxs, fontWeight: weight.bold, lineHeight: leading.solid },
+	stageLocked: {
+		cursor: "not-allowed",
+		color: {
+			default: color.faint,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.faint },
+		},
+	},
+	mark: {
+		display: "inline-flex",
+		alignItems: "center",
+		justifyContent: "center",
+		flexShrink: 0,
+		width: 16,
+		height: 16,
+		borderRadius: corner.pill,
+		fontSize: font.xxs,
+		fontWeight: weight.bold,
+		lineHeight: leading.solid,
+	},
 	markDone: { backgroundColor: color.success, color: color.accentFg },
 	markAttention: { backgroundColor: color.caution, color: color.accentFg },
 	markTodo: { boxShadow: `inset 0 0 0 1.5px ${color.lineStrong}` },
-	stageBody: { display: "flex", flexDirection: "column", gap: space.lg, minWidth: 0, margin: 0, padding: 0, borderWidth: 0 },
+	stageBody: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.lg,
+		minWidth: 0,
+		margin: 0,
+		padding: 0,
+		borderWidth: 0,
+	},
 	// the stage's next step, full width, kept in view at the panel's foot
-	footer: { position: "sticky", insetBlockEnd: 0, zIndex: 1, display: "grid", gap: space.xs, paddingBlock: space.md, marginTop: "auto",
-		backgroundColor: color.app, borderTopWidth: stroke.hairline, borderTopStyle: "solid", borderTopColor: color.line },
+	footer: {
+		position: "sticky",
+		insetBlockEnd: 0,
+		zIndex: 1,
+		display: "grid",
+		gap: space.xs,
+		paddingBlock: space.md,
+		marginTop: "auto",
+		backgroundColor: color.app,
+		borderTopWidth: stroke.hairline,
+		borderTopStyle: "solid",
+		borderTopColor: color.line,
+	},
 	footerButton: { width: "100%", justifyContent: "center" },
-	outKey: { display: "inline-flex", alignItems: "center", alignSelf: "start", maxWidth: "100%", minHeight: 22, paddingInline: space.sm, borderRadius: corner.tag,
-		backgroundColor: `color-mix(in srgb, ${color.accent} 8%, ${color.panel})`, boxShadow: `inset 0 0 0 1px ${tint.accentStrong}`,
-		fontSize: font.xs, fontWeight: weight.medium, color: color.fg, overflowWrap: "anywhere" },
-	samples: { display: "flex", flexDirection: "column", gap: space.xs, margin: 0, padding: 0, borderWidth: 0 },
+	outKey: {
+		display: "inline-flex",
+		alignItems: "center",
+		alignSelf: "start",
+		maxWidth: "100%",
+		minHeight: 22,
+		paddingInline: space.sm,
+		borderRadius: corner.tag,
+		backgroundColor: `color-mix(in srgb, ${color.accent} 8%, ${color.panel})`,
+		boxShadow: `inset 0 0 0 1px ${tint.accentStrong}`,
+		fontSize: font.xs,
+		fontWeight: weight.medium,
+		color: color.fg,
+		overflowWrap: "anywhere",
+	},
+	samples: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.xs,
+		margin: 0,
+		padding: 0,
+		borderWidth: 0,
+	},
 	sample: {
 		display: "grid",
 		gridTemplateColumns: "auto minmax(0, 1fr)",
@@ -789,19 +1152,48 @@ const styles = stylex.create({
 		borderWidth: stroke.hairline,
 		borderStyle: "solid",
 		borderColor: { default: color.line, ":has(:checked)": color.fg },
-		backgroundColor: { default: color.panel, ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: color.panel,
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		cursor: "pointer",
 	},
 	sampleText: { display: "flex", flexDirection: "column", minWidth: 0, fontSize: font.sm },
 	sampleDetail: { fontSize: font.xs, color: color.muted, overflowWrap: "anywhere" },
 	radio: { margin: 0, marginTop: 3, accentColor: color.accent },
-	result: { display: "grid", gridTemplateColumns: "minmax(6rem, auto) minmax(0, 1fr)", gap: space.xs, columnGap: space.lg, margin: 0, fontSize: font.sm },
+	result: {
+		display: "grid",
+		gridTemplateColumns: "minmax(6rem, auto) minmax(0, 1fr)",
+		gap: space.xs,
+		columnGap: space.lg,
+		margin: 0,
+		fontSize: font.sm,
+	},
 	resultKey: { color: color.muted },
 	resultValue: { margin: 0, overflowWrap: "anywhere", fontVariantNumeric: "tabular-nums" },
-	checks: { display: "grid", gap: space.sm, margin: 0, padding: 0, listStyle: "none", fontSize: font.sm },
-	caseCheck: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", alignItems: "center", columnGap: space.md, rowGap: space.xxs },
+	checks: {
+		display: "grid",
+		gap: space.sm,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+		fontSize: font.sm,
+	},
+	caseCheck: {
+		display: "grid",
+		gridTemplateColumns: "minmax(0, 1fr) auto",
+		alignItems: "center",
+		columnGap: space.md,
+		rowGap: space.xxs,
+	},
 	checkLabel: { minWidth: 0, overflowWrap: "anywhere" },
-	checkDetail: { gridColumnStart: "1", gridColumnEnd: "-1", color: color.muted, fontSize: font.xs, overflowWrap: "anywhere" },
+	checkDetail: {
+		gridColumnStart: "1",
+		gridColumnEnd: "-1",
+		color: color.muted,
+		fontSize: font.xs,
+		overflowWrap: "anywhere",
+	},
 	output: {
 		margin: 0,
 		marginTop: space.sm,
@@ -867,7 +1259,13 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 	message: StepPanelMessage,
 	events: StepPanelEvents,
 	reads: { locale: localeSource, direction },
-	restore: (model) => ({ ...model, picking: null, pickQuery: "", pickActive: null, renaming: null }),
+	restore: (model) => ({
+		...model,
+		picking: null,
+		pickQuery: "",
+		pickActive: null,
+		renaming: null,
+	}),
 }).make({
 	init: () => ({
 		drafts: {},
@@ -888,7 +1286,10 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 		const focusSegment = (editor: string, value: string, caret: number) => {
 			const at = locate(value, caret)
 			const ref = SegmentRef.at(`${editor}:${at.segment}`)
-			return [HtmlCommand.focus(ref, silent), HtmlCommand.select(ref, silent, { start: at.offset })] as const
+			return [
+				HtmlCommand.focus(ref, silent),
+				HtmlCommand.select(ref, silent, { start: at.offset }),
+			] as const
 		}
 		/** Set an editor's text and ask for it at once. */
 		const commitText = (editor: string, text: string, caret: number | null) => {
@@ -917,7 +1318,13 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 			return $.evolve({
 				drafts: Object.fromEntries(Object.entries(m.drafts).filter(([k]) => !k.startsWith(prefix))),
 				sent: m.sent.filter((k) => !k.startsWith(prefix)),
-			}).emit(StepPanelEvents.RequestedField({ id: p.id, field, value: encodeConditions(conditionsFromGroups(change(withDrafts))) }))
+			}).emit(
+				StepPanelEvents.RequestedField({
+					id: p.id,
+					field,
+					value: encodeConditions(conditionsFromGroups(change(withDrafts))),
+				}),
+			)
 		}
 		const insert = (editor: string, token: string) => {
 			if (storedOf(p, editor) === undefined || token === "" || !editable(p)) return m
@@ -941,8 +1348,17 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 			case "PickedStepPicker": {
 				const app = p.catalog?.apps.find((a) => a.id === message.app)
 				const event = app?.events.find((e) => e.id === message.event)
-				if (!editable(p) || !idle(p) || event === undefined || app?.disabled !== undefined || event.disabled !== undefined) return m
-				return $.evolve({ changing: false, stage: null }).emit(StepPanelEvents.RequestedAppEvent({ id: p.id, app: message.app, event: message.event }))
+				if (
+					!editable(p) ||
+					!idle(p) ||
+					event === undefined ||
+					app?.disabled !== undefined ||
+					event.disabled !== undefined
+				)
+					return m
+				return $.evolve({ changing: false, stage: null }).emit(
+					StepPanelEvents.RequestedAppEvent({ id: p.id, app: message.app, event: message.event }),
+				)
 			}
 			case "ClickedChange":
 				return editable(p) && p.catalog !== undefined ? $.evolve({ changing: true }) : m
@@ -953,13 +1369,17 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 					? $.emit(StepPanelEvents.RequestedAccount({ id: p.id, account: message.value }))
 					: m
 			case "ClickedConnect":
-				return editable(p) && idle(p) && p.can.includes("connect") ? $.emit(StepPanelEvents.RequestedConnect({ id: p.id })) : m
+				return editable(p) && idle(p) && p.can.includes("connect")
+					? $.emit(StepPanelEvents.RequestedConnect({ id: p.id }))
+					: m
 			case "ClickedReconnect":
 				return editable(p) && idle(p) && p.can.includes("connect") && p.account?.value != null
 					? $.emit(StepPanelEvents.RequestedConnect({ id: p.id, account: p.account.value }))
 					: m
 			case "ClickedRefreshOptions":
-				return fieldOf(p, message.field) === undefined ? m : $.emit(StepPanelEvents.RequestedOptions({ id: p.id, field: message.field }))
+				return fieldOf(p, message.field) === undefined
+					? m
+					: $.emit(StepPanelEvents.RequestedOptions({ id: p.id, field: message.field }))
 			case "TypedField": {
 				const editor = message.field
 				if (!editable(p) || storedOf(p, editor) === undefined) return m
@@ -969,7 +1389,10 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 				if (message.segment !== undefined) {
 					const { texts, pills } = segmentsOf(shownOf(m, p, editor))
 					const segment = Math.min(message.segment, texts.length - 1)
-					value = joinSegments(texts.map((t, i) => (i === segment ? message.text : t)), pills)
+					value = joinSegments(
+						texts.map((t, i) => (i === segment ? message.text : t)),
+						pills,
+					)
 					caret = offsetOf(texts, pills, segment) + (message.caret ?? message.text.length)
 				}
 				return $.evolve({
@@ -981,7 +1404,10 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 			case "MovedCaret": {
 				if (message.caret === null) return m
 				const { texts, pills } = segmentsOf(shownOf(m, p, message.field))
-				const caret = message.segment === undefined ? message.caret : offsetOf(texts, pills, message.segment) + message.caret
+				const caret =
+					message.segment === undefined
+						? message.caret
+						: offsetOf(texts, pills, message.segment) + message.caret
 				return $.evolve({ carets: { ...m.carets, [message.field]: caret } })
 			}
 			case "PressedSegmentKey": {
@@ -994,20 +1420,42 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 				// Backspace at a run's start, or Delete at its end, takes the pill beside it
 				if (message.key === "Backspace" && message.start === 0 && i > 0) {
 					const at = offsetOf(texts, pills, i) - pills[i - 1]!.length
-					return commitText(editor, joinSegments(texts.slice(0, i - 1).concat(texts[i - 1]! + texts[i]!, texts.slice(i + 1)), pills.filter((_, k) => k !== i - 1)), at)
+					return commitText(
+						editor,
+						joinSegments(
+							texts.slice(0, i - 1).concat(texts[i - 1]! + texts[i]!, texts.slice(i + 1)),
+							pills.filter((_, k) => k !== i - 1),
+						),
+						at,
+					)
 				}
 				if (message.key === "Delete" && message.start === texts[i]!.length && i < pills.length) {
 					const at = offsetOf(texts, pills, i) + texts[i]!.length
-					return commitText(editor, joinSegments(texts.slice(0, i).concat(texts[i]! + texts[i + 1]!, texts.slice(i + 2)), pills.filter((_, k) => k !== i)), at)
+					return commitText(
+						editor,
+						joinSegments(
+							texts.slice(0, i).concat(texts[i]! + texts[i + 1]!, texts.slice(i + 2)),
+							pills.filter((_, k) => k !== i),
+						),
+						at,
+					)
 				}
 				// the arrows step over a pill into the next run
 				if (message.key === "ArrowLeft" && message.start === 0 && i > 0) {
 					const ref = SegmentRef.at(`${editor}:${i - 1}`)
-					return $.run(HtmlCommand.focus(ref, silent)).run(HtmlCommand.select(ref, silent, { start: texts[i - 1]!.length }))
+					return $.run(HtmlCommand.focus(ref, silent)).run(
+						HtmlCommand.select(ref, silent, { start: texts[i - 1]!.length }),
+					)
 				}
-				if (message.key === "ArrowRight" && message.start === texts[i]!.length && i < pills.length) {
+				if (
+					message.key === "ArrowRight" &&
+					message.start === texts[i]!.length &&
+					i < pills.length
+				) {
 					const ref = SegmentRef.at(`${editor}:${i + 1}`)
-					return $.run(HtmlCommand.focus(ref, silent)).run(HtmlCommand.select(ref, silent, { start: 0 }))
+					return $.run(HtmlCommand.focus(ref, silent)).run(
+						HtmlCommand.select(ref, silent, { start: 0 }),
+					)
 				}
 				return m
 			}
@@ -1017,7 +1465,14 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 				const i = message.index
 				if (i < 0 || i >= pills.length) return m
 				const at = offsetOf(texts, pills, i) + texts[i]!.length
-				return commitText(editor, joinSegments(texts.slice(0, i).concat(texts[i]! + texts[i + 1]!, texts.slice(i + 2)), pills.filter((_, k) => k !== i)), at)
+				return commitText(
+					editor,
+					joinSegments(
+						texts.slice(0, i).concat(texts[i]! + texts[i + 1]!, texts.slice(i + 2)),
+						pills.filter((_, k) => k !== i),
+					),
+					at,
+				)
 			}
 			case "CommittedField": {
 				const editor = message.field
@@ -1032,9 +1487,14 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 				const f = fieldOf(p, message.field)
 				if (f === undefined || !editable(p)) return m
 				return $.evolve({
-					drafts: f.kind === "text" || f.kind === "long" ? { ...m.drafts, [message.field]: message.value } : withoutKey(m.drafts, message.field),
+					drafts:
+						f.kind === "text" || f.kind === "long"
+							? { ...m.drafts, [message.field]: message.value }
+							: withoutKey(m.drafts, message.field),
 					sent: [...m.sent.filter((x) => x !== message.field), message.field],
-				}).emit(StepPanelEvents.RequestedField({ id: p.id, field: message.field, value: message.value }))
+				}).emit(
+					StepPanelEvents.RequestedField({ id: p.id, field: message.field, value: message.value }),
+				)
 			}
 			case "InsertedData":
 				return insert(message.field, message.token)
@@ -1042,7 +1502,9 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 				if (message.open) {
 					return m.picking === message.field
 						? m
-						: $.evolve({ picking: message.field, pickQuery: "", pickActive: null }).run(HtmlCommand.focus(DataSearchRef, silent))
+						: $.evolve({ picking: message.field, pickQuery: "", pickActive: null }).run(
+								HtmlCommand.focus(DataSearchRef, silent),
+							)
 				}
 				return m.picking === message.field ? $.evolve({ picking: null }) : m
 			case "UpdatedDataQuery":
@@ -1052,25 +1514,42 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 			case "PressedDataKey": {
 				const all = dataOptions(m, p)
 				const active = dataActive(m, p)
-				if (message.key === "Enter") return m.picking === null || active === undefined ? m : insert(m.picking, active)
+				if (message.key === "Enter")
+					return m.picking === null || active === undefined ? m : insert(m.picking, active)
 				if (all.length === 0) return m
-				const at = Math.max(0, all.findIndex((t) => t === active))
+				const at = Math.max(
+					0,
+					all.findIndex((t) => t === active),
+				)
 				const next = all[(at + (message.key === "ArrowUp" ? -1 : 1) + all.length) % all.length]!
-				return $.evolve({ pickActive: next }).run(HtmlCommand.scrollIntoView(DataOptionRef.at(next), silent, { block: "nearest" }))
+				return $.evolve({ pickActive: next }).run(
+					HtmlCommand.scrollIntoView(DataOptionRef.at(next), silent, { block: "nearest" }),
+				)
 			}
 			case "ClickedCustom": {
 				const f = fieldOf(p, message.field)
 				if (f === undefined || !editable(p)) return m
-				const custom = message.custom ? [...m.custom.filter((x) => x !== f.id), f.id] : m.custom.filter((x) => x !== f.id)
+				const custom = message.custom
+					? [...m.custom.filter((x) => x !== f.id), f.id]
+					: m.custom.filter((x) => x !== f.id)
 				// leaving a custom value: its pills don't fit a list, so the field starts empty
 				return !message.custom && f.value.includes("{{")
-					? $.evolve({ custom, drafts: withoutKey(m.drafts, f.id) }).emit(StepPanelEvents.RequestedField({ id: p.id, field: f.id, value: "" }))
+					? $.evolve({ custom, drafts: withoutKey(m.drafts, f.id) }).emit(
+							StepPanelEvents.RequestedField({ id: p.id, field: f.id, value: "" }),
+						)
 					: $.evolve({ custom })
 			}
 			case "PickedMatch":
 				return setRules(message.field, (groups) => ruleEdits.match(groups, message.match))
 			case "PickedOperator":
-				return setRules(message.field, (groups) => ruleEdits.operator(groups, message.index, message.op, fieldOf(p, message.field)?.operators ?? []))
+				return setRules(message.field, (groups) =>
+					ruleEdits.operator(
+						groups,
+						message.index,
+						message.op,
+						fieldOf(p, message.field)?.operators ?? [],
+					),
+				)
 			case "ClickedAddRule":
 				return setRules(message.field, (groups) => ruleEdits.add(groups, message.group))
 			case "ClickedAddGroup":
@@ -1083,7 +1562,9 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 					: m
 			case "ClickedRename":
 				return editable(p) && p.can.includes("rename")
-					? $.evolve({ renaming: p.title }).run(HtmlCommand.focus(NameRef, silent)).run(HtmlCommand.select(NameRef, silent, { start: 0, end: p.title.length }))
+					? $.evolve({ renaming: p.title })
+							.run(HtmlCommand.focus(NameRef, silent))
+							.run(HtmlCommand.select(NameRef, silent, { start: 0, end: p.title.length }))
 					: m
 			case "UpdatedName":
 				return m.renaming === null ? m : $.evolve({ renaming: message.name })
@@ -1095,19 +1576,27 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 			case "ClickedTest":
 				return canTest(m, p) ? $.emit(StepPanelEvents.RequestedTest({ id: p.id })) : m
 			case "ClickedStage":
-				return stagesOf(p).includes(message.stage) && stageOpen(m, p, message.stage) ? $.evolve({ stage: message.stage, changing: false }) : m
+				return stagesOf(p).includes(message.stage) && stageOpen(m, p, message.stage)
+					? $.evolve({ stage: message.stage, changing: false })
+					: m
 			case "ClickedContinue": {
 				const stages = stagesOf(p)
 				const current = stageOf(m, p)
 				if (!stageDone(m, p, current)) return m
 				const next = stages[stages.indexOf(current) + 1]
-				return next === undefined ? $.emit(StepPanelEvents.RequestedContinue({ id: p.id })) : $.evolve({ stage: next })
+				return next === undefined
+					? $.emit(StepPanelEvents.RequestedContinue({ id: p.id }))
+					: $.evolve({ stage: next })
 			}
 		}
 		function commitName() {
 			if (m.renaming === null) return m
 			const name = renamedTo(p.title, m.renaming)
-			return name === null ? $.evolve({ renaming: null }) : $.evolve({ renaming: null }).emit(StepPanelEvents.RequestedRename({ id: p.id, title: name }))
+			return name === null
+				? $.evolve({ renaming: null })
+				: $.evolve({ renaming: null }).emit(
+						StepPanelEvents.RequestedRename({ id: p.id, title: name }),
+					)
 		}
 	},
 	view: (h, model) => {
@@ -1119,7 +1608,12 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 		const brokenFields = broken(model, p)
 		type Msg = StepPanelMessage
 
-		const select = (name: string, label: string, choice: MapperChoice, message: (value: string) => Msg) => {
+		const select = (
+			name: string,
+			label: string,
+			choice: MapperChoice,
+			message: (value: string) => Msg,
+		) => {
 			const current = choice.options.find((o) => o.value === choice.value)
 			return h.label.attrs(sx(fieldStyles.label)).children(
 				h.span.attrs(sx(styles.labelText)).children(choice.label ?? label),
@@ -1130,7 +1624,13 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 					.on("change", ({ value }) => message(value))
 					.children(
 						choice.value === null &&
-							h.option.key("placeholder").attrs({ value: "", disabled: "", selected: "" }).children(choice.placeholder ?? t(h, "stepPanel.chooseLabel", { label: label.toLowerCase() })),
+							h.option
+								.key("placeholder")
+								.attrs({ value: "", disabled: "", selected: "" })
+								.children(
+									choice.placeholder ??
+										t(h, "stepPanel.chooseLabel", { label: label.toLowerCase() }),
+								),
 						...choice.options.map((o) =>
 							h.option
 								.key(o.value)
@@ -1139,7 +1639,8 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 								.children([o.label, o.note, o.disabled].filter((t) => t !== undefined).join(" · ")),
 						),
 					),
-				current?.description !== undefined && h.span.attrs(sx(fieldStyles.hint)).children(current.description),
+				current?.description !== undefined &&
+					h.span.attrs(sx(fieldStyles.hint)).children(current.description),
 			)
 		}
 
@@ -1160,7 +1661,10 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 						"aria-expanded": open ? "true" : "false",
 						...sx(styles.insert, anchorName(id)),
 					})
-					.children(h.span.attrs({ "aria-hidden": "true", ...sx(styles.insertIcon) }).children("{ }"), t(h, "stepPanel.insertData")),
+					.children(
+						h.span.attrs({ "aria-hidden": "true", ...sx(styles.insertIcon) }).children("{ }"),
+						t(h, "stepPanel.insertData"),
+					),
 				Popover(h, {
 					id,
 					open,
@@ -1195,41 +1699,97 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 									),
 								groups.length === 0
 									? h.p.attrs(sx(styles.dataEmpty)).children(
-											(p.data ?? []).length === 0 ? t(h, "stepPanel.noEarlierStepHas") : t(h, "stepPanel.nothingMatchesPickquery", { pickQuery: model.pickQuery.trim() }),
+											(p.data ?? []).length === 0
+												? t(h, "stepPanel.noEarlierStepHas")
+												: t(h, "stepPanel.nothingMatchesPickquery", {
+														pickQuery: model.pickQuery.trim(),
+													}),
 										)
-									: h.ul.attrs({ id: `${id}-list`, role: "listbox", "aria-label": t(h, "stepPanel.data"), ...sx(styles.dataList) }).children(
-											...groups.map((g) =>
-												h.li.key(g.step.step).attrs({ role: "presentation" }).children(
-													h.ul.attrs({ role: "group", "aria-labelledby": `${id}-${g.step.step}`, ...sx(styles.dataGroup) }).children(
-														h.li.key("head").attrs({ id: `${id}-${g.step.step}`, role: "presentation", ...sx(styles.dataHead) }).children(
-															AgentAvatar(h, { id: g.step.app ?? g.step.step, name: g.step.app ?? g.step.label, picture: g.step.picture }, "sm"),
-															g.step.label,
-														),
-														...g.fields.map((f) => {
-															const token = tokenOf(g.step.step, f.path)
-															return h.li
-																.key(token)
-																.ref(DataOptionRef.at(token))
+									: h.ul
+											.attrs({
+												id: `${id}-list`,
+												role: "listbox",
+												"aria-label": t(h, "stepPanel.data"),
+												...sx(styles.dataList),
+											})
+											.children(
+												...groups.map((g) =>
+													h.li
+														.key(g.step.step)
+														.attrs({ role: "presentation" })
+														.children(
+															h.ul
 																.attrs({
-																	id: optionId(token),
-																	role: "option",
-																	"aria-selected": active === token ? "true" : "false",
-																	...sx(styles.dataOption, active === token && styles.dataOptionActive),
+																	role: "group",
+																	"aria-labelledby": `${id}-${g.step.step}`,
+																	...sx(styles.dataGroup),
 																})
-																.on("pointermove", () => (active === token ? undefined : StepPanelMessage.HoveredData({ token })))
-																.on("click", StepPanelMessage.InsertedData({ field: editor, token }))
 																.children(
-																	h.span.attrs(sx(styles.dataText)).children(
-																		h.span.attrs(sx(styles.dataLabel)).children(f.label),
-																		h.span.attrs(sx(styles.dataSample)).children(f.sample === undefined ? t(h, "stepPanel.noSampleYet") : f.sample),
-																	),
-																	f.type !== undefined && h.span.attrs(sx(styles.dataType)).children(t(h, typeWords[f.type])),
-																)
-														}),
-													),
+																	h.li
+																		.key("head")
+																		.attrs({
+																			id: `${id}-${g.step.step}`,
+																			role: "presentation",
+																			...sx(styles.dataHead),
+																		})
+																		.children(
+																			AgentAvatar(
+																				h,
+																				{
+																					id: g.step.app ?? g.step.step,
+																					name: g.step.app ?? g.step.label,
+																					picture: g.step.picture,
+																				},
+																				"sm",
+																			),
+																			g.step.label,
+																		),
+																	...g.fields.map((f) => {
+																		const token = tokenOf(g.step.step, f.path)
+																		return h.li
+																			.key(token)
+																			.ref(DataOptionRef.at(token))
+																			.attrs({
+																				id: optionId(token),
+																				role: "option",
+																				"aria-selected": active === token ? "true" : "false",
+																				...sx(
+																					styles.dataOption,
+																					active === token && styles.dataOptionActive,
+																				),
+																			})
+																			.on("pointermove", () =>
+																				active === token
+																					? undefined
+																					: StepPanelMessage.HoveredData({ token }),
+																			)
+																			.on(
+																				"click",
+																				StepPanelMessage.InsertedData({ field: editor, token }),
+																			)
+																			.children(
+																				h.span
+																					.attrs(sx(styles.dataText))
+																					.children(
+																						h.span.attrs(sx(styles.dataLabel)).children(f.label),
+																						h.span
+																							.attrs(sx(styles.dataSample))
+																							.children(
+																								f.sample === undefined
+																									? t(h, "stepPanel.noSampleYet")
+																									: f.sample,
+																							),
+																					),
+																				f.type !== undefined &&
+																					h.span
+																						.attrs(sx(styles.dataType))
+																						.children(t(h, typeWords[f.type])),
+																			)
+																	}),
+																),
+														),
 												),
 											),
-										),
 							]
 						: [],
 				}),
@@ -1237,13 +1797,17 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 		}
 
 		/** Text runs and pills, typed as one field. */
-		const pillEditor = (editor: string, label: string, options: {
-			readonly long: boolean
-			readonly invalid: boolean
-			readonly placeholder?: string | undefined
-			readonly described?: string | undefined
-			readonly labelledBy: string
-		}) => {
+		const pillEditor = (
+			editor: string,
+			label: string,
+			options: {
+				readonly long: boolean
+				readonly invalid: boolean
+				readonly placeholder?: string | undefined
+				readonly described?: string | undefined
+				readonly labelledBy: string
+			},
+		) => {
 			const value = shownOf(model, p, editor)
 			const { texts, pills } = segmentsOf(value)
 			return h.div
@@ -1252,7 +1816,11 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 					role: "group",
 					"aria-labelledby": options.labelledBy,
 					"aria-describedby": options.described,
-					...sx(styles.editor, options.long && styles.editorLong, options.invalid && styles.editorInvalid),
+					...sx(
+						styles.editor,
+						options.long && styles.editorLong,
+						options.invalid && styles.editorInvalid,
+					),
 				})
 				.children(
 					...texts.flatMap((text, i) => {
@@ -1266,16 +1834,27 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 								.ref(SegmentRef.at(`${editor}:${i}`))
 								.attrs({
 									rows: "1",
-									"aria-label": texts.length === 1 ? label : t(h, "stepPanel.labelTextNOf", { label, n: i + 1, length: texts.length }),
+									"aria-label":
+										texts.length === 1
+											? label
+											: t(h, "stepPanel.labelTextNOf", { label, n: i + 1, length: texts.length }),
 									"aria-invalid": options.invalid ? "true" : undefined,
-									"data-small-target": !last && text === "" ? "a caret stop between two pills; the line's last run takes taps" : undefined,
+									"data-small-target":
+										!last && text === ""
+											? "a caret stop between two pills; the line's last run takes taps"
+											: undefined,
 									placeholder: texts.length === 1 && last ? options.placeholder : undefined,
 									...sx(styles.segment, last && styles.segmentLast),
 								})
 								.value(text)
 								.onMount(ShowText({ value: text }))
 								.on("input", ({ value: next, selectionStart }) =>
-									StepPanelMessage.TypedField({ field: editor, text: next, caret: selectionStart, segment: i }),
+									StepPanelMessage.TypedField({
+										field: editor,
+										text: next,
+										caret: selectionStart,
+										segment: i,
+									}),
 								)
 								.on("selectionchange", ({ selectionStart }) =>
 									StepPanelMessage.MovedCaret({ field: editor, caret: selectionStart, segment: i }),
@@ -1286,12 +1865,14 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 										// in reading order, so Left steps back over a pill in English and forward in Arabic
 										const key = inlineKey(pressed, h.reads.direction)
 										return !composing &&
-										selectionStart !== null &&
-										((key === "Backspace" && selectionStart === 0 && i > 0) ||
-											(key === "Delete" && selectionStart === text.length && i < pills.length) ||
-											(key === "ArrowLeft" && selectionStart === 0 && i > 0) ||
-											(key === "ArrowRight" && selectionStart === text.length && i < pills.length) ||
-											(key === "Enter" && !options.long))
+											selectionStart !== null &&
+											((key === "Backspace" && selectionStart === 0 && i > 0) ||
+												(key === "Delete" && selectionStart === text.length && i < pills.length) ||
+												(key === "ArrowLeft" && selectionStart === 0 && i > 0) ||
+												(key === "ArrowRight" &&
+													selectionStart === text.length &&
+													i < pills.length) ||
+												(key === "Enter" && !options.long))
 											? key === "Enter"
 												? StepPanelMessage.CommittedField({ field: editor })
 												: StepPanelMessage.PressedSegmentKey({
@@ -1311,17 +1892,36 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 									.key(`pill-${i}`)
 									.attrs({
 										title:
-											info === undefined ? t(h, "stepPanel.thisDataIsNo") : `${info.step.label} › ${info.field.label}${(info.field.type === undefined ? "" : ` (${t(h, typeWords[info.field.type])})`)}${(info.field.sample === undefined ? "" : t(h, "stepPanel.sampleSample", { sample: info.field.sample }))}`,
+											info === undefined
+												? t(h, "stepPanel.thisDataIsNo")
+												: `${info.step.label} › ${info.field.label}${info.field.type === undefined ? "" : ` (${t(h, typeWords[info.field.type])})`}${info.field.sample === undefined ? "" : t(h, "stepPanel.sampleSample", { sample: info.field.sample })}`,
 										...sx(styles.pill, info === undefined && styles.pillBroken),
 									})
 									.children(
-										h.span.attrs({ "aria-hidden": "true", ...sx(styles.pillStep) }).children(info === undefined ? "!" : (stepNumber ?? "·")),
-										h.span.attrs(sx(styles.pillLabel)).children(info === undefined ? t(h, "stepPanel.missingData2") : info.field.label),
-										info?.field.sample !== undefined && h.span.attrs({ "aria-hidden": "true", ...sx(styles.pillSample) }).children(info.field.sample),
+										h.span
+											.attrs({ "aria-hidden": "true", ...sx(styles.pillStep) })
+											.children(info === undefined ? "!" : (stepNumber ?? "·")),
+										h.span
+											.attrs(sx(styles.pillLabel))
+											.children(
+												info === undefined ? t(h, "stepPanel.missingData2") : info.field.label,
+											),
+										info?.field.sample !== undefined &&
+											h.span
+												.attrs({ "aria-hidden": "true", ...sx(styles.pillSample) })
+												.children(info.field.sample),
 										h.button
 											.attrs({
 												type: "button",
-												"aria-label": t(h, "stepPanel.removeValue", { value: (info === undefined ? t(h, "stepPanel.missingData") : t(h, "stepPanel.labelFromLabel", { label: info.field.label, label2: info.step.label })) }),
+												"aria-label": t(h, "stepPanel.removeValue", {
+													value:
+														info === undefined
+															? t(h, "stepPanel.missingData")
+															: t(h, "stepPanel.labelFromLabel", {
+																	label: info.field.label,
+																	label2: info.step.label,
+																}),
+												}),
 												...sx(styles.pillRemove),
 											})
 											.on("click", StepPanelMessage.ClickedRemoveToken({ field: editor, index: i }))
@@ -1348,7 +1948,10 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 			const labelId = `${id}-label`
 			const value = f.kind === "conditions" ? f.value : shownOf(model, p, f.id)
 			const isBroken = brokenFields.some((b) => b.id === f.id)
-			const typeHint = f.kind === "text" || f.kind === "long" || isCustom(model, f) ? typeProblem(f, value) : undefined
+			const typeHint =
+				f.kind === "text" || f.kind === "long" || isCustom(model, f)
+					? typeProblem(f, value)
+					: undefined
 			const described = [
 				f.hint !== undefined && `${id}-hint`,
 				(f.error !== undefined || isBroken) && `${id}-error`,
@@ -1360,7 +1963,8 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 				.attrs({ id: labelId, ...sx(styles.labelText) })
 				.children(
 					f.label,
-					f.required === true && h.span.attrs({ "aria-hidden": "true", ...sx(styles.required) }).children("*"),
+					f.required === true &&
+						h.span.attrs({ "aria-hidden": "true", ...sx(styles.required) }).children("*"),
 					f.required && h.span.attrs(sx(visuallyHidden)).children(t(h, "stepPanel.required")),
 				)
 			const errorView =
@@ -1369,7 +1973,12 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 					.key("error")
 					.attrs({ id: `${id}-error`, ...sx(styles.error) })
 					.children(f.error ?? t(h, "stepPanel.someOfThisData"))
-			const hintView = f.hint !== undefined && h.span.key("hint").attrs({ id: `${id}-hint`, ...sx(fieldStyles.hint) }).children(f.hint)
+			const hintView =
+				f.hint !== undefined &&
+				h.span
+					.key("hint")
+					.attrs({ id: `${id}-hint`, ...sx(fieldStyles.hint) })
+					.children(f.hint)
 			const canMap = f.mappable === true && allTokens.length > 0
 			const custom = isCustom(model, f)
 			const customToggle =
@@ -1383,11 +1992,15 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 				(f.kind === "text" || f.kind === "long" || custom) &&
 				value.includes("{{") &&
 				// a lone pill already shows its sample; text around pills, or several, read better resolved
-				(segmentsOf(value).pills.length > 1 || segmentsOf(value).texts.some((t) => t.trim() !== "")) &&
+				(segmentsOf(value).pills.length > 1 ||
+					segmentsOf(value).texts.some((t) => t.trim() !== "")) &&
 				h.p
 					.key("preview")
 					.attrs(sx(styles.preview))
-					.children(t(h, "stepPanel.sample"), h.span.attrs(sx(styles.previewValue)).children(clip(resolved(p, value), 200)))
+					.children(
+						t(h, "stepPanel.sample"),
+						h.span.attrs(sx(styles.previewValue)).children(clip(resolved(p, value), 200)),
+					)
 
 			if (f.kind === "conditions") {
 				const groups = ruleGroups(conditionsOf(f.value))
@@ -1400,108 +2013,258 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 								const ops = operators.filter((o) => (o.type ?? "any") === type)
 								return ops.length === 0
 									? []
-									: [h.optgroup.key(type).attrs({ label: t(h, operatorTypeWords[type]) }).children(...ops.map((o) => h.option.key(o.value).attrs({ value: o.value }).children(o.label)))]
+									: [
+											h.optgroup
+												.key(type)
+												.attrs({ label: t(h, operatorTypeWords[type]) })
+												.children(
+													...ops.map((o) =>
+														h.option.key(o.value).attrs({ value: o.value }).children(o.label),
+													),
+												),
+										]
 							})
-						: operators.map((o) => h.option.key(o.value).attrs({ value: o.value }).children(o.label))
+						: operators.map((o) =>
+								h.option.key(o.value).attrs({ value: o.value }).children(o.label),
+							)
 				const summary = describeRules(h, model, p, f)
 				let n = 0
-				return h.div.key(f.id).attrs(sx(fieldStyles.label, styles.container)).children(
-					h.div.attrs(sx(styles.labelRow)).children(label),
-					h.div.attrs({ role: "group", "aria-labelledby": labelId, ...sx(styles.rules) }).children(
-						...groups.flatMap((group, g) => [
-							g > 0 && h.div.key(`or-${g}`).attrs({ "aria-hidden": "true", ...sx(styles.orDivider) }).children(h.span.attrs(sx(styles.ruleJoin)).children(t(h, "stepPanel.or"))),
-							h.div.key(`group-${g}`).attrs({ role: "group", "aria-label": groups.length > 1 ? t(h, "stepPanel.groupGEveryRule", { g: g + 1 }) : t(h, "stepPanel.everyRuleMustHold"), ...sx(styles.ruleGroup) }).children(
-								...group.flatMap((rule, k) => {
-									const i = n++
-									const unary = operators.find((o) => o.value === rule.op)?.unary === true
-									const name = `rule ${i + 1}`
-									const verdict = sampleVerdict(model, p, f, i)
-									return [
-										k > 0 && h.span.key(`and-${i}`).attrs(sx(styles.ruleJoin)).children(t(h, "stepPanel.and")),
-										h.div.key(`rule-${i}`).attrs({ role: "group", "aria-label": t(h, "stepPanel.ruleN", { n: i + 1 }), ...sx(styles.rule) }).children(
-											h.div.attrs(sx(styles.ruleCell)).children(
-												pillEditor(ruleEditor(f.id, i, "left"), `Data to check, ${name}`, { long: false, invalid: false, placeholder: t(h, "stepPanel.chooseData"), labelledBy: labelId }),
-												allTokens.length > 0 && h.div.attrs(sx(styles.tools)).children(...dataPicker(ruleEditor(f.id, i, "left"), `data to check, ${name}`)),
+				return h.div
+					.key(f.id)
+					.attrs(sx(fieldStyles.label, styles.container))
+					.children(
+						h.div.attrs(sx(styles.labelRow)).children(label),
+						h.div
+							.attrs({ role: "group", "aria-labelledby": labelId, ...sx(styles.rules) })
+							.children(
+								...groups.flatMap((group, g) => [
+									g > 0 &&
+										h.div
+											.key(`or-${g}`)
+											.attrs({ "aria-hidden": "true", ...sx(styles.orDivider) })
+											.children(h.span.attrs(sx(styles.ruleJoin)).children(t(h, "stepPanel.or"))),
+									h.div
+										.key(`group-${g}`)
+										.attrs({
+											role: "group",
+											"aria-label":
+												groups.length > 1
+													? t(h, "stepPanel.groupGEveryRule", { g: g + 1 })
+													: t(h, "stepPanel.everyRuleMustHold"),
+											...sx(styles.ruleGroup),
+										})
+										.children(
+											...group.flatMap((rule, k) => {
+												const i = n++
+												const unary = operators.find((o) => o.value === rule.op)?.unary === true
+												const name = `rule ${i + 1}`
+												const verdict = sampleVerdict(model, p, f, i)
+												return [
+													k > 0 &&
+														h.span
+															.key(`and-${i}`)
+															.attrs(sx(styles.ruleJoin))
+															.children(t(h, "stepPanel.and")),
+													h.div
+														.key(`rule-${i}`)
+														.attrs({
+															role: "group",
+															"aria-label": t(h, "stepPanel.ruleN", { n: i + 1 }),
+															...sx(styles.rule),
+														})
+														.children(
+															h.div.attrs(sx(styles.ruleCell)).children(
+																pillEditor(ruleEditor(f.id, i, "left"), `Data to check, ${name}`, {
+																	long: false,
+																	invalid: false,
+																	placeholder: t(h, "stepPanel.chooseData"),
+																	labelledBy: labelId,
+																}),
+																allTokens.length > 0 &&
+																	h.div
+																		.attrs(sx(styles.tools))
+																		.children(
+																			...dataPicker(
+																				ruleEditor(f.id, i, "left"),
+																				`data to check, ${name}`,
+																			),
+																		),
+															),
+															h.select
+																.attrs({
+																	"aria-label": t(h, "stepPanel.comparisonName", { name }),
+																	...sx(fieldStyles.input, styles.ruleCell),
+																})
+																.value(rule.op)
+																.on("change", ({ value: next }) =>
+																	StepPanelMessage.PickedOperator({
+																		field: f.id,
+																		index: i,
+																		op: next,
+																	}),
+																)
+																.children(
+																	rule.op === "" &&
+																		h.option
+																			.key("placeholder")
+																			.attrs({ value: "", disabled: "", selected: "" })
+																			.children(t(h, "stepPanel.chooseAComparison")),
+																	...opOptions(),
+																),
+															unary
+																? h.span.attrs(sx(styles.ruleCell))
+																: h.div.attrs(sx(styles.ruleCell)).children(
+																		pillEditor(ruleEditor(f.id, i, "right"), `Value, ${name}`, {
+																			long: false,
+																			invalid: false,
+																			placeholder: t(h, "stepPanel.typeAValue"),
+																			labelledBy: labelId,
+																		}),
+																	),
+															h.button
+																.attrs({
+																	type: "button",
+																	"aria-label": t(h, "stepPanel.removeName", { name }),
+																	...sx(styles.pillRemove, styles.ruleRemove),
+																})
+																.disabled(
+																	total === 1 &&
+																		rule.left === "" &&
+																		rule.op === "" &&
+																		rule.right === "",
+																)
+																.on(
+																	"click",
+																	StepPanelMessage.ClickedRemoveRule({ field: f.id, index: i }),
+																)
+																.children(h.span.attrs({ "aria-hidden": "true" }).children("×")),
+															verdict !== undefined &&
+																h.p
+																	.attrs(
+																		sx(
+																			styles.ruleSample,
+																			verdict.holds ? styles.samplePass : styles.sampleFail,
+																		),
+																	)
+																	.children(
+																		h.span
+																			.attrs({ "aria-hidden": "true" })
+																			.children(verdict.holds ? "✓ " : "✕ "),
+																		t(h, "stepPanel.sampleValue", {
+																			value:
+																				verdict.value === ""
+																					? t(h, "stepPanel.empty")
+																					: clip(verdict.value, 60),
+																		}),
+																		h.span
+																			.attrs(sx(visuallyHidden))
+																			.children(
+																				verdict.holds
+																					? t(h, "stepPanel.holds")
+																					: t(h, "stepPanel.doesnTHold"),
+																			),
+																	),
+														),
+												]
+											}),
+											h.div.key("and").children(
+												Button(h, { size: "sm", emphasis: "outline" })
+													.attrs({
+														"aria-label":
+															groups.length > 1
+																? t(h, "stepPanel.addAnAndRule", { g: g + 1 })
+																: t(h, "stepPanel.addAnAndRule2"),
+													})
+													.on("click", StepPanelMessage.ClickedAddRule({ field: f.id, group: g }))
+													.children(t(h, "stepPanel.and2")),
 											),
-											h.select
-												.attrs({ "aria-label": t(h, "stepPanel.comparisonName", { name }), ...sx(fieldStyles.input, styles.ruleCell) })
-												.value(rule.op)
-												.on("change", ({ value: next }) => StepPanelMessage.PickedOperator({ field: f.id, index: i, op: next }))
-												.children(
-													rule.op === "" && h.option.key("placeholder").attrs({ value: "", disabled: "", selected: "" }).children(t(h, "stepPanel.chooseAComparison")),
-													...opOptions(),
-												),
-											unary
-												? h.span.attrs(sx(styles.ruleCell))
-												: h.div.attrs(sx(styles.ruleCell)).children(
-														pillEditor(ruleEditor(f.id, i, "right"), `Value, ${name}`, { long: false, invalid: false, placeholder: t(h, "stepPanel.typeAValue"), labelledBy: labelId }),
-													),
-											h.button
-												.attrs({ type: "button", "aria-label": t(h, "stepPanel.removeName", { name }), ...sx(styles.pillRemove, styles.ruleRemove) })
-												.disabled(total === 1 && rule.left === "" && rule.op === "" && rule.right === "")
-												.on("click", StepPanelMessage.ClickedRemoveRule({ field: f.id, index: i }))
-												.children(h.span.attrs({ "aria-hidden": "true" }).children("×")),
-											verdict !== undefined &&
-												h.p.attrs(sx(styles.ruleSample, verdict.holds ? styles.samplePass : styles.sampleFail)).children(
-													h.span.attrs({ "aria-hidden": "true" }).children(verdict.holds ? "✓ " : "✕ "),
-													t(h, "stepPanel.sampleValue", { value: (verdict.value === "" ? t(h, "stepPanel.empty") : clip(verdict.value, 60)) }),
-													h.span.attrs(sx(visuallyHidden)).children(verdict.holds ? t(h, "stepPanel.holds") : t(h, "stepPanel.doesnTHold")),
-												),
 										),
-									]
-								}),
-								h.div.key("and").children(
-									Button(h, { size: "sm", emphasis: "outline" })
-										.attrs({ "aria-label": groups.length > 1 ? t(h, "stepPanel.addAnAndRule", { g: g + 1 }) : t(h, "stepPanel.addAnAndRule2") })
-										.on("click", StepPanelMessage.ClickedAddRule({ field: f.id, group: g }))
-										.children(t(h, "stepPanel.and2")),
-								),
+								]),
+								h.div
+									.key("or")
+									.attrs(sx(styles.orAdd))
+									.children(
+										Button(h, { size: "sm", emphasis: "outline" })
+											.on("click", StepPanelMessage.ClickedAddGroup({ field: f.id }))
+											.children(t(h, "stepPanel.addOrGroup")),
+									),
 							),
-						]),
-						h.div.key("or").attrs(sx(styles.orAdd)).children(
-							Button(h, { size: "sm", emphasis: "outline" }).on("click", StepPanelMessage.ClickedAddGroup({ field: f.id })).children(t(h, "stepPanel.addOrGroup")),
-						),
-					),
-					h.div.key("summary").attrs({ role: "status", ...sx(liveRegion.quiet, styles.ruleSummary) }).children(
-							summary !== undefined ? [h.p.attrs(sx(styles.ruleSummaryText)).children(summary.text),
-							summary.sample !== undefined &&
-								h.p.attrs(sx(styles.ruleSummaryVerdict, summary.sample ? styles.samplePass : styles.sampleFail)).children(
-									summary.sample ? t(h, "stepPanel.theSampleDataPasses") : t(h, "stepPanel.theSampleDataDoesn"),
-								)] : null,
-						),
-					hintView,
-					errorView,
-				)
+						h.div
+							.key("summary")
+							.attrs({ role: "status", ...sx(liveRegion.quiet, styles.ruleSummary) })
+							.children(
+								summary !== undefined
+									? [
+											h.p.attrs(sx(styles.ruleSummaryText)).children(summary.text),
+											summary.sample !== undefined &&
+												h.p
+													.attrs(
+														sx(
+															styles.ruleSummaryVerdict,
+															summary.sample ? styles.samplePass : styles.sampleFail,
+														),
+													)
+													.children(
+														summary.sample
+															? t(h, "stepPanel.theSampleDataPasses")
+															: t(h, "stepPanel.theSampleDataDoesn"),
+													),
+										]
+									: null,
+							),
+						hintView,
+						errorView,
+					)
 			}
 
 			if (f.kind === "choices") {
-				return h.div.key(f.id).attrs(sx(fieldStyles.label)).children(
-					CheckboxGroup(h, {
-						id, legend: `${f.label}${f.required === true ? " *" : ""}`,
-						...(f.hint === undefined ? {} : { description: f.hint }),
-						options: (f.options ?? []).map((o) => ({ value: o.value, label: o.label, ...(o.description === undefined ? {} : { description: o.description }), ...(o.disabled === undefined ? {} : { disabled: true }) })),
-						value: choicesOf(f.value), disabled: !editable(p),
-						onChange: (values) => StepPanelMessage.UpdatedField({ field: f.id, value: values.join(",") }),
-					}),
-					errorView,
-				)
+				return h.div
+					.key(f.id)
+					.attrs(sx(fieldStyles.label))
+					.children(
+						CheckboxGroup(h, {
+							id,
+							legend: `${f.label}${f.required === true ? " *" : ""}`,
+							...(f.hint === undefined ? {} : { description: f.hint }),
+							options: (f.options ?? []).map((o) => ({
+								value: o.value,
+								label: o.label,
+								...(o.description === undefined ? {} : { description: o.description }),
+								...(o.disabled === undefined ? {} : { disabled: true }),
+							})),
+							value: choicesOf(f.value),
+							disabled: !editable(p),
+							onChange: (values) =>
+								StepPanelMessage.UpdatedField({ field: f.id, value: values.join(",") }),
+						}),
+						errorView,
+					)
 			}
 
 			if (f.kind === "boolean" && !custom) {
-				return h.div.key(f.id).attrs(sx(fieldStyles.label)).children(
-					h.div.attrs(sx(styles.labelRow)).children(
-						h.label.attrs(sx(styles.check)).children(
-							h.input
-								.attrs({ type: "checkbox", "aria-describedby": described === "" ? undefined : described, ...sx(styles.box) })
-								.checked(f.value === "true")
-								.on("change", ({ checked }) => StepPanelMessage.UpdatedField({ field: f.id, value: String(checked) })),
-							label,
+				return h.div
+					.key(f.id)
+					.attrs(sx(fieldStyles.label))
+					.children(
+						h.div.attrs(sx(styles.labelRow)).children(
+							h.label.attrs(sx(styles.check)).children(
+								h.input
+									.attrs({
+										type: "checkbox",
+										"aria-describedby": described === "" ? undefined : described,
+										...sx(styles.box),
+									})
+									.checked(f.value === "true")
+									.on("change", ({ checked }) =>
+										StepPanelMessage.UpdatedField({ field: f.id, value: String(checked) }),
+									),
+								label,
+							),
+							customToggle,
 						),
-						customToggle,
-					),
-					hintView,
-					errorView,
-				)
+						hintView,
+						errorView,
+					)
 			}
 
 			const control =
@@ -1519,14 +2282,20 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 							})
 							.disabled(f.optionsStatus === "loading")
 							.value(f.value)
-							.on("change", ({ value: next }) => StepPanelMessage.UpdatedField({ field: f.id, value: next }))
+							.on("change", ({ value: next }) =>
+								StepPanelMessage.UpdatedField({ field: f.id, value: next }),
+							)
 							.children(
 								f.value === "" &&
 									h.option
 										.key("placeholder")
 										// selected as well: a select whose only option is disabled shows blank without it
 										.attrs({ value: "", disabled: "", selected: "" })
-										.children(f.optionsStatus === "loading" ? t(h, "stepPanel.loadingChoices") : (f.placeholder ?? t(h, "stepPanel.choose"))),
+										.children(
+											f.optionsStatus === "loading"
+												? t(h, "stepPanel.loadingChoices")
+												: (f.placeholder ?? t(h, "stepPanel.choose")),
+										),
 								f.value !== "" &&
 									!(f.options ?? []).some((o) => o.value === f.value) &&
 									h.option.key("current").attrs({ value: f.value }).children(f.value),
@@ -1546,42 +2315,64 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 							labelledBy: labelId,
 						})
 
-			const fieldBox = h.div.key(f.id).attrs(sx(fieldStyles.label)).children(
-				h.div.attrs(sx(styles.labelRow)).children(
-					label,
-					h.div.attrs(sx(styles.tools)).children(
-						customToggle,
-						f.kind === "select" &&
-							!custom &&
-							f.optionsStatus === "error" &&
-							h.button
-								.attrs({ type: "button", ...sx(styles.linkButton) })
-								.on("click", StepPanelMessage.ClickedRefreshOptions({ field: f.id }))
-								.children(t(h, "stepPanel.loadAgain")),
-						(f.kind === "text" || f.kind === "long" || custom) && f.plain !== true && allTokens.length > 0 && dataPicker(f.id, f.label),
+			const fieldBox = h.div
+				.key(f.id)
+				.attrs(sx(fieldStyles.label))
+				.children(
+					h.div.attrs(sx(styles.labelRow)).children(
+						label,
+						h.div.attrs(sx(styles.tools)).children(
+							customToggle,
+							f.kind === "select" &&
+								!custom &&
+								f.optionsStatus === "error" &&
+								h.button
+									.attrs({ type: "button", ...sx(styles.linkButton) })
+									.on("click", StepPanelMessage.ClickedRefreshOptions({ field: f.id }))
+									.children(t(h, "stepPanel.loadAgain")),
+							(f.kind === "text" || f.kind === "long" || custom) &&
+								f.plain !== true &&
+								allTokens.length > 0 &&
+								dataPicker(f.id, f.label),
+						),
 					),
-				),
-				control,
-				f.kind === "select" && !custom && f.optionsStatus === "error" && h.p.key("options").attrs(sx(styles.error)).children(t(h, "stepPanel.couldnTLoadThe")),
-				preview,
-				typeHint !== undefined && h.p.key("type").attrs({ id: `${id}-type`, ...sx(styles.warn) }).children(typeHint),
-				hintView,
-				errorView,
-			)
+					control,
+					f.kind === "select" &&
+						!custom &&
+						f.optionsStatus === "error" &&
+						h.p.key("options").attrs(sx(styles.error)).children(t(h, "stepPanel.couldnTLoadThe")),
+					preview,
+					typeHint !== undefined &&
+						h.p
+							.key("type")
+							.attrs({ id: `${id}-type`, ...sx(styles.warn) })
+							.children(typeHint),
+					hintView,
+					errorView,
+				)
 			const email = f.email
 			if (email === undefined) return fieldBox
-			return h.div.key(f.id).attrs(sx(styles.withSample)).children(
-				h.div.attrs(sx(styles.withSampleGrid)).children(
-					fieldBox,
-					h.div.attrs(sx(styles.sampleFirst)).children(
-						SampleEmail(h, {
-							key: `sample-${f.id}`,
-							props: { ...email, marked: pullLines(value), disabled: !editable(p) },
-							onEmit: { RequestedMark: ({ label: name, value: found }) => StepPanelMessage.UpdatedField({ field: f.id, value: withPull(value, name, found) }) },
-						}),
+			return h.div
+				.key(f.id)
+				.attrs(sx(styles.withSample))
+				.children(
+					h.div.attrs(sx(styles.withSampleGrid)).children(
+						fieldBox,
+						h.div.attrs(sx(styles.sampleFirst)).children(
+							SampleEmail(h, {
+								key: `sample-${f.id}`,
+								props: { ...email, marked: pullLines(value), disabled: !editable(p) },
+								onEmit: {
+									RequestedMark: ({ label: name, value: found }) =>
+										StepPanelMessage.UpdatedField({
+											field: f.id,
+											value: withPull(value, name, found),
+										}),
+								},
+							}),
+						),
 					),
-				),
-			)
+				)
 		}
 
 		const stages = stagesOf(p)
@@ -1590,13 +2381,26 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 		const lastStage = stages.indexOf(current) === stages.length - 1
 		const Mark = (mark: StageMark) =>
 			h.span
-				.attrs({ "aria-hidden": "true", ...sx(styles.mark, mark === "done" ? styles.markDone : mark === "attention" ? styles.markAttention : styles.markTodo) })
+				.attrs({
+					"aria-hidden": "true",
+					...sx(
+						styles.mark,
+						mark === "done"
+							? styles.markDone
+							: mark === "attention"
+								? styles.markAttention
+								: styles.markTodo,
+					),
+				})
 				.children(mark === "done" ? "✓" : mark === "attention" ? "!" : "")
 
 		const catalog = p.catalog
 		const catalogApp = catalog?.apps.find((a) => a.id === p.app.value)
 		const catalogEvent = catalogApp?.events.find((e) => e.id === p.event?.value)
-		const choosing = catalog !== undefined && (model.changing || catalogApp === undefined || catalogEvent === undefined) && editable(p)
+		const choosing =
+			catalog !== undefined &&
+			(model.changing || catalogApp === undefined || catalogEvent === undefined) &&
+			editable(p)
 		const account = p.account
 		const test = p.test
 		const stuck =
@@ -1615,129 +2419,219 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 						: test?.stale === true
 							? "The step changed since its test. Test it again to continue."
 							: "Test the step to continue."
-		const continueLabel = lastStage && test?.samples?.value != null && current === "test" ? "Continue with selected record" : "Continue"
+		const continueLabel =
+			lastStage && test?.samples?.value != null && current === "test"
+				? "Continue with selected record"
+				: "Continue"
 
 		return h.section.attrs({ "aria-labelledby": `${base}-title`, ...sx(styles.wrap) }).children(
-			h.div.key("title").attrs(sx(styles.titleRow)).children(
-				model.renaming === null
-					? h.h3.attrs({ id: `${base}-title`, ...sx(styles.h) }).children(p.title)
-					: h.input
-							.ref(NameRef)
-							.attrs({ id: `${base}-title`, "aria-label": t(h, "stepPanel.stepName"), ...sx(fieldStyles.input, styles.nameInput) })
-							.value(model.renaming)
-							.on("input", ({ value }) => StepPanelMessage.UpdatedName({ name: value }))
-							.on("keydown", ({ key }) => (key === "Enter" || key === "Escape" ? StepPanelMessage.PressedNameKey({ key }) : undefined), {
-								preventDefault: true,
-							})
-							.on("blur", () => StepPanelMessage.CommittedName()),
-				model.renaming === null &&
-					p.can.includes("rename") &&
-					editable(p) &&
-					Button(h, { size: "sm", emphasis: "ghost" }).on("click", StepPanelMessage.ClickedRename()).children(t(h, "stepPanel.rename")),
-			),
-			p.readOnly !== undefined && h.div.key("readonly").children(Callout(h, p.readOnly, p.readOnly.text)),
-			refusalOf(p.outcome) !== null && h.div.key("refusal").children(Callout(h, { tone: "danger" }, refusalOf(p.outcome) ?? "")),
-			h.nav.key("stages").attrs({ "aria-label": t(h, "stepPanel.setupStages") }).children(
-				h.ol.attrs(sx(styles.stages)).children(
-					stages.map((stage, i) => {
-						const open = stageOpen(model, p, stage)
-						const mark = stageMark(model, p, stage)
-						return h.li.key(stage).attrs(sx(styles.stageItem)).children(
-							i > 0 && h.span.attrs({ "aria-hidden": "true", ...sx(styles.stageSep) }).children("›"),
-							h.button
+			h.div
+				.key("title")
+				.attrs(sx(styles.titleRow))
+				.children(
+					model.renaming === null
+						? h.h3.attrs({ id: `${base}-title`, ...sx(styles.h) }).children(p.title)
+						: h.input
+								.ref(NameRef)
 								.attrs({
-									type: "button",
-									"aria-current": stage === current ? "step" : undefined,
-									"aria-disabled": open ? undefined : "true",
-									"aria-label": `${stageWords[stage]}, ${markWords[mark]}`,
-									...(open ? {} : { title: t(h, "stepPanel.finishTheStagesBefore") }),
-									...sx(styles.stage, stage === current && styles.stageCurrent, !open && styles.stageLocked),
+									id: `${base}-title`,
+									"aria-label": t(h, "stepPanel.stepName"),
+									...sx(fieldStyles.input, styles.nameInput),
 								})
-								.on("click", StepPanelMessage.ClickedStage({ stage }))
-								.children(stageWords[stage], Mark(mark)),
-						)
-					}),
-				),
-			),
-			current === "setup" && h.fieldset.key("setup").attrs(sx(styles.stageBody, styles.container)).disabled(!editable(p)).children(
-				h.legend.attrs(sx(visuallyHidden)).children(t(h, "stepPanel.setup")),
-				catalog === undefined
-					? [
-							select("app", "App", p.app, (value) => StepPanelMessage.PickedApp({ value })),
-							p.event !== undefined && select("event", "Event", p.event, (value) => StepPanelMessage.PickedEvent({ value })),
-						]
-					: choosing
-						? h.div.key("picker").attrs(sx(styles.pickerBox)).children(
-								StepPicker(h, {
-									key: "catalog",
-									props: {
-										apps: catalog.apps,
-										for: catalog.for,
-										...(catalog.recent === undefined ? {} : { recent: catalog.recent }),
-										agentId: `${p.agentId ?? `step:${p.id}`}:picker`,
-										label: catalog.for === "trigger" ? t(h, "stepPanel.searchTriggers") : t(h, "stepPanel.searchApps"),
-										autoFocus: model.changing || p.autoFocus === true,
+								.value(model.renaming)
+								.on("input", ({ value }) => StepPanelMessage.UpdatedName({ name: value }))
+								.on(
+									"keydown",
+									({ key }) =>
+										key === "Enter" || key === "Escape"
+											? StepPanelMessage.PressedNameKey({ key })
+											: undefined,
+									{
+										preventDefault: true,
 									},
-									onEmit: {
-										RequestedChange: ({ app, event }) => StepPanelMessage.PickedStepPicker({ app, event }),
-										RequestedClose: () => StepPanelMessage.RequestedCloseStepPicker(),
-									},
-								}),
-								model.changing &&
-									catalogEvent !== undefined &&
-									h.div.children(
-										Button(h, { size: "sm", emphasis: "ghost" }).on("click", StepPanelMessage.RequestedCloseStepPicker()).children(
-											t(h, "stepPanel.keepLabel", { label: catalogEvent.label }),
-										),
-									),
-							)
-						: catalogApp !== undefined &&
-							catalogEvent !== undefined &&
-							h.div.key("chosen").attrs(sx(styles.chosen)).children(
-								AgentAvatar(h, { id: catalogApp.id, name: catalogApp.name, picture: catalogApp.picture }, "md"),
-								h.span.attrs(sx(styles.chosenText)).children(
-									h.span.attrs(sx(styles.chosenApp)).children(catalogApp.name),
-									h.span.attrs(sx(styles.chosenEvent)).children(catalogEvent.label),
-								),
-								p.can.includes("change") &&
-									editable(p) &&
-									Button(h, { size: "sm" })
-										.attrs({ "aria-label": t(h, "stepPanel.changeNameLabel", { name: catalogApp.name, label: catalogEvent.label }) })
-										.disabled(busy)
-										.on("click", StepPanelMessage.ClickedChange())
-										.children(t(h, "stepPanel.change")),
-							),
-				account !== undefined &&
-					!choosing &&
-					h.div.key("account").attrs(sx(fieldStyles.label)).children(
-						// with no account to choose there's nothing to select: the label, why, and Connect below
-						account.options.length === 0
-							? h.div.attrs(sx(fieldStyles.label)).children(
-									h.span.attrs(sx(styles.labelText)).children(account.label ?? t(h, "stepPanel.account")),
-									h.span.attrs(sx(fieldStyles.hint)).children(account.placeholder ?? t(h, "stepPanel.noAccountsYetConnect")),
 								)
-							: select("account", "Account", account, (value) => StepPanelMessage.PickedAccount({ value })),
-						account.reconnect !== undefined &&
-							h.div.attrs(sx(styles.reconnect)).children(
-								Callout(h, { tone: "warning" }, account.reconnect),
-								p.can.includes("connect") &&
-									Button(h, { size: "sm", tone: "primary" })
-										.disabled(busy)
-										.on("click", StepPanelMessage.ClickedReconnect())
-										.children(ButtonLabel(h, pendingOf(p.outcome) === "connect", t(h, "stepPanel.reconnect"), t(h, "stepPanel.reconnecting"))),
-							),
-						p.can.includes("connect") &&
-							account.reconnect === undefined &&
-							h.div.children(
-								Button(h, { size: "sm", emphasis: account.options.length === 0 ? "solid" : "ghost", tone: "primary" })
-									.disabled(busy)
-									.on("click", StepPanelMessage.ClickedConnect())
-									.children(
-										pendingOf(p.outcome) === "connect" ? t(h, "stepPanel.connecting") : (account.connectLabel ?? (account.options.length === 0 ? t(h, "stepPanel.connectAnAccount") : t(h, "stepPanel.connectAnotherAccount"))),
-									),
-							),
+								.on("blur", () => StepPanelMessage.CommittedName()),
+					model.renaming === null &&
+						p.can.includes("rename") &&
+						editable(p) &&
+						Button(h, { size: "sm", emphasis: "ghost" })
+							.on("click", StepPanelMessage.ClickedRename())
+							.children(t(h, "stepPanel.rename")),
+				),
+			p.readOnly !== undefined &&
+				h.div.key("readonly").children(Callout(h, p.readOnly, p.readOnly.text)),
+			refusalOf(p.outcome) !== null &&
+				h.div.key("refusal").children(Callout(h, { tone: "danger" }, refusalOf(p.outcome) ?? "")),
+			h.nav
+				.key("stages")
+				.attrs({ "aria-label": t(h, "stepPanel.setupStages") })
+				.children(
+					h.ol.attrs(sx(styles.stages)).children(
+						stages.map((stage, i) => {
+							const open = stageOpen(model, p, stage)
+							const mark = stageMark(model, p, stage)
+							return h.li
+								.key(stage)
+								.attrs(sx(styles.stageItem))
+								.children(
+									i > 0 &&
+										h.span.attrs({ "aria-hidden": "true", ...sx(styles.stageSep) }).children("›"),
+									h.button
+										.attrs({
+											type: "button",
+											"aria-current": stage === current ? "step" : undefined,
+											"aria-disabled": open ? undefined : "true",
+											"aria-label": `${stageWords[stage]}, ${markWords[mark]}`,
+											...(open ? {} : { title: t(h, "stepPanel.finishTheStagesBefore") }),
+											...sx(
+												styles.stage,
+												stage === current && styles.stageCurrent,
+												!open && styles.stageLocked,
+											),
+										})
+										.on("click", StepPanelMessage.ClickedStage({ stage }))
+										.children(stageWords[stage], Mark(mark)),
+								)
+						}),
 					),
-			),
+				),
+			current === "setup" &&
+				h.fieldset
+					.key("setup")
+					.attrs(sx(styles.stageBody, styles.container))
+					.disabled(!editable(p))
+					.children(
+						h.legend.attrs(sx(visuallyHidden)).children(t(h, "stepPanel.setup")),
+						catalog === undefined
+							? [
+									select("app", "App", p.app, (value) => StepPanelMessage.PickedApp({ value })),
+									p.event !== undefined &&
+										select("event", "Event", p.event, (value) =>
+											StepPanelMessage.PickedEvent({ value }),
+										),
+								]
+							: choosing
+								? h.div
+										.key("picker")
+										.attrs(sx(styles.pickerBox))
+										.children(
+											StepPicker(h, {
+												key: "catalog",
+												props: {
+													apps: catalog.apps,
+													for: catalog.for,
+													...(catalog.recent === undefined ? {} : { recent: catalog.recent }),
+													agentId: `${p.agentId ?? `step:${p.id}`}:picker`,
+													label:
+														catalog.for === "trigger"
+															? t(h, "stepPanel.searchTriggers")
+															: t(h, "stepPanel.searchApps"),
+													autoFocus: model.changing || p.autoFocus === true,
+												},
+												onEmit: {
+													RequestedChange: ({ app, event }) =>
+														StepPanelMessage.PickedStepPicker({ app, event }),
+													RequestedClose: () => StepPanelMessage.RequestedCloseStepPicker(),
+												},
+											}),
+											model.changing &&
+												catalogEvent !== undefined &&
+												h.div.children(
+													Button(h, { size: "sm", emphasis: "ghost" })
+														.on("click", StepPanelMessage.RequestedCloseStepPicker())
+														.children(t(h, "stepPanel.keepLabel", { label: catalogEvent.label })),
+												),
+										)
+								: catalogApp !== undefined &&
+									catalogEvent !== undefined &&
+									h.div
+										.key("chosen")
+										.attrs(sx(styles.chosen))
+										.children(
+											AgentAvatar(
+												h,
+												{ id: catalogApp.id, name: catalogApp.name, picture: catalogApp.picture },
+												"md",
+											),
+											h.span
+												.attrs(sx(styles.chosenText))
+												.children(
+													h.span.attrs(sx(styles.chosenApp)).children(catalogApp.name),
+													h.span.attrs(sx(styles.chosenEvent)).children(catalogEvent.label),
+												),
+											p.can.includes("change") &&
+												editable(p) &&
+												Button(h, { size: "sm" })
+													.attrs({
+														"aria-label": t(h, "stepPanel.changeNameLabel", {
+															name: catalogApp.name,
+															label: catalogEvent.label,
+														}),
+													})
+													.disabled(busy)
+													.on("click", StepPanelMessage.ClickedChange())
+													.children(t(h, "stepPanel.change")),
+										),
+						account !== undefined &&
+							!choosing &&
+							h.div
+								.key("account")
+								.attrs(sx(fieldStyles.label))
+								.children(
+									// with no account to choose there's nothing to select: the label, why, and Connect below
+									account.options.length === 0
+										? h.div
+												.attrs(sx(fieldStyles.label))
+												.children(
+													h.span
+														.attrs(sx(styles.labelText))
+														.children(account.label ?? t(h, "stepPanel.account")),
+													h.span
+														.attrs(sx(fieldStyles.hint))
+														.children(
+															account.placeholder ?? t(h, "stepPanel.noAccountsYetConnect"),
+														),
+												)
+										: select("account", "Account", account, (value) =>
+												StepPanelMessage.PickedAccount({ value }),
+											),
+									account.reconnect !== undefined &&
+										h.div.attrs(sx(styles.reconnect)).children(
+											Callout(h, { tone: "warning" }, account.reconnect),
+											p.can.includes("connect") &&
+												Button(h, { size: "sm", tone: "primary" })
+													.disabled(busy)
+													.on("click", StepPanelMessage.ClickedReconnect())
+													.children(
+														ButtonLabel(
+															h,
+															pendingOf(p.outcome) === "connect",
+															t(h, "stepPanel.reconnect"),
+															t(h, "stepPanel.reconnecting"),
+														),
+													),
+										),
+									p.can.includes("connect") &&
+										account.reconnect === undefined &&
+										h.div.children(
+											Button(h, {
+												size: "sm",
+												emphasis: account.options.length === 0 ? "solid" : "ghost",
+												tone: "primary",
+											})
+												.disabled(busy)
+												.on("click", StepPanelMessage.ClickedConnect())
+												.children(
+													pendingOf(p.outcome) === "connect"
+														? t(h, "stepPanel.connecting")
+														: (account.connectLabel ??
+																(account.options.length === 0
+																	? t(h, "stepPanel.connectAnAccount")
+																	: t(h, "stepPanel.connectAnotherAccount"))),
+												),
+										),
+								),
+					),
 			current === "configure" &&
 				h.fieldset
 					.key("fields")
@@ -1746,93 +2640,184 @@ export const StepPanel = /* @__PURE__ */ Html.component({
 					.children(
 						h.legend.attrs(sx(visuallyHidden)).children(t(h, "stepPanel.configure")),
 						(p.fields ?? []).length === 0
-							? h.p.key("none").attrs(sx(styles.note)).children(t(h, "stepPanel.thisStepHasNothing"))
+							? h.p
+									.key("none")
+									.attrs(sx(styles.note))
+									.children(t(h, "stepPanel.thisStepHasNothing"))
 							: (p.fields ?? []).map(fieldView),
 					),
 			current === "test" &&
 				test !== undefined &&
-				h.fieldset.key("test").attrs(sx(styles.stageBody, styles.container)).disabled(!editable(p)).children(
-					h.legend.attrs(sx(visuallyHidden)).children(t(h, "stepPanel.test")),
-					h.div
-						.attrs(sx(styles.row))
-						.children(
+				h.fieldset
+					.key("test")
+					.attrs(sx(styles.stageBody, styles.container))
+					.disabled(!editable(p))
+					.children(
+						h.legend.attrs(sx(visuallyHidden)).children(t(h, "stepPanel.test")),
+						h.div.attrs(sx(styles.row)).children(
 							StatusBadge(h, {
-								tone: test.stale === true && test.status === "succeeded" ? "warning" : testTone[test.status ?? "untested"],
-								label: test.stale === true && test.status === "succeeded" ? t(h, "stepPanel.changedSinceTest") : testWords[test.status ?? "untested"],
+								tone:
+									test.stale === true && test.status === "succeeded"
+										? "warning"
+										: testTone[test.status ?? "untested"],
+								label:
+									test.stale === true && test.status === "succeeded"
+										? t(h, "stepPanel.changedSinceTest")
+										: testWords[test.status ?? "untested"],
 							}),
 							p.can.includes("test") &&
-								Button(h, { size: "sm", tone: "primary", emphasis: test.status === "succeeded" && test.stale !== true ? "outline" : "solid" })
-									.attrs({ "aria-describedby": test.note === undefined ? undefined : `${base}-test-note` })
+								Button(h, {
+									size: "sm",
+									tone: "primary",
+									emphasis:
+										test.status === "succeeded" && test.stale !== true ? "outline" : "solid",
+								})
+									.attrs({
+										"aria-describedby": test.note === undefined ? undefined : `${base}-test-note`,
+									})
 									.disabled(!canTest(model, p))
 									.on("click", StepPanelMessage.ClickedTest())
 									.children(
-										test.status === "running" || test.status === "queued" || pendingOf(p.outcome) === "test" ? t(h, "stepPanel.testing") : (test.samples !== undefined ? (test.status === undefined ? t(h, "stepPanel.findRecords") : t(h, "stepPanel.findNewRecords")) : (test.status === undefined ? t(h, "stepPanel.testStep") : t(h, "stepPanel.testAgain"))),
+										test.status === "running" ||
+											test.status === "queued" ||
+											pendingOf(p.outcome) === "test"
+											? t(h, "stepPanel.testing")
+											: test.samples !== undefined
+												? test.status === undefined
+													? t(h, "stepPanel.findRecords")
+													: t(h, "stepPanel.findNewRecords")
+												: test.status === undefined
+													? t(h, "stepPanel.testStep")
+													: t(h, "stepPanel.testAgain"),
 									),
 						),
-					test.note !== undefined && h.p.attrs({ id: `${base}-test-note`, ...sx(styles.note) }).children(test.note),
-					h.div
-						.attrs({ role: "status", "aria-live": "polite" })
-						.children(
-							(test.status === "failed" || test.status === "refused") &&
-								test.error !== undefined &&
-								Callout(h, { tone: "danger" }, test.error),
-						),
-					test.samples !== undefined &&
-						test.samples.options.length > 0 &&
-						h.fieldset.key("samples").attrs(sx(styles.samples)).children(
-							h.legend.attrs(sx(styles.note)).children(t(h, "stepPanel.chooseTheRecordLater")),
-							...test.samples.options.map((o) =>
-								h.label.key(o.id).attrs(sx(styles.sample)).children(
-									h.input
-										.attrs({ type: "radio", name: `${base}-sample`, value: o.id, ...sx(styles.radio) })
-										.checked(test.samples?.value === o.id)
-										.on("change", () => StepPanelMessage.PickedSample({ sample: o.id })),
-									h.span.attrs(sx(styles.sampleText)).children(
-										o.label,
-										o.detail !== undefined && h.span.attrs(sx(styles.sampleDetail)).children(o.detail),
+						test.note !== undefined &&
+							h.p.attrs({ id: `${base}-test-note`, ...sx(styles.note) }).children(test.note),
+						h.div
+							.attrs({ role: "status", "aria-live": "polite" })
+							.children(
+								(test.status === "failed" || test.status === "refused") &&
+									test.error !== undefined &&
+									Callout(h, { tone: "danger" }, test.error),
+							),
+						test.samples !== undefined &&
+							test.samples.options.length > 0 &&
+							h.fieldset
+								.key("samples")
+								.attrs(sx(styles.samples))
+								.children(
+									h.legend.attrs(sx(styles.note)).children(t(h, "stepPanel.chooseTheRecordLater")),
+									...test.samples.options.map((o) =>
+										h.label
+											.key(o.id)
+											.attrs(sx(styles.sample))
+											.children(
+												h.input
+													.attrs({
+														type: "radio",
+														name: `${base}-sample`,
+														value: o.id,
+														...sx(styles.radio),
+													})
+													.checked(test.samples?.value === o.id)
+													.on("change", () => StepPanelMessage.PickedSample({ sample: o.id })),
+												h.span
+													.attrs(sx(styles.sampleText))
+													.children(
+														o.label,
+														o.detail !== undefined &&
+															h.span.attrs(sx(styles.sampleDetail)).children(o.detail),
+													),
+											),
 									),
 								),
-							),
-						),
-					(test.fields ?? []).length > 0 &&
-						h.div.key("returned").attrs(sx(styles.stageBody)).children(
-							h.p.attrs({ id: `${base}-returned`, ...sx(styles.note) }).children(
-								test.samples === undefined ? t(h, "stepPanel.whatTheTestReturned") : t(h, "stepPanel.theChosenRecordLater"),
-							),
-							h.dl.attrs({ "aria-labelledby": `${base}-returned`, ...sx(styles.result) }).children(
-								...(test.fields ?? []).flatMap((r, i) => [
-									h.dt.key(`k${i}`).attrs(sx(styles.outKey)).children(r.label),
-									h.dd.key(`v${i}`).attrs(sx(styles.resultValue)).children(r.value === "" ? h.span.attrs(sx(styles.resultKey)).children(t(h, "stepPanel.empty2")) : r.value),
-								]),
-							),
-						),
-					test.checks !== undefined && test.checks.items.length > 0 &&
-						h.div.key("checks").attrs(sx(styles.stageBody)).children(
-							h.p.attrs({ id: `${base}-checks`, ...sx(styles.note) }).children(test.checks.label),
-							h.ul.attrs({ "aria-labelledby": `${base}-checks`, ...sx(styles.checks) }).children(
-								...test.checks.items.map((c, i) =>
-									h.li.key(String(i)).attrs(sx(styles.caseCheck)).children(
-										h.span.attrs(sx(styles.checkLabel)).children(c.label),
-										StatusBadge(h, { tone: c.passed ? "success" : "danger", label: c.passed ? t(h, "stepPanel.checkPasses") : t(h, "stepPanel.checkFails") }),
-										c.detail !== undefined && h.span.attrs(sx(styles.checkDetail)).children(c.detail),
-									)),
-							),
-						),
-					test.output !== undefined &&
-						h.details
-							.key("output")
-							.children(h.summary.attrs(sx(styles.summary)).children((test.fields ?? []).length > 0 ? t(h, "stepPanel.rawOutput") : t(h, "stepPanel.output")), h.pre.attrs({ dir: "ltr", ...sx(styles.output) }).children(test.output)),
-				),
+						(test.fields ?? []).length > 0 &&
+							h.div
+								.key("returned")
+								.attrs(sx(styles.stageBody))
+								.children(
+									h.p
+										.attrs({ id: `${base}-returned`, ...sx(styles.note) })
+										.children(
+											test.samples === undefined
+												? t(h, "stepPanel.whatTheTestReturned")
+												: t(h, "stepPanel.theChosenRecordLater"),
+										),
+									h.dl
+										.attrs({ "aria-labelledby": `${base}-returned`, ...sx(styles.result) })
+										.children(
+											...(test.fields ?? []).flatMap((r, i) => [
+												h.dt.key(`k${i}`).attrs(sx(styles.outKey)).children(r.label),
+												h.dd
+													.key(`v${i}`)
+													.attrs(sx(styles.resultValue))
+													.children(
+														r.value === ""
+															? h.span
+																	.attrs(sx(styles.resultKey))
+																	.children(t(h, "stepPanel.empty2"))
+															: r.value,
+													),
+											]),
+										),
+								),
+						test.checks !== undefined &&
+							test.checks.items.length > 0 &&
+							h.div
+								.key("checks")
+								.attrs(sx(styles.stageBody))
+								.children(
+									h.p
+										.attrs({ id: `${base}-checks`, ...sx(styles.note) })
+										.children(test.checks.label),
+									h.ul
+										.attrs({ "aria-labelledby": `${base}-checks`, ...sx(styles.checks) })
+										.children(
+											...test.checks.items.map((c, i) =>
+												h.li
+													.key(String(i))
+													.attrs(sx(styles.caseCheck))
+													.children(
+														h.span.attrs(sx(styles.checkLabel)).children(c.label),
+														StatusBadge(h, {
+															tone: c.passed ? "success" : "danger",
+															label: c.passed
+																? t(h, "stepPanel.checkPasses")
+																: t(h, "stepPanel.checkFails"),
+														}),
+														c.detail !== undefined &&
+															h.span.attrs(sx(styles.checkDetail)).children(c.detail),
+													),
+											),
+										),
+								),
+						test.output !== undefined &&
+							h.details
+								.key("output")
+								.children(
+									h.summary
+										.attrs(sx(styles.summary))
+										.children(
+											(test.fields ?? []).length > 0
+												? t(h, "stepPanel.rawOutput")
+												: t(h, "stepPanel.output"),
+										),
+									h.pre.attrs({ dir: "ltr", ...sx(styles.output) }).children(test.output),
+								),
+					),
 			editable(p) &&
 				!choosing &&
-				h.div.key("footer").attrs(sx(styles.footer)).children(
-					!currentDone && h.p.attrs({ id: `${base}-stuck`, ...sx(styles.note) }).children(stuck),
-					Button(h, { tone: "primary", style: styles.footerButton })
-						.attrs({ "aria-describedby": currentDone ? undefined : `${base}-stuck` })
-						.disabled(!currentDone)
-						.on("click", StepPanelMessage.ClickedContinue())
-						.children(continueLabel),
-				),
+				h.div
+					.key("footer")
+					.attrs(sx(styles.footer))
+					.children(
+						!currentDone && h.p.attrs({ id: `${base}-stuck`, ...sx(styles.note) }).children(stuck),
+						Button(h, { tone: "primary", style: styles.footerButton })
+							.attrs({ "aria-describedby": currentDone ? undefined : `${base}-stuck` })
+							.disabled(!currentDone)
+							.on("click", StepPanelMessage.ClickedContinue())
+							.children(continueLabel),
+					),
 		)
 	},
 })

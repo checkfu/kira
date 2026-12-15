@@ -5,7 +5,17 @@ import * as stylex from "@stylexjs/stylex"
 import { Effect, Stream } from "effect"
 import { buttonStyle } from "./Button.ts"
 import { type Style, sx, visuallyHidden } from "./Sx.ts"
-import { color, corner, elevation, font, icon, motion, space, stroke, typography } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	elevation,
+	font,
+	icon,
+	motion,
+	space,
+	stroke,
+	typography,
+} from "./tokens.stylex.ts"
 import { safeArea } from "./safeArea.stylex.ts"
 import { only } from "./Emit.ts"
 import { labels, localeSource } from "./Locale.ts"
@@ -24,7 +34,6 @@ const { t } = labels(sheetLabels)
 //     trigger: (sheet) => sheet.trigger(h.button).children("Filters"),
 //     children: [...], footer: [...] })
 
-
 const STRENGTH = "--drawer-swipe-strength"
 
 /**
@@ -37,7 +46,10 @@ const FollowFling = /* @__PURE__ */ Mount.makeStream("Sheet.FollowFling", {}, (n
 			Effect.sync(() => {
 				const around = node.parentElement ?? node
 				const copy = () => {
-					const value = around.querySelector<HTMLElement>(`[style*="${STRENGTH}"]:not([data-follow-fling])`)?.style.getPropertyValue(STRENGTH) ?? ""
+					const value =
+						around
+							.querySelector<HTMLElement>(`[style*="${STRENGTH}"]:not([data-follow-fling])`)
+							?.style.getPropertyValue(STRENGTH) ?? ""
 					if (value === node.style.getPropertyValue(STRENGTH)) return
 					if (value === "") node.style.removeProperty(STRENGTH)
 					else node.style.setProperty(STRENGTH, value)
@@ -57,10 +69,22 @@ const styles = stylex.create({
 		// an app's frame names itself --app-frame (frame.root in the templates): an overlay covers that
 		// box, so an app shown inside a page keeps its overlays inside it, and never past the screen's
 		// edges when the frame runs past them. With no frame, the whole screen.
-		insetBlockStart: { default: 0, "@supports (anchor-scope: all)": "max(0px, anchor(--app-frame top, 0px))" },
-		insetBlockEnd: { default: 0, "@supports (anchor-scope: all)": "max(0px, anchor(--app-frame bottom, 0px))" },
-		insetInlineStart: { default: 0, "@supports (anchor-scope: all)": "max(0px, anchor(--app-frame self-start, 0px))" },
-		insetInlineEnd: { default: 0, "@supports (anchor-scope: all)": "max(0px, anchor(--app-frame self-end, 0px))" },
+		insetBlockStart: {
+			default: 0,
+			"@supports (anchor-scope: all)": "max(0px, anchor(--app-frame top, 0px))",
+		},
+		insetBlockEnd: {
+			default: 0,
+			"@supports (anchor-scope: all)": "max(0px, anchor(--app-frame bottom, 0px))",
+		},
+		insetInlineStart: {
+			default: 0,
+			"@supports (anchor-scope: all)": "max(0px, anchor(--app-frame self-start, 0px))",
+		},
+		insetInlineEnd: {
+			default: 0,
+			"@supports (anchor-scope: all)": "max(0px, anchor(--app-frame self-end, 0px))",
+		},
 		backgroundColor: color.scrim,
 		opacity: {
 			default: "calc(1 - var(--drawer-swipe-progress, 0))",
@@ -78,10 +102,22 @@ const styles = stylex.create({
 	},
 	viewport: {
 		position: "fixed",
-		insetBlockStart: { default: 0, "@supports (anchor-scope: all)": "max(0px, anchor(--app-frame top, 0px))" },
-		insetBlockEnd: { default: 0, "@supports (anchor-scope: all)": "max(0px, anchor(--app-frame bottom, 0px))" },
-		insetInlineStart: { default: 0, "@supports (anchor-scope: all)": "max(0px, anchor(--app-frame self-start, 0px))" },
-		insetInlineEnd: { default: 0, "@supports (anchor-scope: all)": "max(0px, anchor(--app-frame self-end, 0px))" },
+		insetBlockStart: {
+			default: 0,
+			"@supports (anchor-scope: all)": "max(0px, anchor(--app-frame top, 0px))",
+		},
+		insetBlockEnd: {
+			default: 0,
+			"@supports (anchor-scope: all)": "max(0px, anchor(--app-frame bottom, 0px))",
+		},
+		insetInlineStart: {
+			default: 0,
+			"@supports (anchor-scope: all)": "max(0px, anchor(--app-frame self-start, 0px))",
+		},
+		insetInlineEnd: {
+			default: 0,
+			"@supports (anchor-scope: all)": "max(0px, anchor(--app-frame self-end, 0px))",
+		},
 		display: "flex",
 		pointerEvents: "none",
 	},
@@ -104,11 +140,23 @@ const styles = stylex.create({
 		outlineOffset: `calc(-1 * ${stroke.focusGap})`,
 		// the drawer curve in, a quicker way out; while a finger drags it, it follows with no lag, and
 		// with reduced motion it doesn't travel: it fades in place with the backdrop
-		opacity: { default: 1, ":is([data-starting-style], [data-ending-style])": { default: 1, "@media (prefers-reduced-motion: reduce)": 0 } },
-		transitionProperty: { default: "transform", "@media (prefers-reduced-motion: reduce)": "opacity" },
+		opacity: {
+			default: 1,
+			":is([data-starting-style], [data-ending-style])": {
+				default: 1,
+				"@media (prefers-reduced-motion: reduce)": 0,
+			},
+		},
+		transitionProperty: {
+			default: "transform",
+			"@media (prefers-reduced-motion: reduce)": "opacity",
+		},
 		transitionDuration: {
 			default: motion.drawer,
-			":is([data-ending-style])": { default: motion.slow, "@media (prefers-reduced-motion: reduce)": motion.exit },
+			":is([data-ending-style])": {
+				default: motion.slow,
+				"@media (prefers-reduced-motion: reduce)": motion.exit,
+			},
 			// a fast fling finishes sooner: the drawer reports how hard it was thrown, from 0.1 to 1
 			":is([data-ending-style][data-swipe-dismiss])": {
 				default: `calc(var(--drawer-swipe-strength, 1) * ${motion.slow})`,
@@ -117,7 +165,10 @@ const styles = stylex.create({
 			":is([data-swiping])": "0s",
 			"@media (prefers-reduced-motion: reduce)": motion.enter,
 		},
-		transitionTimingFunction: { default: motion.easeDrawer, "@media (prefers-reduced-motion: reduce)": motion.easeOut },
+		transitionTimingFunction: {
+			default: motion.easeDrawer,
+			"@media (prefers-reduced-motion: reduce)": motion.easeOut,
+		},
 	},
 	// sides follow the reading direction: the end is the right in English and the left in Arabic. The
 	// panel paints to the screen's edges; its content stays clear of the notch and home indicator.
@@ -129,7 +180,10 @@ const styles = stylex.create({
 		borderInlineStartWidth: stroke.hairline,
 		transform: {
 			default: "translateX(var(--drawer-swipe-movement-x, 0px))",
-			":is([data-starting-style], [data-ending-style])": { default: "translateX(100%)", ":dir(rtl)": "translateX(-100%)" },
+			":is([data-starting-style], [data-ending-style])": {
+				default: "translateX(100%)",
+				":dir(rtl)": "translateX(-100%)",
+			},
 		},
 	},
 	start: {
@@ -140,7 +194,10 @@ const styles = stylex.create({
 		borderInlineEndWidth: stroke.hairline,
 		transform: {
 			default: "translateX(var(--drawer-swipe-movement-x, 0px))",
-			":is([data-starting-style], [data-ending-style])": { default: "translateX(-100%)", ":dir(rtl)": "translateX(100%)" },
+			":is([data-starting-style], [data-ending-style])": {
+				default: "translateX(-100%)",
+				":dir(rtl)": "translateX(100%)",
+			},
 		},
 	},
 	bottom: {
@@ -180,8 +237,22 @@ const styles = stylex.create({
 		paddingBottom: space.md,
 	},
 	headings: { display: "flex", flexDirection: "column", gap: space.xs, minWidth: 0 },
-	title: { margin: 0, fontSize: font.lg, lineHeight: 1.3, fontFamily: typography.sectionFamily, fontWeight: typography.sectionWeight, letterSpacing: typography.sectionTracking, overflowWrap: "anywhere" },
-	description: { margin: 0, fontSize: font.sm, lineHeight: 1.5, color: color.muted, overflowWrap: "anywhere" },
+	title: {
+		margin: 0,
+		fontSize: font.lg,
+		lineHeight: 1.3,
+		fontFamily: typography.sectionFamily,
+		fontWeight: typography.sectionWeight,
+		letterSpacing: typography.sectionTracking,
+		overflowWrap: "anywhere",
+	},
+	description: {
+		margin: 0,
+		fontSize: font.sm,
+		lineHeight: 1.5,
+		color: color.muted,
+		overflowWrap: "anywhere",
+	},
 	close: { marginTop: -4, marginInlineEnd: `calc(-1 * ${space.xs})`, color: color.muted },
 	body: {
 		flexGrow: 1,
@@ -232,11 +303,24 @@ const styles = stylex.create({
 	line70: { width: "70%" },
 	frameBackdrop: { position: "absolute", inset: 0, backgroundColor: color.scrim },
 	// drawn inside a page, away from the screen's edges
-	stillPopup: { position: "relative", height: "100%", maxWidth: "calc(100% - 48px)", transform: "none",
-		paddingTop: 0, paddingBottom: 0, paddingInlineStart: 0, paddingInlineEnd: 0 },
+	stillPopup: {
+		position: "relative",
+		height: "100%",
+		maxWidth: "calc(100% - 48px)",
+		transform: "none",
+		paddingTop: 0,
+		paddingBottom: 0,
+		paddingInlineStart: 0,
+		paddingInlineEnd: 0,
+	},
 	stillBottom: { height: "auto", maxWidth: "100%", maxHeight: "85%", marginTop: "auto" },
 	x: { width: 14, height: 14 },
-	stroke: { fill: "none", stroke: "currentColor", strokeWidth: icon.stroke, strokeLinecap: "round" },
+	stroke: {
+		fill: "none",
+		stroke: "currentColor",
+		strokeWidth: icon.stroke,
+		strokeLinecap: "round",
+	},
 })
 
 /**
@@ -244,7 +328,11 @@ const styles = stylex.create({
  * picture of a feature. It's hidden from assistive technology and takes no input. Use `Sheet` for a
  * sheet people use.
  */
-export const SheetPreview = <M, C extends View.Input<M, unknown>, F extends View.Input<M, unknown> = []>(
+export const SheetPreview = <
+	M,
+	C extends View.Input<M, unknown>,
+	F extends View.Input<M, unknown> = [],
+>(
 	h: Html.H<M>,
 	options: {
 		/** the edge it's drawn against; the end by default */
@@ -269,7 +357,12 @@ export const SheetPreview = <M, C extends View.Input<M, unknown>, F extends View
 			"aria-hidden": "true",
 			"data-still": "",
 			inert: "",
-			...sx(styles.frame, side === "end" && styles.viewportEnd, side === "start" && styles.viewportStart, options.style),
+			...sx(
+				styles.frame,
+				side === "end" && styles.viewportEnd,
+				side === "start" && styles.viewportStart,
+				options.style,
+			),
 		})
 		.children(
 			h.div
@@ -295,20 +388,35 @@ export const SheetPreview = <M, C extends View.Input<M, unknown>, F extends View
 				.children(
 					side === "bottom" && h.div.attrs(sx(styles.handle)),
 					h.header.attrs(sx(styles.header)).children(
-						h.div.attrs(sx(styles.headings)).children(
-							h.h2.attrs(sx(styles.title)).children(options.title),
-							options.description !== undefined && h.p.attrs(sx(styles.description)).children(options.description),
-						),
+						h.div
+							.attrs(sx(styles.headings))
+							.children(
+								h.h2.attrs(sx(styles.title)).children(options.title),
+								options.description !== undefined &&
+									h.p.attrs(sx(styles.description)).children(options.description),
+							),
 						h.span
-							.attrs(sx(...buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true, style: styles.close })))
+							.attrs(
+								sx(
+									...buttonStyle({
+										size: "sm",
+										emphasis: "ghost",
+										iconOnly: true,
+										style: styles.close,
+									}),
+								),
+							)
 							.children(
 								h.svg
 									.attrs({ viewBox: "0 0 14 14", ...sx(styles.x) })
-									.children(h.path.attrs({ d: "M3.5 3.5l7 7M10.5 3.5l-7 7", ...sx(styles.stroke) })),
+									.children(
+										h.path.attrs({ d: "M3.5 3.5l7 7M10.5 3.5l-7 7", ...sx(styles.stroke) }),
+									),
 							),
 					),
 					h.div.attrs(sx(styles.body)).children(options.children),
-					options.footer !== undefined && h.footer.attrs(sx(styles.footer)).children(options.footer),
+					options.footer !== undefined &&
+						h.footer.attrs(sx(styles.footer)).children(options.footer),
 				),
 		)
 }
@@ -337,7 +445,11 @@ export interface SheetKeyPress {
 const swipeOf = (side: "end" | "start" | "bottom", direction: "ltr" | "rtl") =>
 	side === "bottom" ? "down" : (side === "end") === (direction === "ltr") ? "right" : "left"
 
-export interface SheetOptions<M, C extends View.Input<M, unknown>, F extends View.Input<M, unknown>> {
+export interface SheetOptions<
+	M,
+	C extends View.Input<M, unknown>,
+	F extends View.Input<M, unknown>,
+> {
 	/** names the sheet among others in the same view; needed for more than one */
 	readonly key?: string
 	/** whether the sheet shows; the caller keeps it */
@@ -390,7 +502,10 @@ export const Sheet = <M, C extends View.Input<M, unknown>, F extends View.Input<
 			h.div.children(
 				options.trigger?.(drawer),
 				drawer.portal(h.div)?.children(
-					drawer.backdrop(h.div)?.attrs({ "data-follow-fling": "", ...sx(styles.backdrop) }).onMount(FollowFling({})),
+					drawer
+						.backdrop(h.div)
+						?.attrs({ "data-follow-fling": "", ...sx(styles.backdrop) })
+						.onMount(FollowFling({})),
 					drawer
 						.viewport(h.div)
 						.attrs(
@@ -404,7 +519,15 @@ export const Sheet = <M, C extends View.Input<M, unknown>, F extends View.Input<
 						.children(
 							drawer
 								.popup(h.div)
-								.attrs({ "data-toast-avoid": side === "bottom" ? "" : undefined, ...sx(styles.popup, styles[side], side !== "bottom" && styles[options.size ?? "md"], options.style) })
+								.attrs({
+									"data-toast-avoid": side === "bottom" ? "" : undefined,
+									...sx(
+										styles.popup,
+										styles[side],
+										side !== "bottom" && styles[options.size ?? "md"],
+										options.style,
+									),
+								})
 								.children(
 									side === "bottom" && h.div.attrs({ "aria-hidden": "true", ...sx(styles.handle) }),
 									// one box around everything focusable, so the sheet's own keys reach it from the close
@@ -420,26 +543,49 @@ export const Sheet = <M, C extends View.Input<M, unknown>, F extends View.Input<
 											{ preventDefault: true },
 										)
 										.children(
-									h.header.attrs(sx(styles.header)).children(
-										h.div.attrs(sx(styles.headings)).children(
-											drawer.title(h.h2).attrs(sx(styles.title, options.titleHidden === true && visuallyHidden)).children(options.title),
-											options.description !== undefined &&
-												drawer.description(h.p).attrs(sx(styles.description)).children(options.description),
-										),
-										drawer
-											.close(h.button)
-											.attrs({
-												"aria-label": t(h, "sheet.close"),
-												...sx(...buttonStyle({ size: "sm", emphasis: "ghost", iconOnly: true, style: styles.close })),
-											})
-											.children(
-												h.svg
-													.attrs({ viewBox: "0 0 14 14", "aria-hidden": "true", ...sx(styles.x) })
-													.children(h.path.attrs({ d: "M3.5 3.5l7 7M10.5 3.5l-7 7", ...sx(styles.stroke) })),
+											h.header.attrs(sx(styles.header)).children(
+												h.div.attrs(sx(styles.headings)).children(
+													drawer
+														.title(h.h2)
+														.attrs(sx(styles.title, options.titleHidden === true && visuallyHidden))
+														.children(options.title),
+													options.description !== undefined &&
+														drawer
+															.description(h.p)
+															.attrs(sx(styles.description))
+															.children(options.description),
+												),
+												drawer
+													.close(h.button)
+													.attrs({
+														"aria-label": t(h, "sheet.close"),
+														...sx(
+															...buttonStyle({
+																size: "sm",
+																emphasis: "ghost",
+																iconOnly: true,
+																style: styles.close,
+															}),
+														),
+													})
+													.children(
+														h.svg
+															.attrs({
+																viewBox: "0 0 14 14",
+																"aria-hidden": "true",
+																...sx(styles.x),
+															})
+															.children(
+																h.path.attrs({
+																	d: "M3.5 3.5l7 7M10.5 3.5l-7 7",
+																	...sx(styles.stroke),
+																}),
+															),
+													),
 											),
-									),
-									drawer.content(h.div).attrs(sx(styles.body)).children(options.children),
-									options.footer !== undefined && h.footer.attrs(sx(styles.footer)).children(options.footer),
+											drawer.content(h.div).attrs(sx(styles.body)).children(options.children),
+											options.footer !== undefined &&
+												h.footer.attrs(sx(styles.footer)).children(options.footer),
 										),
 								),
 						),

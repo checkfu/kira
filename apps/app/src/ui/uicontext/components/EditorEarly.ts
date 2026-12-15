@@ -26,7 +26,9 @@ export function catchEarlyInput() {
 		const sel = document.getSelection()
 		if (sel === null || sel.rangeCount === 0 || copyOf(sel.focusNode) === null) return null
 		const node = sel.focusNode!
-		const blockEl = (node.nodeType === 1 ? (node as Element) : node.parentElement)?.closest<HTMLElement>("[data-block]")
+		const blockEl = (
+			node.nodeType === 1 ? (node as Element) : node.parentElement
+		)?.closest<HTMLElement>("[data-block]")
 		const block = blockEl?.dataset.block
 		if (blockEl == null || block === undefined) return null
 		const range = document.createRange()
@@ -35,7 +37,8 @@ export function catchEarlyInput() {
 		let offset = 0
 		const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT)
 		for (let text = walker.nextNode(); text !== null; text = walker.nextNode()) {
-			if (!range.intersectsNode(text) || text.parentElement?.closest("[aria-hidden=true]") != null) continue
+			if (!range.intersectsNode(text) || text.parentElement?.closest("[aria-hidden=true]") != null)
+				continue
 			const value = text.nodeValue ?? ""
 			offset += text === node ? sel.focusOffset : value.length
 		}
@@ -78,10 +81,16 @@ export function catchEarlyInput() {
 		const input = event as InputEvent
 		const at = point() ?? held.at
 		const kind = input.inputType
-		if (kind === "insertText" || kind === "insertReplacementText" || kind === "insertFromPaste" || kind === "insertFromDrop") {
+		if (
+			kind === "insertText" ||
+			kind === "insertReplacementText" ||
+			kind === "insertFromPaste" ||
+			kind === "insertFromDrop"
+		) {
 			const text = input.data ?? input.dataTransfer?.getData("text/plain") ?? ""
 			if (text !== "") held.edits.push({ kind: "text", text, at })
-		} else if (kind === "insertParagraph" || kind === "insertLineBreak") held.edits.push({ kind: "enter", at })
+		} else if (kind === "insertParagraph" || kind === "insertLineBreak")
+			held.edits.push({ kind: "enter", at })
 		else if (kind === "deleteContentBackward") held.edits.push({ kind: "back", at })
 	}
 	document.addEventListener("pointerdown", press, true)
@@ -91,4 +100,3 @@ export function catchEarlyInput() {
 
 /** The inline script for a page's head. */
 export const earlyInputScript = `(${catchEarlyInput.toString()})()`
-

@@ -19,17 +19,20 @@ const paths = {
 	eraser: "M7 21h10M5 15l9.5-9.5a2.1 2.1 0 0 1 3 0l2 2a2.1 2.1 0 0 1 0 3L12 18H8z",
 	sticky: "M5 4h14v10l-6 6H5zM13 20v-6h6",
 	frame: "M8 3v18M16 3v18M3 8h18M3 16h18",
-	laser: "M12 12h.01M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M5.6 18.4l2.1-2.1m8.6-8.6 2.1-2.1",
+	laser:
+		"M12 12h.01M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M5.6 18.4l2.1-2.1m8.6-8.6 2.1-2.1",
 	comment: "M4 5h16v11H9l-5 4z",
 	lock: "M7 11V8a5 5 0 0 1 10 0v3M5 11h14v10H5z",
 	unlock: "M7 11V8a5 5 0 0 1 9.6-2M5 11h14v10H5z",
 	// two sliders: the look of what is picked
 	style: "M4 8h9m4 0h3M4 16h3m4 0h9M15 6v4M9 14v4",
-	sparkle: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z",
+	sparkle:
+		"M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z",
 	menu: "M4 7h16M4 12h16M4 17h16",
 	undo: "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11",
 	redo: "m15 14 5-5-5-5m5 5H9.5a5.5 5.5 0 0 0 0 11H13",
-	share: "M18 8a3 3 0 1 0-2.8-4M6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm12 7a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4",
+	share:
+		"M18 8a3 3 0 1 0-2.8-4M6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm12 7a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4",
 	present: "M3 4h18v12H3zM12 16v4m-4 0h8m-6-12 5 3-5 3z",
 	close: "M6 6l12 12M18 6 6 18",
 	left: "m15 18-6-6 6-6",
@@ -46,7 +49,8 @@ const paths = {
 	elbow: "M5 19v-7h14V5",
 	curved: "M4 19C5 9 11 5 20 5",
 	crop: "M7 2v15h15M2 7h15v15",
-	points: "M6.6 16.4l3.8-7.8M13.6 8.6l3.8 7.8M7.5 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM14 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM20.5 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
+	points:
+		"M6.6 16.4l3.8-7.8M13.6 8.6l3.8 7.8M7.5 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM14 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0ZM20.5 18a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z",
 	back: "M4 18h16M12 4v10m-4-4 4 4 4-4",
 	backward: "M12 4v12m-4-4 4 4 4-4",
 	forward: "M12 20V8m-4 4 4-4 4 4",
@@ -86,5 +90,16 @@ export type IconName = keyof typeof paths
 
 /** An icon at `size` px, hidden from assistive technology: its button carries the name. */
 export const Icon = <M>(h: Html.H<M>, name: IconName, size = 20) =>
-	h.svg.attrs({ width: String(size), height: String(size), viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.75", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })
+	h.svg
+		.attrs({
+			width: String(size),
+			height: String(size),
+			viewBox: "0 0 24 24",
+			fill: "none",
+			stroke: "currentColor",
+			"stroke-width": "1.75",
+			"stroke-linecap": "round",
+			"stroke-linejoin": "round",
+			"aria-hidden": "true",
+		})
 		.children(h.path.attrs({ d: paths[name] }))

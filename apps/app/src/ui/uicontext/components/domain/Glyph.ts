@@ -16,7 +16,11 @@ export const Glyph = /* @__PURE__ */ Schema.Union([
 		label: Schema.String,
 	}),
 	/** a level from 0 to 3, as signal bars; `alert` replaces them with a filled warning square */
-	Schema.TaggedStruct("Bars", { level: Schema.Int, alert: Schema.optional(Schema.Boolean), label: Schema.String }),
+	Schema.TaggedStruct("Bars", {
+		level: Schema.Int,
+		alert: Schema.optional(Schema.Boolean),
+		label: Schema.String,
+	}),
 	/** a person or an agent */
 	Schema.TaggedStruct("Person", {
 		id: Schema.String,
@@ -35,7 +39,29 @@ export const Glyph = /* @__PURE__ */ Schema.Union([
 	 */
 	Schema.TaggedStruct("Text", {
 		text: Schema.String,
-		icon: Schema.optional(Schema.Literals(["lock", "mail", "chat", "form", "phone", "calendar", "clock", "link", "pulse", "person", "inbox", "doc", "table", "tag", "star", "copy", "archive", "open", "cube"])),
+		icon: Schema.optional(
+			Schema.Literals([
+				"lock",
+				"mail",
+				"chat",
+				"form",
+				"phone",
+				"calendar",
+				"clock",
+				"link",
+				"pulse",
+				"person",
+				"inbox",
+				"doc",
+				"table",
+				"tag",
+				"star",
+				"copy",
+				"archive",
+				"open",
+				"cube",
+			]),
+		),
 		/** an icon's color: it is drawn in a small tile of that color, as an app's mark */
 		tint: Schema.optional(Schema.String),
 	}),

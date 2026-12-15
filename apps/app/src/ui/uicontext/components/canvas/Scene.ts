@@ -1,7 +1,15 @@
 import { Schema } from "effect"
 import { facing, gapFor, Hold, placeOf, wayOut } from "./Binding.ts"
 import { type ElbowEnd, elbowWay, sideOf } from "./Elbow.ts"
-import { type Box, box, boxFromPoints, center, type Point, rotatedBounds, union } from "./Geometry.ts"
+import {
+	type Box,
+	box,
+	boxFromPoints,
+	center,
+	type Point,
+	rotatedBounds,
+	union,
+} from "./Geometry.ts"
 import { fitLabels } from "./Labels.ts"
 import { boxAround, lineThrough } from "./Line.ts"
 import { LayoutGrid } from "./LayoutGrid.ts"
@@ -18,12 +26,30 @@ import { fitTexts } from "./TextBox.ts"
 // operation here is pure.
 
 export const ShapeKind = /* @__PURE__ */ Schema.Literals([
-	"frame", "group", "rect", "ellipse", "text", "sticky", "line", "arrow", "draw", "image", "component", "instance", "diamond", "path",
+	"frame",
+	"group",
+	"rect",
+	"ellipse",
+	"text",
+	"sticky",
+	"line",
+	"arrow",
+	"draw",
+	"image",
+	"component",
+	"instance",
+	"diamond",
+	"path",
 ])
 export type ShapeKind = typeof ShapeKind.Type
 
 /** An end of a line or an arrow: where it was put, and the shape it is on, if one, with its place there. */
-const End = /* @__PURE__ */ Schema.Struct({ x: Schema.Number, y: Schema.Number, ...Hold.fields, shape: Schema.optional(Schema.String) })
+const End = /* @__PURE__ */ Schema.Struct({
+	x: Schema.Number,
+	y: Schema.Number,
+	...Hold.fields,
+	shape: Schema.optional(Schema.String),
+})
 
 /** A point of a vector path, from the shape's corner, with its curve handles as offsets from it. */
 export const PathNode = /* @__PURE__ */ Schema.Struct({
@@ -35,7 +61,10 @@ export const PathNode = /* @__PURE__ */ Schema.Struct({
 export type PathNode = typeof PathNode.Type
 
 /** A vector path: its nodes in order, and whether the last joins back to the first. */
-export const VectorPath = /* @__PURE__ */ Schema.Struct({ nodes: Schema.Array(PathNode), closed: Schema.Boolean })
+export const VectorPath = /* @__PURE__ */ Schema.Struct({
+	nodes: Schema.Array(PathNode),
+	closed: Schema.Boolean,
+})
 export type VectorPath = typeof VectorPath.Type
 
 /** How a compound path fills where its outlines overlap: `evenodd` cuts holes; `nonzero` fills unless one runs against another. */
@@ -127,7 +156,13 @@ export type Layout = typeof Layout.Type
  * How a layer follows its frame when the frame resizes, on one axis: keep its distance to the start
  * (left or top, the default), to the end, to both (it stretches), to the centre, or scale with it.
  */
-export const Constraint = /* @__PURE__ */ Schema.Literals(["start", "end", "both", "center", "scale"])
+export const Constraint = /* @__PURE__ */ Schema.Literals([
+	"start",
+	"end",
+	"both",
+	"center",
+	"scale",
+])
 export type Constraint = typeof Constraint.Type
 export const Constraints = /* @__PURE__ */ Schema.Struct({ x: Constraint, y: Constraint })
 export type Constraints = typeof Constraints.Type
@@ -142,13 +177,31 @@ export type FillStyle = typeof FillStyle.Type
 /** What a line or arrow ends in. */
 export const ArrowHead = /* @__PURE__ */ Schema.Literals([
 	// "dot" is a filled circle: what it was called when the first boards were drawn
-	"none", "arrow", "triangle", "triangle-outline", "dot", "circle-outline", "diamond", "diamond-outline", "bar",
-	"one", "many", "one-or-many", "exactly-one", "zero-or-one", "zero-or-many",
+	"none",
+	"arrow",
+	"triangle",
+	"triangle-outline",
+	"dot",
+	"circle-outline",
+	"diamond",
+	"diamond-outline",
+	"bar",
+	"one",
+	"many",
+	"one-or-many",
+	"exactly-one",
+	"zero-or-one",
+	"zero-or-many",
 ])
 export type ArrowHead = typeof ArrowHead.Type
 
 /** The part of a picture that shows, as fractions of the whole of it: how far in from its left and top, and how much (Crop.ts). */
-export const Crop = /* @__PURE__ */ Schema.Struct({ x: Schema.Number, y: Schema.Number, w: Schema.Number, h: Schema.Number })
+export const Crop = /* @__PURE__ */ Schema.Struct({
+	x: Schema.Number,
+	y: Schema.Number,
+	w: Schema.Number,
+	h: Schema.Number,
+})
 export type Crop = typeof Crop.Type
 
 const shapeFields = {
@@ -247,19 +300,30 @@ export type ShapePatch = typeof ShapePatch.Type
 export const CanvasChange = /* @__PURE__ */ Schema.Union([
 	/** add shapes on top of their parent's children, in order */
 	Schema.TaggedStruct("Create", { shapes: Schema.Array(Shape) }),
-	Schema.TaggedStruct("Patch", { patches: Schema.Array(Schema.Struct({ id: Schema.String, patch: ShapePatch })) }),
+	Schema.TaggedStruct("Patch", {
+		patches: Schema.Array(Schema.Struct({ id: Schema.String, patch: ShapePatch })),
+	}),
 	/** remove shapes and everything inside them */
 	Schema.TaggedStruct("Remove", { ids: Schema.Array(Schema.String) }),
 	/** move shapes into `parent` (null: the page), before `before` or on top */
-	Schema.TaggedStruct("Reparent", { ids: Schema.Array(Schema.String), parent: Schema.NullOr(Schema.String), before: Schema.NullOr(Schema.String) }),
+	Schema.TaggedStruct("Reparent", {
+		ids: Schema.Array(Schema.String),
+		parent: Schema.NullOr(Schema.String),
+		before: Schema.NullOr(Schema.String),
+	}),
 ])
 export type CanvasChange = typeof CanvasChange.Type
 
 export const create = (shapes: ReadonlyArray<Shape>): CanvasChange => ({ _tag: "Create", shapes })
-export const patch = (patches: ReadonlyArray<{ readonly id: string; readonly patch: ShapePatch }>): CanvasChange => ({ _tag: "Patch", patches })
+export const patch = (
+	patches: ReadonlyArray<{ readonly id: string; readonly patch: ShapePatch }>,
+): CanvasChange => ({ _tag: "Patch", patches })
 export const remove = (ids: ReadonlyArray<string>): CanvasChange => ({ _tag: "Remove", ids })
-export const reparent = (ids: ReadonlyArray<string>, parent: string | null, before: string | null = null): CanvasChange =>
-	({ _tag: "Reparent", ids, parent, before })
+export const reparent = (
+	ids: ReadonlyArray<string>,
+	parent: string | null,
+	before: string | null = null,
+): CanvasChange => ({ _tag: "Reparent", ids, parent, before })
 
 // --- the tree -------------------------------------------------------------------------------------
 
@@ -310,20 +374,29 @@ export const descendantsOf = (index: SceneIndex, id: string): ReadonlyArray<Shap
 	return out
 }
 
-export const isInside = (index: SceneIndex, id: string, container: string) => ancestorsOf(index, id).some((a) => a.id === container)
+export const isInside = (index: SceneIndex, id: string, container: string) =>
+	ancestorsOf(index, id).some((a) => a.id === container)
 
 /** Drops ids whose ancestor is also listed: moving a frame already moves what's in it. */
 export const topmost = (index: SceneIndex, ids: ReadonlyArray<string>) => {
 	const set = new Set(ids)
-	return ids.filter((id) => index.byId.has(id) && !ancestorsOf(index, id).some((a) => set.has(a.id)))
+	return ids.filter(
+		(id) => index.byId.has(id) && !ancestorsOf(index, id).some((a) => set.has(a.id)),
+	)
 }
 
 /** Hidden, or inside something hidden. */
-export const isHidden = (index: SceneIndex, shape: Shape) => shape.hidden === true || ancestorsOf(index, shape.id).some((a) => a.hidden === true)
+export const isHidden = (index: SceneIndex, shape: Shape) =>
+	shape.hidden === true || ancestorsOf(index, shape.id).some((a) => a.hidden === true)
 /** Locked, or inside something locked: it can't be selected on the canvas or moved. */
-export const isLocked = (index: SceneIndex, shape: Shape) => shape.locked === true || ancestorsOf(index, shape.id).some((a) => a.locked === true)
+export const isLocked = (index: SceneIndex, shape: Shape) =>
+	shape.locked === true || ancestorsOf(index, shape.id).some((a) => a.locked === true)
 
-export const isContainer = (shape: Shape) => shape.kind === "frame" || shape.kind === "group" || shape.kind === "component" || shape.kind === "instance"
+export const isContainer = (shape: Shape) =>
+	shape.kind === "frame" ||
+	shape.kind === "group" ||
+	shape.kind === "component" ||
+	shape.kind === "instance"
 export const isConnector = (shape: Shape) => shape.kind === "line" || shape.kind === "arrow"
 
 // --- bounds ---------------------------------------------------------------------------------------
@@ -342,14 +415,35 @@ export interface ConnectorRoute {
 }
 
 /** One end of an elbow, as `elbowWay` takes it. */
-const elbowEnd = (end: typeof End.Type, shape: Shape | undefined, place: Point | undefined, gap: number): ElbowEnd => {
-	if (shape === undefined) return { body: box(end.x, end.y, 0, 0), meet: () => ({ x: end.x, y: end.y }) }
+const elbowEnd = (
+	end: typeof End.Type,
+	shape: Shape | undefined,
+	place: Point | undefined,
+	gap: number,
+): ElbowEnd => {
+	if (shape === undefined)
+		return { body: box(end.x, end.y, 0, 0), meet: () => ({ x: end.x, y: end.y }) }
 	const body = rotatedBounds(box(shape.x, shape.y, shape.w, shape.h), shape.rotation ?? 0)
-	const c = center(body), far = body.w + body.h + 1000
-	if (place !== undefined) return { body, meet: () => place, ...(end.fixed !== undefined && end.mode !== "inside" && { side: sideOf(wayOut(shape, end.fixed)) }) }
+	const c = center(body),
+		far = body.w + body.h + 1000
+	if (place !== undefined)
+		return {
+			body,
+			meet: () => place,
+			...(end.fixed !== undefined &&
+				end.mode !== "inside" && { side: sideOf(wayOut(shape, end.fixed)) }),
+		}
 	return {
 		body,
-		meet: (side, most) => facing(shape, { x: c.x + (side === "e" ? far : side === "w" ? -far : 0), y: c.y + (side === "s" ? far : side === "n" ? -far : 0) }, Math.min(gap, most)),
+		meet: (side, most) =>
+			facing(
+				shape,
+				{
+					x: c.x + (side === "e" ? far : side === "w" ? -far : 0),
+					y: c.y + (side === "s" ? far : side === "n" ? -far : 0),
+				},
+				Math.min(gap, most),
+			),
 	}
 }
 
@@ -360,15 +454,33 @@ export const connectorRoute = (index: SceneIndex, shape: Shape): ConnectorRoute 
 	const toShape = to.shape === undefined ? undefined : index.byId.get(to.shape)
 	const gap = gapFor(shape.strokeWidth)
 	// an end with a place on its shape is there, whichever way the line goes; the other faces it
-	const fromPlace = fromShape !== undefined && from.fixed !== undefined ? placeOf(fromShape, from.fixed, from.mode, gap) : undefined
-	const toPlace = toShape !== undefined && to.fixed !== undefined ? placeOf(toShape, to.fixed, to.mode, gap) : undefined
+	const fromPlace =
+		fromShape !== undefined && from.fixed !== undefined
+			? placeOf(fromShape, from.fixed, from.mode, gap)
+			: undefined
+	const toPlace =
+		toShape !== undefined && to.fixed !== undefined
+			? placeOf(toShape, to.fixed, to.mode, gap)
+			: undefined
 	const via = connectorVia(shape)
-	if (shape.route === "elbow" && via === undefined && (fromShape !== undefined || toShape !== undefined)) {
-		const way = elbowWay(elbowEnd(from, fromShape, fromPlace, gap), elbowEnd(to, toShape, toPlace, gap))
+	if (
+		shape.route === "elbow" &&
+		via === undefined &&
+		(fromShape !== undefined || toShape !== undefined)
+	) {
+		const way = elbowWay(
+			elbowEnd(from, fromShape, fromPlace, gap),
+			elbowEnd(to, toShape, toPlace, gap),
+		)
 		return { a: way[0]!, b: way.at(-1)!, via: way.length > 2 ? way.slice(1, -1) : undefined }
 	}
 	// an end faces where the line goes next: its first turn, or the other end
-	const meets = (end: typeof End.Type, on: Shape | undefined, place: Point | undefined, toward: Point): Point => {
+	const meets = (
+		end: typeof End.Type,
+		on: Shape | undefined,
+		place: Point | undefined,
+		toward: Point,
+	): Point => {
 		if (place !== undefined) return place
 		if (on === undefined) return { x: end.x, y: end.y }
 		if (shape.route !== "elbow") return facing(on, toward, gap)
@@ -376,7 +488,8 @@ export const connectorRoute = (index: SceneIndex, shape: Shape): ConnectorRoute 
 		const side = sideOf({ x: toward.x - (on.x + on.w / 2), y: toward.y - (on.y + on.h / 2) })
 		return elbowEnd(end, on, undefined, gap).meet(side, Infinity)
 	}
-	const middle = (end: Point, on: Shape | undefined, place: Point | undefined) => place ?? (on === undefined ? end : center(on))
+	const middle = (end: Point, on: Shape | undefined, place: Point | undefined) =>
+		place ?? (on === undefined ? end : center(on))
 	return {
 		a: meets(from, fromShape, fromPlace, via?.[0] ?? middle(to, toShape, toPlace)),
 		b: meets(to, toShape, toPlace, via?.at(-1) ?? middle(from, fromShape, fromPlace)),
@@ -400,10 +513,12 @@ export const boundsOf = (index: SceneIndex, shape: Shape): Box => {
 }
 
 export const selectionBounds = (index: SceneIndex, ids: ReadonlyArray<string>): Box | null =>
-	union(ids.flatMap((id) => {
-		const shape = index.byId.get(id)
-		return shape === undefined ? [] : [boundsOf(index, shape)]
-	}))
+	union(
+		ids.flatMap((id) => {
+			const shape = index.byId.get(id)
+			return shape === undefined ? [] : [boundsOf(index, shape)]
+		}),
+	)
 
 // --- applying changes -----------------------------------------------------------------------------
 
@@ -423,21 +538,32 @@ const applyOne = (shapes: ReadonlyArray<Shape>, change: CanvasChange): ReadonlyA
 		}
 		case "Remove": {
 			const index = indexScene(shapes)
-			const gone = new Set(change.ids.flatMap((id) => [id, ...descendantsOf(index, id).map((d) => d.id)]))
-			return shapes.filter((s) => !gone.has(s.id)).map((s) => {
-				// a connector attached to a removed shape keeps its last end, unattached
-				if (!isConnector(s)) return s
-				const fromGone = s.from?.shape !== undefined && gone.has(s.from.shape)
-				const toGone = s.to?.shape !== undefined && gone.has(s.to.shape)
-				if (!fromGone && !toGone) return s
-				const [a, b] = connectorEnds(index, s)
-				return { ...s, from: fromGone ? { x: a.x, y: a.y } : s.from, to: toGone ? { x: b.x, y: b.y } : s.to }
-			})
+			const gone = new Set(
+				change.ids.flatMap((id) => [id, ...descendantsOf(index, id).map((d) => d.id)]),
+			)
+			return shapes
+				.filter((s) => !gone.has(s.id))
+				.map((s) => {
+					// a connector attached to a removed shape keeps its last end, unattached
+					if (!isConnector(s)) return s
+					const fromGone = s.from?.shape !== undefined && gone.has(s.from.shape)
+					const toGone = s.to?.shape !== undefined && gone.has(s.to.shape)
+					if (!fromGone && !toGone) return s
+					const [a, b] = connectorEnds(index, s)
+					return {
+						...s,
+						from: fromGone ? { x: a.x, y: a.y } : s.from,
+						to: toGone ? { x: b.x, y: b.y } : s.to,
+					}
+				})
 		}
 		case "Reparent": {
 			const index = indexScene(shapes)
 			// never into itself or its own descendants
-			const ids = change.ids.filter((id) => id !== change.parent && (change.parent === null || !isInside(index, change.parent, id)))
+			const ids = change.ids.filter(
+				(id) =>
+					id !== change.parent && (change.parent === null || !isInside(index, change.parent, id)),
+			)
 			const moving = new Set(ids)
 			const moved = ids.flatMap((id) => {
 				const s = index.byId.get(id)
@@ -447,25 +573,37 @@ const applyOne = (shapes: ReadonlyArray<Shape>, change: CanvasChange): ReadonlyA
 			const at = change.before === null ? -1 : rest.findIndex((s) => s.id === change.before)
 			if (at >= 0) return [...rest.slice(0, at), ...moved, ...rest.slice(at)]
 			// on top: after the last shape of the new parent's subtree
-			const after = rest.reduce((last, s, i) => (parentOf(s) === change.parent || (change.parent !== null && s.id === change.parent) ? i : last), -1)
-			const end = after < 0 ? rest.length : (() => {
-				const restIndex = indexScene(rest)
-				const lastSibling = rest[after]!
-				const tail = descendantsOf(restIndex, lastSibling.id)
-				const lastId = tail.length === 0 ? lastSibling.id : tail[tail.length - 1]!.id
-				return rest.findIndex((s) => s.id === lastId) + 1
-			})()
+			const after = rest.reduce(
+				(last, s, i) =>
+					parentOf(s) === change.parent || (change.parent !== null && s.id === change.parent)
+						? i
+						: last,
+				-1,
+			)
+			const end =
+				after < 0
+					? rest.length
+					: (() => {
+							const restIndex = indexScene(rest)
+							const lastSibling = rest[after]!
+							const tail = descendantsOf(restIndex, lastSibling.id)
+							const lastId = tail.length === 0 ? lastSibling.id : tail[tail.length - 1]!.id
+							return rest.findIndex((s) => s.id === lastId) + 1
+						})()
 			return [...rest.slice(0, end), ...moved, ...rest.slice(end)]
 		}
 	}
 }
 
 /** The scene after the changes, with auto layout and group bounds brought up to date. */
-export const applyChanges = (shapes: ReadonlyArray<Shape>, changes: ReadonlyArray<CanvasChange>): ReadonlyArray<Shape> =>
-	settle(changes.reduce(applyOne, shapes))
+export const applyChanges = (
+	shapes: ReadonlyArray<Shape>,
+	changes: ReadonlyArray<CanvasChange>,
+): ReadonlyArray<Shape> => settle(changes.reduce(applyOne, shapes))
 
 /** Fits each text to its words, each shape to the words it holds and each group around its children, and lays out each auto-layout frame. */
-export const settle = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => fitGroups(layoutFrames(fitLabels(fitTexts(shapes))))
+export const settle = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> =>
+	fitGroups(layoutFrames(fitLabels(fitTexts(shapes))))
 
 const fitGroups = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 	const groups = shapes.filter((s) => s.kind === "group")
@@ -479,7 +617,10 @@ const fitGroups = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 	const now = new Map(index.byId)
 	const live: SceneIndex = { byId: now, children: index.children }
 	for (const group of ordered) {
-		const kids = (index.children.get(group.id) ?? []).flatMap((k) => { const shape = now.get(k.id); return shape === undefined ? [] : [shape] })
+		const kids = (index.children.get(group.id) ?? []).flatMap((k) => {
+			const shape = now.get(k.id)
+			return shape === undefined ? [] : [shape]
+		})
 		const bounds = union(kids.map((k) => boundsOf(live, k)))
 		if (bounds === null) now.delete(group.id)
 		else now.set(group.id, { ...now.get(group.id)!, ...bounds })
@@ -491,19 +632,27 @@ const fitGroups = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 	})
 }
 
-const alignOffset = (align: LayoutAlign, free: number) => (align === "start" ? 0 : align === "center" ? free / 2 : free)
+const alignOffset = (align: LayoutAlign, free: number) =>
+	align === "start" ? 0 : align === "center" ? free / 2 : free
 
 /** Places the children of every auto-layout frame, innermost first, and sizes hugging frames. */
 const layoutFrames = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 	if (!shapes.some((s) => s.layout !== undefined)) return shapes
 	const index = indexScene(shapes)
-	const frames = shapes.filter((s) => s.layout !== undefined)
+	const frames = shapes
+		.filter((s) => s.layout !== undefined)
 		.sort((a, b) => ancestorsOf(index, b.id).length - ancestorsOf(index, a.id).length)
 	const moved = new Map<string, Shape>(shapes.map((s) => [s.id, s]))
 	const shift = (id: string, dx: number, dy: number) => {
 		if (dx === 0 && dy === 0) return
 		for (const d of [moved.get(id)!, ...descendantsOf(index, id).map((s) => moved.get(s.id)!)]) {
-			moved.set(d.id, { ...d, x: d.x + dx, y: d.y + dy, ...(d.from && { from: { ...d.from, x: d.from.x + dx, y: d.from.y + dy } }), ...(d.to && { to: { ...d.to, x: d.to.x + dx, y: d.to.y + dy } }) })
+			moved.set(d.id, {
+				...d,
+				x: d.x + dx,
+				y: d.y + dy,
+				...(d.from && { from: { ...d.from, x: d.from.x + dx, y: d.from.y + dy } }),
+				...(d.to && { to: { ...d.to, x: d.to.x + dx, y: d.to.y + dy } }),
+			})
 		}
 	}
 	for (const f of frames) {
@@ -511,18 +660,34 @@ const layoutFrames = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 		const layout = frame.layout!
 		const [pt, pr, pb, pl] = layout.padding
 		const row = layout.direction === "row"
-		const kids = (index.children.get(frame.id) ?? []).map((k) => moved.get(k.id)!).filter((k) => k.hidden !== true)
+		const kids = (index.children.get(frame.id) ?? [])
+			.map((k) => moved.get(k.id)!)
+			.filter((k) => k.hidden !== true)
 		const main = (k: Shape) => (row ? k.w : k.h)
 		const gaps = layout.gap * Math.max(0, kids.length - 1)
 		// fill children share what fixed and hugging ones leave
 		const fillMain = kids.filter((k) => (row ? k.sizingW : k.sizingH) === "fill")
 		const fixedMain = kids.filter((k) => !fillMain.includes(k)).reduce((sum, k) => sum + main(k), 0)
-		const hugW = frame.sizingW === "hug", hugH = frame.sizingH === "hug"
-		const innerMain = (row ? frame.w - pl - pr : frame.h - pt - pb)
-		const fillSize = fillMain.length === 0 ? 0 : Math.max(0, Math.floor((innerMain - fixedMain - gaps) / fillMain.length))
+		const hugW = frame.sizingW === "hug",
+			hugH = frame.sizingH === "hug"
+		const innerMain = row ? frame.w - pl - pr : frame.h - pt - pb
+		const fillSize =
+			fillMain.length === 0
+				? 0
+				: Math.max(0, Math.floor((innerMain - fixedMain - gaps) / fillMain.length))
 		const sized = kids.map((k) => {
-			const w = row && k.sizingW === "fill" ? fillSize : !row && k.sizingW === "fill" ? frame.w - pl - pr : k.w
-			const h = !row && k.sizingH === "fill" ? fillSize : row && k.sizingH === "fill" ? frame.h - pt - pb : k.h
+			const w =
+				row && k.sizingW === "fill"
+					? fillSize
+					: !row && k.sizingW === "fill"
+						? frame.w - pl - pr
+						: k.w
+			const h =
+				!row && k.sizingH === "fill"
+					? fillSize
+					: row && k.sizingH === "fill"
+						? frame.h - pt - pb
+						: k.h
 			return { ...k, w, h }
 		})
 		const total = sized.reduce((sum, k) => sum + main(k), 0) + gaps
@@ -531,10 +696,14 @@ const layoutFrames = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 		const h = hugH ? (row ? cross : total) + pt + pb : frame.h
 		moved.set(frame.id, { ...frame, w, h })
 		const freeMain = (row ? w - pl - pr : h - pt - pb) - total
-		let cursor = (row ? frame.x + pl : frame.y + pt) + alignOffset(row ? layout.alignX : layout.alignY, freeMain)
+		let cursor =
+			(row ? frame.x + pl : frame.y + pt) +
+			alignOffset(row ? layout.alignX : layout.alignY, freeMain)
 		for (const k of sized) {
 			const freeCross = (row ? h - pt - pb : w - pl - pr) - (row ? k.h : k.w)
-			const crossAt = (row ? frame.y + pt : frame.x + pl) + alignOffset(row ? layout.alignY : layout.alignX, freeCross)
+			const crossAt =
+				(row ? frame.y + pt : frame.x + pl) +
+				alignOffset(row ? layout.alignY : layout.alignX, freeCross)
 			const x = Math.round(row ? cursor : crossAt)
 			const y = Math.round(row ? crossAt : cursor)
 			const before = moved.get(k.id)!
@@ -549,32 +718,57 @@ const layoutFrames = (shapes: ReadonlyArray<Shape>): ReadonlyArray<Shape> => {
 // --- moving and sizing ----------------------------------------------------------------------------
 
 const movedEnds = (s: Shape, dx: number, dy: number, moving: ReadonlySet<string>): ShapePatch => {
-	const end = (p: Shape["from"]) => p === undefined ? undefined
-		: p.shape !== undefined && !moving.has(p.shape) ? p
-		: { ...p, x: p.x + dx, y: p.y + dy }
+	const end = (p: Shape["from"]) =>
+		p === undefined
+			? undefined
+			: p.shape !== undefined && !moving.has(p.shape)
+				? p
+				: { ...p, x: p.x + dx, y: p.y + dy }
 	return { ...(s.from && { from: end(s.from)! }), ...(s.to && { to: end(s.to)! }) }
 }
 
 /** Moves shapes and everything inside them. Attached connector ends follow their shapes. */
-export const moveChanges = (shapes: ReadonlyArray<Shape>, ids: ReadonlyArray<string>, dx: number, dy: number): CanvasChange => {
+export const moveChanges = (
+	shapes: ReadonlyArray<Shape>,
+	ids: ReadonlyArray<string>,
+	dx: number,
+	dy: number,
+): CanvasChange => {
 	const index = indexScene(shapes)
 	const roots = topmost(index, ids).filter((id) => !isLocked(index, index.byId.get(id)!))
 	const all = new Set(roots.flatMap((id) => [id, ...descendantsOf(index, id).map((d) => d.id)]))
-	return patch([...all].map((id) => {
-		const s = index.byId.get(id)!
-		return { id, patch: { x: s.x + dx, y: s.y + dy, ...(isConnector(s) ? movedEnds(s, dx, dy, all) : {}) } }
-	}))
+	return patch(
+		[...all].map((id) => {
+			const s = index.byId.get(id)!
+			return {
+				id,
+				patch: { x: s.x + dx, y: s.y + dy, ...(isConnector(s) ? movedEnds(s, dx, dy, all) : {}) },
+			}
+		}),
+	)
 }
 
 /** Where a layer lands on one axis when its frame goes from `p0` to `p1`. */
-const constrain = (c: Constraint, start: number, size: number, p0: number, s0: number, p1: number, s1: number): readonly [number, number] => {
+const constrain = (
+	c: Constraint,
+	start: number,
+	size: number,
+	p0: number,
+	s0: number,
+	p1: number,
+	s1: number,
+): readonly [number, number] => {
 	const before = start - p0
 	const after = p0 + s0 - (start + size)
 	switch (c) {
-		case "start": return [p1 + before, size]
-		case "end": return [p1 + s1 - after - size, size]
-		case "both": return [p1 + before, Math.max(1, s1 - before - after)]
-		case "center": return [p1 + s1 / 2 + (start + size / 2 - (p0 + s0 / 2)) - size / 2, size]
+		case "start":
+			return [p1 + before, size]
+		case "end":
+			return [p1 + s1 - after - size, size]
+		case "both":
+			return [p1 + before, Math.max(1, s1 - before - after)]
+		case "center":
+			return [p1 + s1 / 2 + (start + size / 2 - (p0 + s0 / 2)) - size / 2, size]
 		case "scale": {
 			const k = s0 === 0 ? 1 : s1 / s0
 			return [p1 + before * k, Math.max(1, size * k)]
@@ -588,7 +782,12 @@ const constrain = (c: Constraint, start: number, size: number, p0: number, s0: n
  * (left and top by default), so resizing a screen doesn't stretch its contents; inside a group,
  * layers scale with it.
  */
-export const resizeChanges = (shapes: ReadonlyArray<Shape>, ids: ReadonlyArray<string>, from: Box, to: Box): CanvasChange => {
+export const resizeChanges = (
+	shapes: ReadonlyArray<Shape>,
+	ids: ReadonlyArray<string>,
+	from: Box,
+	to: Box,
+): CanvasChange => {
 	const index = indexScene(shapes)
 	const sx = from.w === 0 ? 1 : to.w / from.w
 	const sy = from.h === 0 ? 1 : to.h / from.h
@@ -600,42 +799,72 @@ export const resizeChanges = (shapes: ReadonlyArray<Shape>, ids: ReadonlyArray<s
 	const boxes = new Map<string, Box>()
 	for (const id of roots) {
 		const s = index.byId.get(id)!
-		const x = Math.min(mapX(s.x), mapX(s.x + s.w)), y = Math.min(mapY(s.y), mapY(s.y + s.h))
-		boxes.set(id, { x, y, w: Math.max(1, Math.abs(mapX(s.x + s.w) - mapX(s.x))), h: Math.max(1, Math.abs(mapY(s.y + s.h) - mapY(s.y))) })
+		const x = Math.min(mapX(s.x), mapX(s.x + s.w)),
+			y = Math.min(mapY(s.y), mapY(s.y + s.h))
+		boxes.set(id, {
+			x,
+			y,
+			w: Math.max(1, Math.abs(mapX(s.x + s.w) - mapX(s.x))),
+			h: Math.max(1, Math.abs(mapY(s.y + s.h) - mapY(s.y))),
+		})
 	}
 	const place = (parent: Shape) => {
 		const p1 = boxes.get(parent.id)!
-		const framed = parent.kind === "frame" || parent.kind === "component" || parent.kind === "instance"
+		const framed =
+			parent.kind === "frame" || parent.kind === "component" || parent.kind === "instance"
 		for (const c of index.children.get(parent.id) ?? []) {
-			const k = framed ? c.constraints ?? { x: "start", y: "start" } : { x: "scale", y: "scale" } as const
+			const k = framed
+				? (c.constraints ?? { x: "start", y: "start" })
+				: ({ x: "scale", y: "scale" } as const)
 			const [x, w] = constrain(k.x, c.x, c.w, parent.x, parent.w, p1.x, p1.w)
 			const [y, h] = constrain(k.y, c.y, c.h, parent.y, parent.h, p1.y, p1.h)
-			boxes.set(c.id, { x: Math.round(x), y: Math.round(y), w: Math.max(1, Math.round(w)), h: Math.max(1, Math.round(h)) })
+			boxes.set(c.id, {
+				x: Math.round(x),
+				y: Math.round(y),
+				w: Math.max(1, Math.round(w)),
+				h: Math.max(1, Math.round(h)),
+			})
 			place(c)
 		}
 	}
 	for (const id of roots) place(index.byId.get(id)!)
-	return patch([...all].map((id) => {
-		const s = index.byId.get(id)!
-		const b = boxes.get(id)!
-		const kx = s.w === 0 ? 1 : b.w / s.w, ky = s.h === 0 ? 1 : b.h / s.h
-		const end = (p: Shape["from"]) => p === undefined ? undefined : p.shape !== undefined && !all.has(p.shape) ? p
-			: { ...p, x: Math.round(b.x + (p.x - s.x) * kx), y: Math.round(b.y + (p.y - s.y) * ky) }
-		return {
-			id,
-			patch: {
-				...b,
-				...(s.points && { points: s.points.map(([px, py]) => [px * kx, py * ky] as const) }),
-				...(s.path && { path: scalePath(s.path, kx, ky) }),
-				...(s.subpaths && { subpaths: s.subpaths.map((p) => scalePath(p, kx, ky)) }),
-				...(s.from && { from: end(s.from)! }),
-				...(s.to && { to: end(s.to)! }),
-			},
-		}
-	}))
+	return patch(
+		[...all].map((id) => {
+			const s = index.byId.get(id)!
+			const b = boxes.get(id)!
+			const kx = s.w === 0 ? 1 : b.w / s.w,
+				ky = s.h === 0 ? 1 : b.h / s.h
+			const end = (p: Shape["from"]) =>
+				p === undefined
+					? undefined
+					: p.shape !== undefined && !all.has(p.shape)
+						? p
+						: { ...p, x: Math.round(b.x + (p.x - s.x) * kx), y: Math.round(b.y + (p.y - s.y) * ky) }
+			return {
+				id,
+				patch: {
+					...b,
+					...(s.points && { points: s.points.map(([px, py]) => [px * kx, py * ky] as const) }),
+					...(s.path && { path: scalePath(s.path, kx, ky) }),
+					...(s.subpaths && { subpaths: s.subpaths.map((p) => scalePath(p, kx, ky)) }),
+					...(s.from && { from: end(s.from)! }),
+					...(s.to && { to: end(s.to)! }),
+				},
+			}
+		}),
+	)
 }
 
-export const HandleName = /* @__PURE__ */ Schema.Literals(["n", "s", "e", "w", "ne", "nw", "se", "sw"])
+export const HandleName = /* @__PURE__ */ Schema.Literals([
+	"n",
+	"s",
+	"e",
+	"w",
+	"ne",
+	"nw",
+	"se",
+	"sw",
+])
 export type HandleName = typeof HandleName.Type
 export const handles: ReadonlyArray<HandleName> = ["nw", "n", "ne", "e", "se", "s", "sw", "w"]
 
@@ -643,8 +872,17 @@ export const handles: ReadonlyArray<HandleName> = ["nw", "n", "ne", "e", "se", "
  * The box after dragging `handle` by (dx, dy). `keepRatio` (Shift) keeps the proportions,
  * `fromCenter` (Alt) grows both sides. Dragging past the opposite edge flips the box.
  */
-export const resizeBox = (b: Box, handle: HandleName, dx: number, dy: number, options: { readonly keepRatio?: boolean; readonly fromCenter?: boolean } = {}): Box => {
-	let x0 = b.x, y0 = b.y, x1 = b.x + b.w, y1 = b.y + b.h
+export const resizeBox = (
+	b: Box,
+	handle: HandleName,
+	dx: number,
+	dy: number,
+	options: { readonly keepRatio?: boolean; readonly fromCenter?: boolean } = {},
+): Box => {
+	let x0 = b.x,
+		y0 = b.y,
+		x1 = b.x + b.w,
+		y1 = b.y + b.h
 	if (handle.includes("w")) x0 += dx
 	if (handle.includes("e")) x1 += dx
 	if (handle.includes("n")) y0 += dy
@@ -662,48 +900,93 @@ export const resizeBox = (b: Box, handle: HandleName, dx: number, dy: number, op
 		const vertical = handle === "n" || handle === "s"
 		const w = vertical ? next.h * ratio : horizontal ? next.w : Math.max(next.w, next.h * ratio)
 		const h = horizontal ? next.w / ratio : vertical ? next.h : w / ratio
-		const ax = handle.includes("w") ? next.x + next.w - w : handle.includes("e") ? next.x : next.x + (next.w - w) / 2
-		const ay = handle.includes("n") ? next.y + next.h - h : handle.includes("s") ? next.y : next.y + (next.h - h) / 2
-		next = options.fromCenter === true ? { x: b.x + b.w / 2 - w / 2, y: b.y + b.h / 2 - h / 2, w, h } : { x: ax, y: ay, w, h }
+		const ax = handle.includes("w")
+			? next.x + next.w - w
+			: handle.includes("e")
+				? next.x
+				: next.x + (next.w - w) / 2
+		const ay = handle.includes("n")
+			? next.y + next.h - h
+			: handle.includes("s")
+				? next.y
+				: next.y + (next.h - h) / 2
+		next =
+			options.fromCenter === true
+				? { x: b.x + b.w / 2 - w / 2, y: b.y + b.h / 2 - h / 2, w, h }
+				: { x: ax, y: ay, w, h }
 	}
 	return next
 }
 
 // --- arranging ------------------------------------------------------------------------------------
 
-export const AlignEdge = /* @__PURE__ */ Schema.Literals(["left", "hcenter", "right", "top", "vcenter", "bottom"])
+export const AlignEdge = /* @__PURE__ */ Schema.Literals([
+	"left",
+	"hcenter",
+	"right",
+	"top",
+	"vcenter",
+	"bottom",
+])
 export type AlignEdge = typeof AlignEdge.Type
 
 /**
  * Aligns shapes to each other's edge or centre. One shape aligns to its parent frame instead, as
  * design tools do.
  */
-export const alignChanges = (shapes: ReadonlyArray<Shape>, ids: ReadonlyArray<string>, edge: AlignEdge): ReadonlyArray<CanvasChange> => {
+export const alignChanges = (
+	shapes: ReadonlyArray<Shape>,
+	ids: ReadonlyArray<string>,
+	edge: AlignEdge,
+): ReadonlyArray<CanvasChange> => {
 	const index = indexScene(shapes)
 	const roots = topmost(index, ids).filter((id) => !isLocked(index, index.byId.get(id)!))
-	const parent = roots.length === 1 ? index.byId.get(index.byId.get(roots[0]!)?.parent ?? "") : undefined
-	const target = roots.length === 1
-		? parent === undefined ? null : box(parent.x, parent.y, parent.w, parent.h)
-		: selectionBounds(index, roots)
+	const parent =
+		roots.length === 1 ? index.byId.get(index.byId.get(roots[0]!)?.parent ?? "") : undefined
+	const target =
+		roots.length === 1
+			? parent === undefined
+				? null
+				: box(parent.x, parent.y, parent.w, parent.h)
+			: selectionBounds(index, roots)
 	if (target === null) return []
 	return roots.map((id) => {
 		const b = boundsOf(index, index.byId.get(id)!)
-		const dx = edge === "left" ? target.x - b.x : edge === "right" ? target.x + target.w - (b.x + b.w) : edge === "hcenter" ? target.x + target.w / 2 - (b.x + b.w / 2) : 0
-		const dy = edge === "top" ? target.y - b.y : edge === "bottom" ? target.y + target.h - (b.y + b.h) : edge === "vcenter" ? target.y + target.h / 2 - (b.y + b.h / 2) : 0
+		const dx =
+			edge === "left"
+				? target.x - b.x
+				: edge === "right"
+					? target.x + target.w - (b.x + b.w)
+					: edge === "hcenter"
+						? target.x + target.w / 2 - (b.x + b.w / 2)
+						: 0
+		const dy =
+			edge === "top"
+				? target.y - b.y
+				: edge === "bottom"
+					? target.y + target.h - (b.y + b.h)
+					: edge === "vcenter"
+						? target.y + target.h / 2 - (b.y + b.h / 2)
+						: 0
 		// whole pixels: centring an odd width on an even one lands half a pixel off
 		return moveChanges(shapes, [id], Math.round(dx), Math.round(dy))
 	})
 }
 
 /** Spaces three or more shapes evenly between the outermost two. */
-export const distributeChanges = (shapes: ReadonlyArray<Shape>, ids: ReadonlyArray<string>, axis: "x" | "y"): ReadonlyArray<CanvasChange> => {
+export const distributeChanges = (
+	shapes: ReadonlyArray<Shape>,
+	ids: ReadonlyArray<string>,
+	axis: "x" | "y",
+): ReadonlyArray<CanvasChange> => {
 	const index = indexScene(shapes)
 	const items = topmost(index, ids).map((id) => ({ id, b: boundsOf(index, index.byId.get(id)!) }))
 	if (items.length < 3) return []
 	const pos = (b: Box) => (axis === "x" ? b.x : b.y)
 	const size = (b: Box) => (axis === "x" ? b.w : b.h)
 	const sorted = [...items].sort((a, b) => pos(a.b) - pos(b.b))
-	const first = sorted[0]!.b, last = sorted[sorted.length - 1]!.b
+	const first = sorted[0]!.b,
+		last = sorted[sorted.length - 1]!.b
 	const span = pos(last) + size(last) - pos(first)
 	const gap = (span - sorted.reduce((sum, i) => sum + size(i.b), 0)) / (sorted.length - 1)
 	let cursor = pos(first)
@@ -717,8 +1000,19 @@ export const distributeChanges = (shapes: ReadonlyArray<Shape>, ids: ReadonlyArr
 // --- commands -------------------------------------------------------------------------------------
 
 export const CanvasCommand = /* @__PURE__ */ Schema.Literals([
-	"delete", "duplicate", "group", "ungroup", "frame", "forward", "backward", "front", "back",
-	"hide", "lock", "flip-x", "flip-y",
+	"delete",
+	"duplicate",
+	"group",
+	"ungroup",
+	"frame",
+	"forward",
+	"backward",
+	"front",
+	"back",
+	"hide",
+	"lock",
+	"flip-x",
+	"flip-y",
 ])
 export type CanvasCommand = typeof CanvasCommand.Type
 
@@ -745,23 +1039,38 @@ export const runCommand = (
 	const siblingsOf = (id: string) => index.children.get(index.byId.get(id)?.parent ?? null) ?? []
 	switch (command) {
 		case "delete":
-			return { changes: [remove(ids.filter((id) => !isLocked(index, index.byId.get(id)!)))], selection: [] }
+			return {
+				changes: [remove(ids.filter((id) => !isLocked(index, index.byId.get(id)!)))],
+				selection: [],
+			}
 		case "duplicate": {
 			let n = 0
 			const copies: Array<Shape> = []
 			const map = new Map<string, string>()
 			const rootsOut: Array<string> = []
 			for (const id of ids) {
-				for (const s of [index.byId.get(id)!, ...descendantsOf(index, id)]) map.set(s.id, newId(n++))
+				for (const s of [index.byId.get(id)!, ...descendantsOf(index, id)])
+					map.set(s.id, newId(n++))
 			}
 			for (const id of ids) {
 				for (const s of [index.byId.get(id)!, ...descendantsOf(index, id)]) {
 					copies.push({
 						...s,
 						id: map.get(s.id)!,
-						parent: s.id === id ? s.parent ?? null : map.get(s.parent ?? "") ?? s.parent ?? null,
-						...(s.from && { from: { ...s.from, ...(s.from.shape !== undefined && { shape: map.get(s.from.shape) ?? s.from.shape }) } }),
-						...(s.to && { to: { ...s.to, ...(s.to.shape !== undefined && { shape: map.get(s.to.shape) ?? s.to.shape }) } }),
+						parent:
+							s.id === id ? (s.parent ?? null) : (map.get(s.parent ?? "") ?? s.parent ?? null),
+						...(s.from && {
+							from: {
+								...s.from,
+								...(s.from.shape !== undefined && { shape: map.get(s.from.shape) ?? s.from.shape }),
+							},
+						}),
+						...(s.to && {
+							to: {
+								...s.to,
+								...(s.to.shape !== undefined && { shape: map.get(s.to.shape) ?? s.to.shape }),
+							},
+						}),
 					})
 				}
 				rootsOut.push(map.get(id)!)
@@ -778,11 +1087,23 @@ export const runCommand = (
 			const order = siblingsOf(sameParent[0]!).map((s) => s.id)
 			const top = [...sameParent].sort((a, b) => order.indexOf(b) - order.indexOf(a))[0]!
 			const after = order[order.indexOf(top) + 1] ?? null
-			const container: Shape = command === "group"
-				? { id, kind: "group", name: "Group", parent, ...bounds }
-				: { id, kind: "frame", name: "Frame", parent, ...bounds, fills: [{ id: `${id}-fill`, color: "#FFFFFF" }], clip: true }
+			const container: Shape =
+				command === "group"
+					? { id, kind: "group", name: "Group", parent, ...bounds }
+					: {
+							id,
+							kind: "frame",
+							name: "Frame",
+							parent,
+							...bounds,
+							fills: [{ id: `${id}-fill`, color: "#FFFFFF" }],
+							clip: true,
+						}
 			const sorted = [...sameParent].sort((a, b) => order.indexOf(a) - order.indexOf(b))
-			return { changes: [create([container]), reparent([id], parent, after), reparent(sorted, id, null)], selection: [id] }
+			return {
+				changes: [create([container]), reparent([id], parent, after), reparent(sorted, id, null)],
+				selection: [id],
+			}
 		}
 		case "ungroup": {
 			const containers = ids.filter((id) => {
@@ -811,7 +1132,14 @@ export const runCommand = (
 				const at = siblings.indexOf(id)
 				const parent = s.parent ?? null
 				if (command === "front") changes.push(reparent([id], parent, null))
-				else if (command === "back") changes.push(reparent([id], parent, siblings[0] === id ? siblings[1] ?? null : siblings[0] ?? null))
+				else if (command === "back")
+					changes.push(
+						reparent(
+							[id],
+							parent,
+							siblings[0] === id ? (siblings[1] ?? null) : (siblings[0] ?? null),
+						),
+					)
 				else if (command === "forward") {
 					if (at >= siblings.length - 1) continue
 					changes.push(reparent([id], parent, siblings[at + 2] ?? null))
@@ -828,28 +1156,67 @@ export const runCommand = (
 		}
 		case "lock": {
 			const lock = ids.some((id) => index.byId.get(id)?.locked !== true)
-			return { changes: [patch(ids.map((id) => ({ id, patch: { locked: lock } })))], selection: lock ? [] : selection }
+			return {
+				changes: [patch(ids.map((id) => ({ id, patch: { locked: lock } })))],
+				selection: lock ? [] : selection,
+			}
 		}
 		case "flip-x":
 		case "flip-y": {
 			const bounds = selectionBounds(index, ids)!
 			// a connector is drawn from its ends, so they turn over with its box
 			// and an end's place on a shape that turns over too goes to its other side
-			const turning = new Set(ids.flatMap((id) => [id, ...descendantsOf(index, id).map((d) => d.id)]))
-			const over = (end: Shape["from"]) => end === undefined ? undefined : {
-				...end,
-				...(end.fixed !== undefined && end.shape !== undefined && turning.has(end.shape) && {
-					fixed: command === "flip-x" ? [1 - end.fixed[0], end.fixed[1]] as const : [end.fixed[0], 1 - end.fixed[1]] as const,
-				}),
-				...(command === "flip-x" ? { x: 2 * bounds.x + bounds.w - end.x } : { y: 2 * bounds.y + bounds.h - end.y }),
-			}
+			const turning = new Set(
+				ids.flatMap((id) => [id, ...descendantsOf(index, id).map((d) => d.id)]),
+			)
+			const over = (end: Shape["from"]) =>
+				end === undefined
+					? undefined
+					: {
+							...end,
+							...(end.fixed !== undefined &&
+								end.shape !== undefined &&
+								turning.has(end.shape) && {
+									fixed:
+										command === "flip-x"
+											? ([1 - end.fixed[0], end.fixed[1]] as const)
+											: ([end.fixed[0], 1 - end.fixed[1]] as const),
+								}),
+							...(command === "flip-x"
+								? { x: 2 * bounds.x + bounds.w - end.x }
+								: { y: 2 * bounds.y + bounds.h - end.y }),
+						}
 			return {
-				changes: [patch(ids.flatMap((id) => [index.byId.get(id)!, ...descendantsOf(index, id)]).map((s) => {
-					const x = command === "flip-x" ? bounds.x + (bounds.x + bounds.w - (s.x + s.w)) : s.x
-					const y = command === "flip-y" ? bounds.y + (bounds.y + bounds.h - (s.y + s.h)) : s.y
-					const points = s.points?.map(([px, py]) => [command === "flip-x" ? s.w - px : px, command === "flip-y" ? s.h - py : py] as const)
-					return { id: s.id, patch: { x, y, ...(points && { points }), ...(s.from && { from: over(s.from) }), ...(s.to && { to: over(s.to) }), ...(s.rotation !== undefined && { rotation: -s.rotation }) } }
-				}))],
+				changes: [
+					patch(
+						ids
+							.flatMap((id) => [index.byId.get(id)!, ...descendantsOf(index, id)])
+							.map((s) => {
+								const x =
+									command === "flip-x" ? bounds.x + (bounds.x + bounds.w - (s.x + s.w)) : s.x
+								const y =
+									command === "flip-y" ? bounds.y + (bounds.y + bounds.h - (s.y + s.h)) : s.y
+								const points = s.points?.map(
+									([px, py]) =>
+										[
+											command === "flip-x" ? s.w - px : px,
+											command === "flip-y" ? s.h - py : py,
+										] as const,
+								)
+								return {
+									id: s.id,
+									patch: {
+										x,
+										y,
+										...(points && { points }),
+										...(s.from && { from: over(s.from) }),
+										...(s.to && { to: over(s.to) }),
+										...(s.rotation !== undefined && { rotation: -s.rotation }),
+									},
+								}
+							}),
+					),
+				],
 				selection,
 			}
 		}
@@ -865,14 +1232,31 @@ export const runCommand = (
  */
 export const inFrame = (frame: Shape, children: ReadonlyArray<Shape>): ReadonlyArray<Shape> => [
 	frame,
-	...children.map((c) => ({ ...c, parent: c.parent ?? frame.id, x: c.x + frame.x, y: c.y + frame.y })),
+	...children.map((c) => ({
+		...c,
+		parent: c.parent ?? frame.id,
+		x: c.x + frame.x,
+		y: c.y + frame.y,
+	})),
 ]
 
 // --- names ----------------------------------------------------------------------------------------
 
 const kindNames: Record<ShapeKind, string> = {
-	frame: "Frame", group: "Group", rect: "Rectangle", ellipse: "Ellipse", text: "Text", sticky: "Sticky", line: "Line",
-	arrow: "Arrow", draw: "Drawing", image: "Image", component: "Component", instance: "Instance", diamond: "Diamond", path: "Vector",
+	frame: "Frame",
+	group: "Group",
+	rect: "Rectangle",
+	ellipse: "Ellipse",
+	text: "Text",
+	sticky: "Sticky",
+	line: "Line",
+	arrow: "Arrow",
+	draw: "Drawing",
+	image: "Image",
+	component: "Component",
+	instance: "Instance",
+	diamond: "Diamond",
+	path: "Vector",
 }
 
 /** A path stretched by `kx` across and `ky` down, handles with it. */
@@ -895,7 +1279,9 @@ export const textName = (text: string) => {
 }
 
 /** Whether a text layer's name still follows what it says: the name it was made with, or its text's. */
-export const namedByText = (s: Shape) => s.kind === "text" && (new RegExp(`^${kindNames.text} \\d+$`, "u").test(s.name) || s.name === textName(s.text ?? ""))
+export const namedByText = (s: Shape) =>
+	s.kind === "text" &&
+	(new RegExp(`^${kindNames.text} \\d+$`, "u").test(s.name) || s.name === textName(s.text ?? ""))
 
 export const nextName = (shapes: ReadonlyArray<Shape>, kind: ShapeKind) => {
 	const base = kindNames[kind]

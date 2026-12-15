@@ -25,9 +25,26 @@ export type PageKey<M> = {
 	readonly mod?: boolean
 	/** whether it also answers in a field, as Mod+. does; off by default */
 	readonly whileTyping?: boolean
-} & ({ readonly key: string; readonly keys?: never } | { readonly keys: readonly [string, ...Array<string>]; readonly key?: never })
+} & (
+	| { readonly key: string; readonly keys?: never }
+	| { readonly keys: readonly [string, ...Array<string>]; readonly key?: never }
+)
 
-const textInputs = new Set(["", "text", "search", "email", "url", "tel", "password", "number", "date", "datetime-local", "month", "time", "week"])
+const textInputs = new Set([
+	"",
+	"text",
+	"search",
+	"email",
+	"url",
+	"tel",
+	"password",
+	"number",
+	"date",
+	"datetime-local",
+	"month",
+	"time",
+	"week",
+])
 
 /**
  * Whether `target` takes typed text: a text field, a select, an editor or a role=textbox. For a raw
@@ -72,13 +89,22 @@ export const isQuietRegion = (target: EventTarget | null): boolean =>
  */
 export const lettersStay =
 	<M>(message: M) =>
-	(press: { readonly key: string; readonly ctrl: boolean; readonly meta: boolean; readonly alt: boolean; readonly editable: boolean }): M | undefined =>
-		!press.editable && typesCharacter(press.key, press.ctrl, press.meta, press.alt) ? message : undefined
+	(press: {
+		readonly key: string
+		readonly ctrl: boolean
+		readonly meta: boolean
+		readonly alt: boolean
+		readonly editable: boolean
+	}): M | undefined =>
+		!press.editable && typesCharacter(press.key, press.ctrl, press.meta, press.alt)
+			? message
+			: undefined
 
 // A surface that's leaving (its exit animation runs) no longer holds the keyboard.
 const leaving = (element: Element) => element.closest("[data-ending-style]") !== null
 
-const layer = "dialog[open], [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [popover]"
+const layer =
+	"dialog[open], [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [popover]"
 const modal = "dialog:modal, [aria-modal=true]"
 
 /**
@@ -86,15 +112,23 @@ const modal = "dialog:modal, [aria-modal=true]"
  * and no dialog or popover stands between it and the page. For a raw document listener.
  */
 export const takesPageKey = (event: KeyboardEvent): boolean => {
-	if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return false
+	if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey)
+		return false
 	const target = event.target instanceof Element ? event.target : null
 	if (isTypingTarget(target)) return false
-	if (isQuietRegion(target) && typesCharacter(event.key, event.ctrlKey, event.metaKey, event.altKey)) return false
+	if (
+		isQuietRegion(target) &&
+		typesCharacter(event.key, event.ctrlKey, event.metaKey, event.altKey)
+	)
+		return false
 	const surface = target?.closest(layer)
 	// a toast is a dialog in the top layer, but it never takes typing
-	if (surface != null && !leaving(surface) && surface.closest("[data-toast-viewport]") === null) return false
+	if (surface != null && !leaving(surface) && surface.closest("[data-toast-viewport]") === null)
+		return false
 	const document = target?.ownerDocument ?? globalThis.document
-	return ![...document.querySelectorAll(modal)].some((open) => !leaving(open) && open.checkVisibility())
+	return ![...document.querySelectorAll(modal)].some(
+		(open) => !leaving(open) && open.checkVisibility(),
+	)
 }
 
 /**
@@ -115,5 +149,6 @@ export const focusOpened = <N extends HTMLElement>(field: Renderer.Ref<N>) =>
  * fires only when no field has focus and no layer holds the page, and the key's default is cancelled
  * when a row takes it. Rows match in order; a sequence waits a second for its next key.
  */
-export const pageKeys = <Rows extends ReadonlyArray<PageKey<unknown>>>(table: Rows): Subscription.Subscription<Rows[number]["message"]> =>
-	HtmlSubscription.keySequences(table)
+export const pageKeys = <Rows extends ReadonlyArray<PageKey<unknown>>>(
+	table: Rows,
+): Subscription.Subscription<Rows[number]["message"]> => HtmlSubscription.keySequences(table)

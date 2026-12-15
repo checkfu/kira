@@ -24,11 +24,31 @@ export const uploadWords = (from: object, locale?: string): UploadWords => ({
 // progress bar, and the list of files the rules turned away.
 
 const styles = stylex.create({
-	thumb: { position: "relative", display: "grid", flexShrink: 0, overflow: "hidden", borderRadius: `calc(${corner.card} - 4px)` },
+	thumb: {
+		position: "relative",
+		display: "grid",
+		flexShrink: 0,
+		overflow: "hidden",
+		borderRadius: `calc(${corner.card} - 4px)`,
+	},
 	tile: { gridRow: "1", gridColumn: "1", width: "100%", height: "100%" },
-	image: { gridRow: "1", gridColumn: "1", width: "100%", height: "100%", objectFit: "cover", backgroundColor: color.raised },
+	image: {
+		gridRow: "1",
+		gridColumn: "1",
+		width: "100%",
+		height: "100%",
+		objectFit: "cover",
+		backgroundColor: color.raised,
+	},
 	size: (px: string) => ({ width: px, height: px }),
-	track: { position: "relative", display: "block", height: 4, overflow: "hidden", borderRadius: corner.pill, backgroundColor: color.hover },
+	track: {
+		position: "relative",
+		display: "block",
+		height: 4,
+		overflow: "hidden",
+		borderRadius: corner.pill,
+		backgroundColor: color.hover,
+	},
 	fill: {
 		position: "absolute",
 		insetBlock: 0,
@@ -57,7 +77,15 @@ const styles = stylex.create({
 		lineHeight: leading.body,
 	},
 	refusalHead: { display: "flex", alignItems: "flex-start", gap: space.sm, minWidth: 0 },
-	refusalList: { display: "grid", gap: space.xxs, flexGrow: 1, minWidth: 0, margin: 0, padding: 0, listStyle: "none" },
+	refusalList: {
+		display: "grid",
+		gap: space.xxs,
+		flexGrow: 1,
+		minWidth: 0,
+		margin: 0,
+		padding: 0,
+		listStyle: "none",
+	},
 	refusal: { overflowWrap: "anywhere" },
 	mark: { flexShrink: 0, marginBlockStart: 3, color: color.danger },
 	more: {
@@ -83,7 +111,10 @@ const styles = stylex.create({
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: corner.tag,
-		backgroundColor: { default: "transparent", ":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			":hover": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+		},
 		color: color.muted,
 		cursor: "pointer",
 		outline: { default: "none", ":focus-visible": `${stroke.focus} solid ${color.focusRing}` },
@@ -92,17 +123,41 @@ const styles = stylex.create({
 
 /** The upload mark: a tray with an arrow rising out of it. */
 export const UploadGlyph = <M>(h: Html.H<M>, size = 20) =>
-	h.svg.attrs({ width: String(size), height: String(size), viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.7",
-		"stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" }).children(
-		h.path.attr("d", "M12 15V4m-4.5 4.5L12 4l4.5 4.5"),
-		h.path.attr("d", "M4 14v3.5A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V14"),
-	)
+	h.svg
+		.attrs({
+			width: String(size),
+			height: String(size),
+			viewBox: "0 0 24 24",
+			fill: "none",
+			stroke: "currentColor",
+			"stroke-width": "1.7",
+			"stroke-linecap": "round",
+			"stroke-linejoin": "round",
+			"aria-hidden": "true",
+		})
+		.children(
+			h.path.attr("d", "M12 15V4m-4.5 4.5L12 4l4.5 4.5"),
+			h.path.attr("d", "M4 14v3.5A2.5 2.5 0 0 0 6.5 20h11a2.5 2.5 0 0 0 2.5-2.5V14"),
+		)
 
 /** A small ×. */
 export const CloseGlyph = <M>(h: Html.H<M>, size = 12) =>
-	h.svg.attrs({ width: String(size), height: String(size), viewBox: "0 0 12 12", "aria-hidden": "true" }).children(
-		h.path.attrs({ d: "M3 3l6 6M9 3l-6 6", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", ...sx(iconStroke.w150) }),
-	)
+	h.svg
+		.attrs({
+			width: String(size),
+			height: String(size),
+			viewBox: "0 0 12 12",
+			"aria-hidden": "true",
+		})
+		.children(
+			h.path.attrs({
+				d: "M3 3l6 6M9 3l-6 6",
+				stroke: "currentColor",
+				"stroke-width": "1.5",
+				"stroke-linecap": "round",
+				...sx(iconStroke.w150),
+			}),
+		)
 
 const isImage = (file: { readonly name: string; readonly type: string }) =>
 	file.type.startsWith("image/") || /\.(png|jpe?g|gif|webp|svg|avif)$/iu.test(file.name)
@@ -113,29 +168,51 @@ const isImage = (file: { readonly name: string; readonly type: string }) =>
  */
 export const FileThumb = <M>(
 	h: Html.H<M>,
-	file: { readonly id: string; readonly name: string; readonly type: string; readonly file?: File | undefined; readonly preview?: string | undefined },
+	file: {
+		readonly id: string
+		readonly name: string
+		readonly type: string
+		readonly file?: File | undefined
+		readonly preview?: string | undefined
+	},
 	size = 36,
 	style?: Style,
 ) => {
 	const shows = isImage(file) && (file.preview !== undefined || file.file !== undefined)
-	return h.span.attrs({ "aria-hidden": "true", ...sx(styles.thumb, styles.size(`${size}px`), style) }).children(
-		KindTile(h, file.name, styles.tile),
-		shows &&
-			h.img
-				.key(`thumb-${file.id}`)
-				.attrs({ alt: "", width: String(size), height: String(size), decoding: "async", ...sx(styles.image) })
-				.onMount(ShowThumbnail({
-					...(file.preview === undefined ? {} : { src: file.preview }),
-					...(file.file === undefined ? {} : { file: file.file }),
-				}).pipe(Mount.map(() => Component.noop))),
-	)
+	return h.span
+		.attrs({ "aria-hidden": "true", ...sx(styles.thumb, styles.size(`${size}px`), style) })
+		.children(
+			KindTile(h, file.name, styles.tile),
+			shows &&
+				h.img
+					.key(`thumb-${file.id}`)
+					.attrs({
+						alt: "",
+						width: String(size),
+						height: String(size),
+						decoding: "async",
+						...sx(styles.image),
+					})
+					.onMount(
+						ShowThumbnail({
+							...(file.preview === undefined ? {} : { src: file.preview }),
+							...(file.file === undefined ? {} : { file: file.file }),
+						}).pipe(Mount.map(() => Component.noop)),
+					),
+		)
 }
 
 /** A thin bar for how far an upload got; the caller labels it. */
-export const ProgressTrack = <M>(h: Html.H<M>, fraction: number, options: { readonly fill?: Style; readonly style?: Style } = {}) =>
-	h.span.attrs({ "aria-hidden": "true", ...sx(styles.track, options.style) }).children(
-		h.span.attrs(sx(styles.fill, styles.scale(Math.min(1, Math.max(0, fraction))), options.fill)),
-	)
+export const ProgressTrack = <M>(
+	h: Html.H<M>,
+	fraction: number,
+	options: { readonly fill?: Style; readonly style?: Style } = {},
+) =>
+	h.span
+		.attrs({ "aria-hidden": "true", ...sx(styles.track, options.style) })
+		.children(
+			h.span.attrs(sx(styles.fill, styles.scale(Math.min(1, Math.max(0, fraction))), options.fill)),
+		)
 
 /** Files the rules turned away, each with its reason; the first three, then "Show 12 more". */
 export const RefusalList = <M>(
@@ -152,20 +229,54 @@ export const RefusalList = <M>(
 	const hidden = options.refused.length - shown.length
 	return h.div.attrs({ role: "alert", ...sx(styles.refusals, options.style) }).children(
 		h.div.attrs(sx(styles.refusalHead)).children(
-			h.svg.attrs({ width: "14", height: "14", viewBox: "0 0 16 16", "aria-hidden": "true", ...sx(styles.mark) }).children(
-				h.circle.attrs({ cx: "8", cy: "8", r: "6.5", fill: "none", stroke: "currentColor", "stroke-width": "1.5", ...sx(iconStroke.w150) }),
-				h.path.attrs({ d: "M8 4.5v4.25", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", ...sx(iconStroke.w150) }),
-				h.circle.attrs({ cx: "8", cy: "11.25", r: "0.9", fill: "currentColor" }),
-			),
-			h.ul.attrs(sx(styles.refusalList)).children(
-				shown.map((r, i) => h.li.key(`${i}-${r.name}`).attrs(sx(styles.refusal)).children(r.message)),
-			),
+			h.svg
+				.attrs({
+					width: "14",
+					height: "14",
+					viewBox: "0 0 16 16",
+					"aria-hidden": "true",
+					...sx(styles.mark),
+				})
+				.children(
+					h.circle.attrs({
+						cx: "8",
+						cy: "8",
+						r: "6.5",
+						fill: "none",
+						stroke: "currentColor",
+						"stroke-width": "1.5",
+						...sx(iconStroke.w150),
+					}),
+					h.path.attrs({
+						d: "M8 4.5v4.25",
+						stroke: "currentColor",
+						"stroke-width": "1.5",
+						"stroke-linecap": "round",
+						...sx(iconStroke.w150),
+					}),
+					h.circle.attrs({ cx: "8", cy: "11.25", r: "0.9", fill: "currentColor" }),
+				),
+			h.ul
+				.attrs(sx(styles.refusalList))
+				.children(
+					shown.map((r, i) =>
+						h.li.key(`${i}-${r.name}`).attrs(sx(styles.refusal)).children(r.message),
+					),
+				),
 			h.button
-				.attrs({ type: "button", "aria-label": t(h, "parts.dismiss"), title: t(h, "parts.dismiss"), ...sx(styles.dismiss) })
+				.attrs({
+					type: "button",
+					"aria-label": t(h, "parts.dismiss"),
+					title: t(h, "parts.dismiss"),
+					...sx(styles.dismiss),
+				})
 				.on("click", options.onDismiss)
 				.children(CloseGlyph(h)),
 		),
 		hidden > 0 &&
-			h.button.attrs({ type: "button", ...sx(styles.more) }).on("click", options.onShowAll).children(t(h, "parts.showHiddenMore", { hidden })),
+			h.button
+				.attrs({ type: "button", ...sx(styles.more) })
+				.on("click", options.onShowAll)
+				.children(t(h, "parts.showHiddenMore", { hidden })),
 	)
 }

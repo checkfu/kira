@@ -76,7 +76,11 @@ export const endedWhy = (code: string): string | null =>
  */
 export const saidAfter = (before: string, said: string): string => {
 	const words = said.trim()
-	return words === "" ? before : before === "" || /\s$/u.test(before) ? before + words : `${before} ${words}`
+	return words === ""
+		? before
+		: before === "" || /\s$/u.test(before)
+			? before + words
+			: `${before} ${words}`
 }
 
 /** The draft while dictating: what was said, set between the text before the caret and the text after. */

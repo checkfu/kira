@@ -10,10 +10,14 @@ export const browserClipboard: ClipboardShape = {
 		return navigator.clipboard.writeText(text)
 	}),
 	// the browser asks the person first, or refuses outside a press
-	read: () => Effect.tryPromise({
-		try: () => navigator.clipboard === undefined ? Promise.reject(new Error("No clipboard")) : navigator.clipboard.readText(),
-		catch: (cause) => new ClipboardUnavailable({ cause }),
-	}),
+	read: () =>
+		Effect.tryPromise({
+			try: () =>
+				navigator.clipboard === undefined
+					? Promise.reject(new Error("No clipboard"))
+					: navigator.clipboard.readText(),
+			catch: (cause) => new ClipboardUnavailable({ cause }),
+		}),
 }
 
 /** The browser's clipboard, unless a component above provides another. */

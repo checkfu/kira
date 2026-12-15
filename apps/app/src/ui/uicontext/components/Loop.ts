@@ -8,7 +8,10 @@ const turn = stylex.keyframes({ to: { rotate: "360deg" } })
 const breathe = stylex.keyframes({ "0%, 100%": { opacity: 1 }, "50%": { opacity: 0.4 } })
 const dip = stylex.keyframes({ "0%, 100%": { opacity: 1 }, "50%": { opacity: 0.35 } })
 const blink = stylex.keyframes({ "0%, 49%": { opacity: 1 }, "50%, 100%": { opacity: 0 } })
-const pass = stylex.keyframes({ from: { backgroundPosition: "100% 0" }, to: { backgroundPosition: "0% 0" } })
+const pass = stylex.keyframes({
+	from: { backgroundPosition: "100% 0" },
+	to: { backgroundPosition: "0% 0" },
+})
 
 const loops = stylex.create({
 	spinning: {
@@ -16,7 +19,10 @@ const loops = stylex.create({
 		transformBox: "fill-box",
 		transformOrigin: "center",
 		animationName: { default: turn, "@media (prefers-reduced-motion: reduce)": breathe },
-		animationDuration: { default: motion.spin, "@media (prefers-reduced-motion: reduce)": `calc(${motion.spin} * 2.5)` },
+		animationDuration: {
+			default: motion.spin,
+			"@media (prefers-reduced-motion: reduce)": `calc(${motion.spin} * 2.5)`,
+		},
 		animationTimingFunction: "linear",
 		animationIterationCount: "infinite",
 	},

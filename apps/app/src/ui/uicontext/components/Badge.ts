@@ -38,19 +38,45 @@ const styles = stylex.create({
 		verticalAlign: "middle",
 	},
 	md: { height: 22, paddingInline: space.sm, fontSize: font.xs },
-	sm: { height: 18, paddingInline: 5, fontSize: font.xs, borderRadius: `calc(${corner.tag} - 2px)` },
+	sm: {
+		height: 18,
+		paddingInline: 5,
+		fontSize: font.xs,
+		borderRadius: `calc(${corner.tag} - 2px)`,
+	},
 	pill: { borderRadius: corner.pill },
-	dot: { width: 6, height: 6, flexShrink: 0, borderRadius: corner.pill, backgroundColor: "currentColor" },
+	dot: {
+		width: 6,
+		height: 6,
+		flexShrink: 0,
+		borderRadius: corner.pill,
+		backgroundColor: "currentColor",
+	},
 })
 
 // Soft: the tone's text on a faint wash of it. Outline: a hairline in the tone. Solid: filled.
 const soft = stylex.create({
 	neutral: { backgroundColor: color.selected, color: color.fg, borderColor: color.line },
-	accent: { backgroundColor: `color-mix(in srgb, ${color.accent} 10%, ${color.panel})`, color: color.accent },
-	danger: { backgroundColor: `color-mix(in srgb, ${color.danger} 10%, ${color.panel})`, color: color.danger },
-	warning: { backgroundColor: `color-mix(in srgb, ${color.warning} 10%, ${color.panel})`, color: color.warning },
-	success: { backgroundColor: `color-mix(in srgb, ${color.success} 10%, ${color.panel})`, color: color.success },
-	info: { backgroundColor: `color-mix(in srgb, ${color.info} 10%, ${color.panel})`, color: color.info },
+	accent: {
+		backgroundColor: `color-mix(in srgb, ${color.accent} 10%, ${color.panel})`,
+		color: color.accent,
+	},
+	danger: {
+		backgroundColor: `color-mix(in srgb, ${color.danger} 10%, ${color.panel})`,
+		color: color.danger,
+	},
+	warning: {
+		backgroundColor: `color-mix(in srgb, ${color.warning} 10%, ${color.panel})`,
+		color: color.warning,
+	},
+	success: {
+		backgroundColor: `color-mix(in srgb, ${color.success} 10%, ${color.panel})`,
+		color: color.success,
+	},
+	info: {
+		backgroundColor: `color-mix(in srgb, ${color.info} 10%, ${color.panel})`,
+		color: color.info,
+	},
 })
 const outline = stylex.create({
 	neutral: { borderColor: color.lineStrong, color: color.muted },
@@ -99,5 +125,6 @@ export const badgeStyle = (options: BadgeOptions = {}): ReadonlyArray<Style> => 
 
 /** A badge: a `<span>` the caller fills with `.children(...)`. */
 export const Badge = <M>(h: Html.H<M>, options: BadgeOptions = {}) =>
-	labelCell(h.span.attrs(sx(...badgeStyle(options))))
-		.children(options.dot === true && h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot) }))
+	labelCell(h.span.attrs(sx(...badgeStyle(options)))).children(
+		options.dot === true && h.span.attrs({ "aria-hidden": "true", ...sx(styles.dot) }),
+	)

@@ -89,12 +89,16 @@ export const RecordFilesEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
 export type RecordFilesEvents = typeof RecordFilesEvents.Type
 
 const answerTo = (props: RecordFilesProps, model: RecordFilesModel) =>
-	model.sent === null ? undefined : outcomeFor(props.outcome == null ? [] : [props.outcome], model.sent.request)
+	model.sent === null
+		? undefined
+		: outcomeFor(props.outcome == null ? [] : [props.outcome], model.sent.request)
 
 /** The request in flight, if the app hasn't answered it yet. */
 export const inFlight = (props: RecordFilesProps, model: RecordFilesModel) => {
 	const outcome = answerTo(props, model)
-	return model.sent !== null && (outcome === undefined || outcome._tag === "Pending") ? model.sent : null
+	return model.sent !== null && (outcome === undefined || outcome._tag === "Pending")
+		? model.sent
+		: null
 }
 
 /** Why the last request was refused, if it was. */
@@ -104,11 +108,19 @@ export const refusal = (props: RecordFilesProps, model: RecordFilesModel) => {
 }
 
 /** The files as the reader sees them: new ones show (pending) until stored, a removed one is gone at once. */
-export const shownFiles = (props: RecordFilesProps, model: RecordFilesModel): ReadonlyArray<RecordFile & { readonly pending?: boolean }> => {
+export const shownFiles = (
+	props: RecordFilesProps,
+	model: RecordFilesModel,
+): ReadonlyArray<RecordFile & { readonly pending?: boolean }> => {
 	const sent = inFlight(props, model)
 	if (sent === null) return props.files
 	if (sent._tag === "Remove") return props.files.filter((f) => f.id !== sent.file)
-	return [...props.files, ...sent.files.filter((f) => !props.files.some((s) => s.id === f.id)).map((f) => ({ ...f, pending: true }))]
+	return [
+		...props.files,
+		...sent.files
+			.filter((f) => !props.files.some((s) => s.id === f.id))
+			.map((f) => ({ ...f, pending: true })),
+	]
 }
 
 /** Whether a file is a picture a thumbnail can show. */
@@ -133,32 +145,69 @@ export const RecordFilesLogic = /* @__PURE__ */ RecordFilesDefinition.logic({
 		const busy = inFlight(props, model) !== null
 		const adds = props.can.includes("add")
 		const take = (files: ReadonlyArray<RecordFile>) => {
-			const { accepted, refused } = checkFiles(files, props.accept ?? { maxSize: RECORD_FILE_MAX_BYTES }, props.files.length, props.locale)
+			const { accepted, refused } = checkFiles(
+				files,
+				props.accept ?? { maxSize: RECORD_FILE_MAX_BYTES },
+				props.files.length,
+				props.locale,
+			)
 			const next = { over: false, picking: false, refused, pickFailed: false }
 			if (accepted.length === 0 || !adds || busy) return $.evolve(next)
 			const request = `${props.id}:add:${model.seq + 1}`
-			return $.evolve({ ...next, seq: model.seq + 1, sent: { _tag: "Add", request, files: accepted } })
-				.emit(RecordFilesEvents.RequestedAdd({ request, files: accepted }))
+			return $.evolve({
+				...next,
+				seq: model.seq + 1,
+				sent: { _tag: "Add", request, files: accepted },
+			}).emit(RecordFilesEvents.RequestedAdd({ request, files: accepted }))
 		}
 		switch (message._tag) {
-			case "Received": return take(message.files)
-			case "MovedDrag": return model.over === message.over ? model : $.evolve({ over: message.over })
+			case "Received":
+				return take(message.files)
+			case "MovedDrag":
+				return model.over === message.over ? model : $.evolve({ over: message.over })
 			case "PressedPick": {
 				if (!adds || busy || model.picking) return model
-				return $.evolve({ picking: true, refused: [], pickFailed: false }).run(PickFiles.make({ from: message.from, multiple: true }).pipe(Command.match({
-					onSuccess: (files) => RecordFilesMessage.Picked({ files }),
-					onFailure: ({ reason }) => RecordFilesMessage.FailedPick({ reason }),
-				})))
+				return $.evolve({ picking: true, refused: [], pickFailed: false }).run(
+					PickFiles.make({ from: message.from, multiple: true }).pipe(
+						Command.match({
+							onSuccess: (files) => RecordFilesMessage.Picked({ files }),
+							onFailure: ({ reason }) => RecordFilesMessage.FailedPick({ reason }),
+						}),
+					),
+				)
 			}
-			case "Picked": return take(message.files.map((f) => ({ id: f.id, name: f.name, type: f.type, size: f.size, uri: f.uri })))
-			case "FailedPick": return $.evolve({ picking: false, pickFailed: true })
+			case "Picked":
+				return take(
+					message.files.map((f) => ({
+						id: f.id,
+						name: f.name,
+						type: f.type,
+						size: f.size,
+						uri: f.uri,
+					})),
+				)
+			case "FailedPick":
+				return $.evolve({ picking: false, pickFailed: true })
 			case "ClickedRemove": {
-				if (!props.can.includes("remove") || busy || !props.files.some((f) => f.id === message.file)) return model
+				if (
+					!props.can.includes("remove") ||
+					busy ||
+					!props.files.some((f) => f.id === message.file)
+				)
+					return model
 				const request = `${props.id}:remove:${model.seq + 1}`
-				return $.evolve({ seq: model.seq + 1, sent: { _tag: "Remove", request, file: message.file }, refused: [] })
-					.emit(RecordFilesEvents.RequestedRemove({ request, file: message.file }))
+				return $.evolve({
+					seq: model.seq + 1,
+					sent: { _tag: "Remove", request, file: message.file },
+					refused: [],
+				}).emit(RecordFilesEvents.RequestedRemove({ request, file: message.file }))
 			}
-			case "ClickedDismiss": return $.evolve({ refused: [], pickFailed: false, sent: refusal(props, model) === null ? model.sent : null })
+			case "ClickedDismiss":
+				return $.evolve({
+					refused: [],
+					pickFailed: false,
+					sent: refusal(props, model) === null ? model.sent : null,
+				})
 		}
 	},
 })

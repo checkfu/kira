@@ -16,7 +16,10 @@ const BesideValue = /* @__PURE__ */ Schema.Struct({
 export type Beside = typeof BesideValue.Type
 
 /** The identity a page reads its place by, without importing the provider. */
-export const BesideKey = /* @__PURE__ */ Component.sharedKey({ name: "Beside", schema: BesideValue })
+export const BesideKey = /* @__PURE__ */ Component.sharedKey({
+	name: "Beside",
+	schema: BesideValue,
+})
 
 /** The `reads` entry of a page or a bar that stands beside a list at times. */
 export const besideSource = { provider: BesideKey, optional: true } as const
@@ -36,7 +39,11 @@ const BesideOwner = /* @__PURE__ */ Html.component({
 /** Says to the page inside it which list it stands beside. It draws nothing of its own. */
 export const BesideProvider = <M, R = never>(
 	h: Html.H<M>,
-	options: { readonly key?: string; readonly props: Beside; readonly view: () => View.Content<M, R> },
+	options: {
+		readonly key?: string
+		readonly props: Beside
+		readonly view: () => View.Content<M, R>
+	},
 ): View.Content<M, R> =>
 	BesideOwner(h, {
 		...(options.key === undefined ? {} : { key: options.key }),

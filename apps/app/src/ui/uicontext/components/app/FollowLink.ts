@@ -11,7 +11,12 @@ export class FollowLink extends Command.Service<FollowLink>()("uicontext/FollowL
 	success: Router.Outcome,
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(Effect.service(Router.Router), (router) => ({ href }: { readonly href: string }) => router.navigate(href)),
+		Effect.map(
+			Effect.service(Router.Router),
+			(router) =>
+				({ href }: { readonly href: string }) =>
+					router.navigate(href),
+		),
 	)
 }
 
@@ -25,8 +30,11 @@ export class BackOr extends Command.Service<BackOr>()("uicontext/BackOr", {
 	success: Router.Outcome,
 }) {
 	static readonly layer = this.toLayer(
-		Effect.map(Effect.service(Router.Router), (router) => ({ href }: { readonly href: string }) =>
-			router.location().index > 0 ? router.back : router.navigate(href),
+		Effect.map(
+			Effect.service(Router.Router),
+			(router) =>
+				({ href }: { readonly href: string }) =>
+					router.location().index > 0 ? router.back : router.navigate(href),
 		),
 	)
 }

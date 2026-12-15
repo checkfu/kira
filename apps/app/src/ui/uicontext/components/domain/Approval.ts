@@ -37,7 +37,8 @@ export const ApprovalState = /* @__PURE__ */ Schema.Union([
 export type ApprovalState = typeof ApprovalState.Type
 
 /** The choice ⌘↵ picks: the one marked primary. */
-export const primaryChoice = (choices: ReadonlyArray<ApprovalChoice>) => choices.find((c) => c.primary === true)
+export const primaryChoice = (choices: ReadonlyArray<ApprovalChoice>) =>
+	choices.find((c) => c.primary === true)
 /** The dismissing choice, drawn outlined: the one marked `dismiss`, or the first that isn't primary. */
 export const dismissChoice = (choices: ReadonlyArray<ApprovalChoice>) =>
 	choices.find((c) => c.dismiss === true) ?? choices.find((c) => c.primary !== true)

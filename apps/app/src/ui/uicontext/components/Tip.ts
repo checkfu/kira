@@ -3,7 +3,17 @@ import type { Html } from "effect/ui/html"
 import { Tooltip, TooltipProvider } from "effect/ui/kit"
 import * as stylex from "@stylexjs/stylex"
 import { sx } from "./Sx.ts"
-import { color, corner, elevation, font, leading, motion, space, weight, family } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	elevation,
+	font,
+	leading,
+	motion,
+	space,
+	weight,
+	family,
+} from "./tokens.stylex.ts"
 
 // Tip: a styled Effect UI kit Tooltip for a short hint on a button or link. The kit owns the timing:
 // it opens after a short hover delay and at once on keyboard focus, and closes on leave, blur, Escape
@@ -31,7 +41,11 @@ const styles = stylex.create({
 		overflow: "visible",
 		color: "inherit",
 		transitionProperty: "display, overlay",
-		transitionDuration: { default: motion.base, ":is([data-closed])": motion.fast, ":has([data-instant])": "0s" },
+		transitionDuration: {
+			default: motion.base,
+			":is([data-closed])": motion.fast,
+			":has([data-instant])": "0s",
+		},
 		transitionBehavior: "allow-discrete",
 	},
 	popup: {
@@ -53,9 +67,17 @@ const styles = stylex.create({
 		// grows from the trigger; the second tip of a group (`data-instant`) shows at once
 		transformOrigin: "var(--transform-origin)",
 		opacity: { default: 1, "@starting-style": 0, ":is([data-closed])": 0 },
-		transform: { default: "none", "@starting-style": `scale(${motion.pop})`, ":is([data-closed])": `scale(${motion.pop})` },
+		transform: {
+			default: "none",
+			"@starting-style": `scale(${motion.pop})`,
+			":is([data-closed])": `scale(${motion.pop})`,
+		},
 		transitionProperty: "opacity, transform",
-		transitionDuration: { default: motion.base, ":is([data-closed]:not([data-instant]))": motion.fast, ":is([data-instant])": "0s" },
+		transitionDuration: {
+			default: motion.base,
+			":is([data-closed]:not([data-instant]))": motion.fast,
+			":is([data-instant])": "0s",
+		},
 		transitionTimingFunction: motion.easeOut,
 	},
 })
@@ -96,12 +118,14 @@ export const Tip = <M>(h: Html.H<M>, options: TipOptions<M>) =>
 			RequestedClose: () => options.onOpenChange(false),
 		},
 		view: (tooltip) =>
-			h.span.attrs(sx(styles.wrap)).children(
-				options.trigger(tooltip),
-				tooltip.positioner(h.div.attrs(sx(styles.positioner))).children(
-					tooltip.popup(h.div.attrs(sx(styles.popup))).children(options.text),
+			h.span
+				.attrs(sx(styles.wrap))
+				.children(
+					options.trigger(tooltip),
+					tooltip
+						.positioner(h.div.attrs(sx(styles.positioner)))
+						.children(tooltip.popup(h.div.attrs(sx(styles.popup))).children(options.text)),
 				),
-			),
 	})
 
 /**

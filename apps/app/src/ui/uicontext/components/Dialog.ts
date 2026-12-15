@@ -1,12 +1,25 @@
 import { Component, Mount, type View } from "effect/ui"
 import { type Html, HtmlKeyboard } from "effect/ui/html"
-import { AlertDialog as AlertDialogRoot, type AlertDialogParts, Dialog as DialogRoot } from "effect/ui/kit"
+import {
+	AlertDialog as AlertDialogRoot,
+	type AlertDialogParts,
+	Dialog as DialogRoot,
+} from "effect/ui/kit"
 import { Effect, Stream } from "effect"
 import * as stylex from "@stylexjs/stylex"
 import { Button } from "./Button.ts"
 import { expandMark, shrinkMark } from "./icons/paths.ts"
 import { type Style, sx, visuallyHidden } from "./Sx.ts"
-import { color, corner, elevation, font, motion, space, stroke, typography } from "./tokens.stylex.ts"
+import {
+	color,
+	corner,
+	elevation,
+	font,
+	motion,
+	space,
+	stroke,
+	typography,
+} from "./tokens.stylex.ts"
 import { safeArea } from "./safeArea.stylex.ts"
 import { labels, localeSource } from "./Locale.ts"
 import { dialogLabels } from "./locale/en/dialog.ts"
@@ -35,24 +48,52 @@ const styles = stylex.create({
 		// an app's frame names itself --app-frame (frame.root in the templates): an overlay covers that
 		// box, so an app shown inside a page keeps its overlays inside it, and never past the screen's
 		// edges when the frame runs past them. With no frame, the whole screen.
-		insetBlockStart: { default: 0, "@supports (anchor-scope: all)": "max(0px, anchor(--app-frame top, 0px))" },
-		insetBlockEnd: { default: 0, "@supports (anchor-scope: all)": "max(0px, anchor(--app-frame bottom, 0px))" },
-		insetInlineStart: { default: 0, "@supports (anchor-scope: all)": "max(0px, anchor(--app-frame self-start, 0px))" },
-		insetInlineEnd: { default: 0, "@supports (anchor-scope: all)": "max(0px, anchor(--app-frame self-end, 0px))" },
+		insetBlockStart: {
+			default: 0,
+			"@supports (anchor-scope: all)": "max(0px, anchor(--app-frame top, 0px))",
+		},
+		insetBlockEnd: {
+			default: 0,
+			"@supports (anchor-scope: all)": "max(0px, anchor(--app-frame bottom, 0px))",
+		},
+		insetInlineStart: {
+			default: 0,
+			"@supports (anchor-scope: all)": "max(0px, anchor(--app-frame self-start, 0px))",
+		},
+		insetInlineEnd: {
+			default: 0,
+			"@supports (anchor-scope: all)": "max(0px, anchor(--app-frame self-end, 0px))",
+		},
 		backgroundColor: color.scrim,
 		opacity: { default: 1, ":is([data-starting-style], [data-ending-style])": 0 },
 		transitionProperty: "opacity",
-		transitionDuration: { default: motion.enter, ":is([data-ending-style]:not([data-instant]))": motion.exit, ":is([data-instant])": "0s" },
+		transitionDuration: {
+			default: motion.enter,
+			":is([data-ending-style]:not([data-instant]))": motion.exit,
+			":is([data-instant])": "0s",
+		},
 		transitionTimingFunction: motion.easeOut,
 	},
 	// centers the window; presses beside it fall through to the backdrop. On a phone the window sits
 	// at the bottom, full width, where a thumb reaches its actions.
 	viewport: {
 		position: "fixed",
-		insetBlockStart: { default: 0, "@supports (anchor-scope: all)": "max(0px, anchor(--app-frame top, 0px))" },
-		insetBlockEnd: { default: 0, "@supports (anchor-scope: all)": "max(0px, anchor(--app-frame bottom, 0px))" },
-		insetInlineStart: { default: 0, "@supports (anchor-scope: all)": "max(0px, anchor(--app-frame self-start, 0px))" },
-		insetInlineEnd: { default: 0, "@supports (anchor-scope: all)": "max(0px, anchor(--app-frame self-end, 0px))" },
+		insetBlockStart: {
+			default: 0,
+			"@supports (anchor-scope: all)": "max(0px, anchor(--app-frame top, 0px))",
+		},
+		insetBlockEnd: {
+			default: 0,
+			"@supports (anchor-scope: all)": "max(0px, anchor(--app-frame bottom, 0px))",
+		},
+		insetInlineStart: {
+			default: 0,
+			"@supports (anchor-scope: all)": "max(0px, anchor(--app-frame self-start, 0px))",
+		},
+		insetInlineEnd: {
+			default: 0,
+			"@supports (anchor-scope: all)": "max(0px, anchor(--app-frame self-end, 0px))",
+		},
 		display: "grid",
 		// one definite cell, so the window's height can be a share of the frame's
 		gridTemplateRows: "minmax(0, 1fr)",
@@ -69,7 +110,10 @@ const styles = stylex.create({
 		borderWidth: stroke.hairline,
 		borderStyle: "solid",
 		borderColor: color.line,
-		borderRadius: { default: corner.modal, "@media (max-width: 639px)": `calc(${corner.modal} + 4px) calc(${corner.modal} + 4px) 0 0` },
+		borderRadius: {
+			default: corner.modal,
+			"@media (max-width: 639px)": `calc(${corner.modal} + 4px) calc(${corner.modal} + 4px) 0 0`,
+		},
 		paddingBlockEnd: { default: 0, "@media (max-width: 639px)": safeArea.bottom },
 		backgroundColor: color.overlay,
 		color: color.fg,
@@ -89,16 +133,33 @@ const styles = stylex.create({
 		},
 		transitionProperty: "opacity, transform",
 		// opened or closed from the keyboard, it shows and leaves at once (data-instant)
-		transitionDuration: { default: motion.enter, ":is([data-ending-style]:not([data-instant]))": motion.exit, ":is([data-instant])": "0s" },
-		transitionTimingFunction: { default: motion.easeOut, "@media (max-width: 639px)": motion.easeDrawer },
+		transitionDuration: {
+			default: motion.enter,
+			":is([data-ending-style]:not([data-instant]))": motion.exit,
+			":is([data-instant])": "0s",
+		},
+		transitionTimingFunction: {
+			default: motion.easeOut,
+			"@media (max-width: 639px)": motion.easeDrawer,
+		},
 	},
 	sm: { width: { default: "min(100%, 400px)", "@media (max-width: 639px)": "100%" } },
 	md: { width: { default: "min(100%, 560px)", "@media (max-width: 639px)": "100%" } },
 	lg: { width: { default: "min(100%, 800px)", "@media (max-width: 639px)": "100%" } },
-	header: { display: "flex", flexDirection: "column", gap: space.sm, paddingInline: space.xxl, paddingTop: space.xxl },
+	header: {
+		display: "flex",
+		flexDirection: "column",
+		gap: space.sm,
+		paddingInline: space.xxl,
+		paddingTop: space.xxl,
+	},
 	headline: { display: "flex", alignItems: "flex-start", gap: space.sm },
 	grow: { flex: 1, minWidth: 0 },
-	expand: { marginBlock: `calc(${space.xs} * -1)`, marginInlineEnd: `calc(${space.sm} * -1)`, display: { default: null, "@media (max-width: 639px)": "none" } },
+	expand: {
+		marginBlock: `calc(${space.xs} * -1)`,
+		marginInlineEnd: `calc(${space.sm} * -1)`,
+		display: { default: null, "@media (max-width: 639px)": "none" },
+	},
 	// the page less its margin; the body grows into the room
 	expanded: {
 		width: { default: "min(100%, 1040px)", "@media (max-width: 639px)": "100%" },
@@ -110,8 +171,23 @@ const styles = stylex.create({
 	// the actions stay at the foot of the page
 	expandedFooter: { marginBlockStart: "auto" },
 	expandedForm: { display: "flex", flexDirection: "column", flex: 1, minBlockSize: 0 },
-	title: { margin: 0, fontSize: font.lg, lineHeight: 1.3, fontFamily: typography.sectionFamily, fontWeight: typography.sectionWeight, letterSpacing: typography.sectionTracking, overflowWrap: "anywhere", color: color.fg },
-	description: { margin: 0, fontSize: font.sm, lineHeight: 1.5, color: color.muted, overflowWrap: "anywhere" },
+	title: {
+		margin: 0,
+		fontSize: font.lg,
+		lineHeight: 1.3,
+		fontFamily: typography.sectionFamily,
+		fontWeight: typography.sectionWeight,
+		letterSpacing: typography.sectionTracking,
+		overflowWrap: "anywhere",
+		color: color.fg,
+	},
+	description: {
+		margin: 0,
+		fontSize: font.sm,
+		lineHeight: 1.5,
+		color: color.muted,
+		overflowWrap: "anywhere",
+	},
 	body: { paddingInline: space.xxl, paddingBlock: space.xl },
 	instant: { transitionProperty: "none" },
 	form: { display: "contents" },
@@ -141,7 +217,11 @@ const styles = stylex.create({
 	footerAlone: { paddingTop: space.xl },
 })
 
-export interface DialogOptions<M, C extends View.Input<M, any>, F extends View.Input<M, unknown> = []> {
+export interface DialogOptions<
+	M,
+	C extends View.Input<M, any>,
+	F extends View.Input<M, unknown> = [],
+> {
 	/** names the dialog among others in the same view, so it keeps its state when siblings come and go */
 	readonly key?: string | undefined
 	/** whether the dialog shows; the caller keeps it */
@@ -204,10 +284,12 @@ const keepPopupEscape = (node: HTMLElement) =>
 		Effect.acquireRelease(
 			Effect.sync(() => {
 				const keydown = (event: KeyboardEvent) => {
-					if (event.key !== "Escape" || event.isComposing || !(event.target instanceof Element)) return
+					if (event.key !== "Escape" || event.isComposing || !(event.target instanceof Element))
+						return
 					const dialog = node.querySelector("[data-dialog-portal]")
 					const popup = event.target.closest('[popover="manual"]')
-					if (dialog !== null && popup !== null && popup !== dialog && dialog.contains(popup)) event.preventDefault()
+					if (dialog !== null && popup !== null && popup !== dialog && dialog.contains(popup))
+						event.preventDefault()
 				}
 				node.addEventListener("keydown", keydown)
 				return () => node.removeEventListener("keydown", keydown)
@@ -240,7 +322,8 @@ const markInstant = (node: HTMLElement) =>
 				}
 				const observer = new MutationObserver((records) => {
 					for (const record of records) {
-						if (record.type === "attributes" && record.target instanceof Element) mark(record.target)
+						if (record.type === "attributes" && record.target instanceof Element)
+							mark(record.target)
 						for (const added of record.addedNodes) {
 							if (!(added instanceof Element)) continue
 							mark(added)
@@ -248,7 +331,12 @@ const markInstant = (node: HTMLElement) =>
 						}
 					}
 				})
-				observer.observe(node, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-starting-style", "data-ending-style"] })
+				observer.observe(node, {
+					subtree: true,
+					childList: true,
+					attributes: true,
+					attributeFilter: ["data-starting-style", "data-ending-style"],
+				})
 				const doc = node.ownerDocument
 				doc.addEventListener("keydown", keydown, { capture: true })
 				doc.addEventListener("pointerdown", pointerdown, { capture: true })
@@ -263,8 +351,11 @@ const markInstant = (node: HTMLElement) =>
 	)
 
 /** The dialog's own mount: `markInstant` and `keepPopupEscape`, for as long as it's on the page. */
-export const DialogFrame = /* @__PURE__ */ Mount.makeStream("Dialog.Frame", {}, (node: HTMLElement) =>
-	Stream.merge(markInstant(node), keepPopupEscape(node)))
+export const DialogFrame = /* @__PURE__ */ Mount.makeStream(
+	"Dialog.Frame",
+	{},
+	(node: HTMLElement) => Stream.merge(markInstant(node), keepPopupEscape(node)),
+)
 
 export const Dialog = <M, C extends View.Input<M, any>, F extends View.Input<M, unknown> = []>(
 	h: Html.H<M>,
@@ -274,28 +365,41 @@ export const Dialog = <M, C extends View.Input<M, any>, F extends View.Input<M, 
 	const onExpand = options.onExpandedChange
 	const expanded = onExpand !== undefined && options.expanded === true
 	const header = (dialog: AlertDialogParts) =>
-		h.header
-			.attrs(sx(styles.header, options.hideTitle && visuallyHidden))
-			.children(
-				onExpand === undefined
-					? dialog.title(h.h2).attrs(sx(styles.title)).children(options.title)
-					: h.div.attrs(sx(styles.headline)).children(
-							dialog.title(h.h2).attrs(sx(styles.title, styles.grow)).children(options.title),
-							Button(h, { size: "sm", emphasis: "ghost", iconOnly: true, style: styles.expand })
-								.attr("aria-label", t(h, expanded ? "dialog.shrink" : "dialog.expand"))
-								.attr("title", t(h, expanded ? "dialog.shrink" : "dialog.expand"))
-								.attr("aria-pressed", `${expanded}`)
-								.on("click", onExpand(!expanded))
-								.children(
-									h.svg
-										.attrs({ width: "15", height: "15", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.65", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" })
-										.children(h.path.attr("d", expanded ? shrinkMark : expandMark)),
-								),
-						),
-				options.description !== undefined && dialog.description(h.p).attrs(sx(styles.description)).children(options.description),
-			)
+		h.header.attrs(sx(styles.header, options.hideTitle && visuallyHidden)).children(
+			onExpand === undefined
+				? dialog.title(h.h2).attrs(sx(styles.title)).children(options.title)
+				: h.div.attrs(sx(styles.headline)).children(
+						dialog.title(h.h2).attrs(sx(styles.title, styles.grow)).children(options.title),
+						Button(h, { size: "sm", emphasis: "ghost", iconOnly: true, style: styles.expand })
+							.attr("aria-label", t(h, expanded ? "dialog.shrink" : "dialog.expand"))
+							.attr("title", t(h, expanded ? "dialog.shrink" : "dialog.expand"))
+							.attr("aria-pressed", `${expanded}`)
+							.on("click", onExpand(!expanded))
+							.children(
+								h.svg
+									.attrs({
+										width: "15",
+										height: "15",
+										viewBox: "0 0 24 24",
+										fill: "none",
+										stroke: "currentColor",
+										"stroke-width": "1.65",
+										"stroke-linecap": "round",
+										"stroke-linejoin": "round",
+										"aria-hidden": "true",
+									})
+									.children(h.path.attr("d", expanded ? shrinkMark : expandMark)),
+							),
+					),
+			options.description !== undefined &&
+				dialog.description(h.p).attrs(sx(styles.description)).children(options.description),
+		)
 	const bodyless = Array.isArray(options.children) && options.children.length === 0
-	const footer = options.footer !== undefined && h.footer.attrs(sx(styles.footer, bodyless && styles.footerAlone, expanded && styles.expandedFooter)).children(options.footer)
+	const footer =
+		options.footer !== undefined &&
+		h.footer
+			.attrs(sx(styles.footer, bodyless && styles.footerAlone, expanded && styles.expandedFooter))
+			.children(options.footer)
 	const submit = options.onSubmit
 	// the dialog sits in the top layer; in the page it leaves only a box-less wrapper
 	const view = (dialog: AlertDialogParts) => {
@@ -304,30 +408,48 @@ export const Dialog = <M, C extends View.Input<M, any>, F extends View.Input<M, 
 			// on a phone it's a bottom sheet: toasts rise above it
 			.attrs({
 				"data-toast-avoid": "",
-				...sx(styles.dialog, styles[options.size ?? "md"], expanded && styles.expanded, options.instant && styles.instant, options.style),
+				...sx(
+					styles.dialog,
+					styles[options.size ?? "md"],
+					expanded && styles.expanded,
+					options.instant && styles.instant,
+					options.style,
+				),
 			})
-		return h.div.attrs(sx(styles.anchor)).onMount(DialogFrame({}).pipe(Mount.map(() => Component.noop))).children(
-			options.trigger?.(dialog),
-			dialog.portal(h.div)?.children(
-				dialog.backdrop(h.div)?.attrs(sx(styles.backdrop, options.instant && styles.instant)),
-				dialog
-					.viewport(h.div)
-					.attrs(sx(styles.viewport))
-					.children(
-						submit === undefined
-							? popup.children(header(dialog), options.children, footer)
-							: popup.children(
-									h.form
-										.attrs({ novalidate: "", ...sx(styles.form, expanded && styles.expandedForm) })
-										.on("submit", submit, { preventDefault: true })
-										.on("keydown", HtmlKeyboard.shortcuts([{ key: "Enter", mod: true, whileTyping: true, message: submit }]), {
-											preventDefault: true,
-										})
-										.children(header(dialog), options.children, footer),
-								),
-					),
-			),
-		)
+		return h.div
+			.attrs(sx(styles.anchor))
+			.onMount(DialogFrame({}).pipe(Mount.map(() => Component.noop)))
+			.children(
+				options.trigger?.(dialog),
+				dialog.portal(h.div)?.children(
+					dialog.backdrop(h.div)?.attrs(sx(styles.backdrop, options.instant && styles.instant)),
+					dialog
+						.viewport(h.div)
+						.attrs(sx(styles.viewport))
+						.children(
+							submit === undefined
+								? popup.children(header(dialog), options.children, footer)
+								: popup.children(
+										h.form
+											.attrs({
+												novalidate: "",
+												...sx(styles.form, expanded && styles.expandedForm),
+											})
+											.on("submit", submit, { preventDefault: true })
+											.on(
+												"keydown",
+												HtmlKeyboard.shortcuts([
+													{ key: "Enter", mod: true, whileTyping: true, message: submit },
+												]),
+												{
+													preventDefault: true,
+												},
+											)
+											.children(header(dialog), options.children, footer),
+									),
+						),
+				),
+			)
 	}
 	const onEmit = {
 		RequestedOpen: () => options.onOpenChange(true),
@@ -347,23 +469,40 @@ export const Dialog = <M, C extends View.Input<M, any>, F extends View.Input<M, 
 }
 
 /** The dialog as it looks open, drawn in place and inert: for docs and still pictures. */
-export const DialogPreview = <M, C extends View.Input<M, any>, F extends View.Input<M, unknown> = []>(
+export const DialogPreview = <
+	M,
+	C extends View.Input<M, any>,
+	F extends View.Input<M, unknown> = [],
+>(
 	h: Html.H<M>,
-	options: Pick<DialogOptions<M, C, F>, "title" | "description" | "children" | "footer" | "size" | "style">,
+	options: Pick<
+		DialogOptions<M, C, F>,
+		"title" | "description" | "children" | "footer" | "size" | "style"
+	>,
 ) =>
-	h.div.attrs({ inert: "", ...sx(styles.preview, styles[options.size ?? "md"], options.style) }).children(
-		h.header
-			.attrs(sx(styles.header))
-			.children(
-				h.h2.attrs(sx(styles.title)).children(options.title),
-				options.description !== undefined && h.p.attrs(sx(styles.description)).children(options.description),
-			),
-		options.children,
-		options.footer !== undefined &&
-			h.footer
-				.attrs(sx(styles.footer, Array.isArray(options.children) && options.children.length === 0 && styles.footerAlone))
-				.children(options.footer),
-	)
+	h.div
+		.attrs({ inert: "", ...sx(styles.preview, styles[options.size ?? "md"], options.style) })
+		.children(
+			h.header
+				.attrs(sx(styles.header))
+				.children(
+					h.h2.attrs(sx(styles.title)).children(options.title),
+					options.description !== undefined &&
+						h.p.attrs(sx(styles.description)).children(options.description),
+				),
+			options.children,
+			options.footer !== undefined &&
+				h.footer
+					.attrs(
+						sx(
+							styles.footer,
+							Array.isArray(options.children) &&
+								options.children.length === 0 &&
+								styles.footerAlone,
+						),
+					)
+					.children(options.footer),
+		)
 
 /** The dialog's content, padded to line up with its title and footer. */
 export const DialogBody = <M, C extends View.Input<M, unknown>>(h: Html.H<M>, children: C) =>
@@ -410,7 +549,9 @@ export const ConfirmDialog = <M, C extends View.Input<M, any> = []>(
 		size: "sm",
 		children: options.body ?? [],
 		footer: [
-			Button(h, {}).on("click", options.onCancel).children(options.cancelLabel ?? t(h, "dialog.cancel")),
+			Button(h, {})
+				.on("click", options.onCancel)
+				.children(options.cancelLabel ?? t(h, "dialog.cancel")),
 			Button(h, { tone: "danger" })
 				.disabled(options.confirmDisabled === true)
 				.on("click", options.onConfirm)

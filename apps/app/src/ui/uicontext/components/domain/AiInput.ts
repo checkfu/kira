@@ -26,17 +26,40 @@ export type AiInput = typeof AiInput.Type
 
 const MiB = 1024 * 1024
 /** The most each kind may weigh: a picture 5 MB, a PDF or a few minutes of speech 10 MB. */
-export const aiInputMaxBytes: Readonly<Record<AiInputKind, number>> = { image: 5 * MiB, document: 10 * MiB, audio: 10 * MiB }
+export const aiInputMaxBytes: Readonly<Record<AiInputKind, number>> = {
+	image: 5 * MiB,
+	document: 10 * MiB,
+	audio: 10 * MiB,
+}
 /** How many go with one ask. */
 export const AI_INPUTS_MAX = 4
 /** A voice note stops on its own after this long, so a forgotten one ends. */
 export const VOICE_NOTE_MAX_SECONDS = 5 * 60
 
 const IMAGE_TYPES: ReadonlyArray<string> = ["image/png", "image/jpeg", "image/gif", "image/webp"]
-const AUDIO_TYPES: ReadonlyArray<string> = ["audio/webm", "audio/ogg", "audio/mpeg", "audio/mp4", "audio/x-m4a", "audio/aac", "audio/wav", "audio/x-wav"]
+const AUDIO_TYPES: ReadonlyArray<string> = [
+	"audio/webm",
+	"audio/ogg",
+	"audio/mpeg",
+	"audio/mp4",
+	"audio/x-m4a",
+	"audio/aac",
+	"audio/wav",
+	"audio/x-wav",
+]
 const EXTENSIONS: Readonly<Record<string, string>> = {
-	png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp", pdf: "application/pdf",
-	webm: "audio/webm", ogg: "audio/ogg", mp3: "audio/mpeg", m4a: "audio/x-m4a", aac: "audio/aac", wav: "audio/wav",
+	png: "image/png",
+	jpg: "image/jpeg",
+	jpeg: "image/jpeg",
+	gif: "image/gif",
+	webp: "image/webp",
+	pdf: "application/pdf",
+	webm: "audio/webm",
+	ogg: "audio/ogg",
+	mp3: "audio/mpeg",
+	m4a: "audio/x-m4a",
+	aac: "audio/aac",
+	wav: "audio/wav",
 }
 
 /** `audio/webm;codecs=opus` is `audio/webm`; a file the system gave no type is typed by its name. */
@@ -48,15 +71,28 @@ export const baseType = (type: string, name = ""): string => {
 /** The kind a file is, or null when the AI can't take it. */
 export const kindOfType = (type: string, name = ""): AiInputKind | null => {
 	const t = baseType(type, name)
-	return IMAGE_TYPES.includes(t) ? "image" : t === "application/pdf" ? "document" : AUDIO_TYPES.includes(t) ? "audio" : null
+	return IMAGE_TYPES.includes(t)
+		? "image"
+		: t === "application/pdf"
+			? "document"
+			: AUDIO_TYPES.includes(t)
+				? "audio"
+				: null
 }
 
 /** What a file picker should offer: pictures and PDFs, and voice notes when they're taken. */
-export const aiInputAccept = (audio: boolean): ReadonlyArray<string> => [...IMAGE_TYPES, "application/pdf", ...(audio ? AUDIO_TYPES : [])]
+export const aiInputAccept = (audio: boolean): ReadonlyArray<string> => [
+	...IMAGE_TYPES,
+	"application/pdf",
+	...(audio ? AUDIO_TYPES : []),
+]
 
 /** Why a file can't go to the AI, before it's sent anywhere: the kind of problem, or null. */
 export type AiInputProblem = "type" | "empty" | "size" | "count"
-export const problemOf = (file: { readonly name: string; readonly type: string; readonly size: number }, audio = true): AiInputProblem | null => {
+export const problemOf = (
+	file: { readonly name: string; readonly type: string; readonly size: number },
+	audio = true,
+): AiInputProblem | null => {
 	const kind = kindOfType(file.type, file.name)
 	if (kind === null || (kind === "audio" && !audio)) return "type"
 	if (file.size < 1) return "empty"
@@ -67,16 +103,27 @@ export const problemOf = (file: { readonly name: string; readonly type: string; 
  * Splits what was handed over into what's taken and what isn't: a file of the wrong type, empty or
  * too large is refused, and past `AI_INPUTS_MAX` (with `held` already there) the rest are too.
  */
-export const admit = <F extends { readonly name: string; readonly type: string; readonly size: number }>(
+export const admit = <
+	F extends { readonly name: string; readonly type: string; readonly size: number },
+>(
 	files: ReadonlyArray<F>,
 	held: number,
 	audio = true,
-): { readonly taken: ReadonlyArray<F & { readonly kind: AiInputKind }>; readonly refused: ReadonlyArray<{ readonly name: string; readonly problem: AiInputProblem }> } => {
+): {
+	readonly taken: ReadonlyArray<F & { readonly kind: AiInputKind }>
+	readonly refused: ReadonlyArray<{ readonly name: string; readonly problem: AiInputProblem }>
+} => {
 	const taken: Array<F & { readonly kind: AiInputKind }> = []
 	const refused: Array<{ readonly name: string; readonly problem: AiInputProblem }> = []
 	for (const file of files) {
-		const problem = problemOf(file, audio) ?? (held + taken.length >= AI_INPUTS_MAX ? "count" : null)
-		if (problem === null) taken.push({ ...file, type: baseType(file.type, file.name), kind: kindOfType(file.type, file.name)! })
+		const problem =
+			problemOf(file, audio) ?? (held + taken.length >= AI_INPUTS_MAX ? "count" : null)
+		if (problem === null)
+			taken.push({
+				...file,
+				type: baseType(file.type, file.name),
+				kind: kindOfType(file.type, file.name)!,
+			})
 		else refused.push({ name: file.name, problem })
 	}
 	return { taken, refused }

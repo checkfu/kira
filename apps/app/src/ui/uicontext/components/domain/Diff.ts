@@ -14,11 +14,20 @@ export interface Change<T> {
  * edit in a long file costs only the edit; two sides with nothing in common are a replacement at
  * once. Past `limit` edits it gives up and replaces the rest whole.
  */
-export const diff = <T>(a: ReadonlyArray<T>, b: ReadonlyArray<T>, limit = 4000): ReadonlyArray<Change<T>> => {
+export const diff = <T>(
+	a: ReadonlyArray<T>,
+	b: ReadonlyArray<T>,
+	limit = 4000,
+): ReadonlyArray<Change<T>> => {
 	let head = 0
 	while (head < a.length && head < b.length && a[head] === b[head]) head += 1
 	let tail = 0
-	while (tail < a.length - head && tail < b.length - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail += 1
+	while (
+		tail < a.length - head &&
+		tail < b.length - head &&
+		a[a.length - 1 - tail] === b[b.length - 1 - tail]
+	)
+		tail += 1
 	const prefix = a.slice(0, head).map((value) => ({ op: "equal" as const, value }))
 	const suffix = a.slice(a.length - tail).map((value) => ({ op: "equal" as const, value }))
 	const middle = myers(a.slice(head, a.length - tail), b.slice(head, b.length - tail), limit)
@@ -30,7 +39,11 @@ const replaced = <T>(a: ReadonlyArray<T>, b: ReadonlyArray<T>): ReadonlyArray<Ch
 	...b.map((value) => ({ op: "insert" as const, value })),
 ]
 
-const myers = <T>(a: ReadonlyArray<T>, b: ReadonlyArray<T>, limit: number): ReadonlyArray<Change<T>> => {
+const myers = <T>(
+	a: ReadonlyArray<T>,
+	b: ReadonlyArray<T>,
+	limit: number,
+): ReadonlyArray<Change<T>> => {
 	const n = a.length
 	const m = b.length
 	if (n === 0 || m === 0) return replaced(a, b)
@@ -46,7 +59,10 @@ const myers = <T>(a: ReadonlyArray<T>, b: ReadonlyArray<T>, limit: number): Read
 	for (let d = 0; d <= max && last < 0; d += 1) {
 		trace.push(v.slice(offset - d - 1, offset + d + 2))
 		for (let k = -d; k <= d; k += 2) {
-			let x = k === -d || (k !== d && v[offset + k - 1]! < v[offset + k + 1]!) ? v[offset + k + 1]! : v[offset + k - 1]! + 1
+			let x =
+				k === -d || (k !== d && v[offset + k - 1]! < v[offset + k + 1]!)
+					? v[offset + k + 1]!
+					: v[offset + k - 1]! + 1
 			let y = x - k
 			while (x < n && y < m && a[x] === b[y]) {
 				x += 1
@@ -94,14 +110,16 @@ const myers = <T>(a: ReadonlyArray<T>, b: ReadonlyArray<T>, limit: number): Read
 }
 
 /** Words, the spaces between them and punctuation, as separate tokens. */
-export const words = (text: string): ReadonlyArray<string> => text.match(/\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu) ?? []
+export const words = (text: string): ReadonlyArray<string> =>
+	text.match(/\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu) ?? []
 
 /** A word-level diff of two strings, with neighbouring changes of one kind joined. */
 export const diffWords = (before: string, after: string): ReadonlyArray<Change<string>> => {
 	const out: Array<Change<string>> = []
 	for (const change of diff(words(before), words(after))) {
 		const last = out.at(-1)
-		if (last !== undefined && last.op === change.op) out[out.length - 1] = { op: last.op, value: last.value + change.value }
+		if (last !== undefined && last.op === change.op)
+			out[out.length - 1] = { op: last.op, value: last.value + change.value }
 		else out.push(change)
 	}
 	return out
@@ -166,7 +184,11 @@ export const diffLines = (before: string, after: string): ReadonlyArray<DiffLine
 	let b = 0
 	let a = 0
 	for (const change of diff(splitLines(before), splitLines(after))) {
-		const terminator = change.value.endsWith("\r\n") ? "\r\n" : change.value.endsWith("\n") ? "\n" : ""
+		const terminator = change.value.endsWith("\r\n")
+			? "\r\n"
+			: change.value.endsWith("\n")
+				? "\n"
+				: ""
 		const text = change.value.slice(0, change.value.length - terminator.length)
 		if (change.op === "equal") {
 			b += 1
@@ -209,8 +231,11 @@ export const hunks = (lines: ReadonlyArray<DiffLine>, context = 3): ReadonlyArra
 		}
 		const body = lines.slice(start, end)
 		const first = body[0]!
-		const beforeStart = first.before ?? (lines.slice(0, start).findLast((l) => l.before !== undefined)?.before ?? 0) + 1
-		const afterStart = first.after ?? (lines.slice(0, start).findLast((l) => l.after !== undefined)?.after ?? 0) + 1
+		const beforeStart =
+			first.before ??
+			(lines.slice(0, start).findLast((l) => l.before !== undefined)?.before ?? 0) + 1
+		const afterStart =
+			first.after ?? (lines.slice(0, start).findLast((l) => l.after !== undefined)?.after ?? 0) + 1
 		out.push({
 			key: `${beforeStart}-${afterStart}`,
 			beforeStart,
@@ -261,11 +286,17 @@ export type DiffSide = typeof DiffSide.Type
 // Counts are read on every render of a list of workspaces or files, and the texts rarely change: keep
 // the last thousand, keyed by the exact texts, so a list of 300 changed files isn't diffed again for
 // every keystroke or streamed word.
-const counted = new Map<string, Map<string, { readonly additions: number; readonly deletions: number }>>()
+const counted = new Map<
+	string,
+	Map<string, { readonly additions: number; readonly deletions: number }>
+>()
 let countedSize = 0
 
 /** Lines added and removed between two texts. */
-export const changeCount = (before: string, after: string): { readonly additions: number; readonly deletions: number } => {
+export const changeCount = (
+	before: string,
+	after: string,
+): { readonly additions: number; readonly deletions: number } => {
 	const known = counted.get(after)?.get(before)
 	if (known !== undefined) return known
 	let additions = 0
@@ -292,10 +323,23 @@ export const changeCount = (before: string, after: string): { readonly additions
 }
 
 /** The totals of several changes. */
-export const sumChanges = (changes: ReadonlyArray<{ readonly additions: number; readonly deletions: number }>) =>
-	changes.reduce((sum, c) => ({ additions: sum.additions + c.additions, deletions: sum.deletions + c.deletions }), { additions: 0, deletions: 0 })
+export const sumChanges = (
+	changes: ReadonlyArray<{ readonly additions: number; readonly deletions: number }>,
+) =>
+	changes.reduce(
+		(sum, c) => ({
+			additions: sum.additions + c.additions,
+			deletions: sum.deletions + c.deletions,
+		}),
+		{ additions: 0, deletions: 0 },
+	)
 
-export const ReviewCommentState = /* @__PURE__ */ Schema.Literals(["draft", "sent", "addressed", "resolved"])
+export const ReviewCommentState = /* @__PURE__ */ Schema.Literals([
+	"draft",
+	"sent",
+	"addressed",
+	"resolved",
+])
 export type ReviewCommentState = typeof ReviewCommentState.Type
 
 export const ReviewComment = /* @__PURE__ */ Schema.Struct({
@@ -330,8 +374,17 @@ export const textFingerprint = (text: string): string => {
  * Each marked file's state from the reviewer's marks (path → fingerprint of what they saw): viewed while the
  * file reads the same, changed once it doesn't. Unmarked files are left out.
  */
-export const viewedStates = (marks: Readonly<Record<string, string>>, files: ReadonlyArray<{ readonly path: string; readonly after: string }>): Record<string, ViewedState> =>
-	Object.fromEntries(files.flatMap((f) => (marks[f.path] === undefined ? [] : [[f.path, marks[f.path] === textFingerprint(f.after) ? "viewed" : "changed"] as const])))
+export const viewedStates = (
+	marks: Readonly<Record<string, string>>,
+	files: ReadonlyArray<{ readonly path: string; readonly after: string }>,
+): Record<string, ViewedState> =>
+	Object.fromEntries(
+		files.flatMap((f) =>
+			marks[f.path] === undefined
+				? []
+				: [[f.path, marks[f.path] === textFingerprint(f.after) ? "viewed" : "changed"] as const],
+		),
+	)
 
 /** Where a change starts in the after text, 1-based: its first added line, or the line after the first removal. 1 when nothing changed. */
 export const firstChangedLine = (lines: ReadonlyArray<DiffLine>): number => {

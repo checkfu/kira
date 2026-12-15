@@ -16,7 +16,10 @@ const { t } = labels(toolCallGroupLabels)
 export { ToolCall, ToolCallKind }
 
 // each kind's words: past, present, and the noun its count takes
-export const words: Record<ToolCallKind, readonly [past: string, present: string, one: string, other: string]> = {
+export const words: Record<
+	ToolCallKind,
+	readonly [past: string, present: string, one: string, other: string]
+> = {
 	read: ["Read", "Reading", "file", "files"],
 	search: ["Searched", "Searching", "search", "searches"],
 	list: ["Listed", "Listing", "folder", "folders"],
@@ -45,7 +48,19 @@ const verbs: Record<ToolCallKind, string> = {
 	other: "call",
 }
 
-const order: ReadonlyArray<ToolCallKind> = ["read", "search", "list", "fetch", "browse", "edit", "create", "delete", "run", "think", "other"]
+const order: ReadonlyArray<ToolCallKind> = [
+	"read",
+	"search",
+	"list",
+	"fetch",
+	"browse",
+	"edit",
+	"create",
+	"delete",
+	"run",
+	"think",
+	"other",
+]
 
 /** A call that hasn't finished. */
 export const live = (status: RunStatus) => status === "running" || status === "queued"
@@ -67,7 +82,8 @@ const summaries = {
  * A call that ran, or is running: it did, or does, what its kind says. One that waits on a yes, was
  * refused, was skipped, or is only queued has done nothing, and is never counted as done.
  */
-export const ran = (status: RunStatus) => status === "running" || status === "succeeded" || status === "failed" || status === "stopped"
+export const ran = (status: RunStatus) =>
+	status === "running" || status === "succeeded" || status === "failed" || status === "stopped"
 
 /**
  * "Read 4 files, edited 2 files, ran 3 commands": the calls that ran in one sentence, by kind; in the
@@ -75,13 +91,22 @@ export const ran = (status: RunStatus) => status === "running" || status === "su
  * asked about that never ran, are said as that, after: "denied 1 tool call", "1 waits for approval",
  * "asked about 1 tool call". One that is held has not failed and has not run.
  */
-export const toolCallSummary = (calls: ReadonlyArray<ToolCall>, locale?: string, from: object = {}) => {
+export const toolCallSummary = (
+	calls: ReadonlyArray<ToolCall>,
+	locale?: string,
+	from: object = {},
+) => {
 	const did = order.flatMap((kind) => {
 		const n = calls.filter((c) => c.kind === kind && ran(c.status)).length
 		if (n === 0) return []
 		if (kind === "search" || kind === "think") {
-			const [once, times] = kind === "search" ? (["toolCallGroup.searchedOnce", "toolCallGroup.searchedTimes"] as const) : (["toolCallGroup.thoughtOnce", "toolCallGroup.thoughtTimes"] as const)
-			return [n === 1 ? t(from, once) : t(from, times, { times: countLabel(from, n, "time", locale) })]
+			const [once, times] =
+				kind === "search"
+					? (["toolCallGroup.searchedOnce", "toolCallGroup.searchedTimes"] as const)
+					: (["toolCallGroup.thoughtOnce", "toolCallGroup.thoughtTimes"] as const)
+			return [
+				n === 1 ? t(from, once) : t(from, times, { times: countLabel(from, n, "time", locale) }),
+			]
 		}
 		const [key, noun] = summaries[kind]
 		return [t(from, key, { count: countLabel(from, n, noun, locale) })]
@@ -91,9 +116,27 @@ export const toolCallSummary = (calls: ReadonlyArray<ToolCall>, locale?: string,
 	const unasked = calls.filter((c) => c.status === "skipped" || c.status === "waiting").length
 	const parts = [
 		...did,
-		...(refused === 0 ? [] : [t(from, "toolCallGroup.deniedCount", { count: countLabel(from, refused, "toolCall", locale) })]),
-		...(held === 0 ? [] : [held === 1 ? t(from, "toolCallGroup.waitsOne") : t(from, "toolCallGroup.waitsMany", { formatNumber: formatNumber(held, locale) })]),
-		...(unasked === 0 ? [] : [t(from, "toolCallGroup.askedCount", { count: countLabel(from, unasked, "toolCall", locale) })]),
+		...(refused === 0
+			? []
+			: [
+					t(from, "toolCallGroup.deniedCount", {
+						count: countLabel(from, refused, "toolCall", locale),
+					}),
+				]),
+		...(held === 0
+			? []
+			: [
+					held === 1
+						? t(from, "toolCallGroup.waitsOne")
+						: t(from, "toolCallGroup.waitsMany", { formatNumber: formatNumber(held, locale) }),
+				]),
+		...(unasked === 0
+			? []
+			: [
+					t(from, "toolCallGroup.askedCount", {
+						count: countLabel(from, unasked, "toolCall", locale),
+					}),
+				]),
 	]
 	return parts.map((p, i) => (i === 0 ? p : p.charAt(0).toLowerCase() + p.slice(1))).join(", ")
 }
@@ -112,7 +155,12 @@ export const callWords = (call: ToolCall) => {
 		case "skipped":
 			return `Asked to ${verbs[call.kind]}`
 		default:
-			return call.label ?? (call.status === "running" || call.status === "queued" ? words[call.kind][1] : words[call.kind][0])
+			return (
+				call.label ??
+				(call.status === "running" || call.status === "queued"
+					? words[call.kind][1]
+					: words[call.kind][0])
+			)
 	}
 }
 
@@ -139,16 +187,25 @@ export type ToolCallGroupModel = typeof ToolCallGroupModel.Type
 export const ToolCallGroupMessage = /* @__PURE__ */ UiSchema.TaggedEnum({ ClickedHeader: {} })
 
 /** The person opened or folded the group. */
-export const ToolCallGroupEvents = /* @__PURE__ */ UiSchema.TaggedEnum({ Toggled: { open: Schema.Boolean } })
+export const ToolCallGroupEvents = /* @__PURE__ */ UiSchema.TaggedEnum({
+	Toggled: { open: Schema.Boolean },
+})
 
 /** Some call is still going. */
 export const running = (props: ToolCallGroupProps) => props.calls.some((c) => live(c.status))
 /** Open as the person left it, or while a call runs among others: a lone call's header already says it. */
-export const isOpen = (model: ToolCallGroupModel, props: ToolCallGroupProps) => model.open ?? props.open ?? (running(props) && props.calls.length > 1)
+export const isOpen = (model: ToolCallGroupModel, props: ToolCallGroupProps) =>
+	model.open ?? props.open ?? (running(props) && props.calls.length > 1)
 
 /** A path reads best with its file name whole: the middle of a long one goes. */
 export const shortTarget = (call: ToolCall) =>
-	call.kind === "read" || call.kind === "edit" || call.kind === "create" || call.kind === "delete" || call.kind === "list" ? middleTruncate(call.target, 52) : call.target
+	call.kind === "read" ||
+	call.kind === "edit" ||
+	call.kind === "create" ||
+	call.kind === "delete" ||
+	call.kind === "list"
+		? middleTruncate(call.target, 52)
+		: call.target
 
 const ToolCallGroupDefinition = /* @__PURE__ */ Component.define({
 	name: "ToolCallGroup",

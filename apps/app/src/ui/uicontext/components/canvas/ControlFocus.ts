@@ -2,7 +2,8 @@
 // person is back on the canvas. One reached by the keyboard is being worked by it, and keeps the
 // keys that press it.
 
-const CONTROLS = "button, a[href], summary, select, input, [role=button], [role=tab], [role=menuitem]"
+const CONTROLS =
+	"button, a[href], summary, select, input, [role=button], [role=tab], [role=menuitem]"
 
 /** Whether a key pressed on a control beside the canvas, or on it, presses that control. */
 export const pressesControl = (

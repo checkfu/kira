@@ -10,7 +10,13 @@ import { Context, Data, Effect, Schedule, Schema } from "effect"
 // server, in tests, and in pages without an agent layer, the registry is a no-op.
 
 /** JSON as an agent sees it. */
-export type Json = null | boolean | number | string | ReadonlyArray<Json> | { readonly [key: string]: Json }
+export type Json =
+	| null
+	| boolean
+	| number
+	| string
+	| ReadonlyArray<Json>
+	| { readonly [key: string]: Json }
 
 /** Why an agent's action didn't happen. Returned to the agent as `{ error }`, never thrown. */
 export class AgentError extends Data.TaggedError("AgentError")<{
@@ -67,7 +73,9 @@ export interface AgentEntry {
 	readonly component: string
 	readonly label: () => string
 	readonly snapshot: () => Json
-	readonly choices: () => ReadonlyArray<{ readonly value: string; readonly label: string }> | undefined
+	readonly choices: () =>
+		| ReadonlyArray<{ readonly value: string; readonly label: string }>
+		| undefined
 	readonly actions: () => ReadonlyArray<AgentAction>
 	/** the state a consequential action applies to, for the agent to name back */
 	readonly target: (action: string) => Json | undefined
@@ -92,12 +100,10 @@ export interface AgentRegistryShape {
 }
 
 /** The page's mounted contracts. A no-op unless the page provides a live one (AgentPage.layer). */
-export const AgentRegistry: Context.Reference<AgentRegistryShape> = Context.Reference<AgentRegistryShape>(
-	"@checkfu/ui/AgentRegistry",
-	{
+export const AgentRegistry: Context.Reference<AgentRegistryShape> =
+	Context.Reference<AgentRegistryShape>("@checkfu/ui/AgentRegistry", {
 		defaultValue: () => ({ register: () => () => {}, list: () => [], get: () => undefined }),
-	},
-)
+	})
 
 /**
  * A live registry. Ids should be unique on the page. When two mounted components declare the same
@@ -144,7 +150,13 @@ export const makeRegistry = (
 			if (id !== base) {
 				settle(() => {
 					const first = slots.get(base)
-					if (first === undefined || slots.get(slot.id) !== slot || slot.id === base || warned.has(base)) return
+					if (
+						first === undefined ||
+						slots.get(slot.id) !== slot ||
+						slot.id === base ||
+						warned.has(base)
+					)
+						return
 					warned.add(base)
 					warn(
 						`Two components declare the agent id "${base}" (${first.entry.component} and ${entry.component}). ` +
@@ -228,7 +240,10 @@ export interface ContractSpec<Model, Props, Msg extends { readonly _tag: string 
 		readonly from: (model: Model, props: Props) => Snapshot
 	}
 	/** the choices inside the component, for `page_query` (a picker's options) */
-	readonly choices?: (model: Model, props: Props) => ReadonlyArray<{ readonly value: string; readonly label: string }>
+	readonly choices?: (
+		model: Model,
+		props: Props,
+	) => ReadonlyArray<{ readonly value: string; readonly label: string }>
 	/** the Messages an agent may send, by tag */
 	readonly actions: { readonly [Tag in Msg["_tag"]]?: ActionSpec<Model, Props> }
 	/** how long `act` waits for `settled` */
@@ -237,7 +252,10 @@ export interface ContractSpec<Model, Props, Msg extends { readonly _tag: string 
 
 /** A decode failure as an agent reads it: what was expected and where, without the error's wrapper. */
 export const inputProblem = (issue: unknown): string => {
-	const text = typeof issue === "object" && issue !== null && "message" in issue ? String(issue.message) : String(issue)
+	const text =
+		typeof issue === "object" && issue !== null && "message" in issue
+			? String(issue.message)
+			: String(issue)
 	return `The input doesn't fit: ${text.replace(/^SchemaError\(([\s\S]*)\)$/u, "$1")}`.slice(0, 300)
 }
 
@@ -259,12 +277,18 @@ const same = (a: Json | undefined, b: Json | undefined): boolean => {
 	if (a === b) return true
 	if (a == null || b == null || typeof a !== "object" || typeof b !== "object") return false
 	if (Array.isArray(a) || Array.isArray(b)) {
-		return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((value, i) => same(value, b[i]))
+		return (
+			Array.isArray(a) &&
+			Array.isArray(b) &&
+			a.length === b.length &&
+			a.every((value, i) => same(value, b[i]))
+		)
 	}
 	const right = b as { readonly [key: string]: Json }
 	const entries = Object.entries(a)
-	return entries.length === Object.keys(right).length && entries.every(([key, value]) =>
-		Object.hasOwn(right, key) && same(value, right[key]),
+	return (
+		entries.length === Object.keys(right).length &&
+		entries.every(([key, value]) => Object.hasOwn(right, key) && same(value, right[key]))
 	)
 }
 
@@ -279,7 +303,9 @@ export const declaredContracts = (): ReadonlyMap<string, ReadonlyArray<string>> 
  * Declares a component's agent contract. Put the result in the component's `subscriptions`:
  * `subscriptions: ($) => [PickerAgent($)]`.
  */
-export const contract = <Model, Props, Msg extends { readonly _tag: string }, Snapshot>(spec: ContractSpec<Model, Props, Msg, Snapshot>) => {
+export const contract = <Model, Props, Msg extends { readonly _tag: string }, Snapshot>(
+	spec: ContractSpec<Model, Props, Msg, Snapshot>,
+) => {
 	declared.set(spec.component, Object.keys(spec.actions))
 	return (current: { readonly model: Model; readonly props: Props }) => {
 		type State = { readonly model: Model; readonly props: Props }
@@ -300,7 +326,9 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 				}
 				const snapshot = (): Json => {
 					const state = latest()
-					return state === undefined ? null : (encodeSnapshot(spec.snapshot.from(state.model, state.props)) as Json)
+					return state === undefined
+						? null
+						: (encodeSnapshot(spec.snapshot.from(state.model, state.props)) as Json)
 				}
 				const specOf = (action: string) =>
 					(spec.actions as Record<string, ActionSpec<Model, Props> | undefined>)[action]
@@ -316,7 +344,8 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 						const fields = typeof input === "object" && input !== null ? input : {}
 						const message = yield* decodeMessage({ ...fields, _tag: action }).pipe(
 							Effect.mapError(
-								(issue) => new AgentError({ reason: "invalid-input", message: inputProblem(issue) }),
+								(issue) =>
+									new AgentError({ reason: "invalid-input", message: inputProblem(issue) }),
 							),
 						)
 						// Every check, against the state right now. `run` repeats them: a person may take a while
@@ -324,9 +353,15 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 						const validate = Effect.fnUntraced(function* () {
 							const state = latest()
 							if (state === undefined) {
-								return yield* new AgentError({ reason: "gone", message: `${id} is no longer on the page.` })
+								return yield* new AgentError({
+									reason: "gone",
+									message: `${id} is no longer on the page.`,
+								})
 							}
-							if (actionSpec.enabled !== undefined && !actionSpec.enabled(state.model, state.props)) {
+							if (
+								actionSpec.enabled !== undefined &&
+								!actionSpec.enabled(state.model, state.props)
+							) {
 								return yield* new AgentError({
 									reason: "disabled",
 									message: `${action} isn't available on ${id} right now.`,
@@ -334,7 +369,8 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 							}
 							if (actionSpec.check !== undefined) {
 								const problem = actionSpec.check(state.model, state.props, message)
-								if (problem !== undefined) return yield* new AgentError({ reason: "invalid-input", message: problem })
+								if (problem !== undefined)
+									return yield* new AgentError({ reason: "invalid-input", message: problem })
 							}
 							const consequential =
 								typeof actionSpec.consequential === "function"
@@ -374,7 +410,10 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 									accepted = true
 								})
 								if (!accepted) {
-									return yield* new AgentError({ reason: "gone", message: `${id} is no longer on the page.` })
+									return yield* new AgentError({
+										reason: "gone",
+										message: `${id} is no longer on the page.`,
+									})
 								}
 								// `update` has run. For async work, wait until the contract says it's settled.
 								if (actionSpec.settled !== undefined) {
@@ -387,13 +426,20 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 									}).pipe(
 										Effect.retry({ schedule: Schedule.spaced("16 millis") }),
 										Effect.mapError(
-											() => new AgentError({ reason: "timeout", message: `${action} on ${id} didn't finish.` }),
+											() =>
+												new AgentError({
+													reason: "timeout",
+													message: `${action} on ${id} didn't finish.`,
+												}),
 										),
 										Effect.timeoutOrElse({
 											duration: spec.timeout ?? "10 seconds",
 											orElse: () =>
 												Effect.fail(
-													new AgentError({ reason: "timeout", message: `${action} on ${id} didn't finish in time.` }),
+													new AgentError({
+														reason: "timeout",
+														message: `${action} on ${id} didn't finish in time.`,
+													}),
 												),
 										}),
 									)
@@ -428,29 +474,36 @@ export const contract = <Model, Props, Msg extends { readonly _tag: string }, Sn
 					actions: () => {
 						const state = latest()
 						if (state === undefined) return []
-						return Object.entries(spec.actions as Record<string, ActionSpec<Model, Props> | undefined>).flatMap(
-							([name, action]) =>
-								action === undefined || (action.enabled !== undefined && !action.enabled(state.model, state.props))
-									? []
-									: [
-											{
-												name,
-												description: action.description,
-												consequential:
-													typeof action.consequential === "function" ? "sometimes" : action.consequential === true,
-												targetPerInput: action.targetOf !== undefined,
-												input: inputSchemaOf(spec.message as MessageSchema<unknown>, name),
-											},
-										],
+						return Object.entries(
+							spec.actions as Record<string, ActionSpec<Model, Props> | undefined>,
+						).flatMap(([name, action]) =>
+							action === undefined ||
+							(action.enabled !== undefined && !action.enabled(state.model, state.props))
+								? []
+								: [
+										{
+											name,
+											description: action.description,
+											consequential:
+												typeof action.consequential === "function"
+													? "sometimes"
+													: action.consequential === true,
+											targetPerInput: action.targetOf !== undefined,
+											input: inputSchemaOf(spec.message as MessageSchema<unknown>, name),
+										},
+									],
 						)
 					},
 					target: (action) => {
 						const state = latest()
 						const target = specOf(action)?.target
-						return state === undefined || target === undefined ? undefined : target(state.model, state.props)
+						return state === undefined || target === undefined
+							? undefined
+							: target(state.model, state.props)
 					},
 					prepare,
-					act: (action, input, target) => Effect.flatMap(prepare(action, input, target), (step) => step.run()),
+					act: (action, input, target) =>
+						Effect.flatMap(prepare(action, input, target), (step) => step.run()),
 				}
 				// A registry that misbehaves must never take the component down: people still need the
 				// control, and a failed component also breaks hydration.

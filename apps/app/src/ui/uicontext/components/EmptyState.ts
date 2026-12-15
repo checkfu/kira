@@ -23,21 +23,73 @@ const styles = stylex.create({
 	// inside a table, a list or a panel: smaller type, and it fills the space it's given
 	// standing for a whole page: a little above the middle of the window, the same on every page.
 	// Its own height, not the parent's, so it does not depend on how the page lays out its column.
-	emptyPage: { minBlockSize: "64vh", paddingBlock: 0, paddingBlockEnd: "8vh", boxSizing: "border-box" },
+	emptyPage: {
+		minBlockSize: "64vh",
+		paddingBlock: 0,
+		paddingBlockEnd: "8vh",
+		boxSizing: "border-box",
+	},
 	emptyCompact: { flexGrow: 1, gap: space.xs, paddingInline: space.xxl },
 	artSvg: { display: "block", inlineSize: "100%", blockSize: "auto", overflow: "visible" },
-	outline: { fill: "none", stroke: color.muted, strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" },
+	outline: {
+		fill: "none",
+		stroke: color.muted,
+		strokeWidth: 1.5,
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+	},
 	surface: { fill: color.hover, stroke: "none" },
 	accent: { fill: color.accent, stroke: "none" },
-	accentLine: { fill: "none", stroke: color.accent, strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" },
-	onAccent: { fill: "none", stroke: color.accentFg, strokeWidth: 1.75, strokeLinecap: "round", strokeLinejoin: "round" },
+	accentLine: {
+		fill: "none",
+		stroke: color.accent,
+		strokeWidth: 1.5,
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+	},
+	onAccent: {
+		fill: "none",
+		stroke: color.accentFg,
+		strokeWidth: 1.75,
+		strokeLinecap: "round",
+		strokeLinejoin: "round",
+	},
 	// a line icon at twice the icon size, in the faint text color
-	emptyIcon: { display: "grid", placeItems: "center", minBlockSize: `calc(${icon.size} * 2)`, fontSize: `calc(${icon.size} * 2)`, color: color.faint, lineHeight: leading.solid, marginBlockEnd: space.xs },
-	emptyTitle: { margin: 0, fontFamily: typography.controlFamily, fontSize: typography.controlSize, fontWeight: typography.controlWeight, lineHeight: typography.controlLineHeight, letterSpacing: typography.controlTracking, color: color.fg },
-	emptyHint: { margin: 0, maxWidth: "48ch", fontFamily: typography.bodyFamily, fontSize: typography.bodySize, lineHeight: typography.bodyLineHeight, color: color.muted },
-	emptyActions: { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: space.md, marginTop: space.sm },
+	emptyIcon: {
+		display: "grid",
+		placeItems: "center",
+		minBlockSize: `calc(${icon.size} * 2)`,
+		fontSize: `calc(${icon.size} * 2)`,
+		color: color.faint,
+		lineHeight: leading.solid,
+		marginBlockEnd: space.xs,
+	},
+	emptyTitle: {
+		margin: 0,
+		fontFamily: typography.controlFamily,
+		fontSize: typography.controlSize,
+		fontWeight: typography.controlWeight,
+		lineHeight: typography.controlLineHeight,
+		letterSpacing: typography.controlTracking,
+		color: color.fg,
+	},
+	emptyHint: {
+		margin: 0,
+		maxWidth: "48ch",
+		fontFamily: typography.bodyFamily,
+		fontSize: typography.bodySize,
+		lineHeight: typography.bodyLineHeight,
+		color: color.muted,
+	},
+	emptyActions: {
+		display: "flex",
+		flexWrap: "wrap",
+		alignItems: "center",
+		justifyContent: "center",
+		gap: space.md,
+		marginTop: space.sm,
+	},
 })
-
 
 export interface EmptyStateOptions<C, A = never> {
 	/** what isn't here, plainly: "No connectors yet" */
@@ -71,22 +123,48 @@ export interface EmptyStateOptions<C, A = never> {
 /** One of the kit's empty-state drawings, in the theme's colors. EmptyState's `art` draws it. */
 export const EmptyArt = <M>(h: Html.H<M>, name: EmptyArtName) =>
 	h.svg
-		.attrs({ viewBox: `0 0 ${EMPTY_ART_GRID.width} ${EMPTY_ART_GRID.height}`, "aria-hidden": "true", "data-empty-art": name, ...sx(styles.artSvg) })
-		.children(...emptyArt[name].map((shape, i) => h.path.key(String(i)).attrs({ d: shape.d, ...sx(styles[shape.tone]) })))
+		.attrs({
+			viewBox: `0 0 ${EMPTY_ART_GRID.width} ${EMPTY_ART_GRID.height}`,
+			"aria-hidden": "true",
+			"data-empty-art": name,
+			...sx(styles.artSvg),
+		})
+		.children(
+			...emptyArt[name].map((shape, i) =>
+				h.path.key(String(i)).attrs({ d: shape.d, ...sx(styles[shape.tone]) }),
+			),
+		)
 
 /** A purposeful empty state: what isn't here, why, and what to do. Also the "not found" page of an object. */
-export const EmptyState = <M, C extends View.Input<M, unknown> = never, A extends View.Input<M, unknown> = never>(h: Html.H<M>, options: EmptyStateOptions<C, A>) => {
-	const level = options.headingLevel ?? (options.heading === "h2" ? 2 : options.heading === "h3" ? 3 : undefined)
+export const EmptyState = <
+	M,
+	C extends View.Input<M, unknown> = never,
+	A extends View.Input<M, unknown> = never,
+>(
+	h: Html.H<M>,
+	options: EmptyStateOptions<C, A>,
+) => {
+	const level =
+		options.headingLevel ??
+		(options.heading === "h2" ? 2 : options.heading === "h3" ? 3 : undefined)
 	const title = level === 2 ? h.h2 : level === 3 ? h.h3 : h.p
-	const compact = (options.density ?? (options.variant === "compact" ? "compact" : "comfortable")) === "compact"
+	const compact =
+		(options.density ?? (options.variant === "compact" ? "compact" : "comfortable")) === "compact"
 	return h.div
-		.attrs(sx(styles.empty, compact && styles.emptyCompact, options.placement === "page" && styles.emptyPage, options.style))
+		.attrs(
+			sx(
+				styles.empty,
+				compact && styles.emptyCompact,
+				options.placement === "page" && styles.emptyPage,
+				options.style,
+			),
+		)
 		.children(
 			options.icon !== undefined &&
 				h.span.attrs({ "aria-hidden": "true", ...sx(styles.emptyIcon) }).children(options.icon),
 			title.attrs(sx(styles.emptyTitle)).children(options.title),
 			options.hint !== undefined && h.p.attrs(sx(styles.emptyHint)).children(options.hint),
-			options.actions !== undefined && h.div.attrs(sx(styles.emptyActions)).children(options.actions),
+			options.actions !== undefined &&
+				h.div.attrs(sx(styles.emptyActions)).children(options.actions),
 		)
 }
-

@@ -62,7 +62,14 @@ const styles = stylex.create({
 	root: { display: "grid", minInlineSize: 0 },
 	// a trigger picker leaves its button where the caller put it
 	contents: { display: "contents" },
-	hidden: { position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" },
+	hidden: {
+		position: "absolute",
+		width: 1,
+		height: 1,
+		overflow: "hidden",
+		clipPath: "inset(50%)",
+		whiteSpace: "nowrap",
+	},
 	// the footer's buttons, side by side at its end
 	actions: { display: "flex", alignItems: "center", gap: 4 },
 })
@@ -142,20 +149,29 @@ export const DatePickerEvents = UiSchema.TaggedEnum({
  * What a `look: "trigger"` picker's button carries: it opens the calendar, and the calendar is
  * placed under it. `id` is the picker's `id`.
  */
-export const datePickerTrigger = (id: string) => ({
-	type: "button",
-	popovertarget: `${id}-calendar`,
-	"aria-haspopup": "dialog",
-	"data-field-control": id,
-}) as const
+export const datePickerTrigger = (id: string) =>
+	({
+		type: "button",
+		popovertarget: `${id}-calendar`,
+		"aria-haspopup": "dialog",
+		"data-field-control": id,
+	}) as const
 
-const idOf = (props: DatePickerProps) => props.id ?? `date-${(props.name ?? props.label).toLowerCase().replaceAll(/[^a-z0-9]+/gu, "-")}`
+const idOf = (props: DatePickerProps) =>
+	props.id ?? `date-${(props.name ?? props.label).toLowerCase().replaceAll(/[^a-z0-9]+/gu, "-")}`
 
 /** Whether a day set can be taken off: unless the app said not, or the picker can't change. */
 const clearable = (props: DatePickerProps) =>
-	props.clearable !== false && props.required !== true && props.readOnly !== true && props.disabled !== true
+	props.clearable !== false &&
+	props.required !== true &&
+	props.readOnly !== true &&
+	props.disabled !== true
 
-const rulesOf = (props: DatePickerProps) => ({ min: props.min, max: props.max, unavailable: props.unavailable })
+const rulesOf = (props: DatePickerProps) => ({
+	min: props.min,
+	max: props.max,
+	unavailable: props.unavailable,
+})
 
 /** The month to open on: the value's, else today's, kept inside min and max. */
 const openingMonth = (props: DatePickerProps) => {
@@ -170,20 +186,36 @@ const DatePickerAgent = Agent.contract({
 	id: (props: DatePickerProps) => `date-picker:${idOf(props)}`,
 	label: (_model: typeof DatePickerModel.Type, props) => props.label,
 	snapshot: {
-		schema: Schema.Struct({ value: Schema.NullOr(Schema.String), today: Schema.String, min: Schema.NullOr(Schema.String), max: Schema.NullOr(Schema.String) }),
-		from: (_model, props) => ({ value: props.value, today: props.today, min: props.min ?? null, max: props.max ?? null }),
+		schema: Schema.Struct({
+			value: Schema.NullOr(Schema.String),
+			today: Schema.String,
+			min: Schema.NullOr(Schema.String),
+			max: Schema.NullOr(Schema.String),
+		}),
+		from: (_model, props) => ({
+			value: props.value,
+			today: props.today,
+			min: props.min ?? null,
+			max: props.max ?? null,
+		}),
 	},
 	actions: {
 		TypedDate: {
-			description: "Set the date: an ISO day (2026-12-04), words such as \"next fri\", or \"\" to clear",
+			description:
+				'Set the date: an ISO day (2026-12-04), words such as "next fri", or "" to clear',
 			enabled: (_model, props) => props.disabled !== true && props.readOnly !== true,
 			check: (_model, props, message: { readonly text: string }) => {
 				if (message.text.trim() === "") return undefined
 				const day = parseDate(message.text, { locale: props.locale, today: props.today })
-				return day === null ? `${message.text} isn't a date.` : dateProblem(day, rulesOf(props), props.locale) ?? undefined
+				return day === null
+					? `${message.text} isn't a date.`
+					: (dateProblem(day, rulesOf(props), props.locale) ?? undefined)
 			},
 			settled: (_model, props, message: { readonly text: string }) =>
-				props.value === (message.text.trim() === "" ? null : parseDate(message.text, { locale: props.locale, today: props.today })),
+				props.value ===
+				(message.text.trim() === ""
+					? null
+					: parseDate(message.text, { locale: props.locale, today: props.today })),
 		},
 	},
 })
@@ -201,7 +233,10 @@ export const DatePicker = Html.component({
 	subscriptions: ($) => [DatePickerAgent($)],
 	update: ($, message: DatePickerMessage) => {
 		const p = $.props
-		const opened = () => $.evolve({ open: true, month: openingMonth(p), text: "" }).run(focusInto(`${idOf(p)}-calendar`))
+		const opened = () =>
+			$.evolve({ open: true, month: openingMonth(p), text: "" }).run(
+				focusInto(`${idOf(p)}-calendar`),
+			)
 		const pick = (value: IsoDate | null) => {
 			const closed = $.evolve({ open: false, text: "" })
 			return value === p.value ? closed : closed.emit(DatePickerEvents.Picked({ value }))
@@ -214,7 +249,9 @@ export const DatePicker = Html.component({
 			case "RequestedOpenField":
 				return p.disabled === true || $.model.open ? $.model : opened()
 			case "CommittedField":
-				return message.value === p.value ? $.model : $.emit(DatePickerEvents.Picked({ value: message.value }))
+				return message.value === p.value
+					? $.model
+					: $.emit(DatePickerEvents.Picked({ value: message.value }))
 			case "PickedDay":
 				return p.readOnly === true ? $.model : pick(fromCalendarDay(message.date))
 			case "RequestedMonth":
@@ -228,25 +265,40 @@ export const DatePicker = Html.component({
 				return $.evolve({ month: isoOf(Number(message.year), month, 1) ?? shown })
 			}
 			case "UpdatedText": {
-				const day = parseDate(message.text, { locale: p.locale, today: p.today, firstDay: p.firstDayOfWeek })
+				const day = parseDate(message.text, {
+					locale: p.locale,
+					today: p.today,
+					firstDay: p.firstDayOfWeek,
+				})
 				// the calendar follows what's typed, so the day shows before Enter
-				return $.evolve({ text: message.text, month: day === null ? $.model.month : startOfMonth(day) })
+				return $.evolve({
+					text: message.text,
+					month: day === null ? $.model.month : startOfMonth(day),
+				})
 			}
 			case "SubmittedText":
 			case "TypedDate": {
 				if (p.disabled === true || p.readOnly === true) return $.model
 				const text = message._tag === "TypedDate" ? message.text : $.model.text
 				if (text.trim() === "") return message._tag === "TypedDate" ? pick(null) : $.model
-				const day = parseDate(text, { locale: p.locale, today: p.today, firstDay: p.firstDayOfWeek })
+				const day = parseDate(text, {
+					locale: p.locale,
+					today: p.today,
+					firstDay: p.firstDayOfWeek,
+				})
 				if (day === null || dateProblem(day, rulesOf(p), p.locale) !== null) return $.model
 				return pick(day)
 			}
 			case "ClickedToday":
-				return dateProblem(p.today, rulesOf(p), p.locale) === null && p.readOnly !== true ? pick(p.today) : $.model
+				return dateProblem(p.today, rulesOf(p), p.locale) === null && p.readOnly !== true
+					? pick(p.today)
+					: $.model
 			case "ClickedClear":
 				return p.value === null || !clearable(p)
 					? $.model
-					: $.evolve({ open: false, text: "" }).emit(DatePickerEvents.Picked({ value: null })).run(focusControl(idOf(p)))
+					: $.evolve({ open: false, text: "" })
+							.emit(DatePickerEvents.Picked({ value: null }))
+							.run(focusControl(idOf(p)))
 			case "ClickedDone":
 				return $.evolve({ open: false })
 		}
@@ -263,11 +315,27 @@ export const DatePicker = Html.component({
 		const firstYear = Math.min(min === null ? todayYear - 100 : partsOf(min)!.year, shownYear)
 		const lastYear = Math.max(max === null ? todayYear + 20 : partsOf(max)!.year, shownYear)
 		const months = monthNames(p.locale)
-		const typed = model.text.trim() === "" ? null : parseDate(model.text, { locale: p.locale, today: p.today, firstDay: p.firstDayOfWeek })
+		const typed =
+			model.text.trim() === ""
+				? null
+				: parseDate(model.text, { locale: p.locale, today: p.today, firstDay: p.firstDayOfWeek })
 		const typedProblem = typed === null ? null : dateProblem(typed, rulesOf(p), p.locale)
 		const todayAllowed = dateProblem(p.today, rulesOf(p), p.locale) === null
 		const icon = (d: string, flip = false) =>
-			h.svg.attrs({ width: "16", height: "16", viewBox: "0 0 16 16", fill: "none", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true", ...sx(flip && pickerStyles.flip) }).children(h.path.attrs({ d }))
+			h.svg
+				.attrs({
+					width: "16",
+					height: "16",
+					viewBox: "0 0 16 16",
+					fill: "none",
+					stroke: "currentColor",
+					"stroke-width": "1.5",
+					"stroke-linecap": "round",
+					"stroke-linejoin": "round",
+					"aria-hidden": "true",
+					...sx(flip && pickerStyles.flip),
+				})
+				.children(h.path.attrs({ d }))
 
 		const trigger = h.button
 			.attrs({
@@ -283,68 +351,97 @@ export const DatePicker = Html.component({
 			.children(icon(calendarIconPath))
 
 		return h.div.attrs(sx(p.look === "trigger" ? styles.contents : styles.root)).children(
-			p.look === "trigger" ? h.slots.trigger : DateField(h, {
-				props: {
-					value: p.value,
-					today: p.today,
-					label: p.label,
-					id,
-					...(p.locale === undefined ? {} : { locale: p.locale }),
-					...(p.hideLabel === undefined ? {} : { hideLabel: p.hideLabel }),
-					...(p.description === undefined ? {} : { description: p.description }),
-					...(p.error === undefined ? {} : { error: p.error }),
-					...(p.min === undefined ? {} : { min: p.min }),
-					...(p.max === undefined ? {} : { max: p.max }),
-					...(p.unavailable === undefined ? {} : { unavailable: p.unavailable }),
-					...(p.name === undefined ? {} : { name: p.name }),
-					...(p.required === undefined ? {} : { required: p.required }),
-					...(p.disabled === undefined ? {} : { disabled: p.disabled }),
-					...(p.readOnly === undefined ? {} : { readOnly: p.readOnly }),
-					...(p.clearable === undefined ? {} : { clearable: p.clearable }),
-				},
-				onEmit: {
-					Committed: ({ value }) => DatePickerMessage.CommittedField({ value }),
-					RequestedOpen: () => DatePickerMessage.RequestedOpenField(),
-				},
-				slots: { end: trigger },
-			}),
+			p.look === "trigger"
+				? h.slots.trigger
+				: DateField(h, {
+						props: {
+							value: p.value,
+							today: p.today,
+							label: p.label,
+							id,
+							...(p.locale === undefined ? {} : { locale: p.locale }),
+							...(p.hideLabel === undefined ? {} : { hideLabel: p.hideLabel }),
+							...(p.description === undefined ? {} : { description: p.description }),
+							...(p.error === undefined ? {} : { error: p.error }),
+							...(p.min === undefined ? {} : { min: p.min }),
+							...(p.max === undefined ? {} : { max: p.max }),
+							...(p.unavailable === undefined ? {} : { unavailable: p.unavailable }),
+							...(p.name === undefined ? {} : { name: p.name }),
+							...(p.required === undefined ? {} : { required: p.required }),
+							...(p.disabled === undefined ? {} : { disabled: p.disabled }),
+							...(p.readOnly === undefined ? {} : { readOnly: p.readOnly }),
+							...(p.clearable === undefined ? {} : { clearable: p.clearable }),
+						},
+						onEmit: {
+							Committed: ({ value }) => DatePickerMessage.CommittedField({ value }),
+							RequestedOpen: () => DatePickerMessage.RequestedOpenField(),
+						},
+						slots: { end: trigger },
+					}),
 			h.div
-				.attrs({ id: popoverId, role: "dialog", "aria-label": p.label, ...sx(pickerStyles.popover, sheetBackdrop) })
+				.attrs({
+					id: popoverId,
+					role: "dialog",
+					"aria-label": p.label,
+					...sx(pickerStyles.popover, sheetBackdrop),
+				})
 				.popover("auto", model.open)
 				.on("toggle", ({ open }) => DatePickerMessage.ToggledCalendar({ open }))
 				.onMount(anchorToField(id))
 				.children(
 					h.div.attrs(sx(pickerStyles.sheetHeader)).children(
 						h.h2.attrs(sx(pickerStyles.sheetTitle)).children(p.label),
-						h.button.attrs({ type: "button", ...sx(pickerStyles.text) }).on("click", DatePickerMessage.ClickedDone()).children("Done"),
+						h.button
+							.attrs({ type: "button", ...sx(pickerStyles.text) })
+							.on("click", DatePickerMessage.ClickedDone())
+							.children("Done"),
 					),
 					h.div.attrs(sx(pickerStyles.body)).children(
-						p.typing !== false && p.readOnly !== true && h.div.children(
-							h.input
-								.attrs({
-									type: "text",
-									placeholder: "Type a date, like “next fri”",
-									"aria-label": "Type a date",
-									// the calendar opens with this field focused, as its words invite: what is typed at
-									// once is a date, never keys to the days, where a space picks the day in focus
-									"data-autofocus": "",
-									"aria-describedby": `${id}-typed`,
-									enterkeyhint: "done",
-									autocomplete: "off",
-									spellcheck: "false",
-									...sx(pickerStyles.natural),
-								})
-								.value(model.text)
-								.on("input", ({ value }) => DatePickerMessage.UpdatedText({ text: value }))
-								.on("keydown", ({ key, composing }) => (key === "Enter" && !composing ? DatePickerMessage.SubmittedText() : undefined), { preventDefault: true }),
-							h.p.attrs({ id: `${id}-typed`, "aria-live": "polite", ...sx(pickerStyles.naturalHint, model.text.trim() !== "" && (typed === null || typedProblem !== null) && pickerStyles.naturalWrong) }).children(
-								model.text.trim() === ""
-									? ""
-									: typed === null
-										? "Not a date yet. Try “tomorrow”, “in 2 weeks” or “Mar 5”."
-										: typedProblem ?? `${formatDate(typed, p.locale, { weekday: "long", year: "numeric", month: "long", day: "numeric" })}. Press Enter to pick it.`,
+						p.typing !== false &&
+							p.readOnly !== true &&
+							h.div.children(
+								h.input
+									.attrs({
+										type: "text",
+										placeholder: "Type a date, like “next fri”",
+										"aria-label": "Type a date",
+										// the calendar opens with this field focused, as its words invite: what is typed at
+										// once is a date, never keys to the days, where a space picks the day in focus
+										"data-autofocus": "",
+										"aria-describedby": `${id}-typed`,
+										enterkeyhint: "done",
+										autocomplete: "off",
+										spellcheck: "false",
+										...sx(pickerStyles.natural),
+									})
+									.value(model.text)
+									.on("input", ({ value }) => DatePickerMessage.UpdatedText({ text: value }))
+									.on(
+										"keydown",
+										({ key, composing }) =>
+											key === "Enter" && !composing ? DatePickerMessage.SubmittedText() : undefined,
+										{ preventDefault: true },
+									),
+								h.p
+									.attrs({
+										id: `${id}-typed`,
+										"aria-live": "polite",
+										...sx(
+											pickerStyles.naturalHint,
+											model.text.trim() !== "" &&
+												(typed === null || typedProblem !== null) &&
+												pickerStyles.naturalWrong,
+										),
+									})
+									.children(
+										model.text.trim() === ""
+											? ""
+											: typed === null
+												? "Not a date yet. Try “tomorrow”, “in 2 weeks” or “Mar 5”."
+												: (typedProblem ??
+													`${formatDate(typed, p.locale, { weekday: "long", year: "numeric", month: "long", day: "numeric" })}. Press Enter to pick it.`),
+									),
 							),
-						),
 						KitCalendar(h, {
 							props: {
 								value: p.value === null ? null : toCalendarDay(p.value),
@@ -352,14 +449,22 @@ export const DatePicker = Html.component({
 								today: toCalendarDay(p.today),
 								...(min === null ? {} : { min: toCalendarDay(min) }),
 								...(max === null ? {} : { max: toCalendarDay(max) }),
-								firstDayOfWeek: (p.firstDayOfWeek ?? firstDayOfWeek(p.locale)) as 0 | 1 | 2 | 3 | 4 | 5 | 6,
+								firstDayOfWeek: (p.firstDayOfWeek ?? firstDayOfWeek(p.locale)) as
+									| 0
+									| 1
+									| 2
+									| 3
+									| 4
+									| 5
+									| 6,
 								...(p.locale === undefined ? {} : { locale: p.locale }),
 								...(p.disabled === undefined ? {} : { disabled: p.disabled }),
 								...(p.readOnly === undefined ? {} : { readOnly: p.readOnly }),
 							},
 							onEmit: {
 								Picked: ({ date }) => DatePickerMessage.PickedDay({ date }),
-								RequestedMonth: ({ month: next }) => DatePickerMessage.RequestedMonth({ month: next }),
+								RequestedMonth: ({ month: next }) =>
+									DatePickerMessage.RequestedMonth({ month: next }),
 							},
 							view: (calendar) => {
 								const [shown] = calendar.months
@@ -368,33 +473,82 @@ export const DatePicker = Html.component({
 										h.div.attrs(sx(pickerStyles.jump)).children(
 											h.select
 												.attrs({ "aria-label": "Month", ...sx(pickerStyles.jumpSelect) })
-												.on("change", ({ value }) => DatePickerMessage.PickedMonthOption({ month: value }))
-												.children(months.map((name, i) => h.option.key(String(i)).attrs({ value: String(i + 1) }).selected(partsOf(month)!.month === i + 1).children(name))),
+												.on("change", ({ value }) =>
+													DatePickerMessage.PickedMonthOption({ month: value }),
+												)
+												.children(
+													months.map((name, i) =>
+														h.option
+															.key(String(i))
+															.attrs({ value: String(i + 1) })
+															.selected(partsOf(month)!.month === i + 1)
+															.children(name),
+													),
+												),
 											h.select
 												.attrs({ "aria-label": "Year", ...sx(pickerStyles.jumpSelect) })
-												.on("change", ({ value }) => DatePickerMessage.PickedYearOption({ year: value }))
+												.on("change", ({ value }) =>
+													DatePickerMessage.PickedYearOption({ year: value }),
+												)
 												.children(
-													Array.from({ length: lastYear - firstYear + 1 }, (_, i) => lastYear - i).map((y) =>
-														h.option.key(String(y)).attrs({ value: String(y) }).selected(y === shownYear).children(String(y)),
+													Array.from(
+														{ length: lastYear - firstYear + 1 },
+														(_, i) => lastYear - i,
+													).map((y) =>
+														h.option
+															.key(String(y))
+															.attrs({ value: String(y) })
+															.selected(y === shownYear)
+															.children(String(y)),
 													),
 												),
 										),
-										calendar.previous(h.button.attrs({ "aria-label": "Previous month", "aria-keyshortcuts": "PageUp", ...sx(pickerStyles.nav) })).children(icon(chevronPath.previous, true)),
-										calendar.next(h.button.attrs({ "aria-label": "Next month", "aria-keyshortcuts": "PageDown", ...sx(pickerStyles.nav) })).children(icon(chevronPath.next, true)),
+										calendar
+											.previous(
+												h.button.attrs({
+													"aria-label": "Previous month",
+													"aria-keyshortcuts": "PageUp",
+													...sx(pickerStyles.nav),
+												}),
+											)
+											.children(icon(chevronPath.previous, true)),
+										calendar
+											.next(
+												h.button.attrs({
+													"aria-label": "Next month",
+													"aria-keyshortcuts": "PageDown",
+													...sx(pickerStyles.nav),
+												}),
+											)
+											.children(icon(chevronPath.next, true)),
 									),
 									shown.heading(h.h2.attrs(sx(styles.hidden))).children(shown.title),
 									shown.grid(h.table.attrs(sx(pickerStyles.grid))).children(
 										h.thead(
-											h.tr(...calendar.weekdays.map((day, index) => calendar.weekday({ element: h.th.attrs(sx(pickerStyles.weekday)), index }).children(day.short))),
+											h.tr(
+												...calendar.weekdays.map((day, index) =>
+													calendar
+														.weekday({ element: h.th.attrs(sx(pickerStyles.weekday)), index })
+														.children(day.short),
+												),
+											),
 										),
 										h.tbody(
 											...shown.weeks.map((week) =>
 												h.tr.key(DateTime.formatIsoDateUtc(week[0]!)).children(
 													...week.map((date) => {
 														const iso = fromCalendarDay(date)
-														return shown.cell({ element: h.td.attrs(sx(pickerStyles.cell)), date }).children(
-															shown.day({ element: h.button.attrs(sx(pickerStyles.day, todayMark)), date, unavailable: isUnavailable(iso, p.unavailable) }).children(String(DateTime.getPartUtc(date, "day"))),
-														)
+														return shown
+															.cell({ element: h.td.attrs(sx(pickerStyles.cell)), date })
+															.children(
+																shown
+																	.day({
+																		element: h.button.attrs(sx(pickerStyles.day, todayMark)),
+																		date,
+																		unavailable: isUnavailable(iso, p.unavailable),
+																	})
+																	.children(String(DateTime.getPartUtc(date, "day"))),
+															)
 													}),
 												),
 											),
@@ -404,12 +558,24 @@ export const DatePicker = Html.component({
 							},
 						}),
 						h.div.attrs(sx(pickerStyles.footer)).children(
-							h.span.children(p.value === null ? "No date" : formatDate(p.value, p.locale, { weekday: "short", month: "short", day: "numeric", year: "numeric" })),
+							h.span.children(
+								p.value === null
+									? "No date"
+									: formatDate(p.value, p.locale, {
+											weekday: "short",
+											month: "short",
+											day: "numeric",
+											year: "numeric",
+										}),
+							),
 							h.div.attrs(sx(styles.actions)).children(
 								// only with a day to take off: an empty picker has nothing to clear
 								p.value !== null &&
 									clearable(p) &&
-									h.button.attrs({ type: "button", ...sx(pickerStyles.text, pickerStyles.quiet) }).on("click", DatePickerMessage.ClickedClear()).children("Clear"),
+									h.button
+										.attrs({ type: "button", ...sx(pickerStyles.text, pickerStyles.quiet) })
+										.on("click", DatePickerMessage.ClickedClear())
+										.children("Clear"),
 								h.button
 									.attrs({ type: "button", ...sx(pickerStyles.text) })
 									.disabled(!todayAllowed || p.readOnly === true || p.disabled === true)

@@ -4,7 +4,13 @@ import { Menu } from "./Menu.ts"
 import { only } from "./Emit.ts"
 import { labels } from "./Locale.ts"
 import { agentPickerLabels } from "./locale/en/agentPicker.ts"
-import { type AgentPickerAgent, agentPicked, agentPickerEntries, agentPickerLabel, type AgentPickerModel } from "./AgentPicker.core.ts"
+import {
+	type AgentPickerAgent,
+	agentPicked,
+	agentPickerEntries,
+	agentPickerLabel,
+	type AgentPickerModel,
+} from "./AgentPicker.core.ts"
 
 export type { AgentPickerAgent, AgentPickerModel } from "./AgentPicker.core.ts"
 
@@ -32,7 +38,8 @@ export interface AgentPickerOptions<M> {
 }
 
 export const AgentPicker = <M>(h: Html.H<M>, o: AgentPickerOptions<M>) => {
-	const say = (key: Parameters<typeof t>[1], vars?: Readonly<Record<string, string>>) => t(h, key, vars)
+	const say = (key: Parameters<typeof t>[1], vars?: Readonly<Record<string, string>>) =>
+		t(h, key, vars)
 	const changed = (pick: Parameters<typeof agentPicked>[2]) => {
 		const next = agentPicked(o.models, o.value, pick)
 		return next === null ? undefined : o.onChange(next)
@@ -49,7 +56,8 @@ export const AgentPicker = <M>(h: Html.H<M>, o: AgentPickerOptions<M>) => {
 		},
 		onEmit: only({
 			RequestedPickRadio: ({ group, value }) => changed({ group, value }),
-			RequestedToggle: ({ value, checked }) => (value === "fast" ? changed({ fast: checked }) : undefined),
+			RequestedToggle: ({ value, checked }) =>
+				value === "fast" ? changed({ fast: checked }) : undefined,
 		}),
 	})
 }

@@ -8,7 +8,23 @@ import { accentRoles, accentSignals, type ColorValue, pairOf } from "./theme/cus
 import { colorValues, tintValues } from "./tokenValues.ts"
 import { tint } from "./tints.stylex.ts"
 import {
-	choice, color, corner, density, elevation, family, font, icon, motion, priority, signal, space, state, status, stroke, typography, weight,
+	choice,
+	color,
+	corner,
+	density,
+	elevation,
+	family,
+	font,
+	icon,
+	motion,
+	priority,
+	signal,
+	space,
+	state,
+	status,
+	stroke,
+	typography,
+	weight,
 } from "./tokens.stylex.ts"
 
 export { defineTheme, ThemeOptions } from "./theme/custom.ts"
@@ -48,7 +64,9 @@ export interface AppThemeOptions {
 	 */
 	readonly scheme?: Scheme
 	/** any other color token: surfaces, text, lines, tones */
-	readonly color?: Partial<Record<Exclude<ColorToken, "accent" | "accentFg" | "focusRing">, ColorValue>>
+	readonly color?: Partial<
+		Record<Exclude<ColorToken, "accent" | "accentFg" | "focusRing">, ColorValue>
+	>
 	readonly status?: Partial<Record<StatusToken, ColorValue>>
 	readonly priority?: Partial<Record<PriorityToken, ColorValue>>
 	readonly choice?: Partial<Record<ChoiceToken, ColorValue>>
@@ -99,7 +117,9 @@ const DARK_TEXT = colorValues.fg.light
 
 /** The text color that reads best on `background`: white or near-black. */
 export const textOn = (background: string): string =>
-	contrastRatio(LIGHT_TEXT, background) >= contrastRatio(DARK_TEXT, background) ? LIGHT_TEXT : DARK_TEXT
+	contrastRatio(LIGHT_TEXT, background) >= contrastRatio(DARK_TEXT, background)
+		? LIGHT_TEXT
+		: DARK_TEXT
 
 const surfaces = ["app", "panel", "raised", "overlay", "hover", "selected"] as const
 
@@ -120,7 +140,11 @@ export const createAppTheme = (options: AppThemeOptions): AppTheme => {
 	const roles = accentRoles(options)
 	const colors: Record<string, ColorValue> = { ...roles, ...options.color }
 	const vars: Record<string, string> = {}
-	const write = (group: object, values: Readonly<Record<string, ColorValue | undefined>> | undefined, name = "") => {
+	const write = (
+		group: object,
+		values: Readonly<Record<string, ColorValue | undefined>> | undefined,
+		name = "",
+	) => {
 		for (const [key, value] of Object.entries(values ?? {})) {
 			const variable: unknown = (group as Readonly<Record<string, unknown>>)[key]
 			if (value === undefined || typeof variable !== "string") continue
@@ -134,7 +158,11 @@ export const createAppTheme = (options: AppThemeOptions): AppTheme => {
 	write(signal, { ...accentSignals(options), ...options.signal })
 	write(font, options.font)
 	// font.sans and font.mono are the family group's stacks under their first names: set both
-	write(family, { ...options.family, sans: options.font?.sans ?? options.family?.["sans"], mono: options.font?.mono ?? options.family?.["mono"] })
+	write(family, {
+		...options.family,
+		sans: options.font?.sans ?? options.family?.["sans"],
+		mono: options.font?.mono ?? options.family?.["mono"],
+	})
 	write(typography, options.typography)
 	write(weight, options.weight)
 	write(space, options.space)
@@ -147,14 +175,16 @@ export const createAppTheme = (options: AppThemeOptions): AppTheme => {
 	write(elevation, options.elevation)
 	// the tints mix the color roles: set beside them, they read this theme's roles, not the page's
 	for (const [key, { role, percent }] of Object.entries(tintValues)) {
-		vars[propertyOf(tint[key as keyof typeof tintValues])] = `color-mix(in srgb, ${color[role]} ${percent}%, transparent)`
+		vars[propertyOf(tint[key as keyof typeof tintValues])] =
+			`color-mix(in srgb, ${color[role]} ${percent}%, transparent)`
 	}
 	// so does what reads the accent and the sidebar's width
 	if (options.accent !== undefined) {
 		vars[propertyOf(chart.s1)] = color.accent
 		vars[propertyOf(series.color)] = color.accent
 	}
-	if (options.density?.sidebar !== undefined) vars[propertyOf(shellVars.sidebar)] = `calc(${density.sidebar} + 4px)`
+	if (options.density?.sidebar !== undefined)
+		vars[propertyOf(shellVars.sidebar)] = `calc(${density.sidebar} + 4px)`
 
 	const accent = options.accent === undefined ? colorValues.accent : pairOf(options.accent)
 	const accentFg: ColorValue = roles["accentFg"] ?? colorValues.accentFg
@@ -163,13 +193,16 @@ export const createAppTheme = (options: AppThemeOptions): AppTheme => {
 	for (const mode of ["light", "dark"] as const) {
 		const fg = pairOf(accentFg)[mode]
 		if (HEX.test(fg) && HEX.test(accent[mode]) && contrastRatio(fg, accent[mode]) < 4.5) {
-			issues.push(`accentFg on accent in ${mode}: ${contrastRatio(fg, accent[mode]).toFixed(2)}:1, needs 4.5:1`)
+			issues.push(
+				`accentFg on accent in ${mode}: ${contrastRatio(fg, accent[mode]).toFixed(2)}:1, needs 4.5:1`,
+			)
 		}
 		for (const surface of surfaces) {
 			const background = pairOf(options.color?.[surface] ?? colorValues[surface])[mode]
 			if (!HEX.test(background) || !HEX.test(accent[mode])) continue
 			const ratio = contrastRatio(accent[mode], background)
-			if (ratio < 4.5) issues.push(`accent on ${surface} in ${mode}: ${ratio.toFixed(2)}:1, needs 4.5:1`)
+			if (ratio < 4.5)
+				issues.push(`accent on ${surface} in ${mode}: ${ratio.toFixed(2)}:1, needs 4.5:1`)
 		}
 	}
 
@@ -190,7 +223,10 @@ export const themeAttrs = (
 	attrs: { readonly class?: string | undefined; readonly style?: string | undefined } = {},
 ): { readonly class: string | undefined; readonly style: string } => ({
 	class: attrs.class,
-	style: attrs.style === undefined || attrs.style === "" ? theme.style : `${theme.style}; ${attrs.style}`,
+	style:
+		attrs.style === undefined || attrs.style === ""
+			? theme.style
+			: `${theme.style}; ${attrs.style}`,
 })
 
 // --- the person's light or dark pick, without a flash ---------------------------------------------
@@ -213,7 +249,8 @@ export const schemeScript = `try{var s=localStorage.getItem("${SCHEME_KEY}");if(
 
 /** The pick applied to the page now: "system" when nothing is pinned. Browser only. */
 export const currentScheme = (): Scheme => {
-	const pinned = typeof document === "undefined" ? undefined : document.documentElement.dataset["scheme"]
+	const pinned =
+		typeof document === "undefined" ? undefined : document.documentElement.dataset["scheme"]
 	return pinned === "light" || pinned === "dark" ? pinned : "system"
 }
 
@@ -223,19 +260,24 @@ export const currentScheme = (): Scheme => {
  *
  *   PickedScheme: ($, { scheme }) => $.evolve({ scheme }).run(ChangeScheme.make({ scheme }).pipe(Command.asNoop))
  */
-export const ChangeScheme = /* @__PURE__ */ Command.make("uicontext/ChangeScheme", { args: { scheme: SchemeChoice } }, ({ scheme }) =>
-	Effect.sync(() => {
-		const html = document.documentElement
-		html.setAttribute("data-scheme-changing", "")
-		if (scheme === "system") delete html.dataset["scheme"]
-		else html.dataset["scheme"] = scheme
-		try {
-			if (scheme === "system") localStorage.removeItem(SCHEME_KEY)
-			else localStorage.setItem(SCHEME_KEY, scheme)
-		} catch {
-			// private browsing: the pick still applies to this page
-		}
-		// two frames: one to paint the new colors with transitions held, one to let them go
-		requestAnimationFrame(() => requestAnimationFrame(() => html.removeAttribute("data-scheme-changing")))
-	}),
+export const ChangeScheme = /* @__PURE__ */ Command.make(
+	"uicontext/ChangeScheme",
+	{ args: { scheme: SchemeChoice } },
+	({ scheme }) =>
+		Effect.sync(() => {
+			const html = document.documentElement
+			html.setAttribute("data-scheme-changing", "")
+			if (scheme === "system") delete html.dataset["scheme"]
+			else html.dataset["scheme"] = scheme
+			try {
+				if (scheme === "system") localStorage.removeItem(SCHEME_KEY)
+				else localStorage.setItem(SCHEME_KEY, scheme)
+			} catch {
+				// private browsing: the pick still applies to this page
+			}
+			// two frames: one to paint the new colors with transitions held, one to let them go
+			requestAnimationFrame(() =>
+				requestAnimationFrame(() => html.removeAttribute("data-scheme-changing")),
+			)
+		}),
 )

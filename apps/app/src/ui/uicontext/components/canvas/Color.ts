@@ -1,12 +1,31 @@
 // Color conversions for the color picker and inspectors: hex, RGB, HSV (the picker's square and
 // hue slider) and HSL. Hex is the stored form: #RRGGBB, or #RRGGBBAA with alpha. Pure functions.
 
-export interface Rgba { readonly r: number; readonly g: number; readonly b: number; readonly a: number }
-export interface Hsva { readonly h: number; readonly s: number; readonly v: number; readonly a: number }
-export interface Hsla { readonly h: number; readonly s: number; readonly l: number; readonly a: number }
+export interface Rgba {
+	readonly r: number
+	readonly g: number
+	readonly b: number
+	readonly a: number
+}
+export interface Hsva {
+	readonly h: number
+	readonly s: number
+	readonly v: number
+	readonly a: number
+}
+export interface Hsla {
+	readonly h: number
+	readonly s: number
+	readonly l: number
+	readonly a: number
+}
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n))
-const hex2 = (n: number) => Math.round(clamp(n, 0, 255)).toString(16).padStart(2, "0").toUpperCase()
+const hex2 = (n: number) =>
+	Math.round(clamp(n, 0, 255))
+		.toString(16)
+		.padStart(2, "0")
+		.toUpperCase()
 
 /** Reads #RGB, #RGBA, #RRGGBB or #RRGGBBAA, with or without the #; null when it isn't one. */
 export const parseHex = (input: string): Rgba | null => {
@@ -19,13 +38,18 @@ export const parseHex = (input: string): Rgba | null => {
 }
 
 /** #RRGGBB, or #RRGGBBAA when not opaque. */
-export const toHex = (c: Rgba) => `#${hex2(c.r)}${hex2(c.g)}${hex2(c.b)}${c.a < 1 ? hex2(c.a * 255) : ""}`
+export const toHex = (c: Rgba) =>
+	`#${hex2(c.r)}${hex2(c.g)}${hex2(c.b)}${c.a < 1 ? hex2(c.a * 255) : ""}`
 /** #RRGGBB, without alpha: what the hex field shows beside a separate alpha field. */
 export const toHex6 = (c: Rgba) => `#${hex2(c.r)}${hex2(c.g)}${hex2(c.b)}`
 
 export const rgbToHsv = ({ r, g, b, a }: Rgba): Hsva => {
-	const rn = r / 255, gn = g / 255, bn = b / 255
-	const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn), d = max - min
+	const rn = r / 255,
+		gn = g / 255,
+		bn = b / 255
+	const max = Math.max(rn, gn, bn),
+		min = Math.min(rn, gn, bn),
+		d = max - min
 	let h = 0
 	if (d !== 0) {
 		if (max === rn) h = ((gn - bn) / d) % 6
@@ -38,15 +62,31 @@ export const rgbToHsv = ({ r, g, b, a }: Rgba): Hsva => {
 }
 
 export const hsvToRgb = ({ h, s, v, a }: Hsva): Rgba => {
-	const c = v * s, x = c * (1 - Math.abs(((h / 60) % 2) - 1)), m = v - c
-	const [r, g, b] = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x]
+	const c = v * s,
+		x = c * (1 - Math.abs(((h / 60) % 2) - 1)),
+		m = v - c
+	const [r, g, b] =
+		h < 60
+			? [c, x, 0]
+			: h < 120
+				? [x, c, 0]
+				: h < 180
+					? [0, c, x]
+					: h < 240
+						? [0, x, c]
+						: h < 300
+							? [x, 0, c]
+							: [c, 0, x]
 	return { r: (r + m) * 255, g: (g + m) * 255, b: (b + m) * 255, a }
 }
 
 export const rgbToHsl = ({ r, g, b, a }: Rgba): Hsla => {
 	const { h } = rgbToHsv({ r, g, b, a })
-	const rn = r / 255, gn = g / 255, bn = b / 255
-	const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn)
+	const rn = r / 255,
+		gn = g / 255,
+		bn = b / 255
+	const max = Math.max(rn, gn, bn),
+		min = Math.min(rn, gn, bn)
 	const l = (max + min) / 2
 	const d = max - min
 	const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1))
@@ -75,7 +115,9 @@ export const inDark = (hex: string): string => {
 	if (c === null) return hex
 	// 93% inverted, so white is not quite black
 	const over = (v: number) => 0.93 * 255 - 0.86 * v
-	const r = over(c.r), g = over(c.g), b = over(c.b)
+	const r = over(c.r),
+		g = over(c.g),
+		b = over(c.b)
 	// then half a turn of hue, which puts the hue back where it was
 	return toHex({
 		r: -0.574 * r + 1.43 * g + 0.144 * b,
@@ -90,7 +132,9 @@ export const SHEET = { light: "#FFFFFF", dark: "#121212" } as const
 
 /** A color of a whiteboard's as CSS that follows the theme. */
 export const boardCss = (hex: string, opacity = 1) =>
-	parseHex(hex) === null ? hex : `light-dark(${toCss(hex, opacity)}, ${toCss(inDark(hex), opacity)})`
+	parseHex(hex) === null
+		? hex
+		: `light-dark(${toCss(hex, opacity)}, ${toCss(inDark(hex), opacity)})`
 
 /** Relative luminance: whether light or dark text reads on this color. */
 export const isLight = (hex: string) => {

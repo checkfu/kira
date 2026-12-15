@@ -6,7 +6,9 @@ import { slotBox } from "./slot.stylex.ts"
 // after it hides when the box has something in it.
 const styles = stylex.create({
 	box: { display: { default: "contents", ":empty": "none" } },
-	fallback: { display: { default: "contents", [stylex.when.siblingBefore(":not(:empty)", slotBox)]: "none" } },
+	fallback: {
+		display: { default: "contents", [stylex.when.siblingBefore(":not(:empty)", slotBox)]: "none" },
+	},
 })
 
 /**

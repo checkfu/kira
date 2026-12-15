@@ -25,7 +25,9 @@ export class ReadDraft extends Command.Service<ReadDraft>()("uicontext/KeptDraft
 		Effect.sync(() => {
 			try {
 				const stored = sessionStorage.getItem(storedAt(key))
-				return stored === null ? "" : Option.match(decodeKept(stored), { onNone: () => "", onSome: (kept) => kept.text })
+				return stored === null
+					? ""
+					: Option.match(decodeKept(stored), { onNone: () => "", onSome: (kept) => kept.text })
 			} catch {
 				return ""
 			}

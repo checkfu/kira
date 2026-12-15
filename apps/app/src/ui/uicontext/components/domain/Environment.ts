@@ -33,8 +33,14 @@ export const Environment = /* @__PURE__ */ Schema.Struct({
 export type Environment = typeof Environment.Type
 
 /** Why a session can't start in this environment now, or null. */
-export const environmentBlock = (env: Environment, devices: ReadonlyArray<Device>): "setting_up" | "failed" | "offline" | null =>
-	env.state === "setting_up" ? "setting_up"
-		: env.state === "failed" ? "failed"
-			: env.location === "device" && devices.find((d) => d.id === env.device)?.online !== true ? "offline"
+export const environmentBlock = (
+	env: Environment,
+	devices: ReadonlyArray<Device>,
+): "setting_up" | "failed" | "offline" | null =>
+	env.state === "setting_up"
+		? "setting_up"
+		: env.state === "failed"
+			? "failed"
+			: env.location === "device" && devices.find((d) => d.id === env.device)?.online !== true
+				? "offline"
 				: null

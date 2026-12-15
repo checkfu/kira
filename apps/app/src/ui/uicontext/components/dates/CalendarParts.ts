@@ -53,7 +53,10 @@ export const pickerStyles = stylex.create({
 			},
 		},
 		transitionProperty: "opacity, transform, display, overlay",
-		transitionDuration: { default: motion.exit, ":popover-open": { default: motion.enter, [phone]: motion.drawer } },
+		transitionDuration: {
+			default: motion.exit,
+			":popover-open": { default: motion.enter, [phone]: motion.drawer },
+		},
 		transitionTimingFunction: { default: motion.easeOut, [phone]: motion.easeDrawer },
 		transitionBehavior: "allow-discrete",
 	},
@@ -80,9 +83,21 @@ export const pickerStyles = stylex.create({
 		paddingBottom: { default: space.md, [phone]: `max(${space.xl}, env(safe-area-inset-bottom))` },
 	},
 	// the calendar
-	calendar: { display: "grid", gap: space.sm, outline: "none", justifyItems: { default: "start", [phone]: "stretch" } },
+	calendar: {
+		display: "grid",
+		gap: space.sm,
+		outline: "none",
+		justifyItems: { default: "start", [phone]: "stretch" },
+	},
 	header: { display: "flex", alignItems: "center", gap: space.xxs, inlineSize: "100%" },
-	title: { flexGrow: 1, margin: 0, paddingInline: space.sm, fontSize: font.sm, fontWeight: 600, textAlign: "center" },
+	title: {
+		flexGrow: 1,
+		margin: 0,
+		paddingInline: space.sm,
+		fontSize: font.sm,
+		fontWeight: 600,
+		textAlign: "center",
+	},
 	jump: { display: "flex", alignItems: "center", gap: space.xxs, flexGrow: 1, minInlineSize: 0 },
 	jumpSelect: {
 		appearance: "none",
@@ -94,7 +109,10 @@ export const pickerStyles = stylex.create({
 		backgroundColor: { default: "transparent", ":hover": color.hover },
 		backgroundImage: `linear-gradient(45deg, transparent calc(50% - .75px), ${color.muted} calc(50% - .75px), ${color.muted} calc(50% + .75px), transparent calc(50% + .75px)), linear-gradient(-45deg, transparent calc(50% - .75px), ${color.muted} calc(50% - .75px), ${color.muted} calc(50% + .75px), transparent calc(50% + .75px))`,
 		backgroundRepeat: "no-repeat",
-		backgroundPosition: { default: "right 12px center, right 8px center", ":dir(rtl)": "left 8px center, left 12px center" },
+		backgroundPosition: {
+			default: "right 12px center, right 8px center",
+			":dir(rtl)": "left 8px center, left 12px center",
+		},
 		backgroundSize: "4px 4px",
 		color: color.fg,
 		fontFamily: "inherit",
@@ -113,7 +131,13 @@ export const pickerStyles = stylex.create({
 		padding: 0,
 		borderWidth: 0,
 		borderRadius: corner.tag,
-		backgroundColor: { default: "transparent", "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover:not(:disabled)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			"@media (hover: hover) and (pointer: fine)": {
+				default: "transparent",
+				":hover:not(:disabled)": color.hover,
+			},
+		},
 		color: { default: color.muted, ":disabled": color.faint },
 		cursor: { default: "pointer", ":disabled": "not-allowed" },
 		opacity: { default: 1, ":disabled": 0.4 },
@@ -125,7 +149,12 @@ export const pickerStyles = stylex.create({
 	},
 	// a chevron that points the reading direction's way
 	flip: { transform: { default: null, ":dir(rtl)": "scaleX(-1)" } },
-	grid: { borderCollapse: "collapse", borderSpacing: 0, inlineSize: { default: "auto", [phone]: "100%" }, tableLayout: "fixed" },
+	grid: {
+		borderCollapse: "collapse",
+		borderSpacing: 0,
+		inlineSize: { default: "auto", [phone]: "100%" },
+		tableLayout: "fixed",
+	},
 	weekday: {
 		blockSize: 28,
 		padding: 0,
@@ -147,7 +176,10 @@ export const pickerStyles = stylex.create({
 		borderRadius: corner.control,
 		backgroundColor: {
 			default: "transparent",
-			":hover:not(:disabled, [aria-disabled], [data-selected])": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+			":hover:not(:disabled, [aria-disabled], [data-selected])": {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": color.hover,
+			},
 			":is([data-selected])": color.accent,
 		},
 		color: {
@@ -167,7 +199,10 @@ export const pickerStyles = stylex.create({
 		outline: { default: "none", ":focus-visible": `2px solid ${color.focusRing}` },
 		outlineOffset: { default: 0, ":focus-visible": 1 },
 		// keyboard moves through days a hundred times a day: no motion, only a press on a pointer
-		transform: { default: null, ":active:not(:disabled, [aria-disabled])": `scale(${motion.press})` },
+		transform: {
+			default: null,
+			":active:not(:disabled, [aria-disabled])": `scale(${motion.press})`,
+		},
 		transitionProperty: "transform",
 		transitionDuration: motion.fast,
 		transitionTimingFunction: motion.easeOut,
@@ -183,7 +218,10 @@ export const pickerStyles = stylex.create({
 		},
 		backgroundColor: {
 			default: "transparent",
-			":hover:not(:disabled, [aria-disabled], [data-range-start], [data-range-end])": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+			":hover:not(:disabled, [aria-disabled], [data-range-start], [data-range-end])": {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": color.hover,
+			},
 			":is([data-in-range])": color.selected,
 			":is([data-range-start], [data-range-end])": color.accent,
 		},
@@ -222,7 +260,13 @@ export const pickerStyles = stylex.create({
 		outline: "none",
 		"::placeholder": { color: color.faint },
 	},
-	naturalHint: { margin: 0, minBlockSize: 16, fontSize: font.xs, color: color.muted, fontVariantNumeric: "tabular-nums" },
+	naturalHint: {
+		margin: 0,
+		minBlockSize: 16,
+		fontSize: font.xs,
+		color: color.muted,
+		fontVariantNumeric: "tabular-nums",
+	},
 	naturalWrong: { color: color.danger },
 	footer: {
 		display: "flex",
@@ -244,7 +288,13 @@ export const pickerStyles = stylex.create({
 		paddingInline: space.md,
 		borderWidth: 0,
 		borderRadius: corner.tag,
-		backgroundColor: { default: "transparent", "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover:not(:disabled)": color.hover } },
+		backgroundColor: {
+			default: "transparent",
+			"@media (hover: hover) and (pointer: fine)": {
+				default: "transparent",
+				":hover:not(:disabled)": color.hover,
+			},
+		},
 		color: { default: color.fg, ":disabled": color.faint },
 		fontFamily: "inherit",
 		fontSize: font.sm,
@@ -259,7 +309,10 @@ export const pickerStyles = stylex.create({
 	// a footer button that takes something away, such as Clear: muted beside the others
 	quiet: { color: { default: color.muted, ":hover": color.fg } },
 	primary: {
-		backgroundColor: { default: color.accent, ":hover:not(:disabled)": `color-mix(in srgb, ${color.accent} 86%, ${color.app})` },
+		backgroundColor: {
+			default: color.accent,
+			":hover:not(:disabled)": `color-mix(in srgb, ${color.accent} 86%, ${color.app})`,
+		},
 		color: color.accentFg,
 	},
 	trigger: {
@@ -273,7 +326,10 @@ export const pickerStyles = stylex.create({
 		borderRadius: corner.tag,
 		backgroundColor: {
 			default: "transparent",
-			":hover:not(:disabled)": { default: null, "@media (hover: hover) and (pointer: fine)": color.hover },
+			":hover:not(:disabled)": {
+				default: null,
+				"@media (hover: hover) and (pointer: fine)": color.hover,
+			},
 			":is([aria-expanded=true])": color.selected,
 		},
 		color: { default: color.muted, ":disabled": color.faint },
@@ -306,7 +362,11 @@ const pseudo = stylex.create({
 			blockSize: 4,
 			marginInlineStart: -2,
 			borderRadius: corner.pill,
-			backgroundColor: { default: "transparent", ":is([data-today]:not([data-selected]))": color.info, ":is([data-today][data-selected])": color.accentFg },
+			backgroundColor: {
+				default: "transparent",
+				":is([data-today]:not([data-selected]))": color.info,
+				":is([data-today][data-selected])": color.accentFg,
+			},
 		},
 	},
 })
@@ -320,43 +380,50 @@ export const todayMark = pseudo.today as unknown as Style
  * places it where supported; elsewhere it's measured below the field each time it opens. Focus
  * moves in with `focusInto`, once the open state has rendered.
  */
-export const AnchorToField = Mount.makeStream("DatePicker.AnchorToField", { args: { field: Schema.String } }, (node: HTMLElement, args) =>
-	Stream.callback<never>(() =>
-		Effect.acquireRelease(
-			Effect.sync(() => {
-				const field = document.querySelector<HTMLElement>(`[data-field-control="${CSS.escape(args.field)}"]`)
-				const name = `--field-${args.field.replaceAll(/[^a-zA-Z0-9_-]/gu, "-")}`
-				const anchored = field !== null && CSS.supports("anchor-name: --a")
-				if (anchored) {
-					field.style.setProperty("anchor-name", name)
-					node.style.setProperty("position-anchor", name)
-				}
-				const toggled = (event: Event) => {
-					if ((event as ToggleEvent).newState !== "open") return
-					if (!anchored && field !== null && !matchMedia("(max-width: 640px)").matches) {
-						const rect = field.getBoundingClientRect()
-						node.style.setProperty("position", "fixed")
-						node.style.setProperty("inset", "auto")
-						node.style.setProperty("top", `${rect.bottom + 4}px`)
-						node.style.setProperty("left", `${rect.left}px`)
+export const AnchorToField = Mount.makeStream(
+	"DatePicker.AnchorToField",
+	{ args: { field: Schema.String } },
+	(node: HTMLElement, args) =>
+		Stream.callback<never>(() =>
+			Effect.acquireRelease(
+				Effect.sync(() => {
+					const field = document.querySelector<HTMLElement>(
+						`[data-field-control="${CSS.escape(args.field)}"]`,
+					)
+					const name = `--field-${args.field.replaceAll(/[^a-zA-Z0-9_-]/gu, "-")}`
+					const anchored = field !== null && CSS.supports("anchor-name: --a")
+					if (anchored) {
+						field.style.setProperty("anchor-name", name)
+						node.style.setProperty("position-anchor", name)
 					}
-				}
-				node.addEventListener("toggle", toggled)
-				return () => {
-					node.removeEventListener("toggle", toggled)
-					if (anchored) field.style.removeProperty("anchor-name")
-				}
-			}),
-			(cleanup) => Effect.sync(cleanup),
+					const toggled = (event: Event) => {
+						if ((event as ToggleEvent).newState !== "open") return
+						if (!anchored && field !== null && !matchMedia("(max-width: 640px)").matches) {
+							const rect = field.getBoundingClientRect()
+							node.style.setProperty("position", "fixed")
+							node.style.setProperty("inset", "auto")
+							node.style.setProperty("top", `${rect.bottom + 4}px`)
+							node.style.setProperty("left", `${rect.left}px`)
+						}
+					}
+					node.addEventListener("toggle", toggled)
+					return () => {
+						node.removeEventListener("toggle", toggled)
+						if (anchored) field.style.removeProperty("anchor-name")
+					}
+				}),
+				(cleanup) => Effect.sync(cleanup),
+			),
 		),
-	),
 )
 
 /** AnchorToField, as a mount that sends no message. */
-export const anchorToField = (field: string) => AnchorToField({ field }).pipe(Mount.map(() => Component.noop))
+export const anchorToField = (field: string) =>
+	AnchorToField({ field }).pipe(Mount.map(() => Component.noop))
 
 /** The calendar icon a picker's button shows. */
-export const calendarIconPath = "M5 2.5v2M11 2.5v2M2.75 6.5h10.5M3.75 3.5h8.5a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-8.5a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z"
+export const calendarIconPath =
+	"M5 2.5v2M11 2.5v2M2.75 6.5h10.5M3.75 3.5h8.5a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1h-8.5a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1z"
 export const chevronPath = { previous: "M10 3.5 5.5 8l4.5 4.5", next: "M6 3.5 10.5 8 6 12.5" }
 
 /** Focuses the element with this id, such as a field inside a child component. */
@@ -372,12 +439,20 @@ export const focusById = (id: string) => FocusById.make({ id }).pipe(Command.asN
  * a trigger look's button, or the first control of a field. Run when its popover closes from a
  * button inside it, so the person is where they opened it from.
  */
-const FocusControl = Command.make("DatePicker/FocusControl", { args: { field: Schema.String } }, ({ field }) =>
-	Effect.sync(() => {
-		const control = document.querySelector<HTMLElement>(`[data-field-control="${CSS.escape(field)}"]`)
-		const target = control?.matches("button, input, [tabindex]") === true ? control : control?.querySelector<HTMLElement>('button, input, [tabindex]:not([tabindex="-1"])')
-		target?.focus({ preventScroll: true })
-	}),
+const FocusControl = Command.make(
+	"DatePicker/FocusControl",
+	{ args: { field: Schema.String } },
+	({ field }) =>
+		Effect.sync(() => {
+			const control = document.querySelector<HTMLElement>(
+				`[data-field-control="${CSS.escape(field)}"]`,
+			)
+			const target =
+				control?.matches("button, input, [tabindex]") === true
+					? control
+					: control?.querySelector<HTMLElement>('button, input, [tabindex]:not([tabindex="-1"])')
+			target?.focus({ preventScroll: true })
+		}),
 )
 export const focusControl = (field: string) => FocusControl.make({ field }).pipe(Command.asNoop)
 
@@ -389,7 +464,9 @@ export const focusControl = (field: string) => FocusControl.make({ field }).pipe
 const FocusInto = Command.make("DatePicker/FocusInto", { args: { id: Schema.String } }, ({ id }) =>
 	Effect.sync(() => {
 		const node = document.getElementById(id)
-		const target = node?.querySelector<HTMLElement>("[data-autofocus]") ?? node?.querySelector<HTMLElement>('[role="grid"] button[tabindex="0"]')
+		const target =
+			node?.querySelector<HTMLElement>("[data-autofocus]") ??
+			node?.querySelector<HTMLElement>('[role="grid"] button[tabindex="0"]')
 		target?.focus({ preventScroll: true })
 	}),
 )
