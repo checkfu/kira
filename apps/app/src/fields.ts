@@ -175,6 +175,9 @@ export const toItem =
 			// counted in the words the issue's own page uses: a percent alone ("0%") says not of what
 			subIssues: issue.subIssues === 0 ? null : `${issue.subIssuesDone} of ${issue.subIssues} done`,
 			due: dayToIso(issue.due),
+			// what the groups by due day and by month filed are made of: not a column of its own
+			dueDay: dayToIso(issue.due),
+			createdMonth: monthOf(issue.createdAt),
 			sla: (issue.slaBy ?? null) === null || now === null ? null : slaLeft(issue.slaBy ?? 0, now),
 		},
 		cells: {
@@ -357,11 +360,57 @@ export const labelsField = (labels: ReadonlyArray<Label>, makes = true): Propert
 	})),
 })
 
+/** The month a time falls in, "2026-12", as a person's clock has it. */
+const monthOf = (time: number): string => {
+	const at = new Date(time)
+	return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}`
+}
+
+/**
+ * The fields a list's groups by due day and by month filed are made of: a group for each day or
+ * month the issues held fall in, the soonest due first and the latest filed first. They are not
+ * columns, and name nothing a person edits.
+ */
+export const groupFields = (issues: ReadonlyArray<Issue>): ReadonlyArray<Property> => {
+	const days = [
+		...new Set(issues.flatMap((issue) => (issue.due === null ? [] : [dayToIso(issue.due) ?? ""]))),
+	]
+		.filter((day) => day !== "")
+		.toSorted()
+	const months = [...new Set(issues.map((issue) => monthOf(issue.createdAt)))]
+		.toSorted()
+		.toReversed()
+	return [
+		{
+			key: "dueDay",
+			label: "Due date",
+			kind: "select",
+			empty: "No due date",
+			readOnly: "Set on the issue's page",
+			options: days.map((day) => ({ value: day, label: dayLabel(dayFromIso(day)) ?? day })),
+		},
+		{
+			key: "createdMonth",
+			label: "Created",
+			kind: "select",
+			readOnly: "Set when the issue was filed",
+			options: months.map((month) => ({
+				value: month,
+				label: new Date(`${month}-15T12:00:00`).toLocaleDateString("en-US", {
+					month: "long",
+					year: "numeric",
+				}),
+			})),
+		},
+	]
+}
+
 export const listFields = (
 	people: ReadonlyArray<Person>,
 	projects: ReadonlyArray<Project>,
 	bots: ReadonlyArray<BotChoice> = [],
 	labels: ReadonlyArray<Label> = [],
+	issues: ReadonlyArray<Issue> = [],
 ): ReadonlyArray<Property> => [
 	...issueFields,
 	assigneeField(people),
@@ -372,6 +421,7 @@ export const listFields = (
 	dueField,
 	{ key: "sla", label: "SLA", kind: "text", empty: "", readOnly: "Counted down to by its SLA" },
 	{ key: "created", label: "Created", kind: "text", readOnly: "Set when the issue was filed" },
+	...groupFields(issues),
 	{
 		key: "subIssues",
 		label: "Sub-issues done",

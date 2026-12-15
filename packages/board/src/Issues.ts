@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect"
 import { BotId } from "./Bots.ts"
 import { COPIED_STILL } from "./CopiedWords.ts"
+import type { IssueGroup } from "./IssueGroups.ts"
 import { namesPath } from "./DocLinks.ts"
 import { labelIdsOf, labelIdsText, LabelIds, LABELS_ON_AN_ISSUE } from "./Labels.ts"
 import type { RecordType, Records } from "./Records.ts"
@@ -191,9 +192,7 @@ export const IssueOrder = Schema.Literals([
 	"due",
 ])
 export type IssueOrder = typeof IssueOrder.Type
-/** What a list's issues are kept together by, the groups in order. */
-export const IssueGroup = Schema.Literals(["status", "project", "assignee", "priority"])
-export type IssueGroup = typeof IssueGroup.Type
+export { IssueGroup } from "./IssueGroups.ts"
 
 /** One key a page is read in: a column or expression, rising or falling. None is ever null. */
 interface Key {
@@ -222,6 +221,20 @@ const GROUP_KEYS: Readonly<Record<IssueGroup, ReadonlyArray<Key>>> = {
 	],
 	// by address, the unassigned last
 	assignee: [{ expr: "(issues.assignee IS NULL)" }, { expr: "COALESCE(issues.assignee, '')" }],
+	// by the first label, as the list shows it: by its name, those with none last
+	labels: [
+		{ expr: "(json_extract(issues.labels, '$[0]') IS NULL)" },
+		{
+			expr: "COALESCE((SELECT labels.name FROM labels WHERE labels.id = json_extract(issues.labels, '$[0]')), '')",
+		},
+		{ expr: "COALESCE(json_extract(issues.labels, '$[0]'), '')" },
+	],
+	// by the bot it is given to, those with none last
+	delegate: [{ expr: "(issues.delegate IS NULL)" }, { expr: "COALESCE(issues.delegate, '')" }],
+	// by due day, the soonest first, those with none last
+	due: [{ expr: "(issues.due IS NULL)" }, { expr: "COALESCE(issues.due, 0)" }],
+	// by the month it was filed, the newest first
+	created: [{ expr: "strftime('%Y-%m', issues.created_at / 1000, 'unixepoch')", desc: true }],
 }
 
 /** Where a page starts: after the row whose keys are `at`, in the keys' own directions. */

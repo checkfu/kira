@@ -1086,6 +1086,7 @@ const IssuesPageShown = Html.component({
 									projectsOf(h.queries.projects),
 									botsOf(h.queries.bots),
 									AsyncResult.isSuccess(h.queries.labels) ? h.queries.labels.value : [],
+									issues,
 								),
 								view:
 									h.props.list === "triage"
