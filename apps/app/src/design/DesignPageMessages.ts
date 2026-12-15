@@ -10,6 +10,7 @@ import { CanvasHome, TextStyleValue } from "@kira/board/Designs"
 import { UiSchema } from "effect/ui"
 import { Schema } from "effect"
 import { GestureSchema } from "./Drag.ts"
+import { Places } from "./ViewKept.ts"
 import { ALIGNMENTS, SPREADS } from "./Align.ts"
 import { BORDER_SIDES } from "./InspectorBorder.ts"
 import { ORIENTATIONS } from "./Orient.ts"
@@ -258,6 +259,8 @@ export const pageMessages = {
 	CanceledComment: {},
 	/** the frames folded in the list of layers, as this browser keeps them for the design */
 	ReadFolds: { folded: Schema.Array(Schema.String) },
+	/** where this person last looked on each page of the file, as this browser kept it */
+	ReadPlaces: { places: Places },
 	ToggledFold: { frame: Schema.String },
 	/** a layer was picked: its row is listed, whatever was folded */
 	ShownPicked: { layer: Schema.String },
